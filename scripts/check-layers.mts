@@ -132,6 +132,8 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
       },
     },
   },
+  // Its schedule join reads each task's occurrences through scheduling's `schedule.ts`.
+  factory: { main: { layers: ['src/plugins/scheduling'] } },
   forms: {
     // Its contract imports NUMBER_KEY_COUNT from `./manifest`.
     contract: { layers: ['src/plugins/forms'] },
