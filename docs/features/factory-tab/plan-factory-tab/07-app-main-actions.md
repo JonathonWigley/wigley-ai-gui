@@ -1,6 +1,6 @@
 # 07 — Factory main: decisions, apply session, `report_factory_step`, dot, toast, open on focus
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: deep · crosses save data (decisions surviving a restart), an agent session's lifecycle across a relaunch, an MCP tool scoped to one session, and window focus
 Wave: 3 · Depends on: 06

@@ -1,30 +1,84 @@
 import type { FactoryContribution } from '../../../contracts/contributions';
+import {
+  coreModeSlot,
+  coreWindowFocusedSlot,
+} from '../../../contracts/core-state';
 import type { Disposable } from '../../../contracts/disposable';
-import type { MainApi, MainPart } from '../../../contracts/plugin';
+import { isMissingFile } from '../../../contracts/files';
+import type {
+  MainApi,
+  MainPart,
+  QualifiedEvents,
+} from '../../../contracts/plugin';
+import { callEach } from '../../../shared/call-each';
 import { errorText, isStoppedRun } from '../../../shared/error-text';
+import { isSameJson } from '../../../shared/json';
+import {
+  type ChatMainEvents,
+  chatMainKey,
+  chatSessionSlot,
+} from '../../chat/contract';
 import {
   contributionsMainKey,
   pickProblemText,
   pickStrategy,
   type Strategy,
 } from '../../contributions/contract';
-import { schedulingStateSlot } from '../../scheduling/contract';
 import {
+  type ScheduledTaskView,
+  schedulingStateSlot,
+} from '../../scheduling/contract';
+import { sessionsMainKey, sessionsRowsSlot } from '../../sessions/contract';
+import {
+  FACTORY_MODE_QUALIFIED_ID,
   type FactoryChannel,
+  type FactoryDecisionsFile,
   type FactoryReport,
   type FactoryState,
+  type FactoryToast,
   factoryStateSlot,
 } from '../contract';
 import { factoryManifest } from '../manifest';
+import {
+  decide as decideFinding,
+  decisionsFile,
+  finishApply,
+  pruneDecisions,
+  recordStep,
+  startApply,
+  undecide as undecideFinding,
+} from './decisions';
 import { factoryReader } from './factory-reader';
+import {
+  createFactoryStore,
+  EMPTY_FACTORY_STORE,
+  type FactoryStore,
+} from './factory-store';
 import { type ReportOutcome, runReport } from './report-run';
 import {
   type JoinResult,
   joinSchedule,
   nextLocalMidnight,
+  weekStartOf,
 } from './schedule-join';
+import { REPORT_FACTORY_STEP_TOOL, startStepTool } from './step-tool';
+import { finishedFactoryRuns, isBatchDone, localDay } from './surfacing';
 
-type FactoryApi = MainApi<typeof factoryManifest, FactoryChannel>;
+type FactoryApi = MainApi<
+  typeof factoryManifest,
+  FactoryChannel,
+  Record<never, never>,
+  QualifiedEvents<'chat', ChatMainEvents>
+>;
+
+export const BATCH_TOAST: FactoryToast = {
+  text: "Today's factory runs are done.",
+  tone: 'info',
+  offersOpen: true,
+};
+
+// The `apply` step result the finish gives a decision no step reported.
+const NO_RESULT = 'no result reported';
 
 // The quiet after the last change under a watched path before the report runs again.
 export const WATCH_DEBOUNCE_MS = 2000;
@@ -35,6 +89,13 @@ export const WATCH_DEBOUNCE_MS = 2000;
 // each start a new generation: the run in flight is stopped and its result dropped. Joins the report with
 // `scheduling.state` on every change of either and at the next instant a row would change by time alone, and writes
 // the whole `factory.state` on each change.
+// Keeps the decisions, the apply and the surfacing marks in `store.json` (`createFactoryStore`): every handler reads
+// and changes the one in-memory store synchronously, after the load, and each change saves it and joins again. Apply
+// writes the decisions file and launches the apply session through chat, which reports each decision through
+// `report_factory_step`; the apply finishes on the session's first turn end with no step pending, on its close, or on
+// its crash, then runs the report again. Each join counts the unseen finished factory runs, marks them seen while
+// Factory mode shows, and sends the day's batch toast once the day's factory runs are done; the next window focus
+// opens Factory mode when the batch finished unfocused.
 export const factoryMainPart: MainPart<typeof factoryManifest> = {
   manifest: factoryManifest,
   start(api: FactoryApi) {
@@ -47,6 +108,13 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
     );
     const state = api.state.publish(factoryStateSlot);
     const scheduling = api.state.read(schedulingStateSlot);
+    const chat = api.dependency(chatMainKey);
+    const sessions = api.dependency(sessionsMainKey);
+    const chatSessions = api.state.read(chatSessionSlot);
+    const sessionRows = api.state.read(sessionsRowsSlot);
+    const shownMode = api.state.read(coreModeSlot);
+    const windowFocused = api.state.read(coreWindowFocusedSlot);
+    const storeFile = createFactoryStore(api.data, log);
 
     let isDisposed = false;
     let isReady = false;
@@ -73,18 +141,79 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
     // Whether the armed join timer fires at a local midnight.
     let joinTimerAtMidnight = false;
 
+    // The store as loaded and changed since; `EMPTY_FACTORY_STORE`, never saved, until the load ends.
+    let store: FactoryStore = EMPTY_FACTORY_STORE;
+    let isStoreLoaded = false;
+    // The finished factory runs of the week not marked seen, as of the last join.
+    let unseen = 0;
+    // The pick's problem while unbound; null while a strategy is picked or before contributions are ready.
+    let pickProblem: string | null = null;
+    // True while the next-focus `factory.open` runs.
+    let isOpening = false;
+
     const write = (current: JoinResult) =>
       state.set({
         status,
         error,
-        unseen: 0,
+        unseen,
         week: current.week,
         tasks: current.tasks,
         report,
-        decisions: {},
-        failures: {},
-        apply: { phase: 'idle', sessionRow: null, steps: [] },
+        decisions: store.decisions,
+        failures: store.failures,
+        apply: {
+          phase: store.apply.phase,
+          sessionRow: store.apply.sessionRow,
+          steps: store.apply.steps,
+        },
       });
+
+    const saveStore = (next: FactoryStore) => {
+      store = next;
+      storeFile
+        .save(next)
+        .catch((caught: unknown) =>
+          log(`store.json not saved: ${errorText(caught)}`),
+        );
+    };
+
+    // Takes the batch's day: a toast unless the user sees Factory mode now, and the next focus opens the mode when
+    // the window is not focused.
+    const toastBatch = (next: FactoryStore, today: string): FactoryStore => {
+      const isFocused = services.window.isFocused();
+      const isModeShown = shownMode.get() === FACTORY_MODE_QUALIFIED_ID;
+      if (!(isModeShown && isFocused)) {
+        api.channel.send('toast', BATCH_TOAST);
+      }
+      return {
+        ...next,
+        toastedDay: today,
+        openPendingDay: isFocused ? next.openPendingDay : today,
+      };
+    };
+
+    // Counts the unseen finished factory runs, marks them all seen while Factory mode shows, prunes the seen marks to
+    // the week's runs, and takes a done batch the day has not toasted. Saves the store when it changed.
+    const updateSurfacing = (
+      current: JoinResult,
+      tasks: readonly ScheduledTaskView[],
+      now: number,
+    ) => {
+      const runs = finishedFactoryRuns(tasks, current.tasks, weekStartOf(now));
+      const isModeShown = shownMode.get() === FACTORY_MODE_QUALIFIED_ID;
+      const seenRuns = isModeShown
+        ? runs
+        : store.seenRuns.filter((run) => runs.includes(run));
+      unseen = runs.filter((run) => !seenRuns.includes(run)).length;
+      let next: FactoryStore = { ...store, seenRuns };
+      const today = localDay(now);
+      if (isBatchDone(current.tasks, tasks, now) && store.toastedDay !== today) {
+        next = toastBatch(next, today);
+      }
+      if (!isSameJson(next, store)) {
+        saveStore(next);
+      }
+    };
 
     const armJoinTimer = (now: number, nextChangeAt: number | null) => {
       if (joinTimer !== null) {
@@ -101,14 +230,30 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
     // Joins the report with the scheduled tasks at the clock's now, writes the state and arms the join timer.
     const rejoin = () => {
       const now = services.clock.now();
-      join = joinSchedule({
-        tasks: scheduling.get()?.tasks ?? [],
-        report,
-        decisions: {},
-        now,
-      });
+      const tasks = scheduling.get()?.tasks ?? [];
+      join = joinSchedule({ tasks, report, decisions: store.decisions, now });
+      if (isStoreLoaded) {
+        updateSurfacing(join, tasks, now);
+      }
       write(join);
       armJoinTimer(now, join.nextChangeAt);
+    };
+
+    // Saves `next` and joins again, since `toDecide` reads the decisions.
+    const change = (next: FactoryStore) => {
+      saveStore(next);
+      rejoin();
+    };
+
+    // Drops the decisions and failures of findings the last good report no longer lists.
+    const prune = () => {
+      if (!isStoreLoaded || report === null) {
+        return;
+      }
+      const pruned = pruneDecisions(store, report);
+      if (!isSameJson(pruned, store)) {
+        saveStore(pruned);
+      }
     };
 
     const clearDebounce = () => {
@@ -205,6 +350,7 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
         status = 'ready';
         error = null;
         report = outcome.report;
+        prune();
         watchReport(outcome.report, runGeneration).catch((caught: unknown) =>
           log(`watch not set: ${errorText(caught)}`),
         );
@@ -278,10 +424,12 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
         picked = pick.strategy;
         status = 'loading';
         error = null;
+        pickProblem = null;
       } else {
         picked = null;
         status = 'unbound';
         error = pickProblemText(factoryReader.label, pick);
+        pickProblem = error;
       }
       rejoin();
       requestRun();
@@ -299,7 +447,173 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
       }
     }
 
-    scheduling.on(rejoin);
+    const deleteDecisionsFile = (path: string | null) => {
+      if (path === null) {
+        return;
+      }
+      api.data.deleteFile(path).catch((caught: unknown) => {
+        if (!isMissingFile(caught)) {
+          log(`${path} not deleted: ${errorText(caught)}`);
+        }
+      });
+    };
+
+    // Ends the running apply, failing each step still pending with `reason`, and runs the report again.
+    const finish = (reason: string) => {
+      const path = store.apply.file;
+      change(finishApply(store, reason));
+      deleteDecisionsFile(path);
+      requestRun();
+    };
+
+    const isApplyRow = (sessionId: string) =>
+      store.apply.phase === 'running' && store.apply.sessionRow === sessionId;
+    const hasPendingStep = () =>
+      store.apply.steps.some((step) => step.result === 'pending');
+
+    // A running apply loaded from `store.json`, once chat restored its rows: finished as lost when chat no longer
+    // holds its row, finished when its row rests idle with every step reported, else left to wait on its row's events.
+    const settleRestoredApply = (restoredFile: string | null) => {
+      const { phase, sessionRow, file } = store.apply;
+      if (isDisposed || phase !== 'running' || file !== restoredFile) {
+        return;
+      }
+      if (sessionRow === null || chat.profileOf(sessionRow) === null) {
+        finish('apply session lost');
+        return;
+      }
+      const isIdle = chatSessions.get(sessionRow)?.activity === 'idle';
+      if (isIdle && !hasPendingStep()) {
+        finish(NO_RESULT);
+      }
+    };
+
+    // Runs `factory.open` for a batch the day finished while the window was not focused, once; a run no page took
+    // keeps the mark for the next focus, and a mark of an earlier day is dropped without opening.
+    const openOnFocus = () => {
+      const pendingDay = store.openPendingDay;
+      if (!isStoreLoaded || pendingDay === null || isOpening) {
+        return;
+      }
+      if (pendingDay !== localDay(services.clock.now())) {
+        saveStore({ ...store, openPendingDay: null });
+        return;
+      }
+      isOpening = true;
+      api.commands
+        .runFor('factory.open', undefined, {})
+        .then(
+          (outcome) => outcome === 'ran',
+          (caught: unknown) => {
+            log(`factory.open not run: ${errorText(caught)}`);
+            return false;
+          },
+        )
+        .then((isOpened) => {
+          isOpening = false;
+          if (isOpened && !isDisposed && store.openPendingDay === pendingDay) {
+            saveStore({ ...store, openPendingDay: null });
+          }
+        });
+    };
+
+    // Marks the apply of `file` running, writes the file and launches its session, resetting the apply and sending
+    // an error toast when the write or the launch fails.
+    const launchApply = async (
+      strategy: Strategy<FactoryContribution>,
+      file: FactoryDecisionsFile,
+      profile: string,
+    ) => {
+      // `created` without `-`, `:` and the milliseconds: `20261130T091500Z`.
+      const stamp = file.created.replace(/\.\d+Z$/, 'Z').replace(/[-:]/g, '');
+      const fileName = `decisions-${stamp}.json`;
+      const path = `apply/${fileName}`;
+      change(startApply(store, file, path));
+      const absolutePath = services.paths.join(api.dataFolder, 'apply', fileName);
+      try {
+        await api.data.write(path, `${JSON.stringify(file, null, 2)}\n`);
+        const rowId = await chat.launch({
+          projectDir: services.paths.expandTilde(
+            strategy.value.folder,
+            services.homeDir,
+          ),
+          profile,
+          message: {
+            text: strategy.value.apply.replace('{decisions}', () => absolutePath),
+            images: [],
+          },
+          unattended: true,
+          permissions: 'auto',
+        });
+        if (!isDisposed && store.apply.file === path) {
+          change({ ...store, apply: { ...store.apply, sessionRow: rowId } });
+        }
+      } catch (caught) {
+        if (isDisposed || store.apply.file !== path) {
+          return;
+        }
+        change({ ...store, apply: EMPTY_FACTORY_STORE.apply });
+        deleteDecisionsFile(path);
+        api.channel.send('toast', {
+          text: `Apply did not start: ${errorText(caught)}`,
+          tone: 'error',
+          offersOpen: false,
+        });
+      }
+    };
+
+    const loading = storeFile.load().then((loaded) => {
+      if (isDisposed) {
+        return;
+      }
+      store = loaded;
+      isStoreLoaded = true;
+      prune();
+      rejoin();
+      const restoredFile =
+        loaded.apply.phase === 'running' ? loaded.apply.file : null;
+      chat.restored().then(() => settleRestoredApply(restoredFile));
+    });
+
+    const subscriptions: Disposable[] = [
+      scheduling.on(rejoin),
+      shownMode.on(rejoin),
+      windowFocused.on((isFocused) => {
+        if (isFocused === true) {
+          openOnFocus();
+        }
+      }),
+      api.events.on('chat.turnFinished', ({ sessionId }) => {
+        if (isApplyRow(sessionId) && !hasPendingStep()) {
+          finish(NO_RESULT);
+        }
+      }),
+      api.events.on('chat.sessionClosed', ({ sessionId }) => {
+        if (isApplyRow(sessionId)) {
+          finish(NO_RESULT);
+        }
+      }),
+      api.events.on('chat.processEnded', ({ sessionId, reason }) => {
+        if (isApplyRow(sessionId) && reason === 'crash') {
+          finish('apply session crashed');
+        }
+      }),
+      sessions.contributeTools(
+        [REPORT_FACTORY_STEP_TOOL],
+        startStepTool({
+          apply: () => store.apply,
+          hostSessionOf: (rowId) => sessionRows.get(rowId)?.hostSessionId ?? null,
+          record(step) {
+            const recorded = recordStep(store, step);
+            if (typeof recorded === 'string') {
+              return recorded;
+            }
+            change(recorded);
+            return null;
+          },
+        }),
+      ),
+    ];
     const strategiesWatch = contributions.onChanged('factory', repick);
     api.onSettingsChanged(repick);
     rejoin();
@@ -311,23 +625,51 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
     return {
       commands: {
         refresh: () => requestRun(),
-        decide: () => {
-          throw new Error('factory.decide has no handler yet');
+        decide: async ({ arg }) => {
+          await loading;
+          change(decideFinding(store, report, arg));
         },
-        undecide: () => {
-          throw new Error('factory.undecide has no handler yet');
+        undecide: async ({ arg }) => {
+          await loading;
+          change(undecideFinding(store, arg));
         },
-        apply: () => {
-          throw new Error('factory.apply has no handler yet');
+        apply: async () => {
+          await loading;
+          if (picked === null) {
+            throw new Error(pickProblem ?? 'Factory is still loading.');
+          }
+          if (status !== 'ready' || report === null) {
+            throw new Error('The factory report is not ready.');
+          }
+          if (store.apply.phase === 'running') {
+            throw new Error('An apply is already running.');
+          }
+          const created = new Date(services.clock.now()).toISOString();
+          const file = decisionsFile(store, report, created);
+          if (file.decisions.length === 0) {
+            throw new Error('No decisions to apply.');
+          }
+          const profile = chat.defaultProfile(null);
+          if (profile === null) {
+            throw new Error('No profile to run the apply session.');
+          }
+          await launchApply(picked, file, profile);
         },
       },
-      dispose() {
+      async dispose() {
         isDisposed = true;
         raiseGeneration();
         disposeWatches();
         clearDebounce();
+        if (joinTimer !== null) {
+          services.timers.clear(joinTimer);
+          joinTimer = null;
+        }
+        callEach(subscriptions, (subscription) => subscription.dispose());
         strategiesWatch.dispose();
         readerRegistration.dispose();
+        await loading;
+        await storeFile.settled();
       },
     };
   },

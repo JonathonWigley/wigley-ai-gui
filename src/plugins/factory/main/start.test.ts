@@ -3,14 +3,27 @@ import type {
   FactoryContribution,
   FeatureKey,
 } from '../../../contracts/contributions';
+import {
+  coreModeSlot,
+  coreWindowFocusedSlot,
+} from '../../../contracts/core-state';
 import type { Files, WatchOptions } from '../../../contracts/files';
 import type { ProcessResult } from '../../../contracts/processes';
 import { createMemoryFiles } from '../../../shared/memory-files';
+import type { SlotWriter } from '../../../contracts/state';
+import { posixPaths } from '../../../shared/paths/posix-paths';
 import {
   deferred,
   fakeDependency,
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
+import {
+  type ChatMainExports,
+  type ChatSessionInfo,
+  chatMainKey,
+  chatSessionSlot,
+  type LaunchRequest,
+} from '../../chat/contract';
 import {
   type ContributionsMainExports,
   contributionsMainKey,
@@ -18,18 +31,29 @@ import {
   type Strategy,
 } from '../../contributions/contract';
 import {
+  type RunHistoryEntry,
   type ScheduledTaskView,
   type SchedulingState,
   schedulingStateSlot,
   type TaskSchedule,
 } from '../../scheduling/contract';
 import {
+  type AgentSession,
+  type SessionsMainExports,
+  sessionsMainKey,
+  type ToolSession,
+} from '../../sessions/contract';
+import {
+  FACTORY_MODE_QUALIFIED_ID,
   FACTORY_REPORT_SCHEMA,
+  type FactoryCandidate,
   type FactoryReport,
   factoryStateSlot,
 } from '../contract';
 import { factoryReader } from './factory-reader';
-import { factoryMainPart, WATCH_DEBOUNCE_MS } from './start';
+import { STORE_FILE } from './factory-store';
+import { BATCH_TOAST, factoryMainPart, WATCH_DEBOUNCE_MS } from './start';
+import { REPORT_FACTORY_STEP_TOOL } from './step-tool';
 
 // The harness clock starts at 0: Thursday 1 January 1970, 00:00 UTC, in the week that began Monday 29 December 1969.
 let savedZone: string | undefined;
@@ -117,7 +141,11 @@ const printed = (report: FactoryReport): ProcessResult => ({
   timedOut: false,
 });
 
-function taskView(name: string, schedule: TaskSchedule): ScheduledTaskView {
+function taskView(
+  name: string,
+  schedule: TaskSchedule,
+  history: RunHistoryEntry[] = [],
+): ScheduledTaskView {
   return {
     task: {
       id: 'a1b2c3d4',
@@ -132,7 +160,7 @@ function taskView(name: string, schedule: TaskSchedule): ScheduledTaskView {
       updatedAt: -30 * DAY,
     },
     nextRun: null,
-    history: [],
+    history,
   };
 }
 
@@ -147,16 +175,55 @@ function schedulingState(tasks: ScheduledTaskView[]): SchedulingState {
   };
 }
 
+// The data folder the apply's absolute path is joined under: it holds a space and `$&`, which a string replacement
+// pattern would expand.
+const DATA_FOLDER = '/data/My $& Factory';
+
 // The part on the harness over memory files holding both strategies' scripts and the ledger folder, whose `watch`
 // records each call's folder and options and counts each watch disposed, and over a contributions that serves
 // `strategies` (by default the wigley strategy alone), holds each registered reader in `features` and tells
 // `onChanged` listeners on `setStrategies`. A run of the wigley script answers `firstResult`, by default the report.
+// Chat's `launch` records each request and answers `launch` (by default `row-7`), `defaultProfile` answers
+// `profile`, and `profileOf` knows the rows in `heldRows`. Sessions keeps the contributed tool's start in `tool`.
+// `services.paths.join` puts the plugin data folder at `DATA_FOLDER`, and `services.window.isFocused` reads
+// `focus`'s last value, which `focus` also writes to `core.windowFocused`.
 async function startPart(
   options: {
     strategies?: FactoryStrategy[];
     firstResult?: ProcessResult | Promise<ProcessResult>;
   } = {},
 ) {
+  const launches: LaunchRequest[] = [];
+  const fakes = {
+    launch: (): Promise<string> => Promise.resolve('row-7'),
+    profile: 'work' as string | null,
+    heldRows: new Set<string>(['row-7']),
+    isFocused: false,
+  };
+  const chat = {
+    launch(request: LaunchRequest) {
+      launches.push(request);
+      return fakes.launch();
+    },
+    defaultProfile: () => fakes.profile,
+    profileOf: (rowId: string) => (fakes.heldRows.has(rowId) ? 'work' : null),
+    restored: () => Promise.resolve(),
+  };
+  let toolStart: ((session: AgentSession) => ToolSession) | null = null;
+  let disposedTools = 0;
+  const sessions = {
+    contributeTools(
+      _tools: unknown,
+      start: (session: AgentSession) => ToolSession,
+    ) {
+      toolStart = start;
+      return {
+        dispose() {
+          disposedTools += 1;
+        },
+      };
+    },
+  };
   const memory = createMemoryFiles();
   await memory.write(scriptOf(WIGLEY), 'print()');
   await memory.write(scriptOf(ACME), 'print()');
@@ -183,8 +250,27 @@ async function startPart(
   let strategies = options.strategies ?? [WIGLEY];
   const harness = startMainPart(factoryMainPart, {
     settings: { strategy: '', layout: 'default' },
-    services: { files },
+    services: {
+      files,
+      paths: {
+        ...posixPaths,
+        join: (...parts: string[]) =>
+          posixPaths.join(...parts).replace('/data/factory', DATA_FOLDER),
+      },
+      window: {
+        show() {},
+        summon: () => false,
+        isFocused: () => fakes.isFocused,
+        chooseFolder: async () => null,
+        capture: () => Promise.reject(new Error('no window')),
+      },
+    },
     dependencies: [
+      fakeDependency(chatMainKey, () => chat as unknown as ChatMainExports),
+      fakeDependency(
+        sessionsMainKey,
+        () => sessions as unknown as SessionsMainExports,
+      ),
       fakeDependency(
         contributionsMainKey,
         () =>
@@ -217,10 +303,59 @@ async function startPart(
     options.firstResult ?? printed(factoryReport()),
   );
   await settled();
+  let focusWriter: SlotWriter<boolean> | null = null;
+  let modeWriter: SlotWriter<string> | null = null;
+  let schedulingWriter: SlotWriter<SchedulingState> | null = null;
   return {
     harness,
     memory,
     features,
+    fakes,
+    launches,
+    disposedTools: () => disposedTools,
+    toasts: () =>
+      harness.sent
+        .filter(({ message }) => message === 'toast')
+        .map(({ data }) => data),
+    opens: () =>
+      harness.commandRuns.filter(({ id }) => id === 'factory.open').length,
+    storeFile: async () =>
+      JSON.parse(await harness.files.read(`/data/factory/${STORE_FILE}`)),
+    decide: (key: string, decision: string, reason = '') => {
+      const [factory, slug] = key.split('/');
+      return harness
+        .started()
+        .commands.decide({ arg: { factory, slug, decision, reason } });
+    },
+    apply: () => harness.started().commands.apply({ arg: undefined }),
+    reportStep(
+      caller: { rowId: string | null; sessionId: string | null },
+      step: Record<string, unknown>,
+    ) {
+      if (toolStart === null) {
+        throw new Error('no tool contributed');
+      }
+      return toolStart({
+        id: 'conn-1',
+        info: { ...caller, projectDir: '/home', harness: null },
+      }).call(REPORT_FACTORY_STEP_TOOL.name, step, {
+        toolUseId: null,
+        signal: new AbortController().signal,
+      });
+    },
+    focus(isFocused: boolean) {
+      fakes.isFocused = isFocused;
+      focusWriter ??= harness.state.publish(coreWindowFocusedSlot);
+      focusWriter.set(isFocused);
+    },
+    showMode(mode: string) {
+      modeWriter ??= harness.state.publish(coreModeSlot);
+      modeWriter.set(mode);
+    },
+    setScheduling(tasks: ScheduledTaskView[]) {
+      schedulingWriter ??= harness.state.publish(schedulingStateSlot);
+      schedulingWriter.set(schedulingState(tasks));
+    },
     watchCalls,
     disposedWatches: () => disposedWatches,
     state: () => harness.state.read(factoryStateSlot, 'test').get(),
@@ -489,5 +624,519 @@ describe('factoryMainPart', () => {
       due: '1970-01-01T01:00:00.000Z',
       result: 'upcoming',
     });
+  });
+});
+
+function candidate(
+  slug: string,
+  queue: FactoryCandidate['queue'],
+): FactoryCandidate {
+  return {
+    slug,
+    title: `The ${slug} finding.`,
+    kind: 'rule',
+    severity: null,
+    status: queue === 'card' ? 'carded' : 'committed',
+    queue,
+    finding: `What ${slug} found.`,
+    sessions: [],
+    proposal: null,
+    draft: 'fresh',
+    evidence: { kind: 'notice', reason: 'a fact fix' },
+    signal: null,
+    on_approve: 'Commits the rule.',
+    commit: null,
+  };
+}
+
+// The card `retro/a`, then the notices `watch/b` and `watch/unopened`.
+const APPLY_REPORT = factoryReport({
+  factories: [
+    {
+      name: 'retro',
+      task: 'Retro weekly',
+      kind: 'retro',
+      report: null,
+      runs: [],
+      candidates: [candidate('a', 'card')],
+    },
+    {
+      name: 'watch',
+      task: null,
+      kind: 'watch',
+      report: null,
+      runs: [],
+      candidates: [candidate('b', 'notice'), candidate('unopened', 'notice')],
+    },
+  ],
+});
+
+// The harness clock starts at 1970-01-01T00:00:00.000Z.
+const DECISIONS_PATH = 'apply/decisions-19700101T000000Z.json';
+
+async function decidedPart() {
+  const part = await startPart({ firstResult: printed(APPLY_REPORT) });
+  await part.decide('retro/a', 'approve');
+  await part.decide('watch/b', 'keep');
+  return part;
+}
+
+// A part whose apply of `retro/a` and `watch/b` launched as `row-7`.
+async function applyingPart() {
+  const part = await decidedPart();
+  await part.apply();
+  await settled();
+  return part;
+}
+
+const sessionClosed = (sessionId: string) => ({
+  sessionId,
+  hostSessionId: `host-${sessionId}`,
+  projectDir: '/home/Documents/ai',
+  profile: 'work',
+  titles: { user: null, agent: null, firstMessage: null },
+  sent: true,
+  headless: false,
+  reason: 'user',
+});
+
+const processEnded = (sessionId: string, reason: string) => ({
+  sessionId,
+  hostSessionId: `host-${sessionId}`,
+  reason,
+  code: null,
+  error: null,
+});
+
+describe('factoryMainPart apply', () => {
+  it('writes the decisions file and launches the apply session with its absolute path kept exactly', async () => {
+    const part = await decidedPart();
+
+    await part.apply();
+    await settled();
+
+    expect(
+      JSON.parse(await part.harness.files.read(`/data/factory/${DECISIONS_PATH}`)),
+    ).toEqual({
+      schema: 'factory.decisions/1',
+      created: '1970-01-01T00:00:00.000Z',
+      decisions: [
+        { factory: 'retro', slug: 'a', decision: 'approve', reason: null },
+        { factory: 'watch', slug: 'b', decision: 'keep', reason: null },
+      ],
+    });
+    expect(part.launches).toEqual([
+      {
+        projectDir: '/home/Documents/ai',
+        profile: 'work',
+        message: {
+          text: `/wigley:factory apply ${DATA_FOLDER}/${DECISIONS_PATH}`,
+          images: [],
+        },
+        unattended: true,
+        permissions: 'auto',
+      },
+    ]);
+    expect(part.state()?.apply).toEqual({
+      phase: 'running',
+      sessionRow: 'row-7',
+      steps: [
+        { key: 'retro/a', decision: 'approve', result: 'pending', detail: null },
+        { key: 'watch/b', decision: 'keep', result: 'pending', detail: null },
+      ],
+    });
+  });
+
+  it.each<{
+    case: string;
+    arrange: () => Promise<Awaited<ReturnType<typeof startPart>>>;
+    refusal: string;
+  }>([
+    {
+      case: 'no pick',
+      arrange: async () => {
+        const part = await startPart({ strategies: [] });
+        part.fakes.profile = null;
+        return part;
+      },
+      refusal: 'No installed plugin binds Factory.',
+    },
+    {
+      case: 'a report not ready',
+      arrange: async () => {
+        const part = await startPart({
+          firstResult: deferred<ProcessResult>().promise,
+        });
+        part.fakes.profile = null;
+        return part;
+      },
+      refusal: 'The factory report is not ready.',
+    },
+    {
+      case: 'an apply running',
+      arrange: async () => {
+        const part = await decidedPart();
+        part.fakes.launch = () => deferred<string>().promise;
+        void part.apply();
+        await settled();
+        part.fakes.profile = null;
+        return part;
+      },
+      refusal: 'An apply is already running.',
+    },
+    {
+      case: 'no decision the report lists',
+      arrange: async () => {
+        const part = await startPart({ firstResult: printed(APPLY_REPORT) });
+        part.fakes.profile = null;
+        return part;
+      },
+      refusal: 'No decisions to apply.',
+    },
+    {
+      case: 'no profile',
+      arrange: async () => {
+        const part = await decidedPart();
+        part.fakes.profile = null;
+        return part;
+      },
+      refusal: 'No profile to run the apply session.',
+    },
+  ])('start_ApplyRefusals: $case', async ({ arrange, refusal }) => {
+    const part = await arrange();
+    const launched = part.launches.length;
+
+    await expect(part.apply()).rejects.toThrow(refusal);
+
+    expect(part.launches).toHaveLength(launched);
+  });
+
+  it('leaves the apply idle, deletes the file, keeps the decisions and sends an error toast when the launch fails', async () => {
+    const part = await decidedPart();
+    part.fakes.launch = () => Promise.reject(new Error('chat refused'));
+
+    await part.apply();
+    await settled();
+
+    expect(part.state()?.apply).toEqual({
+      phase: 'idle',
+      sessionRow: null,
+      steps: [],
+    });
+    expect(
+      await part.harness.files.stat(`/data/factory/${DECISIONS_PATH}`),
+    ).toBeNull();
+    expect(Object.keys(part.state()?.decisions ?? {})).toEqual([
+      'retro/a',
+      'watch/b',
+    ]);
+    expect(part.toasts()).toEqual([
+      {
+        text: 'Apply did not start: chat refused',
+        tone: 'error',
+        offersOpen: false,
+      },
+    ]);
+  });
+
+  it('refuses a decision on a key of the file while the launch is pending', async () => {
+    const part = await decidedPart();
+    part.fakes.launch = () => deferred<string>().promise;
+    void part.apply();
+    await settled();
+
+    await expect(part.decide('retro/a', 'reject')).rejects.toThrow(
+      'retro/a is being applied.',
+    );
+  });
+
+  it.each<{
+    case: string;
+    reportsB: boolean;
+    end: (part: Awaited<ReturnType<typeof startPart>>) => void;
+    phase: 'running' | 'done';
+    stepB: { result: string; detail: string | null };
+  }>([
+    {
+      case: 'a turn end with no step pending',
+      reportsB: true,
+      end: (part) =>
+        part.harness.emit('chat.turnFinished', { sessionId: 'row-7', how: 'idle' }),
+      phase: 'done',
+      stepB: { result: 'done', detail: 'def5678' },
+    },
+    {
+      case: 'a turn end with a step pending',
+      reportsB: false,
+      end: (part) =>
+        part.harness.emit('chat.turnFinished', { sessionId: 'row-7', how: 'idle' }),
+      phase: 'running',
+      stepB: { result: 'pending', detail: null },
+    },
+    {
+      case: 'the session closing with a step pending',
+      reportsB: false,
+      end: (part) => part.harness.emit('chat.sessionClosed', sessionClosed('row-7')),
+      phase: 'done',
+      stepB: { result: 'failed', detail: 'no result reported' },
+    },
+    {
+      case: 'the process crashing with a step pending',
+      reportsB: false,
+      end: (part) =>
+        part.harness.emit('chat.processEnded', processEnded('row-7', 'crash')),
+      phase: 'done',
+      stepB: { result: 'failed', detail: 'apply session crashed' },
+    },
+    {
+      case: 'a clean process end with a step pending',
+      reportsB: false,
+      end: (part) =>
+        part.harness.emit('chat.processEnded', processEnded('row-7', 'clean')),
+      phase: 'running',
+      stepB: { result: 'pending', detail: null },
+    },
+    {
+      case: 'another row closing',
+      reportsB: false,
+      end: (part) => part.harness.emit('chat.sessionClosed', sessionClosed('row-8')),
+      phase: 'running',
+      stepB: { result: 'pending', detail: null },
+    },
+  ])('start_ApplyFinish: $case', async ({ reportsB, end, phase, stepB }) => {
+    const part = await applyingPart();
+    const apply = { rowId: 'row-7', sessionId: null };
+    await part.reportStep(apply, {
+      factory: 'retro',
+      slug: 'a',
+      result: 'done',
+      detail: 'abc1234',
+    });
+    if (reportsB) {
+      await part.reportStep(apply, {
+        factory: 'watch',
+        slug: 'b',
+        result: 'done',
+        detail: 'def5678',
+      });
+    }
+    const runs = part.runs().length;
+
+    end(part);
+    await settled();
+
+    const state = part.state();
+    expect(state?.apply.phase).toBe(phase);
+    expect(state?.apply.steps[1]).toMatchObject(stepB);
+    expect(Object.hasOwn(state?.decisions ?? {}, 'retro/a')).toBe(false);
+    expect(state?.failures['watch/b']).toBe(
+      stepB.result === 'failed' ? stepB.detail : undefined,
+    );
+    expect(part.runs()).toHaveLength(phase === 'done' ? runs + 1 : runs);
+  });
+
+  it('finishes on the turn end after a pending step reports', async () => {
+    const part = await applyingPart();
+    const apply = { rowId: 'row-7', sessionId: null };
+    const turnEnds = () =>
+      part.harness.emit('chat.turnFinished', { sessionId: 'row-7', how: 'idle' });
+    await part.reportStep(apply, { factory: 'retro', slug: 'a', result: 'done', detail: 'abc' });
+    turnEnds();
+
+    await part.reportStep(apply, { factory: 'watch', slug: 'b', result: 'done', detail: 'def' });
+    turnEnds();
+    await settled();
+
+    expect(part.state()?.apply.phase).toBe('done');
+    expect(part.state()?.failures).toEqual({});
+    expect(
+      await part.harness.files.stat(`/data/factory/${DECISIONS_PATH}`),
+    ).toBeNull();
+  });
+
+  it('keeps saved decisions across a restart', async () => {
+    const part = await decidedPart();
+
+    await part.harness.restart();
+    await settled();
+
+    expect(part.state()?.decisions).toEqual({
+      'retro/a': { decision: 'approve', reason: null },
+      'watch/b': { decision: 'keep', reason: null },
+    });
+  });
+
+  it.each<{
+    case: string;
+    arrange: (part: Awaited<ReturnType<typeof startPart>>) => Promise<void>;
+    phase: 'running' | 'done';
+    stepB: { result: string; detail: string | null };
+  }>([
+    {
+      case: 'a row chat no longer holds',
+      arrange: async (part) => {
+        part.fakes.heldRows.clear();
+      },
+      phase: 'done',
+      stepB: { result: 'failed', detail: 'apply session lost' },
+    },
+    {
+      case: 'an idle row with every step reported',
+      arrange: async (part) => {
+        await part.reportStep(
+          { rowId: 'row-7', sessionId: null },
+          { factory: 'watch', slug: 'b', result: 'done', detail: 'def' },
+        );
+        part.harness.state
+          .publish(chatSessionSlot)
+          .set('row-7', { activity: 'idle' } as ChatSessionInfo);
+      },
+      phase: 'done',
+      stepB: { result: 'done', detail: 'def' },
+    },
+    {
+      case: 'an idle row with a step pending',
+      arrange: async (part) => {
+        part.harness.state
+          .publish(chatSessionSlot)
+          .set('row-7', { activity: 'idle' } as ChatSessionInfo);
+      },
+      phase: 'running',
+      stepB: { result: 'pending', detail: null },
+    },
+    {
+      case: 'a working row with every step reported',
+      arrange: async (part) => {
+        await part.reportStep(
+          { rowId: 'row-7', sessionId: null },
+          { factory: 'watch', slug: 'b', result: 'done', detail: 'def' },
+        );
+        part.harness.state
+          .publish(chatSessionSlot)
+          .set('row-7', { activity: 'working' } as ChatSessionInfo);
+      },
+      phase: 'running',
+      stepB: { result: 'done', detail: 'def' },
+    },
+  ])('start_Restart: $case', async ({ arrange, phase, stepB }) => {
+    const part = await applyingPart();
+    await part.reportStep(
+      { rowId: 'row-7', sessionId: null },
+      { factory: 'retro', slug: 'a', result: 'done', detail: 'abc' },
+    );
+    await arrange(part);
+
+    await part.harness.restart();
+    await settled();
+
+    expect(part.state()?.apply.phase).toBe(phase);
+    expect(part.state()?.apply.steps[1]).toMatchObject(stepB);
+  });
+
+  it('stops offering report_factory_step on stop', async () => {
+    const part = await startPart();
+
+    await part.harness.stop();
+
+    expect(part.disposedTools()).toBe(1);
+  });
+});
+
+// A finished run of `Retro weekly` for the occurrence `occurrence`, started two minutes after it.
+const finishedRun = (occurrence: number): RunHistoryEntry => ({
+  taskId: 'a1b2c3d4',
+  occurrence,
+  at: occurrence + 2 * MINUTE,
+  outcome: 'finished',
+  reason: null,
+  rowId: `row-${occurrence}`,
+  processId: null,
+  viewed: false,
+});
+
+const runKey = (occurrence: number) =>
+  `a1b2c3d4/${occurrence}/${occurrence + 2 * MINUTE}`;
+
+// Thursday 09:00, the clock's first day.
+const THURSDAY_RETRO = { kind: 'weekly', day: 4, time: '09:00' } as const;
+
+describe('factoryMainPart surfacing', () => {
+  it('counts the finished factory runs unseen until the mode shows, marks a run seen at once while it shows, and prunes the marks to the week', async () => {
+    const part = await startPart();
+    const monday = -3 * DAY;
+    const tuesday = -2 * DAY;
+    const wednesday = -DAY;
+
+    part.setScheduling([
+      taskView('Retro weekly', THURSDAY_RETRO, [finishedRun(monday), finishedRun(tuesday)]),
+    ]);
+    expect(part.state()?.unseen).toBe(2);
+
+    part.showMode(FACTORY_MODE_QUALIFIED_ID);
+    expect(part.state()?.unseen).toBe(0);
+
+    part.setScheduling([
+      taskView('Retro weekly', THURSDAY_RETRO, [
+        finishedRun(monday),
+        finishedRun(tuesday),
+        finishedRun(wednesday),
+      ]),
+    ]);
+    expect(part.state()?.unseen).toBe(0);
+
+    part.showMode('chat.main');
+    part.setScheduling([taskView('Retro weekly', THURSDAY_RETRO, [finishedRun(wednesday)])]);
+    await settled();
+
+    expect(part.state()?.unseen).toBe(0);
+    expect((await part.storeFile()).seenRuns).toEqual([runKey(wednesday)]);
+  });
+
+  it('sends the batch toast once a day and opens Factory on the next focus, once', async () => {
+    const part = await startPart();
+    part.harness.advance(10 * HOUR);
+    const ranToday = [taskView('Retro weekly', THURSDAY_RETRO, [finishedRun(9 * HOUR)])];
+
+    part.setScheduling(ranToday);
+    part.setScheduling(ranToday);
+    expect(part.toasts()).toEqual([BATCH_TOAST]);
+
+    part.focus(true);
+    await settled();
+    part.focus(false);
+    part.focus(true);
+    await settled();
+
+    expect(part.opens()).toBe(1);
+    expect((await part.storeFile()).openPendingDay).toBeNull();
+  });
+
+  it('sends no batch toast and marks no open while the mode shows in the focused window', async () => {
+    const part = await startPart();
+    part.harness.advance(10 * HOUR);
+    part.focus(true);
+    part.showMode(FACTORY_MODE_QUALIFIED_ID);
+
+    part.setScheduling([taskView('Retro weekly', THURSDAY_RETRO, [finishedRun(9 * HOUR)])]);
+    await settled();
+
+    expect(part.toasts()).toEqual([]);
+    expect(await part.storeFile()).toMatchObject({
+      toastedDay: '1970-01-01',
+      openPendingDay: null,
+    });
+  });
+
+  it("drops an earlier day's open mark on focus without opening", async () => {
+    const part = await startPart();
+    part.harness.advance(10 * HOUR);
+    part.setScheduling([taskView('Retro weekly', THURSDAY_RETRO, [finishedRun(9 * HOUR)])]);
+    part.harness.advance(DAY);
+
+    part.focus(true);
+    await settled();
+
+    expect(part.opens()).toBe(0);
+    expect((await part.storeFile()).openPendingDay).toBeNull();
   });
 });
