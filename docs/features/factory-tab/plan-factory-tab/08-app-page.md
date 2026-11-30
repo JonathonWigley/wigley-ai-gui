@@ -1,6 +1,6 @@
 # 08 — Factory mode page: overview, task walk, apply sheets, layout
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · adds the Factory layout contract and the page's state machine, which 09 drives by key and fixture
 Wave: 2 · Depends on: 05, 14

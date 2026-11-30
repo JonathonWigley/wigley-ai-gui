@@ -1,0 +1,329 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CommandArgShape } from '../../../contracts/commands';
+import type { ToastAction, ToastTone } from '../../../contracts/plugin';
+import { uiStateOver } from '../../../shared/fake-ui-state.test-support';
+import { posixPaths } from '../../../shared/paths/posix-paths';
+import { noLayoutState } from '../../../shared/page/layout-host/fake-layout-state.test-support';
+import { recordingAnchors } from '../../../shared/page/layout-host/test-layouts';
+import { NO_FENCES } from '../../../shared/page/markdown-mount.test-support';
+import {
+  type FocusFakeDocument,
+  type FocusFakeElement,
+  installFocusFakeDom,
+} from '../../../shared/page/test-dom';
+import type {
+  FactoryCandidate,
+  FactoryState,
+  FactoryToast,
+} from '../contract';
+import { factoryManifest } from '../manifest';
+import { createFactoryView } from './factory-view';
+
+function candidate(
+  slug: string,
+  overrides: Partial<FactoryCandidate> = {},
+): FactoryCandidate {
+  return {
+    slug,
+    title: `${slug} title`,
+    kind: 'skill-fix',
+    severity: null,
+    status: 'carded',
+    queue: 'card',
+    finding: '',
+    sessions: [],
+    proposal: null,
+    draft: 'fresh',
+    evidence: { kind: 'untested', reason: 'not yet' },
+    signal: null,
+    on_approve: '',
+    commit: null,
+    ...overrides,
+  };
+}
+
+// Task t1 runs the `retro` factory, whose findings are, in order: the
+// committed notice n1, the card c1 and the rejected notice r1.
+function factoryState(
+  decisions: FactoryState['decisions'] = {},
+): FactoryState {
+  return {
+    status: 'ready',
+    error: null,
+    unseen: 0,
+    week: {
+      start: '2026-11-30',
+      counts: { scheduled: 1, ran: 1, paused: 0, missed: 0 },
+      notes: [],
+    },
+    tasks: [
+      {
+        taskId: 't1',
+        name: 'Retro weekly',
+        due: '2026-11-30T08:00:00',
+        factory: 'retro',
+        result: 'ran',
+        runs: [{ at: '2026-11-30T08:01:00', outcome: 'done', rowId: null }],
+        toDecide: 1,
+      },
+    ],
+    report: {
+      schema: 'factory.report/1',
+      generated: '',
+      week_start: '2026-11-30',
+      watch: [],
+      blockers: [],
+      factories: [
+        {
+          name: 'retro',
+          task: 'Retro weekly',
+          kind: 'retro',
+          report: null,
+          runs: [],
+          candidates: [
+            candidate('n1', { queue: 'notice', status: 'committed' }),
+            candidate('c1'),
+            candidate('r1', { queue: 'notice', status: 'rejected' }),
+          ],
+        },
+      ],
+    },
+    decisions,
+    failures: {},
+    apply: { phase: 'idle', sessionRow: null, steps: [] },
+  };
+}
+
+// The manifest's arg shape for a `factory.<command>` id, as the app's
+// registry answers it.
+function argShapeOf(id: string): CommandArgShape | undefined {
+  const commands: Record<string, { arg?: CommandArgShape }> =
+    factoryManifest.commands;
+  return id.startsWith('factory.')
+    ? commands[id.slice('factory.'.length)]?.arg
+    : undefined;
+}
+
+// A shown view over `decisions`, showing the overview. `runs` records each
+// command the view ran with its arg, `logs` each log line, `toasts` each
+// toast with its action.
+function factorySetup(
+  options: {
+    decisions?: FactoryState['decisions'];
+    isShown?: boolean;
+  } = {},
+) {
+  const runs: [string, unknown][] = [];
+  const logs: string[] = [];
+  const toasts: [string, ToastTone, ToastAction | undefined][] = [];
+  const mode = { isShown: options.isShown ?? true };
+  const { keys } = recordingAnchors();
+  const view = createFactoryView({
+    markdown: {
+      block: (text) => text,
+      inline: (text) => text,
+      document: async (text) => text,
+      ...NO_FENCES,
+    },
+    paths: posixPaths,
+    homeDir: '/home/me',
+    clock: { now: () => new Date('2026-11-30T12:00:00').getTime() },
+    uiState: uiStateOver(new Map()),
+    timers: { set: () => 0, clear: () => undefined },
+    log: (line) => logs.push(line),
+    toast: (text, tone, action) => toasts.push([text, tone, action]),
+    keys,
+    platform: 'macos',
+    state: noLayoutState,
+    commands: {
+      exists: () => true,
+      argShape: argShapeOf,
+      run: (id, arg) => runs.push([id, arg]),
+    },
+    openDoc: () => undefined,
+    setScope: () => undefined,
+    setResizeTarget: () => undefined,
+    setFocusTarget: () => undefined,
+    pushScope: () => ({
+      pop: () => undefined,
+      dispose: () => undefined,
+      onBaseChanged: () => ({ dispose: () => undefined }),
+    }),
+    runKey: (key, arg) => runs.push([key.id, arg]),
+    isShown: () => mode.isShown,
+    setContext: () => undefined,
+    setCount: () => undefined,
+  });
+  view.stateChanged(factoryState(options.decisions));
+  if (mode.isShown) {
+    view.shown();
+  }
+  // Opens the walk on `key`, then forgets what getting there ran and logged.
+  const walkTo = (key: string) => {
+    view.reviewTask('t1');
+    view.selectFinding(key);
+    runs.length = 0;
+    logs.length = 0;
+  };
+  return { view, runs, logs, toasts, walkTo };
+}
+
+const KEPT = { decision: 'keep', reason: null } as const;
+
+let fakeDocument: FocusFakeDocument;
+
+beforeEach(() => {
+  fakeDocument = installFocusFakeDom((name, value) =>
+    vi.stubGlobal(name, value),
+  );
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('factory view decisions', () => {
+  it.each([
+    {
+      case: 'x on a notice reverts it',
+      decisions: {},
+      at: 'retro/n1',
+      press: 'reject',
+      runs: [
+        [
+          'factory.decide',
+          { factory: 'retro', slug: 'n1', decision: 'revert', reason: '' },
+        ],
+      ],
+      log: 'decided n1 revert',
+    },
+    {
+      case: 'x on a rejected notice does nothing',
+      decisions: { 'retro/n1': KEPT },
+      at: 'retro/r1',
+      press: 'reject',
+      runs: [],
+      log: 'reject ignored: r1 has nothing to revert',
+    },
+    {
+      case: 'a on a notice does nothing',
+      decisions: {},
+      at: 'retro/n1',
+      press: 'approve',
+      runs: [],
+      log: 'approve ignored: n1 is a notice',
+    },
+    {
+      case: 'the decision held already is cleared',
+      decisions: {
+        'retro/n1': KEPT,
+        'retro/c1': { decision: 'approve', reason: 'why' },
+      },
+      at: 'retro/c1',
+      press: 'approve',
+      runs: [['factory.undecide', { factory: 'retro', slug: 'c1' }]],
+      log: 'undecided c1',
+    },
+  ] as const)('$case', ({ decisions, at, press, runs, log }) => {
+    const setup = factorySetup({ decisions });
+    setup.walkTo(at);
+
+    setup.view.commands[press]();
+
+    expect(setup.runs).toEqual(runs);
+    expect(setup.logs).toContain(log);
+  });
+
+  it.each([
+    { case: 'none', saved: null, draft: null, reason: '' },
+    { case: 'the saved reason', saved: 'saved', draft: null, reason: 'saved' },
+    { case: 'the draft over the saved', saved: 'saved', draft: 'draft', reason: 'draft' },
+  ])('a decision carries $case', ({ saved, draft, reason }) => {
+    const setup = factorySetup({
+      decisions: {
+        'retro/n1': KEPT,
+        ...(saved === null
+          ? {}
+          : { 'retro/c1': { decision: 'keep' as const, reason: saved } }),
+      },
+    });
+    setup.walkTo('retro/c1');
+    if (draft !== null) {
+      setup.view.commands.reason();
+      (fakeDocument.activeElement as FocusFakeElement).value = draft;
+      setup.view.commands.boxAccept();
+      setup.runs.length = 0;
+    }
+
+    setup.view.commands.approve();
+
+    expect(setup.runs).toEqual([
+      [
+        'factory.decide',
+        { factory: 'retro', slug: 'c1', decision: 'approve', reason },
+      ],
+    ]);
+  });
+
+  it("saving a reason saves the finding's decision again with it", () => {
+    const setup = factorySetup({
+      decisions: {
+        'retro/n1': KEPT,
+        'retro/c1': { decision: 'reject', reason: null },
+      },
+    });
+    setup.walkTo('retro/c1');
+    setup.view.commands.reason();
+    (fakeDocument.activeElement as FocusFakeElement).value = '  stale  ';
+
+    setup.view.commands.boxAccept();
+
+    expect(setup.runs).toEqual([
+      [
+        'factory.decide',
+        { factory: 'retro', slug: 'c1', decision: 'reject', reason: 'stale' },
+      ],
+    ]);
+    expect(setup.logs).toContain('reason saved c1');
+  });
+
+  it('moving off an undecided notice marks it seen, then moves once', () => {
+    const setup = factorySetup();
+    setup.walkTo('retro/n1');
+
+    setup.view.commands.nextFinding();
+
+    expect(setup.runs).toEqual([
+      [
+        'factory.decide',
+        { factory: 'retro', slug: 'n1', decision: 'keep', reason: '' },
+      ],
+    ]);
+    expect(setup.logs).toContain('finding 2 of 3 c1 title');
+  });
+});
+
+describe('factory view keys and toasts', () => {
+  it('a key while Factory is hidden does nothing', () => {
+    const setup = factorySetup({ isShown: false });
+
+    setup.view.commands.approve();
+
+    expect(setup.logs).toContain('approve ignored: Factory is hidden');
+    expect(setup.runs).toEqual([]);
+  });
+
+  it.each([
+    {
+      offersOpen: true,
+      action: { label: 'Open', command: 'factory.open' },
+    },
+    { offersOpen: false, action: undefined },
+  ])("main's toast offers Open: $offersOpen", ({ offersOpen, action }) => {
+    const setup = factorySetup();
+    const toast: FactoryToast = { text: 'Applied 2', tone: 'info', offersOpen };
+
+    setup.view.toastReceived(toast);
+
+    expect(setup.toasts).toEqual([['Applied 2', 'info', action]]);
+  });
+});

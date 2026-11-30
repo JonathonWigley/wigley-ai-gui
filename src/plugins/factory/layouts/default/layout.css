@@ -1,0 +1,496 @@
+/* The default layout's overview, walk, card, summary and apply sheets. */
+
+/* A pane fills its host: what scrolls, then the bottom bar. */
+.factory-pane {
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+}
+
+.factory-pane--overview {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.factory-pane--walk {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.factory-scroll {
+  overflow-y: auto;
+  padding: var(--wg-space-4) var(--wg-space-6);
+}
+
+.factory-muted {
+  color: var(--wg-fg-tertiary);
+}
+
+.factory-hint {
+  color: var(--wg-fg-tertiary);
+  font-size: var(--wg-text-12);
+}
+
+/* Overview header, attention box and counts. */
+.factory-header-title {
+  align-items: baseline;
+  display: flex;
+  gap: var(--wg-space-3);
+  justify-content: space-between;
+}
+
+.factory-heading {
+  font-size: var(--wg-text-20);
+  font-weight: var(--wg-weight-semibold);
+  margin: 0;
+}
+
+.factory-sentence {
+  color: var(--wg-fg-secondary);
+  font-size: var(--wg-text-13);
+  margin: var(--wg-space-1) 0 var(--wg-space-4);
+  max-width: var(--wg-prose-measure);
+}
+
+.factory-attention {
+  margin-bottom: var(--wg-space-4);
+}
+
+.factory-attention-head {
+  font-size: var(--wg-text-13);
+  font-weight: var(--wg-weight-semibold);
+  margin: 0 0 var(--wg-space-1);
+}
+
+.factory-attention-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-1);
+  margin: 0;
+  padding-left: var(--wg-space-4);
+}
+
+.factory-strong {
+  font-weight: var(--wg-weight-semibold);
+}
+
+.factory-counts {
+  display: flex;
+  gap: var(--wg-space-8);
+}
+
+.factory-stat {
+  display: flex;
+  flex-direction: column;
+}
+
+.factory-stat-value {
+  font-size: var(--wg-text-20);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--wg-weight-semibold);
+}
+
+.factory-stat-label,
+.factory-note {
+  color: var(--wg-fg-tertiary);
+  font-size: var(--wg-text-12);
+}
+
+.factory-note {
+  margin: var(--wg-space-2) 0 0;
+}
+
+/* The task table: the column head and each row share one grid. */
+.factory-columns,
+.factory-task-cells {
+  align-items: center;
+  column-gap: var(--wg-space-3);
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.factory-columns {
+  border-bottom: 1px solid var(--wg-border-default);
+  color: var(--wg-fg-tertiary);
+  font-size: var(--wg-text-12);
+  font-weight: var(--wg-weight-medium);
+  margin-top: var(--wg-space-4);
+  padding: var(--wg-space-1) var(--wg-space-2);
+}
+
+.factory-task-row {
+  border-bottom: 1px solid var(--wg-border-subtle);
+  border-radius: var(--wg-radius-sm);
+  cursor: pointer;
+  font-size: var(--wg-text-13);
+  padding: var(--wg-space-1_5) var(--wg-space-2);
+}
+
+.factory-task-row.is-cursor {
+  background: var(--wg-accent-tint);
+  box-shadow: inset 0 0 0 1px var(--wg-focus-border);
+}
+
+.factory-cell {
+  align-items: center;
+  display: flex;
+  font-variant-numeric: tabular-nums;
+  gap: var(--wg-space-1_5);
+  min-width: 0;
+}
+
+.factory-cell--action {
+  justify-content: flex-end;
+}
+
+.factory-task-cell,
+.factory-result-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.factory-to-decide {
+  color: var(--wg-status-warning);
+  font-weight: var(--wg-weight-semibold);
+}
+
+.factory-row-prompt {
+  display: flex;
+  gap: var(--wg-space-3);
+  justify-content: flex-end;
+  padding-top: var(--wg-space-1);
+}
+
+/* The bottom bar under each screen. */
+.factory-bottom-bar {
+  align-items: center;
+  background: var(--wg-card-background);
+  border-top: 1px solid var(--wg-border-default);
+  display: flex;
+  gap: var(--wg-space-3);
+  justify-content: space-between;
+  padding: var(--wg-space-2) var(--wg-space-6);
+}
+
+.factory-bottom-text {
+  color: var(--wg-fg-secondary);
+  font-size: var(--wg-text-13);
+}
+
+/* The walk's header, mini-list and card. */
+.factory-walk-head {
+  align-items: baseline;
+  border-bottom: 1px solid var(--wg-border-subtle);
+  display: flex;
+  gap: var(--wg-space-3);
+  justify-content: space-between;
+  padding: var(--wg-space-3) var(--wg-space-6);
+}
+
+.factory-crumbs {
+  align-items: baseline;
+  display: flex;
+  gap: var(--wg-space-1_5);
+  min-width: 0;
+}
+
+.factory-crumb-back {
+  background: none;
+  border: 0;
+  color: var(--wg-fg-link);
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+}
+
+.factory-crumb-sep {
+  color: var(--wg-fg-tertiary);
+}
+
+.factory-crumb-task {
+  font-weight: var(--wg-weight-semibold);
+}
+
+.factory-walk-place {
+  align-items: baseline;
+  color: var(--wg-fg-secondary);
+  display: flex;
+  font-variant-numeric: tabular-nums;
+  gap: var(--wg-space-1);
+}
+
+.factory-findings {
+  padding: var(--wg-space-2);
+}
+
+.factory-finding {
+  border-radius: var(--wg-radius-md);
+  cursor: pointer;
+  display: flex;
+  gap: var(--wg-space-2);
+  padding: var(--wg-space-1_5) var(--wg-space-2);
+}
+
+.factory-finding.is-cursor {
+  background: var(--wg-accent-tint);
+}
+
+.factory-findings:not(.is-pane-inactive) .factory-finding.is-cursor {
+  box-shadow: inset 0 0 0 1px var(--wg-focus-border);
+}
+
+.factory-finding-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.factory-finding-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.factory-finding.is-cursor .factory-finding-title {
+  font-weight: var(--wg-weight-semibold);
+}
+
+.factory-finding-kind {
+  color: var(--wg-fg-tertiary);
+  font-size: var(--wg-text-12);
+}
+
+.factory-mark--cursor {
+  color: var(--wg-fg);
+}
+
+.factory-mark--success {
+  color: var(--wg-status-success);
+}
+
+.factory-mark--error {
+  color: var(--wg-status-error);
+}
+
+.factory-mark--secondary {
+  color: var(--wg-fg-secondary);
+}
+
+.factory-mark--tertiary {
+  color: var(--wg-fg-tertiary);
+}
+
+.factory-card-pane {
+  padding: var(--wg-space-4) var(--wg-space-6);
+}
+
+.factory-card,
+.factory-decision {
+  max-width: var(--wg-prose-measure);
+}
+
+.factory-card-title {
+  font-size: var(--wg-text-14);
+  font-weight: var(--wg-weight-semibold);
+  margin: 0;
+}
+
+.factory-card > .factory-muted {
+  font-size: var(--wg-text-12);
+  margin: var(--wg-space-0_5) 0 0;
+}
+
+.factory-section {
+  margin-top: var(--wg-space-4);
+}
+
+.factory-section-head {
+  color: var(--wg-fg-secondary);
+  font-size: var(--wg-text-12);
+  font-weight: var(--wg-weight-semibold);
+  margin: 0 0 var(--wg-space-1);
+}
+
+.factory-section p {
+  margin: 0 0 var(--wg-space-1);
+}
+
+.factory-session {
+  display: flex;
+  gap: var(--wg-space-2);
+}
+
+.factory-session-id,
+.factory-path {
+  font-family: var(--wg-font-mono);
+}
+
+.factory-path {
+  color: var(--wg-fg-tertiary);
+  font-size: var(--wg-text-12);
+}
+
+.factory-edit-path {
+  align-items: center;
+  display: flex;
+  gap: var(--wg-space-2);
+}
+
+/* Evidence: a trial's grid of bars, a grade, an untested box. */
+.factory-trial-head {
+  align-items: center;
+  display: flex;
+  gap: var(--wg-space-2);
+}
+
+.factory-trial-model {
+  color: var(--wg-fg-secondary);
+  font-size: var(--wg-text-12);
+  font-weight: var(--wg-weight-semibold);
+}
+
+.factory-trial {
+  align-items: center;
+  column-gap: var(--wg-space-3);
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  row-gap: var(--wg-space-1);
+}
+
+.factory-trial-head-cell {
+  color: var(--wg-fg-tertiary);
+  font-size: var(--wg-text-12);
+}
+
+.factory-trial-case {
+  align-items: center;
+  display: flex;
+  gap: var(--wg-space-1);
+}
+
+.factory-trial-arm {
+  align-items: center;
+  display: flex;
+  font-variant-numeric: tabular-nums;
+  gap: var(--wg-space-2);
+}
+
+.factory-bar {
+  background: var(--wg-block-background);
+  border-radius: var(--wg-radius-sm);
+  display: block;
+  flex: 1 1 auto;
+  height: var(--wg-space-1_5);
+  overflow: hidden;
+}
+
+.factory-bar-fill {
+  display: block;
+  height: 100%;
+  width: calc(var(--factory-bar-share) * 100%);
+}
+
+.factory-bar-fill--control {
+  background: var(--wg-fg-tertiary);
+}
+
+.factory-bar-fill--treatment {
+  background: var(--wg-status-success);
+}
+
+.factory-bar-text {
+  font-size: var(--wg-text-12);
+}
+
+.factory-untested {
+  border: 1px dashed var(--wg-border-strong);
+  border-radius: var(--wg-radius-md);
+  padding: var(--wg-space-2) var(--wg-space-3);
+}
+
+/* The decision area, over a rule. */
+.factory-decision {
+  border-top: 1px solid var(--wg-border-default);
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-2);
+  margin-top: var(--wg-space-4);
+  padding-top: var(--wg-space-4);
+}
+
+.factory-decision-buttons,
+.factory-reason-row,
+.factory-sheet-actions,
+.factory-sheet-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wg-space-2);
+}
+
+.factory-decision > .factory-muted {
+  font-size: var(--wg-text-12);
+  margin: 0;
+}
+
+/* The summary under the walk's header. */
+.factory-summary {
+  align-items: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-3);
+  padding: var(--wg-space-4) var(--wg-space-6);
+}
+
+.factory-summary-line {
+  margin: 0;
+}
+
+/* The confirm, running and done sheets. */
+.factory-sheet-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-3);
+  max-width: var(--wg-prose-measure);
+  padding: var(--wg-space-4) var(--wg-space-6);
+}
+
+.factory-sheet-head {
+  justify-content: space-between;
+}
+
+.factory-sheet-title {
+  font-size: var(--wg-text-16);
+  font-weight: var(--wg-weight-semibold);
+  margin: 0;
+}
+
+.factory-sheet-panel > .factory-muted {
+  margin: 0;
+}
+
+.factory-confirm-items,
+.factory-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.factory-confirm-item,
+.factory-step {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wg-space-2);
+}
+
+.factory-step-detail {
+  color: var(--wg-fg-tertiary);
+  font-size: var(--wg-text-12);
+}
+
+.factory-step-detail.is-failed {
+  color: var(--wg-status-error);
+}

@@ -1,6 +1,6 @@
 # 04 — `report.py`, its tests and the `auri.json` `factory` section
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: deep · writes contract A, the JSON the app reads, from ledger, measures, report and doc-trial files
 Wave: 2 · Depends on: 01, 02, 03

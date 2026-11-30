@@ -424,5 +424,8 @@ Review base: 6ef61880
 - 05: FactoryReport.schema and FactoryDecisionsFile.schema typed as their literal constants, so 06 narrows before casting; FactoryCandidate.kind is string; refresh in group report, decide/undecide/apply in group decisions — worker · group 05
 - 05: npm run lint's layer check fails ('builtInManifests misses ./factory/manifest') until task 09 registers the manifest; the other lint checks pass, so the wave counts as compiled — main agent · group 05
 - 14: shell-chrome test uses docs.openDoc, the fake kit's registered command, in place of factory.open — worker · group 14
+- 04's auri.json block (a strategies list with an id) is stale: plan.md contract D, 05's decision and 04's own Done-when assert the flat object {report, apply, folder}; 04 builds the flat object — main agent
+- 04's version bump: origin/main holds wigley 3.4.3 (fetched in the ai worktree), so 04 sets 3.5.0 in both manifests — main agent
+- Contract D's 'python3 <path> report' line is the run's meaning, not its exact argv: 06 runs <resolved python> -X utf8 <script> report through resolveProgram('python'), as its task document and factory/design.md § The binding say — main agent
 ### Review rounds
 ### Test gate

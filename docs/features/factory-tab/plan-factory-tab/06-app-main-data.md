@@ -1,6 +1,6 @@
 # 06 — Factory main: binding, report runs, schedule join, state slot
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: deep · crosses processes and async: a python run, file watches with debounce, the contributions registry and scheduling's slot, joined on a clock
 Wave: 2 · Depends on: 05
