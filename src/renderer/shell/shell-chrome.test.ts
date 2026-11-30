@@ -689,4 +689,26 @@ describe('mountShellChrome', () => {
       ).toEqual(dots);
     },
   );
+
+  // Breaks if the default toast drops its action, or its button runs the
+  // command outside the kit.
+  it('drawToast_Action_DefaultDrawsAButtonThatRunsTheCommand', () => {
+    const { chrome, runs } = mountChrome();
+    chrome.setLayouts(shownMine());
+    const layer = new FakeElement('div');
+
+    const drawn = chrome.drawToast(asHtml(layer), {
+      text: 'Factory ready',
+      tone: 'info',
+      action: { label: 'Open', command: REGISTERED },
+    });
+
+    const button = asFake(drawn.element).querySelector('.toast-action');
+    expect(button?.tagName).toBe('BUTTON');
+    expect(button?.querySelector('.ui-button-label')?.textContent).toBe('Open');
+
+    button?.click();
+
+    expect(runs).toEqual([[REGISTERED, undefined]]);
+  });
 });

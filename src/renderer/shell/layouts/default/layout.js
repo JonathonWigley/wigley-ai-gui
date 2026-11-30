@@ -120,6 +120,12 @@ const layout = {
       kit.statusDot(root, dot);
     }
     kit.el(root, 'span', 'toast-text', input.text);
+    if (input.action !== undefined) {
+      const { label, command } = input.action;
+      kit
+        .button(root, label, command, { keys: kit.keys(command) })
+        .classList.add('toast-action');
+    }
     return root;
   },
 };

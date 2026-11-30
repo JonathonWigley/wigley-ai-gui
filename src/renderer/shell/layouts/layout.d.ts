@@ -5,15 +5,22 @@ import type { BaseKit } from '../../../shared/page/layout-host/kit';
 // that shows a mode, the shown mode's mark (`is-shown`, `aria-current`) on its activity item, the activity bar's
 // groups and order, and the bar's state on its area element: `is-expanded` while it peeks or its pin applies,
 // `is-peeking` and `is-pinned`, so a layout's CSS shows the expanded look under `.is-expanded`. For a toast it keeps
-// the toasts layer, `data-tone` and `role="status"` on the toast's root, the fade in, the 4000 ms it shows for and its
-// removal.
+// the toasts layer, `data-tone` and `role="status"` on the toast's root, the fade in, the 4000 ms it shows for (10 000 ms
+// with an action) and its removal; a click on a button inside the toast removes it.
 
 // The same members as `ToastTone` in the app's plugin contract, which this file cannot import;
 // `toast-tone.test-d.ts` checks the two stay equal.
 export type ToastTone = 'success' | 'info' | 'error';
+// The same shape as `ToastAction` in the app's plugin contract: a button's label and the qualified id of the command
+// it runs; `toast-tone.test-d.ts` checks the two stay equal.
+export interface ToastAction {
+  label: string;
+  command: string;
+}
 export interface ToastInput {
   text: string;
   tone: ToastTone;
+  action?: ToastAction;
 }
 
 // The shown mode's context: its title, and its detail or null.
@@ -87,8 +94,9 @@ export interface Layout {
     input: ActivityPinInput,
     kit: ShellKit,
   ): HTMLElement;
-  // A toast's whole look, drawn once per toast into the toasts layer. A shown toast keeps the layout it drew with; a
-  // layout change applies from the next toast.
+  // A toast's whole look, drawn once per toast into the toasts layer. `input.action`, when set, draws as a button that
+  // runs `action.command` (`kit.button`). A shown toast keeps the layout it drew with; a layout change applies from the
+  // next toast.
   toast?(parent: HTMLElement, input: ToastInput, kit: ShellKit): HTMLElement;
 }
 
