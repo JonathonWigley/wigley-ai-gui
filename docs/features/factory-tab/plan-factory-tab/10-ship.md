@@ -23,8 +23,8 @@ Commit:    none of its own; `wigley-push` commits the app's changelog release
 
 1. **ai first**, since the app's tab binds to the plugin's `auri.json`:
    `wigley-push /Users/jonathonwigley/Documents/.worktrees/ai-factory-tab`. It rebases onto `main`,
-   fast-forwards, removes the worktree, pushes and updates the plugin. Local `main` was 16 commits
-   ahead of origin at plan time (retro and watch commits); they travel with this push. Exit 3 means
+   fast-forwards, removes the worktree, pushes and updates the plugin. Any local `main` commits not yet
+   on origin (retro and watch runs) travel with this push. Exit 3 means
    `main` is busy: run it again. Any other refusal stops the task: report what it names.
 2. **App next:** `wigley-push /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-factory-tab`.
    It writes the changelog release and runs the secrets scan. The plan folder lives in this

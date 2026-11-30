@@ -57,10 +57,10 @@ itself.
 
 Measured at plan time. `wigley:make` re-runs each before the first group:
 
-- The app worktree is on `factory-tab`, branched from `wigley-ai-gui` `main` at `2e06eeca`:
+- The app worktree is on `factory-tab`, rebased onto `wigley-ai-gui` `main` at `7d40d84d`:
   `git -C /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-factory-tab log -1 --format=%h main`.
-- The `ai` worktree is on `factory-tab`, branched from local `main` at `f20109316`, which is 16
-  commits ahead of `origin/main` (retro and watch commits not yet pushed):
+- The `ai` worktree is on `factory-tab`, rebased onto local `main` at `e35383002`, level with
+  `origin/main` (0 commits ahead when last checked):
   `git -C /Users/jonathonwigley/Documents/ai rev-list --count origin/main..main`.
 - Scheduling publishes `schedulingStateSlot`: tasks with `history` (each entry's `occurrence`, `at`
   and `outcome`) and `unviewedRows`. Check with
