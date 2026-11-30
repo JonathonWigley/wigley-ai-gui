@@ -459,7 +459,10 @@ User-facing features, those other work builds on first.
   because of `docs/features/workflow-levels/design.md` § Decisions, "Large stays exactly as it was": published guidance
   against many agents on coding work is vendor evidence, and the log gives the user's own.
 - **An image, video, HTML and artifact viewer** — *needs a feature plan*: a viewer in the app, so a render or page
-  the agent asks the user to look at is visible inside the gui.
+  the agent asks the user to look at is visible inside the gui. Reference for the set of file kinds: Orca's viewers
+  (https://orca.dev/docs/editing/viewers) cover sandboxed HTML, Mermaid with pan and zoom, PDF, images with a
+  side-by-side diff of two versions, audio and video. The side-by-side image diff fits comparing a render against an
+  earlier commit's.
 - **Chatroom: resolve a thread from the viewer** — *needs a feature plan*: the room service has `resolveThread`
   (`src/plugins/chatroom/main/room-service.ts:1147`) but nothing calls it, so a thread stays open for good. Plan the
   viewer action (key, confirm, how a resolved thread lists and whether a new post reopens it) and an agent tool if
@@ -525,6 +528,43 @@ User-facing features, those other work builds on first.
   topic; the signals stay in the `wigley:orient` skill alone and the sweep reads them from there. Open: how a flagged
   item looks in the Work list. Source session: Claude Code 49101bd7-da5e-4e9a-9a9c-f8f54fe393d4 in
   /Users/jonathonwigley/Documents/dev/peoplefun/new-games-prototypes
+- **Annotate the Live view and send it to the session** — *needs a feature plan*: the user points at what is wrong
+  in the game instead of describing it. In the session hub's Live section (`src/plugins/live-view/`), a key freezes the
+  current frame and opens it in the notes markup editor (the `MarkupEditor` service, `src/renderer/fabric/`: pen,
+  text, arrow, box). Sending attaches the flattened PNG to the Live view's own session, with each mark's position in
+  Game View coordinates, so the agent can map a mark to a screen point. Several notes collect in a tray before one
+  send. Open: whether the send also carries the GameObject under each mark (a probe script run through the `unity`
+  CLI, as `game-view-probe.ts` reads the Game View's rect), and whether a prefab render shown in chat takes the same
+  annotate key. Reference: Orca's browser Design Mode (https://orca.dev/docs/browser/design-mode), which sends the
+  picked element, a cropped screenshot and its source file and line to the agent. Source session: Claude Code
+  54f5371c-c3cb-4a34-bee8-bf218fc06e72 in ~/Documents/ai.
+- **Answer a session that needs the user from a phone or another computer** — *needs a feature plan*: the user
+  answers a form or a short reply away from the desk. Today the app is local only: the session host and the relay
+  talk over a local socket. The first version shows the sessions that need the user, opens a forms round, primer or
+  confirm on a narrow screen, sends the answers, and sends a short chat message. Forms already carry structured
+  answers, so the page needs no chat transcript to answer them. Open: the transport (a web client the session host
+  serves over a private network such as Tailscale, or a relay service); pairing and auth (Orca pairs a phone by a
+  one-time code or QR code that expires in ten minutes); a push alert when a row turns Needs you (any push service
+  or app is third-party code, so the user approves it per package). Reference: Orca's `orca serve` remote server
+  and its mobile app (https://orca.dev/docs/ways-to-run, https://orca.dev/docs/mobile). Source session: Claude Code
+  54f5371c-c3cb-4a34-bee8-bf218fc06e72 in ~/Documents/ai.
+- **Several shells in a session's terminal drawer** — *needs a feature plan*: the drawer holds one shell per session
+  (`docs/features/terminal/design.md`), so a long watch command blocks the short commands the drawer is for. Add
+  tabs or side-by-side splits of shells inside the drawer, each kept in the session host's terminal table like the
+  first. The terminal design rejected a terminal session tab (the terminal pops up over the work) and one panel for
+  the whole window (it swaps shells as focus moves), so the shells stay inside each session's drawer. Open: tabs or
+  splits, their keys (`docs/keymap.md`), and which shell `terminal.type` types into. Reference: Orca's terminal
+  splits (https://orca.dev/docs/model/tabs-panes-splits). Source session: Claude Code
+  54f5371c-c3cb-4a34-bee8-bf218fc06e72 in ~/Documents/ai.
+- **Mocks of session side bar touches from Orca** — *agent-ready*: draw mocks so the user can pick which of these
+  touches to build; build none of them in this item. For each touch, draw the Sessions side bar as it is now and with
+  the touch, through `auri:visuals`, from the default sessions layout (`src/plugins/sessions/layouts/default/`) and
+  `DESIGN.md` tokens, and send them in one forms round with a build-or-skip question per touch. The touches:
+  a row whose session has new output the user has not seen draws its title in bold, in place of a badge; a session
+  that started other sessions (`start_session`) shows an "N children" chip; and a filter menu in the side bar head
+  that hides idle, scheduled or headless sessions. Add any other side bar touch Orca's worktree sidebar shows
+  (https://orca.dev/docs/model/worktrees) that Auri lacks. Each touch the user picks becomes its own follow-up.
+  Source session: Claude Code 54f5371c-c3cb-4a34-bee8-bf218fc06e72 in ~/Documents/ai.
 
 ## Code cleanup
 
