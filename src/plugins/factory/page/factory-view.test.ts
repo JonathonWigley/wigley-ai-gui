@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommandArgShape } from '../../../contracts/commands';
-import type { ToastAction, ToastTone } from '../../../contracts/plugin';
+import type {
+  CommandDecl,
+  ToastAction,
+  ToastTone,
+} from '../../../contracts/plugin';
 import { uiStateOver } from '../../../shared/fake-ui-state.test-support';
 import { posixPaths } from '../../../shared/paths/posix-paths';
 import { noLayoutState } from '../../../shared/page/layout-host/fake-layout-state.test-support';
@@ -91,8 +95,7 @@ function factoryState(decisions: FactoryState['decisions'] = {}): FactoryState {
 // The manifest's arg shape for a `factory.<command>` id, as the app's
 // registry answers it.
 function argShapeOf(id: string): CommandArgShape | undefined {
-  const commands: Record<string, { arg?: CommandArgShape }> =
-    factoryManifest.commands;
+  const commands: Record<string, CommandDecl> = factoryManifest.commands;
   return id.startsWith('factory.')
     ? commands[id.slice('factory.'.length)]?.arg
     : undefined;
@@ -162,7 +165,10 @@ function factorySetup(
   return { view, runs, logs, toasts, walkTo };
 }
 
-const KEPT = { decision: 'keep', reason: null } as const;
+const KEPT: FactoryState['decisions'][string] = {
+  decision: 'keep',
+  reason: null,
+};
 
 let fakeDocument: FocusFakeDocument;
 
@@ -176,7 +182,14 @@ afterEach(() => {
 });
 
 describe('factory view decisions', () => {
-  it.each([
+  it.each<{
+    case: string;
+    decisions: FactoryState['decisions'];
+    at: string;
+    press: 'approve' | 'reject';
+    runs: [string, unknown][];
+    log: string;
+  }>([
     {
       case: 'x on a notice reverts it',
       decisions: {},
@@ -217,7 +230,7 @@ describe('factory view decisions', () => {
       runs: [['factory.undecide', { factory: 'retro', slug: 'c1' }]],
       log: 'undecided c1',
     },
-  ] as const)('$case', ({ decisions, at, press, runs, log }) => {
+  ])('$case', ({ decisions, at, press, runs, log }) => {
     const setup = factorySetup({ decisions });
     setup.walkTo(at);
 
@@ -237,14 +250,11 @@ describe('factory view decisions', () => {
       reason: 'draft',
     },
   ])('a decision carries $case', ({ saved, draft, reason }) => {
-    const setup = factorySetup({
-      decisions: {
-        'retro/n1': KEPT,
-        ...(saved === null
-          ? {}
-          : { 'retro/c1': { decision: 'keep' as const, reason: saved } }),
-      },
-    });
+    const decisions: FactoryState['decisions'] = { 'retro/n1': KEPT };
+    if (saved !== null) {
+      decisions['retro/c1'] = { decision: 'keep', reason: saved };
+    }
+    const setup = factorySetup({ decisions });
     setup.walkTo('retro/c1');
     if (draft !== null) {
       setup.view.commands.reason();
