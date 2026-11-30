@@ -1,0 +1,415 @@
+# Factory tab — plan
+
+Feature: Factory tab · Implements: none · Ticket: none
+Target: `main` of `wigley-ai-gui` and `main` of `ai` · Written: 2026-11-30
+
+REQUIRED SUB-SKILL: Use wigley:make to implement this plan
+
+## Goal
+
+The user opens one place, the app's **Factory** tab, to see this week's factory work:
+
+- which scheduled tasks ran, and which ran late, ran twice, were paused or were missed
+- each task's proposals, and how many wait on the user
+- each proposal in full: what was found, where it came from, the proposed change, its evidence, its
+  signal, and what approving does
+
+From there the user decides on each proposal, walking a task's findings one at a time the way a forms
+popup works, and one **Apply** carries every decision out in a single session. The tab gets in front
+of the user by itself once the morning's factory runs finish.
+
+The plan's last code step backfills today's runs (Mon 30 Nov), so the board is live today and not from
+next Monday.
+
+## Architecture
+
+Two repos. Each ships its own side of four small contracts (§ Design Overview, Contracts).
+
+- **`ai` repo, the factory kit** (`wigley-ai-marketplace/plugins/wigley/scripts/factory/`):
+  - a new `report.py` prints the whole report as one JSON document
+  - `ledger.py` gains the `evidence` and `test_note` candidate fields and the measures `note`
+  - `trial.py summary` gains per-case cells
+  - `registry.py` gains the manifest's `task` field
+  - the `wigley:factory` skill gains an `apply` mode, which carries out a decisions file with no form
+  - the wigley plugin's `auri.json` gains a `factory` section binding the app's tab to `report.py`
+    and the apply command
+- **`wigley-ai-gui`, the app**: a new built-in plugin, `src/plugins/factory/`, shaped like Backlog
+  (`src/plugins/backlog/`):
+  - **main part:**
+    - reads the `factory` section of `auri.json` through contributions' `registerFeature`
+    - runs `report.py` through `services.processes`, and runs it again when a path the report names
+      as `watch` changes
+    - joins the report with scheduling's `schedulingStateSlot`
+    - keeps the user's decisions in plugin data
+    - starts the apply session through chat's `launch`
+    - offers the `report_factory_step` MCP tool to that session
+    - marks finished factory runs and brings the tab forward
+  - **page part:** Factory mode, holding the overview, the task walk and the apply sheet, drawn
+    through its own layout contract and `default` layout
+  - plus its demo step, self-test, keys and design doc
+  - **core:** the toast gains an optional action, a button that runs a command, so the batch toast offers Open
+
+The app knows no factory rule. It draws what `report.py` prints and passes the user's decisions
+back as a file. The wigley side knows nothing of the app's schedule files: the app joins the schedule
+itself.
+
+## Preconditions
+
+Measured at plan time. `wigley:make` re-runs each before the first group:
+
+- The app worktree is on `factory-tab`, branched from `wigley-ai-gui` `main` at `2e06eeca`:
+  `git -C /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-factory-tab log -1 --format=%h main`.
+- The `ai` worktree is on `factory-tab`, branched from local `main` at `f20109316`, which is 16
+  commits ahead of `origin/main` (retro and watch commits not yet pushed):
+  `git -C /Users/jonathonwigley/Documents/ai rev-list --count origin/main..main`.
+- Scheduling publishes `schedulingStateSlot`: tasks with `history` (each entry's `occurrence`, `at`
+  and `outcome`) and `unviewedRows`. Check with
+  `grep -n "schedulingStateSlot\|interface RunHistoryEntry" src/plugins/scheduling/contract.ts`.
+- Contributions offers `registerFeature`: `grep -n registerFeature src/plugins/contributions/contract.ts`.
+- `<Leader>kf` is unbound: `grep -n "<Leader>kf" src/plugins/keymap.ts` prints nothing.
+- The wigley `auri.json` has no `factory` key. Today its keys are `version`, `workflows`,
+  `planFormat`, `retro`, `backlog`, `docs` and `liveView`.
+- Every factory's `factory.json` has no `task` key:
+  `grep -l '"task"' ~/wigley-agents/factories/*/factory.json` prints nothing.
+- The scheduled task names, read from `~/.config/wigley-ai-gui/scheduled-tasks.json`:
+  `Retro weekly`, `Agent-eval watch`, `Agent learning watch`, `Agent best-practices watch`,
+  `Context & memory watch`, `Harness & editor feature watch`, `Planning & execution watch`,
+  `Software-factory watch`, `Factory review`, `Weekly agent-retro review`, and
+  `Harness & editor feature watch (first run)`.
+
+## Docs written ahead
+
+Written into each worktree before any task document and committed there. The commits are listed
+here once made:
+
+- **`ai`** (`wigley-ai-marketplace/plugins/wigley/`):
+  - `scripts/factory/README.md`: `report.py`, the new fields and the commands
+  - `skills/factory/SKILL.md`: the Factory tab, with a pointer to mode `apply`
+  - `skills/factory/apply.md` (new): mode `apply`, kept apart to hold SKILL.md under its byte budget
+  - `skills/factory/stages.md` § Test: the untested note
+  - `skills/factory/manifest.md`: `task`
+  - `skills/factory/prompt-template.md`: the evidence grade, the measures note and `test_note`
+  - the retro skill's test stage: writes `test_note` and the run's measures note
+- **`ai`** (`wigley-agents/factories/`): `README.md`, `review/prompt.md` (reads `task`), and each
+  watch's `prompt.md`
+- **app:**
+  - `docs/features/factory/design.md`
+  - `AGENTS.md` § Architecture: the `factory/` entry
+  - `docs/keymap.md`: the Factory keys
+  - `README.md`
+  - `DESIGN.md` § Surfaces: the **Factory** entry, and the toast's action in the **Floating** entry
+  - `docs/features/layouts/design.md` § Adopters: the `factory` row
+
+## Mandatory Reads
+
+- `/Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-factory-tab/AGENTS.md`. App groups read
+  § Intent, § Architecture, the plugin, slot, channel, layout, key and demo sections, and § Running and
+  testing. The file is past 100k, so read it in ranges.
+- `DESIGN.md`: every page-part group reads all of it.
+- `docs/keymap.md`, before any key is added.
+- `docs/features/backlog/design.md`: the pattern the plugin copies.
+- `docs/features/factory/design.md`, written ahead.
+- `/Users/jonathonwigley/Documents/.worktrees/ai-factory-tab/wigley-ai-marketplace/AGENTS.md`: every
+  `ai` group.
+- `wigley-ai-marketplace/plugins/wigley/scripts/factory/README.md`.
+- `~/wigley-agents/WigleyRepos.md` § Commit and push: the merge, push and plugin update of both repos.
+
+## Design Overview
+
+```
+scheduled factory run ──► ledger.py (candidates, measures + note) ──┐
+                                                                     ▼
+                         report.py ── factory.report/1 JSON ──► app factory main ◄── schedulingStateSlot
+                                                                     │  joins, keeps decisions
+                                                                     ▼
+                                                          factory.state slot ──► Factory mode (page)
+                                                                                    │ overview → task walk
+                                                                                    │ decide a / x / w
+                                                                                    ▼ Apply (⌘↩)
+                     decisions file factory.decisions/1 ◄── app main ── chat.launch("/wigley:factory apply <file>")
+                                                                     ▲
+                       apply session ── report_factory_step (each decision) ─┘
+```
+
+### Contracts
+
+Both repos change together, with no compatibility shim (app `AGENTS.md` § Intent, One user).
+
+**A. Report — `report.py report`, stdout, one JSON object.**
+
+```
+{
+  "schema": "factory.report/1",
+  "generated": "<ISO 8601 UTC>",
+  "week_start": "<YYYY-MM-DD, the Monday on or before today, local time>",
+  "watch": ["<absolute path the app watches: each ledger folder, each factory folder>"],
+  "factories": [{
+    "name": "<factory name>", "task": "<scheduled task name> | null", "kind": "retro | watch",
+    "report": "<absolute path of the newest dated report this week> | null",
+    "runs": [{"run": "<session id>", "date": "<YYYY-MM-DD>", "source": "run | review",
+              "note": "<one line> | null", "offered": {"notice": n, "card": n}, "test_usd": x}],
+    "candidates": [{
+      "slug", "title": "<summary's first sentence>", "kind", "severity": "<high|medium|low> | null",
+      "status": "carded | committed | promoted | rejected",
+      "queue": "card | notice",
+      "finding": "<summary, then the candidate's why paragraph when it has one>",
+      "sessions": [{"id": "<session id>", "date": "<YYYY-MM-DD>", "note": "<occurrence line>"}],
+      "proposal": {"type": "edits", "target": "<abs path>", "edits": [{"path", "old", "new"}]}
+                | {"type": "text", "text": "<the item's text from the watch report>"} | null,
+      "draft": "fresh | stale | missing",
+      "evidence": {"kind": "trial", "met": bool, "line": "<decision line>", "cost_usd": x,
+                   "cells": [{"model", "case", "role": "improve | hold | null",
+                              "control": [k, n] | null, "treatment": [k, n] | null}]}
+                | {"kind": "grade", "grade": "measured | abstract | practice", "source": "<newest occurrence note>"}
+                | {"kind": "untested", "reason": "<test_note>"}
+                | {"kind": "notice", "reason": "<why no review: a fact fix, a passed cut>"},
+      "signal": "<signal line> | null",
+      "on_approve": "<one sentence: what approving does>",
+      "commit": "<sha> | null"
+    }]
+  }],
+  "blockers": [{"text": "<one line>", "factories": ["<name>"]}]
+}
+```
+
+- `candidates` holds exactly what `ledger.py queued` lists: the cards, then the uncleared notices.
+- `blockers` groups the week's run `note`s and candidates' `test_note`s that share one text.
+- Every path is absolute.
+- Exit codes: 0 prints the report. 2 is a refusal: one stderr line, and nothing on stdout.
+
+**B. Decisions — written by the app, read by `/wigley:factory apply <file>`.**
+
+```
+{"schema": "factory.decisions/1", "created": "<ISO 8601 UTC>",
+ "decisions": [{"factory": "<name>", "slug": "<slug>",
+                "decision": "approve | reject | keep | revert", "reason": "<text> | null"}]}
+```
+
+`revert` applies only to a notice. On a notice, `keep` means "seen, leave it applied": the app writes
+`keep` for every notice the user passed in the walk without reverting it, so Apply clears it from the
+queue. A notice the user never opened is left out and stays queued.
+
+**C. Apply progress — the app's `auri` tool `report_factory_step`.** It answers only the apply
+session the app launched.
+
+```
+{"factory": "<name>", "slug": "<slug>", "result": "done | failed", "detail": "<sha, place or error, one line>"}
+```
+
+The apply session ends its turn after the last step. A turn can end while the session's subagents still run, so the
+app finishes the apply on the first turn end after every decision has reported a step, or else when the session
+closes. A decision with no step reported at the finish reads as failed: "no result reported".
+
+**D. `auri.json` `factory` section.** It is read by the app's contributions feature `factory`.
+
+```
+"factory": {"report": "scripts/factory/report.py",
+            "apply": "/wigley:factory apply {decisions}", "folder": "~/Documents/ai"}
+```
+
+- A flat object, the shape of the `retro` section (`{command, folder, on}`, read by
+  `src/plugins/auto-retro/main/retro-reader.ts`).
+- `report` resolves against the plugin's install path. The app runs it as
+  `python3 <path> report`: the factory scripts carry no shebang or exec bit.
+- `{decisions}` is replaced with the decisions file's absolute path.
+- `folder` is the apply session's working folder.
+
+**E. Field additions.**
+
+- `factory.json` gains `task`, the scheduled task's name (`Retro weekly` for the retro). It is
+  optional, and `registry.py` refuses a blank one.
+- A candidate gains `evidence` (`measured | abstract | practice`). A watch writes it through
+  `ledger.py add --evidence`.
+- A candidate gains `test_note`, one line on why its trial didn't run. The retro writes it through
+  `ledger.py note <slug> --test <text>`, and the next `card --trial` removes it.
+- `ledger.py note <slug>` takes `--evidence <grade>`, `--test <text>` or both, so the backfill and a
+  later watch can set either on an existing candidate.
+- A measures row gains an optional `note`, the run's last-line `reason`, written by
+  `measures add --note <text>`, a flag beside `--json` and not a key inside its JSON.
+  `measures note --run <id> --note` amends an existing row's note, for a
+  stop that comes after the row and for the backfill.
+
+### Decisions
+
+- The interview's forms of 2026-11-30 decided these:
+  - **Where the report lives.** The report is the app's Factory tab, a built-in mode. It is not a
+    wiki page, an artifact or an html file.
+  - **How the tab gets in front of the user.** Each finished factory run puts a dot on the tab's
+    icon. When the last factory run of the morning finishes, a toast offers Open. If the user was
+    away, the tab opens itself the next time the app comes to the front, once per batch.
+  - **The overview.**
+    - One sentence on what the tab is.
+    - "Needs your attention": the undecided count, the blockers, paused tasks and missed runs.
+    - Four counts (scheduled, ran, paused, missed) and one plain line on late or twice-started runs.
+    - One table of every scheduled task due this week, with Scheduled, Result, To decide and a
+      **Review ›** button.
+    - Every scheduled task shows, not only factories: a task with no factory gets no To decide
+      count.
+  - **Review.** Review (Enter on a row) walks the task's findings one at a time, like a form:
+    - It opens on the first undecided finding.
+    - It shows "N of M", with ⌃H / ⌃L for previous and next.
+    - A mini-list of the findings sits on the left.
+    - The card's sections are: What was found, Where it came from, Proposed change (a diff),
+      Evidence, How we'll know it worked, If you approve. Each is plain prose.
+    - Approve `a`, Reject `x` and Keep watching `w` save the decision and open the next finding.
+      `i` types an optional reason.
+    - After the last finding comes a summary with **Next task ›** and **Apply**.
+  - **Notices.** An item committed without the user opens the same card, with **Revert this change**
+    in place of the three decisions. A notice closed without a change (status `rejected`, such as
+    an already-have) shows no Revert: passing it records `keep` only.
+  - **Apply.** Apply (⌘↩) runs in three steps: a confirm sheet grouped by effect, then a running
+    sheet that ticks each decision with a link to the session, then a done sheet with each result.
+    A failed decision goes back to undecided with its error on its card. Decisions not yet applied
+    survive a restart.
+  - **Keys.** The app's standard keys: `j`/`k` and arrows, `gg`/`G`, Enter, `h`/`l`, Esc back,
+    `<Leader>kf` opens the tab. Every action is a command, and every key shows as a hint beside
+    what it acts on.
+  - **Evidence grades.** Watch items carry an evidence grade, shown as a chip.
+- **The look.** `mock-overview.html` in this folder (the form-4 mock) is the spec for the overview,
+  and `mock-walk.html` (the form-6 mock) for the walk. Open each by reading its source; its CSS
+  values map onto DESIGN.md tokens, and where a mock value and a token differ, the token wins. The plain overview is 13px body text in a sheet with 16–20px padding, tabular
+  numbers in the table, no stage dots, no pipeline funnel and no jargon.
+- **Decided by the agent:**
+  - The app joins the schedule. `report.py` reads only the factories' own files.
+  - The tab is a generic app feature bound through `auri.json`, like Retro and Backlog.
+  - The apply session runs `wigley:factory` mode `apply`. That mode runs the review's Apply and
+    Close steps on the decisions file, with no form and no lock beyond the review's own.
+  - The attended **Factory review** scheduled task is left paused, and the `review` form mode stays
+    for a host without the app.
+  - The NGP `Weekly agent-retro review` shows as a scheduled task with no factory data. Its row
+    links its run session, where its own questions wait.
+
+### Out of scope
+
+- The doc-trial sign-in, the $40 trial cap and the paused review. These are this week's blockers;
+  the tab shows them.
+- History beyond the current week. Measures rows already keep it.
+- A Factory view for Codex or the terminal. The `review` form stays as their route.
+- A fix for the scheduled run that started twice. Another branch, `sched-double-fire` in the app
+  repo's worktrees, is working on it.
+
+## File Structure
+
+The task documents name every path. The new files:
+
+- **`ai`:**
+  - `wigley-ai-marketplace/plugins/wigley/scripts/factory/report.py`: the report's one writer.
+  - `…/scripts/factory/tests/test_report.py`: its tests, on ledgers the tests build themselves.
+  - `…/skills/factory/apply.md`: mode `apply` (written ahead).
+- **app:**
+  - `src/plugins/factory/`: `manifest.ts`, `contract.ts`, `main/`, `page/`, `layouts/`.
+  - `docs/features/factory/design.md`.
+
+### App names shared across task documents
+
+Task 05 writes these in `src/plugins/factory/contract.ts` and `src/plugins/factory/manifest.ts`, and every app task
+uses them as named here:
+
+- `FactoryReport`: contract A as TypeScript types (`FactoryReportFactory`, `FactoryCandidate`,
+  `FactoryEvidence`, `FactoryRun`, `FactoryBlocker`).
+- `FactoryDecision = 'approve' | 'reject' | 'keep' | 'revert'`, and `DecisionKey`, the string
+  `` `${factory}/${slug}` ``.
+- `factoryStateSlot` holds `FactoryState`, which main publishes and the page reads:
+
+  ```
+  FactoryState {
+    status: 'unbound' | 'loading' | 'ready' | 'error'; error: string | null
+    unseen: number                // finished factory runs since Factory mode last showed; the tab's count
+    week: { start: string; counts: {scheduled, ran, paused, missed}; notes: string[] }
+    tasks: FactoryTaskRow[]       // every scheduled task due this week, schedule order
+    report: FactoryReport | null
+    decisions: Record<DecisionKey, {decision: FactoryDecision; reason: string | null}>
+    failures: Record<DecisionKey, string>      // last apply's error per failed decision
+    apply: { phase: 'idle' | 'running' | 'done'; sessionRow: string | null;
+             steps: {key: DecisionKey; decision: FactoryDecision; result: 'pending' | 'done' | 'failed'; detail: string | null}[] }
+  }
+  FactoryTaskRow {
+    taskId: string; name: string; due: string /* ISO */; factory: string | null
+    result: 'upcoming' | 'running' | 'ran' | 'ran-late' | 'ran-twice' | 'failed' | 'skipped' | 'paused' | 'missed'
+    runs: {at: string; outcome: string; rowId: string | null}[]
+    toDecide: number | null       // null when no factory backs the task
+  }
+  ```
+
+- `unseen`: main (07) adds one for each factory run that finishes while Factory mode is not showing, and sets it to
+  0 when `core.mode` becomes `FACTORY_MODE_QUALIFIED_ID`. The page (08) shows it with `ModeHandle.setCount`. No
+  command marks runs seen.
+- `FACTORY_MODE_ID = 'main'` (the page adds its mode under it) and `FACTORY_MODE_QUALIFIED_ID = 'factory.main'`
+  (main compares `core.mode` against it).
+- `FactoryChannel`: one message, `toast: FactoryToast { text; tone: 'info' | 'error'; offersOpen }`, main to page.
+  The page shows it with `services.toast`, adding the action `{label: 'Open', command: 'factory.open'}` when
+  `offersOpen` is true (the core toast action, task 14). The batch toast reads `Today's factory runs are done.`.
+- **Main commands** (05 declares them, 06 and 07 handle them, `runsIn: 'main'`): `factory.refresh`,
+  `factory.decide {factory, slug, decision, reason}`, `factory.undecide {factory, slug}`, `factory.apply`.
+  A command arg field is a string or a number, so `reason: ''` means no reason, and main stores it as null.
+- **Page commands** (08 adds them to `manifest.ts` and handles them, `runsIn: 'page'`): `factory.open` (bound to
+  `<Leader>kf`), `factory.openReport {factory}`, `factory.openSession {rowId}`, the movement and scroll commands,
+  `factory.review` (Enter), `factory.back` (Esc), `factory.nextFinding` (⌃L), `factory.prevFinding` (⌃H),
+  `factory.nextTask`, `factory.focusList` (h), `factory.focusCard` (l), `factory.approve` (a), `factory.reject` (x),
+  `factory.keep` (w), `factory.reason` (i), `factory.confirmApply` (⌘↩), the key-bound wrappers `factory.rescan` (R,
+  runs `refresh`), `factory.showReport` (o, runs `openReport`) and `factory.showSession` (gs, runs `openSession`),
+  `factory.boxAccept`, `factory.boxCancel`, `factory.selectTask` and `factory.selectFinding`. No command is in both
+  lists. 08's table holds every page command's arg and label; 09 binds the keys.
+- **Notices:** on a notice, `keep` means "seen, leave it applied". The page records `keep` for each notice the user
+  passes in the walk without reverting it, and Apply clears it from the queue.
+- The Apply button reads `Apply <N> decisions` (`Apply 1 decision`) everywhere it shows.
+- The apply confirm sheet is page state. Main's `apply.phase` starts at `running`.
+- Main registers the Factory layout types (`api.layouts.register`) in task 09, and no other task.
+
+Boundary rules:
+
+- Only `report.py` assembles the report.
+- Only `trial.py` reads doc-trial files.
+- Only `ledger.py` writes a ledger.
+- The app reads the report only through contract A, and the apply session only through contracts B
+  and C.
+
+## Tasks
+
+> `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
+> task document in the same change. The run is done when every box is ticked.
+
+Critical path: 05 → 06 → 07 → 09 → 13 → 10 → 11 → 12
+
+The doc re-read (13) runs before the ship (10), not last: a doc fix after the push would change the
+plugin again and need a second version bump.
+
+### Wave 1
+- [ ] [Registry `task` field](01-registry-task.md)
+- [ ] [Ledger evidence, test note and run note](02-ledger-fields.md)
+- [ ] [Trial summary cells](03-trial-cells.md)
+- [ ] [App factory contract](05-app-contract.md)
+- [ ] [Core toast action](14-toast-action.md)
+
+### Wave 2
+- [ ] [report.py and the auri.json section](04-report.md) — after 01, 02, 03
+- [ ] [App main: report, schedule join, state](06-app-main-data.md) — after 05
+- [ ] [App page: overview, walk, apply sheets](08-app-page.md) — after 05, 14
+
+### Wave 3
+- [ ] [App main: decisions, apply, surfacing](07-app-main-actions.md) — after 06
+
+### Wave 4
+- [ ] [App keys, demo step, self-test](09-app-keys-demo.md) — after 07, 08
+
+### Wave 5
+- [ ] [Doc re-read](13-doc-re-read.md) — after 04, 09, 14
+
+### Wave 6
+- [ ] [Ship both repos and install](10-ship.md) — after 13
+
+### Wave 7
+- [ ] [Backfill today's runs](11-backfill.md) — after 10
+
+### Wave 8
+- [ ] [Final verification](12-final-check.md) — after 11
+
+## Run log
+
+Review base:
+
+### Groups
+### Contract changes
+### Rulings
+### Review rounds
+### Test gate

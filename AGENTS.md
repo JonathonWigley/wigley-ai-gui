@@ -447,6 +447,17 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  pane, the chunk strip and the assistant pane through scoped-agents' `addAgentPane`; layout/, the layout
                  reader and kit), layouts/ (the backlog Layout contract and the built-in `default` layout);
                  `docs/features/backlog/design.md`
+  factory/       manifest.ts, contract.ts (contract A's `FactoryReport` types, `FactoryDecision`, `DecisionKey`, the
+                 `factory.state` slot, `FactoryChannel`, `FACTORY_MODE_ID`), main/ (`factory-reader.ts`, the reader of the
+                 `factory` section of `auri.json`; runs the picked strategy's `report.py report` through `services.processes`,
+                 again 2 s after a change under a path its `watch` names; `schedule-join.ts`, the pure join of the report
+                 with `scheduling.state` into each task's row, counts and notes; the decisions, failures, apply record and
+                 seen runs in `store.json` in its plugin data, with one writer; `factory.apply`, which writes the decisions
+                 file and launches the apply session through chat's `launch`; the `report_factory_step` tool through
+                 sessions' `contributeTools`, answering only that session; the finish on its `turnFinished`; the unseen
+                 count, the once-a-day toast and the open on focus), page/ (Factory mode: the overview, the task walk and
+                 the apply sheets), layouts/ (the factory Layout contract and the built-in `default` layout);
+                 `docs/features/factory/design.md`
   work/          manifest.ts, contract.ts (the `work.state` slot, the keyed `work.details` slot of each ticket's and
                  thread's stored detail, the work commands including `workCommentCommand` and the `comment` job
                  (`WorkJob`, `WorkChannel.comment`), `WorkChannel`, `columnForStatus`), contract.test-support.ts (the

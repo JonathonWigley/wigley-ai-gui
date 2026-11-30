@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta name='visual-width' content='wide'><style>
+*{box-sizing:border-box}body{margin:0;background:transparent;color:var(--wg-fg);font-family:var(--wg-font-ui);font-size:13px;line-height:1.5}
+.cap{font-size:12px;font-weight:600;color:var(--wg-fg-secondary);margin:14px 0 6px}.cap:first-child{margin-top:0}
+.win{border:1px solid var(--wg-border-strong);border-radius:10px;overflow:hidden;background:var(--wg-block-background)}
+table{width:100%;border-collapse:collapse}td{padding:9px 14px;border-bottom:1px solid var(--wg-border-subtle)}tr.cur td{background:var(--wg-accent-tint)}tr.cur td:first-child{box-shadow:inset 2px 0 0 var(--wg-accent)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--wg-status-success);margin-right:6px}
+.need{color:var(--wg-status-warning);font-weight:600;text-align:right}
+.btn{display:inline-block;padding:5px 12px;border-radius:6px;border:1px solid var(--wg-border-default);background:var(--wg-card-background);font-size:12.5px}.btn.p{background:var(--wg-accent);border-color:var(--wg-accent);color:var(--wg-fg-on-accent)}
+.kbd{font-size:11px;color:var(--wg-fg-tertiary);margin-left:4px}
+.top{display:flex;justify-content:space-between;align-items:center;padding:10px 18px;border-bottom:1px solid var(--wg-border-subtle)}
+.link{color:var(--wg-fg-link)}.muted{color:var(--wg-fg-tertiary)}
+.body{display:grid;grid-template-columns:210px 1fr}
+.mini{border-right:1px solid var(--wg-border-subtle);padding:8px;font-size:12px}
+.mi{display:flex;gap:8px;padding:5px 8px;border-radius:6px;align-items:baseline}.mi.cur{background:var(--wg-accent-tint)}
+.mk{width:14px;flex:none;text-align:center}.ok{color:var(--wg-status-success)}.no{color:var(--wg-status-error)}
+.card{padding:18px 24px 20px;max-width:620px}.card h2{margin:0 0 2px;font-size:15px;font-weight:600}
+.sec{margin-top:14px}.sec h3{margin:0 0 4px;font-size:12px;font-weight:600;color:var(--wg-fg-secondary)}
+.diff{font-family:var(--wg-font-mono);font-size:12px;border:1px solid var(--wg-border-subtle);border-radius:6px;overflow:hidden}.diff div{padding:3px 10px}.diff .a{background:color-mix(in srgb,var(--wg-status-success) 13%,transparent)}.diff .f{background:var(--wg-block-background);color:var(--wg-fg-secondary)}
+.dec{display:flex;gap:10px;align-items:center;margin-top:18px;padding-top:14px;border-top:1px solid var(--wg-border-default)}
+.foot{display:flex;justify-content:space-between;padding:9px 18px;border-top:1px solid var(--wg-border-default);background:var(--wg-card-background);font-size:12px}
+</style></head><body>
+<div class='cap'>1 · The overview: the cursor is on Retro weekly; press Review (or Enter)</div>
+<div class='win'><table>
+<tr class='cur'><td><b>Retro weekly</b></td><td class='muted'>07:00</td><td><span class='dot'></span>Ran 11:17</td><td class='need'>16</td><td style='text-align:right'><span class='btn p'>Review ›</span><span class='kbd'>↩</span></td></tr>
+<tr><td>Agent learning watch</td><td class='muted'>08:00</td><td><span class='dot'></span>Ran 11:17</td><td class='need'>3</td><td style='text-align:right'><span class='btn'>Review ›</span></td></tr>
+</table></div>
+<div class='cap'>2 · What opens: the first undecided finding, one at a time</div>
+<div class='win'>
+<div class='top'><span><span class='link'>‹ Factory</span> <span class='muted'>/</span> <b>Retro weekly</b></span><span class='muted'><span class='kbd'>⌃H</span> ‹ &nbsp;<b style='color:var(--wg-fg)'>3 of 16</b>&nbsp; › <span class='kbd'>⌃L</span></span></div>
+<div class='body'><div class='mini'>
+<div class='mi'><span class='mk ok'>✓</span><span>The chatroom carries agent traffic only</span></div>
+<div class='mi'><span class='mk no'>✕</span><span>Reinstall your own app without asking</span></div>
+<div class='mi cur'><span class='mk'>●</span><span><b>Plan reader: list every name a rename touches</b></span></div>
+<div class='mi'><span class='mk muted'>○</span><span>Keep the cursor in view when a split narrows</span></div>
+<div class='mi'><span class='mk muted'>○</span><span>Size cuts need a trial</span></div>
+<div class='mi muted'><span class='mk'></span><span>… 11 more</span></div></div>
+<div class='card'><h2>Plan reader: list every name a rename touches</h2><div class='muted'>Skill fix · from 2 sessions</div>
+<div class='sec'><h3>What was found</h3>A plan renamed a type, but its reader didn’t list the call sites, config keys and docs the rename reached. Two later runs found the misses at review.</div>
+<div class='sec'><h3>Proposed change · skills/feature/plan-reader.md</h3><div class='diff'><div class='f'>§ Checks</div><div class='a'>+ A rename lists every name it reaches: call sites, serialized keys,</div><div class='a'>+ config, docs and string lookups, each with the task that edits it.</div></div></div>
+<div class='sec'><h3>Evidence</h3><span class='muted'>Not tested yet: doc-trial isn’t signed in. Tested results show here as bars.</span></div>
+<div class='sec'><h3>If you approve</h3>Applies the change, commits and pushes it, and updates the plugin.</div>
+<div class='dec'><span class='btn p'>Approve</span><span class='kbd'>a</span><span class='btn'>Reject</span><span class='kbd'>x</span><span class='btn'>Keep watching</span><span class='kbd'>w</span><span class='muted' style='margin-left:auto'>Deciding opens the next finding</span></div></div></div>
+<div class='foot'><span class='muted'>2 decided, not applied yet</span><span><span class='btn p'>Apply 2</span><span class='kbd'>⌘↩</span></span></div>
+</div>
+</body></html>

@@ -1,0 +1,184 @@
+# Factory mode — settled design
+
+**Contents**
+
+- **Scope** — what Factory covers, and what stays out.
+- **The binding** — the `factory` section of `auri.json` and the strategy pick.
+- **Data flow** — the report run, its watch, the schedule join, the state slot.
+- **The state** — `factory.state` and what each field holds.
+- **The schedule join** — which tasks show, each row's result, the counts and notes.
+- **The overview** — the sentence, Needs your attention, the counts, the task table.
+- **The walk** — one finding at a time, its card, the decisions.
+- **Apply** — the decisions file, the apply session, its steps, the finish.
+- **How it surfaces** — the dot, the toast and the open on focus.
+- **Keys** — the short list; `docs/keymap.md` holds the binds.
+- **Seams** — what the plugin reads and offers.
+
+Factory is the place the user sees the week's factory work: which scheduled tasks ran, and which ran late, ran
+twice, were paused or were missed; each task's proposals; and each proposal in full. The user decides on each
+proposal, walking a task's findings one at a time, and one Apply carries every decision out in a single agent session.
+A decision here stands unless the user changes it.
+
+## Scope
+
+- Factory shows every scheduled task due this week, factories or not, and the findings of each factory a bound
+  plugin's report names.
+- The app knows no factory rule. It draws what the bound plugin's report prints (contract A, below) and hands the
+  user's decisions back as a file (contract B). The plugin knows nothing of the app's schedule: the app joins the
+  schedule itself.
+- Out of scope: history before the current week, a Factory view for another host, and fixing a run that started twice.
+
+## The binding
+
+Factory is a single-strategy feature of `auri.json` (`docs/features/feature-contributions/design.md`), key
+`factory`, picked by the `factory.strategy` setting (`''` picks the only one installed). The wigley plugin binds it:
+
+```json
+"factory": {
+  "report": "scripts/factory/report.py",
+  "apply": "/wigley:factory apply {decisions}",
+  "folder": "~/Documents/ai"
+}
+```
+
+| Field    | Meaning |
+|----------|---------|
+| `label`  | Optional; names the strategy in Settings. |
+| `report` | The report script, relative to the plugin's root. The app runs it with Python (`python3`, or the `programs.python` setting) as `<python> -X utf8 <script> report`; it needs no shebang or exec bit. |
+| `apply`  | The apply session's first message. `{decisions}` appears once and is replaced by the decisions file's absolute path. |
+| `folder` | The apply session's working folder; `~` is the home folder. |
+
+With no pick the mode shows its empty state, worded by `pickProblemText`, and still lists the week's scheduled tasks
+with no findings. A refused section is a config problem the contributions registry shows, naming the plugin.
+
+## Data flow
+
+```
+report.py report ──► factory main ──► factory.state ──► Factory mode (page)
+   ▲  stdout JSON       ▲  joins                           │ decide · apply
+   │                    └── scheduling.state               ▼
+   └── watch paths change         decisions file ◄── factory.apply ──► chat.launch (apply session)
+                                                           ▲
+                                  report_factory_step ─────┘ (each decision's result)
+```
+
+- Main runs the report at start, on `factory.refresh`, when the pick changes, after an apply finishes, and 2 s after the
+  last change under any path the report's `watch` names, watched recursively so a ledger's `candidates/` counts.
+- A run that exits 2 is the script's refusal: its one stderr line is the error shown. Any other failure shows stderr's
+  last non-empty line. A failed run keeps the last good report in the state beside the error.
+- Main joins the report with `scheduling.state` on every change of either, and again at the next instant a row's
+  result would change by time alone (a due time passing, a new day).
+
+## The state
+
+Main publishes `factory.state` (`FactoryState` in `src/plugins/factory/contract.ts`), which the page reads:
+
+- `status`: `unbound` (no pick), `loading` (before the first report), `ready`, or `error` with `error` set.
+- `week`: the week's Monday, the four counts and the notes line.
+- `tasks`: one `FactoryTaskRow` per scheduled task due this week.
+- `report`: the last good report, or null.
+- `decisions`: the user's saved decision per finding, by `<factory>/<slug>`. Kept in plugin data, so a restart keeps
+  them; a finding the newest report no longer lists loses its decision.
+- `failures`: the last apply's error per failed finding.
+- `apply`: the running or last apply: its phase, its session row, and one step per decision.
+- `unseen`: the finished factory runs this week the user has not seen in Factory mode, which the activity item's dot
+  shows.
+
+## The schedule join
+
+- **Due this week.** A scheduled task is due this week when one of its schedule's occurrences falls between the week's
+  Monday 00:00 and the next Monday 00:00, local time, or a run of it started in that window. The demo step's sample
+  tasks never show.
+- **The row's occurrence.** The latest occurrence at or before now in the window, else the first one after now. Rows
+  sort by that occurrence, then by name.
+- **The factory.** A report factory whose `task` equals the scheduled task's name backs the row. A factory naming a task
+  no scheduled task has gets a note.
+- **The result**, first match wins:
+
+  | Result | When |
+  |---|---|
+  | `paused` | the task is paused |
+  | `running` | a run of the occurrence is running |
+  | `ran-twice` | two or more runs of the occurrence started (running or finished) |
+  | `ran-late` | a run finished, and the earliest started more than 15 min after the occurrence |
+  | `ran` | a run finished |
+  | `failed` | a run failed |
+  | `skipped` | a run was skipped |
+  | `upcoming` | no run, and the occurrence is less than 15 min ago or still to come |
+  | `missed` | no run, and the occurrence is 15 min or more ago |
+
+  A Run now press in the window with no scheduled run of the occurrence stands in for it, never late.
+- **To decide.** For a factory row, the findings queued as cards with no saved decision; null for a row with no
+  factory.
+- **Counts.** Scheduled is every row; ran counts `ran`, `ran-late` and `ran-twice`; paused and missed count their own.
+- **Notes.** One plain line per late, twice-started, failed or skipped row, and one per unmatched factory.
+
+## The overview
+
+`plan-factory-tab/mock-overview.html` is the look; where it and `DESIGN.md` differ, the token wins.
+
+- One sentence on what the tab is.
+- **Needs your attention**: the undecided count, the report's blockers, paused tasks and missed runs.
+- Four counts (scheduled, ran, paused, missed) and one plain line on late or twice-started runs.
+- One table of every task due this week: Scheduled, Result, To decide and a **Review ›** button. A task with no
+  factory has no To decide count; its row links its run session.
+- 13px body text in a sheet with 16–20px padding, tabular numbers in the table, and no stage dots, funnel or jargon.
+
+## The walk
+
+`plan-factory-tab/mock-walk.html` is the look.
+
+- **Review** (Enter on a row) opens the task's first undecided finding, with "N of M" and a mini-list of the findings
+  on the left.
+- The card's sections, each plain prose: What was found, Where it came from, Proposed change (a diff), Evidence, How
+  we'll know it worked, If you approve. A watch item's evidence grade shows as a chip.
+- Approve, Reject and Keep watching save the decision and open the next finding; an optional reason goes with it.
+- A notice — an item committed without the user — opens the same card with **Revert this change** in place of the
+  three decisions. Moving past a notice without reverting it saves `keep` on it: seen, leave it applied, so Apply
+  clears it. A notice the user never opened has no decision and stays out of the decisions file. A notice whose status
+  is `rejected` shows no Revert.
+- After the last finding, a summary with **Next task ›** and **Apply**.
+- A failed decision shows its error on its card and is undecided again.
+
+## Apply
+
+- Apply runs in three sheets: a confirm sheet grouped by effect (page state), a running sheet that ticks each decision
+  with a link to the session, and a done sheet with each result.
+- `factory.apply` writes the decisions file (contract B) to `apply/decisions-<UTC stamp>.json` in the plugin's data
+  folder, and launches one session through chat's `launch` in the strategy's `folder`, unattended with the harness's
+  most permissive launch, its first message the strategy's `apply` with `{decisions}` replaced.
+- The session reports each decision through the `report_factory_step` tool, which answers only that session:
+  `{factory, slug, result: done | failed, detail}`. A `done` step clears that finding's decision and failure.
+- The apply finishes on the first turn end after every decision has reported a step, or when the session closes. A
+  turn can end while the session's subagents still run, so a turn end with a step unreported does not finish it. A
+  decision with no step reported at the finish fails with "no result reported".
+  Each failed decision moves its error to `failures` and goes back to undecided. Main then runs the report again.
+- Decisions not yet applied survive a restart, and so does a running apply: after the restart it waits on the restored
+  session's turn end or close, or finishes when chat no longer holds the row.
+
+## How it surfaces
+
+- **Dot.** Each factory run that finishes this week, unseen in Factory mode, counts in `unseen`, and the page shows it
+  as the activity item's count (`ModeHandle.setCount`). Showing the mode marks every finished run seen.
+- **Toast.** Once every factory task due today has settled and at least one ran, the page shows one toast,
+  "Today's factory runs are done.", with an **Open** button that shows Factory mode, once per day. The button is the
+  core toast's optional action, and such a toast shows for 10 s.
+- **Open on focus.** When that moment comes while the app is not focused, the next time the window gains focus the app
+  shows Factory mode, once per day.
+- The app raises no system notification.
+
+## Keys
+
+`docs/keymap.md` holds the binds. In short: `j`/`k` and arrows, `gg`/`G`, Enter to review, `h`/`l` between the list
+and the card, `⌃H`/`⌃L` between findings, `a` approve, `x` reject, `w` keep watching, `i` a reason, `⌘↩` apply, Esc
+back, and `Space k f` opens the tab. Every action is a command, and every key shows as a hint beside what it acts on.
+
+## Seams
+
+- Reads: contributions' `registerFeature`, `strategies` and `onChanged` (key `factory`); `scheduling.state`;
+  `core.mode` and `core.windowFocused`; chat's `turnFinished` and `sessionClosed`.
+- Runs: `services.processes` (`resolveProgram('python')`, `run`), `services.files.watch`, chat's `launch`.
+- Offers: the `factory.state` slot, the Factory commands, and the `report_factory_step` tool through sessions'
+  `contributeTools`.
+- Contracts with the plugin: A (the report JSON), B (the decisions file), C (`report_factory_step`) and D (the
+  `auri.json` section), stated in the wigley plugin's `scripts/factory/README.md`.
