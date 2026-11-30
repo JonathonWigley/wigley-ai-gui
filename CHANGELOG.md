@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.15.1 — 2026-11-30
+
 ### Fixed
 
 - The Sessions side bar scrolls to the selected session's row whenever the selection moves, as by the next and previous session keys.
