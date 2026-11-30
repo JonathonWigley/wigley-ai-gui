@@ -648,6 +648,7 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   running sheet (`Applying <N> decisions`, a row per decision with a StatusDot, its decision as a neutral Tag and its
   detail in `fg-tertiary`, a failed detail in `status-error`, and a `ghost` `Open session` Button), and the done sheet
   (`Applied <d> of <N> decisions`, the same rows, and a `primary` `Done` Button).
+
 - **Inbox** (`docs/features/work-inbox/design.md`): the section nav is the side bar, under an `Inbox` SectionHeader and
   the `sweep` key hint: a `row-list` row per section with its unseen open count at the end, in `fg-tertiary`, under two
   group headings in `text-11` semibold capitals in `fg-tertiary`: Threads (Needs you, You promised, Waiting on others,

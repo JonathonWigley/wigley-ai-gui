@@ -181,12 +181,12 @@ The file format is the `backlog-format` skill's.
 
 ## factory
 
-| Field    | Meaning                                                                                                                                                                       |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `label`  | Optional; names the strategy in Settings.                                                                                                                                     |
+| Field    | Meaning                                                                                                                                                                                             |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`  | Optional; names the strategy in Settings.                                                                                                                                                           |
 | `report` | The report script, relative to the plugin's root. The app runs it with Python (`python3`, or the `programs.python` setting) as `<python> -X utf8 <script> report`; it needs no shebang or exec bit. |
-| `apply`  | The apply session's first message. `{decisions}` appears once and is replaced by the decisions file's absolute path.                                                          |
-| `folder` | The apply session's working folder; `~` is the home folder.                                                                                                                   |
+| `apply`  | The apply session's first message. `{decisions}` appears once and is replaced by the decisions file's absolute path.                                                                                |
+| `folder` | The apply session's working folder; `~` is the home folder.                                                                                                                                         |
 
 ## docs
 
