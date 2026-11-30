@@ -4,11 +4,7 @@
 import type { ScheduledTaskView } from '../../scheduling/contract';
 import { nextOccurrence } from '../../scheduling/schedule';
 import type { FactoryTaskRow } from '../contract';
-import {
-  localDateText,
-  nextLocalMidnight,
-  weekStartOf,
-} from './schedule-join';
+import { localDateText, nextLocalMidnight, weekStartOf } from './schedule-join';
 
 const HALF_DAY_MS = 12 * 60 * 60 * 1000;
 
@@ -26,7 +22,9 @@ export function finishedFactoryRuns(
   weekStart: number,
 ): string[] {
   // Noon a week on lands in the next week's Monday whatever a clock change did in between.
-  const weekEnd = weekStartOf(weekStart + 7 * 24 * 60 * 60 * 1000 + HALF_DAY_MS);
+  const weekEnd = weekStartOf(
+    weekStart + 7 * 24 * 60 * 60 * 1000 + HALF_DAY_MS,
+  );
   const backed = factoryTaskIds(rows);
   return tasks
     .filter((view) => backed.has(view.task.id))
@@ -42,7 +40,11 @@ export function finishedFactoryRuns(
     );
 }
 
-const RAN: readonly FactoryTaskRow['result'][] = ['ran', 'ran-late', 'ran-twice'];
+const RAN: readonly FactoryTaskRow['result'][] = [
+  'ran',
+  'ran-late',
+  'ran-twice',
+];
 
 // Whether today's factory batch is done: the unpaused factory rows due today are some, none of them is upcoming or
 // running, at least one ran, and no unpaused factory task has another occurrence before the next local midnight.

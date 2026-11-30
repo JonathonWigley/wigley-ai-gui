@@ -207,7 +207,10 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
       unseen = runs.filter((run) => !seenRuns.includes(run)).length;
       let next: FactoryStore = { ...store, seenRuns };
       const today = localDay(now);
-      if (isBatchDone(current.tasks, tasks, now) && store.toastedDay !== today) {
+      if (
+        isBatchDone(current.tasks, tasks, now) &&
+        store.toastedDay !== today
+      ) {
         next = toastBatch(next, today);
       }
       if (!isSameJson(next, store)) {
@@ -529,7 +532,11 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
       const fileName = `decisions-${stamp}.json`;
       const path = `apply/${fileName}`;
       change(startApply(store, file, path));
-      const absolutePath = services.paths.join(api.dataFolder, 'apply', fileName);
+      const absolutePath = services.paths.join(
+        api.dataFolder,
+        'apply',
+        fileName,
+      );
       try {
         await api.data.write(path, `${JSON.stringify(file, null, 2)}\n`);
         const rowId = await chat.launch({
@@ -539,7 +546,10 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
           ),
           profile,
           message: {
-            text: strategy.value.apply.replace('{decisions}', () => absolutePath),
+            text: strategy.value.apply.replace(
+              '{decisions}',
+              () => absolutePath,
+            ),
             images: [],
           },
           unattended: true,
@@ -602,7 +612,8 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
         [REPORT_FACTORY_STEP_TOOL],
         startStepTool({
           apply: () => store.apply,
-          hostSessionOf: (rowId) => sessionRows.get(rowId)?.hostSessionId ?? null,
+          hostSessionOf: (rowId) =>
+            sessionRows.get(rowId)?.hostSessionId ?? null,
           record(step) {
             const recorded = recordStep(store, step);
             if (typeof recorded === 'string') {

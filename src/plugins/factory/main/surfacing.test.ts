@@ -100,8 +100,18 @@ describe('finishedFactoryRuns', () => {
       factory: 'retro',
       expected: [`a1b2c3d4/${MONDAY_9}/${MONDAY_9 + 2 * 60 * 1000}`],
     },
-    { case: 'a running run', history: [entry(MONDAY_9, 'running')], factory: 'retro', expected: [] },
-    { case: 'a failed run', history: [entry(MONDAY_9, 'failed')], factory: 'retro', expected: [] },
+    {
+      case: 'a running run',
+      history: [entry(MONDAY_9, 'running')],
+      factory: 'retro',
+      expected: [],
+    },
+    {
+      case: 'a failed run',
+      history: [entry(MONDAY_9, 'failed')],
+      factory: 'retro',
+      expected: [],
+    },
     {
       case: 'a run of the week before',
       history: [entry(WEEK_START - 15 * HOUR, 'finished')],
@@ -139,20 +149,38 @@ describe('isBatchDone', () => {
   }>([
     {
       case: 'every factory task due today ran',
-      tasks: [taskView('aaaa0001', WEEKLY_MONDAY_9), taskView('aaaa0002', WEEKLY_MONDAY_9)],
-      rows: [row('aaaa0001', MONDAY_9, 'ran'), row('aaaa0002', MONDAY_9, 'ran-late')],
+      tasks: [
+        taskView('aaaa0001', WEEKLY_MONDAY_9),
+        taskView('aaaa0002', WEEKLY_MONDAY_9),
+      ],
+      rows: [
+        row('aaaa0001', MONDAY_9, 'ran'),
+        row('aaaa0002', MONDAY_9, 'ran-late'),
+      ],
       expected: true,
     },
     {
       case: 'one is upcoming',
-      tasks: [taskView('aaaa0001', WEEKLY_MONDAY_9), taskView('aaaa0002', WEEKLY_MONDAY_9)],
-      rows: [row('aaaa0001', MONDAY_9, 'ran'), row('aaaa0002', MONDAY_9, 'upcoming')],
+      tasks: [
+        taskView('aaaa0001', WEEKLY_MONDAY_9),
+        taskView('aaaa0002', WEEKLY_MONDAY_9),
+      ],
+      rows: [
+        row('aaaa0001', MONDAY_9, 'ran'),
+        row('aaaa0002', MONDAY_9, 'upcoming'),
+      ],
       expected: false,
     },
     {
       case: 'one is running',
-      tasks: [taskView('aaaa0001', WEEKLY_MONDAY_9), taskView('aaaa0002', WEEKLY_MONDAY_9)],
-      rows: [row('aaaa0001', MONDAY_9, 'ran-twice'), row('aaaa0002', MONDAY_9, 'running')],
+      tasks: [
+        taskView('aaaa0001', WEEKLY_MONDAY_9),
+        taskView('aaaa0002', WEEKLY_MONDAY_9),
+      ],
+      rows: [
+        row('aaaa0001', MONDAY_9, 'ran-twice'),
+        row('aaaa0002', MONDAY_9, 'running'),
+      ],
       expected: false,
     },
     {
@@ -175,23 +203,43 @@ describe('isBatchDone', () => {
     },
     {
       case: 'a task no factory backs is still upcoming',
-      tasks: [taskView('aaaa0001', WEEKLY_MONDAY_9), taskView('aaaa0002', HOURLY)],
-      rows: [row('aaaa0001', MONDAY_9, 'ran'), row('aaaa0002', MONDAY_NOON, 'upcoming', null)],
+      tasks: [
+        taskView('aaaa0001', WEEKLY_MONDAY_9),
+        taskView('aaaa0002', HOURLY),
+      ],
+      rows: [
+        row('aaaa0001', MONDAY_9, 'ran'),
+        row('aaaa0002', MONDAY_NOON, 'upcoming', null),
+      ],
       expected: true,
     },
     {
       case: 'one ran and another factory task is due later today',
-      tasks: [taskView('aaaa0001', WEEKLY_MONDAY_9), taskView('aaaa0002', HOURLY)],
-      rows: [row('aaaa0001', MONDAY_9, 'ran'), row('aaaa0002', MONDAY_NOON, 'ran')],
+      tasks: [
+        taskView('aaaa0001', WEEKLY_MONDAY_9),
+        taskView('aaaa0002', HOURLY),
+      ],
+      rows: [
+        row('aaaa0001', MONDAY_9, 'ran'),
+        row('aaaa0002', MONDAY_NOON, 'ran'),
+      ],
       expected: false,
     },
     {
       case: 'a paused factory task due later today keeps nothing open',
-      tasks: [taskView('aaaa0001', WEEKLY_MONDAY_9), taskView('aaaa0002', HOURLY, { paused: true })],
-      rows: [row('aaaa0001', MONDAY_9, 'ran'), row('aaaa0002', MONDAY_NOON, 'paused')],
+      tasks: [
+        taskView('aaaa0001', WEEKLY_MONDAY_9),
+        taskView('aaaa0002', HOURLY, { paused: true }),
+      ],
+      rows: [
+        row('aaaa0001', MONDAY_9, 'ran'),
+        row('aaaa0002', MONDAY_NOON, 'paused'),
+      ],
       expected: true,
     },
   ])('isBatchDone: $case', ({ tasks, rows, expected }) => {
-    expect(isBatchDone(rows, tasks, MONDAY_NOON + 30 * 60 * 1000)).toBe(expected);
+    expect(isBatchDone(rows, tasks, MONDAY_NOON + 30 * 60 * 1000)).toBe(
+      expected,
+    );
   });
 });

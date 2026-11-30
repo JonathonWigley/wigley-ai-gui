@@ -23,7 +23,9 @@ const CREATED = '2026-11-30T09:15:00.000Z';
 function candidate(
   slug: string,
   queue: FactoryCandidate['queue'],
-  status: FactoryCandidate['status'] = queue === 'card' ? 'carded' : 'committed',
+  status: FactoryCandidate['status'] = queue === 'card'
+    ? 'carded'
+    : 'committed',
 ): FactoryCandidate {
   return {
     slug,
@@ -74,11 +76,7 @@ const REPORT: FactoryReport = {
   blockers: [],
 };
 
-const request = (
-  key: string,
-  decision: string,
-  reason = '',
-): DecideRequest => {
+const request = (key: string, decision: string, reason = ''): DecideRequest => {
   const [factory, slug] = key.split('/');
   return { factory, slug, decision, reason };
 };
@@ -104,20 +102,80 @@ function applying(): FactoryStore {
 }
 
 describe('decide', () => {
-  it.each<{ case: string; key: string; decision: string; refusal: string | null }>([
-    { case: 'no such finding', key: 'retro/gone', decision: 'approve', refusal: 'No finding retro/gone in the report.' },
-    { case: 'no such factory', key: 'other/a', decision: 'approve', refusal: 'No finding other/a in the report.' },
-    { case: 'not a decision', key: 'retro/a', decision: 'merge', refusal: 'merge is not a decision.' },
-    { case: 'revert on a card', key: 'retro/a', decision: 'revert', refusal: 'revert does not apply to a card.' },
-    { case: 'approve on a notice', key: 'watch/b', decision: 'approve', refusal: 'approve does not apply to a notice.' },
-    { case: 'reject on a notice', key: 'watch/b', decision: 'reject', refusal: 'reject does not apply to a notice.' },
-    { case: 'revert on a rejected notice', key: 'watch/closed', decision: 'revert', refusal: 'watch/closed has nothing to revert.' },
-    { case: 'a key a running apply carries', key: 'retro/a', decision: 'reject', refusal: 'retro/a is being applied.' },
-    { case: 'card approve', key: 'retro/c', decision: 'approve', refusal: null },
+  it.each<{
+    case: string;
+    key: string;
+    decision: string;
+    refusal: string | null;
+  }>([
+    {
+      case: 'no such finding',
+      key: 'retro/gone',
+      decision: 'approve',
+      refusal: 'No finding retro/gone in the report.',
+    },
+    {
+      case: 'no such factory',
+      key: 'other/a',
+      decision: 'approve',
+      refusal: 'No finding other/a in the report.',
+    },
+    {
+      case: 'not a decision',
+      key: 'retro/a',
+      decision: 'merge',
+      refusal: 'merge is not a decision.',
+    },
+    {
+      case: 'revert on a card',
+      key: 'retro/a',
+      decision: 'revert',
+      refusal: 'revert does not apply to a card.',
+    },
+    {
+      case: 'approve on a notice',
+      key: 'watch/b',
+      decision: 'approve',
+      refusal: 'approve does not apply to a notice.',
+    },
+    {
+      case: 'reject on a notice',
+      key: 'watch/b',
+      decision: 'reject',
+      refusal: 'reject does not apply to a notice.',
+    },
+    {
+      case: 'revert on a rejected notice',
+      key: 'watch/closed',
+      decision: 'revert',
+      refusal: 'watch/closed has nothing to revert.',
+    },
+    {
+      case: 'a key a running apply carries',
+      key: 'retro/a',
+      decision: 'reject',
+      refusal: 'retro/a is being applied.',
+    },
+    {
+      case: 'card approve',
+      key: 'retro/c',
+      decision: 'approve',
+      refusal: null,
+    },
     { case: 'card reject', key: 'retro/c', decision: 'reject', refusal: null },
     { case: 'card keep', key: 'retro/c', decision: 'keep', refusal: null },
-    { case: 'notice revert', key: 'watch/unopened', decision: 'revert', refusal: null },
-    { case: 'notice keep', key: 'watch/closed', decision: 'keep', refusal: null },
+    {
+      case: 'notice revert',
+      key: 'watch/unopened',
+      decision: 'revert',
+      refusal: null,
+    },
+    {
+      case: 'notice keep',
+      key: 'watch/closed',
+      decision: 'keep',
+      refusal: null,
+    },
   ])('decide_Refusals: $case', ({ key, decision, refusal }) => {
     const store = applying();
     const deciding = () => decide(store, REPORT, request(key, decision, 'why'));
@@ -145,9 +203,24 @@ describe('decide', () => {
 });
 
 describe('undecide', () => {
-  it.each<{ case: string; store: () => FactoryStore; key: string; refusal: string | null }>([
-    { case: 'deletes the decision', store: () => decided({ 'retro/a': 'approve', 'retro/c': 'keep' }), key: 'retro/a', refusal: null },
-    { case: 'refused while the key is a running step', store: applying, key: 'watch/b', refusal: 'watch/b is being applied.' },
+  it.each<{
+    case: string;
+    store: () => FactoryStore;
+    key: string;
+    refusal: string | null;
+  }>([
+    {
+      case: 'deletes the decision',
+      store: () => decided({ 'retro/a': 'approve', 'retro/c': 'keep' }),
+      key: 'retro/a',
+      refusal: null,
+    },
+    {
+      case: 'refused while the key is a running step',
+      store: applying,
+      key: 'watch/b',
+      refusal: 'watch/b is being applied.',
+    },
   ])('undecide: $case', ({ store, key, refusal }) => {
     const [factory, slug] = key.split('/');
     const undeciding = () => undecide(store(), { factory, slug });
@@ -166,7 +239,11 @@ describe('decisionsFile', () => {
   it.each<{ case: string; store: FactoryStore; expected: string[] }>([
     {
       case: 'report order, factories then candidates',
-      store: decided({ 'retro/c': 'reject', 'retro/a': 'approve', 'watch/b': 'keep' }),
+      store: decided({
+        'retro/c': 'reject',
+        'retro/a': 'approve',
+        'watch/b': 'keep',
+      }),
       expected: ['watch/b keep', 'retro/a approve', 'retro/c reject'],
     },
     {
@@ -191,7 +268,9 @@ describe('decisionsFile', () => {
     expect(file.schema).toBe(FACTORY_DECISIONS_SCHEMA);
     expect(file.created).toBe(CREATED);
     expect(
-      file.decisions.map(({ factory, slug, decision }) => `${factory}/${slug} ${decision}`),
+      file.decisions.map(
+        ({ factory, slug, decision }) => `${factory}/${slug} ${decision}`,
+      ),
     ).toEqual(expected);
   });
 
@@ -210,7 +289,13 @@ describe('decisionsFile', () => {
 
 describe('recordStep', () => {
   const step = (overrides: Partial<Record<keyof FactoryStepReport, unknown>>) =>
-    ({ factory: 'retro', slug: 'a', result: 'done', detail: 'abc1234', ...overrides }) as FactoryStepReport;
+    ({
+      factory: 'retro',
+      slug: 'a',
+      result: 'done',
+      detail: 'abc1234',
+      ...overrides,
+    }) as FactoryStepReport;
 
   it.each<{
     case: string;
@@ -226,7 +311,11 @@ describe('recordStep', () => {
     {
       case: 'done clears the decision and the failure',
       reports: [step({})],
-      expected: { decisions: ['watch/b'], failures: {}, step: { result: 'done', detail: 'abc1234' } },
+      expected: {
+        decisions: ['watch/b'],
+        failures: {},
+        step: { result: 'done', detail: 'abc1234' },
+      },
     },
     {
       case: 'failed sets the failure and clears the decision',
@@ -239,13 +328,36 @@ describe('recordStep', () => {
     },
     {
       case: 'a later report overwrites an earlier one',
-      reports: [step({ result: 'failed', detail: 'conflict' }), step({ detail: 'def5678' })],
-      expected: { decisions: ['watch/b'], failures: {}, step: { result: 'done', detail: 'def5678' } },
+      reports: [
+        step({ result: 'failed', detail: 'conflict' }),
+        step({ detail: 'def5678' }),
+      ],
+      expected: {
+        decisions: ['watch/b'],
+        failures: {},
+        step: { result: 'done', detail: 'def5678' },
+      },
     },
-    { case: 'an unknown key', reports: [step({ slug: 'c' })], expected: 'retro/c is not a decision in this apply.' },
-    { case: 'a result that is neither', reports: [step({ result: 'skipped' })], expected: 'result is not done or failed.' },
-    { case: 'a detail that is no string', reports: [step({ detail: 7 })], expected: 'detail is not a string.' },
-    { case: 'a missing slug', reports: [step({ slug: undefined })], expected: 'slug is not a string.' },
+    {
+      case: 'an unknown key',
+      reports: [step({ slug: 'c' })],
+      expected: 'retro/c is not a decision in this apply.',
+    },
+    {
+      case: 'a result that is neither',
+      reports: [step({ result: 'skipped' })],
+      expected: 'result is not done or failed.',
+    },
+    {
+      case: 'a detail that is no string',
+      reports: [step({ detail: 7 })],
+      expected: 'detail is not a string.',
+    },
+    {
+      case: 'a missing slug',
+      reports: [step({ slug: undefined })],
+      expected: 'slug is not a string.',
+    },
   ])('recordStep_Result: $case', ({ reports, expected }) => {
     let store: FactoryStore | string = {
       ...applying(),
@@ -264,7 +376,9 @@ describe('recordStep', () => {
     }
     expect(Object.keys(store.decisions)).toEqual(expected.decisions);
     expect(store.failures).toEqual(expected.failures);
-    expect(store.apply.steps.find((each) => each.key === 'retro/a')).toMatchObject(expected.step);
+    expect(
+      store.apply.steps.find((each) => each.key === 'retro/a'),
+    ).toMatchObject(expected.step);
   });
 });
 
@@ -287,8 +401,18 @@ describe('finishApply', () => {
       sessionRow: null,
       file: null,
       steps: [
-        { key: 'retro/a', decision: 'approve', result: 'done', detail: 'abc1234' },
-        { key: 'watch/b', decision: 'keep', result: 'failed', detail: 'apply session crashed' },
+        {
+          key: 'retro/a',
+          decision: 'approve',
+          result: 'done',
+          detail: 'abc1234',
+        },
+        {
+          key: 'watch/b',
+          decision: 'keep',
+          result: 'failed',
+          detail: 'apply session crashed',
+        },
       ],
     });
     expect(finished.decisions).toEqual({});

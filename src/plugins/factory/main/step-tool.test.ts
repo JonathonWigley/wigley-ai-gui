@@ -19,10 +19,15 @@ const STEP: FactoryStepReport = {
 const RUNNING: FactoryState['apply'] = {
   phase: 'running',
   sessionRow: 'row-7',
-  steps: [{ key: 'retro/a', decision: 'approve', result: 'pending', detail: null }],
+  steps: [
+    { key: 'retro/a', decision: 'approve', result: 'pending', detail: null },
+  ],
 };
 
-const session = (rowId: string | null, sessionId: string | null): AgentSession => ({
+const session = (
+  rowId: string | null,
+  sessionId: string | null,
+): AgentSession => ({
   id: 'conn-1',
   info: { sessionId, projectDir: '/home/me', harness: null, rowId },
 });
@@ -34,9 +39,24 @@ describe('startStepTool', () => {
     caller: AgentSession;
     records: boolean;
   }>([
-    { case: 'the apply row', apply: RUNNING, caller: session('row-7', null), records: true },
-    { case: "the apply row's host session", apply: RUNNING, caller: session(null, 'host-7'), records: true },
-    { case: 'another session', apply: RUNNING, caller: session('row-8', 'host-8'), records: false },
+    {
+      case: 'the apply row',
+      apply: RUNNING,
+      caller: session('row-7', null),
+      records: true,
+    },
+    {
+      case: "the apply row's host session",
+      apply: RUNNING,
+      caller: session(null, 'host-7'),
+      records: true,
+    },
+    {
+      case: 'another session',
+      apply: RUNNING,
+      caller: session('row-8', 'host-8'),
+      records: false,
+    },
     {
       case: 'no running apply',
       apply: { ...RUNNING, phase: 'done' },
@@ -54,12 +74,18 @@ describe('startStepTool', () => {
       },
     })(caller);
 
-    const result = await tool.call(REPORT_FACTORY_STEP_TOOL.name, STEP, CONTEXT);
+    const result = await tool.call(
+      REPORT_FACTORY_STEP_TOOL.name,
+      STEP,
+      CONTEXT,
+    );
 
     expect(result).toEqual(
       records
         ? textResult('Recorded.')
-        : errorResult('report_factory_step answers only the apply session Factory started.'),
+        : errorResult(
+            'report_factory_step answers only the apply session Factory started.',
+          ),
     );
     expect(recorded).toEqual(records ? [STEP] : []);
   });
@@ -77,6 +103,8 @@ describe('startStepTool', () => {
       CONTEXT,
     );
 
-    expect(result).toEqual(errorResult('retro/z is not a decision in this apply.'));
+    expect(result).toEqual(
+      errorResult('retro/z is not a decision in this apply.'),
+    );
   });
 });

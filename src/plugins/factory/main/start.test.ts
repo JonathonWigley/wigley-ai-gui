@@ -718,7 +718,9 @@ describe('factoryMainPart apply', () => {
     await settled();
 
     expect(
-      JSON.parse(await part.harness.files.read(`/data/factory/${DECISIONS_PATH}`)),
+      JSON.parse(
+        await part.harness.files.read(`/data/factory/${DECISIONS_PATH}`),
+      ),
     ).toEqual({
       schema: 'factory.decisions/1',
       created: '1970-01-01T00:00:00.000Z',
@@ -743,7 +745,12 @@ describe('factoryMainPart apply', () => {
       phase: 'running',
       sessionRow: 'row-7',
       steps: [
-        { key: 'retro/a', decision: 'approve', result: 'pending', detail: null },
+        {
+          key: 'retro/a',
+          decision: 'approve',
+          result: 'pending',
+          detail: null,
+        },
         { key: 'watch/b', decision: 'keep', result: 'pending', detail: null },
       ],
     });
@@ -863,7 +870,10 @@ describe('factoryMainPart apply', () => {
       case: 'a turn end with no step pending',
       reportsB: true,
       end: (part) =>
-        part.harness.emit('chat.turnFinished', { sessionId: 'row-7', how: 'idle' }),
+        part.harness.emit('chat.turnFinished', {
+          sessionId: 'row-7',
+          how: 'idle',
+        }),
       phase: 'done',
       stepB: { result: 'done', detail: 'def5678' },
     },
@@ -871,14 +881,18 @@ describe('factoryMainPart apply', () => {
       case: 'a turn end with a step pending',
       reportsB: false,
       end: (part) =>
-        part.harness.emit('chat.turnFinished', { sessionId: 'row-7', how: 'idle' }),
+        part.harness.emit('chat.turnFinished', {
+          sessionId: 'row-7',
+          how: 'idle',
+        }),
       phase: 'running',
       stepB: { result: 'pending', detail: null },
     },
     {
       case: 'the session closing with a step pending',
       reportsB: false,
-      end: (part) => part.harness.emit('chat.sessionClosed', sessionClosed('row-7')),
+      end: (part) =>
+        part.harness.emit('chat.sessionClosed', sessionClosed('row-7')),
       phase: 'done',
       stepB: { result: 'failed', detail: 'no result reported' },
     },
@@ -901,7 +915,8 @@ describe('factoryMainPart apply', () => {
     {
       case: 'another row closing',
       reportsB: false,
-      end: (part) => part.harness.emit('chat.sessionClosed', sessionClosed('row-8')),
+      end: (part) =>
+        part.harness.emit('chat.sessionClosed', sessionClosed('row-8')),
       phase: 'running',
       stepB: { result: 'pending', detail: null },
     },
@@ -941,11 +956,24 @@ describe('factoryMainPart apply', () => {
     const part = await applyingPart();
     const apply = { rowId: 'row-7', sessionId: null };
     const turnEnds = () =>
-      part.harness.emit('chat.turnFinished', { sessionId: 'row-7', how: 'idle' });
-    await part.reportStep(apply, { factory: 'retro', slug: 'a', result: 'done', detail: 'abc' });
+      part.harness.emit('chat.turnFinished', {
+        sessionId: 'row-7',
+        how: 'idle',
+      });
+    await part.reportStep(apply, {
+      factory: 'retro',
+      slug: 'a',
+      result: 'done',
+      detail: 'abc',
+    });
     turnEnds();
 
-    await part.reportStep(apply, { factory: 'watch', slug: 'b', result: 'done', detail: 'def' });
+    await part.reportStep(apply, {
+      factory: 'watch',
+      slug: 'b',
+      result: 'done',
+      detail: 'def',
+    });
     turnEnds();
     await settled();
 
@@ -1070,7 +1098,10 @@ describe('factoryMainPart surfacing', () => {
     const wednesday = -DAY;
 
     part.setScheduling([
-      taskView('Retro weekly', THURSDAY_RETRO, [finishedRun(monday), finishedRun(tuesday)]),
+      taskView('Retro weekly', THURSDAY_RETRO, [
+        finishedRun(monday),
+        finishedRun(tuesday),
+      ]),
     ]);
     expect(part.state()?.unseen).toBe(2);
 
@@ -1087,7 +1118,9 @@ describe('factoryMainPart surfacing', () => {
     expect(part.state()?.unseen).toBe(0);
 
     part.showMode('chat.main');
-    part.setScheduling([taskView('Retro weekly', THURSDAY_RETRO, [finishedRun(wednesday)])]);
+    part.setScheduling([
+      taskView('Retro weekly', THURSDAY_RETRO, [finishedRun(wednesday)]),
+    ]);
     await settled();
 
     expect(part.state()?.unseen).toBe(0);
@@ -1097,7 +1130,9 @@ describe('factoryMainPart surfacing', () => {
   it('sends the batch toast once a day and opens Factory on the next focus, once', async () => {
     const part = await startPart();
     part.harness.advance(10 * HOUR);
-    const ranToday = [taskView('Retro weekly', THURSDAY_RETRO, [finishedRun(9 * HOUR)])];
+    const ranToday = [
+      taskView('Retro weekly', THURSDAY_RETRO, [finishedRun(9 * HOUR)]),
+    ];
 
     part.setScheduling(ranToday);
     part.setScheduling(ranToday);
@@ -1119,7 +1154,9 @@ describe('factoryMainPart surfacing', () => {
     part.focus(true);
     part.showMode(FACTORY_MODE_QUALIFIED_ID);
 
-    part.setScheduling([taskView('Retro weekly', THURSDAY_RETRO, [finishedRun(9 * HOUR)])]);
+    part.setScheduling([
+      taskView('Retro weekly', THURSDAY_RETRO, [finishedRun(9 * HOUR)]),
+    ]);
     await settled();
 
     expect(part.toasts()).toEqual([]);
@@ -1132,7 +1169,9 @@ describe('factoryMainPart surfacing', () => {
   it("drops an earlier day's open mark on focus without opening", async () => {
     const part = await startPart();
     part.harness.advance(10 * HOUR);
-    part.setScheduling([taskView('Retro weekly', THURSDAY_RETRO, [finishedRun(9 * HOUR)])]);
+    part.setScheduling([
+      taskView('Retro weekly', THURSDAY_RETRO, [finishedRun(9 * HOUR)]),
+    ]);
     part.harness.advance(DAY);
 
     part.focus(true);

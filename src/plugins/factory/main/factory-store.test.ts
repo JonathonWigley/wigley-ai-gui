@@ -51,8 +51,14 @@ describe('createFactoryStore', () => {
 
   it.each<{ case: string; text: string }>([
     { case: 'not JSON', text: '{"decisions": {' },
-    { case: 'decisions an array', text: JSON.stringify({ ...SAVED, decisions: [] }) },
-    { case: 'failures a string', text: JSON.stringify({ ...SAVED, failures: 'x' }) },
+    {
+      case: 'decisions an array',
+      text: JSON.stringify({ ...SAVED, decisions: [] }),
+    },
+    {
+      case: 'failures a string',
+      text: JSON.stringify({ ...SAVED, failures: 'x' }),
+    },
     {
       case: 'apply without steps',
       text: JSON.stringify({ ...SAVED, apply: { phase: 'idle' } }),
@@ -61,7 +67,10 @@ describe('createFactoryStore', () => {
       case: 'apply with a numeric phase',
       text: JSON.stringify({ ...SAVED, apply: { ...SAVED.apply, phase: 1 } }),
     },
-    { case: 'seenRuns holding a number', text: JSON.stringify({ ...SAVED, seenRuns: [1] }) },
+    {
+      case: 'seenRuns holding a number',
+      text: JSON.stringify({ ...SAVED, seenRuns: [1] }),
+    },
   ])(
     'createFactoryStore_Unreadable: $case loads empty, logs and is never written',
     async ({ text }) => {
