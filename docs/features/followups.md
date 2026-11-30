@@ -304,6 +304,17 @@ What a second harness — Codex, wigley-harness — and the agent settings and p
   null, and `callerGuard` (`src/plugins/chat/main/tool-callers.ts:109-111`) runs a call whose tool-use id is null. A
   relay that predates the `harness` field therefore bypasses the `mainAgentOnly` guard. Decide whether a null harness
   falls back to the app's default harness, or the guard refuses the call.
+- **Agent tools through an `auri` CLI as well as MCP** — *needs a feature plan*: the agent reaches every app tool
+  (forms, workflow, chatroom, `run_command`, `read_state`, scheduling) through the `auri` MCP server, relayed to the
+  session host. Move that surface to a command-line tool the agent runs through its shell, as Orca's agents use the
+  `orca` CLI (https://orca.dev/docs/cli/overview). The gains to weigh: no tool schemas held in every session's
+  context; any harness with a shell reaches the tools with no MCP client, which helps the Codex adapter and
+  wigley-harness; the user can run the same commands in a terminal or a script; and output pipes into other
+  commands. The costs: a tool call becomes a shell call, so the permission rules, the `mainAgentOnly` guard
+  (`src/plugins/chat/main/tool-callers.ts`) and the hooks that read MCP tool names must see the calling session in
+  another way, such as an environment variable the session host sets. Open: whether the CLI replaces the MCP server or
+  sits beside it; how a blocking call (`ask_round`) waits; and how a plugin's tools reach the CLI, since plugins add
+  MCP tools today. Source session: Claude Code 54f5371c-c3cb-4a34-bee8-bf218fc06e72 in ~/Documents/ai.
 
 ## Platform and packaging
 
@@ -565,6 +576,47 @@ User-facing features, those other work builds on first.
   that hides idle, scheduled or headless sessions. Add any other side bar touch Orca's worktree sidebar shows
   (https://orca.dev/docs/model/worktrees) that Auri lacks. Each touch the user picks becomes its own follow-up.
   Source session: Claude Code 54f5371c-c3cb-4a34-bee8-bf218fc06e72 in ~/Documents/ai.
+- **Headless sessions run in a throwaway tree** — *needs a feature plan*: a session the user marks headless runs
+  with nobody watching, and today it only differs in that forms auto-answer and risky app commands are refused
+  (`agent-commands/design.md` § Risky commands). Give it a launch option that runs it in a throwaway git worktree, or
+  later a container, so a wrong command cannot touch the user's trees; the session's commits come back as a branch
+  the user merges. Work-inbox workers and scheduled runs take the same option. Open: worktree or container first;
+  how a Unity project's run takes a pool clone instead of a worktree (`unity-pool`); whether turning headless on
+  mid-session moves a running session (likely not: the option applies at launch); and what the row shows while the
+  branch waits to be merged. Reference: Sculptor's container per agent (https://imbue.com/sculptor/). Source
+  session: Claude Code 54f5371c-c3cb-4a34-bee8-bf218fc06e72 in ~/Documents/ai.
+- **A mission-control floor in the Agent Tower** — *needs a feature plan*: one view of every live session at once,
+  built so the gamified tower (`agent-tower/design.md`) draws the same data. Each session is a tile with its status
+  (Needs you, Working, Done), its workflow step and checklist progress, its last activity line, its context fill and
+  its running subagents from the agents roster. Enter on a tile jumps to the session. A second layout of the same
+  tiles groups them into the Board's columns by workflow step, so the Board's flow and the sessions show in one
+  place (`work-inbox/design.md`); a card's own column already follows workflow status. Draw it from the agent event
+  stream and the existing slots, so the tower later replaces the tile drawing and keeps the data. Open: whether the
+  plain view is a mode, a session tab or the tower's zoomed-out view, and whether the tower's floors map to workflow
+  steps there. References: Antigravity's Agent Manager, 49 Agents and Maestri canvases. Source session: Claude Code
+  54f5371c-c3cb-4a34-bee8-bf218fc06e72 in ~/Documents/ai.
+- **Session switcher on a leader key** — *needs a feature plan*: a leader key lists every session, as Neovim's buffer
+  picker does, and one more key jumps to the session. Each row shows the session's title, project and status, with
+  Needs you rows first; a typed filter narrows the list with the `FuzzyMatcher` page service, and a single label key
+  per row (as a jump plugin labels targets) jumps without moving the cursor. `docs/keymap.md` reserves `j` for jump
+  to session N, so `<Leader>j` is the likely key. This is a session switcher only, apart from the command palette
+  item. Source session: Claude Code 54f5371c-c3cb-4a34-bee8-bf218fc06e72 in ~/Documents/ai.
+- **Model comparison runs for the software factories** — *needs a feature plan*: one prompt sent to several
+  headless sessions, each on another model or effort, each in its own throwaway tree, with their results side by
+  side: the diff, the cost, the time, and a judge's verdict. It serves the factories' model and doc trials
+  (`~/wigley-agents/factories/`, `doc-trial`), where a stage is re-tested at each model release, rather than everyday
+  work. Builds on the throwaway tree for headless sessions and `start_session`. Open: whether `doc-trial` drives
+  it, or the app runs it and `doc-trial` reads the results; and the judge, by rubric or by the user. Source session:
+  Claude Code 54f5371c-c3cb-4a34-bee8-bf218fc06e72 in ~/Documents/ai.
+- **Computer use for agent sessions** — *needs a feature plan*: let an agent drive a macOS app window by its
+  accessibility tree and screenshots (list apps, read an app's state, click, type, press a key, scroll, drag), for
+  apps no CLI reaches: the Unity editor's own windows, Rider, a simulator, and Auri itself outside a drive run. Orca
+  ships this as `orca computer` (https://orca.dev/docs/cli/computer-use), which needs the Accessibility and Screen
+  Recording permissions and runs in the background on macOS. Open: whether the app hosts it or a harness's own
+  computer-use tool is used (check the harness docs first); how the user sees what the agent does, such as the Live
+  section showing the driven window; and the guard, since a click can reach any app. Any third-party library for it
+  needs the user's approval per package. Source session: Claude Code 54f5371c-c3cb-4a34-bee8-bf218fc06e72 in
+  ~/Documents/ai.
 
 ## Code cleanup
 
