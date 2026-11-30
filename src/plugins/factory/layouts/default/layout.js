@@ -78,7 +78,11 @@ function trialBar(parent, kit, bar, arm) {
     return cell;
   }
   const track = kit.el(cell, 'span', 'factory-bar');
-  const fill = kit.el(track, 'span', `factory-bar-fill factory-bar-fill--${arm}`);
+  const fill = kit.el(
+    track,
+    'span',
+    `factory-bar-fill factory-bar-fill--${arm}`,
+  );
   fill.style.setProperty('--factory-bar-share', String(bar.percent / 100));
   kit.el(cell, 'span', 'factory-bar-text', bar.text);
   return cell;
@@ -123,7 +127,10 @@ const layout = {
     const header = kit.el(parent, 'header', 'factory-header');
     const title = kit.el(header, 'div', 'factory-header-title');
     kit.el(title, 'h1', 'factory-heading', 'Factory');
-    kit.keyHint(title, 'rescan', { label: 'refresh', className: 'factory-hint' });
+    kit.keyHint(title, 'rescan', {
+      label: 'refresh',
+      className: 'factory-hint',
+    });
     kit.el(header, 'p', 'factory-sentence', input.sentence);
     return header;
   },
@@ -163,7 +170,12 @@ const layout = {
     const cells = kit.el(row, 'div', 'factory-task-cells');
     const name = kit.el(cells, 'span', 'factory-cell factory-cell--task');
     kit.el(name, 'span', 'factory-task-cell', input.name);
-    kit.el(cells, 'span', 'factory-cell factory-cell--scheduled', input.scheduled);
+    kit.el(
+      cells,
+      'span',
+      'factory-cell factory-cell--scheduled',
+      input.scheduled,
+    );
     const result = kit.el(cells, 'span', 'factory-cell factory-cell--result');
     kit.statusDot(result, input.dot);
     kit.el(result, 'span', 'factory-result-text', input.result);
@@ -284,7 +296,11 @@ const layout = {
     switch (input.kind) {
       case 'trial': {
         const head = kit.el(evidence, 'p', 'factory-trial-head');
-        kit.tag(head, input.met ? 'met' : 'not met', input.met ? 'success' : 'error');
+        kit.tag(
+          head,
+          input.met ? 'met' : 'not met',
+          input.met ? 'success' : 'error',
+        );
         kit.el(head, 'span', 'factory-text', input.line);
         muted(head, kit, 'span', input.cost);
         for (const model of input.models) {
@@ -440,7 +456,9 @@ const layout = {
         kit.el(
           line,
           'span',
-          step.isFailed ? 'factory-step-detail is-failed' : 'factory-step-detail',
+          step.isFailed
+            ? 'factory-step-detail is-failed'
+            : 'factory-step-detail',
           step.detail,
         );
       }

@@ -129,7 +129,10 @@ export function cursorFinding(state: FactoryPageState): FactoryFinding | null {
   );
 }
 
-export function isDecided(data: FactoryState | null, key: DecisionKey): boolean {
+export function isDecided(
+  data: FactoryState | null,
+  key: DecisionKey,
+): boolean {
   return data !== null && Object.hasOwn(data.decisions, key);
 }
 

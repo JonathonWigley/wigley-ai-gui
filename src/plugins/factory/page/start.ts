@@ -1,10 +1,6 @@
 import '../../../shared/page/markdown.css';
 import './factory.css';
-import type {
-  ModeHandle,
-  PageApi,
-  PagePart,
-} from '../../../contracts/plugin';
+import type { ModeHandle, PageApi, PagePart } from '../../../contracts/plugin';
 import {
   keyRunner,
   kitCommandsOf,

@@ -58,10 +58,7 @@ import type {
   FactoryToast,
 } from '../contract';
 import defaultLayout from '../layouts/default/layout.js';
-import type {
-  CompleteFactoryLayout,
-  FactoryLayout,
-} from '../layouts/layout';
+import type { CompleteFactoryLayout, FactoryLayout } from '../layouts/layout';
 import type { factoryManifest } from '../manifest';
 import {
   applySheetOf,
@@ -356,7 +353,10 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
   ): PromptActionInput[] => {
     const prompt: PromptActionInput[] = [];
     if (factoryOf(data, row.factory)?.report != null) {
-      prompt.push({ command: qualify(PLUGIN_ID, 'showReport'), label: 'report' });
+      prompt.push({
+        command: qualify(PLUGIN_ID, 'showReport'),
+        label: 'report',
+      });
     }
     if ((row.runs[0]?.rowId ?? null) !== null) {
       prompt.push({
@@ -414,24 +414,28 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
   ): DrawnRoot => {
     const isCursor = row.taskId === state.taskCursor;
     const result = resultOf(row, factoryOf(data, row.factory));
-    const drawn = parts.draw('taskRow', taskRows, (taskRow, into, rollback) => ({
-      element: taskRow(
-        into,
-        {
-          taskId: row.taskId,
-          name: row.name,
-          scheduled: scheduledText(row.due, deps.clock.now()),
-          result: result.text,
-          dot: result.dot,
-          toDecide: row.toDecide,
-          hasFindings: findingsOf(data, row.taskId).length > 0,
-          sessionRow: row.runs[0]?.rowId ?? null,
-          isCursor,
-          prompt: isCursor ? promptOf(data, row) : [],
-        },
-        kitFor('overview', rollback),
-      ),
-    }));
+    const drawn = parts.draw(
+      'taskRow',
+      taskRows,
+      (taskRow, into, rollback) => ({
+        element: taskRow(
+          into,
+          {
+            taskId: row.taskId,
+            name: row.name,
+            scheduled: scheduledText(row.due, deps.clock.now()),
+            result: result.text,
+            dot: result.dot,
+            toDecide: row.toDecide,
+            hasFindings: findingsOf(data, row.taskId).length > 0,
+            sessionRow: row.runs[0]?.rowId ?? null,
+            isCursor,
+            prompt: isCursor ? promptOf(data, row) : [],
+          },
+          kitFor('overview', rollback),
+        ),
+      }),
+    );
     const root = drawn.built.element;
     rowAction(root, () => runCommand('selectTask', row.taskId));
     root.classList.toggle('is-cursor', isCursor);
@@ -527,8 +531,7 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
     if (drawKey === cardDrawKey) {
       return;
     }
-    const scrollTop =
-      finding?.key === cardFindingKey ? cardPane.scrollTop : 0;
+    const scrollTop = finding?.key === cardFindingKey ? cardPane.scrollTop : 0;
     cardDrawKey = drawKey;
     cardFindingKey = finding?.key ?? null;
     const heldDraws = cardDraws;
@@ -951,7 +954,11 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
     const after = store.get();
     const held = after.data?.decisions[finding.key];
     if (held !== undefined) {
-      runDecide(finding, held.decision, after.reasonDrafts[finding.key] ?? null);
+      runDecide(
+        finding,
+        held.decision,
+        after.reasonDrafts[finding.key] ?? null,
+      );
     }
   };
 
@@ -1007,19 +1014,18 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
 
   // A list key: the card's scroll while the card holds the walk's keys, else
   // the cursor's move.
-  const listKey =
-    (to: 'down' | 'up' | 'top' | 'bottom') => () => {
-      const state = store.get();
-      if (state.screen === 'walk' && state.focus === 'card') {
-        if (to === 'top' || to === 'bottom') {
-          scrollTo(to === 'top' ? 'top' : 'end');
-        } else {
-          scroll('line', to === 'down' ? 1 : -1);
-        }
-        return;
+  const listKey = (to: 'down' | 'up' | 'top' | 'bottom') => () => {
+    const state = store.get();
+    if (state.screen === 'walk' && state.focus === 'card') {
+      if (to === 'top' || to === 'bottom') {
+        scrollTo(to === 'top' ? 'top' : 'end');
+      } else {
+        scroll('line', to === 'down' ? 1 : -1);
       }
-      moveWalk({ type: 'move', to });
-    };
+      return;
+    }
+    moveWalk({ type: 'move', to });
+  };
 
   // Opens the walk of `taskId`, else of the cursor task; logs a task with no
   // findings.
@@ -1127,7 +1133,10 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
   return {
     sheet: contentSheet,
     stateChanged(state) {
-      if (state.status !== shownStatus || state.tasks.length !== shownTaskCount) {
+      if (
+        state.status !== shownStatus ||
+        state.tasks.length !== shownTaskCount
+      ) {
         shownStatus = state.status;
         shownTaskCount = state.tasks.length;
         deps.log(`state ${state.status} ${String(state.tasks.length)} tasks`);
@@ -1168,9 +1177,8 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
       cardDraws = [];
       summaryDraws = [];
       overlayDraws = [];
-      callEach<{ dispose(): void }>(
-        [...draws, parts, listSplit],
-        (each) => each.dispose(),
+      callEach<{ dispose(): void }>([...draws, parts, listSplit], (each) =>
+        each.dispose(),
       );
     },
     commands,

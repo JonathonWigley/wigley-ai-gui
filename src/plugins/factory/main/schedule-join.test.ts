@@ -261,18 +261,26 @@ describe('joinSchedule', () => {
     },
     {
       case: 'a past occurrence before updatedAt with no entry is passed over',
-      view: taskView('Daily', { kind: 'daily', time: '09:00' }, {
-        updatedAt: local(1, 10),
-      }),
+      view: taskView(
+        'Daily',
+        { kind: 'daily', time: '09:00' },
+        {
+          updatedAt: local(1, 10),
+        },
+      ),
       now: local(1, 11),
       expected: { result: 'upcoming', due: local(2, 9) },
     },
     {
       case: 'a past occurrence before updatedAt with an entry stays O',
-      view: taskView('Daily', { kind: 'daily', time: '09:00' }, {
-        updatedAt: local(1, 10),
-        history: [entry(local(1, 9), local(1, 9, 2), 'finished')],
-      }),
+      view: taskView(
+        'Daily',
+        { kind: 'daily', time: '09:00' },
+        {
+          updatedAt: local(1, 10),
+          history: [entry(local(1, 9), local(1, 9, 2), 'finished')],
+        },
+      ),
       now: local(1, 11),
       expected: { result: 'ran', due: local(1, 9) },
     },
@@ -292,18 +300,20 @@ describe('joinSchedule', () => {
   }>([
     {
       case: 'a demo task gets no row',
-      tasks: [
-        taskView('Demo triage', MONDAY_9, { id: DEMO_TASK_IDS.triage }),
-      ],
+      tasks: [taskView('Demo triage', MONDAY_9, { id: DEMO_TASK_IDS.triage })],
       now: local(0, 10),
       expected: [],
     },
     {
       case: 'a task with no occurrence, history or next in the window gets no row',
       tasks: [
-        taskView('Later', { kind: 'once', at: '2026-12-20T09:00' }, {
-          history: [entry(local(-7, 9), local(-7, 9, 1), 'finished')],
-        }),
+        taskView(
+          'Later',
+          { kind: 'once', at: '2026-12-20T09:00' },
+          {
+            history: [entry(local(-7, 9), local(-7, 9, 1), 'finished')],
+          },
+        ),
       ],
       now: local(0, 10),
       expected: [],
@@ -532,7 +542,9 @@ describe('joinSchedule', () => {
       expected: {
         factory: null,
         toDecide: null,
-        notes: ['retro names task "retro weekly", which no scheduled task has.'],
+        notes: [
+          'retro names task "retro weekly", which no scheduled task has.',
+        ],
       },
     },
   ])(

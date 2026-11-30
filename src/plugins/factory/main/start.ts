@@ -175,7 +175,10 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
 
     // Watches each folder `watched.watch` names, skipping and logging a missing one, and replaces the watch set only
     // when the sorted folder list changed. `files.watch` makes a missing folder, so it is never called on one.
-    const watchReport = async (watched: FactoryReport, runGeneration: number) => {
+    const watchReport = async (
+      watched: FactoryReport,
+      runGeneration: number,
+    ) => {
       const folders: string[] = [];
       for (const path of [...new Set(watched.watch)].sort()) {
         const found = await services.files.stat(path);
@@ -290,8 +293,7 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
       joinTimer = null;
       const isMidnight = joinTimerAtMidnight;
       rejoin();
-      const isStale =
-        report === null || report.week_start !== join?.week.start;
+      const isStale = report === null || report.week_start !== join?.week.start;
       if (isMidnight && isStale) {
         requestRun();
       }

@@ -79,7 +79,12 @@ export interface WalkHeaderInput {
   hasNext: boolean;
 }
 // A mini-list mark's colour.
-export type MarkTone = 'cursor' | 'success' | 'error' | 'secondary' | 'tertiary';
+export type MarkTone =
+  | 'cursor'
+  | 'success'
+  | 'error'
+  | 'secondary'
+  | 'tertiary';
 // One finding in the mini-list: its mark, its title, and its kind in words.
 export interface FindingItemInput {
   title: string;
@@ -220,7 +225,11 @@ export interface DecisionKit extends FactoryKit {
 // `factory.sheet`. Every input is plain data: no part reads the `factory.state` slot.
 export interface FactoryLayout {
   overview?(parent: HTMLElement, kit: OverviewKit): FactoryPane;
-  header?(parent: HTMLElement, input: HeaderInput, kit: FactoryKit): HTMLElement;
+  header?(
+    parent: HTMLElement,
+    input: HeaderInput,
+    kit: FactoryKit,
+  ): HTMLElement;
   attention?(
     parent: HTMLElement,
     input: AttentionInput,

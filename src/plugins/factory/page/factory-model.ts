@@ -368,7 +368,10 @@ function confirmGroupOf(
 // each listing its findings in report order.
 export function confirmSheetOf(data: FactoryState): ConfirmSheetInput {
   const count = Object.keys(data.decisions).length;
-  const grouped = new Map<ConfirmGroupKind, ConfirmGroupInput['items'][number][]>();
+  const grouped = new Map<
+    ConfirmGroupKind,
+    ConfirmGroupInput['items'][number][]
+  >();
   for (const finding of reportFindings(data)) {
     const held = data.decisions[finding.key];
     if (held === undefined) {
@@ -382,11 +385,12 @@ export function confirmSheetOf(data: FactoryState): ConfirmSheetInput {
     });
     grouped.set(kind, items);
   }
-  const groups = CONFIRM_GROUPS.filter((kind) => grouped.has(kind))
-    .map((kind) => ({
+  const groups = CONFIRM_GROUPS.filter((kind) => grouped.has(kind)).map(
+    (kind) => ({
       heading: CONFIRM_HEADINGS[kind],
       items: grouped.get(kind) ?? [],
-    }));
+    }),
+  );
   return {
     title: `Apply ${decisionsText(count)}?`,
     groups,
@@ -562,7 +566,11 @@ export function evidenceOf(evidence: FactoryEvidence): EvidenceInput {
         models: trialModels(evidence.cells),
       };
     case 'grade':
-      return { kind: 'grade', ...GRADES[evidence.grade], source: evidence.source };
+      return {
+        kind: 'grade',
+        ...GRADES[evidence.grade],
+        source: evidence.source,
+      };
     case 'untested':
       return { kind: 'untested', reason: evidence.reason };
     case 'notice':

@@ -337,14 +337,12 @@ describe('factoryMainPart', () => {
     const part = await startPart();
     expect(part.state()?.tasks).toEqual([]);
 
-    part.harness.state
-      .publish(schedulingStateSlot)
-      .set(
-        schedulingState([
-          // Thursday 09:00: the first occurrence this week comes after the clock's now.
-          taskView('Retro weekly', { kind: 'weekly', day: 4, time: '09:00' }),
-        ]),
-      );
+    part.harness.state.publish(schedulingStateSlot).set(
+      schedulingState([
+        // Thursday 09:00: the first occurrence this week comes after the clock's now.
+        taskView('Retro weekly', { kind: 'weekly', day: 4, time: '09:00' }),
+      ]),
+    );
 
     expect(part.state()?.tasks).toEqual([
       expect.objectContaining({
@@ -381,11 +379,7 @@ describe('factoryMainPart', () => {
     const wigleyRun = deferred<ProcessResult>();
     const part = await startPart({ firstResult: wigleyRun.promise });
     const acmeRun = deferred<ProcessResult>();
-    part.harness.processes.script(
-      'python3',
-      reportArgs(ACME),
-      acmeRun.promise,
-    );
+    part.harness.processes.script('python3', reportArgs(ACME), acmeRun.promise);
 
     part.setStrategies([ACME]);
     wigleyRun.resolve(printed(factoryReport()));
@@ -398,9 +392,7 @@ describe('factoryMainPart', () => {
     await settled();
 
     expect(part.state()).toMatchObject({ status: 'ready', report: acmeReport });
-    expect(part.watchCalls.map(({ folder }) => folder)).toEqual([
-      WATCH_FOLDER,
-    ]);
+    expect(part.watchCalls.map(({ folder }) => folder)).toEqual([WATCH_FOLDER]);
   });
 
   it('skips a missing watch path and logs it once for the report', async () => {
@@ -477,7 +469,9 @@ describe('factoryMainPart', () => {
     const part = await startPart();
     part.harness.state
       .publish(schedulingStateSlot)
-      .set(schedulingState([taskView('Hourly', { kind: 'hourly', minute: 0 })]));
+      .set(
+        schedulingState([taskView('Hourly', { kind: 'hourly', minute: 0 })]),
+      );
     const row = () => part.state()?.tasks[0];
     expect(row()).toMatchObject({
       due: '1970-01-01T00:00:00.000Z',

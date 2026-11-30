@@ -53,7 +53,11 @@ function task(
 
 // Three tasks: t1 runs `retro`, whose findings are three cards then a
 // notice; t2 has no factory; t3 runs `watch`, one card.
-const TASKS = [task('t1', 'retro', 3), task('t2', null, null), task('t3', 'watch', 1)];
+const TASKS = [
+  task('t1', 'retro', 3),
+  task('t2', null, null),
+  task('t3', 'watch', 1),
+];
 
 const C1 = 'retro/c1';
 const C2 = 'retro/c2';
@@ -183,16 +187,19 @@ describe('factoryReducer', () => {
       },
       cursor: C1,
     },
-  ])('opens the review on the first undecided finding: $case', ({ data, cursor }) => {
-    expect(
-      reduce(page({}, data), [{ type: 'review', taskId: null }]),
-    ).toMatchObject({
-      screen: 'walk',
-      walkTask: 't1',
-      findingCursor: cursor,
-      focus: 'list',
-    });
-  });
+  ])(
+    'opens the review on the first undecided finding: $case',
+    ({ data, cursor }) => {
+      expect(
+        reduce(page({}, data), [{ type: 'review', taskId: null }]),
+      ).toMatchObject({
+        screen: 'walk',
+        walkTask: 't1',
+        findingCursor: cursor,
+        focus: 'list',
+      });
+    },
+  );
 
   it.each([
     {
@@ -465,13 +472,18 @@ describe('factoryReducer', () => {
 
   it('stateChanged moves a walk whose finding is gone to the first finding', () => {
     const data = factoryState();
-    const report = data.report === null ? null : {
-      ...data.report,
-      factories: data.report.factories.map((factory) => ({
-        ...factory,
-        candidates: factory.candidates.filter((each) => each.slug !== 'c3'),
-      })),
-    };
+    const report =
+      data.report === null
+        ? null
+        : {
+            ...data.report,
+            factories: data.report.factories.map((factory) => ({
+              ...factory,
+              candidates: factory.candidates.filter(
+                (each) => each.slug !== 'c3',
+              ),
+            })),
+          };
     const after = reduce(walk(C3), [
       { type: 'stateChanged', state: factoryState({ report }) },
     ]);
@@ -483,7 +495,11 @@ describe('factoryReducer', () => {
     { case: 'an empty text', text: '   ', drafts: {} },
     { case: 'null', text: null, drafts: { [C1]: 'old' } },
   ])('reasonClosed with $case', ({ text, drafts }) => {
-    const start = walk(C1, {}, { reasonDrafts: { [C1]: 'old' }, isReasonOpen: true });
+    const start = walk(
+      C1,
+      {},
+      { reasonDrafts: { [C1]: 'old' }, isReasonOpen: true },
+    );
     const after = reduce(start, [{ type: 'reasonClosed', text }]);
     expect(after.reasonDrafts).toEqual(drafts);
     expect(after.isReasonOpen).toBe(false);

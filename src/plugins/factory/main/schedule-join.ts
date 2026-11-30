@@ -318,9 +318,7 @@ export function joinSchedule(input: JoinInput): JoinResult {
     rows.filter((row) => results.includes(row.result)).length;
   const taskNames = new Set(considered.map((view) => view.task.name));
   const notes = [
-    ...joined
-      .map(noteOf)
-      .filter((note): note is string => note !== null),
+    ...joined.map(noteOf).filter((note): note is string => note !== null),
     ...unmatchedFactoryNotes(input.report, taskNames),
   ];
   return {

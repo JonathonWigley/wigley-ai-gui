@@ -11,11 +11,7 @@ import {
   type FocusFakeElement,
   installFocusFakeDom,
 } from '../../../shared/page/test-dom';
-import type {
-  FactoryCandidate,
-  FactoryState,
-  FactoryToast,
-} from '../contract';
+import type { FactoryCandidate, FactoryState, FactoryToast } from '../contract';
 import { factoryManifest } from '../manifest';
 import { createFactoryView } from './factory-view';
 
@@ -44,9 +40,7 @@ function candidate(
 
 // Task t1 runs the `retro` factory, whose findings are, in order: the
 // committed notice n1, the card c1 and the rejected notice r1.
-function factoryState(
-  decisions: FactoryState['decisions'] = {},
-): FactoryState {
+function factoryState(decisions: FactoryState['decisions'] = {}): FactoryState {
   return {
     status: 'ready',
     error: null,
@@ -236,7 +230,12 @@ describe('factory view decisions', () => {
   it.each([
     { case: 'none', saved: null, draft: null, reason: '' },
     { case: 'the saved reason', saved: 'saved', draft: null, reason: 'saved' },
-    { case: 'the draft over the saved', saved: 'saved', draft: 'draft', reason: 'draft' },
+    {
+      case: 'the draft over the saved',
+      saved: 'saved',
+      draft: 'draft',
+      reason: 'draft',
+    },
   ])('a decision carries $case', ({ saved, draft, reason }) => {
     const setup = factorySetup({
       decisions: {

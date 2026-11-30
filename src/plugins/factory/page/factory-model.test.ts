@@ -197,14 +197,78 @@ describe('attentionItems', () => {
 
 describe('markOf', () => {
   it.each([
-    { case: 'the cursor, decided', queue: 'card', decision: 'approve', failed: false, cursor: true, mark: '●', tone: 'cursor' },
-    { case: 'approve', queue: 'card', decision: 'approve', failed: false, cursor: false, mark: '✓', tone: 'success' },
-    { case: 'reject', queue: 'card', decision: 'reject', failed: false, cursor: false, mark: '✕', tone: 'error' },
-    { case: 'keep on a card', queue: 'card', decision: 'keep', failed: false, cursor: false, mark: '↻', tone: 'secondary' },
-    { case: 'keep on a notice', queue: 'notice', decision: 'keep', failed: false, cursor: false, mark: '✓', tone: 'tertiary' },
-    { case: 'revert', queue: 'notice', decision: 'revert', failed: false, cursor: false, mark: '↶', tone: 'error' },
-    { case: 'a failure, undecided', queue: 'card', decision: null, failed: true, cursor: false, mark: '!', tone: 'error' },
-    { case: 'undecided', queue: 'notice', decision: null, failed: false, cursor: false, mark: '○', tone: 'tertiary' },
+    {
+      case: 'the cursor, decided',
+      queue: 'card',
+      decision: 'approve',
+      failed: false,
+      cursor: true,
+      mark: '●',
+      tone: 'cursor',
+    },
+    {
+      case: 'approve',
+      queue: 'card',
+      decision: 'approve',
+      failed: false,
+      cursor: false,
+      mark: '✓',
+      tone: 'success',
+    },
+    {
+      case: 'reject',
+      queue: 'card',
+      decision: 'reject',
+      failed: false,
+      cursor: false,
+      mark: '✕',
+      tone: 'error',
+    },
+    {
+      case: 'keep on a card',
+      queue: 'card',
+      decision: 'keep',
+      failed: false,
+      cursor: false,
+      mark: '↻',
+      tone: 'secondary',
+    },
+    {
+      case: 'keep on a notice',
+      queue: 'notice',
+      decision: 'keep',
+      failed: false,
+      cursor: false,
+      mark: '✓',
+      tone: 'tertiary',
+    },
+    {
+      case: 'revert',
+      queue: 'notice',
+      decision: 'revert',
+      failed: false,
+      cursor: false,
+      mark: '↶',
+      tone: 'error',
+    },
+    {
+      case: 'a failure, undecided',
+      queue: 'card',
+      decision: null,
+      failed: true,
+      cursor: false,
+      mark: '!',
+      tone: 'error',
+    },
+    {
+      case: 'undecided',
+      queue: 'notice',
+      decision: null,
+      failed: false,
+      cursor: false,
+      mark: '○',
+      tone: 'tertiary',
+    },
   ] as const)('$case', ({ queue, decision, failed, cursor, mark, tone }) => {
     expect(markOf(queue, decision, failed, cursor)).toEqual({
       mark,
@@ -288,9 +352,27 @@ describe('confirmSheetOf', () => {
 describe('trialModels', () => {
   it('groups cells by model in first-seen order', () => {
     const cells: FactoryTrialCell[] = [
-      { model: 'sonnet', case: 'one', role: 'improve', control: [1, 4], treatment: [3, 4] },
-      { model: 'opus', case: 'two', role: null, control: null, treatment: [2, 2] },
-      { model: 'sonnet', case: 'three', role: 'hold', control: [4, 4], treatment: null },
+      {
+        model: 'sonnet',
+        case: 'one',
+        role: 'improve',
+        control: [1, 4],
+        treatment: [3, 4],
+      },
+      {
+        model: 'opus',
+        case: 'two',
+        role: null,
+        control: null,
+        treatment: [2, 2],
+      },
+      {
+        model: 'sonnet',
+        case: 'three',
+        role: 'hold',
+        control: [4, 4],
+        treatment: null,
+      },
     ];
     expect(trialModels(cells)).toEqual([
       {
@@ -370,7 +452,12 @@ describe('bottomBarOf', () => {
       phase: 'running',
       sessionRow: null,
       steps: [
-        { key: 'retro/0', decision: 'approve', result: 'pending', detail: null },
+        {
+          key: 'retro/0',
+          decision: 'approve',
+          result: 'pending',
+          detail: null,
+        },
         { key: 'retro/1', decision: 'reject', result: 'done', detail: null },
       ],
     };
@@ -438,7 +525,9 @@ describe('diffFence', () => {
 
 describe('dates and words', () => {
   it('reads the week header from its Monday', () => {
-    expect(weekSentence('2026-11-30')).toMatch(/^Week of Monday 30 November\. /);
+    expect(weekSentence('2026-11-30')).toMatch(
+      /^Week of Monday 30 November\. /,
+    );
   });
 
   it.each([
