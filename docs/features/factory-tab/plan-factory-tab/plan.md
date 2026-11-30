@@ -375,11 +375,11 @@ The doc re-read (13) runs before the ship (10), not last: a doc fix after the pu
 plugin again and need a second version bump.
 
 ### Wave 1
-- [ ] [Registry `task` field](01-registry-task.md)
-- [ ] [Ledger evidence, test note and run note](02-ledger-fields.md)
-- [ ] [Trial summary cells](03-trial-cells.md)
-- [ ] [App factory contract](05-app-contract.md)
-- [ ] [Core toast action](14-toast-action.md)
+- [x] [Registry `task` field](01-registry-task.md)
+- [x] [Ledger evidence, test note and run note](02-ledger-fields.md)
+- [x] [Trial summary cells](03-trial-cells.md)
+- [x] [App factory contract](05-app-contract.md)
+- [x] [Core toast action](14-toast-action.md)
 
 ### Wave 2
 - [ ] [report.py and the auri.json section](04-report.md) — after 01, 02, 03
@@ -409,9 +409,20 @@ plugin again and need a second version bump.
 Review base: 6ef61880
 
 ### Groups
+- 01 · hard · ai 8423c0a02 · diff read: OPTIONAL_KEYS task, Factory.task, listing task, eight factory.json task lines, both tests present; wave 1 py_compile clean · concerns: none
+- 02 · hard · ai f9730dafa · diff read: EVIDENCE, TEST_NOTE, EVIDENCE_GRADES, note/note_refusal, measure_note_refusal/set_measure_note, CLI note, add --evidence, measures add --note, measures note, queued evidence/test_note all present; wave 1 py_compile clean · concerns: tests written, not run (test gate)
+- 03 · hard · ai fdbb4fa17 · diff read: summary(run_folder, homes) returns met, line, cost_usd, partial_reason, cells; cells built from the experiment toml [decision]; wave 1 py_compile clean · concerns: skills/factory/stages.md line 57 still lists summary's old four fields (stale doc, for the review fix pass); summary now exits 2 on an unparsable doc-trial config
+- 05 · hard · app 39f336a7, format a58cbfce · diff read: every contract.ts name plan.md § App names lists, factoryManifest, FeatureKey/FEATURE_KEYS/AuriFile factory, schema FACTORY; typecheck passes; oxfmt fixed by a formatter-only commit · concerns: plan.md contract D says python3 <path> report, factory/design.md § The binding says <python> -X utf8 <script> report (06 follows the design doc); README coverage for factory id and settings lands with 09
+- 14 · hard · app 6390bb63 · diff read: ToastAction in both declarations, PageServices.toast action?, TOAST_ACTION_MS, click dismiss once, default layout .toast-action button, CSS, CHANGELOG line, only the services toast line passes action; typecheck passes · concerns: each plugin's own deps.toast type still takes two parameters, so 08 widens factory's deps to pass the Open action
 ### Contract changes
 ### Rulings
 - Two repos, two review bases: the app's is 6ef61880 (the Review base line), the ai worktree's is a1896dfd8 — main agent
 - Waves 6 (ship) and 7 (backfill) run after the review, the fix cycles and the test gate (make steps 5–8.2), not straight after wave 5: a push and install before the review would ship unreviewed code and need a second version bump for each fix. Order: waves 1–5, review, fixes, test gate, 10, 11, then 12 as the live session — main agent
+- 01: bad-manifest rows take an optional third element, the expected message (for case, content, *expected) — worker · group 01
+- 02: note takes an unused --today, as README § Commands says every command does; one evidence_refusal helper shared by add and note — worker · group 02
+- 03: summary.json without an experiment field is refused (TrialError), and a non-string [decision] control/treatment gives cells [] — worker · group 03
+- 05: FactoryReport.schema and FactoryDecisionsFile.schema typed as their literal constants, so 06 narrows before casting; FactoryCandidate.kind is string; refresh in group report, decide/undecide/apply in group decisions — worker · group 05
+- 05: npm run lint's layer check fails ('builtInManifests misses ./factory/manifest') until task 09 registers the manifest; the other lint checks pass, so the wave counts as compiled — main agent · group 05
+- 14: shell-chrome test uses docs.openDoc, the fake kit's registered command, in place of factory.open — worker · group 14
 ### Review rounds
 ### Test gate

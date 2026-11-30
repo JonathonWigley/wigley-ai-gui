@@ -1,6 +1,6 @@
 # 14 — Core toast action: an optional button that runs a command
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · changes a core contract (`PageServices['toast']`, the shell layout's `ToastInput`) that every layout and 08 consume
 Wave: 1 · Depends on: none
@@ -97,3 +97,5 @@ GIVEN the default layout and an input with an action THEN the toast holds a `.to
 Commit: one commit for the group.
 
 ## Proof
+
+Commit app 6390bb63 · proof: diff read: ToastAction in both declarations, PageServices.toast action?, TOAST_ACTION_MS, click dismiss once, default layout .toast-action button, CSS, CHANGELOG line, only the services toast line passes action; typecheck passes · concerns: each plugin's own deps.toast type still takes two parameters, so 08 widens factory's deps to pass the Open action

@@ -1,6 +1,6 @@
 # 02 — Ledger `evidence`, `test_note`, the `note` command and the measures `note`
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: hard · adds the `evidence` and `test_note` fields and the measures `note` key, which 04 reads
 Wave: 1 · Depends on: none
@@ -101,3 +101,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit ai f9730dafa · proof: diff read: EVIDENCE, TEST_NOTE, EVIDENCE_GRADES, note/note_refusal, measure_note_refusal/set_measure_note, CLI note, add --evidence, measures add --note, measures note, queued evidence/test_note all present; wave 1 py_compile clean · concerns: tests written, not run (test gate)

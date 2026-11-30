@@ -1,6 +1,6 @@
 # 01 — Registry `task` field and every factory's `task`
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: hard · adds `Factory.task`, which 04 consumes
 Wave: 1 · Depends on: none
@@ -78,3 +78,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit ai 8423c0a02 · proof: diff read: OPTIONAL_KEYS task, Factory.task, listing task, eight factory.json task lines, both tests present; wave 1 py_compile clean · concerns: none

@@ -1,6 +1,6 @@
 # 03 — `trial.py summary` per-case cells
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds the `cells` list that 04 passes into contract A
 Wave: 1 · Depends on: none
@@ -61,3 +61,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit ai fdbb4fa17 · proof: diff read: summary(run_folder, homes) returns met, line, cost_usd, partial_reason, cells; cells built from the experiment toml [decision]; wave 1 py_compile clean · concerns: skills/factory/stages.md line 57 still lists summary's old four fields (stale doc, for the review fix pass); summary now exits 2 on an unparsable doc-trial config

@@ -1,6 +1,6 @@
 # 05 — Factory plugin contract, manifest and the `factory` feature key
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: hard · adds the contract types, slot, channel and manifest every other app task consumes
 Wave: 1 · Depends on: none
@@ -112,3 +112,5 @@ shows the union member and the `FEATURE_KEYS` entry.
 Commit: one commit for the group.
 
 ## Proof
+
+Commit app 39f336a7, format a58cbfce · proof: diff read: every contract.ts name plan.md § App names lists, factoryManifest, FeatureKey/FEATURE_KEYS/AuriFile factory, schema FACTORY; typecheck passes; oxfmt fixed by a formatter-only commit · concerns: plan.md contract D says python3 <path> report, factory/design.md § The binding says <python> -X utf8 <script> report (06 follows the design doc); README coverage for factory id and settings lands with 09
