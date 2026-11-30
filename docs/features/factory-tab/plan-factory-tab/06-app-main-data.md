@@ -11,6 +11,8 @@ Files:
 - create `src/plugins/factory/main/report-run.ts` · test `src/plugins/factory/main/report-run.test.ts`
 - create `src/plugins/factory/main/schedule-join.ts` · test `src/plugins/factory/main/schedule-join.test.ts`
 - create `src/plugins/factory/main/start.ts` · test `src/plugins/factory/main/start.test.ts`
+- modify `src/shared/error-text.ts` (gains `isStoppedRun`, moved from the docs plugin)
+- modify `src/plugins/docs/main/index-sources.ts` (imports `isStoppedRun` from there)
 
 Consumes:
 - `FactoryContribution`, `FeatureKey` `'factory'` ← 05 (`src/contracts/contributions.ts`)
@@ -44,7 +46,8 @@ Produces:
   read again on `contributions.onChanged('factory', …)` and `api.onSettingsChanged`; a changed pick runs the report.
 - `factoryReader.label` is `Factory`. `read(section)` is pure and refuses with every reason at once:
   - not an object → `"factory" is not an object`
-  - `report` not a non-empty string → `report: not a non-empty string`
+  - `report` not a non-empty string → `report: not a non-empty string`; absolute, starting `~`, or holding a `..`
+    segment → `report: not a path inside the plugin`
   - `apply` not a non-empty string → `apply: not a non-empty string`; holding `{decisions}` other than once →
     `apply: holds {decisions} N times, not once`; nothing before it → `apply: has no text before {decisions}`
     (the same rules as `commandReasons` in `retro-reader.ts`, with `{decisions}`)
@@ -73,7 +76,7 @@ Produces:
   | exit 2 (the script's refusal) | error: stderr's last non-empty line, else `report.py refused with no reason` |
   | any other non-zero exit | error: stderr's last non-empty line, else `report.py exited <code>` |
   | exit 0 | `readReport(stdout)` |
-  | `run` rejects with `Stopped …` | rethrows; the caller drops it, as the docs plugin's `isStoppedRun` does |
+  | `run` rejects with `Stopped …` | rethrows; the caller drops it with `isStoppedRun`, which this task moves unchanged from `src/plugins/docs/main/index-sources.ts` to `src/shared/error-text.ts` as an export, the docs plugin importing it from there |
   | `run` rejects otherwise | error `errorText(error)` |
 
   Each failure is logged as `report.py: <error>`.
@@ -82,11 +85,16 @@ Produces:
   `generated` and `week_start` not strings, `watch` not a string array, `factories` or `blockers` not arrays, or a
   factory without a string `name` or with `candidates` or `runs` not arrays → `report.py printed a report missing <field>`.
 - Runs are serial: a request while one runs marks one more run after it, never two at once.
+- Each run carries a generation number, raised by a pick change, an unbound pick and `stop`. A run that ends under an
+  older generation is ignored, its result never written, and the raise clears the one-more mark. `runReport` takes an
+  `AbortSignal` passed to `processes.run`, and the raise aborts the run in flight.
 - State on a run's end: ok → `status: 'ready'`, `error: null`, `report` the new one; failure → `status: 'error'`,
   `error` the outcome's text, `report` the last good one kept (null when none). Before the first run ends after
   start or a new pick, `status` is `loading`.
-- A good report whose `week_start` differs from the app's own week start (`weekStartOf(now)` as `YYYY-MM-DD`, local)
-  was printed in another week: main runs it again once at the next new day, through the join's timer below.
+- **Day rerun**, the one rule: when the join's timer fires at a local midnight, main runs the report when the held
+  report is null or its `week_start` differs from `weekStartOf(now)` as `YYYY-MM-DD` (local). This fixes a report
+  printed in another week, and retries a first run that failed: with no good report there is no watch set, so the
+  retry comes at the next midnight, on `factory.refresh`, or on a pick change.
 
 ## Watching
 
@@ -114,6 +122,9 @@ report, the scheduling slot, the decisions, and when its timer fires. Rules, eac
   window. A task with none of these gets no row.
 - **The row's occurrence `O`** (`due`, as `new Date(O).toISOString()`): the latest occurrence at or before now in
   the window, else the first after now in the window, else the newest history entry's `occurrence` in the window.
+  A schedule occurrence earlier than the task's `updatedAt` with no history entry is passed over (the task did not
+  exist in that form then, so it is not missable): `O` is then the next one. The task file holds only `updatedAt`,
+  which every edit moves, so an edit after a real miss also hides that miss; that limit is accepted.
 - **Order.** Rows sort by `O`, then by `name`.
 - **Entries.** `runs` lists every history entry whose `occurrence` lies in the window, newest `at` first, as
   `{at: ISO, outcome, rowId}`. The entries **of `O`** are those with `occurrence === O`. An entry whose occurrence is
@@ -124,8 +135,8 @@ report, the scheduling slot, the decisions, and when its timer fires. Rules, eac
   | Result | When |
   |---|---|
   | `paused` | `task.paused` |
-  | `running` | an entry of `O` has outcome `running` |
   | `ran-twice` | two or more entries of `O` have outcome `running` or `finished` |
+  | `running` | an entry of `O` has outcome `running` |
   | `ran-late` | an entry of `O` finished, and the earliest `at` among `O`'s running-or-finished entries is more than `LATE_MS` after `O` |
   | `ran` | an entry of `O` finished |
   | `failed` | an entry of `O` failed |
@@ -145,9 +156,10 @@ report, the scheduling slot, the decisions, and when its timer fires. Rules, eac
   - `failed`: `<name> failed: <reason>.`, the entry's `reason`, else `no reason given`
   - `skipped`: `<name> was skipped: <reason>.`, likewise
   - a report factory with a non-null `task` no scheduled task is named: `<factory> names task "<task>", which no scheduled task has.`
-- **nextChangeAt.** The earliest instant after `now` among each `upcoming` row's `O + LATE_MS` and the next local
-  midnight. `start` arms one `services.timers` timer for it after each join, replacing the last; at a new local day
-  that also changes `weekStartOf`, main runs the report.
+- **nextChangeAt.** The earliest instant after `now` among every considered task's `nextOccurrence(schedule, now)`
+  (inside the window), each `upcoming` row's `O + LATE_MS`, and the next local midnight: `O` moves at each occurrence
+  of a task that runs several times a day. `start` arms one `services.timers` timer for it after each join, replacing
+  the last; a midnight firing applies the Day rerun rule above.
 
 ## The state slot
 
@@ -166,7 +178,7 @@ Decisions:
 
 GIVEN a weekly task due Mon 09:00 with one `finished` entry of that occurrence started 09:05 WHEN joined at 10:00 THEN its result is `ran`.
 GIVEN the same entry started 09:20 THEN `ran-late`, and the note reads `<name> ran 20 min late.`
-GIVEN two entries of one occurrence, `finished` and `running` THEN `ran-twice`.
+GIVEN two entries of one occurrence, `finished` and `running` THEN `ran-twice` (it is checked before `running`).
 GIVEN a paused task with a finished run THEN `paused`.
 GIVEN no entry and `now` 09:14 THEN `upcoming`, `nextChangeAt` 09:15; at 09:15 THEN `missed`.
 GIVEN only a Run now entry `finished` an hour after `O` THEN `ran`, not late.
@@ -177,18 +189,26 @@ GIVEN three writes under a watched folder within 2 s THEN one report run follows
 Tests:
 - `schedule-join.test.ts`: `joinSchedule_Result` — one table, a row per result above and the twice, late-boundary
   (exactly 15 min is `ran`, 15 min + 1 ms is `ran-late`), manual stand-in and paused-overrides cases; each row asserts
-  the result. `joinSchedule_CountsAndNotes` — one fixture week asserting the four counts and the notes array verbatim.
-  `joinSchedule_FactoryAndToDecide` — table: matched, unmatched (note), no report (null), decided cards subtracted,
-  notices never counted. `weekStartOf` — table: a Monday 00:00, a Sunday 23:59, a Wednesday, across a DST change.
-- `factory-reader.test.ts`: `factoryReader_Read` — table of sections → the reasons list or the kept value; the shape
-  of `retro-reader.test.ts`.
+  the result; include finished+running (`ran-twice`) and an occurrence before `updatedAt` passed over.
+  `joinSchedule_Rows` — table: a demo task and a task with no occurrence, history or next in the window get no row;
+  rows sort by `O` then name; `runs` keeps only window entries, newest `at` first, with `rowId`.
+  `joinSchedule_NextChangeAt` — table: an hourly task joined at 09:30 gives 10:00; an `upcoming` row gives `O + 15 min`;
+  nothing else gives the next midnight. `joinSchedule_CountsAndNotes` — one fixture week asserting the four counts and the notes array verbatim.
+  `joinSchedule_FactoryAndToDecide` — table: matched, two factories naming one task (the first in report order),
+  unmatched (note), no report (null), decided cards subtracted, notices never counted. `weekStartOf` — table: a Monday 00:00, a Sunday 23:59, a Wednesday, across a DST change.
+- `factory-reader.test.ts`: `factoryReader_Read` — table of sections → the reasons list or the kept value, an
+  absolute and a `..` `report` included; the shape of `retro-reader.test.ts`.
 - `report-run.test.ts`: `runReport_Outcome` — table over the cases above, through a fake `ProcessRunner`;
   `readReport_TopLevel` — table of stdout → outcome.
 - `start.test.ts`, through the plugin part harness (`src/shared/plugin-part-harness.test-support.ts`) as
   `auto-retro/main/start.test.ts` uses it: no pick → `unbound` with the problem text and no run; a pick → `loading`
   then `ready`; a failed run keeps the last report; a watched change debounces to one run (fake timers); a write to `<ledger>/candidates/<slug>.json` under a watched
   ledger folder runs the report; a
-  scheduling slot change re-joins without a run.
+  scheduling slot change re-joins without a run; a refresh while a run is in flight makes exactly one more run after it;
+  a pick change mid-run ignores the old run's output and shows `loading` for the new pick; a missing watch path is
+  skipped and logged once; the watch set is not replaced when the path list is unchanged; `onError` runs the report
+  once; a fake clock across Sunday to Monday midnight runs the report then, and a midnight inside the week with a
+  current report does not; the join timer re-arms after each join.
 
 Done when: `npm run typecheck` passes; the tests above pass.
 

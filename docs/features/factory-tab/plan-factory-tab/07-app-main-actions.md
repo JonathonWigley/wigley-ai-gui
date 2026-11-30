@@ -19,7 +19,7 @@ Consumes:
   `FactoryChannel` (message `toast`), `FactoryToast`, `FACTORY_MODE_QUALIFIED_ID`, `REPORT_FACTORY_STEP_TOOL_NAME`,
   `FactoryStepReport`, `FactoryContribution` ← 05
 - `chatMainKey` → `launch(LaunchRequest)`, `defaultProfile(null)`, `profileOf`, `restored()`; `chatSessionSlot`;
-  `ChatMainEvents.turnFinished` and `.sessionClosed` heard as `chat.turnFinished` / `chat.sessionClosed`
+  `ChatMainEvents.turnFinished`, `.sessionClosed` and `.processEnded` heard as `chat.turnFinished` / `chat.sessionClosed` / `chat.processEnded`
   (`src/plugins/chat/contract.ts`)
 - `sessionsMainKey` → `contributeTools(tools, start)`; `sessionsRowsSlot`; `AgentSession`, `ToolDefinition`,
   `ToolSession`, `textResult`, `errorResult` (`src/plugins/sessions/contract.ts`)
@@ -42,15 +42,19 @@ Produces:
 - in `step-tool.ts`: `export const REPORT_FACTORY_STEP_TOOL: ToolDefinition` and
   `export function startStepTool(deps: StepToolDeps): (session: AgentSession) => ToolSession`
 - in `surfacing.ts`: `export function finishedFactoryRuns(tasks: readonly ScheduledTaskView[], rows: readonly FactoryTaskRow[], weekStart: number): string[]`,
-  `export function isBatchDone(rows: readonly FactoryTaskRow[], today: string): boolean`, `export function localDay(ms: number): string`
+  `export function isBatchDone(rows: readonly FactoryTaskRow[], tasks: readonly ScheduledTaskView[], now: number): boolean`, `export function localDay(ms: number): string`
 - main commands `factory.decide`, `factory.undecide`, `factory.apply` in `start.ts`
 
 ## The decision store
 
 - One file, `store.json` in the plugin data folder, with one writer: `createFactoryStore` serializes writes as
   `createQueueFile` does. A missing file loads as `{decisions: {}, failures: {}, apply: {phase: 'idle', sessionRow: null, steps: [], file: null}, seenRuns: [], toastedDay: null, openPendingDay: null}`;
-  a file that does not parse is logged (`store.json not read: …`), loads as empty and is never written in that start,
-  as `auto-retro` treats its queue.
+  a file that does not parse, or parses with a top-level field of the wrong type (`decisions` or `failures` not an
+  object, `apply` without a string `phase` and an array `steps`, `seenRuns` not a string array), is logged
+  (`store.json not read: …`), loads as empty and is never written in that start, as `auto-retro` treats its queue.
+- The part holds one in-memory store that every handler reads and writes synchronously; `save` is called after each
+  change and the store serializes the writes. No handler holds a copy across an `await`: after one, it reads the live
+  store again.
 - `decide({factory, slug, decision, reason})`: `reason: ''` stores null. Refusals, thrown with these texts:
   - the report holds no such candidate → `No finding <factory>/<slug> in the report.`
   - `decision` not one of the four → `<decision> is not a decision.`
@@ -75,6 +79,9 @@ Produces:
 `The factory report is not ready.`; `apply.phase === 'running'` → `An apply is already running.`; no saved decision
 the report lists → `No decisions to apply.`; `chat.defaultProfile(null)` null → `No profile to run the apply session.`
 
+Steps 1 and 3 run in the same tick, before the first `await`, so the `is being applied` refusal covers every
+decision in the file from the moment it is built; the write (2) and the launch (4) follow.
+
 1. `decisionsFile(store, report, created)`: `{schema: 'factory.decisions/1', created, decisions}`, one entry per
    saved decision whose key the report lists, in report order (factories, then candidates), `reason` null when none.
    `created` is `new Date(now).toISOString()`.
@@ -84,8 +91,9 @@ the report lists → `No decisions to apply.`; `chat.defaultProfile(null)` null 
 3. `startApply`: `phase: 'running'`, `sessionRow: null`, `file` the relative path, one step per file entry,
    `{key, decision, result: 'pending', detail: null}`. Saved and published before the launch, so the running sheet
    shows at once.
-4. `chat.launch({ projectDir: services.paths.expandTilde(strategy.value.folder, services.homeDir), profile, message: { text: strategy.value.apply.replace('{decisions}', absolutePath), images: [] }, unattended: true, permissions: 'auto' })`.
-   No `owner`: the row shows in Sessions like any other, so `factory.openSession` and the running sheet's link reach it.
+4. `chat.launch({ projectDir: services.paths.expandTilde(strategy.value.folder, services.homeDir), profile, message: { text: strategy.value.apply.replace('{decisions}', () => absolutePath), images: [] }, unattended: true, permissions: 'auto' })`.
+   The function form of `replace` keeps a `$` in the path literal; the path is not quoted, since `apply.md` reads the
+   whole rest of the line as the path, spaces included. No `owner`: the row shows in Sessions like any other, so `factory.openSession` and the running sheet's link reach it.
    `permissions: 'auto'` is needed: the session reads a file outside its folder, edits and commits, and an unattended
    row denies every prompt. On resolve, `sessionRow` is the row id; saved and published.
 5. A rejected launch: `phase: 'idle'`, `steps: []`, `file: null`, decisions untouched, the file deleted, and the
@@ -117,6 +125,8 @@ the report lists → `No decisions to apply.`; `chat.defaultProfile(null)` null 
   - `chat.turnFinished`: when no step is `pending`, main runs `finishApply(store, 'no result reported')`. While a step
     is `pending`, main does nothing and waits for the next turn end.
   - `chat.sessionClosed`: main runs `finishApply(store, 'no result reported')` whatever the steps hold.
+  - `chat.processEnded` with `reason: 'crash'`: main runs `finishApply(store, 'apply session crashed')` whatever the
+    steps hold, since no turn end follows a crash. A `stopped` or `clean` end is left to the two triggers above.
 - `finishApply(store, reason)`: each `pending` step becomes `failed` with `reason` as its detail and is treated as a
   `failed` report; `phase: 'done'`. The decisions file is deleted. Main then runs the report (06's refresh).
 - An apply session that ends its turn with a step unreported, and is never closed, stays `running`. The user closes
@@ -140,16 +150,19 @@ the report lists → `No decisions to apply.`; `chat.defaultProfile(null)` null 
   — on that slot's change and on each join while it holds — `seenRuns` becomes the current keys and is saved. So a
   run that finishes while the mode shows is seen at once. `seenRuns` is pruned to the current keys at each join. The
   page shows `unseen` with `ModeHandle.setCount` (task 08).
-- **The batch.** `today = localDay(now)` (`YYYY-MM-DD`, local). `isBatchDone(rows, today)` is true when the rows with
-  a `factory`, a result other than `paused`, and a `due` on local day `today` are non-empty, none of them is
-  `upcoming` or `running`, and at least one is `ran`, `ran-late` or `ran-twice`.
+- **The batch.** `today = localDay(now)` (`YYYY-MM-DD`, local). `isBatchDone(rows, tasks, now)` is true when the rows
+  with a `factory`, a result other than `paused`, and a `due` on local day `today` are non-empty, none of them is
+  `upcoming` or `running`, at least one is `ran`, `ran-late` or `ran-twice`, and no unpaused task of a row with a
+  `factory` has a `nextOccurrence(schedule, now)` before the next local midnight: a factory task still due later
+  today keeps the batch open, so the day's one toast waits for it.
 - On a join where `isBatchDone` and `store.toastedDay !== today`: `toastedDay = today`; unless Factory mode is shown
   and the window is focused, main sends the channel's `toast` with
   `{text: "Today's factory runs are done.", tone: 'info', offersOpen: true}`; and when `services.window.isFocused()`
   is false, `openPendingDay = today`. Saved. The page draws the toast's Open button (task 08), which runs
   `factory.open`.
-- On `coreWindowFocusedSlot` turning true: `openPendingDay === today` → `api.commands.run('factory.open')` once, then
-  `openPendingDay = null`; an `openPendingDay` before today is cleared without opening.
+- On `coreWindowFocusedSlot` turning true: `openPendingDay === today` → `api.commands.run('factory.open')` once; when
+  it resolves `ran`, `openPendingDay = null`, and when it resolves `skipped` (no page started yet) the mark stays for
+  the next focus. An `openPendingDay` before today is cleared without opening.
 
 Decisions:
 - Main sends only the toast's data (`FactoryToast`). The page shows it, with an Open button when `offersOpen` is
@@ -172,24 +185,34 @@ GIVEN two factory runs finish while Factory mode is hidden THEN `unseen` is 2; s
 GIVEN the last factory task due today finishes while the window is unfocused THEN one toast message is sent, and the next window focus runs `factory.open` once; a second focus that day opens nothing.
 
 Tests:
-- `decisions.test.ts`: `decide_Refusals` — one table over the four refusals and the accepted pairs (card × approve,
-  reject, keep; notice × revert, keep); `decisionsFile_Entries` — table: report order, keys the report dropped left
-  out, `''` reason → null, notice `keep` included; `recordStep_Result` — table: done clears decision and failure,
-  failed sets failure and clears decision, unknown key refused, overwrite; `finishApply_Pending` — pending → failed
+- `decisions.test.ts`: `decide_Refusals` — one table over the five refusals (no such finding, not a decision, wrong
+  pair, revert on a rejected notice, being applied) and the accepted pairs (card × approve, reject, keep; notice ×
+  revert, keep), plus a decide that clears the key's failure; `undecide` — table: deletes, refused while the key is a
+  running step; `decisionsFile_Entries` — table: report order, keys the report dropped left out, `''` reason → null,
+  notice `keep` included, an unopened notice (no decision) left out; `recordStep_Result` — table: done clears decision
+  and failure, failed sets failure and clears decision, unknown key refused, a bad field refused, overwrite; `finishApply_Pending` — pending → failed
   with the given reason, finished steps untouched; `pruneDecisions` — keys the report lacks dropped.
 - `step-tool.test.ts`: `reportFactoryStep_Scope` — table: matching row id, matching host id, other session, no
   running apply; only the first two record.
 - `surfacing.test.ts`: `finishedFactoryRuns_Keys` — table: finished in window counts, running or failed or outside
   the window or a row with no factory does not; `isBatchDone` — table: all ran, one upcoming, one running, only paused,
-  none due today, all missed (false: none ran).
+  none due today, all missed (false: none ran), one ran with another factory task due later today (false).
 - `factory-store.test.ts`: a saved store loads back equal through a new store over the same memory `Files`; a
-  malformed file loads empty and is not written.
+  malformed file and a file with a wrong-typed field each load empty and are not written.
 - `start.test.ts` rows, on the part harness with fake chat and sessions: apply writes contract B and launches with the
-  request above; `start_ApplyFinish` — one table over the finish triggers: `turnFinished` with no step pending
+  request above, with a data folder path holding a space and a `$` kept exactly in the launch text;
+  `start_ApplyRefusals` — table over the five refusals in order; a rejected launch leaves `idle`, `steps: []`, the
+  file deleted, decisions untouched and sends `{text: 'Apply did not start: <error>', tone: 'error', offersOpen: false}`;
+  a `decide` on a file key while the launch is pending is refused `is being applied`;
+  `start_ApplyFinish` — one table over the finish triggers: `turnFinished` with no step pending
   finishes and runs the report, `turnFinished` with a step pending keeps `running`, `sessionClosed` with a step
-  pending finishes with `no result reported`, an event for another row changes nothing; a restart with a lost row finishes with
-  `apply session lost`; showing the mode zeroes `unseen`; the batch toast (`{text: "Today's factory runs are done.",
-  tone: 'info', offersOpen: true}`) and the open on next focus, once.
+  pending finishes with `no result reported`, `processEnded` `crash` finishes with `apply session crashed`, an event
+  for another row changes nothing; `start_Restart` — table: a lost row finishes with `apply session lost`, an idle row
+  with no step pending finishes with `no result reported`, any other state waits; showing the mode zeroes `unseen`,
+  a run finishing while it shows is seen at once, and `seenRuns` is pruned to the current keys; the batch toast
+  (`{text: "Today's factory runs are done.", tone: 'info', offersOpen: true}`) sent once a day and not sent while the
+  mode shows with the window focused; the open on next focus, once, kept when the command resolves `skipped`, and an
+  `openPendingDay` before today cleared without opening.
 
 Done when: `npm run typecheck` passes; the tests above pass.
 

@@ -18,6 +18,9 @@ Files:
 - create `src/plugins/factory/page/demo-steps.ts` · test `src/plugins/factory/page/demo-steps.test.ts`
 - modify `src/plugins/factory/page/start.ts` (call `registerDemoSteps`)
 - modify `AGENTS.md` (§ Running and testing: the self-test script list)
+- modify `CHANGELOG.md`: under `## Unreleased` `### Added` (14's entry is already there), the line `- Factory tab (`Space k f`): this week's scheduled agent runs, the changes they propose, a one-at-a-time review of each, and Apply, which carries out your decisions in one session.`
+- modify `src/plugins/factory/contract.ts` (the fixture task ids)
+- modify `src/plugins/factory/main/schedule-join.ts` (export `toDecideOf`)
 
 Consumes:
 - `factoryManifest`: the main commands ← 05, and every page command and scope 08's table lists ← 08.
@@ -76,7 +79,10 @@ already lists them):
 which publishes main's real state again. While a hold is active:
 - report runs and watch triggers publish nothing; main's own surfacing (the `unseen` count from history, the toast and
   open-on-focus) does nothing.
-- `factory.decide` and `factory.undecide` change the held state's `decisions` in memory and publish it.
+- `factory.decide` and `factory.undecide` change the held state's `decisions` in memory (a decide also clears the
+  key's `failures` entry, as 07's does), recompute each row's `toDecide` and publish it. The count is 06's rule,
+  extracted from `joinSchedule` into `export function toDecideOf(report: FactoryReport | null, factory: string | null, decisions: Readonly<Record<DecisionKey, unknown>>): number | null`
+  in `schedule-join.ts`, which the join and the hold both call.
 - `factory.apply` sets `apply` to `{ phase: 'running', sessionRow: null, steps }`, one `pending` step per decision,
   and publishes. On the next `services.timers` tick (0 ms) it sets every step `done` with detail
   `sample: nothing applied`, removes those keys from `decisions` and `failures`, sets `phase: 'done'`, and publishes.
@@ -87,6 +93,9 @@ which publishes main's real state again. While a hold is active:
 - When `coreModeSlot` becomes `FACTORY_MODE_QUALIFIED_ID`, the held `unseen` becomes 0 and main publishes the held
   state, as main's real state clears it.
 - A second hold replaces the first; disposing a replaced hold does nothing.
+- A hold's start raises 06's run generation, so a report run in flight drops its result. Its dispose cancels the
+  pending apply tick, so nothing publishes the held state after it, and then runs the report as `factory.refresh`
+  does, so the real state is current after the hold skipped runs, watches and surfacing.
 
 Register the layout types in main as Backlog does: `import layoutTypes from '../layouts/layout.d.ts?raw'` and
 `api.layouts.register({ layoutTypes })` at the end of `start`.
@@ -95,6 +104,11 @@ Register the layout types in main as Backlog does: `import layoutTypes from '../
 - `status: 'ready'`, `error: null`, `week.start: '2026-11-30'`, counts `{scheduled: 4, ran: 3, paused: 1, missed: 0}`,
   `notes: ["Every run started late, at 11:17, because the app wasn't open at the scheduled times."]`,
   `unseen: 2`, `decisions: {}`, `apply: { phase: 'idle', sessionRow: null, steps: [] }`.
+- Times are built from local fields with no clock read (`new Date(2026, 10, 30, 7, 0).toISOString()`), so each
+  shows as written in any time zone. Task ids: `fixture-retro-weekly`, `fixture-harness-watch`,
+  `fixture-ngp-review`, `fixture-factory-review`; `contract.ts` exports
+  `FACTORY_FIXTURE_RETRO_TASK_ID = 'fixture-retro-weekly'`, which the fixture, the page demo half and its test import
+  (a page file may not import `main/`).
 - Tasks, in this order, every `due` on 2026-11-30 local time:
   1. `Retro weekly`, 07:00, factory `retro`, `ran-late`, one run at 11:17 (`rowId: null`), `toDecide: 2`.
   2. `Harness watch`, 08:00, factory `harness`, `ran-late`, one run at 11:17, `toDecide: 1`.
@@ -118,7 +132,10 @@ Register the layout types in main as Backlog does: `import layoutTypes from '../
     `{kind: 'grade', grade: 'practice', source: 'Claude Code changelog 2.1.318'}`.
 - `failures: { 'retro/chatroom-agent-only': 'git push was refused' }`.
 - `blockers: [{ text: "doc-trial isn't signed in to Claude, so nothing could be tested.", factories: ['retro'] }]`.
-- Copy each other required field's text from the mocks' matching item.
+- Copy each other required field's text from the mocks' matching item. A field with no mock item: `on_approve` is
+  README § Report's table sentence for that candidate's kind (the watch one with home `wigley-agents`); `finding`,
+  `signal` and each session note are one plain sentence about the item; `generated` `2026-11-30T11:30:00Z`,
+  `week_start` `2026-11-30`, `watch` `[]`, each run's `offered` `{notice: 0, card: <its cards>}` and `test_usd` `0`.
 
 **Self-test** (`selftest-script.ts`, Backlog's shape; `main/start.ts` runs `services.selfTest?.run(...)`). `open()`
 holds `factoryFixtureState()` (a fresh value each run, the last run's hold disposed) and returns
@@ -145,14 +162,14 @@ holds `factoryFixtureState()` (a fresh value each run, the last run's hold dispo
   `gs` → `no apply session`; `Escape` → `overview`.
 
 Every scope (`overview`, `walk`, `summary`, `confirm`, `sheet`, `box`) comes into force, so the whole run's
-placement check sees each non-vim bind's anchor. `scrollsItself`: the overview table's task cell and the mini-list
-title, which clip their text.
+placement check sees each non-vim bind's anchor. `scrollsItself`: `.factory-task-cell` and `.factory-finding-title`
+(08's class names for the overview table's task cell and the mini-list title), which clip their text.
 
-**Demo step.** Page half (`page/demo-steps.ts`, Backlog's shape): id `factory.mode`, section `modes`, order `35`
-(check that no other `modes` step holds 35; take the next free number after 30 if one does), title `Factory`,
+**Demo step.** Page half (`page/demo-steps.ts`, Backlog's shape): id `factory.mode`, section `modes`, order `36`
+(`work-inbox.mode` holds 35), title `Factory`,
 caption `Factory: this week's scheduled agent runs and the changes they propose, decided one by one.`, files
 `src/plugins/factory/page/factory-view.ts`, `src/plugins/factory/main/start.ts`, `src/plugins/factory/main/report-run.ts`. Two beats: `overview` shows the mode (`MODES_SHOW`,
-`'factory.main'`); `walk` runs `factory.selectTask` with the Retro weekly task's id, then `factory.review`. Main half
+`'factory.main'`); `walk` runs `factory.review` with the Retro weekly task's id. Main half
 (`main/demo-steps.ts`): `enter` holds `factoryFixtureState()` through `holdSample`, returns `{ sessions: {},
 dispose }`, and dispose releases the hold. The step writes nothing and launches no session.
 
@@ -165,7 +182,9 @@ and testing.
 
 - GIVEN a held sample with 4 decisions WHEN `factory.apply` runs THEN the slot shows `running` with 4 pending steps,
   then `done` with 4 done steps and no decisions; no file is written and no session starts.
-- GIVEN a held sample WHEN the hold is disposed THEN the slot holds main's real state again.
+- GIVEN a held sample WHEN the hold is disposed THEN the slot holds main's real state again, a pending apply tick
+  publishes nothing, and the report runs once.
+- GIVEN a held sample WHEN `factory.decide` approves a Retro weekly card THEN that row's `toDecide` drops by one.
 
 ## Tests
 
@@ -173,12 +192,17 @@ and testing.
   undecided candidates; `counts.scheduled` equals the row count, `ran` the ran rows, `paused` the paused rows;
   every `failures` key names a candidate; every row's `factory` names a report factory or is null.
 - `demo-steps.test.ts` (page): Backlog's `demo-steps.test.ts` shape: the step registers under `factory.mode`, its
-  two beats run `MODES_SHOW` and then `factory.selectTask` and `factory.review` with the fixture task's id.
-- The hold's apply path is proved by the self-test's `apply` group; it earns no unit test of its own.
+  two beats run `MODES_SHOW` and then `factory.review` with the fixture task's id.
+- The hold's apply path is proved by the self-test's `apply` group. `start.test.ts` rows (the part harness): the
+  hold's apply writes no file and launches no session; a decide recomputes `toDecide`; dispose restores the real
+  state, cancels a pending tick and runs the report once; a second hold replaces the first and disposing the first
+  then does nothing.
 
 ## Done when
 
-`npm run typecheck`, `npm run lint` and the two test files pass; `npm run selftest -- --plugin factory` passes;
+`npm run typecheck`, `npm run lint`, the two test files, the new `start.test.ts` rows, and
+`src/plugins/keymap.test.ts`, `src/plugins/manifests.test.ts`, `src/plugins/main.test.ts` and
+`src/plugins/page.test.ts` pass; `npm run selftest -- --plugin factory` passes;
 `npm run selftest -- --plugin demo` passes (the coverage check finds the `factory.mode` step).
 
 Commit: one commit for the group.

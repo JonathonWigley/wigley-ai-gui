@@ -13,6 +13,7 @@ Files:
 - modify `src/renderer/shell/layouts/default/layout.css`
 - modify `src/renderer/toasts.ts` · test `src/renderer/toasts.test.ts`
 - modify `src/renderer/renderer.ts`
+- modify `CHANGELOG.md`: under `## Unreleased`, `### Added`, the line `- A toast can carry an action button, such as Open, that runs a command and closes the toast.` (`npm run lint` runs `lint:changelog`, which needs the entry)
 - test `src/renderer/shell/shell-chrome.test.ts`
 - test `src/renderer/shell/toast-tone.test-d.ts`
 
@@ -81,7 +82,8 @@ GIVEN the default layout and an input with an action THEN the toast holds a `.to
   ms; with an action → input with `action`, 10 000 ms. It replaces the timing assertion of
   `createToasts_Show_MarksFadesAndRemovesAfterToastMs`, which keeps its mark, fade and removal checks.
   `createToasts_Click_DismissesOnlyFromAButton` — one `it.each` table over the click's target: the button inside the
-  root (disposed, removed, timer in `cleared`), the text span (still shown), the root itself (still shown). Fire the
+  root (disposed, removed, timer in `cleared`), the text span (still shown), the root itself (still shown), the
+  button clicked twice (`disposes() === 1`), and a draw whose `dispose` throws (the root still removed). Fire the
   click with `FakeElement.fire('click', { target })`.
 - `shell-chrome.test.ts`: one row beside `drawToast_Tone_DefaultDrawsTheDotOnlyForSuccessAndError` — the default draw
   of an input with an action holds a `.toast-action` button with the label; the fake kit commands record its click

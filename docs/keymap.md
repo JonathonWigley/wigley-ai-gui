@@ -129,7 +129,7 @@ hjkl is the direction in every layer; the modifier picks the verb.
   `o` opens the task's report and `gs` its run's session; in a task's walk `h`/`l` move between the findings list and
   the card, `Ctrl+h`/`Ctrl+l` the previous and next finding, `a` approve, `x` reject (on a notice, revert), `w` keep
   watching and `i` the reason box (`Enter` saves it, `Esc` drops it); after the last finding `Enter` opens the next
-  task; `Cmd+Enter` opens the apply sheet from every Factory view and applies from it, where `y` applies too and `n`
+  task; `Cmd+Enter` opens the apply sheet from the overview, the walk and the summary, and applies from it, where `y` applies too and `n`
   or `Esc` goes back; on the running and done sheets `gs` opens the apply session. `Esc` steps back one view. The Sessions list's cursor row also takes `s` favorite its project,
   `J`/`K` move its project among the favorites, `r` rename and `d` close, as the docs tree's `s`, `r` and `d` do; `Esc`
   returns to the focused pane.

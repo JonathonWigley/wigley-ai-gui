@@ -28,10 +28,10 @@ Three routes reach the app. Each check names its route.
   `npm run drive -- quit --run factory-check` at the end. `npm run drive -- help` is the command list. It is offscreen
   on a temp home and never touches the user's data. Read each screenshot with the Read tool, and settle each colour,
   gap and width with `query` against the DESIGN.md token (drive skill § Checking a screen).
-- **Fixture:** in the drive run, show the self-test fixture through the `factory.mode` demo step (09). Find the demo
-  step's drive action with `npm run drive -- actions`. When none enters a demo step, run
-  `npm run selftest -- --plugin factory` instead and read its screenshots (`overview`, `walk`, `notice`, `summary`,
-  `confirm`, `done`).
+- **Fixture:** in the drive run, walk the demo with its `Space d` keys (`demo.next`, `demo.showReal`; `docs/keymap.md`
+  names them) to the `factory.mode` step (09), which holds the self-test fixture. Only when that fails, run
+  `npm run selftest -- --plugin factory` and read its screenshots (`overview`, `walk`, `notice`, `summary`,
+  `confirm`, `done`); they cover checks 1–5 only, and 6–8 then go to `Not checked:`.
 
 ## Checks
 
@@ -87,25 +87,27 @@ expected: 11 wrote the data and 06's join is unit-tested.
 
 14. **The dot appears and clears** — expected: 07's join counts the finished runs not yet seen. With another mode
     showing (`read_state core.mode` is not `factory.main`), `factory.state.unseen` is above 0 while today's finished
-    runs are unseen. `run_command factory.open`; `unseen` reads 0.
+    runs are unseen (10 and 11 run no `factory.open`, so the count is still there). `run_command factory.open`;
+    `unseen` reads 0.
 15. **The toast's Open button opens the tab** — expected: 14's tests pin the dismiss and the kit runs the command. The
     batch toast fires once a day, at the first join after today's runs settled. In the drive run, when its log shows
     `[factory] state ready` and today's batch is done, the toast shows at start: `screenshot` it, `click
-    .toast-action`, and expect `[factory] shown` and the toast gone. When the drive run cannot reach today's board,
-    this check goes to `Not checked:`.
+    .toast-action`, and expect `[factory] shown` and the toast gone. A drive run's temp home holds no `wigley`
+    plugin and no factories, so it normally cannot reach today's board, and this check then goes to `Not checked:`.
 
 ### A real apply (installed app)
 
 The apply writes the ledger and commits in `~/Documents/ai`, so it is the user's pick. Before it, ask the user in a
-form which item to apply, recommending **keep watching on one watch item** (the lowest stakes: it keeps the item in the
-queue and changes no doc). Run nothing until the answer.
+form which item to apply, recommending **keep watching on one watch item** (the lowest stakes: it changes no doc; it
+returns the item to `watching`, so it leaves the queue until it is seen again, and the review writes one measures row
+and commits and pushes the ledger in `~/Documents/ai`). Run nothing until the answer.
 
 16. **Apply one decision** — expected: 07's apply is unit-tested; this proves the launch and the tool end to end.
     `run_command factory.decide {factory, slug, decision: 'keep', reason: ''}` for the picked item; `run_command
     factory.open`; `run_command factory.confirmApply` (the confirm sheet); `run_command factory.confirmApply` (the
     apply). `read_state factory.state` until `apply.phase` is `done`: one step, `result: 'done'`, a one-line detail.
     The confirm, running and done sheets each showed in turn (the page logs `confirm 1 decisions`, `apply running`,
-    `apply done 1 of 1`).
+    `apply done 1 of 1`). After the report reruns, that factory's row's `toDecide` is one lower: the end-to-end proof.
 17. **Open session reaches the apply session** — expected: `run_command factory.showSession` with the done sheet
     showing selects the row `apply.sessionRow` names; read the selected row back with `read_state` (the sessions
     slot that holds the selection).

@@ -9,7 +9,7 @@ Plan: [plan.md](plan.md)
 Files:
 - create `src/plugins/factory/page/factory-state.ts` · test `src/plugins/factory/page/factory-state.test.ts`
 - create `src/plugins/factory/page/factory-model.ts` · test `src/plugins/factory/page/factory-model.test.ts`
-- create `src/plugins/factory/page/factory-view.ts`
+- create `src/plugins/factory/page/factory-view.ts` · test `src/plugins/factory/page/factory-view.test.ts`
 - create `src/plugins/factory/page/start.ts`
 - create `src/plugins/factory/page/factory.css`
 - create `src/plugins/factory/page/layout/factory-kit.ts`
@@ -44,6 +44,8 @@ Produces:
 - `export function readFactoryLayout(module: unknown, name: string): FactoryLayout` in
   `src/plugins/factory/page/layout/read-layout.ts`.
 - The page's log lines in **Log lines** below. 09's self-test expects them word for word.
+- The class names `factory-task-cell` (the overview table's task cell) and `factory-finding-title` (the mini-list
+  title), which clip their text; 09's self-test names them in `scrollsItself`.
 
 ## Decisions
 
@@ -67,14 +69,14 @@ a key passes no argument, so each reads its argument from the cursor and runs th
 | `openSession` | `{rowId: 'string'}` | `open the run's session` | selects that row through `sessionsSelectRowCommand` |
 | `down`, `up`, `top`, `bottom` | — | `move down`, `move up`, `go to the top`, `go to the bottom` | move the overview cursor; in the walk move the finding (list focus) or scroll the card (card focus) |
 | `lineDown`, `lineUp`, `halfPageDown`, `halfPageUp` | — | `scroll down a line`, `scroll up a line`, `scroll down half a page`, `scroll up half a page` | scroll the card, or the running and done sheet |
-| `review` | — | `review the task's findings` | overview: open the cursor task's walk |
+| `review` | `{taskId: 'string'}`, optional | `review the task's findings` | overview: open the walk of `taskId` when given (the row's `Review ›` Button passes its own), else of the cursor task; the key passes none |
 | `back` | — | `back` | one view back (table below) |
 | `nextFinding`, `prevFinding` | — | `next finding`, `previous finding` | the next or previous finding; from the summary `prevFinding` opens the last finding |
 | `nextTask` | — | `next task` | summary: the walk of the next task in table order whose `toDecide` is above 0 |
 | `focusList`, `focusCard` | — | `focus the findings list`, `focus the card` | the walk's focus |
 | `approve`, `reject`, `keep` | — | `approve`, `reject`, `keep watching` | decide the current finding (Decide, below) |
 | `reason` | — | `type a reason` | open the reason box for the current finding |
-| `confirmApply` | — | `apply the decisions` | open the confirm sheet; on the confirm sheet, run main `factory.apply` |
+| `confirmApply` | — | `apply the decisions` | open the confirm sheet; on the confirm sheet, run main `factory.apply`; while `apply.phase` is `running` or `done` with steps, open that sheet instead |
 | `rescan` | — | `refresh` | run main `factory.refresh` |
 | `showReport` | — | `report` | run `factory.openReport` with the cursor task's factory |
 | `showSession` | — | `session` | overview: run `factory.openSession` with the cursor task's newest run's `rowId`; running or done sheet: with `apply.sessionRow` |
@@ -103,20 +105,24 @@ FactoryPageState {
 }
 ```
 
-Actions: `stateChanged {state}`, `move {to: down|up|top|bottom}`, `selectTask {taskId}`, `review`, `back`,
+Actions: `stateChanged {state}`, `move {to: down|up|top|bottom}`, `selectTask {taskId}`, `review {taskId | null}`, `back`,
 `nextFinding`, `prevFinding`, `nextTask`, `focus {focus}`, `selectFinding {key}`, `decided {key, decision}`,
-`undecided {key}`, `openConfirm`, `reasonOpened`, `reasonClosed {text | null}`.
+`undecided {key}`, `noticePassed {key}`, `openConfirm`, `reasonOpened`, `reasonClosed {text | null}`.
+
+- **Local decisions.** `decided`, `undecided` and `noticePassed` write the change into `data.decisions` at once, so
+  every "already holds" and "undecided" check reads it before main's slot echo; the next `stateChanged` replaces
+  `data` whole.
 
 - **Findings of a task**: the `candidates` of the report factory whose `name` equals the row's `factory`, in report
   order (cards, then notices). A row with `factory` null, or no such factory, has no findings.
 - **Undecided**: a candidate with no entry in `decisions`, a card or a notice (plan.md contract B: on a notice,
   `keep` means "seen, leave it applied"). A notice never opened stays undecided.
 - **Passing a notice**: an action that moves the walk cursor off an undecided notice to another finding or to the
-  summary (`nextFinding`, `prevFinding`, `selectFinding`, the advance after `decided`, `nextTask` from it) passes
-  it. `passedNotice` returns its key; the view then runs main `factory.decide` with `keep` and its reason, and
-  dispatches `decided` for it before the move. `back`, `open` of another mode and a new slot value pass nothing: the
+  summary (`nextFinding`, `prevFinding`, `selectFinding`, `nextTask` from it) passes it. `passedNotice` returns its
+  key; the view then runs main `factory.decide` with `keep` and its reason, dispatches `noticePassed` for it (which
+  records `keep` and moves nothing), then dispatches the move itself. `back`, `open` of another mode and a new slot value pass nothing: the
   notice stays undecided.
-- **review**: on a task with findings, the walk opens on the first undecided finding, else the first finding;
+- **review**: `taskId` given puts `taskCursor` on it first. On a task with findings, the walk opens on the first undecided finding, else the first finding;
   focus `list`. On a task with no findings, nothing changes (the view logs it).
 - **decided**: after a decision the cursor moves to the first undecided finding after the current one in list
   order, counting the new decision as made. With none after it, the screen goes to `summary`. It does not wrap.
@@ -128,8 +134,11 @@ Actions: `stateChanged {state}`, `move {to: down|up|top|bottom}`, `selectTask {t
   index, clamped, or null for no rows. It keeps `findingCursor` while the key still names a finding of the walked
   task; otherwise the walk goes to the first finding, or the overview when none is left. When `apply.phase` turns
   `running` while the screen is `confirm`, the screen goes to `running`. When it turns `done` while the screen is
-  `running`, the screen goes to `done`. The page leaves `done` only by `back`.
-- **openConfirm** with no decisions does nothing.
+  `running`, the screen goes to `done`; when it turns `done` with steps while the screen is `confirm` (the apply ended
+  before the page saw `running`), the screen goes to `done`. The page leaves `done` only by `back`. The first
+  `stateChanged` with `apply.phase` `running` starts the page on `running`, so a restart shows a live apply.
+- **openConfirm** with no decisions does nothing; with `apply.phase` `running` it goes to `running`, and with `done`
+  and steps it goes to `done`, never opening a confirm over a live apply.
 - **reasonClosed** with text saves the trimmed text in `reasonDrafts` (an empty text removes the entry); `null`
   keeps the draft as it was.
 
@@ -172,8 +181,11 @@ Actions: `stateChanged {state}`, `move {to: down|up|top|bottom}`, `selectTask {t
     A ran row whose factory's newest `runs` entry has a `note` adds ` · <note>` and takes the `warning` dot
     (mock: `Ran 11:17 · report not pushed`).
   - To decide: `toDecide` in semibold `status-warning` when above 0, else `–` in `fg-tertiary`.
-  - Last column: a `Review ›` Button when the task has findings. Its click runs `factory.selectTask` and then
-    `factory.review`. On the cursor row it holds the Enter control hint (mock-walk).
+  - Last column: a `Review ›` Button when the task has findings; its click runs `factory.review` with the row's
+    `taskId` and stops the click there, so the row's own `selectTask` click does not follow. On the cursor row it
+    holds the Enter control hint (mock-walk). A row with no findings and a newest run with a `rowId` (`runs` is
+    newest first, 06) holds a `ghost` Button `Session ›` that runs `factory.openSession` with that `rowId`: a task
+    no factory names still links its run session.
   - The cursor row takes `is-cursor` (the focus ring); its cursor prompt holds `o report` and `gs session` when
     each applies (a factory with a `report`, a newest run with a `rowId`).
 - Box hint in the header: `R refresh`.
@@ -193,8 +205,12 @@ bottom bar, the confirm sheet); `mock-walk.html`'s `Apply 2` is superseded.
   `reject` `✕` in `status-error` · `keep` on a card `↻` in `fg-secondary` · `keep` on a notice (seen) `✓` in `fg-tertiary` · `revert` `↶`
   in `status-error` · a key in `failures` with no decision `!` in `status-error` · undecided, a card or a notice, `○`
   in `fg-tertiary`. The list scrolls; it never cuts to `… N more`. Under each title, `text-12` `fg-tertiary`: the
-  candidate's `kind`.
-- Card (end pane): the title (`text-14` semibold), then `<kind> · from <N> sessions` (`1 session`) in `fg-tertiary`.
+  candidate's kind in words.
+- **Kind in words**: `factory-model.ts` turns a ledger kind (kebab case) into sentence case, hyphens to spaces and
+  the first letter up (`skill-fix` → `Skill fix`), as the mock shows; the one place the page rewrites report text.
+- Card (end pane): the title (`text-14` semibold), then `<kind in words> · from <N> sessions` (`1 session`) in `fg-tertiary`.
+  Every report text drawn as markdown (`finding`, a `text` proposal) is drawn with `{ liveFences: false }`: report
+  text is agent-written, and the card is a reading view.
   Then six sections, each heading `text-12` semibold `fg-secondary`, in this order and wording:
   `What was found`, `Where it came from`, `Proposed change`, `Evidence`, `How we'll know it worked`,
   `If you approve`.
@@ -210,7 +226,7 @@ bottom bar, the confirm sheet); `mock-walk.html`'s `Apply 2` is superseded.
       `text-12` semibold `fg-secondary` line naming it, then a grid with the heads `Case`, `Current text`,
       `Proposed text`: per cell the `case` (a neutral Tag `hold` after it when `role == 'hold'`; no Tag for `improve`
       or null), the control bar and the treatment bar, each a bar filled to k/n with `<k> of <n>` after it in tabular
-      numerals; an arm that is null draws `no result` in `fg-tertiary` and no bar. The control fill `fg-tertiary`, the
+      numerals; an arm that is null draws `no result` in `fg-tertiary` and no bar; `[k, 0]` draws no fill and `0 of 0`. The control fill `fg-tertiary`, the
       treatment fill `status-success`. The model line draws even when one model is present. The bars are layout CSS on the `block-background` track, not the Meter primitive, whose
       tones are status tones only.
     - `grade`: a Tag (`measured` → `Measured`, `success` tone · `abstract` → `Abstract`, neutral · `practice` →
@@ -260,7 +276,12 @@ the queue` (cards), `Seen · it stays applied` (notices decided `keep`), `Revert
 (`diffFence` in `src/renderer/markdown-it/markdown-it-renderer.ts`, CSS `.md-diff` in
 `src/shared/page/markdown.css`). Reuse it: `factory-model.ts` builds the fence text, and the layout draws it with
 `kit.markdown(parent, text, 'factory-diff', { liveFences: false })`. The fence text per edit is: each line of `old`
-prefixed `-`, then each line of `new` prefixed `+`, in a `diff` fence. An empty `old` or `new` adds no lines.
+prefixed `-`, then each line of `new` prefixed `+`, in a `diff` fence. An empty `old` or `new` adds no lines. Each
+text's one trailing newline is dropped before its lines are prefixed. The fence opens and closes with one more
+backtick than the longest backtick run in either text, three at least, since skill and doc edits hold fences.
+
+**Model inputs.** `factory-model.ts` functions take `now` and `homeDir` as arguments (the Scheduled column's today
+test, the `~` path); the view passes `services.clock.now()` and the page's home folder.
 
 **Layout contract** (`layouts/layout.d.ts`, Backlog's shape). Parts, each `(parent, input, kit)` unless a pane:
 `overview` (pane; slots `rows`, `bottom`), `header`, `attention`, `stats`, `taskRow`, `walk` (pane; slots `list`,
@@ -301,6 +322,7 @@ re-read (13) checks both against the built page.
   cursor is on the notice; WHEN `nextFinding` runs THEN `passedNotice` names the notice, main gets `factory.decide`
   with `keep`, and the screen is `summary`.
 - GIVEN the cursor on an undecided notice WHEN `back` THEN `passedNotice` is null and the notice stays undecided.
+- GIVEN the overview cursor on row 1 WHEN row 3's `Review ›` is clicked THEN the walk opens on row 3's task.
 - GIVEN the screen `confirm` from `walk` WHEN `apply.phase` turns `running` THEN the screen is `running`; WHEN it
   turns `done` THEN `done`; WHEN back THEN `overview`.
 - GIVEN the cursor on a task that a new slot value drops WHEN `stateChanged` THEN the cursor is on the row at the
@@ -313,9 +335,12 @@ re-read (13) checks both against the built page.
 ## Tests
 
 - `factory-state.test.ts`: `describe('factoryReducer')`, one `it.each` table per rule: the review opening finding;
-  the advance after `decided` (rows: next undecided card after, an undecided notice after, a decided notice between,
-  none after → summary, a decision on a notice); `back` from each screen; `nextFinding`/`prevFinding` at each end; the apply phase transitions (each
-  screen × phase); `stateChanged` cursor keeping (same id kept, id gone → same index clamped, no rows → null,
+  `review` with and without a `taskId`; the advance after `decided` (rows: next undecided card after, an undecided
+  notice after, a decided notice between, none after → summary, a decision on a notice); `noticePassed` records `keep`
+  and leaves the cursor; a second `decided` with the same decision before any `stateChanged` reads the local
+  decision; `back` from each screen; `nextFinding`/`prevFinding` at each end; the apply phase transitions (each
+  screen × phase, `confirm` → `done` directly, the first value `running` starting on `running`, `openConfirm` during
+  `running` and `done`); `stateChanged` cursor keeping (same id kept, id gone → same index clamped, no rows → null,
   walked finding gone → first finding, walked task gone → overview); `openConfirm` with 0 decisions; `reasonClosed`
   (text, empty, null); `passedNotice` per action (each moving action off an undecided notice → its key; off a
   decided notice, off a card, `back`, `stateChanged` → null). Build each `FactoryState` with one builder and vary one field per row.
@@ -323,15 +348,22 @@ re-read (13) checks both against the built page.
   its singular, blockers, paused, missed, empty → no box); the mini-list mark per state (every mark above); the
   summary line with zero parts left out; the confirm groups' order and membership; the trial cells grouped by model in first-seen order, a null arm as no
   bar, a null role as no Tag; the bottom bar text and the Apply
-  label for 0, 1 and 2; the diff fence text for one edit with multi-line `old` and `new`, an empty `old`, and two
-  edits; the week header from `2026-11-30`.
+  label for 0, 1 and 2; the diff fence text for one edit with multi-line `old` and `new`, an empty `old`, two edits,
+  a text holding a ``` fence (a four-backtick fence) and a trailing newline (no empty last line); the week header from
+  `2026-11-30`; the Scheduled column today (`09:00`) and another day (`Thu 08:00`) against an injected `now`; a path
+  under `homeDir` as `~/…`; a session date as `Nov 26`; a `[k, 0]` bar; a kind in words (`skill-fix` → `Skill fix`).
+- `factory-view.test.ts`, Backlog's `backlog-view.test.ts` fake-services pattern: Decide (`x` on a notice decides
+  `revert`, `x` on a `rejected` notice logs and runs nothing, `a` on a notice ignored, the same decision undecides,
+  the reason from the draft, then the saved reason, then null, `boxAccept` re-decides with the same decision);
+  passing a notice runs main `factory.decide` with `keep` then moves once; the channel toast calls `services.toast`
+  with the Open action; a key while the mode is hidden logs `<command> ignored: Factory is hidden`.
 - `read-layout.test.ts`: Backlog's table (no default export, a key that is no part, a part that is not a function,
   one part).
 - Copy and styling earn no test (`wigley:writing-tests` § What earns neither): the final check task 12 sees them.
 
 ## Done when
 
-`npm run typecheck`, `npm run lint` (the style check included) and the three test files pass. The page part is not
+`npm run typecheck`, `npm run lint` (the style check included) and the four test files pass. The page part is not
 registered yet: 09 adds it to `src/plugins/page.ts`.
 
 Commit: one commit for the group.

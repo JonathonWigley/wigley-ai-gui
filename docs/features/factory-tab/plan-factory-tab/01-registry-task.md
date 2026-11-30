@@ -59,7 +59,9 @@ GIVEN a manifest with `"task": ""`, `"task": "  "` or `"task": 5` WHEN `registry
 
 Tests:
 - `test_registry.py`: add rows for `"task": ""`, `"task": "  "` and `"task": 5` to
-  `test_a_bad_manifest_raises_naming_its_file_and_problem`, each expecting `task is not a non-empty string`. In
+  `test_a_bad_manifest_raises_naming_its_file_and_problem`. That table's rows are `(case, content)` pairs and its loop
+  checks only the `<path>: ` prefix, so give the rows an optional third element, the expected message, and assert
+  `assertIn(expected, str(error))` when it is given; the three new rows each expect `task is not a non-empty string`. In
   `test_factories_reads_each_folders_manifest_in_name_order`, give `b-watch` `task="Weekly watch"` and assert
   `watch.task == "Weekly watch"` and `retro.task is None`. In `test_list_prints_one_json_object_per_factory`, add
   `"task"` to the expected object, `null` for a manifest without one.

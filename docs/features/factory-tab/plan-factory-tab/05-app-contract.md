@@ -9,6 +9,7 @@ Plan: [plan.md](plan.md)
 Files:
 - create `src/plugins/factory/contract.ts`
 - create `src/plugins/factory/manifest.ts`
+- test `src/plugins/factory/contract.test.ts`
 - modify `src/contracts/contributions.ts`
 - modify `src/shared/contributions-schema.ts`
 - modify `docs/features/feature-contributions/design.md`
@@ -55,7 +56,14 @@ In `src/contracts/contributions.ts`:
 - `export interface FactoryContribution { label?: string; report: string; apply: string; folder: string }`.
 
 In `src/plugins/factory/manifest.ts`: `export const factoryManifest = definePlugin({...})`, id `factory`, label
-`Factory`.
+`Factory`, description `Your scheduled factories' week: which ran, what they found, and the findings waiting on you.`,
+`themeTokens: {}` (08 adds the page's tokens when it needs them, as it adds the page commands), and `settingInfo`:
+- `strategy`: label `Factory plugin`, description `The plugin whose factory report the Factory tab shows. Automatic picks the only one installed.`
+- `layout`: label `Layout`, description `The Factory layout: a folder name in factory's layouts folder, or default.`
+
+In the contract types, copy contract A's unions literally (`severity: 'high' | 'medium' | 'low' | null`, `queue`,
+`status`, `source: 'run' | 'review'`), `cost_usd` and `test_usd` as `number`, and every field contract A shows as
+nullable as `| null`. `FactoryRun` is `{run, date, source, note: string | null, offered: {notice: number; card: number}, test_usd}`.
 
 Decisions:
 - **The `factory` section is one object per plugin, not a `strategies` list.** The contributions registry already
@@ -85,15 +93,18 @@ Decisions:
   main stores `''` as null.
 - Schema: `FACTORY = record({label: STRING, report: STRING, apply: STRING, folder: STRING}, ['report', 'apply', 'folder'])`
   joins `auriFileSchema.properties` as `factory`.
-- Docs: `docs/features/feature-contributions/design.md` lists `factory` among the features, the single-strategy table
-  (`factory.strategy`, `strategy:factory`) and the empty-state line ("Factory runs no report"); the
+- Docs: `docs/features/feature-contributions/design.md` gains `factory` at every place it names the feature keys
+  (`grep -n backlog` finds them): the intro's feature list, the features list, the sample `auri.json`, the single-strategy
+  line and table (`factory.strategy`, `strategy:factory`), the empty-state line ("Factory runs no report"), the
+  `FeatureKey` union and `AuriFile` interface listings, the settings table, and a `## Section: factory` beside
+  `## Section: backlog` with the four fields; the
   `writing-auri-json` skill gains a `## factory` section with the four-field table from
   `docs/features/factory/design.md` § The binding, and `factory` in its feature-key list, description and Picks line.
 
-Tests: none of its own. The group is types, data and one template literal, with no rule a test would catch breaking:
-`npm run typecheck` proves the types, `plugin-types.test.ts` already pins that the written schema file equals
-`auriFileSchema`, and `src/plugins/manifests.test.ts` checks the manifest once task 09 registers it. Tasks 06 and 07
-test the code that reads these types.
+Tests: `src/plugins/factory/contract.test.ts`, `decisionKey_JoinsFactoryAndSlug`: `decisionKey('retro', 'a-b')` is
+`retro/a-b`; every decision store reads this key shape. The rest is types and data: `npm run typecheck` proves the
+types, `plugin-types.test.ts` pins that the written schema file equals `auriFileSchema`, and
+`src/plugins/manifests.test.ts` checks the manifest once task 09 registers it.
 
 Done when: `npm run typecheck` passes; `grep -n "'factory'" src/contracts/contributions.ts`
 shows the union member and the `FEATURE_KEYS` entry.

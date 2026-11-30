@@ -16,6 +16,9 @@ Files (ai):
 - modify `wigley-ai-marketplace/plugins/wigley/skills/retro/weekly.md`
 - modify `wigley-agents/factories/README.md`
 - modify `wigley-agents/factories/review/prompt.md`
+- modify `wigley-agents/factories/<watch>/prompt.md`, for each of the 7 watches (`agent-eval-watch`,
+  `agent-learning-watch`, `best-practices-watch`, `context-memory-watch`, `harness-watch`,
+  `planning-execution-watch`, `software-factory-watch`)
 Files (app):
 - modify `docs/features/factory/design.md`
 - modify `docs/keymap.md`
@@ -28,8 +31,9 @@ Consumes:  every earlier group's committed code
 Produces:  docs that match the code as built
 Decisions: the docs were written ahead, at plan time (plan.md § Docs written ahead). This task
            corrects them to what the groups built, and each correction follows the code unless the
-           code broke a plan decision. In that case the finding goes to the run log as a ruling and
-           the code is fixed, not the doc.
+           code broke a plan decision. In that case the worker edits no code: it records the break in
+           this task's Proof and leaves that doc line, and `wigley:make` rules on it and fixes the code
+           before 10's push.
 Done when: every flag, command, field, key and path these docs name exists as named in the code;
            `python3 scripts/check_pointers.py` passes from `wigley-ai-marketplace`; the
            `skills/factory/SKILL.md` stays under its 20,000-byte `skill_bytes` budget
@@ -40,7 +44,10 @@ Commit:    one commit per repo, before task 10's push
 For each doc, read it against the code it names:
 
 - `ledger.py` and `report.py` `--help` and argument parsing: every command and flag the README,
-  `prompt-template.md`, `stages.md` and `weekly.md` give.
+  `prompt-template.md`, `stages.md`, `weekly.md` and the 7 watch `prompt.md` files give (`add --evidence`, `note`,
+  `measures add --note`).
+- `manifest.md`'s `task` field against `registry.py`; `review/prompt.md`'s reads against `report.py` and
+  `registry.py list`.
 - Contract A as `report.py` prints it, against README § Report and design.md's data section.
 - The `report_factory_step` tool schema in the app, against `apply.md`.
 - The decisions file the app writes, against `apply.md` and contract B. A notice passed without a

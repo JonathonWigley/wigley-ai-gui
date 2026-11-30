@@ -52,9 +52,11 @@ Decisions:
   object does not change.
 - **`measures`.** The `action` choices become `("add", "note")`. Add `--note` (help `measures add or note: the run's
   last-line reason, one line`).
-  - No action: `--json` given prints `--json needs measures add`; `--run` or `--note` given prints
-    `<flag> needs measures add or measures note`. Each exits 1.
-  - `measures add --note`: refused through `one_line_refusal("--note", note)` before the row is built. The row gains
+  - No action: the flags are checked in the order `--run`, `--json`, `--note`, and the first one given wins. `--json`
+    prints `--json needs measures add`; `--run` or `--note` prints `<flag> needs measures add or measures note`
+    (today's `--run needs measures add` changes to this wording). Each exits 1.
+  - `measures add --note`: refused through `one_line_refusal("--note", note)` before the row is built, whenever the
+    flag is given (`note is not None`, so a blank `--note ""` is refused, not skipped). The row gains
     `"note": one_line(note)` after every other key, `source` included. `MEASURE_OPTIONAL` stays `("source",)`, so a
     `note` key in `--json` is refused as an unknown key.
   - `measures note`: needs `--run` and `--note` (`measures note needs <flag>`), refuses `--json` (`--json needs
@@ -62,7 +64,9 @@ Decisions:
     `one_line_refusal("--note", note)`, then `<root>/measures.jsonl holds no row for run <id>`.
     `set_measure_note` rewrites only the line whose row has that `run`: the row with `note` set to `one_line(note)`
     (in place when the key exists, else last), serialized with `separators=(",", ":")`. Every other line stays
-    byte-identical. `main` prints `noted`. It does not read the kinds.
+    byte-identical. Read the file with `splitlines()`, parse each non-blank line (a line that is not JSON raises, as
+    `measure_rows` does), replace only the first line whose row has that `run`, keep blank and every other line as
+    read, and write `"\n".join(lines) + "\n"`. `main` prints `noted`. It does not read the kinds.
 
 GIVEN a carded candidate WHEN `note <slug> --test "doc-trial sign-in expired"` runs THEN its frontmatter holds
 `test_note: doc-trial sign-in expired`, it prints `noted`, and `queued` shows that `test_note`.
@@ -76,16 +80,21 @@ GIVEN two measures rows WHEN `measures note --run r2 --note "stopped: lock held"
 Tests (in `test_ledger.py`, using `write_candidate`, `run_main` and `self.trial_folder()`):
 - `test_note_sets_evidence_and_test_note_and_refuses_what_it_cannot_write`: a table of refusals (no flag, grade
   `measurd`, `--test ""`, `--test "a\nb"`, missing slug, a `rejected` candidate in `candidates/`), each exit 1 with the
-  file byte-identical; then the writes on a watching, a carded and a malformed candidate, read back with `self.fields`.
+  file byte-identical; then the writes on a watching, a carded and a malformed candidate, read back with `self.fields`,
+  including `note --evidence` alone leaving `test_note` and `note --test` alone leaving `evidence`.
 - `test_add_writes_and_replaces_the_evidence_grade`: create with `--evidence practice`, add a new session with
-  `--evidence measured`, then refuse `--evidence gut`.
-- `test_card_with_a_trial_removes_test_note_and_one_without_keeps_it`.
+  `--evidence measured`, re-add that same session with `--evidence abstract` (an `already` result: the grade stays
+  `measured`), then refuse `--evidence gut`.
+- `test_card_with_a_trial_removes_test_note_and_one_without_keeps_it`, with a `keep` row that leaves both `evidence`
+  and `test_note`.
 - `test_queued_lists_cards_then_unreviewed_notices_until_review_clear`: the expected card objects gain
   `"evidence": ""` and `"test_note": ""`; give one card a `test_note` through `note` and expect it.
 - `test_measures_add_fills_date_run_and_factory_and_refuses_a_bad_row`: add a row with `--note N` whose last key is
-  `note`; add `{**valid, "note": "N"}` to `bad`.
+  `note`; add `{**valid, "note": "N"}` to `bad`; `--note ""` and `--note "a\nb"` each exit 1 with `measures.jsonl`
+  unchanged.
 - `test_measures_note_amends_one_rows_note_and_refuses_a_missing_run`: amends a row with no note and then replaces it;
-  the other line stays byte-identical; refuses a missing run, a blank note and `--json`; `--note` with no action exits 1.
+  the other line stays byte-identical; refuses a missing run, a blank note and `--json`; with no action, `--run`
+  alone, `--json` alone and `--note` alone each exit 1 with their message.
 
 Done when: `(cd wigley-ai-marketplace/plugins/wigley/scripts/factory && python3 -m unittest discover)` passes.
 Commit:    one commit for the group

@@ -16,7 +16,7 @@ Consumes:
 - `ledger.py note <slug> --root <L> --evidence <grade>` and `--test <text>` ← 02
 - `ledger.py measures note --root <L> --run <id> --note <text>` ← 02
 - `report.py report` ← 04
-- the app command `factory.open` ← 07, 09
+- the `factory.state` slot, read with the `auri` server's `read_state` ← 06, 07
 
 Produces: every factory run of Mon 30 Nov 2026 shows on the Factory tab with its evidence grades, untested notes and run notes.
 
@@ -60,8 +60,8 @@ Each row below is a measures row dated `2026-11-30`, read at plan time. Six watc
 
 For each of the 7 watches:
 
-1. List the candidates added today: run `ledger.py queued --root <L>`, and keep each candidate whose occurrence lines include the date `2026-11-30`. Also read `<L>/INDEX.md` for candidates added today that are not queued.
-2. Read the watch's report of today, `~/Documents/ai/wigley-agents/factories/<watch>/2026-11-30.md`. Find the item for each candidate by its summary.
+1. List every queued card: run `ledger.py queued --root <L>` and keep each entry with `queue` `card`, whatever its date. An earlier card with no grade would show "no trial result and no reason recorded", which is untrue for a watch item. A candidate already closed is not on the board and `note` refuses it: skip it.
+2. Read the watch's dated reports, newest first: `~/Documents/ai/wigley-agents/factories/<watch>/2026-11-30.md`, any `2026-11-30-*.md` (harness-watch has `2026-11-30-second-run.md`), then earlier ones for earlier cards. Find the item for each candidate by its summary.
 3. Grade each candidate from the sources the item cites:
    - `measured`: a source reports a measured result (a number from a run, a benchmark or an experiment).
    - `abstract`: the result was read from a paper's abstract only.
@@ -80,18 +80,18 @@ The retro's run of today trial-tested no candidate. The causes, read at plan tim
 
 1. Read today's retro run: its reply and end line (run `07049ce6-8125-4cd1-9496-a97e5aad6144`, the steps in § 3 below), and `ledger.py queued --root ~/wigley-agents/learning`.
 2. For each retro candidate that the run left untested, find its cause in the end line's `reason` and the reply's list of candidates left untested. This includes each queued card with no trial and each candidate the end line names as still `watching`.
-3. Write one line for each: `ledger.py note <slug> --root ~/wigley-agents/learning --test "<reason>"`. Use the cause in plain words, for example `preflight failed: doc-trial is signed out`, `refused: $53.12 a case, over the $40 cap`, or `draft stale: target changed since the draft`.
-4. A card carded untested by design (a `load-miss`, a cut with no hold case, a one-off directive) gets the reason from `~/Documents/ai/wigley-ai-marketplace/plugins/wigley/skills/retro/weekly.md` step 11, the bullet that fits.
+3. Write one line for each: `ledger.py note <slug> --root ~/wigley-agents/learning --test "<reason>"`. `report.py` groups blockers by exact text, so every candidate with the same cause gets the same string, exactly one of:
+   - `doc-trial isn't signed in to Claude, so nothing could be tested.`
+   - `The trial would cost $53.12 a case, over the $40 trial budget.`
+   - `The draft is stale: its target changed after it was written.`
+4. A card carded untested by design (a `load-miss`, a cut with no hold case, a one-off directive) gets the reason from `~/Documents/ai/wigley-ai-marketplace/plugins/wigley/skills/retro/weekly.md` step 11, the bullet that fits, copied verbatim so cards of one cause share it.
 
 ### 3. Notes on today's measures rows
 
 For each run id in § The runs:
 
-1. Read the run's last line. It is the final line of the run's last reply, the JSON object `wigley:factory` § Unattended runs names. Find the session with `transcript-search --text '<run id>' --days 2`, then read its final reply in the app's session view. A shell search or ad hoc parse of a session `.jsonl` is denied by `bash-lint` (`~/wigley-agents/ClaudeCode.md` § Bash tool), so it is not a route.
-2. Take its `reason`. When the reason is empty, write no note for that row.
-3. Write the note: `ledger.py measures note --root <L> --run <run id> --note "<reason>"`.
-
-The `T` array in `backfill-grades.js` holds a one-line note per task, written on 2026-11-30 (`note:`). Use it to check what you read. The run's own `reason` wins. Each of a watch's two runs gets its own run's reason, not the task's note.
+1. Take the note from the `T` array in `backfill-grades.js`: one line per task (`note:`), read from each run's last line on 2026-11-30 at plan time. No tool reads another session's reply text (`transcript-search` prints titles and first prompts, `transcript-recall` no assistant text, and a shell parse of a `.jsonl` is denied by `bash-lint`), so the plan-time reading is the source. Each run of the task gets the task's note; a task whose note is empty gets none.
+2. Write the note: `ledger.py measures note --root <L> --run <run id> --note "<note>"`.
 
 ### 4. Commit and push
 
@@ -104,20 +104,20 @@ The `T` array in `backfill-grades.js` holds a one-line note per task, written on
 1. Run `report.py report`. It must exit 0 and print one JSON object with `schema` `factory.report/1`.
 2. In that output, check each of these:
    - `factories` holds all 8 factories, and each has one entry in `runs` per measures row dated `2026-11-30`.
-   - Each run has a `note` when its last line had a `reason`.
-   - Each watch candidate added today has `evidence.kind` `grade`, with the grade from step 1.
+   - Each run has a `note` when its task has a `T` note.
+   - Each queued watch card has `evidence.kind` `grade` (or `trial` when it carries a trial), with the grade from step 1.
    - Each retro card left untested today has `evidence.kind` `untested`, with the reason from step 2.
    - `blockers` groups the shared causes (the doc-trial sign-in, the $40 cap) with the factories they stopped.
-3. Run the app command `factory.open` (`<Leader>kf`). It shows the Factory tab.
-4. For each factory, check that the tab's **To decide** count equals the number of entries `ledger.py queued --root <L>` prints. Check that the four week counts (scheduled, ran, paused, missed) match the schedule in `~/.config/wigley-ai-gui/scheduled-tasks.json` for the week of Mon 30 Nov 2026.
+3. Run `factory.refresh` through the `auri` server's `run_command`, then `read_state` the `factory.state` slot. Do not run `factory.open`: showing the mode clears `unseen`, which 12's check 14 reads.
+4. For each factory, check that its row's `toDecide` equals the number of `queue: card` entries `ledger.py queued --root <L>` prints (notices are never counted). Check that the four week counts (scheduled, ran, paused, missed) match the schedule in `~/.config/wigley-ai-gui/scheduled-tasks.json` for the week of Mon 30 Nov 2026.
 
 A mismatch is a defect of task 04 or 06. Report it with the factory, the field, the expected value and the shown value. Do not edit the ledger to make the tab match.
 
 ## Done when
 
-- Every watch candidate added on 2026-11-30 has an `evidence` grade.
+- Every queued watch card has an `evidence` grade.
 - Every retro candidate that the 2026-11-30 run left untested has a `test_note`.
-- Every measures row dated 2026-11-30 whose run's last line had a `reason` has a `note`.
+- Every measures row dated 2026-11-30 whose task has a `T` note has that `note`.
 - The ledger commit is pushed.
 - `report.py report` and the Factory tab show all of it, with the counts of step 5 equal.
 

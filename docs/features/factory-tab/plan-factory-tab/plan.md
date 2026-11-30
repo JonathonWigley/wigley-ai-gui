@@ -160,7 +160,7 @@ Both repos change together, with no compatibility shim (app `AGENTS.md` § Inten
       "evidence": {"kind": "trial", "met": bool, "line": "<decision line>", "cost_usd": x,
                    "cells": [{"model", "case", "role": "improve | hold | null",
                               "control": [k, n] | null, "treatment": [k, n] | null}]}
-                | {"kind": "grade", "grade": "measured | abstract | practice", "source": "<newest occurrence note>"}
+                | {"kind": "grade", "grade": "measured | abstract | practice", "source": "<the last occurrence line's note, file order>"}
                 | {"kind": "untested", "reason": "<test_note>"}
                 | {"kind": "notice", "reason": "<why no review: a fact fix, a passed cut>"},
       "signal": "<signal line> | null",

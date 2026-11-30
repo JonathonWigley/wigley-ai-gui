@@ -12,9 +12,8 @@ Consumes:  every earlier group's commits
 Produces:  both branches on `main` and pushed; the `wigley` plugin updated in both Claude Code
            profiles; the app installed from `main`
 Decisions: the standing approval in `WigleyRepos.md` § Commit and push covers the merges and pushes
-           of both repos (no force push) · the install is the user's ask: the backfill (11) and the
-           live check (12) need the tab in the app the user runs ("as a final step we'll have all the
-           agents update the board with today's sessions")
+           of both repos (no force push) · the install quits and relaunches the user's app, so it waits on the
+           user's approval: the backfill (11) and the live check (12) need the tab in the app the user runs
 Done when: both `main`s on origin hold the branches; `claude plugin list` shows the new wigley
            version in both profiles; the install printed `Installed main (<commit>)` and `codesign`
            names `certificate leaf`
@@ -32,13 +31,16 @@ Commit:    none of its own; `wigley-push` commits the app's changelog release
    worktree: once it is removed, the plan sits at
    `/Users/jonathonwigley/Documents/wigley-ai-gui/docs/features/factory-tab/plan-factory-tab/`.
    Report that path with `set_workflow_plan` and work from it for 11 and 12.
-3. **Install:** tell the user in one line that the app will quit and relaunch, then follow
+3. **Install:** ask the user in a form, recommending yes: install the app from `main` now (it quits and relaunches;
+   sessions survive), with the yes choice tagged `approves` "install wigley-ai-gui from `main`, quitting and
+   relaunching the app". A no stops the plan here, with 11 and 12 left for the user's next run. On yes, follow
    `/Users/jonathonwigley/Documents/wigley-ai-gui/.agents/skills/install/SKILL.md` § Steps from
    `/Users/jonathonwigley/Documents/wigley-ai-gui`. Sessions survive the relaunch.
 4. Confirm the app picked up the plugin's `factory` section: run the command `factory.refresh`
    through the `auri` server's `run_command`, then `read_state` the `factory.state` slot. `status`
    reads `ready`. `unbound` means the plugin update did not reach the app: restart sessions with
-   `/clear` and check `claude plugin list`.
+   `/clear` and check `claude plugin list`. Do not run `factory.open` here or in 11: showing the mode clears
+   `unseen`, which 12's check 14 reads.
 
 ## Proof
 

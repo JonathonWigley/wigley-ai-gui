@@ -111,7 +111,7 @@ home, and calls `report.main(["report", "--root", …, "--today", "2026-11-30"])
 
 Done when: `(cd wigley-ai-marketplace/plugins/wigley/scripts/factory && python3 -m unittest discover)` passes; from
 `wigley-ai-marketplace/`, `python3 scripts/check_manifests.py` and `python3 scripts/check_manifests.py --against
-origin/main` pass; `python3 -c "import json; json.load(open('plugins/wigley/auri.json'))"` exits 0;
+origin/main` pass; `python3 -c "import json; assert set(json.load(open('plugins/wigley/auri.json'))['factory']) == {'report', 'apply', 'folder'}"` exits 0;
 `python3 plugins/wigley/scripts/factory/report.py report --root ../wigley-agents/factories` exits 0 and prints 8
 factories, each with its `task`.
 Commit:    one commit for the group
