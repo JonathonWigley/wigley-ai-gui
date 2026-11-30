@@ -76,8 +76,10 @@ export interface SidebarView {
   // session's row draws; `skip` holds the sessions a session step passes over,
   // which decide whether its prompts show; while the list holds the keys,
   // `cursor`'s row ends in the cursor prompt and carries `is-cursor`, and it
-  // scrolls into view when the cursor moved or the keys just arrived. While a
-  // drag runs the last call waits, and draws once the drag ends.
+  // scrolls into view when the cursor moved or the keys just arrived. The
+  // selected session's row scrolls into view when the selection moves, as by
+  // the next and previous session keys. While a drag runs the last call waits,
+  // and draws once the drag ends.
   render(
     state: SessionsState | null,
     sections: SidebarSections<SessionRow, SidebarSection>,
@@ -168,6 +170,9 @@ export function mountSidebarView(
   // The row last scrolled into view while the list held the keys, null while
   // it does not or since the pane was drawn again.
   let scrolledTo: string | null = null;
+  // The selected session whose row was last scrolled into view, undefined
+  // since the pane was drawn, so its first draw shows the selected row.
+  let scrolledToSelected: string | null | undefined = undefined;
   // The draw a running drag holds back, the last asked for.
   let heldDraw: (() => void) | null = null;
   // The tick that sets `is-reordering`: a `dragstart` that changes layout can
@@ -314,6 +319,7 @@ export function mountSidebarView(
     redrawPane() {
       heldDraw = null;
       scrolledTo = null;
+      scrolledToSelected = undefined;
       disposeRows();
       pane.dispose();
       pane = drawPane();
@@ -358,6 +364,12 @@ export function mountSidebarView(
         for (const claimed of nextSections.plugins) {
           drawPluginSection(claimed, selectedSessionId, rowStateOf, cursor);
         }
+        if (selectedSessionId !== scrolledToSelected) {
+          rows
+            .find((row) => row.built.element.classList.contains('is-selected'))
+            ?.built.element.scrollIntoView({ block: 'nearest' });
+        }
+        scrolledToSelected = selectedSessionId;
         if (cursor.hasKeys && cursor.sessionId !== scrolledTo) {
           rows
             .find((row) => row.built.element.classList.contains('is-cursor'))

@@ -290,6 +290,9 @@ function toNormalMode(cm: VimEditor) {
   }
 }
 
+// Focuses the editor, then scrolls its cursor into view in every scroller
+// around it: CodeMirror's own focus prevents scroll, so a box below the fold
+// would otherwise take the keys out of sight.
 function focusEditor(
   view: EditorView,
   cm: VimEditor,
@@ -301,6 +304,9 @@ function focusEditor(
   } else if (options?.insert) {
     insertHere(cm);
   }
+  view.dispatch({
+    effects: EditorView.scrollIntoView(view.state.selection.main.head),
+  });
 }
 
 // The user-event annotation marking the transaction `setText` dispatches, so

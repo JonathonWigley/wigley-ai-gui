@@ -6,6 +6,12 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- The Sessions side bar scrolls to the selected session's row whenever the selection moves, as by the next and previous session keys.
+- A forms choice picked by its number key or by Accept scrolls into view when it sits below the fold of a long card.
+- Every text box scrolls its cursor into view when it takes focus by a key, as the forms notes box and the chat composer do.
+
 ## 1.15.0 — 2026-11-26
 
 ### Added

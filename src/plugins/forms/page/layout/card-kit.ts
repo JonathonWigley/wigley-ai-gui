@@ -619,11 +619,13 @@ function buildQuestionKit(
           element('div', 'choice-posts', `Posts as you: ${line}`),
         );
       }
+      const showPick = pickShower();
       card.updaters.push((current) => {
         const picked = pickNumber(current, item);
         entries.forEach((entry, i) =>
           entry.classList.toggle('is-selected', picked === choices[i].number),
         );
+        showPick(picked, entries[picked - 1]);
         list.classList.toggle(
           'is-locked',
           itemAnswer(current, item).notApplicable,
@@ -720,17 +722,37 @@ function buildChoiceGroups(
       picks.push(appendGroupPick(section, group, group.number, kit, card));
     }
   }
+  const showPick = pickShower();
   card.updaters.push((current) => {
     const picked = pickNumber(current, item);
     for (const pick of picks) {
       pick.element.classList.toggle('is-selected', pick.number === picked);
     }
+    showPick(picked, picks.find((pick) => pick.number === picked)?.element);
     const isLocked = itemAnswer(current, item).notApplicable;
     for (const section of sections) {
       section.classList.toggle('is-locked', isLocked);
     }
   });
   return answerArea;
+}
+
+// Scrolls a card's picked entry into view when the pick changes after the
+// card's first update, so a choice picked by its number key or by Accept shows
+// however far down the card it sits; the first update, the card's draw or a
+// restored draft, scrolls nothing.
+function pickShower(): (
+  picked: number,
+  entry: HTMLElement | undefined,
+) => void {
+  let shown: number | null = null;
+  return (picked, entry) => {
+    const isChanged = shown !== null && picked !== shown;
+    shown = picked;
+    if (isChanged) {
+      entry?.scrollIntoView({ block: 'nearest' });
+    }
+  };
 }
 
 // A group with choices: the action's word as a section header, its reason,
