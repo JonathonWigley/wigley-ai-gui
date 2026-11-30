@@ -1,6 +1,6 @@
 # 05 — Factory plugin contract, manifest and the `factory` feature key
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: hard · adds the contract types, slot, channel and manifest every other app task consumes
 Wave: 1 · Depends on: none

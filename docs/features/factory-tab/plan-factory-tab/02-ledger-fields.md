@@ -1,6 +1,6 @@
 # 02 — Ledger `evidence`, `test_note`, the `note` command and the measures `note`
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: hard · adds the `evidence` and `test_note` fields and the measures `note` key, which 04 reads
 Wave: 1 · Depends on: none

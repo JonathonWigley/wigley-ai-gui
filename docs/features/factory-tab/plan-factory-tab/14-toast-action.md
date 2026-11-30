@@ -1,6 +1,6 @@
 # 14 — Core toast action: an optional button that runs a command
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · changes a core contract (`PageServices['toast']`, the shell layout's `ToastInput`) that every layout and 08 consume
 Wave: 1 · Depends on: none

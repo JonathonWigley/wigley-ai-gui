@@ -1,6 +1,6 @@
 # 03 — `trial.py summary` per-case cells
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · adds the `cells` list that 04 passes into contract A
 Wave: 1 · Depends on: none

@@ -1,0 +1,227 @@
+// The factory plugin's contracts: the bound plugin's report (contract A), the
+// decisions file the app writes for the apply session (contract B), the
+// apply session's step tool (contract C), and the `factory.state` slot and
+// channel between Factory's main and page parts
+// (docs/features/factory/design.md). Report and decisions fields keep the
+// JSON's snake case, since the app reads the report as the script prints it.
+
+import type { ChannelShape } from '../../contracts/plugin';
+import type { SlotKey } from '../../contracts/state';
+
+export const FACTORY_REPORT_SCHEMA = 'factory.report/1';
+export const FACTORY_DECISIONS_SCHEMA = 'factory.decisions/1';
+
+// Contract A: `report.py report`'s stdout. `week_start`: the Monday on or
+// before today, local time, as `YYYY-MM-DD`. `watch`: the absolute paths whose
+// changes run the report again.
+export interface FactoryReport {
+  schema: typeof FACTORY_REPORT_SCHEMA;
+  generated: string;
+  week_start: string;
+  watch: string[];
+  factories: FactoryReportFactory[];
+  blockers: FactoryBlocker[];
+}
+
+// One factory. `task`: the scheduled task's name that runs it. `report`: the
+// absolute path of its newest dated report this week.
+export interface FactoryReportFactory {
+  name: string;
+  task: string | null;
+  kind: 'retro' | 'watch';
+  report: string | null;
+  runs: FactoryRun[];
+  candidates: FactoryCandidate[];
+}
+
+// One run of a factory this week. `run`: its session id; `date`:
+// `YYYY-MM-DD`; `offered`: how many notices and cards it queued.
+export interface FactoryRun {
+  run: string;
+  date: string;
+  source: 'run' | 'review';
+  note: string | null;
+  offered: { notice: number; card: number };
+  test_usd: number;
+}
+
+// One queued finding: a card, or a notice of an item committed without the
+// user. `on_approve`: one sentence on what approving does.
+export interface FactoryCandidate {
+  slug: string;
+  title: string;
+  kind: string;
+  severity: 'high' | 'medium' | 'low' | null;
+  status: 'carded' | 'committed' | 'promoted' | 'rejected';
+  queue: 'card' | 'notice';
+  finding: string;
+  sessions: FactorySession[];
+  proposal: FactoryProposal | null;
+  draft: 'fresh' | 'stale' | 'missing';
+  evidence: FactoryEvidence;
+  signal: string | null;
+  on_approve: string;
+  commit: string | null;
+}
+
+// A session a finding came from; `note` is its occurrence line.
+export interface FactorySession {
+  id: string;
+  date: string;
+  note: string;
+}
+
+// `edits`: exact-text edits, each `old` occurring once in `path`. `text`: a
+// watch report item's text.
+export type FactoryProposal =
+  | {
+      type: 'edits';
+      target: string;
+      edits: { path: string; old: string; new: string }[];
+    }
+  | { type: 'text'; text: string };
+
+export type FactoryEvidence =
+  | {
+      kind: 'trial';
+      met: boolean;
+      line: string;
+      cost_usd: number;
+      cells: FactoryTrialCell[];
+    }
+  | {
+      kind: 'grade';
+      grade: 'measured' | 'abstract' | 'practice';
+      source: string;
+    }
+  | { kind: 'untested'; reason: string }
+  | { kind: 'notice'; reason: string };
+
+// One trial cell; `control` and `treatment` are `[k, n]`: k passes of n runs.
+export interface FactoryTrialCell {
+  model: string;
+  case: string;
+  role: 'improve' | 'hold' | null;
+  control: [number, number] | null;
+  treatment: [number, number] | null;
+}
+
+// One line shared by the week's run notes and untested reasons, with the
+// factories it came from.
+export interface FactoryBlocker {
+  text: string;
+  factories: string[];
+}
+
+// On a notice, `keep` is "seen, leave it applied" and `revert` undoes it.
+export type FactoryDecision = 'approve' | 'reject' | 'keep' | 'revert';
+
+// `<factory>/<slug>`, built only by `decisionKey`.
+export type DecisionKey = string;
+
+// The key of one factory's finding, the same in main, the page and every
+// decision store.
+export function decisionKey(factory: string, slug: string): DecisionKey {
+  return `${factory}/${slug}`;
+}
+
+// Contract B: the file `factory.apply` writes for the apply session.
+export interface FactoryDecisionsFile {
+  schema: typeof FACTORY_DECISIONS_SCHEMA;
+  created: string;
+  decisions: {
+    factory: string;
+    slug: string;
+    decision: FactoryDecision;
+    reason: string | null;
+  }[];
+}
+
+export type FactoryTaskResult =
+  | 'upcoming'
+  | 'running'
+  | 'ran'
+  | 'ran-late'
+  | 'ran-twice'
+  | 'failed'
+  | 'skipped'
+  | 'paused'
+  | 'missed';
+
+// One scheduled task due this week. `due`: its occurrence, ISO. `factory`: the
+// report factory whose `task` names it. `runs[].rowId`: the run's session row.
+// `toDecide`: its queued cards with no decision; null when no factory backs it.
+export interface FactoryTaskRow {
+  taskId: string;
+  name: string;
+  due: string;
+  factory: string | null;
+  result: FactoryTaskResult;
+  runs: { at: string; outcome: string; rowId: string | null }[];
+  toDecide: number | null;
+}
+
+// Main's published state. `unseen`: the factory runs finished this week while
+// Factory mode was not showing. `tasks`: in schedule order. `report`: the last
+// good report. `failures`: the last apply's error per failed decision.
+export interface FactoryState {
+  status: 'unbound' | 'loading' | 'ready' | 'error';
+  error: string | null;
+  unseen: number;
+  week: {
+    start: string;
+    counts: { scheduled: number; ran: number; paused: number; missed: number };
+    notes: string[];
+  };
+  tasks: FactoryTaskRow[];
+  report: FactoryReport | null;
+  decisions: Record<
+    DecisionKey,
+    { decision: FactoryDecision; reason: string | null }
+  >;
+  failures: Record<DecisionKey, string>;
+  apply: {
+    phase: 'idle' | 'running' | 'done';
+    sessionRow: string | null;
+    steps: {
+      key: DecisionKey;
+      decision: FactoryDecision;
+      result: 'pending' | 'done' | 'failed';
+      detail: string | null;
+    }[];
+  };
+}
+
+export const factoryStateSlot: SlotKey<FactoryState, 'main', 'factory'> = {
+  id: 'factory.state',
+  process: 'main',
+  kind: 'value',
+};
+
+// A toast main asks the page to show; `offersOpen` adds the Open action.
+// `tone` holds the core toast tones Factory uses.
+export interface FactoryToast {
+  text: string;
+  tone: 'info' | 'error';
+  offersOpen: boolean;
+}
+
+// Every user action is a command, so the channel carries only main's toasts.
+export interface FactoryChannel extends ChannelShape {
+  invoke: Record<never, never>;
+  messages: { toast: FactoryToast };
+}
+
+export const FACTORY_MODE_ID = 'main';
+export const FACTORY_MODE_QUALIFIED_ID = 'factory.main';
+
+// Contract C: the apply session's tool, answering only that session.
+export const REPORT_FACTORY_STEP_TOOL_NAME = 'report_factory_step';
+
+// `detail`: a sha, a place or an error, one line.
+export interface FactoryStepReport {
+  factory: string;
+  slug: string;
+  result: 'done' | 'failed';
+  detail: string;
+}

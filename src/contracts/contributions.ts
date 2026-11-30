@@ -16,6 +16,7 @@ export type FeatureKey =
   | 'planFormat'
   | 'retro'
   | 'backlog'
+  | 'factory'
   | 'docs'
   | 'liveView';
 
@@ -25,6 +26,7 @@ export const FEATURE_KEYS: readonly FeatureKey[] = [
   'planFormat',
   'retro',
   'backlog',
+  'factory',
   'docs',
   'liveView',
 ];
@@ -70,6 +72,7 @@ export interface AuriFile {
   planFormat?: PlanFormat;
   retro?: RetroContribution;
   backlog?: BacklogContribution;
+  factory?: FactoryContribution;
   docs?: DocsContribution;
   liveView?: LiveViewContribution;
 }
@@ -188,6 +191,16 @@ export interface BacklogContribution {
   file: string;
   areaFolder?: string;
   assistant?: { instructions: string };
+}
+
+// `report`: the report script, relative to the plugin's root. `apply`: the
+// apply session's first message, `{decisions}` once. `folder`: the apply
+// session's working folder; `~` is the home folder.
+export interface FactoryContribution {
+  label?: string;
+  report: string;
+  apply: string;
+  folder: string;
 }
 
 export interface DocsContribution {

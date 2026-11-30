@@ -1,6 +1,6 @@
 ---
 name: writing-auri-json
-description: "Writing an agent plugin's `auri.json`, the file that binds the Auri app's generic features — workflows, plan format, retro, backlog, docs and live view — to a plugin's own skills, folders and commands. Use when creating or changing an `auri.json`, declaring a workflow, when the app shows a config problem naming a plugin, or when a feature shows its empty state though a plugin should bind it."
+description: "Writing an agent plugin's `auri.json`, the file that binds the Auri app's generic features — workflows, plan format, retro, backlog, factory, docs and live view — to a plugin's own skills, folders and commands. Use when creating or changing an `auri.json`, declaring a workflow, when the app shows a config problem naming a plugin, or when a feature shows its empty state though a plugin should bind it."
 ---
 
 **Contents**
@@ -12,6 +12,7 @@ description: "Writing an agent plugin's `auri.json`, the file that binds the Aur
 - **planFormat** — the plan reader's knobs.
 - **retro** — the auto-retro command, folder and triggers.
 - **backlog** — features folders, the follow-ups file, the assistant's extra instructions.
+- **factory** — the report script, the apply message and its folder.
 - **docs** — global folders, the wiki main page, skill link prefixes.
 - **liveView** — command patterns and the probe.
 - **Checking it** — what done looks like.
@@ -29,8 +30,8 @@ config problem.
 - `"version": 1` is required. A file with another version loads none of its sections.
 - `"$schema"` is optional, and the app ignores its value. The app writes the file's JSON schema at each start to
   `~/.config/wigley-ai-gui/plugins/_types/auri.schema.json`: point `$schema` there for editor checks.
-- Every other top-level key is a **feature key**: `workflows`, `planFormat`, `retro`, `backlog`, `docs`, `liveView`.
-  A key no feature reads is ignored and logged.
+- Every other top-level key is a **feature key**: `workflows`, `planFormat`, `retro`, `backlog`, `factory`, `docs`,
+  `liveView`. A key no feature reads is ignored and logged.
 - No path field resolves against the working folder: a path starts with `/` or `~`, or is relative to the plugin's
   root where its field says so.
 
@@ -46,8 +47,8 @@ config problem.
   section its feature refuses shows one problem per section, naming the path to the bad field, such as
   `acme: workflows[2].stages[4].enter[0]: "from" names no stage or group: featureRun`. The plugin's other sections
   still load.
-- **Picks.** `retro` and `backlog` run one plugin's section at a time: with one installed it runs; with several, the
-  user picks one in Settings (`auto-retro.strategy`, `backlog.strategy`). `docs` and `liveView` merge every
+- **Picks.** `retro`, `backlog` and `factory` run one plugin's section at a time: with one installed it runs; with
+  several, the user picks one in Settings (`auto-retro.strategy`, `backlog.strategy`, `factory.strategy`). `docs` and `liveView` merge every
   plugin's section. Each declared workflow runs unless the user switches it off in Settings (`workflow.off`).
   `planFormat` is read per workflow, from the workflow's own plugin.
 
@@ -178,6 +179,15 @@ checklist: every box in the file, no groups, the title from the first `# ` headi
 
 The file format is the `backlog-format` skill's.
 
+## factory
+
+| Field    | Meaning                                                                                                                                                                       |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`  | Optional; names the strategy in Settings.                                                                                                                                     |
+| `report` | The report script, relative to the plugin's root. The app runs it with Python (`python3`, or the `programs.python` setting) as `<python> -X utf8 <script> report`; it needs no shebang or exec bit. |
+| `apply`  | The apply session's first message. `{decisions}` appears once and is replaced by the decisions file's absolute path.                                                          |
+| `folder` | The apply session's working folder; `~` is the home folder.                                                                                                                   |
+
 ## docs
 
 | Field           | Meaning                                                                                                                                                                                           |
@@ -204,6 +214,6 @@ The file is done when:
 
 - it parses as JSON and holds `"version": 1`
 - the app's title bar shows no config problem naming the plugin, after the plugin is installed or updated
-- each feature it binds leaves its empty state: a declared workflow lists in Settings, a retro or backlog strategy
-  shows as a choice, docs folders show in Docs mode
+- each feature it binds leaves its empty state: a declared workflow lists in Settings, a retro, backlog or factory
+  strategy shows as a choice, docs folders show in Docs mode
 - a session that loads each claimed skill shows that workflow on its row

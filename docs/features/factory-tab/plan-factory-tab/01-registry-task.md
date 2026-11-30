@@ -1,6 +1,6 @@
 # 01 — Registry `task` field and every factory's `task`
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: hard · adds `Factory.task`, which 04 consumes
 Wave: 1 · Depends on: none

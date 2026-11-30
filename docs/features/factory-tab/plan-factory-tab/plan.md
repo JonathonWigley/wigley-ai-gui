@@ -406,10 +406,12 @@ plugin again and need a second version bump.
 
 ## Run log
 
-Review base:
+Review base: 6ef61880
 
 ### Groups
 ### Contract changes
 ### Rulings
+- Two repos, two review bases: the app's is 6ef61880 (the Review base line), the ai worktree's is a1896dfd8 — main agent
+- Waves 6 (ship) and 7 (backfill) run after the review, the fix cycles and the test gate (make steps 5–8.2), not straight after wave 5: a push and install before the review would ship unreviewed code and need a second version bump for each fix. Order: waves 1–5, review, fixes, test gate, 10, 11, then 12 as the live session — main agent
 ### Review rounds
 ### Test gate

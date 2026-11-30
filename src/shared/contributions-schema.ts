@@ -185,6 +185,11 @@ const BACKLOG = record(
   ['homes', 'file'],
 );
 
+const FACTORY = record(
+  { label: STRING, report: STRING, apply: STRING, folder: STRING },
+  ['report', 'apply', 'folder'],
+);
+
 const DOCS = record({
   globalFolders: {
     type: 'array',
@@ -240,6 +245,7 @@ export const auriFileSchema: JsonValue = {
     planFormat: PLAN_FORMAT,
     retro: RETRO,
     backlog: BACKLOG,
+    factory: FACTORY,
     docs: DOCS,
     liveView: LIVE_VIEW,
   },
