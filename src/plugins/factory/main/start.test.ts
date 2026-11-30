@@ -254,8 +254,10 @@ async function startPart(
       files,
       paths: {
         ...posixPaths,
-        join: (...parts: string[]) =>
-          posixPaths.join(...parts).replace('/data/factory', DATA_FOLDER),
+        join: (folder: string, ...segments: string[]) =>
+          posixPaths
+            .join(folder, ...segments)
+            .replace('/data/factory', DATA_FOLDER),
       },
       window: {
         show() {},

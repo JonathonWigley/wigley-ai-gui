@@ -8,9 +8,7 @@ export const STORE_FILE = 'store.json';
 
 // The published apply, plus `file`: the running apply's decisions file, relative to the plugin data folder; null
 // once the apply finished or before one started.
-export interface StoredApply extends FactoryState['apply'] {
-  file: string | null;
-}
+export type StoredApply = FactoryState['apply'] & { file: string | null };
 
 // What main keeps in `store.json`. `seenRuns`: the finished factory runs' keys (`finishedFactoryRuns`) marked seen.
 // `toastedDay`: the local day whose batch toast was sent. `openPendingDay`: the local day whose batch finished while
