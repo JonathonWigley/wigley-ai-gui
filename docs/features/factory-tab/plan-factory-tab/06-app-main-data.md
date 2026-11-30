@@ -1,6 +1,6 @@
 # 06 — Factory main: binding, report runs, schedule join, state slot
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: deep · crosses processes and async: a python run, file watches with debounce, the contributions registry and scheduling's slot, joined on a clock
 Wave: 2 · Depends on: 05
@@ -215,3 +215,5 @@ Done when: `npm run typecheck` passes; the tests above pass.
 Commit: one commit for the group.
 
 ## Proof
+
+Commit app ba819d8a · proof: diff read: factory-reader, report-run (runReport, readReport, REPORT_TIMEOUT_MS), schedule-join (joinSchedule, weekStartOf, nextLocalMidnight), start.ts factoryMainPart with stub decide/undecide/apply; error-text isStoppedRun, lastNonEmptyLine; typecheck passes · concerns: applyReasons duplicates retro's commandReasons; lastLine copies remain in other plugins; joinTimer not cleared on dispose; scheduling.on disposable not disposed explicitly

@@ -1,6 +1,6 @@
 # 08 — Factory mode page: overview, task walk, apply sheets, layout
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds the Factory layout contract and the page's state machine, which 09 drives by key and fixture
 Wave: 2 · Depends on: 05, 14
@@ -369,3 +369,5 @@ registered yet: 09 adds it to `src/plugins/page.ts`.
 Commit: one commit for the group.
 
 ## Proof
+
+Commit app 7617b8a6, 0696e51b, format d26d5c6d · proof: diff read: manifest page commands and scopes, factory-state reducer, model, view, page start, layout kit and read-layout, default layout; typecheck passes after 0696e51b · concerns: openConfirm stays on the done sheet until main resets apply; no empty state for unbound/loading

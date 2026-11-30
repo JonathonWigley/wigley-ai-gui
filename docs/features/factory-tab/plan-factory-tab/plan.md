@@ -382,9 +382,9 @@ plugin again and need a second version bump.
 - [x] [Core toast action](14-toast-action.md)
 
 ### Wave 2
-- [ ] [report.py and the auri.json section](04-report.md) — after 01, 02, 03
-- [ ] [App main: report, schedule join, state](06-app-main-data.md) — after 05
-- [ ] [App page: overview, walk, apply sheets](08-app-page.md) — after 05, 14
+- [x] [report.py and the auri.json section](04-report.md) — after 01, 02, 03
+- [x] [App main: report, schedule join, state](06-app-main-data.md) — after 05
+- [x] [App page: overview, walk, apply sheets](08-app-page.md) — after 05, 14
 
 ### Wave 3
 - [ ] [App main: decisions, apply, surfacing](07-app-main-actions.md) — after 06
@@ -414,7 +414,13 @@ Review base: 6ef61880
 - 03 · hard · ai fdbb4fa17 · diff read: summary(run_folder, homes) returns met, line, cost_usd, partial_reason, cells; cells built from the experiment toml [decision]; wave 1 py_compile clean · concerns: skills/factory/stages.md line 57 still lists summary's old four fields (stale doc, for the review fix pass); summary now exits 2 on an unparsable doc-trial config
 - 05 · hard · app 39f336a7, format a58cbfce · diff read: every contract.ts name plan.md § App names lists, factoryManifest, FeatureKey/FEATURE_KEYS/AuriFile factory, schema FACTORY; typecheck passes; oxfmt fixed by a formatter-only commit · concerns: plan.md contract D says python3 <path> report, factory/design.md § The binding says <python> -X utf8 <script> report (06 follows the design doc); README coverage for factory id and settings lands with 09
 - 14 · hard · app 6390bb63 · diff read: ToastAction in both declarations, PageServices.toast action?, TOAST_ACTION_MS, click dismiss once, default layout .toast-action button, CSS, CHANGELOG line, only the services toast line passes action; typecheck passes · concerns: each plugin's own deps.toast type still takes two parameters, so 08 widens factory's deps to pass the Open action
+- 04 · deep · ai 79e0fe8ff · diff read: report.py SCHEMA, ReportRefusal, week_start, build_report, main; test_report.py; auri.json factory section; plugin 3.5.0; py_compile passes · concerns: report.py uses ledger's private _frontmatter_end; wigley-ai-marketplace/AGENTS.md line 90 does not list factory among auri.json sections (task 13)
+- 06 · deep · app ba819d8a · diff read: factory-reader, report-run (runReport, readReport, REPORT_TIMEOUT_MS), schedule-join (joinSchedule, weekStartOf, nextLocalMidnight), start.ts factoryMainPart with stub decide/undecide/apply; error-text isStoppedRun, lastNonEmptyLine; typecheck passes · concerns: applyReasons duplicates retro's commandReasons; lastLine copies remain in other plugins; joinTimer not cleared on dispose; scheduling.on disposable not disposed explicitly
+- 08 · hard; typecheck errors in factory-view.test.ts went back on hard · app 7617b8a6, 0696e51b, format d26d5c6d · diff read: manifest page commands and scopes, factory-state reducer, model, view, page start, layout kit and read-layout, default layout; typecheck passes after 0696e51b · concerns: openConfirm stays on the done sheet until main resets apply; no empty state for unbound/loading
 ### Contract changes
+- 06: ReportRunDeps adds signal and files; error-text exports isStoppedRun, lastNonEmptyLine
+- 08: review takes no arg and a new reviewTask {taskId} opens a task; 09's demo and self-test use factory.reviewTask
+- 08: overview slots top, rows, bottom; walk slots header, split, bottom; card gains evidence slot; DecisionInput.failure holds the failure line; FactoryViewDeps.toast takes action? (consumers 09, 12, 13)
 ### Rulings
 - Two repos, two review bases: the app's is 6ef61880 (the Review base line), the ai worktree's is a1896dfd8 — main agent
 - Waves 6 (ship) and 7 (backfill) run after the review, the fix cycles and the test gate (make steps 5–8.2), not straight after wave 5: a push and install before the review would ship unreviewed code and need a second version bump for each fix. Order: waves 1–5, review, fixes, test gate, 10, 11, then 12 as the live session — main agent
@@ -427,5 +433,13 @@ Review base: 6ef61880
 - 04's auri.json block (a strategies list with an id) is stale: plan.md contract D, 05's decision and 04's own Done-when assert the flat object {report, apply, folder}; 04 builds the flat object — main agent
 - 04's version bump: origin/main holds wigley 3.4.3 (fetched in the ai worktree), so 04 sets 3.5.0 in both manifests — main agent
 - Contract D's 'python3 <path> report' line is the run's meaning, not its exact argv: 06 runs <resolved python> -X utf8 <script> report through resolveProgram('python'), as its task document and factory/design.md § The binding say — main agent
+- 04: a notice checks rejected before trial_line · group 04
+- 04: the grade source is the last occurrence line; NO_HOME names the fallback home; the measures refusal names the bad line · group 04
+- 04: blockers follow the factories' order; an edit's path is copied verbatim; a blank summary gives no proposal · group 04
+- 06: isStoppedRun and lastNonEmptyLine move to shared/error-text, docs' index-sources uses them · group 06
+- 06: readReport names the first missing field; a passed-over task gets no row; the watch set is keyed by existing folders; pick identity is the pick's JSON; a midnight with no report of the week reruns; decide/undecide/apply are stubs task 07 replaces · group 06
+- 06: check-layers PLUGIN_EXTRAS lets factory main read src/plugins/scheduling · group 06
+- 08: scripts/check-layers.mts edit lies outside the group's file list; kept · group 08
+- 08: move passes a notice; the attention box shows the error first; the running text counts steps; header arrow rules; review and nextTask on the listed screens; padding tokens; split widths; runs[0] is a row's newest run; opening a finding never undecides it · group 08
 ### Review rounds
 ### Test gate

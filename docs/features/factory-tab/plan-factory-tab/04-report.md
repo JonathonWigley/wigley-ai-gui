@@ -1,6 +1,6 @@
 # 04 — `report.py`, its tests and the `auri.json` `factory` section
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: deep · writes contract A, the JSON the app reads, from ledger, measures, report and doc-trial files
 Wave: 2 · Depends on: 01, 02, 03
@@ -118,3 +118,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit ai 79e0fe8ff · proof: diff read: report.py SCHEMA, ReportRefusal, week_start, build_report, main; test_report.py; auri.json factory section; plugin 3.5.0; py_compile passes · concerns: report.py uses ledger's private _frontmatter_end; wigley-ai-marketplace/AGENTS.md line 90 does not list factory among auri.json sections (task 13)
