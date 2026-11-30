@@ -1,6 +1,6 @@
 # 07 — Factory main: decisions, apply session, `report_factory_step`, dot, toast, open on focus
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: deep · crosses save data (decisions surviving a restart), an agent session's lifecycle across a relaunch, an MCP tool scoped to one session, and window focus
 Wave: 3 · Depends on: 06
@@ -219,3 +219,5 @@ Done when: `npm run typecheck` passes; the tests above pass.
 Commit: one commit for the group.
 
 ## Proof
+
+Commit app bc19db16, fix b73d1243, format b7ed3add · proof: diff read: factory-store (STORE_FILE, createFactoryStore, StoredApply), decisions (decide, undecide, pruneDecisions, decisionsFile, startApply, recordStep, finishApply), step-tool (REPORT_FACTORY_STEP_TOOL, startStepTool), surfacing (finishedFactoryRuns, isBatchDone, localDay), start.ts handlers, finish triggers, restart, toast, open on focus, joinTimer and subscriptions disposed; typecheck and oxfmt pass · concerns: task doc's GIVEN line on a turn end with watch/b pending contradicts § The finish and contract C; built § The finish. No test for runFor skipped keeping the open mark (harness answers ran). design.md § Seams lacks processEnded and the new seams (task 13). A batch toast before any page started reaches no page. decisions and start tests each build a report fixture

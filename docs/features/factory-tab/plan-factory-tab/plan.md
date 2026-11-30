@@ -387,7 +387,7 @@ plugin again and need a second version bump.
 - [x] [App page: overview, walk, apply sheets](08-app-page.md) — after 05, 14
 
 ### Wave 3
-- [ ] [App main: decisions, apply, surfacing](07-app-main-actions.md) — after 06
+- [x] [App main: decisions, apply, surfacing](07-app-main-actions.md) — after 06
 
 ### Wave 4
 - [ ] [App keys, demo step, self-test](09-app-keys-demo.md) — after 07, 08
@@ -417,10 +417,13 @@ Review base: 6ef61880
 - 04 · deep · ai 79e0fe8ff · diff read: report.py SCHEMA, ReportRefusal, week_start, build_report, main; test_report.py; auri.json factory section; plugin 3.5.0; py_compile passes · concerns: report.py uses ledger's private _frontmatter_end; wigley-ai-marketplace/AGENTS.md line 90 does not list factory among auri.json sections (task 13)
 - 06 · deep · app ba819d8a · diff read: factory-reader, report-run (runReport, readReport, REPORT_TIMEOUT_MS), schedule-join (joinSchedule, weekStartOf, nextLocalMidnight), start.ts factoryMainPart with stub decide/undecide/apply; error-text isStoppedRun, lastNonEmptyLine; typecheck passes · concerns: applyReasons duplicates retro's commandReasons; lastLine copies remain in other plugins; joinTimer not cleared on dispose; scheduling.on disposable not disposed explicitly
 - 08 · hard; typecheck errors in factory-view.test.ts went back on hard · app 7617b8a6, 0696e51b, format d26d5c6d · diff read: manifest page commands and scopes, factory-state reducer, model, view, page start, layout kit and read-layout, default layout; typecheck passes after 0696e51b · concerns: openConfirm stays on the done sheet until main resets apply; no empty state for unbound/loading
+- 07 · deep; typecheck errors went back on deep · app bc19db16, fix b73d1243, format b7ed3add · diff read: factory-store (STORE_FILE, createFactoryStore, StoredApply), decisions (decide, undecide, pruneDecisions, decisionsFile, startApply, recordStep, finishApply), step-tool (REPORT_FACTORY_STEP_TOOL, startStepTool), surfacing (finishedFactoryRuns, isBatchDone, localDay), start.ts handlers, finish triggers, restart, toast, open on focus, joinTimer and subscriptions disposed; typecheck and oxfmt pass · concerns: task doc's GIVEN line on a turn end with watch/b pending contradicts § The finish and contract C; built § The finish. No test for runFor skipped keeping the open mark (harness answers ran). design.md § Seams lacks processEnded and the new seams (task 13). A batch toast before any page started reaches no page. decisions and start tests each build a report fixture
 ### Contract changes
 - 06: ReportRunDeps adds signal and files; error-text exports isStoppedRun, lastNonEmptyLine
 - 08: review takes no arg and a new reviewTask {taskId} opens a task; 09's demo and self-test use factory.reviewTask
 - 08: overview slots top, rows, bottom; walk slots header, split, bottom; card gains evidence slot; DecisionInput.failure holds the failure line; FactoryViewDeps.toast takes action? (consumers 09, 12, 13)
+- 07: StoredApply is FactoryState['apply'] & {file} (an interface cannot extend an indexed access type)
+- 07: createFactoryStore(data, log) takes log; open on focus uses api.commands.runFor for its ran/skipped outcome; extra exports EMPTY_FACTORY_STORE, BATCH_TOAST, DecideRequest, UndecideRequest, StepToolDeps
 ### Rulings
 - Two repos, two review bases: the app's is 6ef61880 (the Review base line), the ai worktree's is a1896dfd8 — main agent
 - Waves 6 (ship) and 7 (backfill) run after the review, the fix cycles and the test gate (make steps 5–8.2), not straight after wave 5: a push and install before the review would ship unreviewed code and need a second version bump for each fix. Order: waves 1–5, review, fixes, test gate, 10, 11, then 12 as the live session — main agent
@@ -441,5 +444,7 @@ Review base: 6ef61880
 - 06: check-layers PLUGIN_EXTRAS lets factory main read src/plugins/scheduling · group 06
 - 08: scripts/check-layers.mts edit lies outside the group's file list; kept · group 08
 - 08: move passes a notice; the attention box shows the error first; the running text counts steps; header arrow rules; review and nextTask on the listed screens; padding tokens; split widths; runs[0] is a row's newest run; opening a finding never undecides it · group 08
+- 07: the finish follows § The finish (turn end with a step pending keeps running) over the contradicting GIVEN line · group 07
+- 07: apply before contributions are ready refuses 'Factory is still loading.' · group 07
 ### Review rounds
 ### Test gate
