@@ -188,6 +188,15 @@ Defects seen in a drive run, a transcript or the user's own use.
   selected the run's row by itself right after its turn ended (`[sessions] activated drive-project`), so the `done`
   mark and the Dock badge cleared before the user saw them. Find what activates a headless run row at turn end, and
   keep run rows out of it.
+- **Missed scheduled tasks start twice after the Mac wakes** — *agent-ready*: on 2026-11-30 the Mac woke at 11:15:58
+  from a sleep that covered every Monday task's time, and at 11:16:52 the app started all nine tasks, then started each
+  a second time: 18 `claude -p` processes, two sessions per task prompt, while each task's history holds one run. Find
+  what starts a missed occurrence twice at wake in `src/plugins/scheduling/main/start.ts` (a wake timer and a catch-up
+  pass both seeing the same occurrence is the lead, not proven), start each occurrence once, and add the wake case to
+  `start.test.ts`.
+- **A scheduled run's history says `finished` while its session still works** — *agent-ready*: in the same wake, eight
+  of the nine runs were recorded `finished` at the second they started, while their sessions ran on for minutes; only
+  the retro run read `running`. Record `finished` when the run's turn ends.
 - **The scheduling tools leave `tools.json` at a keep-sessions quit** — *agent-ready*: at `quit --keep-sessions` the
   endpoint's `tools.json` is rewritten without the four scheduling tools, since scheduling stops before the endpoint's
   last write, and they return at the next start. A relay that starts while the app is closed reads that file. Decide
