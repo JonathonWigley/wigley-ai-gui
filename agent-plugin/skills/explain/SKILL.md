@@ -219,8 +219,10 @@ has moved past it.
 - `repo` is the clone's absolute path. The tour describes the diff from `base` to `commit`: `base` is the commit the
   work started from, `commit` the last commit it describes. The header shows the commit, the time and the diff's
   size, which the app counts from git.
-- When `branch` has moved past `commit`, the header warns how many commits it is behind.
-- A stop's `lines` is one range, `start-end`. `kind` is `new`, `changed` or `removed`. Stops draw in the order given:
+- `branch` is the local branch. When it has moved past `commit`, the header warns how many commits it is behind;
+  when it is missing, the header says staleness is unknown and the code still shows.
+- A stop's `lines` is one range, `start-end`. `kind` is `new`, `changed` or `removed`. A `removed` stop's lines
+  number the file at `base`, where its code still exists; every other stop's number the file at `commit`. Stops draw in the order given:
   the order a reviewer should read them in.
 - When git cannot reach the repo or the commit, each stop shows its path and note without code, and the header says
   why.
