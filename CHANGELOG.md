@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- The app draws the four explanation blocks the `auri:explain` skill describes, `explain-lens`, `explain-compare`, `explain-walk` and `explain-tour`, in chat replies, forms, the primer and docs.
+
 ## 1.18.0 — 2026-12-01
 
 ### Changed

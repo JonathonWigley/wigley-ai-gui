@@ -19,6 +19,7 @@ import { chatroomMainPart } from './chatroom/main/start';
 import { claudeCodeMainPart } from './claude-code/main/start';
 import { demoMainPart } from './demo/main/start';
 import { docsMainPart } from './docs/main/start';
+import { explainMainPart } from './explain/main/start';
 import { formsMainPart } from './forms/main/start';
 import { galleryMainPart } from './gallery/main/start';
 import { keysMainPart } from './keys/main/start';
@@ -89,6 +90,7 @@ export const mainParts: readonly MainPart[] = [
   buildsLocalMainPart,
   systemStatsMainPart,
   visualMainPart,
+  explainMainPart,
   terminalMainPart,
   schedulingMainPart,
   galleryMainPart,

@@ -19,6 +19,7 @@ import { chatroomPagePart } from './chatroom/page/start';
 import { demoPagePart } from './demo/page/start';
 import { docsPagePart } from './docs/page/start';
 import { docsSessionTabPagePart } from './docs-session-tab/page/start';
+import { explainPagePart } from './explain/page/start';
 import { formsPagePart } from './forms/page/start';
 import { galleryPagePart } from './gallery/page/start';
 import { keysPagePart } from './keys/page/start';
@@ -45,11 +46,13 @@ import { workflowPagePart } from './workflow/page/start';
 
 // Every built-in plugin's page part, in start order where no dependency says
 // otherwise. `keys` starts first, so its Keys button contributes to the title
-// bar's end ahead of every other plugin's; `markdown-blocks` next, so its
-// blocks are registered before any markdown owner draws.
+// bar's end ahead of every other plugin's; `markdown-blocks` and `explain`
+// next, so their blocks and fences are registered before any markdown owner
+// draws.
 export const pageParts: readonly PagePart[] = [
   keysPagePart,
   markdownBlocksPagePart,
+  explainPagePart,
   sessionsPagePart,
   contributionsPagePart,
   sessionStashPagePart,
