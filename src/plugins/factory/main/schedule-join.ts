@@ -181,17 +181,21 @@ function factoryOf(
   return report?.factories.find((factory) => factory.task === name) ?? null;
 }
 
-function toDecideOf(
-  factory: FactoryReportFactory | null,
+// A row's `toDecide`: the queued cards of the report factory named `factory` with no decision; null with no such
+// factory.
+export function toDecideOf(
+  report: FactoryReport | null,
+  factory: string | null,
   decisions: Readonly<Record<DecisionKey, unknown>>,
 ): number | null {
-  if (factory === null) {
+  const named = report?.factories.find((each) => each.name === factory);
+  if (factory === null || named === undefined) {
     return null;
   }
-  return factory.candidates.filter(
+  return named.candidates.filter(
     (candidate) =>
       candidate.queue === 'card' &&
-      !Object.hasOwn(decisions, decisionKey(factory.name, candidate.slug)),
+      !Object.hasOwn(decisions, decisionKey(factory, candidate.slug)),
   ).length;
 }
 
@@ -237,7 +241,11 @@ function joinTask(
       factory: factory?.name ?? null,
       result,
       runs,
-      toDecide: toDecideOf(factory, input.decisions),
+      toDecide: toDecideOf(
+        input.report,
+        factory?.name ?? null,
+        input.decisions,
+      ),
     },
     occurrence,
     earliestStart,

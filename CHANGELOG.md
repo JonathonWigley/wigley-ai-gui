@@ -9,6 +9,7 @@ changes for the user.
 ### Added
 
 - A toast can carry an action button, such as Open, that runs a command and closes the toast.
+- Factory tab (`Space k f`): this week's scheduled agent runs, the changes they propose, a one-at-a-time review of each, and Apply, which carries out your decisions in one session.
 
 ## 1.15.1 — 2026-11-30
 

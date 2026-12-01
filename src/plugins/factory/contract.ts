@@ -5,6 +5,7 @@
 // (docs/features/factory/design.md). Report and decisions fields keep the
 // JSON's snake case, since the app reads the report as the script prints it.
 
+import type { CommandKey } from '../../contracts/commands';
 import type { ChannelShape } from '../../contracts/plugin';
 import type { SlotKey } from '../../contracts/state';
 
@@ -214,6 +215,16 @@ export interface FactoryChannel extends ChannelShape {
 
 export const FACTORY_MODE_ID = 'main';
 export const FACTORY_MODE_QUALIFIED_ID = 'factory.main';
+
+// The Retro weekly task's id in main's sample state, which the demo step's
+// page half opens the walk of.
+export const FACTORY_FIXTURE_RETRO_TASK_ID = 'fixture-retro-weekly';
+
+// Opens the walk of the task `taskId` names, as its row's Review button does.
+export const factoryReviewTaskCommand: CommandKey<
+  { readonly taskId: string },
+  'factory.reviewTask'
+> = { id: 'factory.reviewTask' };
 
 // Contract C: the apply session's tool, answering only that session.
 export const REPORT_FACTORY_STEP_TOOL_NAME = 'report_factory_step';

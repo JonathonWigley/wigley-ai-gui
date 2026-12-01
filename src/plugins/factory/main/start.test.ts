@@ -7,8 +7,10 @@ import {
   coreModeSlot,
   coreWindowFocusedSlot,
 } from '../../../contracts/core-state';
+import type { DemoMainStep } from '../../../contracts/demo';
 import type { Files, WatchOptions } from '../../../contracts/files';
 import type { ProcessResult } from '../../../contracts/processes';
+import { createDemoStepRegistry } from '../../../shared/demo-step-registry';
 import { createMemoryFiles } from '../../../shared/memory-files';
 import type { SlotWriter } from '../../../contracts/state';
 import { posixPaths } from '../../../shared/paths/posix-paths';
@@ -44,6 +46,7 @@ import {
   type ToolSession,
 } from '../../sessions/contract';
 import {
+  FACTORY_FIXTURE_RETRO_TASK_ID,
   FACTORY_MODE_QUALIFIED_ID,
   FACTORY_REPORT_SCHEMA,
   type FactoryCandidate,
@@ -52,7 +55,12 @@ import {
 } from '../contract';
 import { factoryReader } from './factory-reader';
 import { STORE_FILE } from './factory-store';
-import { BATCH_TOAST, factoryMainPart, WATCH_DEBOUNCE_MS } from './start';
+import {
+  BATCH_TOAST,
+  factoryMainPart,
+  SAMPLE_APPLY_DETAIL,
+  WATCH_DEBOUNCE_MS,
+} from './start';
 import { REPORT_FACTORY_STEP_TOOL } from './step-tool';
 
 // The harness clock starts at 0: Thursday 1 January 1970, 00:00 UTC, in the week that began Monday 29 December 1969.
@@ -186,7 +194,8 @@ const DATA_FOLDER = '/data/My $& Factory';
 // Chat's `launch` records each request and answers `launch` (by default `row-7`), `defaultProfile` answers
 // `profile`, and `profileOf` knows the rows in `heldRows`. Sessions keeps the contributed tool's start in `tool`.
 // `services.paths.join` puts the plugin data folder at `DATA_FOLDER`, and `services.window.isFocused` reads
-// `focus`'s last value, which `focus` also writes to `core.windowFocused`.
+// `focus`'s last value, which `focus` also writes to `core.windowFocused`. `holdDemo` enters the `factory.mode` demo
+// step's main half, which holds the sample week.
 async function startPart(
   options: {
     strategies?: FactoryStrategy[];
@@ -248,10 +257,12 @@ async function startPart(
   const features = new Map<FeatureKey, FeatureReader<unknown>>();
   const strategyListeners = new Set<() => void>();
   let strategies = options.strategies ?? [WIGLEY];
+  const demoSteps = createDemoStepRegistry<DemoMainStep>();
   const harness = startMainPart(factoryMainPart, {
     settings: { strategy: '', layout: 'default' },
     services: {
       files,
+      demoSteps,
       paths: {
         ...posixPaths,
         join: (folder: string, ...segments: string[]) =>
@@ -370,8 +381,29 @@ async function startPart(
       }
     },
     refresh: () => harness.started().commands.refresh({ arg: undefined }),
+    holdDemo() {
+      const step = demoSteps.list().find(({ id }) => id === 'factory.mode');
+      if (step === undefined) {
+        throw new Error('factory registered no factory.mode step');
+      }
+      return step.enter({
+        scratchDir: '/scratch',
+        launchSession: () => Promise.reject(new Error('no launch')),
+        processEvents: () => {
+          throw new Error('no process events in this test');
+        },
+      });
+    },
   };
 }
+
+// The sample week's four decisions, one per finding, in report order.
+const SAMPLE_DECISIONS = [
+  ['retro/plan-reader-renames', 'approve'],
+  ['retro/chatroom-agent-only', 'reject'],
+  ['retro/retro-tools-pointer', 'revert'],
+  ['harness/escape-hidden-chars', 'keep'],
+] as const;
 
 describe('factoryMainPart', () => {
   it('registers the factory reader and drops it on stop', async () => {
@@ -1179,5 +1211,96 @@ describe('factoryMainPart surfacing', () => {
 
     expect(part.opens()).toBe(0);
     expect((await part.storeFile()).openPendingDay).toBeNull();
+  });
+});
+
+describe('factoryMainPart holding a sample', () => {
+  async function decideAll(part: Awaited<ReturnType<typeof startPart>>) {
+    for (const [key, decision] of SAMPLE_DECISIONS) {
+      await part.decide(key, decision);
+    }
+  }
+
+  it("finishes the sample's apply on the next tick with no file written and no session launched", async () => {
+    const part = await startPart();
+    await part.holdDemo();
+    await decideAll(part);
+
+    await part.apply();
+
+    expect(part.state()?.apply).toEqual({
+      phase: 'running',
+      sessionRow: null,
+      steps: SAMPLE_DECISIONS.map(([key, decision]) => ({
+        key,
+        decision,
+        result: 'pending',
+        detail: null,
+      })),
+    });
+
+    part.harness.advance(0);
+
+    expect(part.state()).toMatchObject({
+      decisions: {},
+      failures: {},
+      apply: {
+        phase: 'done',
+        steps: SAMPLE_DECISIONS.map(([key, decision]) => ({
+          key,
+          decision,
+          result: 'done',
+          detail: SAMPLE_APPLY_DETAIL,
+        })),
+      },
+    });
+    expect(part.launches).toEqual([]);
+    expect(await part.harness.files.stat('/data/factory/apply')).toBeNull();
+  });
+
+  it("counts a held row's toDecide again on a decide", async () => {
+    const part = await startPart();
+    await part.holdDemo();
+    const retroToDecide = () =>
+      part
+        .state()
+        ?.tasks.find((task) => task.taskId === FACTORY_FIXTURE_RETRO_TASK_ID)
+        ?.toDecide;
+    expect(retroToDecide()).toBe(2);
+
+    await part.decide('retro/plan-reader-renames', 'approve');
+
+    expect(retroToDecide()).toBe(1);
+  });
+
+  it('restores the real state on dispose, cancels the pending apply tick and runs the report once', async () => {
+    const part = await startPart();
+    const real = part.state();
+    const runs = part.runs().length;
+    const stage = await part.holdDemo();
+    await decideAll(part);
+    await part.apply();
+
+    await stage.dispose();
+    part.harness.advance(0);
+    await settled();
+
+    expect(part.state()).toEqual(real);
+    expect(part.runs()).toHaveLength(runs + 1);
+  });
+
+  it('lets a second hold replace the first, whose dispose then does nothing', async () => {
+    const part = await startPart();
+    const first = await part.holdDemo();
+    await part.decide('retro/plan-reader-renames', 'approve');
+    await part.holdDemo();
+    const runs = part.runs().length;
+
+    await first.dispose();
+    await settled();
+
+    expect(part.state()).toMatchObject({ decisions: {} });
+    expect(part.state()?.tasks).toHaveLength(4);
+    expect(part.runs()).toHaveLength(runs);
   });
 });

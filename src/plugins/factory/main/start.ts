@@ -38,6 +38,7 @@ import {
   type FactoryToast,
   factoryStateSlot,
 } from '../contract';
+import layoutTypes from '../layouts/layout.d.ts?raw';
 import { factoryManifest } from '../manifest';
 import {
   decide as decideFinding,
@@ -48,6 +49,7 @@ import {
   startApply,
   undecide as undecideFinding,
 } from './decisions';
+import { registerDemoSteps } from './demo-steps';
 import { factoryReader } from './factory-reader';
 import {
   createFactoryStore,
@@ -59,8 +61,10 @@ import {
   type JoinResult,
   joinSchedule,
   nextLocalMidnight,
+  toDecideOf,
   weekStartOf,
 } from './schedule-join';
+import { factorySelfTestScript } from './selftest-script';
 import { REPORT_FACTORY_STEP_TOOL, startStepTool } from './step-tool';
 import { finishedFactoryRuns, isBatchDone, localDay } from './surfacing';
 
@@ -83,6 +87,17 @@ const NO_RESULT = 'no result reported';
 // The quiet after the last change under a watched path before the report runs again.
 export const WATCH_DEBOUNCE_MS = 2000;
 
+// The detail of each step a held sample's apply finishes.
+export const SAMPLE_APPLY_DETAIL = 'sample: nothing applied';
+
+// A sample a demo step or the self-test holds: the state published in place of main's, its decisions, failures and
+// apply kept as a store so the decision changes run on it, and its apply's pending finish tick.
+interface HeldSample {
+  state: FactoryState;
+  store: FactoryStore;
+  applyTick: number | null;
+}
+
 // Registers the `factory` reader with `contributions`, then runs the picked strategy's `report.py report` at each
 // pick, on `factory.refresh`, 2 s after the last change under a folder the last good report's `watch` names, and at a
 // local midnight that finds no report of this week. Runs are serial, and a pick change, an unbound pick and the stop
@@ -96,6 +111,10 @@ export const WATCH_DEBOUNCE_MS = 2000;
 // its crash, then runs the report again. Each join counts the unseen finished factory runs, marks them seen while
 // Factory mode shows, and sends the day's batch toast once the day's factory runs are done; the next window focus
 // opens Factory mode when the batch finished unfocused.
+// `holdSample`, handed to the demo step and the self-test, publishes a sample state until its dispose: meanwhile no
+// report runs, no watch or join publishes, no surfacing acts, and decide, undecide and apply change the sample alone,
+// its apply finishing on the next timer tick with nothing written and no session launched. The dispose publishes the
+// real state and runs the report.
 export const factoryMainPart: MainPart<typeof factoryManifest> = {
   manifest: factoryManifest,
   start(api: FactoryApi) {
@@ -150,6 +169,8 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
     let pickProblem: string | null = null;
     // True while the next-focus `factory.open` runs.
     let isOpening = false;
+    // The sample published in place of the real state; null while none is held.
+    let held: HeldSample | null = null;
 
     const write = (current: JoinResult) =>
       state.set({
@@ -230,8 +251,12 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
       joinTimer = services.timers.set(joinTimerFired, nextChangeAt - now);
     };
 
-    // Joins the report with the scheduled tasks at the clock's now, writes the state and arms the join timer.
+    // Joins the report with the scheduled tasks at the clock's now, writes the state and arms the join timer; does
+    // nothing while a sample is held, whose dispose joins again.
     const rejoin = () => {
+      if (held !== null) {
+        return;
+      }
       const now = services.clock.now();
       const tasks = scheduling.get()?.tasks ?? [];
       join = joinSchedule({ tasks, report, decisions: store.decisions, now });
@@ -282,8 +307,9 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
       running = null;
     };
 
+    // Runs the report, or once more after the run in flight; nothing while a sample is held, whose dispose runs it.
     const requestRun = () => {
-      if (picked === null) {
+      if (picked === null || held !== null) {
         return;
       }
       if (running !== null) {
@@ -495,7 +521,8 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
     // keeps the mark for the next focus, and a mark of an earlier day is dropped without opening.
     const openOnFocus = () => {
       const pendingDay = store.openPendingDay;
-      if (!isStoreLoaded || pendingDay === null || isOpening) {
+      const isBlocked = !isStoreLoaded || isOpening || held !== null;
+      if (isBlocked || pendingDay === null) {
         return;
       }
       if (pendingDay !== localDay(services.clock.now())) {
@@ -572,6 +599,121 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
       }
     };
 
+    // Publishes `sample` with `next`'s decisions, failures and apply, each row's `toDecide` counted again.
+    const changeHeld = (sample: HeldSample, next: FactoryStore) => {
+      const sampleReport = sample.state.report;
+      sample.store = next;
+      sample.state = {
+        ...sample.state,
+        tasks: sample.state.tasks.map((row) => ({
+          ...row,
+          toDecide: toDecideOf(sampleReport, row.factory, next.decisions),
+        })),
+        decisions: next.decisions,
+        failures: next.failures,
+        apply: {
+          phase: next.apply.phase,
+          sessionRow: next.apply.sessionRow,
+          steps: next.apply.steps,
+        },
+      };
+      state.set(sample.state);
+    };
+
+    const clearApplyTick = (sample: HeldSample) => {
+      if (sample.applyTick !== null) {
+        services.timers.clear(sample.applyTick);
+        sample.applyTick = null;
+      }
+    };
+
+    // Starts the sample's apply of its decisions, refusing as the real apply does, and finishes every step `done` on
+    // the next tick. Writes no decisions file and launches no session.
+    const applyHeld = (sample: HeldSample) => {
+      const sampleReport = sample.state.report;
+      if (sampleReport === null) {
+        throw new Error('The factory report is not ready.');
+      }
+      if (sample.store.apply.phase === 'running') {
+        throw new Error('An apply is already running.');
+      }
+      const created = new Date(services.clock.now()).toISOString();
+      const file = decisionsFile(sample.store, sampleReport, created);
+      if (file.decisions.length === 0) {
+        throw new Error('No decisions to apply.');
+      }
+      const started = startApply(sample.store, file, '');
+      changeHeld(sample, {
+        ...started,
+        apply: { ...started.apply, file: null },
+      });
+      sample.applyTick = services.timers.set(() => {
+        sample.applyTick = null;
+        let next = sample.store;
+        for (const { factory, slug } of file.decisions) {
+          const recorded = recordStep(next, {
+            factory,
+            slug,
+            result: 'done',
+            detail: SAMPLE_APPLY_DETAIL,
+          });
+          if (typeof recorded === 'string') {
+            log(`sample step not recorded: ${recorded}`);
+          } else {
+            next = recorded;
+          }
+        }
+        changeHeld(sample, finishApply(next, NO_RESULT));
+      }, 0);
+    };
+
+    // Publishes `sample` in place of the real state until the returned dispose, which publishes the real state and
+    // runs the report. The start drops the run in flight; a later hold replaces this one, whose dispose then does
+    // nothing.
+    const holdSample = (sample: FactoryState): Disposable => {
+      if (held !== null) {
+        clearApplyTick(held);
+      }
+      raiseGeneration();
+      clearDebounce();
+      const hold: HeldSample = {
+        state: sample,
+        store: {
+          ...EMPTY_FACTORY_STORE,
+          decisions: sample.decisions,
+          failures: sample.failures,
+          apply: { ...sample.apply, file: null },
+        },
+        applyTick: null,
+      };
+      held = hold;
+      state.set(sample);
+      return {
+        dispose() {
+          if (held !== hold || isDisposed) {
+            return;
+          }
+          clearApplyTick(hold);
+          held = null;
+          rejoin();
+          requestRun();
+        },
+      };
+    };
+
+    // Factory mode showing clears the unseen count: the held sample's while one is held, else through the join.
+    const modeChanged = () => {
+      const sample = held;
+      if (sample === null) {
+        rejoin();
+        return;
+      }
+      if (shownMode.get() === FACTORY_MODE_QUALIFIED_ID) {
+        sample.state = { ...sample.state, unseen: 0 };
+        state.set(sample.state);
+      }
+    };
+
     const loading = storeFile.load().then((loaded) => {
       if (isDisposed) {
         return;
@@ -587,7 +729,7 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
 
     const subscriptions: Disposable[] = [
       scheduling.on(rejoin),
-      shownMode.on(rejoin),
+      shownMode.on(modeChanged),
       windowFocused.on((isFocused) => {
         if (isFocused === true) {
           openOnFocus();
@@ -632,19 +774,46 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
       isReady = true;
       repick();
     });
+    const demoStep = registerDemoSteps(services, { holdSample });
+    services.selfTest?.run(factorySelfTestScript({ holdSample }));
+    api.layouts.register({ layoutTypes });
 
     return {
       commands: {
-        refresh: () => requestRun(),
+        refresh: () => {
+          if (held !== null) {
+            log('refresh ignored: sample held');
+            return;
+          }
+          requestRun();
+        },
         decide: async ({ arg }) => {
+          const sample = held;
+          if (sample !== null) {
+            changeHeld(
+              sample,
+              decideFinding(sample.store, sample.state.report, arg),
+            );
+            return;
+          }
           await loading;
           change(decideFinding(store, report, arg));
         },
         undecide: async ({ arg }) => {
+          const sample = held;
+          if (sample !== null) {
+            changeHeld(sample, undecideFinding(sample.store, arg));
+            return;
+          }
           await loading;
           change(undecideFinding(store, arg));
         },
         apply: async () => {
+          const sample = held;
+          if (sample !== null) {
+            applyHeld(sample);
+            return;
+          }
           await loading;
           if (picked === null) {
             throw new Error(pickProblem ?? 'Factory is still loading.');
@@ -669,6 +838,10 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
       },
       async dispose() {
         isDisposed = true;
+        if (held !== null) {
+          clearApplyTick(held);
+        }
+        demoStep.dispose();
         raiseGeneration();
         disposeWatches();
         clearDebounce();

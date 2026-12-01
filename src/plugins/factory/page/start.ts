@@ -15,6 +15,7 @@ import defaultLayout from '../layouts/default/layout.js';
 import defaultStylesheet from '../layouts/default/layout.css?url';
 import type { FactoryLayout } from '../layouts/layout';
 import { factoryManifest } from '../manifest';
+import { registerDemoSteps } from './demo-steps';
 import { createFactoryView } from './factory-view';
 import { readFactoryLayout } from './layout/read-layout';
 
@@ -27,7 +28,8 @@ const TITLE = 'Factory';
 // names. `open` shows the mode, and does nothing while it shows. Each
 // `factory.state` value goes to the view and sets the activity item's count
 // from `unseen`; main's toast messages show as core toasts, with an Open
-// action that runs `factory.open` when the message offers one.
+// action that runs `factory.open` when the message offers one. The demo
+// step's page half shows the mode over the sample week main holds.
 export const factoryPagePart: PagePart<typeof factoryManifest> = {
   manifest: factoryManifest,
   start(api: FactoryApi) {
@@ -110,6 +112,7 @@ export const factoryPagePart: PagePart<typeof factoryManifest> = {
       }
     });
     api.channel.on('toast', (toast) => view.toastReceived(toast));
+    const demoStep = registerDemoSteps(services, { commands: api.commands });
 
     return {
       commands: {
@@ -126,6 +129,7 @@ export const factoryPagePart: PagePart<typeof factoryManifest> = {
         selectFinding: ({ arg }) => view.selectFinding(arg),
       },
       dispose() {
+        demoStep.dispose();
         listening.dispose();
         view.dispose();
       },

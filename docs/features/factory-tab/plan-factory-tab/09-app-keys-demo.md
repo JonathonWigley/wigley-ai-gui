@@ -1,6 +1,6 @@
 # 09 — Factory keys, demo step, self-test and registration
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · adds a sample hold to main's report, decision and apply paths, async through a timer
 Wave: 4 · Depends on: 07, 08

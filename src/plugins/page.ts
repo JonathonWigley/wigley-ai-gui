@@ -19,6 +19,7 @@ import { chatroomPagePart } from './chatroom/page/start';
 import { demoPagePart } from './demo/page/start';
 import { docsPagePart } from './docs/page/start';
 import { docsSessionTabPagePart } from './docs-session-tab/page/start';
+import { factoryPagePart } from './factory/page/start';
 import { formsPagePart } from './forms/page/start';
 import { galleryPagePart } from './gallery/page/start';
 import { keysPagePart } from './keys/page/start';
@@ -78,6 +79,7 @@ export const pageParts: readonly PagePart[] = [
   settingsPagePart,
   scopedAgentsPagePart,
   backlogPagePart,
+  factoryPagePart,
   workPagePart,
   workInboxPagePart,
   workBoardPagePart,

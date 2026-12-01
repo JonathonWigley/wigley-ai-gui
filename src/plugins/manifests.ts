@@ -20,6 +20,7 @@ import { claudeCodeManifest } from './claude-code/manifest';
 import { demoManifest } from './demo/manifest';
 import { docsManifest } from './docs/manifest';
 import { docsSessionTabManifest } from './docs-session-tab/manifest';
+import { factoryManifest } from './factory/manifest';
 import { formsManifest } from './forms/manifest';
 import { galleryManifest } from './gallery/manifest';
 import { keysManifest } from './keys/manifest';
@@ -83,6 +84,7 @@ export const builtInManifests = [
   settingsManifest,
   scopedAgentsManifest,
   backlogManifest,
+  factoryManifest,
   workManifest,
   workInboxManifest,
   workBoardManifest,

@@ -290,6 +290,10 @@ export const defaultKeymap = {
         'builds.list',
         'builds.graph',
         'builds.offer',
+        'factory.overview',
+        'factory.walk',
+        'factory.summary',
+        'factory.sheet',
       ] as const
     ).map((scope) => ({
       keys: '<C-n>',
@@ -307,6 +311,7 @@ export const defaultKeymap = {
     { keys: '<Leader>kt', scope: 'any', command: 'scheduling.showMode' },
     { keys: '<Leader>kc', scope: 'any', command: 'chatroom.showMode' },
     { keys: '<Leader>km', scope: 'any', command: 'builds.showMode' },
+    { keys: '<Leader>kf', scope: 'any', command: 'factory.open' },
     { keys: '<Leader>mq', scope: 'any', command: 'builds.pickQueue' },
     { keys: '<Leader>mm', scope: 'any', command: 'builds.queueOffer' },
     { keys: '<Leader>mx', scope: 'any', command: 'builds.dismissOffer' },
@@ -934,6 +939,62 @@ export const defaultKeymap = {
     { keys: '<CR>', scope: 'backlog.strip', command: 'backlog.activate' },
     { keys: '<CR>', scope: 'backlog.box', command: 'backlog.boxAccept' },
     { keys: '<Esc>', scope: 'backlog.box', command: 'backlog.boxCancel' },
+
+    // ── Factory ────────────────────────────────────────────────────────────
+    // The list keys move the overview cursor, and in the walk the finding or
+    // the card's scroll, by the walk's focus.
+    ...(['factory.overview', 'factory.walk'] as const).flatMap((scope) => [
+      { keys: 'j', scope, command: 'factory.down' as const },
+      { keys: 'k', scope, command: 'factory.up' as const },
+      { keys: 'gg', scope, command: 'factory.top' as const },
+      { keys: 'G', scope, command: 'factory.bottom' as const },
+    ]),
+    { keys: '<CR>', scope: 'factory.overview', command: 'factory.review' },
+    { keys: 'R', scope: 'factory.overview', command: 'factory.rescan' },
+    { keys: 'o', scope: 'factory.overview', command: 'factory.showReport' },
+    ...(['factory.overview', 'factory.sheet'] as const).map((scope) => ({
+      keys: 'gs',
+      scope,
+      command: 'factory.showSession' as const,
+    })),
+    { keys: '<C-l>', scope: 'factory.walk', command: 'factory.nextFinding' },
+    { keys: '<C-h>', scope: 'factory.walk', command: 'factory.prevFinding' },
+    { keys: '<C-h>', scope: 'factory.summary', command: 'factory.prevFinding' },
+    { keys: 'h', scope: 'factory.walk', command: 'factory.focusList' },
+    { keys: 'l', scope: 'factory.walk', command: 'factory.focusCard' },
+    { keys: 'a', scope: 'factory.walk', command: 'factory.approve' },
+    { keys: 'x', scope: 'factory.walk', command: 'factory.reject' },
+    { keys: 'w', scope: 'factory.walk', command: 'factory.keep' },
+    { keys: 'i', scope: 'factory.walk', command: 'factory.reason' },
+    // The scroll keys scroll the walk's card and the running and done sheet.
+    ...(['factory.walk', 'factory.sheet'] as const).flatMap((scope) => [
+      { keys: '<C-j>', scope, command: 'factory.lineDown' as const },
+      { keys: '<C-k>', scope, command: 'factory.lineUp' as const },
+      { keys: '<C-S-j>', scope, command: 'factory.halfPageDown' as const },
+      { keys: '<C-S-k>', scope, command: 'factory.halfPageUp' as const },
+    ]),
+    { keys: '<CR>', scope: 'factory.summary', command: 'factory.nextTask' },
+    { keys: '<CR>', scope: 'factory.sheet', command: 'factory.back' },
+    ...(['factory.walk', 'factory.summary', 'factory.sheet'] as const).map(
+      (scope) => ({ keys: '<Esc>', scope, command: 'factory.back' as const }),
+    ),
+    ...(
+      [
+        'factory.overview',
+        'factory.walk',
+        'factory.summary',
+        'factory.confirm',
+      ] as const
+    ).map((scope) => ({
+      keys: '<D-Enter>',
+      scope,
+      command: 'factory.confirmApply' as const,
+    })),
+    { keys: 'y', scope: 'factory.confirm', command: 'factory.confirmApply' },
+    { keys: 'n', scope: 'factory.confirm', command: 'factory.back' },
+    { keys: '<Esc>', scope: 'factory.confirm', command: 'factory.back' },
+    { keys: '<CR>', scope: 'factory.box', command: 'factory.boxAccept' },
+    { keys: '<Esc>', scope: 'factory.box', command: 'factory.boxCancel' },
 
     // ── Inbox and Board ────────────────────────────────────────────────────
     {
