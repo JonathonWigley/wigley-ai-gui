@@ -134,7 +134,8 @@ async function settle() {
 // invoke with its args, `runs` each command run and click, `places` each
 // place written, `scopes` each base scope set, `events` each box scope
 // pushed or popped; `rest` fires the read waits and lets the replies land;
-// `move` presses the core's focus key on the focus target.
+// `move` presses the core's focus key on the focus target; `reload` changes
+// the slot.
 async function labelsSetup(options: SetupOptions = {}) {
   const invokes: unknown[][] = [];
   const logs: string[] = [];
@@ -172,7 +173,7 @@ async function labelsSetup(options: SetupOptions = {}) {
       return answer(...args);
     },
   } as unknown as PageChannel<LabelsChannel>;
-  const labelsState = options.state ?? ready();
+  let labelsState = options.state ?? ready();
   const view = createLabelsView({
     channel,
     markdown: {
@@ -240,6 +241,11 @@ async function labelsSetup(options: SetupOptions = {}) {
     events,
     rest,
     move: (direction: PaneDirection) => focusTarget?.move(direction) ?? false,
+    // Main's slot changing to `value`.
+    reload(value: LabelsState) {
+      labelsState = value;
+      view.load();
+    },
   };
 }
 
@@ -500,27 +506,34 @@ describe('labels view undo', () => {
     {
       name: 'TheRetryPlacesTheCursor_LogsUndid',
       example: 'e4',
-      isCriterionMoved: false,
+      between: 'retry',
       undid: ['undid e4'],
       toasts: [],
     },
     {
       name: 'TheRetryFindsItHidden_Toasts',
       example: 'e3',
-      isCriterionMoved: false,
+      between: 'retry',
       undid: ['undid e3, hidden'],
       toasts: [['Undid e3; the filters hide it', 'info']],
     },
     {
       name: 'ACriterionMoveFirst_LogsMovedAwayOnly',
       example: 'e4',
-      isCriterionMoved: true,
+      between: 'criterionMove',
+      undid: ['undid e4, moved away'],
+      toasts: [],
+    },
+    {
+      name: 'TheSlotDropsItsCriterionFirst_LogsMovedAwayOnly',
+      example: 'e4',
+      between: 'slotDrop',
       undid: ['undid e4, moved away'],
       toasts: [],
     },
   ])(
     'undo_ItsExamplesReadFails_$name',
-    async ({ example, isCriterionMoved, undid, toasts }) => {
+    async ({ example, between, undid, toasts }) => {
       let isFailing = false;
       const setup = await labelsSetup({
         answers: {
@@ -538,12 +551,19 @@ describe('labels view undo', () => {
 
       setup.commands.undo();
       await settle();
-      if (isCriterionMoved) {
-        setup.commands.listDown();
-        await setup.rest();
-      } else {
-        setup.view.changed();
-        await settle();
+      switch (between) {
+        case 'retry':
+          setup.view.changed();
+          await settle();
+          break;
+        case 'criterionMove':
+          setup.commands.listDown();
+          await setup.rest();
+          break;
+        case 'slotDrop':
+          setup.reload(ready([FAR]));
+          await setup.rest();
+          break;
       }
 
       expect(setup.logs).toContain(
@@ -556,16 +576,34 @@ describe('labels view undo', () => {
     },
   );
 
-  it('undo_FiltersHideTheExample_ToastsAndKeepsTheCursor', async () => {
-    const setup = await labelsSetup(undoes('a-near', 'e3'));
+  it.each([
+    {
+      name: 'FiltersHideTheExample',
+      example: 'e3',
+      toast: 'Undid e3; the filters hide it',
+      undid: 'undid e3, hidden',
+    },
+    {
+      name: 'NoLongerCutForTheCriterion',
+      example: 'e9',
+      toast: 'Undid e9; it is no longer cut for a-near',
+      undid: 'undid e9, not cut for a-near',
+    },
+  ])(
+    'undo_$name_ToastsAndKeepsTheCursor',
+    async ({ example, toast, undid }) => {
+      const setup = await labelsSetup(undoes('a-near', example));
 
-    setup.commands.undo();
-    await settle();
+      setup.commands.undo();
+      await settle();
 
-    expect(cursor(setup)).toBe('e1');
-    expect(setup.toasts).toEqual([['Undid e3; the filters hide it', 'info']]);
-    expect(setup.logs).toContain('undid e3, hidden');
-  });
+      expect(cursor(setup)).toBe('e1');
+      expect(setup.toasts).toEqual([[toast, 'info']]);
+      expect(setup.logs.filter((line) => line.startsWith('undid'))).toEqual([
+        undid,
+      ]);
+    },
+  );
 });
 
 describe('labels view filters and reads', () => {

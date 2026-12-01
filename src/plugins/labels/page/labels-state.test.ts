@@ -473,23 +473,32 @@ describe('labelsReducer', () => {
     ]);
   });
 
-  it('undone_FiltersHideTheExample_CursorKeptAndHiddenSet', () => {
+  it.each([
+    {
+      name: 'FiltersHideTheExample_HiddenSet',
+      example: 'e3',
+      undoHidden: 'e3',
+      undoNotCut: null,
+    },
+    {
+      name: 'TheReadLacksTheExample_NotCutSet',
+      example: 'e9',
+      undoHidden: null,
+      undoNotCut: 'e9',
+    },
+  ])('undone_$name_CursorKept', ({ example, undoHidden, undoNotCut }) => {
     const state = reduce(
       readNear(),
-      {
-        type: 'undone',
-        criterion: 'a-near',
-        example: 'e3',
-        hasUserMoved: false,
-      },
+      { type: 'undone', criterion: 'a-near', example, hasUserMoved: false },
       read(ROWS),
     );
 
-    expect([state.example, state.pendingExample, state.undoHidden]).toEqual([
-      'e1',
-      null,
-      'e3',
-    ]);
+    expect([
+      state.example,
+      state.pendingExample,
+      state.undoHidden,
+      state.undoNotCut,
+    ]).toEqual(['e1', null, undoHidden, undoNotCut]);
   });
 
   it('undone_UserMovesBeforeTheRead_NothingWaits', () => {

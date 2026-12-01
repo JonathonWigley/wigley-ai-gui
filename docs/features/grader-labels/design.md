@@ -156,8 +156,10 @@ changes it.
 - An answer key on a dropped example writes nothing and toasts `<example> is dropped: x undrops it`.
 - `u` undoes the sitting's most recent answer: doc-trial appends a row restoring the answer before it, or clears
   it. The cursor returns to that example, on its criterion. When the filters hide it, the cursor stays and the toast
-  reads `Undid <example>; the filters hide it`. With nothing to undo, the toast reads `Nothing to undo`. Main keeps
-  the sitting's stack in memory; it ends when the app quits. Undo covers answers only; undrop undoes a drop.
+  reads `Undid <example>; the filters hide it`. When the example is no longer cut for that criterion, the cursor stays
+  and the toast reads `Undid <example>; it is no longer cut for <criterion>`. With nothing to undo, the toast reads
+  `Nothing to undo`. Main keeps the sitting's stack in memory; it ends when the app quits. Undo covers answers only;
+  undrop undoes a drop.
 - A refused write toasts doc-trial's problem line and changes nothing on the page.
 
 ## States

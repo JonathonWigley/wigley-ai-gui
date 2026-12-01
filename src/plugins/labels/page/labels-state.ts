@@ -45,7 +45,8 @@ export interface LabelsPageState {
   // target, or a `selectExample` id not shown yet.
   pendingExample: string | null;
   // Whether `pendingExample` is an undo's target, which the first examples
-  // read to land decides, shown or hidden; a failed read leaves it waiting.
+  // read to land decides, shown, hidden or not cut; a failed read leaves it
+  // waiting.
   isPendingUndo: boolean;
   // A reloaded page's place, consumed once: its criterion on the first slot
   // value holding it, its example on that criterion's first examples read;
@@ -53,6 +54,9 @@ export interface LabelsPageState {
   restore: { criterion: string | null; example: string | null } | null;
   // An undone example the filters hide; the view toasts and clears it.
   undoHidden: string | null;
+  // An undone example the cursor criterion's read no longer holds, as it is
+  // not cut for that criterion; the view toasts and clears it.
+  undoNotCut: string | null;
   // A write is in flight.
   isWriting: boolean;
 }
@@ -106,7 +110,9 @@ export type LabelsAction =
       example: string;
       hasUserMoved: boolean;
     }
-  | { type: 'undoHiddenShown' }
+  // The view showed an unshown undo's outcome: clears `undoHidden` and
+  // `undoNotCut`.
+  | { type: 'undoOutcomeShown' }
   | { type: 'toggleBody' };
 
 // The page's state before the first `labels.state` value arrives.
@@ -158,6 +164,7 @@ export function initialLabelsPageState(
         ? null
         : { criterion: place.criterion, example: place.example },
     undoHidden: null,
+    undoNotCut: null,
     isWriting: false,
   };
 }
@@ -361,8 +368,8 @@ export function labelsReducer(
     }
     case 'undone':
       return action.hasUserMoved ? state : undone(state, action);
-    case 'undoHiddenShown':
-      return { ...state, undoHidden: null };
+    case 'undoOutcomeShown':
+      return { ...state, undoHidden: null, undoNotCut: null };
     case 'toggleBody':
       return { ...state, isBodyShown: !state.isBodyShown };
   }
@@ -454,6 +461,7 @@ function withCriterion(
     pendingExample: null,
     isPendingUndo: false,
     undoHidden: null,
+    undoNotCut: null,
   };
 }
 
@@ -553,7 +561,8 @@ function selectExample(state: LabelsPageState, id: string): LabelsPageState {
 }
 
 // The cursor criterion's examples, read. A waiting example takes the cursor
-// when it shows; an undo's target that does not show is set as hidden. A
+// when it shows; an undo's target that does not show is set as not cut when
+// the rows lack it, else as hidden. A
 // waiting place puts its example back when it shows, and is consumed either
 // way. Else the cursor keeps its row, or takes the first row to label on a
 // first read, or the row now at its old place.
@@ -582,11 +591,14 @@ function examplesRead(
     };
   }
   if (state.isPendingUndo) {
+    const undoneExample = state.pendingExample;
+    const isCut = rows.some((row) => row.id === undoneExample);
     next = {
       ...next,
       pendingExample: null,
       isPendingUndo: false,
-      undoHidden: state.pendingExample,
+      undoHidden: isCut ? undoneExample : null,
+      undoNotCut: isCut ? null : undoneExample,
     };
   }
   if (isRestoreRead && isShown(restored)) {
@@ -661,5 +673,6 @@ function undone(
     pendingExample: action.example,
     isPendingUndo: true,
     undoHidden: null,
+    undoNotCut: null,
   };
 }

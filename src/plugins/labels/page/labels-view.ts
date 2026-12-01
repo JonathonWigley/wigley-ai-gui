@@ -77,6 +77,7 @@ import {
   emptyReason,
   HOME_FILTERS,
   initialLabelsPageState,
+  type LabelsAction,
   type LabelsFocus,
   type LabelsPageState,
   labelsReducer,
@@ -220,7 +221,39 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     initialLabelsPageState(deps.savedPlace),
     labelsReducer,
   );
-  const dispatch = store.dispatch;
+  // Every action goes through here, so the state change alone decides how a
+  // waiting undo ended: an action that ends the wait logs the outcome.
+  const dispatch = (action: LabelsAction) => {
+    const undoWaited = waitingUndo(store.get());
+    store.dispatch(action);
+    if (undoWaited !== null && waitingUndo(store.get()) !== undoWaited) {
+      logUndoEnded(undoWaited);
+    }
+  };
+
+  // Logs how the wait on `example` ended: the cursor on it; hidden by the
+  // filters or not cut for the cursor criterion, each toasted; else moved
+  // away, by a cursor move, a criterion the slot dropped or another undo.
+  const logUndoEnded = (example: string) => {
+    const state = store.get();
+    if (state.undoNotCut === example) {
+      const criterion = state.criterion;
+      deps.toast(
+        `Undid ${example}; it is no longer cut for ${criterion}`,
+        'info',
+      );
+      deps.log(`undid ${example}, not cut for ${criterion}`);
+      dispatch({ type: 'undoOutcomeShown' });
+    } else if (state.undoHidden === example) {
+      deps.toast(`Undid ${example}; the filters hide it`, 'info');
+      deps.log(`undid ${example}, hidden`);
+      dispatch({ type: 'undoOutcomeShown' });
+    } else if (state.example === example) {
+      deps.log(`undid ${example}`);
+    } else {
+      deps.log(`undid ${example}, moved away`);
+    }
+  };
 
   // ── Layouts ────────────────────────────────────────────────────────────
   const parts = createLayoutParts<LabelsLayout, CompleteLabelsLayout>({
@@ -553,23 +586,6 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
   };
 
   // ── Reads ──────────────────────────────────────────────────────────────
-  // Logs how the read just landed decided the undo that waited on `example`:
-  // the cursor on it, or the example hidden by the filters. A read that left
-  // it waiting logs nothing.
-  const logUndoDecided = (example: string | null) => {
-    const state = store.get();
-    if (example === null || waitingUndo(state) === example) {
-      return;
-    }
-    if (state.undoHidden === example) {
-      deps.toast(`Undid ${example}; the filters hide it`, 'info');
-      deps.log(`undid ${example}, hidden`);
-      dispatch({ type: 'undoHiddenShown' });
-    } else {
-      deps.log(`undid ${example}`);
-    }
-  };
-
   // The cursor criterion's examples, read once a new criterion cursor rests;
   // a failed read leaves a waiting undo to the next read that lands.
   const examplesReader = createRestedRead<string, LabelsExampleRow[]>({
@@ -577,11 +593,8 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     restMs: READ_REST_MS,
     key: (criterion) => criterion,
     ask: (criterion) => channel.invoke('examples', criterion),
-    landed(criterion, rows) {
-      const undoWaited = waitingUndo(store.get());
-      dispatch({ type: 'examplesRead', criterion, rows });
-      logUndoDecided(undoWaited);
-    },
+    landed: (criterion, rows) =>
+      dispatch({ type: 'examplesRead', criterion, rows }),
     failed(criterion, error) {
       deps.log(`examples failed: ${errorText(error)}`);
       dispatch({
@@ -861,6 +874,7 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
         }
         dispatch({ type: 'undone', criterion, example, hasUserMoved });
         if (hasUserMoved) {
+          // No wait began, so `dispatch` has no outcome to log.
           deps.log(`undid ${example}, moved away`);
           return;
         }
@@ -925,8 +939,7 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
   });
 
   // ── Commands ───────────────────────────────────────────────────────────
-  // Runs the user's cursor move `move`, counting it when a cursor moved; a
-  // move that ends a waiting undo logs `undid <example>, moved away`.
+  // Runs the user's cursor move `move`, counting it when a cursor moved.
   const userMoved = (move: () => void) => {
     const before = store.get();
     move();
@@ -937,10 +950,6 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       after.pendingExample !== before.pendingExample
     ) {
       userMoves += 1;
-    }
-    const undoWaited = waitingUndo(before);
-    if (undoWaited !== null && waitingUndo(after) === null) {
-      deps.log(`undid ${undoWaited}, moved away`);
     }
   };
 
