@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.21.0 — 2026-12-01
+
 ### Added
 
 - Chat replies and forms draw the four explanation blocks the `auri:explain` skill describes, `explain-lens`, `explain-compare`, `explain-walk` and `explain-tour`, as a decision lens, a proposal compare, a mechanism walkthrough and a change tour.
