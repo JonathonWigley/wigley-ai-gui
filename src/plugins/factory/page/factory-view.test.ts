@@ -15,7 +15,12 @@ import {
   type FocusFakeElement,
   installFocusFakeDom,
 } from '../../../shared/page/test-dom';
-import type { FactoryCandidate, FactoryState, FactoryToast } from '../contract';
+import {
+  BATCH_TOAST,
+  type FactoryCandidate,
+  type FactoryState,
+  type FactoryToast,
+} from '../contract';
 import { factoryManifest } from '../manifest';
 import { createFactoryView } from './factory-view';
 
@@ -49,6 +54,7 @@ function factoryState(decisions: FactoryState['decisions'] = {}): FactoryState {
     status: 'ready',
     error: null,
     unseen: 0,
+    batchToastDay: null,
     week: {
       start: '2026-11-30',
       counts: { scheduled: 1, ran: 1, paused: 0, missed: 0 },
@@ -104,7 +110,8 @@ function argShapeOf(id: string): CommandArgShape | undefined {
 // A shown view over `decisions`, showing the overview. `runs` records each
 // command the view ran with its arg, `logs` each log line, `toasts` each
 // toast with its action, `pushes` each scope the view pushed and whether it
-// was popped. `changeBase` runs the pushed scopes' base listeners not yet
+// was popped, `toastsShown` each day the view told main its batch toast
+// showed. `changeBase` runs the pushed scopes' base listeners not yet
 // disposed, as a mode switch does.
 function factorySetup(
   options: {
@@ -115,6 +122,7 @@ function factorySetup(
   const runs: [string, unknown][] = [];
   const logs: string[] = [];
   const toasts: [string, ToastTone, ToastAction | undefined][] = [];
+  const toastsShown: string[] = [];
   const pushes: { scope: string; popped: boolean }[] = [];
   const baseListeners = new Set<() => void>();
   const mode = { isShown: options.isShown ?? true };
@@ -164,6 +172,7 @@ function factorySetup(
     isShown: () => mode.isShown,
     setContext: () => undefined,
     setCount: () => undefined,
+    batchToastShown: (day) => toastsShown.push(day),
   });
   view.stateChanged(factoryState(options.decisions));
   if (mode.isShown) {
@@ -186,6 +195,7 @@ function factorySetup(
     runs,
     logs,
     toasts,
+    toastsShown,
     pushes,
     baseListeners,
     walkTo,
@@ -431,5 +441,21 @@ describe('factory view keys and toasts', () => {
     setup.view.toastReceived(toast);
 
     expect(setup.toasts).toEqual([['Applied 2', 'info', action]]);
+  });
+
+  it('shows the batch toast of a day once, with Open, and tells main it showed', () => {
+    const setup = factorySetup();
+    const pending = { ...factoryState(), batchToastDay: '2026-11-30' };
+
+    setup.view.stateChanged(pending);
+    setup.view.stateChanged(pending);
+    setup.view.stateChanged(factoryState());
+    setup.view.stateChanged({ ...factoryState(), batchToastDay: '2026-12-01' });
+
+    expect(setup.toasts).toEqual([
+      [BATCH_TOAST.text, 'info', { label: 'Open', command: 'factory.open' }],
+      [BATCH_TOAST.text, 'info', { label: 'Open', command: 'factory.open' }],
+    ]);
+    expect(setup.toastsShown).toEqual(['2026-11-30', '2026-12-01']);
   });
 });

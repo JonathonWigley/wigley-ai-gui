@@ -304,6 +304,7 @@ export function factoryFixtureState(): FactoryState {
     status: 'ready',
     error: null,
     unseen: 2,
+    batchToastDay: null,
     week: {
       start: '2026-11-30',
       counts: { scheduled: 4, ran: 3, paused: 1, missed: 0 },

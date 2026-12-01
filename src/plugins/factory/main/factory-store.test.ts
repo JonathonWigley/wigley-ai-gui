@@ -28,7 +28,8 @@ const SAVED: FactoryStore = {
     file: 'apply/decisions-20261130T091500Z.json',
   },
   seenRuns: ['a1b2c3d4/1000/2000'],
-  toastedDay: '2026-11-30',
+  toastedDay: '2026-11-29',
+  batchToastDay: '2026-11-30',
   openPendingDay: '2026-11-30',
 };
 

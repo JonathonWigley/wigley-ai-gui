@@ -163,12 +163,15 @@ export interface FactoryTaskRow {
 }
 
 // Main's published state. `unseen`: the factory runs finished this week while
-// Factory mode was not showing. `tasks`: in schedule order. `report`: the last
-// good report. `failures`: the last apply's error per failed decision.
+// Factory mode was not showing. `batchToastDay`: today's local day while its
+// batch toast waits for a page to show it, else null. `tasks`: in schedule
+// order. `report`: the last good report. `failures`: the last apply's error
+// per failed decision.
 export interface FactoryState {
   status: 'unbound' | 'loading' | 'ready' | 'error';
   error: string | null;
   unseen: number;
+  batchToastDay: string | null;
   week: {
     start: string;
     counts: { scheduled: number; ran: number; paused: number; missed: number };
@@ -207,9 +210,17 @@ export interface FactoryToast {
   offersOpen: boolean;
 }
 
-// Every user action is a command, so the channel carries only main's toasts.
+// The toast the page shows for `batchToastDay`.
+export const BATCH_TOAST: FactoryToast = {
+  text: "Today's factory runs are done.",
+  tone: 'info',
+  offersOpen: true,
+};
+
+// Every user action is a command, so the channel carries main's toasts and
+// `batchToastShown`, the page telling main it showed the batch toast of `day`.
 export interface FactoryChannel extends ChannelShape {
-  invoke: Record<never, never>;
+  invoke: { batchToastShown(day: string): void };
   messages: { toast: FactoryToast };
 }
 

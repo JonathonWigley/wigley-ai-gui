@@ -35,7 +35,6 @@ import {
   type FactoryDecisionsFile,
   type FactoryReport,
   type FactoryState,
-  type FactoryToast,
   factoryStateSlot,
 } from '../contract';
 import layoutTypes from '../layouts/layout.d.ts?raw';
@@ -75,12 +74,6 @@ type FactoryApi = MainApi<
   QualifiedEvents<'chat', ChatMainEvents>
 >;
 
-export const BATCH_TOAST: FactoryToast = {
-  text: "Today's factory runs are done.",
-  tone: 'info',
-  offersOpen: true,
-};
-
 // The `apply` step result the finish gives a decision no step reported.
 const NO_RESULT = 'no result reported';
 
@@ -107,10 +100,11 @@ interface HeldSample {
 // Keeps the decisions, the apply and the surfacing marks in `store.json` (`createFactoryStore`): every handler reads
 // and changes the one in-memory store synchronously, after the load, and each change saves it and joins again. Apply
 // writes the decisions file and launches the apply session through chat, which reports each decision through
-// `report_factory_step`; the apply finishes on the session's first turn end with no step pending, on its close, or on
-// its crash, then runs the report again. Each join counts the unseen finished factory runs, marks them seen while
-// Factory mode shows, and sends the day's batch toast once the day's factory runs are done; the next window focus
-// opens Factory mode when the batch finished unfocused.
+// `report_factory_step`; the apply finishes on the session's first turn end with no step pending, on a step that
+// leaves none pending while the row rests idle, on its close, or on its crash, then runs the report again. Each join
+// counts the unseen finished factory runs, marks them seen while Factory mode shows, and once the day's factory runs
+// are done publishes the day in `batchToastDay` until a page's `batchToastShown` says it showed the toast; the next
+// window focus opens Factory mode when the batch finished unfocused.
 // `holdSample`, handed to the demo step and the self-test, publishes a sample state until its dispose: meanwhile no
 // report runs, no watch or join publishes, no surfacing acts, and decide, undecide and apply change the sample alone,
 // its apply finishing on the next timer tick with nothing written and no session launched. The dispose publishes the
@@ -177,6 +171,7 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
         status,
         error,
         unseen,
+        batchToastDay: store.batchToastDay,
         week: current.week,
         tasks: current.tasks,
         report,
@@ -198,24 +193,24 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
         );
     };
 
-    // Takes the batch's day: a toast unless the user sees Factory mode now, and the next focus opens the mode when
-    // the window is not focused.
-    const toastBatch = (next: FactoryStore, today: string): FactoryStore => {
+    // Takes the batch's day: a toast left for a page to show unless the user sees Factory mode now, and the next
+    // focus opens the mode when the window is not focused.
+    const takeBatch = (next: FactoryStore, today: string): FactoryStore => {
       const isFocused = services.window.isFocused();
       const isModeShown = shownMode.get() === FACTORY_MODE_QUALIFIED_ID;
-      if (!(isModeShown && isFocused)) {
-        api.channel.send('toast', BATCH_TOAST);
-      }
+      const isSeenNow = isModeShown && isFocused;
       return {
         ...next,
-        toastedDay: today,
+        toastedDay: isSeenNow ? today : next.toastedDay,
+        batchToastDay: isSeenNow ? null : today,
         openPendingDay: isFocused ? next.openPendingDay : today,
       };
     };
 
     // Counts the unseen finished factory runs, marks them all seen while Factory mode shows, prunes the seen marks to
-    // the week's runs, and takes a done batch the day has not toasted. Saves the store when it changed. While the
-    // report or the scheduling state is missing no row is backed, so no run counts and the seen marks stay as they are.
+    // the week's runs, drops an earlier day's waiting toast, and takes a done batch the day has not taken. Saves the
+    // store when it changed. While the report or the scheduling state is missing no row is backed, so no run counts
+    // and the seen marks stay as they are.
     const updateSurfacing = (
       current: JoinResult,
       tasks: readonly ScheduledTaskView[],
@@ -231,13 +226,18 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
           : store.seenRuns.filter((run) => runs.includes(run));
       }
       unseen = runs.filter((run) => !seenRuns.includes(run)).length;
-      let next: FactoryStore = { ...store, seenRuns };
       const today = localDay(now);
-      if (
-        isBatchDone(current.tasks, tasks, now) &&
-        store.toastedDay !== today
-      ) {
-        next = toastBatch(next, today);
+      const isToastStale =
+        store.batchToastDay !== null && store.batchToastDay !== today;
+      let next: FactoryStore = {
+        ...store,
+        seenRuns,
+        batchToastDay: isToastStale ? null : store.batchToastDay,
+      };
+      const isBatchTaken =
+        store.toastedDay === today || store.batchToastDay === today;
+      if (isBatchDone(current.tasks, tasks, now) && !isBatchTaken) {
+        next = takeBatch(next, today);
       }
       if (!isSameJson(next, store)) {
         saveStore(next);
@@ -505,6 +505,17 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
     const hasPendingStep = () =>
       store.apply.steps.some((step) => step.result === 'pending');
 
+    // Finishes the running apply when its row rests idle with every step reported: no turn end is left to finish it.
+    const finishWhenIdleAndReported = () => {
+      const { phase, sessionRow } = store.apply;
+      const isIdle =
+        sessionRow !== null &&
+        chatSessions.get(sessionRow)?.activity === 'idle';
+      if (phase === 'running' && isIdle && !hasPendingStep()) {
+        finish(NO_RESULT);
+      }
+    };
+
     // A running apply loaded from `store.json`, once chat restored its rows: finished as lost when chat no longer
     // holds its row, finished when its row rests idle with every step reported, else left to wait on its row's events.
     const settleRestoredApply = (restoredFile: string | null) => {
@@ -516,10 +527,7 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
         finish('apply session lost');
         return;
       }
-      const isIdle = chatSessions.get(sessionRow)?.activity === 'idle';
-      if (isIdle && !hasPendingStep()) {
-        finish(NO_RESULT);
-      }
+      finishWhenIdleAndReported();
     };
 
     // Runs `factory.open` for a batch the day finished while the window was not focused, once; a run no page took
@@ -767,10 +775,17 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
               return recorded;
             }
             change(recorded);
+            finishWhenIdleAndReported();
             return null;
           },
         }),
       ),
+      api.channel.handle('batchToastShown', async (day) => {
+        await loading;
+        if (!isDisposed && store.batchToastDay === day) {
+          change({ ...store, batchToastDay: null, toastedDay: day });
+        }
+      }),
     ];
     const strategiesWatch = contributions.onChanged('factory', repick);
     api.onSettingsChanged(repick);

@@ -81,6 +81,7 @@ function factoryState(overrides: Partial<FactoryState> = {}): FactoryState {
     status: 'ready',
     error: null,
     unseen: 0,
+    batchToastDay: null,
     week: {
       start: '2026-11-30',
       counts: { scheduled: 3, ran: 3, paused: 0, missed: 0 },

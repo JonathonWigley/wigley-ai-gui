@@ -86,9 +86,10 @@ Main publishes `factory.state` (`FactoryState` in `src/plugins/factory/contract.
 - `apply`: the running or last apply: its phase, its session row, and one step per decision.
 - `unseen`: the finished factory runs this week the user has not seen in Factory mode, which the activity item's dot
   shows.
+- `batchToastDay`: today's local day while its batch toast waits for a page to show it, else null.
 
 Main keeps `decisions`, `failures`, `apply` (with the running apply's decisions file), the seen runs, and the days of the
-last batch toast and of a pending open in `store.json` in the plugin's data folder, through one writer; every change
+last batch toast shown, of a batch toast waiting and of a pending open in `store.json` in the plugin's data folder, through one writer; every change
 saves the whole store. A `store.json` that cannot be read or has a field of the wrong type is logged, starts the store
 empty, and is never overwritten.
 
@@ -166,7 +167,8 @@ empty, and is never overwritten.
   resets the apply and shows an error toast, "Apply did not start: …".
 - The apply finishes on the first turn end of its session after every decision has reported a step, or when the session
   closes, or when its process crashes. A turn can end while the session's subagents still run, so a turn end with a step
-  unreported does not finish it. A decision with no step reported at the finish fails with "no result reported"; a crash
+  unreported does not finish it; a step a subagent reports after that turn ended, leaving none pending while the row
+  rests idle, finishes it then, as the turn end would have. A decision with no step reported at the finish fails with "no result reported"; a crash
   fails each with "apply session crashed". Each failed decision moves its error to `failures` and goes back to
   undecided; the decisions file is deleted. Main then runs the report again.
 - Decisions not yet applied survive a restart, and so does a running apply: once chat restored its rows, the apply
@@ -186,12 +188,17 @@ publishes the real state and runs the report again.
 ## How it surfaces
 
 - **Dot.** Each factory run that finishes this week, unseen in Factory mode, counts in `unseen`, and the page shows it
-  as the activity item's count (`ModeHandle.setCount`). Showing the mode marks every finished run seen.
-- **Toast.** Once every unpaused factory task due today has settled (none upcoming or running), at least one ran, and none
-  has another occurrence before the next local midnight, main asks the page for one toast, "Today's factory runs are
-  done.", with an **Open** button that shows Factory mode, once per day. No toast shows while the user is looking at
-  Factory mode in a focused window. The button is the core toast's optional action: a toast with an action shows for
-  10 s, and a click on its button runs the command and closes it.
+  as the activity item's count (`ModeHandle.setCount`). Showing the mode marks every finished run seen. While the report
+  or the scheduling state is missing (at start, after a pick change, while unbound), the seen marks are kept as they are.
+- **Toast.** Once every unpaused factory task due today has settled — none upcoming, running, or with a run still going,
+  as a `ran-twice` row can be — at least one ran, and none has another occurrence before the next local midnight, main
+  leaves one toast, "Today's factory runs are done.", with an **Open** button that shows Factory mode, for the page,
+  once per day. No toast shows while the user is looking at Factory mode in a focused window.
+  Main publishes the waiting day in `factory.state`'s `batchToastDay` and keeps it in `store.json`, since a channel
+  message reaches only a page already started and listening: the first page that sees a day it has not shown shows the
+  toast and invokes `batchToastShown(day)`, and only then does main save the day as toasted and clear `batchToastDay`.
+  A toast waiting from an earlier day is dropped unshown. The button is the core toast's optional action: a toast with
+  an action shows for 10 s, and a click on its button runs the command and closes it.
 - **Open on focus.** When that moment comes while the app is not focused, the next time the window gains focus the app
   runs `factory.open`, once per day. A focus that finds no page to run it keeps the mark; a mark from an earlier day is
   dropped.
@@ -213,6 +220,7 @@ on the confirm sheet, Esc back, and `Space k f` opens the tab. Every action is a
   chat's `launch`, `api.commands.runFor('factory.open')` for the open on focus, which resolves `ran` when a page took
   it, while a rejection (no started page) or `skipped` keeps the mark; the page runs sessions' `selectRow` and docs' `openDoc`.
 - Offers: the `factory.state` slot, the Factory commands, the `report_factory_step` tool through sessions'
-  `contributeTools`, the `toast` channel message, and the Factory layout contract through `api.layouts.register`.
+  `contributeTools`, the `toast` channel message, the `batchToastShown` channel invoke the page calls, and the Factory
+  layout contract through `api.layouts.register`.
 - Contracts with the plugin: A (the report JSON), B (the decisions file), C (`report_factory_step`) and D (the
   `auri.json` section), stated in the wigley plugin's `scripts/factory/README.md`.

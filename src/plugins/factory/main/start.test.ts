@@ -57,7 +57,6 @@ import {
 import { factoryReader } from './factory-reader';
 import { STORE_FILE } from './factory-store';
 import {
-  BATCH_TOAST,
   factoryMainPart,
   SAMPLE_APPLY_DETAIL,
   WATCH_DEBOUNCE_MS,
@@ -1020,6 +1019,46 @@ describe('factoryMainPart apply', () => {
     ).toBeNull();
   });
 
+  it.each<{
+    case: string;
+    activity: ChatSessionInfo['activity'];
+    phase: 'running' | 'done';
+  }>([
+    { case: 'an idle row', activity: 'idle', phase: 'done' },
+    { case: 'a working row', activity: 'working', phase: 'running' },
+  ])(
+    'start_StepAfterTurnEnd: the last step reported on $case',
+    async ({ activity, phase }) => {
+      const part = await applyingPart();
+      const apply = { rowId: 'row-7', sessionId: null };
+      await part.reportStep(apply, {
+        factory: 'retro',
+        slug: 'a',
+        result: 'done',
+        detail: 'abc',
+      });
+      part.harness.emit('chat.turnFinished', {
+        sessionId: 'row-7',
+        how: 'idle',
+      });
+      part.harness.state
+        .publish(chatSessionSlot)
+        .set('row-7', { activity } as ChatSessionInfo);
+      const runs = part.runs().length;
+
+      await part.reportStep(apply, {
+        factory: 'watch',
+        slug: 'b',
+        result: 'done',
+        detail: 'def',
+      });
+      await settled();
+
+      expect(part.state()?.apply.phase).toBe(phase);
+      expect(part.runs()).toHaveLength(phase === 'done' ? runs + 1 : runs);
+    },
+  );
+
   it('keeps saved decisions across a restart', async () => {
     const part = await decidedPart();
 
@@ -1163,7 +1202,7 @@ describe('factoryMainPart surfacing', () => {
     expect((await part.storeFile()).seenRuns).toEqual([runKey(wednesday)]);
   });
 
-  it('sends the batch toast once a day and opens Factory on the next focus, once', async () => {
+  it('leaves the batch toast for a page and opens Factory on the next focus, once', async () => {
     const part = await startPart();
     part.harness.advance(10 * HOUR);
     const ranToday = [
@@ -1172,7 +1211,7 @@ describe('factoryMainPart surfacing', () => {
 
     part.setScheduling(ranToday);
     part.setScheduling(ranToday);
-    expect(part.toasts()).toEqual([BATCH_TOAST]);
+    expect(part.state()?.batchToastDay).toBe('1970-01-01');
 
     part.focus(true);
     await settled();
@@ -1184,7 +1223,31 @@ describe('factoryMainPart surfacing', () => {
     expect((await part.storeFile()).openPendingDay).toBeNull();
   });
 
-  it('sends no batch toast and marks no open while the mode shows in the focused window', async () => {
+  it('keeps the batch toast waiting until a page says it showed it, across a restart, and takes the day once', async () => {
+    const part = await startPart();
+    part.harness.advance(10 * HOUR);
+    const ranToday = [
+      taskView('Retro weekly', THURSDAY_RETRO, [finishedRun(9 * HOUR)]),
+    ];
+    part.setScheduling(ranToday);
+
+    await part.harness.restart();
+    await settled();
+    expect(part.state()?.batchToastDay).toBe('1970-01-01');
+
+    await part.harness.invoke('batchToastShown', '1970-01-01');
+    part.setScheduling(ranToday);
+    await settled();
+
+    expect(part.state()?.batchToastDay).toBeNull();
+    expect(await part.storeFile()).toMatchObject({
+      toastedDay: '1970-01-01',
+      batchToastDay: null,
+    });
+    expect(part.toasts()).toEqual([]);
+  });
+
+  it('marks no toast and no open while the mode shows in the focused window', async () => {
     const part = await startPart();
     part.harness.advance(10 * HOUR);
     part.focus(true);
@@ -1195,14 +1258,14 @@ describe('factoryMainPart surfacing', () => {
     ]);
     await settled();
 
-    expect(part.toasts()).toEqual([]);
     expect(await part.storeFile()).toMatchObject({
       toastedDay: '1970-01-01',
+      batchToastDay: null,
       openPendingDay: null,
     });
   });
 
-  it("drops an earlier day's open mark on focus without opening", async () => {
+  it("drops an earlier day's open mark on focus without opening, and its waiting toast", async () => {
     const part = await startPart();
     part.harness.advance(10 * HOUR);
     part.setScheduling([
@@ -1214,6 +1277,7 @@ describe('factoryMainPart surfacing', () => {
     await settled();
 
     expect(part.opens()).toBe(0);
+    expect(part.state()?.batchToastDay).toBeNull();
     expect((await part.storeFile()).openPendingDay).toBeNull();
   });
 

@@ -11,14 +11,16 @@ export const STORE_FILE = 'store.json';
 export type StoredApply = FactoryState['apply'] & { file: string | null };
 
 // What main keeps in `store.json`. `seenRuns`: the finished factory runs' keys (`finishedFactoryRuns`) marked seen.
-// `toastedDay`: the local day whose batch toast was sent. `openPendingDay`: the local day whose batch finished while
-// the window was not focused, so the next focus opens Factory mode.
+// `toastedDay`: the local day whose batch toast a page showed, or that needed none while Factory mode showed.
+// `batchToastDay`: the local day whose batch toast waits for a page to show it. `openPendingDay`: the local day whose
+// batch finished while the window was not focused, so the next focus opens Factory mode.
 export interface FactoryStore {
   decisions: FactoryState['decisions'];
   failures: FactoryState['failures'];
   apply: StoredApply;
   seenRuns: string[];
   toastedDay: string | null;
+  batchToastDay: string | null;
   openPendingDay: string | null;
 }
 
@@ -28,6 +30,7 @@ export const EMPTY_FACTORY_STORE: FactoryStore = {
   apply: { phase: 'idle', sessionRow: null, steps: [], file: null },
   seenRuns: [],
   toastedDay: null,
+  batchToastDay: null,
   openPendingDay: null,
 };
 
@@ -76,6 +79,7 @@ function parseStore(text: string): FactoryStore {
     apply: parsed.apply as unknown as StoredApply,
     seenRuns: parsed.seenRuns as string[],
     toastedDay: stringOrNull(parsed.toastedDay),
+    batchToastDay: stringOrNull(parsed.batchToastDay),
     openPendingDay: stringOrNull(parsed.openPendingDay),
   };
 }

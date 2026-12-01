@@ -1,6 +1,7 @@
 import '../../../shared/page/markdown.css';
 import './factory.css';
 import type { ModeHandle, PageApi, PagePart } from '../../../contracts/plugin';
+import { errorText } from '../../../shared/error-text';
 import {
   keyRunner,
   kitCommandsOf,
@@ -27,8 +28,10 @@ const TITLE = 'Factory';
 // findings, and the apply sheets, drawn with the layout the `layout` setting
 // names. `open` shows the mode, and does nothing while it shows. Each
 // `factory.state` value goes to the view and sets the activity item's count
-// from `unseen`; main's toast messages show as core toasts, with an Open
-// action that runs `factory.open` when the message offers one. The demo
+// from `unseen`; a `batchToastDay` the page has not shown shows the batch
+// toast and tells main through `batchToastShown`. Main's toast messages show
+// as core toasts, with an Open action that runs `factory.open` when the
+// message offers one. The demo
 // step's page half shows the mode over the sample week main holds.
 export const factoryPagePart: PagePart<typeof factoryManifest> = {
   manifest: factoryManifest,
@@ -68,6 +71,13 @@ export const factoryPagePart: PagePart<typeof factoryManifest> = {
       setCount(next) {
         count = next;
         addedMode?.setCount(next);
+      },
+      batchToastShown(day) {
+        api.channel
+          .invoke('batchToastShown', day)
+          .catch((caught: unknown) =>
+            services.log(`batchToastShown not sent: ${errorText(caught)}`),
+          );
       },
     });
 

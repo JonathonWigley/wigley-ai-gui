@@ -51,12 +51,13 @@ import { sheet } from '../../../shared/page/ui/sheet';
 import { createSplit } from '../../../shared/page/ui/split';
 import { qualify } from '../../../shared/plugin-manifests';
 import { sessionsSelectRowCommand } from '../../sessions/contract';
-import type {
-  DecisionKey,
-  FactoryDecision,
-  FactoryState,
-  FactoryTaskRow,
-  FactoryToast,
+import {
+  BATCH_TOAST,
+  type DecisionKey,
+  type FactoryDecision,
+  type FactoryState,
+  type FactoryTaskRow,
+  type FactoryToast,
 } from '../contract';
 import defaultLayout from '../layouts/default/layout.js';
 import type {
@@ -159,6 +160,8 @@ export interface FactoryViewDeps {
   setContext(detail: string): void;
   // The activity item's count; null for none.
   setCount(count: number | null): void;
+  // Tells main the batch toast of `day` showed.
+  batchToastShown(day: string): void;
 }
 
 // Factory mode's view, logging under `factory`: the week's overview, one
@@ -171,7 +174,8 @@ export interface FactoryViewDeps {
 // it.
 export interface FactoryView {
   sheet: HTMLElement;
-  // Main's `factory.state` value.
+  // Main's `factory.state` value. A `batchToastDay` this view has not shown
+  // shows the batch toast once and tells main through `batchToastShown`.
   stateChanged(state: FactoryState): void;
   // Main's toast message: shown with the Open action when it offers one.
   toastReceived(toast: FactoryToast): void;
@@ -286,6 +290,7 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
   let shownContext: string | null = null;
   let shownStatus: string | null = null;
   let shownTaskCount = -1;
+  let shownBatchToastDay: string | null = null;
 
   // Draws both panes again, each placing its slots.
   const drawPanes = () => {
@@ -1160,9 +1165,23 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
     ]),
   ) as Record<FactoryCommand, () => void>;
 
+  const showToast = (toast: FactoryToast) => {
+    if (toast.offersOpen) {
+      deps.toast(toast.text, toast.tone, OPEN_ACTION);
+    } else {
+      deps.toast(toast.text, toast.tone);
+    }
+  };
+
   return {
     sheet: contentSheet,
     stateChanged(state) {
+      const day = state.batchToastDay;
+      if (day !== null && day !== shownBatchToastDay) {
+        shownBatchToastDay = day;
+        showToast(BATCH_TOAST);
+        deps.batchToastShown(day);
+      }
       if (
         state.status !== shownStatus ||
         state.tasks.length !== shownTaskCount
@@ -1174,13 +1193,7 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
       deps.setCount(state.unseen || null);
       dispatch({ type: 'stateChanged', state });
     },
-    toastReceived(toast) {
-      if (toast.offersOpen) {
-        deps.toast(toast.text, toast.tone, OPEN_ACTION);
-      } else {
-        deps.toast(toast.text, toast.tone);
-      }
-    },
+    toastReceived: showToast,
     shown() {
       render();
       deps.log('shown');
