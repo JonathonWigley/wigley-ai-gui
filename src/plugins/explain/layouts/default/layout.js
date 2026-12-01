@@ -2,21 +2,24 @@
 
 // The built-in explain look: a running dot and a line of text while a block
 // streams; a block at fault as one `<path>: <message>` line per error (the
-// message alone for the body's) over its source; the decision lens (its problem and why side by side, owners,
-// constraints and defaults, a tab per option with Today first, and the
-// selected tab's body), the proposal compare (a table, a column per proposal
-// and a row per stage with its verdict), the mechanism walkthrough (an svg of
-// lanes and messages stepped with Back and Next) and the change tour (its
-// stamp, staleness and each stop's code); the shared text with its amber mark,
-// diagram svg, image and closed sources list; and the preview sheet.
+// message alone for the body's) over its source; the decision lens (its
+// problem and why side by side, owners, constraints and defaults, a tab per
+// option with Today first, and the selected tab's body), the proposal compare
+// (a table, a column per proposal and a row per stage with its verdict), the
+// mechanism walkthrough (an svg of lanes and messages stepped with Back and
+// Next) and the change tour (its stamp, staleness and each stop's code); the
+// shared text with its amber mark, diagram svg, image and closed sources list;
+// and the preview sheet.
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
-// The width a walk hold's label takes, in abstract units.
-const HOLD_LABEL_WIDTH = 160;
 // The space between an svg label and the line or bar it names, in abstract
 // units.
 const LABEL_GAP = 8;
+// The room kept clear at each free end of an svg label, in abstract units.
+const LABEL_END_ROOM = 8;
+// The width of one character of an svg label, in abstract units.
+const LABEL_CHAR_WIDTH = 7;
 // The height of one line of svg labels, in abstract units.
 const LABEL_LINE_HEIGHT = 14;
 
@@ -552,7 +555,9 @@ function drawWalkSvg(root, input, kit) {
   const svg = svgRoot(frame, input.width, input.height, 'explain-walk-svg');
   const heads = arrowheads(svg, ['past', 'current', 'future']);
   const laneGap =
-    input.lanes.length > 1 ? input.lanes[1].x - input.lanes[0].x : input.width;
+    input.lanes.length > 1
+      ? input.lanes[1].x - input.lanes[0].x
+      : 2 * input.lanes[0].x;
   for (const lane of input.lanes) {
     svgLabel(
       svg,
@@ -583,10 +588,10 @@ function drawWalkSvg(root, input, kit) {
       svg,
       hold.label,
       {
-        x: hold.x + hold.width + LABEL_GAP / 2,
+        x: hold.labelX,
         y: hold.y1 + LABEL_GAP + hold.depth * LABEL_LINE_HEIGHT,
       },
-      HOLD_LABEL_WIDTH,
+      hold.labelWidth,
       'explain-hold-label',
       'start',
     );
@@ -706,13 +711,17 @@ function arrowheads(svg, kinds) {
 }
 
 /**
- * `text` cut to fit `width`: at most `(width - 16) / 7` characters, a cut one
+ * `text` cut to fit `width` with room kept clear at each free end (both ends
+ * of a centred label, the far end of one that starts at its point), a cut one
  * ending in `…`.
  * @param {string} text
  * @param {number} width
+ * @param {'middle' | 'start'} anchor
  */
-function fitLabel(text, width) {
-  const most = Math.max(Math.floor((width - 16) / 7), 1);
+function fitLabel(text, width, anchor) {
+  const freeEnds = anchor === 'middle' ? 2 : 1;
+  const room = width - freeEnds * LABEL_END_ROOM;
+  const most = Math.max(Math.floor(room / LABEL_CHAR_WIDTH), 1);
   return text.length <= most ? text : `${text.slice(0, most - 1)}…`;
 }
 
@@ -734,7 +743,7 @@ function svgLabel(svg, input, at, width, className, anchor = 'middle') {
   setNumbers(label, { x: at.x, y: at.y });
   label.setAttribute('text-anchor', anchor);
   label.setAttribute('dominant-baseline', 'middle');
-  label.append(fitLabel(input.text, width));
+  label.append(fitLabel(input.text, width, anchor));
   const title = svgNode('title', '');
   title.textContent =
     input.tag === null ? input.text : `${input.text} (${input.tag})`;

@@ -3,7 +3,9 @@ import type { DiagramArrow, DiagramBox } from '../model/shared';
 import {
   type BoxRect,
   CELL_HEIGHT,
+  CELL_WIDTH,
   COL_GAP,
+  LABEL_LINE_HEIGHT,
   layoutDiagram,
   type Point,
   RECIPROCAL_OFFSET,
@@ -216,6 +218,7 @@ describe('layoutDiagram', () => {
       target: [2, 3],
       others: [[1, 1]],
       segment: 2,
+      width: CELL_WIDTH,
     },
     {
       case: 'same row neighbours',
@@ -223,6 +226,7 @@ describe('layoutDiagram', () => {
       target: [1, 1],
       others: [[0, 0]],
       segment: 0,
+      width: COL_GAP,
     },
     {
       case: 'same column, box between, round the last column',
@@ -233,6 +237,7 @@ describe('layoutDiagram', () => {
         [1, 0],
       ],
       segment: 1,
+      width: COL_GAP,
     },
     {
       case: 'same column neighbours',
@@ -240,6 +245,7 @@ describe('layoutDiagram', () => {
       target: [1, 2],
       others: [[0, 0]],
       segment: 0,
+      width: CELL_WIDTH,
     },
   ] satisfies {
     case: string;
@@ -247,9 +253,10 @@ describe('layoutDiagram', () => {
     target: Cell;
     others: Cell[];
     segment: number;
+    width: number;
   }[])(
     'layoutDiagram arrow label fits clear of boxes: $case',
-    ({ source, target, others, segment }) => {
+    ({ source, target, others, segment, width }) => {
       const geometry = layoutDiagram({
         boxes: boxesAt(source, target, others),
         arrows: [arrow('s', 't', 'reads')],
@@ -263,7 +270,7 @@ describe('layoutDiagram', () => {
       });
       const left = { x: labelAt!.x - labelWidth! / 2, y: labelAt!.y };
       const right = { x: labelAt!.x + labelWidth! / 2, y: labelAt!.y };
-      expect(labelWidth).toBeGreaterThan(0);
+      expect(labelWidth).toBe(width);
       expect(left.x).toBeGreaterThanOrEqual(0);
       expect(right.x).toBeLessThanOrEqual(geometry.width);
       for (const rect of geometry.boxes) {
@@ -294,30 +301,40 @@ describe('layoutDiagram', () => {
     });
   });
 
-  it('layoutDiagram_ReciprocalPair_OffsetToOppositeSides', () => {
-    const boxes = [box('a', [0, 0]), box('b', [0, 1]), box('c', [1, 0])];
+  it.each([
+    { case: 'in a row', b: [0, 1], across: 'y' },
+    { case: 'in a column', b: [1, 0], across: 'x' },
+  ] satisfies { case: string; b: Cell; across: 'x' | 'y' }[])(
+    'layoutDiagram_ReciprocalPair_OffsetToOppositeSidesLabelsApart $case',
+    ({ b, across }) => {
+      const along = across === 'x' ? 'y' : 'x';
+      const boxes = [box('a', [0, 0]), box('b', b), box('c', [1, 1])];
 
-    const pair = layoutDiagram({
-      boxes,
-      arrows: [arrow('a', 'b', 'asks'), arrow('b', 'a', 'answers')],
-    });
-    const lone = layoutDiagram({ boxes, arrows: [arrow('a', 'b', 'asks')] });
+      const pair = layoutDiagram({
+        boxes,
+        arrows: [arrow('a', 'b', 'asks'), arrow('b', 'a', 'answers')],
+      });
+      const lone = layoutDiagram({ boxes, arrows: [arrow('a', 'b', 'asks')] });
 
-    const [request, response] = pair.arrows;
-    const responseForward = [...response.points].reverse();
-    expect(request.points).toHaveLength(responseForward.length);
-    request.points.forEach((point, index) => {
-      expect(point.x).toBe(responseForward[index].x);
-      expect(point.y - responseForward[index].y).toBe(2 * RECIPROCAL_OFFSET);
-    });
-    expect(request.labelAt!.x).toBe(response.labelAt!.x);
-    expect(request.labelAt!.y - response.labelAt!.y).toBe(
-      2 * RECIPROCAL_OFFSET,
-    );
-    const rowCentre = pair.boxes[0].y + pair.boxes[0].height / 2;
-    for (const point of lone.arrows[0].points) {
-      expect(point.y).toBe(rowCentre);
-    }
-    expect(lone.arrows[0].labelAt!.y).toBe(rowCentre);
-  });
+      const [request, response] = pair.arrows;
+      const [alone] = lone.arrows;
+      const responseForward = [...response.points].reverse();
+      expect(request.points).toHaveLength(responseForward.length);
+      request.points.forEach((point, index) => {
+        const partner = responseForward[index];
+        expect(point[along]).toBe(partner[along]);
+        expect(point[across] - partner[across]).toBe(2 * RECIPROCAL_OFFSET);
+        expect(alone.points[index][across]).toBe(
+          (point[across] + partner[across]) / 2,
+        );
+      });
+      expect(request.labelAt!.x).toBe(response.labelAt!.x);
+      expect(
+        Math.abs(request.labelAt!.y - response.labelAt!.y),
+      ).toBeGreaterThanOrEqual(LABEL_LINE_HEIGHT);
+      expect(alone.labelAt!.y).toBe(
+        (request.labelAt!.y + response.labelAt!.y) / 2,
+      );
+    },
+  );
 });

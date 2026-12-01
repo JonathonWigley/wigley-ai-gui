@@ -13,6 +13,7 @@ import {
 } from '../../../../shared/page/test-dom';
 import defaultLayout from '../../layouts/default/layout.js';
 import type { Layout, LensInput, TourInput } from '../../layouts/layout';
+import { LABEL_LINE_HEIGHT } from '../geometry/grid';
 import { parseCompare } from '../model/compare';
 import { parseLens } from '../model/lens';
 import {
@@ -201,6 +202,33 @@ describe('explain parts', () => {
       expect(gone).toEqual(goes);
     },
   );
+
+  it('walk_HoldsOpenedAtOneStepOnOnePart_LabelsStackedByLineBarsAsWide', () => {
+    const body = validWalk();
+    body.scenarios[0].steps[0].holds = [
+      { part: 'host', label: 'lock' },
+      { part: 'host', label: 'key' },
+    ];
+    const input = walkInput(modelOf(parseWalk, body), 0, 0, {
+      selectScenario: () => undefined,
+      goTo: () => undefined,
+    });
+
+    const host = drawn((parts, parent) => parts.walk(parent, input));
+
+    const labelY = (text: string) =>
+      Number(
+        findAll(host, 'explain-hold-label')
+          .find((label) => label.childNodes[0].textContent === text)!
+          .getAttribute('y'),
+      );
+    expect(labelY('key') - labelY('lock')).toBe(LABEL_LINE_HEIGHT);
+    expect(
+      findAll(host, 'explain-hold').map((bar) =>
+        Number(bar.getAttribute('width')),
+      ),
+    ).toEqual(input.holds.map((hold) => hold.width));
+  });
 
   it.each<{
     name: string;

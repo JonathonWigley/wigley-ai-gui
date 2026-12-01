@@ -142,8 +142,9 @@ export interface WalkStepInput {
   place: 'past' | 'current' | 'future';
 }
 
-// A hold's bar on its lane at `x`, `width` wide, set in by `depth`, from `y1` to `y2`; only the holds open by the step
-// that shows.
+// A hold's bar on its lane at `x`, `width` wide, set in by `depth`, from `y1` to `y2`; its label starts at `labelX`,
+// clear of every bar open on its lane at `y1`, and takes at most `labelWidth`. Only the holds open by the step that
+// shows.
 export interface WalkHoldInput {
   label: TextInput;
   x: number;
@@ -151,6 +152,8 @@ export interface WalkHoldInput {
   depth: number;
   y1: number;
   y2: number;
+  labelX: number;
+  labelWidth: number;
 }
 
 // A mechanism walkthrough on its scenario `scenario` (an index in `scenarios`) at its step `step` (from 0, of

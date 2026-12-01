@@ -37,6 +37,7 @@ export const CELL_HEIGHT = 64;
 export const COL_GAP = 80;
 export const ROW_GAP = 56;
 export const RECIPROCAL_OFFSET = Math.min(COL_GAP, ROW_GAP) / 4;
+export const LABEL_LINE_HEIGHT = 14;
 
 // Each box in its grid cell with a gutter around every cell, and each arrow
 // routed along the gutters in right angles. Empty rows and columns keep their
@@ -190,7 +191,9 @@ function reciprocalOffset(arrows: DiagramArrow[], index: number): number {
 }
 
 // `arrow` on `points` moved by `offset` across each segment, its label at the
-// midpoint of its label segment, moved the same way.
+// midpoint of its label segment: moved the same way on a horizontal segment,
+// and a label line along a vertical one, so a reciprocal pair's labels sit one
+// above the other rather than side by side.
 function placeArrow(
   arrow: DiagramArrow,
   points: Point[],
@@ -208,14 +211,16 @@ function placeArrow(
   if (arrow.label === null) {
     return { arrow, points: moved, labelAt: null, labelWidth: null };
   }
-  const { index, width } = labelSegment(points, offset);
+  const { index, width } = labelSegment(points);
   const from = points[index];
   const to = points[index + 1];
-  const shift = { x: 0, y: 0 };
-  setCrossShift(shift, from, to, offset);
+  const isHorizontal = from.y === to.y;
+  const labelShift = isHorizontal
+    ? offset
+    : Math.sign(offset) * LABEL_LINE_HEIGHT;
   const labelAt = {
-    x: (from.x + to.x) / 2 + shift.x,
-    y: (from.y + to.y) / 2 + shift.y,
+    x: (from.x + to.x) / 2,
+    y: (from.y + to.y) / 2 + labelShift,
   };
   return { arrow, points: moved, labelAt, labelWidth: width };
 }
@@ -223,12 +228,9 @@ function placeArrow(
 // The segment a label sits on, by the index of its first point, and the width
 // the label may take there: the longest horizontal segment at least a gutter
 // long, its label as wide as the segment up to a cell; else the longest
-// segment, a vertical one whose label fits the gutter it runs in, moved
-// `offset` across it.
-function labelSegment(
-  points: Point[],
-  offset: number,
-): { index: number; width: number } {
+// segment, a vertical one whose label is centred on it and fits the room it
+// runs in: a gutter's width in a gutter, a cell's on a column's centre line.
+function labelSegment(points: Point[]): { index: number; width: number } {
   const horizontal = longestSegment(points, (from, to) => from.y === to.y);
   const horizontalLength =
     horizontal === -1
@@ -240,10 +242,16 @@ function labelSegment(
       width: Math.min(horizontalLength, CELL_WIDTH),
     };
   }
+  const index = longestSegment(points, () => true);
   return {
-    index: longestSegment(points, () => true),
-    width: COL_GAP - 2 * Math.abs(offset),
+    index,
+    width: isOnGutter(points[index].x) ? COL_GAP : CELL_WIDTH,
   };
+}
+
+// Whether `x` is the middle of a vertical gutter rather than a column's centre.
+function isOnGutter(x: number): boolean {
+  return (x - COL_GAP / 2) % (CELL_WIDTH + COL_GAP) === 0;
 }
 
 // Sets `shift` to `offset` on the axis across the segment from `a` to `b`: y

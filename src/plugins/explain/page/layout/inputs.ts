@@ -188,6 +188,8 @@ export function walkInput(
         depth: span.depth,
         y1: span.y1,
         y2: span.toStep > step ? currentY : span.y2,
+        labelX: span.labelX,
+        labelWidth: span.labelWidth,
       })),
     step,
     stepCount: geometry.messages.length,

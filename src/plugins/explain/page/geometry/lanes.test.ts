@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { WalkHold, WalkPart, WalkStep } from '../model/walk';
-import { layoutWalk } from './lanes';
+import {
+  HOLD_WIDTH,
+  LANE_WIDTH,
+  layoutWalk,
+  SELF_LABEL_GAP,
+  SELF_LOOP_WIDTH,
+  type WalkGeometry,
+} from './lanes';
 
 const part = (id: string): WalkPart => ({
   id,
@@ -24,6 +31,13 @@ const PARTS = [part('a'), part('b'), part('c')];
 
 const differences = (values: number[]): number[] =>
   values.slice(1).map((value, index) => value - values[index]);
+
+// Where the room right of `partId`'s lane ends: the next lane's line, or the
+// svg's edge past the last lane.
+const roomEnd = (geometry: WalkGeometry, partId: string): number => {
+  const index = geometry.lanes.findIndex((lane) => lane.part.id === partId);
+  return geometry.lanes[index + 1]?.x ?? geometry.width;
+};
 
 describe('layoutWalk', () => {
   it('layoutWalk_PartsAndSteps_EvenLanesAndRows', () => {
@@ -76,23 +90,22 @@ describe('layoutWalk', () => {
   });
 
   it.each([
-    { case: 'a middle lane', lane: 'b', nextLane: 'c' },
-    { case: 'the last lane', lane: 'c', nextLane: null },
+    { case: 'a middle lane', lane: 'b' },
+    { case: 'the last lane', lane: 'c' },
   ])(
     'layoutWalk_SelfStep_LabelRightOfLoopWithinRoomLeft on $case',
-    ({ lane, nextLane }) => {
+    ({ lane }) => {
       const geometry = layoutWalk(PARTS, [step('a', 'b'), step(lane, lane)]);
 
-      const laneX = (id: string) =>
-        geometry.lanes.find((each) => each.part.id === id)!.x;
       const self = geometry.messages[1];
       const loopRight = Math.max(...self.points.map((point) => point.x));
-      const roomEnd = nextLane === null ? geometry.width : laneX(nextLane);
       expect(self.labelAnchor).toBe('start');
       expect(self.labelAt.y).toBe(self.y);
       expect(self.labelAt.x).toBeGreaterThan(loopRight);
-      expect(self.labelWidth).toBeGreaterThan(0);
-      expect(self.labelAt.x + self.labelWidth).toBe(roomEnd);
+      expect(self.labelWidth).toBeGreaterThanOrEqual(
+        LANE_WIDTH - SELF_LOOP_WIDTH - SELF_LABEL_GAP,
+      );
+      expect(self.labelAt.x + self.labelWidth).toBe(roomEnd(geometry, lane));
     },
   );
 
@@ -141,6 +154,14 @@ describe('layoutWalk', () => {
       ],
     },
     {
+      case: 'two opened at one step on the last lane',
+      holdsByStep: [[], ['c/lock', 'c/token'], [], []],
+      spans: [
+        ['c', 1, 3, false, 0],
+        ['c', 1, 3, false, 1],
+      ],
+    },
+    {
       case: 'release does not reopen',
       holdsByStep: [['b/lock'], ['b/lock'], [], ['b/lock']],
       spans: [
@@ -180,6 +201,21 @@ describe('layoutWalk', () => {
           expect(inner.x).toBeGreaterThan(outer.x);
         }
       }
+    }
+    for (const span of geometry.holds) {
+      for (const bar of geometry.holds) {
+        const runsPastLabelStart =
+          bar.hold.part === span.hold.part &&
+          bar.y1 <= span.y1 &&
+          bar.y2 > span.y1;
+        if (runsPastLabelStart) {
+          expect(span.labelX).toBeGreaterThan(bar.x + HOLD_WIDTH);
+        }
+      }
+      expect(span.labelWidth).toBeGreaterThanOrEqual(LANE_WIDTH / 2);
+      expect(span.labelX + span.labelWidth).toBe(
+        roomEnd(geometry, span.hold.part),
+      );
     }
   });
 });

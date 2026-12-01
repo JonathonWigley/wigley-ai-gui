@@ -22,7 +22,9 @@ export interface WalkMessage {
 }
 
 // A hold's bar on its part's lane, from the step that opens it to its release,
-// or to the bottom when nothing releases it.
+// or to the bottom when nothing releases it. Its label starts at `labelX`,
+// right of every bar open on its part at its step, and takes `labelWidth`, up
+// to the next lane's line.
 export interface HoldSpan {
   hold: WalkHold;
   fromStep: number;
@@ -32,9 +34,13 @@ export interface HoldSpan {
   x: number;
   y1: number;
   y2: number;
+  labelX: number;
+  labelWidth: number;
 }
 
-// One scenario laid out in abstract units: lanes across, steps down.
+// One scenario laid out in abstract units: lanes across, steps down, and
+// right of the last lane the room a middle lane has before the next one, so
+// the last lane's labels fit as a middle lane's do.
 export interface WalkGeometry {
   width: number;
   height: number;
@@ -50,6 +56,7 @@ export const STEP_HEIGHT = 56;
 export const SELF_LOOP_WIDTH = 32;
 export const HOLD_WIDTH = 8;
 export const SELF_LABEL_GAP = 4;
+export const HOLD_LABEL_GAP = 4;
 
 export function layoutWalk(parts: WalkPart[], steps: WalkStep[]): WalkGeometry {
   const lanes = parts.map((part, index) => ({
@@ -57,17 +64,17 @@ export function layoutWalk(parts: WalkPart[], steps: WalkStep[]): WalkGeometry {
     x: LANE_WIDTH / 2 + index * LANE_WIDTH,
   }));
   const laneX = new Map(lanes.map((lane) => [lane.part.id, lane.x]));
-  const width = parts.length * LANE_WIDTH;
+  const width = parts.length * LANE_WIDTH + LANE_WIDTH / 2;
   const height = HEADER_HEIGHT + steps.length * STEP_HEIGHT;
+  const holds = spanHolds(steps, laneX, height);
+  placeHoldLabels(holds, laneX);
   return {
     width,
     height,
     headerHeight: HEADER_HEIGHT,
     lanes,
-    messages: steps.map((step, index) =>
-      placeMessage(step, index, laneX, width),
-    ),
-    holds: spanHolds(steps, laneX, height),
+    messages: steps.map((step, index) => placeMessage(step, index, laneX)),
+    holds,
   };
 }
 
@@ -76,12 +83,11 @@ function stepY(index: number): number {
 }
 
 // A straight message between two lanes, or a loop right of its lane for a
-// self step, its label right of the loop up to the next lane or the edge.
+// self step, its label right of the loop up to the next lane's line.
 function placeMessage(
   step: WalkStep,
   index: number,
   laneX: ReadonlyMap<string, number>,
-  width: number,
 ): WalkMessage {
   const y = stepY(index);
   const fromX = laneX.get(step.from)!;
@@ -90,7 +96,6 @@ function placeMessage(
     const quarter = STEP_HEIGHT / 4;
     const loopX = fromX + SELF_LOOP_WIDTH;
     const labelX = loopX + SELF_LABEL_GAP;
-    const labelEnd = Math.min(fromX + LANE_WIDTH, width);
     return {
       step,
       index,
@@ -104,7 +109,7 @@ function placeMessage(
       ],
       labelAt: { x: labelX, y },
       labelAnchor: 'start',
-      labelWidth: labelEnd - labelX,
+      labelWidth: fromX + LANE_WIDTH - labelX,
     };
   }
   return {
@@ -125,7 +130,8 @@ function placeMessage(
 // The skill's hold rule: a hold opens a span that the first later hold on the
 // same part with the same label text releases; that release opens nothing. A
 // span takes the smallest depth that no span open on its part at its step
-// uses, a span counting as open through its release step.
+// uses, a span counting as open through its release step. Labels are placed
+// once every span is known.
 function spanHolds(
   steps: WalkStep[],
   laneX: ReadonlyMap<string, number>,
@@ -169,8 +175,31 @@ function spanHolds(
         x: laneX.get(hold.part)! - HOLD_WIDTH / 2 + depth * HOLD_WIDTH,
         y1: stepY(index),
         y2: height,
+        labelX: 0,
+        labelWidth: 0,
       });
     }
   });
   return spans;
+}
+
+// Sets each span's label right of the rightmost bar open on its part at its
+// step, bars opened at that same step included and a bar released there left
+// out, since it ends above the label; the label runs to the next lane's line.
+function placeHoldLabels(
+  spans: HoldSpan[],
+  laneX: ReadonlyMap<string, number>,
+): void {
+  for (const span of spans) {
+    const openBarEnds = spans
+      .filter(
+        (other) =>
+          other.hold.part === span.hold.part &&
+          other.fromStep <= span.fromStep &&
+          (!other.released || other.toStep > span.fromStep),
+      )
+      .map((other) => other.x + HOLD_WIDTH);
+    span.labelX = Math.max(...openBarEnds) + HOLD_LABEL_GAP;
+    span.labelWidth = laneX.get(span.hold.part)! + LANE_WIDTH - span.labelX;
+  }
 }
