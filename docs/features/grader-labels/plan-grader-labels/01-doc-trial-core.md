@@ -1,6 +1,6 @@
 # 01 — doc-trial: label values, undo, private notes, drop
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: hard · adds the `ROW_VALUES`, `is_current`, `Example.dropped` and private-notes contract that 02 consumes
 Wave: 1 · Depends on: none

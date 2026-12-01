@@ -325,10 +325,11 @@ Critical path: 04 → 05 → 06 → 07 → 08
 
 ## Run log
 
-Review base: <sha, written by wigley:make at preflight>
+Review base: 0ceb6add
 
 ### Groups
 ### Contract changes
 ### Rulings
+- Two repos, two review bases: app 0ceb6add (grader-labels), ai 4b7ce4ba1 (grader-labels); the review diffs each repo against its own — main agent
 ### Review rounds
 ### Test gate

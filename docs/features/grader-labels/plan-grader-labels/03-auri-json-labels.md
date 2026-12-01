@@ -1,6 +1,6 @@
 # 03 — auri.json labels section
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · a data edit that follows the existing top-level sections of the same `auri.json` (`retro`, `backlog`), with its value pinned
 Wave: 1 · Depends on: none

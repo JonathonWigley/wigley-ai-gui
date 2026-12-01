@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- Labels mode (`Space k l`) labels doc-trial grader examples: each criterion's progress, its examples filtered by home and state, the judge's text, and the keys y, n, a, s, i, x and u; a plugin binds it with the `labels` key in `auri.json`.
+
 ## 1.15.1 — 2026-11-30
 
 ### Fixed

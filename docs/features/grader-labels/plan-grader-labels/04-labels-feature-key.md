@@ -1,6 +1,6 @@
 # 04 — Contributions: the labels feature key
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · adds `LabelsContribution`, the `labels` key and the plugin's manifest, which 05 consumes
 Wave: 1 · Depends on: none

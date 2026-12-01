@@ -225,6 +225,8 @@ const LIVE_VIEW = record(
   ['open', 'close'],
 );
 
+const LABELS = record({ script: STRING }, ['script']);
+
 // The JSON schema of `AuriFile` (`src/contracts/contributions.ts`), which the
 // app writes to `plugins/_types/auri.schema.json` for a plugin author's
 // editor. A top-level key it does not list is allowed, as the app ignores it.
@@ -242,6 +244,7 @@ export const auriFileSchema: JsonValue = {
     backlog: BACKLOG,
     docs: DOCS,
     liveView: LIVE_VIEW,
+    labels: LABELS,
   },
   $defs: {
     predicate: PREDICATE,
