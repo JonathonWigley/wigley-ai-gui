@@ -339,6 +339,47 @@ describe('factory view decisions', () => {
   });
 });
 
+describe('factory view overview', () => {
+  it.each<{
+    case: string;
+    state: Partial<FactoryState>;
+    lines: string[];
+    rows: number;
+  }>([
+    {
+      case: 'the first report running draws its line in place of the table',
+      state: { status: 'loading', report: null },
+      lines: ['Running the factory report…'],
+      rows: 0,
+    },
+    {
+      case: 'a week with no task draws its line in place of the table',
+      state: { tasks: [] },
+      lines: ['No scheduled tasks this week.'],
+      rows: 0,
+    },
+    {
+      case: 'no pick draws its problem and keeps the table',
+      state: { status: 'unbound', error: 'Pick a factory.', report: null },
+      lines: ['Pick a factory.'],
+      rows: 1,
+    },
+    { case: 'a ready week draws its rows', state: {}, lines: [], rows: 1 },
+  ])('$case', ({ state, lines, rows }) => {
+    const setup = factorySetup();
+
+    setup.view.stateChanged({ ...factoryState(), ...state });
+
+    const sheet = setup.view.sheet;
+    expect(
+      [...sheet.querySelectorAll('.factory-empty')].map(
+        (line) => line.textContent,
+      ),
+    ).toEqual(lines);
+    expect(sheet.querySelectorAll('.factory-task-row')).toHaveLength(rows);
+  });
+});
+
 describe('factory view keys and toasts', () => {
   it.each<{
     case: string;

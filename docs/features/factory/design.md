@@ -49,8 +49,8 @@ Factory is a single-strategy feature of `auri.json` (`docs/features/feature-cont
 | `apply`  | The apply session's first message. `{decisions}` appears once and is replaced by the decisions file's absolute path. |
 | `folder` | The apply session's working folder; `~` is the home folder. |
 
-With no pick the mode shows its empty state, worded by `pickProblemText`, and still lists the week's scheduled tasks
-with no findings. A refused section is a config problem the contributions registry shows, naming the plugin.
+With no pick the overview shows its empty-state line under the heading, worded by `pickProblemText`, and still lists
+the week's scheduled tasks with no findings. A refused section is a config problem the contributions registry shows, naming the plugin.
 
 ## Data flow
 
@@ -131,6 +131,9 @@ empty, and is never overwritten.
 - Four counts (scheduled, ran, paused, missed) and one plain line on late or twice-started runs.
 - One table of every task due this week: Scheduled, Result, To decide and a **Review ›** button. A task with no
   factory has no To decide count; its row links its run session.
+- Empty states, each one line: `Running the factory report…` in place of the counts and the table until the first
+  report comes (before main's first state, and while the first report runs); `No scheduled tasks this week.` in place
+  of a table with no row; and, with no pick, the pick problem under the heading, the counts and the table kept.
 - 13px body text in a sheet with 16–20px padding, tabular numbers in the table, and no stage dots, funnel or jargon.
 
 ## The walk

@@ -18,6 +18,7 @@ import {
   diffFence,
   kindInWords,
   markOf,
+  overviewBodyOf,
   resultOf,
   scheduledText,
   summaryLine,
@@ -144,6 +145,16 @@ describe('attentionItems', () => {
   }>([
     { case: 'nothing to show', data: {}, items: [] },
     {
+      case: "main's error",
+      data: { status: 'error', error: 'report.py failed' },
+      items: [{ strong: null, text: 'report.py failed' }],
+    },
+    {
+      case: 'no pick, whose problem is the empty line',
+      data: { status: 'unbound', error: 'No factory plugin is installed.' },
+      items: [],
+    },
+    {
       case: 'two proposals',
       data: { tasks: [row({ toDecide: 1 }), row({ toDecide: 1 })] },
       items: [
@@ -192,6 +203,77 @@ describe('attentionItems', () => {
     },
   ])('$case', ({ data, items }) => {
     expect(attentionItems(factoryState(data))).toEqual(items);
+  });
+});
+
+describe('overviewBodyOf', () => {
+  const loading = { text: 'Running the factory report…', isLoading: true };
+  const noTasks = { text: 'No scheduled tasks this week.', isLoading: false };
+  const report: FactoryState['report'] = {
+    schema: 'factory.report/1',
+    generated: '',
+    week_start: '2026-11-30',
+    watch: [],
+    factories: [],
+    blockers: [],
+  };
+  it.each<{
+    case: string;
+    data: Partial<FactoryState> | null;
+    pickProblem: { text: string; isLoading: boolean } | null;
+    hasStats: boolean;
+    tableEmpty: { text: string; isLoading: boolean } | null;
+  }>([
+    {
+      case: "before main's first state",
+      data: null,
+      pickProblem: null,
+      hasStats: false,
+      tableEmpty: loading,
+    },
+    {
+      case: 'the first report running, tasks joined',
+      data: { status: 'loading', tasks: [row()] },
+      pickProblem: null,
+      hasStats: false,
+      tableEmpty: loading,
+    },
+    {
+      case: 'a report running again over the last one',
+      data: { status: 'loading', report, tasks: [row()] },
+      pickProblem: null,
+      hasStats: true,
+      tableEmpty: null,
+    },
+    {
+      case: 'a week with no task',
+      data: { report },
+      pickProblem: null,
+      hasStats: true,
+      tableEmpty: noTasks,
+    },
+    {
+      case: 'a failed first report and no task',
+      data: { status: 'error', error: 'report.py failed' },
+      pickProblem: null,
+      hasStats: true,
+      tableEmpty: noTasks,
+    },
+    {
+      case: 'no pick, tasks still listed',
+      data: { status: 'unbound', error: 'Pick a factory.', tasks: [row()] },
+      pickProblem: { text: 'Pick a factory.', isLoading: false },
+      hasStats: true,
+      tableEmpty: null,
+    },
+  ])('$case', ({ data, pickProblem, hasStats, tableEmpty }) => {
+    const body = overviewBodyOf(data === null ? null : factoryState(data));
+
+    expect({
+      pickProblem: body.pickProblem,
+      hasStats: body.hasStats,
+      tableEmpty: body.tableEmpty,
+    }).toEqual({ pickProblem, hasStats, tableEmpty });
   });
 });
 

@@ -10,9 +10,13 @@ import type {
 // `[data-layout-owner="factory"][data-layout="<name>"]`.
 //
 // Slots. A slot member places an element the app owns or fills:
-// - `top` → `div.factory-overview-top`; the app draws `header`, then `attention` while it has an item, then `stats`
-//   into it on each render.
-// - `rows` → `ol.factory-task-rows`; the app replaces its children with one `taskRow` per task on each render.
+// - `top` → `div.factory-overview-top`; the app draws into it on each render, in order: `header` once main's first
+//   state came; an `empty` line with main's pick problem while no strategy is picked; `attention` while it has an
+//   item; `stats` unless the first report is running; then `columns` while the table has a row, else an `empty` line
+//   in place of the table: `Running the factory report…` while the first report runs (before main's first state too),
+//   else `No scheduled tasks this week.`.
+// - `rows` → `ol.factory-task-rows`; the app replaces its children with one `taskRow` per task on each render, and
+//   leaves it empty while the table draws no row.
 // - `bottom` → `div.factory-bottom`; the app draws `bottomBar` into it on each render.
 // - `header` → `div.factory-walk-header`; the app draws `walkHeader` into it on each render.
 // - `split` → the walk's Split (`ui-split factory-walk-split`), the mini-list its start pane and the card its end pane:
@@ -44,6 +48,12 @@ export interface AttentionItemInput {
 }
 export interface AttentionInput {
   items: readonly AttentionItemInput[];
+}
+// One empty-state line saying why the overview shows nothing there. `isLoading`: the line waits on the report, drawn
+// in `fg-tertiary`.
+export interface EmptyInput {
+  text: string;
+  isLoading: boolean;
 }
 // The week's four counts; `note` is the week's notes line, null for none.
 export interface StatsInput {
@@ -219,7 +229,8 @@ export interface DecisionKit extends FactoryKit {
 
 // A user layout defines only the parts it changes; `default` draws the rest. The `overview` and `walk` panes are
 // drawn into app-owned containers once per layout set; every other part on each render that shows it. Kit scopes:
-// `overview`, `header`, `attention`, `stats`, `taskRow` and the overview's `bottomBar` `factory.overview`; `walk`,
+// `overview`, `header`, `empty`, `attention`, `stats`, `columns`, `taskRow` and the overview's `bottomBar`
+// `factory.overview`; `walk`,
 // `walkHeader`, `findingItem`, `card`, `evidence`, `decision` and the walk's `bottomBar` `factory.walk`; the summary's
 // `walkHeader`, `summary` and `bottomBar` `factory.summary`; `confirmSheet` `factory.confirm`; `applySheet`
 // `factory.sheet`. Every input is plain data: no part reads the `factory.state` slot.
@@ -235,7 +246,10 @@ export interface FactoryLayout {
     input: AttentionInput,
     kit: FactoryKit,
   ): HTMLElement;
+  empty?(parent: HTMLElement, input: EmptyInput, kit: FactoryKit): HTMLElement;
   stats?(parent: HTMLElement, input: StatsInput, kit: FactoryKit): HTMLElement;
+  // The task table's column heads: Task, Scheduled, Result, To decide.
+  columns?(parent: HTMLElement, kit: FactoryKit): HTMLElement;
   taskRow?(
     parent: HTMLElement,
     input: TaskRowInput,

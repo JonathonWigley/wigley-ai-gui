@@ -59,11 +59,14 @@ import type {
   FactoryToast,
 } from '../contract';
 import defaultLayout from '../layouts/default/layout.js';
-import type { CompleteFactoryLayout, FactoryLayout } from '../layouts/layout';
+import type {
+  CompleteFactoryLayout,
+  EmptyInput,
+  FactoryLayout,
+} from '../layouts/layout';
 import type { factoryManifest } from '../manifest';
 import {
   applySheetOf,
-  attentionItems,
   bottomBarOf,
   cardOf,
   confirmSheetOf,
@@ -72,6 +75,7 @@ import {
   factoryOf,
   kindInWords,
   markOf,
+  overviewBodyOf,
   resultOf,
   scheduledText,
   statsOf,
@@ -381,6 +385,7 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
     taskRows.replaceChildren();
     overviewBottom.replaceChildren();
     const { data } = state;
+    const body = overviewBodyOf(data);
     if (data !== null) {
       topDraws.push(
         parts.draw('header', overviewTop, (header, into, rollback) => ({
@@ -391,17 +396,31 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
           ),
         })),
       );
-      const items = attentionItems(data);
-      if (items.length > 0) {
-        topDraws.push(
-          parts.draw('attention', overviewTop, (attention, into, rollback) => ({
-            element: attention(into, { items }, kitFor('overview', rollback)),
-          })),
-        );
-      }
+    }
+    if (body.pickProblem !== null) {
+      topDraws.push(drawEmptyLine(body.pickProblem));
+    }
+    const items = body.attention;
+    if (items.length > 0) {
+      topDraws.push(
+        parts.draw('attention', overviewTop, (attention, into, rollback) => ({
+          element: attention(into, { items }, kitFor('overview', rollback)),
+        })),
+      );
+    }
+    if (data !== null && body.hasStats) {
       topDraws.push(
         parts.draw('stats', overviewTop, (stats, into, rollback) => ({
           element: stats(into, statsOf(data), kitFor('overview', rollback)),
+        })),
+      );
+    }
+    if (body.tableEmpty !== null) {
+      topDraws.push(drawEmptyLine(body.tableEmpty));
+    } else if (data !== null) {
+      topDraws.push(
+        parts.draw('columns', overviewTop, (columns, into, rollback) => ({
+          element: columns(into, kitFor('overview', rollback)),
         })),
       );
       for (const row of data.tasks) {
@@ -411,6 +430,11 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
     topDraws.push(drawBottomBar(overviewBottom, 'overview', data));
     taskRows.querySelector('.is-cursor')?.scrollIntoView({ block: 'nearest' });
   };
+
+  const drawEmptyLine = (input: EmptyInput): DrawnRoot =>
+    parts.draw('empty', overviewTop, (empty, into, rollback) => ({
+      element: empty(into, input, kitFor('overview', rollback)),
+    }));
 
   const drawTaskRow = (
     state: FactoryPageState,

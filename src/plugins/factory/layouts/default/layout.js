@@ -115,10 +115,6 @@ const layout = {
     const root = paneRoot(parent, kit, 'overview');
     const body = kit.el(root, 'div', 'factory-scroll');
     kit.top(body);
-    const head = kit.el(body, 'div', 'factory-columns');
-    for (const [column, label] of COLUMNS) {
-      kit.el(head, 'span', `factory-cell factory-cell--${column}`, label);
-    }
     kit.rows(body);
     kit.bottom(root);
     return { element: root };
@@ -146,6 +142,19 @@ const layout = {
       line.append(item.text);
     }
     return box;
+  },
+  empty(parent, input, kit) {
+    const line = kit.emptyState(parent, input.text);
+    line.classList.add('factory-empty');
+    line.classList.toggle('is-loading', input.isLoading);
+    return line;
+  },
+  columns(parent, kit) {
+    const head = kit.el(parent, 'div', 'factory-columns');
+    for (const [column, label] of COLUMNS) {
+      kit.el(head, 'span', `factory-cell factory-cell--${column}`, label);
+    }
+    return head;
   },
   stats(parent, input, kit) {
     const stats = kit.el(parent, 'div', 'factory-stats');

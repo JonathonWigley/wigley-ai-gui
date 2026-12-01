@@ -24,6 +24,10 @@
   color: var(--wg-fg-tertiary);
 }
 
+.factory-empty.is-loading {
+  color: var(--wg-fg-tertiary);
+}
+
 .factory-hint {
   color: var(--wg-fg-tertiary);
   font-size: var(--wg-text-12);

@@ -6,8 +6,10 @@ import type { FactoryLayout } from '../../layouts/layout';
 const LAYOUT_PARTS: Record<keyof FactoryLayout, true> = {
   overview: true,
   header: true,
+  empty: true,
   attention: true,
   stats: true,
+  columns: true,
   taskRow: true,
   walk: true,
   walkHeader: true,

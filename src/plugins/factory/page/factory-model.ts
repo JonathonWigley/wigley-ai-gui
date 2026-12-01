@@ -20,6 +20,7 @@ import type {
   ConfirmGroupInput,
   ConfirmSheetInput,
   DecisionInput,
+  EmptyInput,
   EvidenceInput,
   MarkTone,
   ProposalInput,
@@ -164,10 +165,11 @@ export function factoryOf(
 
 // `Needs your attention`'s items: main's error, the proposals to decide, the
 // report's blockers, then each paused and each missed task. Empty draws no
-// box.
+// box. The pick problem is no item: the overview draws it as its empty line.
 export function attentionItems(data: FactoryState): AttentionItemInput[] {
+  const reportError = data.status === 'unbound' ? null : data.error;
   const items: AttentionItemInput[] =
-    data.error === null ? [] : [{ strong: null, text: data.error }];
+    reportError === null ? [] : [{ strong: null, text: reportError }];
   const toDecide = data.tasks.reduce(
     (sum, task) => sum + (task.toDecide ?? 0),
     0,
@@ -205,6 +207,61 @@ export function attentionItems(data: FactoryState): AttentionItemInput[] {
     }
   }
   return items;
+}
+
+// What the overview draws below its header. `pickProblem`: main's pick
+// problem, drawn under the header while no strategy is picked. `hasStats`:
+// false while the first report runs. `tableEmpty`: the line drawn in place of
+// the table, null while the table has a row.
+export interface OverviewBody {
+  pickProblem: EmptyInput | null;
+  attention: AttentionItemInput[];
+  hasStats: boolean;
+  tableEmpty: EmptyInput | null;
+}
+
+const LOADING_LINE: EmptyInput = {
+  text: 'Running the factory report…',
+  isLoading: true,
+};
+
+const NO_TASKS_LINE: EmptyInput = {
+  text: 'No scheduled tasks this week.',
+  isLoading: false,
+};
+
+// The overview's body for main's state, null before its first value: the
+// loading line in place of the counts and the table until the first report,
+// else the no-tasks line in place of an empty table.
+export function overviewBodyOf(data: FactoryState | null): OverviewBody {
+  if (data === null) {
+    return {
+      pickProblem: null,
+      attention: [],
+      hasStats: false,
+      tableEmpty: LOADING_LINE,
+    };
+  }
+  const attention = attentionItems(data);
+  const isFirstReportRunning =
+    data.status === 'loading' && data.report === null;
+  if (isFirstReportRunning) {
+    return {
+      pickProblem: null,
+      attention,
+      hasStats: false,
+      tableEmpty: LOADING_LINE,
+    };
+  }
+  return {
+    pickProblem:
+      data.status === 'unbound'
+        ? { text: data.error ?? '', isLoading: false }
+        : null,
+    attention,
+    hasStats: true,
+    tableEmpty: data.tasks.length === 0 ? NO_TASKS_LINE : null,
+  };
 }
 
 export function statsOf(data: FactoryState): StatsInput {
