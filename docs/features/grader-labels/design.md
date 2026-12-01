@@ -87,6 +87,7 @@ changes it.
   | `Ctrl+j` / `Ctrl+k` | examples, judge | scroll the judge view a line (with `Shift`, half a page) |
   | `Ctrl+n` | criteria, examples, judge | new session |
   | `Alt+h` / `Alt+l` | core | criteria ↔ examples ↔ judge |
+  | `Alt+j` / `Alt+k` | core | between stacked panes: criteria ↕ examples ↕ judge |
   | `Enter` / `Esc` | box | accept / cancel the open box |
 
   `a` answers not applicable here rather than entering a box, and `i` is the one key that opens a box for typing.
