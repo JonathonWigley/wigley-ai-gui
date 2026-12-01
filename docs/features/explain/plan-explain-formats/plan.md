@@ -174,8 +174,8 @@ No user names, `wigley:` skills or home paths in `src/` (`check-boundary`).
 Critical path: 02 → 03 → 05 → 06 → 07
 
 ### Wave 1
-- [ ] [Git reads for the tour](01-git-reads.md)
-- [ ] [Format models and parsers](02-format-models.md)
+- [x] [Git reads for the tour](01-git-reads.md)
+- [x] [Format models and parsers](02-format-models.md)
 
 ### Wave 2
 - [ ] [Diagram and lane geometry](03-geometry.md) — after 02
@@ -196,7 +196,15 @@ Critical path: 02 → 03 → 05 → 06 → 07
 Review base: ea4c7d8d
 
 ### Groups
+- 01 · hard · 589e54b4 · diff read: fileAt, countCommits, diffStat on Git and in createProcessGit, fileAtHead gone, both fakes updated; wave 1 typecheck passes · concerns: numstat parse assumes an empty path only on renames; countCommits has no NaN guard
+- 02 · hard · 8a199f68 · diff read: every Produces export present in manifest.ts and page/model/*.ts, manifest listed after markdownBlocksManifest, PLUGIN_EXTRAS entry added; wave 1 typecheck, layers, styles, boundary pass; oxfmt applied in efc74812 · concerns: membersOf copied from validate-manifest.ts (core layer not importable) — worth lifting to src/shared later
 ### Contract changes
 ### Rulings
+- resolveCommit lifted to a local in createProcessGit and shared by a resolveRange helper — widens rather than copies the rev-parse run — style only · group 01
+- AGENTS.md git/ entry rewritten to name fileAt, countCommits and diffStat (not in Files; the old line went untrue) — keeps the doc true — none · group 01
+- plain strings must be non-empty after trim, as text fields — a whitespace-only id is a slip — a body with id ' ' is rejected · group 02
+- both diagram and image: error at .image and only the diagram is read — avoids a second .image error — none · group 02
+- Wave 1 lint: the changelog check fails because the written-ahead CHANGELOG entry shipped under 1.16.0; group 04 adds the Unreleased Added line — the plugin's first user-visible code lands there — none · main agent
+- oxfmt --check fails on README.md and agent-plugin/skills/explain/SKILL.md on main before this run; left as found (known pre-existing) · main agent
 ### Review rounds
 ### Test gate

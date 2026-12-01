@@ -1,6 +1,6 @@
 # 04 — Plugin shell, main part and fence frame
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · adds `ExplainChannel` and the fence seam (`FenceViews`) that 05 and 06 consume
 Wave: 2 · Depends on: 01, 02

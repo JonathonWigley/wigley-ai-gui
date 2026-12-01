@@ -1,6 +1,6 @@
 # 01 — Git reads for the tour
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: hard · adds three `Git` members that 04's `main/tour-git.ts` consumes
 Wave: 1 · Depends on: none
@@ -64,3 +64,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit 589e54b4 · proof: diff read: fileAt, countCommits, diffStat on Git and in createProcessGit, fileAtHead gone, both fakes updated; wave 1 typecheck passes · concerns: numstat parse assumes an empty path only on renames; countCommits has no NaN guard

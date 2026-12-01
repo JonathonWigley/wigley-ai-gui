@@ -1,6 +1,6 @@
 # 03 — Diagram and lane geometry
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: hard · adds the geometry types that 05 and 06 consume, and pins the arrow router
 Wave: 2 · Depends on: 02

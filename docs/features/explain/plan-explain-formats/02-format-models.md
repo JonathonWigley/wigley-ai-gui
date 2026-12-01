@@ -1,6 +1,6 @@
 # 02 — Format models and parsers
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: hard · adds the model types and parsers that 03, 04 and 06 consume, and pins every format rule
 Wave: 1 · Depends on: none
@@ -273,3 +273,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit 8a199f68 · proof: diff read: every Produces export present in manifest.ts and page/model/*.ts, manifest listed after markdownBlocksManifest, PLUGIN_EXTRAS entry added; wave 1 typecheck, layers, styles, boundary pass; oxfmt applied in efc74812 · concerns: membersOf copied from validate-manifest.ts (core layer not importable) — worth lifting to src/shared later

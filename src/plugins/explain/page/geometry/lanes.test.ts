@@ -1,0 +1,158 @@
+import { describe, expect, it } from 'vitest';
+import type { WalkHold, WalkPart, WalkStep } from '../model/walk';
+import { layoutWalk, SELF_LOOP_WIDTH } from './lanes';
+
+const part = (id: string): WalkPart => ({
+  id,
+  label: { text: id, tag: null },
+});
+
+const hold = (spec: string): WalkHold => {
+  const [partId, label] = spec.split('/');
+  return { part: partId, label: { text: label, tag: null } };
+};
+
+const step = (from: string, to: string, holds: string[] = []): WalkStep => ({
+  from,
+  to,
+  message: { text: `${from} to ${to}`, tag: null },
+  note: { text: 'note', tag: null },
+  holds: holds.map(hold),
+});
+
+const PARTS = [part('a'), part('b'), part('c')];
+
+const differences = (values: number[]): number[] =>
+  values.slice(1).map((value, index) => value - values[index]);
+
+describe('layoutWalk', () => {
+  it('layoutWalk_PartsAndSteps_EvenLanesAndRows', () => {
+    const steps = [
+      step('a', 'b'),
+      step('b', 'b'),
+      step('c', 'a'),
+      step('b', 'c'),
+    ];
+
+    const geometry = layoutWalk(PARTS, steps);
+
+    expect(geometry.lanes.map((lane) => lane.part)).toEqual(PARTS);
+    const laneSteps = differences(geometry.lanes.map((lane) => lane.x));
+    expect(laneSteps[0]).toBeGreaterThan(0);
+    expect(new Set(laneSteps).size).toBe(1);
+    const rowSteps = differences(geometry.messages.map((message) => message.y));
+    expect(rowSteps[0]).toBeGreaterThan(0);
+    expect(new Set(rowSteps).size).toBe(1);
+    expect(geometry.messages[0].y).toBeGreaterThan(geometry.headerHeight);
+    expect(geometry.height).toBeGreaterThan(geometry.messages[3].y);
+
+    const laneX = (id: string) =>
+      geometry.lanes.find((lane) => lane.part.id === id)!.x;
+    for (const message of geometry.messages.filter((each) => !each.isSelf)) {
+      const fromX = laneX(message.step.from);
+      const toX = laneX(message.step.to);
+      expect(message.points).toEqual([
+        { x: fromX, y: message.y },
+        { x: toX, y: message.y },
+      ]);
+      expect(message.labelAt).toEqual({ x: (fromX + toX) / 2, y: message.y });
+    }
+    const backwards = geometry.messages[2];
+    expect(backwards.points[0].x).toBeGreaterThan(backwards.points[1].x);
+
+    const self = geometry.messages[1];
+    expect(geometry.messages.map((message) => message.isSelf)).toEqual([
+      false,
+      true,
+      false,
+      false,
+    ]);
+    expect(self.points).toHaveLength(4);
+    for (const point of self.points) {
+      expect(point.x).toBeGreaterThanOrEqual(laneX('b'));
+      expect(point.x).toBeLessThanOrEqual(geometry.width);
+    }
+    expect(self.labelAt).toEqual({
+      x: laneX('b') + SELF_LOOP_WIDTH,
+      y: self.y,
+    });
+  });
+
+  it.each([
+    {
+      case: 'never released',
+      holdsByStep: [[], ['a/lock'], [], []],
+      spans: [['a', 1, 3, false, 0]],
+    },
+    {
+      case: 'released later',
+      holdsByStep: [['b/lock'], [], ['b/lock'], []],
+      spans: [['b', 0, 2, true, 0]],
+    },
+    {
+      case: 'nested on one part',
+      holdsByStep: [['a/lock'], ['a/token'], [], ['a/lock']],
+      spans: [
+        ['a', 0, 3, true, 0],
+        ['a', 1, 3, false, 1],
+      ],
+    },
+    {
+      case: 'same label on another part',
+      holdsByStep: [['a/lock'], [], ['c/lock'], []],
+      spans: [
+        ['a', 0, 3, false, 0],
+        ['c', 2, 3, false, 0],
+      ],
+    },
+    {
+      case: 'opened at a release step',
+      holdsByStep: [['b/lock'], [], ['b/lock', 'b/token'], []],
+      spans: [
+        ['b', 0, 2, true, 0],
+        ['b', 2, 3, false, 1],
+      ],
+    },
+    {
+      case: 'release does not reopen',
+      holdsByStep: [['b/lock'], ['b/lock'], [], ['b/lock']],
+      spans: [
+        ['b', 0, 1, true, 0],
+        ['b', 3, 3, false, 0],
+      ],
+    },
+  ] satisfies {
+    case: string;
+    holdsByStep: string[][];
+    spans: [string, number, number, boolean, number][];
+  }[])('layoutWalk holds $case', ({ holdsByStep, spans }) => {
+    const steps = holdsByStep.map((holds) => step('a', 'c', holds));
+
+    const geometry = layoutWalk(PARTS, steps);
+
+    expect(
+      geometry.holds.map((span) => [
+        span.hold.part,
+        span.fromStep,
+        span.toStep,
+        span.released,
+        span.depth,
+      ]),
+    ).toEqual(spans);
+    for (const span of geometry.holds) {
+      expect(span.y1).toBe(geometry.messages[span.fromStep].y);
+      expect(span.y2).toBe(
+        span.released ? geometry.messages[span.toStep].y : geometry.height,
+      );
+    }
+    for (const inner of geometry.holds) {
+      for (const outer of geometry.holds) {
+        const isNestedInside =
+          inner.hold.part === outer.hold.part && inner.depth > outer.depth;
+        if (isNestedInside) {
+          expect(inner.x).toBeGreaterThan(outer.x);
+        }
+      }
+    }
+  });
+});
