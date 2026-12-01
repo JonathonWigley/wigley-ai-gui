@@ -42,8 +42,10 @@ changes it.
   - `label <criterion> <example> yes|no|na [--note <text>] --json`, `label <criterion> <example> --undo --json`
   - `example drop <example> --reason <text>`, `example undrop <example>`
 - Exit 4 is a refusal: its last non-empty stderr line is the problem. Any other non-zero exit reads
-  `doc-trial <verb> exited <code>`, and a timeout `doc-trial <verb> timed out`, where `<verb>` is the first two
-  arguments.
+  `doc-trial <verb> exited <code>`, and a timeout `doc-trial <verb> timed out`, where `<verb>` is the command's name:
+  `label`, `labels criteria`, `labels examples`, `labels show`, `example drop` or `example undrop`.
+- The app passes a note and a drop reason glued to their flag (`--note=<text>`, `--reason=<text>`), so a value
+  that starts with `-` is never read as an option.
 - Main watches only the folders the criteria reply names in `watch`, with a 2 s debounce, and reads again on a
   change. It never opens a suite, private-home or label file itself.
 
@@ -194,8 +196,11 @@ The criteria pane's status line and each pane's empty line, verbatim:
   interface; its own tests drive a fake `ProcessRunner`.
 - The channel (`LabelsChannel` in `contract.ts`): `examples`, `show`, `answer`, `undo`, `drop` and `undrop` from the
   page; `changed` from main after a watched change or a write, when the page reads again.
-- The `labels.state` slot carries the criteria to the page. The page's state rules (`page/labels-state.ts`) are
-  pure: ordering, filters, cursor moves, the next example to label, the waiting note and the undo return.
+- The `labels.state` slot carries the criteria to the page, already in order: main sorts them by
+  `distanceToCalibrate` in `contract.ts`, the one home of the order rule. The page's state rules
+  (`page/labels-state.ts`) are pure: filters, cursor moves, the next example to label, the waiting note and the undo
+  return.
 - Outside a live run (the self-test and a drive run) the binding is a fixture: a stand-in `doc-trial` Python script
   and its `suite/state.json` written into the run's home, so a run needs no doc-trial installed. A drive run's
-  `labels.seed` writes it again. The demo step holds an in-memory sample in place of doc-trial for its length.
+  `labels.seed` writes it again, and `labels.bindScript` binds another script (or none) for the run, so a drive
+  check can reach a real doc-trial, the unbound state or a refusing script. The demo step holds an in-memory sample in place of doc-trial for its length.

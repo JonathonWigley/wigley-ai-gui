@@ -48,12 +48,15 @@ Decisions:
   add them.
 - Reader rules for `script`:
   - It is a non-empty string.
-  - It is a path that starts with `~/`, `/`, `\` or a drive letter (`C:`). The regex is `/^(~[\\/]|[\\/]|[A-Za-z]:)/`.
-    A bare program name is refused: the app runs the value as a Python script (Decision 14), never as a program.
+  - It is a path that starts with `~/` or `~\`, `/`, `\`, or a drive letter and its separator (`C:\`, `C:/`). The
+    regex is `/^(~[\\/]|[\\/]|[A-Za-z]:[\\/])/`. A drive-relative path (`C:doc-trial`) is refused: it resolves
+    against that drive's working folder. A bare program name is refused: the app runs the value as a Python script
+    (Decision 14), never as a program.
   - Any other value refuses with the reason `script: not a path from / or ~`. A relative path, such as
     `bin/doc-trial`, is refused, because no path field resolves against the working folder
     (writing-auri-json skill, The file).
-  - The reader returns `{ script }`, with every other key dropped. The reader does not expand `~`: 05's start does
+  - Labels supports only `{ script }`. The reader returns `{ script }`, with every other key dropped. (The registry's
+    `strategyLabel` reads a section's `label` itself for the Settings pick list; the reader does not keep it.) The reader does not expand `~`: 05's start does
     that, because `read` is pure and gets no home folder.
 - The reason for a section that is not an object is `"labels" is not an object`.
 - Manifest, copying `src/plugins/backlog/manifest.ts` for the strategy setting:
@@ -89,15 +92,19 @@ Tests:
   - `~/wigley-agents/tools/doc-trial/doc-trial` → accepted
   - `/opt/doc-trial/doc-trial` → accepted
   - `C:\tools\doc-trial\doc-trial` → accepted
-  - a section with an extra key `{ script: '~/wigley-agents/tools/doc-trial/doc-trial', label: 'x' }` → accepted as `{ script: '~/wigley-agents/tools/doc-trial/doc-trial' }`
+  - `~\tools\doc-trial` → accepted (the `~` branch with a backslash)
+  - `\x` → accepted (the leading-separator branch with a backslash)
+  - `{ script: 'C:doc-trial' }` (drive-relative) → refused, `script: not a path from / or ~`
+  - a section with an extra key `{ script: '~/wigley-agents/tools/doc-trial/doc-trial', extra: 'x' }` → accepted as `{ script: '~/wigley-agents/tools/doc-trial/doc-trial' }`
   - `[]` → refused, `"labels" is not an object`
   - `{}` → refused, `script: not a path from / or ~`
   - `{ script: '' }` → refused, the same reason
   - `{ script: 4 }` → refused, the same reason
   - `{ script: 'bin/doc-trial' }` → refused, the same reason
   - `{ script: 'doc-trial' }` (a bare program name) → refused, the same reason
-  The break each row catches: a dropped `~`, absolute or drive-letter branch, a relative path or bare name let through, a missing type check,
-  an extra key kept.
+  The break each row catches: a dropped `~`, separator or drive-letter branch (each branch has an accepted row that
+  fails when it is dropped: `~/…` and `~\…`, `/opt/…` and `\x`, `C:\…`), a drive letter accepted without its
+  separator, a relative path or bare name let through, a missing type check, an extra key kept.
 - No test for the schema record, the `FEATURE_KEYS` entry or the manifest. The compiler and the existing
   `scripts/readme-coverage.test.mts` hold them (the README written ahead names `labels` and `labels.strategy`).
 

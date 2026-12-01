@@ -230,7 +230,8 @@ New, in `src/plugins/labels/`:
 - `main/labels-main.ts` and its test: state, watch, the write queue and the undo stack, built over an injected
   `DocTrialCli` so main's tests drive the fake (Decision 13)
 - `main/doc-trial-cli.ts`: the only spawn of doc-trial
-- `main/demo-steps.ts`, `main/selftest-fixture.ts`, `main/selftest-script.ts`
+- `main/demo-steps.ts`, `main/selftest-fixture.ts`, `main/selftest-script.ts`, `main/drive-actions.ts`
+  (`labels.seed`, `labels.bindScript`)
 - `page/start.ts`, `page/labels-view.ts`, `page/labels-state.ts` (pure, DOM-free), `page/labels.css`
 - `page/layout/read-layout.ts`, `page/layout/labels-kit.ts`, `page/demo-steps.ts`
 - `layouts/layout.d.ts`, `layouts/default/layout.js`, `layouts/default/layout.css`
@@ -274,6 +275,8 @@ export interface LabelsChannel extends ChannelShape { // page → main invokes; 
   messages: { changed: Record<string, never> };      // after a watched change or a write; the page re-asks
 }
 export type LabelsWriteResult = { ok: true } | { ok: false; problem: string };
+// Decision 8's distance, the one home of the order rule: main sorts the slot by it, the page reads it for "<n> to go"
+export function distanceToCalibrate(criterion: LabelsCriterion, need: number): number;
 ```
 
 `main/doc-trial-cli.ts` (produced by 05):

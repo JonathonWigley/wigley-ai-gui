@@ -158,11 +158,12 @@ Tests:
     and `na`. Each raises `SuiteError` naming the value. The `na` row catches `_read_control`
     checking against the widened `LABEL_VALUES`.
   - new `SkippedLabelsTests.test_na_labels_and_dropped_examples_are_not_judged`. Build two dev
-    examples labelled `yes`, one example labelled `na`, and one example labelled `yes` and then
-    dropped (write its `dropped` line into its `example.toml`). Assert:
+    examples labelled `yes`, one example labelled `na`, one example labelled `yes` and then
+    dropped, and one example labelled `na` and then dropped (write each `dropped` line into its
+    `example.toml`). Assert:
     - the `FakeAsk` prompts name only the two `yes` examples
     - `entry["dev"]["n_yes"] + entry["test"]["n_yes"]` is 2
-    - `entry["dropped_examples"]` is 1
+    - `entry["dropped_examples"]` is 2: a dropped label counts whatever its value
   - new `UndoLabelTests.test_undo_steps_back_one_answer`. A table. Each row builds its history, and
     appends each `undo` in it as the `undo_label` result. Then the row runs one more `undo_label`
     and checks the row it returns. Rows (history → the returned row):
@@ -170,10 +171,15 @@ Tests:
     - `[yes, no]` → the `yes` row with `by: "undo"`, every other field equal, `at` included
     - `[yes, no, undo]` → a `clear` row with `by: "undo"`. This is "yes, no, undo, undo → clear",
       and it catches a toggle that restores `no`.
-    - `[yes, undo, no]` → the `yes` row with `by: "undo"`. This is "yes, undo, no, undo → yes".
+    - `[yes, undo, no]` → a `clear` row with `by: "undo"`. The stack replays as: `yes` pushes, the
+      undo row pops it, `no` pushes, and this undo pops `no` and leaves the stack empty. It catches an
+      undo that restores `yes` by skipping the pop of an undo row.
     - `[no(stale), yes]` → the stale `no` row with `by: "undo"`, so `current_labels` counts it
       stale. Build the stale row with `dataclasses.replace(row, criterion_sha="an-older-sha")`, the
       way `test_stale_last_row_hides_a_valid_earlier_row` does.
+  - new `UndoLabelTests.test_undo_keeps_the_copied_at_for_the_private_note_join`. A private example
+    answers `yes --note A`, then `no --note B`, then `--undo` runs through the command. The appended
+    row's `at` equals the `yes` row's `at`, and `private_notes(c)[(e, at)]` is `A`.
   - new `UndoLabelTests.test_undo_with_nothing_to_pop_raises`. Rows: no rows · `[yes, undo]`. Each
     raises `SuiteError` naming the example id.
 - `test_suite.py`:
@@ -224,6 +230,12 @@ Tests:
   - new `test_json_prints_the_written_object`. Rows (argv after an earlier `yes` on `ex-a` → parsed
     stdout): `ex-b yes --json` → `{"schema": "doc-trial.labels.written/1", "example": "ex-b", "label": "yes", "split": split_for("ex-b")}`
     · `ex-a --undo --json` → the same shape with `"label": None`.
+  - new `test_undo_of_a_dropped_example_is_allowed`: `yes` on `ex-a`, `drop`, then `--undo` → exit 0, and
+    the last row is a `clear` row with `by: "undo"`.
+  - new `test_a_glued_value_starting_with_a_dash_is_stored_verbatim`. Rows: `ex-a yes --note=-x` → the
+    row's `note` is `-x` · `example drop ex-a --reason=- dup` → `dropped` is `- dup`. Both exit 0. The app
+    (05) passes `--note=<text>` and `--reason=<text>` in this glued form, because argparse reads a
+    spaced value that starts with `-` as an option and exits 4.
   - new `test_next_skips_na_and_dropped_examples_and_shows_a_cleared_one`. Rows (state of `ex-a` →
     first line of `--next`): labelled `na` → `example ex-b` · dropped → `example ex-b` · labelled
     `yes`, then undone to `clear` → `example ex-a`.

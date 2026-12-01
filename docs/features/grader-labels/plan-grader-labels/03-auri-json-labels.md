@@ -35,7 +35,9 @@ Decisions:
   plugin bumps `version` in both manifests, in the same commit. `auri.json` is a file of the
   `wigley` plugin. No other task of this plan changes the plugin, so this task makes the run's one
   bump.
-  - Part: MINOR. The section adds a capability the app can bind to.
+  - Part: no part rule in the marketplace `AGENTS.md` names one; MINOR is chosen, since a new
+    `auri.json` key is a new feature. The sibling `retro` and `backlog` sections of
+    `wigley-ai-marketplace/plugins/wigley/auri.json` are the shape to follow.
   - Run `git -C ~/Documents/.worktrees/ai-grader-labels fetch origin`. Then read the current version
     from `origin/main:wigley-ai-marketplace/plugins/wigley/.claude-plugin/plugin.json`.
   - Write the new version to both manifests. The two values must be equal.

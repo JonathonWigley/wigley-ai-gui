@@ -57,6 +57,9 @@ Produces:
     };
     messages: { changed: Record<string, never> };
   }
+  // Decision 8's distance: max(0, need − labels.test.yes) + max(0, need − labels.test.no). Pure; the one home of
+  // the order rule. Main sorts by it; 06 reads it only for the "<n> to go" text.
+  export function distanceToCalibrate(criterion: LabelsCriterion, need: number): number;
   ```
 - In `src/plugins/labels/main/doc-trial-cli.ts`, exactly as plan.md names them:
   ```ts
@@ -108,6 +111,11 @@ forces them:
 The contract file's header comment says that the slot holds counts only and why (Decision 11). Task 06 adds
 `LabelsPlace` and `labelsPlaceSlot` to this file later.
 
+`distanceToCalibrate` lives in `contract.ts` because it is the one rule both parts read: `scripts/layer-rules.mts`
+lets `main/` and `page/` each import their own plugin's `contract.ts`, and neither may import the other. The
+contract layer may import only `src/contracts` and its dependencies' contracts, so the function imports nothing
+beyond the types in its own file.
+
 **Manifest** (modify 04's). Add:
 - `settings.layout: 'default'`, `settingControls.layout: 'layout'`, `settingInfo.layout`: label `Layout`,
   description `The Labels layout: a folder name in labels' layouts folder, or default.`
@@ -123,7 +131,9 @@ The contract file's header comment says that the slot holds counts only and why 
   expanded. On each call it first resolves Python with `processes.resolveProgram('python')`, which gives a program
   and its own leading `args`. No Python rejects with `new Error(programNotFoundMessage('python'))`
   (`src/shared/program-lookup.ts`). It then checks `files.stat(script)`. No file rejects with
-  `new Error('No doc-trial script at <script>')`. Both run nothing. Otherwise it runs
+  `new Error('No doc-trial script at <script>')`. A `stat` that rejects rejects with
+  `new Error('doc-trial script could not be checked at <script>')`, with no error text appended (pool-cli appends
+  `errorText`; Labels keeps every rejection a fixed text, per Privacy below). All three run nothing. Otherwise it runs
   `processes.run(<program>, [...<its args>, '-X', 'utf8', script, ...docTrialArgs], { timeoutMs, signal })`, with no
   shell and no `cwd`. Main takes either rejection as any failed run (below): `status: 'refused'` with the text as
   the problem line. The table below lists `docTrialArgs`.
@@ -134,13 +144,16 @@ The contract file's header comment says that the slot holds counts only and why 
   | `criteria(signal)` | `labels criteria` | `labels criteria --json` | 60 s, and `signal` |
   | `examples(c)` | `labels examples` | `labels examples <c> --json` | 60 s |
   | `show(c, e)` | `labels show` | `labels show <c> <e> --json` | 30 s |
-  | `label(c, e, v, note)` | `label` | `label <c> <e> <v> --json`, with `--note <note>` after `<v>` only when `note !== ''` | 30 s |
+  | `label(c, e, v, note)` | `label` | `label <c> <e> <v> --json`, with the one arg `--note=<note>` after `<v>` only when `note !== ''` | 30 s |
   | `label(c, e, 'undo', _)` | `label` | `label <c> <e> --undo --json` (the note is ignored) | 30 s |
-  | `setDropped(e, reason)` | `example drop` | `example drop <e> --reason <reason>` | 30 s |
+  | `setDropped(e, reason)` | `example drop` | `example drop <e> --reason=<reason>` (one arg) | 30 s |
   | `setDropped(e, null)` | `example undrop` | `example undrop <e>` | 30 s |
 
   Keep the four timeouts as private named constants. Name the verb by the second column, never by `args.slice`,
   because `label`'s second arg is a criterion id.
+  The note and the reason go glued to their flag (`--note=<text>`, `--reason=<text>`): argparse reads a separate
+  value that starts with `-` as an option and refuses it, so `--note -1 early` would exit 4. Task 01 tests that
+  doc-trial stores a glued value verbatim.
 - Outcomes, in this order (Decision 16):
   1. A run that cannot start, or a run its signal stopped, rejects with the runner's own error, unchanged.
   2. `timedOut` → `new Error('doc-trial <verb> timed out')`.
@@ -199,9 +212,9 @@ drive a fake `DocTrialCli` (Decision 13). Its shape copies `factory/main/start.t
   ends under an older generation, or after `dispose`, changes nothing.
 - **A run that succeeds.**
   1. It sets `status: 'ready'`, `problem: null`, and `need` from the reply.
-  2. It sets `criteria` in Decision 8's order: by `max(0, need − labels.test.yes) + max(0, need − labels.test.no)`,
-     closest first, then by `id`. Use the reply's `need`, not a literal 30. The slot carries this order, and the
-     page draws it as it comes.
+  2. It sets `criteria` in Decision 8's order: by `distanceToCalibrate(criterion, need)` (`contract.ts`), closest
+     first, then by `id`. Use the reply's `need`, not a literal 30. The slot carries this order, and the page draws
+     it as it comes; no other module sorts criteria.
   3. It publishes, logs `loaded <n> criteria`, sets the watch from the reply's `watch`, and calls `deps.sendChanged()`.
 - **A run that fails** (any rejection that is not this run's own abort).
   1. It sets `status: 'refused'` and `problem: errorText(error)`.
@@ -211,8 +224,9 @@ drive a fake `DocTrialCli` (Decision 13). Its shape copies `factory/main/start.t
   take the same status, each with its own problem text. `LabelsState` has no other failure status.
 - **The watch** (Decision 2). After each ready run:
   1. Take the reply's `watch`, deduplicated and sorted, and `deps.files.stat` each path.
-  2. Keep each path that is a folder. Log `not watched (missing): <path>` for each other path. `files.watch` creates
-     a missing folder, so it is never called on one.
+  2. Keep each path that is a folder. Log `not watched (missing): <path>` for each other path. A `stat` that rejects
+     logs `not watched (error): <path>` and counts the path as missing. `files.watch` creates a missing folder, so
+     it is never called on one.
   3. When the run's generation is no longer current, stop.
   4. When the sorted list of kept folders equals the watched list, keep the watches as they are.
   5. Otherwise dispose the old watches and call `deps.files.watch(path, changeSeen, { recursive: true, onMissed:
@@ -221,6 +235,9 @@ drive a fake `DocTrialCli` (Decision 13). Its shape copies `factory/main/start.t
   `changeSeen` clears the debounce timer and sets a new one for `WATCH_DEBOUNCE_MS`. The timer requests a run.
   `watchFailed` logs `watch failed: <path>`, forgets the watched list (so the next ready run subscribes again), and
   requests a run. These log lines name folders only, never record text.
+  6. Record whether the watch is **whole**: every folder of the reply's `watch` is watched now (none missing, none
+     whose `stat` or `watch` failed). A binding change, `dispose` and `watchFailed` set it to not whole. The writes
+     read it (below).
 - **`refresh()`.** It requests a run. While unbound it does nothing.
 - **Handlers.** Each one acts on the current cli.
   - `examples(criterion)` and `show(criterion, example)`. They return the cli's promise. While unbound, they reject
@@ -228,15 +245,26 @@ drive a fake `DocTrialCli` (Decision 13). Its shape copies `factory/main/start.t
     texts above, or doc-trial's refusal line.
   - Writes go through one `createSerialQueue()`, so two quick answers never run doc-trial at once, and `undo` sees
     the stack after every earlier write.
-  - `answer(criterion, example, value, note)`. It calls `cli.label(criterion, example, value, note)`. On success,
-    and only while the generation is the one the write started under, it pushes `{ criterion, example }` onto the
-    undo stack. It then calls `deps.sendChanged()`, requests a run, and resolves `{ ok: true }`. A failure resolves
-    `{ ok: false, problem: errorText(error) }`. It pushes nothing and sends nothing.
+  - **Generation guard.** Each write handler captures the generation and the cli when it is called, before it
+    queues. When the queue reaches it and the generation has moved on (a `rebind`, `reload` or `dispose` since), it
+    runs nothing and resolves `{ ok: false, problem: 'Labels changed: read them again' }` (`undo` adds
+    `criterion: null, example: null`). A write that settles under a newer generation pushes, pops and sends nothing,
+    and resolves the same problem.
+  - **After a successful write** (the shared tail of `answer`, `undo`, `drop` and `undrop`): call
+    `deps.sendChanged()`. Then, when the watch is whole (step 6 above), request no criteria run: doc-trial's write
+    touches a watched folder, and the watch's debounced run refreshes the counts, so one answer costs one
+    `labels criteria` run, not two. When the watch is not whole, request a run at once.
+  - `answer(criterion, example, value, note)`. It calls `cli.label(criterion, example, value, note)`. On success it
+    pushes `{ criterion, example }` onto the undo stack, runs the shared tail and resolves `{ ok: true }`. A failure
+    resolves `{ ok: false, problem: errorText(error) }`. It pushes nothing and sends nothing.
   - `undo()` (Decision 9). With an empty stack it resolves
     `{ ok: false, problem: 'Nothing to undo', criterion: null, example: null }` and runs nothing. Otherwise it calls
-    `cli.label(top.criterion, top.example, 'undo', '')`. On success it pops the entry, sends `changed`, requests a
-    run, and resolves `{ ok: true, criterion, example }`. On failure the entry stays on the stack, and it resolves
-    `{ ok: false, problem, criterion, example }`.
+    `cli.label(top.criterion, top.example, 'undo', '')`. On success it pops the entry, runs the shared tail and
+    resolves `{ ok: true, criterion, example }`. On failure it resolves `{ ok: false, problem, criterion, example }`:
+    - a `DocTrialRefusal` (doc-trial has nothing to pop for that example, so a retry would refuse again) drops the
+      entry from the stack
+    - any other failure (a timeout, an exit code, no JSON, a run that cannot start) leaves the entry, so the next
+      `undo` retries it
   - `drop(example, reason)` (Decision 4). A reason that is empty after `trim()` resolves
     `{ ok: false, problem: 'A drop needs a reason' }` and runs nothing. Otherwise it calls
     `cli.setDropped(example, reason.trim())`. Success and failure work as in `answer`, without the stack.
@@ -246,6 +274,8 @@ drive a fake `DocTrialCli` (Decision 13). Its shape copies `factory/main/start.t
   - Undo covers answers only. A drop is undone by undrop (Decision 9).
 - **`dispose()`.** It raises the generation, aborts the run in flight, disposes the watches and clears the debounce
   timer. Later results and handler calls publish and send nothing.
+- **Kept criteria are this binding's only.** Starting over sets `criteria` to `[]` (step 3), so a refusal after a
+  rebind publishes `criteria: []`, never the last binding's list.
 
 **`start.ts`: the wiring.** It copies the order in `src/plugins/live-view/main/start.ts` and the binding read of
 `src/plugins/backlog/main/start.ts` (`currentBinding`, near line 954).
@@ -277,7 +307,7 @@ drive a fake `DocTrialCli` (Decision 13). Its shape copies `factory/main/start.t
   text, or doc-trial's one refusal line. That is also why stderr is not appended to an exit code, and why
   `JSON.parse`'s message is dropped.
 - Main writes no plugin data. Its log lines are `unbound`, `loaded <n> criteria`, `refused: <problem>`,
-  `not watched (missing): <path>` and `watch failed: <path>…`. Write failures are not logged. They reach the page's
+  `not watched (missing): <path>`, `not watched (error): <path>` and `watch failed: <path>…`. Write failures are not logged. They reach the page's
   toast as `problem`.
 
 **Demo.** This task sets no `demoSkip` and writes no demo step. Task 07 adds the demo step, the self-test fixture
@@ -290,6 +320,10 @@ GIVEN a ready read whose `watch` names two folders WHEN a file under one changes
 read runs, 2 s after the last change
 GIVEN two answers this sitting WHEN `undo` runs twice THEN doc-trial gets `--undo` for the second answer, then the
 first, and each resolves with that answer's criterion and example
+GIVEN every watch folder live WHEN an answer succeeds THEN the page hears `changed` at once and one criteria read runs,
+after the watch's debounce
+GIVEN an answer queued behind another write WHEN the binding changes before it runs THEN it runs nothing and resolves
+`Labels changed: read them again`
 GIVEN doc-trial exits 4 with `example e9 not found` on stderr WHEN `show` runs THEN it rejects with that line as a
 `DocTrialRefusal`
 GIVEN doc-trial exits 1 with a traceback on stderr WHEN any call runs THEN its error reads `doc-trial <verb> exited 1`
@@ -297,11 +331,14 @@ and holds no stderr text
 
 Tests:
 - `src/plugins/labels/main/doc-trial-cli.test.ts`, over `FakeProcesses` (as `teamcity-cli.test.ts` uses it):
-  - `it.each` **args**: one row per line of the args table above. Script `resolveProgram('python')` to a program with
-    leading args, a stat that finds the script, and a valid reply, and assert the one recorded run's program and
-    args: the Python args, then `-X utf8`, the script path, then the table's args. The args are a protocol that doc-trial parses, so they are
-    pinned in full. Breaks caught: a `--note ''` sent, a `--json` dropped, `--undo` with a value, drop and undrop
-    swapped.
+  - `it.each` **args**: one row per line of the args table above, with `label` as two named rows, `label with a
+    note` (note `checked`, args end `yes --note=checked --json`) and `label with no note` (note `''`, no `--note`
+    arg), plus a row with note `-1 early` (one arg `--note=-1 early`) and a drop row with reason `- dup` (one arg
+    `--reason=- dup`). Script `resolveProgram('python')` to a program with leading args, a stat that finds the
+    script, and a valid reply, and assert the one recorded run's program and args: the Python args, then
+    `-X utf8`, the script path, then the table's args. The args are a protocol that doc-trial parses, so they are
+    pinned in full. Breaks caught: a `--note ''` sent, a value split from its flag (a leading `-` then reads as an
+    option), a `--json` dropped, `--undo` with a value, drop and undrop swapped.
   - `it.each` **outcomes**, each row a call, a scripted result and the expected rejection (class and message):
     - `show`, exit 4, stderr `warn\nexample e9 not found\n` → `DocTrialRefusal`, `example e9 not found`
     - `show`, exit 4, empty stderr → `DocTrialRefusal`, `doc-trial labels show refused`
@@ -311,6 +348,8 @@ Tests:
     - `criteria`, `timedOut: true` → `doc-trial labels criteria timed out`
     - `criteria`, `resolveProgram('python')` finds nothing → `Error` with `programNotFoundMessage('python')`; no run recorded
     - `criteria`, `files.stat` finds no file → `Error`, `No doc-trial script at <script>`; no run recorded
+    - `criteria`, `files.stat` rejects `EACCES secret` → `Error`, `doc-trial script could not be checked at <script>`;
+      no run recorded; the message does not contain `EACCES`
     - `show`, stdout `not json {"task": "secret"}` → `doc-trial labels show printed no JSON`; also assert no `secret`
     - `examples`, stdout `[]` → `doc-trial labels examples printed no JSON`
     - `show`, schema `doc-trial.labels.show/2` → `doc-trial labels show printed schema doc-trial.labels.show/2, not doc-trial.labels.show/1`
@@ -333,9 +372,12 @@ Tests:
       `changed`
   - **a failed re-read keeps the criteria**: ready with two criteria, then `refresh`, then a rejection → `refused`,
     the same two criteria, the same `need`
-  - **criteria order**, `it.each` of criteria and `need: 30` → ids in published order. Rows: test 29 yes and 30 no
-    (distance 1) before 0 and 0 (60); a tie broken by id; counts past `need` clamp to 0. Break caught: `need`
-    ignored, a missing `max(0, …)`, dev counts used for test counts.
+  - **criteria order**, `it.each` of criteria and `need` → ids in published order. Rows: test 29 yes and 30 no
+    (distance 1) before 0 and 0 (60); a nearer criterion with a later id first; a tie broken by id; counts past
+    `need` clamp to 0; a `need` other than 30 (`need: 5`). Break caught: `need` ignored, a missing `max(0, …)`, dev
+    counts used for test counts. This table is the one test of the order rule; 06 does not repeat it.
+  - **`distanceToCalibrate`**, a small `it.each` in the same file over the contract function: 29/30 at need 30 → 1,
+    0/0 → 60, 40/40 → 0, 3/1 at need 5 → 6.
   - **stale runs**: a read in flight, then `rebind()` to another script, then the first read resolves → no state
     from it is published, and its signal is aborted. Also: `rebind()` with an equal binding starts no run, and
     `reload()` with an equal binding starts one.
@@ -348,10 +390,29 @@ Tests:
     - a re-read with the same `watch` → no new `watch` call
     - a re-read with `['/c']` → both old watches disposed, `/c` watched
     - `onError` → log `watch failed: /c` and one read at once; the next ready read subscribes to `/c` again
-  - **answer and undo**: answers A then B → `label` calls in order; `changed` after each; a criteria read requested.
-    Then `undo` → `label(B…, 'undo', '')` and `{ ok: true, criterion: B.c, example: B.e }`; `undo` → A; `undo` →
-    `Nothing to undo` with no cli call. A failed undo leaves its entry, so the next `undo` retries it. `rebind()` to
-    another script empties the stack.
+  - **watch errors**: a `stat` that rejects for `/x` → log `not watched (error): /x`, no `watch` call for it; a
+    `files.watch` that throws for `/a` → log `watch failed: /a: <error>`, and `/b` still watched
+  - **answer and undo**: answers A then B → `label` calls in order; `changed` after each. Then `undo` →
+    `label(B…, 'undo', '')` and `{ ok: true, criterion: B.c, example: B.e }`; `undo` → A; `undo` →
+    `Nothing to undo` with no cli call. `rebind()` to another script empties the stack.
+  - **failed undo**, `it.each`: the undo `label` rejects with `DocTrialRefusal('nothing to undo for e1')` → resolves
+    `{ ok: false, problem: 'nothing to undo for e1', criterion, example }` and the next `undo` moves to the entry
+    below; it rejects with `Error('doc-trial label timed out')` → the same shape, and the next `undo` retries the
+    same entry
+  - **a write's criteria run**, `it.each`: an answer with every watch folder live → `changed` sent, no `criteria`
+    call until the debounce timer fires after the watch's change; an answer with one watch folder missing (stat
+    null) → `changed` sent and one `criteria` call at once
+  - **generation guard**: an `answer` queued behind a pending write, then `rebind()`, then the first write settles →
+    the second runs no `label` call and resolves `Labels changed: read them again`; an `answer` whose `label`
+    settles after a `rebind()` → nothing pushed (a following `undo` resolves `Nothing to undo`) and no `changed`
+  - **drop and undrop failures**: `setDropped` rejecting `DocTrialRefusal('no such example')` → `drop` and `undrop`
+    each resolve `{ ok: false, problem: 'no such example' }`, no `changed`
+  - **refresh while unbound**: `refresh()` under `{ problem }` → no `criteria` call
+  - **rebind to a problem after ready**: ready with watches and a debounce timer set, then `rebind()` to
+    `{ problem }` → every watch disposed, the timer cleared (no read when it would have fired), `unbound` published
+    with `criteria: []`
+  - **refusal after a rebind**: ready with two criteria, `rebind()` to another script, its read rejects →
+    `refused` with `criteria: []`
   - **write failures**: `answer` whose `label` rejects with `DocTrialRefusal('example dropped')` →
     `{ ok: false, problem: 'example dropped' }`, no `changed`, no stack entry.
   - **writes run one at a time**: two `answer` calls made back to back → the second `label` call starts only after

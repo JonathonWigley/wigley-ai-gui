@@ -7,7 +7,8 @@ Wave: 4 · Depends on: 05, 06
 Plan: [plan.md](plan.md)
 
 Files (app):
-- modify `src/plugins/labels/main/start.ts` (the fixture branch in `currentBinding`, the demo hold in `cliFor`, the fixture write at start, the self-test script hand-over, the demo step, the drive action)
+- modify `src/plugins/labels/main/start.ts` (the fixture branch and the drive override in `currentBinding`, the demo hold in `cliFor`, the fixture write at start and the first rebind's wait on it, the self-test script hand-over, the demo step, the drive actions)
+- test `src/plugins/labels/main/start.test.ts` (05's file: add the run-mode and demo-hold rows)
 - modify `src/plugins/labels/page/start.ts` (call `registerDemoSteps`)
 - create `src/plugins/labels/main/selftest-fixture.ts`
 - create `src/plugins/labels/main/selftest-script.ts`
@@ -17,6 +18,7 @@ Files (app):
 - modify `scripts/check-layers.mts` (a `PLUGIN_EXTRAS` sublayer for the fixture's boundary test)
 - test `src/plugins/labels/main/selftest-fixture.test.ts`
 - test `src/plugins/labels/main/demo-steps.test.ts`
+- test `src/plugins/labels/main/drive-actions.test.ts`
 - test `src/plugins/labels/page/demo-steps.test.ts`
 
 Consumes:
@@ -25,7 +27,9 @@ Consumes:
 - `LabelsBinding` (`{ script: string } | { problem: string }`) ← 05
 - `LabelsCriterion`, `LabelsExampleRow`, `LabelsExampleView`, `LabelValue`, `LabelsContribution` ← 04, 05
 - the main log lines `loaded <n> criteria` and `refused: <problem>` ← 05
-- `labelsPagePart`, the page log lines and copy, `placeWrites` hold, and the commands `labels.showMode`, `labels.selectExample` ← 06
+- `labelsPagePart`, the page log lines and copy, `placeWrites` hold, and the commands `labels.showMode`, `labels.selectExample`, `labels.setHomeFilter`, `labels.setStateFilter` ← 06
+- 06's cursor rules (the first example cursor, the lost-row rule, `undid <example>` logged once the cursor is placed) and the pinned class names `.labels-example-task` and `.labels-judge-text` ← 06
+- `main/start.test.ts` and its `startMainPart` harness setup ← 05
 
 Produces:
 - In `src/plugins/labels/main/selftest-fixture.ts`:
@@ -41,7 +45,7 @@ Produces:
   - `export function sampleDocTrialCli(): DocTrialCli`
   - `export function registerDemoSteps(services: MainServices, deps: LabelsDemoMainDeps): Disposable`
   - `export interface LabelsDemoMainDeps { holdSample(cli: DocTrialCli): Disposable }`
-- In `src/plugins/labels/main/drive-actions.ts`: `export function addDriveActions(drive: DriveHost, deps: LabelsDriveDeps): void`, with `export interface LabelsDriveDeps { seed(): Promise<void> }`
+- In `src/plugins/labels/main/drive-actions.ts`: `export function addDriveActions(drive: DriveHost, deps: LabelsDriveDeps): void`, with `export interface LabelsDriveDeps { seed(): Promise<void>; bindScript(script: string | null): void }`
 - In `src/plugins/labels/page/demo-steps.ts`: `export function registerDemoSteps(services: PageServices, deps: LabelsDemoPageDeps): Disposable`
 
 Pattern:
@@ -54,6 +58,8 @@ Pattern:
 Decisions:
 - **Binding outside a live run.** No app self-test writes an `auri.json`. Backlog and Docs use a fixture binding constant whenever `services.runMode !== 'live'`. Labels does the same: in `currentBinding`, a run mode other than `live` returns `LABELS_FIXTURE_CONTRIBUTION`, whatever the registry and the `strategy` setting hold. 05's `cliFor` expands its `~` against `services.homeDir`, which is the temp home in a self-test or drive run. So the fixture runs no real doc-trial, and it needs no doc-trial installed.
 - **The fixture writes at start.** Main writes the fixture into a self-test or drive home that has none, as Backlog's `startFixture` does. Each self-test run's `open` writes it again, then calls `LabelsMain.reload()`.
+- **The first read waits for the fixture.** Outside a live run, the first `rebind` after `contributions.ready` also waits for the fixture-write promise, as Backlog hands its `started: fixture` promise on, so the first criteria read never races the write. A failed fixture write logs `fixture not written: <error>` (Backlog's line) and the first `rebind` still runs once the promise settles; its read then refuses with `No doc-trial script at <script>`, and the mode shows that refused state.
+- **Drive override.** A drive run can bind another script for its length: `currentBinding` checks, in this order, the demo hold (below), then a drive override, then the fixture binding outside a live run, then the live pick. The override is `{ script }` for a string (its `~` expanded by `cliFor` as usual) and, for `null`, `{ problem }` with the unbound text a live run gives when no plugin binds Labels (`pickProblemText(labelsReader.label, …)` for an empty pick, `No installed plugin binds Labels.`). Setting or clearing it calls `LabelsMain.reload()`.
 - **The fake doc-trial.** `writeLabelsFixture` writes two files under `<home>/dev/labels-fixture/`:
   - `doc-trial`: a Python 3 script, standard library only, run the way Decision 14 runs a script (`<python> -X utf8 <script> <args>`). It needs no executable bit, so the fixture sets no file mode and runs no process.
   - `suite/state.json`: the sample state below. The script reads it on every call and rewrites it on every write.
@@ -88,24 +94,27 @@ Decisions:
   - each example's record is three short sample lines (`USER: …`, `AGENT: …`, `USER: …`) that hold a markdown mark (`**bold**`) and two spaces of indent, so the screenshot shows the judge text drawn as typed
   - With this state, `settles-or-asks` sits at distance 6 (yes 27, no 27) and `asks-before-guessing` at 58, so the nearer criterion lists first though its id sorts later (Decision 8).
 - **The self-test's groups** (`labelsSelfTestScript`). `open()` returns the shown line `[labels] loaded 2 criteria`. Each step names its keys and the line it waits for. Lines are the `[labels] …` lines 05 and 06 log.
-  1. `open`, why "Space k l shows Labels, the nearer criterion first": `Space k l` → `shown`; `R` → `loaded 2 criteria`; `gg` → `criterion settles-or-asks` (screenshot `criteria`, `checksFit: true`)
-  2. `examples`, why "The example list follows the home, state and text filters": `Enter` → `examples focused`; `gg` → `example ex-101`; `j` → `example ex-103` (to label holds ex-101, ex-103 stale and ex-105); `f` → `home private`; `f` → `home public`; `f` → `home all`; `t` → `state labelled`; `t` → `state stale`; `t` → `state dropped`; `t` → `state all`; `t` → `state toLabel`; `/` then `105` → `example ex-105`; `Enter` → `filter 105`; `/` then `Esc` → `filter cleared`
+  A key whose expected line is a cursor log must move the cursor: 06 logs `criterion <id>` and `example <id>` only on a change. So a step that expects the cursor on a row it may already hold first moves off it with `G` (as Backlog's open group does) where the row it leaves is certain. Where a write's `changed` re-read may or may not have landed, the lost-row rule leaves the cursor on one of two rows, so those steps instead re-select the criterion (`j` then `k`): its first examples read is fresh, and 06's first-cursor rule puts the cursor on a known row. Traced below against 06's rules, with the default filters (home all, state to label) and to label holding ex-101, ex-103 (stale) and ex-105 at the start.
+  1. `open`, why "Space k l shows Labels, the nearer criterion first": `Space k l` → `shown`; `R` → `loaded 2 criteria`; `G` → `criterion asks-before-guessing` (the first slot value put the cursor on `settles-or-asks`); `gg` → `criterion settles-or-asks`, also expect `example ex-101` (the first read: the first row to label) (screenshot `criteria`, `checksFit: true`)
+  2. `examples`, why "The example list follows the home, state and text filters": `Enter` → `examples focused`; `G` → `example ex-105`; `gg` → `example ex-101`; `j` → `example ex-103`; `f` → `home private` (the cursor moves to ex-101 by the lost-row rule); `f` → `home public` (ex-103); `f` → `home all`; `t` → `state labelled`; `t` → `state stale`; `t` → `state dropped`; `t` → `state all`; `t` → `state toLabel` (the cursor ends on ex-105: lost at index 3, so the last row); `gg` → `example ex-101`; `/` then `105` → `example ex-105` (the filter applies as typed); `Enter` → `filter 105`; `/` then `Esc` → `filter cleared` (the cursor stays on ex-105)
   3. `judge`, why "The judge view shows the criterion, the task and the record as the judge reads it": `gg` → `example ex-101`; `Enter` → `judge focused` (screenshot `judge`); `za` → `body hidden`; `za` → `body shown`
-  4. `answer`, why "y, n and a write and move to the next example to label; a note rides on the next answer": `i`, `sample note`, `Enter` → `note set ex-101`; `y` → `answered ex-101 yes`, also expect `example ex-103`; `n` → `answered ex-103 no`, also expect `example ex-105`; `a` → `answered ex-105 na` (no example needs a label after it, so the cursor stays)
-  5. `undo`, why "u restores the answer before the last one and puts the cursor back on its example": `u` → `undid ex-105`; `u` → `undid ex-103`
-  6. `drop`, why "x needs a reason to drop, and undrops a dropped example at once": `<A-h>` → `examples focused`; `x` → `drop box open`; `Enter` → `drop needs a reason`; `off topic`, `Enter` → `dropped ex-103`; `t` `t` `t` → `state dropped`; `gg` → `example ex-103`; `x` → `undropped ex-103`; `t` `t` → `state toLabel`
-  7. `skip`, why "s moves on and writes nothing": `gg` → `example ex-103` (ex-101 is labelled, so to label starts at the stale ex-103); `s` → `skipped ex-103`
-  8. `across criteria`, why "u returns to the criterion of the answer it undoes": `<A-h>` → `criteria focused`; `j` → `criterion asks-before-guessing`; `<A-l>` → `examples focused`; `gg` → `example ex-201`; `y` → `answered ex-201 yes`; `<A-h>` → `criteria focused`; `k` → `criterion settles-or-asks`; `u` → `undid ex-201`, also expect `criterion asks-before-guessing`
+  4. `answer`, why "y, n and a write and move to the next example to label; a note rides on the next answer": `i`, `sample note`, `Enter` → `note set ex-101`; `y` → `answered ex-101 yes`, also expect `example ex-103`; `n` → `answered ex-103 no`, also expect `example ex-105` (ex-105 is next whether or not the re-read after `y` has landed); `a` → `answered ex-105 na`. The step expects no cursor line after `a`: whether ex-103 still counts as to label depends on whether the re-read after `n` has landed.
+  5. `undo`, why "u restores the answer before the last one and puts the cursor back on its example": `u` → `undid ex-105` (06 logs it once the undo's own read has put the cursor on ex-105); `u` → `undid ex-103` (ex-103 is stale again, so to label shows it, and the cursor is on it)
+  6. `drop`, why "x needs a reason to drop, and undrops a dropped example at once": `<A-h>` → `examples focused`; `x` → `drop box open` (on ex-103); `Enter` → `drop needs a reason`; `off topic`, `Enter` → `dropped ex-103`; `t` `t` `t` → `state dropped`; `<A-h>` → `criteria focused`; `j` → `criterion asks-before-guessing`; `k` → `criterion settles-or-asks`, also expect `example ex-103` (a fresh read; no dropped row needs a label, so the first visible row); `<A-l>` → `examples focused`; `x` → `undropped ex-103`; `t` `t` → `state toLabel`
+  7. `skip`, why "s moves on and writes nothing": `<A-h>` → `criteria focused`; `j` → `criterion asks-before-guessing`; `k` → `criterion settles-or-asks`, also expect `example ex-103` (ex-101 is labelled, so to label starts at the stale ex-103); `<A-l>` → `examples focused`; `s` → `skipped ex-103`, also expect `example ex-105`
+  8. `across criteria`, why "u returns to the criterion of the answer it undoes": `<A-h>` → `criteria focused`; `j` → `criterion asks-before-guessing`, also expect `example ex-201` (the first read); `<A-l>` → `examples focused`; `y` → `answered ex-201 yes`, also expect `example ex-202`; `<A-h>` → `criteria focused`; `k` → `criterion settles-or-asks`; `u` → `criterion asks-before-guessing`, also expect `undid ex-201`
   9. `refused`, why "A doc-trial refusal shows its line, and R reads again once it is gone": `writeFile` `dev/labels-fixture/suite/refuse` (empty text), no keys → `refused: self-test doc-trial: refused by the fixture` (screenshot `refused`); `remove` the same file, keys `R` → `loaded 2 criteria`
-  10. `end`, why "The run leaves the state filter on to label and the home filter on all for the next run": `<A-h>` → `criteria focused`; `gg` → `criterion settles-or-asks`
+  10. `end`, why "The run leaves the state filter on to label and the home filter on all for the next run": `<A-l>` → `examples focused` (step 8 left the focus on criteria); `<A-h>` → `criteria focused`; `gg` → `criterion settles-or-asks` (step 8's undo left the cursor on `asks-before-guessing`)
 - 06 logs `drop box open` when the drop box opens, `drop needs a reason` beside the toast for a blank reason, and `filter cleared` when `Esc` clears the text filter. 06's Decisions hold these three lines; 07 only waits on them.
-- The script's `scrollsItself` lists `.labels-example-task` and `.labels-judge-text`, which clip or scroll their own text.
-- **Anchors.** The whole run's placement check needs every non-vim bind of the three base scopes placed while its scope is in force. The groups above put each scope in force with a cursor row: the criteria header (`R`, `u`), the examples cursor prompt and header (`y n a s i x u f t / R`), the dropped row's prompt (`x undrop`), and the judge's key row and body header (`y n a s i x u za`).
+- The script's `scrollsItself` lists `.labels-example-task` and `.labels-judge-text`, the class names 06 pins in its layout contract (the clipped task excerpt in `exampleRow`, and the judge's `pre` for the task and the record), which clip or scroll their own text.
+- **Anchors.** The whole `npm run selftest` run's placement check runs only when the user asks for it in that turn (AGENTS.md § Running and testing), so no task here runs it. The groups still cover it for when it runs: it needs every non-vim bind of the three base scopes placed while its scope is in force. The groups above put each scope in force with a cursor row: the criteria header (`R`, `u`), the examples cursor prompt and header (`y n a s i x u f t / R`), the dropped row's prompt (`x undrop`), and the judge's key row and body header (`y n a s i x u za`).
 - **Demo step.** Main and page each register the step `labels.mode`:
   - main: `enter` calls `deps.holdSample(sampleDocTrialCli())` and returns `{ sessions: {}, dispose }`, where `dispose` releases the hold. While a hold is in force, main's `currentBinding` returns `{ script: 'demo' }` and `cliFor` returns the held adapter, in every run mode. The hold and its release each call `LabelsMain.reload()`.
   - `sampleDocTrialCli()` is an in-memory `DocTrialCli` over sample data built in code: the same two criteria and examples as the fixture, with its own sample text. Its writes change its memory only. Its `criteria()` returns `watch: []`.
-  - page: section `modes`, order `35`, title `Labels`, caption `Labels: label grader examples with keys, each criterion's progress towards calibration beside the text the judge reads.`, files `src/plugins/labels/page/labels-view.ts`, `src/plugins/labels/main/labels-main.ts` and `src/plugins/labels/main/doc-trial-cli.ts`. Beats: `criteria` runs `MODES_SHOW` with `labels.main`; `example` runs `labels.selectExample` with `ex-101`. The step holds the page's place (`placeWrites.hold`) for its length, as Backlog's does.
-- **Drive action.** `labels.seed`, description `Writes the Labels fixture's suite again in its first state and reads it again. Outside a live run only.`, args `{}`. It runs `writeLabelsFixture` over the run's home, then `LabelsMain.reload()`, and returns `null`. Main adds it only when `api.drive !== null`.
+  - page: section `modes`, order `37` (work-inbox holds 35 and work-board 36 in `modes`; 37 is free), title `Labels`, caption `Labels: label grader examples with keys, each criterion's progress towards calibration beside the text the judge reads.`, files `src/plugins/labels/page/labels-view.ts`, `src/plugins/labels/main/labels-main.ts` and `src/plugins/labels/main/doc-trial-cli.ts`. Beats: `criteria` runs `MODES_SHOW` with `labels.main`, then `labels.setHomeFilter` with `all` and `labels.setStateFilter` with `toLabel`, and clears the text filter, so a saved place cannot hide `ex-101`; `example` runs `labels.selectExample` with `ex-101`. The step holds the page's place (`placeWrites.hold`) for its length, as Backlog's does, so these filter changes end with the hold and the saved place comes back.
+- **Drive actions.** Main adds both only when `api.drive !== null`, in `main/drive-actions.ts` (`drive.add('seed', …)` and `drive.add('bindScript', …)`, as `system-stats/main/drive-actions.ts` names its actions).
+  - `labels.seed`, description `Writes the Labels fixture's suite again in its first state, drops any bindScript override and reads it again. Outside a live run only.`, args `{}`. It clears the drive override, runs `writeLabelsFixture` over the run's home, then `LabelsMain.reload()`, and returns `null`.
+  - `labels.bindScript`, description `Binds Labels to another doc-trial script for this run: a path (~ expanded), or null for the unbound state. labels.seed undoes it.`, args `{ "script": string | null }`. It reads `script` with `nullableStringOr(args, 'script', null)` (`src/shared/drive-args.ts`), sets the drive override (Decisions above), which calls `LabelsMain.reload()`, and returns `null`. Task 09's checks 3 and 5 bind the real doc-trial wrapper, `null` and a refusing stand-in through it.
 - `AGENTS.md` § Running and testing names `src/plugins/labels/main/selftest-script.ts` in its self-test script list as a doc written ahead. This task does not edit `AGENTS.md`; task 08 checks the line against the script.
 
 GIVEN a self-test run WHEN main starts THEN the binding is `LABELS_FIXTURE_CONTRIBUTION`, and the fake script and `suite/state.json` are in the temp home.
@@ -121,9 +130,20 @@ Tests:
   - a boundary suite, `describe.skipIf(!python3OnPath)`, over a temp folder, the real file adapter and `hostNodeProcesses()`: it writes the fixture, then drives the fake only through 05's `docTrialCli`, which resolves Python with `resolveProgram('python')`. Rows: the criteria counts and order inputs for the sample state; `examples` for `settles-or-asks`; `show` holds the record text as written; a `yes` then `--undo` round trip; `drop` then `undrop`; a refusal through the flag file rejects with `DocTrialRefusal` and the refusal line. This test proves the fake speaks the contract the live path reads.
   - Add its `PLUGIN_EXTRAS` sublayer in `scripts/check-layers.mts`, shaped as Practice's `main/judge.test.ts` entry.
 - `main/demo-steps.test.ts`: `sampleDocTrialCli` answers, undoes and drops in memory, and `criteria()` reflects each write. One table of write then read rows.
-- `page/demo-steps.test.ts`: the place stays the saved one after a sample cursor move during the step, as Backlog's `sampleRowSelected_DuringStep_LeavesSavedPlace` does.
+- `page/demo-steps.test.ts`: the place stays the saved one after a sample cursor move during the step, as Backlog's `sampleRowSelected_DuringStep_LeavesSavedPlace` does; and a saved place with home `private`, state `dropped` and filter `zzz` still shows `ex-101` under the cursor during the step, and comes back unchanged after it.
+- `main/start.test.ts` (05's file), rows added:
+  - a non-live run (`runMode: 'selftest'`) publishes the fixture's criteria (`settles-or-asks`, `asks-before-guessing`) whatever the registry holds
+  - the first criteria read waits for the fixture write: with the write's promise held, `contributions.ready` resolving runs no read; settling the write runs one
+  - a failed fixture write logs `fixture not written: <error>`, and the state goes `refused` with `No doc-trial script at <script>`
+  - in a live run with no strategy, a demo hold then its dispose → `ready` with the sample criteria, then `unbound`
+- `main/drive-actions.test.ts`, one `it.each` over the two actions with a recording `LabelsDriveDeps`:
+  - `seed` with `{}` → `seed()` called once, returns `null`
+  - `bindScript` with `{ script: '~/x/doc-trial' }` → `bindScript('~/x/doc-trial')`
+  - `bindScript` with `{ script: null }` → `bindScript(null)`
+  - `bindScript` with `{ script: 4 }` → rejects `script must be a string or null`, nothing called
+  and in `start.test.ts`, the override's effect: `bindScript(null)` publishes `unbound`; `bindScript('/s')` reads through a cli for `/s`; `seed` after it reads the fixture again.
 
-Done when: `npm run typecheck`, `npm run lint` and the tests above pass. `npm run selftest -- --plugin labels` passes, and `npm run selftest -- --plugin demo` passes with the Labels step in its walk. The whole run's anchor placement check runs in task 09.
+Done when: `npm run typecheck`, `npm run lint` and the tests above pass. `npm run selftest -- --plugin labels` passes, and `npm run selftest -- --plugin demo` passes with the Labels step in its walk.
 
 Commit: one commit for the group.
 

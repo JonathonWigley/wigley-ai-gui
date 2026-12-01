@@ -2,7 +2,7 @@
 
 Status: not started
 Type: Task
-Wave: 5 · Depends on: 08 (it runs last, after the test gate)
+Wave: 5 · Depends on: 07 (checks 3 and 5 use its `labels.bindScript` drive action), 08 (it runs last, after the test gate)
 Plan: [plan.md](plan.md)
 
 `wigley:make` walks these checks once, after its test gate. The risk tier is local tooling with a new surface and a
@@ -27,15 +27,19 @@ The real `labels.jsonl` and `example.toml` files stay untouched. This is user st
    - `labels examples <criterion> --json` then shows that example with `label: "yes"`.
    - `--undo` restores it to `null`.
    - `example drop <public example> --reason "check"` hides it from the pool, and `undrop` brings it back.
-2. **Private note stays private** _(low-confidence: new split write path)_. Copy one public example into the temp
-   private home with `private = true`, and label it with a note. Check that:
+2. **Private note stays private** _(low-confidence: new split write path)_. Move one public example: remove its
+   folder from the temp suite copy and keep it only in the temp private home, with `private = true` in its
+   `example.toml`, so doc-trial sees it once, as private. Label it with a note. Check that:
    - the temp suite's `labels.jsonl` row has `"note": ""`
    - the temp private home's `criteria/<id>/notes.jsonl` holds the note
    - `labels show` returns the note
 
    The example is a public one, so reading it is safe.
-3. **The app end to end** _(expected)_. Run `npm run drive` per `.agents/skills/drive/SKILL.md`, with the wigley
-   plugin's `labels.script` pointed at a wrapper, a small Python script that sets `DOC_TRIAL_CONFIG` to the temp config and runs the real `~/wigley-agents/tools/doc-trial/doc-trial` with the same args (`os.execv(sys.executable, [sys.executable, script, *sys.argv[1:]])` after setting the env). Check that:
+3. **The app end to end** _(expected)_. Run `npm run drive` per `.agents/skills/drive/SKILL.md`. A drive run binds
+   the fixture (07), so bind the real doc-trial through the drive tool's `labels.bindScript` action with
+   `{ "script": "<the wrapper's absolute path>" }`. The wrapper is a small Python script written to a temp folder that
+   sets `DOC_TRIAL_CONFIG` to the temp config and runs the real `~/wigley-agents/tools/doc-trial/doc-trial` with the
+   same args (`os.execv(sys.executable, [sys.executable, script, *sys.argv[1:]])` after setting the env). Check that:
    - `Space k l` opens Labels with the criteria ordered by Decision 8
    - Enter on a criterion lists its examples
    - the judge pane shows the public example's text
@@ -48,12 +52,14 @@ The real `labels.jsonl` and `example.toml` files stay untouched. This is user st
 4. **No example text in a slot** _(low-confidence: Decision 11)_. While the judge pane shows the example from
    check 3, `read_state` of `labels.state` holds only ids, counts, the status and the problem line, with no task or
    record text.
-5. **Unbound and refused** _(expected)_.
-   - With no `labels` section, the mode shows its unbound empty state.
-   - With `labels.script` pointed at a Python script that prints `doc-trial: suite missing` to stderr and exits 4, the mode
+5. **Unbound and refused** _(expected)_. In the same drive run, through `labels.bindScript`:
+   - `{ "script": null }`: the mode shows its unbound empty state.
+   - `{ "script": "<a temp Python script that prints doc-trial: suite missing to stderr and exits 4>" }`: the mode
      shows that line as its problem.
 
-Not checked by the agent: the real keyboard and the look of the panes. The user does browser testing; name it in
-the wrap-up's `Not checked:` line.
+   `labels.seed` ends the override and puts the fixture back.
+
+The whole `npm run selftest` anchor placement check runs only when the user asks for it in that turn (AGENTS.md
+§ Running and testing); without that ask it is left out.
 
 ## Proof

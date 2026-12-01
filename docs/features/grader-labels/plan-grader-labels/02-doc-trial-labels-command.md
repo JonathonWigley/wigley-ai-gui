@@ -157,8 +157,10 @@ split. Parse stdout with `json.loads`.
   - 200 × `a` → 119 × `a` + `…`
   - exactly 120 × `a` → unchanged
   - `""` → `""`
-  - a line holding the project path at chars 110 to 140 → the `<run>` mark, then the cut. Redact
-    comes before the cut.
+  - 100 × `a`, then the project path of `make_example` (`/Users/someone/work/<id>`, 24 chars for
+    `ex-a`), then 100 × `a` → 100 × `a` + `<run>` + 14 × `a` + `…`. The redacted line is 205 chars;
+    the cut keeps 119 (100 + 5 + 14) plus `CUT_MARK`, 120 in all. Redact comes before the cut, so
+    the path is never cut in half. The row rewrites `task.txt`.
 - `test_show_prints_the_example_as_the_judge_reads_it`. For a labelled public example, assert:
   - `text == example_text(...)`
   - `example.task` is redacted, with its trailing newline stripped
@@ -168,6 +170,8 @@ split. Parse stdout with `json.loads`.
   - private, `no --note "asked late"` → note `asked late`
   - public, `yes --note "kept"` → note `kept`
   - labelled then undone to `clear` → `None`
+  - private example: `yes --note A`, then `no --note B`, then `--undo` → label `yes`, note `A`. This
+    catches an undo whose copied `at` loses the private-note join on `(example, at)`.
   - stale → `stale: true`
 - `test_without_json_is_a_usage_error`. Rows: `["labels", "criteria"]`,
   `["labels", "examples", CRITERION]`, `["labels", "show", CRITERION, "ex-a"]`. Each raises
