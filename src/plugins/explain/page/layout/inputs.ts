@@ -229,10 +229,7 @@ export function tourInput(model: TourModel, data: TourData): TourInput {
   };
 }
 
-function stopLines(
-  data: TourData,
-  index: number,
-): string[] | null | 'loading' {
+function stopLines(data: TourData, index: number): string[] | null | 'loading' {
   return index < data.lines.length ? data.lines[index] : 'loading';
 }
 
