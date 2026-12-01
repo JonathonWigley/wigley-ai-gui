@@ -1,6 +1,6 @@
 # 10 — Merge, push, update the plugin and install the app
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · follows `~/wigley-agents/WigleyRepos.md` § Commit and push and the app's `install` skill step for step
 Wave: 6 · Depends on: 13 (the doc re-read must land before the push, or a doc fix needs a second version bump)
