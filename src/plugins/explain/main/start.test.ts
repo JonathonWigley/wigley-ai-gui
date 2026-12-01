@@ -6,12 +6,18 @@ import {
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
 import { type ChatMainExports, chatMainKey } from '../../chat/contract';
+import {
+  type SessionsMainExports,
+  sessionsMainKey,
+} from '../../sessions/contract';
 import { SESSION_NOTE } from './session-note';
 import { explainMainPart } from './start';
 
 // The part on the harness, over a chat whose `addInstructions` files its handle
-// with `consumer.track`, as chat's view does, and a git that records the name
-// of every member called; `notes` holds the live notes.
+// with `consumer.track`, as chat's view does, and whose `launch` and
+// `closeSessionsIn` the self-test script would call, a sessions whose
+// `activate` does nothing, and a git that records the name of every member
+// called; `notes` holds the live notes.
 function startOnHarness() {
   const notes = new Set<string>();
   const gitCalls: string[] = [];
@@ -39,7 +45,13 @@ function startOnHarness() {
                 },
               });
             },
+            launch: async () => 'session',
+            closeSessionsIn: async () => undefined,
           }) as unknown as ChatMainExports,
+      ),
+      fakeDependency(
+        sessionsMainKey,
+        () => ({ activate: () => undefined }) as unknown as SessionsMainExports,
       ),
     ],
   });

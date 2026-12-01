@@ -182,7 +182,7 @@ Critical path: 02 → 03 → 05 → 06 → 07
 - [x] [Plugin shell, main part and fence frame](04-plugin-shell.md) — after 01, 02
 
 ### Wave 3
-- [ ] [Layout contract and default layout](05-layout.md) — after 03, 04
+- [x] [Layout contract and default layout](05-layout.md) — after 03, 04
 
 ### Wave 4
 - [ ] [Format views, tour wiring, demo and preview](06-format-views.md) — after 05
@@ -200,9 +200,14 @@ Review base: ea4c7d8d
 - 02 · hard · 8a199f68 · diff read: every Produces export present in manifest.ts and page/model/*.ts, manifest listed after markdownBlocksManifest, PLUGIN_EXTRAS entry added; wave 1 typecheck, layers, styles, boundary pass; oxfmt applied in efc74812 · concerns: membersOf copied from validate-manifest.ts (core layer not importable) — worth lifting to src/shared later
 - 03 · hard · d0a0e525 · diff read: every Produces export present in grid.ts and lanes.ts; wave 2 typecheck passes; lint clean (README.md and agent-plugin/skills/explain/SKILL.md oxfmt failures pre-exist on main) · concerns: label test derives its expected midpoint the same way the router picks it; geometry adds no runtime check for an unknown box or part id (per Decisions)
 - 04 · hard · 0faa055b, 654476cf · diff read: contract.ts, tour-git.ts, fence-view.ts, plain-views.ts, both start parts and the manifest wiring present; wave 2 typecheck passes after a test-type fix sent back to the same worker; lint clean (pre-existing oxfmt failures only) · concerns: main/start.test.ts fakes git with a Proxy; parseExplain relies on an exhaustive switch with no default; nothing calls fence.redraw() until 05 wires the layout setting
+- 05 · hard · e7f96a77 · diff read: every Produces export present in layout.d.ts, read-explain-layout.ts, explain-parts.ts, explain-kit.ts and inputs.ts; fence.redraw() wired to setLayouts; typecheck passes; lint clean (README.md and SKILL.md oxfmt failures pre-exist on main) · concerns: ts-check JSDoc in layout.js; explain-parts.test.ts finds svg nodes by tag name; start.test.ts leans on startDrawingPagePart's services; walk hold labels may overlap when one lane holds several (look check in 08); README plugins table still calls explain planned (07)
 ### Contract changes
 - 03 grid.ts: RECIPROCAL_OFFSET = Math.min(COL_GAP, ROW_GAP) / 4 exported beside the cell constants (Decisions name it, Produces did not) · consumers: 05 may read it
 - 04 page/start.ts: createExplainFence's redraw() is not wired to anything yet · consumers: 05 connects fence.redraw() to the explain.layout setting change
+- 05 layout.d.ts: imports BaseKit from '../../../shared/page/layout-host/kit' like every other owner's layout.d.ts; layout-contracts.test.ts rewrites it to ../kit · consumers: none
+- 05 plain-views.ts: plainFenceViews() returns Pick<FenceViews, 'format'> (card and error moved to layoutViews) · consumers: 06 deletes it
+- 05 explain-kit.ts: SharedPartDraw draws take the outer RollbackDeps as a third argument; createExplainBaseKit(services, rollback) also exported · consumers: none outside 05
+- 05 explain-parts.ts: createExplainParts takes a named ExplainPartsDeps interface, same fields as planned · consumers: 06
 ### Rulings
 - resolveCommit lifted to a local in createProcessGit and shared by a resolveRange helper — widens rather than copies the rev-parse run — style only · group 01
 - AGENTS.md git/ entry rewritten to name fileAt, countCommits and diffStat (not in Files; the old line went untrue) — keeps the doc true — none · group 01
@@ -216,5 +221,10 @@ Review base: ea4c7d8d
 - 03: layoutDiagram_ReciprocalPair_OffsetToOppositeSides lives in grid.test.ts, beside the layoutDiagram it tests · group 03
 - 04: tourStatus runs diffStat and countCommits in sequence, not Promise.all; one catch still covers both · group 04
 - 04: forms and chat manifests carry no comment naming markdown-blocks, so only their dependsOn.page lists changed · group 04
+- 05: fence.redraw() wired in 05 through setLayouts, closing 04's Run log line · group 05
+- 05: text-sm maps to --wg-text-12, since the theme has no text-sm token; status-error, font-mono and fg-secondary are applied through the layout's own classes in layout.css · group 05
+- 05: fitLabel keeps at most floor((width-16)/7) characters including the ellipsis · group 05
+- 05: the sources part draws its labels with the default layout's own text, since shared parts get only BaseKit · group 05
+- 05: svg numbers (rx, marker size, hold bar width 8) are svg attributes in layout.js, not CSS · group 05
 ### Review rounds
 ### Test gate

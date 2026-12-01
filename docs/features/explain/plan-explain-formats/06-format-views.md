@@ -1,6 +1,6 @@
 # 06 — Format views, tour wiring, demo and preview
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses main and page through async channel reads whose answers can land after a view's dispose, and a pushed scope's lifecycle
 Wave: 4 · Depends on: 02, 04, 05

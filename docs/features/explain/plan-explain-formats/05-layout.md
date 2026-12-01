@@ -1,6 +1,6 @@
 # 05 — Layout contract and default layout
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds the explain `Layout` contract, `ExplainKit` and the part inputs that 06 consumes
 Wave: 3 · Depends on: 02, 03, 04
@@ -111,3 +111,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit e7f96a77 · proof: diff read: every Produces export present in layout.d.ts, read-explain-layout.ts, explain-parts.ts, explain-kit.ts and inputs.ts; fence.redraw() wired to setLayouts; typecheck passes; lint clean (README.md and SKILL.md oxfmt failures pre-exist on main) · concerns: ts-check JSDoc in layout.js; explain-parts.test.ts finds svg nodes by tag name; start.test.ts leans on startDrawingPagePart's services; walk hold labels may overlap when one lane holds several (look check in 08); README plugins table still calls explain planned (07)

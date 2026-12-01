@@ -1551,6 +1551,17 @@ export const defaultKeymap = {
       where: 'page',
     },
     {
+      keys: '<Leader>zle',
+      scope: 'any',
+      command: 'explain.preview',
+      where: 'page',
+    },
+    {
+      keys: '<Esc>',
+      scope: 'explain.preview',
+      command: 'explain.closePreview',
+    },
+    {
       keys: '<Leader>zg',
       scope: 'any',
       command: 'gallery.showMode',

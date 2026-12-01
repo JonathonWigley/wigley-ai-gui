@@ -180,6 +180,7 @@ can be iterated in place. The sample sends nothing and raises no notification or
 | `Space z l w` | workflow: Large's sample session in every stage, the plan-ready countdown included |
 | `Space z l m` | audio picker: a sample picker of three moments, every play format, and a file that will not decode |
 | `Space z l r` | chatroom: a sample room in Chatroom mode, its board of two sessions and a claim, and a thread holding a message of every post and entry kind, one question to the user still open; the composer posts nothing |
+| `Space z l e` | explain: one sample of each format — a lens with every option kind, a compare, a two-scenario walkthrough and a change tour of the app's own clone (unreachable when the app has no clone) — over the window; Esc closes it |
 
 ## The primer's columns
 
