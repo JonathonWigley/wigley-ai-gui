@@ -439,7 +439,7 @@ describe('createLabelsMain', () => {
     ]);
     expect(labels.logs).toContain('not watched (missing): /gone');
 
-    // Two changes 1 s apart: the second restarts the debounce.
+    // Two changes arm one debounce.
     watchFiles.watched[0].onChange('x.toml');
     watchFiles.watched[1].onChange('y.toml');
     expect([...time.armed.values()].map(({ ms }) => ms)).toEqual([

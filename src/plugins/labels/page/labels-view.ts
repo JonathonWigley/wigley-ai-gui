@@ -1161,7 +1161,7 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     },
   };
 
-  // Every key acts on Labels alone: a key pressed while another mode shows
+  // Every key acts on Labels alone: a command run while Labels is hidden
   // logs `<command> ignored: Labels is hidden` and does nothing.
   const commands = Object.fromEntries(
     Object.entries(handlers).map(([command, run]) => [

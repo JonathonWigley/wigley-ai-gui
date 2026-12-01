@@ -195,7 +195,7 @@ The criteria pane's status line and each pane's empty line, verbatim:
 - `main/doc-trial-cli.ts` is the one place doc-trial runs. Main's tests drive a fake of its `DocTrialCli`
   interface; its own tests drive a fake `ProcessRunner`.
 - The channel (`LabelsChannel` in `contract.ts`): `examples`, `show`, `answer`, `undo`, `drop` and `undrop` from the
-  page; `changed` from main after each read of the criteria that lands and after each write, when the page reads again.
+  page; `changed` from main after each read of the criteria that succeeds and after each write, when the page reads again.
 - The `labels.state` slot carries the criteria to the page, already in order: main sorts them by
   `distanceToCalibrate` in `contract.ts`, the one home of the order rule. The page's state rules
   (`page/labels-state.ts`) are pure: filters, cursor moves, the next example to label, the waiting note and the undo

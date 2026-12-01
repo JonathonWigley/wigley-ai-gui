@@ -147,13 +147,13 @@ export interface JudgeKit extends LabelsKit {
 export interface RowKit extends LabelsKit {}
 
 // A user layout defines only the parts it changes; `default` draws the rest. The `criteria`, `examples` and `judge`
-// panes are drawn into app-owned containers once per layout set; `criterionRow`, `filters`, `exampleRow`, `empty` and
-// `judgeItem` on every render that changes them, one call per item; `status` on every render that changes its input,
-// and again after each layout set. Kit scopes: `criteria`, `status` and `criterionRow` `labels.criteria`; `examples`,
-// `filters`, `exampleRow` and `empty` `labels.examples`; `judge` and `judgeItem` `labels.judge`. A user layout draws
-// the hints of its keys that are not vim keys itself: `rescan` and `undo` in the criteria pane, `filter`, `rescan`,
-// `cycleHome` and `cycleState` in the examples pane, `toggleBody` and the prompt's actions in `judgeItem`, and the
-// prompt's actions on an `exampleRow`.
+// panes are drawn into app-owned containers once per layout set; `criterionRow`, `filters`, `exampleRow` and `empty`
+// on every render, one call per item; `judgeItem` on every render that changes it; `status` on every render that
+// changes its input, and again after each layout set. Kit scopes: `criteria`, `status` and `criterionRow`
+// `labels.criteria`; `examples`, `filters`, `exampleRow` and `empty` `labels.examples`; `judge` and `judgeItem`
+// `labels.judge`. A user layout draws the hints of its keys that are not vim keys itself: `rescan` and `undo` in the
+// criteria pane, `filter`, `rescan`, `cycleHome` and `cycleState` in the examples pane, `toggleBody` and the prompt's
+// actions in `judgeItem`, and the prompt's actions on an `exampleRow`.
 export interface LabelsLayout {
   criteria?(parent: HTMLElement, kit: CriteriaKit): LabelsPane;
   status?(parent: HTMLElement, input: StatusInput, kit: LabelsKit): HTMLElement;
