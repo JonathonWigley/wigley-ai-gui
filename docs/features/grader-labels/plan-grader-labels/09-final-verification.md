@@ -1,0 +1,59 @@
+# 09 — Final verification
+
+Status: not started
+Type: Task
+Wave: 5 · Depends on: 08 (it runs last, after the test gate)
+Plan: [plan.md](plan.md)
+
+`wigley:make` walks these checks once, after its test gate. The risk tier is local tooling with a new surface and a
+new write path into a committed file, so the checks cover the expected path and the write path.
+
+**Privacy for every check (Decision 11).** Nothing the agent reads, screenshots or pastes may hold a private
+example's text, since what the agent reads goes to the model provider.
+
+- Each check runs on a temp copy of the suite. Bind doc-trial to that copy through `$DOC_TRIAL_CONFIG`, a temp
+  `config.toml` whose suite is the copy and whose private home is an empty temp folder.
+- Each check uses a public example, from `~/wigley-agents/doc-trials/examples/`, which holds 13.
+- Never run `doc-trial labels show` or the app on the real private home in a check.
+
+The real `labels.jsonl` and `example.toml` files stay untouched. This is user state, so no check writes to them.
+
+## Checks
+
+1. **doc-trial against the temp suite** _(expected)_. These checks:
+   - `labels criteria --json` lists the ten criteria. Each has a `pool` matching the public examples cut for it, and
+     `watch` names the temp folders.
+   - `label <criterion> <public example> yes --note "check" --json` emits `doc-trial.labels.written/1`.
+   - `labels examples <criterion> --json` then shows that example with `label: "yes"`.
+   - `--undo` restores it to `null`.
+   - `example drop <public example> --reason "check"` hides it from the pool, and `undrop` brings it back.
+2. **Private note stays private** _(low-confidence: new split write path)_. Copy one public example into the temp
+   private home with `private = true`, and label it with a note. Check that:
+   - the temp suite's `labels.jsonl` row has `"note": ""`
+   - the temp private home's `criteria/<id>/notes.jsonl` holds the note
+   - `labels show` returns the note
+
+   The example is a public one, so reading it is safe.
+3. **The app end to end** _(expected)_. Run `npm run drive` per `.agents/skills/drive/SKILL.md`, with the wigley
+   plugin's `labels.script` pointed at a wrapper, a small Python script that sets `DOC_TRIAL_CONFIG` to the temp config and runs the real `~/wigley-agents/tools/doc-trial/doc-trial` with the same args (`os.execv(sys.executable, [sys.executable, script, *sys.argv[1:]])` after setting the env). Check that:
+   - `Space k l` opens Labels with the criteria ordered by Decision 8
+   - Enter on a criterion lists its examples
+   - the judge pane shows the public example's text
+   - `y` writes a row and moves the cursor to the next example to label
+   - `u` returns to it and clears the row
+   - `x` with a reason marks it dropped, and `x` again undrops it
+   - after an edit to the temp suite outside the app, the counts refresh within about 3 s (watch)
+
+   Screenshot each step to the drive output folder.
+4. **No example text in a slot** _(low-confidence: Decision 11)_. While the judge pane shows the example from
+   check 3, `read_state` of `labels.state` holds only ids, counts, the status and the problem line, with no task or
+   record text.
+5. **Unbound and refused** _(expected)_.
+   - With no `labels` section, the mode shows its unbound empty state.
+   - With `labels.script` pointed at a Python script that prints `doc-trial: suite missing` to stderr and exits 4, the mode
+     shows that line as its problem.
+
+Not checked by the agent: the real keyboard and the look of the panes. The user does browser testing; name it in
+the wrap-up's `Not checked:` line.
+
+## Proof
