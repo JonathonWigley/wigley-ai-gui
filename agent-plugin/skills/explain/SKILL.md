@@ -51,10 +51,11 @@ checked at its source.
 }
 ```
 
+- A diagram holds at least one box; `arrows` may be empty. Box ids are unique.
 - `row` and `col` are whole numbers from 0. Two boxes never share a cell.
 - A box's `kind` is `new`, `changed`, `removed`, `theirs` (owned by someone else) or `same`. An arrow's `kind` is
   `new`, `removed` or `same` (the default). `sub` and an arrow's `label` are optional.
-- Each arrow's `from` and `to` name a box `id`.
+- Each arrow's `from` and `to` name two different box `id`s.
 
 **Image.** `{ "image": "/abs/path.png", "caption": "…" }`: a render, capture or mockup on disk by its absolute path, as
 `auri:visuals` § Images names one. Use it where a look is the choice.
@@ -76,7 +77,13 @@ it, above that option's own diagram.
   "owners": [{ "who": "Sam", "owns": "the IAM variable" }],
   "constraints": [{ "text": "…", "source": "…" }],
   "defaults": [{ "text": "Five a week", "source": "the agent's pick" }],
-  "today": { "summary": "…", "diagram": { "boxes": [], "arrows": [] } },
+  "today": {
+    "summary": "…",
+    "diagram": {
+      "boxes": [{ "id": "skill", "label": "feature skill", "row": 0, "col": 0, "kind": "same" }],
+      "arrows": []
+    }
+  },
   "options": [
     {
       "title": "Per-plugin auri.json",
@@ -85,8 +92,25 @@ it, above that option's own diagram.
       "costs": ["…"],
       "why": "…",
       "recommended": true,
-      "diagram": { "boxes": [], "arrows": [] },
+      "diagram": {
+        "boxes": [
+          { "id": "skill", "label": "feature skill", "row": 0, "col": 0, "kind": "same" },
+          { "id": "cfg", "label": "auri.json", "sub": "per plugin", "row": 0, "col": 1, "kind": "new" }
+        ],
+        "arrows": [{ "from": "skill", "to": "cfg", "label": "reads its binding", "kind": "new" }]
+      },
       "caption": "…"
+    },
+    {
+      "title": "Lift the weekly cap",
+      "summary": "…",
+      "gets": ["…"],
+      "costs": ["…"],
+      "why": "…",
+      "kind": "lift-default",
+      "image": "/abs/path/settings-after.png",
+      "caption": "…",
+      "changes": [{ "setting": "weekly cap", "before": "5", "after": "default", "reset": true }]
     }
   ],
   "sources": [],
@@ -103,7 +127,8 @@ it, above that option's own diagram.
 - `options`: two or more. Exactly one has `recommended: true`. Each has a `diagram` or an `image`, and `caption` is
   optional.
 - An option's `kind` (optional) is `option` (the default), `take-theirs` (adopt the other owner's version as it is) or
-  `lift-default` (the same plan with one of the `defaults` lifted).
+  `lift-default` (the same plan with one of the `defaults` lifted). A `take-theirs` option needs `owners`; a
+  `lift-default` option needs `defaults`.
 - An option that writes settings — an approval — carries `changes`: `[{ "setting": "…", "before": "…", "after": "…",
   "reset": true }]`, listing every setting the action writes. `reset` (optional) marks a value the action puts back to
   a default, which draws flagged.
@@ -166,8 +191,9 @@ How a mechanism works: the parts across the top, and the messages between them, 
 ```
 
 - `scenarios`: one or more, each drawn as its own switch. A step's `from` and `to` name a part `id` (the same `id`
-  for work inside one part). `holds` (optional) marks a part holding something from that step until a later step
-  names it again.
+  for work inside one part). Each step needs its `note`. `holds` (optional) marks a part holding something from that
+  step; the hold ends at the first later step whose `holds` names the same part and label, or runs to the end of the
+  scenario when none does.
 
 ## Change tour
 
