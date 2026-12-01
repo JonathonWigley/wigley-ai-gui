@@ -6,6 +6,7 @@ import {
   pickStrategy,
 } from '../../contributions/contract';
 import { type LabelsChannel, labelsStateSlot } from '../contract';
+import layoutTypes from '../layouts/layout.d.ts?raw';
 import { labelsManifest } from '../manifest';
 import { type DocTrialCli, docTrialCli } from './doc-trial-cli';
 import { createLabelsMain, type LabelsBinding } from './labels-main';
@@ -26,6 +27,7 @@ type LabelsApi = MainApi<typeof labelsManifest, LabelsChannel>;
 export const labelsMainPart: MainPart<typeof labelsManifest> = {
   manifest: labelsManifest,
   start(api: LabelsApi) {
+    api.layouts.register({ layoutTypes });
     const { services, channel } = api;
     const contributions = api.dependency(contributionsMainKey);
     const readerRegistration = contributions.registerFeature(

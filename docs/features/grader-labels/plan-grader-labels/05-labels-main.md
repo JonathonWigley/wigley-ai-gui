@@ -1,6 +1,6 @@
 # 05 — Labels main: doc-trial seam, state and watch
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses async runs, a file watch, a generation counter and serial writes over a process seam
 Wave: 2 · Depends on: 04
@@ -436,4 +436,4 @@ Commit:    one commit for the group
 
 ## Proof
 
-<written by wigley:make: commit sha, proof result, concerns; empty until the group is done>
+Commit 3066701b · proof: diff read: every Produces present (contract.ts names and distanceToCalibrate, DocTrialCli/DocTrialRefusal/docTrialCli, LabelsBinding/LabelsMainDeps/LabelsMain/WATCH_DEBOUNCE_MS/createLabelsMain, labelsMainPart, layout setting and refresh command); oxfmt applied to src/plugins/labels (editor tooling); typecheck clean; lint clean on the group's files · concerns: main registers no layouts yet (06 adds api.layouts.register in main/start.ts); demo selftest fails until 07's demo step; AGENTS.md labels/ line says main reads criteria after each write, but it reads at once only when the watch is not whole

@@ -311,7 +311,7 @@ Critical path: 04 → 05 → 06 → 07 → 08
 
 ### Wave 2
 - [x] [doc-trial: the labels JSON command](02-doc-trial-labels-command.md) — after 01
-- [ ] [Labels main: doc-trial seam, state and watch](05-labels-main.md) — after 04
+- [x] [Labels main: doc-trial seam, state and watch](05-labels-main.md) — after 04
 
 ### Wave 3
 - [ ] [Labels page: three panes, keys, layout](06-labels-page.md) — after 05
@@ -332,6 +332,7 @@ Review base: 0ceb6add
 - 03 · standard · e38fdd0c3 · diff read: labels key verbatim, both manifests 3.5.0; check_manifests (plain and --against origin/main) and check_pointers pass · concerns: none
 - 01 · hard · 403952ae5 · diff read: every Produces present (NA, CLEAR, LABEL_VALUES, ROW_VALUES, is_current, undo_label, dropped_examples, Example.dropped, set_dropped, append_private_note, private_notes, label --undo/--json/na, example drop/undrop, CommandTestCase); imports and compileall clean · concerns: drop on a last line with no final newline writes it back with one, untested
 - 02 · hard · 2cf3903e1 · diff read: labels criteria/examples/show with the three schemas and the plan's keys, found by command_modules; import and compileall clean · concerns: the cut-for-criterion rule is written twice (calibrate.next_unlabelled inline, labels._cut_for); a calibration entry missing at or judge_model exits 4 with a traceback rather than a SuiteError
+- 05 · deep · 3066701b · diff read: every Produces present (contract.ts names and distanceToCalibrate, DocTrialCli/DocTrialRefusal/docTrialCli, LabelsBinding/LabelsMainDeps/LabelsMain/WATCH_DEBOUNCE_MS/createLabelsMain, labelsMainPart, layout setting and refresh command); oxfmt applied to src/plugins/labels (editor tooling); typecheck clean; lint clean on the group's files · concerns: main registers no layouts yet (06 adds api.layouts.register in main/start.ts); demo selftest fails until 07's demo step; AGENTS.md labels/ line says main reads criteria after each write, but it reads at once only when the watch is not whole
 ### Contract changes
 ### Rulings
 - Two repos, two review bases: app 0ceb6add (grader-labels), ai 4b7ce4ba1 (grader-labels); the review diffs each repo against its own — main agent
@@ -342,5 +343,9 @@ Review base: 0ceb6add
 - label checks usage before loading the criterion; --note defaults to None so --undo --note '' is refused — worker 01 · group 01
 - labels tests advance the clock a second per call so two answers never share an at — worker 02 · group 02
 - a calibration.json with no entries gives calibration: null — worker 02 · group 02
+- handlers before the first binding answer 'Labels is still loading' — worker 05 · group 05
+- a folder whose watch fails to start is subscribed again on the next ready read; the watch counts as not whole until then — worker 05 · group 05
+- a folder at the script path reads as no file: 'No doc-trial script at <script>' — worker 05 · group 05
+- No task registered the labels layouts with main: 06, which creates layouts/layout.d.ts, also adds api.layouts.register({ layoutTypes }) to main/start.ts (05's file; 07 edits it after 06, so no clash) — main agent
 ### Review rounds
 ### Test gate

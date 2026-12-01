@@ -1,0 +1,636 @@
+import {
+  distanceToCalibrate,
+  type HomeFilter,
+  type LabelsCriterion,
+  type LabelsExampleRow,
+  type LabelsExampleView,
+  type LabelsPlace,
+  type LabelsState,
+  type StateFilter,
+} from '../contract';
+
+// Where the page's keys act: the criteria list, the example list, or the
+// judge view.
+export type LabelsFocus = 'criteria' | 'examples' | 'judge';
+
+// The note waiting to go with the next answer to `example` for `criterion`.
+export interface PendingNote {
+  criterion: string;
+  example: string;
+  text: string;
+}
+
+export interface LabelsPageState {
+  // The `labels.state` slot's, criteria in main's order.
+  status: LabelsState['status'];
+  problem: string | null;
+  need: number;
+  criteria: readonly LabelsCriterion[];
+  focus: LabelsFocus;
+  // The cursor criterion's id.
+  criterion: string | null;
+  // The cursor criterion's examples, null while read.
+  examples: readonly LabelsExampleRow[] | null;
+  examplesProblem: string | null;
+  // The cursor example's id.
+  example: string | null;
+  view: LabelsExampleView | null;
+  viewProblem: string | null;
+  home: HomeFilter;
+  state: StateFilter;
+  filter: string;
+  pendingNote: PendingNote | null;
+  isBodyShown: boolean;
+  // An example to put under the cursor once a read shows it: the undo's
+  // target, or a `selectExample` id not shown yet.
+  pendingExample: string | null;
+  // Whether `pendingExample` is an undo's target, which the first examples
+  // read decides, shown or hidden.
+  isPendingUndo: boolean;
+  // A reloaded page's place, consumed once: its criterion on the first slot
+  // value holding it, its example on that criterion's first examples read.
+  restore: { criterion: string | null; example: string | null } | null;
+  // An undone example the filters hide; the view toasts and clears it.
+  undoHidden: string | null;
+  // A write is in flight.
+  isWriting: boolean;
+}
+
+export type LabelsAction =
+  | { type: 'slot'; value: LabelsState }
+  | {
+      type: 'move';
+      pane: 'criteria' | 'examples';
+      to: 'down' | 'up' | 'top' | 'bottom';
+    }
+  | { type: 'selectCriterion'; id: string }
+  | { type: 'selectExample'; id: string }
+  | { type: 'examplesRead'; criterion: string; rows: LabelsExampleRow[] }
+  | { type: 'examplesFailed'; criterion: string; problem: string }
+  | {
+      type: 'viewRead';
+      criterion: string;
+      example: string;
+      view: LabelsExampleView;
+    }
+  | {
+      type: 'viewFailed';
+      criterion: string;
+      example: string;
+      problem: string;
+    }
+  | { type: 'focus'; pane: LabelsFocus }
+  | { type: 'cycleHome' }
+  | { type: 'cycleState' }
+  | { type: 'setHome'; home: HomeFilter }
+  | { type: 'setState'; state: StateFilter }
+  | { type: 'setFilter'; text: string }
+  // The note box's text for the pair it opened on; empty clears that pair's
+  // note.
+  | { type: 'setNote'; criterion: string; example: string; text: string }
+  | { type: 'writeStarted' }
+  | { type: 'writeEnded' }
+  // After an answer or a drop: clears the pair's note, and moves the cursor
+  // to `next` only when the user has not moved since the write started.
+  | {
+      type: 'answered';
+      criterion: string;
+      example: string;
+      next: string | null;
+      hasUserMoved: boolean;
+    }
+  | {
+      type: 'undone';
+      criterion: string;
+      example: string;
+      hasUserMoved: boolean;
+    }
+  | { type: 'undoHiddenShown' }
+  | { type: 'toggleBody' };
+
+// The page's state before the first `labels.state` value arrives.
+export const NO_LABELS_STATE: LabelsState = {
+  status: 'loading',
+  problem: null,
+  need: 0,
+  criteria: [],
+};
+
+const HOME_CYCLE: readonly HomeFilter[] = ['all', 'private', 'public'];
+
+const STATE_CYCLE: readonly StateFilter[] = [
+  'toLabel',
+  'labelled',
+  'stale',
+  'dropped',
+  'all',
+];
+
+// The state a page starts in, with `place`'s filters set and its ids waiting
+// to be put back.
+export function initialLabelsPageState(
+  place: LabelsPlace | null,
+): LabelsPageState {
+  return {
+    status: NO_LABELS_STATE.status,
+    problem: NO_LABELS_STATE.problem,
+    need: NO_LABELS_STATE.need,
+    criteria: NO_LABELS_STATE.criteria,
+    focus: 'criteria',
+    criterion: null,
+    examples: null,
+    examplesProblem: null,
+    example: null,
+    view: null,
+    viewProblem: null,
+    home: place?.home ?? 'all',
+    state: place?.state ?? 'toLabel',
+    filter: place?.filter ?? '',
+    pendingNote: null,
+    isBodyShown: true,
+    pendingExample: null,
+    isPendingUndo: false,
+    restore:
+      place === null || place.criterion === null
+        ? null
+        : { criterion: place.criterion, example: place.example },
+    undoHidden: null,
+    isWriting: false,
+  };
+}
+
+// How many more unlabelled test examples `criterion` needs than its pool
+// holds to calibrate; 0 when the pool holds enough. A not-applicable answer
+// uses up its example.
+export function poolShortfall(
+  criterion: LabelsCriterion,
+  need: number,
+): number {
+  const { yes, no, na } = criterion.labels.test;
+  const unlabelledTest = Math.max(0, criterion.pool.test - yes - no - na);
+  return Math.max(0, distanceToCalibrate(criterion, need) - unlabelledTest);
+}
+
+// Whether `row` waits for an answer: kept, with no current label or a stale
+// one.
+export function needsLabel(row: LabelsExampleRow): boolean {
+  return row.dropped === null && (row.label === null || row.stale);
+}
+
+// The cursor criterion's examples the three filters show, in doc-trial's
+// order; none while they are read. The text filter is a trimmed,
+// case-insensitive substring of the id.
+export function visibleExamples(state: LabelsPageState): LabelsExampleRow[] {
+  const query = state.filter.trim().toLowerCase();
+  return (state.examples ?? []).filter(
+    (row) =>
+      isHomeShown(row, state.home) &&
+      isStateShown(row, state.state) &&
+      row.id.toLowerCase().includes(query),
+  );
+}
+
+// The first row after `fromId` in `rows` that needs a label, wrapping to the
+// start; null when none other does. A `fromId` not in `rows` searches from
+// the start.
+export function nextToLabel(
+  rows: readonly LabelsExampleRow[],
+  fromId: string,
+): string | null {
+  const from = rows.findIndex((row) => row.id === fromId);
+  for (let step = 1; step <= rows.length; step += 1) {
+    const row = rows[(from + step) % rows.length];
+    if (row.id !== fromId && needsLabel(row)) {
+      return row.id;
+    }
+  }
+  return null;
+}
+
+// The part of `state` a page reload puts back: a place still waiting to be
+// put back stands for the ids.
+export function placeOf(state: LabelsPageState): LabelsPlace {
+  const ids = state.restore ?? {
+    criterion: state.criterion,
+    example: state.example,
+  };
+  return {
+    criterion: ids.criterion,
+    example: ids.example,
+    home: state.home,
+    state: state.state,
+    filter: state.filter,
+  };
+}
+
+// The cursor example's row as read, shown or not; null with none.
+export function cursorRow(state: LabelsPageState): LabelsExampleRow | null {
+  return state.examples?.find((row) => row.id === state.example) ?? null;
+}
+
+// Why the examples pane shows no rows, for its empty line; null while a row
+// shows, and while no criterion exists to pick.
+export type EmptyReason =
+  | 'reading'
+  | 'failed'
+  | 'noCriterion'
+  | 'noExamples'
+  | 'filtered';
+
+export function emptyReason(state: LabelsPageState): EmptyReason | null {
+  if (state.criteria.length === 0) {
+    return null;
+  }
+  if (state.criterion === null) {
+    return 'noCriterion';
+  }
+  if (state.examplesProblem !== null) {
+    return 'failed';
+  }
+  if (state.examples === null) {
+    return 'reading';
+  }
+  if (state.examples.length === 0) {
+    return 'noExamples';
+  }
+  return visibleExamples(state).length === 0 ? 'filtered' : null;
+}
+
+export function labelsReducer(
+  state: LabelsPageState,
+  action: LabelsAction,
+): LabelsPageState {
+  switch (action.type) {
+    case 'slot':
+      return slotChanged(state, action.value);
+    case 'move':
+      return action.pane === 'criteria'
+        ? moveCriterion(state, action.to)
+        : moveExample(state, action.to);
+    case 'selectCriterion':
+      return state.criteria.some((each) => each.id === action.id)
+        ? {
+            ...withCriterion(state, action.id),
+            restore: null,
+            pendingExample: null,
+            isPendingUndo: false,
+          }
+        : state;
+    case 'selectExample':
+      return selectExample(state, action.id);
+    case 'examplesRead':
+      return action.criterion === state.criterion
+        ? examplesRead(state, action.rows)
+        : state;
+    case 'examplesFailed':
+      return action.criterion === state.criterion
+        ? {
+            ...state,
+            examples: null,
+            examplesProblem: action.problem,
+            ...withExample(state, null),
+          }
+        : state;
+    case 'viewRead':
+      return isCursorPair(state, action.criterion, action.example)
+        ? { ...state, view: action.view, viewProblem: null }
+        : state;
+    case 'viewFailed':
+      return isCursorPair(state, action.criterion, action.example)
+        ? { ...state, view: null, viewProblem: action.problem }
+        : state;
+    case 'focus':
+      return state.focus === action.pane
+        ? state
+        : { ...state, focus: action.pane };
+    case 'cycleHome':
+      return refiltered(state, { home: cycled(HOME_CYCLE, state.home) });
+    case 'cycleState':
+      return refiltered(state, { state: cycled(STATE_CYCLE, state.state) });
+    case 'setHome':
+      return refiltered(state, { home: action.home });
+    case 'setState':
+      return refiltered(state, { state: action.state });
+    case 'setFilter':
+      return refiltered(state, { filter: action.text });
+    case 'setNote':
+      return setNote(state, action);
+    case 'writeStarted':
+      return { ...state, isWriting: true };
+    case 'writeEnded':
+      return { ...state, isWriting: false };
+    case 'answered': {
+      const pendingNote = isNoteFor(
+        state.pendingNote,
+        action.criterion,
+        action.example,
+      )
+        ? null
+        : state.pendingNote;
+      const isMoved = !action.hasUserMoved && action.next !== null;
+      return {
+        ...state,
+        pendingNote,
+        ...(isMoved ? withExample(state, action.next) : {}),
+      };
+    }
+    case 'undone':
+      return action.hasUserMoved ? state : undone(state, action);
+    case 'undoHiddenShown':
+      return { ...state, undoHidden: null };
+    case 'toggleBody':
+      return { ...state, isBodyShown: !state.isBodyShown };
+  }
+}
+
+function isHomeShown(row: LabelsExampleRow, home: HomeFilter): boolean {
+  switch (home) {
+    case 'all':
+      return true;
+    case 'private':
+      return row.private;
+    case 'public':
+      return !row.private;
+  }
+}
+
+function isStateShown(row: LabelsExampleRow, filter: StateFilter): boolean {
+  const isKept = row.dropped === null;
+  switch (filter) {
+    case 'toLabel':
+      return needsLabel(row);
+    case 'labelled':
+      return isKept && row.label !== null && !row.stale;
+    case 'stale':
+      return isKept && row.stale;
+    case 'dropped':
+      return !isKept;
+    case 'all':
+      return true;
+  }
+}
+
+function cycled<T>(cycle: readonly T[], value: T): T {
+  return cycle[(cycle.indexOf(value) + 1) % cycle.length];
+}
+
+function clampIndex(index: number, count: number): number {
+  return Math.max(0, Math.min(count - 1, index));
+}
+
+function isCursorPair(
+  state: LabelsPageState,
+  criterion: string,
+  example: string,
+): boolean {
+  return state.criterion === criterion && state.example === example;
+}
+
+function isNoteFor(
+  note: PendingNote | null,
+  criterion: string,
+  example: string,
+): boolean {
+  return note?.criterion === criterion && note.example === example;
+}
+
+// The example cursor on `example`, its view cleared when it moved.
+function withExample(
+  state: LabelsPageState,
+  example: string | null,
+): Pick<LabelsPageState, 'example' | 'view' | 'viewProblem'> {
+  if (example === state.example) {
+    return {
+      example: state.example,
+      view: state.view,
+      viewProblem: state.viewProblem,
+    };
+  }
+  return { example, view: null, viewProblem: null };
+}
+
+// The criterion cursor on `criterion`; a move clears its examples and the
+// example cursor, to be read again.
+function withCriterion(
+  state: LabelsPageState,
+  criterion: string | null,
+): LabelsPageState {
+  if (criterion === state.criterion) {
+    return state;
+  }
+  return {
+    ...state,
+    criterion,
+    examples: null,
+    examplesProblem: null,
+    example: null,
+    view: null,
+    viewProblem: null,
+    pendingExample: null,
+    isPendingUndo: false,
+    undoHidden: null,
+  };
+}
+
+// The slot's criteria in its order. The cursor keeps its criterion while the
+// slot holds it, else takes the slot's first; a place waiting to be put back
+// takes its criterion from the first slot value holding it.
+function slotChanged(
+  state: LabelsPageState,
+  value: LabelsState,
+): LabelsPageState {
+  const next: LabelsPageState = {
+    ...state,
+    status: value.status,
+    problem: value.problem,
+    need: value.need,
+    criteria: value.criteria,
+  };
+  const ids = value.criteria.map((each) => each.id);
+  const restored = state.restore?.criterion ?? null;
+  if (restored !== null && ids.includes(restored)) {
+    return withCriterion(next, restored);
+  }
+  const isKept = state.criterion !== null && ids.includes(state.criterion);
+  return withCriterion(next, isKept ? state.criterion : (ids[0] ?? null));
+}
+
+// A user's move of the criterion cursor, which drops a waiting place.
+function moveCriterion(
+  state: LabelsPageState,
+  to: 'down' | 'up' | 'top' | 'bottom',
+): LabelsPageState {
+  const ids = state.criteria.map((each) => each.id);
+  const id = stepped(ids, state.criterion, to);
+  if (id === null || id === state.criterion) {
+    return state;
+  }
+  return { ...withCriterion(state, id), restore: null };
+}
+
+// A user's move of the example cursor, which clears a waiting example.
+function moveExample(
+  state: LabelsPageState,
+  to: 'down' | 'up' | 'top' | 'bottom',
+): LabelsPageState {
+  const ids = visibleExamples(state).map((row) => row.id);
+  const id = stepped(ids, state.example, to);
+  if (id === null || id === state.example) {
+    return state;
+  }
+  return {
+    ...state,
+    ...withExample(state, id),
+    pendingExample: null,
+    isPendingUndo: false,
+  };
+}
+
+// The id a move toward `to` reaches from `from` among `ids`, clamped at each
+// end; null with no ids.
+function stepped(
+  ids: readonly string[],
+  from: string | null,
+  to: 'down' | 'up' | 'top' | 'bottom',
+): string | null {
+  if (ids.length === 0) {
+    return null;
+  }
+  const index = from === null ? -1 : ids.indexOf(from);
+  switch (to) {
+    case 'down':
+      return ids[clampIndex(index + 1, ids.length)];
+    case 'up':
+      return ids[clampIndex(index - 1, ids.length)];
+    case 'top':
+      return ids[0];
+    case 'bottom':
+      return ids[ids.length - 1];
+  }
+}
+
+// The cursor on `id` when it shows; else `id` waits for a read that shows it.
+function selectExample(state: LabelsPageState, id: string): LabelsPageState {
+  const isShown = visibleExamples(state).some((row) => row.id === id);
+  if (!isShown) {
+    return { ...state, pendingExample: id, isPendingUndo: false };
+  }
+  return {
+    ...state,
+    ...withExample(state, id),
+    pendingExample: null,
+    isPendingUndo: false,
+  };
+}
+
+// The cursor criterion's examples, read. A waiting example takes the cursor
+// when it shows; an undo's target that does not show is set as hidden. A
+// waiting place puts its example back when it shows, and is consumed either
+// way. Else the cursor keeps its row, or takes the first row to label on a
+// first read, or the row now at its old place.
+function examplesRead(
+  state: LabelsPageState,
+  rows: LabelsExampleRow[],
+): LabelsPageState {
+  let next: LabelsPageState = {
+    ...state,
+    examples: rows,
+    examplesProblem: null,
+  };
+  const shownIds = visibleExamples(next).map((row) => row.id);
+  const isShown = (id: string | null) => id !== null && shownIds.includes(id);
+  const restored = state.restore?.example ?? null;
+  const isRestoreRead = state.restore?.criterion === state.criterion;
+  if (isRestoreRead) {
+    next = { ...next, restore: null };
+  }
+  if (isShown(state.pendingExample)) {
+    return {
+      ...next,
+      ...withExample(state, state.pendingExample),
+      pendingExample: null,
+      isPendingUndo: false,
+    };
+  }
+  if (state.isPendingUndo) {
+    next = {
+      ...next,
+      pendingExample: null,
+      isPendingUndo: false,
+      undoHidden: state.pendingExample,
+    };
+  }
+  if (isRestoreRead && isShown(restored)) {
+    return { ...next, ...withExample(state, restored) };
+  }
+  return { ...next, ...withExample(state, keptExample(state, next)) };
+}
+
+// Where the example cursor goes after its list changed from `previous` to
+// `next`: its row while it shows; the first row to label, else the first
+// row, when it had none; else the row now at its old place, else the last.
+function keptExample(
+  previous: LabelsPageState,
+  next: LabelsPageState,
+): string | null {
+  const rows = visibleExamples(next);
+  if (previous.example === null) {
+    return (rows.find(needsLabel) ?? rows[0])?.id ?? null;
+  }
+  if (rows.some((row) => row.id === previous.example)) {
+    return previous.example;
+  }
+  const previousIndex = visibleExamples(previous).findIndex(
+    (row) => row.id === previous.example,
+  );
+  return rows[clampIndex(Math.max(previousIndex, 0), rows.length)]?.id ?? null;
+}
+
+// The filters changed by `change`; the example cursor moves as `keptExample`
+// says.
+function refiltered(
+  state: LabelsPageState,
+  change: Partial<Pick<LabelsPageState, 'home' | 'state' | 'filter'>>,
+): LabelsPageState {
+  const next: LabelsPageState = { ...state, ...change };
+  return { ...next, ...withExample(state, keptExample(state, next)) };
+}
+
+// One note waits at a time: a note for another pair replaces it; empty text
+// clears the pair's own note and leaves another pair's.
+function setNote(
+  state: LabelsPageState,
+  action: { criterion: string; example: string; text: string },
+): LabelsPageState {
+  const text = action.text.trim();
+  if (text !== '') {
+    return {
+      ...state,
+      pendingNote: {
+        criterion: action.criterion,
+        example: action.example,
+        text,
+      },
+    };
+  }
+  return isNoteFor(state.pendingNote, action.criterion, action.example)
+    ? { ...state, pendingNote: null }
+    : state;
+}
+
+// Returns the cursor to the undone example: its criterion selected when it
+// is another, and the example waiting for that criterion's next read.
+function undone(
+  state: LabelsPageState,
+  action: { criterion: string; example: string },
+): LabelsPageState {
+  const isListed = state.criteria.some((each) => each.id === action.criterion);
+  const selected = isListed ? withCriterion(state, action.criterion) : state;
+  return {
+    ...selected,
+    restore: null,
+    pendingExample: action.example,
+    isPendingUndo: true,
+    undoHidden: null,
+  };
+}

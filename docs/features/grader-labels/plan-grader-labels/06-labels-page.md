@@ -1,6 +1,6 @@
 # 06 — Labels page: three panes, keys, layout
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · async reads and writes with out-of-order replies and a pending undo cursor, across three panes, a pushed box scope and the `labels.place` slot
 Wave: 3 · Depends on: 05

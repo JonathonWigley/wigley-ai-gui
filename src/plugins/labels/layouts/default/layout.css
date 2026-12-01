@@ -1,0 +1,221 @@
+/* The default layout's criteria, examples and judge panes, their rows and the
+   judge item. */
+
+/* The criteria and examples panes' tracks: the header, then the status line or
+   the filter bar and filter box, then the rows, which take the rest. */
+.labels-criteria > .labels-pane,
+.labels-examples > .labels-pane {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+}
+
+.labels-examples > .labels-pane {
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+
+/* A pane header: its title, the keys that act on the pane, then its edge
+   prompts. */
+.labels-pane-header {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wg-space-3);
+  padding: var(--wg-space-2) var(--wg-space-3) 0;
+}
+
+.labels-pane-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wg-space-3);
+}
+
+.labels-edge--end {
+  margin-left: auto;
+}
+
+.labels-status {
+  color: var(--wg-fg-tertiary);
+  display: flex;
+  flex-direction: column;
+  font-size: var(--wg-text-12);
+  gap: var(--wg-space-1);
+  padding: var(--wg-space-1) var(--wg-space-3);
+}
+
+.labels-status--error {
+  color: var(--wg-status-error);
+}
+
+.labels-status-text,
+.labels-status-detail {
+  margin: 0;
+}
+
+/* A criterion row: the id and its counts on the first line, the two bars on
+   the second, the tags and the distance at the end. */
+.ui-row.labels-criterion-row {
+  flex-wrap: wrap;
+  row-gap: var(--wg-space-1);
+}
+
+.labels-criterion-row .ui-row-detail {
+  color: var(--wg-fg-tertiary);
+}
+
+.labels-criterion-bars {
+  display: flex;
+  flex-basis: 100%;
+  gap: var(--wg-space-3);
+  order: 1;
+}
+
+.labels-bar {
+  align-items: center;
+  display: inline-flex;
+  flex: 1 1 0;
+  font-size: var(--wg-text-12);
+  gap: var(--wg-space-1);
+  min-width: 0;
+}
+
+.labels-bar-text {
+  color: var(--wg-fg-secondary);
+  white-space: nowrap;
+}
+
+.labels-distance {
+  color: var(--wg-fg-secondary);
+  font-size: var(--wg-text-12);
+  white-space: nowrap;
+}
+
+.labels-filters {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wg-space-1) var(--wg-space-3);
+  padding: var(--wg-space-2) var(--wg-space-3) 0;
+}
+
+.labels-chip-group {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--wg-space-1);
+}
+
+.labels-chip-label {
+  color: var(--wg-fg-tertiary);
+  font-size: var(--wg-text-12);
+}
+
+/* The example row grid: the lock cell, the id, the split and answer Tags, the
+   task line taking the rest; the cursor row's actions take a line of their
+   own under it. */
+.ui-row.labels-example-row {
+  column-gap: var(--wg-space-2);
+  display: grid;
+  grid-template-columns:
+    var(--wg-space-4) max-content max-content
+    minmax(0, 1fr);
+}
+
+.labels-lock {
+  align-items: center;
+  display: inline-flex;
+  width: var(--wg-space-4);
+}
+
+.labels-example-row .ui-row-label,
+.labels-judge-id {
+  font-family: var(--wg-font-mono);
+}
+
+.labels-example-facts,
+.labels-judge-head {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--wg-space-1);
+}
+
+.labels-example-task {
+  color: var(--wg-fg-secondary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.labels-answer-none {
+  color: var(--wg-fg-tertiary);
+}
+
+.labels-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wg-space-1) var(--wg-space-2);
+  grid-column: 1 / -1;
+}
+
+/* The judge pane scrolls; its item's head stays at the top as it does. */
+.labels-judge > .labels-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-2);
+}
+
+.labels-judge-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-2);
+}
+
+.labels-judge-head {
+  background: var(--wg-sheet-background);
+  gap: var(--wg-space-2);
+  padding: var(--wg-space-2) 0;
+  position: sticky;
+  top: calc(var(--wg-space-3) * -1);
+  z-index: 1;
+}
+
+.labels-judge-id {
+  font-weight: var(--wg-weight-semibold);
+}
+
+.labels-judge-criterion-head {
+  align-items: baseline;
+  display: flex;
+  gap: var(--wg-space-2);
+}
+
+.labels-judge-text {
+  font-family: var(--wg-font-mono);
+  font-size: var(--wg-text-12);
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.labels-judge-dropped,
+.labels-judge-note {
+  font-size: var(--wg-text-12);
+  margin: 0;
+}
+
+.labels-judge-dropped {
+  color: var(--wg-status-warning);
+}
+
+.labels-judge-note--none {
+  color: var(--wg-fg-tertiary);
+}
+
+.labels-judge-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wg-space-1) var(--wg-space-3);
+}

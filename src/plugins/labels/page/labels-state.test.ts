@@ -1,0 +1,518 @@
+import { describe, expect, it } from 'vitest';
+import type {
+  LabelCounts,
+  LabelsCriterion,
+  LabelsExampleRow,
+  LabelsExampleView,
+  LabelsPlace,
+  LabelsState,
+} from '../contract';
+import {
+  initialLabelsPageState,
+  type LabelsAction,
+  type LabelsPageState,
+  labelsReducer,
+  nextToLabel,
+  placeOf,
+  poolShortfall,
+  visibleExamples,
+} from './labels-state';
+
+const NEED = 30;
+
+function criterion(
+  id: string,
+  test: Partial<LabelCounts>,
+  poolTest = 100,
+): LabelsCriterion {
+  return {
+    id,
+    pool: { test: poolTest, dev: 20 },
+    labels: {
+      test: { yes: 0, no: 0, na: 0, ...test },
+      dev: { yes: 0, no: 0, na: 0 },
+    },
+    stale: 0,
+    dropped: 0,
+    calibration: null,
+  };
+}
+
+const NEAR = criterion('a-near', { yes: 28, no: 29 });
+const FAR = criterion('b-far', { yes: 2, no: 0 });
+
+function row(
+  id: string,
+  overrides: Partial<LabelsExampleRow> = {},
+): LabelsExampleRow {
+  return {
+    id,
+    private: false,
+    split: 'test',
+    label: null,
+    stale: false,
+    dropped: null,
+    task: `${id} task`,
+    ...overrides,
+  };
+}
+
+// e1 and e2 unlabelled, e3 labelled, e4 stale: `toLabel` shows e1, e2, e4.
+const ROWS = [
+  row('e1'),
+  row('e2'),
+  row('e3', { label: 'yes' }),
+  row('e4', { label: 'no', stale: true }),
+];
+
+function ready(criteria: LabelsCriterion[] = [NEAR, FAR]): LabelsState {
+  return { status: 'ready', problem: null, need: NEED, criteria };
+}
+
+function reduce(
+  state: LabelsPageState,
+  ...actions: LabelsAction[]
+): LabelsPageState {
+  return actions.reduce(labelsReducer, state);
+}
+
+// A page that took the slot `ready()`, its cursor on a-near, from `place`.
+function started(place: LabelsPlace | null = null): LabelsPageState {
+  return reduce(initialLabelsPageState(place), {
+    type: 'slot',
+    value: ready(),
+  });
+}
+
+function read(rows: LabelsExampleRow[], criterionId = 'a-near'): LabelsAction {
+  return { type: 'examplesRead', criterion: criterionId, rows };
+}
+
+// a-near's `ROWS` read, the cursor on e1.
+function readNear(): LabelsPageState {
+  return reduce(started(), read(ROWS));
+}
+
+function view(example: string): LabelsExampleView {
+  return {
+    criterion: { id: 'a-near', body: 'body' },
+    example: {
+      id: example,
+      private: false,
+      split: 'test',
+      dropped: null,
+      task: 'task',
+    },
+    text: 'text',
+    label: null,
+  };
+}
+
+function place(overrides: Partial<LabelsPlace> = {}): LabelsPlace {
+  return {
+    criterion: null,
+    example: null,
+    home: 'all',
+    state: 'toLabel',
+    filter: '',
+    ...overrides,
+  };
+}
+
+describe('labels page state helpers', () => {
+  it('slot_KeepsTheSlotsOrder', () => {
+    const state = reduce(initialLabelsPageState(null), {
+      type: 'slot',
+      value: ready([FAR, NEAR]),
+    });
+
+    expect(state.criteria.map((each) => each.id)).toEqual(['b-far', 'a-near']);
+  });
+
+  it.each([
+    { name: 'enough pool', test: { yes: 28, no: 29 }, pool: 100, short: 0 },
+    { name: 'short pool', test: { yes: 10, no: 12 }, pool: 27, short: 33 },
+    {
+      name: 'n/a used up',
+      test: { yes: 10, no: 12, na: 5 },
+      pool: 27,
+      short: 38,
+    },
+  ])('poolShortfall_$name', ({ test, pool, short }) => {
+    expect(poolShortfall(criterion('c', test, pool), NEED)).toBe(short);
+  });
+
+  // e1 public unlabelled, e2 private yes, e3 public stale, e4 private dropped
+  // with an old label, Ab-5 private unlabelled.
+  const FILTER_ROWS = [
+    row('e1'),
+    row('e2', { private: true, label: 'yes' }),
+    row('e3', { label: 'no', stale: true }),
+    row('e4', { private: true, label: 'yes', dropped: 'broken' }),
+    row('Ab-5', { private: true }),
+  ];
+
+  it.each([
+    { filters: { state: 'toLabel' }, ids: ['e1', 'e3', 'Ab-5'] },
+    { filters: { state: 'labelled' }, ids: ['e2'] },
+    { filters: { state: 'stale' }, ids: ['e3'] },
+    { filters: { state: 'dropped' }, ids: ['e4'] },
+    { filters: { state: 'all' }, ids: ['e1', 'e2', 'e3', 'e4', 'Ab-5'] },
+    { filters: { state: 'all', home: 'private' }, ids: ['e2', 'e4', 'Ab-5'] },
+    { filters: { state: 'all', home: 'public' }, ids: ['e1', 'e3'] },
+    { filters: { state: 'all', filter: ' aB ' }, ids: ['Ab-5'] },
+    {
+      filters: { state: 'toLabel', home: 'public', filter: '3' },
+      ids: ['e3'],
+    },
+  ] as const)('visibleExamples_$filters', ({ filters, ids }) => {
+    const state = {
+      ...reduce(started(), read(FILTER_ROWS)),
+      home: 'all' as const,
+      filter: '',
+      ...filters,
+    };
+
+    expect(visibleExamples(state).map((each) => each.id)).toEqual(ids);
+  });
+
+  // e1 and e4 need a label; e3 is dropped.
+  const NEXT_ROWS = [
+    row('e1'),
+    row('e2', { label: 'yes' }),
+    row('e3', { dropped: 'broken' }),
+    row('e4'),
+    row('e5', { label: 'no' }),
+  ];
+
+  it.each([
+    { name: 'next after', rows: NEXT_ROWS, from: 'e1', next: 'e4' },
+    { name: 'wrap', rows: NEXT_ROWS, from: 'e4', next: 'e1' },
+    { name: 'dropped skipped', rows: NEXT_ROWS, from: 'e2', next: 'e4' },
+    { name: 'from not in rows', rows: NEXT_ROWS, from: 'zz', next: 'e1' },
+    {
+      name: 'from row skipped',
+      rows: [row('e1'), row('e2', { label: 'yes' })],
+      from: 'e1',
+      next: null,
+    },
+    {
+      name: 'none left',
+      rows: [row('e1', { label: 'yes' }), row('e2', { label: 'no' })],
+      from: 'e2',
+      next: null,
+    },
+  ])('nextToLabel_$name', ({ rows, from, next }) => {
+    expect(nextToLabel(rows, from)).toBe(next);
+  });
+
+  it('placeOf_HoldsOnlyTheIdsAndFilters', () => {
+    const state = reduce(
+      readNear(),
+      { type: 'setHome', home: 'public' },
+      { type: 'setFilter', text: 'e' },
+      {
+        type: 'viewRead',
+        criterion: 'a-near',
+        example: 'e1',
+        view: view('e1'),
+      },
+      { type: 'setNote', criterion: 'a-near', example: 'e1', text: 'secret' },
+    );
+
+    expect(placeOf(state)).toEqual({
+      criterion: 'a-near',
+      example: 'e1',
+      home: 'public',
+      state: 'toLabel',
+      filter: 'e',
+    });
+  });
+});
+
+describe('labelsReducer', () => {
+  it.each([
+    { name: 'kept', criteria: [FAR, NEAR], cursor: 'a-near' },
+    { name: 'moved to the first', criteria: [FAR], cursor: 'b-far' },
+  ])('slot_CriterionCursor_$name', ({ criteria, cursor }) => {
+    const state = reduce(started(), { type: 'slot', value: ready(criteria) });
+
+    expect(state.criterion).toBe(cursor);
+  });
+
+  it('examplesRead_ForAnotherCriterion_IsDropped', () => {
+    const before = started();
+
+    expect(labelsReducer(before, read(ROWS, 'b-far'))).toBe(before);
+  });
+
+  it('viewRead_ForAnotherExample_IsDropped', () => {
+    const before = readNear();
+
+    expect(
+      labelsReducer(before, {
+        type: 'viewRead',
+        criterion: 'a-near',
+        example: 'e2',
+        view: view('e2'),
+      }),
+    ).toBe(before);
+  });
+
+  it.each([
+    {
+      name: 'the row now at its old index',
+      moves: 1,
+      rows: [row('e1'), row('e4', { stale: true, label: 'no' })],
+      cursor: 'e4',
+    },
+    {
+      name: 'the last row',
+      moves: 2,
+      rows: [row('e1'), row('e2')],
+      cursor: 'e2',
+    },
+  ])('examplesRead_CursorRowLost_$name', ({ moves, rows, cursor }) => {
+    const moved = reduce(
+      readNear(),
+      ...Array.from({ length: moves }, (): LabelsAction => ({
+        type: 'move',
+        pane: 'examples',
+        to: 'down',
+      })),
+    );
+
+    expect(reduce(moved, read(rows)).example).toBe(cursor);
+  });
+
+  it.each([
+    {
+      name: 'the first row to label',
+      rows: [row('x', { label: 'yes' }), row('y'), row('z')],
+      cursor: 'y',
+    },
+    {
+      name: 'the first row when none needs a label',
+      rows: [row('x', { label: 'yes' }), row('y', { label: 'no' })],
+      cursor: 'x',
+    },
+  ])('examplesRead_FirstRead_CursorOn_$name', ({ rows, cursor }) => {
+    const state = reduce(
+      started(),
+      { type: 'setState', state: 'all' },
+      read(rows),
+    );
+
+    expect(state.example).toBe(cursor);
+  });
+
+  it('restore_ReadHoldsItsExample_CursorOnIt', () => {
+    const state = reduce(
+      started(place({ criterion: 'b-far', example: 'e2' })),
+      read(ROWS, 'b-far'),
+    );
+
+    expect([state.criterion, state.example, state.restore]).toEqual([
+      'b-far',
+      'e2',
+      null,
+    ]);
+  });
+
+  it('restore_ReadLacksItsExample_FirstCursorAndConsumed', () => {
+    const lacking = reduce(
+      started(place({ criterion: 'b-far', example: 'e2' })),
+      read([row('e1'), row('e4')], 'b-far'),
+    );
+    const later = reduce(lacking, read(ROWS, 'b-far'));
+
+    expect([lacking.example, later.example]).toEqual(['e1', 'e1']);
+  });
+
+  it('selectExample_NotReadYet_WaitsThenTakesTheCursor', () => {
+    const waiting = reduce(readNear(), { type: 'selectExample', id: 'e9' });
+    const shown = reduce(waiting, read([...ROWS, row('e9')]));
+
+    expect([waiting.example, waiting.pendingExample]).toEqual(['e1', 'e9']);
+    expect([shown.example, shown.pendingExample]).toEqual(['e9', null]);
+  });
+
+  it('selectExample_UserMovesBeforeTheRead_ClearsIt', () => {
+    const state = reduce(
+      readNear(),
+      { type: 'selectExample', id: 'e9' },
+      { type: 'move', pane: 'examples', to: 'down' },
+      read([...ROWS, row('e9')]),
+    );
+
+    expect([state.example, state.pendingExample]).toEqual(['e2', null]);
+  });
+
+  it.each([
+    { name: 'to next', next: 'e4', hasUserMoved: false, cursor: 'e4' },
+    { name: 'none next', next: null, hasUserMoved: false, cursor: 'e2' },
+    { name: 'after a user move', next: 'e4', hasUserMoved: true, cursor: 'e2' },
+  ])('answered_$name', ({ next, hasUserMoved, cursor }) => {
+    const state = reduce(
+      readNear(),
+      { type: 'move', pane: 'examples', to: 'down' },
+      { type: 'setNote', criterion: 'a-near', example: 'e2', text: 'why' },
+      {
+        type: 'answered',
+        criterion: 'a-near',
+        example: 'e2',
+        next,
+        hasUserMoved,
+      },
+    );
+
+    expect([state.example, state.pendingNote]).toEqual([cursor, null]);
+  });
+
+  it('answered_OtherExample_LeavesThePendingNote', () => {
+    const note = { criterion: 'a-near', example: 'e2', text: 'why' };
+    const state = reduce(
+      readNear(),
+      { type: 'setNote', ...note },
+      {
+        type: 'answered',
+        criterion: 'a-near',
+        example: 'e1',
+        next: 'e2',
+        hasUserMoved: false,
+      },
+    );
+
+    expect(state.pendingNote).toEqual(note);
+  });
+
+  it.each([
+    {
+      name: 'empty clears it',
+      note: { example: 'e2', text: '  ' },
+      pending: null,
+    },
+    {
+      name: 'another example replaces it',
+      note: { example: 'e1', text: ' other ' },
+      pending: { criterion: 'a-near', example: 'e1', text: 'other' },
+    },
+  ])('setNote_$name', ({ note, pending }) => {
+    const state = reduce(
+      readNear(),
+      { type: 'setNote', criterion: 'a-near', example: 'e2', text: 'why' },
+      { type: 'setNote', criterion: 'a-near', ...note },
+    );
+
+    expect(state.pendingNote).toEqual(pending);
+  });
+
+  it('undone_AcrossCriteria_CursorOnTheExampleOnceRead', () => {
+    const undone = reduce(readNear(), {
+      type: 'undone',
+      criterion: 'b-far',
+      example: 'e2',
+      hasUserMoved: false,
+    });
+    const landed = reduce(undone, read(ROWS, 'b-far'));
+
+    expect([undone.criterion, undone.examples]).toEqual(['b-far', null]);
+    expect([landed.example, landed.pendingExample, landed.undoHidden]).toEqual([
+      'e2',
+      null,
+      null,
+    ]);
+  });
+
+  it('undone_SameCriterion_CursorOnTheExampleOnceRead', () => {
+    const undone = reduce(readNear(), {
+      type: 'undone',
+      criterion: 'a-near',
+      example: 'e4',
+      hasUserMoved: false,
+    });
+    const landed = reduce(undone, read(ROWS));
+
+    expect([undone.example, landed.example]).toEqual(['e1', 'e4']);
+  });
+
+  it('undone_FiltersHideTheExample_CursorKeptAndHiddenSet', () => {
+    const state = reduce(
+      readNear(),
+      {
+        type: 'undone',
+        criterion: 'a-near',
+        example: 'e3',
+        hasUserMoved: false,
+      },
+      read(ROWS),
+    );
+
+    expect([state.example, state.pendingExample, state.undoHidden]).toEqual([
+      'e1',
+      null,
+      'e3',
+    ]);
+  });
+
+  it('undone_UserMovesBeforeTheRead_NothingWaits', () => {
+    const state = reduce(
+      readNear(),
+      {
+        type: 'undone',
+        criterion: 'a-near',
+        example: 'e3',
+        hasUserMoved: false,
+      },
+      { type: 'move', pane: 'examples', to: 'down' },
+      read(ROWS),
+    );
+
+    expect([state.example, state.pendingExample, state.undoHidden]).toEqual([
+      'e2',
+      null,
+      null,
+    ]);
+  });
+
+  it('undone_WithUserMoved_LeavesBothCursors', () => {
+    const before = readNear();
+
+    expect(
+      labelsReducer(before, {
+        type: 'undone',
+        criterion: 'b-far',
+        example: 'e2',
+        hasUserMoved: true,
+      }),
+    ).toBe(before);
+  });
+
+  it('writeStartedThenEnded_SetsThenClearsIsWriting', () => {
+    const writing = reduce(readNear(), { type: 'writeStarted' });
+    const ended = reduce(writing, { type: 'writeEnded' });
+
+    expect([writing.isWriting, ended.isWriting]).toEqual([true, false]);
+  });
+
+  it.each([
+    {
+      action: { type: 'cycleState' } as const,
+      read: (state: LabelsPageState) => state.state,
+      values: ['labelled', 'stale', 'dropped', 'all', 'toLabel'],
+    },
+    {
+      action: { type: 'cycleHome' } as const,
+      read: (state: LabelsPageState) => state.home,
+      values: ['private', 'public', 'all'],
+    },
+  ])('$action.type_CyclesEveryValue', ({ action, read: value, values }) => {
+    let state = readNear();
+    const seen = values.map(() => {
+      state = labelsReducer(state, action);
+      return value(state);
+    });
+
+    expect(seen).toEqual(values);
+  });
+});

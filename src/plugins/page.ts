@@ -22,6 +22,7 @@ import { docsSessionTabPagePart } from './docs-session-tab/page/start';
 import { formsPagePart } from './forms/page/start';
 import { galleryPagePart } from './gallery/page/start';
 import { keysPagePart } from './keys/page/start';
+import { labelsPagePart } from './labels/page/start';
 import { markdownBlocksPagePart } from './markdown-blocks/page/start';
 import { notesPagePart } from './notes/page/start';
 import { practicePagePart } from './practice/page/start';
@@ -78,6 +79,7 @@ export const pageParts: readonly PagePart[] = [
   settingsPagePart,
   scopedAgentsPagePart,
   backlogPagePart,
+  labelsPagePart,
   workPagePart,
   workInboxPagePart,
   workBoardPagePart,

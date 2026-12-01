@@ -1,9 +1,11 @@
-// The Labels plugin's slot, its channel between its parts, and the order rule
+// The Labels plugin's slots, its channel between its parts, and the order rule
 // both parts read. The `labels.state` slot holds criterion ids, counts, the
-// status and the problem line, and never an example's text: any agent session
+// status and the problem line, the page's `labels.place` slot ids and
+// filters, and neither holds an example's text: any agent session
 // can read a slot through `read_state` and sends what it reads to its model
 // provider. Example rows and the judge's text travel only over `LabelsChannel`.
 
+import type { CommandKey } from '../../contracts/commands';
 import type { ChannelShape } from '../../contracts/plugin';
 import type { SlotKey } from '../../contracts/state';
 
@@ -74,6 +76,46 @@ export const labelsStateSlot: SlotKey<LabelsState, 'main', 'labels'> = {
 };
 
 export type LabelsWriteResult = { ok: true } | { ok: false; problem: string };
+
+// The examples pane's home filter: every example, the private ones, or the
+// public ones.
+export type HomeFilter = 'all' | 'private' | 'public';
+
+// The examples pane's state filter: `toLabel` the examples not dropped with no
+// current label or a stale one; `labelled` the current labels not stale;
+// `stale` the stale ones; `dropped` the dropped ones; `all` every example.
+export type StateFilter = 'toLabel' | 'labelled' | 'stale' | 'dropped' | 'all';
+
+// What a page reload puts back in Labels mode: the cursor criterion's and
+// example's ids, each null with none, the two filters and the text filter on
+// ids. It holds ids and filters only, never an example's text.
+export interface LabelsPlace {
+  criterion: string | null;
+  example: string | null;
+  home: HomeFilter;
+  state: StateFilter;
+  filter: string;
+}
+
+export const labelsPlaceSlot: SlotKey<LabelsPlace, 'page', 'labels'> = {
+  id: 'labels.place',
+  process: 'page',
+  kind: 'value',
+};
+
+// Puts the criterion cursor on the criterion whose id is `arg`, as a click on
+// its row does.
+export const labelsSelectCriterionCommand: CommandKey<
+  string,
+  'labels.selectCriterion'
+> = { id: 'labels.selectCriterion' };
+
+// Puts the example cursor on the example whose id is `arg`, as a click on its
+// row does.
+export const labelsSelectExampleCommand: CommandKey<
+  string,
+  'labels.selectExample'
+> = { id: 'labels.selectExample' };
 
 // The page's calls into main, and main's `changed`, sent after a watched
 // change or a write, on which the page asks again. The writes are channel
