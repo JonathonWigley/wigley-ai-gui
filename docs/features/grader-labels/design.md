@@ -83,7 +83,7 @@ changes it.
   | `t` | examples | cycle the state filter: to label, labelled, stale, dropped, all |
   | `/` | examples | filter by id: `Enter` keeps it, `Esc` clears it |
   | `za` | judge | open or close the criterion body |
-  | `R` | criteria, examples | read the labels again |
+  | `R` | criteria, examples | rescan the labels |
   | `Ctrl+j` / `Ctrl+k` | examples, judge | scroll the judge view a line (with `Shift`, half a page) |
   | `Ctrl+n` | criteria, examples, judge | new session |
   | `Alt+h` / `Alt+l` | core | criteria ↔ examples ↔ judge |
@@ -171,7 +171,6 @@ The criteria pane's status line and each pane's empty line, verbatim:
 | no criteria | criteria pane | `The suite has no criteria.` |
 | examples being read | examples pane | `Reading examples…` |
 | examples read failed | examples pane | `<problem>` |
-| no criterion picked | examples pane | `Pick a criterion.` |
 | no examples | examples pane | `No examples are cut for <criterion>.` |
 | filtered to none | examples pane | `No examples match these filters.`, then the `t` hint |
 | no example picked | judge | `Pick an example.` |
@@ -185,9 +184,12 @@ The criteria pane's status line and each pane's empty line, verbatim:
   counts. The `labels.place` slot holds ids and filters only.
 - Example rows (with their task line) and the judge view travel only over the plugin's own channel, page to main.
   No log line, toast or plugin data file holds a task, a record or a note; a log line or toast may name an id.
-- Writes are channel calls the page alone makes, never commands, so no session can write an answer stamped as the
-  user's through `run_command`. Page commands act on the cursor and take no argument; the click commands take only
-  an id or a filter value.
+- Writes are channel calls the page alone makes, never commands, so no session can write a label for an example it
+  names. A session can still move the cursor through `run_command` and then run a page command that writes, so every
+  such command is `risky`: the three answers, `drop` (which also undrops), `undo` and `boxAccept`. `run_command`
+  runs one only on the user's Allow, and refuses it from a session with no user watching; the keys, the demo and the
+  self-test run them unasked. Page commands act on the cursor and take no argument; the click commands take only an
+  id or a filter value.
 - A note on a private example stays in the private home: doc-trial writes the committed row with an empty note.
 
 ## Seams

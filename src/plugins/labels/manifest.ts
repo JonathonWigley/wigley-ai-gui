@@ -6,7 +6,9 @@ import { strategyControlKind } from '../contributions/contract';
 // `strategy` names the labels strategy whose script Labels runs, `''` picking
 // the only one installed; `layout` names the layout Labels draws with.
 // `refresh` reads the criteria again and writes nothing; the writes are channel
-// calls only the page makes, so no session can write a label through a command.
+// calls only the page makes. The page commands that lead to one (the three
+// answers, `drop`, `undo` and `boxAccept`) are risky, so a session's
+// `run_command` of one runs only on the user's Allow.
 // The page commands act on the cursor and take no argument, but the four
 // clicks: `selectCriterion` and `selectExample` name a row, `setHomeFilter`
 // and `setStateFilter` a filter's value, so none of them has a key.
@@ -29,7 +31,7 @@ export const labelsManifest = definePlugin({
       group: 'list',
       runsIn: 'page',
     },
-    rescan: { label: 'read the labels again', group: 'list', runsIn: 'page' },
+    rescan: { label: 'rescan the labels', group: 'list', runsIn: 'page' },
     cycleHome: {
       label: 'cycle the home filter',
       group: 'filters',
@@ -41,12 +43,23 @@ export const labelsManifest = definePlugin({
       runsIn: 'page',
     },
     filter: { label: 'filter by id', group: 'filters', runsIn: 'page' },
-    answerYes: { label: 'answer yes', group: 'answer', runsIn: 'page' },
-    answerNo: { label: 'answer no', group: 'answer', runsIn: 'page' },
+    answerYes: {
+      label: 'answer yes',
+      group: 'answer',
+      runsIn: 'page',
+      risky: true,
+    },
+    answerNo: {
+      label: 'answer no',
+      group: 'answer',
+      runsIn: 'page',
+      risky: true,
+    },
     answerNa: {
       label: 'answer not applicable',
       group: 'answer',
       runsIn: 'page',
+      risky: true,
     },
     skip: {
       label: 'skip to the next to label',
@@ -62,8 +75,14 @@ export const labelsManifest = definePlugin({
       label: 'drop the example, or undrop it',
       group: 'answer',
       runsIn: 'page',
+      risky: true,
     },
-    undo: { label: 'undo the last answer', group: 'answer', runsIn: 'page' },
+    undo: {
+      label: 'undo the last answer',
+      group: 'answer',
+      runsIn: 'page',
+      risky: true,
+    },
     toggleBody: {
       label: 'show or hide the criterion body',
       group: 'judge',
@@ -83,7 +102,7 @@ export const labelsManifest = definePlugin({
     },
     scrollTop: { label: 'scroll to the top', group: 'judge', runsIn: 'page' },
     scrollEnd: { label: 'scroll to the end', group: 'judge', runsIn: 'page' },
-    boxAccept: { label: 'accept', group: 'box', runsIn: 'page' },
+    boxAccept: { label: 'accept', group: 'box', runsIn: 'page', risky: true },
     boxCancel: { label: 'cancel', group: 'box', runsIn: 'page' },
     selectCriterion: {
       label: 'select this criterion',

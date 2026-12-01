@@ -119,9 +119,10 @@ export const labelsSelectExampleCommand: CommandKey<
 
 // The page's calls into main, and main's `changed`, sent after a watched
 // change or a write, on which the page asks again. The writes are channel
-// calls only the page makes, never commands, so no session can write a label
-// through `run_command`. `undo` names the example it stepped back, or the one
-// it failed on, null when nothing was undone.
+// calls only the page makes, never commands; a page command that leads to one
+// is risky, so `run_command` runs it only on the user's Allow. `undo` names
+// the example it stepped back, or the one it failed on, null when nothing was
+// undone.
 export interface LabelsChannel extends ChannelShape {
   invoke: {
     examples(criterion: string): Promise<LabelsExampleRow[]>;
