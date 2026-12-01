@@ -159,7 +159,7 @@ Core:
 
 - `window.width`, `window.height`, `window.minWidth`, `window.minHeight` — the window's size and minimum size.
 - `theme`, `transparency` — the theme, and `system`, `full` or `reduced` transparency.
-- `fonts.ui`, `fonts.mono`, `fonts.uiSize`, `fonts.monoSize`, `fonts.proseSize` — font families and sizes.
+- `fonts.ui`, `fonts.mono`, `fonts.uiSize`, `fonts.monoSize`, `fonts.proseSize`, `fonts.terminal`, `fonts.terminalSize` — font families and sizes.
 - `keySequenceTimeoutMs` — how long a key sequence waits for its next key.
 - `shell.layout` — the shell's layout.
 - `shell.activityBar.groups`, `shell.activityBar.hidden` — the activity bar's groups and the modes it hides, overriding each plugin's suggested place.
@@ -276,6 +276,7 @@ Every feature is a plugin in `src/plugins/<id>/`. Settings mode's Plugins sectio
 | `system-stats`      | CPU, GPU, RAM, network and disk use in the right bar.                                                                                                                                                                                               |
 | `visual`            | Draws the html code blocks an agent writes as live visuals.                                                                                                                                                                                         |
 | `markdown-blocks`   | Draws the `:::changes`, `:::tree` and `:::details` blocks agents write.                                                                                                                                                                             |
+| `explain`           | Draws the decision lens, proposal compare, mechanism walkthrough and change tour blocks agents write as data. Planned, not built yet.                                                                                                               |
 | `scheduling`        | Runs agent tasks on a schedule as new sessions, headless unless a task is attended; an unattended task also runs while the app is closed.                                                                                                           |
 | `builds`            | Builds mode: the CI and local builds of the tracked games, queued in one press, with each build's jobs as a graph and its logs and files saved to Downloads; each session's builds on its row and in its hub, and a build offer above its composer. |
 | `builds-teamcity`   | The `teamcity` build backend, over the TeamCity CLI.                                                                                                                                                                                                |
@@ -334,6 +335,7 @@ The `auri` plugin's skills, in `agent-plugin/skills/<name>/`:
 | ------------------------------ | -------------------------------------------------------------------------------------------------- |
 | `auri:forms`                   | Asking the user in a form: wording, outcomes, headless, the written fallback.                      |
 | `auri:visuals`                 | Live html visuals, images and videos in replies and forms; mocks of a look decision.               |
+| `auri:explain`                 | The data of a decision lens, proposal compare, mechanism walkthrough or change tour block.         |
 | `auri:chatroom`                | What to post in the chatroom, when, and to whom; reading the board; claims.                        |
 | `auri:workflows-and-checklist` | Session title, checklist, steps and plans; the Checklist flow and the edit gate.                   |
 | `auri:backlog-format`          | The follow-up file format, and the Backlog assistant's tools.                                      |

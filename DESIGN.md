@@ -167,7 +167,9 @@ means something.
   not jitter.
 - The user's `fonts` settings, when set, override the theme's font families and base sizes:
   `fonts.ui` sets `font-ui`, `fonts.mono` `font-mono`, `fonts.uiSize` `text-ui`,
-  `fonts.monoSize` `text-mono` and `fonts.proseSize` `text-prose`.
+  `fonts.monoSize` `text-mono`, `fonts.proseSize` `text-prose`, and `fonts.terminal` and
+  `fonts.terminalSize` the session terminal's `font-terminal` and `text-terminal`, which a theme
+  sets apart from `font-mono` so a terminal can take a font with prompt glyphs (a Nerd Font).
 - **The active-line band** (`editor-active-line`) shows only in the docs document editor and only
   while it has focus. A text box never draws it; a box's focused frame marks it.
 

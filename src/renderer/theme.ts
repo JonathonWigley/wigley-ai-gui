@@ -66,22 +66,15 @@ function tokenProperties(
 function fontProperties(
   fonts: Settings['fonts'],
 ): [name: string, value: string][] {
-  const { ui, mono, uiSize, monoSize, proseSize } = fonts;
   const properties: [name: string, value: string][] = [];
-  if (ui !== undefined) {
-    properties.push([themeVariable(FONT_TOKENS.ui), ui]);
-  }
-  if (mono !== undefined) {
-    properties.push([themeVariable(FONT_TOKENS.mono), mono]);
-  }
-  if (uiSize !== undefined) {
-    properties.push([themeVariable(FONT_TOKENS.uiSize), `${uiSize}px`]);
-  }
-  if (monoSize !== undefined) {
-    properties.push([themeVariable(FONT_TOKENS.monoSize), `${monoSize}px`]);
-  }
-  if (proseSize !== undefined) {
-    properties.push([themeVariable(FONT_TOKENS.proseSize), `${proseSize}px`]);
+  for (const key of Object.keys(FONT_TOKENS) as (keyof typeof FONT_TOKENS)[]) {
+    const value = fonts[key];
+    if (value === undefined) {
+      continue;
+    }
+    // A family is CSS as given; a size is CSS pixels.
+    const css = typeof value === 'number' ? `${value}px` : value;
+    properties.push([themeVariable(FONT_TOKENS[key]), css]);
   }
   return properties;
 }

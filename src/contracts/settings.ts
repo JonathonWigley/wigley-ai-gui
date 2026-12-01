@@ -37,13 +37,15 @@ export interface Settings {
   // `reduced` overrides.
   transparency: Transparency;
   // Each member, when set, overrides the theme token `FONT_TOKENS` names;
-  // `uiSize`, `monoSize` and `proseSize` are CSS pixels.
+  // `uiSize`, `monoSize`, `proseSize` and `terminalSize` are CSS pixels.
   fonts: {
     ui?: string;
     mono?: string;
     uiSize?: number;
     monoSize?: number;
     proseSize?: number;
+    terminal?: string;
+    terminalSize?: number;
   };
   // How long a page key sequence waits for its next key.
   keySequenceTimeoutMs: number;

@@ -9,7 +9,7 @@ import type { ScopeStack } from '../key-scope';
 
 // Writes the page's core slots over the last page's values before it returns, then
 // keeps the scope and mode slots current. The writers live as long as `store`.
-// `themeApplied` writes the theme slot only for a new name.
+// `themeApplied` writes the theme slot on every apply, counting it.
 export function startPageCoreSlots(
   store: SlotStore,
   deps: {
@@ -23,14 +23,14 @@ export function startPageCoreSlots(
   const theme = store.publish(coreThemeSlot);
   mode.set('');
   scope.set(deps.scope.current());
-  theme.set(deps.theme);
+  let applied = 0;
+  theme.set({ name: deps.theme, applied });
   deps.scope.onChange((next) => scope.set(next));
   deps.modes.onChanged((modeId) => mode.set(modeId));
   return {
     themeApplied(name) {
-      if (name !== theme.get()) {
-        theme.set(name);
-      }
+      applied += 1;
+      theme.set({ name, applied });
     },
   };
 }

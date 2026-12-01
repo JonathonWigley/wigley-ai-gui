@@ -560,6 +560,12 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  `plugins.disabled` by default
   markdown-blocks/ manifest.ts, page/ only (the `:::changes`, `:::tree` and `:::details` blocks, added through the
                  `markdown` service's `addBlock`; forms and chat depend on it)
+  explain/       planned in `explain-formats`, not built yet: manifest.ts, contract.ts (`ExplainChannel`: the change
+                 tour's git reads), main/ (registers its layouts, the session note through chat's `addInstructions`,
+                 the channel's git reads through `services.git`), page/ (the `explain-lens`, `explain-compare`,
+                 `explain-walk` and `explain-tour` fences: each body parsed into a model and checked, the boxes-and-arrows
+                 grid laid out as pure geometry, drawn through its layout; the demo step and the `Space z l e` preview),
+                 layouts/ (its Layout contract and `default` layout); `docs/features/explain/design.md`
   docs-session-tab/ page/ only (each session's Docs tab through sessions' `addTab`, a split of tree and page built
                  through docs' `addView`); in `plugins.disabled` by default; `docs/features/docs-browser/design.md`
   workflow/      manifest.ts, contract.ts (also `sampleFlow`, a `SessionFlow` built for a demo step), flow.ts (the pure fold of signals into a session's flow, run through the

@@ -6,9 +6,33 @@ changes for the user.
 
 ## Unreleased
 
+## 1.19.0 — 2026-12-01
+
 ### Added
 
 - Labels mode (`Space k l`) labels doc-trial grader examples: each criterion's progress, its examples filtered by home and state, the judge's text, and the keys y, n, a, s, i, x and u; a plugin binds it with the `labels` key in `auri.json`.
+
+## 1.18.0 — 2026-12-01
+
+### Changed
+
+- The forms skill and relay README describe the planned form probes (blind first picks, reasons under every choice, settle audits and repeat questions) and the question fields `kind`, `choice_reasons` and `settle_audit`, marked planned until the app draws them.
+
+## 1.17.0 — 2026-12-01
+
+### Added
+
+- The `fonts.terminal` and `fonts.terminalSize` settings pick the session terminal's font and size apart from the code font, such as a Nerd Font for prompt icons.
+
+### Changed
+
+- The session terminal draws with WebGL, so its text sits on an even grid and reads as sharp as a native terminal; it falls back to the old renderer when WebGL is unavailable.
+
+## 1.16.0 — 2026-12-01
+
+### Added
+
+- The `auri:explain` skill describes the decision lens, proposal compare, mechanism walkthrough and change tour blocks, which the app will draw once the `explain` plugin is built.
 
 ## 1.15.1 — 2026-11-30
 
