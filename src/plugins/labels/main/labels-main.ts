@@ -140,7 +140,7 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
       watch.dispose();
     }
     watches.clear();
-    for (const path of [...retryTimers.keys()]) {
+    for (const path of retryTimers.keys()) {
       clearRetry(path);
     }
     isWatchWhole = false;
@@ -247,7 +247,7 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
         watches.delete(path);
       }
     }
-    for (const path of [...retryTimers.keys()]) {
+    for (const path of retryTimers.keys()) {
       if (!folders.includes(path)) {
         clearRetry(path);
       }
