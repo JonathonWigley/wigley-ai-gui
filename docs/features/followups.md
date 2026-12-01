@@ -379,6 +379,12 @@ What Windows support and installers need.
 
 Closed lists that become registrations, so a plugin adds what is hardcoded today.
 
+- **Fence plugins leave chat's and forms' start order** — *needs a feature plan*: the markdown service's fence
+  registry (`addFence`) gives owners no change signal, so a fence plugin is drawn in a restored transcript only if its
+  page part starts before chat's and forms'. `markdown-blocks` holds that order through chat's and forms'
+  `dependsOn.page`, which locks it on while either runs and makes every new fence plugin edit both manifests; `explain`
+  could not (its main part needs chat, which made a cycle). A change event owners redraw on would drop the dependency
+  for every fence plugin.
 - **View and interaction behaviours as switchable plugins** — *needs a feature plan*: behaviours such as
   `chat.completionDescriptions` and `keys.showHints` could ship as plugins the user switches on and off, rather than as
   settings inside the plugin they change. The live enable switch exists, so the split costs only the plugin boundary.
@@ -631,6 +637,12 @@ User-facing features, those other work builds on first.
 
 Duplication and drift with no user-visible defect.
 
+- **One hidden rule for `.ui-scrim`** — *agent-ready*: `.ui-scrim` sets `display: grid`, which beats the `[hidden]`
+  attribute, so `visual.css`, `chat.css` and explain's `preview.css` each add their own `[hidden] { display: none }`
+  override. One rule in `dialog.css` beside `.ui-scrim` would serve all three.
+- **The explain preview's keys anchored in its scope** — *agent-ready*: the explain preview's kit does not anchor its
+  keys in the `explain.preview` scope the way visual's overlay kit does; anchor them so the preview's layout keys stay
+  inside the preview.
 - **One clamped cursor move for every list view** — *agent-ready*: `movedKey`
   (`src/plugins/builds/page/builds-view-model.ts`) is the eighth copy of the same rule — find the cursor's key, step
   by the delta, clamp to both ends, fall back to the first row when the key is gone. Move it to one shared page helper

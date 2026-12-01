@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { coreDefaultSettings } from '../config/settings';
 import type { MainPart } from '../contracts/plugin';
 import {
+  dependencyOrder,
   disabledDependencyProblem,
   pluginSettingInfo,
   requireNoSettingsUnderCoreNames,
@@ -23,6 +24,10 @@ describe('manifests', () => {
     expect(() =>
       requireNoSettingsUnderCoreNames(manifests, coreDefaultSettings()),
     ).not.toThrow();
+  });
+
+  it('manifests_DependencyOrder_FindsNoCycle', () => {
+    expect(() => dependencyOrder(manifests)).not.toThrow();
   });
 
   it('manifests_DefaultDisabled_BreaksNoDependency', () => {

@@ -46,9 +46,8 @@ import { workflowPagePart } from './workflow/page/start';
 
 // Every built-in plugin's page part, in start order where no dependency says
 // otherwise. `keys` starts first, so its Keys button contributes to the title
-// bar's end ahead of every other plugin's; `markdown-blocks` and `explain`
-// next, so their blocks and fences are registered before any markdown owner
-// draws.
+// bar's end ahead of every other plugin's; `markdown-blocks` next, so its
+// blocks are registered before any markdown owner draws.
 export const pageParts: readonly PagePart[] = [
   keysPagePart,
   markdownBlocksPagePart,

@@ -1,9 +1,9 @@
+import { membersOf } from '../../../../shared/members-of';
 import type { FieldError, ParseResult } from './parse-result';
 import {
   type ExplainText,
   fieldPath,
   isAbsolutePath,
-  membersOf,
   parseBody,
   type Read,
   readAbsolutePath,

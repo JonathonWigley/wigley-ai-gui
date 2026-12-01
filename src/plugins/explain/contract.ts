@@ -1,3 +1,4 @@
+import type { DiffStat } from '../../contracts/git';
 import type { ChannelShape } from '../../contracts/plugin';
 
 // A change tour's stamp: the clone at `repo` (a full path), the local branch
@@ -11,19 +12,13 @@ export interface TourStatusRequest {
 
 // `no-branch`: `commit` and `base` resolve but the local branch does not, so
 // the code shows and staleness is unknown. `commitsPast` counts the commits the
-// branch holds that `commit` does not.
+// branch holds that `commit` does not. `size` is the diff from `base` to
+// `commit`.
 export type TourStatus =
-  | { state: 'current'; size: DiffSize }
-  | { state: 'behind'; commitsPast: number; size: DiffSize }
-  | { state: 'no-branch'; size: DiffSize }
+  | { state: 'current'; size: DiffStat }
+  | { state: 'behind'; commitsPast: number; size: DiffStat }
+  | { state: 'no-branch'; size: DiffStat }
   | { state: 'unreachable'; reason: string };
-
-// The diff from `base` to `commit`: files changed, lines added and removed.
-export interface DiffSize {
-  files: number;
-  added: number;
-  removed: number;
-}
 
 // One stop's lines: `start` to `end` of `path` at `commit`, 1-based and
 // inclusive.

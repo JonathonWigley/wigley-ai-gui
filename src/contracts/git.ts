@@ -1,3 +1,10 @@
+// The diff between two commits: files changed, lines added and removed.
+export interface DiffStat {
+  files: number;
+  added: number;
+  removed: number;
+}
+
 export interface GitCommit {
   sha: string;
   // Git's folded subject line; empty for a commit with no message.
@@ -96,11 +103,7 @@ export interface Git {
   // The files changed from commit `from` to commit `to`, and the lines added
   // and removed over them; a rename counts as one file, and a binary file as
   // one file with no lines. Null when either names no commit.
-  diffStat(
-    root: string,
-    from: string,
-    to: string,
-  ): Promise<{ files: number; added: number; removed: number } | null>;
+  diffStat(root: string, from: string, to: string): Promise<DiffStat | null>;
   // The newest `limit` non-merge commits touching any of `paths`, newest first;
   // `[]` for a path with no history, and for an empty `paths`, running nothing.
   // Rejects when HEAD has no commit yet.

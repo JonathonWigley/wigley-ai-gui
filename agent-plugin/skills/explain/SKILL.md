@@ -23,7 +23,8 @@ caller's guidance, not this skill's: this skill holds the data each format takes
 - It draws wherever markdown draws: a chat reply, a form's `context`, `finding` or notice, a primer, the docs browser.
 - While the block streams, the app shows a drawing card; it draws the format once the closing fence arrives.
 - A body that is not valid JSON, or that breaks a rule below, draws as code with the error above it, naming the field.
-- Every field below is required unless it says optional. Unknown fields are an error, so a misspelt field shows.
+- Every field below is required unless it says optional. An optional list, when present, holds at least one item: leave
+  it out rather than write `[]`. Unknown fields are an error, so a misspelt field shows.
 - A terminal session sees the block as code. A session that may run outside the app writes the guidance's text form
   instead.
 
@@ -250,7 +251,7 @@ How a mechanism works: the parts across the top, and the messages between them, 
 
 - `scenarios`: one or more, each drawn as its own switch. A step's `from` and `to` name a part `id` (the same `id`
   for work inside one part). Each step needs its `note`. `holds` (optional) marks a part holding something from that
-  step; the hold ends at the first later step whose `holds` names the same part and label, or runs to the end of the
+  step; the hold ends at the first later step whose `holds` names the same part and label text, or runs to the end of the
   scenario when none does.
 
 ## Change tour

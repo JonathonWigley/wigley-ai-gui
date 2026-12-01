@@ -136,7 +136,7 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
   explain: {
     sublayers: {
       'src/plugins/explain/page/model/skill-examples.test.ts': {
-        layers: ['src/plugins/explain', 'src/plugins/explain/page'],
+        layers: ['src/plugins/explain/page'],
         packages: ['node:'],
       },
     },

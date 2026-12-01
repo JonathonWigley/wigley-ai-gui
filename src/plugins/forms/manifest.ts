@@ -14,7 +14,7 @@ export const formsManifest = definePlugin({
   description: 'Shows each form an agent asks in a Form tab, to answer it.',
   dependsOn: {
     main: ['sessions', 'chat'],
-    page: ['sessions', 'markdown-blocks', 'explain'],
+    page: ['sessions', 'markdown-blocks'],
   },
   reads: { main: [], page: [] },
   commands: {

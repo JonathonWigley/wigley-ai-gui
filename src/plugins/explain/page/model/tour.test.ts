@@ -110,6 +110,13 @@ describe('parseTour', () => {
       },
     },
     {
+      case: 'UNC repo',
+      paths: [],
+      fault: (t) => {
+        t.repo = '\\\\server\\share\\r';
+      },
+    },
+    {
       case: 'commit "HEAD"',
       paths: ['commit'],
       fault: (t) => {

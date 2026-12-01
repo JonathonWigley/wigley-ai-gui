@@ -1,5 +1,6 @@
 import type { Files } from '../../contracts/files';
 import type {
+  DiffStat,
   Git,
   GitBranch,
   GitCommit,
@@ -498,13 +499,9 @@ function treeBlobs(output: string): Map<string, string> {
 // `<added>\t<removed>\t<path>\0`; a rename leaves `<path>` empty and is
 // followed by its old and new paths, each ending at a NUL; a binary file
 // prints `-` for both counts.
-function numstatTotals(output: string): {
-  files: number;
-  added: number;
-  removed: number;
-} {
+function numstatTotals(output: string): DiffStat {
   const fields = output.split('\0');
-  const totals = { files: 0, added: 0, removed: 0 };
+  const totals: DiffStat = { files: 0, added: 0, removed: 0 };
   let index = 0;
   while (index < fields.length && fields[index] !== '') {
     const [added, removed, path] = fields[index].split('\t');

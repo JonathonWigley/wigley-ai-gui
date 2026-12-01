@@ -31,7 +31,7 @@ changes for the user.
 
 ### Added
 
-- The `auri:explain` skill describes the decision lens, proposal compare, mechanism walkthrough and change tour blocks; the app draws none of them in this version.
+- The `auri:explain` skill describes the decision lens, proposal compare, mechanism walkthrough and change tour blocks, which the app will draw once the `explain` plugin is built.
 
 ## 1.15.1 — 2026-11-30
 

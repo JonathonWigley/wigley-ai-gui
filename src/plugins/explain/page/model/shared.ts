@@ -1,5 +1,8 @@
 import { errorText } from '../../../../shared/error-text';
 import { isJsonObject, type JsonObject } from '../../../../shared/json';
+import { membersOf } from '../../../../shared/members-of';
+import { posixPaths } from '../../../../shared/paths/posix-paths';
+import { windowsPaths } from '../../../../shared/paths/windows-paths';
 import type { FieldError, ParseResult } from './parse-result';
 
 // A text's mark: a value nobody stated, one the agent inferred, or a claim not
@@ -52,13 +55,6 @@ export interface Source {
 
 // Reads `value`, found at `path`, adding each field at fault to `errors`.
 export type Read<T> = (value: unknown, path: string, errors: FieldError[]) => T;
-
-// The keys of `members`, which names each member of a union once.
-export function membersOf<K extends string>(
-  members: Record<K, true>,
-): readonly K[] {
-  return Object.keys(members) as K[];
-}
 
 const TEXT_TAGS = membersOf({
   'not stated': true,
@@ -115,7 +111,6 @@ const SOURCE_FIELDS = membersOf({
 export type VisualField = 'diagram' | 'image';
 
 const AS_OF = /^\d{4}-\d{2}-\d{2}$/;
-const WINDOWS_ABSOLUTE = /^[A-Za-z]:[\\/]/;
 
 // Stands in for a required visual that failed to read; a model holding it is
 // never returned, since its errors are.
@@ -269,7 +264,7 @@ export const readAsOf: Read<string> = readMatch(AS_OF);
 
 // Whether `path` is absolute on a Unix or a Windows file system.
 export function isAbsolutePath(path: string): boolean {
-  return path.startsWith('/') || WINDOWS_ABSOLUTE.test(path);
+  return posixPaths.isAbsolute(path) || windowsPaths.isAbsolute(path);
 }
 
 // A plain string naming an absolute path.

@@ -236,5 +236,8 @@ Review base: ea4c7d8d
 - 06: sample-explanations.test.ts lives under page/ (not the plugin root as Files named), since check-layers bars the root from importing page parsers · group 06
 - 07: the released 1.16.0 CHANGELOG line is reworded (not deleted) to pass the will-draw check while staying true of that version · group 07
 - 07: ai repo work in worktree explain-formats-docs from local main (3 unpushed retro commits ahead of origin ride along) · group 07
+- preflight: the planned docs-ahead worktree had already merged into main (1.16.0); the run branched fresh from local main ea4c7d8d
+- review: branch rebased onto origin/main 8b6ea268 (1.18.0) after the review merge; CHANGELOG and README conflicts resolved by keeping 1.17.0/1.18.0 and the explain lines; review head 1059b224 maps to 0ae92fdd
 ### Review rounds
+- review 1 (pinned 1059b224): NEEDS FIXES — 1 Critical (dependsOn cycle), 2 Important, 22 Minor, 1 pre-existing; report scratchpad review-1059b224.md; every pick the recommended one (AGENTS.md § Review)
 ### Test gate

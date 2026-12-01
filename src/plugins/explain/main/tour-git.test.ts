@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Git } from '../../../contracts/git';
+import type { DiffStat, Git } from '../../../contracts/git';
 import type { TourStatusRequest } from '../contract';
 import { sampleTour, tourLines, tourStatus } from './tour-git';
 
@@ -10,7 +10,7 @@ interface FakeGitOptions {
   refs?: Record<string, string | undefined>;
   resolveError?: Error;
   branch?: string | null;
-  diffStat?: Answer<{ files: number; added: number; removed: number } | null>;
+  diffStat?: Answer<DiffStat | null>;
   countCommits?: Answer<number | null>;
   fileAt?: Answer<string | null>;
 }

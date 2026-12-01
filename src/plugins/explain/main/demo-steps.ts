@@ -36,7 +36,7 @@ export function registerDemoSteps(services: MainServices): Disposable {
         return {
           sessions: {
             explanations: await context.launchSession(
-              explainSampleMarkdown(stamp, look.replaceAll('\\', '/')),
+              explainSampleMarkdown(stamp, look),
             ),
           },
           dispose() {},

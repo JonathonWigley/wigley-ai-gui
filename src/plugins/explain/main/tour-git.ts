@@ -29,8 +29,10 @@ export async function tourStatus(
       const size = await git.diffStat(repo, baseSha, commitSha);
       return size === null ? cannotRead : { state: 'no-branch', size };
     }
-    const size = await git.diffStat(repo, baseSha, commitSha);
-    const commitsPast = await git.countCommits(repo, commitSha, tipSha);
+    const [size, commitsPast] = await Promise.all([
+      git.diffStat(repo, baseSha, commitSha),
+      git.countCommits(repo, commitSha, tipSha),
+    ]);
     if (size === null || commitsPast === null) {
       return cannotRead;
     }

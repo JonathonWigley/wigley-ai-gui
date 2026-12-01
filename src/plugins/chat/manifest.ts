@@ -9,7 +9,7 @@ export const chatManifest = definePlugin({
     'Runs agent sessions in the Chat tab, with the transcript, the composer and the start prompt.',
   dependsOn: {
     main: ['sessions'],
-    page: ['sessions', 'markdown-blocks', 'explain'],
+    page: ['sessions', 'markdown-blocks'],
   },
   reads: { main: [], page: [] },
   commands: {
