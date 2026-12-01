@@ -1,6 +1,6 @@
 # 07 — Doc re-read
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: standard · doc-only task: prose checked against committed code
 Wave: 5 · Depends on: 06 (it reads the finished code of every group)
@@ -53,3 +53,4 @@ Commit: one commit per repo. The ai repo commit bumps the wigley plugin's versio
 
 ## Proof
 
+Commit 7005dbcf (app), e45c48f1f (ai) · proof: diff read against the code; all four grep checks print nothing; app lint clean (pre-existing oxfmt failures only); ai check_manifests, --against origin/main and check_pointers pass; wigley bumped to 3.5.1 · concerns: skill's hold-release wording (same part and label) matches lanes.ts; skill-examples and readme-coverage tests wait for the test gate

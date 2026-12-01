@@ -188,7 +188,7 @@ Critical path: 02 → 03 → 05 → 06 → 07
 - [x] [Format views, tour wiring, demo and preview](06-format-views.md) — after 05
 
 ### Wave 5
-- [ ] [Doc re-read](07-doc-re-read.md) — after 06
+- [x] [Doc re-read](07-doc-re-read.md) — after 06
 - [ ] [Final verification](08-final-verification.md)
 
 ## Run log
@@ -202,6 +202,7 @@ Review base: ea4c7d8d
 - 04 · hard · 0faa055b, 654476cf · diff read: contract.ts, tour-git.ts, fence-view.ts, plain-views.ts, both start parts and the manifest wiring present; wave 2 typecheck passes after a test-type fix sent back to the same worker; lint clean (pre-existing oxfmt failures only) · concerns: main/start.test.ts fakes git with a Proxy; parseExplain relies on an exhaustive switch with no default; nothing calls fence.redraw() until 05 wires the layout setting
 - 05 · hard · e7f96a77 · diff read: every Produces export present in layout.d.ts, read-explain-layout.ts, explain-parts.ts, explain-kit.ts and inputs.ts; fence.redraw() wired to setLayouts; typecheck passes; lint clean (README.md and SKILL.md oxfmt failures pre-exist on main) · concerns: ts-check JSDoc in layout.js; explain-parts.test.ts finds svg nodes by tag name; start.test.ts leans on startDrawingPagePart's services; walk hold labels may overlap when one lane holds several (look check in 08); README plugins table still calls explain planned (07)
 - 06 · deep · 6e7ce975 · diff read: every Produces export present, keymap binds <Leader>zle and <Esc> in explain.preview, docs rows added; typecheck passes; lint clean after the sample test moved under page/ (check-layers), pre-existing oxfmt failures only · concerns: self-test's lens-tab click assumes layout.js wires .ui-tab clicks to select (08 shows it); readTour has no catch beyond the per-read ones; page start test fakes sessionsPageKey in every test
+- 07 · standard · 7005dbcf (app), e45c48f1f (ai) · diff read against the code; all four grep checks print nothing; app lint clean (pre-existing oxfmt failures only); ai check_manifests, --against origin/main and check_pointers pass; wigley bumped to 3.5.1 · concerns: skill's hold-release wording (same part and label) matches lanes.ts; skill-examples and readme-coverage tests wait for the test gate
 ### Contract changes
 - 03 grid.ts: RECIPROCAL_OFFSET = Math.min(COL_GAP, ROW_GAP) / 4 exported beside the cell constants (Decisions name it, Produces did not) · consumers: 05 may read it
 - 04 page/start.ts: createExplainFence's redraw() is not wired to anything yet · consumers: 05 connects fence.redraw() to the explain.layout setting change
@@ -233,5 +234,7 @@ Review base: ea4c7d8d
 - 06: close() bumps the open counter only while open; a closed preview has no pending sample · group 06
 - 06: sample tour at is fixed at 2026-12-01T12:00:00Z and every asOf at 2026-12-01 · group 06
 - 06: sample-explanations.test.ts lives under page/ (not the plugin root as Files named), since check-layers bars the root from importing page parsers · group 06
+- 07: the released 1.16.0 CHANGELOG line is reworded (not deleted) to pass the will-draw check while staying true of that version · group 07
+- 07: ai repo work in worktree explain-formats-docs from local main (3 unpushed retro commits ahead of origin ride along) · group 07
 ### Review rounds
 ### Test gate
