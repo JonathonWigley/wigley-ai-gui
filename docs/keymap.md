@@ -95,7 +95,8 @@ hjkl is the direction in every layer; the modifier picks the verb.
 - **Alt+hjkl** moves focus to the pane that way, as smart-splits does between Neovim and tmux: first between a view's
   own panes (a Docs session tab's tree and doc, the doc and its right column, the Backlog table and review pane, the primer
   popup's tasks, items and card columns, the Practice problem pane, editor and console, the Builds list and detail pane, with Alt+j and Alt+k while the
-  split is stacked, and a Chat tab's transcript, box and session hub), then, at the view's edge, to the outer pane that way (the neighbouring chat pane in Sessions mode,
+  split is stacked, the Labels criteria, examples and judge panes, with Alt+j and Alt+k between the panes a stacked split
+  puts one over the other, and a Chat tab's transcript, box and session hub), then, at the view's edge, to the outer pane that way (the neighbouring chat pane in Sessions mode,
   Practice's interviewer pane under its editor and console, reached with Alt+j from the console and left with Alt+k, from the chat box after a first Alt+k to its transcript), then, at main's edge, to the shown mode's side bar on the left (the
   Sessions list, the docs tree, the Settings sections, the Inbox sections, the Schedules list from its details or editor), past it to the left bar
   (between the activity bar and the side bar; from main itself while the side bar is hidden or the mode gives it no

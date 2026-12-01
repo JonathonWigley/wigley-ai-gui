@@ -32,7 +32,6 @@ const STATE_CHIPS = [
 const EMPTY_TEXTS = {
   reading: () => 'Reading examples…',
   failed: (input) => input.problem ?? '',
-  noCriterion: () => 'Pick a criterion.',
   noExamples: (input) => `No examples are cut for ${input.criterion ?? ''}.`,
   filtered: () => 'No examples match these filters.',
 };

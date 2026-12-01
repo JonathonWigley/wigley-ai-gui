@@ -2,7 +2,8 @@
    judge item. */
 
 /* The criteria and examples panes' tracks: the header, then the status line or
-   the filter bar and filter box, then the rows, which take the rest. */
+   the filter bar and filter box, then the rows, which take the rest. The rows
+   keep the last track while the filter box is hidden. */
 .labels-criteria > .labels-pane,
 .labels-examples > .labels-pane {
   display: grid;
@@ -13,6 +14,11 @@
 
 .labels-examples > .labels-pane {
   grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+
+.labels-criteria > .labels-pane > .labels-criteria-rows,
+.labels-examples > .labels-pane > .labels-example-rows {
+  grid-row: -2;
 }
 
 /* A pane header: its title, the keys that act on the pane, then its edge

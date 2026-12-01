@@ -496,6 +496,34 @@ describe('labels view undo', () => {
     expect(setup.logs).toContain('undid e4');
   });
 
+  it('undo_ItsExamplesReadFails_ALaterReadLogsNoUndo', async () => {
+    let isFailing = false;
+    const setup = await labelsSetup({
+      answers: {
+        ...undoes('a-near', 'e4').answers,
+        examples: async (criterionId) => {
+          if (isFailing) {
+            isFailing = false;
+            throw new Error('Labels could not read the examples');
+          }
+          return criterionId === 'a-near' ? [...ROWS] : [row('f1')];
+        },
+      },
+    });
+    isFailing = true;
+
+    setup.commands.undo();
+    await settle();
+    setup.commands.listDown();
+    await setup.rest();
+
+    expect(setup.logs).toContain(
+      'examples failed: Labels could not read the examples',
+    );
+    expect(setup.logs.filter((line) => line.startsWith('undid'))).toEqual([]);
+    expect(setup.toasts).toEqual([]);
+  });
+
   it('undo_FiltersHideTheExample_ToastsAndKeepsTheCursor', async () => {
     const setup = await labelsSetup(undoes('a-near', 'e3'));
 
@@ -557,31 +585,49 @@ describe('labels view filters and reads', () => {
     expect(invokesOf(setup, 'show', from)).toEqual([]);
   });
 
-  it('show_RepliesOutOfOrder_TheLaterAskStands', async () => {
-    const replies: ReturnType<typeof deferred<LabelsExampleView>>[] = [];
-    const setup = await labelsSetup({
-      answers: {
-        show: (criterionId, example) => {
-          const reply = deferred<LabelsExampleView>();
-          replies.push(reply);
-          return replies.length === 1
-            ? Promise.resolve(exampleView(String(criterionId), String(example)))
-            : reply.promise;
+  // The setup's read lands the reply for `start`; two `changed` reads then
+  // land out of order.
+  it.each([
+    {
+      method: 'examples',
+      reply: (text: string): unknown => [row('e1'), row(text)],
+      drawn: (setup: Setup): unknown => exampleIds(setup),
+      stands: ['e1', 'second'],
+    },
+    {
+      method: 'show',
+      reply: (text: string): unknown => exampleView('a-near', 'e1', text),
+      drawn: (setup: Setup): unknown =>
+        textOf(findAll(setup.sheet, 'labels-judge-text')[1]),
+      stands: 'second',
+    },
+  ])(
+    'repliesOutOfOrder_TheLaterAskStands_$method',
+    async ({ method, reply, drawn, stands }) => {
+      const replies: ReturnType<typeof deferred<unknown>>[] = [];
+      const setup = await labelsSetup({
+        answers: {
+          [method]: () => {
+            const pending = deferred<unknown>();
+            replies.push(pending);
+            return replies.length === 1
+              ? Promise.resolve(reply('start'))
+              : pending.promise;
+          },
         },
-      },
-    });
-    setup.view.changed();
-    setup.view.changed();
-    const [first, second] = replies.slice(1);
+      });
+      setup.view.changed();
+      setup.view.changed();
+      const [first, second] = replies.slice(1);
 
-    second.resolve(exampleView('a-near', 'e1', 'second'));
-    await settle();
-    first.resolve(exampleView('a-near', 'e1', 'first'));
-    await settle();
+      second.resolve(reply('second'));
+      await settle();
+      first.resolve(reply('first'));
+      await settle();
 
-    const record = findAll(setup.sheet, 'labels-judge-text')[1];
-    expect(textOf(record)).toBe('second');
-  });
+      expect(drawn(setup)).toEqual(stands);
+    },
+  );
 
   it('rescan_RunsMainsRefresh', async () => {
     const setup = await labelsSetup();
@@ -602,35 +648,122 @@ describe('labels view filters and reads', () => {
     expect(invokesOf(setup, 'answer')).toEqual([]);
   });
 
+  const CRITERIA_STACKED = ['labels-criteria-split'];
+  const EXAMPLES_STACKED = ['labels-examples-split'];
+
   it.each([
-    { path: [], direction: 'right', isMoved: true, focus: 'examples' },
-    { path: [], direction: 'left', isMoved: false, focus: 'criteria' },
-    { path: [], direction: 'down', isMoved: false, focus: 'criteria' },
-    { path: ['right'], direction: 'right', isMoved: true, focus: 'judge' },
-    { path: ['right'], direction: 'left', isMoved: true, focus: 'criteria' },
-    { path: ['right'], direction: 'up', isMoved: false, focus: 'examples' },
     {
+      stacked: [],
+      path: [],
+      direction: 'right',
+      isMoved: true,
+      focus: 'examples',
+    },
+    {
+      stacked: [],
+      path: [],
+      direction: 'left',
+      isMoved: false,
+      focus: 'criteria',
+    },
+    {
+      stacked: [],
+      path: [],
+      direction: 'down',
+      isMoved: false,
+      focus: 'criteria',
+    },
+    {
+      stacked: [],
+      path: ['right'],
+      direction: 'right',
+      isMoved: true,
+      focus: 'judge',
+    },
+    {
+      stacked: [],
+      path: ['right'],
+      direction: 'left',
+      isMoved: true,
+      focus: 'criteria',
+    },
+    {
+      stacked: [],
+      path: ['right'],
+      direction: 'up',
+      isMoved: false,
+      focus: 'examples',
+    },
+    {
+      stacked: [],
       path: ['right', 'right'],
       direction: 'left',
       isMoved: true,
       focus: 'examples',
     },
     {
+      stacked: [],
       path: ['right', 'right'],
       direction: 'right',
       isMoved: false,
       focus: 'judge',
     },
     {
+      stacked: [],
       path: ['right', 'right'],
       direction: 'down',
       isMoved: false,
       focus: 'judge',
     },
+    {
+      stacked: CRITERIA_STACKED,
+      path: [],
+      direction: 'down',
+      isMoved: true,
+      focus: 'examples',
+    },
+    {
+      stacked: CRITERIA_STACKED,
+      path: ['right'],
+      direction: 'up',
+      isMoved: true,
+      focus: 'criteria',
+    },
+    {
+      stacked: CRITERIA_STACKED,
+      path: ['right', 'right'],
+      direction: 'up',
+      isMoved: true,
+      focus: 'criteria',
+    },
+    {
+      stacked: EXAMPLES_STACKED,
+      path: ['right'],
+      direction: 'down',
+      isMoved: true,
+      focus: 'judge',
+    },
+    {
+      stacked: EXAMPLES_STACKED,
+      path: ['right'],
+      direction: 'up',
+      isMoved: false,
+      focus: 'examples',
+    },
+    {
+      stacked: EXAMPLES_STACKED,
+      path: ['right', 'right'],
+      direction: 'up',
+      isMoved: true,
+      focus: 'examples',
+    },
   ] as const)(
-    'focusTarget_After $path, $direction',
-    async ({ path, direction, isMoved, focus }) => {
+    'focusTarget_Stacked $stacked, after $path, $direction',
+    async ({ stacked, path, direction, isMoved, focus }) => {
       const setup = await labelsSetup();
+      for (const split of stacked) {
+        findAll(setup.sheet, split)[0].classList.add('is-stacked');
+      }
       for (const step of path) {
         setup.move(step);
       }
@@ -701,14 +834,18 @@ describe('labels view drawing', () => {
     ).toEqual(shown);
   });
 
+  // Each row's line shows in the element of class `within`, with `hints` key
+  // hints beside it.
   it.each([
     {
-      name: 'reading',
+      name: 'examples reading',
       options: { answers: { examples: () => new Promise(() => undefined) } },
+      within: 'labels-example-rows',
       text: 'Reading examples…',
+      hints: 0,
     },
     {
-      name: 'failed',
+      name: 'examples failed',
       options: {
         answers: {
           examples: async () => {
@@ -716,24 +853,74 @@ describe('labels view drawing', () => {
           },
         },
       },
+      within: 'labels-example-rows',
       text: 'Labels could not read the examples',
+      hints: 0,
     },
     {
       name: 'no examples',
       options: { rows: { 'a-near': [] } },
+      within: 'labels-example-rows',
       text: 'No examples are cut for a-near.',
+      hints: 0,
     },
     {
       name: 'filtered',
       options: { rows: { 'a-near': [row('e3', { label: 'yes' })] } },
+      within: 'labels-example-rows',
       text: 'No examples match these filters.',
+      hints: 1,
     },
-  ])('empty_$name', async ({ options, text }) => {
+    {
+      name: 'refused',
+      options: {
+        state: { ...ready(), status: 'refused', problem: 'doc-trial refused' },
+      } satisfies SetupOptions,
+      within: 'labels-status--error',
+      text: 'doc-trial refused',
+      hints: 1,
+    },
+    {
+      name: 'no criteria',
+      options: { state: ready([]) },
+      within: 'labels-status',
+      text: 'The suite has no criteria.',
+      hints: 0,
+    },
+    {
+      name: 'no example',
+      options: { rows: { 'a-near': [] } },
+      within: 'labels-judge-body',
+      text: 'Pick an example.',
+      hints: 0,
+    },
+    {
+      name: 'example reading',
+      options: { answers: { show: () => new Promise(() => undefined) } },
+      within: 'labels-judge-body',
+      text: 'Reading the example…',
+      hints: 0,
+    },
+    {
+      name: 'example failed',
+      options: {
+        answers: {
+          show: async () => {
+            throw new Error('Labels could not read the example');
+          },
+        },
+      },
+      within: 'labels-judge-body',
+      text: 'Labels could not read the example',
+      hints: 0,
+    },
+  ])('empty_$name', async ({ options, within, text, hints }) => {
     const setup = await labelsSetup(options);
 
-    const [list] = findAll(setup.sheet, 'labels-example-rows');
+    const [shown] = findAll(setup.sheet, within);
 
-    expect(textOf(findAll(list, 'ui-empty')[0])).toContain(text);
+    expect(textOf(shown)).toContain(text);
+    expect(findAll(shown, 'labels-hint')).toHaveLength(hints);
   });
 
   it('unbound_StatusCopyAndNoRows', async () => {

@@ -329,6 +329,23 @@ describe('labelsReducer', () => {
     expect([lacking.example, later.example]).toEqual(['e1', 'e1']);
   });
 
+  it.each([
+    { status: 'ready', criterion: 'a-near', example: 'e2' },
+    { status: 'refused', criterion: 'gone', example: 'x' },
+  ] as const)(
+    'restore_SlotLacksItsCriterion_ThenAnExampleMove_PlaceWritten_$status',
+    ({ status, criterion: placed, example }) => {
+      const state = reduce(
+        initialLabelsPageState(place({ criterion: 'gone', example: 'x' })),
+        { type: 'slot', value: { ...ready(), status } },
+        read(ROWS),
+        { type: 'move', pane: 'examples', to: 'down' },
+      );
+
+      expect(placeOf(state)).toMatchObject({ criterion: placed, example });
+    },
+  );
+
   it('selectExample_NotReadYet_WaitsThenTakesTheCursor', () => {
     const waiting = reduce(readNear(), { type: 'selectExample', id: 'e9' });
     const shown = reduce(waiting, read([...ROWS, row('e9')]));

@@ -91,10 +91,10 @@ export interface ExampleRowInput {
   prompt: readonly PromptActionInput[];
 }
 
-// Why the examples pane shows no rows: its examples being read, a read that failed (`problem` its line), no
-// criterion under the cursor, none cut for `criterion`, or filters that match none.
+// Why the examples pane shows no rows: its examples being read, a read that failed (`problem` its line), none cut
+// for `criterion`, or filters that match none.
 export interface EmptyInput {
-  reason: 'reading' | 'failed' | 'noCriterion' | 'noExamples' | 'filtered';
+  reason: 'reading' | 'failed' | 'noExamples' | 'filtered';
   criterion: string | null;
   problem: string | null;
 }

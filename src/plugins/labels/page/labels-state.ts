@@ -48,7 +48,8 @@ export interface LabelsPageState {
   // read decides, shown or hidden.
   isPendingUndo: boolean;
   // A reloaded page's place, consumed once: its criterion on the first slot
-  // value holding it, its example on that criterion's first examples read.
+  // value holding it, its example on that criterion's first examples read;
+  // dropped by the first ready slot value lacking its criterion.
   restore: { criterion: string | null; example: string | null } | null;
   // An undone example the filters hide; the view toasts and clears it.
   undoHidden: string | null;
@@ -116,9 +117,15 @@ export const NO_LABELS_STATE: LabelsState = {
   criteria: [],
 };
 
-const HOME_CYCLE: readonly HomeFilter[] = ['all', 'private', 'public'];
+// Every home and state filter value, in the order the cycle keys step
+// through.
+export const HOME_FILTERS: readonly HomeFilter[] = [
+  'all',
+  'private',
+  'public',
+];
 
-const STATE_CYCLE: readonly StateFilter[] = [
+export const STATE_FILTERS: readonly StateFilter[] = [
   'toLabel',
   'labelled',
   'stale',
@@ -223,6 +230,29 @@ export function placeOf(state: LabelsPageState): LabelsPlace {
   };
 }
 
+// The criterion and example under the cursors.
+export interface CursorPair {
+  criterion: string;
+  example: string;
+}
+
+// The criterion and example under the cursors; null while either is none.
+export function cursorPair(state: LabelsPageState): CursorPair | null {
+  const { criterion, example } = state;
+  return criterion === null || example === null ? null : { criterion, example };
+}
+
+// The pending note's text when it is for `pair`; null otherwise.
+export function noteFor(
+  state: LabelsPageState,
+  pair: CursorPair,
+): string | null {
+  const note = state.pendingNote;
+  return note !== null && isNoteFor(note, pair.criterion, pair.example)
+    ? note.text
+    : null;
+}
+
 // The cursor example's row as read, shown or not; null with none.
 export function cursorRow(state: LabelsPageState): LabelsExampleRow | null {
   return state.examples?.find((row) => row.id === state.example) ?? null;
@@ -230,19 +260,11 @@ export function cursorRow(state: LabelsPageState): LabelsExampleRow | null {
 
 // Why the examples pane shows no rows, for its empty line; null while a row
 // shows, and while no criterion exists to pick.
-export type EmptyReason =
-  | 'reading'
-  | 'failed'
-  | 'noCriterion'
-  | 'noExamples'
-  | 'filtered';
+export type EmptyReason = 'reading' | 'failed' | 'noExamples' | 'filtered';
 
 export function emptyReason(state: LabelsPageState): EmptyReason | null {
   if (state.criteria.length === 0) {
     return null;
-  }
-  if (state.criterion === null) {
-    return 'noCriterion';
   }
   if (state.examplesProblem !== null) {
     return 'failed';
@@ -304,9 +326,11 @@ export function labelsReducer(
         ? state
         : { ...state, focus: action.pane };
     case 'cycleHome':
-      return refiltered(state, { home: cycled(HOME_CYCLE, state.home) });
+      return refiltered(state, { home: cycled(HOME_FILTERS, state.home) });
     case 'cycleState':
-      return refiltered(state, { state: cycled(STATE_CYCLE, state.state) });
+      return refiltered(state, {
+        state: cycled(STATE_FILTERS, state.state),
+      });
     case 'setHome':
       return refiltered(state, { home: action.home });
     case 'setState':
@@ -434,7 +458,8 @@ function withCriterion(
 
 // The slot's criteria in its order. The cursor keeps its criterion while the
 // slot holds it, else takes the slot's first; a place waiting to be put back
-// takes its criterion from the first slot value holding it.
+// takes its criterion from the first slot value holding it, and is dropped by
+// a ready one lacking it.
 function slotChanged(
   state: LabelsPageState,
   value: LabelsState,
@@ -452,7 +477,10 @@ function slotChanged(
     return withCriterion(next, restored);
   }
   const isKept = state.criterion !== null && ids.includes(state.criterion);
-  return withCriterion(next, isKept ? state.criterion : (ids[0] ?? null));
+  const criterion = isKept ? state.criterion : (ids[0] ?? null);
+  const moved = withCriterion(next, criterion);
+  const isRestoreLost = restored !== null && value.status === 'ready';
+  return isRestoreLost ? { ...moved, restore: null } : moved;
 }
 
 // A user's move of the criterion cursor, which drops a waiting place.

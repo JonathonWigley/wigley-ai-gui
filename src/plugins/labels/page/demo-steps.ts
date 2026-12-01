@@ -18,7 +18,8 @@ const SET_HOME_FILTER: CommandKey<HomeFilter> = { id: 'labels.setHomeFilter' };
 const SET_STATE_FILTER: CommandKey<StateFilter> = {
   id: 'labels.setStateFilter',
 };
-// `/` then Esc: opens the id filter and clears it.
+// Esc, `/`, then Esc: closes the box open, which may be the note or drop box,
+// so the id filter can open, then opens the id filter and clears it.
 const OPEN_FILTER = 'labels.filter';
 const CANCEL_BOX = 'labels.boxCancel';
 
@@ -57,6 +58,7 @@ function labelsStage(deps: LabelsDemoPageDeps): DemoStage {
     await commands.run(MODES_SHOW, 'labels.main');
     await commands.run(SET_HOME_FILTER, 'all');
     await commands.run(SET_STATE_FILTER, 'toLabel');
+    await commands.run(CANCEL_BOX);
     await commands.run(OPEN_FILTER);
     await commands.run(CANCEL_BOX);
   };

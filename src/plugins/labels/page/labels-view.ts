@@ -51,16 +51,15 @@ import { createSplit } from '../../../shared/page/ui/split';
 import { qualify } from '../../../shared/plugin-manifests';
 import {
   distanceToCalibrate,
-  type HomeFilter,
   type LabelsChannel,
   type LabelsCriterion,
   type LabelsExampleRow,
+  type LabelsExampleView,
   type LabelsPlace,
   type LabelsState,
   type LabelValue,
   labelsSelectCriterionCommand,
   labelsSelectExampleCommand,
-  type StateFilter,
 } from '../contract';
 import defaultLayout from '../layouts/default/layout.js';
 import type {
@@ -72,18 +71,24 @@ import type {
 } from '../layouts/layout';
 import type { labelsManifest } from '../manifest';
 import {
+  type CursorPair,
+  cursorPair,
   cursorRow,
   emptyReason,
+  HOME_FILTERS,
   initialLabelsPageState,
   type LabelsFocus,
   type LabelsPageState,
   labelsReducer,
   nextToLabel,
+  noteFor,
   placeOf,
   poolShortfall,
+  STATE_FILTERS,
   visibleExamples,
 } from './labels-state';
 import { createLabelsKit, type LabelsBaseScope } from './layout/labels-kit';
+import { createRestedRead } from './rested-read';
 
 const PLUGIN_ID = 'labels';
 
@@ -99,16 +104,6 @@ const CRITERIA_SPLIT = { initial: 320, min: 240, endMin: 600 };
 const EXAMPLES_SPLIT = { initial: 420, min: 300, endMin: 280 };
 
 const NO_CRITERION = 'No criterion';
-
-const HOME_FILTERS: readonly HomeFilter[] = ['all', 'private', 'public'];
-
-const STATE_FILTERS: readonly StateFilter[] = [
-  'toLabel',
-  'labelled',
-  'stale',
-  'dropped',
-  'all',
-];
 
 // The cursor prompt of an example that is kept, and of one dropped.
 const KEPT_PROMPT: readonly [LabelsCommand, string][] = [
@@ -144,11 +139,6 @@ export type LabelsCommand = Exclude<
 type OpenBox =
   | { kind: 'filter'; scope: PushedScope }
   | { kind: 'note' | 'drop'; scope: PushedScope; pair: CursorPair };
-
-interface CursorPair {
-  criterion: string;
-  example: string;
-}
 
 export interface LabelsViewDeps {
   channel: PageChannel<LabelsChannel>;
@@ -349,14 +339,6 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
   let criterionDraws: DrawnRoot[] = [];
   let exampleDraws: DrawnRoot[] = [];
   let judgeDraws: DrawnRoot[] = [];
-  // The reads asked: what each was for, its waiting timer, and its number, so
-  // a reply a later ask replaced is dropped.
-  let examplesFor: string | null = null;
-  let examplesTimer: number | null = null;
-  let examplesAsk = 0;
-  let showFor: string | null = null;
-  let showTimer: number | null = null;
-  let showAsk = 0;
   // The user's cursor moves, keys and clicks, which a write compares across
   // its call.
   let userMoves = 0;
@@ -572,103 +554,6 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
   };
 
   // ── Reads ──────────────────────────────────────────────────────────────
-  const clearExamplesTimer = () => {
-    if (examplesTimer !== null) {
-      deps.timers.clear(examplesTimer);
-      examplesTimer = null;
-    }
-  };
-  const clearShowTimer = () => {
-    if (showTimer !== null) {
-      deps.timers.clear(showTimer);
-      showTimer = null;
-    }
-  };
-
-  // Asks for `criterion`'s examples now, replacing any ask before it.
-  const readExamples = (criterion: string) => {
-    clearExamplesTimer();
-    examplesFor = criterion;
-    const ask = ++examplesAsk;
-    channel.invoke('examples', criterion).then(
-      (rows) => {
-        if (isDisposed || ask !== examplesAsk) {
-          return;
-        }
-        dispatch({ type: 'examplesRead', criterion, rows });
-        logUndoOutcome();
-      },
-      (error: unknown) => {
-        if (isDisposed || ask !== examplesAsk) {
-          return;
-        }
-        deps.log(`examples failed: ${errorText(error)}`);
-        dispatch({
-          type: 'examplesFailed',
-          criterion,
-          problem: errorText(error),
-        });
-      },
-    );
-  };
-
-  // Asks for the judge view of `pair` now, replacing any ask before it.
-  const readShow = (pair: CursorPair) => {
-    clearShowTimer();
-    showFor = pairKey(pair);
-    const ask = ++showAsk;
-    channel.invoke('show', pair.criterion, pair.example).then(
-      (view) => {
-        if (!isDisposed && ask === showAsk) {
-          dispatch({ type: 'viewRead', ...pair, view });
-        }
-      },
-      (error: unknown) => {
-        if (isDisposed || ask !== showAsk) {
-          return;
-        }
-        deps.log(`show failed: ${errorText(error)}`);
-        dispatch({ type: 'viewFailed', ...pair, problem: errorText(error) });
-      },
-    );
-  };
-
-  // A new criterion cursor waits `READ_REST_MS` before its examples are
-  // asked for; a further move restarts the wait.
-  const syncExamplesRead = (state: LabelsPageState) => {
-    if (state.criterion === examplesFor) {
-      return;
-    }
-    examplesFor = state.criterion;
-    clearExamplesTimer();
-    examplesAsk += 1;
-    const { criterion } = state;
-    if (criterion !== null) {
-      examplesTimer = deps.timers.set(() => {
-        examplesTimer = null;
-        readExamples(criterion);
-      }, READ_REST_MS);
-    }
-  };
-
-  // A new example cursor waits `READ_REST_MS` before its view is asked for.
-  const syncShowRead = (state: LabelsPageState) => {
-    const pair = cursorPair(state);
-    const key = pair === null ? null : pairKey(pair);
-    if (key === showFor) {
-      return;
-    }
-    showFor = key;
-    clearShowTimer();
-    showAsk += 1;
-    if (pair !== null) {
-      showTimer = deps.timers.set(() => {
-        showTimer = null;
-        readShow(pair);
-      }, READ_REST_MS);
-    }
-  };
-
   // Logs how the undo the first read since it decided turned out: the cursor
   // on its example, the example hidden by the filters, or the user gone
   // elsewhere first.
@@ -689,6 +574,41 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       deps.log(`undid ${example}, moved away`);
     }
   };
+
+  // The cursor criterion's examples, read once a new criterion cursor rests;
+  // a failed read ends the undo waiting on it.
+  const examplesReader = createRestedRead<string, LabelsExampleRow[]>({
+    timers: deps.timers,
+    restMs: READ_REST_MS,
+    key: (criterion) => criterion,
+    ask: (criterion) => channel.invoke('examples', criterion),
+    landed(criterion, rows) {
+      dispatch({ type: 'examplesRead', criterion, rows });
+      logUndoOutcome();
+    },
+    failed(criterion, error) {
+      deps.log(`examples failed: ${errorText(error)}`);
+      undoWaiting = null;
+      dispatch({
+        type: 'examplesFailed',
+        criterion,
+        problem: errorText(error),
+      });
+    },
+  });
+
+  // The cursor example's judge view, read once a new example cursor rests.
+  const showReader = createRestedRead<CursorPair, LabelsExampleView>({
+    timers: deps.timers,
+    restMs: READ_REST_MS,
+    key: pairKey,
+    ask: (pair) => channel.invoke('show', pair.criterion, pair.example),
+    landed: (pair, view) => dispatch({ type: 'viewRead', ...pair, view }),
+    failed(pair, error) {
+      deps.log(`show failed: ${errorText(error)}`);
+      dispatch({ type: 'viewFailed', ...pair, problem: errorText(error) });
+    },
+  });
 
   // ── Focus ──────────────────────────────────────────────────────────────
   // Moves the DOM focus to the pane the keys act on, when that changed, and
@@ -740,8 +660,8 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     drawFilters(state);
     drawExamples(state);
     drawJudge(state);
-    syncExamplesRead(state);
-    syncShowRead(state);
+    examplesReader.afterRest(state.criterion);
+    showReader.afterRest(cursorPair(state));
     logChanges(state);
     syncTargets(state);
     syncFocus(state, always);
@@ -774,10 +694,14 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
   }
 
   // The focus keys: right from the criteria to the examples to the judge,
-  // left back; every other move answers false.
+  // left back, and down and up between the panes a stacked split puts one
+  // over the other; every other move answers false.
   const focusTarget: FocusTarget = {
     move(direction) {
-      const to = paneTo(store.get().focus, direction);
+      const to = paneTo(store.get().focus, direction, {
+        criteria: criteriaSplit.element.classList.contains('is-stacked'),
+        examples: examplesSplit.element.classList.contains('is-stacked'),
+      });
       if (to === null) {
         return false;
       }
@@ -948,7 +872,7 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
         undoWaiting = example;
         const cursor = store.get().criterion;
         if (cursor !== null) {
-          readExamples(cursor);
+          examplesReader.now(cursor);
         }
       },
     );
@@ -1044,12 +968,22 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     deps.log(edgeText('the judge view', edge));
   };
 
-  const handlers: Record<LabelsCommand, () => void> = {
-    listDown: listMove('down'),
-    listUp: listMove('up'),
-    listTop: listMove('top'),
-    listBottom: listMove('bottom'),
-    activate() {
+  // Every key acts on Labels alone: a command run while Labels is hidden
+  // logs `<command> ignored: Labels is hidden` and does nothing.
+  const whileShown = (command: LabelsCommand, run: () => void) => () => {
+    if (!deps.isShown()) {
+      deps.log(`${command} ignored: Labels is hidden`);
+      return;
+    }
+    run();
+  };
+
+  const commands: Record<LabelsCommand, () => void> = {
+    listDown: whileShown('listDown', listMove('down')),
+    listUp: whileShown('listUp', listMove('up')),
+    listTop: whileShown('listTop', listMove('top')),
+    listBottom: whileShown('listBottom', listMove('bottom')),
+    activate: whileShown('activate', () => {
       switch (store.get().focus) {
         case 'criteria':
           setFocus('examples');
@@ -1060,20 +994,20 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
         case 'judge':
           return;
       }
-    },
-    rescan() {
+    }),
+    rescan: whileShown('rescan', () => {
       deps.run(qualify(PLUGIN_ID, 'refresh'));
       deps.log('rescan');
-    },
-    cycleHome() {
+    }),
+    cycleHome: whileShown('cycleHome', () => {
       dispatch({ type: 'cycleHome' });
       logHome();
-    },
-    cycleState() {
+    }),
+    cycleState: whileShown('cycleState', () => {
       dispatch({ type: 'cycleState' });
       logState();
-    },
-    filter() {
+    }),
+    filter: whileShown('filter', () => {
       if (openBox === null) {
         openTextBox(
           { kind: 'filter', scope: pushBox() },
@@ -1081,11 +1015,11 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
           store.get().filter,
         );
       }
-    },
-    answerYes: () => answer('yes'),
-    answerNo: () => answer('no'),
-    answerNa: () => answer('na'),
-    skip() {
+    }),
+    answerYes: whileShown('answerYes', () => answer('yes')),
+    answerNo: whileShown('answerNo', () => answer('no')),
+    answerNa: whileShown('answerNa', () => answer('na')),
+    skip: whileShown('skip', () => {
       const target = writeTarget();
       if (target === null) {
         return;
@@ -1097,8 +1031,8 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       }
       userMoved(() => dispatch({ type: 'selectExample', id: next }));
       deps.log(`skipped ${target.example}`);
-    },
-    note() {
+    }),
+    note: whileShown('note', () => {
       const target = writeTarget();
       if (target === null || openBox !== null) {
         return;
@@ -1113,8 +1047,8 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
         noteFrame,
         noteFor(store.get(), pair) ?? '',
       );
-    },
-    drop() {
+    }),
+    drop: whileShown('drop', () => {
       const target = writeTarget();
       if (target === null || openBox !== null) {
         return;
@@ -1126,19 +1060,19 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       const pair = { criterion: target.criterion, example: target.example };
       openTextBox({ kind: 'drop', scope: pushBox(), pair }, dropFrame, '');
       deps.log('drop box open');
-    },
-    undo,
-    toggleBody() {
+    }),
+    undo: whileShown('undo', undo),
+    toggleBody: whileShown('toggleBody', () => {
       dispatch({ type: 'toggleBody' });
       deps.log(store.get().isBodyShown ? 'body shown' : 'body hidden');
-    },
-    lineDown: () => scrollJudge('line', 1),
-    lineUp: () => scrollJudge('line', -1),
-    halfPageDown: () => scrollJudge('halfPage', 1),
-    halfPageUp: () => scrollJudge('halfPage', -1),
-    scrollTop: () => scrollJudgeTo('top'),
-    scrollEnd: () => scrollJudgeTo('end'),
-    boxAccept() {
+    }),
+    lineDown: whileShown('lineDown', () => scrollJudge('line', 1)),
+    lineUp: whileShown('lineUp', () => scrollJudge('line', -1)),
+    halfPageDown: whileShown('halfPageDown', () => scrollJudge('halfPage', 1)),
+    halfPageUp: whileShown('halfPageUp', () => scrollJudge('halfPage', -1)),
+    scrollTop: whileShown('scrollTop', () => scrollJudgeTo('top')),
+    scrollEnd: whileShown('scrollEnd', () => scrollJudgeTo('end')),
+    boxAccept: whileShown('boxAccept', () => {
       switch (openBox?.kind) {
         case 'filter':
           closeBox();
@@ -1152,29 +1086,14 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
         case undefined:
           return;
       }
-    },
-    boxCancel() {
+    }),
+    boxCancel: whileShown('boxCancel', () => {
       if (openBox?.kind === 'filter') {
         dispatch({ type: 'setFilter', text: '' });
       }
       closeBox();
-    },
+    }),
   };
-
-  // Every key acts on Labels alone: a command run while Labels is hidden
-  // logs `<command> ignored: Labels is hidden` and does nothing.
-  const commands = Object.fromEntries(
-    Object.entries(handlers).map(([command, run]) => [
-      command,
-      () => {
-        if (!deps.isShown()) {
-          deps.log(`${command} ignored: Labels is hidden`);
-          return;
-        }
-        run();
-      },
-    ]),
-  ) as Record<LabelsCommand, () => void>;
 
   return {
     sheet: contentSheet,
@@ -1182,11 +1101,11 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     changed() {
       const state = store.get();
       if (state.criterion !== null) {
-        readExamples(state.criterion);
+        examplesReader.now(state.criterion);
       }
       const pair = cursorPair(state);
       if (pair !== null) {
-        readShow(pair);
+        showReader.now(pair);
       }
     },
     shown() {
@@ -1204,8 +1123,8 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     },
     dispose() {
       isDisposed = true;
-      clearExamplesTimer();
-      clearShowTimer();
+      examplesReader.dispose();
+      showReader.dispose();
       const draws = [...criterionDraws, ...exampleDraws, ...judgeDraws];
       criterionDraws = [];
       exampleDraws = [];
@@ -1249,22 +1168,8 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
   };
 }
 
-// The criterion and example under the cursors; null while either is none.
-function cursorPair(state: LabelsPageState): CursorPair | null {
-  const { criterion, example } = state;
-  return criterion === null || example === null ? null : { criterion, example };
-}
-
 function pairKey(pair: CursorPair): string {
   return JSON.stringify([pair.criterion, pair.example]);
-}
-
-// The pending note's text when it is for `pair`; null otherwise.
-function noteFor(state: LabelsPageState, pair: CursorPair): string | null {
-  const note = state.pendingNote;
-  const isForPair =
-    note?.criterion === pair.criterion && note.example === pair.example;
-  return isForPair ? note.text : null;
 }
 
 // The actions that act on the cursor example, in prompt order: a dropped
@@ -1364,22 +1269,42 @@ function judgeItemInput(state: LabelsPageState): JudgeItemInput {
   };
 }
 
+// Which splits stack their panes now: the criteria over the examples and the
+// judge, and the examples over the judge.
+interface Stacking {
+  criteria: boolean;
+  examples: boolean;
+}
+
 // The pane a focus move toward `direction` reaches from `from`: right from
-// the criteria to the examples to the judge, left back; null for every other
+// the criteria to the examples to the judge, left back; down and up between
+// the panes a stacked split puts one over the other; null for every other
 // move.
 function paneTo(
   from: LabelsFocus,
   direction: PaneDirection,
+  stacked: Stacking,
 ): LabelsFocus | null {
   switch (`${from} ${direction}`) {
     case 'criteria right':
       return 'examples';
+    case 'criteria down':
+      return stacked.criteria ? 'examples' : null;
     case 'examples left':
       return 'criteria';
+    case 'examples up':
+      return stacked.criteria ? 'criteria' : null;
     case 'examples right':
       return 'judge';
+    case 'examples down':
+      return stacked.examples ? 'judge' : null;
     case 'judge left':
       return 'examples';
+    case 'judge up':
+      if (stacked.examples) {
+        return 'examples';
+      }
+      return stacked.criteria ? 'criteria' : null;
     default:
       return null;
   }

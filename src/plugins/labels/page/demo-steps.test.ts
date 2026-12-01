@@ -22,11 +22,18 @@ function registeredStep(register: (services: PageServices) => void): DemoStep {
   return step;
 }
 
+// A box open over Labels: the id filter, or the note or drop box.
+type OpenBox = 'filter' | 'note' | 'drop';
+
 // A `run` that applies the Labels commands the step sends to a place, as the
-// view does: the two filter setters, `/` opening the id filter with its text
-// and Esc clearing it, and a click on an example row.
-function placeCommands(place: LabelsPlace): Pick<PluginCommands, 'run'> {
-  let isFilterOpen = false;
+// view does, from `openBox` open: the two filter setters, `/` opening the id
+// filter only while no box is open, Esc closing the open box and clearing the
+// id filter's text, and a click on an example row.
+function placeCommands(
+  place: LabelsPlace,
+  openBox: OpenBox | null,
+): Pick<PluginCommands, 'run'> {
+  let shownBox = openBox;
   const run = async (key: CommandId | CommandKey<unknown>, arg?: unknown) => {
     const id = typeof key === 'string' ? key : key.id;
     switch (id) {
@@ -37,13 +44,15 @@ function placeCommands(place: LabelsPlace): Pick<PluginCommands, 'run'> {
         place.state = arg as LabelsPlace['state'];
         return;
       case 'labels.filter':
-        isFilterOpen = true;
+        if (shownBox === null) {
+          shownBox = 'filter';
+        }
         return;
       case 'labels.boxCancel':
-        if (isFilterOpen) {
+        if (shownBox === 'filter') {
           place.filter = '';
         }
-        isFilterOpen = false;
+        shownBox = null;
         return;
       case 'labels.selectExample':
         place.example = arg as string;
@@ -79,24 +88,31 @@ describe('labels demo step', () => {
     expect(written).toEqual([]);
   });
 
-  it('exampleBeat_SavedFiltersHideTheSample_ShowsEx101UnderEveryExampleToLabel', async () => {
-    const shown: LabelsPlace = { ...SAVED };
-    const step = registeredStep((services) =>
-      registerDemoSteps(services, {
-        commands: placeCommands(shown),
-        holdPlace: () => ({ dispose: () => undefined }),
-      }),
-    );
-    const stage = await step.enter({ scratchDir: '/scratch', sessions: {} });
+  it.each([
+    { openBox: null },
+    { openBox: 'note' },
+    { openBox: 'filter' },
+  ] as const)(
+    'exampleBeat_SavedFiltersHideTheSample_ShowsEx101UnderEveryExampleToLabel_$openBox',
+    async ({ openBox }) => {
+      const shown: LabelsPlace = { ...SAVED };
+      const step = registeredStep((services) =>
+        registerDemoSteps(services, {
+          commands: placeCommands(shown, openBox),
+          holdPlace: () => ({ dispose: () => undefined }),
+        }),
+      );
+      const stage = await step.enter({ scratchDir: '/scratch', sessions: {} });
 
-    await stage.beats[stage.beats.length - 1].show();
+      await stage.beats[stage.beats.length - 1].show();
 
-    expect(shown).toEqual({
-      criterion: 'settles-or-asks',
-      example: 'ex-101',
-      home: 'all',
-      state: 'toLabel',
-      filter: '',
-    });
-  });
+      expect(shown).toEqual({
+        criterion: 'settles-or-asks',
+        example: 'ex-101',
+        home: 'all',
+        state: 'toLabel',
+        filter: '',
+      });
+    },
+  );
 });
