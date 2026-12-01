@@ -172,46 +172,137 @@ describe.skipIf(!python3OnPath)(
       expect(view.label).toMatchObject({ value: 'yes', stale: false });
     }, 30_000);
 
-    it('labelThenUndo_FirstAnswer_PrintsANullLabelAndListsTheExampleUnlabelled', async () => {
-      await cli().label(SETTLES, 'ex-101', 'yes', 'a note');
-      const python = await processes.resolveProgram('python');
-      if (python === null) {
-        throw new Error('no python');
+    // The sample before any write: ex-101 and ex-105 to label, ex-102 yes,
+    // ex-103 a stale no, ex-104 dropped.
+    const BEFORE = {
+      pool: { test: 73, dev: 51 },
+      labels: { test: { yes: 27, no: 27, na: 1 }, dev: NONE },
+      stale: 1,
+      dropped: 1,
+    };
+
+    // Each write runs in order through the cli; undo is `label … undo`.
+    type Write =
+      | [example: string, value: 'yes' | 'no' | 'na' | 'undo']
+      | [example: string, drop: { reason: string | null }];
+
+    async function runWrites(writes: readonly Write[]): Promise<void> {
+      for (const [example, write] of writes) {
+        if (typeof write === 'string') {
+          await cli().label(SETTLES, example, write, '');
+        } else {
+          await cli().setDropped(example, write.reason);
+        }
       }
+    }
 
-      const undo = await processes.run(python.command, [
-        ...python.args,
-        '-X',
-        'utf8',
-        script,
-        'label',
-        SETTLES,
-        'ex-101',
-        '--undo',
-        '--json',
-      ]);
-
-      expect(JSON.parse(undo.stdout)).toMatchObject({
-        schema: 'doc-trial.labels.written/1',
+    it.each<{
+      name: string;
+      writes: Write[];
+      example: string;
+      criterion: typeof BEFORE;
+      row: { label: string | null; stale: boolean; dropped: string | null };
+    }>([
+      {
+        name: 'an answer counts and shows on its row',
+        writes: [['ex-101', 'yes']],
         example: 'ex-101',
-        label: null,
-      });
-      expect((await settlesRows())['ex-101']).toEqual({
-        label: null,
-        stale: false,
-        dropped: null,
-      });
-    }, 30_000);
+        criterion: {
+          ...BEFORE,
+          labels: { test: { yes: 28, no: 27, na: 1 }, dev: NONE },
+        },
+        row: { label: 'yes', stale: false, dropped: null },
+      },
+      {
+        name: 'an undo of a first answer clears it',
+        writes: [
+          ['ex-101', 'no'],
+          ['ex-101', 'undo'],
+        ],
+        example: 'ex-101',
+        criterion: BEFORE,
+        row: { label: null, stale: false, dropped: null },
+      },
+      {
+        name: 'an undo restores the stale answer before it',
+        writes: [
+          ['ex-103', 'yes'],
+          ['ex-103', 'undo'],
+        ],
+        example: 'ex-103',
+        criterion: BEFORE,
+        row: { label: 'no', stale: true, dropped: null },
+      },
+      {
+        name: 'two undos of one example clear it',
+        writes: [
+          ['ex-101', 'yes'],
+          ['ex-101', 'no'],
+          ['ex-101', 'undo'],
+          ['ex-101', 'undo'],
+        ],
+        example: 'ex-101',
+        criterion: BEFORE,
+        row: { label: null, stale: false, dropped: null },
+      },
+      {
+        name: 'an answer to a stale example moves it from stale to the dev labels',
+        writes: [['ex-103', 'na']],
+        example: 'ex-103',
+        criterion: {
+          ...BEFORE,
+          labels: { test: BEFORE.labels.test, dev: { yes: 0, no: 0, na: 1 } },
+          stale: 0,
+        },
+        row: { label: 'na', stale: false, dropped: null },
+      },
+      {
+        name: 'a drop leaves the pool',
+        writes: [['ex-105', { reason: 'off topic' }]],
+        example: 'ex-105',
+        criterion: { ...BEFORE, pool: { test: 72, dev: 51 }, dropped: 2 },
+        row: { label: null, stale: false, dropped: 'off topic' },
+      },
+      {
+        name: 'an undrop returns to the pool',
+        writes: [['ex-104', { reason: null }]],
+        example: 'ex-104',
+        criterion: { ...BEFORE, pool: { test: 73, dev: 52 }, dropped: 0 },
+        row: { label: null, stale: false, dropped: null },
+      },
+    ])(
+      '$name',
+      async (row) => {
+        await runWrites(row.writes);
 
-    it('dropThenUndrop_Example_SetsAndClearsItsReason', async () => {
-      await cli().setDropped('ex-105', 'off topic');
-      const dropped = (await settlesRows())['ex-105'].dropped;
+        const { criteria } = await cli().criteria();
+        const settles = criteria.find((each) => each.id === SETTLES);
+        expect(settles).toMatchObject(row.criterion);
+        expect((await settlesRows())[row.example]).toEqual(row.row);
+      },
+      30_000,
+    );
 
-      await cli().setDropped('ex-105', null);
+    it.each<{ name: string; writes: Write[] }>([
+      { name: 'an example never answered', writes: [] },
+      {
+        name: 'an answer already undone',
+        writes: [
+          ['ex-101', 'yes'],
+          ['ex-101', 'undo'],
+        ],
+      },
+    ])(
+      'undo_NoAnswerLeft_Refuses: $name',
+      async (row) => {
+        await runWrites(row.writes);
 
-      expect(dropped).toBe('off topic');
-      expect((await settlesRows())['ex-105'].dropped).toBeNull();
-    }, 30_000);
+        await expect(
+          cli().label(SETTLES, 'ex-101', 'undo', ''),
+        ).rejects.toBeInstanceOf(DocTrialRefusal);
+      },
+      30_000,
+    );
 
     it('anyCommand_RefuseFlag_RejectsWithTheRefusalLine', async () => {
       writeFileSync(join(home, LABELS_FIXTURE_REFUSE), '');

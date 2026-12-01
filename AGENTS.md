@@ -449,8 +449,8 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  `docs/features/backlog/design.md`
   labels/        manifest.ts, contract.ts (the `labels.state` slot, which holds criterion ids, counts, the status and
                  the problem line and never an example's text; the page's `labels.place` slot of ids and filters;
-                 `LabelsChannel`, whose `answer`, `undo`, `drop` and `undrop` writes only the page calls, so no session
-                 can write a label through `run_command`), main/ (`labels-reader.ts`, the reader of the `labels` section
+                 `LabelsChannel`; the page commands that write (the answers, drop, undo and the box's accept) are
+                 `risky`, so an agent runs them through `run_command` only on the user's Allow), main/ (`labels-reader.ts`, the reader of the `labels` section
                  of `auri.json`; `doc-trial-cli.ts`, the only place the app spawns `doc-trial`: it runs the picked
                  strategy's `script` with Python through `services.processes` and checks each JSON reply's `schema` and
                  fields; `labels-main.ts`, which reads `labels criteria` at each pick, on `labels.refresh`, after a write
@@ -458,9 +458,10 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  after a change under a folder the reply's `watch` names, drops a read a newer pick overtook, runs the
                  writes one at a time and keeps this sitting's undo stack in memory; start.ts, the wiring;
                  `selftest-fixture.ts`, a fake `doc-trial` Python script and its `suite/state.json` written into the
-                 temp home at start outside a live run, bound as `LABELS_FIXTURE_CONTRIBUTION`, and the in-memory sample
-                 state; `selftest-script.ts`; `demo-steps.ts`, the demo step's half, which holds `sampleDocTrialCli`, an
-                 in-memory sample, in place of whatever binds Labels for the step's length, in every run mode;
+                 temp home at start outside a live run, bound as `LABELS_FIXTURE_CONTRIBUTION`; `selftest-script.ts`;
+                 `demo-steps.ts`, the demo step's half, which writes the same fixture into the step's scratch folder and
+                 holds a `docTrialCli` over it in place of whatever binds Labels for the step's length, in every run
+                 mode;
                  `drive-actions.ts`, the drive actions `labels.seed`, which writes the fixture again in its first state
                  and drops a `bindScript` override, and `labels.bindScript`, which binds a script path, or null for the
                  unbound state, for the run), page/ (Labels mode on `Space k l`: `labels-state.ts`, the pure view state;

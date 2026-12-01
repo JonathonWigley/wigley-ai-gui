@@ -44,7 +44,8 @@ const SAMPLE_BINDING: LabelsBinding = { script: 'demo' };
 // fixture's fake doc-trial, which it writes into the temp home at start
 // before the first read, and hands the self-test script; a drive run gets
 // `labels.seed` and `labels.bindScript`. While a demo step holds its sample,
-// main reads and writes the sample in memory, in every run mode.
+// the fixture's fake doc-trial in the step's scratch folder, main reads and
+// writes the sample, in every run mode.
 export const labelsMainPart: MainPart<typeof labelsManifest> = {
   manifest: labelsManifest,
   start(api: LabelsApi) {
@@ -144,7 +145,12 @@ export const labelsMainPart: MainPart<typeof labelsManifest> = {
         },
       };
     };
-    registerDemoSteps(services, { holdSample });
+    registerDemoSteps(services, {
+      files: services.files,
+      paths: services.paths,
+      processes: services.processes,
+      holdSample,
+    });
 
     if (api.drive !== null) {
       addDriveActions(api.drive, {

@@ -8,7 +8,8 @@ export interface LabelsFixtureDeps {
   paths: Paths;
 }
 
-// The fixture's folder, relative to the temp home.
+// The fixture's folder, relative to the home it is written into: a self-test
+// or drive run's temp home, or a demo step's scratch folder.
 export const LABELS_FIXTURE_DIR = 'dev/labels-fixture';
 
 // The labels strategy every run mode but `live` binds.
@@ -24,16 +25,18 @@ export const LABELS_FIXTURE_REFUSAL =
 const SCRIPT_FILE = `${LABELS_FIXTURE_DIR}/doc-trial`;
 const STATE_FILE = `${LABELS_FIXTURE_DIR}/suite/state.json`;
 
-// One label row; a `clear` row means no current label.
-export interface LabelsSampleRow {
+// One label row; a `clear` row means no current label. An undo writes a row
+// with `by: 'undo'`, as doc-trial does.
+interface LabelsSampleRow {
   value: LabelValue | 'clear';
   note: string;
   at: string;
   stale: boolean;
+  by?: 'undo';
 }
 
 // An example cut for one criterion; its current label is its last row.
-export interface LabelsSampleExample {
+interface LabelsSampleExample {
   id: string;
   criterion: string;
   private: boolean;
@@ -45,7 +48,7 @@ export interface LabelsSampleExample {
 }
 
 // A criterion with the counts of the examples the sample does not list.
-export interface LabelsSampleCriterion {
+interface LabelsSampleCriterion {
   id: string;
   body: string;
   base: {
@@ -203,6 +206,7 @@ SUITE = os.path.join(HERE, "suite")
 STATE = os.path.join(SUITE, "state.json")
 REFUSE = os.path.join(SUITE, "refuse")
 VALUES = ("yes", "no", "na")
+BY_UNDO = "undo"
 SPLITS = ("test", "dev")
 TEXT_FLAGS = ("note", "reason")
 
@@ -226,8 +230,10 @@ def load():
 
 
 def save(state):
-    with open(STATE, "w", encoding="utf-8") as handle:
+    temp = STATE + ".tmp"
+    with open(temp, "w", encoding="utf-8") as handle:
         json.dump(state, handle, indent=2)
+    os.replace(temp, STATE)
 
 
 def emit(reply):
@@ -390,19 +396,33 @@ def label(state, criterion_id, example_id, value, note):
     written(example, value)
 
 
-# Appends the row before the last one again, or a clear row when there is
-# none.
+# The example's answers left standing: its rows replay as a stack, each
+# answer row pushing and each undo row popping.
+def standing_answers(example):
+    answers = []
+    for row in example["rows"]:
+        if row.get("by") == BY_UNDO:
+            if answers:
+                answers.pop()
+        else:
+            answers.append(row)
+    return answers
+
+
+# Pops one more answer and appends a copy of the new top marked undo, or a
+# clear row when none is left; refuses when there is no answer to pop.
 def undo(state, criterion_id, example_id):
     find_criterion(state, criterion_id)
     example = find_example(state, example_id, criterion_id)
-    rows = example["rows"]
-    if current(example) is None:
+    answers = standing_answers(example)
+    if not answers:
         refuse("nothing to undo for " + example_id)
-    if len(rows) < 2:
-        restored = {"value": "clear", "note": "", "at": now(), "stale": False}
+    answers.pop()
+    if answers:
+        restored = dict(answers[-1], by=BY_UNDO)
     else:
-        restored = dict(rows[-2], at=now())
-    rows.append(restored)
+        restored = {"value": "clear", "note": "", "at": now(), "stale": False, "by": BY_UNDO}
+    example["rows"].append(restored)
     save(state)
     written(example, None if restored["value"] == "clear" else restored["value"])
 
@@ -466,8 +486,14 @@ def main(args):
 main(sys.argv[1:])
 `;
 
+// The fake doc-trial's path under `homeDir`.
+export function labelsFixtureScript(paths: Paths, homeDir: string): string {
+  return paths.join(homeDir, SCRIPT_FILE);
+}
+
 // Writes the fake doc-trial and its suite, in its first state with no refuse
-// flag, under `homeDir` (the self-test's or drive run's temp home).
+// flag, under `homeDir` (the self-test's or drive run's temp home, or a demo
+// step's scratch folder).
 export async function writeLabelsFixture(
   deps: LabelsFixtureDeps,
   homeDir: string,
@@ -477,7 +503,7 @@ export async function writeLabelsFixture(
   if ((await files.stat(refuse)) !== null) {
     await files.deleteFile(refuse);
   }
-  await files.write(paths.join(homeDir, SCRIPT_FILE), FAKE_DOC_TRIAL);
+  await files.write(labelsFixtureScript(paths, homeDir), FAKE_DOC_TRIAL);
   await files.write(
     paths.join(homeDir, STATE_FILE),
     `${JSON.stringify(labelsSampleState(), null, 2)}\n`,

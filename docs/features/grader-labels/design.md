@@ -207,5 +207,5 @@ The criteria pane's status line and each pane's empty line, verbatim:
   a run needs no doc-trial installed. A drive run's `labels.seed` writes it again in its first state and drops any
   `labels.bindScript` override, and `labels.bindScript` binds another script (or none, the unbound state) for the
   run, so a drive check can reach a real doc-trial, the unbound state or a refusing script.
-- The demo step holds an in-memory sample in place of whatever binds Labels for the step's length, in every run mode;
-  its writes change that memory only.
+- The demo step writes the fixture into its scratch folder and holds a `docTrialCli` over it in place of whatever
+  binds Labels for the step's length, in every run mode; its writes change that copy only.

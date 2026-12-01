@@ -32,17 +32,28 @@ function flush(): Promise<void> {
 
 const FIXTURE_SCRIPT = '/home/dev/labels-fixture/doc-trial';
 
-const OTHER_STRATEGY: Strategy<LabelsContribution> = {
-  id: 'other',
-  label: 'Other',
-  source: {
-    pluginName: 'other',
-    pluginKey: 'other@market',
-    version: '1.0.0',
-    root: '/plugins/other',
-  } as Strategy<LabelsContribution>['source'],
-  value: { script: '/other/doc-trial' },
-};
+// Where the demo step writes the fixture, under its scratch folder.
+const SCRATCH = '/scratch';
+const SCRATCH_SCRIPT = '/scratch/dev/labels-fixture/doc-trial';
+
+function strategy(id: string, script: string): Strategy<LabelsContribution> {
+  return {
+    id,
+    label: id,
+    source: {
+      pluginName: id,
+      pluginKey: `${id}@market`,
+      version: '1.0.0',
+      root: `/plugins/${id}`,
+    } as Strategy<LabelsContribution>['source'],
+    value: { script },
+  };
+}
+
+const OTHER_STRATEGY = strategy('other', '/other/doc-trial');
+// A picked script under `~`, which the harness's home `/home` expands.
+const TILDE_STRATEGY = strategy('a', '~/a/doc-trial');
+const PLAIN_STRATEGY = strategy('b', '/b/doc-trial');
 
 function criterion(id: string): LabelsCriterion {
   return {
@@ -64,18 +75,22 @@ const FIXTURE_REPLY = JSON.stringify({
 });
 
 interface Setup {
+  // Read at each `strategies` call, so a test may change it in place.
   strategies?: readonly Strategy<LabelsContribution>[];
+  settings?: { strategy: string; layout: string };
   services?: Partial<Omit<MainServices, 'timers' | 'log'>>;
   drive?: boolean;
 }
 
 // Labels main over a fake `contributions` whose `ready` the test resolves,
-// with the fixture script's criteria read scripted.
+// with the criteria read of the fixture script, and of the demo step's copy
+// in `SCRATCH`, scripted.
 function startLabelsMain(setup: Setup = {}) {
   const ready = deferred<void>();
   const registered: { key: FeatureKey; reader: unknown }[] = [];
   const strategyListeners: (() => void)[] = [];
   const harness = startMainPart(labelsMainPart, {
+    settings: setup.settings,
     services: setup.services,
     drive: setup.drive,
     dependencies: [
@@ -97,11 +112,13 @@ function startLabelsMain(setup: Setup = {}) {
       ),
     ],
   });
-  harness.processes.script(
-    'python3',
-    ['-X', 'utf8', FIXTURE_SCRIPT, 'labels', 'criteria', '--json'],
-    { code: 0, stdout: FIXTURE_REPLY, stderr: '', timedOut: false },
-  );
+  for (const script of [FIXTURE_SCRIPT, SCRATCH_SCRIPT]) {
+    harness.processes.script(
+      'python3',
+      ['-X', 'utf8', script, 'labels', 'criteria', '--json'],
+      { code: 0, stdout: FIXTURE_REPLY, stderr: '', timedOut: false },
+    );
+  }
   const written: (LabelsState | undefined)[] = [];
   harness.state.read(labelsStateSlot, 'test').on((state) => {
     written.push(state);
@@ -109,6 +126,8 @@ function startLabelsMain(setup: Setup = {}) {
   const last = () => written.at(-1);
   return { harness, ready, registered, strategyListeners, written, last };
 }
+
+type Started = ReturnType<typeof startLabelsMain>;
 
 function criterionIds(state: LabelsState | undefined): string[] {
   return (state?.criteria ?? []).map((each) => each.id).sort();
@@ -209,37 +228,124 @@ describe('labelsMainPart', () => {
     });
   });
 
-  it('GIVEN a live run with no strategy WHEN the demo step holds its sample and then ends THEN the sample reads ready and the end reads unbound', async () => {
-    const demoSteps = createDemoStepRegistry<DemoMainStep>();
-    const { ready, last } = startLabelsMain({
-      services: { runMode: 'live', demoSteps },
-    });
-    ready.resolve();
-    await flush();
-    const [step] = demoSteps.list();
-
-    const stage = await step.enter({
-      scratchDir: '/scratch',
-      launchSession: () => Promise.reject(new Error('no session')),
-      processEvents: () => {
-        throw new Error('no session');
+  it.each<{
+    name: string;
+    setup: Setup;
+    bind?: (harness: Started['harness']) => Promise<void>;
+    after: Partial<LabelsState>;
+  }>([
+    {
+      name: 'a live run with no strategy',
+      setup: { services: { runMode: 'live' } },
+      after: {
+        status: 'unbound',
+        problem: 'No installed plugin binds Labels.',
       },
-    });
-    await flush();
-    const held = last();
-    await stage.dispose();
-    await flush();
+    },
+    {
+      name: "a drive run's bindScript",
+      setup: { drive: true },
+      bind: async (harness) => {
+        await harness.drive?.run('bindScript', { script: '/s' });
+      },
+      after: { status: 'refused', problem: 'No doc-trial script at /s' },
+    },
+  ])(
+    'GIVEN $name WHEN the demo step holds its sample and then ends THEN the sample in the scratch folder reads ready and the end reads the binding before it',
+    async (row) => {
+      const demoSteps = createDemoStepRegistry<DemoMainStep>();
+      const { harness, ready, last } = startLabelsMain({
+        ...row.setup,
+        services: { ...row.setup.services, demoSteps },
+      });
+      ready.resolve();
+      await flush();
+      await row.bind?.(harness);
+      await flush();
+      const [step] = demoSteps.list();
+      const runsBefore = harness.processes.runs.length;
 
-    expect(held?.status).toBe('ready');
-    expect(criterionIds(held)).toEqual([
-      'asks-before-guessing',
-      'settles-or-asks',
-    ]);
-    expect(last()).toMatchObject({
-      status: 'unbound',
-      problem: 'No installed plugin binds Labels.',
-    });
-  });
+      const stage = await step.enter({
+        scratchDir: SCRATCH,
+        launchSession: () => Promise.reject(new Error('no session')),
+        processEvents: () => {
+          throw new Error('no session');
+        },
+      });
+      await flush();
+      const held = last();
+      await stage.dispose();
+      await flush();
+
+      expect(held?.status).toBe('ready');
+      expect(criterionIds(held)).toEqual([
+        'asks-before-guessing',
+        'settles-or-asks',
+      ]);
+      expect(
+        new Set(
+          harness.processes.runs.slice(runsBefore).map((run) => run.args[2]),
+        ),
+      ).toEqual(new Set([SCRATCH_SCRIPT]));
+      expect(last()).toMatchObject(row.after);
+    },
+  );
+
+  it.each<{
+    name: string;
+    strategies: Strategy<LabelsContribution>[];
+    settings?: Setup['settings'];
+    change: (
+      started: Started,
+      strategies: Strategy<LabelsContribution>[],
+    ) => void;
+  }>([
+    {
+      name: 'the strategy setting changes',
+      strategies: [TILDE_STRATEGY, PLAIN_STRATEGY],
+      settings: { strategy: TILDE_STRATEGY.id, layout: 'default' },
+      change: (started) =>
+        started.harness.pushSettings({
+          strategy: PLAIN_STRATEGY.id,
+          layout: 'default',
+        }),
+    },
+    {
+      name: 'the installed strategies change',
+      strategies: [TILDE_STRATEGY],
+      change: (started, strategies) => {
+        strategies.splice(0, strategies.length, PLAIN_STRATEGY);
+        for (const listener of started.strategyListeners) {
+          listener();
+        }
+      },
+    },
+  ])(
+    'GIVEN a live run bound to a picked strategy WHEN $name THEN it reads the picked script with ~ expanded, then the new pick',
+    async (row) => {
+      const strategies = [...row.strategies];
+      const started = startLabelsMain({
+        strategies,
+        settings: row.settings,
+        services: { runMode: 'live' },
+      });
+      started.ready.resolve();
+      await flush();
+      const first = started.last();
+
+      row.change(started, strategies);
+      await flush();
+
+      expect(first).toMatchObject({
+        status: 'refused',
+        problem: 'No doc-trial script at /home/a/doc-trial',
+      });
+      expect(started.last()).toMatchObject({
+        status: 'refused',
+        problem: 'No doc-trial script at /b/doc-trial',
+      });
+    },
+  );
 
   it('GIVEN a drive run WHEN bindScript binds null, then a script, then seed runs THEN it reads unbound, then that script, then the fixture', async () => {
     const { harness, ready, last } = startLabelsMain({ drive: true });
