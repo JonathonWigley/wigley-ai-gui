@@ -132,6 +132,15 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
       },
     },
   },
+  // Its skill-examples test reads `agent-plugin/skills/explain/SKILL.md` with `node:fs`.
+  explain: {
+    sublayers: {
+      'src/plugins/explain/page/model/skill-examples.test.ts': {
+        layers: ['src/plugins/explain', 'src/plugins/explain/page'],
+        packages: ['node:'],
+      },
+    },
+  },
   forms: {
     // Its contract imports NUMBER_KEY_COUNT from `./manifest`.
     contract: { layers: ['src/plugins/forms'] },
