@@ -271,7 +271,7 @@ async function startPart(
         join: (folder: string, ...segments: string[]) =>
           posixPaths
             .join(folder, ...segments)
-            .replace('/data/factory', DATA_FOLDER),
+            .replace('/data/factory', () => DATA_FOLDER),
       },
       window: {
         show() {},

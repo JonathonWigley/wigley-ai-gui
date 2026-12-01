@@ -402,16 +402,16 @@ describe('finishApply', () => {
       file: null,
       steps: [
         {
-          key: 'retro/a',
-          decision: 'approve',
-          result: 'done',
-          detail: 'abc1234',
-        },
-        {
           key: 'watch/b',
           decision: 'keep',
           result: 'failed',
           detail: 'apply session crashed',
+        },
+        {
+          key: 'retro/a',
+          decision: 'approve',
+          result: 'done',
+          detail: 'abc1234',
         },
       ],
     });

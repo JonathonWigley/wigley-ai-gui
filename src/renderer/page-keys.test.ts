@@ -501,7 +501,7 @@ describe('installPageKeys', () => {
         [
           { keys: ['x'], scope: 'any', command: 'p.x' },
           { keys: ['<C-x>'], scope: 'any', command: 'p.cx' },
-          { keys: ['<Up>'], scope: 'any', command: 'p.up' },
+          { keys: ['ArrowUp'], scope: 'any', command: 'p.up' },
         ],
         TIMEOUT_MS,
       );
