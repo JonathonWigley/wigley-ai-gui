@@ -320,7 +320,7 @@ Critical path: 04 → 05 → 06 → 07 → 08
 - [x] [Labels demo, self-test and drive](07-labels-selftest.md) — after 05, 06
 
 ### Wave 5
-- [ ] [Doc re-read](08-doc-re-read.md) — after every code task
+- [x] [Doc re-read](08-doc-re-read.md) — after every code task
 - [ ] [Final verification](09-final-verification.md)
 
 ## Run log
@@ -335,6 +335,7 @@ Review base: 0ceb6add
 - 05 · deep · 3066701b · diff read: every Produces present (contract.ts names and distanceToCalibrate, DocTrialCli/DocTrialRefusal/docTrialCli, LabelsBinding/LabelsMainDeps/LabelsMain/WATCH_DEBOUNCE_MS/createLabelsMain, labelsMainPart, layout setting and refresh command); oxfmt applied to src/plugins/labels (editor tooling); typecheck clean; lint clean on the group's files · concerns: main registers no layouts yet (06 adds api.layouts.register in main/start.ts); demo selftest fails until 07's demo step; AGENTS.md labels/ line says main reads criteria after each write, but it reads at once only when the watch is not whole
 - 06 · deep · 5b1539cb · diff read: every Produces present (LabelsPlace, HomeFilter, StateFilter, labelsPlaceSlot, labels-state exports, createLabelsView, createLabelsKit, readLabelsLayout, LabelsLayout/CompleteLabelsLayout, labelsPagePart, keymap and page.ts entries) plus the ruled layouts.register in main/start.ts; oxfmt applied (editor tooling); typecheck clean; lint clean on the group's files · concerns: the Object.fromEntries cast wrapping every key command in the hidden check; ReturnType<typeof deferred<...>> in the view test; vitest $path interpolation in test names; switch narrowing in boxAccept
 - 07 · hard · 052c4288 · diff read: fixture, self-test script, demo steps (main and page), drive actions, currentBinding fixture/drive/hold branches and cliFor hold, check-layers sublayer present; oxfmt applied (editor tooling); typecheck clean; lint clean on the group's files · concerns: task said runMode 'selftest', the type is 'selfTest' (05's start.test row now passes 'live'); page demo-steps test checks the filter reset through a fake commands.run; the Python boundary suite skips when python3 is not on PATH
+- 08 · standard · f26fe59e (app), 58d956e50 (ai) · diff read: each listed doc checked against the code, fixes match the built code; oxfmt applied to the docs (editor tooling); app npm run lint passes in full (boundary and format now clean); ai check_pointers passes; followups bookkeeping made · concerns: feature-contributions/design.md keeps a ~/wigley-agents example path (docs/ is outside the boundary scan); the unbound problem line's exact wording not checked
 ### Contract changes
 ### Rulings
 - Two repos, two review bases: app 0ceb6add (grader-labels), ai 4b7ce4ba1 (grader-labels); the review diffs each repo against its own — main agent

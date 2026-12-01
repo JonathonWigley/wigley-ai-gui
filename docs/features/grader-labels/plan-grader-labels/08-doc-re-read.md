@@ -1,6 +1,6 @@
 # 08 — Doc re-read
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: standard · doc-only: prose checked against committed code
 Wave: 5 · Depends on: 02 (the README names its commands), 03 (the auri.json docs name its key), 06 (the design and keymap docs name its keys), 07 (it reads every code task's committed result)
@@ -36,3 +36,5 @@ Done when: each doc above is checked and its fixes are committed, in each repo's
 Commit:    one commit per repo, "Grader labels: docs match the built code"
 
 ## Proof
+
+Commit f26fe59e (app), 58d956e50 (ai) · proof: diff read: each listed doc checked against the code, fixes match the built code; oxfmt applied to the docs (editor tooling); app npm run lint passes in full (boundary and format now clean); ai check_pointers passes; followups bookkeeping made · concerns: feature-contributions/design.md keeps a ~/wigley-agents example path (docs/ is outside the boundary scan); the unbound problem line's exact wording not checked
