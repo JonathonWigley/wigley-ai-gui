@@ -1,6 +1,6 @@
 # 10 — Merge, push, update the plugin and install the app
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · follows `~/wigley-agents/WigleyRepos.md` § Commit and push and the app's `install` skill step for step
 Wave: 6 · Depends on: 13 (the doc re-read must land before the push, or a doc fix needs a second version bump)
@@ -44,3 +44,4 @@ Commit:    none of its own; `wigley-push` commits the app's changelog release
 
 ## Proof
 
+Commit 5e61d465 · proof: ai main 212b2a761 and app main 5e61d465 pushed; wigley 3.8.0 in both profiles and Codex; the user installed the app (1.21.0, which holds 5e61d465); factory.refresh then factory.state status ready, 10 tasks, unseen 8 · concerns: both pushes met merge conflicts with main (hill-climb card shape; Labels mode), resolved by workers keeping both sides; main's card shape won and the untested line moved into its Performance section

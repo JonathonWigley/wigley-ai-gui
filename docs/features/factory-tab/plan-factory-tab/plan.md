@@ -396,7 +396,7 @@ plugin again and need a second version bump.
 - [x] [Doc re-read](13-doc-re-read.md) — after 04, 09, 14
 
 ### Wave 6
-- [ ] [Ship both repos and install](10-ship.md) — after 13
+- [x] [Ship both repos and install](10-ship.md) — after 13
 
 ### Wave 7
 - [ ] [Backfill today's runs](11-backfill.md) — after 10
@@ -420,6 +420,7 @@ Review base: 6ef61880
 - 07 · deep; typecheck errors went back on deep · app bc19db16, fix b73d1243, format b7ed3add · diff read: factory-store (STORE_FILE, createFactoryStore, StoredApply), decisions (decide, undecide, pruneDecisions, decisionsFile, startApply, recordStep, finishApply), step-tool (REPORT_FACTORY_STEP_TOOL, startStepTool), surfacing (finishedFactoryRuns, isBatchDone, localDay), start.ts handlers, finish triggers, restart, toast, open on focus, joinTimer and subscriptions disposed; typecheck and oxfmt pass · concerns: task doc's GIVEN line on a turn end with watch/b pending contradicts § The finish and contract C; built § The finish. No test for runFor skipped keeping the open mark (harness answers ran). design.md § Seams lacks processEnded and the new seams (task 13). A batch toast before any page started reaches no page. decisions and start tests each build a report fixture
 - 09 · hard · app d8bfe642 · diff read: keymap Factory section and <Leader>kf, C-n scopes; manifest, main and page parts registered after Backlog; holdSample in main start.ts; toDecideOf exported; fixture, self-test script, both demo halves; AGENTS.md self-test list; CHANGELOG line; typecheck and npm run lint pass · concerns: a self-test re-run after a page reload may not log the shown line (status and row count unchanged) and starts with the cursor on Harness watch; first run unaffected
 - 13 · standard (three workers: ai scripts and skills, factory prompts, app docs) · ai afc344739, app 51ecb493 · diff read of both repos' doc edits; factory prompts matched the code unchanged; check_pointers passes; SKILL.md 19,484 bytes; the 8 factory.json task names and the Factory review Monday 09:30 schedule checked against list_scheduled_tasks · concerns: design.md's schedule-join and overview sections were not re-read by 13c; review/prompt.md does not mention queued items' evidence and test_note
+- 10 · standard · 5e61d465 · ai main 212b2a761 and app main 5e61d465 pushed; wigley 3.8.0 in both profiles and Codex; the user installed the app (1.21.0, which holds 5e61d465); factory.refresh then factory.state status ready, 10 tasks, unseen 8 · concerns: both pushes met merge conflicts with main (hill-climb card shape; Labels mode), resolved by workers keeping both sides; main's card shape won and the untested line moved into its Performance section
 ### Contract changes
 - 06: ReportRunDeps adds signal and files; error-text exports isStoppedRun, lastNonEmptyLine
 - 08: review takes no arg and a new reviewTask {taskId} opens a task; 09's demo and self-test use factory.reviewTask
@@ -453,6 +454,7 @@ Review base: 6ef61880
 - 09: each demo beat shows the mode first; the overview beat runs factory.back, the walk beat runs factory.reviewTask through a factoryReviewTaskCommand key in contract.ts · group 09
 - 13: design.md drops 'and arrows' from Keys: no mode in keymap.ts binds arrows, so the app's standard keys never held them · group 13
 - 13: wigley-ai-marketplace/AGENTS.md lists factory among the auri.json sections (outside 13's file list) · group 13
+- 10: main's settled card shape wins over the branch's Test line; the untested fallback lives in card.md § Card item 3's Performance section · group 10
 ### Review rounds
 - Round 1: implementation review of app 6ef61880..7a5b8098 and ai a1896dfd8..afc344739, 5 lanes — NEEDS FIXES: 1 critical, 6 important, 32 minor, 1 pre-existing (scratchpad review-7a5b8098.md). Lead-applied doc fixes app b58533d3, ai 265adcb29. Open app items took their recommendations (AGENTS.md § Review): 8 toast, 9 late step, 17 empty states, 18 arrows, 24 › labels fixed; 13 self-test shown line left (a re-run in one page load with the real state already ready/4 tasks). ai form sent for 7 (evidence grade) and 39 (review card evidence); 38 version bump decided kept.
 - Fix range 1 risk: High — app ab741362 11311efb 07dbd6c2 6a6c334c 1ce435a2 change the apply sheets, surfacing, the toast contract (factory.state.batchToastDay, batchToastShown invoke) and core key notation; ai eee171f35 Medium — new ledger reader used by four commands. Re-review: correctness lane on those commits.
