@@ -1,6 +1,6 @@
 # 05 — Labels main: doc-trial seam, state and watch
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses async runs, a file watch, a generation counter and serial writes over a process seam
 Wave: 2 · Depends on: 04

@@ -1,6 +1,6 @@
 # 01 — doc-trial: label values, undo, private notes, drop
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: hard · adds the `ROW_VALUES`, `is_current`, `Example.dropped` and private-notes contract that 02 consumes
 Wave: 1 · Depends on: none
@@ -256,3 +256,4 @@ Commit: one commit for the group, in the ai worktree on `grader-labels`.
 
 ## Proof
 
+Commit 403952ae5 · proof: diff read: every Produces present (NA, CLEAR, LABEL_VALUES, ROW_VALUES, is_current, undo_label, dropped_examples, Example.dropped, set_dropped, append_private_note, private_notes, label --undo/--json/na, example drop/undrop, CommandTestCase); imports and compileall clean · concerns: drop on a last line with no final newline writes it back with one, untested

@@ -1,6 +1,6 @@
 # 03 — auri.json labels section
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · a data edit that follows the existing top-level sections of the same `auri.json` (`retro`, `backlog`), with its value pinned
 Wave: 1 · Depends on: none
@@ -60,3 +60,4 @@ Commit: one commit for the group, in the ai worktree on `grader-labels`.
 
 ## Proof
 
+Commit e38fdd0c3 · proof: diff read: labels key verbatim, both manifests 3.5.0; check_manifests (plain and --against origin/main) and check_pointers pass · concerns: none

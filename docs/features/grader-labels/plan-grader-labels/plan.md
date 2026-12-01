@@ -305,12 +305,12 @@ Boundary: nothing under `src/` names `doc-trial` paths, `~/wigley-agents` or `wi
 Critical path: 04 → 05 → 06 → 07 → 08
 
 ### Wave 1
-- [ ] [doc-trial: label values, undo, private notes, drop](01-doc-trial-core.md)
-- [ ] [auri.json labels section](03-auri-json-labels.md)
-- [ ] [Contributions: the labels feature key](04-labels-feature-key.md)
+- [x] [doc-trial: label values, undo, private notes, drop](01-doc-trial-core.md)
+- [x] [auri.json labels section](03-auri-json-labels.md)
+- [x] [Contributions: the labels feature key](04-labels-feature-key.md)
 
 ### Wave 2
-- [ ] [doc-trial: the labels JSON command](02-doc-trial-labels-command.md) — after 01
+- [x] [doc-trial: the labels JSON command](02-doc-trial-labels-command.md) — after 01
 - [ ] [Labels main: doc-trial seam, state and watch](05-labels-main.md) — after 04
 
 ### Wave 3
@@ -328,8 +328,19 @@ Critical path: 04 → 05 → 06 → 07 → 08
 Review base: 0ceb6add
 
 ### Groups
+- 04 · hard · b288d783 · diff read: every Produces present (FeatureKey/FEATURE_KEYS/AuriFile labels, LabelsContribution, LABELS schema, labelsReader, labelsManifest, manifests.ts entry, CHANGELOG); typecheck clean; lint clean on the group's files (base-only failures ruled to 08) · concerns: none
+- 03 · standard · e38fdd0c3 · diff read: labels key verbatim, both manifests 3.5.0; check_manifests (plain and --against origin/main) and check_pointers pass · concerns: none
+- 01 · hard · 403952ae5 · diff read: every Produces present (NA, CLEAR, LABEL_VALUES, ROW_VALUES, is_current, undo_label, dropped_examples, Example.dropped, set_dropped, append_private_note, private_notes, label --undo/--json/na, example drop/undrop, CommandTestCase); imports and compileall clean · concerns: drop on a last line with no final newline writes it back with one, untested
+- 02 · hard · 2cf3903e1 · diff read: labels criteria/examples/show with the three schemas and the plan's keys, found by command_modules; import and compileall clean · concerns: the cut-for-criterion rule is written twice (calibrate.next_unlabelled inline, labels._cut_for); a calibration entry missing at or judge_model exits 4 with a traceback rather than a SuiteError
 ### Contract changes
 ### Rulings
 - Two repos, two review bases: app 0ceb6add (grader-labels), ai 4b7ce4ba1 (grader-labels); the review diffs each repo against its own — main agent
+- App lint fails on base f15f74fc, not on Wave 1: boundary hit at agent-plugin/skills/writing-auri-json/SKILL.md:213 (the ~/wigley-agents example path) and oxfmt format issues in that file and docs/keymap.md. Carried to 08, which re-reads both docs: a generic example path and an oxfmt-clean format — main agent
+- labels reader stops at the first failure and returns one reason, as the section has one field — worker 04 · group 04
+- undo replay: every non-undo row pushes, an undo row pops, a pop on an empty stack is ignored — worker 01 · group 01
+- set_dropped matches an indented dropped key, splits at \n only, and refuses a [table] header before loading the example — worker 01 · group 01
+- label checks usage before loading the criterion; --note defaults to None so --undo --note '' is refused — worker 01 · group 01
+- labels tests advance the clock a second per call so two answers never share an at — worker 02 · group 02
+- a calibration.json with no entries gives calibration: null — worker 02 · group 02
 ### Review rounds
 ### Test gate

@@ -1,6 +1,6 @@
 # 02 — doc-trial: the labels JSON command
 
-Status: not started
+Status: done
 Type: Task
 Rung: hard · produces the three JSON shapes the app's doc-trial seam (05) parses
 Wave: 2 · Depends on: 01
@@ -186,3 +186,4 @@ Commit: one commit for the group, in the ai worktree on `grader-labels`.
 
 ## Proof
 
+Commit 2cf3903e1 · proof: diff read: labels criteria/examples/show with the three schemas and the plan's keys, found by command_modules; import and compileall clean · concerns: the cut-for-criterion rule is written twice (calibrate.next_unlabelled inline, labels._cut_for); a calibration entry missing at or judge_model exits 4 with a traceback rather than a SuiteError

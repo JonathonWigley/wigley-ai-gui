@@ -1,6 +1,6 @@
 # 04 — Contributions: the labels feature key
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds `LabelsContribution`, the `labels` key and the plugin's manifest, which 05 consumes
 Wave: 1 · Depends on: none
@@ -114,4 +114,4 @@ Commit:    one commit for the group
 
 ## Proof
 
-<written by wigley:make: commit sha, proof result, concerns; empty until the group is done>
+Commit b288d783 · proof: diff read: every Produces present (FeatureKey/FEATURE_KEYS/AuriFile labels, LabelsContribution, LABELS schema, labelsReader, labelsManifest, manifests.ts entry, CHANGELOG); typecheck clean; lint clean on the group's files (base-only failures ruled to 08) · concerns: none
