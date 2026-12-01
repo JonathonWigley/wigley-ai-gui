@@ -270,7 +270,7 @@ function fieldsWithFirstPicks(
 // with `probes`, `repeat_probes` and `settle_audit_due` (drawProbes), the
 // round shows with its probes, and each save lifts the page's blind first
 // picks into `probes`. For the agents' service only, so preview and sample
-// rounds never draw.
+// rounds never draw (withFixedProbes).
 export function withProbes(
   type: AgentFormType<Round, FormBody, AnswersPayload>,
   deps: ProbeTypeDeps,
@@ -278,6 +278,22 @@ export function withProbes(
   return {
     ...type,
     openFields: (round, context) => openProbeFields(round, context, deps),
+    shownForm: shownRound,
+    fieldsAfterSave: fieldsWithFirstPicks,
+  };
+}
+
+// `type` showing every round it opens with the probes `probesFor(round)`
+// fixes, drawing none, and lifting the page's blind first picks into them on
+// each save as withProbes does. For the preview's service, whose sample shows
+// every probe card.
+export function withFixedProbes(
+  type: AgentFormType<Round, FormBody, AnswersPayload>,
+  probesFor: (round: Round) => readonly SavedProbe[],
+): AgentFormType<Round, FormBody, AnswersPayload> {
+  return {
+    ...type,
+    openFields: (round) => ({ probes: probesFor(round) }),
     shownForm: shownRound,
     fieldsAfterSave: fieldsWithFirstPicks,
   };

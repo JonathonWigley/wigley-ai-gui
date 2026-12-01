@@ -55,7 +55,10 @@ import { registerDemoSteps } from './demo-steps';
 import { BUILT_IN_KINDS } from './kinds/formats';
 import { createKindRegistry } from './kinds/registry';
 import { ROUND_OPEN_TOOL } from './mcp-wording';
-import { createLayoutPreview } from './preview/layout-preview';
+import {
+  createLayoutPreview,
+  previewRoundType,
+} from './preview/layout-preview';
 import { PREVIEW_ROUND_ARGS } from './preview/preview-round';
 import { recommendedBody } from './round';
 import {
@@ -91,8 +94,10 @@ const PREVIEW_SAVED_ROUNDS = 20;
 // with their recommendations; the preview's wakes nothing and answers none.
 // Both services and the preview read `kinds` for the registered item kinds
 // and `layoutNames` for the layouts a round may name; both services share
-// `roundType`, which the agents' service draws probes over (withProbes), so a
-// preview or sample round never draws. `samples` is the preview's service with the layout check, which
+// `roundType`, which the agents' service draws probes over (withProbes); a
+// preview or sample round never draws, and the preview's service shows the
+// built-in sample with its fixed probes (previewRoundType), so the sample
+// shows every probe card. `samples` is the preview's service with the layout check, which
 // the demo step and `confirmSample` ask through too. Only the agents' service
 // shows its rounds through `tracker`, so a sample confirm publishes nothing.
 // `flushed` settles once every saved-round write queued before it has. `shown`
@@ -159,7 +164,7 @@ function createForms(
     },
   });
   const previewService = createAgentFormService({
-    type: roundType,
+    type: previewRoundType(roundType),
     presenter: presenter.quiet,
     store: createMemoryFormStore(
       services.clock,
@@ -170,6 +175,7 @@ function createForms(
     defaultDeadlineSeconds,
     timers: services.timers,
     clock: services.clock,
+    log: services.log,
   });
   const samples = withKnownLayouts(previewService, kinds, layoutNames);
   const preview = createLayoutPreview({

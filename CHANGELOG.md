@@ -11,6 +11,7 @@ changes for the user.
 - ask_round questions take an optional kind, choice_reasons (one line per choice) and settle_audit, which the app reads for its decision probes.
 - Forms may show an eligible question blind (your pick before the agent's) or with reasons under every choice, at the rates the new forms probe settings set, and record each probe in the saved form.
 - A blind question hides the agent's pick until you choose, then shows it with Keep and Switch; a settle-audit question says the agent would have settled it.
+- The forms layout preview's sample (`Space z l o`) shows every probe card: a blind question, a settle-audit question, and a question in each reasons format.
 
 ## 1.18.0 — 2026-12-01
 

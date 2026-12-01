@@ -1,4 +1,18 @@
-import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from 'vitest';
+import { NO_FORM_WAKE } from '../../../../shared/agent-forms/chat-wake';
+import { createAgentFormService } from '../../../../shared/agent-forms/form-service';
+import { globalTimers } from '../../../../shared/agent-forms/global-timers.test-support';
+import { createMemoryFormStore } from '../../../../shared/agent-forms/memory-form-store';
+import { ScriptedFormPresenter } from '../../../../shared/agent-forms/scripted-presenter';
+import { posixPaths } from '../../../../shared/paths/posix-paths';
 import type {
   AgentSession,
   ConnectedSession,
@@ -6,13 +20,20 @@ import type {
 } from '../../../sessions/contract';
 import type {
   AnswersPayload,
+  FormBody,
   FormsService,
   FormsSession,
   Outcome,
+  Round,
 } from '../../contract';
+import { useBuiltInFindingOrigins } from '../../finding-origins.test-support';
+import { DEMO_ROUND_ARGS } from '../demo-steps';
 import { BUILT_IN_KINDS } from '../kinds/formats';
-import { createLayoutPreview } from './layout-preview';
-import { PREVIEW_ROUND_ARGS } from './preview-round';
+import { createRoundType } from '../round-type';
+import { createLayoutPreview, previewRoundType } from './layout-preview';
+import { PREVIEW_ROUND_ARGS, PREVIEW_ROUND_PROBES } from './preview-round';
+
+useBuiltInFindingOrigins();
 
 interface Call {
   method: 'open' | 'collect';
@@ -251,6 +272,68 @@ describe('dispose', () => {
       }
 
       expect(connectionEnd).toHaveBeenCalledTimes(ends);
+    },
+  );
+});
+
+describe('previewRoundType', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // The round a service over previewRoundType shows for `args`, as the
+  // preview's own service in start.ts is built.
+  async function shownFor(args: unknown): Promise<Round> {
+    const presenter = new ScriptedFormPresenter<Round, FormBody>();
+    let hexCount = 0;
+    const service = createAgentFormService({
+      type: previewRoundType(createRoundType(() => BUILT_IN_KINDS)),
+      presenter,
+      store: createMemoryFormStore(
+        { now: () => 1_000_000 },
+        () => (++hexCount).toString(16).padStart(8, '0'),
+        posixPaths,
+      ),
+      wake: NO_FORM_WAKE,
+      defaultDeadlineSeconds: () => 240,
+      timers: globalTimers,
+      clock: { now: () => 1_000_000 },
+      log: () => {},
+    });
+    void service
+      .startSession({
+        id: 'preview-row',
+        info: { sessionId: 'layout-preview', projectDir: null },
+      })
+      .open(args, null, new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(0);
+    return presenter.latest().form;
+  }
+
+  // Catches: the preview's service left on the bare round type, so the sample
+  // shows no probe card, or a saved round replayed with the sample's probes.
+  it.each([
+    {
+      case: 'the sample',
+      args: PREVIEW_ROUND_ARGS,
+      expected: PREVIEW_ROUND_PROBES,
+    },
+    {
+      case: "the demo's sample under its own heading",
+      args: DEMO_ROUND_ARGS,
+      expected: PREVIEW_ROUND_PROBES,
+    },
+    { case: 'a saved round', args: FIRST_SAVED, expected: undefined },
+  ])(
+    "the preview's service shows $case with its fixed probes or none",
+    async ({ args, expected }) => {
+      const shown = await shownFor(args);
+
+      expect(shown.probes).toEqual(expected);
     },
   );
 });

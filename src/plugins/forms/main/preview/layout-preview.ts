@@ -1,3 +1,4 @@
+import type { AgentFormType } from '../../../../contracts/agent-forms';
 import type { Disposable } from '../../../../contracts/disposable';
 import type { PluginLog } from '../../../../contracts/log';
 import { errorText } from '../../../../shared/error-text';
@@ -7,13 +8,31 @@ import type {
   SessionsMainExports,
 } from '../../../sessions/contract';
 import {
+  type AnswersPayload,
+  type FormBody,
   type FormsService,
   type MainItemKind,
+  type Round,
   roundErrorOf,
 } from '../../contract';
 import { roundErrorText } from '../mcp-wording';
 import { parseRound, requireKnownLayouts } from '../round';
-import { PREVIEW_ROUND_ARGS } from './preview-round';
+import { withFixedProbes } from '../round-type';
+import { PREVIEW_ROUND_ARGS, PREVIEW_ROUND_PROBES } from './preview-round';
+
+// The preview service's form type: `type` with the sample's fixed probes
+// (PREVIEW_ROUND_PROBES) on a round with the sample's fingerprint, the demo's
+// sample under its own heading included, and none on any other, so a saved
+// round replayed in the preview shows as it was asked.
+export function previewRoundType(
+  type: AgentFormType<Round, FormBody, AnswersPayload>,
+): AgentFormType<Round, FormBody, AnswersPayload> {
+  return withFixedProbes(type, (round) => {
+    const sample = type.parse(PREVIEW_ROUND_ARGS);
+    const isSample = type.fingerprint(round) === type.fingerprint(sample);
+    return isSample ? PREVIEW_ROUND_PROBES : [];
+  });
+}
 
 // No project, so the row and its title bar carry the label alone.
 const PREVIEW_SESSION: SessionInfo = {
