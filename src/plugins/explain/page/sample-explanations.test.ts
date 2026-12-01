@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { TourStatusRequest } from '../contract';
-import { explainSampleMarkdown } from '../sample-explanations';
+import {
+  explainSampleMarkdown,
+  explainSelfTestMarkdown,
+} from '../sample-explanations';
 import { parseCompare } from './model/compare';
 import { type LensModel, parseLens } from './model/lens';
 import { errorPaths } from './model/model.test-support';
@@ -57,5 +60,21 @@ describe('explainSampleMarkdown', () => {
     expect(tourModel.ok && tourModel.model.repo).toBe(
       tour?.repo ?? '/nonexistent/explain-preview',
     );
+  });
+});
+
+describe('explainSelfTestMarkdown', () => {
+  it('selfTestSample_EveryBlockParses_LensLast', () => {
+    const blocks = parsedBlocks(explainSelfTestMarkdown());
+
+    expect(blocks.map(({ language }) => language)).toEqual([
+      'explain-compare',
+      'explain-walk',
+      'explain-tour',
+      'explain-lens',
+    ]);
+    for (const { result } of blocks) {
+      expect(errorPaths(result)).toEqual([]);
+    }
   });
 });

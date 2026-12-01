@@ -29,18 +29,18 @@ export function explainSampleMarkdown(
   ].join('\n\n');
 }
 
-// The same message with the lens last, so a chat pinned to its bottom shows
-// the lens nearest the window.
-export function explainSampleMarkdownLensLast(
-  tour: TourStatusRequest | null,
-  imagePath: string | null,
-): string {
+// The self-test's message: the compare, walk and tour samples, then a short
+// lens last. A chat pinned to its bottom shows the last block nearest the
+// composer, and the short lens fits the self-test's window whole, so its tab
+// strip shows where a click can reach it; the full lens is taller than the
+// window and its strip scrolls out of sight above.
+export function explainSelfTestMarkdown(): string {
   return [
     SAMPLE_INTRO,
     block('explain-compare', sampleCompare()),
     block('explain-walk', sampleWalk()),
-    block('explain-tour', sampleTour(tour ?? UNREACHABLE_TOUR)),
-    block('explain-lens', sampleLens(imagePath)),
+    block('explain-tour', sampleTour(UNREACHABLE_TOUR)),
+    block('explain-lens', shortLens()),
   ].join('\n\n');
 }
 
@@ -181,6 +181,43 @@ function sampleLens(imagePath: string | null): object {
     ],
     asOf: AS_OF,
   };
+}
+
+// A lens with only what its tabs need: no owners, facts or sources, a today
+// tab with no visual, and two options with a one-box diagram each.
+function shortLens(): object {
+  return {
+    eyebrow: 'Sample · sessions',
+    title: 'Where the cap on running sessions lives',
+    problem: 'A project can start more sessions than the machine runs well.',
+    why: 'Chat caps no sessions per project.',
+    today: { summary: 'Chat starts every session it is asked to.' },
+    options: [
+      {
+        title: 'Cap per project in chat',
+        summary: 'Chat counts each project and stops at its cap.',
+        gets: [],
+        costs: [],
+        why: 'It fixes the starving project without touching the host.',
+        recommended: true,
+        diagram: oneBox('cap', 'project cap', 'new'),
+      },
+      {
+        title: "Use the host's cap",
+        summary: 'Leave chat as it is and let the host refuse.',
+        gets: ['Nothing new to keep'],
+        costs: ['One project can still take every slot'],
+        why: 'The host already caps sessions.',
+        diagram: oneBox('host', 'session host', 'same'),
+      },
+    ],
+    sources: [],
+    asOf: AS_OF,
+  };
+}
+
+function oneBox(id: string, label: string, kind: string): object {
+  return { boxes: [{ id, label, row: 0, col: 0, kind }], arrows: [] };
 }
 
 function sampleCompare(): object {

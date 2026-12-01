@@ -3,7 +3,7 @@ import type { Paths } from '../../../contracts/paths';
 import type { SelfTestGroup, SelfTestScript } from '../../../contracts/plugin';
 import type { ChatMainExports } from '../../chat/contract';
 import type { SessionsMainExports } from '../../sessions/contract';
-import { explainSampleMarkdownLensLast } from '../sample-explanations';
+import { explainSelfTestMarkdown } from '../sample-explanations';
 
 // The self-test's project folder, made under the self-test's home. Its name
 // names the session in every page line.
@@ -24,7 +24,10 @@ const GROUPS: SelfTestGroup[] = [
     steps: [
       {
         width: 1200,
-        click: '.explain-lens-tabs .ui-tab',
+        // The fake harness echoes the message, so the chat draws the lens
+        // twice; the reply's lens is the last block, nearest the composer,
+        // while the user message's lens sits far above the window.
+        click: '.chat-assistant .explain-lens-tabs .ui-tab',
         keys: [],
         expect: '[explain] lens tab 0',
         checksFit: true,
@@ -86,7 +89,7 @@ export function explainSelfTestScript(
           projectDir,
           profile: 'work',
           message: {
-            text: explainSampleMarkdownLensLast(null, null),
+            text: explainSelfTestMarkdown(),
             images: [],
           },
         });
