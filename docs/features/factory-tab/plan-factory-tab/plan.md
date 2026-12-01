@@ -393,7 +393,7 @@ plugin again and need a second version bump.
 - [x] [App keys, demo step, self-test](09-app-keys-demo.md) — after 07, 08
 
 ### Wave 5
-- [ ] [Doc re-read](13-doc-re-read.md) — after 04, 09, 14
+- [x] [Doc re-read](13-doc-re-read.md) — after 04, 09, 14
 
 ### Wave 6
 - [ ] [Ship both repos and install](10-ship.md) — after 13
@@ -419,6 +419,7 @@ Review base: 6ef61880
 - 08 · hard; typecheck errors in factory-view.test.ts went back on hard · app 7617b8a6, 0696e51b, format d26d5c6d · diff read: manifest page commands and scopes, factory-state reducer, model, view, page start, layout kit and read-layout, default layout; typecheck passes after 0696e51b · concerns: openConfirm stays on the done sheet until main resets apply; no empty state for unbound/loading
 - 07 · deep; typecheck errors went back on deep · app bc19db16, fix b73d1243, format b7ed3add · diff read: factory-store (STORE_FILE, createFactoryStore, StoredApply), decisions (decide, undecide, pruneDecisions, decisionsFile, startApply, recordStep, finishApply), step-tool (REPORT_FACTORY_STEP_TOOL, startStepTool), surfacing (finishedFactoryRuns, isBatchDone, localDay), start.ts handlers, finish triggers, restart, toast, open on focus, joinTimer and subscriptions disposed; typecheck and oxfmt pass · concerns: task doc's GIVEN line on a turn end with watch/b pending contradicts § The finish and contract C; built § The finish. No test for runFor skipped keeping the open mark (harness answers ran). design.md § Seams lacks processEnded and the new seams (task 13). A batch toast before any page started reaches no page. decisions and start tests each build a report fixture
 - 09 · hard · app d8bfe642 · diff read: keymap Factory section and <Leader>kf, C-n scopes; manifest, main and page parts registered after Backlog; holdSample in main start.ts; toDecideOf exported; fixture, self-test script, both demo halves; AGENTS.md self-test list; CHANGELOG line; typecheck and npm run lint pass · concerns: a self-test re-run after a page reload may not log the shown line (status and row count unchanged) and starts with the cursor on Harness watch; first run unaffected
+- 13 · standard (three workers: ai scripts and skills, factory prompts, app docs) · ai afc344739, app 51ecb493 · diff read of both repos' doc edits; factory prompts matched the code unchanged; check_pointers passes; SKILL.md 19,484 bytes; the 8 factory.json task names and the Factory review Monday 09:30 schedule checked against list_scheduled_tasks · concerns: design.md's schedule-join and overview sections were not re-read by 13c; review/prompt.md does not mention queued items' evidence and test_note
 ### Contract changes
 - 06: ReportRunDeps adds signal and files; error-text exports isStoppedRun, lastNonEmptyLine
 - 08: review takes no arg and a new reviewTask {taskId} opens a task; 09's demo and self-test use factory.reviewTask
@@ -450,5 +451,7 @@ Review base: 6ef61880
 - 07: apply before contributions are ready refuses 'Factory is still loading.' · group 07
 - 09: the demo order is 37, since work-board.mode holds 36 · group 09
 - 09: each demo beat shows the mode first; the overview beat runs factory.back, the walk beat runs factory.reviewTask through a factoryReviewTaskCommand key in contract.ts · group 09
+- 13: design.md drops 'and arrows' from Keys: no mode in keymap.ts binds arrows, so the app's standard keys never held them · group 13
+- 13: wigley-ai-marketplace/AGENTS.md lists factory among the auri.json sections (outside 13's file list) · group 13
 ### Review rounds
 ### Test gate

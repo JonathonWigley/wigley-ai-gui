@@ -1,6 +1,6 @@
 # 13 — Doc re-read against the built code
 
-Status: not started
+Status: done
 Type: Batch
 Rung: standard · doc-only: prose checked against settled code
 Wave: 5 · Depends on: 04 (report.py and the ledger commands the ai docs describe), 09 (the last app group), 14 (the toast action DESIGN.md describes)
@@ -60,3 +60,4 @@ For each doc, read it against the code it names:
 
 ## Proof
 
+Commit ai afc344739, app 51ecb493 · proof: diff read of both repos' doc edits; factory prompts matched the code unchanged; check_pointers passes; SKILL.md 19,484 bytes; the 8 factory.json task names and the Factory review Monday 09:30 schedule checked against list_scheduled_tasks · concerns: design.md's schedule-join and overview sections were not re-read by 13c; review/prompt.md does not mention queued items' evidence and test_note
