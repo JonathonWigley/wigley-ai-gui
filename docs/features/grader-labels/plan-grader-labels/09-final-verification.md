@@ -1,6 +1,6 @@
 # 09 — Final verification
 
-Status: not started
+Status: done
 Type: Task
 Wave: 5 · Depends on: 07 (checks 3 and 5 use its `labels.bindScript` drive action), 08 (it runs last, after the test gate)
 Plan: [plan.md](plan.md)
@@ -63,3 +63,5 @@ The whole `npm run selftest` anchor placement check runs only when the user asks
 § Running and testing); without that ask it is left out.
 
 ## Proof
+
+Commit db1f0e88 · proof: Live session passed: doc-trial checks on a temp suite, private note split, drive run live09 end to end (Space k l, Enter, y, u, x/x, outside edit refreshed in ~2.2 s), labels.state holds no text, unbound and refused states, labels.seed restores; npm run selftest -- --plugin labels 64/64; real suite untouched · concerns: unbound screen repeats itself (follow-up added); counts after an in-app drop refresh on the watch's 2 s debounce, as designed

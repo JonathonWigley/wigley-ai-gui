@@ -321,7 +321,7 @@ Critical path: 04 → 05 → 06 → 07 → 08
 
 ### Wave 5
 - [x] [Doc re-read](08-doc-re-read.md) — after every code task
-- [ ] [Final verification](09-final-verification.md)
+- [x] [Final verification](09-final-verification.md)
 
 ## Run log
 
@@ -336,6 +336,7 @@ Review base: 0ceb6add
 - 06 · deep · 5b1539cb · diff read: every Produces present (LabelsPlace, HomeFilter, StateFilter, labelsPlaceSlot, labels-state exports, createLabelsView, createLabelsKit, readLabelsLayout, LabelsLayout/CompleteLabelsLayout, labelsPagePart, keymap and page.ts entries) plus the ruled layouts.register in main/start.ts; oxfmt applied (editor tooling); typecheck clean; lint clean on the group's files · concerns: the Object.fromEntries cast wrapping every key command in the hidden check; ReturnType<typeof deferred<...>> in the view test; vitest $path interpolation in test names; switch narrowing in boxAccept
 - 07 · hard · 052c4288 · diff read: fixture, self-test script, demo steps (main and page), drive actions, currentBinding fixture/drive/hold branches and cliFor hold, check-layers sublayer present; oxfmt applied (editor tooling); typecheck clean; lint clean on the group's files · concerns: task said runMode 'selftest', the type is 'selfTest' (05's start.test row now passes 'live'); page demo-steps test checks the filter reset through a fake commands.run; the Python boundary suite skips when python3 is not on PATH
 - 08 · standard · f26fe59e (app), 58d956e50 (ai) · diff read: each listed doc checked against the code, fixes match the built code; oxfmt applied to the docs (editor tooling); app npm run lint passes in full (boundary and format now clean); ai check_pointers passes; followups bookkeeping made · concerns: feature-contributions/design.md keeps a ~/wigley-agents example path (docs/ is outside the boundary scan); the unbound problem line's exact wording not checked
+- 09 · hard · db1f0e88 · Live session passed: doc-trial checks on a temp suite, private note split, drive run live09 end to end (Space k l, Enter, y, u, x/x, outside edit refreshed in ~2.2 s), labels.state holds no text, unbound and refused states, labels.seed restores; npm run selftest -- --plugin labels 64/64; real suite untouched · concerns: unbound screen repeats itself (follow-up added); counts after an in-app drop refresh on the watch's 2 s debounce, as designed
 ### Contract changes
 ### Rulings
 - Two repos, two review bases: app 0ceb6add (grader-labels), ai 4b7ce4ba1 (grader-labels); the review diffs each repo against its own — main agent
@@ -356,5 +357,12 @@ Review base: 0ceb6add
 - selftest-fixture also exports labelsSampleState() and LabelsSample* types, the one home of the sample — worker 07 · group 07
 - the demo clears the text filter with labels.filter then labels.boxCancel, as the view has no clear method — worker 07 · group 07
 - the fake doc-trial derives watch from its own location and refuses unknown ids with exit 4 — worker 07 · group 07
+- Repeat R1/finding 2: the page's undo-outcome log was patched by finding 22, R1 and re-review-2 finding 2; the last pass moves every outcome log behind one dispatch wrapper so state transitions, not call sites, decide it. Listed at step 7.
+- Step 7 deferred list (headless picks, no form; the project takes every recommendation): the undo-outcome log repeat (finding 22 → R1 → re-review-2 finding 2) was resolved this run by one dispatch wrapper, so it leaves nothing open; the unbound screen's doubled line goes to followups.md (Features). Counts refreshing on the watch after an in-app drop: leave it, by design (a whole watch covers the write).
 ### Review rounds
+- Round 1: 6 lanes, NEEDS FIXES, 32 findings (7 Important, 0 Critical); lead-applied ec7af857b (ai), fcdca761 (app); open findings took their recommended pick, no form (app AGENTS § Review); 14 left as cannot-happen. Fix range app fcdca761..93b95060, ai ec7af857b..d1c0e1977 — Risk: Medium (watch, undo, page-state and demo behaviour moved; local tool, tests cover each) → correctness re-review.
+- Fix pass 2 (app 0b5a426c, 016bcd50; ai 2ee0dd298; lead a192de20, 3fc19d46): Risk: Medium — undo contract (show label null when not cut), watch retry timers, page undo outcome derived from the reducer. Final correctness re-review (cycle 2 of 2).
+- Re-review 2 (final): M1, M2, M3, R1 closed; 3 Minor left. Max cycles reached; picks Decided (project takes recommendations): 1 (a) a re-cut example's undo settles as its own outcome with a true toast; 2 (repeat of 22, third patch on undo-outcome logging) one dispatch wrapper logs every unsettled end of a waiting undo; 3 the missing reply-drops-folder row; plus clearRetry in waitToRetry. Last fix pass (8.1).
+- Last fix pass (app 44222bb4, a1f7c72f): Risk: Medium — one test plus a timer guard in main; page undo-outcome logging moved behind one dispatch wrapper with a not-cut outcome. Max cycles reached, so no third re-review; closed by commit, typecheck and lint, proven at the test gate.
 ### Test gate
+- ai: doc-trial unittests 391 pass; check_manifests pass (plain and --against origin/main); claude plugin validate pass; check_pointers flags only references outside this run (decisions.md § names in triage.md, unity-playtest, unity-ux-flow and a stream-g candidate; wigley:explain in ~/wigley-agents/AGENTS.md:222 and a learning candidate). app: vitest over src/plugins/labels, contributions-schema, keymap, manifests and readme-coverage 495 pass after db1f0e88 fixed the new dropped-wait test (it answered a read never asked for); typecheck and lint pass.
