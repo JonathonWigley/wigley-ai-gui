@@ -48,9 +48,9 @@ config problem.
   `acme: workflows[2].stages[4].enter[0]: "from" names no stage or group: featureRun`. The plugin's other sections
   still load.
 - **Picks.** `retro`, `backlog` and `labels` run one plugin's section at a time: with one installed it runs; with
-  several, the user picks one in Settings (`auto-retro.strategy`, `backlog.strategy`, `labels.strategy`). `docs` and `liveView` merge every
-  plugin's section. Each declared workflow runs unless the user switches it off in Settings (`workflow.off`).
-  `planFormat` is read per workflow, from the workflow's own plugin.
+  several, the user picks one in Settings (`auto-retro.strategy`, `backlog.strategy`, `labels.strategy`). `docs` and
+  `liveView` merge every plugin's section. Each declared workflow runs unless the user switches it off in Settings
+  (`workflow.off`). `planFormat` is read per workflow, from the workflow's own plugin.
 
 ## workflows
 
@@ -201,16 +201,16 @@ give the project folder.
 
 ## labels
 
-| Field     | Meaning                                                                                                     |
-| --------- | ----------------------------------------------------------------------------------------------------------- |
+| Field    | Meaning                                                                                                |
+| -------- | ------------------------------------------------------------------------------------------------------ |
 | `script` | The `doc-trial` Python script Labels mode runs: a path from `/`, `~` or a drive letter (`~` expanded). |
 
-The app runs `script` with Python (`<python> -X utf8 <script> …`), with no shell, as `labels criteria|examples|show … --json`, `label …` and
-`example drop|undrop …`, and reads only its JSON. It opens no suite or label file itself, and watches only the folders
-the `labels criteria` reply names in `watch`. A relative path or a bare program name is refused.
+The app runs `script` with Python (`<python> -X utf8 <script> …`), with no shell, as `labels criteria|examples|show … --json`,
+`label …` and `example drop|undrop …`, and reads only its JSON. It opens no suite or label file itself, and watches only
+the folders the `labels criteria` reply names in `watch`. A relative path or a bare program name is refused.
 
 ```json
-"labels": { "script": "~/wigley-agents/tools/doc-trial/doc-trial" }
+"labels": { "script": "~/tools/doc-trial/doc-trial" }
 ```
 
 ## Checking it

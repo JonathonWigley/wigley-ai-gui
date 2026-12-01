@@ -1,6 +1,6 @@
 # 07 — Labels demo, self-test and drive
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: hard · crosses main and page through the binding and the demo hold, and writes a fake doc-trial that must speak 05's JSON contract exactly
 Wave: 4 · Depends on: 05, 06
@@ -149,3 +149,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit 052c4288 · proof: diff read: fixture, self-test script, demo steps (main and page), drive actions, currentBinding fixture/drive/hold branches and cliFor hold, check-layers sublayer present; oxfmt applied (editor tooling); typecheck clean; lint clean on the group's files · concerns: task said runMode 'selftest', the type is 'selfTest' (05's start.test row now passes 'live'); page demo-steps test checks the filter reset through a fake commands.run; the Python boundary suite skips when python3 is not on PATH

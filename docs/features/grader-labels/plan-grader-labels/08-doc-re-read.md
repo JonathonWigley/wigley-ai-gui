@@ -1,6 +1,6 @@
 # 08 — Doc re-read
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: standard · doc-only: prose checked against committed code
 Wave: 5 · Depends on: 02 (the README names its commands), 03 (the auri.json docs name its key), 06 (the design and keymap docs name its keys), 07 (it reads every code task's committed result)

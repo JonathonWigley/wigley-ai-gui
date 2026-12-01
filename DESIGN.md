@@ -625,7 +625,7 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   section over its body as prose, a `Task` and a `Record` section header each over preformatted `font-mono` text that
   wraps (never markdown, since it is what the judge reads), `Dropped: <reason>` in `status-warning` on a dropped
   example, the note line (`fg-tertiary` for `No note.`) and the key row of KeyPrompts. The note and drop-reason boxes
-  open under the judge's head in an InputFrame with their box hints. Each empty pane shows one empty-state line.
+  open at the top of the judge pane, under its header and above the item, in an InputFrame with their box hints. Each empty pane shows one empty-state line.
 - **Inbox** (`docs/features/work-inbox/design.md`): the section nav is the side bar, under an `Inbox` SectionHeader and
   the `sweep` key hint: a `row-list` row per section with its unseen open count at the end, in `fg-tertiary`, under two
   group headings in `text-11` semibold capitals in `fg-tertiary`: Threads (Needs you, You promised, Waiting on others,

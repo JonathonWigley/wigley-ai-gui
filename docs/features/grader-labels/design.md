@@ -165,7 +165,7 @@ The criteria pane's status line and each pane's empty line, verbatim:
 
 | State | Where | Copy |
 |---|---|---|
-| unbound | criteria status, other panes empty | `No plugin binds Labels: add a "labels" section to a plugin's auri.json.` |
+| unbound | criteria status, other panes empty | `No plugin binds Labels: add a "labels" section to a plugin's auri.json.`, then the pick's problem line when it has one |
 | loading | criteria status | `Reading the labels…` |
 | refused | criteria status, in `error` tone, over the last criteria read | `<problem>`, then the `R` hint |
 | no criteria | criteria pane | `The suite has no criteria.` |
@@ -195,12 +195,15 @@ The criteria pane's status line and each pane's empty line, verbatim:
 - `main/doc-trial-cli.ts` is the one place doc-trial runs. Main's tests drive a fake of its `DocTrialCli`
   interface; its own tests drive a fake `ProcessRunner`.
 - The channel (`LabelsChannel` in `contract.ts`): `examples`, `show`, `answer`, `undo`, `drop` and `undrop` from the
-  page; `changed` from main after a watched change or a write, when the page reads again.
+  page; `changed` from main after each read of the criteria that lands and after each write, when the page reads again.
 - The `labels.state` slot carries the criteria to the page, already in order: main sorts them by
   `distanceToCalibrate` in `contract.ts`, the one home of the order rule. The page's state rules
   (`page/labels-state.ts`) are pure: filters, cursor moves, the next example to label, the waiting note and the undo
   return.
 - Outside a live run (the self-test and a drive run) the binding is a fixture: a stand-in `doc-trial` Python script
-  and its `suite/state.json` written into the run's home, so a run needs no doc-trial installed. A drive run's
-  `labels.seed` writes it again, and `labels.bindScript` binds another script (or none) for the run, so a drive
-  check can reach a real doc-trial, the unbound state or a refusing script. The demo step holds an in-memory sample in place of doc-trial for its length.
+  and its `suite/state.json`, written at start into the run's home under `dev/labels-fixture/` when it holds none, so
+  a run needs no doc-trial installed. A drive run's `labels.seed` writes it again in its first state and drops any
+  `labels.bindScript` override, and `labels.bindScript` binds another script (or none, the unbound state) for the
+  run, so a drive check can reach a real doc-trial, the unbound state or a refusing script.
+- The demo step holds an in-memory sample in place of whatever binds Labels for the step's length, in every run mode;
+  its writes change that memory only.

@@ -448,21 +448,25 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  reader and kit), layouts/ (the backlog Layout contract and the built-in `default` layout);
                  `docs/features/backlog/design.md`
   labels/        manifest.ts, contract.ts (the `labels.state` slot, which holds criterion ids, counts, the status and
-                 the problem line and never an example's text; `LabelsChannel`, whose `answer`, `undo`, `drop` and
-                 `undrop` writes only the page calls, so no session can write a label through `run_command`), main/
-                 (`labels-reader.ts`, the reader of the `labels` section of `auri.json`; `doc-trial-cli.ts`, which runs
-                 the picked strategy's `script` with Python through `services.processes` and checks each JSON reply's `schema`
-                 and fields; `labels-main.ts`, which reads `labels criteria` at each pick, on `labels.refresh`, after
-                 each write and 2 s after a change under a folder the reply's `watch` names, drops a read a newer pick
-                 overtook, runs the writes one at a time and keeps this sitting's undo stack in memory; start.ts, the
-                 wiring; `selftest-fixture.ts`, a python3 stand-in `doc-trial` and its state in the temp home, bound as
-                 `LABELS_FIXTURE_CONTRIBUTION` outside a live run; `selftest-script.ts`; `demo-steps.ts`, the
-                 in-memory `sampleDocTrialCli` held while the demo step is entered; `drive-actions.ts`, the
-                 `labels.seed` action), page/ (Labels mode on `Space k l`: `labels-state.ts`, the pure view state;
+                 the problem line and never an example's text; the page's `labels.place` slot of ids and filters;
+                 `LabelsChannel`, whose `answer`, `undo`, `drop` and `undrop` writes only the page calls, so no session
+                 can write a label through `run_command`), main/ (`labels-reader.ts`, the reader of the `labels` section
+                 of `auri.json`; `doc-trial-cli.ts`, the only place the app spawns `doc-trial`: it runs the picked
+                 strategy's `script` with Python through `services.processes` and checks each JSON reply's `schema` and
+                 fields; `labels-main.ts`, which reads `labels criteria` at each pick, on `labels.refresh`, after a write
+                 only while the folder watch is not whole (the watch's 2 s debounced read covers it otherwise) and 2 s
+                 after a change under a folder the reply's `watch` names, drops a read a newer pick overtook, runs the
+                 writes one at a time and keeps this sitting's undo stack in memory; start.ts, the wiring;
+                 `selftest-fixture.ts`, a fake `doc-trial` Python script and its `suite/state.json` written into the
+                 temp home at start outside a live run, bound as `LABELS_FIXTURE_CONTRIBUTION`, and the in-memory sample
+                 state; `selftest-script.ts`; `demo-steps.ts`, the demo step's half, which holds `sampleDocTrialCli`, an
+                 in-memory sample, in place of whatever binds Labels for the step's length, in every run mode;
+                 `drive-actions.ts`, the drive actions `labels.seed`, which writes the fixture again in its first state
+                 and drops a `bindScript` override, and `labels.bindScript`, which binds a script path, or null for the
+                 unbound state, for the run), page/ (Labels mode on `Space k l`: `labels-state.ts`, the pure view state;
                  `labels-view.ts`, criteria, examples and the judge's text in three panes, answered by key;
-                 `demo-steps.ts`; layout/, the layout reader and kit), layouts/ (its
-                 Layout contract and `default` layout); `docs/features/grader-labels/design.md` → the only place the
-                 app spawns `doc-trial`; the app opens no suite or label file itself
+                 `demo-steps.ts`; layout/, the layout reader and kit), layouts/ (its Layout contract and `default`
+                 layout); `docs/features/grader-labels/design.md`
   work/          manifest.ts, contract.ts (the `work.state` slot, the keyed `work.details` slot of each ticket's and
                  thread's stored detail, the work commands including `workCommentCommand` and the `comment` job
                  (`WorkJob`, `WorkChannel.comment`), `WorkChannel`, `columnForStatus`), contract.test-support.ts (the

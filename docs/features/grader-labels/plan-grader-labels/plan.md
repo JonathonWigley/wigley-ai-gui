@@ -317,7 +317,7 @@ Critical path: 04 → 05 → 06 → 07 → 08
 - [x] [Labels page: three panes, keys, layout](06-labels-page.md) — after 05
 
 ### Wave 4
-- [ ] [Labels demo, self-test and drive](07-labels-selftest.md) — after 05, 06
+- [x] [Labels demo, self-test and drive](07-labels-selftest.md) — after 05, 06
 
 ### Wave 5
 - [ ] [Doc re-read](08-doc-re-read.md) — after every code task
@@ -334,6 +334,7 @@ Review base: 0ceb6add
 - 02 · hard · 2cf3903e1 · diff read: labels criteria/examples/show with the three schemas and the plan's keys, found by command_modules; import and compileall clean · concerns: the cut-for-criterion rule is written twice (calibrate.next_unlabelled inline, labels._cut_for); a calibration entry missing at or judge_model exits 4 with a traceback rather than a SuiteError
 - 05 · deep · 3066701b · diff read: every Produces present (contract.ts names and distanceToCalibrate, DocTrialCli/DocTrialRefusal/docTrialCli, LabelsBinding/LabelsMainDeps/LabelsMain/WATCH_DEBOUNCE_MS/createLabelsMain, labelsMainPart, layout setting and refresh command); oxfmt applied to src/plugins/labels (editor tooling); typecheck clean; lint clean on the group's files · concerns: main registers no layouts yet (06 adds api.layouts.register in main/start.ts); demo selftest fails until 07's demo step; AGENTS.md labels/ line says main reads criteria after each write, but it reads at once only when the watch is not whole
 - 06 · deep · 5b1539cb · diff read: every Produces present (LabelsPlace, HomeFilter, StateFilter, labelsPlaceSlot, labels-state exports, createLabelsView, createLabelsKit, readLabelsLayout, LabelsLayout/CompleteLabelsLayout, labelsPagePart, keymap and page.ts entries) plus the ruled layouts.register in main/start.ts; oxfmt applied (editor tooling); typecheck clean; lint clean on the group's files · concerns: the Object.fromEntries cast wrapping every key command in the hidden check; ReturnType<typeof deferred<...>> in the view test; vitest $path interpolation in test names; switch narrowing in boxAccept
+- 07 · hard · 052c4288 · diff read: fixture, self-test script, demo steps (main and page), drive actions, currentBinding fixture/drive/hold branches and cliFor hold, check-layers sublayer present; oxfmt applied (editor tooling); typecheck clean; lint clean on the group's files · concerns: task said runMode 'selftest', the type is 'selfTest' (05's start.test row now passes 'live'); page demo-steps test checks the filter reset through a fake commands.run; the Python boundary suite skips when python3 is not on PATH
 ### Contract changes
 ### Rulings
 - Two repos, two review bases: app 0ceb6add (grader-labels), ai 4b7ce4ba1 (grader-labels); the review diffs each repo against its own — main agent
@@ -351,5 +352,8 @@ Review base: 0ceb6add
 - LabelsPageState gains isPendingUndo; setNote carries {criterion, example, text}; answered carries criterion — worker 06 (page-internal) · group 06
 - the four arg commands (selectCriterion, selectExample, setHomeFilter, setStateFilter) are not blocked while Labels is hidden; every key command is — worker 06 · group 06
 - with no criteria the examples and judge panes draw nothing; empty note text clears that example's note only — worker 06 · group 06
+- selftest-fixture also exports labelsSampleState() and LabelsSample* types, the one home of the sample — worker 07 · group 07
+- the demo clears the text filter with labels.filter then labels.boxCancel, as the view has no clear method — worker 07 · group 07
+- the fake doc-trial derives watch from its own location and refuses unknown ids with exit 4 — worker 07 · group 07
 ### Review rounds
 ### Test gate
