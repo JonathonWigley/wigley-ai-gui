@@ -18,6 +18,7 @@ import {
   createLabelsMain,
   type LabelsBinding,
   WATCH_DEBOUNCE_MS,
+  WATCH_RETRY_MS,
 } from './labels-main';
 
 type CriteriaReply = Awaited<ReturnType<DocTrialCli['criteria']>>;
@@ -96,7 +97,8 @@ function view(
 
 // A cli whose every criteria read, label and drop waits on a deferred the
 // test settles, and whose `show` answers with `shown`'s label, or rejects
-// with it, or rejects while it is undefined.
+// with it, or rejects while it is undefined, or waits on a deferred in
+// `heldShows` while it is 'held'.
 function fakeCli(script: string) {
   const reads: {
     signal: AbortSignal | undefined;
@@ -106,7 +108,10 @@ function fakeCli(script: string) {
   const drops: DropCall[] = [];
   const examples: string[] = [];
   const shows: [string, string][] = [];
-  const show: { shown: LabelsExampleView['label'] | Error | undefined } = {
+  const heldShows: Deferred<LabelsExampleView>[] = [];
+  const show: {
+    shown: LabelsExampleView['label'] | Error | 'held' | undefined;
+  } = {
     shown: undefined,
   };
   const cli: DocTrialCli = {
@@ -128,6 +133,11 @@ function fakeCli(script: string) {
       if (shown instanceof Error) {
         return Promise.reject(shown);
       }
+      if (shown === 'held') {
+        const held = deferred<LabelsExampleView>();
+        heldShows.push(held);
+        return held.promise;
+      }
       return Promise.resolve(view(criterionId, example, shown));
     },
     label: (criterionId, example, value, note) => {
@@ -141,7 +151,17 @@ function fakeCli(script: string) {
       return done.promise;
     },
   };
-  return { script, cli, reads, labels, drops, examples, shows, show };
+  return {
+    script,
+    cli,
+    reads,
+    labels,
+    drops,
+    examples,
+    shows,
+    show,
+    heldShows,
+  };
 }
 
 interface WatchCall {
@@ -526,51 +546,72 @@ describe('createLabelsMain', () => {
     // New folders replace the watches.
     await labels.answerRead(reply(TWO, { watch: ['/c', '/d'] }));
     expect(watchFiles.live()).toEqual(['/c', '/d']);
-
-    // A failed watch reads at once, and the next read subscribes only that
-    // folder again and asks for no read of its own.
-    watchFiles.fail(watchFiles.watched[2]);
-    expect(labels.logs).toContain('watch failed: /c');
-    expect(labels.cli().reads).toHaveLength(4);
-    await labels.answerRead(reply(TWO, { watch: ['/c', '/d'] }));
-    expect(watchFiles.watched.map(({ path }) => path)).toEqual([
-      '/a',
-      '/b',
-      '/c',
-      '/d',
-      '/c',
-    ]);
-    expect(watchFiles.live()).toEqual(['/d', '/c']);
-    expect(labels.cli().reads).toHaveLength(4);
     expect(time.armed.size).toBe(0);
   });
 
-  it('tries a folder whose watch threw on start again on each ready read, and only that folder', async () => {
-    const labels = startLabels();
-    const { watchFiles, time } = labels;
-    watchFiles.watchErrors.add('/a');
-    await labels.ready(reply(TWO, { watch: ['/a', '/b'] }));
-    const { reads, labels: calls } = labels.cli();
+  it.each([
+    { name: 'threw on start', failsOnStart: true },
+    { name: 'failed after it started', failsOnStart: false },
+  ])(
+    'waits WATCH_RETRY_MS before subscribing a folder whose watch $name again, and only that folder',
+    async ({ failsOnStart }) => {
+      const labels = startLabels();
+      const { watchFiles, time } = labels;
+      // Fails the live watch of /a, as a watch that started and then failed.
+      const failStartedWatch = () => {
+        const started = watchFiles.watched.find(
+          ({ path, isDisposed }) => path === '/a' && !isDisposed,
+        );
+        if (started === undefined) {
+          throw new Error('no live watch of /a');
+        }
+        watchFiles.fail(started);
+      };
+      // Each subscribe of /a fails, on start or once it started.
+      const failA = () => {
+        if (!failsOnStart) {
+          failStartedWatch();
+        }
+      };
+      if (failsOnStart) {
+        watchFiles.watchErrors.add('/a');
+      }
+      await labels.ready(reply(TWO, { watch: ['/a', '/b'] }));
+      failA();
+      const { reads, labels: calls } = labels.cli();
+      const armedDelays = () => [...time.armed.values()].map(({ ms }) => ms);
 
-    // The watch is not whole, so an answer reads at once.
-    await settleLast(labels.handlers.answer('alpha', 'e1', 'yes', ''), calls);
-    expect(reads).toHaveLength(2);
+      // The failure asks for no read, and the watch is not whole, so an
+      // answer reads at once; that read leaves /a waiting.
+      expect(reads).toHaveLength(1);
+      expect(armedDelays()).toEqual([WATCH_RETRY_MS]);
+      await settleLast(labels.handlers.answer('alpha', 'e1', 'yes', ''), calls);
+      expect(reads).toHaveLength(2);
+      await labels.answerRead(reply(TWO, { watch: ['/a', '/b'] }));
+      expect(watchFiles.tried).toEqual(['/a', '/b']);
 
-    // A folder that keeps failing asks for no read of its own.
-    await labels.answerRead(reply(TWO, { watch: ['/a', '/b'] }));
-    expect(watchFiles.tried).toEqual(['/a', '/b', '/a']);
-    expect(reads).toHaveLength(2);
-    expect(time.armed.size).toBe(0);
+      // A folder that keeps failing reads once per wait.
+      time.runAfter(WATCH_RETRY_MS);
+      expect(reads).toHaveLength(3);
+      await labels.answerRead(reply(TWO, { watch: ['/a', '/b'] }));
+      failA();
+      expect(watchFiles.tried).toEqual(['/a', '/b', '/a']);
+      expect(reads).toHaveLength(3);
+      expect(armedDelays()).toEqual([WATCH_RETRY_MS]);
 
-    // Once it starts, the watch is whole and the healthy one stands.
-    watchFiles.watchErrors.delete('/a');
-    labels.main.refresh();
-    await labels.answerRead(reply(TWO, { watch: ['/a', '/b'] }));
-    expect(watchFiles.watched.map(({ path }) => path)).toEqual(['/b', '/a']);
-    expect(watchFiles.live()).toEqual(['/b', '/a']);
-    await settleLast(labels.handlers.answer('beta', 'e2', 'no', ''), calls);
-    expect(reads).toHaveLength(3);
-  });
+      // Once it starts after the wait, the watch is whole and the healthy
+      // one stands.
+      watchFiles.watchErrors.delete('/a');
+      time.runAfter(WATCH_RETRY_MS);
+      expect(reads).toHaveLength(4);
+      await labels.answerRead(reply(TWO, { watch: ['/a', '/b'] }));
+      expect(watchFiles.tried).toEqual(['/a', '/b', '/a', '/a']);
+      expect(watchFiles.live()).toEqual(['/b', '/a']);
+      expect(time.armed.size).toBe(0);
+      await settleLast(labels.handlers.answer('beta', 'e2', 'no', ''), calls);
+      expect(reads).toHaveLength(4);
+    },
+  );
 
   it('lands only the newest watch set when an older one is still checking its folders', async () => {
     const labels = startLabels();
@@ -676,6 +717,12 @@ describe('createLabelsMain', () => {
       next: ['beta', 'e2', 'undo', ''],
     },
     {
+      name: 'a start over during the re-read leaves the new stack alone',
+      error: new DocTrialRefusal('nothing to undo for e2'),
+      shown: 'held' as const,
+      next: ['alpha', 'e9', 'undo', ''],
+    },
+    {
       name: 'another failure keeps it for a retry',
       error: new Error('doc-trial label timed out'),
       shown: undefined,
@@ -684,22 +731,36 @@ describe('createLabelsMain', () => {
   ])('after a failed undo, $name', async ({ error, shown, next }) => {
     const labels = startLabels();
     await labels.ready(reply(TWO));
-    const { labels: calls, shows, show } = labels.cli();
+    const { labels: calls, shows, show, heldShows } = labels.cli();
     show.shown = shown;
     await settleLast(labels.handlers.answer('alpha', 'e1', 'yes', ''), calls);
     await settleLast(labels.handlers.answer('beta', 'e2', 'no', ''), calls);
 
-    expect(await settleLast(labels.handlers.undo(), calls, error)).toEqual({
+    const undone = settleLast(labels.handlers.undo(), calls, error);
+    // A held re-read settles with no label once a reload started over and
+    // an answer of the new sitting queued behind the undo.
+    let newAnswer: Promise<unknown> | null = null;
+    if (shown === 'held') {
+      await flush();
+      labels.main.reload();
+      await labels.answerRead(reply(TWO));
+      newAnswer = labels.handlers.answer('alpha', 'e9', 'yes', '');
+      heldShows[0].resolve(view('beta', 'e2', null));
+    }
+    expect(await undone).toEqual({
       ok: false,
       problem: error.message,
       criterion: 'beta',
       example: 'e2',
     });
+    if (newAnswer !== null) {
+      await settleLast(newAnswer, labels.cli().labels);
+    }
     void labels.handlers.undo();
     await flush();
 
     expect(shows).toEqual(shown === undefined ? [] : [['beta', 'e2']]);
-    expect(labelArgs(calls).at(-1)).toEqual(next);
+    expect(labelArgs(labels.cli().labels).at(-1)).toEqual(next);
   });
 
   it.each([
@@ -911,17 +972,18 @@ describe('createLabelsMain', () => {
     },
   );
 
-  it('drops the watches and the pending read on a rebind to a problem', async () => {
+  it('drops the watches, the waits and the pending read on a rebind to a problem', async () => {
     const labels = startLabels();
+    labels.watchFiles.watchErrors.add('/b');
     await labels.ready(reply(TWO, { watch: ['/a', '/b'] }));
     labels.watchFiles.watched[0].onChange('x.toml');
     labels.bind({ problem: UNBOUND });
 
     labels.main.rebind();
+    expect(labels.time.armed.size).toBe(0);
     labels.time.fireAll();
 
     expect(labels.watchFiles.live()).toEqual([]);
-    expect(labels.time.armed.size).toBe(0);
     expect(labels.cli().reads).toHaveLength(1);
     expect(labels.last()).toEqual({
       status: 'unbound',

@@ -40,6 +40,8 @@ export interface LabelsMain {
 }
 
 export const WATCH_DEBOUNCE_MS = 2000;
+// How long a folder whose watch failed waits before it is subscribed again.
+export const WATCH_RETRY_MS = 30_000;
 
 // A write's problem when a start over came between its call and its end.
 const STALE_WRITE_PROBLEM = 'Labels changed: read them again';
@@ -66,9 +68,10 @@ interface Answered {
 // Publishes `labels.state` from `labels criteria`, read at each binding, on
 // `refresh`, after each write the watch does not cover, and
 // `WATCH_DEBOUNCE_MS` after the last change under a folder the reply's
-// `watch` names. Reads run one at a time; a read a start over overtook
-// changes nothing. Writes run one at a time through the cli of their call,
-// and this sitting's answers stack for `undo`.
+// `watch` names; a folder whose watch failed waits `WATCH_RETRY_MS` before a
+// read subscribes it again. Reads run one at a time; a read a start over
+// overtook changes nothing. Writes run one at a time through the cli of their
+// call, and this sitting's answers stack for `undo`.
 export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
   const { files, timers, log } = deps;
   let state: LabelsState = {
@@ -90,9 +93,12 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
   let running: AbortController | null = null;
   let runsAgain = false;
 
-  // Each folder watched now, by path. A folder whose watch failed has none, so
-  // the next ready read subscribes it again.
+  // Each folder watched now, by path. A folder whose watch failed has none
+  // and waits in `retryTimers`.
   const watches = new Map<string, Disposable>();
+  // The timer ending each failed folder's wait, by path; no ready read
+  // subscribes the folder before it fires.
+  const retryTimers = new Map<string, number>();
   // Raised by each watch set a ready read starts, so only the latest lands.
   let watchSets = 0;
   // Whether the last reply's `watch` named a folder and every one is watched
@@ -120,11 +126,23 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
     }
   };
 
+  const clearRetry = (path: string) => {
+    const retryTimer = retryTimers.get(path);
+    if (retryTimer !== undefined) {
+      timers.clear(retryTimer);
+      retryTimers.delete(path);
+    }
+  };
+
+  // Drops every watch and every failed folder's wait.
   const disposeWatches = () => {
     for (const watch of watches.values()) {
       watch.dispose();
     }
     watches.clear();
+    for (const path of [...retryTimers.keys()]) {
+      clearRetry(path);
+    }
     isWatchWhole = false;
   };
 
@@ -157,13 +175,24 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
     }, WATCH_DEBOUNCE_MS);
   };
 
-  // The failed watch disposed itself; the read it asks for subscribes the
-  // folder again and leaves the other watches as they are.
+  // Holds `path` off the watches for `WATCH_RETRY_MS`, then reads, so a
+  // folder that keeps failing costs one read per wait.
+  const waitToRetry = (path: string) => {
+    retryTimers.set(
+      path,
+      timers.set(() => {
+        retryTimers.delete(path);
+        requestRun();
+      }, WATCH_RETRY_MS),
+    );
+  };
+
+  // The failed watch disposed itself; the other watches stand as they are.
   const watchFailed = (path: string) => {
     log(`watch failed: ${path}`);
     watches.delete(path);
     isWatchWhole = false;
-    requestRun();
+    waitToRetry(path);
   };
 
   const watchFolder = (path: string): Disposable | null => {
@@ -175,6 +204,7 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
       });
     } catch (error) {
       log(`watch failed: ${path}: ${errorText(error)}`);
+      waitToRetry(path);
       return null;
     }
   };
@@ -196,8 +226,9 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
   // disposes the watch of each folder `paths` no longer names; a standing
   // watch is never re-created, since on macOS each watch opened or closed
   // makes the others report missed changes. `files.watch` makes a missing
-  // folder, so it is never called on one. A watch that failed to start is
-  // tried again by the next ready read, which this one does not ask for.
+  // folder, so it is never called on one. A folder whose watch failed is
+  // skipped until its wait ends, and its wait dropped once `paths` no longer
+  // names it.
   const watchReply = async (paths: string[], runGeneration: number) => {
     const watchSet = ++watchSets;
     const named = [...new Set(paths)].sort();
@@ -216,8 +247,13 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
         watches.delete(path);
       }
     }
+    for (const path of [...retryTimers.keys()]) {
+      if (!folders.includes(path)) {
+        clearRetry(path);
+      }
+    }
     for (const path of folders) {
-      if (!watches.has(path)) {
+      if (!watches.has(path) && !retryTimers.has(path)) {
         const watch = watchFolder(path);
         if (watch !== null) {
           watches.set(path, watch);
