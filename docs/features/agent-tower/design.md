@@ -55,7 +55,7 @@ harness and read by the workflow plugin (`docs/features/workflow/design.md`); `c
 
 The harness adapter alone reads its harness's output, so it alone turns that output into agent events, sent through
 `AgentProcessEvents.agentEvent` beside the chat entries. Every view — the sidebar working line and the strip now, the tower and replay
-later — reads agent events and nothing else, so a Codex or wigley-harness adapter that emits them drives every view
+later — reads agent events and nothing else, so an ACP harness adapter that emits them drives every view
 unchanged. Each event carries `at`, epoch milliseconds from the adapter's injected clock.
 
 | Event | Carries | Drives in the tower |

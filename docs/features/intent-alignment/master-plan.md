@@ -136,7 +136,7 @@ conversion of chat to slots and its chat events also edited; that conversion has
    - [x] Sessions stops naming Claude
    - [x] Structured round results
    - [x] Owned sessions join by an adapter key [plan]
-4. [ ] Codex harness adapter [plan]: the proof; a second harness shows what the seams missed. It is planned in its
+4. [ ] ACP harness adapter [plan] (the follow-up that replaced the Codex harness adapter): the proof; a second harness shows what the seams missed. It is planned in its
    own session once the steps above land, outside the lane's plan.
 
 ## Lane P: platform
@@ -183,4 +183,5 @@ Start after Wave 1 step 1.
 ## Left out
 
 Adapter-shaped, but features rather than alignment: Agent settings through an adapter, Agent plugin management and
-sync, Native window vibrancy, Packaging and installers, and the wigley-harness adapter (after Codex).
+sync, Native window vibrancy, and Packaging and installers. The wigley-harness adapter is now part of step 4's ACP
+harness adapter.

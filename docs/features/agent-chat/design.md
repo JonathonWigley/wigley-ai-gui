@@ -664,5 +664,5 @@ interview on 2026-10-23; this file is the record of both.
 
 ## Out of scope
 
-In `docs/features/followups.md`: Codex and wigley-harness adapters, a read-only view of terminal sessions, files
+In `docs/features/followups.md`: the ACP harness adapter (Auri, Codex and other ACP agents), a read-only view of terminal sessions, files
 other than images pasted into the chat, "Always allow" on a permission card.

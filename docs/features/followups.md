@@ -215,7 +215,8 @@ Defects seen in a drive run, a transcript or the user's own use.
 
 ## Harness seams
 
-What a second harness — Codex, wigley-harness — and the agent settings and plugin features need.
+What a second harness — Auri (the user's own, `wigley-harness`), Codex, any ACP agent — and the agent settings and
+plugin features need.
 
 - **Agent settings through an adapter** — *needs a feature plan*: Settings mode edits only the app's own
   `settings.json`, so changing an agent's config (Claude's model, effort, permissions, hooks, env, per profile and per
@@ -317,13 +318,14 @@ What a second harness — Codex, wigley-harness — and the agent settings and p
   (forms, workflow, chatroom, `run_command`, `read_state`, scheduling) through the `auri` MCP server, relayed to the
   session host. Move that surface to a command-line tool the agent runs through its shell, as Orca's agents use the
   `orca` CLI (https://orca.dev/docs/cli/overview). The gains to weigh: no tool schemas held in every session's
-  context; any harness with a shell reaches the tools with no MCP client, which helps the Codex adapter and
-  wigley-harness; the user can run the same commands in a terminal or a script; and output pipes into other
+  context; any harness with a shell reaches the tools with no MCP client, which helps an agent driven through
+  the ACP harness adapter; the user can run the same commands in a terminal or a script; and output pipes into other
   commands. The costs: a tool call becomes a shell call, so the permission rules, the `mainAgentOnly` guard
   (`src/plugins/chat/main/tool-callers.ts`) and the hooks that read MCP tool names must see the calling session in
   another way, such as an environment variable the session host sets. Open: whether the CLI replaces the MCP server or
   sits beside it; how a blocking call (`ask_round`) waits; and how a plugin's tools reach the CLI, since plugins add
-  MCP tools today. Source session: Claude Code 54f5371c-c3cb-4a34-bee8-bf218fc06e72 in ~/Documents/ai.
+  MCP tools today. The command needs a name other than `auri`: the user's harness takes that command name
+  (`wigley-harness/docs/direction.md` in the `ai` repo). Source session: Claude Code 54f5371c-c3cb-4a34-bee8-bf218fc06e72 in ~/Documents/ai.
 
 ## Platform and packaging
 
@@ -434,12 +436,31 @@ User-facing features, those other work builds on first.
   `Space f s` (search text), all ranked by the `FuzzyMatcher` page service (Foundations; `docs/keymap.md` reserves
   the keys). Builds on the runtime command API (command labels) and the core picker service (`services.picker`), both landed. Deferred from the docs
   browser (`docs-browser/design.md`).
-- **Codex harness adapter** — *needs a feature plan*: a Codex adapter behind `AgentHarness`, declaring Codex's own
-  session controls (`agent-chat/design.md`). With it: a Codex process started from a shell Claude Code spawned
-  inherits `CLAUDECODE=1`, so its row reads `Claude`; and Codex last-loaded times in the docs index (docs-browser
-  plan D, `docs_index.py` README § Last loaded) — Codex sessions (`~/.codex/sessions/`) record no list of loaded
-  files; older ones carry a `# AGENTS.md instructions for <cwd>` message, and skills show only as `exec_command` calls
-  running `cat …/SKILL.md`, so a reader would match those commands by pattern. Builds on Harness seams.
+- **ACP harness adapter** — *needs a feature plan*: one adapter behind `AgentHarness` that drives any agent speaking
+  the Agent Client Protocol (ACP: JSON-RPC, one message per line, over stdio; https://agentclientprotocol.com). It
+  replaces the separate Codex and wigley-harness adapter items. Settled with the user on 2026-12-01:
+  - The user's own harness, Auri (`~/Documents/ai/wigley-harness`, direction in its `docs/direction.md`), is the first
+    agent it drives. Auri has no screen of its own, so the app is its main front end. Auri's ACP server is planned in
+    its stage 1, not built yet.
+  - Codex (through its ACP bridge), opencode, Grok Build and other ACP agents come through the same adapter, each
+    declaring its own session controls (`agent-chat/design.md`).
+  - Every new session chooses its agent: the start prompt offers Auri or Claude Code per session, so a problem in one
+    never blocks work. This settles "The start prompt opens nothing for a default harness that is missing or has no
+    profiles" (Harness seams) towards showing each harness.
+  - What ACP lacks reaches the app as Auri's namespaced extension messages: steering mid-turn, compaction and its
+    events, usage and context numbers, subagent and delegated-work events. An agent that sends none of them still
+    gets a chat; the views built on those events stay empty for it.
+  - The app's own tools reach an ACP agent as they reach Claude Code: the `auri` MCP server from `agent-plugin/`. The
+    hooks in `agent-plugin/hooks/hooks.json` are Claude Code's; Auri runs them through its Claude Code format plugin.
+
+  Open for the plan: the session host's idle rule for ACP lines; how `attach` replays an ACP pipe log; where
+  permission requests arrive (ACP's own request, not the `permission_prompt` MCP tool); history and session listing
+  through ACP's session list and load; `ask`, `planUsage` and sign-in for an agent with no such call. Carried from the
+  Codex item: a Codex process started from a shell Claude Code spawned inherits `CLAUDECODE=1`, so its row reads
+  `Claude`; and Codex last-loaded times in the docs index (docs-browser plan D, `docs_index.py` README § Last loaded)
+  — Codex sessions (`~/.codex/sessions/`) record no list of loaded files; older ones carry a `# AGENTS.md
+  instructions for <cwd>` message, and skills show only as `exec_command` calls running `cat …/SKILL.md`, so a reader
+  would match those commands by pattern. Builds on Harness seams.
 - **See which skills a session has loaded** — *needs a feature plan*: at any moment the user sees, at a glance, which
   skills a session has loaded. The docs browser's per-session load states hold the data
   (`docs/features/docs-browser/`).
@@ -449,8 +470,6 @@ User-facing features, those other work builds on first.
   ~/Documents/ai-dev.
 - **Read-only Chat tab for terminal sessions** — *needs a feature plan*: a Chat tab for sessions started in a
   terminal, following the session's transcript file.
-- **wigley-harness adapter** — *needs a feature plan*: an adapter behind `AgentHarness`, so the app drives the C#
-  harness as it drives Claude Code. Builds on Harness seams.
 - **"Always allow" on a chat permission card** — *needs a feature plan*: writes the rule to the project's local Claude
   settings; Claude's permission-prompt tool path for it is undocumented, so it starts with a spike.
 - **Ctrl+j/k cursor keys in the remaining list views** — *needs a feature plan*: `<C-j>`/`<C-k>` are bound for primer, chat,

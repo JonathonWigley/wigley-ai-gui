@@ -403,7 +403,7 @@ The layout preview opens on `<Leader>zlw`.
   plan, cold read and fix leave no event of their own: an inference from tools, writes or subagents would guess, and a
   wrong step on the trail reads as fact. The agent knows which step it is in, so it says so through a tool. The cost is
   a skill that must call the tool, and a step that lags when one does not.
-- **Agent events, not chat entries.** Detection reads `AgentEvent` so a Codex or wigley-harness adapter drives the
+- **Agent events, not chat entries.** Detection reads `AgentEvent` so an ACP harness adapter drives the
   flow unchanged; `toolStarted` carries only the tool's name, no input, so skills and writes get members of their own.
 - **Buttons only for the moves between runs.** Only plan ready to make and closed to retro earn a button. Open plan, Resume
   make and Dismiss keep their keys, so a stage with nothing to move to draws no button and `ww` runs nothing there.
