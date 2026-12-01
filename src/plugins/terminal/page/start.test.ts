@@ -180,7 +180,7 @@ describe('terminalPagePart', () => {
     installFocusFakeDom(vi.stubGlobal);
     vi.stubGlobal('getComputedStyle', () => ({
       getPropertyValue: (name: string) =>
-        name === '--wg-text-13' ? '13px' : '',
+        name === '--wg-text-terminal' ? '13px' : '',
     }));
   });
 
@@ -545,7 +545,9 @@ describe('terminalPagePart', () => {
     world.sessions.state.shown = 's2';
     world.toggle();
 
-    world.harness.state.publish(coreThemeSlot).set('dark');
+    world.harness.state
+      .publish(coreThemeSlot)
+      .set({ name: 'dark', applied: 1 });
 
     expect(
       world.emulator.screens.map(({ palettes }) => palettes.length),

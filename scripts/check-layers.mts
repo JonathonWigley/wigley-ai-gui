@@ -755,7 +755,7 @@ const CORE_LAYERS: Record<string, LayerRule> = {
   },
   'src/renderer/xterm': {
     layers: ['src/contracts'],
-    packages: ['@xterm/xterm', '@xterm/addon-fit'],
+    packages: ['@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-webgl'],
   },
   'src/renderer/fabric': {
     layers: ['src/contracts', 'src/shared', 'src/shared/page'],

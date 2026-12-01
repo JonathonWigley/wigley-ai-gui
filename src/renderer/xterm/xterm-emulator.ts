@@ -1,4 +1,5 @@
 import { FitAddon } from '@xterm/addon-fit';
+import { WebglAddon } from '@xterm/addon-webgl';
 import { type ITheme, Terminal } from '@xterm/xterm';
 import xtermStylesheet from '@xterm/xterm/css/xterm.css?url';
 import type {
@@ -50,6 +51,19 @@ function themeOf(palette: TerminalPalette): ITheme {
   };
 }
 
+// Draws an opened terminal with WebGL, whose glyphs sit on the cell grid as a
+// native terminal's do. Without WebGL, or once its context is lost, xterm
+// keeps or returns to its DOM renderer.
+function loadWebgl(terminal: Terminal): void {
+  try {
+    const webgl = new WebglAddon();
+    webgl.onContextLoss(() => webgl.dispose());
+    terminal.loadAddon(webgl);
+  } catch {
+    // No WebGL here: the DOM renderer draws.
+  }
+}
+
 function createScreen(options: TerminalScreenOptions): TerminalScreen {
   const element = document.createElement('div');
   element.className = SCREEN_CLASS;
@@ -93,6 +107,7 @@ function createScreen(options: TerminalScreenOptions): TerminalScreen {
       return;
     }
     terminal.open(element);
+    loadWebgl(terminal);
     isOpen = true;
     fitAddon.fit();
     terminal.write(pending);

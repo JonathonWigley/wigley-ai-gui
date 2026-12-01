@@ -14,7 +14,7 @@ function startSlots() {
   store.load({
     'core.mode': { kind: 'value', value: 'old.mode' },
     'core.scope': { kind: 'value', value: 'old.scope' },
-    'core.theme': { kind: 'value', value: 'old-theme' },
+    'core.theme': { kind: 'value', value: { name: 'old-theme', applied: 4 } },
   });
   const scope = createScopeStack('p.view');
   const modeChanges = createListeners<string>();
@@ -38,7 +38,7 @@ describe('startPageCoreSlots', () => {
     expect([read.mode(), read.scope(), read.theme()]).toEqual([
       '',
       'p.view',
-      'dusk',
+      { name: 'dusk', applied: 0 },
     ]);
   });
 
@@ -71,19 +71,17 @@ describe('startPageCoreSlots', () => {
   });
 
   it.each([
-    { row: 'same name', name: 'dusk', writes: [] },
-    {
-      row: 'new name',
-      name: 'dawn',
-      writes: [{ id: 'core.theme', kind: 'value', value: 'dawn' }],
-    },
-  ])('themeApplied_WritesOnlyANewName: $row', ({ name, writes }) => {
+    { row: 'same name', name: 'dusk' },
+    { row: 'new name', name: 'dawn' },
+  ])('themeApplied_WritesEveryApplyCounted: $row', ({ name }) => {
     const { store, slots } = startSlots();
     const written: unknown[] = [];
     store.onWrite((change) => written.push(change));
 
     slots.themeApplied(name);
 
-    expect(written).toEqual(writes);
+    expect(written).toEqual([
+      { id: 'core.theme', kind: 'value', value: { name, applied: 1 } },
+    ]);
   });
 });

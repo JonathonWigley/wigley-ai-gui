@@ -6,6 +6,14 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- The `fonts.terminal` and `fonts.terminalSize` settings pick the session terminal's font and size apart from the code font, such as a Nerd Font for prompt icons.
+
+### Changed
+
+- The session terminal draws with WebGL, so its text sits on an even grid and reads as sharp as a native terminal; it falls back to the old renderer when WebGL is unavailable.
+
 ## 1.15.1 — 2026-11-30
 
 ### Fixed

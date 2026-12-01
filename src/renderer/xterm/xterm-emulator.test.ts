@@ -42,6 +42,12 @@ vi.mock('@xterm/addon-fit', () => ({
     dispose() {}
   },
 }));
+vi.mock('@xterm/addon-webgl', () => ({
+  WebglAddon: class {
+    onContextLoss() {}
+    dispose() {}
+  },
+}));
 vi.mock('@xterm/xterm/css/xterm.css?url', () => ({ default: 'xterm.css' }));
 
 const OPTIONS: TerminalScreenOptions = {

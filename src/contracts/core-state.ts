@@ -25,9 +25,16 @@ export const coreScopeSlot: SlotKey<ViewScope, 'page', 'core'> = {
   kind: 'value',
 };
 
-// The name of the theme on screen, which is the last good one while the theme
-// `settings.json` names fails to resolve.
-export const coreThemeSlot: SlotKey<string, 'page', 'core'> = {
+// The theme on screen: its name, which is the last good one while the theme
+// `settings.json` names fails to resolve, and `applied`, which counts the
+// page's applies of it, so it moves when only the settings over its tokens (the
+// `fonts` settings, transparency) change.
+export interface AppliedTheme {
+  name: string;
+  applied: number;
+}
+
+export const coreThemeSlot: SlotKey<AppliedTheme, 'page', 'core'> = {
   id: 'core.theme',
   process: 'page',
   kind: 'value',

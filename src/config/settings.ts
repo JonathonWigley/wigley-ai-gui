@@ -31,6 +31,8 @@ export const optionalSettings: Readonly<
   'fonts.uiSize': 'number',
   'fonts.monoSize': 'number',
   'fonts.proseSize': 'number',
+  'fonts.terminal': 'string',
+  'fonts.terminalSize': 'number',
 };
 
 // The only strings a core setting takes, by its dotted path.
@@ -95,6 +97,15 @@ export const settingInfo: SettingInfos<Settings> = {
   'fonts.proseSize': {
     label: 'Prose font size',
     description: 'The size of rendered markdown text, in pixels.',
+  },
+  'fonts.terminal': {
+    label: 'Terminal font',
+    description:
+      "A font family for each session's terminal, in place of the theme's.",
+  },
+  'fonts.terminalSize': {
+    label: 'Terminal font size',
+    description: "The terminal's text size, in pixels.",
   },
   keySequenceTimeoutMs: {
     label: 'Key sequence timeout',

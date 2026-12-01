@@ -13,4 +13,6 @@ export const FONT_TOKENS = {
   uiSize: 'text-ui',
   monoSize: 'text-mono',
   proseSize: 'text-prose',
+  terminal: 'font-terminal',
+  terminalSize: 'text-terminal',
 } as const satisfies Record<keyof Settings['fonts'], string>;
