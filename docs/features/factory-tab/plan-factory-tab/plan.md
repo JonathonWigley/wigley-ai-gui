@@ -399,7 +399,7 @@ plugin again and need a second version bump.
 - [x] [Ship both repos and install](10-ship.md) — after 13
 
 ### Wave 7
-- [ ] [Backfill today's runs](11-backfill.md) — after 10
+- [x] [Backfill today's runs](11-backfill.md) — after 10
 
 ### Wave 8
 - [ ] [Final verification](12-final-check.md) — after 11
@@ -421,6 +421,7 @@ Review base: 6ef61880
 - 09 · hard · app d8bfe642 · diff read: keymap Factory section and <Leader>kf, C-n scopes; manifest, main and page parts registered after Backlog; holdSample in main start.ts; toDecideOf exported; fixture, self-test script, both demo halves; AGENTS.md self-test list; CHANGELOG line; typecheck and npm run lint pass · concerns: a self-test re-run after a page reload may not log the shown line (status and row count unchanged) and starts with the cursor on Harness watch; first run unaffected
 - 13 · standard (three workers: ai scripts and skills, factory prompts, app docs) · ai afc344739, app 51ecb493 · diff read of both repos' doc edits; factory prompts matched the code unchanged; check_pointers passes; SKILL.md 19,484 bytes; the 8 factory.json task names and the Factory review Monday 09:30 schedule checked against list_scheduled_tasks · concerns: design.md's schedule-join and overview sections were not re-read by 13c; review/prompt.md does not mention queued items' evidence and test_note
 - 10 · standard · 5e61d465 · ai main 212b2a761 and app main 5e61d465 pushed; wigley 3.8.0 in both profiles and Codex; the user installed the app (1.21.0, which holds 5e61d465); factory.refresh then factory.state status ready, 10 tasks, unseen 8 · concerns: both pushes met merge conflicts with main (hill-climb card shape; Labels mode), resolved by workers keeping both sides; main's card shape won and the untested line moved into its Performance section
+- 11 · standard · 85674765e · ai 85674765e pushed; 48 watch cards graded, 16 retro cards carry a test_note, 11 of 12 measures rows noted (best-practices has no T note); report.py exit 0 factory.report/1 with every 5.2 check; factory.state toDecide equals queued cards for all 8 (16,3,3,5,17,4,6,10); week 10 scheduled, 9 ran, 1 paused, 0 missed matches scheduled-tasks.json · concerns: 12 watch cards absent from backfill-grades.js graded from reports (practice; subagents-by-need abstract); gui-split-keeps-cursor-in-view now reads draft stale but kept the plan-time $53.12 reason; factory.state unseen read 0 before task 12, so the tab was opened after install
 ### Contract changes
 - 06: ReportRunDeps adds signal and files; error-text exports isStoppedRun, lastNonEmptyLine
 - 08: review takes no arg and a new reviewTask {taskId} opens a task; 09's demo and self-test use factory.reviewTask

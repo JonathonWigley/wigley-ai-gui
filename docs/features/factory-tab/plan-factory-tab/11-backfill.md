@@ -1,6 +1,6 @@
 # 11 — Backfill today's runs onto the Factory board
 
-Status: not started
+Status: done
 Type: Batch
 Rung: standard · ledger writes through commands 02 adds, one shape repeated per factory; no code
 Wave: 7 · Depends on: 10 (the installed plugin must hold 02's `note` and `measures note` commands, and the app must hold the Factory tab)
@@ -125,3 +125,4 @@ Commit: one commit for the group, in the `ai` clone (the ledgers). This task cha
 
 ## Proof
 
+Commit 85674765e · proof: ai 85674765e pushed; 48 watch cards graded, 16 retro cards carry a test_note, 11 of 12 measures rows noted (best-practices has no T note); report.py exit 0 factory.report/1 with every 5.2 check; factory.state toDecide equals queued cards for all 8 (16,3,3,5,17,4,6,10); week 10 scheduled, 9 ran, 1 paused, 0 missed matches scheduled-tasks.json · concerns: 12 watch cards absent from backfill-grades.js graded from reports (practice; subagents-by-need abstract); gui-split-keeps-cursor-in-view now reads draft stale but kept the plan-time $53.12 reason; factory.state unseen read 0 before task 12, so the tab was opened after install
