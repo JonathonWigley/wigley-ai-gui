@@ -45,7 +45,7 @@ export interface LabelsPageState {
   // target, or a `selectExample` id not shown yet.
   pendingExample: string | null;
   // Whether `pendingExample` is an undo's target, which the first examples
-  // read decides, shown or hidden.
+  // read to land decides, shown or hidden; a failed read leaves it waiting.
   isPendingUndo: boolean;
   // A reloaded page's place, consumed once: its criterion on the first slot
   // value holding it, its example on that criterion's first examples read;
@@ -236,6 +236,11 @@ export interface CursorPair {
 export function cursorPair(state: LabelsPageState): CursorPair | null {
   const { criterion, example } = state;
   return criterion === null || example === null ? null : { criterion, example };
+}
+
+// The example an undo waits to put under the cursor; null while none waits.
+export function waitingUndo(state: LabelsPageState): string | null {
+  return state.isPendingUndo ? state.pendingExample : null;
 }
 
 // The pending note's text when it is for `pair`; null otherwise.

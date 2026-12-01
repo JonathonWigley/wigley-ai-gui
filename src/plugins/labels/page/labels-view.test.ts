@@ -496,33 +496,65 @@ describe('labels view undo', () => {
     expect(setup.logs).toContain('undid e4');
   });
 
-  it('undo_ItsExamplesReadFails_ALaterReadLogsNoUndo', async () => {
-    let isFailing = false;
-    const setup = await labelsSetup({
-      answers: {
-        ...undoes('a-near', 'e4').answers,
-        examples: async (criterionId) => {
-          if (isFailing) {
-            isFailing = false;
-            throw new Error('Labels could not read the examples');
-          }
-          return criterionId === 'a-near' ? [...ROWS] : [row('f1')];
+  it.each([
+    {
+      name: 'TheRetryPlacesTheCursor_LogsUndid',
+      example: 'e4',
+      isCriterionMoved: false,
+      undid: ['undid e4'],
+      toasts: [],
+    },
+    {
+      name: 'TheRetryFindsItHidden_Toasts',
+      example: 'e3',
+      isCriterionMoved: false,
+      undid: ['undid e3, hidden'],
+      toasts: [['Undid e3; the filters hide it', 'info']],
+    },
+    {
+      name: 'ACriterionMoveFirst_LogsMovedAwayOnly',
+      example: 'e4',
+      isCriterionMoved: true,
+      undid: ['undid e4, moved away'],
+      toasts: [],
+    },
+  ])(
+    'undo_ItsExamplesReadFails_$name',
+    async ({ example, isCriterionMoved, undid, toasts }) => {
+      let isFailing = false;
+      const setup = await labelsSetup({
+        answers: {
+          ...undoes('a-near', example).answers,
+          examples: async (criterionId) => {
+            if (isFailing) {
+              isFailing = false;
+              throw new Error('Labels could not read the examples');
+            }
+            return criterionId === 'a-near' ? [...ROWS] : [row('f1')];
+          },
         },
-      },
-    });
-    isFailing = true;
+      });
+      isFailing = true;
 
-    setup.commands.undo();
-    await settle();
-    setup.commands.listDown();
-    await setup.rest();
+      setup.commands.undo();
+      await settle();
+      if (isCriterionMoved) {
+        setup.commands.listDown();
+        await setup.rest();
+      } else {
+        setup.view.changed();
+        await settle();
+      }
 
-    expect(setup.logs).toContain(
-      'examples failed: Labels could not read the examples',
-    );
-    expect(setup.logs.filter((line) => line.startsWith('undid'))).toEqual([]);
-    expect(setup.toasts).toEqual([]);
-  });
+      expect(setup.logs).toContain(
+        'examples failed: Labels could not read the examples',
+      );
+      expect(setup.logs.filter((line) => line.startsWith('undid'))).toEqual(
+        undid,
+      );
+      expect(setup.toasts).toEqual(toasts);
+    },
+  );
 
   it('undo_FiltersHideTheExample_ToastsAndKeepsTheCursor', async () => {
     const setup = await labelsSetup(undoes('a-near', 'e3'));

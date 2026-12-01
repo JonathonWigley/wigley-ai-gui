@@ -453,6 +453,24 @@ describe('labelsReducer', () => {
     expect([undone.example, landed.example]).toEqual(['e1', 'e4']);
   });
 
+  it('undone_ItsReadFails_TheNextReadPlacesTheCursor', () => {
+    const state = reduce(
+      readNear(),
+      {
+        type: 'undone',
+        criterion: 'a-near',
+        example: 'e4',
+        hasUserMoved: false,
+      },
+      { type: 'examplesFailed', criterion: 'a-near', problem: 'unreadable' },
+      read(ROWS),
+    );
+
+    expect([state.example, state.pendingExample, state.isPendingUndo]).toEqual(
+      ['e4', null, false],
+    );
+  });
+
   it('undone_FiltersHideTheExample_CursorKeptAndHiddenSet', () => {
     const state = reduce(
       readNear(),
