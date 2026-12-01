@@ -40,7 +40,7 @@
 
 .factory-summary-host {
   align-content: start;
-  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
 }
 
 .factory-walk-split {
@@ -48,11 +48,16 @@
   min-height: 0;
 }
 
-.factory-task-rows,
-.factory-findings {
+.factory-task-rows {
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+/* The layout pads the mini-list. */
+.factory-findings {
+  list-style: none;
+  margin: 0;
 }
 
 /* The mini-list and the card each scroll in their own split pane. */

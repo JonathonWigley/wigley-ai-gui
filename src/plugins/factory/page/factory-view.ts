@@ -1,4 +1,5 @@
 import type { Clock, Timers } from '../../../contracts/ambient';
+import type { Disposable } from '../../../contracts/disposable';
 import type { CommandKey } from '../../../contracts/commands';
 import type { ScrollStep } from '../../../contracts/editor';
 import type { PluginLog } from '../../../contracts/log';
@@ -90,6 +91,7 @@ import {
   initialFactoryPageState,
   nextTaskToDecide,
   passedNotice,
+  reasonOf,
   taskOf,
 } from './factory-state';
 import {
@@ -266,8 +268,11 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
   // keeps its scroll and its markdown.
   let cardDrawKey: string | null = null;
   let cardFindingKey: DecisionKey | null = null;
+  // The pushed confirm and box scopes, each with its watch on the base scope.
   let confirmScope: PushedScope | null = null;
+  let confirmBaseWatch: Disposable | null = null;
   let boxScope: PushedScope | null = null;
+  let boxBaseWatch: Disposable | null = null;
   // What the logs and title bar last showed.
   let shownScreen: FactoryScreen = 'overview';
   let shownCursor: string | null = null;
@@ -644,27 +649,36 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
       return;
     }
     const key = state.findingCursor;
-    reasonInput.value =
-      key === null
-        ? ''
-        : (state.reasonDrafts[key] ?? state.data?.decisions[key]?.reason ?? '');
+    reasonInput.value = key === null ? '' : (reasonOf(state, key) ?? '');
   };
 
-  // Pops the confirm and box scopes the state no longer shows.
+  // Pops the confirm and box scopes the state no longer shows, and pushes the
+  // confirm scope while the confirm sheet shows; a base change while it is
+  // pushed closes the sheet, as it closes the box.
   const syncPushedScopes = (state: FactoryPageState) => {
     if (state.screen !== 'confirm' && confirmScope !== null) {
       const popped = confirmScope;
       confirmScope = null;
+      confirmBaseWatch?.dispose();
+      confirmBaseWatch = null;
       popped.pop();
     }
     if (!state.isReasonOpen && boxScope !== null) {
       const popped = boxScope;
       boxScope = null;
+      boxBaseWatch?.dispose();
+      boxBaseWatch = null;
       popped.pop();
       reasonInput.blur();
     }
     if (state.screen === 'confirm' && confirmScope === null && deps.isShown()) {
-      confirmScope = deps.pushScope('confirm');
+      const scope = deps.pushScope('confirm');
+      confirmScope = scope;
+      confirmBaseWatch = scope.onBaseChanged(() => {
+        if (confirmScope === scope) {
+          dispatch({ type: 'back' });
+        }
+      });
     }
   };
 
@@ -864,11 +878,7 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
       (each) => each.key === passed,
     );
     if (finding !== undefined) {
-      const reason =
-        state.reasonDrafts[finding.key] ??
-        state.data?.decisions[finding.key]?.reason ??
-        null;
-      runDecide(finding, 'keep', reason);
+      runDecide(finding, 'keep', reasonOf(state, finding.key));
       dispatch({ type: 'noticePassed', key: finding.key });
       deps.log(`decided ${finding.candidate.slug} keep`);
     }
@@ -905,11 +915,7 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
       deps.log(`undecided ${candidate.slug}`);
       return;
     }
-    runDecide(
-      finding,
-      decision,
-      state.reasonDrafts[key] ?? held?.reason ?? null,
-    );
+    runDecide(finding, decision, reasonOf(state, key));
     dispatch({ type: 'decided', key, decision });
     deps.log(`decided ${candidate.slug} ${decision}`);
   };
@@ -926,7 +932,7 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
     }
     const scope = deps.pushScope('box');
     boxScope = scope;
-    scope.onBaseChanged(() => {
+    boxBaseWatch = scope.onBaseChanged(() => {
       if (boxScope === scope) {
         dispatch({ type: 'reasonClosed', text: null });
       }

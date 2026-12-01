@@ -136,6 +136,15 @@ export function isDecided(
   return data !== null && Object.hasOwn(data.decisions, key);
 }
 
+// The reason a decision on `key` carries: its draft, else its saved reason,
+// else null.
+export function reasonOf(
+  state: FactoryPageState,
+  key: DecisionKey,
+): string | null {
+  return state.reasonDrafts[key] ?? state.data?.decisions[key]?.reason ?? null;
+}
+
 export function decisionCount(data: FactoryState | null): number {
   return data === null ? 0 : Object.keys(data.decisions).length;
 }
@@ -225,7 +234,7 @@ function stateChanged(
     taskCursor: keptTaskCursor(before, data, state.taskCursor),
   };
   const walked = keptWalk(next);
-  return { ...walked, screen: applyScreen(walked.screen, before, data) };
+  return { ...walked, screen: applyScreen(walked, before, data) };
 }
 
 // The cursor's task while it stays; else the row at its old index, clamped;
@@ -271,26 +280,34 @@ function keptWalk(state: FactoryPageState): FactoryPageState {
   };
 }
 
-// The screen after the apply's phase moved from `before`'s to `data`'s.
+// The screen once `data`'s apply phase arrives, one rule per phase: idle
+// leaves the apply's sheets for the screen the confirm sheet came from;
+// running takes the confirm sheet, or the first value, to the running sheet;
+// done, as it arrives, takes the running sheet, or a confirm sheet with
+// steps to show, to the done sheet. Every other screen stays.
 function applyScreen(
-  screen: FactoryScreen,
+  state: FactoryPageState,
   before: FactoryState | null,
   data: FactoryState,
 ): FactoryScreen {
-  const phase = data.apply.phase;
-  const phaseBefore = before?.apply.phase ?? null;
-  const isPhaseChanged = phase !== phaseBefore;
-  const isFirstValue = before === null;
-  if (phase === 'running' && (isFirstValue || screen === 'confirm')) {
-    return 'running';
-  }
-  if (phase === 'done' && isPhaseChanged) {
-    const hasSteps = data.apply.steps.length > 0;
-    if (screen === 'running' || (screen === 'confirm' && hasSteps)) {
-      return 'done';
+  const { screen } = state;
+  switch (data.apply.phase) {
+    case 'idle': {
+      const isOnApplySheet = screen === 'running' || screen === 'done';
+      return isOnApplySheet ? state.confirmFrom : screen;
+    }
+    case 'running': {
+      const isFirstValue = before === null;
+      return isFirstValue || screen === 'confirm' ? 'running' : screen;
+    }
+    case 'done': {
+      const isArriving = before?.apply.phase !== 'done';
+      const hasSteps = data.apply.steps.length > 0;
+      const isFinishing =
+        screen === 'running' || (screen === 'confirm' && hasSteps);
+      return isArriving && isFinishing ? 'done' : screen;
     }
   }
-  return screen;
 }
 
 function move(state: FactoryPageState, to: ListMove): FactoryPageState {
@@ -512,18 +529,22 @@ function withDecisions(
   return { ...state, data: { ...state.data, decisions } };
 }
 
-// The confirm sheet over the screen it came from; the apply's own sheet while
-// one runs or has finished with steps; nothing with no decisions.
+// The running sheet while an apply runs; else the confirm sheet over the
+// screen it came from while decisions wait; else the done sheet of a finished
+// apply with steps; else nothing.
 function openConfirm(state: FactoryPageState): FactoryPageState {
   const apply = state.data?.apply;
   if (apply?.phase === 'running') {
     return { ...state, screen: 'running', isReasonOpen: false };
   }
-  if (apply?.phase === 'done' && apply.steps.length > 0) {
-    return { ...state, screen: 'done', isReasonOpen: false };
+  if (decisionCount(state.data) === 0) {
+    const hasDoneSheet = apply?.phase === 'done' && apply.steps.length > 0;
+    return hasDoneSheet
+      ? { ...state, screen: 'done', isReasonOpen: false }
+      : state;
   }
   const confirmFrom = confirmFromOf(state.screen);
-  if (decisionCount(state.data) === 0 || confirmFrom === null) {
+  if (confirmFrom === null) {
     return state;
   }
   return { ...state, screen: 'confirm', confirmFrom, isReasonOpen: false };

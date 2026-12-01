@@ -124,6 +124,11 @@ function factoryState(overrides: Partial<FactoryState> = {}): FactoryState {
   };
 }
 
+const IDLE: FactoryState['apply'] = {
+  phase: 'idle',
+  sessionRow: null,
+  steps: [],
+};
 const RUNNING: FactoryState['apply'] = {
   phase: 'running',
   sessionRow: 'row-1',
@@ -399,6 +404,34 @@ describe('factoryReducer', () => {
       apply: RUNNING,
       screen: 'running',
     },
+    {
+      case: 'confirm after an apply done, phase done again',
+      start: page({ screen: 'confirm' }, { apply: DONE }),
+      apply: DONE,
+      screen: 'confirm',
+    },
+    {
+      case: 'running over the walk, phase idle',
+      start: walk(
+        C1,
+        { apply: RUNNING },
+        { screen: 'running', confirmFrom: 'walk' },
+      ),
+      apply: IDLE,
+      screen: 'walk',
+    },
+    {
+      case: 'done, phase idle',
+      start: page({ screen: 'done' }, { apply: DONE }),
+      apply: IDLE,
+      screen: 'overview',
+    },
+    {
+      case: 'confirm, phase idle',
+      start: page({ screen: 'confirm' }),
+      apply: IDLE,
+      screen: 'confirm',
+    },
   ] as const)('the apply phase from $case', ({ start, apply, screen }) => {
     const after = reduce(start, [
       { type: 'stateChanged', state: factoryState({ apply }) },
@@ -423,8 +456,13 @@ describe('factoryReducer', () => {
       screen: 'running',
     },
     {
-      case: 'an apply done with steps',
+      case: 'a decision after an apply done with steps',
       data: { decisions: decisions({ [C1]: 'approve' }), apply: DONE },
+      screen: 'confirm',
+    },
+    {
+      case: 'no decisions after an apply done with steps',
+      data: { apply: DONE },
       screen: 'done',
     },
   ])('openConfirm with $case', ({ data, screen }) => {

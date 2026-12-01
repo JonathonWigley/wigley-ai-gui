@@ -38,7 +38,7 @@
 }
 
 .factory-heading {
-  font-size: var(--wg-text-20);
+  font-size: var(--wg-text-16);
   font-weight: var(--wg-weight-semibold);
   margin: 0;
 }
@@ -175,7 +175,7 @@
 }
 
 .factory-bottom-text {
-  color: var(--wg-fg-secondary);
+  color: var(--wg-fg-tertiary);
   font-size: var(--wg-text-13);
 }
 

@@ -103,7 +103,9 @@ function argShapeOf(id: string): CommandArgShape | undefined {
 
 // A shown view over `decisions`, showing the overview. `runs` records each
 // command the view ran with its arg, `logs` each log line, `toasts` each
-// toast with its action.
+// toast with its action, `pushes` each scope the view pushed and whether it
+// was popped. `changeBase` runs the pushed scopes' base listeners not yet
+// disposed, as a mode switch does.
 function factorySetup(
   options: {
     decisions?: FactoryState['decisions'];
@@ -113,6 +115,8 @@ function factorySetup(
   const runs: [string, unknown][] = [];
   const logs: string[] = [];
   const toasts: [string, ToastTone, ToastAction | undefined][] = [];
+  const pushes: { scope: string; popped: boolean }[] = [];
+  const baseListeners = new Set<() => void>();
   const mode = { isShown: options.isShown ?? true };
   const { keys } = recordingAnchors();
   const view = createFactoryView({
@@ -141,11 +145,21 @@ function factorySetup(
     setScope: () => undefined,
     setResizeTarget: () => undefined,
     setFocusTarget: () => undefined,
-    pushScope: () => ({
-      pop: () => undefined,
-      dispose: () => undefined,
-      onBaseChanged: () => ({ dispose: () => undefined }),
-    }),
+    pushScope: (scope) => {
+      const push = { scope, popped: false };
+      pushes.push(push);
+      return {
+        pop: () => {
+          push.popped = true;
+        },
+        dispose: () => undefined,
+        onBaseChanged: (listener) => {
+          const heard = () => listener('sessions');
+          baseListeners.add(heard);
+          return { dispose: () => baseListeners.delete(heard) };
+        },
+      };
+    },
     runKey: (key, arg) => runs.push([key.id, arg]),
     isShown: () => mode.isShown,
     setContext: () => undefined,
@@ -162,7 +176,21 @@ function factorySetup(
     runs.length = 0;
     logs.length = 0;
   };
-  return { view, runs, logs, toasts, walkTo };
+  const changeBase = () => {
+    for (const heard of [...baseListeners]) {
+      heard();
+    }
+  };
+  return {
+    view,
+    runs,
+    logs,
+    toasts,
+    pushes,
+    baseListeners,
+    walkTo,
+    changeBase,
+  };
 }
 
 const KEPT: FactoryState['decisions'][string] = {
@@ -312,6 +340,34 @@ describe('factory view decisions', () => {
 });
 
 describe('factory view keys and toasts', () => {
+  it.each<{
+    case: string;
+    open: (setup: ReturnType<typeof factorySetup>) => void;
+    scope: string;
+  }>([
+    {
+      case: 'the confirm sheet',
+      open: (setup) => setup.view.commands.confirmApply(),
+      scope: 'confirm',
+    },
+    {
+      case: 'the reason box',
+      open: (setup) => {
+        setup.walkTo('retro/c1');
+        setup.view.commands.reason();
+      },
+      scope: 'box',
+    },
+  ])('a base change closes $case and pops its scope', ({ open, scope }) => {
+    const setup = factorySetup({ decisions: { 'retro/n1': KEPT } });
+    open(setup);
+
+    setup.changeBase();
+
+    expect(setup.pushes).toEqual([{ scope, popped: true }]);
+    expect(setup.baseListeners.size).toBe(0);
+  });
+
   it('a key while Factory is hidden does nothing', () => {
     const setup = factorySetup({ isShown: false });
 
