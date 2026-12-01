@@ -23,6 +23,7 @@ import { factoryMainPart } from './factory/main/start';
 import { formsMainPart } from './forms/main/start';
 import { galleryMainPart } from './gallery/main/start';
 import { keysMainPart } from './keys/main/start';
+import { labelsMainPart } from './labels/main/start';
 import { liveViewMainPart } from './live-view/main/start';
 import { notesMainPart } from './notes/main/start';
 import { permissionReviewMainPart } from './permission-review/main/start';
@@ -77,6 +78,7 @@ export const mainParts: readonly MainPart[] = [
   scopedAgentsMainPart,
   backlogMainPart,
   factoryMainPart,
+  labelsMainPart,
   workMainPart,
   workInboxMainPart,
   workBoardMainPart,

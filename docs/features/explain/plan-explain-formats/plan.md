@@ -1,0 +1,202 @@
+# Explanation formats — plan
+
+Feature: explain · Implements: none · Ticket: none
+Target: main (wigley-ai-gui) · Written: 2026-12-01
+
+REQUIRED SUB-SKILL: Use wigley:make to implement this plan
+
+## Goal
+
+Add a built-in `explain` plugin to the app. The plugin draws four fenced JSON blocks that agents write: `explain-lens`
+(decision lens), `explain-compare` (proposal compare), `explain-walk` (mechanism walkthrough) and `explain-tour`
+(change tour). Each block draws in chat replies, form contexts, the primer and the docs browser, through the
+plugin's layout. The change tour reads its code and its staleness from git.
+
+## Architecture
+
+Systems touched:
+
+- **Git service** (`src/contracts/git.ts`, `src/main/git/process-git.ts`): two new reads and one widened read.
+- **New plugin `explain`** (`src/plugins/explain/`): manifest, contract, main part, page part, layouts.
+- **Plugin lists**: `src/plugins/manifests.ts`, `src/plugins/main.ts`, `src/plugins/page.ts`, `src/plugins/keymap.ts`.
+- **Forms and chat manifests**: they add `explain` to `dependsOn.page`, so the fences are always on where they draw.
+
+Flow (after-state): `docs/features/explain/design.md` § Shape. The page parses each block into a model, lays out its
+geometry as pure functions, and draws it through the `explain` layout. Only the tour talks to main, over
+`ExplainChannel`.
+
+## Preconditions
+
+Each was checked at plan time with the command after it. `wigley:make` runs them again before the first group.
+
+- The app worktree is on branch `explain-formats`, based on `origin/main` at `7d40d84d`:
+  `git -C /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-explain-formats merge-base HEAD origin/main`.
+- No `explain` plugin exists yet: `test ! -e src/plugins/explain` from the worktree root.
+- No fence language starting `explain-` is registered: `grep -rn "language: 'explain" src` prints nothing.
+- `Git` has `fileAtHead` and no `fileAt`, `countCommits` or `diffStat`:
+  `grep -n "fileAtHead\|fileAt(\|countCommits\|diffStat" src/contracts/git.ts`.
+- `markdown-blocks` is in forms' and chat's `dependsOn.page`:
+  `grep -n "markdown-blocks" src/plugins/forms/manifest.ts src/plugins/chat/manifest.ts`.
+
+## Docs written ahead
+
+These docs are committed on this branch in `fa3618a8`, `7e9b5c36` and `94ad2b7e`. Each is marked "planned in `explain-formats`,
+not built yet" where it describes code that does not exist yet.
+
+- `agent-plugin/skills/explain/SKILL.md` — `auri:explain`: the JSON of each format. **The code follows it.**
+- `docs/features/explain/design.md` — the design.
+- `agent-plugin/skills/forms/SKILL.md` § Questions and `agent-plugin/skills/visuals/SKILL.md` (opening) — pointers.
+- `README.md` (plugin table and skill table), `CHANGELOG.md` (`## Unreleased`), `AGENTS.md` (plugin list,
+  `explain/` entry).
+- In the `ai` repo, commit `a5aa5e7a6` on branch `explain-formats`: `wigley-ai-marketplace/plugins/wigley/skills/explain/SKILL.md`
+  (`wigley:explain`: when each format fits, and the text form) and `wigley-agents/AGENTS.md` § Communication.
+
+## Mandatory Reads
+
+- `AGENTS.md` (repo root), whole: § Intent, § Architecture (A plugin, A registration, A layout, An ambient service,
+  the layer check), § README, changelog and boundary, § Running and testing.
+- `DESIGN.md`, before any CSS or layout work.
+- `docs/features/layouts/design.md`, before the layout task.
+- `docs/features/visuals/design.md` § Decisions (the fence registry and the mount).
+- `agent-plugin/skills/explain/SKILL.md`, whole: it is the spec of every format.
+- `docs/features/explain/design.md`, whole.
+
+## Design Overview
+
+```
+fence body (JSON text)
+  └─ parse<Format>(source) ─────────── page/model/        pure: ParseResult<Model>
+       ├─ errors → error view (source as code, errors above)
+       └─ model
+            └─ geometry ────────────── page/geometry/     pure: grid of boxes and arrows; walk lanes
+                 └─ fence view ─────── page/views/        holds tab / step / scenario state; asks main for tour data
+                      └─ layout part ─ layouts/default/   draws through the explain kit
+main: explain part ── ExplainChannel ── services.git (resolveCommit, isAncestor, countCommits, diffStat, fileAt)
+```
+
+Decisions (from the interview, forms 3 to 5, and the design review):
+
+- App renderers: the agent writes data, the app draws. One fence per format, `live: false`.
+- A body that fails to parse or check draws as its source in a code block with each error above it, naming the field.
+- An open (streaming) block draws a "drawing explanation…" card; the format draws once the block closes.
+- Unknown fields are errors.
+- Every view draws through the `explain` layout (`AGENTS.md` § Intent, everything draws through a layout).
+- Diagrams are boxes on a row/column grid with arrows, laid out by the app. An option may carry an image path in
+  place of a diagram. No agent markup runs in the page.
+- The lens carries: owner line, constraints apart from defaults, Today tab, `take-theirs` and `lift-default` option
+  kinds, the approval `changes` list with resets flagged, image options, and the amber tags.
+- In a form, lens tab N is choice N. The lens draws no answer control.
+- The tour reads each stop's lines from git at `commit` (a `removed` stop at `base`, where its code still exists),
+  counts the diff's size from `base` to `commit`, and warns how many commits the local `branch` is past `commit`. A
+  missing local branch still shows the code, with staleness unknown.
+- Main hands chat a session note through `addInstructions` that names the four fences and the `auri:explain` skill.
+- Widening, not copying: `Git.fileAtHead(root, path)` becomes `Git.fileAt(root, ref, path)`, and every caller passes
+  `'HEAD'`.
+
+Out of scope: the html visual and its sandbox; a forms item kind for explanations; explanations that run app
+commands on click.
+
+## File Structure
+
+New, in `src/plugins/explain/` (paths below are relative to it):
+
+- `manifest.ts` — `definePlugin`, end state: id `explain`, label `Explain`, `dependsOn.main: ['chat', 'sessions']`,
+  `dependsOn.page: ['sessions']` (04 sets `['chat']`, 06 adds `sessions`), the `layout` setting (05), the `explain.preview`
+  command (page) and its scope. Task 02 creates it with id, label, a one-line description and every other required field empty, plus its line in
+  `src/plugins/manifests.ts`, because `scripts/check-layers.mts` fails for a plugin folder with no manifest. Task 04
+  adds the rest.
+- `contract.ts` — `ExplainChannel` and the records that cross it:
+  ```ts
+  export interface TourStatusRequest { repo: string; branch: string; base: string; commit: string }
+  export type TourStatus =
+    | { state: 'current'; size: DiffSize }
+    | { state: 'behind'; commitsPast: number; size: DiffSize }
+    | { state: 'no-branch'; size: DiffSize }
+    | { state: 'unreachable'; reason: string };
+  export interface DiffSize { files: number; added: number; removed: number }
+  export interface TourLinesRequest { repo: string; commit: string; path: string; start: number; end: number }
+  export interface ExplainChannel extends ChannelShape {
+    invoke: {
+      tourStatus(request: TourStatusRequest): Promise<TourStatus>;
+      tourLines(request: TourLinesRequest): Promise<string[] | null>;
+      sampleTour(): Promise<TourStatusRequest | null>;
+    };
+    messages: Record<string, never>;
+  }
+  ```
+  `no-branch`: `commit` and `base` resolve but the local branch does not, so the code shows and staleness is unknown.
+  `sampleTour` gives the preview and demo a real tour over the app's own clone (`services.cloneDir`).
+- `sample-explanations.ts` — one sample of each format, imported by both parts.
+- `main/start.ts` — main part: registers the layouts, adds the session note, handles the channel.
+- `main/session-note.ts`, `main/demo-steps.ts`, `main/selftest-script.ts` — the note text, main's demo step, the
+  plugin's self-test script.
+- `main/tour-git.ts` — `tourStatus(git: Git, request): Promise<TourStatus>` and
+  `tourLines(git: Git, request): Promise<string[] | null>`, pure over the injected `Git`.
+- `page/model/parse-result.ts` — `export type ParseResult<T> = { ok: true; model: T } | { ok: false; errors: FieldError[] }`;
+  `export interface FieldError { path: string; message: string }` (`path` like `options[1].diagram.boxes[0].row`).
+- `page/model/shared.ts` — `ExplainText`, `TextTag`, `Diagram`, `DiagramBox`, `DiagramArrow`, `BoxKind`,
+  `ArrowKind`, `Visual`, `Source`, and the readers each format shares.
+- `page/model/lens.ts`, `compare.ts`, `walk.ts`, `tour.ts` — `LensModel`/`parseLens`, `CompareModel`/`parseCompare`,
+  `WalkModel`/`parseWalk`, `TourModel`/`parseTour`; each `parseX(source: string): ParseResult<XModel>`.
+- `page/model/formats.ts` — `EXPLAIN_LANGUAGES = ['explain-lens', 'explain-compare', 'explain-walk', 'explain-tour'] as const`
+  and `ExplainLanguage = (typeof EXPLAIN_LANGUAGES)[number]`.
+- `page/model/model.test-support.ts` — valid builders per format; one `*.test.ts` per model file.
+- `page/model/skill-examples.test.ts` — parses every fenced JSON example in `agent-plugin/skills/explain/SKILL.md`.
+- `page/geometry/grid.ts` — `layoutDiagram(diagram: Diagram): DiagramGeometry`.
+- `page/geometry/lanes.ts` — `layoutWalk(parts: WalkPart[], steps: WalkStep[]): WalkGeometry`.
+- `page/start.ts` — page part: registers the four fences, the demo step and the preview command.
+- `page/fence-view.ts` — the shared fence frame: drawing card, error view, the view per format.
+- `page/views/` — one view per format, holding its own view state.
+- `page/demo-steps.ts` — the demo step.
+- `page/layout/` — the layout reader, parts, kit and view inputs (task 05). `page/preview.ts` — the `Space z l e`
+  preview overlay. `page/plain-views.ts` — 04's views without a layout, deleted by 06.
+- `layouts/layout.d.ts`, `layouts/default/layout.js`, `layouts/default/layout.css` — the layout contract and the
+  default layout.
+
+Modified:
+
+- `src/contracts/git.ts`, `src/main/git/process-git.ts` (+ test), every `fileAtHead` caller, every `Git` fake.
+- `src/plugins/manifests.ts`, `src/plugins/main.ts`, `src/plugins/page.ts` (start `explain` next to `markdown-blocks`).
+- `src/plugins/keymap.ts` — `<Leader>zle` runs `explain.preview`.
+- `scripts/check-layers.mts` — a `PLUGIN_EXTRAS` entry for `explain` that lets
+  `page/model/skill-examples.test.ts` import `node:` packages, to read the skill file (task 02).
+- `src/plugins/forms/manifest.ts`, `src/plugins/chat/manifest.ts` — `explain` in `dependsOn.page`.
+
+Boundary rules: page code imports only `src/contracts`, `src/shared` (and `src/shared/page`), its own folder and the
+contracts its manifest names. Main reaches git only through `services.git`. CSS uses tokens only (`check-styles`).
+No user names, `wigley:` skills or home paths in `src/` (`check-boundary`).
+
+## Tasks
+
+> `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
+> task document in the same change. The run is done when every box is ticked.
+
+Critical path: 02 → 03 → 05 → 06 → 07
+
+### Wave 1
+- [ ] [Git reads for the tour](01-git-reads.md)
+- [ ] [Format models and parsers](02-format-models.md)
+
+### Wave 2
+- [ ] [Diagram and lane geometry](03-geometry.md) — after 02
+- [ ] [Plugin shell, main part and fence frame](04-plugin-shell.md) — after 01, 02
+
+### Wave 3
+- [ ] [Layout contract and default layout](05-layout.md) — after 03, 04
+
+### Wave 4
+- [ ] [Format views, tour wiring, demo and preview](06-format-views.md) — after 05
+
+### Wave 5
+- [ ] [Doc re-read](07-doc-re-read.md) — after 06
+- [ ] [Final verification](08-final-verification.md)
+
+## Run log
+
+Review base: <sha, written by wigley:make at preflight>
+
+### Groups
+### Contract changes
+### Rulings
+### Review rounds
+### Test gate

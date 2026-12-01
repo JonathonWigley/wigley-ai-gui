@@ -463,6 +463,27 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  `factory-state.ts`, the pure view state; `factory-model.ts`, the layout inputs; `factory-view.ts`, the
                  overview, the task walk and the apply sheets; layout/, the layout reader and kit), layouts/ (the factory
                  Layout contract and the built-in `default` layout); `docs/features/factory/design.md`
+  labels/        manifest.ts, contract.ts (the `labels.state` slot, which holds criterion ids, counts, the status and
+                 the problem line and never an example's text; the page's `labels.place` slot of ids and filters;
+                 `LabelsChannel`; the page commands that write (the answers, drop, undo and the box's accept) are
+                 `risky`, so an agent runs them through `run_command` only on the user's Allow), main/
+                 (`labels-reader.ts`, the reader of the `labels` section of `auri.json`; `doc-trial-cli.ts`, the only
+                 place the app spawns `doc-trial`: it runs the picked strategy's `script` with Python through
+                 `services.processes` and checks each JSON reply's `schema` and fields; `labels-main.ts`, which reads
+                 `labels criteria` at each pick, on `labels.refresh`, after a write only while the folder watch is not
+                 whole (the watch's 2 s debounced read covers it otherwise) and 2 s after a change under a folder the
+                 reply's `watch` names, drops a read a newer pick overtook, runs the writes one at a time and keeps this
+                 sitting's undo stack in memory; start.ts, the wiring; `selftest-fixture.ts`, a fake `doc-trial` Python
+                 script and its `suite/state.json` written into the temp home at start outside a live run, bound as
+                 `LABELS_FIXTURE_CONTRIBUTION`; `selftest-script.ts`; `demo-steps.ts`, the demo step's half, which
+                 writes the same fixture into the step's scratch folder and holds a `docTrialCli` over it in place of
+                 whatever binds Labels for the step's length, in every run mode; `drive-actions.ts`, the drive actions
+                 `labels.seed`, which writes the fixture again in its first state and drops a `bindScript` override, and
+                 `labels.bindScript`, which binds a script path, or null for the unbound state, for the run), page/
+                 (Labels mode on `Space k l`: `labels-state.ts`, the pure view state; `labels-view.ts`, criteria,
+                 examples and the judge's text in three panes, answered by key; `demo-steps.ts`; layout/, the layout
+                 reader and kit), layouts/ (its Layout contract and `default` layout);
+                 `docs/features/grader-labels/design.md`
   work/          manifest.ts, contract.ts (the `work.state` slot, the keyed `work.details` slot of each ticket's and
                  thread's stored detail, the work commands including `workCommentCommand` and the `comment` job
                  (`WorkJob`, `WorkChannel.comment`), `WorkChannel`, `columnForStatus`), contract.test-support.ts (the
@@ -555,6 +576,12 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  `plugins.disabled` by default
   markdown-blocks/ manifest.ts, page/ only (the `:::changes`, `:::tree` and `:::details` blocks, added through the
                  `markdown` service's `addBlock`; forms and chat depend on it)
+  explain/       planned in `explain-formats`, not built yet: manifest.ts, contract.ts (`ExplainChannel`: the change
+                 tour's git reads), main/ (registers its layouts, the session note through chat's `addInstructions`,
+                 the channel's git reads through `services.git`), page/ (the `explain-lens`, `explain-compare`,
+                 `explain-walk` and `explain-tour` fences: each body parsed into a model and checked, the boxes-and-arrows
+                 grid laid out as pure geometry, drawn through its layout; the demo step and the `Space z l e` preview),
+                 layouts/ (its Layout contract and `default` layout); `docs/features/explain/design.md`
   docs-session-tab/ page/ only (each session's Docs tab through sessions' `addTab`, a split of tree and page built
                  through docs' `addView`); in `plugins.disabled` by default; `docs/features/docs-browser/design.md`
   workflow/      manifest.ts, contract.ts (also `sampleFlow`, a `SessionFlow` built for a demo step), flow.ts (the pure fold of signals into a session's flow, run through the
@@ -1425,7 +1452,7 @@ name and prints its file and line.
   (`src/plugins/forms/main/selftest-script.ts` for forms, `src/plugins/primer/main/selftest-script.ts` for the
   primer, `src/plugins/audio-picker/main/selftest-script.ts` for the audio picker,
   `src/plugins/agent-lines/main/selftest-script.ts` for the sidebar working line, `src/plugins/agent-strip/main/selftest-script.ts` for the strip, `src/plugins/workflow/main/sample-large-selftest-script.ts` for
-  the sample Large, `src/plugins/workflow/main/sample-selftest-scripts.ts` for the sample Spike, Small and Medium, `src/plugins/unity-pool/main/selftest-script.ts` for the pool badge and panel, `src/plugins/chatroom/main/selftest-script.ts` for Chatroom mode, the row badge and the composer, `src/plugins/session-log/main/selftest-script.ts` for Recently closed, `src/plugins/session-stash/main/selftest-script.ts` for Stashed, `src/plugins/context-sources/main/selftest-script.ts` for the hub's Context section, `src/plugins/permission-review/main/selftest-script.ts` for the permission card's verdict, `src/plugins/live-view/main/selftest-script.ts` for the hub's Live section, `src/plugins/app-update/main/selftest-script.ts` for the update button, `src/plugins/system-stats/main/selftest-script.ts` for the system stats panel, `src/plugins/scheduling/main/selftest-script.ts` for Schedules mode and the Scheduled runs section, `src/plugins/work/main/selftest-script.ts` for the work plugin, Inbox mode and Board mode, `src/plugins/factory/main/selftest-script.ts` for Factory mode, `src/plugins/demo/main/selftest-script.ts` for the demo's keys, its walk through every step before the Live section and its coverage check (every built-in plugin has a demo step or a `demoSkip`, and no step failed), `src/plugins/terminal/main/selftest-script.ts` for the terminal drawer, `src/main/selftest-user-plugin.ts` for the runtime plugin loader, handed over by `main.ts` under the fixture's id `selftest-user`); a step with no keys waits for its line, and a step's `writeFile` writes a file under the self-test's temp
+  the sample Large, `src/plugins/workflow/main/sample-selftest-scripts.ts` for the sample Spike, Small and Medium, `src/plugins/unity-pool/main/selftest-script.ts` for the pool badge and panel, `src/plugins/chatroom/main/selftest-script.ts` for Chatroom mode, the row badge and the composer, `src/plugins/session-log/main/selftest-script.ts` for Recently closed, `src/plugins/session-stash/main/selftest-script.ts` for Stashed, `src/plugins/context-sources/main/selftest-script.ts` for the hub's Context section, `src/plugins/permission-review/main/selftest-script.ts` for the permission card's verdict, `src/plugins/live-view/main/selftest-script.ts` for the hub's Live section, `src/plugins/app-update/main/selftest-script.ts` for the update button, `src/plugins/system-stats/main/selftest-script.ts` for the system stats panel, `src/plugins/scheduling/main/selftest-script.ts` for Schedules mode and the Scheduled runs section, `src/plugins/work/main/selftest-script.ts` for the work plugin, Inbox mode and Board mode, `src/plugins/factory/main/selftest-script.ts` for Factory mode, `src/plugins/labels/main/selftest-script.ts` for Labels mode, `src/plugins/demo/main/selftest-script.ts` for the demo's keys, its walk through every step before the Live section and its coverage check (every built-in plugin has a demo step or a `demoSkip`, and no step failed), `src/plugins/terminal/main/selftest-script.ts` for the terminal drawer, `src/main/selftest-user-plugin.ts` for the runtime plugin loader, handed over by `main.ts` under the fixture's id `selftest-user`); a step with no keys waits for its line, and a step's `writeFile` writes a file under the self-test's temp
   home before its keys, as an outside change on disk, a step's `remove` deletes a file or folder there after the
   write and before the keys, a step's `click` (a CSS selector) clicks its first match once with the left button
   after the removal and before the keys, failing the step without pressing them when the click cannot land, and a

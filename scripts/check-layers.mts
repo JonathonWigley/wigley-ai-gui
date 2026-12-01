@@ -195,6 +195,24 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
       },
     },
   },
+  labels: {
+    sublayers: {
+      // Runs the fixture's fake doc-trial with the machine's Python through the real process and file adapters.
+      'src/plugins/labels/main/selftest-fixture.test.ts': {
+        layers: [
+          'src/contracts',
+          'src/shared',
+          'src/shared/paths',
+          'src/plugins/labels/contract.ts',
+          'src/plugins/labels/main',
+          'src/main/processes',
+          'src/main/processes/node-processes.test-support.ts',
+          'src/main/files',
+        ],
+        packages: ['node:'],
+      },
+    },
+  },
   'markdown-blocks': {
     sublayers: {
       // Pins each block's bytes through the real adapter's markers and body parse.
@@ -770,7 +788,7 @@ const CORE_LAYERS: Record<string, LayerRule> = {
   },
   'src/renderer/xterm': {
     layers: ['src/contracts'],
-    packages: ['@xterm/xterm', '@xterm/addon-fit'],
+    packages: ['@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-webgl'],
   },
   'src/renderer/fabric': {
     layers: ['src/contracts', 'src/shared', 'src/shared/page'],

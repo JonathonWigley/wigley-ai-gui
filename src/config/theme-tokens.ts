@@ -106,6 +106,7 @@ export const coreThemeTokens: Readonly<Record<string, TokenKind>> = {
   // Type
   'font-ui': 'raw',
   'font-mono': 'raw',
+  'font-terminal': 'raw',
   'text-11': 'length',
   'text-12': 'length',
   'text-13': 'length',
@@ -114,6 +115,7 @@ export const coreThemeTokens: Readonly<Record<string, TokenKind>> = {
   'text-20': 'length',
   'text-ui': 'length',
   'text-mono': 'length',
+  'text-terminal': 'length',
   'text-prose': 'length',
   'leading-tight': 'number',
   'leading-ui': 'number',

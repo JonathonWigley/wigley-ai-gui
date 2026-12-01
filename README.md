@@ -22,7 +22,7 @@ Auri is a desktop app (Electron, macOS and Windows) for running and answering co
 Code sessions and chats with them, shows each session's workflow, step and checklist, and opens a popup over a session
 whenever its agent asks the user something: a form of questions and review findings, a primer, an audio
 picker. It also browses every agent doc on the machine, runs scheduled tasks, keeps a backlog of follow-ups across
-repos, and hosts a chatroom per project where sessions and the user talk.
+repos, labels doc-trial grader examples, and hosts a chatroom per project where sessions and the user talk.
 
 The app ships its own agent plugin, `auri`. The plugin carries the MCP server that connects a session to the app, the
 hooks the app's features need, and skills that teach an agent each feature. Everything personal — a workflow's
@@ -140,6 +140,7 @@ Any installed agent plugin may hold an `auri.json` at its root. It binds these f
 | `retro`      | a background retro after each ended conversation          | one plugin at a time (`auto-retro.strategy`)     |
 | `backlog`    | where follow-up files live                                | one plugin at a time (`backlog.strategy`)        |
 | `factory`    | the factory report script, apply command and folder       | one plugin at a time (`factory.strategy`)        |
+| `labels`     | grader examples to label, through doc-trial               | one plugin at a time (`labels.strategy`)         |
 | `docs`       | the docs index's global folders, wiki page, skill links   | every plugin merged                              |
 | `liveView`   | commands that open and close the Live view, and its probe | every plugin merged                              |
 
@@ -159,7 +160,7 @@ Core:
 
 - `window.width`, `window.height`, `window.minWidth`, `window.minHeight` — the window's size and minimum size.
 - `theme`, `transparency` — the theme, and `system`, `full` or `reduced` transparency.
-- `fonts.ui`, `fonts.mono`, `fonts.uiSize`, `fonts.monoSize`, `fonts.proseSize` — font families and sizes.
+- `fonts.ui`, `fonts.mono`, `fonts.uiSize`, `fonts.monoSize`, `fonts.proseSize`, `fonts.terminal`, `fonts.terminalSize` — font families and sizes.
 - `keySequenceTimeoutMs` — how long a key sequence waits for its next key.
 - `shell.layout` — the shell's layout.
 - `shell.activityBar.groups`, `shell.activityBar.hidden` — the activity bar's groups and the modes it hides, overriding each plugin's suggested place.
@@ -195,6 +196,7 @@ By plugin:
 | `scoped-agents`     | `scoped-agents.layout`                                                                                                                                                                                                                                                                                                                                                                    |
 | `backlog`           | `backlog.strategy`, `backlog.tags`, `backlog.layout`, `backlog.launchBrief`, `backlog.repoFolders`                                                                                                                                                                                                                                                                                        |
 | `factory`           | `factory.strategy`, `factory.layout`                                                                                                                                                                                                                                                                                                                                                      |
+| `labels`            | `labels.strategy`, `labels.layout`                                                                                                                                                                                                                                                                                                                                                        |
 | `work`              | `work.profile`, `work.intervalMinutes`, `work.lookbackHours`, `work.channels`, `work.broadcastChannels`, `work.keywords`, `work.stallHours`, `work.detailComments`, `work.threadReplies`, `work.jiraQuery`, `work.columns`, `work.signals.branch`, `work.signals.commit`, `work.signals.pr_opened`, `work.signals.pr_merged`, `work.signals.session`, `work.repoFolders`, `work.projects` |
 | `work-inbox`        | `work-inbox.layout`                                                                                                                                                                                                                                                                                                                                                                       |
 | `work-board`        | `work-board.layout`                                                                                                                                                                                                                                                                                                                                                                       |
@@ -218,7 +220,7 @@ Settings worth setting first:
   or a full model name.
 - `chat.projects` — the projects the start prompt offers: a name and a folder or a `unity-pool` pool each, and an
   optional profile every session of the project runs under.
-- `auto-retro.strategy`, `backlog.strategy`, `factory.strategy` — `''` picks the one installed strategy, or shows a
+- `auto-retro.strategy`, `backlog.strategy`, `factory.strategy`, `labels.strategy` — `''` picks the one installed strategy, or shows a
   choice when several are installed.
 - `workflow.off` — qualified workflow ids (`<plugin>:<id>`) to switch off. `workflow.autoStart` lists
   `{ "workflow", "seconds" }` records whose stages run their `auto` action after a countdown.
@@ -263,6 +265,7 @@ Every feature is a plugin in `src/plugins/<id>/`. Settings mode's Plugins sectio
 | `scoped-agents`     | Runs the agent chats a plugin owns per scope, such as Backlog's assistant.                                                                                                                                                                          |
 | `backlog`           | Backlog mode: every repo's follow-ups in one table, their staleness, and chunks started as sessions.                                                                                                                                                |
 | `factory`           | Factory mode: the week's scheduled runs, each factory's findings walked one at a time, and one Apply that carries out the decisions.                                                                                                                |
+| `labels`            | Labels mode: label doc-trial grader examples with keys, with each criterion's progress towards calibration.                                                                                                                                         |
 | `work`              | Slack and Jira work gathered by background worker sessions, with every card action: send, dismiss, snooze, move, accept, start a session.                                                                                                           |
 | `work-inbox`        | Inbox mode: Slack threads sorted by what needs you, with drafts ready to send.                                                                                                                                                                      |
 | `work-board`        | Board mode: your Jira tickets and local tasks in columns, with suggested moves.                                                                                                                                                                     |
@@ -276,6 +279,7 @@ Every feature is a plugin in `src/plugins/<id>/`. Settings mode's Plugins sectio
 | `system-stats`      | CPU, GPU, RAM, network and disk use in the right bar.                                                                                                                                                                                               |
 | `visual`            | Draws the html code blocks an agent writes as live visuals.                                                                                                                                                                                         |
 | `markdown-blocks`   | Draws the `:::changes`, `:::tree` and `:::details` blocks agents write.                                                                                                                                                                             |
+| `explain`           | Draws the decision lens, proposal compare, mechanism walkthrough and change tour blocks agents write as data. Planned, not built yet.                                                                                                               |
 | `scheduling`        | Runs agent tasks on a schedule as new sessions, headless unless a task is attended; an unattended task also runs while the app is closed.                                                                                                           |
 | `builds`            | Builds mode: the CI and local builds of the tracked games, queued in one press, with each build's jobs as a graph and its logs and files saved to Downloads; each session's builds on its row and in its hub, and a build offer above its composer. |
 | `builds-teamcity`   | The `teamcity` build backend, over the TeamCity CLI.                                                                                                                                                                                                |
@@ -335,6 +339,7 @@ The `auri` plugin's skills, in `agent-plugin/skills/<name>/`:
 | ------------------------------ | -------------------------------------------------------------------------------------------------- |
 | `auri:forms`                   | Asking the user in a form: wording, outcomes, headless, the written fallback.                      |
 | `auri:visuals`                 | Live html visuals, images and videos in replies and forms; mocks of a look decision.               |
+| `auri:explain`                 | The data of a decision lens, proposal compare, mechanism walkthrough or change tour block.         |
 | `auri:chatroom`                | What to post in the chatroom, when, and to whom; reading the board; claims.                        |
 | `auri:workflows-and-checklist` | Session title, checklist, steps and plans; the Checklist flow and the edit gate.                   |
 | `auri:backlog-format`          | The follow-up file format, and the Backlog assistant's tools.                                      |

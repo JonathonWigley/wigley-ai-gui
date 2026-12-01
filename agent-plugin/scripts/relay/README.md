@@ -2,10 +2,14 @@
 
 **Contents**
 
-- **The two tools** — `ask_round` and `collect_last_round`: their arguments, the grouped finding card, the payload
-  they return with its grouped finding answers, layouts, and what the caller does on each outcome; also the
-  server's six form tools, the audio picker's two named there.
-- **Saved forms** — the folder, the file format readers of the saved files read, replay, hand-back, restart, and pruning.
+- **The two tools** — `ask_round` and `collect_last_round`: their arguments, the question fields `kind`,
+  `choice_reasons` and `settle_audit`, the grouped finding card, the payload they return with its grouped finding
+  answers, layouts, what the caller does on each outcome, the wake and the settle-audit line; also the server's six
+  form tools, the audio picker's two named there.
+- **Saved forms** — the folder, the file format readers of the saved files read with its `probes`,
+  `repeat_probes` and `settle_audit_due` fields, replay, hand-back, restart, and pruning.
+- **Probes** — how the app draws blind, format, settle-audit and repeat cards, which questions and sessions each
+  may touch, and the probe settings.
 - **What the markdown fields render** — the markdown a caller may write in a form, and what shows as literal text.
 - **Don't ask me this** — the per-item control, what a press does, and where it is kept.
 - **The feature primer** — `open_primer` and `collect_last_primer`: their arguments, the payload, the outcomes, and
@@ -54,7 +58,7 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   worded is the `auri` plugin's forms skill. Each question object carries six required fields —
   `title` (the item's name in the rail), `summary` (the card's headline: what the user is asked
   to decide and why), `context`, `choices` (2 to 9 strings, one per number key), `recommend`
-  (the 1-based number of the recommended choice), and `rationale` — and two optional fields:
+  (the 1-based number of the recommended choice), and `rationale` — and optional fields: the three probe fields below,
   `layout`, and `approves`, a list of `{ "choice": <1-based>, "action": "<exact action>" }`
   objects that tag a choice with the action auto mode gates that picking it approves. When the
   user submits a form with a tagged choice picked, in a session the app's chat owns, the app
@@ -70,7 +74,22 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   an interrupt. A cancel sends none. An action must be one line, and a
   choice number outside the question's choices fails the call. Each tagged choice's card shows
   `Posts as you: Approved in form: <action>` under it. The card draws the summary, the context, then the choices with the rationale under the
-  recommended one, and labels none of them. Each finding object — a review
+  recommended one, and labels none of them, unless the app draws it as a probe ([Probes](#probes)).
+
+  A question may also carry three optional fields that feed the probes. A question without them is drawn, saved
+  and fingerprinted exactly as one sent before they existed.
+
+  - **`kind`** (planned in `hill-climb`, not built yet) — what the question decides, one of `design`,
+    `architecture`, `scope`, `triage`, `approval`, `factual`, `unblock` or `other`. The app reads it only to decide
+    which probes the question may take. Any other value fails the call.
+  - **`choice_reasons`** (planned in `hill-climb`, not built yet) — a list of strings, one line per choice: the
+    reason to pick that choice. It must hold as many entries as `choices`, or the call fails. A format probe draws
+    each line under its choice; any other card leaves them out.
+  - **`settle_audit`** (planned in `hill-climb`, not built yet) — `{ "would_pick": <1-based>, "rule": "<rule>" }`:
+    the choice the agent would have settled on alone, and the decisions rule it cited. It marks the question as a
+    settle audit, which the app always draws blind. A `would_pick` outside the question's choices fails the call.
+
+  Each finding object — a review
   finding or deferred item that needs the user's decision — carries `origin`, which sets
   the card it draws as and the fields it takes:
 
@@ -183,7 +202,9 @@ action header. A finding with no pick reads `untouched` (or `not_applicable`), w
 action is `recommend_action`, and `took_recommendation` when the pick is the recommended
 entry: that action and the `recommend` choice, or the bare header when `recommend` was
 left out. An `auto_answered` result marks every item `answered` with `took_recommendation`
-true, and a finding also gets `took_action_recommendation` true. Each notice carries `index`, `title`, `badge`
+true, and a finding also gets `took_action_recommendation` true. An answer to a question the app drew blind or as a
+settle audit also carries `probe` (`blind` or `settle_audit`) and `first_pick` (the 1-based choice the user made
+before the agent's pick was shown), both planned in `hill-climb`, not built yet; its `choice` is the final pick. Each notice carries `index`, `title`, `badge`
 (echoing what the caller sent or the default), and `comment` when the user wrote one — nothing else, since a notice has no
 decision to report. A notice never appears in `answers`, never counts toward `summary`'s
 counts, and never blocks or delays any outcome. A handed-back result (see
@@ -253,6 +274,13 @@ newer form. A session whose conversation was cleared after the form opened gets 
 the `draft` rule above still holds, and a session the app did not start, such as a terminal
 session, gets no message.
 
+**The settle-audit line** (planned in `hill-climb`, not built yet). When a submitted form's Decided notices make a
+settle audit due ([Probes](#probes)), the app posts one line into the session's running turn, through the same
+send as the `Approved in form:` line:
+`Settle audit due: ask your next Decided notice as a question with settle_audit set (auri:forms § Settle audit).`
+The caller does what the `auri` plugin's forms skill § Settle audit says. Only a session the app's chat owns gets
+the line.
+
 `needs_manual_open` and `no_round` carry empty `answers`, `findings` and `notices`.
 
 A result carrying `earlier_heading` holds the answers to that earlier form, not to the
@@ -297,8 +325,24 @@ form saved before the relay made one). A new Codex process makes a new id, so it
 match an earlier process's. A Codex session the app started, and a Claude session with no
 `CLAUDE_CODE_SESSION_ID`, save `null`.
 `auto_answered` is `true` on a form the app answered itself in a headless session, whose `outcome` reads `submitted` and `returned` true, and `false` on every other file, or absent on a file saved before the field existed. Readers of the saved files skip a file with it `true`, since its picks are not the user's.
-A change to any of these names changes those readers in the same change; the app's
-saved-form tests pin the names.
+Three top-level fields record probes ([Probes](#probes)), each planned in `hill-climb`, not built yet where
+first named below. A file saved before they existed has none of them, and a reader treats it as holding no probes.
+
+- `probes` (planned in `hill-climb`, not built yet) — one entry per probed question: `index` (the 0-based question
+  index), `probe` (`blind`, `format` or `settle_audit`), `arm` (`blind`, `reasons_recommended` or `reasons_all`),
+  `propensity` (the probability the drawn arm had), `first_pick` (the 1-based choice made before the reveal, set by
+  a blind or settle-audit probe, `null` on a format probe) and `revealed_at` (epoch seconds of the reveal, `null`
+  before it). The final pick stays in `body.answers[].choice`.
+- `repeat_probes` (planned in `hill-climb`, not built yet) — one entry per repeat card: `source_round` (the `id` of
+  the form that held the past blind question), `source_index` (its 0-based question index), `order` (the shuffled
+  choice order shown, as 1-based source numbers) and `pick` (the 1-based source choice, or `null`).
+- `settle_audit_due` (planned in `hill-climb`, not built yet) — `true` on a form sent after the app posted the
+  settle-audit line and before that session answered an audit, `false` otherwise.
+
+`args.questions` keeps `kind`, `choice_reasons` and `settle_audit` as sent.
+
+A change to any of these names changes those readers in the same change — retro's picks reader, `picks.py`, is the
+one reader of the probe fields; the app's saved-form tests pin the names.
 
 `body` holds the user's answers as last saved:
 
@@ -338,7 +382,8 @@ A form is matched by its fingerprint: a hash of its questions, notices and findi
 every field but `layout`, and never the heading, the overview or the form's `layout`. A
 choice's `action` is hashed only when it is not `fix_now`, so an omitted `action` and
 `fix_now` hash alike; `action_reasons` is hashed only when it holds an entry, a
-question's `approves` only when it holds an entry, and `recommend` only when sent. `proof` is hashed only when sent and not blank; every file
+question's `approves` only when it holds an entry, its `kind`, `choice_reasons` and `settle_audit` only when present,
+and `recommend` only when sent. Probe draws are not hashed: a re-send keeps the probes its file holds. `proof` is hashed only when sent and not blank; every file
 saved while the tool required `proof` carries it, so its hash stays. A finding using none of them hashes as it did before they
 existed, and a form with no findings as it did before findings existed, so older files
 still match. A file saved before the `summary` rename loads, its `question` read as the
@@ -380,6 +425,47 @@ only when the form holds no questions.
   form closes in the app at once, as on a disconnect; the answers stay in its file,
   `collect_last_round` from that connection returns `no_round`, and re-sending the form
   opens it pre-filled.
+
+## Probes
+
+Planned in `hill-climb`, not built yet. The app turns a small random share of questions into **probes**, cards
+drawn another way with the odds recorded, so the user's live picks can serve later as tests of the agent's skills.
+The app's `docs/features/forms-probes/design.md` holds the design: each card, eligibility, the engagement rule and
+the settle-audit flow.
+
+- **The draw.** The app alone picks probes, once per form when its file is created, from the settings below, the
+  question's `kind` and `choice_reasons`, and the session's earlier saved forms. A caller never asks for or avoids a
+  probe.
+- **Blind** — kinds `design`, `architecture`, `scope` and `triage`. The card hides the recommendation and the
+  rationale until the user picks, then shows the agent's pick with Keep and Switch.
+- **Format** — kinds `scope` and `triage` with `choice_reasons`, on a question not drawn blind. The card draws the
+  rationale under the recommended choice only (`reasons_recommended`) or a reason under every choice (`reasons_all`).
+- **Settle audit** — a question carrying `settle_audit`, always drawn blind.
+- **Repeat** — one past blind question, 14 to 42 days old, appended after the form's questions with its choices
+  shuffled. Its pick is saved in `repeat_probes` and never reaches the caller's payload.
+- **Never probed** — a question with `approves`, of kind `approval`, `factual`, `unblock` or `other`, or with no
+  kind; a headless session; a session that is not engaged. A session is engaged when its earlier saved forms hold
+  at least two items carrying the user's text: answer or finding notes, notice comments, or a form note counted once
+  per form.
+
+The forms settings, each a rate or cap with an off switch (`forms.<key>` in `settings.json`):
+
+| Key                         | Default | Means                                                                  |
+| --------------------------- | ------- | ---------------------------------------------------------------------- |
+| `probeBlindEnabled`         | `true`  | Blind probes on or off.                                                |
+| `probeBlindRate`            | `0.1`   | The chance an eligible question is drawn blind.                        |
+| `probeBlindMaxPerDay`       | `3`     | Blind probes a day.                                                    |
+| `probeFormatEnabled`        | `true`  | Format probes on or off.                                               |
+| `probeFormatRate`           | `0.5`   | The chance a format probe draws the `reasons_all` arm.                 |
+| `probeSettleAuditEnabled`   | `true`  | The settle-audit line on or off.                                       |
+| `probeSettleAuditRate`      | `0.05`  | The chance each Decided notice in a submitted form makes an audit due. |
+| `probeSettleAuditMaxPerDay` | `1`     | Settle audits a day.                                                   |
+| `probeRepeatEnabled`        | `true`  | Repeat cards on or off.                                                |
+| `probeRepeatShare`          | `0.05`  | The share of past blind probes asked again.                            |
+| `probeRepeatMaxPerDay`      | `1`     | Repeat cards a day.                                                    |
+
+A form holds at most one blind probe; that cap is fixed, not a setting. A settle audit counts against its own cap,
+not the blind cap.
 
 ## What the markdown fields render
 

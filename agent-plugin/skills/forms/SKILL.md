@@ -7,11 +7,13 @@ description: "Asking the user through a form in the Auri app: the `auri` server'
 
 - **The form** — what a form holds, the two tools, and the full contract's place.
 - **Every item** — plain words for a reader who never saw the run.
-- **Questions** — the summary, the rundown in `context`, mocks and visuals, sources, change lists, choices, the rationale and `approves`.
+- **Questions** — the summary, the rundown in `context`, mocks and visuals, sources, change lists, choices, the rationale, `approves`, `kind` and `choice_reasons`.
 - **Findings** — the text of each finding field.
 - **Notices** — the title and context of each badge.
 - **Outcomes** — what the caller does on each `outcome`, the wake, and failed calls.
 - **Reading answers** — status values, notes, Don't ask me this, and blank items.
+- **Probes** — cards the app draws as tests, and what a probed answer's first and final pick mean.
+- **Settle audit** — what to do on the line `Settle audit due: …`.
 - **Headless** — a session that runs to completion with no form.
 - **Written fallback** — the same form asked in a reply when no popup can show it.
 
@@ -64,6 +66,8 @@ on the card. Each field reads naturally after the one above it.
     one exists. People pick a look by seeing it. Build each mock per the `visuals` skill's Mocking a decision.
   - Any other question adds a visual only when it is about a shape: a flow, or a structure prose would need a
     paragraph to describe.
+  - A question weighing options may carry a decision lens in its `context` instead (`explain` skill), its tabs in
+    the order of the choices. Planned in `explain-formats`, not built yet.
   - Introduce each mock or visual in a sentence, so the rundown reads without it. Put it in the `context`, never in
     the chat: the open form covers the chat. An image on disk goes in by its absolute path (`visuals` skill, Images).
   - Put the evidence last, in a `:::details Sources` block: paths, lines, quotes, command output. It stays
@@ -80,6 +84,19 @@ on the card. Each field reads naturally after the one above it.
   a session the app started, the app posts it into the running turn as the user's own message. An answer whose
   `approval_posted` is true needs no separate approval in chat. One whose `approval_posted` is false posted nothing:
   ask for the approval in a one-line chat message before the gated call.
+- **`kind`** (planned in `hill-climb`, not built yet) — tag every question with what it decides. The app reads it to
+  decide which probes a question may take ([Probes](#probes)), so a wrong tag puts a test where it does not belong.
+  - `design` — how something looks, behaves or feels to use.
+  - `architecture` — how code or a system is structured: modules, seams, where a thing lives.
+  - `scope` — what a change covers: what goes in now, later or never.
+  - `triage` — what to do about a found problem: fix it now, defer it, or drop it.
+  - `approval` — a go-ahead for an action, such as a question carrying `approves`.
+  - `factual` — a fact only the user knows.
+  - `unblock` — an action only the user can take.
+  - `other` — none of these.
+- **`choice_reasons`** (planned in `hill-climb`, not built yet) — on every `scope` and `triage` question, one line per
+  choice, in the order of `choices`: why one would pick that choice. Write each as fairly as the recommended one's,
+  since the app may show every line to test whether reasons help the user decide. Leave it out on other kinds.
 
 Every question is as brief as the decision allows.
 
@@ -164,6 +181,38 @@ Notices ride in a form already being sent. With no form to send, they go in the 
   counts. Settle that kind of question without asking for the rest of the session.
 - A correction in a note applies to the work already done as well as the work ahead.
 - Never answer a form's items with one default for the whole set.
+
+## Probes
+
+Planned in `hill-climb`, not built yet. The app turns a few questions into **probes**, cards drawn another way so the
+user's picks can test the agent's skills later: a blind card that hides the recommendation until the user picks, a
+card with a reason under every choice, and now and then an old question asked again. The app alone chooses them, by
+chance, from its settings and each question's `kind`. Write every form the same whether or not a probe may come;
+never ask for, steer toward or avoid one.
+
+An answer to a blind or settle-audit card carries `probe` and `first_pick`:
+
+- `choice` is the final pick, the answer. Act on it as on any answer.
+- `first_pick` is what the user chose before seeing the agent's pick.
+  - The same as `choice`: the user chose it unprompted.
+  - Different from `choice`: the agent's pick or rationale changed the user's mind. Act on `choice`, and check
+    whether the reason was something the context left out.
+
+## Settle audit
+
+The app sometimes posts a line into the running turn that starts `Settle audit due:` (planned in `hill-climb`, not
+built yet). It asks for one test of a decision the agent would have taken alone.
+
+1. Take the next decision that would go out as a Decided notice, and send it as a question in that notice's place.
+2. Write its choices as the decision the agent would take and two or three real alternatives, each a choice the user
+   could reasonably pick.
+3. Set `recommend` and `rationale` as on any question, and set `settle_audit`: `would_pick` is the number of the
+   choice the agent would have settled on, and `rule` names the decisions rule that would have let it settle.
+4. Tag `kind` as on any question.
+
+The app shows the question blind, so the user picks before seeing the agent's choice. Act on the user's pick: a pick
+other than `would_pick` overrides the decision. Send one audit per line; later decisions go out as Decided notices as
+usual.
 
 ## Headless
 

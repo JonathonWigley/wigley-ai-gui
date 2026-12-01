@@ -19,6 +19,9 @@ place, live, in the user's theme. An **image** is a file on disk — a render, a
 app shows in place from its absolute path, and a **video** is a recorded clip on disk shown the same way. A good
 visual or image shows at a glance what prose would take a paragraph to say, and reads as part of the app.
 
+A decision lens, proposal compare, mechanism walkthrough or change tour is an `explain-*` block the app draws from
+data (`explain` skill), not an html visual. Planned in `explain-formats`, not built yet: until then, draw it here.
+
 ## What the app does
 
 - A block, an image or a video renders in chat replies, forms, the primer and the docs browser's markdown

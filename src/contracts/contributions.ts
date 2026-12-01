@@ -18,7 +18,8 @@ export type FeatureKey =
   | 'backlog'
   | 'factory'
   | 'docs'
-  | 'liveView';
+  | 'liveView'
+  | 'labels';
 
 // Every feature key, in the order problems and Settings list them.
 export const FEATURE_KEYS: readonly FeatureKey[] = [
@@ -29,6 +30,7 @@ export const FEATURE_KEYS: readonly FeatureKey[] = [
   'factory',
   'docs',
   'liveView',
+  'labels',
 ];
 
 // The tones a row's activity shows in, the members of the page kit's
@@ -75,6 +77,7 @@ export interface AuriFile {
   factory?: FactoryContribution;
   docs?: DocsContribution;
   liveView?: LiveViewContribution;
+  labels?: LabelsContribution;
 }
 
 export interface WorkflowDecl {
@@ -226,6 +229,12 @@ export interface LiveViewContribution {
   open: CommandPattern[];
   close: CommandPattern[];
   probe?: { file: string; entry: string; runner: 'unityScript' };
+}
+
+// The `labels` section: the path, from `/` or `~`, of the doc-trial script
+// Labels runs with Python.
+export interface LabelsContribution {
+  script: string;
 }
 
 // A declared workflow's id across plugins: `<plugin name>:<id>`.

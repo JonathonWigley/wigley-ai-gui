@@ -1,0 +1,60 @@
+/* The sheet holds the criteria split: the criteria pane, then the examples
+   split of the examples pane and the judge view. The sheet is the main cell's
+   direct child: its margins lie outside the box, so it takes the cell's height
+   less its two gutters. */
+.labels-sheet {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.shell-main > .labels-sheet {
+  height: calc(100% - var(--wg-sheet-gutter) * 2);
+}
+
+.labels-criteria-split,
+.labels-examples-split {
+  height: 100%;
+}
+
+/* The criteria and examples panes each fill their split pane with the one
+   root drawn into them. */
+.labels-criteria,
+.labels-examples {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  outline: none;
+}
+
+/* The slot `status` draws into adds no box of its own. */
+.labels-status-slot {
+  display: contents;
+}
+
+.labels-criteria-rows,
+.labels-example-rows {
+  list-style: none;
+  margin: 0;
+  overflow-y: auto;
+  padding: var(--wg-space-1) var(--wg-space-2);
+}
+
+.labels-filter {
+  margin: var(--wg-space-2) var(--wg-space-2) 0;
+}
+
+.labels-note,
+.labels-drop {
+  flex: none;
+}
+
+/* The judge view scrolls the cursor example as the judge reads it. */
+.labels-judge {
+  height: 100%;
+  min-height: 0;
+  outline: none;
+  overflow-y: auto;
+  padding: var(--wg-space-3) var(--wg-space-4);
+}

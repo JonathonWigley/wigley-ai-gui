@@ -6,8 +6,8 @@ const TOKENS: Record<string, string> = {
   '--wg-fg': '#eee',
   '--wg-accent': '#f80',
   '--wg-accent-tint': '#f803',
-  '--wg-font-mono': 'Menlo',
-  '--wg-text-13': '13px',
+  '--wg-font-terminal': 'Menlo',
+  '--wg-text-terminal': '13px',
 };
 
 function styleOf(tokens: Record<string, string>) {
@@ -33,7 +33,7 @@ describe('readTerminalLook', () => {
     { case: 'no size', token: '', fontSize: 13 },
   ])('readTerminalLook_FontSize_$case', ({ token, fontSize }) => {
     const look = readTerminalLook(
-      styleOf({ ...TOKENS, '--wg-text-13': token }),
+      styleOf({ ...TOKENS, '--wg-text-terminal': token }),
     );
 
     expect(look.fontSize).toBe(fontSize);
