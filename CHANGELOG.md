@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.20.0 — 2026-12-01
+
 ### Added
 
 - A toast can carry an action button, such as Open, that runs a command and closes the toast.
