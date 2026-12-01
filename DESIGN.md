@@ -608,6 +608,24 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   neutral Tag, the item count, an accent `headless` Tag while on, and a `running` StatusDot with `started` while
   started; the last card reads `New chunk`. An empty table shows one empty-state line saying why, and `Space v b` when
   nothing is left to show.
+- **Labels** (`docs/features/grader-labels/design.md`): no side bar. The sheet holds two nested Splits, three panes side
+  by side: criteria (`320px` at first), examples (`420px` at first) and the judge view taking the rest; in a narrow
+  window they stack. The criteria pane is a header (its box hints and the edge prompt to the examples), the status line,
+  then one `row-list` row per criterion: the id, two Meters in the `normal` tone for the test half (`yes <n>/<need>`,
+  `no <n>/<need>`), `n/a · stale · dropped` counts as `fg-tertiary` detail, a `success` `calibrated` Tag when
+  calibrated, a `warning` `pool short <n>` Tag while the pool is short, and `<n> to go` (or `ready`) at the row's end.
+  The examples pane is a header (box hints, edge prompts), the filter bar, the filter box and the rows. The filter bar
+  holds two chip groups, home (All, Private, Public) and state (To label, Labelled, Stale, Dropped, All), each a Button
+  per value, `primary` while on and `ghost` while off, with its key as a control hint on the group's label. An example
+  row is `row-list`: a `lock` Icon while private (an empty cell of its width otherwise), the id in `font-mono`, the
+  split as a neutral Tag, the answer as a Tag (`yes` `success`, `no` `error`, `n/a` neutral, the old answer beside a
+  `warning` `stale` Tag, `dropped` neutral, `—` in `fg-tertiary` for none), the task's first line clipped in
+  `fg-secondary`, and the cursor prompt on the cursor row. The judge view scrolls under a sticky head (the id, the
+  `lock` Icon and a neutral `private` Tag while private, the split and answer Tags): a collapsible `Criterion <id>`
+  section over its body as prose, a `Task` and a `Record` section header each over preformatted `font-mono` text that
+  wraps (never markdown, since it is what the judge reads), `Dropped: <reason>` in `status-warning` on a dropped
+  example, the note line (`fg-tertiary` for `No note.`) and the key row of KeyPrompts. The note and drop-reason boxes
+  open under the judge's head in an InputFrame with their box hints. Each empty pane shows one empty-state line.
 - **Inbox** (`docs/features/work-inbox/design.md`): the section nav is the side bar, under an `Inbox` SectionHeader and
   the `sweep` key hint: a `row-list` row per section with its unseen open count at the end, in `fg-tertiary`, under two
   group headings in `text-11` semibold capitals in `fg-tertiary`: Threads (Needs you, You promised, Waiting on others,
