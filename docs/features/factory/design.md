@@ -206,7 +206,7 @@ publishes the real state and runs the report again.
 
 ## Keys
 
-`docs/keymap.md` holds the binds. In short: `j`/`k`, `gg`/`G`, Enter to review, `R` run the report again, `o` the
+`docs/keymap.md` holds the binds. In short: `j`/`k` and arrows, `gg`/`G`, Enter to review, `R` run the report again, `o` the
 task's report, `gs` the run's session, `h`/`l` between the list and the card, `⌃H`/`⌃L` between findings, `a` approve,
 `x` reject (revert on a notice), `w` keep watching, `i` a reason, `⌘↩` open the apply sheet and apply from it, `y`/`n`
 on the confirm sheet, Esc back, and `Space k f` opens the tab. Every action is a command, and every key shows as a hint beside what it acts on.
