@@ -213,6 +213,17 @@ Defects seen in a drive run, a transcript or the user's own use.
   placeholder and editor in one grid cell, with `pointer-events: none` on the placeholder. Source session: Claude Code
   8fcdd4ae-9a57-46be-b14f-8983301cd442 in /Users/jonathonwigley/Documents/ai.
 
+- **Factory tab shows a twice-started watch as one run** — *agent-ready*: on Mon 30 Nov 2026 six watches
+  (agent-eval, agent-learning, best-practices, context-memory, harness, planning-execution) each ran as two
+  concurrent Claude sessions started at about 17:17Z with the same prompt (for example the harness-watch sessions
+  174188e5 and 1e247359), and each wrote a measures row. The scheduler's run record holds one run per task (row
+  18b5d0cf maps to 174188e5), so the tab's row reads `ran-late`, not `ran-twice`, and `week.notes` has no "started
+  twice" line; the report's runs list does show both. Where the second session came from is unknown: it is not in
+  the scheduler's run record. Find what launched the twin (a second scheduler instance such as the dev app, or a
+  relaunch path), then either stop the double start or have the join count measures runs. Code:
+  `src/plugins/factory/main/schedule-join.ts`. Source session: Claude Code 07006900-6fe0-4781-aa13-c0a21c0846a4 in
+  wigley-ai-gui.
+
 ## Harness seams
 
 What a second harness — Auri (the user's own, `wigley-harness`), Codex, any ACP agent — and the agent settings and
@@ -717,6 +728,11 @@ Duplication and drift with no user-visible defect.
 Defects with no path to the user today, checks waiting on a live window, and test cleanup. Test cleanup goes last
 because the earlier items rewrite many of these tests anyway.
 
+- **`npm run drive -- quit --run <name>` leaves the run's session host alive** — *agent-ready*: `quit` and the
+  documented start-then-quit both refused with "session host still runs" until the `session-host.js` process under
+  `.drive/<run>` was sent SIGTERM by hand. Seen in the factory-tab plan's final drive run. Have `quit` stop the run's
+  own session host. Code: the drive tool (`.agents/skills/drive/SKILL.md` names its script). Source session: Claude
+  Code 07006900-6fe0-4781-aa13-c0a21c0846a4 in wigley-ai-gui.
 - **Explain walk: a self-step label and a hold label on one lane overlap** — *agent-ready*: when a self step and a
   hold opened at the same step fall on one lane, the self-step label (at the step's `y`, right of its loop) and a
   depth-0 hold label (at `y + 8`) draw over each other (`layouts/default/layout.js` walk drawing, `geometry/lanes.ts`
