@@ -613,6 +613,23 @@ describe('createLabelsMain', () => {
     },
   );
 
+  it('drops the wait of a folder the next ready reply no longer names', async () => {
+    const labels = startLabels();
+    const { watchFiles, time } = labels;
+    watchFiles.watchErrors.add('/a');
+    await labels.ready(reply(TWO, { watch: ['/a'] }));
+    expect([...time.armed.values()].map(({ ms }) => ms)).toEqual([
+      WATCH_RETRY_MS,
+    ]);
+
+    await labels.answerRead(reply(TWO, { watch: ['/b'] }));
+    expect(time.armed.size).toBe(0);
+    const readsBefore = labels.cli().reads.length;
+    time.runAfter(WATCH_RETRY_MS);
+
+    expect(labels.cli().reads).toHaveLength(readsBefore);
+  });
+
   it('lands only the newest watch set when an older one is still checking its folders', async () => {
     const labels = startLabels();
     const { watchFiles } = labels;

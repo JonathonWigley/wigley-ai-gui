@@ -176,8 +176,10 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
   };
 
   // Holds `path` off the watches for `WATCH_RETRY_MS`, then reads, so a
-  // folder that keeps failing costs one read per wait.
+  // folder that keeps failing costs one read per wait. A wait already armed
+  // for `path` is replaced, never orphaned.
   const waitToRetry = (path: string) => {
+    clearRetry(path);
     retryTimers.set(
       path,
       timers.set(() => {
