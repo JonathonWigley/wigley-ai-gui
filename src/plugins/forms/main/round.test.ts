@@ -1116,7 +1116,8 @@ describe('roundType.payload', () => {
   ])(
     'a question result carries probe and first_pick $case',
     ({ round, picks, at, expected }) => {
-      const extra = picks === undefined ? {} : { [PROBE_PICKS_BODY_KEY]: picks };
+      const extra =
+        picks === undefined ? {} : { [PROBE_PICKS_BODY_KEY]: picks };
 
       const payload = roundType.payload(
         round(),

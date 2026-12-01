@@ -153,7 +153,9 @@ function questionsOf(round: Round): readonly Question[] {
 }
 
 function isNumberOrNull(value: unknown): value is number | null {
-  return value === null || (typeof value === 'number' && Number.isFinite(value));
+  return (
+    value === null || (typeof value === 'number' && Number.isFinite(value))
+  );
 }
 
 // `raw` as a probe of one of `questionCount` questions, or null when any field
@@ -469,9 +471,7 @@ export function withProbes(
       return lines.length === 0 ? null : lines.join('\n');
     },
     submitMessageSent: (_round, body, queued, nowSeconds) =>
-      queued && drewLine.has(body)
-        ? { settle_audit_posted: nowSeconds }
-        : null,
+      queued && drewLine.has(body) ? { settle_audit_posted: nowSeconds } : null,
     openFields: (round, context) => openProbeFields(round, context, deps),
     shownForm: (round, fields) =>
       withRepeatQuestion(shownRound(round, fields), fields, deps.savedById),

@@ -35,30 +35,33 @@ describe('createMemoryFormStore', () => {
       fields: { probes: [{ index: 0 }] },
       expected: { probes: [{ index: 0 }] },
     },
-  ])('create_StampsAnOpenRecordAndFindsIt with $case', ({ fields, expected }) => {
-    const subject = store();
+  ])(
+    'create_StampsAnOpenRecordAndFindsIt with $case',
+    ({ fields, expected }) => {
+      const subject = store();
 
-    const record = subject.create(
-      MINE,
-      'f1',
-      { heading: 'h' },
-      null,
-      'tu-1',
-      fields,
-    );
+      const record = subject.create(
+        MINE,
+        'f1',
+        { heading: 'h' },
+        null,
+        'tu-1',
+        fields,
+      );
 
-    expect(record).toMatchObject({
-      id: '1000-00000001',
-      outcome: 'open',
-      body: {},
-      session_id: 's1',
-      tool_use_id: 'tu-1',
-      created: 1000,
-      updated: 1000,
-      fields: expected,
-    });
-    expect(subject.newestFor('f1')).toBe(record);
-  });
+      expect(record).toMatchObject({
+        id: '1000-00000001',
+        outcome: 'open',
+        body: {},
+        session_id: 's1',
+        tool_use_id: 'tu-1',
+        created: 1000,
+        updated: 1000,
+        fields: expected,
+      });
+      expect(subject.newestFor('f1')).toBe(record);
+    },
+  );
 
   it.each<{
     case: string;

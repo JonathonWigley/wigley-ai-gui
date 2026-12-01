@@ -242,7 +242,8 @@ export const formsManifest = definePlugin({
     },
     probeBlindMaxPerDay: {
       label: 'Blind probes a day',
-      description: 'The most blind probes drawn in a day, across every session.',
+      description:
+        'The most blind probes drawn in a day, across every session.',
     },
     probeFormatEnabled: {
       label: 'Format probes',

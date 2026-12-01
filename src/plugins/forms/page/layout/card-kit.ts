@@ -614,9 +614,7 @@ function buildQuestionKit(
   kit: AnswerKit,
   input: CardInputs['question'],
 ): QuestionKit {
-  const question = kindItems(card.round, item.kind)[
-    item.index - 1
-  ] as Question;
+  const question = kindItems(card.round, item.kind)[item.index - 1] as Question;
   const blind = blindProbeOf(card.round, item.index - 1);
   const isRepeat = input.probe?.probe === 'repeat';
   const hidesRecommendation = blind !== null || isRepeat;

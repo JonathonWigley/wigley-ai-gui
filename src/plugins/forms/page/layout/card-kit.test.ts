@@ -316,7 +316,7 @@ function probedQuestionKit(
 
 // Whether `node` and every element above it up to `root` show.
 function isShownIn(node: FakeElement, root: FakeElement): boolean {
-  for (let at: FakeElement | null = node; at !== null && at !== root; ) {
+  for (let at: FakeElement | null = node; at !== null && at !== root;) {
     if (at.hidden) {
       return false;
     }
@@ -920,9 +920,7 @@ describe('card kit', () => {
 
     const answer = asFake(card.kit.choiceList(div(), 'all'));
 
-    expect(shownReveal(answer).reasons).toEqual([
-      [2, null, 'Alpha rationale'],
-    ]);
+    expect(shownReveal(answer).reasons).toEqual([[2, null, 'Alpha rationale']]);
   });
 
   it('choiceList_CardBuilds_ObtainsEachRunnerBeforeAnyClick', () => {

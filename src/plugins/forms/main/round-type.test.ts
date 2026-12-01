@@ -811,9 +811,7 @@ describe('withProbes', () => {
   }
 
   // `savedById` over `files`.
-  function byId(
-    files: Record<string, unknown>[],
-  ): ProbeTypeDeps['savedById'] {
+  function byId(files: Record<string, unknown>[]): ProbeTypeDeps['savedById'] {
     return (id) => files.find((file) => file.id === id) ?? null;
   }
 
@@ -872,9 +870,7 @@ describe('withProbes', () => {
       probes: [blind(0, { first_pick: 2, revealed_at: 1_700_000_000 })],
     });
     expect(later).toEqual(picked);
-    expect(afterSave(round, oneAnswer({}), fields, 1_700_000_000)).toBe(
-      fields,
-    );
+    expect(afterSave(round, oneAnswer({}), fields, 1_700_000_000)).toBe(fields);
   });
 
   it.each<{
@@ -1085,32 +1081,26 @@ describe('withProbes', () => {
       entry: { choice: 1, not_applicable: true },
       expected: null,
     },
-  ])(
-    'fieldsAfterSave maps $case',
-    ({ fromPick, entry, expected }) => {
-      const hooks = probeHooks([], byId([SOURCE]));
-      const fields = repeatFields({ pick: fromPick });
-      const repeated = hooks.shownForm(roundWith([question()]), fields);
-      const saved: FormBody = {
-        ...oneAnswer({ choice: 2 }),
-        answers: [
-          answer({ choice: 2 }),
-          answer({ index: 2, ...entry }),
-        ],
-      };
+  ])('fieldsAfterSave maps $case', ({ fromPick, entry, expected }) => {
+    const hooks = probeHooks([], byId([SOURCE]));
+    const fields = repeatFields({ pick: fromPick });
+    const repeated = hooks.shownForm(roundWith([question()]), fields);
+    const saved: FormBody = {
+      ...oneAnswer({ choice: 2 }),
+      answers: [answer({ choice: 2 }), answer({ index: 2, ...entry })],
+    };
 
-      const after = hooks.fieldsAfterSave(repeated, saved, fields, 1000);
+    const after = hooks.fieldsAfterSave(repeated, saved, fields, 1000);
 
-      expect(after.repeat_probes).toEqual([
-        {
-          source_round: 'src-1',
-          source_index: 0,
-          order: [3, 1, 2],
-          pick: expected,
-        },
-      ]);
-    },
-  );
+    expect(after.repeat_probes).toEqual([
+      {
+        source_round: 'src-1',
+        source_index: 0,
+        order: [3, 1, 2],
+        pick: expected,
+      },
+    ]);
+  });
 
   const DECIDED = {
     title: 'Kept the name',
@@ -1248,7 +1238,10 @@ describe('withProbes', () => {
     store.finish(source, 'submitted', oneAnswer({ choice: 1 }));
     const earlier = store.create(
       SESSION,
-      fingerprint(BUILT_IN_KINDS, parseRound(BUILT_IN_KINDS, TWO_QUESTION_ARGS)),
+      fingerprint(
+        BUILT_IN_KINDS,
+        parseRound(BUILT_IN_KINDS, TWO_QUESTION_ARGS),
+      ),
       TWO_QUESTION_ARGS,
       null,
       null,

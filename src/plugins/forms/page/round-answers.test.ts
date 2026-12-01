@@ -196,10 +196,7 @@ describe('choose', () => {
     {
       case: 'never while not applicable',
       draw: BLIND,
-      actions: [
-        { type: 'toggleNotApplicable' },
-        { type: 'choose', number: 1 },
-      ],
+      actions: [{ type: 'toggleNotApplicable' }, { type: 'choose', number: 1 }],
       picks: [],
     },
     {
@@ -220,11 +217,14 @@ describe('choose', () => {
       actions: [{ type: 'choose', number: 1 }],
       picks: [],
     },
-  ])("records a blind question's first pick $case", ({ draw, actions, picks }) => {
-    const state = run(probedRound(draw), ...actions);
+  ])(
+    "records a blind question's first pick $case",
+    ({ draw, actions, picks }) => {
+      const state = run(probedRound(draw), ...actions);
 
-    expect(active(state).probePicks).toEqual(picks);
-  });
+      expect(active(state).probePicks).toEqual(picks);
+    },
+  );
 
   it('does nothing for a number outside the choices', () => {
     expect(apply(onQ1, { type: 'choose', number: 0 })).toBe(onQ1);

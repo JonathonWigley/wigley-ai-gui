@@ -194,7 +194,8 @@ export const PREVIEW_ROUND_ARGS: Record<string, unknown> = {
         'Finds an item by what the user wrote, at the cost of matching drafts.',
       ],
       recommend: 1,
-      rationale: 'Ship the smallest search, and widen it once titles fall short.',
+      rationale:
+        'Ship the smallest search, and widen it once titles fall short.',
     },
     {
       title: 'When to fix the flicker on a session switch',

@@ -113,9 +113,8 @@ function textEntryCount(list: unknown, field: string): number {
   if (!Array.isArray(list)) {
     return 0;
   }
-  return list.filter(
-    (entry) => isJsonObject(entry) && !isBlank(entry[field]),
-  ).length;
+  return list.filter((entry) => isJsonObject(entry) && !isBlank(entry[field]))
+    .length;
 }
 
 // The answer notes of one file, past the questions it sent excluded: the
