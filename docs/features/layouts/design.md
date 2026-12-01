@@ -161,6 +161,7 @@ does.
 | `keys` | `keys.layout` | the help overlay, the which-key shelf, the leader search's rows, the title bar's Keys button |
 | `workflow` | `workflow.layout` | one layout every declared workflow draws with: the status chip under each session row (the level's badge and the stage), the strip above the Chat composer (the stepper's trail and the main action), the side pane beside the transcript (a plan workflow's status, plan checklist by wave and actions; any other's status, count and flat checklist) |
 | `visual` | `visual.layout` | the "drawing visual…" card of an open html block, each closed block's visual around its frame with its widen and expand controls, and the full-size overlay |
+| `explain` | `explain.layout` | the drawing card and error view of each explain block, the lens, compare, walk and tour parts, their shared text, diagram, image and sources parts, and the preview sheet |
 
 Each owner's `layout.d.ts` names its parts exactly.
 

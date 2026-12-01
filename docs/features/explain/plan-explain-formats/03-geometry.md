@@ -1,6 +1,6 @@
 # 03 — Diagram and lane geometry
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: hard · adds the geometry types that 05 and 06 consume, and pins the arrow router
 Wave: 2 · Depends on: 02
@@ -105,3 +105,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit d0a0e525 · proof: diff read: every Produces export present in grid.ts and lanes.ts; wave 2 typecheck passes; lint clean (README.md and agent-plugin/skills/explain/SKILL.md oxfmt failures pre-exist on main) · concerns: label test derives its expected midpoint the same way the router picks it; geometry adds no runtime check for an unknown box or part id (per Decisions)

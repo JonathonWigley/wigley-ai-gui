@@ -1,6 +1,6 @@
 # 04 — Plugin shell, main part and fence frame
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds `ExplainChannel` and the fence seam (`FenceViews`) that 05 and 06 consume
 Wave: 2 · Depends on: 01, 02
@@ -100,3 +100,4 @@ Commit: one commit for the group, with a CHANGELOG line only if `npm run lint:ch
 
 ## Proof
 
+Commit 0faa055b, 654476cf · proof: diff read: contract.ts, tour-git.ts, fence-view.ts, plain-views.ts, both start parts and the manifest wiring present; wave 2 typecheck passes after a test-type fix sent back to the same worker; lint clean (pre-existing oxfmt failures only) · concerns: main/start.test.ts fakes git with a Proxy; parseExplain relies on an exhaustive switch with no default; nothing calls fence.redraw() until 05 wires the layout setting

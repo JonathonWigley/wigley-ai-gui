@@ -178,8 +178,8 @@ Critical path: 02 → 03 → 05 → 06 → 07
 - [x] [Format models and parsers](02-format-models.md)
 
 ### Wave 2
-- [ ] [Diagram and lane geometry](03-geometry.md) — after 02
-- [ ] [Plugin shell, main part and fence frame](04-plugin-shell.md) — after 01, 02
+- [x] [Diagram and lane geometry](03-geometry.md) — after 02
+- [x] [Plugin shell, main part and fence frame](04-plugin-shell.md) — after 01, 02
 
 ### Wave 3
 - [ ] [Layout contract and default layout](05-layout.md) — after 03, 04
@@ -198,7 +198,11 @@ Review base: ea4c7d8d
 ### Groups
 - 01 · hard · 589e54b4 · diff read: fileAt, countCommits, diffStat on Git and in createProcessGit, fileAtHead gone, both fakes updated; wave 1 typecheck passes · concerns: numstat parse assumes an empty path only on renames; countCommits has no NaN guard
 - 02 · hard · 8a199f68 · diff read: every Produces export present in manifest.ts and page/model/*.ts, manifest listed after markdownBlocksManifest, PLUGIN_EXTRAS entry added; wave 1 typecheck, layers, styles, boundary pass; oxfmt applied in efc74812 · concerns: membersOf copied from validate-manifest.ts (core layer not importable) — worth lifting to src/shared later
+- 03 · hard · d0a0e525 · diff read: every Produces export present in grid.ts and lanes.ts; wave 2 typecheck passes; lint clean (README.md and agent-plugin/skills/explain/SKILL.md oxfmt failures pre-exist on main) · concerns: label test derives its expected midpoint the same way the router picks it; geometry adds no runtime check for an unknown box or part id (per Decisions)
+- 04 · hard · 0faa055b, 654476cf · diff read: contract.ts, tour-git.ts, fence-view.ts, plain-views.ts, both start parts and the manifest wiring present; wave 2 typecheck passes after a test-type fix sent back to the same worker; lint clean (pre-existing oxfmt failures only) · concerns: main/start.test.ts fakes git with a Proxy; parseExplain relies on an exhaustive switch with no default; nothing calls fence.redraw() until 05 wires the layout setting
 ### Contract changes
+- 03 grid.ts: RECIPROCAL_OFFSET = Math.min(COL_GAP, ROW_GAP) / 4 exported beside the cell constants (Decisions name it, Produces did not) · consumers: 05 may read it
+- 04 page/start.ts: createExplainFence's redraw() is not wired to anything yet · consumers: 05 connects fence.redraw() to the explain.layout setting change
 ### Rulings
 - resolveCommit lifted to a local in createProcessGit and shared by a resolveRange helper — widens rather than copies the rev-parse run — style only · group 01
 - AGENTS.md git/ entry rewritten to name fileAt, countCommits and diffStat (not in Files; the old line went untrue) — keeps the doc true — none · group 01
@@ -206,5 +210,11 @@ Review base: ea4c7d8d
 - both diagram and image: error at .image and only the diagram is read — avoids a second .image error — none · group 02
 - Wave 1 lint: the changelog check fails because the written-ahead CHANGELOG entry shipped under 1.16.0; group 04 adds the Unreleased Added line — the plugin's first user-visible code lands there — none · main agent
 - oxfmt --check fails on README.md and agent-plugin/skills/explain/SKILL.md on main before this run; left as found (known pre-existing) · main agent
+- 03: an offset arrow moves every point across each segment it belongs to, so corners shift on both axes and every segment stays axis-aligned · group 03
+- 03: an offset arrow's label sits at the midpoint of the pre-offset longest segment (Manhattan length, first on a tie), shifted by the offset · group 03
+- 03: a hold releases on label text only (tag ignored), and only on a later step; a repeat in the same step opens a second span · group 03
+- 03: layoutDiagram_ReciprocalPair_OffsetToOppositeSides lives in grid.test.ts, beside the layoutDiagram it tests · group 03
+- 04: tourStatus runs diffStat and countCommits in sequence, not Promise.all; one catch still covers both · group 04
+- 04: forms and chat manifests carry no comment naming markdown-blocks, so only their dependsOn.page lists changed · group 04
 ### Review rounds
 ### Test gate

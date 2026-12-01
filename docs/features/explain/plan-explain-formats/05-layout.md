@@ -1,6 +1,6 @@
 # 05 — Layout contract and default layout
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · adds the explain `Layout` contract, `ExplainKit` and the part inputs that 06 consumes
 Wave: 3 · Depends on: 02, 03, 04
