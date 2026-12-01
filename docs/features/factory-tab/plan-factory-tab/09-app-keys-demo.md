@@ -1,6 +1,6 @@
 # 09 — Factory keys, demo step, self-test and registration
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds a sample hold to main's report, decision and apply paths, async through a timer
 Wave: 4 · Depends on: 07, 08
@@ -208,3 +208,5 @@ and testing.
 Commit: one commit for the group.
 
 ## Proof
+
+Commit app d8bfe642 · proof: diff read: keymap Factory section and <Leader>kf, C-n scopes; manifest, main and page parts registered after Backlog; holdSample in main start.ts; toDecideOf exported; fixture, self-test script, both demo halves; AGENTS.md self-test list; CHANGELOG line; typecheck and npm run lint pass · concerns: a self-test re-run after a page reload may not log the shown line (status and row count unchanged) and starts with the cursor on Harness watch; first run unaffected
