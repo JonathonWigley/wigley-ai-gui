@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.17.0 — 2026-12-01
+
 ### Added
 
 - The `fonts.terminal` and `fonts.terminalSize` settings pick the session terminal's font and size apart from the code font, such as a Nerd Font for prompt icons.
