@@ -216,7 +216,10 @@ describe('overviewBodyOf', () => {
   const noTasks = {
     text: 'No scheduled tasks this week.',
     isLoading: false,
-    hint: { command: 'scheduling.showMode', label: 'schedule one in Scheduling' },
+    hint: {
+      command: 'scheduling.showMode',
+      label: 'schedule one in Scheduling',
+    },
   };
   const report: FactoryState['report'] = {
     schema: 'factory.report/1',

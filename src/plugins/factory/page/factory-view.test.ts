@@ -462,9 +462,24 @@ describe('factory view keys and toasts', () => {
   });
 
   it.each([
-    { where: 'shown in a focused window', isShown: true, isWindowFocused: true, toasts: 0 },
-    { where: 'shown in an unfocused window', isShown: true, isWindowFocused: false, toasts: 1 },
-    { where: 'hidden in a focused window', isShown: false, isWindowFocused: true, toasts: 1 },
+    {
+      where: 'shown in a focused window',
+      isShown: true,
+      isWindowFocused: true,
+      toasts: 0,
+    },
+    {
+      where: 'shown in an unfocused window',
+      isShown: true,
+      isWindowFocused: false,
+      toasts: 1,
+    },
+    {
+      where: 'hidden in a focused window',
+      isShown: false,
+      isWindowFocused: true,
+      toasts: 1,
+    },
   ])(
     'the batch toast while Factory is $where: $toasts shown, main told',
     ({ isShown, isWindowFocused, toasts }) => {
