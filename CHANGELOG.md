@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.16.0 — 2026-12-01
+
 ### Added
 
 - The `auri:explain` skill describes the decision lens, proposal compare, mechanism walkthrough and change tour blocks, which the app will draw once the `explain` plugin is built.
