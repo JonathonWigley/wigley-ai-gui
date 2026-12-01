@@ -310,7 +310,7 @@ Settled in the 2026-11-09 interview for Wave 4 step 3 of `docs/features/intent-a
 - **One seam for both kinds.** A `PluginSource` hands the catalog its plugins: the built-in source over the compiled
   lists, and the user-folder source over the folder. The catalog is the one live list the host, the switch, the config
   schema and the `core.plugins` slot read, so the fixed lists and `requireListed` are no longer read anywhere else.
-- **Reload on save and by command.** A save under a plugin's folder reloads it once the edits settle, skipping the plugin's `layouts/` folder (the layout registry reloads those)
+- **Reload on save and by command.** A save under a plugin's folder reloads it once the edits settle and only if its files differ from the last load (the watch replays old writes on macOS), skipping the plugin's `layouts/` folder (the layout registry reloads those)
   and editor swap and lock files. The `core.reloadPlugin` command, unbound by default and a drive action,
   reloads a plugin with no change. A reload stops the plugin's dependents too, as a restart does, so a dependent never
   holds the old run's exports.

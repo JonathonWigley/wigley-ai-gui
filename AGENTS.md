@@ -727,7 +727,7 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   user-folder source, a user plugin with a built-in's id replacing the whole built-in, and the host, the switch, the
   config schema and the `core.plugins` slot read it. `validateManifest` runs at load the checks `definePlugin` makes at
   compile time. Main imports `main.js` from a per-revision copy of the folder; the page imports `page.js` on the
-  `wigley-plugin:` scheme. A save reloads the plugin once the edits settle, and `core.reloadPlugin` (no default key)
+  `wigley-plugin:` scheme. A save reloads the plugin once the edits settle, when its files differ from the last load, and `core.reloadPlugin` (no default key)
   reloads it with no change; a reload stops its dependents too. A load that fails keeps the last good version and shows the error as a
   config problem and on its Settings row. Settings and binds under a plugin that is not loaded are kept and ignored.
   Each load copies the folder to `<userData>/plugin-code/<id>/<revision>/`; a plugin's first load in a launch deletes the revisions an earlier launch left, and `loadAll` deletes the copies of plugins no longer in the folder.
