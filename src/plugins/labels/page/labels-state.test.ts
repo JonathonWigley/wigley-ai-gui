@@ -466,9 +466,11 @@ describe('labelsReducer', () => {
       read(ROWS),
     );
 
-    expect([state.example, state.pendingExample, state.isPendingUndo]).toEqual(
-      ['e4', null, false],
-    );
+    expect([state.example, state.pendingExample, state.isPendingUndo]).toEqual([
+      'e4',
+      null,
+      false,
+    ]);
   });
 
   it('undone_FiltersHideTheExample_CursorKeptAndHiddenSet', () => {
