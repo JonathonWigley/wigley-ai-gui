@@ -49,7 +49,11 @@ row, and always with its label, unless a plugin holds `showOnly` on it.
   selection after a close move only among those rows. The latest hold wins; disposing it shows what the hold below
   asked for, or every section.
 
-- **Plugin sections** come after Recent, by their `order`, a tie in registration order. A claimed row leaves its
+- **Plugin sections** come after Recent, by their `order`, a tie in registration order; a section registered with
+  `placement: 'top'` comes before Favorites instead (the Managers section, `docs/features/managers/design.md`;
+  planned, not built yet). A section's `parentOf` nests a claimed row under another row of the same section, and a
+  parent row folds: its fold state sits in the sessions page's `uiState`, `za` on the list cursor or a click on its
+  chevron toggles it, and a folded parent's rows leave the drawn order. A claimed row leaves its
   project group and sits in its section, newest arrival first; a row two sections claim goes to the lower `order`.
   A claimed row is not a drop target and has no project group, so it takes no part in favorites.
 
@@ -107,5 +111,6 @@ DragReorder primitive (`DESIGN.md` § Primitives).
 
 ## Out of scope
 
-- Folding a group: the header can take a chevron later without moving anything else.
+- Folding a project group: the header can take a chevron later without moving anything else. Rows nested in a
+  plugin section fold (Plugin sections, above).
 - Dragging rows: a row's hand order would last only as long as its session.

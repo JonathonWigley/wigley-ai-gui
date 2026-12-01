@@ -616,9 +616,9 @@ User-facing features, those other work builds on first.
   touches to build; build none of them in this item. For each touch, draw the Sessions side bar as it is now and with
   the touch, through `auri:visuals`, from the default sessions layout (`src/plugins/sessions/layouts/default/`) and
   `DESIGN.md` tokens, and send them in one forms round with a build-or-skip question per touch. The touches:
-  a row whose session has new output the user has not seen draws its title in bold, in place of a badge; a session
-  that started other sessions (`start_session`) shows an "N children" chip; and a filter menu in the side bar head
-  that hides idle, scheduled or headless sessions. Add any other side bar touch Orca's worktree sidebar shows
+  a row whose session has new output the user has not seen draws its title in bold, in place of a badge; and a filter menu in the side bar head
+  that hides idle, scheduled or headless sessions. A session that started others is covered by managers
+  (`docs/features/managers/design.md`), which replaces the "N children" chip. Add any other side bar touch Orca's worktree sidebar shows
   (https://orca.dev/docs/model/worktrees) that Auri lacks. Each touch the user picks becomes its own follow-up.
   Source session: Claude Code 54f5371c-c3cb-4a34-bee8-bf218fc06e72 in ~/Documents/ai.
 - **Headless sessions run in a throwaway tree** — *needs a feature plan*: a session the user marks headless runs
