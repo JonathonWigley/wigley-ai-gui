@@ -615,12 +615,13 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   control hint, disabled with no decision. The views:
   - **Overview:** plain prose at `text-13` in a sheet padded `space-4` to `space-5`. The `Factory` heading, one
     sentence on what the tab is, and `R refresh` as a box hint. Then a `Needs your attention` Card with the
-    `attention` edge, drawn only when it holds an item: the undecided count in semibold, each blocker, each paused
+    `attention` edge, drawn only when it holds an item: main's error, the undecided count in semibold, each blocker, each paused
     task and each missed run. Then four counts (scheduled, ran, paused, missed) in tabular numerals, and one line in
     `text-12` `fg-tertiary` on late or twice-started runs. Then one table of every scheduled task due this week:
     Task, Scheduled, Result (a StatusDot and its text, `warning` when the run left a note), To decide (semibold
-    `status-warning` above 0, else `–` in `fg-tertiary`) and a `Review ›` Button on a task with findings. The cursor
-    row takes the focus ring, and its cursor prompt holds `o report` and `gs session`. No stage dots, funnel or jargon.
+    `status-warning` above 0, else `–` in `fg-tertiary`) and a `Review ›` Button on a task with findings, else a
+    `Session ›` Button on a task whose run has a session. The cursor row takes the focus ring, and its cursor prompt
+    holds `o report` while its factory has a report and `gs session` while its newest run has a session. No stage dots, funnel or jargon.
   - **Walk:** a header (`‹ Factory` in `fg-link`, `/`, the task name in semibold, and the edge prompt `⌃H ‹ <n> of <m>
     › ⌃L`) over a Split: the findings mini-list at the start (`240px` at first, `160px` least) and the card at the end.
     A mini-list item is a mark then the title, the kind under it in `text-12` `fg-tertiary`; the marks are `●` for the

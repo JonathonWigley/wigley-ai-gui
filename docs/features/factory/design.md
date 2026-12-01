@@ -10,6 +10,7 @@
 - **The overview** — the sentence, Needs your attention, the counts, the task table.
 - **The walk** — one finding at a time, its card, the decisions.
 - **Apply** — the decisions file, the apply session, its steps, the finish.
+- **The sample hold** — the sample week the demo step and the self-test publish.
 - **How it surfaces** — the dot, the toast and the open on focus.
 - **Keys** — the short list; `docs/keymap.md` holds the binds.
 - **Seams** — what the plugin reads and offers.
@@ -62,8 +63,10 @@ report.py report ──► factory main ──► factory.state ──► Factor
                                   report_factory_step ─────┘ (each decision's result)
 ```
 
-- Main runs the report at start, on `factory.refresh`, when the pick changes, after an apply finishes, and 2 s after the
-  last change under any path the report's `watch` names, watched recursively so a ledger's `candidates/` counts.
+- Main runs the report at start, on `factory.refresh`, when the pick changes, after an apply finishes, at a local midnight
+  that finds no report of the current week, and 2 s after the last change under any folder the report's `watch` names,
+  watched recursively so a ledger's `candidates/` counts. A watched path that is not a folder is skipped and logged. Runs
+  are serial; a pick change or the stop drops the run in flight and its result.
 - A run that exits 2 is the script's refusal: its one stderr line is the error shown. Any other failure shows stderr's
   last non-empty line. A failed run keeps the last good report in the state beside the error.
 - Main joins the report with `scheduling.state` on every change of either, and again at the next instant a row's
@@ -77,12 +80,17 @@ Main publishes `factory.state` (`FactoryState` in `src/plugins/factory/contract.
 - `week`: the week's Monday, the four counts and the notes line.
 - `tasks`: one `FactoryTaskRow` per scheduled task due this week.
 - `report`: the last good report, or null.
-- `decisions`: the user's saved decision per finding, by `<factory>/<slug>`. Kept in plugin data, so a restart keeps
-  them; a finding the newest report no longer lists loses its decision.
+- `decisions`: the user's saved decision per finding, by `<factory>/<slug>`. A finding the newest report no longer lists
+  loses its decision and its failure.
 - `failures`: the last apply's error per failed finding.
 - `apply`: the running or last apply: its phase, its session row, and one step per decision.
 - `unseen`: the finished factory runs this week the user has not seen in Factory mode, which the activity item's dot
   shows.
+
+Main keeps `decisions`, `failures`, `apply` (with the running apply's decisions file), the seen runs, and the days of the
+last batch toast and of a pending open in `store.json` in the plugin's data folder, through one writer; every change
+saves the whole store. A `store.json` that cannot be read or has a field of the wrong type is logged, starts the store
+empty, and is never overwritten.
 
 ## The schedule join
 
@@ -146,39 +154,61 @@ Main publishes `factory.state` (`FactoryState` in `src/plugins/factory/contract.
   with a link to the session, and a done sheet with each result.
 - `factory.apply` writes the decisions file (contract B) to `apply/decisions-<UTC stamp>.json` in the plugin's data
   folder, and launches one session through chat's `launch` in the strategy's `folder`, unattended with the harness's
-  most permissive launch, its first message the strategy's `apply` with `{decisions}` replaced.
+  `auto` permissions, its first message the strategy's `apply` with `{decisions}` replaced.
 - The session reports each decision through the `report_factory_step` tool, which answers only that session:
   `{factory, slug, result: done | failed, detail}`. A `done` step clears that finding's decision and failure.
-- The apply finishes on the first turn end after every decision has reported a step, or when the session closes. A
-  turn can end while the session's subagents still run, so a turn end with a step unreported does not finish it. A
-  decision with no step reported at the finish fails with "no result reported".
-  Each failed decision moves its error to `failures` and goes back to undecided. Main then runs the report again.
-- Decisions not yet applied survive a restart, and so does a running apply: after the restart it waits on the restored
-  session's turn end or close, or finishes when chat no longer holds the row.
+- `factory.apply` refuses with a message when no strategy is picked, when the report is not ready, when an apply is
+  already running, when no decision is saved, and when chat has no profile to run the session; a failed write or launch
+  resets the apply and shows an error toast, "Apply did not start: …".
+- The apply finishes on the first turn end of its session after every decision has reported a step, or when the session
+  closes, or when its process crashes. A turn can end while the session's subagents still run, so a turn end with a step
+  unreported does not finish it. A decision with no step reported at the finish fails with "no result reported"; a crash
+  fails each with "apply session crashed". Each failed decision moves its error to `failures` and goes back to
+  undecided; the decisions file is deleted. Main then runs the report again.
+- Decisions not yet applied survive a restart, and so does a running apply: once chat restored its rows, the apply
+  finishes with "apply session lost" when chat no longer holds the row, finishes when the row rests idle with every step
+  reported, and otherwise waits on the row's turn end, close or crash.
+- `decide` and `undecide` refuse a finding the report does not list, a decision the finding's queue does not take (a card
+  takes approve, reject and keep; a notice takes revert and keep), a revert of a notice whose status is `rejected`, and a
+  finding a running apply carries. `decide` clears the finding's failure.
+
+## The sample hold
+
+The demo step and the self-test publish a sample week through `holdSample`. While one is held, no report runs, no watch
+or join publishes and no surfacing acts; `decide`, `undecide` and `apply` change the sample alone, and its apply
+finishes every step `done` on the next timer tick, writing no file and launching no session. Disposing the hold
+publishes the real state and runs the report again.
 
 ## How it surfaces
 
 - **Dot.** Each factory run that finishes this week, unseen in Factory mode, counts in `unseen`, and the page shows it
   as the activity item's count (`ModeHandle.setCount`). Showing the mode marks every finished run seen.
-- **Toast.** Once every factory task due today has settled and at least one ran, the page shows one toast,
-  "Today's factory runs are done.", with an **Open** button that shows Factory mode, once per day. The button is the
-  core toast's optional action, and such a toast shows for 10 s.
+- **Toast.** Once every unpaused factory task due today has settled (none upcoming or running), at least one ran, and none
+  has another occurrence before the next local midnight, main asks the page for one toast, "Today's factory runs are
+  done.", with an **Open** button that shows Factory mode, once per day. No toast shows while the user is looking at
+  Factory mode in a focused window. The button is the core toast's optional action: a toast with an action shows for
+  10 s, and a click on its button runs the command and closes it.
 - **Open on focus.** When that moment comes while the app is not focused, the next time the window gains focus the app
-  shows Factory mode, once per day.
+  runs `factory.open`, once per day. A focus that finds no page to run it keeps the mark; a mark from an earlier day is
+  dropped.
 - The app raises no system notification.
 
 ## Keys
 
-`docs/keymap.md` holds the binds. In short: `j`/`k` and arrows, `gg`/`G`, Enter to review, `h`/`l` between the list
-and the card, `⌃H`/`⌃L` between findings, `a` approve, `x` reject, `w` keep watching, `i` a reason, `⌘↩` apply, Esc
-back, and `Space k f` opens the tab. Every action is a command, and every key shows as a hint beside what it acts on.
+`docs/keymap.md` holds the binds. In short: `j`/`k`, `gg`/`G`, Enter to review, `R` run the report again, `o` the
+task's report, `gs` the run's session, `h`/`l` between the list and the card, `⌃H`/`⌃L` between findings, `a` approve,
+`x` reject (revert on a notice), `w` keep watching, `i` a reason, `⌘↩` open the apply sheet and apply from it, `y`/`n`
+on the confirm sheet, Esc back, and `Space k f` opens the tab. Every action is a command, and every key shows as a hint beside what it acts on.
 
 ## Seams
 
-- Reads: contributions' `registerFeature`, `strategies` and `onChanged` (key `factory`); `scheduling.state`;
-  `core.mode` and `core.windowFocused`; chat's `turnFinished` and `sessionClosed`.
-- Runs: `services.processes` (`resolveProgram('python')`, `run`), `services.files.watch`, chat's `launch`.
-- Offers: the `factory.state` slot, the Factory commands, and the `report_factory_step` tool through sessions'
-  `contributeTools`.
+- Reads: contributions' `registerFeature`, `strategies`, `ready` and `onChanged` (key `factory`); `scheduling.state`;
+  `coreModeSlot` and `coreWindowFocusedSlot`; chat's `chat.turnFinished`, `chat.sessionClosed` and `chat.processEnded`
+  events, `chatSessionSlot`, `restored`, `profileOf` and `defaultProfile`; sessions' `sessionsRowsSlot`.
+- Runs: `services.processes` (`resolveProgram('python')`, `run`), `services.files.watch`, `services.window.isFocused`,
+  chat's `launch`, `api.commands.runFor('factory.open')` for the open on focus, whose `ran` or skipped outcome says
+  whether a page took it; the page runs sessions' `selectRow` and docs' `openDoc`.
+- Offers: the `factory.state` slot, the Factory commands, the `report_factory_step` tool through sessions'
+  `contributeTools`, the `toast` channel message, and the Factory layout contract through `api.layouts.register`.
 - Contracts with the plugin: A (the report JSON), B (the decisions file), C (`report_factory_step`) and D (the
   `auri.json` section), stated in the wigley plugin's `scripts/factory/README.md`.

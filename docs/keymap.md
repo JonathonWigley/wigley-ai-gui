@@ -130,7 +130,7 @@ hjkl is the direction in every layer; the modifier picks the verb.
   the card, `Ctrl+h`/`Ctrl+l` the previous and next finding, `a` approve, `x` reject (on a notice, revert), `w` keep
   watching and `i` the reason box (`Enter` saves it, `Esc` drops it); after the last finding `Enter` opens the next
   task; `Cmd+Enter` opens the apply sheet from the overview, the walk and the summary, and applies from it, where `y` applies too and `n`
-  or `Esc` goes back; on the running and done sheets `gs` opens the apply session. `Esc` steps back one view. The Sessions list's cursor row also takes `s` favorite its project,
+  or `Esc` goes back; on the running and done sheets `gs` opens the apply session and `Enter` or `Esc` closes the sheet. `Esc` steps back one view. The Sessions list's cursor row also takes `s` favorite its project,
   `J`/`K` move its project among the favorites, `r` rename and `d` close, as the docs tree's `s`, `r` and `d` do; `Esc`
   returns to the focused pane.
 - **Every list picker** takes the same keys: `j`/`k`, `gg`/`G`, `Enter` and `l` choose, `/` filters, `Esc` closes.

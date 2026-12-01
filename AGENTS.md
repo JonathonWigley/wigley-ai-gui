@@ -448,16 +448,21 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  reader and kit), layouts/ (the backlog Layout contract and the built-in `default` layout);
                  `docs/features/backlog/design.md`
   factory/       manifest.ts, contract.ts (contract A's `FactoryReport` types, `FactoryDecision`, `DecisionKey`, the
-                 `factory.state` slot, `FactoryChannel`, `FACTORY_MODE_ID`), main/ (`factory-reader.ts`, the reader of the
-                 `factory` section of `auri.json`; runs the picked strategy's `report.py report` through `services.processes`,
-                 again 2 s after a change under a path its `watch` names; `schedule-join.ts`, the pure join of the report
-                 with `scheduling.state` into each task's row, counts and notes; the decisions, failures, apply record and
-                 seen runs in `store.json` in its plugin data, with one writer; `factory.apply`, which writes the decisions
-                 file and launches the apply session through chat's `launch`; the `report_factory_step` tool through
-                 sessions' `contributeTools`, answering only that session; the finish on its `turnFinished`; the unseen
-                 count, the once-a-day toast and the open on focus), page/ (Factory mode: the overview, the task walk and
-                 the apply sheets), layouts/ (the factory Layout contract and the built-in `default` layout);
-                 `docs/features/factory/design.md`
+                 `factory.state` slot, `FactoryChannel`, `FACTORY_MODE_ID`, `factoryReviewTaskCommand`), main/
+                 (`factory-reader.ts`, the reader of the `factory` section of `auri.json`; `report-run.ts`, which runs the
+                 picked strategy's `report.py report` through `services.processes` and parses its stdout; `start.ts`, which
+                 runs it at each pick and again 2 s after a change under a path its `watch` names; `schedule-join.ts`, the
+                 pure join of the report with `scheduling.state` into each task's row, counts and notes; `factory-store.ts`,
+                 the decisions, failures, apply record and seen runs in `store.json` in its plugin data, with one writer;
+                 `decisions.ts`, the pure changes to that store and the decisions file of contract B; `factory.apply`, which
+                 writes the decisions file and launches the apply session through chat's `launch`; `step-tool.ts`, the
+                 `report_factory_step` tool through sessions' `contributeTools`, answering only that session; the finish on
+                 chat's `turnFinished`, `sessionClosed` and `processEnded`; `surfacing.ts`, the unseen count and the done
+                 batch behind the once-a-day toast and the open on focus; `holdSample`, which the demo step and the
+                 self-test (`selftest-fixture.ts`, `selftest-script.ts`) use to publish a sample week), page/ (Factory mode:
+                 `factory-state.ts`, the pure view state; `factory-model.ts`, the layout inputs; `factory-view.ts`, the
+                 overview, the task walk and the apply sheets; layout/, the layout reader and kit), layouts/ (the factory
+                 Layout contract and the built-in `default` layout); `docs/features/factory/design.md`
   work/          manifest.ts, contract.ts (the `work.state` slot, the keyed `work.details` slot of each ticket's and
                  thread's stored detail, the work commands including `workCommentCommand` and the `comment` job
                  (`WorkJob`, `WorkChannel.comment`), `WorkChannel`, `columnForStatus`), contract.test-support.ts (the
