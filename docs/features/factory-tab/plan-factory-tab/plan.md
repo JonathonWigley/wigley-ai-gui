@@ -454,4 +454,6 @@ Review base: 6ef61880
 - 13: design.md drops 'and arrows' from Keys: no mode in keymap.ts binds arrows, so the app's standard keys never held them · group 13
 - 13: wigley-ai-marketplace/AGENTS.md lists factory among the auri.json sections (outside 13's file list) · group 13
 ### Review rounds
+- Round 1: implementation review of app 6ef61880..7a5b8098 and ai a1896dfd8..afc344739, 5 lanes — NEEDS FIXES: 1 critical, 6 important, 32 minor, 1 pre-existing (scratchpad review-7a5b8098.md). Lead-applied doc fixes app b58533d3, ai 265adcb29. Open app items took their recommendations (AGENTS.md § Review): 8 toast, 9 late step, 17 empty states, 18 arrows, 24 › labels fixed; 13 self-test shown line left (a re-run in one page load with the real state already ready/4 tasks). ai form sent for 7 (evidence grade) and 39 (review card evidence); 38 version bump decided kept.
+- Fix range 1 risk: High — app ab741362 11311efb 07dbd6c2 6a6c334c 1ce435a2 change the apply sheets, surfacing, the toast contract (factory.state.batchToastDay, batchToastShown invoke) and core key notation; ai eee171f35 Medium — new ledger reader used by four commands. Re-review: correctness lane on those commits.
 ### Test gate
