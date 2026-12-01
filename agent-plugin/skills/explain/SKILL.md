@@ -181,6 +181,7 @@ has moved past it.
   "what": "…",
   "repo": "/abs/path/to/clone",
   "branch": "main",
+  "base": "a1b2c3d",
   "commit": "3f2a91c",
   "at": "2026-12-01T14:05:00Z",
   "stops": [
@@ -189,8 +190,9 @@ has moved past it.
 }
 ```
 
-- `repo` is the clone's absolute path; `commit` is the commit the tour describes. The header shows the commit, the
-  time and the diff's size, which the app counts from git.
+- `repo` is the clone's absolute path. The tour describes the diff from `base` to `commit`: `base` is the commit the
+  work started from, `commit` the last commit it describes. The header shows the commit, the time and the diff's
+  size, which the app counts from git.
 - When `branch` has moved past `commit`, the header warns how many commits it is behind.
 - A stop's `lines` is one range, `start-end`. `kind` is `new`, `changed` or `removed`. Stops draw in the order given:
   the order a reviewer should read them in.
