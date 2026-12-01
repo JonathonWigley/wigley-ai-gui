@@ -622,6 +622,7 @@ describe('createLabelsMain', () => {
       WATCH_RETRY_MS,
     ]);
 
+    labels.main.refresh();
     await labels.answerRead(reply(TWO, { watch: ['/b'] }));
     expect(time.armed.size).toBe(0);
     const readsBefore = labels.cli().reads.length;
