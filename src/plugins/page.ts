@@ -44,10 +44,9 @@ import { workBoardPagePart } from './work-board/page/start';
 import { workInboxPagePart } from './work-inbox/page/start';
 import { workflowPagePart } from './workflow/page/start';
 
-// Every built-in plugin's page part, in start order where no dependency says
-// otherwise. `keys` starts first, so its Keys button contributes to the title
-// bar's end ahead of every other plugin's; `markdown-blocks` next, so its
-// blocks are registered before any markdown owner draws.
+// Every built-in plugin's page part, looked up by id. The page does not start
+// them in this order: it starts them in `dependencyOrder` over the served
+// manifests (`pagePartIds`), which follow `builtInManifests`.
 export const pageParts: readonly PagePart[] = [
   keysPagePart,
   markdownBlocksPagePart,
