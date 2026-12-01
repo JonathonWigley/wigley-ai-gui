@@ -1,6 +1,6 @@
 import type { Clock, Timers } from '../../../contracts/ambient';
-import type { Disposable } from '../../../contracts/disposable';
 import type { CommandKey } from '../../../contracts/commands';
+import type { Disposable } from '../../../contracts/disposable';
 import type { ScrollStep } from '../../../contracts/editor';
 import type { PluginLog } from '../../../contracts/log';
 import type { MarkdownRenderer } from '../../../contracts/markdown';
@@ -156,6 +156,8 @@ export interface FactoryViewDeps {
   // Runs the command `key` with `arg`, as a click does.
   runKey<A>(key: CommandKey<A>, arg: A): void;
   isShown(): boolean;
+  // Whether the app's window has the OS focus.
+  isWindowFocused(): boolean;
   // The title bar's detail.
   setContext(detail: string): void;
   // The activity item's count; null for none.
@@ -175,7 +177,8 @@ export interface FactoryViewDeps {
 export interface FactoryView {
   sheet: HTMLElement;
   // Main's `factory.state` value. A `batchToastDay` this view has not shown
-  // shows the batch toast once and tells main through `batchToastShown`.
+  // shows the batch toast once, unless Factory shows in a focused window,
+  // and either way tells main through `batchToastShown`.
   stateChanged(state: FactoryState): void;
   // Main's toast message: shown with the Open action when it offers one.
   toastReceived(toast: FactoryToast): void;
@@ -1179,7 +1182,10 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
       const day = state.batchToastDay;
       if (day !== null && day !== shownBatchToastDay) {
         shownBatchToastDay = day;
-        showToast(BATCH_TOAST);
+        const isLookingAtFactory = deps.isShown() && deps.isWindowFocused();
+        if (!isLookingAtFactory) {
+          showToast(BATCH_TOAST);
+        }
         deps.batchToastShown(day);
       }
       if (

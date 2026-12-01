@@ -623,8 +623,8 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
     `Session ›` Button on a task whose run has a session. The cursor row takes the focus ring, and its cursor prompt
     holds `o report` while its factory has a report and `gs session` while its newest run has a session. No stage dots, funnel or jargon.
     Each empty state is one empty-state line: `Running the factory report…` in `fg-tertiary` in place of the counts
-    and the table until the first report comes, `No scheduled tasks this week.` in place of a table with no row, and
-    with no pick the pick problem under the heading.
+    and the table until the first report comes, `No scheduled tasks this week.` with the `Space k t schedule one in
+    Scheduling` hint in place of a table with no row, and with no pick the pick problem under the heading.
   - **Walk:** a header (`‹ Factory` in `fg-link`, `/`, the task name in semibold, and the edge prompt `⌃H ‹ <n> of <m>
     › ⌃L`) over a Split: the findings mini-list at the start (`240px` at first, `160px` least) and the card at the end.
     A mini-list item is a mark then the title, the kind under it in `text-12` `fg-tertiary`; the marks are `●` for the

@@ -133,8 +133,8 @@ empty, and is never overwritten.
 - One table of every task due this week: Scheduled, Result, To decide and a **Review ›** button. A task with no
   factory has no To decide count; its row links its run session.
 - Empty states, each one line: `Running the factory report…` in place of the counts and the table until the first
-  report comes (before main's first state, and while the first report runs); `No scheduled tasks this week.` in place
-  of a table with no row; and, with no pick, the pick problem under the heading, the counts and the table kept.
+  report comes (before main's first state, and while the first report runs); `No scheduled tasks this week.`, with
+  the key that opens Scheduling mode, in place of a table with no row; and, with no pick, the pick problem under the heading, the counts and the table kept.
 - 13px body text in a sheet with 16–20px padding, tabular numbers in the table, and no stage dots, funnel or jargon.
 
 ## The walk

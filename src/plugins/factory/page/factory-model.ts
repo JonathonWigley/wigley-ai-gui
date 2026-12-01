@@ -223,11 +223,13 @@ export interface OverviewBody {
 const LOADING_LINE: EmptyInput = {
   text: 'Running the factory report…',
   isLoading: true,
+  hint: null,
 };
 
 const NO_TASKS_LINE: EmptyInput = {
   text: 'No scheduled tasks this week.',
   isLoading: false,
+  hint: { command: 'scheduling.showMode', label: 'schedule one in Scheduling' },
 };
 
 // The overview's body for main's state, null before its first value: the
@@ -256,7 +258,7 @@ export function overviewBodyOf(data: FactoryState | null): OverviewBody {
   return {
     pickProblem:
       data.status === 'unbound'
-        ? { text: data.error ?? '', isLoading: false }
+        ? { text: data.error ?? '', isLoading: false, hint: null }
         : null,
     attention,
     hasStats: true,

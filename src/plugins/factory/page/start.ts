@@ -29,7 +29,8 @@ const TITLE = 'Factory';
 // names. `open` shows the mode, and does nothing while it shows. Each
 // `factory.state` value goes to the view and sets the activity item's count
 // from `unseen`; a `batchToastDay` the page has not shown shows the batch
-// toast and tells main through `batchToastShown`. Main's toast messages show
+// toast, unless the mode shows in a focused window, and tells main through
+// `batchToastShown`. Main's toast messages show
 // as core toasts, with an Open action that runs `factory.open` when the
 // message offers one. The demo
 // step's page half shows the mode over the sample week main holds.
@@ -64,6 +65,7 @@ export const factoryPagePart: PagePart<typeof factoryManifest> = {
       pushScope: (scope) => api.keys.pushScope(scope),
       runKey: keyRunner(api.commands, services.log),
       isShown: () => isShown,
+      isWindowFocused: () => document.hasFocus(),
       setContext(detail) {
         context = detail;
         addedMode?.setContext({ title: TITLE, detail });

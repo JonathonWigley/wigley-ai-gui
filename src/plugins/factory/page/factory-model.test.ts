@@ -7,7 +7,7 @@ import type {
   FactoryTaskRow,
   FactoryTrialCell,
 } from '../contract';
-import type { AttentionItemInput } from '../layouts/layout';
+import type { AttentionItemInput, EmptyInput } from '../layouts/layout';
 import {
   applyLabel,
   attentionItems,
@@ -208,8 +208,16 @@ describe('attentionItems', () => {
 });
 
 describe('overviewBodyOf', () => {
-  const loading = { text: 'Running the factory report…', isLoading: true };
-  const noTasks = { text: 'No scheduled tasks this week.', isLoading: false };
+  const loading = {
+    text: 'Running the factory report…',
+    isLoading: true,
+    hint: null,
+  };
+  const noTasks = {
+    text: 'No scheduled tasks this week.',
+    isLoading: false,
+    hint: { command: 'scheduling.showMode', label: 'schedule one in Scheduling' },
+  };
   const report: FactoryState['report'] = {
     schema: 'factory.report/1',
     generated: '',
@@ -221,9 +229,9 @@ describe('overviewBodyOf', () => {
   it.each<{
     case: string;
     data: Partial<FactoryState> | null;
-    pickProblem: { text: string; isLoading: boolean } | null;
+    pickProblem: EmptyInput | null;
     hasStats: boolean;
-    tableEmpty: { text: string; isLoading: boolean } | null;
+    tableEmpty: EmptyInput | null;
   }>([
     {
       case: "before main's first state",
@@ -263,7 +271,7 @@ describe('overviewBodyOf', () => {
     {
       case: 'no pick, tasks still listed',
       data: { status: 'unbound', error: 'Pick a factory.', tasks: [row()] },
-      pickProblem: { text: 'Pick a factory.', isLoading: false },
+      pickProblem: { text: 'Pick a factory.', isLoading: false, hint: null },
       hasStats: true,
       tableEmpty: null,
     },

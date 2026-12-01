@@ -12,7 +12,7 @@ import type {
 // Slots. A slot member places an element the app owns or fills:
 // - `top` → `div.factory-overview-top`; the app draws into it on each render, in order: `header` once main's first
 //   state came; an `empty` line with main's pick problem while no strategy is picked; `attention` while it has an
-//   item; `stats` unless the first report is running; then `columns` while the table has a row, else an `empty` line
+//   item; `stats` once main's first state came, unless the first report is running; then `columns` while the table has a row, else an `empty` line
 //   in place of the table: `Running the factory report…` while the first report runs (before main's first state too),
 //   else `No scheduled tasks this week.`.
 // - `rows` → `ol.factory-task-rows`; the app replaces its children with one `taskRow` per task on each render, and
@@ -50,10 +50,12 @@ export interface AttentionInput {
   items: readonly AttentionItemInput[];
 }
 // One empty-state line saying why the overview shows nothing there. `isLoading`: the line waits on the report, drawn
-// in `fg-tertiary`.
+// in `fg-tertiary`. `hint`: the action that fills it, drawn after the text with
+// `kit.keyHint(line, hint.command, { label: hint.label })`; null for none.
 export interface EmptyInput {
   text: string;
   isLoading: boolean;
+  hint: PromptActionInput | null;
 }
 // The week's four counts; `note` is the week's notes line, null for none.
 export interface StatsInput {

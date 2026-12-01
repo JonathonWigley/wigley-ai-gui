@@ -147,6 +147,12 @@ const layout = {
     const line = kit.emptyState(parent, input.text);
     line.classList.add('factory-empty');
     line.classList.toggle('is-loading', input.isLoading);
+    if (input.hint !== null) {
+      kit.keyHint(line, input.hint.command, {
+        label: input.hint.label,
+        className: 'factory-hint',
+      });
+    }
     return line;
   },
   columns(parent, kit) {

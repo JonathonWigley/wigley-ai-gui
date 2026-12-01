@@ -117,6 +117,7 @@ function factorySetup(
   options: {
     decisions?: FactoryState['decisions'];
     isShown?: boolean;
+    isWindowFocused?: boolean;
   } = {},
 ) {
   const runs: [string, unknown][] = [];
@@ -170,6 +171,7 @@ function factorySetup(
     },
     runKey: (key, arg) => runs.push([key.id, arg]),
     isShown: () => mode.isShown,
+    isWindowFocused: () => options.isWindowFocused ?? false,
     setContext: () => undefined,
     setCount: () => undefined,
     batchToastShown: (day) => toastsShown.push(day),
@@ -458,4 +460,23 @@ describe('factory view keys and toasts', () => {
     ]);
     expect(setup.toastsShown).toEqual(['2026-11-30', '2026-12-01']);
   });
+
+  it.each([
+    { where: 'shown in a focused window', isShown: true, isWindowFocused: true, toasts: 0 },
+    { where: 'shown in an unfocused window', isShown: true, isWindowFocused: false, toasts: 1 },
+    { where: 'hidden in a focused window', isShown: false, isWindowFocused: true, toasts: 1 },
+  ])(
+    'the batch toast while Factory is $where: $toasts shown, main told',
+    ({ isShown, isWindowFocused, toasts }) => {
+      const setup = factorySetup({ isShown, isWindowFocused });
+
+      setup.view.stateChanged({
+        ...factoryState(),
+        batchToastDay: '2026-11-30',
+      });
+
+      expect(setup.toasts).toHaveLength(toasts);
+      expect(setup.toastsShown).toEqual(['2026-11-30']);
+    },
+  );
 });
