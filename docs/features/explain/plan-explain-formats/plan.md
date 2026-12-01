@@ -240,4 +240,7 @@ Review base: ea4c7d8d
 - review: branch rebased onto origin/main 8b6ea268 (1.18.0) after the review merge; CHANGELOG and README conflicts resolved by keeping 1.17.0/1.18.0 and the explain lines; review head 1059b224 maps to 0ae92fdd
 ### Review rounds
 - review 1 (pinned 1059b224): NEEDS FIXES — 1 Critical (dependsOn cycle), 2 Important, 22 Minor, 1 pre-existing; report scratchpad review-1059b224.md; every pick the recommended one (AGENTS.md § Review)
+- fix 1 (b2d8785c, 19b63b82, 73597981; lead-applied 6f2101bf): risk High — plugin dependency graph, layout contract fields, geometry rules; re-review correctness on the worker fix commits
+- re-review 1 (73597981): NEEDS FIXES — 1 Important (last-lane label room), 5 Minor, 1 pre-existing; all Fix now. fix 2 (d5c82f78): risk Medium — walk/arrow label geometry and layout contract fields; re-review correctness
+- re-review 2 (d5c82f78): NEEDS FIXES — 2 Minor test findings (determined) → last fix pass; 1 pre-existing (self-step and hold labels overlap on one lane) → Follow-up; max cycles reached
 ### Test gate

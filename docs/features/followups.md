@@ -693,6 +693,10 @@ Duplication and drift with no user-visible defect.
 Defects with no path to the user today, checks waiting on a live window, and test cleanup. Test cleanup goes last
 because the earlier items rewrite many of these tests anyway.
 
+- **Explain walk: a self-step label and a hold label on one lane overlap** — *agent-ready*: when a self step and a
+  hold opened at the same step fall on one lane, the self-step label (at the step's `y`, right of its loop) and a
+  depth-0 hold label (at `y + 8`) draw over each other (`layouts/default/layout.js` walk drawing, `geometry/lanes.ts`
+  `placeHoldLabels`). Geometry should place one clear of the other.
 - **A restored retro row's history readability needs one design** — *needs a feature plan*: whether a chat row
   restored at app start can read its session's history has been patched four times in the factory-loop run (D14, O7,
   6c19cc55, then 8fe6b7f7 and 75ed3c06), each fix in `loadHistoryWhenReadable` and its wakes in

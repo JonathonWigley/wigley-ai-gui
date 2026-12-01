@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WalkHold, WalkPart, WalkStep } from '../model/walk';
 import {
+  HOLD_LABEL_GAP,
   HOLD_WIDTH,
   LANE_WIDTH,
   layoutWalk,
@@ -169,6 +170,15 @@ describe('layoutWalk', () => {
         ['b', 3, 3, false, 0],
       ],
     },
+    {
+      case: 'a bar released at the label step stays out of its label x',
+      holdsByStep: [['a/x'], ['a/y'], ['a/x'], ['a/y', 'a/z']],
+      spans: [
+        ['a', 0, 2, true, 0],
+        ['a', 1, 3, true, 1],
+        ['a', 3, 3, false, 0],
+      ],
+    },
   ] satisfies {
     case: string;
     holdsByStep: string[][];
@@ -203,15 +213,17 @@ describe('layoutWalk', () => {
       }
     }
     for (const span of geometry.holds) {
-      for (const bar of geometry.holds) {
-        const runsPastLabelStart =
-          bar.hold.part === span.hold.part &&
-          bar.y1 <= span.y1 &&
-          bar.y2 > span.y1;
-        if (runsPastLabelStart) {
-          expect(span.labelX).toBeGreaterThan(bar.x + HOLD_WIDTH);
-        }
-      }
+      const barEndsPastLabelStart = geometry.holds
+        .filter(
+          (bar) =>
+            bar.hold.part === span.hold.part &&
+            bar.y1 <= span.y1 &&
+            bar.y2 > span.y1,
+        )
+        .map((bar) => bar.x + HOLD_WIDTH);
+      expect(span.labelX).toBe(
+        Math.max(...barEndsPastLabelStart) + HOLD_LABEL_GAP,
+      );
       expect(span.labelWidth).toBeGreaterThanOrEqual(LANE_WIDTH / 2);
       expect(span.labelX + span.labelWidth).toBe(
         roomEnd(geometry, span.hold.part),

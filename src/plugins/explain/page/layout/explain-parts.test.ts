@@ -13,7 +13,6 @@ import {
 } from '../../../../shared/page/test-dom';
 import defaultLayout from '../../layouts/default/layout.js';
 import type { Layout, LensInput, TourInput } from '../../layouts/layout';
-import { LABEL_LINE_HEIGHT } from '../geometry/grid';
 import { parseCompare } from '../model/compare';
 import { parseLens } from '../model/lens';
 import {
@@ -103,6 +102,9 @@ function drawn(draw: (parts: ExplainParts, host: HTMLElement) => unknown) {
 }
 
 const SIZE = { files: 4, added: 30, removed: 12 };
+
+// Mirrors layout.js's LABEL_LINE_HEIGHT.
+const WALK_LABEL_LINE_HEIGHT = 14;
 
 describe('explain parts', () => {
   beforeEach(() => {
@@ -219,10 +221,10 @@ describe('explain parts', () => {
     const labelY = (text: string) =>
       Number(
         findAll(host, 'explain-hold-label')
-          .find((label) => label.childNodes[0].textContent === text)!
+          .find((label) => label.childNodes.at(-1)?.textContent === text)!
           .getAttribute('y'),
       );
-    expect(labelY('key') - labelY('lock')).toBe(LABEL_LINE_HEIGHT);
+    expect(labelY('key') - labelY('lock')).toBe(WALK_LABEL_LINE_HEIGHT);
     expect(
       findAll(host, 'explain-hold').map((bar) =>
         Number(bar.getAttribute('width')),

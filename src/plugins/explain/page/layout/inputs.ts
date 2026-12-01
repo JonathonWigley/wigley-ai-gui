@@ -224,9 +224,16 @@ export function tourInput(model: TourModel, data: TourData): TourInput {
         ? status.reason
         : null,
     stops: model.stops.map((stop, index) =>
-      stopInput(stop, isUnreachable ? null : (data.lines[index] ?? 'loading')),
+      stopInput(stop, isUnreachable ? null : stopLines(data, index)),
     ),
   };
+}
+
+function stopLines(
+  data: TourData,
+  index: number,
+): string[] | null | 'loading' {
+  return index < data.lines.length ? data.lines[index] : 'loading';
 }
 
 function stopInput(
