@@ -22,7 +22,7 @@ Auri is a desktop app (Electron, macOS and Windows) for running and answering co
 Code sessions and chats with them, shows each session's workflow, step and checklist, and opens a popup over a session
 whenever its agent asks the user something: a form of questions and review findings, a primer, an audio
 picker. It also browses every agent doc on the machine, runs scheduled tasks, keeps a backlog of follow-ups across
-repos, and hosts a chatroom per project where sessions and the user talk.
+repos, labels doc-trial grader examples, and hosts a chatroom per project where sessions and the user talk.
 
 The app ships its own agent plugin, `auri`. The plugin carries the MCP server that connects a session to the app, the
 hooks the app's features need, and skills that teach an agent each feature. Everything personal — a workflow's
@@ -139,6 +139,8 @@ Any installed agent plugin may hold an `auri.json` at its root. It binds these f
 | `planFormat` | how a workflow's plan file is read                        | per workflow, from its own plugin                |
 | `retro`      | a background retro after each ended conversation          | one plugin at a time (`auto-retro.strategy`)     |
 | `backlog`    | where follow-up files live                                | one plugin at a time (`backlog.strategy`)        |
+| `factory`    | the factory report script, apply command and folder       | one plugin at a time (`factory.strategy`)        |
+| `labels`     | grader examples to label, through doc-trial               | one plugin at a time (`labels.strategy`)         |
 | `docs`       | the docs index's global folders, wiki page, skill links   | every plugin merged                              |
 | `liveView`   | commands that open and close the Live view, and its probe | every plugin merged                              |
 
@@ -193,6 +195,8 @@ By plugin:
 | `settings`          | `settings.layout`                                                                                                                                                                                                                                                                                                                                                                         |
 | `scoped-agents`     | `scoped-agents.layout`                                                                                                                                                                                                                                                                                                                                                                    |
 | `backlog`           | `backlog.strategy`, `backlog.tags`, `backlog.layout`, `backlog.launchBrief`, `backlog.repoFolders`                                                                                                                                                                                                                                                                                        |
+| `factory`           | `factory.strategy`, `factory.layout`                                                                                                                                                                                                                                                                                                                                                      |
+| `labels`            | `labels.strategy`, `labels.layout`                                                                                                                                                                                                                                                                                                                                                        |
 | `work`              | `work.profile`, `work.intervalMinutes`, `work.lookbackHours`, `work.channels`, `work.broadcastChannels`, `work.keywords`, `work.stallHours`, `work.detailComments`, `work.threadReplies`, `work.jiraQuery`, `work.columns`, `work.signals.branch`, `work.signals.commit`, `work.signals.pr_opened`, `work.signals.pr_merged`, `work.signals.session`, `work.repoFolders`, `work.projects` |
 | `work-inbox`        | `work-inbox.layout`                                                                                                                                                                                                                                                                                                                                                                       |
 | `work-board`        | `work-board.layout`                                                                                                                                                                                                                                                                                                                                                                       |
@@ -217,8 +221,8 @@ Settings worth setting first:
   or a full model name.
 - `chat.projects` — the projects the start prompt offers: a name and a folder or a `unity-pool` pool each, and an
   optional profile every session of the project runs under.
-- `auto-retro.strategy`, `backlog.strategy` — `''` picks the one installed strategy, or shows a choice when several
-  are installed.
+- `auto-retro.strategy`, `backlog.strategy`, `factory.strategy`, `labels.strategy` — `''` picks the one installed strategy, or shows a
+  choice when several are installed.
 - `workflow.off` — qualified workflow ids (`<plugin>:<id>`) to switch off. `workflow.autoStart` lists
   `{ "workflow", "seconds" }` records whose stages run their `auto` action after a countdown.
 - `unity-pool.scriptPath` — the `unity-pool` script the Unity pool panel runs. The plugin is off by default: remove
@@ -261,6 +265,8 @@ Every feature is a plugin in `src/plugins/<id>/`. Settings mode's Plugins sectio
 | `settings`          | Settings mode: every setting and key bind.                                                                                                                                                                                                          |
 | `scoped-agents`     | Runs the agent chats a plugin owns per scope, such as Backlog's assistant.                                                                                                                                                                          |
 | `backlog`           | Backlog mode: every repo's follow-ups in one table, their staleness, and chunks started as sessions.                                                                                                                                                |
+| `factory`           | Factory mode: the week's scheduled runs, each factory's findings walked one at a time, and one Apply that carries out the decisions.                                                                                                                |
+| `labels`            | Labels mode: label doc-trial grader examples with keys, with each criterion's progress towards calibration.                                                                                                                                         |
 | `work`              | Slack and Jira work gathered by background worker sessions, with every card action: send, dismiss, snooze, move, accept, start a session.                                                                                                           |
 | `work-inbox`        | Inbox mode: Slack threads sorted by what needs you, with drafts ready to send.                                                                                                                                                                      |
 | `work-board`        | Board mode: your Jira tickets and local tasks in columns, with suggested moves.                                                                                                                                                                     |
@@ -314,6 +320,7 @@ The `auri` server offers these tools to every session, unless the row says other
 | `chatroom_release`          | Ends a claim.                                                                                                                                                                                      |
 | `read_backlog_state`        | Reads what the user sees in Backlog. Answers only the Backlog assistant.                                                                                                                           |
 | `set_backlog_chunks`        | Replaces one repo's unstarted chunks. Answers only the Backlog assistant.                                                                                                                          |
+| `report_factory_step`       | Reports one decision's result in a Factory apply. Answers only the apply session Factory started.                                                                                                  |
 | `read_work_state`           | Reads what the Inbox and Board hold: the running job, the Board columns, every item and card, each with the stamp of its stored detail. Answers only the running work job's session.               |
 | `record_work_items`         | Adds or updates Slack conversations in the Inbox, and clears the ones the user has since answered, each with its thread detail when the thread moved. Answers only the running work job's session. |
 | `record_work_tickets`       | Records the user's Jira tickets on the Board, with their statuses, the statuses their transitions reach and each ticket's detail when it moved. Answers only the running work job's session.       |

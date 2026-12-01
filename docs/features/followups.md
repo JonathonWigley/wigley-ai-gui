@@ -632,6 +632,11 @@ User-facing features, those other work builds on first.
   section showing the driven window; and the guard, since a click can reach any app. Any third-party library for it
   needs the user's approval per package. Source session: Claude Code 54f5371c-c3cb-4a34-bee8-bf218fc06e72 in
   ~/Documents/ai.
+- **Labels' unbound screen says it twice** — *agent-ready*: with no plugin binding Labels, the mode shows its layout's
+  empty line (`No plugin binds Labels: add a "labels" section to a plugin's auri.json.`,
+  `src/plugins/labels/layouts/default/layout.js:7`) and below it the contributions problem line (`No installed plugin
+  binds Labels.`, `src/plugins/contributions/contract.ts:126`). Show one: the layout's line, which says what to do,
+  with the problem line left out while unbound. Seen in the grader-labels live check.
 
 ## Code cleanup
 

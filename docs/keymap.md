@@ -39,7 +39,10 @@ leader holds everything named. `DESIGN.md` § Keys and focus holds the scope rul
   BS or Del, and a chord matches the character typed, except an Option chord on macOS and a key
   that types no ASCII character, which match the physical key (`AGENTS.md` § Architecture, the
   **A key** bullet, holds the full rule). Shift is in the character (`<C-!>`,
-  not `<C-S-1>`), and a `keymap.json` holding the old form is refused whole.
+  not `<C-S-1>`), and a `keymap.json` holding the old form is refused whole. Besides a character
+  and a chord, a page bind's key can be a plain named key: `<Space>`, `<CR>` (`<Enter>`), `<Esc>`,
+  `<BS>`, or a plain arrow (`<Up>`, `<Down>`, `<Left>`, `<Right>`), which fires on the page and,
+  like a plain letter, leaves the caret's arrows to a text box.
 - `arg` hands the command its argument: a number, a string or a small record of numbers and
   strings. A command that declares an argument needs one on each of its binds, and a command that
   declares none takes no `arg`; `binds`, `app`, `intercept` and `global` entries take it, `unbind`
@@ -65,15 +68,15 @@ hjkl is the direction in every layer; the modifier picks the verb.
   the editor), key repeat supplying the speed, and `Ctrl+Shift+j`/`Ctrl+Shift+k` scroll half a page, Shift being the
   bigger step. The views are the doc, its editor too while editing, the chat transcript, the session hub, an open
   agent-strip box's tool list, the form and its review, the primer card and its review, the audio picker's list, the
-  Backlog review pane, the Board's and the Inbox's detail panes, the Practice problem pane and console, the gallery
-  and the key help; the docs tree takes both pairs and scrolls the doc beside it. The Backlog table takes both pairs
-  too and scrolls the review pane, and the Schedules list and details both scroll the details pane. In the editor
+  Backlog review pane, the Labels judge view, the Board's and the Inbox's detail panes, the Practice problem pane and console, the Factory
+  card and its apply sheet, the gallery and the key help; the docs tree takes both pairs and scrolls the doc beside it. The Backlog table takes both pairs
+  too and scrolls the review pane, the Labels example list scrolls the judge view, and the Schedules list and details both scroll the details pane. In the editor
   the line scroll keeps the cursor unless it would leave the view, as vim's `Ctrl+e`/`Ctrl+y` do, and the half page
   moves it with the scroll in visual mode, as vim's `Ctrl+d`/`Ctrl+u` do; in visual mode the selection grows or shrinks
   with the cursor. Other list views with a cursor (settings, the pickers, the chat session list) move with `j`/`k` and
   bind neither pair yet. `Ctrl+h`/`Ctrl+l` move to the previous and next unit (forms items, the rows of the focused
-  primer column, on the primer card the rows of the column the card came from, the audio picker's moments, and a doc's
-  sections). A chord bind takes the key from vim inside a box too, in every vim mode: in a form box, the chat box and
+  primer column, on the primer card the rows of the column the card came from, the audio picker's moments, a doc's
+  sections, and the findings of a Factory task's walk). A chord bind takes the key from vim inside a box too, in every vim mode: in a form box, the chat box and
   the doc editor, vim's `Ctrl+j` and `Ctrl+k` (insert-mode digraph) do not reach vim, by design. `Ctrl+o`/`Ctrl+i` go
   back and forward through the docs view's places, as vim's jump list does, while the doc pane has focus.
 - **Tab / Shift+Tab** move to the next and previous text box, from the page or inside a box in every vim mode (forms'
@@ -83,10 +86,11 @@ hjkl is the direction in every layer; the modifier picks the verb.
   ahead of a box's vim, as Ctrl chords do.
 - **Ctrl+n** opens the new-session prompt with only its folder and profile steps, from every main view and its boxes in
   every vim mode: Sessions with nothing shown, the Sessions list, the Chat tab, its session hub and its agent strip, the
-  docs tree, doc and the doc's right column, the Backlog table, review pane and chunk strip, the Inbox sections, list and draft
+  docs tree, doc and the doc's right column, the Backlog table, review pane and chunk strip, the Labels criteria, examples and judge view, the Inbox sections, list and draft
   box, the Board, the Settings sections, rows
   and Leader menu panes, the gallery, a form and its review, the primer's columns, card and review, the audio picker's
-  list, the note popup, the Schedules list, details and editor, the Builds list and job graph, and the Practice list, problem pane, editor, console
+  list, the note popup, the Schedules list, details and editor, the Builds list and job graph, the Factory overview, walk,
+  summary and apply sheet, and the Practice list, problem pane, editor, console
   and the scoped-agents ask box
   (`scoped-agents.ask`, serving both Practice's interviewer and Backlog's assistant). It is bound per main view, so a
   dialog, picker or confirm keeps its own keys; a new main view adds its scope to that list in `src/plugins/keymap.ts`.
@@ -95,7 +99,8 @@ hjkl is the direction in every layer; the modifier picks the verb.
 - **Alt+hjkl** moves focus to the pane that way, as smart-splits does between Neovim and tmux: first between a view's
   own panes (a Docs session tab's tree and doc, the doc and its right column, the Backlog table and review pane, the primer
   popup's tasks, items and card columns, the Practice problem pane, editor and console, the Builds list and detail pane, with Alt+j and Alt+k while the
-  split is stacked, and a Chat tab's transcript, box and session hub), then, at the view's edge, to the outer pane that way (the neighbouring chat pane in Sessions mode,
+  split is stacked, the Labels criteria, examples and judge panes, with Alt+j and Alt+k between the panes a stacked split
+  puts one over the other, and a Chat tab's transcript, box and session hub), then, at the view's edge, to the outer pane that way (the neighbouring chat pane in Sessions mode,
   Practice's interviewer pane under its editor and console, reached with Alt+j from the console and left with Alt+k, from the chat box after a first Alt+k to its transcript), then, at main's edge, to the shown mode's side bar on the left (the
   Sessions list, the docs tree, the Settings sections, the Inbox sections, the Schedules list from its details or editor), past it to the left bar
   (between the activity bar and the side bar; from main itself while the side bar is hidden or the mode gives it no
@@ -123,14 +128,21 @@ hjkl is the direction in every layer; the modifier picks the verb.
   Inbox's and the Board's own keys (`Enter` the detail pane, `gx` Jira or Slack, `i` the pane's reply or comment box,
   `Cmd+Enter` send, `d` dismiss, `z` snooze, `u` restore, `b` add to Board, `s` session, `t` ticket or threads, `W`
   sweep, `gs` the last job's row, and on the Board `H`/`L` move, `y`/`n` accept or not yet) are listed in
-  `docs/features/work-inbox/design.md` § Keys. The Sessions list's cursor row also takes `s` favorite its project,
+  `docs/features/work-inbox/design.md` § Keys. Factory has no side bar; its own keys are listed in
+  `docs/features/factory/design.md` § Keys: on the overview and in the walk `j`/`k` or the arrows move, `gg`/`G` go to
+  the top and bottom; on the overview `Enter` reviews the cursor task, `R` runs the report again,
+  `o` opens the task's report and `gs` its run's session; in a task's walk `h`/`l` move between the findings list and
+  the card, `Ctrl+h`/`Ctrl+l` the previous and next finding (in the summary `Ctrl+h` returns to the last finding), `a` approve, `x` reject (on a notice, revert), `w` keep
+  watching and `i` the reason box (`Enter` saves it, `Esc` drops it); after the last finding `Enter` opens the next
+  task; `Cmd+Enter` opens the apply sheet from the overview, the walk and the summary, and applies from it, where `y` applies too and `n`
+  or `Esc` goes back; on the running and done sheets `gs` opens the apply session and `Enter` or `Esc` closes the sheet. `Esc` steps back one view. The Sessions list's cursor row also takes `s` favorite its project,
   `J`/`K` move its project among the favorites, `r` rename and `d` close, as the docs tree's `s`, `r` and `d` do; `Esc`
   returns to the focused pane.
 - **Every list picker** takes the same keys: `j`/`k`, `gg`/`G`, `Enter` and `l` choose, `/` filters, `Esc` closes.
 - **Every pane that scrolls or holds rows** takes vim's `gg`/`G` (top and bottom) and `j`/`k` (a row, or a line where
-  the pane has no rows): the doc, the Backlog review pane, the form and its review, the primer card and its review, the
+  the pane has no rows): the doc, the Backlog review pane, the Labels judge view, the form and its review, the primer card and its review, the
   audio picker's list, the session hub (its section heads), the doc's right column, the Practice problem pane, the
-  gallery, the key help and the Inbox list; the Backlog table moves a row, and the Board moves a card, with `h`/`l`
+  gallery, the key help and the Inbox list; the Backlog table and the Labels criteria and example lists move a row, and the Board moves a card, with `h`/`l`
   between its columns. The doc's right column also opens its cursor row on `Enter`
   or `l` and returns to the doc on `Esc`. The right bar's system stats panel (scope `system-stats.panel`) moves its
   process rows with `j`/`k` and `gg`/`G`, cycles its sort column on `s`, opens a group on `Enter` or `l` and closes it
@@ -193,7 +205,7 @@ is the group's main action, `n`/`p` are next and previous, and uppercase is a va
 | `;`                | none: close                          | close session, the same as `bd`, kept one key from the leader                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `'`                | none: stash                          | stash session, the same as `bs`, kept one key from the leader                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `b`                | session                              | `bn` new session, `br` rename, `bd` close, `bs` stash (a note dialog, then the close; the start prompt lists it under Stashed), `bX` stop every session's process (`chat.stopAll`; the rows stay, resting), `bp` hide or show the session's popup, `bh` hide or show the session hub, `bt` open or close the session's terminal                                                                                                                                                              |
-| `k`                | go to                                | `ks` Sessions, `kd` Docs, `kb` Backlog, `ki` Inbox, `kj` Board, `kp` Practice, `kt` Schedules, `kc` Chatroom, `km` Builds, `k,` Settings                                                                                                                                                                                                                                                                                                                                                     |
+| `k`                | go to                                | `ks` Sessions, `kd` Docs, `kb` Backlog, `ki` Inbox, `kj` Board, `kp` Practice, `kt` Schedules, `kc` Chatroom, `km` Builds, `kf` Factory, `kl` Labels, `k,` Settings                                                                                                                                                                                                                                                                                                                          |
 | `m`                | build                                | `mm` queue the focused session's build offer, `mx` dismiss it, `mq` open the queue picker                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `n`                | notes                                | `nn` open or close the note popup; in the popup `nf` new follow-up, `na` append to a follow-up, `ns` new session, `nc` capture the window, `nd` discard                                                                                                                                                                                                                                                                                                                                      |
 | `f`                | none: find                           | reserved: `ff` file, `fs` text, `fa` command palette                                                                                                                                                                                                                                                                                                                                                                                                                                         |

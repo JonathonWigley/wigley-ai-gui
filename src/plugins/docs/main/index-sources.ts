@@ -3,7 +3,11 @@ import { type Files, readIfPresent } from '../../../contracts/files';
 import type { PluginLog } from '../../../contracts/log';
 import type { Paths } from '../../../contracts/paths';
 import type { ProcessRunner } from '../../../contracts/processes';
-import { errorText } from '../../../shared/error-text';
+import {
+  errorText,
+  isStoppedRun,
+  lastNonEmptyLine,
+} from '../../../shared/error-text';
 import { programNotFoundMessage } from '../../../shared/program-lookup';
 import {
   type IndexEntry,
@@ -328,7 +332,8 @@ async function runScript(
     deps.log(`docs_index.py ${command} exited ${result.code}: ${stderr}`);
     return {
       ok: false,
-      message: lastLine(stderr) ?? `docs_index.py exited ${result.code}`,
+      message:
+        lastNonEmptyLine(stderr) ?? `docs_index.py exited ${result.code}`,
       isUnrunnable: false,
     };
   }
@@ -336,17 +341,4 @@ async function runScript(
     deps.log(`docs_index.py ${command} wrote to stderr: ${stderr}`);
   }
   return { ok: true, stdout: result.stdout };
-}
-
-// `ProcessRunner.run`'s rejection for a run its `signal` aborted.
-function isStoppedRun(error: unknown): boolean {
-  return errorText(error).startsWith('Stopped ');
-}
-
-function lastLine(text: string): string | null {
-  const lines = text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '');
-  return lines.at(-1) ?? null;
 }

@@ -11,8 +11,10 @@
 - **Section: planFormat** — the plan reader's knobs.
 - **Section: retro** — the auto-retro command, folder and triggers.
 - **Section: backlog** — follow-up homes, file name, the assistant.
+- **Section: factory** — the report script, the apply message and its folder.
 - **Section: docs** — global folders, the wiki main page, skill link prefixes.
 - **Section: liveView** — the playtest command patterns and the crop probe.
+- **Section: labels** — the doc-trial script Labels mode runs.
 - **The Checklist flow** — the engine default, the edit gate, and how `set_workflow_step` lists its steps.
 - **Names and types** — every shared name as a TypeScript sketch.
 
@@ -22,17 +24,17 @@ Any agent plugin can bind the app's generic features to its own skills, folders 
 
 A good outcome:
 
-- The user's four workflow levels, plan format, retro, backlog, docs and live view run from the `wigley` plugin's `auri.json` exactly as they run today from code.
+- The user's four workflow levels, plan format, retro, backlog, factory, docs and live view run from the `wigley` plugin's `auri.json` exactly as they run today from code.
 - A fresh user with no contributing plugin sees each feature's empty state, and no error.
 - One bad `auri.json` shows one config problem naming its plugin. Every other plugin's contributions still load.
 
 ## Terms
 
-- **Feature** — an app feature a contribution binds: `workflows`, `planFormat`, `retro`, `backlog`, `docs`, `liveView`. Its **feature key** is its top-level key in `auri.json`.
+- **Feature** — an app feature a contribution binds: `workflows`, `planFormat`, `retro`, `backlog`, `factory`, `docs`, `liveView`, `labels`. Its **feature key** is its top-level key in `auri.json`.
 - **Section** — the value under one feature key in one plugin's `auri.json`.
 - **Source** — the agent plugin a section came from: its name, key, version and root folder.
 - **Strategy** — one source's validated section for one feature. A feature lists its installed strategies.
-- **Single-strategy feature** — a feature that runs one strategy at a time (`retro`, `backlog`), picked in Settings.
+- **Single-strategy feature** — a feature that runs one strategy at a time (`retro`, `backlog`, `factory`, `labels`), picked in Settings.
 - **Merged feature** — a feature that runs every installed strategy together (`docs`, `liveView`).
 - **Workflow feature** — `workflows`: each declared workflow is switched on or off by itself.
 
@@ -51,8 +53,10 @@ Each key at the top level is a feature key. The file also holds `"version"`, and
   "planFormat": {},
   "retro": {},
   "backlog": {},
+  "factory": {},
   "docs": {},
-  "liveView": {}
+  "liveView": {},
+  "labels": {}
 }
 ```
 
@@ -133,12 +137,14 @@ Keyed by feature key. Each value lists the feature's strategies in source order:
 
 ### Single-strategy features
 
-`retro` and `backlog` each run one strategy at a time. Each owning plugin declares one setting, `strategy`, with default `''`:
+`retro`, `backlog`, `factory` and `labels` each run one strategy at a time. Each owning plugin declares one setting, `strategy`, with default `''`:
 
 | Feature | Setting path | Control kind |
 |---|---|---|
 | `retro` | `auto-retro.strategy` | `strategy:retro` |
 | `backlog` | `backlog.strategy` | `strategy:backlog` |
+| `factory` | `factory.strategy` | `strategy:factory` |
+| `labels` | `labels.strategy` | `strategy:labels` |
 
 `''` means automatic. `pickStrategy(strategies, setting)` (in the registry's `contract.ts`) resolves the pick:
 
@@ -148,7 +154,7 @@ Keyed by feature key. Each value lists the feature's strategies in source order:
 - `''` with two or more installed → `{ kind: 'choose', ids }`;
 - a setting that names no installed strategy → `{ kind: 'missing', id }`.
 
-Each result other than a pick shows the feature's empty state, worded for the case: no plugin binds the feature; pick one in Settings; the picked plugin is not installed. The feature runs nothing in its empty state. Auto-retro queues no retro, and Backlog lists no home.
+Each result other than a pick shows the feature's empty state, worded for the case: no plugin binds the feature; pick one in Settings; the picked plugin is not installed. The feature runs nothing in its empty state. Auto-retro queues no retro, Backlog lists no home, Factory runs no report, and Labels runs no `doc-trial`.
 
 The `contributions` page part registers one control kind per feature key in its slot, through `SettingsPageExports.addControlKind`, with the id `strategy:<featureKey>`. The control lists `Automatic` (`''`) and each installed strategy by label.
 
@@ -532,6 +538,25 @@ The follow-up file format is documented once, in the `auri` plugin's backlog ski
 }
 ```
 
+## Section: factory
+
+| Field | Meaning |
+|---|---|
+| `label` | The Settings choice's text. Default: the plugin name. |
+| `report` | The report script, relative to the plugin's root. The app runs it with Python as `<python> -X utf8 <script> report`; it needs no shebang or exec bit. |
+| `apply` | The apply session's first message. `{decisions}` appears once and is replaced by the decisions file's absolute path. |
+| `folder` | The apply session's working folder. `~` is the home folder. |
+
+The report's JSON, the decisions file and the `report_factory_step` tool are the Factory feature's contracts (`docs/features/factory/design.md`).
+
+```json
+"factory": {
+  "report": "scripts/factory/report.py",
+  "apply": "/wigley:factory apply {decisions}",
+  "folder": "~/Documents/ai"
+}
+```
+
 ## Section: docs
 
 | Field | Meaning |
@@ -596,6 +621,18 @@ file (so the block below is not literal JSON):
 `cd` folder only for a pattern with `projectPathVariable`. Task 10 of shareable-app holds the same table, and its
 tests pin it.
 
+## Section: labels
+
+| Field | Meaning |
+|---|---|
+| `script` | The `doc-trial` Python script Labels mode runs: a path from `/`, `~` or a drive letter. A relative path or a bare program name is refused. |
+
+The reader keeps `script` as written, and Labels' main part expands `~` against the home folder. The app runs it with Python (`<python> -X utf8 <script> <args>`), with no shell, and reads only its JSON replies, each checked against its `schema` string (`docs/features/grader-labels/design.md`). The app opens no suite or label file itself. It watches only the folders the `labels criteria` reply names in `watch`.
+
+```json
+"labels": { "script": "~/wigley-agents/tools/doc-trial/doc-trial" }
+```
+
 ## The Checklist flow
 
 Every app session keeps a task list. The engine ships one built-in workflow, `CHECKLIST_WORKFLOW`, declared in the same `WorkflowDecl` shape as a contribution, with the id `checklist`:
@@ -634,7 +671,7 @@ export function agentPluginDir(appDir: string, paths: Paths): string;
 ### The file (`src/contracts/contributions.ts`)
 
 ```ts
-type FeatureKey = 'workflows' | 'planFormat' | 'retro' | 'backlog' | 'docs' | 'liveView';
+type FeatureKey = 'workflows' | 'planFormat' | 'retro' | 'backlog' | 'factory' | 'docs' | 'liveView' | 'labels';
 
 interface AuriFile {
   $schema?: string;
@@ -643,8 +680,10 @@ interface AuriFile {
   planFormat?: PlanFormat;
   retro?: RetroContribution;
   backlog?: BacklogContribution;
+  factory?: FactoryContribution;
   docs?: DocsContribution;
   liveView?: LiveViewContribution;
+  labels?: LabelsContribution;
 }
 
 interface WorkflowDecl {
@@ -693,6 +732,7 @@ interface RetroContribution { label?: string; command: string; folder: string; o
 interface BacklogContribution {
   label?: string; homes: string[]; file: string; areaFolder?: string; assistant?: { instructions: string };
 }
+interface FactoryContribution { label?: string; report: string; apply: string; folder: string }
 interface DocsContribution {
   globalFolders?: { path: string; referenceFiles?: string[]; subfolders?: string[]; skip?: string[] }[];
   wikiMain?: string;
@@ -706,6 +746,7 @@ interface LiveViewContribution {
   open: CommandPattern[]; close: CommandPattern[];
   probe?: { file: string; entry: string; runner: 'unityScript' };
 }
+interface LabelsContribution { script: string }
 ```
 
 These are the file's types. A reader's output may add resolved fields (an absolute probe path, a qualified workflow id) in its own plugin's `contract.ts`.
@@ -807,6 +848,8 @@ function readPlan(text: string, taskDocs: ReadonlyMap<string, string>, format: P
 |---|---|---|
 | `auto-retro.strategy` | `''` | `strategy:retro` |
 | `backlog.strategy` | `''` | `strategy:backlog` |
+| `factory.strategy` | `''` | `strategy:factory` |
+| `labels.strategy` | `''` | `strategy:labels` |
 | `workflow.off` | `[]` | `strategy-list:workflows` |
 | `workflow.autoStart` | `[]` | `json` |
 | `workflow.layout` | `'default'` | `layout` |

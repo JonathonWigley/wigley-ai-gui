@@ -20,9 +20,11 @@ import { demoPagePart } from './demo/page/start';
 import { docsPagePart } from './docs/page/start';
 import { docsSessionTabPagePart } from './docs-session-tab/page/start';
 import { explainPagePart } from './explain/page/start';
+import { factoryPagePart } from './factory/page/start';
 import { formsPagePart } from './forms/page/start';
 import { galleryPagePart } from './gallery/page/start';
 import { keysPagePart } from './keys/page/start';
+import { labelsPagePart } from './labels/page/start';
 import { markdownBlocksPagePart } from './markdown-blocks/page/start';
 import { notesPagePart } from './notes/page/start';
 import { practicePagePart } from './practice/page/start';
@@ -79,6 +81,8 @@ export const pageParts: readonly PagePart[] = [
   settingsPagePart,
   scopedAgentsPagePart,
   backlogPagePart,
+  factoryPagePart,
+  labelsPagePart,
   workPagePart,
   workInboxPagePart,
   workBoardPagePart,

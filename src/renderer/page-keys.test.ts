@@ -320,7 +320,7 @@ describe('capturedKeys', () => {
     ...CHORD_ROWS,
     [press('Shift', 'ShiftLeft', { shift: true }), null],
     [press('Meta', 'MetaLeft', { meta: true }), null],
-    [press('ArrowUp', 'ArrowUp'), null],
+    [press('ArrowUp', 'ArrowUp'), '<Up>'],
     [press('Dead', 'Backquote'), null],
   ])('capturedKeys_Press_SpellsTheKeyAsABindIsWritten %#', (pressed, keys) => {
     expect(capturedKeys(pressed, MAC_KEYS)).toBe(keys);
@@ -492,6 +492,7 @@ describe('installPageKeys', () => {
   it.each<[string, string, PressedEvent, string]>([
     ['x', 'KeyX', {}, 'x'],
     ['x', 'KeyX', { ctrlKey: true }, '<C-x>'],
+    ['ArrowUp', 'ArrowUp', {}, '<Up>'],
   ])(
     'capture_Armed_TakesTheNextKeyAheadOfBindsAndRunsNothing %s %j',
     (key, code, held, keys) => {
@@ -500,6 +501,7 @@ describe('installPageKeys', () => {
         [
           { keys: ['x'], scope: 'any', command: 'p.x' },
           { keys: ['<C-x>'], scope: 'any', command: 'p.cx' },
+          { keys: ['ArrowUp'], scope: 'any', command: 'p.up' },
         ],
         TIMEOUT_MS,
       );
@@ -539,7 +541,6 @@ describe('installPageKeys', () => {
 
   it.each<[string, PressedEvent]>([
     ['Shift', { code: 'ShiftLeft', shiftKey: true }],
-    ['ArrowUp', { code: 'ArrowUp' }],
     ['Dead', { code: 'Backquote' }],
   ])('capture_NotAKey_WaitsForTheNext %s', (key, pressed) => {
     const { engine, press } = installed();

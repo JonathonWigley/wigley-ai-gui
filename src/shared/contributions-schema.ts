@@ -185,6 +185,11 @@ const BACKLOG = record(
   ['homes', 'file'],
 );
 
+const FACTORY = record(
+  { label: STRING, report: STRING, apply: STRING, folder: STRING },
+  ['report', 'apply', 'folder'],
+);
+
 const DOCS = record({
   globalFolders: {
     type: 'array',
@@ -225,6 +230,8 @@ const LIVE_VIEW = record(
   ['open', 'close'],
 );
 
+const LABELS = record({ script: STRING }, ['script']);
+
 // The JSON schema of `AuriFile` (`src/contracts/contributions.ts`), which the
 // app writes to `plugins/_types/auri.schema.json` for a plugin author's
 // editor. A top-level key it does not list is allowed, as the app ignores it.
@@ -240,8 +247,10 @@ export const auriFileSchema: JsonValue = {
     planFormat: PLAN_FORMAT,
     retro: RETRO,
     backlog: BACKLOG,
+    factory: FACTORY,
     docs: DOCS,
     liveView: LIVE_VIEW,
+    labels: LABELS,
   },
   $defs: {
     predicate: PREDICATE,

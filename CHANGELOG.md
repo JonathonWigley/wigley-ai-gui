@@ -11,6 +11,19 @@ changes for the user.
 - Chat replies and forms draw the four explanation blocks the `auri:explain` skill describes, `explain-lens`, `explain-compare`, `explain-walk` and `explain-tour`, as a decision lens, a proposal compare, a mechanism walkthrough and a change tour.
 - A change tour reads its code from git at the commit it names, shows the diff's size, and warns when its branch has moved past that commit.
 
+## 1.20.0 — 2026-12-01
+
+### Added
+
+- A toast can carry an action button, such as Open, that runs a command and closes the toast.
+- Factory tab (`Space k f`): this week's scheduled agent runs, the changes they propose, a one-at-a-time review of each, and Apply, which carries out your decisions in one session.
+
+## 1.19.0 — 2026-12-01
+
+### Added
+
+- Labels mode (`Space k l`) labels doc-trial grader examples: each criterion's progress, its examples filtered by home and state, the judge's text, and the keys y, n, a, s, i, x and u; a plugin binds it with the `labels` key in `auri.json`.
+
 ## 1.18.0 — 2026-12-01
 
 ### Changed

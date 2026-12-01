@@ -658,6 +658,11 @@ export interface ShellLayout {
 }
 
 export type ToastTone = 'success' | 'info' | 'error';
+// A toast's button: its `label`, and the qualified id of the command its click runs (as `factory.open`).
+export interface ToastAction {
+  label: string;
+  command: string;
+}
 
 // What an owner hands `show`. The host supplies the log, with the owner as each
 // line's source, and toast, so they are not options.
@@ -781,7 +786,8 @@ export interface PageServices {
   visualFrames: VisualFrames;
   // Makes terminal screens; stopping the plugin disposes every screen it made and has not disposed.
   terminals: TerminalEmulator;
-  toast(text: string, tone: ToastTone): void;
+  // `action`, when set, draws a button that runs its command and closes the toast.
+  toast(text: string, tone: ToastTone, action?: ToastAction): void;
   // Logs under the plugin's id, called as `log(message)`.
   log: PluginLog;
   timers: Timers;

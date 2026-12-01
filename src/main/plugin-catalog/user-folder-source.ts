@@ -425,21 +425,16 @@ export function createUserFolderSource(
 
   const watch = (listener: (load: SourceLoad) => void) => {
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
-    // The ids with a save under their folder since their last settle.
-    const savedIds = new Set<string>();
-    // The ids a rescan found changed since their last settle.
-    const rescannedIds = new Set<string>();
+    // The ids with a save under their folder, or that a rescan found changed,
+    // since their last settle.
+    const changedIds = new Set<string>();
     let disposed = false;
 
     const loadSettled = (id: string) => {
       timers.delete(id);
-      const isSaved = savedIds.delete(id);
-      const isRescanned = rescannedIds.delete(id);
-      const loading = isSaved
-        ? loadInTurn(id)
-        : isRescanned
-          ? loadWhenChanged(id)
-          : loadWhenPresenceChanged(id);
+      const loading = changedIds.delete(id)
+        ? loadWhenChanged(id)
+        : loadWhenPresenceChanged(id);
       void loading.then((tracked) => {
         if (!disposed && tracked !== null && tracked.announced) {
           listener(tracked.load);
@@ -460,15 +455,16 @@ export function createUserFolderSource(
         if (!isReloadingPath(segments.slice(1).join('/'))) {
           return;
         }
-        savedIds.add(id);
+        changedIds.add(id);
       }
       settleLater(id);
     };
 
-    // Loads `id` once `PLUGIN_SETTLE_MS` pass with no other change to it: as
-    // a save when `savedIds` holds it; when `rescannedIds` does, only when it
-    // still differs from its last load; else only when its folder came or
-    // went.
+    // Loads `id` once `PLUGIN_SETTLE_MS` pass with no other change to it: when
+    // `changedIds` holds it, only when its files still differ from its last
+    // load, since the watch replays old writes (macOS FSEvents does after it
+    // starts) and a reload of an unchanged plugin resets its pages; else only
+    // when its folder came or went.
     const settleLater = (id: string) => {
       clearTimeout(timers.get(id));
       timers.set(
@@ -487,7 +483,7 @@ export function createUserFolderSource(
             return;
           }
           for (const id of changed) {
-            rescannedIds.add(id);
+            changedIds.add(id);
             settleLater(id);
           }
         })
@@ -517,8 +513,7 @@ export function createUserFolderSource(
           clearTimeout(timer);
         }
         timers.clear();
-        savedIds.clear();
-        rescannedIds.clear();
+        changedIds.clear();
       },
     };
   };

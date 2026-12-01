@@ -6,6 +6,10 @@ const NAMED_KEYS: [vimToken: string, pageKey: string][] = [
   ['<CR>', 'Enter'],
   ['<Esc>', 'Escape'],
   ['<BS>', 'Backspace'],
+  ['<Up>', 'ArrowUp'],
+  ['<Down>', 'ArrowDown'],
+  ['<Left>', 'ArrowLeft'],
+  ['<Right>', 'ArrowRight'],
   ['<lt>', '<'],
   ['<Bslash>', '\\'],
 ];
@@ -26,6 +30,7 @@ describe('pageKeysFor', () => {
     ['<TAB>', '<Tab>'],
     ['<s-tab>', '<S-Tab>'],
     ['<S-tab>', '<S-Tab>'],
+    ['<down>', 'ArrowDown'],
   ])('converts the spelling %s to %s', (vimToken, pageKey) => {
     expect(pageKeysFor(vimToken, '<Space>')).toEqual([pageKey]);
   });
@@ -84,6 +89,7 @@ describe('isChordKeys', () => {
     ['<C-/>', true],
     ['<A-Up>', true],
     ['<Up>', false],
+    ['<down>', false],
     ['<Leader>', false],
     ['g<Tab>', false],
     ['<Esc>', false],

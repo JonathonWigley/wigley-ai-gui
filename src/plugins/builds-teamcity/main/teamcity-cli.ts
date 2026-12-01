@@ -1,4 +1,5 @@
 import type { ProcessRunner } from '../../../contracts/processes';
+import { lastNonEmptyLine } from '../../../shared/error-text';
 
 // How to run the `teamcity` CLI: the runner, and `teamcity` or the full path of the CLI.
 export interface TeamcityCli {
@@ -30,9 +31,4 @@ export async function runTeamcity(
     );
   }
   return result.stdout;
-}
-
-function lastNonEmptyLine(text: string): string | null {
-  const lines = text.split('\n').map((line) => line.trim());
-  return lines.findLast((line) => line !== '') ?? null;
 }

@@ -453,7 +453,7 @@ async function start() {
     markup: createFabricMarkupEditor(),
     visualFrames,
     terminals: createXtermEmulator(),
-    toast: (text, tone) => toasts.show(text, tone),
+    toast: (text, tone, action) => toasts.show(text, tone, action),
     log,
     timers,
     clock,
