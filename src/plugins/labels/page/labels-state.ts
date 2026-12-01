@@ -119,11 +119,7 @@ export const NO_LABELS_STATE: LabelsState = {
 
 // Every home and state filter value, in the order the cycle keys step
 // through.
-export const HOME_FILTERS: readonly HomeFilter[] = [
-  'all',
-  'private',
-  'public',
-];
+export const HOME_FILTERS: readonly HomeFilter[] = ['all', 'private', 'public'];
 
 export const STATE_FILTERS: readonly StateFilter[] = [
   'toLabel',

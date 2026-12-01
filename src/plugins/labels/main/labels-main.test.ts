@@ -879,36 +879,37 @@ describe('createLabelsMain', () => {
       },
       problem: 'Labels has stopped',
     },
-  ])('answers every handler $name with its problem and runs nothing', async ({
-    binding,
-    take,
-    problem,
-  }) => {
-    const labels = startLabels(binding);
-    await take(labels);
-    const refused = { ok: false, problem };
+  ])(
+    'answers every handler $name with its problem and runs nothing',
+    async ({ binding, take, problem }) => {
+      const labels = startLabels(binding);
+      await take(labels);
+      const refused = { ok: false, problem };
 
-    await expect(labels.handlers.examples('alpha')).rejects.toThrow(problem);
-    await expect(labels.handlers.show('alpha', 'e1')).rejects.toThrow(problem);
-    expect(await labels.handlers.answer('alpha', 'e1', 'yes', '')).toEqual(
-      refused,
-    );
-    expect(await labels.handlers.drop('e1', 'dup')).toEqual(refused);
-    expect(await labels.handlers.undrop('e1')).toEqual(refused);
-    expect(await labels.handlers.undo()).toEqual({
-      ...refused,
-      criterion: null,
-      example: null,
-    });
-    expect(
-      labels.clis.flatMap((made) => [
-        ...made.examples,
-        ...made.shows,
-        ...made.labels,
-        ...made.drops,
-      ]),
-    ).toEqual([]);
-  });
+      await expect(labels.handlers.examples('alpha')).rejects.toThrow(problem);
+      await expect(labels.handlers.show('alpha', 'e1')).rejects.toThrow(
+        problem,
+      );
+      expect(await labels.handlers.answer('alpha', 'e1', 'yes', '')).toEqual(
+        refused,
+      );
+      expect(await labels.handlers.drop('e1', 'dup')).toEqual(refused);
+      expect(await labels.handlers.undrop('e1')).toEqual(refused);
+      expect(await labels.handlers.undo()).toEqual({
+        ...refused,
+        criterion: null,
+        example: null,
+      });
+      expect(
+        labels.clis.flatMap((made) => [
+          ...made.examples,
+          ...made.shows,
+          ...made.labels,
+          ...made.drops,
+        ]),
+      ).toEqual([]);
+    },
+  );
 
   it('drops the watches and the pending read on a rebind to a problem', async () => {
     const labels = startLabels();
