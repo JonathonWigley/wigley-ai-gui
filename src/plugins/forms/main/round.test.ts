@@ -990,6 +990,123 @@ describe('roundType.payload', () => {
     ]);
   });
 
+  // probedRound draws Q1 blind, Q2 by format and Q3 as a settle audit; each
+  // question offers module_a and module_b, recommending module_a. Entries
+  // compare in order, so a key placed anywhere but after
+  // took_recommendation turns the row red.
+  it.each<{
+    case: string;
+    round: () => Round;
+    picks: unknown;
+    at: number;
+    expected: Record<string, unknown>;
+  }>([
+    {
+      case: 'on a blind question with its first pick',
+      round: probedRound,
+      picks: [{ index: 0, first_pick: 1 }],
+      at: 0,
+      expected: {
+        index: 1,
+        title: 'Naming',
+        status: 'answered',
+        choice: 2,
+        choice_text: 'module_b',
+        took_recommendation: false,
+        probe: 'blind',
+        first_pick: 1,
+        notes: 'Switched to b',
+      },
+    },
+    {
+      case: 'on a blind question with no first pick, as null',
+      round: probedRound,
+      picks: undefined,
+      at: 0,
+      expected: {
+        index: 1,
+        title: 'Naming',
+        status: 'answered',
+        choice: 2,
+        choice_text: 'module_b',
+        took_recommendation: false,
+        probe: 'blind',
+        first_pick: null,
+        notes: 'Switched to b',
+      },
+    },
+    {
+      case: 'on a settle audit',
+      round: probedRound,
+      picks: [{ index: 2, first_pick: 2 }],
+      at: 2,
+      expected: {
+        index: 3,
+        title: 'Naming',
+        status: 'answered',
+        choice: 1,
+        choice_text: 'module_a',
+        took_recommendation: true,
+        probe: 'settle_audit',
+        first_pick: 2,
+        notes: 'Third note',
+      },
+    },
+    {
+      case: 'never on a format-probed question',
+      round: probedRound,
+      picks: [{ index: 0, first_pick: 1 }],
+      at: 1,
+      expected: {
+        index: 2,
+        title: 'Naming',
+        status: 'answered',
+        choice: 1,
+        choice_text: 'module_a',
+        took_recommendation: true,
+        notes: 'Second note',
+      },
+    },
+    {
+      case: 'never on an unprobed round',
+      round: () => roundOf(3),
+      picks: [{ index: 0, first_pick: 1 }],
+      at: 0,
+      expected: {
+        index: 1,
+        title: 'Naming',
+        status: 'answered',
+        choice: 2,
+        choice_text: 'module_b',
+        took_recommendation: false,
+        notes: 'Switched to b',
+      },
+    },
+  ])(
+    'a question result carries probe and first_pick $case',
+    ({ round, picks, at, expected }) => {
+      const extra = picks === undefined ? {} : { [PROBE_PICKS_BODY_KEY]: picks };
+
+      const payload = roundType.payload(
+        round(),
+        'submitted',
+        body(
+          [
+            answer({ index: 1, choice: 2, notes: 'Switched to b' }),
+            answer({ index: 2, choice: 1, notes: 'Second note' }),
+            answer({ index: 3, choice: 1, notes: 'Third note' }),
+          ],
+          extra,
+        ),
+        false,
+      );
+
+      expect(Object.entries(payload.answers[at])).toEqual(
+        Object.entries(expected),
+      );
+    },
+  );
+
   it('tells a draft caller to keep waiting', () => {
     const payload = roundType.payload(roundOf(1), 'draft', body([]), false);
 

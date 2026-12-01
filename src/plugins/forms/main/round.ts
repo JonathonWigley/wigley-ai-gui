@@ -1,17 +1,20 @@
 import { createHash } from 'node:crypto';
 import {
   approvalLine,
+  blindProbeOf,
   type FormBody,
   type MainItemKind,
   normalizeProbePicks,
   type Outcome,
   PROBE_PICKS_BODY_KEY,
+  type ProbePick,
   type PythonJsonValue,
   type Round,
   RoundError,
   type RoundEnd,
   type RoundErrorPath,
 } from '../contract';
+import { BUILT_IN_KIND_SPECS } from '../item-kinds';
 import {
   fieldsOutside,
   parseLayoutField,
@@ -245,7 +248,8 @@ export function readFormBody(
     : { ...read, [PROBE_PICKS_BODY_KEY]: probePicks };
 }
 
-// The result for a round that ran, its reason read from `outcome`.
+// The result for a round that ran, its reason read from `outcome`. A question
+// the round draws blind carries its probe and first pick (withBlindProbe).
 export function answersResult(
   kinds: readonly MainItemKind[],
   round: Round,
@@ -254,12 +258,15 @@ export function answersResult(
   approvalPosted: boolean,
 ): RoundResult {
   const read = readFormBody(kinds, round, body);
+  const picks = normalizeProbePicks(round, read[PROBE_PICKS_BODY_KEY]);
   const results: Record<string, unknown[]> = {};
   for (const kind of kinds) {
     const entries = bodyEntries(read, kind);
-    results[kind.spec.id] = itemsOf(round, kind).map((item, i) =>
-      withApprovalPosted(kind, item, entries[i], approvalPosted),
-    );
+    const isQuestion = kind.spec.id === BUILT_IN_KIND_SPECS.question.id;
+    results[kind.spec.id] = itemsOf(round, kind).map((item, i) => {
+      const result = withApprovalPosted(kind, item, entries[i], approvalPosted);
+      return isQuestion ? withBlindProbe(result, round, i, picks) : result;
+    });
   }
   return {
     outcome,
@@ -267,6 +274,32 @@ export function answersResult(
     results,
     note: read.note,
   };
+}
+
+// Question `index`'s (0-based) result with `probe` and `first_pick` placed
+// after `took_recommendation` when the round draws it blind, `first_pick`
+// null while `picks` holds none for it; the result itself otherwise.
+function withBlindProbe(
+  result: unknown,
+  round: Round,
+  index: number,
+  picks: readonly ProbePick[],
+): unknown {
+  const probe = blindProbeOf(round, index);
+  if (probe === null || !isJsonObject(result)) {
+    return result;
+  }
+  const firstPick =
+    picks.find((pick) => pick.index === index)?.first_pick ?? null;
+  const placed: JsonObject = {};
+  for (const [key, value] of Object.entries(result)) {
+    placed[key] = value;
+    if (key === 'took_recommendation') {
+      placed.probe = probe.probe;
+      placed.first_pick = firstPick;
+    }
+  }
+  return placed;
 }
 
 // The item's result, with `approval_posted` when its pick approves an action:

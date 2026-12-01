@@ -9,6 +9,7 @@ import type {
 } from '../contract';
 import { isResponded } from '../item-response';
 import { drawnActionWord } from './kinds/finding/verdict';
+import { blindProbeOf, isRevealed } from './kinds/question/blind-reveal';
 import {
   type AnswerableItem,
   answerableItems,
@@ -17,6 +18,7 @@ import {
   isAnswerable,
   isNoticesStop,
   kindItems,
+  QUESTION_KIND,
   requireKind,
   type RoundItem,
   type RoundState,
@@ -35,11 +37,13 @@ export interface Progress {
 // The item actions that change the focused item's answer through its kind.
 export type AnswerAction =
   // `number` is 1-based down the card: the kind's `pick.choose`. A number
-  // past the last changes nothing.
+  // past the last changes nothing. The first choice picked on a blind
+  // question is its first pick (`probePicks`).
   | { type: 'choose'; number: number }
   // The kind's `pick.clear`.
   | { type: 'clearChoice' }
-  // The kind's `pick.recommended`.
+  // The kind's `pick.recommended`; nothing on a blind question before its
+  // reveal.
   | { type: 'acceptRecommendation' }
   | { type: 'toggleNotApplicable' }
   | { type: 'toggleDontAsk' };
@@ -203,17 +207,25 @@ export function applyAnswerAction(
 ): RoundState {
   switch (action.type) {
     case 'choose':
-      return updateFocusedPick(round, (pick, item, answer) =>
-        pick.choose(item, answer, action.number),
+      return withFirstPick(
+        round,
+        updateFocusedPick(round, (pick, item, answer) =>
+          pick.choose(item, answer, action.number),
+        ),
       );
     case 'clearChoice':
       return updateFocusedPick(round, (pick, item, answer) =>
         pick.clear(item, answer),
       );
-    case 'acceptRecommendation':
+    case 'acceptRecommendation': {
+      const blind = focusedBlindQuestion(round);
+      if (blind !== null && !isRevealed(round, blind)) {
+        return round;
+      }
       return updateFocusedPick(round, (pick, item, answer) =>
         pick.recommended(item, answer),
       );
+    }
     case 'toggleNotApplicable':
       return updateFocusedAnswer(round, (answer) => ({
         ...answer,
@@ -237,6 +249,35 @@ function focusedAnswerable(round: RoundState): AnswerableItem | null {
   return isAnswerable(round, focused)
     ? { kind: focused.kind, index: focused.index }
     : null;
+}
+
+// The focused stop's 0-based question index when it is a question the round
+// draws blind; null otherwise.
+function focusedBlindQuestion(round: RoundState): number | null {
+  const focused = focusedAnswerable(round);
+  if (focused === null || focused.kind !== QUESTION_KIND) {
+    return null;
+  }
+  const index = focused.index - 1;
+  return blindProbeOf(round.round, index) === null ? null : index;
+}
+
+// `next`, `round` after a choose on its focused item, with that item's first
+// pick recorded when it is a blind question not yet revealed and `next` picks
+// one of its choices.
+function withFirstPick(round: RoundState, next: RoundState): RoundState {
+  const blind = focusedBlindQuestion(next);
+  if (next === round || blind === null || isRevealed(next, blind)) {
+    return next;
+  }
+  const firstPick = pickNumber(next, { kind: QUESTION_KIND, index: blind + 1 });
+  if (firstPick < 1) {
+    return next;
+  }
+  return {
+    ...next,
+    probePicks: [...next.probePicks, { index: blind, first_pick: firstPick }],
+  };
 }
 
 // Applies `change` through the focused kind's pick rules while its answer

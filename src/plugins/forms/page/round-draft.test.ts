@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { saveState } from '../../../shared/page/autosave';
-import type { FindingAnswerEntry, FormBody } from '../contract';
+import {
+  type FindingAnswerEntry,
+  type FormBody,
+  PROBE_PICKS_BODY_KEY,
+  type ProbePick,
+} from '../contract';
 import { useBuiltInFindingOrigins } from '../finding-origins.test-support';
 import {
   createFormsState,
@@ -22,6 +27,7 @@ import {
   run,
 } from './form-state.test-support';
 import { BUILT_IN_PAGE_KINDS } from './kinds/formats';
+import { isRevealed } from './kinds/question/blind-reveal';
 import { createPageKinds } from './kinds/page-kinds';
 import { poll, pollPageKind } from './kinds/plugin-page-kind.test-support';
 import { answerStatus } from './round-answers';
@@ -441,6 +447,71 @@ describe('buildBody', () => {
     const restored = findingRound(body);
     expect(buildBody(active(restored))).toEqual(body);
   });
+
+  // Q1 drawn blind; Q2 unprobed.
+  function blindRound(body: FormBody | null = null): FormsState {
+    const shown = presented('r1', {}, body);
+    const probes = [
+      {
+        index: 0,
+        probe: 'blind',
+        arm: 'blind',
+        propensity: 0.1,
+        first_pick: null,
+        revealed_at: null,
+      } as const,
+    ];
+    return initialState(
+      [{ ...shown, round: { ...shown.round, probes } }],
+      'r1-session',
+    );
+  }
+
+  it.each<{
+    case: string;
+    actions: FormsAction[];
+    picks: ProbePick[] | undefined;
+    isRevealedAfterRestore: boolean;
+  }>([
+    {
+      case: 'a first pick saved and restored, drawing the card revealed',
+      actions: [
+        { type: 'focusItem', item: 0 },
+        { type: 'choose', number: 2 },
+        { type: 'clearChoice' },
+      ],
+      picks: [{ index: 0, first_pick: 2 }],
+      isRevealedAfterRestore: true,
+    },
+    {
+      case: 'no first pick, so no probe_picks key',
+      actions: [
+        { type: 'focusItem', item: 1 },
+        { type: 'choose', number: 2 },
+      ],
+      picks: undefined,
+      isRevealedAfterRestore: false,
+    },
+  ])(
+    'probe_picks round-trip $case',
+    ({ actions, picks, isRevealedAfterRestore }) => {
+      const body = buildBody(active(run(blindRound(), ...actions)));
+
+      const restored = active(blindRound(body));
+
+      expect({
+        saved: body[PROBE_PICKS_BODY_KEY],
+        hasKey: Object.hasOwn(body, PROBE_PICKS_BODY_KEY),
+        restored: restored.probePicks,
+        isRevealed: isRevealed(restored, 0),
+      }).toEqual({
+        saved: picks,
+        hasKey: picks !== undefined,
+        restored: picks ?? [],
+        isRevealed: isRevealedAfterRestore,
+      });
+    },
+  );
 });
 
 describe('saved shapes', () => {

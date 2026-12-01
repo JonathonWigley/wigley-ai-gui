@@ -322,6 +322,16 @@ export interface ProbePick {
 // into the saved round's `probes`.
 export const PROBE_PICKS_BODY_KEY = 'probe_picks';
 
+// The round's probe on question `index` (0-based) when it draws blind, a
+// blind or settle-audit probe; null for a format probe or none.
+export function blindProbeOf(round: Round, index: number): SavedProbe | null {
+  return (
+    round.probes?.find(
+      (probe) => probe.index === index && probe.arm === 'blind',
+    ) ?? null
+  );
+}
+
 // The first picks of `raw` that name a question `round.probes` draws with the
 // `blind` arm and one of its choices, one per question, the first kept;
 // [] for anything but a list. Never throws.
@@ -329,11 +339,6 @@ export function normalizeProbePicks(round: Round, raw: unknown): ProbePick[] {
   if (!Array.isArray(raw)) {
     return [];
   }
-  const blindIndexes = new Set(
-    (round.probes ?? [])
-      .filter((probe) => probe.arm === 'blind')
-      .map((probe) => probe.index),
-  );
   const questions = (round.items.question ?? []) as readonly Question[];
   const picks: ProbePick[] = [];
   for (const entry of raw) {
@@ -345,7 +350,7 @@ export function normalizeProbePicks(round: Round, raw: unknown): ProbePick[] {
       continue;
     }
     const choiceCount = questions[index]?.choices.length ?? 0;
-    const namesBlindQuestion = blindIndexes.has(index);
+    const namesBlindQuestion = blindProbeOf(round, index) !== null;
     const namesChoice =
       Number.isInteger(firstPick) && firstPick >= 1 && firstPick <= choiceCount;
     const isFirstForIndex = !picks.some((pick) => pick.index === index);
@@ -412,6 +417,11 @@ export interface AnswerResult {
   choice: number;
   choice_text: string;
   took_recommendation: boolean;
+  // Both only on a question the app drew blind or as a settle audit: its
+  // probe, and the 1-based choice picked before the agent's pick showed, null
+  // when none was. `choice` stays the final pick.
+  probe?: 'blind' | 'settle_audit';
+  first_pick?: number | null;
   notes?: string;
   dont_ask?: true;
   dont_ask_reason?: string;

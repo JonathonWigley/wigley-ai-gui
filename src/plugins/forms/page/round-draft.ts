@@ -1,5 +1,12 @@
 import type { PluginLog } from '../../../contracts/log';
-import type { FormBody, ItemKind, PageKind, PresentedRound } from '../contract';
+import {
+  type FormBody,
+  type ItemKind,
+  normalizeProbePicks,
+  type PageKind,
+  type PresentedRound,
+  PROBE_PICKS_BODY_KEY,
+} from '../contract';
 import type { PageKindTable } from './kinds/page-kinds';
 import {
   answerableItems,
@@ -15,8 +22,9 @@ import {
 
 // The saved-round body: `note`, then each registered kind's `restore.encode`
 // at main's bodyKey for it, in reverse registration order, then each held
-// kind's entries unchanged, in main's kind order. A registered kind main gave
-// no bodyKey for has no items and writes nothing.
+// kind's entries unchanged, in main's kind order, then the blind first picks
+// at PROBE_PICKS_BODY_KEY when there are any. A registered kind main gave no
+// bodyKey for has no items and writes nothing.
 export function buildBody(round: RoundState): FormBody {
   const body: Record<string, unknown> = { note: round.note };
   for (const kind of round.kinds.kinds().toReversed()) {
@@ -31,6 +39,9 @@ export function buildBody(round: RoundState): FormBody {
     if (held !== undefined) {
       body[held.bodyKey] = held.entries;
     }
+  }
+  if (round.probePicks.length > 0) {
+    body[PROBE_PICKS_BODY_KEY] = round.probePicks;
   }
   return body as FormBody;
 }
@@ -76,8 +87,9 @@ function decodeAnswers(
 
 // Each registered kind's answers restore from main's bodyKey for it, its own
 // spec's when main gave none; each kind main gave a bodyKey and the page no
-// registration holds its entries. A kind's decode of the wrong count is
-// logged through `log` (`decodeAnswers`).
+// registration holds its entries; the blind first picks restore as main reads
+// them (normalizeProbePicks). A kind's decode of the wrong count is logged
+// through `log` (`decodeAnswers`).
 export function restoreRound(
   presented: PresentedRound,
   kinds: PageKindTable,
@@ -117,6 +129,7 @@ export function restoreRound(
     ),
     noticeLine: noticeTotal > 0 ? 1 : 0,
     note: draft?.note ?? '',
+    probePicks: normalizeProbePicks(round, draft?.[PROBE_PICKS_BODY_KEY]),
     focus: 0,
     reviewRow: 0,
     revision: 0,

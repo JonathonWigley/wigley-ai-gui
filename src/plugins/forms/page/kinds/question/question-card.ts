@@ -70,6 +70,7 @@ export const questionPageKind: PageKind<
     title: (question) => question.title,
     layout: (question) => question.layout,
     input(question, index, round) {
+      const probe = round.probes?.find((each) => each.index === index - 1);
       return {
         label: labelFor(RAIL_PREFIX, index),
         title: question.title,
@@ -82,6 +83,12 @@ export const questionPageKind: PageKind<
           choice,
           line: approvalLine(action),
         })),
+        choiceReasons:
+          question.choice_reasons === undefined
+            ? null
+            : [...question.choice_reasons],
+        probe:
+          probe === undefined ? null : { probe: probe.probe, arm: probe.arm },
         round: roundInfo(round),
       };
     },

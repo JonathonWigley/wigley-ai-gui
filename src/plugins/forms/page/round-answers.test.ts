@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ProbePick, SavedProbe } from '../contract';
 import { useBuiltInFindingOrigins } from '../finding-origins.test-support';
 import type { FormsAction, FormsState } from './form-state';
 import {
@@ -39,6 +40,38 @@ function twoFixRound(): FormsState {
   });
   return apply(
     initialState([presented('r1', { findings: [twoFix] })], 'r1-session'),
+    { type: 'focusItem', item: 0 },
+  );
+}
+
+type ProbeDraw = Pick<SavedProbe, 'probe' | 'arm'>;
+
+const BLIND: ProbeDraw = { probe: 'blind', arm: 'blind' };
+const FORMAT: ProbeDraw = { probe: 'format', arm: 'reasons_all' };
+
+// Focuses rail position 0, question Q1, of three choices recommending choice
+// 2, drawn as `draw` says, or unprobed for null.
+function probedRound(draw: ProbeDraw | null): FormsState {
+  const shown = presented('r1', {
+    questions: [{ ...question('Q1'), recommend: 2 }],
+  });
+  const probes: SavedProbe[] =
+    draw === null
+      ? []
+      : [
+          {
+            index: 0,
+            ...draw,
+            propensity: 0.1,
+            first_pick: null,
+            revealed_at: null,
+          },
+        ];
+  return apply(
+    initialState(
+      [{ ...shown, round: { ...shown.round, probes } }],
+      'r1-session',
+    ),
     { type: 'focusItem', item: 0 },
   );
 }
@@ -122,6 +155,64 @@ describe('choose', () => {
   it('does nothing on a question marked not applicable', () => {
     const state = apply(onQ1, { type: 'toggleNotApplicable' });
     expect(apply(state, { type: 'choose', number: 1 })).toBe(state);
+  });
+
+  it.each<{
+    case: string;
+    draw: ProbeDraw | null;
+    actions: FormsAction[];
+    picks: ProbePick[];
+  }>([
+    {
+      case: 'on the first choose',
+      draw: BLIND,
+      actions: [{ type: 'choose', number: 1 }],
+      picks: [{ index: 0, first_pick: 1 }],
+    },
+    {
+      case: 'unchanged by a second choose',
+      draw: BLIND,
+      actions: [
+        { type: 'choose', number: 1 },
+        { type: 'choose', number: 3 },
+      ],
+      picks: [{ index: 0, first_pick: 1 }],
+    },
+    {
+      case: 'kept through a clear and a new choose',
+      draw: BLIND,
+      actions: [
+        { type: 'choose', number: 1 },
+        { type: 'clearChoice' },
+        { type: 'choose', number: 3 },
+      ],
+      picks: [{ index: 0, first_pick: 1 }],
+    },
+    {
+      case: 'never while not applicable',
+      draw: BLIND,
+      actions: [
+        { type: 'toggleNotApplicable' },
+        { type: 'choose', number: 1 },
+      ],
+      picks: [],
+    },
+    {
+      case: 'never on a format-probed question',
+      draw: FORMAT,
+      actions: [{ type: 'choose', number: 1 }],
+      picks: [],
+    },
+    {
+      case: 'never on an unprobed question',
+      draw: null,
+      actions: [{ type: 'choose', number: 1 }],
+      picks: [],
+    },
+  ])("records a blind question's first pick $case", ({ draw, actions, picks }) => {
+    const state = run(probedRound(draw), ...actions);
+
+    expect(active(state).probePicks).toEqual(picks);
   });
 
   it('does nothing for a number outside the choices', () => {
@@ -211,6 +302,33 @@ describe('acceptRecommendation', () => {
   it('does nothing while not applicable', () => {
     const state = apply(mixedRound(), { type: 'toggleNotApplicable' });
     expect(apply(state, { type: 'acceptRecommendation' })).toBe(state);
+  });
+
+  // Q1 recommends choice 2; picking 1 reveals it.
+  it.each<{
+    case: string;
+    before: FormsAction[];
+    expected: { isUnchanged: boolean; choice: number };
+  }>([
+    {
+      case: 'leaves an unrevealed blind question unchanged',
+      before: [],
+      expected: { isUnchanged: true, choice: 0 },
+    },
+    {
+      case: 'picks the recommendation once the blind question is revealed',
+      before: [{ type: 'choose', number: 1 }],
+      expected: { isUnchanged: false, choice: 2 },
+    },
+  ])('accept $case', ({ before, expected }) => {
+    const state = run(probedRound(BLIND), ...before);
+
+    const accepted = apply(state, { type: 'acceptRecommendation' });
+
+    expect({
+      isUnchanged: accepted === state,
+      choice: questionAnswers(active(accepted))[0].choice,
+    }).toEqual(expected);
   });
 });
 
