@@ -587,21 +587,18 @@ describe('createProcessGit', () => {
       result: null,
       runs: 2,
     },
-  ])(
-    'countCommits when $case',
-    async ({ from, to, revList, result, runs }) => {
-      const test = setUp();
-      scriptRange(test, from, to);
-      if (revList !== null) {
-        test.processes.script('git', REV_LIST, revList);
-      }
+  ])('countCommits when $case', async ({ from, to, revList, result, runs }) => {
+    const test = setUp();
+    scriptRange(test, from, to);
+    if (revList !== null) {
+      test.processes.script('git', REV_LIST, revList);
+    }
 
-      expect(
-        await test.git.countCommits(ROOT, 'origin/main', 'feature/x'),
-      ).toBe(result);
-      expect(test.processes.runs.length).toBe(runs);
-    },
-  );
+    expect(await test.git.countCommits(ROOT, 'origin/main', 'feature/x')).toBe(
+      result,
+    );
+    expect(test.processes.runs.length).toBe(runs);
+  });
 
   it.each([
     {

@@ -70,7 +70,9 @@ describe('parseCompare', () => {
           { id: 'x', who: 'X', label: 'lx', source: 'sx' },
           { id: 'y', who: 'Y', label: 'ly', source: 'sy' },
         ],
-        stages: [{ name: 'n', cells: { x: 'cx', y: 'cy' }, verdict: 'only-one' }],
+        stages: [
+          { name: 'n', cells: { x: 'cx', y: 'cy' }, verdict: 'only-one' },
+        ],
         sources: [],
         asOf: '2026-02-03',
       },
@@ -106,12 +108,15 @@ describe('parseCompare', () => {
         asOf: '2026-02-03',
       },
     },
-  ])('parseCompare_ValidBody_NormalizedModel given $given', ({ body, expected }) => {
-    expect(parseCompare(JSON.stringify(body))).toEqual({
-      ok: true,
-      model: expected,
-    });
-  });
+  ])(
+    'parseCompare_ValidBody_NormalizedModel given $given',
+    ({ body, expected }) => {
+      expect(parseCompare(JSON.stringify(body))).toEqual({
+        ok: true,
+        model: expected,
+      });
+    },
+  );
 
   it.each<{ case: string; paths: string[]; fault: Fault }>([
     {

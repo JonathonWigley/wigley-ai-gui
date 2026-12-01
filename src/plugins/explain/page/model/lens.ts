@@ -274,7 +274,12 @@ function readOption(
     kind,
     visual: readRequiredVisual(object, path, errors),
     caption: readOptional(object.caption, at('caption'), errors, readText),
-    changes: readOptionalList(object.changes, at('changes'), errors, readChange),
+    changes: readOptionalList(
+      object.changes,
+      at('changes'),
+      errors,
+      readChange,
+    ),
   };
 }
 

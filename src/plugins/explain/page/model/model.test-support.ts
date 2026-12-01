@@ -177,7 +177,10 @@ export function validCompare(): RawBody {
     stages: [
       {
         name: 'Who signs in',
-        cells: { sam: 'the host', run: { text: 'each session', tag: 'unchecked' } },
+        cells: {
+          sam: 'the host',
+          run: { text: 'each session', tag: 'unchecked' },
+        },
         verdict: 'clash',
         note: 'The host serializes',
       },

@@ -172,12 +172,15 @@ describe('parseLens', () => {
         asOf: '2026-01-31',
       },
     },
-  ])('parseLens_ValidBody_NormalizedModel given $given', ({ body, expected }) => {
-    expect(parseLens(JSON.stringify(body))).toEqual({
-      ok: true,
-      model: expected,
-    });
-  });
+  ])(
+    'parseLens_ValidBody_NormalizedModel given $given',
+    ({ body, expected }) => {
+      expect(parseLens(JSON.stringify(body))).toEqual({
+        ok: true,
+        model: expected,
+      });
+    },
+  );
 
   it.each<{ case: string; paths: string[]; fault: Fault }>([
     {

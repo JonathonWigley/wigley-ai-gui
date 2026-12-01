@@ -154,7 +154,12 @@ function readStage(
   }
   return {
     name: readText(object.name, fieldPath(path, 'name'), errors),
-    cells: readCells(object.cells, fieldPath(path, 'cells'), errors, proposalIds),
+    cells: readCells(
+      object.cells,
+      fieldPath(path, 'cells'),
+      errors,
+      proposalIds,
+    ),
     verdict: readMember(VERDICTS)(
       object.verdict,
       fieldPath(path, 'verdict'),

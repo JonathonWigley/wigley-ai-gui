@@ -112,12 +112,15 @@ describe('parseWalk', () => {
         asOf: '2026-03-04',
       },
     },
-  ])('parseWalk_ValidBody_NormalizedModel given $given', ({ body, expected }) => {
-    expect(parseWalk(JSON.stringify(body))).toEqual({
-      ok: true,
-      model: expected,
-    });
-  });
+  ])(
+    'parseWalk_ValidBody_NormalizedModel given $given',
+    ({ body, expected }) => {
+      expect(parseWalk(JSON.stringify(body))).toEqual({
+        ok: true,
+        model: expected,
+      });
+    },
+  );
 
   it.each<{ case: string; paths: string[]; fault: Fault }>([
     {

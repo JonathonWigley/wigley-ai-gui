@@ -11,7 +11,10 @@ import { parseWalk } from './walk';
 // Content validation: the skill agents write these blocks from is the subject,
 // so its every example must read with the parser of the section it sits in.
 const SKILL = readFileSync(
-  new URL('../../../../../agent-plugin/skills/explain/SKILL.md', import.meta.url),
+  new URL(
+    '../../../../../agent-plugin/skills/explain/SKILL.md',
+    import.meta.url,
+  ),
   'utf8',
 );
 
@@ -68,7 +71,9 @@ describe('the explain skill examples', () => {
         }))
         .filter(({ paths }) => paths.length > 0);
 
-      expect(examples.length, `${heading} holds no json block`).toBeGreaterThan(0);
+      expect(examples.length, `${heading} holds no json block`).toBeGreaterThan(
+        0,
+      );
       expect(failures, 'each failing block and its error paths').toEqual([]);
     },
   );

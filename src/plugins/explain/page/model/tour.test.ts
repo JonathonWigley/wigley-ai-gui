@@ -59,7 +59,9 @@ describe('parseTour', () => {
         base: 'abcd',
         commit: 'ef01',
         at: '2026-12-01T09:30+02:00',
-        stops: [{ path: 'a.ts', lines: '1-2', title: 's', note: 'n', kind: 'new' }],
+        stops: [
+          { path: 'a.ts', lines: '1-2', title: 's', note: 'n', kind: 'new' },
+        ],
       },
       expected: {
         title: text('t'),
@@ -82,12 +84,15 @@ describe('parseTour', () => {
         ],
       },
     },
-  ])('parseTour_ValidBody_NormalizedModel given $given', ({ body, expected }) => {
-    expect(parseTour(JSON.stringify(body))).toEqual({
-      ok: true,
-      model: expected,
-    });
-  });
+  ])(
+    'parseTour_ValidBody_NormalizedModel given $given',
+    ({ body, expected }) => {
+      expect(parseTour(JSON.stringify(body))).toEqual({
+        ok: true,
+        model: expected,
+      });
+    },
+  );
 
   it.each<{ case: string; paths: string[]; fault: Fault }>([
     {

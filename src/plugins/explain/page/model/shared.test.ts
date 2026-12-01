@@ -46,16 +46,23 @@ describe('parseDiagram', () => {
         arrows: [{ from: 'b', to: 'a', label: null, kind: 'same' }],
       },
     },
-  ])('parseDiagram_ValidBody_NormalizedModel given $given', ({ body, expected }) => {
-    expect(parseDiagram(JSON.stringify(body))).toEqual({
-      ok: true,
-      model: expected,
-    });
-  });
+  ])(
+    'parseDiagram_ValidBody_NormalizedModel given $given',
+    ({ body, expected }) => {
+      expect(parseDiagram(JSON.stringify(body))).toEqual({
+        ok: true,
+        model: expected,
+      });
+    },
+  );
 
   // Run through the first box's label.
   it.each([
-    { case: 'text with spaces', value: '  x  ', expected: { text: '  x  ', tag: null } },
+    {
+      case: 'text with spaces',
+      value: '  x  ',
+      expected: { text: '  x  ', tag: null },
+    },
     {
       case: 'tagged text',
       value: { text: 'x', tag: 'unchecked' },
@@ -73,7 +80,11 @@ describe('parseDiagram', () => {
   it.each([
     { case: 'empty string', value: '  ', paths: ['label'] },
     { case: 'number', value: 3, paths: ['label'] },
-    { case: 'unknown tag', value: { text: 'x', tag: 'maybe' }, paths: ['label.tag'] },
+    {
+      case: 'unknown tag',
+      value: { text: 'x', tag: 'maybe' },
+      paths: ['label.tag'],
+    },
     { case: 'missing tag', value: { text: 'x' }, paths: ['label.tag'] },
     {
       case: 'extra key',

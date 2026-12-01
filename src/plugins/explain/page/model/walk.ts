@@ -137,7 +137,10 @@ function readPart(
   const idPath = fieldPath(path, 'id');
   const id = readPlain(object.id, idPath, errors);
   claimId(seenIds, id, idPath, errors);
-  return { id, label: readText(object.label, fieldPath(path, 'label'), errors) };
+  return {
+    id,
+    label: readText(object.label, fieldPath(path, 'label'), errors),
+  };
 }
 
 // A scenario; each part id in its steps is checked against `partIds` unless
