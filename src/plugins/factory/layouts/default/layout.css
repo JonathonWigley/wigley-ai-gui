@@ -92,6 +92,10 @@
   font-weight: var(--wg-weight-semibold);
 }
 
+.factory-stat-label {
+  white-space: nowrap;
+}
+
 .factory-stat-label,
 .factory-note {
   color: var(--wg-fg-tertiary);
@@ -102,7 +106,17 @@
   margin: var(--wg-space-2) 0 0;
 }
 
-/* The task table: the column head and each row share one grid. */
+/* The task table: the column head and each row share one grid, and the pane
+   scrolls sideways when the table does not fit. */
+.factory-table {
+  overflow-x: auto;
+}
+
+.factory-columns,
+.factory-task-rows {
+  min-width: calc(var(--wg-space-8) * 17);
+}
+
 .factory-columns,
 .factory-task-cells {
   align-items: center;
@@ -142,6 +156,11 @@
   font-variant-numeric: tabular-nums;
   gap: var(--wg-space-1_5);
   min-width: 0;
+  white-space: nowrap;
+}
+
+.factory-cell button {
+  white-space: nowrap;
 }
 
 .factory-cell--action {
@@ -295,6 +314,15 @@
   max-width: var(--wg-prose-measure);
 }
 
+.factory-card {
+  min-width: 0;
+}
+
+.factory-card .md-diff {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .factory-card-title {
   font-size: var(--wg-text-14);
   font-weight: var(--wg-weight-semibold);
@@ -347,6 +375,11 @@
   align-items: center;
   display: flex;
   gap: var(--wg-space-2);
+}
+
+.factory-trial-head .factory-muted {
+  flex: none;
+  white-space: nowrap;
 }
 
 .factory-trial-model {

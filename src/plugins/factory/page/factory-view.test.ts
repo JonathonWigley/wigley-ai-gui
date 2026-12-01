@@ -313,6 +313,23 @@ describe('factory view decisions', () => {
     ]);
   });
 
+  it('cancelling the reason box puts the saved text back in the input', () => {
+    const setup = factorySetup({
+      decisions: {
+        'retro/n1': KEPT,
+        'retro/c1': { decision: 'reject', reason: 'saved' },
+      },
+    });
+    setup.walkTo('retro/c1');
+    setup.view.commands.reason();
+    const input = fakeDocument.activeElement as FocusFakeElement;
+    input.value = 'discarded';
+
+    setup.view.commands.boxCancel();
+
+    expect(input.value).toBe('saved');
+  });
+
   it("saving a reason saves the finding's decision again with it", () => {
     const setup = factorySetup({
       decisions: {

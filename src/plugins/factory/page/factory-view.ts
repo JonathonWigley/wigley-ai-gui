@@ -230,7 +230,11 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
   const overviewHost = element('div', 'factory-overview-host');
   overviewHost.tabIndex = -1;
   const overviewTop = element('div', 'factory-overview-top');
+  // The column heads and the task rows share one box that scrolls sideways.
+  const tableBox = element('div', 'factory-table');
+  const tableHead = element('div', 'factory-table-head');
   const taskRows = element('ol', 'factory-task-rows');
+  tableBox.append(tableHead, taskRows);
   const overviewBottom = element('div', 'factory-bottom');
 
   const walkHost = element('div', 'factory-walk-host');
@@ -300,7 +304,7 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
     parts.redraw('overview', overviewHost, (overview, into, rollback) => {
       const slots = [
         appSlot(overviewTop, 'top', rollback),
-        appSlot(taskRows, 'rows', rollback),
+        appSlot(tableBox, 'rows', rollback),
         appSlot(overviewBottom, 'bottom', rollback),
       ] as const;
       const [topSlot, rowsSlot, bottomSlot] = slots;
@@ -390,6 +394,7 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
     rowDraws = [];
     disposeDraws(heldDraws);
     overviewTop.replaceChildren();
+    tableHead.replaceChildren();
     taskRows.replaceChildren();
     overviewBottom.replaceChildren();
     const { data } = state;
@@ -427,7 +432,7 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
       topDraws.push(drawEmptyLine(body.tableEmpty));
     } else if (data !== null) {
       topDraws.push(
-        parts.draw('columns', overviewTop, (columns, into, rollback) => ({
+        parts.draw('columns', tableHead, (columns, into, rollback) => ({
           element: columns(into, kitFor('overview', rollback)),
         })),
       );
@@ -859,9 +864,9 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
       cardDrawKey = null;
     }
     drawOverlay(state);
-    syncReasonText(state);
     logChanges(state);
     syncPushedScopes(state);
+    syncReasonText(state);
     syncTargets(state);
     syncFocus(state);
   };

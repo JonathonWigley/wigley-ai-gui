@@ -193,6 +193,7 @@ export function factorySelfTestScript(
     // The overview's task cell and result text and the mini-list title clip
     // their text in their own box.
     scrollsItself: [
+      '.factory-table',
       '.factory-task-cell',
       '.factory-result-text',
       '.factory-finding-title',

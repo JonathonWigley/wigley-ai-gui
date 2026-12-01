@@ -4,6 +4,7 @@
    cell's height less its two gutters. */
 .factory-sheet {
   display: grid;
+  font-size: var(--wg-text-13);
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   overflow: hidden;
 }
