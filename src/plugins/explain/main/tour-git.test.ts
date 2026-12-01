@@ -7,7 +7,7 @@ type Answer<T> = T | Error;
 
 interface FakeGitOptions {
   // ref → sha; a ref missing here resolves to null.
-  refs?: Record<string, string>;
+  refs?: Record<string, string | undefined>;
   resolveError?: Error;
   branch?: string | null;
   diffStat?: Answer<{ files: number; added: number; removed: number } | null>;
