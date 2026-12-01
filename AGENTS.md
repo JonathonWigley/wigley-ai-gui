@@ -171,7 +171,9 @@ src/shared/      implementation both processes use (CommandRegistry, the plugin 
   page/          page-only DOM builders plugins share: the paste and drop helpers (`file-drop/`: the text-paste rule, the file chip pattern, the canvas adapter behind `ImageEncoder`), the layout host
                  (`layout-host/`: showing layouts, the pick chain, drawing a part, rollback, chrome strips (`chrome-strip.ts`:
                  a slot drawn again on a changed input or pick, and its `is-no-target` marks), `BaseKit` (the kit every
-                 owner's kit extends, with the shared `icon`, `chevron`, `edge`, `rowTrailing`, `meter`, `sparkline`, `duration` and `state`) and
+                 owner's kit extends, with the shared `icon`, `chevron`, `edge`, `rowTrailing`, `meter`, `sparkline`, `duration`, `state` and
+                 `findingCard`, the findings card every factory or hill-climb view draws a finding with (planned in
+                 `findings-card`, not built yet)) and
                  `ownerBaseKitDeps` (the deps an owner's base kit is built from), the markdown mount
                  (`markdown-mount.ts`: draws markdown into an element, hydrates each registered fence's placeholder
                  through its contribution, reuses a mounted fence view while its language, closed flag and source are unchanged,
@@ -460,9 +462,11 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  chat's `turnFinished`, `sessionClosed` and `processEnded`; `surfacing.ts`, the unseen count and the done
                  batch behind the once-a-day toast and the open on focus; `holdSample`, which the demo step and the
                  self-test (`selftest-fixture.ts`, `selftest-script.ts`) use to publish a sample week), page/ (Factory mode:
-                 `factory-state.ts`, the pure view state; `factory-model.ts`, the layout inputs; `factory-view.ts`, the
+                 `factory-state.ts`, the pure view state; `factory-model.ts`, the layout inputs, `cardOf` among them, which
+                 maps a candidate's `card` to the findings card's input; `factory-view.ts`, the
                  overview, the task walk and the apply sheets; layout/, the layout reader and kit), layouts/ (the factory
-                 Layout contract and the built-in `default` layout); `docs/features/factory/design.md`
+                 Layout contract and the built-in `default` layout, whose `card` part draws the finding through
+                 `kit.findingCard`; planned in `findings-card`, not built yet); `docs/features/factory/design.md`
   labels/        manifest.ts, contract.ts (the `labels.state` slot, which holds criterion ids, counts, the status and
                  the problem line and never an example's text; the page's `labels.place` slot of ids and filters;
                  `LabelsChannel`; the page commands that write (the answers, drop, undo and the box's accept) are
