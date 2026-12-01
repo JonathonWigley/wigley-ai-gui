@@ -84,7 +84,7 @@ on the card. Each field reads naturally after the one above it.
   a session the app started, the app posts it into the running turn as the user's own message. An answer whose
   `approval_posted` is true needs no separate approval in chat. One whose `approval_posted` is false posted nothing:
   ask for the approval in a one-line chat message before the gated call.
-- **`kind`** (planned in `hill-climb`, not built yet) — tag every question with what it decides. The app reads it to
+- **`kind`** — tag every question with what it decides. The app reads it to
   decide which probes a question may take ([Probes](#probes)), so a wrong tag puts a test where it does not belong.
   - `design` — how something looks, behaves or feels to use.
   - `architecture` — how code or a system is structured: modules, seams, where a thing lives.
@@ -94,7 +94,7 @@ on the card. Each field reads naturally after the one above it.
   - `factual` — a fact only the user knows.
   - `unblock` — an action only the user can take.
   - `other` — none of these.
-- **`choice_reasons`** (planned in `hill-climb`, not built yet) — on every `scope` and `triage` question, one line per
+- **`choice_reasons`** — on every `scope` and `triage` question, one line per
   choice, in the order of `choices`: why one would pick that choice. Write each as fairly as the recommended one's,
   since the app may show every line to test whether reasons help the user decide. Leave it out on other kinds.
 
@@ -184,10 +184,11 @@ Notices ride in a form already being sent. With no form to send, they go in the 
 
 ## Probes
 
-Planned in `hill-climb`, not built yet. The app turns a few questions into **probes**, cards drawn another way so the
-user's picks can test the agent's skills later: a blind card that hides the recommendation until the user picks, a
-card with a reason under every choice, and now and then an old question asked again. The app alone chooses them, by
-chance, from its settings and each question's `kind`. Write every form the same whether or not a probe may come;
+The app turns a few questions into **probes**, cards drawn another way so the user's picks can test the agent's
+skills later: a blind card that hides the recommendation until the user picks, a card with a reason under every
+choice, and now and then an old question asked again. The app alone chooses them, by chance, from its settings and
+each question's `kind`, and only in a session where the user has been writing notes on earlier forms (cancelled,
+open and auto-answered forms count for nothing). Write every form the same whether or not a probe may come;
 never ask for, steer toward or avoid one.
 
 An answer to a blind or settle-audit card carries `probe` and `first_pick`:
@@ -197,17 +198,22 @@ An answer to a blind or settle-audit card carries `probe` and `first_pick`:
   - The same as `choice`: the user chose it unprompted.
   - Different from `choice`: the agent's pick or rationale changed the user's mind. Act on `choice`, and check
     whether the reason was something the context left out.
+  - `null`: the user had recorded no first pick. Act on `choice`.
+
+Choice numbers, `answers[].index` and `first_pick` count from 1. A card showing a reason under every choice adds
+nothing to the answer. The app asks an old question again at the end of a form; its answer never comes back to the
+agent.
 
 ## Settle audit
 
-The app sometimes posts a line into the running turn that starts `Settle audit due:` (planned in `hill-climb`, not
-built yet). It asks for one test of a decision the agent would have taken alone.
+The app sometimes posts a line into the running turn that starts `Settle audit due:`. It asks for one test of a decision the agent would have taken alone.
 
 1. Take the next decision that would go out as a Decided notice, and send it as a question in that notice's place.
 2. Write its choices as the decision the agent would take and two or three real alternatives, each a choice the user
    could reasonably pick.
 3. Set `recommend` and `rationale` as on any question, and set `settle_audit`: `would_pick` is the number of the
    choice the agent would have settled on, and `rule` names the decisions rule that would have let it settle.
+   `would_pick` must equal `recommend`: the app refuses a question where they differ.
 4. Tag `kind` as on any question.
 
 The app shows the question blind, so the user picks before seeing the agent's choice. Act on the user's pick: a pick
