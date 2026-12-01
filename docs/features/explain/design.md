@@ -8,8 +8,6 @@
 - **Decisions** — what the interview settled, and why.
 - **Out of scope** — what this work leaves alone.
 
-Status: planned in `explain-formats` (`plan-explain-formats/`), not built yet.
-
 ## Intent
 
 An agent often has to explain a situation to a user who was not in the session: a choice between options, two
@@ -51,7 +49,9 @@ main: explain part ── services.git: the stamped commit, the branch's tip, co
   `layout.js` and `layout.css` with no rebuild.
 - **Git.** The change tour's page asks main over `ExplainChannel` for the tour's status (the stamped commit, the
   branch tip, how many commits past) and each stop's lines at the stamped commit. Main answers through
-  `services.git`, which gains a commit count between two refs and a file's text at a named commit.
+  `services.git`, which gains `countCommits` (commits one ref holds that another does not), `fileAt` (a file's text at
+  a named commit) and `diffStat` (the files, added and removed lines between two commits). A tour whose commit, base
+  or repo git cannot reach reads as unreachable, and each stop then shows its path and note without code.
 - **Session note.** Main hands chat a note through `addInstructions`, so every session the app starts knows the
   blocks exist and loads `auri:explain` before writing one.
 

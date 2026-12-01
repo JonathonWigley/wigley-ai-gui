@@ -185,7 +185,7 @@ Critical path: 02 → 03 → 05 → 06 → 07
 - [x] [Layout contract and default layout](05-layout.md) — after 03, 04
 
 ### Wave 4
-- [ ] [Format views, tour wiring, demo and preview](06-format-views.md) — after 05
+- [x] [Format views, tour wiring, demo and preview](06-format-views.md) — after 05
 
 ### Wave 5
 - [ ] [Doc re-read](07-doc-re-read.md) — after 06
@@ -201,6 +201,7 @@ Review base: ea4c7d8d
 - 03 · hard · d0a0e525 · diff read: every Produces export present in grid.ts and lanes.ts; wave 2 typecheck passes; lint clean (README.md and agent-plugin/skills/explain/SKILL.md oxfmt failures pre-exist on main) · concerns: label test derives its expected midpoint the same way the router picks it; geometry adds no runtime check for an unknown box or part id (per Decisions)
 - 04 · hard · 0faa055b, 654476cf · diff read: contract.ts, tour-git.ts, fence-view.ts, plain-views.ts, both start parts and the manifest wiring present; wave 2 typecheck passes after a test-type fix sent back to the same worker; lint clean (pre-existing oxfmt failures only) · concerns: main/start.test.ts fakes git with a Proxy; parseExplain relies on an exhaustive switch with no default; nothing calls fence.redraw() until 05 wires the layout setting
 - 05 · hard · e7f96a77 · diff read: every Produces export present in layout.d.ts, read-explain-layout.ts, explain-parts.ts, explain-kit.ts and inputs.ts; fence.redraw() wired to setLayouts; typecheck passes; lint clean (README.md and SKILL.md oxfmt failures pre-exist on main) · concerns: ts-check JSDoc in layout.js; explain-parts.test.ts finds svg nodes by tag name; start.test.ts leans on startDrawingPagePart's services; walk hold labels may overlap when one lane holds several (look check in 08); README plugins table still calls explain planned (07)
+- 06 · deep · 6e7ce975 · diff read: every Produces export present, keymap binds <Leader>zle and <Esc> in explain.preview, docs rows added; typecheck passes; lint clean after the sample test moved under page/ (check-layers), pre-existing oxfmt failures only · concerns: self-test's lens-tab click assumes layout.js wires .ui-tab clicks to select (08 shows it); readTour has no catch beyond the per-read ones; page start test fakes sessionsPageKey in every test
 ### Contract changes
 - 03 grid.ts: RECIPROCAL_OFFSET = Math.min(COL_GAP, ROW_GAP) / 4 exported beside the cell constants (Decisions name it, Produces did not) · consumers: 05 may read it
 - 04 page/start.ts: createExplainFence's redraw() is not wired to anything yet · consumers: 05 connects fence.redraw() to the explain.layout setting change
@@ -226,5 +227,11 @@ Review base: ea4c7d8d
 - 05: fitLabel keeps at most floor((width-16)/7) characters including the ellipsis · group 05
 - 05: the sources part draws its labels with the default layout's own text, since shared parts get only BaseKit · group 05
 - 05: svg numbers (rx, marker size, hold bar width 8) are svg attributes in layout.js, not CSS · group 05
+- 06: added page/views/view-draw.ts (drawView) so the four views share one redraw-then-dispose rule and an isDisposed flag · group 06
+- 06: added page/preview.css: .ui-scrim's display grid overrides [hidden], as visual.css and chat.css also correct · group 06
+- 06: createTourReads caches the in-flight lines promise and drops it when it settles null or rejects, so two pending mounts share one git call · group 06
+- 06: close() bumps the open counter only while open; a closed preview has no pending sample · group 06
+- 06: sample tour at is fixed at 2026-12-01T12:00:00Z and every asOf at 2026-12-01 · group 06
+- 06: sample-explanations.test.ts lives under page/ (not the plugin root as Files named), since check-layers bars the root from importing page parsers · group 06
 ### Review rounds
 ### Test gate

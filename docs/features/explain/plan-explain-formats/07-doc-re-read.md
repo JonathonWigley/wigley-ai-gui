@@ -1,6 +1,6 @@
 # 07 — Doc re-read
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: standard · doc-only task: prose checked against committed code
 Wave: 5 · Depends on: 06 (it reads the finished code of every group)

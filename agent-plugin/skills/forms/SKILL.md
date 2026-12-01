@@ -67,7 +67,7 @@ on the card. Each field reads naturally after the one above it.
   - Any other question adds a visual only when it is about a shape: a flow, or a structure prose would need a
     paragraph to describe.
   - A question weighing options may carry a decision lens in its `context` instead (`explain` skill), its tabs in
-    the order of the choices. Planned in `explain-formats`, not built yet.
+    the order of the choices. The app draws it in place.
   - Introduce each mock or visual in a sentence, so the rundown reads without it. Put it in the `context`, never in
     the chat: the open form covers the chat. An image on disk goes in by its absolute path (`visuals` skill, Images).
   - Put the evidence last, in a `:::details Sources` block: paths, lines, quotes, command output. It stays

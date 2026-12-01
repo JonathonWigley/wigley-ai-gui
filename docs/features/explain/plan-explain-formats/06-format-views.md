@@ -1,6 +1,6 @@
 # 06 — Format views, tour wiring, demo and preview
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses main and page through async channel reads whose answers can land after a view's dispose, and a pushed scope's lifecycle
 Wave: 4 · Depends on: 02, 04, 05
@@ -97,3 +97,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit 6e7ce975 · proof: diff read: every Produces export present, keymap binds <Leader>zle and <Esc> in explain.preview, docs rows added; typecheck passes; lint clean after the sample test moved under page/ (check-layers), pre-existing oxfmt failures only · concerns: self-test's lens-tab click assumes layout.js wires .ui-tab clicks to select (08 shows it); readTour has no catch beyond the per-read ones; page start test fakes sessionsPageKey in every test

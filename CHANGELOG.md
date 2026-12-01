@@ -8,7 +8,8 @@ changes for the user.
 
 ### Added
 
-- The app draws the four explanation blocks the `auri:explain` skill describes, `explain-lens`, `explain-compare`, `explain-walk` and `explain-tour`, in chat replies, forms, the primer and docs.
+- Chat replies and forms draw the four explanation blocks the `auri:explain` skill describes, `explain-lens`, `explain-compare`, `explain-walk` and `explain-tour`, as a decision lens, a proposal compare, a mechanism walkthrough and a change tour.
+- A change tour reads its code from git at the commit it names, shows the diff's size, and warns when its branch has moved past that commit.
 
 ## 1.18.0 — 2026-12-01
 
@@ -30,7 +31,7 @@ changes for the user.
 
 ### Added
 
-- The `auri:explain` skill describes the decision lens, proposal compare, mechanism walkthrough and change tour blocks, which the app will draw once the `explain` plugin is built.
+- The `auri:explain` skill describes the decision lens, proposal compare, mechanism walkthrough and change tour blocks; the app draws none of them in this version.
 
 ## 1.15.1 — 2026-11-30
 

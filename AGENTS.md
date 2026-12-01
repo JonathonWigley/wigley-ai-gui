@@ -539,12 +539,17 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  `plugins.disabled` by default
   markdown-blocks/ manifest.ts, page/ only (the `:::changes`, `:::tree` and `:::details` blocks, added through the
                  `markdown` service's `addBlock`; forms and chat depend on it)
-  explain/       planned in `explain-formats`, not built yet: manifest.ts, contract.ts (`ExplainChannel`: the change
-                 tour's git reads), main/ (registers its layouts, the session note through chat's `addInstructions`,
-                 the channel's git reads through `services.git`), page/ (the `explain-lens`, `explain-compare`,
-                 `explain-walk` and `explain-tour` fences: each body parsed into a model and checked, the boxes-and-arrows
-                 grid laid out as pure geometry, drawn through its layout; the demo step and the `Space z l e` preview),
-                 layouts/ (its Layout contract and `default` layout); `docs/features/explain/design.md`
+  explain/       manifest.ts (the `explain.layout` setting and the preview commands), contract.ts (`ExplainChannel`:
+                 `tourStatus`, `tourLines` and `sampleTour`, the change tour's git reads), sample-explanations.ts (one
+                 sample of each format), main/ (`start.ts` registers its layouts and demo step, hands chat the
+                 `session-note.ts` text through `addInstructions`, and answers the channel through `tour-git.ts`, whose
+                 status and line reads run `services.git`; the self-test script), page/ (`start.ts` and `fence-view.ts`
+                 contribute the `explain-lens`, `explain-compare`, `explain-walk` and `explain-tour` fences, each
+                 non-live; `model/` parses each body into a checked model; `geometry/` lays the boxes-and-arrows grid
+                 and the walkthrough's lanes out as pure geometry; `layout/` reads the `explain.layout` setting and
+                 builds the parts a layout draws through; `views/` draws each format and reads the tour's git;
+                 `preview.ts` is the `Space z l e` preview, and the demo step), layouts/ (`layout.d.ts` its Layout
+                 contract, `default/` the `layout.js` and `layout.css` that draw every view); `docs/features/explain/design.md`
   docs-session-tab/ page/ only (each session's Docs tab through sessions' `addTab`, a split of tree and page built
                  through docs' `addView`); in `plugins.disabled` by default; `docs/features/docs-browser/design.md`
   workflow/      manifest.ts, contract.ts (also `sampleFlow`, a `SessionFlow` built for a demo step), flow.ts (the pure fold of signals into a session's flow, run through the

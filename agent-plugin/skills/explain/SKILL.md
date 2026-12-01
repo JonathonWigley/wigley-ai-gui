@@ -1,11 +1,10 @@
 ---
 name: explain
-description: 'The data the Auri app draws as an explanation: a decision lens, a proposal compare, a mechanism walkthrough or a change tour, each a fenced JSON block (`explain-lens`, `explain-compare`, `explain-walk`, `explain-tour`) in a reply or a form. Use when writing one of those blocks, after the explain guidance picked the format. Planned, not built yet.'
+description: 'The data the Auri app draws as an explanation: a decision lens, a proposal compare, a mechanism walkthrough or a change tour, each a fenced JSON block (`explain-lens`, `explain-compare`, `explain-walk`, `explain-tour`) in a reply or a form. Use when writing one of those blocks, after the explain guidance picked the format.'
 ---
 
 **Contents**
 
-- **Status** — the formats are planned and not drawn yet.
 - **The block** — one fenced JSON block per explanation, where it draws, and what a slip shows.
 - **Shared parts** — text with a tag, a diagram of boxes and arrows, an image, sources.
 - **Decision lens** — `explain-lens`: the situation, then one tab per option.
@@ -17,11 +16,6 @@ An explanation block gives the user enough to understand a situation, or decide 
 session. The agent writes only data; the app draws it in the user's theme through the `explain` plugin's layout, so
 every explanation looks the same and a slip in the data shows where it is. Which format fits which situation is the
 caller's guidance, not this skill's: this skill holds the data each format takes.
-
-## Status
-
-Planned in `explain-formats` (`docs/features/explain/plan-explain-formats/`), not built yet: the app does not draw
-these blocks until that plan is made. Until this section is gone, draw the explanation as an html visual (`auri:visuals`).
 
 ## The block
 
@@ -78,8 +72,9 @@ checked at its source.
   `new`, `removed` or `same` (the default). `sub` and an arrow's `label` are optional.
 - Each arrow's `from` and `to` name two different box `id`s.
 
-**Image.** `{ "image": "/abs/path.png", "caption": "…" }`: a render, capture or mockup on disk by its absolute path, as
-`auri:visuals` § Images names one. Use it where a look is the choice.
+**Image.** `"image": "/abs/path.png"` in place of `diagram`, on a lens option or its `today`: a render, capture or
+mockup on disk by its absolute path, as `auri:visuals` § Images names one. Use it where a look is the choice. An
+owner holds a `diagram` or an `image`, never both.
 
 **Sources.** `"sources": [{ "label": "…", "path": "…" }]` with `"asOf": "YYYY-MM-DD"`. They draw collapsed at the
 bottom. `path` is optional.
@@ -179,9 +174,10 @@ it, above that option's own diagram.
   it is.
 - `constraints` (optional) are fixed by something outside the choice, each with its `source`. `defaults` (optional)
   are values someone chose and could change, each with who chose it, so a default never reads as a rule.
-- `today` (optional) draws as a first tab, unnumbered.
-- `options`: two or more. Exactly one has `recommended: true`. Each has a `diagram` or an `image`, and `caption` is
-  optional.
+- `today` (optional) draws as a first tab, unnumbered. It takes `summary`, and a `diagram` or an `image` and a
+  `caption`, both optional.
+- `options`: two or more. Exactly one has `recommended: true`; the others may leave it out. Each has a `diagram` or an
+  `image`, and `caption` is optional. `gets` and `costs` may be empty lists.
 - An option's `kind` (optional) is `option` (the default), `take-theirs` (adopt the other owner's version as it is) or
   `lift-default` (the same plan with one of the `defaults` lifted). A `take-theirs` option needs `owners`; a
   `lift-default` option needs `defaults`.
@@ -287,6 +283,8 @@ has moved past it.
 - `repo` is the clone's absolute path. The tour describes the diff from `base` to `commit`: `base` is the commit the
   work started from, `commit` the last commit it describes. The header shows the commit, the time and the diff's
   size, which the app counts from git.
+- `at` is the time of `commit`, as a timestamp with its zone. `base` and `commit` are commit ids of 4 to 40 hex
+  digits.
 - `branch` is the local branch. When it has moved past `commit`, the header warns how many commits it is behind;
   when it is missing, the header says staleness is unknown and the code still shows.
 - A stop's `lines` is one range, `start-end`. `kind` is `new`, `changed` or `removed`. A `removed` stop's lines
