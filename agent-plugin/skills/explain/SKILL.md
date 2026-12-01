@@ -44,10 +44,31 @@ checked at its source.
 ```json
 {
   "boxes": [
-    { "id": "skill", "label": "feature skill", "sub": "skill", "row": 0, "col": 0, "kind": "same" },
-    { "id": "cfg", "label": "auri.json", "sub": "per plugin", "row": 0, "col": 1, "kind": "new" }
+    {
+      "id": "skill",
+      "label": "feature skill",
+      "sub": "skill",
+      "row": 0,
+      "col": 0,
+      "kind": "same"
+    },
+    {
+      "id": "cfg",
+      "label": "auri.json",
+      "sub": "per plugin",
+      "row": 0,
+      "col": 1,
+      "kind": "new"
+    }
   ],
-  "arrows": [{ "from": "skill", "to": "cfg", "label": "reads its binding", "kind": "new" }]
+  "arrows": [
+    {
+      "from": "skill",
+      "to": "cfg",
+      "label": "reads its binding",
+      "kind": "new"
+    }
+  ]
 }
 ```
 
@@ -80,7 +101,15 @@ it, above that option's own diagram.
   "today": {
     "summary": "…",
     "diagram": {
-      "boxes": [{ "id": "skill", "label": "feature skill", "row": 0, "col": 0, "kind": "same" }],
+      "boxes": [
+        {
+          "id": "skill",
+          "label": "feature skill",
+          "row": 0,
+          "col": 0,
+          "kind": "same"
+        }
+      ],
       "arrows": []
     }
   },
@@ -94,10 +123,30 @@ it, above that option's own diagram.
       "recommended": true,
       "diagram": {
         "boxes": [
-          { "id": "skill", "label": "feature skill", "row": 0, "col": 0, "kind": "same" },
-          { "id": "cfg", "label": "auri.json", "sub": "per plugin", "row": 0, "col": 1, "kind": "new" }
+          {
+            "id": "skill",
+            "label": "feature skill",
+            "row": 0,
+            "col": 0,
+            "kind": "same"
+          },
+          {
+            "id": "cfg",
+            "label": "auri.json",
+            "sub": "per plugin",
+            "row": 0,
+            "col": 1,
+            "kind": "new"
+          }
         ],
-        "arrows": [{ "from": "skill", "to": "cfg", "label": "reads its binding", "kind": "new" }]
+        "arrows": [
+          {
+            "from": "skill",
+            "to": "cfg",
+            "label": "reads its binding",
+            "kind": "new"
+          }
+        ]
       },
       "caption": "…"
     },
@@ -110,7 +159,14 @@ it, above that option's own diagram.
       "kind": "lift-default",
       "image": "/abs/path/settings-after.png",
       "caption": "…",
-      "changes": [{ "setting": "weekly cap", "before": "5", "after": "default", "reset": true }]
+      "changes": [
+        {
+          "setting": "weekly cap",
+          "before": "5",
+          "after": "default",
+          "reset": true
+        }
+      ]
     }
   ],
   "sources": [],
@@ -181,7 +237,13 @@ How a mechanism works: the parts across the top, and the messages between them, 
     {
       "name": "Both at once",
       "steps": [
-        { "from": "a", "to": "host", "message": "sign in", "note": "…", "holds": [{ "part": "host", "label": "lock" }] }
+        {
+          "from": "a",
+          "to": "host",
+          "message": "sign in",
+          "note": "…",
+          "holds": [{ "part": "host", "label": "lock" }]
+        }
       ]
     }
   ],
@@ -211,7 +273,13 @@ has moved past it.
   "commit": "3f2a91c",
   "at": "2026-12-01T14:05:00Z",
   "stops": [
-    { "path": "src/ui/SaveDialog.cs", "lines": "120-148", "title": "…", "note": "…", "kind": "changed" }
+    {
+      "path": "src/ui/SaveDialog.cs",
+      "lines": "120-148",
+      "title": "…",
+      "note": "…",
+      "kind": "changed"
+    }
   ]
 }
 ```

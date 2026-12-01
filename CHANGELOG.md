@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- The forms skill and relay README describe the planned form probes (blind first picks, reasons under every choice, settle audits and repeat questions) and the question fields `kind`, `choice_reasons` and `settle_audit`, marked planned until the app draws them.
+
 ## 1.17.0 — 2026-12-01
 
 ### Added
