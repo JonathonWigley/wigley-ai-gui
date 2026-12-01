@@ -245,6 +245,49 @@
                 },
                 "description": "Optional. Tag each choice that approves an action auto mode gates — a push past PR protection, an edit to your settings or hooks, start_session in another project — with that exact action in plain words, such as \"push `main` of my-repo to origin past PR protection\". When the user submits the form with a tagged choice picked, the app first posts \"Approved in form: <action>\" into the running turn as the user's own message, one line per action, then returns the answers, each tagged pick with approval_posted. True: that message is the yes, so ask for no separate chat yes. False: nothing was posted, so ask for the yes in a one-line chat message before the gated call. One line per action."
               },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "design",
+                  "architecture",
+                  "scope",
+                  "triage",
+                  "approval",
+                  "factual",
+                  "unblock",
+                  "other"
+                ],
+                "description": "Optional. What kind of decision this is: design, architecture, scope, triage, approval, factual, unblock or other. The app uses it to pick which questions it may probe. Tagging: the auri:forms skill."
+              },
+              "choice_reasons": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 2,
+                "maxItems": 9,
+                "description": "Optional. One line per choice, in the choices' order and the same count: why a user would pick that choice. The card may draw a line under every choice. Writing them: the auri:forms skill."
+              },
+              "settle_audit": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "would_pick",
+                  "rule"
+                ],
+                "properties": {
+                  "would_pick": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "The 1-based choice you would have settled on alone."
+                  },
+                  "rule": {
+                    "type": "string",
+                    "description": "The decisions.md rule that would have let you settle it."
+                  }
+                },
+                "description": "Optional. Send it only when the app posted \"Settle audit due\": the Decided notice you would have sent, asked as a question. The card hides your pick until the user picks. The auri:forms skill § Settle audit."
+              },
               "layout": {
                 "type": "string",
                 "description": "The layout that draws this item's card, over the form's layout: a folder name in the app's forms layouts folder."

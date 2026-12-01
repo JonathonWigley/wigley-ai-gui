@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- ask_round questions take an optional kind, choice_reasons (one line per choice) and settle_audit, which the app reads for its decision probes.
+
 ## 1.18.0 — 2026-12-01
 
 ### Changed

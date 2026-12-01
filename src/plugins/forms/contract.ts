@@ -55,7 +55,36 @@ export interface Question {
   approves: QuestionApproval[];
   // The layout that draws this item's card, over the round's; null for none.
   layout: string | null;
+  // The three below are left off the object when the agent did not send them.
+  kind?: QuestionKind;
+  // One line per choice, in the choices' order.
+  choice_reasons?: string[];
+  // `would_pick` is 1-based and always equals `recommend`.
+  settle_audit?: { would_pick: number; rule: string };
 }
+
+// What kind of decision a question asks; the app picks the questions it may
+// probe by it.
+export type QuestionKind =
+  | 'design'
+  | 'architecture'
+  | 'scope'
+  | 'triage'
+  | 'approval'
+  | 'factual'
+  | 'unblock'
+  | 'other';
+
+export const QUESTION_KINDS: readonly QuestionKind[] = [
+  'design',
+  'architecture',
+  'scope',
+  'triage',
+  'approval',
+  'factual',
+  'unblock',
+  'other',
+];
 
 export interface Notice {
   title: string;

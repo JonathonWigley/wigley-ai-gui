@@ -1455,6 +1455,54 @@ describe('fingerprint', () => {
     expect(hash(tagged('push main'))).not.toBe(hash(tagged('push develop')));
   });
 
+  it.each([
+    {
+      field: 'kind',
+      against: 'another kind',
+      one: { kind: 'scope' },
+      other: { kind: 'triage' },
+    },
+    { field: 'kind', against: 'none', one: { kind: 'scope' }, other: {} },
+    {
+      field: 'choice_reasons',
+      against: 'other lines',
+      one: { choice_reasons: ['x', 'y'] },
+      other: { choice_reasons: ['x', 'z'] },
+    },
+    {
+      field: 'choice_reasons',
+      against: 'none',
+      one: { choice_reasons: ['x', 'y'] },
+      other: {},
+    },
+    {
+      field: 'settle_audit',
+      against: 'another rule',
+      one: { settle_audit: { would_pick: 1, rule: 'Scope › brake' } },
+      other: { settle_audit: { would_pick: 1, rule: 'Asking › facts' } },
+    },
+    {
+      field: 'settle_audit',
+      against: 'none',
+      one: { settle_audit: { would_pick: 1, rule: 'Scope › brake' } },
+      other: {},
+    },
+  ])(
+    "changes with the question's $field, against $against",
+    ({ one, other }) => {
+      const hash = (fields: Record<string, unknown>) =>
+        fingerprint(
+          BUILT_IN_KINDS,
+          parseRound(
+            BUILT_IN_KINDS,
+            args({ questions: [question({ ...BASE_QUESTION, ...fields })] }),
+          ),
+        );
+
+      expect(hash(one)).not.toBe(hash(other));
+    },
+  );
+
   it("hashes a legacy question's `question` as its summary twin", () => {
     const { summary, ...rest } = question(BASE_QUESTION);
     const legacy = args({ questions: [{ ...rest, question: summary }] });
