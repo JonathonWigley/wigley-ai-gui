@@ -1,9 +1,11 @@
 // The explain layout contract: the parts a layout in `layouts/explain/<name>/layout.js` draws an agent's explain
 // blocks with. Each block draws `card` while its closing fence has not arrived, `error` when its body is at fault, and
-// once it closes the part of its format: `lens`, `compare`, `walk` or `tour`. Those four draw their text, diagrams,
-// images and sources through the kit's `text`, `diagram`, `image` and `sources`, which draw the shared parts of those
-// names, so a layout that changes `diagram` changes it in every format. `preview` draws the preview sheet the
-// explain blocks draw under.
+// once it closes the part of its format: `lens`, `compare`, `walk` or `tour`. Those four draw their diagrams, images
+// and sources through the kit's `diagram`, `image` and `sources`, and their text through its `text`, which draw the
+// shared parts of those names, so a layout that changes `diagram` changes it in every format. Two kinds of text are
+// drawn in place instead: a tab button's title, and a label inside an svg (a diagram's boxes and arrows, a walk's
+// lanes, holds and messages). `sources` draws its labels through its own kit's `text`. `preview` draws the preview
+// sheet the explain blocks draw under.
 //
 // The app keeps:
 // - the parse of each block's body and its errors;
@@ -39,12 +41,14 @@ export interface DiagramBoxInput {
   height: number;
 }
 
-// An arrow through `points`, its head at the last one; its label at `labelAt`.
+// An arrow through `points`, its head at the last one; its label centred at `labelAt`, at most `labelWidth` wide,
+// both null when it has no label.
 export interface DiagramArrowInput {
   label: TextInput | null;
   kind: 'new' | 'removed' | 'same';
   points: readonly PointInput[];
   labelAt: PointInput | null;
+  labelWidth: number | null;
 }
 
 export interface DiagramInput {
@@ -124,8 +128,8 @@ export interface CompareInput {
   sources: SourcesInput;
 }
 
-// One step's message: an arrow through `points` (a loop when `isSelf`), its text at `labelAt`, and where it sits from
-// the step that shows.
+// One step's message: an arrow through `points` (a loop when `isSelf`), its text at most `labelWidth` wide at
+// `labelAt` (centred there for `middle`, starting there for `start`), and where it sits from the step that shows.
 export interface WalkStepInput {
   message: TextInput;
   note: TextInput;
@@ -133,13 +137,17 @@ export interface WalkStepInput {
   isSelf: boolean;
   points: readonly PointInput[];
   labelAt: PointInput;
+  labelAnchor: 'middle' | 'start';
+  labelWidth: number;
   place: 'past' | 'current' | 'future';
 }
 
-// A hold's bar on its lane at `x`, set in by `depth`, from `y1` to `y2`; only the holds open by the step that shows.
+// A hold's bar on its lane at `x`, `width` wide, set in by `depth`, from `y1` to `y2`; only the holds open by the step
+// that shows.
 export interface WalkHoldInput {
   label: TextInput;
   x: number;
+  width: number;
   depth: number;
   y1: number;
   y2: number;
@@ -212,10 +220,14 @@ export interface PreviewInput {
   markdown: string;
 }
 
-// The kit the four format parts get: the base kit, plus the shared parts drawn with the layouts in force.
-export interface ExplainKit extends BaseKit {
+// The kit `sources` gets: the base kit, plus the `text` part drawn with the layouts in force.
+export interface TextKit extends BaseKit {
   // Draws the `text` part; `className` is added to the element it returns.
   text(parent: HTMLElement, text: TextInput, className?: string): HTMLElement;
+}
+
+// The kit the four format parts get: the base kit, plus the shared parts drawn with the layouts in force.
+export interface ExplainKit extends TextKit {
   // Draws the `diagram` part.
   diagram(parent: HTMLElement, input: DiagramInput): HTMLElement;
   // Draws the `image` part.
@@ -242,7 +254,7 @@ export interface Layout {
   text?(parent: HTMLElement, input: TextInput, kit: BaseKit): HTMLElement;
   diagram?(parent: HTMLElement, input: DiagramInput, kit: BaseKit): HTMLElement;
   image?(parent: HTMLElement, input: ImageInput, kit: BaseKit): HTMLElement;
-  sources?(parent: HTMLElement, input: SourcesInput, kit: BaseKit): HTMLElement;
+  sources?(parent: HTMLElement, input: SourcesInput, kit: TextKit): HTMLElement;
 }
 // Every member of Layout, required: the built-in `default` defines them all.
 export interface CompleteLayout extends Required<Layout> {}

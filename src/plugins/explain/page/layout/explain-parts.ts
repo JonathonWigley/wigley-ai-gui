@@ -15,10 +15,12 @@ import type {
   WalkInput,
 } from '../../layouts/layout';
 import { explainManifest } from '../../manifest';
-import type { FenceDrawn, FenceViews } from '../fence-view';
+import type { FenceViews } from '../fence-view';
+import { drawView } from '../view-draw';
 import {
   createExplainBaseKit,
   createExplainKit,
+  createTextKit,
   type SharedPartDraw,
 } from './explain-kit';
 
@@ -118,7 +120,7 @@ export function createExplainParts(deps: ExplainPartsDeps): ExplainParts {
       ),
     sources: (parent, input, outer) =>
       nested('sources', parent, outer, (sources, slot, rollback) =>
-        sources(slot, input, baseKit(rollback)),
+        sources(slot, input, createTextKit(deps.kit, rollback, shared)),
       ),
   };
 
@@ -165,30 +167,14 @@ export function layoutViews(
   parts: ExplainParts,
 ): Pick<FenceViews, 'card' | 'error'> {
   return {
-    card: (host, language) =>
-      drawnInPlace(host, (parent) => parts.card(parent, { language })),
+    card: (host, language) => drawView(() => parts.card(host, { language })),
     error: (host, language, source, errors) =>
-      drawnInPlace(host, (parent) =>
-        parts.error(parent, {
+      drawView(() =>
+        parts.error(host, {
           language,
           source,
           errors: errors.map(({ path, message }) => ({ path, message })),
         }),
       ),
-  };
-}
-
-// `draw` run into `host`; `redraw` disposes the last draw and runs it again.
-function drawnInPlace(
-  host: HTMLElement,
-  draw: (parent: HTMLElement) => Drawn,
-): FenceDrawn {
-  let drawn = draw(host);
-  return {
-    redraw() {
-      drawn.dispose();
-      drawn = draw(host);
-    },
-    dispose: () => drawn.dispose(),
   };
 }

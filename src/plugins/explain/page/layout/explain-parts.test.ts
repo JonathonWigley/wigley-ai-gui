@@ -150,7 +150,15 @@ describe('explain parts', () => {
     parts.lens(asHtml(host), lensOf().input);
 
     expect(host.querySelectorAll('svg')).toHaveLength(1);
-    expect(findAll(host, 'mine-text').length).toBeGreaterThan(0);
+    expect(textsOf(host, 'explain-title')).toEqual(['Where a binding lives']);
+    expect(
+      findAll(host, 'explain-title')[0].classList.contains('mine-text'),
+    ).toBe(true);
+    expect(
+      findAll(host, 'explain-source').map(
+        (row) => findAll(row, 'mine-text').length,
+      ),
+    ).toEqual([1, 1]);
     expect(
       logs.some((line) => line.startsWith('layout mine diagram failed')),
     ).toBe(true);
@@ -206,18 +214,20 @@ describe('explain parts', () => {
         expect(host.textContent).toContain('drawing explanation…'),
     },
     {
-      name: 'error with two errors',
+      name: 'error on the body and two fields',
       draw: (parts, parent) =>
         parts.error(parent, {
           language: 'explain-lens',
           source: '{"title": 3}',
           errors: [
+            { path: '', message: 'has an unknown field' },
             { path: 'title', message: 'must be text' },
             { path: 'options', message: 'is required' },
           ],
         }),
       check(host) {
         expect(textsOf(host, 'explain-error-line')).toEqual([
+          'has an unknown field',
           'title: must be text',
           'options: is required',
         ]);
@@ -244,6 +254,21 @@ describe('explain parts', () => {
         ),
       check: (host) =>
         expect(host.textContent).toContain('main is 1 commit past this tour'),
+    },
+    {
+      name: 'tour of one file',
+      draw: (parts, parent) =>
+        parts.tour(
+          parent,
+          tourOf({
+            status: { state: 'current', size: { ...SIZE, files: 1 } },
+            lines: [],
+          }),
+        ),
+      check: (host) =>
+        expect(textsOf(host, 'explain-tour-size')).toEqual([
+          '1 file · +30 −12',
+        ]),
     },
     {
       name: 'tour behind 3',
@@ -337,6 +362,22 @@ describe('explain parts', () => {
       },
       check: (host) =>
         expect(host.textContent).toContain('Image not shown: /x/y.png'),
+    },
+    {
+      name: 'walk scenario tabs with a tagged name',
+      draw(parts, parent) {
+        const body = validWalk();
+        body.scenarios[1].name = { text: 'One alone', tag: 'guessed' };
+        const input = walkInput(modelOf(parseWalk, body), 0, 0, {
+          selectScenario: () => undefined,
+          goTo: () => undefined,
+        });
+        return parts.walk(parent, input);
+      },
+      check: (host) =>
+        expect(
+          findAll(host, 'ui-tab').map((tab) => textsOf(tab, 'ui-tag')),
+        ).toEqual([[], ['guessed']]),
     },
     {
       name: 'preview',

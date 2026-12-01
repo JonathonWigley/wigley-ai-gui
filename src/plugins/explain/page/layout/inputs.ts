@@ -13,7 +13,7 @@ import type {
   WalkInput,
 } from '../../layouts/layout';
 import { type DiagramGeometry, layoutDiagram } from '../geometry/grid';
-import { layoutWalk } from '../geometry/lanes';
+import { HOLD_WIDTH, layoutWalk } from '../geometry/lanes';
 import type { CompareModel } from '../model/compare';
 import type { LensFact, LensModel, LensOption, LensToday } from '../model/lens';
 import type { ExplainText, Source, Visual } from '../model/shared';
@@ -60,6 +60,7 @@ export function diagramInput(geometry: DiagramGeometry): DiagramInput {
       kind: path.arrow.kind,
       points: path.points,
       labelAt: path.labelAt,
+      labelWidth: path.labelWidth,
     })),
   };
 }
@@ -174,6 +175,8 @@ export function walkInput(
       isSelf: message.isSelf,
       points: message.points,
       labelAt: message.labelAt,
+      labelAnchor: message.labelAnchor,
+      labelWidth: message.labelWidth,
       place: stepPlace(message.index, step),
     })),
     holds: geometry.holds
@@ -181,6 +184,7 @@ export function walkInput(
       .map((span) => ({
         label: textInput(span.hold.label),
         x: span.x,
+        width: HOLD_WIDTH,
         depth: span.depth,
         y1: span.y1,
         y2: span.toStep > step ? currentY : span.y2,

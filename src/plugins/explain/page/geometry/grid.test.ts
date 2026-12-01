@@ -209,7 +209,70 @@ describe('layoutDiagram', () => {
     },
   );
 
-  it('layoutDiagram_ArrowLabel_AtLongestSegmentMidpoint', () => {
+  it.each([
+    {
+      case: 'down-right, on the longest horizontal',
+      source: [0, 0],
+      target: [2, 3],
+      others: [[1, 1]],
+      segment: 2,
+    },
+    {
+      case: 'same row neighbours',
+      source: [1, 0],
+      target: [1, 1],
+      others: [[0, 0]],
+      segment: 0,
+    },
+    {
+      case: 'same column, box between, round the last column',
+      source: [0, 1],
+      target: [2, 1],
+      others: [
+        [1, 1],
+        [1, 0],
+      ],
+      segment: 1,
+    },
+    {
+      case: 'same column neighbours',
+      source: [0, 2],
+      target: [1, 2],
+      others: [[0, 0]],
+      segment: 0,
+    },
+  ] satisfies {
+    case: string;
+    source: Cell;
+    target: Cell;
+    others: Cell[];
+    segment: number;
+  }[])(
+    'layoutDiagram arrow label fits clear of boxes: $case',
+    ({ source, target, others, segment }) => {
+      const geometry = layoutDiagram({
+        boxes: boxesAt(source, target, others),
+        arrows: [arrow('s', 't', 'reads')],
+      });
+
+      const [{ points, labelAt, labelWidth }] = geometry.arrows;
+      const [from, to] = segments(points)[segment];
+      expect(labelAt).toEqual({
+        x: (from.x + to.x) / 2,
+        y: (from.y + to.y) / 2,
+      });
+      const left = { x: labelAt!.x - labelWidth! / 2, y: labelAt!.y };
+      const right = { x: labelAt!.x + labelWidth! / 2, y: labelAt!.y };
+      expect(labelWidth).toBeGreaterThan(0);
+      expect(left.x).toBeGreaterThanOrEqual(0);
+      expect(right.x).toBeLessThanOrEqual(geometry.width);
+      for (const rect of geometry.boxes) {
+        expect(crossesInterior(left, right, rect)).toBe(false);
+      }
+    },
+  );
+
+  it('layoutDiagram_Arrows_InDiagramOrderUnlabelledWithoutLabel', () => {
     const diagram = {
       boxes: boxesAt([0, 0], [2, 3], [[1, 1]]),
       arrows: [arrow('s', 't', 'reads'), arrow('o1', 't')],
@@ -218,17 +281,9 @@ describe('layoutDiagram', () => {
     const geometry = layoutDiagram(diagram);
 
     const [labelled, unlabelled] = geometry.arrows;
-    expect(labelled.points).toHaveLength(5);
-    const lengths = segments(labelled.points).map(
-      ([a, b]) => Math.abs(b.x - a.x) + Math.abs(b.y - a.y),
-    );
-    const longest = lengths.indexOf(Math.max(...lengths));
-    const [from, to] = segments(labelled.points)[longest];
-    expect(labelled.labelAt).toEqual({
-      x: (from.x + to.x) / 2,
-      y: (from.y + to.y) / 2,
-    });
+    expect(labelled.labelAt).not.toBeNull();
     expect(unlabelled.labelAt).toBeNull();
+    expect(unlabelled.labelWidth).toBeNull();
     expect(geometry.boxes).toHaveLength(diagram.boxes.length);
     geometry.boxes.forEach((rect, index) => {
       expect(rect.box).toBe(diagram.boxes[index]);

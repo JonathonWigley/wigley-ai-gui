@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WalkHold, WalkPart, WalkStep } from '../model/walk';
-import { layoutWalk, SELF_LOOP_WIDTH } from './lanes';
+import { layoutWalk } from './lanes';
 
 const part = (id: string): WalkPart => ({
   id,
@@ -56,6 +56,7 @@ describe('layoutWalk', () => {
         { x: toX, y: message.y },
       ]);
       expect(message.labelAt).toEqual({ x: (fromX + toX) / 2, y: message.y });
+      expect(message.labelAnchor).toBe('middle');
     }
     const backwards = geometry.messages[2];
     expect(backwards.points[0].x).toBeGreaterThan(backwards.points[1].x);
@@ -72,11 +73,28 @@ describe('layoutWalk', () => {
       expect(point.x).toBeGreaterThanOrEqual(laneX('b'));
       expect(point.x).toBeLessThanOrEqual(geometry.width);
     }
-    expect(self.labelAt).toEqual({
-      x: laneX('b') + SELF_LOOP_WIDTH,
-      y: self.y,
-    });
   });
+
+  it.each([
+    { case: 'a middle lane', lane: 'b', nextLane: 'c' },
+    { case: 'the last lane', lane: 'c', nextLane: null },
+  ])(
+    'layoutWalk_SelfStep_LabelRightOfLoopWithinRoomLeft on $case',
+    ({ lane, nextLane }) => {
+      const geometry = layoutWalk(PARTS, [step('a', 'b'), step(lane, lane)]);
+
+      const laneX = (id: string) =>
+        geometry.lanes.find((each) => each.part.id === id)!.x;
+      const self = geometry.messages[1];
+      const loopRight = Math.max(...self.points.map((point) => point.x));
+      const roomEnd = nextLane === null ? geometry.width : laneX(nextLane);
+      expect(self.labelAnchor).toBe('start');
+      expect(self.labelAt.y).toBe(self.y);
+      expect(self.labelAt.x).toBeGreaterThan(loopRight);
+      expect(self.labelWidth).toBeGreaterThan(0);
+      expect(self.labelAt.x + self.labelWidth).toBe(roomEnd);
+    },
+  );
 
   it.each([
     {
@@ -111,6 +129,15 @@ describe('layoutWalk', () => {
       spans: [
         ['b', 0, 2, true, 0],
         ['b', 2, 3, false, 1],
+      ],
+    },
+    {
+      case: 'opened beside a span still open after a release',
+      holdsByStep: [['a/lock'], ['a/token'], ['a/lock'], ['a/key']],
+      spans: [
+        ['a', 0, 2, true, 0],
+        ['a', 1, 3, false, 1],
+        ['a', 3, 3, false, 0],
       ],
     },
     {

@@ -15,11 +15,13 @@ export interface BoxRect {
 }
 
 // An arrow's route, from the source box's edge to the target box's edge; the
-// head is drawn at the last point.
+// head is drawn at the last point. Its label is centred at `labelAt` and takes
+// at most `labelWidth`; both are null for an arrow with no label.
 export interface ArrowPath {
   arrow: DiagramArrow;
   points: Point[];
   labelAt: Point | null;
+  labelWidth: number | null;
 }
 
 // A diagram laid out in abstract units, boxes and arrows in the diagram's order.
@@ -188,7 +190,7 @@ function reciprocalOffset(arrows: DiagramArrow[], index: number): number {
 }
 
 // `arrow` on `points` moved by `offset` across each segment, its label at the
-// midpoint of the longest segment, moved the same way.
+// midpoint of its label segment, moved the same way.
 function placeArrow(
   arrow: DiagramArrow,
   points: Point[],
@@ -204,18 +206,44 @@ function placeArrow(
     return { x: point.x + shift.x, y: point.y + shift.y };
   });
   if (arrow.label === null) {
-    return { arrow, points: moved, labelAt: null };
+    return { arrow, points: moved, labelAt: null, labelWidth: null };
   }
-  const longest = longestSegment(points);
-  const from = points[longest];
-  const to = points[longest + 1];
+  const { index, width } = labelSegment(points, offset);
+  const from = points[index];
+  const to = points[index + 1];
   const shift = { x: 0, y: 0 };
   setCrossShift(shift, from, to, offset);
   const labelAt = {
     x: (from.x + to.x) / 2 + shift.x,
     y: (from.y + to.y) / 2 + shift.y,
   };
-  return { arrow, points: moved, labelAt };
+  return { arrow, points: moved, labelAt, labelWidth: width };
+}
+
+// The segment a label sits on, by the index of its first point, and the width
+// the label may take there: the longest horizontal segment at least a gutter
+// long, its label as wide as the segment up to a cell; else the longest
+// segment, a vertical one whose label fits the gutter it runs in, moved
+// `offset` across it.
+function labelSegment(
+  points: Point[],
+  offset: number,
+): { index: number; width: number } {
+  const horizontal = longestSegment(points, (from, to) => from.y === to.y);
+  const horizontalLength =
+    horizontal === -1
+      ? 0
+      : Math.abs(points[horizontal + 1].x - points[horizontal].x);
+  if (horizontalLength >= COL_GAP) {
+    return {
+      index: horizontal,
+      width: Math.min(horizontalLength, CELL_WIDTH),
+    };
+  }
+  return {
+    index: longestSegment(points, () => true),
+    width: COL_GAP - 2 * Math.abs(offset),
+  };
 }
 
 // Sets `shift` to `offset` on the axis across the segment from `a` to `b`: y
@@ -228,15 +256,19 @@ function setCrossShift(shift: Point, a: Point, b: Point, offset: number) {
   }
 }
 
-// The index of the first point of the longest segment; the first on a tie.
-function longestSegment(points: Point[]): number {
-  let longest = 0;
+// The index of the first point of the longest segment `isCandidate` accepts;
+// the first on a tie, -1 when it accepts none.
+function longestSegment(
+  points: Point[],
+  isCandidate: (from: Point, to: Point) => boolean,
+): number {
+  let longest = -1;
   let longestLength = -1;
   for (let index = 0; index < points.length - 1; index++) {
     const from = points[index];
     const to = points[index + 1];
     const length = Math.abs(to.x - from.x) + Math.abs(to.y - from.y);
-    if (length > longestLength) {
+    if (isCandidate(from, to) && length > longestLength) {
       longest = index;
       longestLength = length;
     }

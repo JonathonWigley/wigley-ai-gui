@@ -81,7 +81,7 @@
   gap: var(--wg-space-2);
   grid-template-columns: repeat(
     auto-fit,
-    minmax(min(100%, var(--wg-sidebar-width)), 1fr)
+    minmax(min(100%, calc(var(--wg-space-8) * 8)), 1fr)
   );
 }
 

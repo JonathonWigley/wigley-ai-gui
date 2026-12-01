@@ -11,6 +11,7 @@ import type {
   ImageInput,
   SourcesInput,
   TextInput,
+  TextKit,
 } from '../../layouts/layout';
 import { explainManifest } from '../../manifest';
 
@@ -35,8 +36,9 @@ export interface SharedPartDraw {
   ): HTMLElement;
 }
 
-// The base kit one draw builds with, its keys in no scope, since explain has
-// none. Each anchor it names is recorded in `rollback`.
+// The base kit one draw builds with, its keys in no scope: the explain parts
+// take no keys, so none binds in the `preview` scope. Each anchor it names is
+// recorded in `rollback`.
 export function createExplainBaseKit(
   services: OwnerKitServices,
   rollback: RollbackDeps,
@@ -46,14 +48,13 @@ export function createExplainBaseKit(
   );
 }
 
-// The kit one format part draw builds with: the base kit plus `text`,
-// `diagram`, `image` and `sources`, each drawn through `shared` nested in this
-// draw, so its dispose joins `rollback`.
-export function createExplainKit(
+// The kit the `sources` part draw builds with: the base kit plus `text`, drawn
+// through `shared` nested in this draw, so its dispose joins `rollback`.
+export function createTextKit(
   services: OwnerKitServices,
   rollback: RollbackDeps,
   shared: SharedPartDraw,
-): ExplainKit {
+): TextKit {
   return {
     ...createExplainBaseKit(services, rollback),
     text(parent, text, className) {
@@ -63,6 +64,19 @@ export function createExplainKit(
       }
       return drawn;
     },
+  };
+}
+
+// The kit one format part draw builds with: the text kit plus `diagram`,
+// `image` and `sources`, each drawn through `shared` nested in this draw, so
+// its dispose joins `rollback`.
+export function createExplainKit(
+  services: OwnerKitServices,
+  rollback: RollbackDeps,
+  shared: SharedPartDraw,
+): ExplainKit {
+  return {
+    ...createTextKit(services, rollback, shared),
     diagram: (parent, input) => shared.diagram(parent, input, rollback),
     image: (parent, input) => shared.image(parent, input, rollback),
     sources: (parent, input) => shared.sources(parent, input, rollback),

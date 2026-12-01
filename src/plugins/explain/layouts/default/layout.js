@@ -1,8 +1,8 @@
 // @ts-check
 
 // The built-in explain look: a running dot and a line of text while a block
-// streams; a block at fault as one `<path>: <message>` line per error over its
-// source; the decision lens (its problem and why side by side, owners,
+// streams; a block at fault as one `<path>: <message>` line per error (the
+// message alone for the body's) over its source; the decision lens (its problem and why side by side, owners,
 // constraints and defaults, a tab per option with Today first, and the
 // selected tab's body), the proposal compare (a table, a column per proposal
 // and a row per stage with its verdict), the mechanism walkthrough (an svg of
@@ -12,10 +12,13 @@
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
-// The width an arrow label and a walk message take, in abstract units.
-const FREE_LABEL_WIDTH = 160;
-// A walk hold bar's width, as the walk's geometry sets bars side by side.
-const HOLD_BAR_WIDTH = 8;
+// The width a walk hold's label takes, in abstract units.
+const HOLD_LABEL_WIDTH = 160;
+// The space between an svg label and the line or bar it names, in abstract
+// units.
+const LABEL_GAP = 8;
+// The height of one line of svg labels, in abstract units.
+const LABEL_LINE_HEIGHT = 14;
 
 // Each drawn svg's arrowhead markers get their own ids, so two svgs on a page
 // never share one.
@@ -50,8 +53,12 @@ const layout = {
     const root = kit.el(parent, 'div', 'explain-error');
     for (const error of input.errors) {
       const line = kit.el(root, 'p', 'explain-error-line');
-      kit.el(line, 'span', 'explain-error-path', error.path);
-      line.append(`: ${error.message}`);
+      if (error.path === '') {
+        line.append(error.message);
+      } else {
+        kit.el(line, 'span', 'explain-error-path', error.path);
+        line.append(`: ${error.message}`);
+      }
     }
     const source = kit.el(root, 'pre', 'explain-error-source');
     kit.el(source, 'code', '', input.source);
@@ -161,6 +168,9 @@ const layout = {
         );
         tab.setAttribute('type', 'button');
         kit.el(tab, 'span', 'ui-tab-label', name.text);
+        if (name.tag !== null) {
+          kit.tag(tab, name.tag, 'warning');
+        }
         tab.addEventListener('click', () => input.selectScenario(index));
       });
     }
@@ -204,11 +214,12 @@ const layout = {
       kit.el(root, 'p', 'explain-tour-size', 'reading git…');
     } else if (input.size !== null) {
       const { files, added, removed } = input.size;
+      const fileCount = files === 1 ? '1 file' : `${files} files`;
       kit.el(
         root,
         'p',
         'explain-tour-size',
-        `${files} files · +${added} −${removed}`,
+        `${fileCount} · +${added} −${removed}`,
       );
     }
     if (input.status === 'behind') {
@@ -304,12 +315,16 @@ const layout = {
       line.setAttribute('points', pointsText(arrow.points));
       line.setAttribute('marker-end', `url(#${heads[arrow.kind]})`);
       svg.append(line);
-      if (arrow.label !== null && arrow.labelAt !== null) {
+      if (
+        arrow.label !== null &&
+        arrow.labelAt !== null &&
+        arrow.labelWidth !== null
+      ) {
         svgLabel(
           svg,
           arrow.label,
           arrow.labelAt,
-          FREE_LABEL_WIDTH,
+          arrow.labelWidth,
           'explain-arrow-label',
         );
       }
@@ -343,7 +358,7 @@ const layout = {
     );
     for (const source of input.sources) {
       const row = kit.el(details, 'div', 'explain-source');
-      layout.text(row, source.label, kit);
+      kit.text(row, source.label);
       if (source.path !== null) {
         kit.el(row, 'span', 'explain-source-path', source.path);
       }
@@ -560,18 +575,21 @@ function drawWalkSvg(root, input, kit) {
     setNumbers(bar, {
       x: hold.x,
       y: hold.y1,
-      width: HOLD_BAR_WIDTH,
+      width: hold.width,
       height: Math.max(hold.y2 - hold.y1, 0),
     });
     svg.append(bar);
-    const label = svgLabel(
+    svgLabel(
       svg,
       hold.label,
-      { x: hold.x + HOLD_BAR_WIDTH * 1.5, y: hold.y1 + HOLD_BAR_WIDTH },
-      FREE_LABEL_WIDTH,
+      {
+        x: hold.x + hold.width + LABEL_GAP / 2,
+        y: hold.y1 + LABEL_GAP + hold.depth * LABEL_LINE_HEIGHT,
+      },
+      HOLD_LABEL_WIDTH,
       'explain-hold-label',
+      'start',
     );
-    label.setAttribute('text-anchor', 'start');
   }
   input.steps.forEach((step, index) => {
     const line = svgNode(
@@ -585,9 +603,10 @@ function drawWalkSvg(root, input, kit) {
     const label = svgLabel(
       svg,
       step.message,
-      { x: step.labelAt.x, y: step.labelAt.y - HOLD_BAR_WIDTH },
-      FREE_LABEL_WIDTH,
+      { x: step.labelAt.x, y: step.labelAt.y - LABEL_GAP },
+      step.labelWidth,
       `explain-step-label explain-step-label--${step.place}`,
+      step.labelAnchor,
     );
     label.addEventListener('click', () => input.goTo(index));
   });
@@ -698,20 +717,22 @@ function fitLabel(text, width) {
 }
 
 /**
- * A one-line svg label centred at `at`, cut to `width`; its full text, and its
- * tag's words, in a `title` child shown on hover. A tagged label takes the
- * class `explain-svg-label--tagged`.
+ * A one-line svg label at `at`, centred there for `middle` or starting there
+ * for `start`, cut to `width`; its full text, and its tag's words, in a
+ * `title` child shown on hover. A tagged label takes the class
+ * `explain-svg-label--tagged`.
  * @param {SVGElement} svg
  * @param {TextInput} input
  * @param {PointInput} at
  * @param {number} width
  * @param {string} className
+ * @param {'middle' | 'start'} [anchor]
  */
-function svgLabel(svg, input, at, width, className) {
+function svgLabel(svg, input, at, width, className, anchor = 'middle') {
   const tagged = input.tag === null ? '' : ' explain-svg-label--tagged';
   const label = svgNode('text', `explain-svg-label ${className}${tagged}`);
   setNumbers(label, { x: at.x, y: at.y });
-  label.setAttribute('text-anchor', 'middle');
+  label.setAttribute('text-anchor', anchor);
   label.setAttribute('dominant-baseline', 'middle');
   label.append(fitLabel(input.text, width));
   const title = svgNode('title', '');
