@@ -95,7 +95,8 @@ empty, and is never overwritten.
 ## The schedule join
 
 - **Due this week.** A scheduled task is due this week when one of its schedule's occurrences falls between the week's
-  Monday 00:00 and the next Monday 00:00, local time, or a run of it started in that window. The demo step's sample
+  Monday 00:00 and the next Monday 00:00, local time; a run counts by the occurrence it ran for, not by when it
+  started. The demo step's sample
   tasks never show.
 - **The row's occurrence.** The latest occurrence at or before now in the window, else the first one after now. Rows
   sort by that occurrence, then by name.
@@ -106,8 +107,8 @@ empty, and is never overwritten.
   | Result | When |
   |---|---|
   | `paused` | the task is paused |
-  | `running` | a run of the occurrence is running |
   | `ran-twice` | two or more runs of the occurrence started (running or finished) |
+  | `running` | a run of the occurrence is running |
   | `ran-late` | a run finished, and the earliest started more than 15 min after the occurrence |
   | `ran` | a run finished |
   | `failed` | a run failed |
@@ -206,8 +207,8 @@ on the confirm sheet, Esc back, and `Space k f` opens the tab. Every action is a
   `coreModeSlot` and `coreWindowFocusedSlot`; chat's `chat.turnFinished`, `chat.sessionClosed` and `chat.processEnded`
   events, `chatSessionSlot`, `restored`, `profileOf` and `defaultProfile`; sessions' `sessionsRowsSlot`.
 - Runs: `services.processes` (`resolveProgram('python')`, `run`), `services.files.watch`, `services.window.isFocused`,
-  chat's `launch`, `api.commands.runFor('factory.open')` for the open on focus, whose `ran` or skipped outcome says
-  whether a page took it; the page runs sessions' `selectRow` and docs' `openDoc`.
+  chat's `launch`, `api.commands.runFor('factory.open')` for the open on focus, which resolves `ran` when a page took
+  it, while a rejection (no started page) or `skipped` keeps the mark; the page runs sessions' `selectRow` and docs' `openDoc`.
 - Offers: the `factory.state` slot, the Factory commands, the `report_factory_step` tool through sessions'
   `contributeTools`, the `toast` channel message, and the Factory layout contract through `api.layouts.register`.
 - Contracts with the plugin: A (the report JSON), B (the decisions file), C (`report_factory_step`) and D (the

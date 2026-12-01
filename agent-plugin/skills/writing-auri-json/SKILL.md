@@ -48,8 +48,8 @@ config problem.
   `acme: workflows[2].stages[4].enter[0]: "from" names no stage or group: featureRun`. The plugin's other sections
   still load.
 - **Picks.** `retro`, `backlog` and `factory` run one plugin's section at a time: with one installed it runs; with
-  several, the user picks one in Settings (`auto-retro.strategy`, `backlog.strategy`, `factory.strategy`). `docs` and `liveView` merge every
-  plugin's section. Each declared workflow runs unless the user switches it off in Settings (`workflow.off`).
+  several, the user picks one in Settings (`auto-retro.strategy`, `backlog.strategy`, `factory.strategy`).
+  `docs` and `liveView` merge every plugin's section. Each declared workflow runs unless the user switches it off in Settings (`workflow.off`).
   `planFormat` is read per workflow, from the workflow's own plugin.
 
 ## workflows

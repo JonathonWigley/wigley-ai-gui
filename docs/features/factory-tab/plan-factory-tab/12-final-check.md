@@ -41,7 +41,7 @@ settles it), with the reason.
 ### Look (fixture, drive run)
 
 1. **Overview matches `mock-overview.html` on DESIGN tokens** — expected: 08 maps every mock value onto a token. Body
-   text `text-13`, sheet padding `space-4` to `space-5`, tabular numerals in the counts and the table, the
+   text `text-13`, sheet padding `space-4` by `space-6`, tabular numerals in the counts and the table, the
    `attention` edge on the Needs your attention Card, no stage dots or funnel. Where a mock value and a token differ,
    the token wins (plan.md § Decisions, The look).
 2. **Walk matches `mock-walk.html`** — expected: the edge prompt `⌃H ‹ <n> of <m> › ⌃L` in the header; the mini-list
@@ -53,7 +53,8 @@ settles it), with the reason.
 4. **Trial bars grouped by model** — expected: on `chatroom-agent-only`, a `sonnet` line over two cases (`hold` Tag on
    the second) and an `opus` line over one case whose proposed arm reads `no result` with no bar; `1 of 8`,
    `8 of 8`, `3 of 4` in tabular numerals.
-5. **Activity count** — expected: with the fixture held (`unseen: 2`), the Factory activity item shows the count 2.
+5. **Activity count** — expected: with the fixture held, the Factory activity item's count reads 0 once the mode shows,
+   since the hold clears `unseen`; the count on real runs is check 14.
 6. **Dark and light contrast** — low-confidence: the bar fills (`fg-tertiary`, `status-success` on `block-background`)
    and the dashed `border-strong` edge of the `Not tested yet` box are faint tokens on a faint track. Screenshot the
    walk in both themes (`npm run drive -- setting` with the theme setting's path) and read each; a fill or edge the

@@ -613,7 +613,7 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   the bar's left text in `fg-tertiary` (`No decisions yet. Open a proposal to decide on it.`, `<N> decided, not
   applied yet` or `Applying <N> decisions…`) and at its end the `primary` Button `Apply <N> decisions` with its `⌘↩`
   control hint, disabled with no decision. The views:
-  - **Overview:** plain prose at `text-13` in a sheet padded `space-4` to `space-5`. The `Factory` heading, one
+  - **Overview:** plain prose at `text-13` in a sheet padded `space-4` by `space-6`. The `Factory` heading, one
     sentence on what the tab is, and `R refresh` as a box hint. Then a `Needs your attention` Card with the
     `attention` edge, drawn only when it holds an item: main's error, the undecided count in semibold, each blocker, each paused
     task and each missed run. Then four counts (scheduled, ran, paused, missed) in tabular numerals, and one line in
