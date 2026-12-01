@@ -1,6 +1,6 @@
 # 12 — Final verification: the Factory tab live, on today's board
 
-Status: not started
+Status: in progress
 Type: Task
 Wave: 8 · Depends on: 11 (the board checks read the backfilled runs)
 Plan: [plan.md](plan.md)
