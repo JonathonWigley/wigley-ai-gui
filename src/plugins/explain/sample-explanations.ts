@@ -21,13 +21,31 @@ export function explainSampleMarkdown(
   imagePath: string | null,
 ): string {
   return [
-    'One sample of each explanation format: a decision lens, a proposal compare, a mechanism walkthrough and a change tour.',
+    SAMPLE_INTRO,
     block('explain-lens', sampleLens(imagePath)),
     block('explain-compare', sampleCompare()),
     block('explain-walk', sampleWalk()),
     block('explain-tour', sampleTour(tour ?? UNREACHABLE_TOUR)),
   ].join('\n\n');
 }
+
+// The same message with the lens last, so a chat pinned to its bottom shows
+// the lens nearest the window.
+export function explainSampleMarkdownLensLast(
+  tour: TourStatusRequest | null,
+  imagePath: string | null,
+): string {
+  return [
+    SAMPLE_INTRO,
+    block('explain-compare', sampleCompare()),
+    block('explain-walk', sampleWalk()),
+    block('explain-tour', sampleTour(tour ?? UNREACHABLE_TOUR)),
+    block('explain-lens', sampleLens(imagePath)),
+  ].join('\n\n');
+}
+
+const SAMPLE_INTRO =
+  'One sample of each explanation format: a decision lens, a proposal compare, a mechanism walkthrough and a change tour.';
 
 function block(language: string, body: object): string {
   return `${FENCE}${language}\n${JSON.stringify(body, null, 2)}\n${FENCE}`;

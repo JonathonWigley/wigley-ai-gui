@@ -3,7 +3,7 @@ import type { Paths } from '../../../contracts/paths';
 import type { SelfTestGroup, SelfTestScript } from '../../../contracts/plugin';
 import type { ChatMainExports } from '../../chat/contract';
 import type { SessionsMainExports } from '../../sessions/contract';
-import { explainSampleMarkdown } from '../sample-explanations';
+import { explainSampleMarkdownLensLast } from '../sample-explanations';
 
 // The self-test's project folder, made under the self-test's home. Its name
 // names the session in every page line.
@@ -85,7 +85,10 @@ export function explainSelfTestScript(
         const sessionId = await chat.launch({
           projectDir,
           profile: 'work',
-          message: { text: explainSampleMarkdown(null, null), images: [] },
+          message: {
+            text: explainSampleMarkdownLensLast(null, null),
+            images: [],
+          },
         });
         sessions.activate(sessionId);
       });

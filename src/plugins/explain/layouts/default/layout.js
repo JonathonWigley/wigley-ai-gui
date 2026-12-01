@@ -92,10 +92,11 @@ const layout = {
       'ui-tabs ui-tabs--scroll explain-lens-tabs',
     );
     input.tabs.forEach((tab, index) => {
-      drawLensTab(strip, tab, index === input.selected, kit).addEventListener(
-        'click',
-        () => input.select(index),
-      );
+      const button = drawLensTab(strip, tab, index === input.selected, kit);
+      button.addEventListener('click', () => input.select(index));
+      if (index === input.selected) {
+        scrollTabIntoStrip(strip, button);
+      }
     });
     drawLensBody(root, input.tabs[input.selected], kit);
     kit.sources(root, input.sources);
@@ -415,6 +416,24 @@ function drawFacts(parent, heading, facts, lead, kit) {
     kit.text(item, fact.text);
     const source = kit.el(item, 'span', 'explain-fact-source', ` ${lead}`);
     kit.text(source, fact.source);
+  }
+}
+
+/**
+ * Scrolls a strip sideways, and only sideways, until a tab sits fully inside it.
+ * @param {HTMLElement} strip
+ * @param {HTMLElement} tab
+ */
+function scrollTabIntoStrip(strip, tab) {
+  if (!(strip.scrollWidth > strip.clientWidth)) {
+    return;
+  }
+  const stripBox = strip.getBoundingClientRect();
+  const tabBox = tab.getBoundingClientRect();
+  if (tabBox.right > stripBox.right) {
+    strip.scrollLeft += tabBox.right - stripBox.right;
+  } else if (tabBox.left < stripBox.left) {
+    strip.scrollLeft -= stripBox.left - tabBox.left;
   }
 }
 

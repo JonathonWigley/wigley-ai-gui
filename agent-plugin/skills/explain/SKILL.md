@@ -20,7 +20,7 @@ caller's guidance, not this skill's: this skill holds the data each format takes
 ## The block
 
 - One block per explanation: a fenced code block whose language is the format's name and whose body is one JSON object.
-- It draws wherever markdown draws: a chat reply, a form's `context`, `finding` or notice, a primer, the docs browser.
+- It draws wherever markdown draws: a chat reply, a form's `context`, `finding` or notice, the docs browser. The primer does not draw it.
 - While the block streams, the app shows a drawing card; it draws the format once the closing fence arrives.
 - A body that is not valid JSON, or that breaks a rule below, draws as code with the error above it, naming the field.
 - Every field below is required unless it says optional. An optional list, when present, holds at least one item: leave
@@ -78,7 +78,7 @@ mockup on disk by its absolute path, as `auri:visuals` § Images names one. Use 
 owner holds a `diagram` or an `image`, never both.
 
 **Sources.** `"sources": [{ "label": "…", "path": "…" }]` with `"asOf": "YYYY-MM-DD"`. They draw collapsed at the
-bottom. `path` is optional.
+bottom. `path` is optional. `sources` is required on a lens, compare and walk, as `[]` when there are none.
 
 ## Decision lens
 
