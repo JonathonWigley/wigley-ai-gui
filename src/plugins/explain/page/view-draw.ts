@@ -1,5 +1,5 @@
-import type { FenceDrawn } from '../fence-view';
-import type { Drawn } from '../layout/explain-parts';
+import type { FenceDrawn } from './fence-view';
+import type { Drawn } from './layout/explain-parts';
 
 // A format view's part in its host. `redraw` runs `draw` again, which reads the
 // view's state as it is now, then disposes the part it replaces, so the host

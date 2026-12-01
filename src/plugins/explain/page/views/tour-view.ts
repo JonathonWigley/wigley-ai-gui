@@ -8,7 +8,7 @@ import type { FenceDrawn } from '../fence-view';
 import type { ExplainParts } from '../layout/explain-parts';
 import { type TourData, tourInput } from '../layout/inputs';
 import type { TourModel } from '../model/tour';
-import { drawView, type ViewDraw } from './view-draw';
+import { drawView, type ViewDraw } from '../view-draw';
 
 // The tour's git reads: its status against its branch, and one stop's lines.
 export interface TourReads {

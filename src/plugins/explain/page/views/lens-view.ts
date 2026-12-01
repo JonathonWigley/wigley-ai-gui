@@ -3,7 +3,7 @@ import type { FenceDrawn } from '../fence-view';
 import type { ExplainParts } from '../layout/explain-parts';
 import { lensFirstTab, lensInput } from '../layout/inputs';
 import type { LensModel } from '../model/lens';
-import { drawView } from './view-draw';
+import { drawView } from '../view-draw';
 
 // A decision lens, opened on the recommended option's tab. A click on another
 // tab shows it and logs `lens tab <index>`; a click on the shown tab does

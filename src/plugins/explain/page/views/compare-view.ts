@@ -2,7 +2,7 @@ import type { FenceDrawn } from '../fence-view';
 import type { ExplainParts } from '../layout/explain-parts';
 import { compareInput } from '../layout/inputs';
 import type { CompareModel } from '../model/compare';
-import { drawView } from './view-draw';
+import { drawView } from '../view-draw';
 
 // A proposal compare; it holds no state.
 export function createCompareView(

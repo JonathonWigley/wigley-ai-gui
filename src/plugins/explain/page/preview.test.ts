@@ -16,6 +16,7 @@ function previewFixture() {
   const contributed: FakeElement[] = [];
   const scope = { pushes: 0, pops: 0, baseChanged: [] as (() => void)[] };
   const drawn: string[] = [];
+  const events: string[] = [];
   let disposals = 0;
   const samples: ((markdown: string) => void)[] = [];
   const preview = createExplainPreview({
@@ -41,10 +42,13 @@ function previewFixture() {
     parts: {
       preview: (parent, input) => {
         drawn.push(input.markdown);
+        const index = drawn.length;
+        events.push(`draw ${index}`);
         return {
           element: parent,
           dispose: () => {
             disposals += 1;
+            events.push(`dispose ${index}`);
           },
         };
       },
@@ -65,6 +69,7 @@ function previewFixture() {
     logs,
     scope,
     drawn,
+    events,
     disposals: () => disposals,
     answer,
   };
@@ -125,5 +130,30 @@ describe('createExplainPreview', () => {
 
     expect(test.drawn).toEqual(['B']);
     expect(test.logs).toEqual(['preview closed', 'preview opened']);
+  });
+
+  it('redraw_OpenSheet_DrawsTheNewOneBeforeDisposingTheOld', async () => {
+    const test = previewFixture();
+    test.preview.toggle();
+    await test.answer(0, 'sample');
+
+    test.preview.redraw();
+
+    expect(test.drawn).toEqual(['sample', 'sample']);
+    expect(test.events).toEqual(['draw 1', 'draw 2', 'dispose 1']);
+  });
+
+  it('redraw_ClosedOrLoading_DoesNothing', async () => {
+    const test = previewFixture();
+
+    test.preview.redraw();
+    test.preview.toggle();
+    test.preview.redraw();
+    await test.answer(0, 'sample');
+    test.preview.toggle();
+    test.preview.redraw();
+
+    expect(test.drawn).toEqual(['sample']);
+    expect(test.events).toEqual(['draw 1', 'dispose 1']);
   });
 });

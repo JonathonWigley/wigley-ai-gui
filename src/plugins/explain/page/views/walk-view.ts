@@ -3,7 +3,7 @@ import type { FenceDrawn } from '../fence-view';
 import type { ExplainParts } from '../layout/explain-parts';
 import { type WalkActions, walkInput } from '../layout/inputs';
 import type { WalkModel } from '../model/walk';
-import { drawView } from './view-draw';
+import { drawView } from '../view-draw';
 
 // A mechanism walkthrough, opened on its first scenario at step 0. `goTo`
 // clamps to the shown scenario's steps and logs `walk step <step>`;
