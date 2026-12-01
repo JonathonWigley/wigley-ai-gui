@@ -87,9 +87,20 @@ export interface Git {
   // The modified time of the clone's FETCH_HEAD (ISO); null when never
   // fetched or on any failure. Never rejects.
   lastFetch(root: string): Promise<string | null>;
-  // The file's text at HEAD; null when HEAD does not hold it. Rejects when
-  // HEAD has no commit yet.
-  fileAtHead(root: string, path: string): Promise<string | null>;
+  // The file's text in the tree of commit `ref`; null when that tree does not
+  // hold it. Rejects when `ref` names no commit.
+  fileAt(root: string, ref: string, path: string): Promise<string | null>;
+  // How many commits `to` reaches that `from` does not (`from..to`); 0 when
+  // `to` is an ancestor of `from`. Null when either names no commit.
+  countCommits(root: string, from: string, to: string): Promise<number | null>;
+  // The files changed from commit `from` to commit `to`, and the lines added
+  // and removed over them; a rename counts as one file, and a binary file as
+  // one file with no lines. Null when either names no commit.
+  diffStat(
+    root: string,
+    from: string,
+    to: string,
+  ): Promise<{ files: number; added: number; removed: number } | null>;
   // The newest `limit` non-merge commits touching any of `paths`, newest first;
   // `[]` for a path with no history, and for an empty `paths`, running nothing.
   // Rejects when HEAD has no commit yet.

@@ -1,6 +1,6 @@
 # 01 — Git reads for the tour
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: hard · adds three `Git` members that 04's `main/tour-git.ts` consumes
 Wave: 1 · Depends on: none

@@ -489,7 +489,14 @@ describe('createProcessGit', () => {
     expect(await test.git.lastFetch(ROOT)).toBeNull();
   });
 
-  it('fileAtHead_HeldAtHead_BlobText', async () => {
+  it.each([
+    {
+      case: 'holds the path',
+      listing: `100644 blob ${SHA_A}\tdocs/followups.md\0`,
+      text: '# Follow-ups\n',
+    },
+    { case: 'lacks it', listing: '', text: null },
+  ])('fileAt when the tree $case', async ({ listing, text }) => {
     const test = setUp();
     test.processes.script(
       'git',
@@ -497,11 +504,11 @@ describe('createProcessGit', () => {
         '--literal-pathspecs',
         'ls-tree',
         '-z',
-        'HEAD',
+        SHA_B,
         '--',
         'docs/followups.md',
       ),
-      exited(0, `100644 blob ${SHA_A}\tdocs/followups.md\0`),
+      exited(0, listing),
     );
     test.processes.script(
       'git',
@@ -509,28 +516,218 @@ describe('createProcessGit', () => {
       exited(0, '# Follow-ups\n'),
     );
 
-    expect(await test.git.fileAtHead(ROOT, 'docs/followups.md')).toBe(
-      '# Follow-ups\n',
-    );
+    expect(await test.git.fileAt(ROOT, SHA_B, 'docs/followups.md')).toBe(text);
   });
 
-  it('fileAtHead_MissingAtHead_Null', async () => {
-    const test = setUp();
-    test.processes.script(
-      'git',
-      git(
-        '--literal-pathspecs',
-        'ls-tree',
-        '-z',
-        'HEAD',
-        '--',
-        'docs/followups.md',
+  const FROM_REV_PARSE = git(
+    'rev-parse',
+    '--verify',
+    '--quiet',
+    'origin/main^{commit}',
+  );
+  const TO_REV_PARSE = git(
+    'rev-parse',
+    '--verify',
+    '--quiet',
+    'feature/x^{commit}',
+  );
+  const REV_LIST = git('rev-list', '--count', `${SHA_A}..${SHA_B}`);
+  const NUMSTAT = git(
+    'diff',
+    '--numstat',
+    '-z',
+    '--find-renames',
+    SHA_A,
+    SHA_B,
+  );
+
+  // Scripts the `from` and `to` rev-parses; a null result is left unscripted,
+  // so running it rejects.
+  function scriptRange(
+    test: ReturnType<typeof setUp>,
+    from: ProcessResult,
+    to: ProcessResult | null,
+  ) {
+    test.processes.script('git', FROM_REV_PARSE, from);
+    if (to !== null) {
+      test.processes.script('git', TO_REV_PARSE, to);
+    }
+  }
+
+  it.each([
+    {
+      case: 'both resolve',
+      from: exited(0, `${SHA_A}\n`),
+      to: exited(0, `${SHA_B}\n`),
+      revList: exited(0, '7\n'),
+      result: 7,
+      runs: 3,
+    },
+    {
+      case: 'to is behind from',
+      from: exited(0, `${SHA_A}\n`),
+      to: exited(0, `${SHA_B}\n`),
+      revList: exited(0, '0\n'),
+      result: 0,
+      runs: 3,
+    },
+    {
+      case: 'from names none',
+      from: exited(1),
+      to: null,
+      revList: null,
+      result: null,
+      runs: 1,
+    },
+    {
+      case: 'to names none',
+      from: exited(0, `${SHA_A}\n`),
+      to: exited(1),
+      revList: null,
+      result: null,
+      runs: 2,
+    },
+  ])(
+    'countCommits when $case',
+    async ({ from, to, revList, result, runs }) => {
+      const test = setUp();
+      scriptRange(test, from, to);
+      if (revList !== null) {
+        test.processes.script('git', REV_LIST, revList);
+      }
+
+      expect(
+        await test.git.countCommits(ROOT, 'origin/main', 'feature/x'),
+      ).toBe(result);
+      expect(test.processes.runs.length).toBe(runs);
+    },
+  );
+
+  it.each([
+    {
+      case: 'text, binary and rename',
+      from: exited(0, `${SHA_A}\n`),
+      to: exited(0, `${SHA_B}\n`),
+      numstat: exited(
+        0,
+        '12\t3\tsrc/a.ts\0-\t-\tassets/i.png\0' +
+          '4\t9\t\0old/b.ts\0new/b.ts\0',
       ),
-      exited(0),
-    );
+      result: { files: 3, added: 16, removed: 12 },
+      runs: 3,
+    },
+    {
+      case: 'empty diff',
+      from: exited(0, `${SHA_A}\n`),
+      to: exited(0, `${SHA_B}\n`),
+      numstat: exited(0, ''),
+      result: { files: 0, added: 0, removed: 0 },
+      runs: 3,
+    },
+    {
+      case: 'from names none',
+      from: exited(1),
+      to: null,
+      numstat: null,
+      result: null,
+      runs: 1,
+    },
+    {
+      case: 'to names none',
+      from: exited(0, `${SHA_A}\n`),
+      to: exited(1),
+      numstat: null,
+      result: null,
+      runs: 2,
+    },
+  ])('diffStat when $case', async ({ from, to, numstat, result, runs }) => {
+    const test = setUp();
+    scriptRange(test, from, to);
+    if (numstat !== null) {
+      test.processes.script('git', NUMSTAT, numstat);
+    }
 
-    expect(await test.git.fileAtHead(ROOT, 'docs/followups.md')).toBeNull();
+    expect(await test.git.diffStat(ROOT, 'origin/main', 'feature/x')).toEqual(
+      result,
+    );
+    expect(test.processes.runs.length).toBe(runs);
   });
+
+  const countCommitsCall = (adapter: Git) =>
+    adapter.countCommits(ROOT, 'origin/main', 'feature/x');
+  const diffStatCall = (adapter: Git) =>
+    adapter.diffStat(ROOT, 'origin/main', 'feature/x');
+  const BAD_REVISION = exited(128, '', 'fatal: bad revision');
+
+  it.each([
+    {
+      case: 'countCommits, rev-list exits',
+      call: countCommitsCall,
+      from: exited(0, `${SHA_A}\n`),
+      to: exited(0, `${SHA_B}\n`),
+      run: 'rev-list',
+      error: 'git rev-list exited 128: fatal: bad revision',
+      ranRun: true,
+    },
+    {
+      case: 'countCommits, from rev-parse exits',
+      call: countCommitsCall,
+      from: BAD_REVISION,
+      to: null,
+      run: 'rev-list',
+      error: /^git rev-parse exited 128:/,
+      ranRun: false,
+    },
+    {
+      case: 'countCommits, to rev-parse exits',
+      call: countCommitsCall,
+      from: exited(0, `${SHA_A}\n`),
+      to: BAD_REVISION,
+      run: 'rev-list',
+      error: /^git rev-parse exited 128:/,
+      ranRun: false,
+    },
+    {
+      case: 'diffStat, diff exits',
+      call: diffStatCall,
+      from: exited(0, `${SHA_A}\n`),
+      to: exited(0, `${SHA_B}\n`),
+      run: 'diff',
+      error: 'git diff exited 128: fatal: bad revision',
+      ranRun: true,
+    },
+    {
+      case: 'diffStat, from rev-parse exits',
+      call: diffStatCall,
+      from: BAD_REVISION,
+      to: null,
+      run: 'diff',
+      error: /^git rev-parse exited 128:/,
+      ranRun: false,
+    },
+    {
+      case: 'diffStat, to rev-parse exits',
+      call: diffStatCall,
+      from: exited(0, `${SHA_A}\n`),
+      to: BAD_REVISION,
+      run: 'diff',
+      error: /^git rev-parse exited 128:/,
+      ranRun: false,
+    },
+  ])(
+    'countCommitsAndDiffStat_ExitsNonZero_RejectsNamingTheRun ($case)',
+    async ({ call, from, to, run, error, ranRun }) => {
+      const test = setUp();
+      scriptRange(test, from, to);
+      test.processes.script('git', REV_LIST, BAD_REVISION);
+      test.processes.script('git', NUMSTAT, BAD_REVISION);
+
+      await expect(call(test.git)).rejects.toThrow(error);
+      expect(test.processes.runs.some((ran) => ran.args[2] === run)).toBe(
+        ranRun,
+      );
+    },
+  );
 
   function logArgs(limit: number, ...paths: string[]): string[] {
     return git(
@@ -1205,6 +1402,36 @@ describe('createProcessGit over a real clone', () => {
 
     expect(await adapter.commitsMatching(root, 'PROJ-7', null)).toEqual([]);
   });
+
+  it.skipIf(!gitOnPath)(
+    'countCommitsAndDiffStat_RealClone_CountsCommitsAndFiles',
+    async () => {
+      isolateGitConfig();
+      root = mkdtempSync(path.join(tmpdir(), 'process-git-'));
+      await run('init', '--quiet', '--initial-branch=main');
+      writeFileSync(path.join(root, 'a.md'), 'one\ntwo\n');
+      writeFileSync(path.join(root, 'old.md'), '1\n2\n3\n4\n5\n');
+      await run('add', '--', 'a.md', 'old.md');
+      await run('commit', '--quiet', '-m', 'base');
+      const base = (await run('rev-parse', 'HEAD')).trim();
+      writeFileSync(path.join(root, 'a.md'), 'one\ntwo\nthree\n');
+      await run('add', '--', 'a.md');
+      await run('commit', '--quiet', '-m', 'add a line');
+      writeFileSync(path.join(root, 'b.bin'), new Uint8Array([0, 1, 2, 0]));
+      await run('mv', 'old.md', 'new.md');
+      await run('add', '--', 'b.bin');
+      await run('commit', '--quiet', '-m', 'binary and rename');
+
+      expect(await adapter.countCommits(root, base, 'HEAD')).toBe(2);
+      expect(await adapter.countCommits(root, 'HEAD', base)).toBe(0);
+      expect(await adapter.diffStat(root, base, 'HEAD')).toEqual({
+        files: 3,
+        added: 1,
+        removed: 0,
+      });
+      expect(await adapter.fileAt(root, base, 'a.md')).toBe('one\ntwo\n');
+    },
+  );
 
   it.skipIf(!gitOnPath)(
     'branches_RealClone_LocalAndRemoteWithDates',

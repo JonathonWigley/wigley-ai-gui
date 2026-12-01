@@ -1,6 +1,6 @@
 # 02 — Format models and parsers
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: hard · adds the model types and parsers that 03, 04 and 06 consume, and pins every format rule
 Wave: 1 · Depends on: none
