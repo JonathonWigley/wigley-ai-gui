@@ -6,6 +6,7 @@ describe('vim keys', () => {
     expect(isVimKeys('gg')).toBe(true);
     expect(isVimKeys('G')).toBe(true);
     expect(isVimKeys('<C-S-k>')).toBe(true);
+    expect(isVimKeys('<Down>')).toBe(true);
   });
 
   it('isVimKeys_OtherSpelling_True', () => {
@@ -18,6 +19,7 @@ describe('vim keys', () => {
       '<c-j>',
       '<S-C-k>',
       '<C-K>',
+      '<up>',
     ]) {
       expect(isVimKeys(keys)).toBe(true);
     }

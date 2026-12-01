@@ -39,7 +39,10 @@ leader holds everything named. `DESIGN.md` § Keys and focus holds the scope rul
   BS or Del, and a chord matches the character typed, except an Option chord on macOS and a key
   that types no ASCII character, which match the physical key (`AGENTS.md` § Architecture, the
   **A key** bullet, holds the full rule). Shift is in the character (`<C-!>`,
-  not `<C-S-1>`), and a `keymap.json` holding the old form is refused whole.
+  not `<C-S-1>`), and a `keymap.json` holding the old form is refused whole. Besides a character
+  and a chord, a page bind's key can be a plain named key: `<Space>`, `<CR>` (`<Enter>`), `<Esc>`,
+  `<BS>`, or a plain arrow (`<Up>`, `<Down>`, `<Left>`, `<Right>`), which fires on the page and,
+  like a plain letter, leaves the caret's arrows to a text box.
 - `arg` hands the command its argument: a number, a string or a small record of numbers and
   strings. A command that declares an argument needs one on each of its binds, and a command that
   declares none takes no `arg`; `binds`, `app`, `intercept` and `global` entries take it, `unbind`
@@ -125,7 +128,8 @@ hjkl is the direction in every layer; the modifier picks the verb.
   `Cmd+Enter` send, `d` dismiss, `z` snooze, `u` restore, `b` add to Board, `s` session, `t` ticket or threads, `W`
   sweep, `gs` the last job's row, and on the Board `H`/`L` move, `y`/`n` accept or not yet) are listed in
   `docs/features/work-inbox/design.md` § Keys. Factory has no side bar; its own keys are listed in
-  `docs/features/factory/design.md` § Keys: on the overview `Enter` reviews the cursor task, `R` runs the report again,
+  `docs/features/factory/design.md` § Keys: on the overview and in the walk `j`/`k` or the arrows move, `gg`/`G` go to
+  the top and bottom; on the overview `Enter` reviews the cursor task, `R` runs the report again,
   `o` opens the task's report and `gs` its run's session; in a task's walk `h`/`l` move between the findings list and
   the card, `Ctrl+h`/`Ctrl+l` the previous and next finding (in the summary `Ctrl+h` returns to the last finding), `a` approve, `x` reject (on a notice, revert), `w` keep
   watching and `i` the reason box (`Enter` saves it, `Esc` drops it); after the last finding `Enter` opens the next

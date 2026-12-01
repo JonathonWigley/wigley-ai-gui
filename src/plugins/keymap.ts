@@ -941,11 +941,13 @@ export const defaultKeymap = {
     { keys: '<Esc>', scope: 'backlog.box', command: 'backlog.boxCancel' },
 
     // ── Factory ────────────────────────────────────────────────────────────
-    // The list keys move the overview cursor, and in the walk the finding or
-    // the card's scroll, by the walk's focus.
+    // The list keys, `j`/`k` or the arrows, move the overview cursor, and in
+    // the walk the finding or the card's scroll, by the walk's focus.
     ...(['factory.overview', 'factory.walk'] as const).flatMap((scope) => [
       { keys: 'j', scope, command: 'factory.down' as const },
+      { keys: '<Down>', scope, command: 'factory.down' as const },
       { keys: 'k', scope, command: 'factory.up' as const },
+      { keys: '<Up>', scope, command: 'factory.up' as const },
       { keys: 'gg', scope, command: 'factory.top' as const },
       { keys: 'G', scope, command: 'factory.bottom' as const },
     ]),
