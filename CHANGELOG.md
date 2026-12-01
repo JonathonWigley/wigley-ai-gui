@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.21.1 — 2026-12-01
+
 ### Fixed
 
 - Factory mode keeps labels and the Review button on one line at narrow widths (the task table scrolls sideways), sets its text to the 13px size, scrolls a long diff line inside the card, and shows the saved reason again after Esc in the reason box.
