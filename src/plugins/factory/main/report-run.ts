@@ -71,10 +71,32 @@ function missingFactoryField(factory: unknown): string | null {
   if (!Array.isArray(factory.runs)) {
     return '.runs';
   }
+  for (const [index, candidate] of factory.candidates.entries()) {
+    const field = missingCandidateField(candidate);
+    if (field !== null) {
+      return `.candidates[${index}]${field}`;
+    }
+  }
   return null;
 }
 
-// `report.py report`'s stdout as a report, checking its top level and trusting the rest of contract A.
+const QUEUES: readonly unknown[] = ['card', 'notice'];
+
+function missingCandidateField(candidate: unknown): string | null {
+  if (!isJsonObject(candidate)) {
+    return '';
+  }
+  if (typeof candidate.slug !== 'string') {
+    return '.slug';
+  }
+  if (!QUEUES.includes(candidate.queue)) {
+    return '.queue';
+  }
+  return null;
+}
+
+// `report.py report`'s stdout as a report, checking its top level, each factory's fields and each candidate's `slug`
+// and `queue`, and trusting the rest of contract A.
 export function readReport(stdout: string): ReportOutcome {
   let parsed: unknown;
   try {

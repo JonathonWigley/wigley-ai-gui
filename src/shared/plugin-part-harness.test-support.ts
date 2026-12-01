@@ -2,7 +2,11 @@ import { vi } from 'vitest';
 import type { Timers } from '../contracts/ambient';
 import type { Alerts } from '../contracts/alerts';
 import type { AppInstance } from '../contracts/app-instance';
-import type { CommandHop, CommandId } from '../contracts/commands';
+import type {
+  CommandHop,
+  CommandId,
+  CommandOutcome,
+} from '../contracts/commands';
 import {
   coreModeSlot,
   coreRuntimeMainSlot,
@@ -176,7 +180,7 @@ export interface HarnessCommandRun {
 // publishes each key once and disposes the writer of a key the part under test
 // publishes before that part starts. `commandRuns` holds each run sent to the
 // other process, in order, under its qualified id with its hop; each resolves
-// `ran`.
+// `ran`, unless a main harness's `remoteOutcome` answers it.
 export interface PartHarness<Started> {
   started(): Started;
   ready(): void;
@@ -279,6 +283,9 @@ export interface PagePartHarness<M extends PluginManifest> extends PartHarness<
 // fresh registry. `parts` holds real
 // providers, started before the part in listed order and stopped after it.
 // `state` replaces the harness's own slot store, to seed a slot before the start.
+// `remoteOutcome` answers each run sent to the page, once it joins
+// `commandRuns`: a `skipped`, or a rejection as when no page started; left out,
+// each resolves `ran`.
 export interface MainPartHarnessOptions<M extends PluginManifest> {
   dependencies?: readonly FakeDependency<'main'>[];
   settings?: M['settings'];
@@ -286,6 +293,7 @@ export interface MainPartHarnessOptions<M extends PluginManifest> {
   drive?: boolean;
   parts?: readonly MainPart[];
   state?: SlotStore;
+  remoteOutcome?(id: CommandId): Promise<CommandOutcome>;
 }
 
 // `invoke` answers the `channel.invoke` of the part under test, which otherwise
@@ -496,11 +504,13 @@ function lazyCatalogWriter(
 
 // What every part of the harness runs commands on: a real registry and router over
 // the commands `manifests` declare and the catalog slots. A run sent to the other
-// process joins `commandRuns` with its hop, and resolves `ran`.
+// process joins `commandRuns` with its hop, and resolves what `remoteOutcome`
+// answers, `ran` without one.
 function createWorld(
   state: SlotStore | undefined,
   process: ProcessName,
   manifests: readonly PluginManifest[],
+  remoteOutcome?: (id: CommandId) => Promise<CommandOutcome>,
 ): HarnessWorld {
   const logs: HarnessLogLine[] = [];
   const log: Log = (source, message) => {
@@ -532,7 +542,7 @@ function createWorld(
       leader: () => ' ',
       async remote(id, arg, hop) {
         commandRuns.push({ id, arg, hop });
-        return 'ran';
+        return remoteOutcome === undefined ? 'ran' : remoteOutcome(id);
       },
     }),
   };
@@ -925,8 +935,9 @@ function createMainWorld(
   replaced: MainWorld['replaced'],
   state: SlotStore | undefined,
   manifests: readonly PluginManifest[],
+  remoteOutcome: ((id: CommandId) => Promise<CommandOutcome>) | undefined,
 ): MainWorld {
-  const world = createWorld(state, 'main', manifests);
+  const world = createWorld(state, 'main', manifests, remoteOutcome);
   let hexes = 0;
   let uuids = 0;
   return {
@@ -1145,6 +1156,7 @@ export function startMainPart<M extends PluginManifest>(
     options.services ?? {},
     options.state,
     [part.manifest, ...realParts.map(({ manifest }) => manifest)],
+    options.remoteOutcome,
   );
   const record = newMainRecord(options.settings ?? part.manifest.settings);
   const beginOn = (

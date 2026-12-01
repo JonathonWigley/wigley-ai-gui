@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { CommandOutcome } from '../../../contracts/commands';
 import type {
   FactoryContribution,
   FeatureKey,
@@ -194,8 +195,9 @@ const DATA_FOLDER = '/data/My $& Factory';
 // Chat's `launch` records each request and answers `launch` (by default `row-7`), `defaultProfile` answers
 // `profile`, and `profileOf` knows the rows in `heldRows`. Sessions keeps the contributed tool's start in `tool`.
 // `services.paths.join` puts the plugin data folder at `DATA_FOLDER`, and `services.window.isFocused` reads
-// `focus`'s last value, which `focus` also writes to `core.windowFocused`. `holdDemo` enters the `factory.mode` demo
-// step's main half, which holds the sample week.
+// `focus`'s last value, which `focus` also writes to `core.windowFocused`. Each run sent to the page, such as
+// `factory.open`, answers `fakes.pageOutcome` (by default `ran`). `holdDemo` enters the `factory.mode` demo step's
+// main half, which holds the sample week.
 async function startPart(
   options: {
     strategies?: FactoryStrategy[];
@@ -208,6 +210,7 @@ async function startPart(
     profile: 'work' as string | null,
     heldRows: new Set<string>(['row-7']),
     isFocused: false,
+    pageOutcome: (): Promise<CommandOutcome> => Promise.resolve('ran'),
   };
   const chat = {
     launch(request: LaunchRequest) {
@@ -260,6 +263,7 @@ async function startPart(
   const demoSteps = createDemoStepRegistry<DemoMainStep>();
   const harness = startMainPart(factoryMainPart, {
     settings: { strategy: '', layout: 'default' },
+    remoteOutcome: () => fakes.pageOutcome(),
     services: {
       files,
       demoSteps,
@@ -1212,6 +1216,79 @@ describe('factoryMainPart surfacing', () => {
     expect(part.opens()).toBe(0);
     expect((await part.storeFile()).openPendingDay).toBeNull();
   });
+
+  it('keeps the seen marks across a restart while the report has not landed', async () => {
+    const part = await startPart();
+    const monday = -3 * DAY;
+    const tuesday = -2 * DAY;
+    part.setScheduling([
+      taskView('Retro weekly', THURSDAY_RETRO, [
+        finishedRun(monday),
+        finishedRun(tuesday),
+      ]),
+    ]);
+    part.showMode(FACTORY_MODE_QUALIFIED_ID);
+    part.showMode('chat.main');
+    const landing = deferred<ProcessResult>();
+    part.harness.processes.script(
+      'python3',
+      reportArgs(WIGLEY),
+      landing.promise,
+    );
+
+    await part.harness.restart();
+    await settled();
+    landing.resolve(printed(factoryReport()));
+    await settled();
+
+    expect(part.state()?.unseen).toBe(0);
+    expect((await part.storeFile()).seenRuns).toEqual([
+      runKey(monday),
+      runKey(tuesday),
+    ]);
+  });
+
+  it.each<{
+    case: string;
+    outcome: () => Promise<CommandOutcome>;
+    logged: string[];
+  }>([
+    {
+      case: 'a run the page skipped',
+      outcome: () => Promise.resolve('skipped'),
+      logged: [],
+    },
+    {
+      case: 'a run no started page took',
+      outcome: () => Promise.reject(new Error('no page started')),
+      logged: ['factory.open not run: no page started'],
+    },
+  ])('start_OpenNotTaken: $case', async ({ outcome, logged }) => {
+    const part = await startPart();
+    part.harness.advance(10 * HOUR);
+    part.setScheduling([
+      taskView('Retro weekly', THURSDAY_RETRO, [finishedRun(9 * HOUR)]),
+    ]);
+    part.fakes.pageOutcome = outcome;
+
+    part.focus(true);
+    await settled();
+
+    expect((await part.storeFile()).openPendingDay).toBe('1970-01-01');
+    expect(
+      part
+        .messages()
+        .filter((message) => message.startsWith('factory.open not run')),
+    ).toEqual(logged);
+
+    part.fakes.pageOutcome = () => Promise.resolve('ran');
+    part.focus(false);
+    part.focus(true);
+    await settled();
+
+    expect(part.opens()).toBe(2);
+    expect((await part.storeFile()).openPendingDay).toBeNull();
+  });
 });
 
 describe('factoryMainPart holding a sample', () => {
@@ -1287,6 +1364,67 @@ describe('factoryMainPart holding a sample', () => {
 
     expect(part.state()).toEqual(real);
     expect(part.runs()).toHaveLength(runs + 1);
+  });
+
+  // Every row but the last holds the sample over a landed report, whose join backs Retro weekly and watches the ledger.
+  it.each<{
+    case: string;
+    isRunInFlight?: true;
+    arrange?: (part: Awaited<ReturnType<typeof startPart>>) => void;
+    during: (
+      part: Awaited<ReturnType<typeof startPart>>,
+      inFlight: { resolve(result: ProcessResult): void },
+    ) => Promise<void>;
+  }>([
+    {
+      case: 'a scheduling change that completes the batch',
+      during: async (part) =>
+        part.setScheduling([
+          taskView('Retro weekly', THURSDAY_RETRO, [finishedRun(9 * HOUR)]),
+        ]),
+    },
+    {
+      case: 'a refresh and a write under a watched folder',
+      during: async (part) => {
+        await part.refresh();
+        await part.memory.write(`${LEDGER}/measures.jsonl`, '1');
+        part.harness.advance(WATCH_DEBOUNCE_MS);
+      },
+    },
+    {
+      case: 'a focus with an open mark',
+      arrange: (part) =>
+        part.setScheduling([
+          taskView('Retro weekly', THURSDAY_RETRO, [finishedRun(9 * HOUR)]),
+        ]),
+      during: async (part) => part.focus(true),
+    },
+    {
+      case: 'the run in flight when the hold started landing',
+      isRunInFlight: true,
+      during: async (_part, inFlight) =>
+        inFlight.resolve(printed(factoryReport())),
+    },
+  ])('start_HoldBlocks: $case', async ({ isRunInFlight, arrange, during }) => {
+    const inFlight = deferred<ProcessResult>();
+    const part = await startPart(
+      isRunInFlight === true ? { firstResult: inFlight.promise } : {},
+    );
+    part.harness.advance(10 * HOUR);
+    arrange?.(part);
+    await part.holdDemo();
+    const sample = part.state();
+    const runs = part.runs().length;
+    const toasts = part.toasts().length;
+    const opens = part.opens();
+
+    await during(part, inFlight);
+    await settled();
+
+    expect(part.state()).toEqual(sample);
+    expect(part.runs()).toHaveLength(runs);
+    expect(part.toasts()).toHaveLength(toasts);
+    expect(part.opens()).toBe(opens);
   });
 
   it('lets a second hold replace the first, whose dispose then does nothing', async () => {

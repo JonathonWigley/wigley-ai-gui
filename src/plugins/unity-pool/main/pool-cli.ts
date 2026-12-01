@@ -4,7 +4,7 @@ import type {
   ProcessResult,
   ProcessRunner,
 } from '../../../contracts/processes';
-import { errorText } from '../../../shared/error-text';
+import { errorText, lastNonEmptyLine } from '../../../shared/error-text';
 import { isJsonObject } from '../../../shared/json';
 import { programNotFoundMessage } from '../../../shared/program-lookup';
 import { SESSION_IDENTITY_ENV } from '../../../shared/session-env';
@@ -48,7 +48,7 @@ export function readActionResult(result: ProcessResult): PoolActionResult {
   if (result.timedOut) {
     return { ok: false, error: 'cli-failed', message: 'unity-pool timed out' };
   }
-  const answer = parseJson(lastLine(result.stdout));
+  const answer = parseJson(lastNonEmptyLine(result.stdout));
   if (isJsonObject(answer)) {
     const { pool, clone, editorOpening } = answer;
     if (
@@ -81,7 +81,8 @@ function failureOf(answer: unknown, result: ProcessResult): CliFailure {
   return {
     ok: false,
     error: 'cli-failed',
-    message: lastLine(result.stderr) ?? `unity-pool exited ${result.code}`,
+    message:
+      lastNonEmptyLine(result.stderr) ?? `unity-pool exited ${result.code}`,
   };
 }
 
@@ -146,12 +147,6 @@ async function findScript(deps: CliDeps): Promise<string | CliFailure> {
     };
   }
   return script;
-}
-
-// The last non-empty line of `text`, trimmed; null when it has none.
-function lastLine(text: string): string | null {
-  const lines = text.split(/\r?\n/).filter((line) => line.trim() !== '');
-  return lines.length === 0 ? null : lines[lines.length - 1].trim();
 }
 
 function parseJson(text: string | null): unknown {

@@ -209,11 +209,25 @@ describe('runReport', () => {
 
 describe('readReport', () => {
   const printed = (value: unknown) => JSON.stringify(value);
+  // The two fields `readReport` checks of a candidate.
+  const CANDIDATE = { slug: 'plan-reader-renames', queue: 'notice' };
+  const withCandidate = {
+    ...REPORT,
+    factories: [{ ...REPORT.factories[0], candidates: [CANDIDATE] }],
+  };
   it.each<{ case: string; stdout: string; expected: ReportOutcome }>([
     {
       case: 'a whole report',
       stdout: printed(REPORT),
       expected: { ok: true, report: REPORT },
+    },
+    {
+      case: 'a candidate with its slug and queue',
+      stdout: printed(withCandidate),
+      expected: {
+        ok: true,
+        report: withCandidate as unknown as FactoryReport,
+      },
     },
     {
       case: 'text that is no JSON',
@@ -292,6 +306,46 @@ describe('readReport', () => {
         factories: [{ ...REPORT.factories[0], runs: undefined }],
       }),
       expected: failed('report.py printed a report missing factories[0].runs'),
+    },
+    {
+      case: 'a candidate that is no object',
+      stdout: printed({
+        ...REPORT,
+        factories: [{ ...REPORT.factories[0], candidates: [CANDIDATE, null] }],
+      }),
+      expected: failed(
+        'report.py printed a report missing factories[0].candidates[1]',
+      ),
+    },
+    {
+      case: 'a candidate with no slug',
+      stdout: printed({
+        ...REPORT,
+        factories: [
+          {
+            ...REPORT.factories[0],
+            candidates: [{ ...CANDIDATE, slug: undefined }],
+          },
+        ],
+      }),
+      expected: failed(
+        'report.py printed a report missing factories[0].candidates[0].slug',
+      ),
+    },
+    {
+      case: 'a candidate queued neither as card nor notice',
+      stdout: printed({
+        ...REPORT,
+        factories: [
+          {
+            ...REPORT.factories[0],
+            candidates: [{ ...CANDIDATE, queue: 'later' }],
+          },
+        ],
+      }),
+      expected: failed(
+        'report.py printed a report missing factories[0].candidates[0].queue',
+      ),
     },
   ])('readReport_TopLevel: $case', ({ stdout, expected }) => {
     expect(readReport(stdout)).toEqual(expected);

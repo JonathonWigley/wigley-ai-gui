@@ -14,8 +14,9 @@ export interface FactorySelfTestDeps {
 }
 
 // The sample week: Retro weekly (two cards, then a notice), Harness watch
-// (one card), Agent-retro review (NGP) and Factory review, the overview's
-// cursor on Retro weekly.
+// (one card), Agent-retro review (NGP) and Factory review. The page keeps the
+// overview's cursor across runs, so the open group moves it to Retro weekly
+// with `g g` before stepping from it.
 function factoryGroups(): SelfTestGroup[] {
   const open: SelfTestStep[] = [
     {
@@ -23,6 +24,11 @@ function factoryGroups(): SelfTestGroup[] {
       expect: '[factory] shown',
       checksFit: true,
       screenshot: 'overview',
+    },
+    {
+      keys: ['g', 'g'],
+      expect: '[page] gg ran factory.top',
+      why: "A re-run starts where the last run left the overview's cursor, so the walk starts from the top.",
     },
     {
       keys: ['<A-S-o>'],

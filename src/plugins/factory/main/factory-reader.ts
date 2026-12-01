@@ -1,5 +1,6 @@
 import type { FactoryContribution } from '../../../contracts/contributions';
 import { isJsonObject, isNonEmptyString } from '../../../shared/json';
+import { placeholderReasons } from '../../../shared/placeholder-reasons';
 import type { FeatureReader } from '../../contributions/contract';
 
 // The text in a strategy's `apply` that the decisions file's absolute path replaces.
@@ -20,25 +21,6 @@ function reportReasons(report: unknown): string[] {
     : [];
 }
 
-function applyReasons(apply: unknown): string[] {
-  if (!isNonEmptyString(apply)) {
-    return ['apply: not a non-empty string'];
-  }
-  const parts = apply.split(DECISIONS_PLACEHOLDER);
-  const placeholderCount = parts.length - 1;
-  const reasons =
-    placeholderCount === 1
-      ? []
-      : [
-          `apply: holds ${DECISIONS_PLACEHOLDER} ${placeholderCount} times, not once`,
-        ];
-  const hasTextBefore = parts[0].trim() !== '';
-  if (placeholderCount > 0 && !hasTextBefore) {
-    reasons.push(`apply: has no text before ${DECISIONS_PLACEHOLDER}`);
-  }
-  return reasons;
-}
-
 // The `factory` section of `auri.json`: its `label`, `report`, `apply` and `folder`, with every other key dropped.
 export const factoryReader: FeatureReader<FactoryContribution> = {
   label: 'Factory',
@@ -47,7 +29,10 @@ export const factoryReader: FeatureReader<FactoryContribution> = {
       return { ok: false, reasons: ['"factory" is not an object'] };
     }
     const { label, report, apply, folder } = section;
-    const reasons = [...reportReasons(report), ...applyReasons(apply)];
+    const reasons = [
+      ...reportReasons(report),
+      ...placeholderReasons('apply', apply, DECISIONS_PLACEHOLDER),
+    ];
     if (!isNonEmptyString(folder)) {
       reasons.push('folder: not a non-empty string');
     }

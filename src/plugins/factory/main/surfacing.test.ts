@@ -73,6 +73,7 @@ function row(
   due: number,
   result: FactoryTaskResult,
   factory: string | null = 'retro',
+  runs: FactoryTaskRow['runs'] = [],
 ): FactoryTaskRow {
   return {
     taskId,
@@ -80,7 +81,7 @@ function row(
     due: new Date(due).toISOString(),
     factory,
     result,
-    runs: [],
+    runs,
     toDecide: factory === null ? null : 0,
   };
 }
@@ -180,6 +181,29 @@ describe('isBatchDone', () => {
       rows: [
         row('aaaa0001', MONDAY_9, 'ran-twice'),
         row('aaaa0002', MONDAY_9, 'running'),
+      ],
+      expected: false,
+    },
+    {
+      case: 'one ran twice, its second run still running',
+      tasks: [
+        taskView('aaaa0001', WEEKLY_MONDAY_9),
+        taskView('aaaa0002', WEEKLY_MONDAY_9),
+      ],
+      rows: [
+        row('aaaa0001', MONDAY_9, 'ran'),
+        row('aaaa0002', MONDAY_9, 'ran-twice', 'retro', [
+          {
+            at: new Date(MONDAY_NOON).toISOString(),
+            outcome: 'running',
+            rowId: 'row-2',
+          },
+          {
+            at: new Date(MONDAY_9).toISOString(),
+            outcome: 'finished',
+            rowId: 'row-1',
+          },
+        ]),
       ],
       expected: false,
     },

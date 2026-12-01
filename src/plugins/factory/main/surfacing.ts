@@ -47,7 +47,8 @@ const RAN: readonly FactoryTaskRow['result'][] = [
 ];
 
 // Whether today's factory batch is done: the unpaused factory rows due today are some, none of them is upcoming or
-// running, at least one ran, and no unpaused factory task has another occurrence before the next local midnight.
+// holds a running run (a `ran-twice` row may), at least one ran, and no unpaused factory task has another occurrence
+// before the next local midnight.
 export function isBatchDone(
   rows: readonly FactoryTaskRow[],
   tasks: readonly ScheduledTaskView[],
@@ -61,7 +62,10 @@ export function isBatchDone(
       localDay(Date.parse(row.due)) === today,
   );
   const isAnyUnsettled = dueToday.some(
-    (row) => row.result === 'upcoming' || row.result === 'running',
+    (row) =>
+      row.result === 'upcoming' ||
+      row.result === 'running' ||
+      row.runs.some((run) => run.outcome === 'running'),
   );
   const isAnyRan = dueToday.some((row) => RAN.includes(row.result));
   const midnight = nextLocalMidnight(now);

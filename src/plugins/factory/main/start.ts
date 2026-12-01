@@ -50,7 +50,7 @@ import {
   undecide as undecideFinding,
 } from './decisions';
 import { registerDemoSteps } from './demo-steps';
-import { factoryReader } from './factory-reader';
+import { DECISIONS_PLACEHOLDER, factoryReader } from './factory-reader';
 import {
   createFactoryStore,
   EMPTY_FACTORY_STORE,
@@ -214,7 +214,8 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
     };
 
     // Counts the unseen finished factory runs, marks them all seen while Factory mode shows, prunes the seen marks to
-    // the week's runs, and takes a done batch the day has not toasted. Saves the store when it changed.
+    // the week's runs, and takes a done batch the day has not toasted. Saves the store when it changed. While the
+    // report or the scheduling state is missing no row is backed, so no run counts and the seen marks stay as they are.
     const updateSurfacing = (
       current: JoinResult,
       tasks: readonly ScheduledTaskView[],
@@ -222,9 +223,13 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
     ) => {
       const runs = finishedFactoryRuns(tasks, current.tasks, weekStartOf(now));
       const isModeShown = shownMode.get() === FACTORY_MODE_QUALIFIED_ID;
-      const seenRuns = isModeShown
-        ? runs
-        : store.seenRuns.filter((run) => runs.includes(run));
+      const isJoinWhole = report !== null && scheduling.get() !== undefined;
+      let seenRuns = store.seenRuns;
+      if (isJoinWhole) {
+        seenRuns = isModeShown
+          ? runs
+          : store.seenRuns.filter((run) => runs.includes(run));
+      }
       unseen = runs.filter((run) => !seenRuns.includes(run)).length;
       let next: FactoryStore = { ...store, seenRuns };
       const today = localDay(now);
@@ -574,7 +579,7 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
           profile,
           message: {
             text: strategy.value.apply.replace(
-              '{decisions}',
+              DECISIONS_PLACEHOLDER,
               () => absolutePath,
             ),
             images: [],
