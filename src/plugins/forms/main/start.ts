@@ -62,6 +62,7 @@ import {
   autoAnsweredPayload,
   createRoundType,
   withKnownLayouts,
+  withProbes,
 } from './round-type';
 import {
   FORMS_LAYOUTS_FOLDER,
@@ -90,7 +91,8 @@ const PREVIEW_SAVED_ROUNDS = 20;
 // with their recommendations; the preview's wakes nothing and answers none.
 // Both services and the preview read `kinds` for the registered item kinds
 // and `layoutNames` for the layouts a round may name; both services share
-// `roundType`. `samples` is the preview's service with the layout check, which
+// `roundType`, which the agents' service draws probes over (withProbes), so a
+// preview or sample round never draws. `samples` is the preview's service with the layout check, which
 // the demo step and `confirmSample` ask through too. Only the agents' service
 // shows its rounds through `tracker`, so a sample confirm publishes nothing.
 // `flushed` settles once every saved-round write queued before it has. `shown`
@@ -136,12 +138,19 @@ function createForms(
   const defaultDeadlineSeconds = () => api.settings().deadlineSeconds;
   const agentsShows = withShownWaits(tracker.presenter(presenter));
   const agentsService = createAgentFormService({
-    type: roundType,
+    type: withProbes(roundType, {
+      settings: () => api.settings(),
+      random: Math.random,
+      clock: services.clock,
+      isHeadless: (sessionId) => chat.isHeadless(sessionId),
+    }),
     presenter: agentsShows.presenter,
     store,
     wake: createChatFormWake(chat, services.log),
     defaultDeadlineSeconds,
     timers: services.timers,
+    clock: services.clock,
+    log: services.log,
     autoAnswer: {
       isOn: (sessionId) => chat.isHeadless(sessionId),
       body: (round: Round) => recommendedBody(kinds(), round),
@@ -160,6 +169,7 @@ function createForms(
     wake: NO_FORM_WAKE,
     defaultDeadlineSeconds,
     timers: services.timers,
+    clock: services.clock,
   });
   const samples = withKnownLayouts(previewService, kinds, layoutNames);
   const preview = createLayoutPreview({

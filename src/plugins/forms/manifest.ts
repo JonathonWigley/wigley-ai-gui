@@ -197,7 +197,22 @@ export const formsManifest = definePlugin({
     confirm: 'In the cancel confirmation',
     idle: 'With no form open',
   },
-  settings: { autosaveDelayMs: 400, deadlineSeconds: 240, layout: 'default' },
+  settings: {
+    autosaveDelayMs: 400,
+    deadlineSeconds: 240,
+    layout: 'default',
+    probeBlindEnabled: true,
+    probeBlindRate: 0.1,
+    probeBlindMaxPerDay: 3,
+    probeFormatEnabled: true,
+    probeFormatRate: 0.5,
+    probeSettleAuditEnabled: true,
+    probeSettleAuditRate: 0.05,
+    probeSettleAuditMaxPerDay: 1,
+    probeRepeatEnabled: true,
+    probeRepeatShare: 0.05,
+    probeRepeatMaxPerDay: 1,
+  },
   settingControls: { layout: 'layout' },
   settingInfo: {
     autosaveDelayMs: {
@@ -214,6 +229,59 @@ export const formsManifest = definePlugin({
       label: 'Layout',
       description:
         "The forms layout that draws what a form and its items do not name a layout for: a folder name in forms' layouts folder, or default.",
+    },
+    probeBlindEnabled: {
+      label: 'Blind probes',
+      description:
+        "Whether an eligible question may show with the agent's pick hidden until you pick.",
+    },
+    probeBlindRate: {
+      label: 'Blind probe rate',
+      description:
+        "The chance an eligible question shows with the agent's pick hidden until you pick.",
+    },
+    probeBlindMaxPerDay: {
+      label: 'Blind probes a day',
+      description: 'The most blind probes drawn in a day, across every session.',
+    },
+    probeFormatEnabled: {
+      label: 'Format probes',
+      description:
+        'Whether a scope or triage question with a reason per choice may show those reasons under every choice.',
+    },
+    probeFormatRate: {
+      label: 'Format probe rate',
+      description:
+        'The chance a format-probed question shows a reason under every choice rather than under the recommended one only.',
+    },
+    probeSettleAuditEnabled: {
+      label: 'Settle audits',
+      description:
+        'Whether the app asks the agent to send a decision it would have settled alone as a question, shown blind.',
+    },
+    probeSettleAuditRate: {
+      label: 'Settle audit rate',
+      description:
+        'The chance each Decided notice in a submitted form makes a settle audit due.',
+    },
+    probeSettleAuditMaxPerDay: {
+      label: 'Settle audits a day',
+      description: 'The most settle audits asked for in a day.',
+    },
+    probeRepeatEnabled: {
+      label: 'Repeat probes',
+      description:
+        'Whether a form may end with a past blind question asked again, its choices shuffled.',
+    },
+    probeRepeatShare: {
+      label: 'Repeat probe share',
+      description:
+        'The share of past blind questions, 14 to 42 days old, that are ever asked again.',
+    },
+    probeRepeatMaxPerDay: {
+      label: 'Repeat probes a day',
+      description:
+        'The most repeated questions asked in a day, across every session.',
     },
   },
   themeTokens: {

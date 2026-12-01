@@ -19,6 +19,7 @@ import {
 import { globalTimers } from './global-timers.test-support';
 import { ScriptedFormPresenter } from './scripted-presenter';
 import {
+  recordingFieldsHooks,
   TEST_FORM_ERROR_NAME,
   TEST_FORM_TYPE,
   type TestBody,
@@ -2067,5 +2068,307 @@ describe('afterLoad', () => {
       'The session ended before this open_form ran.',
     );
     expect(presenter.shown).toEqual([]);
+  });
+});
+
+describe("the type's fields hooks", () => {
+  type Hooks = ReturnType<typeof recordingFieldsHooks>['hooks'];
+
+  const OTHER_OWNER: AgentFormOwnerRef = {
+    sessionId: 'session-2',
+    projectDir: '/work/wigley',
+  };
+
+  let logLines: string[];
+
+  // A session of a service whose type carries `hooks`, auto-answering every
+  // form when `autoAnswering`.
+  function hookedSession(
+    hooks: Partial<Hooks>,
+    options: {
+      info?: Partial<AgentFormOwnerInfo>;
+      autoAnswering?: boolean;
+    } = {},
+  ): AgentFormSession<TestPayload> {
+    const autoAnswer: AgentFormAutoAnswer<TestForm, TestBody, TestPayload> = {
+      isOn: () => options.autoAnswering === true,
+      body: () => body('recommended'),
+      payload: (form, answered) => ({
+        outcome: 'auto_answered',
+        heading: form.heading,
+        note: answered.note,
+      }),
+    };
+    return createAgentFormService({
+      type: { ...TEST_FORM_TYPE, ...hooks },
+      presenter,
+      store,
+      wake,
+      defaultDeadlineSeconds: () => DEFAULT_DEADLINE_SECONDS,
+      timers: globalTimers,
+      autoAnswer,
+      clock: { now: () => nowMs },
+      log: (line) => logLines.push(line),
+    }).startSession({ id: 'app-1', info: { ...SESSION, ...options.info } });
+  }
+
+  // A form of `owner` an earlier app run left on disk with `fields`; a
+  // finished one already returned, so a new form opens rather than taking it.
+  function saveEarlierWithFields(
+    args: unknown,
+    outcome: SavedOutcome,
+    fields: Record<string, unknown>,
+    owner: AgentFormOwnerRef = SESSION,
+  ): SavedAgentForm {
+    const record = store.create(
+      owner,
+      fingerprintOf(args),
+      args,
+      body('earlier'),
+      null,
+      fields,
+    );
+    if (outcome !== 'open') {
+      store.finish(record, outcome, body('earlier'));
+      store.markReturned(record);
+    }
+    return record;
+  }
+
+  // Puts a form submitted after its deadline draft in the session, so its next
+  // new form is handed it back.
+  async function submitAfterDraft(session: AgentFormSession<TestPayload>) {
+    const first = session.open(NAMING_ARGS, null, live());
+    const shown = presenter.latest();
+    await expireDeadline();
+    await first;
+    presenter.submit(shown.formId, body('late'));
+  }
+
+  beforeEach(() => {
+    logLines = [];
+  });
+
+  it.each<{
+    case: string;
+    autoAnswering?: boolean;
+    setup: (session: AgentFormSession<TestPayload>) => Promise<void>;
+    act: (session: AgentFormSession<TestPayload>) => Promise<TestPayload>;
+    expected: number;
+    shownMarks?: unknown;
+  }>([
+    {
+      case: 'a new form',
+      setup: async () => {},
+      act: (session) => session.open(NAMING_ARGS, null, live()),
+      expected: 1,
+      shownMarks: ['drawn'],
+    },
+    {
+      case: 'a re-attach',
+      setup: async (session) => {
+        const first = session.open(NAMING_ARGS, null, live());
+        await expireDeadline();
+        await first;
+      },
+      act: (session) => session.open(NAMING_ARGS, null, live()),
+      expected: 0,
+    },
+    {
+      case: 'a replay',
+      setup: async (session) => {
+        const first = session.open(NAMING_ARGS, null, live());
+        presenter.submit(presenter.latest().formId, body('done'));
+        await first;
+      },
+      act: (session) => session.open(NAMING_ARGS, null, live()),
+      expected: 0,
+    },
+    {
+      case: 'a hand-back',
+      setup: submitAfterDraft,
+      act: (session) => session.open(PLACEMENT_ARGS, null, live()),
+      expected: 0,
+    },
+    {
+      case: 'an auto-answer',
+      autoAnswering: true,
+      setup: async () => {},
+      act: (session) => session.open(NAMING_ARGS, null, live()),
+      expected: 0,
+    },
+    {
+      case: 'a reopen after a restart',
+      setup: async () => {
+        saveEarlierWithFields(NAMING_ARGS, 'open', { marks: ['saved'] });
+      },
+      act: (session) => session.collect(true, live()),
+      expected: 0,
+      shownMarks: ['saved'],
+    },
+  ])(
+    'draws fields only when a new form opens: $case',
+    async ({ autoAnswering, setup, act, expected, shownMarks }) => {
+      const { hooks, calls } = recordingFieldsHooks();
+      const session = hookedSession(hooks, { autoAnswering });
+      await setup(session);
+      const before = calls.openFields.length;
+
+      void act(session);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(calls.openFields.length - before).toBe(expected);
+      if (shownMarks !== undefined) {
+        expect(presenter.latest().form.marks).toEqual(shownMarks);
+      }
+    },
+  );
+
+  it("passes the newest same-owner record's fields as resent, and another owner's as null", async () => {
+    saveEarlierWithFields(NAMING_ARGS, 'cancelled', { marks: ['older'] });
+    nowMs = 2_000_000;
+    saveEarlierWithFields(NAMING_ARGS, 'cancelled', { marks: ['mine'] });
+    nowMs = 3_000_000;
+    saveEarlierWithFields(
+      NAMING_ARGS,
+      'cancelled',
+      { marks: ['theirs'] },
+      OTHER_OWNER,
+    );
+    const { hooks, calls } = recordingFieldsHooks();
+
+    void hookedSession(hooks).open(NAMING_ARGS, null, live());
+    void hookedSession(hooks, { info: { sessionId: 'session-3' } }).open(
+      NAMING_ARGS,
+      null,
+      live(),
+    );
+    await vi.advanceTimersByTimeAsync(0);
+
+    const [mine, stranger] = calls.openFields;
+    expect(mine.resent).toEqual({ marks: ['mine'] });
+    expect(stranger.resent).toBeNull();
+    expect(mine.saved).toContainEqual(
+      expect.objectContaining({ session_id: 'session-1', marks: ['mine'] }),
+    );
+  });
+
+  it('runs fieldsAfterSave before each draft save and the finish, and saves what it returns', async () => {
+    const { hooks, calls } = recordingFieldsHooks();
+    const pending = hookedSession(hooks).open(NAMING_ARGS, null, live());
+    const { formId } = presenter.latest();
+
+    nowMs = 5_000_000;
+    await presenter.draft(formId, body('half'));
+    const drafted = await savedFile(formId);
+    nowMs = 6_000_000;
+    presenter.submit(formId, body('done'));
+    await pending;
+    const finished = await savedFile(formId);
+
+    expect(calls.fieldsAfterSave).toEqual([
+      { body: body('half'), fields: { marks: ['drawn'] }, nowSeconds: 5000 },
+      {
+        body: body('done'),
+        fields: { marks: ['drawn'], saved_note: 'half' },
+        nowSeconds: 6000,
+      },
+    ]);
+    expect(drafted).toMatchObject({ body: body('half'), saved_note: 'half' });
+    expect(finished).toMatchObject({
+      outcome: 'submitted',
+      saved_note: 'done',
+    });
+  });
+
+  it.each<{
+    hook: keyof Hooks;
+    shownMarks: unknown;
+    savedMarks: unknown;
+    savedNote: unknown;
+  }>([
+    {
+      hook: 'openFields',
+      shownMarks: undefined,
+      savedMarks: undefined,
+      savedNote: 'done',
+    },
+    {
+      hook: 'shownForm',
+      shownMarks: undefined,
+      savedMarks: ['drawn'],
+      savedNote: 'done',
+    },
+    {
+      hook: 'fieldsAfterSave',
+      shownMarks: ['drawn'],
+      savedMarks: ['drawn'],
+      savedNote: undefined,
+    },
+  ])(
+    'a throwing $hook leaves the form working',
+    async ({ hook, shownMarks, savedMarks, savedNote }) => {
+      const { hooks } = recordingFieldsHooks();
+      const throwing = () => {
+        throw new Error('hook broke');
+      };
+      const pending = hookedSession({ ...hooks, [hook]: throwing }).open(
+        NAMING_ARGS,
+        null,
+        live(),
+      );
+      const shown = presenter.latest();
+
+      presenter.submit(shown.formId, body('done'));
+      const payload = await pending;
+      const saved = await savedFile(shown.formId);
+
+      expect(payload).toMatchObject({ outcome: 'submitted', note: 'done' });
+      expect(shown.form.marks).toEqual(shownMarks);
+      expect({ marks: saved.marks, saved_note: saved.saved_note }).toEqual({
+        marks: savedMarks,
+        saved_note: savedNote,
+      });
+      expect(logLines).toEqual([expect.stringContaining(hook)]);
+    },
+  );
+
+  it('passes the app id as the context session id and the host id as its owner', () => {
+    const { hooks, calls } = recordingFieldsHooks();
+
+    void hookedSession(hooks).open(NAMING_ARGS, null, live());
+
+    expect(calls.openFields).toHaveLength(1);
+    expect(calls.openFields[0].sessionId).toBe('app-1');
+    expect(calls.openFields[0].owner.sessionId).toBe('session-1');
+  });
+
+  it('a re-send keeps the picks the shown form reads in the prefilled draft', async () => {
+    const { hooks } = recordingFieldsHooks();
+    const session = hookedSession(hooks);
+    const first = session.open(NAMING_ARGS, null, live());
+    const { formId } = presenter.latest();
+    presenter.cancel(formId, { note: 'half', picks: [2] });
+    await first;
+
+    void session.open(NAMING_ARGS, null, live());
+
+    expect(presenter.latest().formId).not.toBe(formId);
+    expect(latestDraft()).toEqual({ note: 'finished: half', picks: [2] });
+  });
+
+  it('refuses a type with fields hooks and no log', () => {
+    const { hooks } = recordingFieldsHooks();
+
+    expect(() =>
+      createAgentFormService({
+        type: { ...TEST_FORM_TYPE, shownForm: hooks.shownForm },
+        presenter,
+        store,
+        wake,
+        defaultDeadlineSeconds: () => DEFAULT_DEADLINE_SECONDS,
+        timers: globalTimers,
+      }),
+    ).toThrow(/needs a log/);
   });
 });

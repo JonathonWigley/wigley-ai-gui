@@ -186,6 +186,41 @@ export interface AgentFormType<Form, Body, Payload> {
   // session's running turn as the user's own before any call returns the
   // answers; null, or absent, for none. Never throws.
   submitMessage?(form: Form, body: Body): string | null;
+  // The three hooks below keep a form's own fields beside its answers, written
+  // at the top level of its saved file. The service logs a throw from any of
+  // them and carries on as if the hook were absent.
+  // The fields a new form's file starts with, run once as the form opens and
+  // never on a re-attach, replay, hand-back, auto-answer or reopen; absent
+  // means `{}`.
+  openFields?(
+    form: Form,
+    context: AgentFormOpenContext<Body>,
+  ): Readonly<Record<string, unknown>>;
+  // The form as the window shows it and every payload reads it, given its
+  // file's fields; absent means `form` itself.
+  shownForm?(form: Form, fields: Readonly<Record<string, unknown>>): Form;
+  // The fields saved with `body`, run before each draft save and the finish;
+  // `form` is the shown form. Absent keeps the fields as they are.
+  fieldsAfterSave?(
+    form: Form,
+    body: Body,
+    fields: Readonly<Record<string, unknown>>,
+    nowSeconds: number,
+  ): Readonly<Record<string, unknown>>;
+}
+
+// What a type's `openFields` reads as a new form opens.
+export interface AgentFormOpenContext<Body> {
+  // The app's id for the session.
+  sessionId: string;
+  // `owner.sessionId` is the host's id, the one saved files carry.
+  owner: AgentFormOwnerInfo;
+  // Every saved form file of the type, as plain JSON.
+  saved: readonly Readonly<Record<string, unknown>>[];
+  // The fields of this owner's newest file of the same form; null for none.
+  resent: Readonly<Record<string, unknown>> | null;
+  // The draft the form opens with; null for none.
+  draft: Body | null;
 }
 
 // How a form type answers a form itself, with no window, while the session is

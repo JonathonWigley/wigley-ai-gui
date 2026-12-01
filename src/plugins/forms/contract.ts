@@ -268,6 +268,92 @@ export interface Round {
   // entries of a kind it has no registration for; outside the fingerprint and
   // the body.
   bodyKeys: Readonly<Record<ItemKind, string>>;
+  // The shown round's probe draw, the probed questions only, in question
+  // order; absent means none. Outside the fingerprint.
+  probes?: readonly SavedProbe[];
+}
+
+export type ProbeKind = 'blind' | 'format' | 'settle_audit';
+
+export type ProbeArm = 'blind' | 'reasons_recommended' | 'reasons_all';
+
+// One question's probe draw.
+export interface ProbeAssignment {
+  // 0-based in the sent questions.
+  index: number;
+  probe: ProbeKind;
+  arm: ProbeArm;
+  // The probability the drawn arm had.
+  propensity: number;
+}
+
+// A `probes` entry of the saved round file; field names are the file format
+// retro's picks reader reads.
+export interface SavedProbe extends ProbeAssignment {
+  // 1-based; the choice made before the reveal, null until then and on a
+  // format probe.
+  first_pick: number | null;
+  // Epoch seconds of the reveal; null before it.
+  revealed_at: number | null;
+}
+
+// A `repeat_probes` entry of the saved round file: one past blind question
+// asked again.
+export interface RepeatProbe {
+  // The `id` of the saved round that held the question.
+  source_round: string;
+  // 0-based in that round's questions.
+  source_index: number;
+  // The shuffled choice order shown, as 1-based source choice numbers.
+  order: number[];
+  // 1-based source choice; null until picked.
+  pick: number | null;
+}
+
+// One first pick the page records under `PROBE_PICKS_BODY_KEY`.
+export interface ProbePick {
+  // 0-based in the sent questions.
+  index: number;
+  // 1-based.
+  first_pick: number;
+}
+
+// The body key where the page records blind first picks, which main lifts
+// into the saved round's `probes`.
+export const PROBE_PICKS_BODY_KEY = 'probe_picks';
+
+// The first picks of `raw` that name a question `round.probes` draws with the
+// `blind` arm and one of its choices, one per question, the first kept;
+// [] for anything but a list. Never throws.
+export function normalizeProbePicks(round: Round, raw: unknown): ProbePick[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const blindIndexes = new Set(
+    (round.probes ?? [])
+      .filter((probe) => probe.arm === 'blind')
+      .map((probe) => probe.index),
+  );
+  const questions = (round.items.question ?? []) as readonly Question[];
+  const picks: ProbePick[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== 'object' || entry === null) {
+      continue;
+    }
+    const { index, first_pick: firstPick } = entry as Record<string, unknown>;
+    if (typeof index !== 'number' || typeof firstPick !== 'number') {
+      continue;
+    }
+    const choiceCount = questions[index]?.choices.length ?? 0;
+    const namesBlindQuestion = blindIndexes.has(index);
+    const namesChoice =
+      Number.isInteger(firstPick) && firstPick >= 1 && firstPick <= choiceCount;
+    const isFirstForIndex = !picks.some((pick) => pick.index === index);
+    if (namesBlindQuestion && namesChoice && isFirstForIndex) {
+      picks.push({ index, first_pick: firstPick });
+    }
+  }
+  return picks;
 }
 
 // One question's or finding's answer as last saved; field names are the
@@ -305,7 +391,8 @@ export interface FormBody {
   answers: AnswerEntry[];
   finding_answers: FindingAnswerEntry[];
   notice_comments: NoticeComment[];
-  // A registered kind's entries sit at its bodyKey.
+  // A registered kind's entries sit at its bodyKey, and the blind first picks
+  // at PROBE_PICKS_BODY_KEY when there are any.
   readonly [bodyKey: string]: unknown;
 }
 

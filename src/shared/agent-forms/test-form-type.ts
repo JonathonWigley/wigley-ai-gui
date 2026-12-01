@@ -1,18 +1,24 @@
-import type { AgentFormType } from '../../contracts/agent-forms';
+import type {
+  AgentFormOpenContext,
+  AgentFormType,
+} from '../../contracts/agent-forms';
 import { isJsonObject, isStringArray } from '../json';
 
 // The form type the shared lifecycle's tests run on: a heading and a list of
-// items, answered with one note.
+// items, answered with one note. The fields hooks' tests add `marks` from the
+// file's fields, and a body keeps its `picks` only on a form showing marks.
 
 export const TEST_FORM_ERROR_NAME = 'TestFormError';
 
 export interface TestForm {
   heading: string;
   items: string[];
+  marks?: unknown;
 }
 
 export interface TestBody {
   note: string;
+  picks?: unknown[];
 }
 
 export interface TestPayload {
@@ -72,12 +78,15 @@ export const TEST_FORM_TYPE: AgentFormType<TestForm, TestBody, TestPayload> = {
     const heading = isJsonObject(args) ? args.heading : undefined;
     return isNonBlankString(heading) ? heading : null;
   },
-  readBody: (_form, raw) => {
-    const note = isJsonObject(raw) ? raw.note : undefined;
-    return { note: typeof note === 'string' ? note : '' };
+  readBody: (form, raw) => {
+    const fields = isJsonObject(raw) ? raw : {};
+    const note = typeof fields.note === 'string' ? fields.note : '';
+    const keepsPicks = form.marks !== undefined && Array.isArray(fields.picks);
+    return keepsPicks ? { note, picks: fields.picks as unknown[] } : { note };
   },
   // The prefix shows a test which `finished` the service passed.
   prefill: (_form, saved, finished) => ({
+    ...saved,
     note: finished ? `finished: ${saved.note}` : saved.note,
   }),
   payload: testPayload,
@@ -94,3 +103,52 @@ export const TEST_FORM_TYPE: AgentFormType<TestForm, TestBody, TestPayload> = {
     blockingHeading,
   }),
 };
+
+type FieldsHooks = Required<
+  Pick<
+    AgentFormType<TestForm, TestBody, TestPayload>,
+    'openFields' | 'shownForm' | 'fieldsAfterSave'
+  >
+>;
+
+// Each call the fields hooks of `recordingFieldsHooks` got, in call order.
+export interface FieldsHookCalls {
+  openFields: AgentFormOpenContext<TestBody>[];
+  shownForm: Readonly<Record<string, unknown>>[];
+  fieldsAfterSave: {
+    body: TestBody;
+    fields: Readonly<Record<string, unknown>>;
+    nowSeconds: number;
+  }[];
+}
+
+// Fields hooks that record their calls: `openFields` gives `{ marks:
+// ['drawn'] }`, `shownForm` copies `fields.marks` onto the form, and
+// `fieldsAfterSave` adds `saved_note`, the body's note.
+export function recordingFieldsHooks(): {
+  hooks: FieldsHooks;
+  calls: FieldsHookCalls;
+} {
+  const calls: FieldsHookCalls = {
+    openFields: [],
+    shownForm: [],
+    fieldsAfterSave: [],
+  };
+  const hooks: FieldsHooks = {
+    openFields: (_form, context) => {
+      calls.openFields.push(context);
+      return { marks: ['drawn'] };
+    },
+    shownForm: (form, fields) => {
+      calls.shownForm.push(fields);
+      return fields.marks === undefined
+        ? form
+        : { ...form, marks: fields.marks };
+    },
+    fieldsAfterSave: (_form, body, fields, nowSeconds) => {
+      calls.fieldsAfterSave.push({ body, fields, nowSeconds });
+      return { ...fields, saved_note: body.note };
+    },
+  };
+  return { hooks, calls };
+}

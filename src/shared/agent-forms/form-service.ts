@@ -3,6 +3,7 @@ import {
   type AgentFormAutoAnswer,
   type AgentFormEndKind,
   type AgentFormListener,
+  type AgentFormOpenContext,
   type AgentFormOwner,
   type AgentFormOwnerInfo,
   type AgentFormPresenter,
@@ -12,12 +13,18 @@ import {
   type AgentFormWake,
   HOST_DEADLINE_FIELD,
 } from '../../contracts/agent-forms';
-import type { Timers } from '../../contracts/ambient';
+import type { Clock, Timers } from '../../contracts/ambient';
+import type { PluginLog } from '../../contracts/log';
+import { errorText } from '../error-text';
 import {
   type AgentFormStore,
   isFinished,
   type SavedAgentForm,
+  savedFormJson,
 } from './form-store';
+
+// A saved form as its file's JSON, which a type's `openFields` reads.
+export { savedFormJson };
 
 export interface AgentFormServiceDeps<Form, Body, Payload> {
   type: AgentFormType<Form, Body, Payload>;
@@ -33,6 +40,12 @@ export interface AgentFormServiceDeps<Form, Body, Payload> {
   // Answers a session's forms with no window while its `isOn` holds; none
   // shows every form.
   autoAnswer?: AgentFormAutoAnswer<Form, Body, Payload>;
+  // Stamps the `nowSeconds` the type's `fieldsAfterSave` gets; required when
+  // the type has that hook, read only then.
+  clock?: Clock;
+  // Takes the line of a type hook that threw; required when the type has
+  // `openFields`, `shownForm` or `fieldsAfterSave`.
+  log?: PluginLog;
 }
 
 interface FormFinish<Body> {
@@ -95,6 +108,9 @@ interface SessionContext<Form, Body, Payload> {
   wake: AgentFormWake;
   timers: Timers;
   autoAnswer: AgentFormAutoAnswer<Form, Body, Payload> | null;
+  // Null when the type has no `fieldsAfterSave`.
+  clock: Clock | null;
+  log: PluginLog;
   open: OpenForm<Form, Body> | null;
   lastFinished: FinishedForm<Form, Body> | null;
   // Settles once every open call already made has returned; null when none
@@ -142,6 +158,91 @@ function formLabel(projectDir: string | null, heading: string): string {
   return projectDir === null
     ? heading
     : `${path.basename(projectDir)} · ${heading}`;
+}
+
+// What a type hook returns, or `fallback` once the hook throws, logged.
+function hookOrFallback<Form, Body, Payload, Result>(
+  session: SessionContext<Form, Body, Payload>,
+  hook: string,
+  run: () => Result,
+  fallback: Result,
+): Result {
+  try {
+    return run();
+  } catch (error) {
+    session.log(
+      `${session.type.noun} ${hook} failed, so it was skipped: ${errorText(error)}`,
+    );
+    return fallback;
+  }
+}
+
+// The form as the type shows it given its file's `fields`: `form` itself when
+// the type shows every form as parsed, or when its `shownForm` throws.
+function shownFormOf<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  form: Form,
+  fields: Readonly<Record<string, unknown>>,
+): Form {
+  const { shownForm } = session.type;
+  if (shownForm === undefined) {
+    return form;
+  }
+  return hookOrFallback(
+    session,
+    'shownForm',
+    () => shownForm(form, fields),
+    form,
+  );
+}
+
+// The fields a new form's file starts with: `{}` when the type has no
+// `openFields`, or when it throws.
+function openFieldsOf<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  form: Form,
+  resent: Readonly<Record<string, unknown>> | null,
+  draft: Body | null,
+): Readonly<Record<string, unknown>> {
+  const { openFields } = session.type;
+  if (openFields === undefined) {
+    return {};
+  }
+  const openContext = (): AgentFormOpenContext<Body> => ({
+    sessionId: session.sessionId,
+    owner: session.info,
+    saved: session.store.all().map(savedFormJson),
+    resent,
+    draft,
+  });
+  return hookOrFallback(
+    session,
+    'openFields',
+    () => openFields(form, openContext()),
+    {},
+  );
+}
+
+// Sets the record's fields to what the type's `fieldsAfterSave` makes of
+// `body`, ahead of the store saving it; leaves them when the type has no such
+// hook or it throws.
+function updateFieldsForSave<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  open: OpenForm<Form, Body>,
+  body: Body,
+): void {
+  const { fieldsAfterSave } = session.type;
+  const { clock } = session;
+  if (fieldsAfterSave === undefined || clock === null) {
+    return;
+  }
+  const { record } = open;
+  record.fields = hookOrFallback(
+    session,
+    'fieldsAfterSave',
+    () => fieldsAfterSave(open.form, body, record.fields, clock.now() / 1000),
+    record.fields,
+  );
 }
 
 // A new form's draft from the newest save with its fingerprint, which the
@@ -408,7 +509,11 @@ function takeUnreturnedFinished<Form, Body, Payload>(
   if (record === null) {
     return null;
   }
-  const form = formFromRecord(session, record);
+  const form = shownFormOf(
+    session,
+    formFromRecord(session, record),
+    record.fields,
+  );
   const finished: FinishedForm<Form, Body> = {
     form,
     outcome: record.outcome,
@@ -522,7 +627,8 @@ function holdAnswersUntil<Form, Body, Payload>(
 // the agent queued it or the send gave up; the answers say which. With no call
 // waiting it is not sent: a wake runs as a turn of its own, too late to
 // approve anything. The store logs a failed finish write rather than
-// throwing, so the answers still reach the waiting calls.
+// throwing, so the answers still reach the waiting calls. The type's
+// `fieldsAfterSave` updates the file's fields first.
 function endForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   open: OpenForm<Form, Body>,
@@ -533,6 +639,7 @@ function endForm<Form, Body, Payload>(
   const end: FormFinish<Body> = { kind, body, messagePosted: false };
   open.end = end;
   open.latestBody = body;
+  updateFieldsForSave(session, open, body);
   session.store.finish(open.record, kind, body);
   closeInWindow(open, session.presenter);
   const noCallWaits = open.callers === 0 && session.askTurn === null;
@@ -567,6 +674,7 @@ function formListener<Form, Body, Payload>(
         return Promise.resolve();
       }
       open.latestBody = session.type.readBody(open.form, body);
+      updateFieldsForSave(session, open, open.latestBody);
       // Rejects when the disk write fails, so the page shows the draft
       // unsaved; the reply still carries it.
       return session.store.saveBody(open.record, open.latestBody);
@@ -623,6 +731,10 @@ function showForm<Form, Body, Payload>(
   return open;
 }
 
+// Saves and shows a new form: its draft pre-filled from the newest save with
+// its fingerprint, read as the form this owner's newest copy showed, and its
+// file's fields from the type's `openFields`, which only this path runs. The
+// window and every payload get the form as those fields show it.
 function openNewForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   form: Form,
@@ -630,19 +742,26 @@ function openNewForm<Form, Body, Payload>(
   args: unknown,
   toolUseId: string | null,
 ): OpenForm<Form, Body> {
+  const { store } = session;
+  const resent =
+    store.newestOwnedFor(session.info, formFingerprint)?.fields ?? null;
+  const resentForm =
+    resent === null ? form : shownFormOf(session, form, resent);
   const draft = prefillDraft(
     session.type,
-    form,
-    session.store.newestFor(formFingerprint),
+    resentForm,
+    store.newestFor(formFingerprint),
   );
-  const record = session.store.create(
+  const fields = openFieldsOf(session, form, resent, draft);
+  const record = store.create(
     session.info,
     formFingerprint,
     args,
     draft,
     toolUseId,
+    fields,
   );
-  return showForm(session, form, record, draft);
+  return showForm(session, shownFormOf(session, form, fields), record, draft);
 }
 
 function isOpenInLiveSession<Form, Body, Payload>(
@@ -671,7 +790,11 @@ function reopenFormLeftOpen<Form, Body, Payload>(
   if (!isLeftOpenEarlier) {
     return null;
   }
-  const form = formFromRecord(session, record);
+  const form = shownFormOf(
+    session,
+    formFromRecord(session, record),
+    record.fields,
+  );
   return showForm(
     session,
     form,
@@ -1161,6 +1284,10 @@ function startSession<Form, Body, Payload>(
     wake: deps.wake,
     timers: deps.timers,
     autoAnswer: deps.autoAnswer ?? null,
+    clock: deps.clock ?? null,
+    // Only a hook's failure logs, and requireHookDeps refuses hooks without a
+    // log, so the no-op is never reached.
+    log: deps.log ?? (() => {}),
     open: null,
     lastFinished: null,
     askTurn: null,
@@ -1190,14 +1317,37 @@ function startSession<Form, Body, Payload>(
   };
 }
 
+function requireHookDeps<Form, Body, Payload>(
+  deps: AgentFormServiceDeps<Form, Body, Payload>,
+): void {
+  const { type } = deps;
+  const hasFieldsHook =
+    type.openFields !== undefined ||
+    type.shownForm !== undefined ||
+    type.fieldsAfterSave !== undefined;
+  if (hasFieldsHook && deps.log === undefined) {
+    throw new Error(
+      `The ${type.noun} type has fields hooks, so its service needs a log.`,
+    );
+  }
+  if (type.fieldsAfterSave !== undefined && deps.clock === undefined) {
+    throw new Error(
+      `The ${type.noun} type has fieldsAfterSave, so its service needs a clock.`,
+    );
+  }
+}
+
 // Form logic every form source reaches, for one form type: validation,
-// re-send, replay, hand-back, pre-fill, the soft deadline, the saved forms,
-// the wake for a form no call will return, the type's submit message sent
-// ahead of the answers, the optional auto-answer, and the detach at an app
-// quit.
+// re-send, replay, hand-back, pre-fill, the soft deadline, the saved forms
+// with the type's own fields, the wake for a form no call will return, the
+// type's submit message sent ahead of the answers, the optional auto-answer,
+// and the detach at an app quit. Throws when the type has a fields hook and
+// `deps` lacks what it needs: a log for any hook, a clock for
+// `fieldsAfterSave`.
 export function createAgentFormService<Form, Body, Payload>(
   deps: AgentFormServiceDeps<Form, Body, Payload>,
 ): AgentFormService<Payload> {
+  requireHookDeps(deps);
   const detach: DetachState = { detached: false };
   const liveSessions = new Set<SessionContext<Form, Body, Payload>>();
   return {

@@ -7,7 +7,10 @@ import {
   type FormBody,
   type MainItemKind,
   type Notice,
+  normalizeProbePicks,
+  PROBE_PICKS_BODY_KEY,
   type Question,
+  type Round,
   RoundError,
 } from '../contract';
 import { findingOrigins } from '../finding-origins';
@@ -740,6 +743,109 @@ describe('readFormBody', () => {
     expect(
       JSON.stringify(readFormBody(BUILT_IN_KINDS, round, JSON.parse(text))),
     ).toBe(text);
+  });
+
+  it('writes probe_picks only when a pick survives', () => {
+    const round = probedRound();
+
+    const dropped = readFormBody(BUILT_IN_KINDS, round, {
+      [PROBE_PICKS_BODY_KEY]: [{ index: 1, first_pick: 1 }],
+    });
+    const kept = readFormBody(BUILT_IN_KINDS, round, {
+      [PROBE_PICKS_BODY_KEY]: [{ index: 0, first_pick: 2 }],
+    });
+
+    expect(dropped).not.toHaveProperty(PROBE_PICKS_BODY_KEY);
+    expect(kept[PROBE_PICKS_BODY_KEY]).toEqual([{ index: 0, first_pick: 2 }]);
+  });
+});
+
+// Three two-choice questions: 0 probed blind, 1 format-probed, 2 a settle
+// audit, which draws blind too.
+function probedRound(): Round {
+  return {
+    ...roundOf(3),
+    probes: [
+      {
+        index: 0,
+        probe: 'blind',
+        arm: 'blind',
+        propensity: 0.1,
+        first_pick: null,
+        revealed_at: null,
+      },
+      {
+        index: 1,
+        probe: 'format',
+        arm: 'reasons_all',
+        propensity: 0.5,
+        first_pick: null,
+        revealed_at: null,
+      },
+      {
+        index: 2,
+        probe: 'settle_audit',
+        arm: 'blind',
+        propensity: 1,
+        first_pick: null,
+        revealed_at: null,
+      },
+    ],
+  };
+}
+
+describe('normalizeProbePicks', () => {
+  it.each<{ case: string; raw: unknown; expected: unknown[] }>([
+    {
+      case: 'keeps a pick on a blind question',
+      raw: [{ index: 0, first_pick: 2 }],
+      expected: [{ index: 0, first_pick: 2 }],
+    },
+    {
+      case: 'keeps a pick on a settle audit',
+      raw: [{ index: 2, first_pick: 1 }],
+      expected: [{ index: 2, first_pick: 1 }],
+    },
+    {
+      case: 'drops a pick on a question not drawn blind',
+      raw: [{ index: 1, first_pick: 1 }],
+      expected: [],
+    },
+    {
+      case: 'drops a first pick of 0',
+      raw: [{ index: 0, first_pick: 0 }],
+      expected: [],
+    },
+    {
+      case: 'drops a first pick past the last choice',
+      raw: [{ index: 0, first_pick: 3 }],
+      expected: [],
+    },
+    {
+      case: 'keeps the first of two picks on one question',
+      raw: [
+        { index: 0, first_pick: 1 },
+        { index: 0, first_pick: 2 },
+      ],
+      expected: [{ index: 0, first_pick: 1 }],
+    },
+    {
+      case: 'drops malformed entries beside a valid one',
+      raw: [
+        null,
+        'x',
+        { index: '0', first_pick: 2 },
+        { index: 0, first_pick: 2 },
+      ],
+      expected: [{ index: 0, first_pick: 2 }],
+    },
+    {
+      case: 'gives [] for a value that is not a list',
+      raw: { index: 0, first_pick: 2 },
+      expected: [],
+    },
+  ])('normalizeProbePicks $case', ({ raw, expected }) => {
+    expect(normalizeProbePicks(probedRound(), raw)).toEqual(expected);
   });
 });
 

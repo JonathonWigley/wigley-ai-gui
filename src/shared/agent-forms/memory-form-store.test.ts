@@ -4,6 +4,7 @@ import type { AgentFormOwnerRef, AgentFormStore } from './form-store';
 import { createMemoryFormStore } from './memory-form-store';
 
 const MINE: AgentFormOwnerRef = { sessionId: 's1', projectDir: '/p' };
+const THEIRS: AgentFormOwnerRef = { sessionId: 's2', projectDir: '/p' };
 const NONE: ReadonlySet<string> = new Set();
 
 let nowMs: number;
@@ -27,10 +28,24 @@ beforeEach(() => {
 });
 
 describe('createMemoryFormStore', () => {
-  it('create_StampsAnOpenRecordAndFindsIt', () => {
+  it.each([
+    { case: 'no fields', fields: undefined, expected: {} },
+    {
+      case: 'its fields',
+      fields: { probes: [{ index: 0 }] },
+      expected: { probes: [{ index: 0 }] },
+    },
+  ])('create_StampsAnOpenRecordAndFindsIt with $case', ({ fields, expected }) => {
     const subject = store();
 
-    const record = subject.create(MINE, 'f1', { heading: 'h' }, null, 'tu-1');
+    const record = subject.create(
+      MINE,
+      'f1',
+      { heading: 'h' },
+      null,
+      'tu-1',
+      fields,
+    );
 
     expect(record).toMatchObject({
       id: '1000-00000001',
@@ -40,8 +55,39 @@ describe('createMemoryFormStore', () => {
       tool_use_id: 'tu-1',
       created: 1000,
       updated: 1000,
+      fields: expected,
     });
     expect(subject.newestFor('f1')).toBe(record);
+  });
+
+  it.each<{
+    case: string;
+    owners: AgentFormOwnerRef[];
+    expected: number | null;
+  }>([
+    { case: 'the newest of this owner', owners: [MINE, MINE], expected: 1 },
+    {
+      case: "this owner's, passing over another owner's newer form",
+      owners: [MINE, THEIRS],
+      expected: 0,
+    },
+    {
+      case: 'none when only another owner has one',
+      owners: [THEIRS],
+      expected: null,
+    },
+  ])('newestOwnedFor returns $case', ({ owners, expected }) => {
+    const subject = store();
+    const records = owners.map((owner, i) => {
+      nowMs = 1_000_000 * (i + 1);
+      return subject.create(owner, 'f1', {}, null, null);
+    });
+    nowMs = 9_000_000;
+    subject.create(MINE, 'other-fp', {}, null, null);
+
+    const newest = subject.newestOwnedFor(MINE, 'f1');
+
+    expect(newest).toBe(expected === null ? null : records[expected]);
   });
 
   it('createAutoAnswered_KeepsAReturnedAutoAnsweredRecord', () => {

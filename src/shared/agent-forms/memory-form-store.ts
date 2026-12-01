@@ -22,22 +22,39 @@ export function createMemoryFormStore(
   };
   return {
     load: () => Promise.resolve(),
-    create: (owner, fingerprint, args, body, toolUseId) => {
+    create: (owner, fingerprint, args, body, toolUseId, fields = {}) => {
       const record = openRecord(
         owner,
         fingerprint,
         args,
         body,
         toolUseId,
+        fields,
         clock,
         randomHex,
       );
       records.push(record);
       return record;
     },
-    createAutoAnswered: (owner, fingerprint, args, body, toolUseId) => {
+    createAutoAnswered: (
+      owner,
+      fingerprint,
+      args,
+      body,
+      toolUseId,
+      fields = {},
+    ) => {
       const record = autoAnsweredRecord(
-        openRecord(owner, fingerprint, args, body, toolUseId, clock, randomHex),
+        openRecord(
+          owner,
+          fingerprint,
+          args,
+          body,
+          toolUseId,
+          fields,
+          clock,
+          randomHex,
+        ),
       );
       records.push(record);
       return record;

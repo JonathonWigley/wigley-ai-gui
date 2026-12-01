@@ -3,7 +3,9 @@ import {
   approvalLine,
   type FormBody,
   type MainItemKind,
+  normalizeProbePicks,
   type Outcome,
+  PROBE_PICKS_BODY_KEY,
   type PythonJsonValue,
   type Round,
   RoundError,
@@ -222,19 +224,25 @@ function bodyOf(
 // Any body — from the window or from a file another version wrote — as one
 // entry per item of each registered kind, in order, each read against its
 // item (a finding entry's action labels come from the pick, never the saved
-// body). Never throws: a field of the wrong type reads as its empty value.
+// body), then the round's valid blind first picks at PROBE_PICKS_BODY_KEY
+// when it holds any. Never throws: a field of the wrong type reads as its
+// empty value.
 export function readFormBody(
   kinds: readonly MainItemKind[],
   round: Round,
   raw: unknown,
 ): FormBody {
   const body = isJsonObject(raw) ? raw : {};
-  return bodyOf(kinds, textOrEmpty(body.note), (kind) => {
+  const read = bodyOf(kinds, textOrEmpty(body.note), (kind) => {
     const saved = entriesByIndex(body[kind.spec.bodyKey]);
     return itemsOf(round, kind).map((item, i) =>
       kind.readEntry(i + 1, saved.get(i + 1) ?? {}, item),
     );
   });
+  const probePicks = normalizeProbePicks(round, body[PROBE_PICKS_BODY_KEY]);
+  return probePicks.length === 0
+    ? read
+    : { ...read, [PROBE_PICKS_BODY_KEY]: probePicks };
 }
 
 // The result for a round that ran, its reason read from `outcome`.

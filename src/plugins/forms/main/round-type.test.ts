@@ -26,12 +26,19 @@ import {
   type AnswersPayload,
   type FormBody,
   type FormsSession,
+  PROBE_PICKS_BODY_KEY,
   type Round,
   RoundError,
+  type SavedProbe,
 } from '../contract';
 import { BUILT_IN_KINDS } from './kinds/formats';
+import type { ProbeSettings } from './probes';
 import { fingerprint, parseRound } from './round';
-import { createRoundType, withKnownLayouts } from './round-type';
+import {
+  createRoundType,
+  withKnownLayouts,
+  withProbes,
+} from './round-type';
 import { useBuiltInFindingOrigins } from '../finding-origins.test-support';
 
 useBuiltInFindingOrigins();
@@ -686,5 +693,233 @@ describe('pre-fill', () => {
     void startSession().open(NAMING_ARGS, null, live());
 
     expect(presenter.latest().draft).toEqual(kept);
+  });
+});
+
+describe('withProbes', () => {
+  // Local noon, so an hour before stays on the same local day.
+  const NOW = new Date(2026, 5, 15, 12).getTime();
+  const HOST: AgentFormOwnerInfo = { sessionId: 'host-1', projectDir: '/p' };
+
+  const SETTINGS: ProbeSettings = {
+    probeBlindEnabled: true,
+    probeBlindRate: 0.1,
+    probeBlindMaxPerDay: 3,
+    probeFormatEnabled: true,
+    probeFormatRate: 0.5,
+    probeSettleAuditEnabled: true,
+    probeSettleAuditRate: 0.05,
+    probeSettleAuditMaxPerDay: 1,
+    probeRepeatEnabled: true,
+    probeRepeatShare: 0.05,
+    probeRepeatMaxPerDay: 1,
+  };
+
+  // A long-past submitted file of HOST holding two answer notes.
+  const ENGAGING = {
+    id: 'engaging',
+    session_id: 'host-1',
+    fingerprint: 'fp-engaging',
+    created: (NOW - 100 * 24 * 60 * 60 * 1000) / 1000,
+    outcome: 'submitted',
+    args: { questions: [question(), question()] },
+    body: {
+      answers: [
+        { index: 1, notes: 'one' },
+        { index: 2, notes: 'two' },
+      ],
+    },
+  };
+
+  // A file of HOST that asked the agent for a settle audit an hour ago.
+  const POSTED_MARKER = {
+    id: 'marker',
+    session_id: 'host-1',
+    fingerprint: 'fp-marker',
+    created: (NOW - 60 * 60 * 1000) / 1000,
+    outcome: 'submitted',
+    args: { questions: [question()] },
+    body: {},
+    settle_audit_posted: (NOW - 60 * 60 * 1000) / 1000,
+  };
+
+  function blind(index: number, picked: Partial<SavedProbe> = {}): SavedProbe {
+    return {
+      index,
+      probe: 'blind',
+      arm: 'blind',
+      propensity: 0.1,
+      first_pick: null,
+      revealed_at: null,
+      ...picked,
+    };
+  }
+
+  // `withProbes`'s three fields hooks, each required: a missing one fails here.
+  function probeHooks(random: number[] = []) {
+    const { openFields, shownForm, fieldsAfterSave } = probedType(random);
+    if (
+      openFields === undefined ||
+      shownForm === undefined ||
+      fieldsAfterSave === undefined
+    ) {
+      throw new Error('withProbes left a fields hook off');
+    }
+    return { openFields, shownForm, fieldsAfterSave };
+  }
+
+  function probedType(random: number[]) {
+    const queue = [...random];
+    return withProbes(roundType, {
+      settings: () => SETTINGS,
+      random: () => {
+        const next = queue.shift();
+        if (next === undefined) {
+          throw new Error('random drawn past the script');
+        }
+        return next;
+      },
+      clock: { now: () => NOW },
+      // Headless under any id but the app's, so passing the host id shows.
+      isHeadless: (sessionId) => sessionId !== 'app-1',
+    });
+  }
+
+  function roundWith(questions: Record<string, unknown>[]): Round {
+    return parseRound(BUILT_IN_KINDS, { heading: 'H', questions });
+  }
+
+  const THREE_CHOICES = question({ choices: ['a', 'b', 'c'] });
+
+  it('shownForm attaches well-formed probes and drops malformed ones', () => {
+    const round = roundWith([THREE_CHOICES, THREE_CHOICES]);
+    const format: SavedProbe = {
+      index: 1,
+      probe: 'format',
+      arm: 'reasons_all',
+      propensity: 0.5,
+      first_pick: null,
+      revealed_at: null,
+    };
+    const shown = probeHooks().shownForm;
+
+    const attached = shown(round, {
+      probes: [
+        blind(0),
+        null,
+        { ...blind(0), index: 2 },
+        { ...blind(0), probe: 'guess' },
+        { ...blind(0), first_pick: '2' },
+        format,
+      ],
+    });
+
+    expect(attached.probes).toEqual([blind(0), format]);
+    expect(shown(round, {})).toBe(round);
+    expect(shown(round, { probes: [null, 'x'] })).toBe(round);
+  });
+
+  it('fieldsAfterSave sets a first pick and its time once', () => {
+    const round = { ...roundWith([THREE_CHOICES]), probes: [blind(0)] };
+    const fields = {
+      probes: [blind(0)],
+      repeat_probes: [],
+      settle_audit_due: false,
+    };
+    const withPick = (firstPick: number): FormBody => ({
+      ...oneAnswer({}),
+      [PROBE_PICKS_BODY_KEY]: [{ index: 0, first_pick: firstPick }],
+    });
+    const afterSave = probeHooks().fieldsAfterSave;
+
+    const picked = afterSave(round, withPick(2), fields, 1_700_000_000);
+    const later = afterSave(round, withPick(3), picked, 1_700_000_500);
+
+    expect(picked).toEqual({
+      ...fields,
+      probes: [blind(0, { first_pick: 2, revealed_at: 1_700_000_000 })],
+    });
+    expect(later).toEqual(picked);
+    expect(afterSave(round, oneAnswer({}), fields, 1_700_000_000)).toBe(
+      fields,
+    );
+  });
+
+  it.each<{
+    case: string;
+    questions: Record<string, unknown>[];
+    resent: Record<string, unknown> | null;
+    saved: Record<string, unknown>[];
+    random: number[];
+    expected: Record<string, unknown>;
+  }>([
+    {
+      case: 'gives empty probes for a form with nothing to probe',
+      questions: [question()],
+      resent: null,
+      saved: [ENGAGING],
+      random: [],
+      expected: { probes: [], repeat_probes: [], settle_audit_due: false },
+    },
+    {
+      case: "draws the probed questions only, in order, read under the host's id",
+      questions: [
+        question(),
+        question({ kind: 'design' }),
+        question({ kind: 'design' }),
+      ],
+      resent: null,
+      saved: [ENGAGING],
+      random: [0.05],
+      expected: {
+        probes: [blind(1)],
+        repeat_probes: [],
+        settle_audit_due: false,
+      },
+    },
+    {
+      case: "keeps a re-send's probes, reading settle_audit_due again",
+      questions: [question({ kind: 'design' })],
+      resent: {
+        probes: [blind(0)],
+        repeat_probes: [],
+        settle_audit_due: false,
+      },
+      saved: [ENGAGING, POSTED_MARKER],
+      random: [],
+      expected: {
+        probes: [blind(0)],
+        repeat_probes: [],
+        settle_audit_due: true,
+      },
+    },
+    {
+      case: "keeps a re-send's first pick",
+      questions: [question({ kind: 'design' })],
+      resent: {
+        probes: [blind(0, { first_pick: 2, revealed_at: 1_700_000_000 })],
+        repeat_probes: [],
+        settle_audit_due: false,
+      },
+      saved: [ENGAGING],
+      random: [],
+      expected: {
+        probes: [blind(0, { first_pick: 2, revealed_at: 1_700_000_000 })],
+        repeat_probes: [],
+        settle_audit_due: false,
+      },
+    },
+  ])('openFields $case', ({ questions, resent, saved, random, expected }) => {
+    const round = roundWith(questions);
+
+    const fields = probeHooks(random).openFields(round, {
+      sessionId: 'app-1',
+      owner: HOST,
+      saved,
+      resent,
+      draft: null,
+    });
+
+    expect(fields).toEqual(expected);
   });
 });

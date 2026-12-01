@@ -10,9 +10,11 @@ import {
   createFolderFormStore,
   RETENTION_SECONDS,
   type SavedAgentForm,
+  savedFormJson,
 } from './form-store';
 
 const MINE: AgentFormOwnerRef = { sessionId: 's1', projectDir: '/p' };
+const THEIRS: AgentFormOwnerRef = { sessionId: 's2', projectDir: '/p' };
 const ARGS = { heading: 'h' };
 const NONE: ReadonlySet<string> = new Set();
 const formsDir = '/forms';
@@ -56,8 +58,11 @@ async function savedForm(id: string): Promise<SavedAgentForm> {
   return JSON.parse(await files.read(formPath(id))) as SavedAgentForm;
 }
 
-// A form another app saved, open and mine.
-function foreignForm(id: string, fingerprint: string): SavedAgentForm {
+// A form another app saved, open and mine, as its file holds it.
+function foreignForm(
+  id: string,
+  fingerprint: string,
+): Omit<SavedAgentForm, 'fields'> {
   return {
     id,
     fingerprint,
@@ -157,6 +162,67 @@ describe('createFolderFormStore', () => {
       created: 1000,
       updated: 1000,
     });
+  });
+
+  it("writes a form's fields at the top level after the shared ones, and reads them back as fields", async () => {
+    const fields = { probes: [{ index: 0 }], settle_audit_due: false };
+    const writer = storeIn(formsDir);
+    const record = writer.create(MINE, 'fp', ARGS, null, null, fields);
+    await writer.flushed();
+    const store = storeIn(formsDir);
+
+    await store.load();
+
+    const saved = await savedForm(record.id);
+    expect(saved).toMatchObject({ id: record.id, ...fields });
+    expect(saved).not.toHaveProperty('fields');
+    expect(store.newestFor('fp')?.fields).toEqual(fields);
+  });
+
+  it('never lets a field named like a shared one overwrite it', async () => {
+    const store = storeIn(formsDir);
+    const record = store.create(MINE, 'fp', ARGS, null, null, {
+      outcome: 'submitted',
+      extra: 1,
+    });
+    await store.flushed();
+
+    expect(await savedForm(record.id)).toMatchObject({
+      outcome: 'open',
+      extra: 1,
+    });
+  });
+
+  it.each<{
+    case: string;
+    owners: AgentFormOwnerRef[];
+    expected: number | null;
+  }>([
+    { case: 'the newest of this owner', owners: [MINE, MINE], expected: 1 },
+    {
+      case: "this owner's, passing over another owner's newer form",
+      owners: [MINE, THEIRS],
+      expected: 0,
+    },
+    {
+      case: 'none when only another owner has one',
+      owners: [THEIRS],
+      expected: null,
+    },
+  ])('newestOwnedFor returns $case', ({ owners, expected }) => {
+    const store = storeIn(formsDir);
+    const records = owners.map((owner, i) => {
+      nowMs = 1_000_000 * (i + 1);
+      return store.create(owner, 'fp', ARGS, null, null);
+    });
+    nowMs = 9_000_000;
+    store.create(MINE, 'other-fp', ARGS, null, null);
+
+    const newest = store.newestOwnedFor(MINE, 'fp');
+
+    expect(newest?.id ?? null).toBe(
+      expected === null ? null : records[expected].id,
+    );
   });
 
   it('createAutoAnswered_WritesOneSubmittedReturnedAutoAnsweredFile', async () => {
@@ -477,7 +543,11 @@ describe('createFolderFormStore', () => {
     const writer = storeIn(formsDir);
     const record = writer.create(MINE, 'fp', ARGS, null, null);
     await writer.flushed();
-    const leftover = { ...record, id: 'leftover', updated: 9_999_999 };
+    const leftover = {
+      ...savedFormJson(record),
+      id: 'leftover',
+      updated: 9_999_999,
+    };
     await files.write(
       `${formsDir}/leftover.json.tmp`,
       JSON.stringify(leftover),
@@ -502,7 +572,16 @@ describe('createFolderFormStore', () => {
 
     await store.load();
 
-    expect(store.newestFor('fp')?.id).toBe(record.id);
+    const loaded = store.newestFor('fp');
+    expect(loaded).not.toBeNull();
+    expect(loaded?.id).toBe(record.id);
+    expect(loaded?.fields).toEqual({ added_later: true });
+    store.finish(loaded as SavedAgentForm, 'cancelled', null);
+    await store.flushed();
+    expect(await savedForm(record.id)).toMatchObject({
+      outcome: 'cancelled',
+      added_later: true,
+    });
   });
 
   it('loads a file the Python forms server wrote', async () => {
@@ -600,7 +679,7 @@ describe('createFolderFormStore', () => {
       await files.write(
         formPath(record.id),
         JSON.stringify({
-          ...record,
+          ...savedFormJson(record),
           body: withNote('copy'),
           updated: record.updated + offsetSeconds,
         }),
