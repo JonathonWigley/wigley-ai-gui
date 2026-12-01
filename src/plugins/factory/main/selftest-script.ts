@@ -190,9 +190,13 @@ export function factorySelfTestScript(
   return {
     pageBinds: [],
     settings: {},
-    // The overview's task cell and the mini-list title clip their text in
-    // their own box.
-    scrollsItself: ['.factory-task-cell', '.factory-finding-title'],
+    // The overview's task cell and result text and the mini-list title clip
+    // their text in their own box.
+    scrollsItself: [
+      '.factory-task-cell',
+      '.factory-result-text',
+      '.factory-finding-title',
+    ],
     open() {
       hold?.dispose();
       hold = deps.holdSample(factoryFixtureState());
