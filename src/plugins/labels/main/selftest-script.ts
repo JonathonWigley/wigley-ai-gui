@@ -1,0 +1,291 @@
+import type { Files } from '../../../contracts/files';
+import type { Paths } from '../../../contracts/paths';
+import type {
+  SelfTestGroup,
+  SelfTestScript,
+  SelfTestStep,
+} from '../../../contracts/plugin';
+import { errorText } from '../../../shared/error-text';
+import { escapeRegExp } from '../../../shared/escape-reg-exp';
+import {
+  LABELS_FIXTURE_REFUSAL,
+  LABELS_FIXTURE_REFUSE,
+  writeLabelsFixture,
+} from './selftest-fixture';
+
+export interface LabelsSelfTestDeps {
+  files: Files;
+  paths: Paths;
+  // `services.homeDir`, the self-test's temp home.
+  homeDir: string;
+  // Settles once the fixture main wrote at start is on disk, so a run's
+  // rewrite never races it.
+  started: Promise<unknown>;
+  // Reads the fixture again from its first state.
+  reload(): void;
+}
+
+const line = (text: string) => `[labels] ${text}`;
+
+// A line the step's keys cause beside its `expect`, in either order.
+const also = (text: string) => new RegExp(`^${escapeRegExp(line(text))}$`);
+
+// The fixture's to-label rows, home all: ex-101, ex-103 (stale) and ex-105.
+// A key whose line is a cursor log must move the cursor, so a step re-selects
+// the criterion (j then k) where a write's re-read leaves the cursor on one of
+// two rows: the criterion's first read puts it on a known row.
+function labelsGroups(): SelfTestGroup[] {
+  const open: SelfTestStep[] = [
+    { keys: [' ', 'k', 'l'], expect: line('shown') },
+    { keys: ['R'], expect: line('loaded 2 criteria') },
+    {
+      keys: ['G'],
+      expect: line('criterion asks-before-guessing'),
+      why: 'The first slot value put the cursor on settles-or-asks, the nearer criterion.',
+    },
+    {
+      keys: ['g', 'g'],
+      expect: line('criterion settles-or-asks'),
+      alsoExpect: [also('example ex-101')],
+      checksFit: true,
+      screenshot: 'criteria',
+      why: 'The first read puts the example cursor on the first row to label.',
+    },
+  ];
+  const examples: SelfTestStep[] = [
+    { keys: ['Enter'], expect: line('examples focused') },
+    { keys: ['G'], expect: line('example ex-105') },
+    { keys: ['g', 'g'], expect: line('example ex-101') },
+    { keys: ['j'], expect: line('example ex-103') },
+    {
+      keys: ['f'],
+      expect: line('home private'),
+      why: 'ex-103 is public, so the cursor moves to ex-101.',
+    },
+    { keys: ['f'], expect: line('home public') },
+    { keys: ['f'], expect: line('home all') },
+    { keys: ['t'], expect: line('state labelled') },
+    { keys: ['t'], expect: line('state stale') },
+    { keys: ['t'], expect: line('state dropped') },
+    { keys: ['t'], expect: line('state all') },
+    {
+      keys: ['t'],
+      expect: line('state toLabel'),
+      why: 'The cursor row is gone at index 3, so the cursor ends on the last row, ex-105.',
+    },
+    { keys: ['g', 'g'], expect: line('example ex-101') },
+    {
+      keys: ['/', '1', '0', '5'],
+      expect: line('example ex-105'),
+      why: 'The filter applies as it is typed.',
+    },
+    { keys: ['Enter'], expect: line('filter 105') },
+    {
+      keys: ['/', 'Escape'],
+      expect: line('filter cleared'),
+      why: 'Esc clears the filter, and the cursor stays on ex-105.',
+    },
+  ];
+  const judge: SelfTestStep[] = [
+    { keys: ['g', 'g'], expect: line('example ex-101') },
+    {
+      keys: ['Enter'],
+      expect: line('judge focused'),
+      screenshot: 'judge',
+      why: 'The screenshot shows the criterion body, the task and the record drawn as typed.',
+    },
+    { keys: ['z', 'a'], expect: line('body hidden') },
+    { keys: ['z', 'a'], expect: line('body shown') },
+  ];
+  const answer: SelfTestStep[] = [
+    { keys: ['i', ...'sample note', 'Enter'], expect: line('note set ex-101') },
+    {
+      keys: ['y'],
+      expect: line('answered ex-101 yes'),
+      alsoExpect: [also('example ex-103')],
+    },
+    {
+      keys: ['n'],
+      expect: line('answered ex-103 no'),
+      alsoExpect: [also('example ex-105')],
+      why: 'ex-105 is next whether or not the re-read after y has landed.',
+    },
+    {
+      keys: ['a'],
+      expect: line('answered ex-105 na'),
+      why: 'No cursor line: whether ex-103 still counts as to label depends on whether the re-read after n has landed.',
+    },
+  ];
+  const undo: SelfTestStep[] = [
+    {
+      keys: ['u'],
+      expect: line('undid ex-105'),
+      why: "The undo's own read puts the cursor on ex-105.",
+    },
+    {
+      keys: ['u'],
+      expect: line('undid ex-103'),
+      why: 'ex-103 is stale again, so to label shows it and the cursor is on it.',
+    },
+  ];
+  const drop: SelfTestStep[] = [
+    { keys: ['<A-h>'], expect: line('examples focused') },
+    { keys: ['x'], expect: line('drop box open') },
+    { keys: ['Enter'], expect: line('drop needs a reason') },
+    { keys: [...'off topic', 'Enter'], expect: line('dropped ex-103') },
+    { keys: ['t', 't', 't'], expect: line('state dropped') },
+    { keys: ['<A-h>'], expect: line('criteria focused') },
+    { keys: ['j'], expect: line('criterion asks-before-guessing') },
+    {
+      keys: ['k'],
+      expect: line('criterion settles-or-asks'),
+      alsoExpect: [also('example ex-103')],
+      why: 'A fresh read with no dropped row to label puts the cursor on the first row shown.',
+    },
+    { keys: ['<A-l>'], expect: line('examples focused') },
+    { keys: ['x'], expect: line('undropped ex-103') },
+    { keys: ['t', 't'], expect: line('state toLabel') },
+  ];
+  const skip: SelfTestStep[] = [
+    { keys: ['<A-h>'], expect: line('criteria focused') },
+    { keys: ['j'], expect: line('criterion asks-before-guessing') },
+    {
+      keys: ['k'],
+      expect: line('criterion settles-or-asks'),
+      alsoExpect: [also('example ex-103')],
+      why: 'ex-101 is labelled, so to label starts at the stale ex-103.',
+    },
+    { keys: ['<A-l>'], expect: line('examples focused') },
+    {
+      keys: ['s'],
+      expect: line('skipped ex-103'),
+      alsoExpect: [also('example ex-105')],
+    },
+  ];
+  const acrossCriteria: SelfTestStep[] = [
+    { keys: ['<A-h>'], expect: line('criteria focused') },
+    {
+      keys: ['j'],
+      expect: line('criterion asks-before-guessing'),
+      alsoExpect: [also('example ex-201')],
+    },
+    { keys: ['<A-l>'], expect: line('examples focused') },
+    {
+      keys: ['y'],
+      expect: line('answered ex-201 yes'),
+      alsoExpect: [also('example ex-202')],
+    },
+    { keys: ['<A-h>'], expect: line('criteria focused') },
+    { keys: ['k'], expect: line('criterion settles-or-asks') },
+    {
+      keys: ['u'],
+      expect: line('criterion asks-before-guessing'),
+      alsoExpect: [also('undid ex-201')],
+    },
+  ];
+  const refused: SelfTestStep[] = [
+    {
+      writeFile: { path: LABELS_FIXTURE_REFUSE, text: '' },
+      keys: [],
+      expect: line(`refused: ${LABELS_FIXTURE_REFUSAL}`),
+      screenshot: 'refused',
+      why: "The watch sees the flag under the suite folder and main's read refuses.",
+    },
+    {
+      remove: LABELS_FIXTURE_REFUSE,
+      keys: ['R'],
+      expect: line('loaded 2 criteria'),
+    },
+  ];
+  const end: SelfTestStep[] = [
+    {
+      keys: ['<A-l>'],
+      expect: line('examples focused'),
+      why: 'The across criteria group left the focus on the criteria.',
+    },
+    { keys: ['<A-h>'], expect: line('criteria focused') },
+    {
+      keys: ['g', 'g'],
+      expect: line('criterion settles-or-asks'),
+      why: "The across criteria group's undo left the cursor on asks-before-guessing.",
+    },
+  ];
+  return [
+    {
+      name: 'open',
+      why: 'Space k l shows Labels, the nearer criterion first.',
+      steps: open,
+    },
+    {
+      name: 'examples',
+      why: 'The example list follows the home, state and text filters.',
+      steps: examples,
+    },
+    {
+      name: 'judge',
+      why: 'The judge view shows the criterion, the task and the record as the judge reads it.',
+      steps: judge,
+    },
+    {
+      name: 'answer',
+      why: 'y, n and a write and move to the next example to label; a note rides on the next answer.',
+      steps: answer,
+    },
+    {
+      name: 'undo',
+      why: 'u restores the answer before the last one and puts the cursor back on its example.',
+      steps: undo,
+    },
+    {
+      name: 'drop',
+      why: 'x needs a reason to drop, and undrops a dropped example at once.',
+      steps: drop,
+    },
+    { name: 'skip', why: 's moves on and writes nothing.', steps: skip },
+    {
+      name: 'across criteria',
+      why: 'u returns to the criterion of the answer it undoes.',
+      steps: acrossCriteria,
+    },
+    {
+      name: 'refused',
+      why: 'A doc-trial refusal shows its line, and R reads again once it is gone.',
+      steps: refused,
+    },
+    {
+      name: 'end',
+      why: 'The run leaves the state filter on to label and the home filter on all for the next run.',
+      steps: end,
+    },
+  ];
+}
+
+// Each run writes the fixture again in its first state, once the one before it
+// is written, and reads it again. The result lists what was wrong with the
+// fixture, empty when nothing was.
+export function labelsSelfTestScript(deps: LabelsSelfTestDeps): SelfTestScript {
+  let written: Promise<unknown> = deps.started;
+  return {
+    pageBinds: [],
+    settings: {},
+    // An example row's task excerpt clips, and the judge's task and record
+    // scroll, in their own box.
+    scrollsItself: ['.labels-example-task', '.labels-judge-text'],
+    open() {
+      const fixture = written
+        .catch(() => undefined)
+        .then(() => writeLabelsFixture(deps, deps.homeDir));
+      written = fixture;
+      const result = fixture.then(
+        () => {
+          deps.reload();
+          return [];
+        },
+        (error: unknown) => [`fixture not ready: ${errorText(error)}`],
+      );
+      return { shownLine: line('loaded 2 criteria'), result };
+    },
+    groups: labelsGroups(),
+    problems: (result) => result as string[],
+  };
+}

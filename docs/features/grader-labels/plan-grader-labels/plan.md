@@ -314,7 +314,7 @@ Critical path: 04 → 05 → 06 → 07 → 08
 - [x] [Labels main: doc-trial seam, state and watch](05-labels-main.md) — after 04
 
 ### Wave 3
-- [ ] [Labels page: three panes, keys, layout](06-labels-page.md) — after 05
+- [x] [Labels page: three panes, keys, layout](06-labels-page.md) — after 05
 
 ### Wave 4
 - [ ] [Labels demo, self-test and drive](07-labels-selftest.md) — after 05, 06
@@ -333,6 +333,7 @@ Review base: 0ceb6add
 - 01 · hard · 403952ae5 · diff read: every Produces present (NA, CLEAR, LABEL_VALUES, ROW_VALUES, is_current, undo_label, dropped_examples, Example.dropped, set_dropped, append_private_note, private_notes, label --undo/--json/na, example drop/undrop, CommandTestCase); imports and compileall clean · concerns: drop on a last line with no final newline writes it back with one, untested
 - 02 · hard · 2cf3903e1 · diff read: labels criteria/examples/show with the three schemas and the plan's keys, found by command_modules; import and compileall clean · concerns: the cut-for-criterion rule is written twice (calibrate.next_unlabelled inline, labels._cut_for); a calibration entry missing at or judge_model exits 4 with a traceback rather than a SuiteError
 - 05 · deep · 3066701b · diff read: every Produces present (contract.ts names and distanceToCalibrate, DocTrialCli/DocTrialRefusal/docTrialCli, LabelsBinding/LabelsMainDeps/LabelsMain/WATCH_DEBOUNCE_MS/createLabelsMain, labelsMainPart, layout setting and refresh command); oxfmt applied to src/plugins/labels (editor tooling); typecheck clean; lint clean on the group's files · concerns: main registers no layouts yet (06 adds api.layouts.register in main/start.ts); demo selftest fails until 07's demo step; AGENTS.md labels/ line says main reads criteria after each write, but it reads at once only when the watch is not whole
+- 06 · deep · 5b1539cb · diff read: every Produces present (LabelsPlace, HomeFilter, StateFilter, labelsPlaceSlot, labels-state exports, createLabelsView, createLabelsKit, readLabelsLayout, LabelsLayout/CompleteLabelsLayout, labelsPagePart, keymap and page.ts entries) plus the ruled layouts.register in main/start.ts; oxfmt applied (editor tooling); typecheck clean; lint clean on the group's files · concerns: the Object.fromEntries cast wrapping every key command in the hidden check; ReturnType<typeof deferred<...>> in the view test; vitest $path interpolation in test names; switch narrowing in boxAccept
 ### Contract changes
 ### Rulings
 - Two repos, two review bases: app 0ceb6add (grader-labels), ai 4b7ce4ba1 (grader-labels); the review diffs each repo against its own — main agent
@@ -347,5 +348,8 @@ Review base: 0ceb6add
 - a folder whose watch fails to start is subscribed again on the next ready read; the watch counts as not whole until then — worker 05 · group 05
 - a folder at the script path reads as no file: 'No doc-trial script at <script>' — worker 05 · group 05
 - No task registered the labels layouts with main: 06, which creates layouts/layout.d.ts, also adds api.layouts.register({ layoutTypes }) to main/start.ts (05's file; 07 edits it after 06, so no clash) — main agent
+- LabelsPageState gains isPendingUndo; setNote carries {criterion, example, text}; answered carries criterion — worker 06 (page-internal) · group 06
+- the four arg commands (selectCriterion, selectExample, setHomeFilter, setStateFilter) are not blocked while Labels is hidden; every key command is — worker 06 · group 06
+- with no criteria the examples and judge panes draw nothing; empty note text clears that example's note only — worker 06 · group 06
 ### Review rounds
 ### Test gate

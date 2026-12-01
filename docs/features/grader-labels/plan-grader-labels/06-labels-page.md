@@ -1,6 +1,6 @@
 # 06 — Labels page: three panes, keys, layout
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · async reads and writes with out-of-order replies and a pending undo cursor, across three panes, a pushed box scope and the `labels.place` slot
 Wave: 3 · Depends on: 05
@@ -274,3 +274,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit 5b1539cb · proof: diff read: every Produces present (LabelsPlace, HomeFilter, StateFilter, labelsPlaceSlot, labels-state exports, createLabelsView, createLabelsKit, readLabelsLayout, LabelsLayout/CompleteLabelsLayout, labelsPagePart, keymap and page.ts entries) plus the ruled layouts.register in main/start.ts; oxfmt applied (editor tooling); typecheck clean; lint clean on the group's files · concerns: the Object.fromEntries cast wrapping every key command in the hidden check; ReturnType<typeof deferred<...>> in the view test; vitest $path interpolation in test names; switch narrowing in boxAccept

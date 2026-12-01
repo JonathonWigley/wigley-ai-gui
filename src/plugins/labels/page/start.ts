@@ -16,6 +16,7 @@ import defaultLayout from '../layouts/default/layout.js';
 import defaultStylesheet from '../layouts/default/layout.css?url';
 import type { LabelsLayout } from '../layouts/layout';
 import { labelsManifest } from '../manifest';
+import { registerDemoSteps } from './demo-steps';
 import { NO_LABELS_STATE } from './labels-state';
 import { createLabelsView } from './labels-view';
 import { readLabelsLayout } from './layout/read-layout';
@@ -31,6 +32,7 @@ const TITLE = 'Labels';
 // message reads the cursor's examples and view again. The title bar's detail
 // is the cursor criterion. The place (the cursor ids and the filters) goes to
 // `labels.place` on each change, and a page load puts the last page's back.
+// The Labels demo step holds those writes for its length.
 export const labelsPagePart: PagePart<typeof labelsManifest> = {
   manifest: labelsManifest,
   start(api: LabelsApi) {
@@ -107,6 +109,10 @@ export const labelsPagePart: PagePart<typeof labelsManifest> = {
     const stateListener = stateSlot.on(() => view.load());
     api.channel.on('changed', () => view.changed());
     view.load();
+    registerDemoSteps(services, {
+      commands: api.commands,
+      holdPlace: () => place.hold(),
+    });
 
     return {
       commands: {

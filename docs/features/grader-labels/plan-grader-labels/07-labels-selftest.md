@@ -1,6 +1,6 @@
 # 07 — Labels demo, self-test and drive
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: hard · crosses main and page through the binding and the demo hold, and writes a fake doc-trial that must speak 05's JSON contract exactly
 Wave: 4 · Depends on: 05, 06
