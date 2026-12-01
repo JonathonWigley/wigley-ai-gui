@@ -29,7 +29,8 @@ export interface LabelsMainDeps {
 // `rebind` takes the binding when it changed, `reload` takes it whatever it
 // is; each starts over, dropping the read in flight, the watches and the undo
 // stack. `refresh` reads the criteria again. `dispose` drops every later
-// result and handler call.
+// result, and every later handler call answers that Labels stopped without
+// running doc-trial.
 export interface LabelsMain {
   rebind(): void;
   reload(): void;
@@ -44,6 +45,8 @@ export const WATCH_DEBOUNCE_MS = 2000;
 const STALE_WRITE_PROBLEM = 'Labels changed: read them again';
 // The handlers' problem before the first binding is taken.
 const NOT_BOUND_YET_PROBLEM = 'Labels is still loading';
+// The handlers' problem after the dispose.
+const STOPPED_PROBLEM = 'Labels has stopped';
 
 type WriteAttempt =
   | { kind: 'done' }
@@ -87,13 +90,13 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
   let running: AbortController | null = null;
   let runsAgain = false;
 
-  // The watched folders, sorted, as JSON; null when none is watched or the
-  // next ready read must subscribe again.
-  let watchedJson: string | null = null;
-  let watches: Disposable[] = [];
+  // Each folder watched now, by path. A folder whose watch failed has none, so
+  // the next ready read subscribes it again.
+  const watches = new Map<string, Disposable>();
   // Raised by each watch set a ready read starts, so only the latest lands.
   let watchSets = 0;
-  // Whether every folder of the last reply's `watch` is watched now.
+  // Whether the last reply's `watch` named a folder and every one is watched
+  // now.
   let isWatchWhole = false;
   let debounceTimer: number | null = null;
 
@@ -118,11 +121,10 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
   };
 
   const disposeWatches = () => {
-    for (const watch of watches) {
+    for (const watch of watches.values()) {
       watch.dispose();
     }
-    watches = [];
-    watchedJson = null;
+    watches.clear();
     isWatchWhole = false;
   };
 
@@ -155,9 +157,11 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
     }, WATCH_DEBOUNCE_MS);
   };
 
+  // The failed watch disposed itself; the read it asks for subscribes the
+  // folder again and leaves the other watches as they are.
   const watchFailed = (path: string) => {
     log(`watch failed: ${path}`);
-    watchedJson = null;
+    watches.delete(path);
     isWatchWhole = false;
     requestRun();
   };
@@ -188,14 +192,17 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
     return false;
   };
 
-  // Watches each folder of `paths` that exists, and replaces the watches only
-  // when the sorted folder list changed. `files.watch` makes a missing folder,
-  // so it is never called on one. A watch that failed to start leaves
-  // `watchedJson` null, so the next ready read tries it again.
+  // Watches each folder of `paths` that exists and has no watch yet, and
+  // disposes the watch of each folder `paths` no longer names; a standing
+  // watch is never re-created, since on macOS each watch opened or closed
+  // makes the others report missed changes. `files.watch` makes a missing
+  // folder, so it is never called on one. A watch that failed to start is
+  // tried again by the next ready read, which this one does not ask for.
   const watchReply = async (paths: string[], runGeneration: number) => {
     const watchSet = ++watchSets;
+    const named = [...new Set(paths)].sort();
     const folders: string[] = [];
-    for (const path of [...new Set(paths)].sort()) {
+    for (const path of named) {
       if (await isWatchableFolder(path)) {
         folders.push(path);
       }
@@ -203,15 +210,24 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
     if (!isCurrent(runGeneration) || watchSet !== watchSets) {
       return;
     }
-    const json = JSON.stringify(folders);
-    if (json !== watchedJson) {
-      disposeWatches();
-      const started = folders.map(watchFolder);
-      watches = started.filter((watch): watch is Disposable => watch !== null);
-      watchedJson = watches.length === folders.length ? json : null;
+    for (const [path, watch] of watches) {
+      if (!folders.includes(path)) {
+        watch.dispose();
+        watches.delete(path);
+      }
     }
-    const isEveryFolderFound = folders.length === new Set(paths).size;
-    isWatchWhole = isEveryFolderFound && watchedJson !== null;
+    for (const path of folders) {
+      if (!watches.has(path)) {
+        const watch = watchFolder(path);
+        if (watch !== null) {
+          watches.set(path, watch);
+        }
+      }
+    }
+    const isEveryFolderFound = folders.length === named.length;
+    const isEveryFolderWatched = folders.every((path) => watches.has(path));
+    isWatchWhole =
+      folders.length > 0 && isEveryFolderFound && isEveryFolderWatched;
   };
 
   const landReady = (reply: CriteriaReply, runGeneration: number) => {
@@ -362,8 +378,9 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
         }
         return resultOf(attempt);
       }),
-    // A refusal drops the entry, since doc-trial has nothing to pop for that
-    // example; any other failure keeps it for the next `undo` to retry.
+    // A refusal drops the entry only when a re-read shows the example has no
+    // current label, so doc-trial had nothing to pop; any other failure, or a
+    // re-read that fails, keeps it for the next `undo` to retry.
     undo: () =>
       queueWrite(undoFailure, async (writeCli, writeGeneration) => {
         if (!isCurrent(writeGeneration)) {
@@ -379,12 +396,15 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
         if (attempt.kind === 'stale') {
           return undoFailure(STALE_WRITE_PROBLEM);
         }
-        const isEntryDone =
-          attempt.kind === 'done' || attempt.error instanceof DocTrialRefusal;
-        if (isEntryDone) {
+        const isUndone = attempt.kind === 'done';
+        const isNothingToPop =
+          attempt.kind === 'failed' &&
+          attempt.error instanceof DocTrialRefusal &&
+          (await hasNoCurrentLabel(writeCli, top));
+        if ((isUndone || isNothingToPop) && isCurrent(writeGeneration)) {
           undoStack.pop();
         }
-        if (attempt.kind === 'done') {
+        if (isUndone) {
           afterWrite();
         }
         return {
@@ -424,11 +444,27 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
     handlers,
     dispose() {
       isDisposed = true;
+      cli = null;
+      unboundProblem = STOPPED_PROBLEM;
       raiseGeneration();
       disposeWatches();
       clearDebounce();
     },
   };
+}
+
+// Whether `answered`'s example shows no current label; false when the re-read
+// fails.
+async function hasNoCurrentLabel(
+  writeCli: DocTrialCli,
+  answered: Answered,
+): Promise<boolean> {
+  try {
+    const view = await writeCli.show(answered.criterion, answered.example);
+    return view.label === null;
+  } catch {
+    return false;
+  }
 }
 
 function problemResult(problem: string): LabelsWriteResult {

@@ -9,6 +9,7 @@ import { deferred } from '../../../shared/plugin-part-harness.test-support';
 import {
   distanceToCalibrate,
   type LabelsCriterion,
+  type LabelsExampleView,
   type LabelsState,
   type LabelValue,
 } from '../contract';
@@ -74,8 +75,28 @@ interface DropCall {
   done: Deferred<void>;
 }
 
+function view(
+  criterionId: string,
+  example: string,
+  label: LabelsExampleView['label'],
+): LabelsExampleView {
+  return {
+    criterion: { id: criterionId, body: 'Settles it or asks.' },
+    example: {
+      id: example,
+      private: false,
+      split: 'test',
+      dropped: null,
+      task: 'Fix the flaky test',
+    },
+    text: 'The judge reads this.',
+    label,
+  };
+}
+
 // A cli whose every criteria read, label and drop waits on a deferred the
-// test settles.
+// test settles, and whose `show` answers with `shown`'s label, or rejects
+// with it, or rejects while it is undefined.
 function fakeCli(script: string) {
   const reads: {
     signal: AbortSignal | undefined;
@@ -83,14 +104,32 @@ function fakeCli(script: string) {
   }[] = [];
   const labels: LabelCall[] = [];
   const drops: DropCall[] = [];
+  const examples: string[] = [];
+  const shows: [string, string][] = [];
+  const show: { shown: LabelsExampleView['label'] | Error | undefined } = {
+    shown: undefined,
+  };
   const cli: DocTrialCli = {
     criteria: (signal) => {
       const read = deferred<CriteriaReply>();
       reads.push({ signal, reply: read });
       return read.promise;
     },
-    examples: () => Promise.resolve([]),
-    show: () => Promise.reject(new Error('show not faked')),
+    examples: (criterionId) => {
+      examples.push(criterionId);
+      return Promise.resolve([]);
+    },
+    show: (criterionId, example) => {
+      shows.push([criterionId, example]);
+      const { shown } = show;
+      if (shown === undefined) {
+        return Promise.reject(new Error('show not faked'));
+      }
+      if (shown instanceof Error) {
+        return Promise.reject(shown);
+      }
+      return Promise.resolve(view(criterionId, example, shown));
+    },
     label: (criterionId, example, value, note) => {
       const done = deferred<void>();
       labels.push({ criterion: criterionId, example, value, note, done });
@@ -102,7 +141,7 @@ function fakeCli(script: string) {
       return done.promise;
     },
   };
-  return { script, cli, reads, labels, drops };
+  return { script, cli, reads, labels, drops, examples, shows, show };
 }
 
 interface WatchCall {
@@ -113,14 +152,23 @@ interface WatchCall {
 }
 
 // Files whose every path is a folder unless `missing` or `statErrors` names
-// it; `watch` records each call and throws for a path in `watchErrors`.
+// it; the next `stat` of a path in `heldStats` waits on that deferred.
+// `watch` records each path it is called with in `tried`, throws for a path
+// in `watchErrors`, and records each watch it starts in `watched`.
 function fakeWatchFiles() {
   const missing = new Set<string>();
   const statErrors = new Set<string>();
   const watchErrors = new Set<string>();
+  const heldStats = new Map<string, Deferred<FileStat | null>>();
+  const tried: string[] = [];
   const watched: WatchCall[] = [];
   const files = {
     stat: (path: string): Promise<FileStat | null> => {
+      const held = heldStats.get(path);
+      if (held !== undefined) {
+        heldStats.delete(path);
+        return held.promise;
+      }
       if (statErrors.has(path)) {
         return Promise.reject(new Error(`EACCES ${path}`));
       }
@@ -133,6 +181,7 @@ function fakeWatchFiles() {
       onChange: (changed: string) => void,
       options?: WatchOptions,
     ): FileWatch => {
+      tried.push(path);
       if (watchErrors.has(path)) {
         throw new Error(`EMFILE ${path}`);
       }
@@ -147,7 +196,23 @@ function fakeWatchFiles() {
   };
   const live = () =>
     watched.filter(({ isDisposed }) => !isDisposed).map(({ path }) => path);
-  return { files, missing, statErrors, watchErrors, watched, live };
+  // Fails a started watch as `files.watch` does: it disposes itself, then
+  // calls `onError`.
+  const fail = (call: WatchCall) => {
+    call.isDisposed = true;
+    call.options?.onError?.(new Error(`gone ${call.path}`));
+  };
+  return {
+    fail,
+    files,
+    missing,
+    statErrors,
+    watchErrors,
+    heldStats,
+    tried,
+    watched,
+    live,
+  };
 }
 
 function startLabels(initial: LabelsBinding = { script: SCRIPT_A }) {
@@ -459,20 +524,68 @@ describe('createLabelsMain', () => {
     expect(labels.cli().reads).toHaveLength(3);
 
     // New folders replace the watches.
-    await labels.answerRead(reply(TWO, { watch: ['/c'] }));
-    expect(watchFiles.live()).toEqual(['/c']);
+    await labels.answerRead(reply(TWO, { watch: ['/c', '/d'] }));
+    expect(watchFiles.live()).toEqual(['/c', '/d']);
 
-    // A failed watch reads at once and subscribes again on the next read.
-    watchFiles.watched[2].options?.onError?.(new Error('gone'));
+    // A failed watch reads at once, and the next read subscribes only that
+    // folder again and asks for no read of its own.
+    watchFiles.fail(watchFiles.watched[2]);
     expect(labels.logs).toContain('watch failed: /c');
     expect(labels.cli().reads).toHaveLength(4);
-    await labels.answerRead(reply(TWO, { watch: ['/c'] }));
+    await labels.answerRead(reply(TWO, { watch: ['/c', '/d'] }));
     expect(watchFiles.watched.map(({ path }) => path)).toEqual([
       '/a',
       '/b',
       '/c',
+      '/d',
       '/c',
     ]);
+    expect(watchFiles.live()).toEqual(['/d', '/c']);
+    expect(labels.cli().reads).toHaveLength(4);
+    expect(time.armed.size).toBe(0);
+  });
+
+  it('tries a folder whose watch threw on start again on each ready read, and only that folder', async () => {
+    const labels = startLabels();
+    const { watchFiles, time } = labels;
+    watchFiles.watchErrors.add('/a');
+    await labels.ready(reply(TWO, { watch: ['/a', '/b'] }));
+    const { reads, labels: calls } = labels.cli();
+
+    // The watch is not whole, so an answer reads at once.
+    await settleLast(labels.handlers.answer('alpha', 'e1', 'yes', ''), calls);
+    expect(reads).toHaveLength(2);
+
+    // A folder that keeps failing asks for no read of its own.
+    await labels.answerRead(reply(TWO, { watch: ['/a', '/b'] }));
+    expect(watchFiles.tried).toEqual(['/a', '/b', '/a']);
+    expect(reads).toHaveLength(2);
+    expect(time.armed.size).toBe(0);
+
+    // Once it starts, the watch is whole and the healthy one stands.
+    watchFiles.watchErrors.delete('/a');
+    labels.main.refresh();
+    await labels.answerRead(reply(TWO, { watch: ['/a', '/b'] }));
+    expect(watchFiles.watched.map(({ path }) => path)).toEqual(['/b', '/a']);
+    expect(watchFiles.live()).toEqual(['/b', '/a']);
+    await settleLast(labels.handlers.answer('beta', 'e2', 'no', ''), calls);
+    expect(reads).toHaveLength(3);
+  });
+
+  it('lands only the newest watch set when an older one is still checking its folders', async () => {
+    const labels = startLabels();
+    const { watchFiles } = labels;
+    const held = deferred<FileStat | null>();
+    watchFiles.heldStats.set('/old', held);
+    await labels.ready(reply(TWO, { watch: ['/old'] }));
+
+    labels.main.refresh();
+    await labels.answerRead(reply(TWO, { watch: ['/new'] }));
+    held.resolve({ isFolder: true, isLink: false });
+    await flush();
+
+    expect(watchFiles.tried).toEqual(['/new']);
+    expect(watchFiles.live()).toEqual(['/new']);
   });
 
   it('skips a folder whose stat or watch fails and watches the rest', async () => {
@@ -540,19 +653,39 @@ describe('createLabelsMain', () => {
 
   it.each([
     {
-      name: 'a refusal drops the entry',
+      name: 'a refusal with no label left drops the entry',
       error: new DocTrialRefusal('nothing to undo for e2'),
+      shown: null,
       next: ['alpha', 'e1', 'undo', ''],
+    },
+    {
+      name: 'a refusal with a label left keeps it',
+      error: new DocTrialRefusal('criterion beta is being edited'),
+      shown: {
+        value: 'no' as const,
+        note: '',
+        at: '2026-11-30T10:00:00Z',
+        stale: false,
+      },
+      next: ['beta', 'e2', 'undo', ''],
+    },
+    {
+      name: 'a refusal whose re-read fails keeps it',
+      error: new DocTrialRefusal('criterion beta is being edited'),
+      shown: new Error('doc-trial labels show timed out'),
+      next: ['beta', 'e2', 'undo', ''],
     },
     {
       name: 'another failure keeps it for a retry',
       error: new Error('doc-trial label timed out'),
+      shown: undefined,
       next: ['beta', 'e2', 'undo', ''],
     },
-  ])('after a failed undo, $name', async ({ error, next }) => {
+  ])('after a failed undo, $name', async ({ error, shown, next }) => {
     const labels = startLabels();
     await labels.ready(reply(TWO));
-    const { labels: calls } = labels.cli();
+    const { labels: calls, shows, show } = labels.cli();
+    show.shown = shown;
     await settleLast(labels.handlers.answer('alpha', 'e1', 'yes', ''), calls);
     await settleLast(labels.handlers.answer('beta', 'e2', 'no', ''), calls);
 
@@ -565,20 +698,32 @@ describe('createLabelsMain', () => {
     void labels.handlers.undo();
     await flush();
 
+    expect(shows).toEqual(shown === undefined ? [] : [['beta', 'e2']]);
     expect(labelArgs(calls).at(-1)).toEqual(next);
   });
 
   it.each([
-    { name: 'every watch folder live', missing: [], readsAtOnce: 0 },
-    { name: 'a watch folder missing', missing: ['/gone'], readsAtOnce: 1 },
+    {
+      name: 'every watch folder live',
+      watch: ['/a', '/gone'],
+      missing: [],
+      readsAtOnce: 0,
+    },
+    {
+      name: 'a watch folder missing',
+      watch: ['/a', '/gone'],
+      missing: ['/gone'],
+      readsAtOnce: 1,
+    },
+    { name: 'no watch folder', watch: [], missing: [], readsAtOnce: 1 },
   ])(
     'after an answer with $name, tells the page and reads $readsAtOnce times at once',
-    async ({ missing, readsAtOnce }) => {
+    async ({ watch, missing, readsAtOnce }) => {
       const labels = startLabels();
       for (const path of missing) {
         labels.watchFiles.missing.add(path);
       }
-      await labels.ready(reply(TWO, { watch: ['/a', '/gone'] }));
+      await labels.ready(reply(TWO, { watch }));
       const { reads, labels: calls } = labels.cli();
 
       await settleLast(labels.handlers.answer('alpha', 'e1', 'yes', ''), calls);
@@ -710,12 +855,41 @@ describe('createLabelsMain', () => {
     expect(labels.clis).toEqual([]);
   });
 
-  it('answers every handler with the problem while unbound', async () => {
-    const labels = startLabels({ problem: UNBOUND });
-    labels.main.rebind();
-    const refused = { ok: false, problem: UNBOUND };
+  it.each([
+    {
+      name: 'before the first binding',
+      binding: { script: SCRIPT_A },
+      take: async () => {},
+      problem: 'Labels is still loading',
+    },
+    {
+      name: 'while unbound',
+      binding: { problem: UNBOUND },
+      take: async (labels: ReturnType<typeof startLabels>) => {
+        labels.main.rebind();
+      },
+      problem: UNBOUND,
+    },
+    {
+      name: 'after dispose',
+      binding: { script: SCRIPT_A },
+      take: async (labels: ReturnType<typeof startLabels>) => {
+        await labels.ready(reply(TWO));
+        labels.main.dispose();
+      },
+      problem: 'Labels has stopped',
+    },
+  ])('answers every handler $name with its problem and runs nothing', async ({
+    binding,
+    take,
+    problem,
+  }) => {
+    const labels = startLabels(binding);
+    await take(labels);
+    const refused = { ok: false, problem };
 
-    await expect(labels.handlers.examples('alpha')).rejects.toThrow(UNBOUND);
+    await expect(labels.handlers.examples('alpha')).rejects.toThrow(problem);
+    await expect(labels.handlers.show('alpha', 'e1')).rejects.toThrow(problem);
     expect(await labels.handlers.answer('alpha', 'e1', 'yes', '')).toEqual(
       refused,
     );
@@ -726,6 +900,14 @@ describe('createLabelsMain', () => {
       criterion: null,
       example: null,
     });
+    expect(
+      labels.clis.flatMap((made) => [
+        ...made.examples,
+        ...made.shows,
+        ...made.labels,
+        ...made.drops,
+      ]),
+    ).toEqual([]);
   });
 
   it('drops the watches and the pending read on a rebind to a problem', async () => {

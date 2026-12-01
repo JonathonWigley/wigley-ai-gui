@@ -260,6 +260,15 @@ describe('docTrialCli', () => {
       runsNothing: true,
     },
     {
+      name: 'a folder at the script path',
+      call: callCriteria,
+      args: CRITERIA_ARGS,
+      stat: () => Promise.resolve({ isFolder: true, isLink: false }),
+      kind: Error,
+      message: `No doc-trial script at ${SCRIPT}`,
+      runsNothing: true,
+    },
+    {
       name: 'a script that cannot be checked',
       call: callCriteria,
       args: CRITERIA_ARGS,
