@@ -64,6 +64,8 @@ on the card. Each field reads naturally after the one above it.
     one exists. People pick a look by seeing it. Build each mock per the `visuals` skill's Mocking a decision.
   - Any other question adds a visual only when it is about a shape: a flow, or a structure prose would need a
     paragraph to describe.
+  - A question weighing options may carry a decision lens in its `context` instead (`explain` skill), its tabs in
+    the order of the choices. Planned in `explain-formats`, not built yet.
   - Introduce each mock or visual in a sentence, so the rundown reads without it. Put it in the `context`, never in
     the chat: the open form covers the chat. An image on disk goes in by its absolute path (`visuals` skill, Images).
   - Put the evidence last, in a `:::details Sources` block: paths, lines, quotes, command output. It stays
