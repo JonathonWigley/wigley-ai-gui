@@ -75,6 +75,10 @@ export function createMemoryFormStore(
       record.returned = true;
       stamp(record);
     },
+    saveFields: (record, fields) => {
+      record.fields = { ...record.fields, ...fields };
+      stamp(record);
+    },
     ...formQueries(() => records, paths),
     flushed: () => Promise.resolve(),
   };

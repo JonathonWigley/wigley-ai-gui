@@ -279,17 +279,22 @@ type ProbeDraw = Pick<SavedProbe, 'probe' | 'arm'>;
 
 // The kit of a round's one question, Alpha, at rail position 0: choices
 // first, second and third, recommending choice 2, with `overrides`, drawn as
-// `draw` says or unprobed for null; and the open round it was built over.
+// `draw` says, the round's repeat question for 'repeat', or unprobed for
+// null; and the open round it was built over.
 function probedQuestionKit(
   deps: CardDeps,
-  draw: ProbeDraw | null,
+  draw: ProbeDraw | 'repeat' | null,
   overrides: Partial<Question> = {},
 ) {
   const presented = presentedRound('r1', {
     questions: [question('Alpha', overrides)],
   });
+  const repeat =
+    draw === 'repeat'
+      ? { index: 0, source_round: 'src', source_index: 0, order: [3, 1, 2] }
+      : undefined;
   const probes: SavedProbe[] =
-    draw === null
+    draw === null || draw === 'repeat'
       ? []
       : [
           {
@@ -302,7 +307,7 @@ function probedQuestionKit(
         ];
   const state = apply(initialState([], presented.sessionId), {
     type: 'formShown',
-    form: { ...presented, round: { ...presented.round, probes } },
+    form: { ...presented, round: { ...presented.round, probes, repeat } },
   });
   const round = active(state);
   const input = cardInputOf(questionPageKind, round.round, 1);
@@ -761,43 +766,54 @@ describe('card kit', () => {
 
   // The agent's pick is 2 on the blind card (its recommendation) and 3 on
   // the settle audit (its would-be pick), so a reveal reading the wrong one
-  // tags the wrong choice.
+  // tags the wrong choice. The repeat card keeps the question's
+  // recommendation and rationale, so drawing either shows.
   it.each([
     {
       probe: 'blind',
+      draw: { probe: 'blind', arm: 'blind' },
       overrides: {},
       agentPick: 2,
-      reason: [2, null, 'Alpha rationale'],
-      chips: [],
+      revealed: {
+        recommended: [2],
+        tagged: [2],
+        reasons: [[2, null, 'Alpha rationale']],
+        chips: [],
+      },
+      offered: ['Keep', 'Switch'],
     },
     {
       probe: 'settle_audit',
+      draw: { probe: 'settle_audit', arm: 'blind' },
       overrides: {
         settle_audit: { would_pick: 3, rule: 'Settle internals alone' },
       },
       agentPick: 3,
-      reason: [3, 'Rule', 'Settle internals alone'],
-      chips: ['The agent would have settled this'],
+      revealed: {
+        recommended: [3],
+        tagged: [3],
+        reasons: [[3, 'Rule', 'Settle internals alone']],
+        chips: ['The agent would have settled this'],
+      },
+      offered: ['Keep', 'Switch'],
+    },
+    {
+      probe: 'repeat',
+      draw: 'repeat',
+      overrides: {},
+      agentPick: 2,
+      revealed: { recommended: [], tagged: [], reasons: [], chips: [] },
+      offered: [],
     },
   ] as const)(
     'a $probe card before and after the first pick',
-    ({ probe, overrides, agentPick, reason, chips }) => {
+    ({ draw, overrides, agentPick, revealed, offered }) => {
       const { deps } = fakeCardDeps(createFormsContributions());
-      const { card, state } = probedQuestionKit(
-        deps,
-        { probe, arm: 'blind' },
-        overrides,
-      );
+      const { card, state } = probedQuestionKit(deps, draw, overrides);
       const answer = asFake(card.kit.choiceList(div(), 'all'));
       const shownAfter = (current: FormsState) => {
         card.update(active(current));
         return shownReveal(answer);
-      };
-      const revealed = {
-        recommended: [agentPick],
-        tagged: [agentPick],
-        reasons: [reason],
-        chips,
       };
 
       const before = shownAfter(state);
@@ -812,10 +828,7 @@ describe('card kit', () => {
         chips: [],
         buttons: [],
       });
-      expect(shownAfter(otherPick)).toEqual({
-        ...revealed,
-        buttons: ['Keep', 'Switch'],
-      });
+      expect(shownAfter(otherPick)).toEqual({ ...revealed, buttons: offered });
       expect(shownAfter(agentsPick)).toEqual({ ...revealed, buttons: [] });
       expect(shownAfter(cleared)).toEqual({ ...revealed, buttons: [] });
     },

@@ -43,7 +43,7 @@ export type AnswerAction =
   // The kind's `pick.clear`.
   | { type: 'clearChoice' }
   // The kind's `pick.recommended`; nothing on a blind question before its
-  // reveal.
+  // reveal, or on the repeat question, which shows no recommendation.
   | { type: 'acceptRecommendation' }
   | { type: 'toggleNotApplicable' }
   | { type: 'toggleDontAsk' };
@@ -217,15 +217,13 @@ export function applyAnswerAction(
       return updateFocusedPick(round, (pick, item, answer) =>
         pick.clear(item, answer),
       );
-    case 'acceptRecommendation': {
-      const blind = focusedBlindQuestion(round);
-      if (blind !== null && !isRevealed(round, blind)) {
+    case 'acceptRecommendation':
+      if (hidesFocusedRecommendation(round)) {
         return round;
       }
       return updateFocusedPick(round, (pick, item, answer) =>
         pick.recommended(item, answer),
       );
-    }
     case 'toggleNotApplicable':
       return updateFocusedAnswer(round, (answer) => ({
         ...answer,
@@ -251,15 +249,37 @@ function focusedAnswerable(round: RoundState): AnswerableItem | null {
     : null;
 }
 
-// The focused stop's 0-based question index when it is a question the round
-// draws blind; null otherwise.
-function focusedBlindQuestion(round: RoundState): number | null {
+// The focused stop's 0-based question index when it is a question; null
+// otherwise.
+function focusedQuestion(round: RoundState): number | null {
   const focused = focusedAnswerable(round);
   if (focused === null || focused.kind !== QUESTION_KIND) {
     return null;
   }
-  const index = focused.index - 1;
+  return focused.index - 1;
+}
+
+// The focused stop's 0-based question index when it is a question the round
+// draws blind; null otherwise.
+function focusedBlindQuestion(round: RoundState): number | null {
+  const index = focusedQuestion(round);
+  if (index === null) {
+    return null;
+  }
   return blindProbeOf(round.round, index) === null ? null : index;
+}
+
+// Whether the focused question shows no recommendation to accept: a blind
+// question before its reveal, or the repeat question, which never shows one.
+function hidesFocusedRecommendation(round: RoundState): boolean {
+  const index = focusedQuestion(round);
+  if (index === null) {
+    return false;
+  }
+  const isRepeat = index === round.round.repeat?.index;
+  const isHiddenBlind =
+    blindProbeOf(round.round, index) !== null && !isRevealed(round, index);
+  return isRepeat || isHiddenBlind;
 }
 
 // `next`, `round` after a choose on its focused item, with that item's first

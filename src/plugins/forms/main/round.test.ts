@@ -912,6 +912,37 @@ describe('roundType.payload', () => {
     });
   });
 
+  it('leaves the repeat question out of the answers and the summary', () => {
+    const round = roundOf(2);
+    const repeated: Round = {
+      ...round,
+      items: {
+        ...round.items,
+        question: [...round.items.question, round.items.question[0]],
+      },
+      repeat: {
+        index: 2,
+        source_round: 'src',
+        source_index: 0,
+        order: [2, 1],
+      },
+    };
+
+    const payload = roundType.payload(
+      repeated,
+      'submitted',
+      body([
+        answer({ index: 1, choice: 1 }),
+        answer({ index: 2, choice: 2 }),
+        answer({ index: 3, choice: 1 }),
+      ]),
+      false,
+    );
+
+    expect(payload.answers.map((each) => each.index)).toEqual([1, 2]);
+    expect(payload.summary).toContain('2 questions');
+  });
+
   it('stays index-parallel with the questions when the body holds fewer answers', () => {
     const payload = roundType.payload(
       roundOf(3),

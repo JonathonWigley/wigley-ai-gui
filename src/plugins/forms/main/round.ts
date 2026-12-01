@@ -250,6 +250,8 @@ export function readFormBody(
 
 // The result for a round that ran, its reason read from `outcome`. A question
 // the round draws blind carries its probe and first pick (withBlindProbe).
+// The repeat question gets no result, so `answers` stays index-parallel with
+// the questions the agent sent.
 export function answersResult(
   kinds: readonly MainItemKind[],
   round: Round,
@@ -263,7 +265,10 @@ export function answersResult(
   for (const kind of kinds) {
     const entries = bodyEntries(read, kind);
     const isQuestion = kind.spec.id === BUILT_IN_KIND_SPECS.question.id;
-    results[kind.spec.id] = itemsOf(round, kind).map((item, i) => {
+    const items = isQuestion
+      ? itemsOf(round, kind).slice(0, round.repeat?.index)
+      : itemsOf(round, kind);
+    results[kind.spec.id] = items.map((item, i) => {
       const result = withApprovalPosted(kind, item, entries[i], approvalPosted);
       return isQuestion ? withBlindProbe(result, round, i, picks) : result;
     });

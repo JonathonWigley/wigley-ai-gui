@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Question, RepeatProbe, SavedProbe } from '../contract';
 import {
   drawProbes,
+  drawSettleAuditLine,
   isEngaged,
   isSettleAuditDue,
   type ProbeSettings,
@@ -716,5 +717,100 @@ describe('isSettleAuditDue', () => {
     },
   ])('settleAuditDue is $expected when $case', ({ saved, expected }) => {
     expect(isSettleAuditDue(HOST, saved, NOW)).toBe(expected);
+  });
+});
+
+describe('drawSettleAuditLine', () => {
+  // A marker of another session, so it counts toward the day's cap without
+  // making HOST's audit due.
+  function elsewhereMarker(postedMs: number, createdMs = postedMs): SavedFile {
+    return postedMarker(createdMs, {
+      session_id: 'host-2',
+      settle_audit_posted: seconds(postedMs),
+    });
+  }
+
+  it.each<{
+    case: string;
+    saved?: SavedFile[];
+    settings?: Partial<ProbeSettings>;
+    decidedNotices?: number;
+    sessionId?: string | null;
+    random: number[];
+    expected: boolean;
+  }>([
+    {
+      case: 'the probe is off',
+      settings: { probeSettleAuditEnabled: false },
+      random: [],
+      expected: false,
+    },
+    {
+      case: 'the session is not engaged',
+      saved: [],
+      random: [],
+      expected: false,
+    },
+    {
+      case: 'the session is null',
+      sessionId: null,
+      random: [],
+      expected: false,
+    },
+    {
+      case: 'an audit is already due',
+      saved: [ENGAGING, postedMarker(NOW - HOUR_MS)],
+      settings: { probeSettleAuditMaxPerDay: 2 },
+      random: [],
+      expected: false,
+    },
+    {
+      case: "today's lines across sessions reach the cap",
+      saved: [ENGAGING, elsewhereMarker(NOW - HOUR_MS)],
+      random: [],
+      expected: false,
+    },
+    {
+      case: 'a line posted today on a file created yesterday reaches the cap',
+      saved: [ENGAGING, elsewhereMarker(NOW - HOUR_MS, YESTERDAY_LATE)],
+      random: [],
+      expected: false,
+    },
+    {
+      case: "yesterday's line leaves today's cap free",
+      saved: [ENGAGING, elsewhereMarker(YESTERDAY_LATE)],
+      random: [0.049],
+      expected: true,
+    },
+    {
+      case: 'the round holds no Decided notice',
+      decidedNotices: 0,
+      random: [],
+      expected: false,
+    },
+    {
+      case: 'the second Decided notice draws under the rate',
+      random: [0.5, 0.049],
+      expected: true,
+    },
+    {
+      case: 'every Decided notice draws at the rate',
+      random: [0.05, 0.05],
+      expected: false,
+    },
+  ])('is $expected when $case', (row) => {
+    const rng = scripted(row.random);
+
+    const drawn = drawSettleAuditLine({
+      settings: { ...SETTINGS, ...row.settings },
+      random: rng.random,
+      now: NOW,
+      decidedNotices: row.decidedNotices ?? 2,
+      sessionId: row.sessionId === undefined ? HOST : row.sessionId,
+      saved: row.saved ?? [ENGAGING],
+    });
+
+    expect(drawn).toBe(row.expected);
+    expect(rng.left()).toBe(0);
   });
 });

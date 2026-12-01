@@ -605,8 +605,9 @@ function buildAnswerKit(card: CardContext): AnswerKit {
 
 // `choiceList` for question `item`, whose card `input` describes. A blind
 // question draws no recommendation until its reveal (`buildRevealPart`),
-// whatever the layout's `reasons`; a format probe's arm takes the place of
-// `reasons` (`questionReasonsOf`).
+// whatever the layout's `reasons`; the repeat question, marked by its `probe`
+// input, draws none ever; a format probe's arm takes the place of `reasons`
+// (`questionReasonsOf`).
 function buildQuestionKit(
   card: CardContext,
   item: AnswerableItem,
@@ -617,6 +618,8 @@ function buildQuestionKit(
     item.index - 1
   ] as Question;
   const blind = blindProbeOf(card.round, item.index - 1);
+  const isRepeat = input.probe?.probe === 'repeat';
+  const hidesRecommendation = blind !== null || isRepeat;
   return {
     ...kit,
     choiceList(parent, reasons) {
@@ -627,7 +630,7 @@ function buildQuestionKit(
       const choiceList = buildChoiceList(
         list,
         choices,
-        blind === null ? input.recommend : null,
+        hidesRecommendation ? null : input.recommend,
         choosePick(
           card,
           kit,
@@ -641,14 +644,14 @@ function buildQuestionKit(
       );
       const { entries } = choiceList;
       const reasonDeps = reasonDepsOf(card);
-      if (blind === null) {
+      if (!hidesRecommendation) {
         appendQuestionReasons(
           entries,
           input,
           questionReasonsOf(input.probe, reasons),
           reasonDeps,
         );
-      } else {
+      } else if (blind !== null) {
         card.updaters.push(
           buildRevealPart(answerArea, choiceList, question, blind, {
             ...reasonDeps,

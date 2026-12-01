@@ -230,6 +230,60 @@ export function isSettleAuditDue(
   return isSettleAuditDueOver(sessionId, saved.map(savedRoundOf), now);
 }
 
+// The line a submit that draws a settle audit posts into the running turn
+// (drawSettleAuditLine), after any approval lines.
+export const SETTLE_AUDIT_LINE =
+  'Settle audit due: ask your next Decided notice as a question with settle_audit set (auri:forms § Settle audit).';
+
+// The settle-audit lines posted on `now`'s local day across every session:
+// the files whose marker's own time falls on that day.
+function settleAuditLinesOn(
+  rounds: readonly SavedRound[],
+  now: number,
+): number {
+  return rounds.filter(
+    (round) =>
+      round.settleAuditPosted !== null &&
+      sameLocalDay(round.settleAuditPosted * 1000, now),
+  ).length;
+}
+
+// Whether a submit holding `decidedNotices` Decided notices posts the
+// settle-audit line: never with the probe off, in a session not engaged
+// (isEngaged), one already owing an audit (isSettleAuditDue), or once today's
+// lines across every session reach `probeSettleAuditMaxPerDay`; otherwise
+// `random` is drawn once per Decided notice, in order, until one falls under
+// `probeSettleAuditRate`. `sessionId` is the host's id, `now` epoch ms and
+// `saved` every saved form file but the one being submitted, as plain JSON.
+export function drawSettleAuditLine(input: {
+  settings: ProbeSettings;
+  random: () => number;
+  now: number;
+  decidedNotices: number;
+  sessionId: string | null;
+  saved: readonly Readonly<Record<string, unknown>>[];
+}): boolean {
+  const { random, now, sessionId } = input;
+  const settings = boundedSettings(input.settings);
+  const rounds = input.saved.map(savedRoundOf);
+  const isUnderDailyCap =
+    settleAuditLinesOn(rounds, now) < settings.probeSettleAuditMaxPerDay;
+  const mayDraw =
+    settings.probeSettleAuditEnabled &&
+    isEngagedOver(sessionId, rounds) &&
+    !isSettleAuditDueOver(sessionId, rounds, now) &&
+    isUnderDailyCap;
+  if (!mayDraw) {
+    return false;
+  }
+  for (let notice = 0; notice < input.decidedNotices; notice += 1) {
+    if (random() < settings.probeSettleAuditRate) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // The draw's settings with each rate and share clamped to [0, 1] and each cap
 // a non-negative integer, a non-finite value becoming 0.
 function boundedSettings(settings: ProbeSettings): ProbeSettings {

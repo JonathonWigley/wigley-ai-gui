@@ -35,10 +35,11 @@ export interface QuestionCard {
   // One line per choice, in the choices' order, saying why one would pick it; null when the agent sent none.
   // `choiceList` draws them only on a format probe's 'reasons_all' arm.
   choiceReasons: string[] | null;
-  // The question's probe draw; null when it is not probed. While it is non-null, a layout draws the recommendation
+  // The question's probe draw; null when it is not probed. 'repeat' marks a past blind question asked again, drawn as
+  // a blind card that never reveals; its `recommend` is 0. While it is non-null, a layout draws the recommendation
   // and the rationale only through `choiceList`, never from `recommend` and `rationale` itself: on a blind card
   // `choiceList` hides them until the user's first pick, which a layout drawing them itself would leak.
-  probe: { probe: ProbeKind; arm: ProbeArm } | null;
+  probe: { probe: ProbeKind | 'repeat'; arm: ProbeArm } | null;
   round: RoundInfo;
 }
 // The body of the notice's line on the notices pane. It draws under the line's head, so it need not draw the badge or
@@ -154,7 +155,8 @@ export interface QuestionKit extends AnswerKit {
   // line under it, the recommended choice's line before the rationale), and a blind card draws no Recommended tag and
   // no reason until the first pick, then reveals the agent's pick with its rationale (a settle audit: its rule under
   // `Rule` and the chip `The agent would have settled this`) and, while the pick differs from it, Keep and Switch in
-  // `div.blind-reveal` under the choices.
+  // `div.blind-reveal` under the choices. A repeat card draws no Recommended tag, no reason and no buttons, before
+  // or after a pick.
   choiceList(
     parent: HTMLElement,
     reasons: 'recommended' | 'all' | 'none',

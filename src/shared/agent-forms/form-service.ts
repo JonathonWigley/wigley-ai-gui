@@ -9,6 +9,7 @@ import {
   type AgentFormPresenter,
   type AgentFormService,
   type AgentFormSession,
+  type AgentFormSubmitContext,
   type AgentFormType,
   type AgentFormWake,
   HOST_DEADLINE_FIELD,
@@ -40,11 +41,13 @@ export interface AgentFormServiceDeps<Form, Body, Payload> {
   // Answers a session's forms with no window while its `isOn` holds; none
   // shows every form.
   autoAnswer?: AgentFormAutoAnswer<Form, Body, Payload>;
-  // Stamps the `nowSeconds` the type's `fieldsAfterSave` gets; required when
-  // the type has that hook, read only then.
+  // Stamps the `nowSeconds` the type's `fieldsAfterSave` and
+  // `submitMessageSent` get; required when the type has either, read only
+  // then.
   clock?: Clock;
   // Takes the line of a type hook that threw; required when the type has
-  // `openFields`, `shownForm` or `fieldsAfterSave`.
+  // `openFields`, `shownForm`, `fieldsAfterSave`, `submitMessage` or
+  // `submitMessageSent`.
   log?: PluginLog;
 }
 
@@ -108,7 +111,8 @@ interface SessionContext<Form, Body, Payload> {
   wake: AgentFormWake;
   timers: Timers;
   autoAnswer: AgentFormAutoAnswer<Form, Body, Payload> | null;
-  // Null when the type has no `fieldsAfterSave`.
+  // Null when the deps carry none, which only a type with no
+  // `fieldsAfterSave` or `submitMessageSent` may.
   clock: Clock | null;
   log: PluginLog;
   open: OpenForm<Form, Body> | null;
@@ -567,17 +571,61 @@ function formFinishedUnheardText<Form, Body, Payload>(
   return `The user ${kind} the ${type.noun} "${type.heading(form)}" in the forms app. Call ${type.collectTool} for its answers.`;
 }
 
-// The type's message for the user's submit, or null for a cancel, a closing
-// session's cancel, or a submit the type sends nothing for.
+// The type's message for the user's submit of the open form, or null for a
+// cancel, a closing session's cancel, a submit the type sends nothing for, or
+// a `submitMessage` that throws, logged. Its context's saved forms leave the
+// open form's own file out.
 function submitMessageOf<Form, Body, Payload>(
-  type: AgentFormType<Form, Body, Payload>,
-  form: Form,
+  session: SessionContext<Form, Body, Payload>,
+  open: OpenForm<Form, Body>,
   kind: AgentFormEndKind,
   body: Body,
   endedBy: 'user' | 'sessionClose',
 ): string | null {
+  const { submitMessage } = session.type;
   const isUserSubmit = endedBy === 'user' && kind === 'submitted';
-  return isUserSubmit ? (type.submitMessage?.(form, body) ?? null) : null;
+  if (submitMessage === undefined || !isUserSubmit) {
+    return null;
+  }
+  const submitContext = (): AgentFormSubmitContext => ({
+    sessionId: session.sessionId,
+    owner: session.info,
+    saved: session.store
+      .all()
+      .filter((record) => record.id !== open.record.id)
+      .map(savedFormJson),
+  });
+  return hookOrFallback(
+    session,
+    'submitMessage',
+    () => submitMessage(open.form, body, submitContext()),
+    null,
+  );
+}
+
+// Merges into the open form's file the fields the type's `submitMessageSent`
+// gives once its submit message was sent or given up on; saves nothing when
+// the type has no such hook, it gives null, or it throws, logged.
+function saveSubmitMessageFields<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  open: OpenForm<Form, Body>,
+  body: Body,
+  isQueued: boolean,
+): void {
+  const { submitMessageSent } = session.type;
+  const { clock } = session;
+  if (submitMessageSent === undefined || clock === null) {
+    return;
+  }
+  const fields = hookOrFallback(
+    session,
+    'submitMessageSent',
+    () => submitMessageSent(open.form, body, isQueued, clock.now() / 1000),
+    null,
+  );
+  if (fields !== null) {
+    session.store.saveFields(open.record, fields);
+  }
 }
 
 // Measured from write to `queued` in well under a second
@@ -624,11 +672,13 @@ function holdAnswersUntil<Form, Body, Payload>(
 // host id, wakes the session; the closing session's cancel wakes none. With a
 // call waiting, the type's submit message is sent into the session's running
 // turn first, and the waiting calls wake, and every call returns, only once
-// the agent queued it or the send gave up; the answers say which. With no call
-// waiting it is not sent: a wake runs as a turn of its own, too late to
-// approve anything. The store logs a failed finish write rather than
-// throwing, so the answers still reach the waiting calls. The type's
-// `fieldsAfterSave` updates the file's fields first.
+// the agent queued it or the send gave up; the answers say which, and the
+// type's `submitMessageSent` fields are merged into the file before the calls
+// wake. With no call waiting the message is neither made nor sent: a wake
+// runs as a turn of its own, too late to approve anything. The store logs a
+// failed finish write rather than throwing, so the answers still reach the
+// waiting calls. The type's `fieldsAfterSave` updates the file's fields
+// first.
 function endForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   open: OpenForm<Form, Body>,
@@ -644,12 +694,15 @@ function endForm<Form, Body, Payload>(
   closeInWindow(open, session.presenter);
   const noCallWaits = open.callers === 0 && session.askTurn === null;
   const madeUnderCurrentHost = session.formsHostId === session.info.sessionId;
-  const message = submitMessageOf(session.type, open.form, kind, body, endedBy);
-  if (message !== null && !noCallWaits) {
+  const message = noCallWaits
+    ? null
+    : submitMessageOf(session, open, kind, body, endedBy);
+  if (message !== null) {
     holdAnswersUntil(
       session,
       sendAheadOfAnswers(session, message).then((isQueued) => {
         end.messagePosted = isQueued;
+        saveSubmitMessageFields(session, open, body, isQueued);
         wakeWaiters(open);
       }),
     );
@@ -1285,8 +1338,8 @@ function startSession<Form, Body, Payload>(
     timers: deps.timers,
     autoAnswer: deps.autoAnswer ?? null,
     clock: deps.clock ?? null,
-    // Only a hook's failure logs, and requireHookDeps refuses hooks without a
-    // log, so the no-op is never reached.
+    // Only a hook's failure logs, and requireHookDeps refuses such hooks
+    // without a log, so the no-op is never reached.
     log: deps.log ?? (() => {}),
     open: null,
     lastFinished: null,
@@ -1321,18 +1374,22 @@ function requireHookDeps<Form, Body, Payload>(
   deps: AgentFormServiceDeps<Form, Body, Payload>,
 ): void {
   const { type } = deps;
-  const hasFieldsHook =
+  const hasLoggedHook =
     type.openFields !== undefined ||
     type.shownForm !== undefined ||
-    type.fieldsAfterSave !== undefined;
-  if (hasFieldsHook && deps.log === undefined) {
+    type.fieldsAfterSave !== undefined ||
+    type.submitMessage !== undefined ||
+    type.submitMessageSent !== undefined;
+  const hasTimedHook =
+    type.fieldsAfterSave !== undefined || type.submitMessageSent !== undefined;
+  if (hasLoggedHook && deps.log === undefined) {
     throw new Error(
-      `The ${type.noun} type has fields hooks, so its service needs a log.`,
+      `The ${type.noun} type has hooks whose throws are logged, so its service needs a log.`,
     );
   }
-  if (type.fieldsAfterSave !== undefined && deps.clock === undefined) {
+  if (hasTimedHook && deps.clock === undefined) {
     throw new Error(
-      `The ${type.noun} type has fieldsAfterSave, so its service needs a clock.`,
+      `The ${type.noun} type has fieldsAfterSave or submitMessageSent, so its service needs a clock.`,
     );
   }
 }
@@ -1341,9 +1398,9 @@ function requireHookDeps<Form, Body, Payload>(
 // re-send, replay, hand-back, pre-fill, the soft deadline, the saved forms
 // with the type's own fields, the wake for a form no call will return, the
 // type's submit message sent ahead of the answers, the optional auto-answer,
-// and the detach at an app quit. Throws when the type has a fields hook and
-// `deps` lacks what it needs: a log for any hook, a clock for
-// `fieldsAfterSave`.
+// and the detach at an app quit. Throws when the type has a hook and `deps`
+// lacks what it needs: a log for any hook the service logs a throw from, a
+// clock for `fieldsAfterSave` and `submitMessageSent`.
 export function createAgentFormService<Form, Body, Payload>(
   deps: AgentFormServiceDeps<Form, Body, Payload>,
 ): AgentFormService<Payload> {

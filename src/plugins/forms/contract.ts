@@ -271,6 +271,24 @@ export interface Round {
   // The shown round's probe draw, the probed questions only, in question
   // order; absent means none. Outside the fingerprint.
   probes?: readonly SavedProbe[];
+  // The past blind question the shown round asks again, appended after the
+  // sent questions; absent means none. Outside the fingerprint, the payload
+  // and the approvals.
+  repeat?: RoundRepeat;
+}
+
+// The repeat question of a shown round, as its `repeat_probes` entry places
+// it.
+export interface RoundRepeat {
+  // 0-based in the shown round's questions: the count of questions sent.
+  index: number;
+  // The `id` of the saved round that held the question.
+  source_round: string;
+  // 0-based in that round's questions.
+  source_index: number;
+  // The shuffled choice order shown, as 1-based source choice numbers: shown
+  // choice k is source choice order[k - 1].
+  order: number[];
 }
 
 export type ProbeKind = 'blind' | 'format' | 'settle_audit';

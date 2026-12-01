@@ -305,6 +305,30 @@ describe('createFolderFormStore', () => {
     });
   });
 
+  it("saveFields merges into a finished form's fields and rewrites its file", async () => {
+    const store = storeIn(formsDir);
+    const record = store.create(MINE, 'fp', ARGS, null, null, {
+      probes: [],
+      settle_audit_due: false,
+    });
+    store.finish(record, 'submitted', withNote('done'));
+
+    store.saveFields(record, { settle_audit_posted: 1234 });
+    await store.flushed();
+
+    const merged = {
+      probes: [],
+      settle_audit_due: false,
+      settle_audit_posted: 1234,
+    };
+    expect(store.newestFor('fp')?.fields).toEqual(merged);
+    expect(await savedForm(record.id)).toMatchObject({
+      outcome: 'submitted',
+      body: withNote('done'),
+      ...merged,
+    });
+  });
+
   it('keeps the finished body when a draft arrives after the finish', async () => {
     const store = storeIn(formsDir);
     const record = store.create(MINE, 'fp', ARGS, null, null);

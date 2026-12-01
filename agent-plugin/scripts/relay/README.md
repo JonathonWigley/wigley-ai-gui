@@ -7,7 +7,7 @@
   answers, layouts, what the caller does on each outcome, the wake and the settle-audit line; also the server's six
   form tools, the audio picker's two named there.
 - **Saved forms** — the folder, the file format readers of the saved files read with its `probes`,
-  `repeat_probes` and `settle_audit_due` fields, replay, hand-back, restart, and pruning.
+  `repeat_probes`, `settle_audit_due` and `settle_audit_posted` fields, replay, hand-back, restart, and pruning.
 - **Probes** — how the app draws blind, format, settle-audit and repeat cards, which questions and sessions each
   may touch, and the probe settings.
 - **What the markdown fields render** — the markdown a caller may write in a form, and what shows as literal text.
@@ -274,9 +274,9 @@ newer form. A session whose conversation was cleared after the form opened gets 
 the `draft` rule above still holds, and a session the app did not start, such as a terminal
 session, gets no message.
 
-**The settle-audit line** (planned in `hill-climb`, not built yet). When a submitted form's Decided notices make a
-settle audit due ([Probes](#probes)), the app posts one line into the session's running turn, through the same
-send as the `Approved in form:` line:
+**The settle-audit line.** When a submitted form's Decided notices draw a settle audit ([Probes](#probes)) while a
+call waits on the form, the app posts one line into the session's running turn, in the same message as any
+`Approved in form:` line and after it:
 `Settle audit due: ask your next Decided notice as a question with settle_audit set (auri:forms § Settle audit).`
 The caller does what the `auri` plugin's forms skill § Settle audit says. Only a session the app's chat owns gets
 the line.
@@ -325,7 +325,7 @@ form saved before the relay made one). A new Codex process makes a new id, so it
 match an earlier process's. A Codex session the app started, and a Claude session with no
 `CLAUDE_CODE_SESSION_ID`, save `null`.
 `auto_answered` is `true` on a form the app answered itself in a headless session, whose `outcome` reads `submitted` and `returned` true, and `false` on every other file, or absent on a file saved before the field existed. Readers of the saved files skip a file with it `true`, since its picks are not the user's.
-Three top-level fields record probes ([Probes](#probes)), each planned in `hill-climb`, not built yet where
+Four top-level fields record probes ([Probes](#probes)), each planned in `hill-climb`, not built yet where
 first named below. A file saved before they existed has none of them, and a reader treats it as holding no probes.
 
 - `probes` (planned in `hill-climb`, not built yet) — one entry per probed question: `index` (the 0-based question
@@ -337,7 +337,9 @@ first named below. A file saved before they existed has none of them, and a read
   the form that held the past blind question), `source_index` (its 0-based question index), `order` (the shuffled
   choice order shown, as 1-based source numbers) and `pick` (the 1-based source choice, or `null`).
 - `settle_audit_due` (planned in `hill-climb`, not built yet) — `true` on a form sent after the app posted the
-  settle-audit line and before that session answered an audit, `false` otherwise.
+  settle-audit line, on that line's local day, before that session answered an audit; `false` otherwise.
+- `settle_audit_posted` — epoch seconds, on the submitted form whose settle-audit line the agent queued in its
+  running turn; absent on every other file. It drives `settle_audit_due` and the settle-audit daily cap.
 
 `args.questions` keeps `kind`, `choice_reasons` and `settle_audit` as sent.
 

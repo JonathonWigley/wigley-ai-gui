@@ -20,7 +20,10 @@ import {
   afterLoad,
   createAgentFormService,
 } from '../../../shared/agent-forms/form-service';
-import { createFolderFormStore } from '../../../shared/agent-forms/form-store';
+import {
+  createFolderFormStore,
+  savedFormJson,
+} from '../../../shared/agent-forms/form-store';
 import { createMemoryFormStore } from '../../../shared/agent-forms/memory-form-store';
 import { errorText } from '../../../shared/error-text';
 import { chatMainKey, type ChatMainExports } from '../../chat/contract';
@@ -94,7 +97,8 @@ const PREVIEW_SAVED_ROUNDS = 20;
 // with their recommendations; the preview's wakes nothing and answers none.
 // Both services and the preview read `kinds` for the registered item kinds
 // and `layoutNames` for the layouts a round may name; both services share
-// `roundType`, which the agents' service draws probes over (withProbes); a
+// `roundType`, which the agents' service draws probes over (withProbes, which
+// reads a repeat question's past round from the folder store); a
 // preview or sample round never draws, and the preview's service shows the
 // built-in sample with its fixed probes (previewRoundType), so the sample
 // shows every probe card. `samples` is the preview's service with the layout check, which
@@ -148,6 +152,10 @@ function createForms(
       random: Math.random,
       clock: services.clock,
       isHeadless: (sessionId) => chat.isHeadless(sessionId),
+      savedById: (id) => {
+        const record = store.all().find((saved) => saved.id === id);
+        return record === undefined ? null : savedFormJson(record);
+      },
     }),
     presenter: agentsShows.presenter,
     store,

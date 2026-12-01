@@ -3,6 +3,8 @@ import type {
   AgentFormAutoAnswer,
   AgentFormOwnerInfo,
   AgentFormSession,
+  AgentFormSubmitContext,
+  AgentFormType,
   AgentFormWake,
 } from '../../contracts/agent-forms';
 import type { Timers } from '../../contracts/ambient';
@@ -2072,7 +2074,13 @@ describe('afterLoad', () => {
 });
 
 describe("the type's fields hooks", () => {
-  type Hooks = ReturnType<typeof recordingFieldsHooks>['hooks'];
+  type SubmitHooks = Required<
+    Pick<
+      AgentFormType<TestForm, TestBody, TestPayload>,
+      'submitMessage' | 'submitMessageSent'
+    >
+  >;
+  type Hooks = ReturnType<typeof recordingFieldsHooks>['hooks'] & SubmitHooks;
 
   const OTHER_OWNER: AgentFormOwnerRef = {
     sessionId: 'session-2',
@@ -2082,12 +2090,13 @@ describe("the type's fields hooks", () => {
   let logLines: string[];
 
   // A session of a service whose type carries `hooks`, auto-answering every
-  // form when `autoAnswering`.
+  // form when `autoAnswering`, and waking through `options.wake` or `wake`.
   function hookedSession(
     hooks: Partial<Hooks>,
     options: {
       info?: Partial<AgentFormOwnerInfo>;
       autoAnswering?: boolean;
+      wake?: AgentFormWake;
     } = {},
   ): AgentFormSession<TestPayload> {
     const autoAnswer: AgentFormAutoAnswer<TestForm, TestBody, TestPayload> = {
@@ -2103,7 +2112,7 @@ describe("the type's fields hooks", () => {
       type: { ...TEST_FORM_TYPE, ...hooks },
       presenter,
       store,
-      wake,
+      wake: options.wake ?? wake,
       defaultDeadlineSeconds: () => DEFAULT_DEADLINE_SECONDS,
       timers: globalTimers,
       autoAnswer,
@@ -2305,6 +2314,12 @@ describe("the type's fields hooks", () => {
       savedMarks: ['drawn'],
       savedNote: undefined,
     },
+    {
+      hook: 'submitMessage',
+      shownMarks: ['drawn'],
+      savedMarks: ['drawn'],
+      savedNote: 'done',
+    },
   ])(
     'a throwing $hook leaves the form working',
     async ({ hook, shownMarks, savedMarks, savedNote }) => {
@@ -2357,18 +2372,134 @@ describe("the type's fields hooks", () => {
     expect(latestDraft()).toEqual({ note: 'finished: half', picks: [2] });
   });
 
-  it('refuses a type with fields hooks and no log', () => {
-    const { hooks } = recordingFieldsHooks();
+  // Submit-message hooks that record each context `submitMessage` got and
+  // each `queued` `submitMessageSent` got: the message is 'Settle up', and
+  // the fields `{ sent_queued: queued }`.
+  function recordingSubmitHooks() {
+    const contexts: AgentFormSubmitContext[] = [];
+    const sent: boolean[] = [];
+    const hooks: SubmitHooks = {
+      submitMessage: (_form, _body, context) => {
+        contexts.push(context);
+        return 'Settle up';
+      },
+      submitMessageSent: (_form, _body, queued) => {
+        sent.push(queued);
+        return { sent_queued: queued };
+      },
+    };
+    return { hooks, contexts, sent };
+  }
 
+  it.each<{
+    case: string;
+    waits: boolean;
+    isQueued: boolean;
+    expected: { messages: number; sent: boolean[]; field: unknown };
+  }>([
+    {
+      case: 'queued while its call waits',
+      waits: true,
+      isQueued: true,
+      expected: { messages: 1, sent: [true], field: true },
+    },
+    {
+      case: 'not queued while its call waits',
+      waits: true,
+      isQueued: false,
+      expected: { messages: 1, sent: [false], field: false },
+    },
+    {
+      case: 'submitted after its only call returned a draft',
+      waits: false,
+      isQueued: true,
+      expected: { messages: 0, sent: [], field: undefined },
+    },
+  ])(
+    'makes the submit message and merges its sent fields only while a call waits: $case',
+    async ({ waits, isQueued, expected }) => {
+      const recorded = recordingSubmitHooks();
+      const session = hookedSession(recorded.hooks, {
+        wake: { ...wake, sendBeforeAnswers: () => Promise.resolve(isQueued) },
+      });
+      const pending = session.open(NAMING_ARGS, null, live());
+      const { formId } = presenter.latest();
+      if (!waits) {
+        await expireDeadline();
+        await pending;
+      }
+
+      presenter.submit(formId, body('done'));
+      await vi.advanceTimersByTimeAsync(0);
+      const saved = await savedFile(formId);
+
+      expect({
+        messages: recorded.contexts.length,
+        sent: recorded.sent,
+        field: saved.sent_queued,
+      }).toEqual(expected);
+    },
+  );
+
+  it('gives the submit message every other saved form, the app id and the host id', async () => {
+    const earlier = saveEarlierWithFields(PLACEMENT_ARGS, 'submitted', {});
+    const recorded = recordingSubmitHooks();
+    const pending = hookedSession(recorded.hooks).open(
+      NAMING_ARGS,
+      null,
+      live(),
+    );
+
+    presenter.submit(presenter.latest().formId, body('done'));
+    await pending;
+
+    expect(recorded.contexts).toHaveLength(1);
+    const [context] = recorded.contexts;
+    expect(context.sessionId).toBe('app-1');
+    expect(context.owner.sessionId).toBe('session-1');
+    expect(context.saved.map((saved) => saved.id)).toEqual([earlier.id]);
+  });
+
+  it.each<{
+    case: string;
+    hooks: Partial<Hooks>;
+    hasLog: boolean;
+    hasClock: boolean;
+    error: RegExp;
+  }>([
+    {
+      case: 'fields hooks and no log',
+      hooks: { shownForm: recordingFieldsHooks().hooks.shownForm },
+      hasLog: false,
+      hasClock: true,
+      error: /needs a log/,
+    },
+    {
+      case: 'a submit message and no log',
+      hooks: { submitMessage: () => null },
+      hasLog: false,
+      hasClock: true,
+      error: /needs a log/,
+    },
+    {
+      case: 'submitMessageSent and no clock',
+      hooks: { submitMessageSent: () => null },
+      hasLog: true,
+      hasClock: false,
+      error: /needs a clock/,
+    },
+  ])('refuses a type with $case', ({ hooks, hasLog, hasClock, error }) => {
     expect(() =>
       createAgentFormService({
-        type: { ...TEST_FORM_TYPE, shownForm: hooks.shownForm },
+        type: { ...TEST_FORM_TYPE, ...hooks },
         presenter,
         store,
         wake,
         defaultDeadlineSeconds: () => DEFAULT_DEADLINE_SECONDS,
         timers: globalTimers,
+        ...(hasLog ? { log: () => {} } : {}),
+        ...(hasClock ? { clock: { now: () => nowMs } } : {}),
       }),
-    ).toThrow(/needs a log/);
+    ).toThrow(error);
   });
 });

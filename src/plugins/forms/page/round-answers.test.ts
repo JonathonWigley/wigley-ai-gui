@@ -50,13 +50,14 @@ const BLIND: ProbeDraw = { probe: 'blind', arm: 'blind' };
 const FORMAT: ProbeDraw = { probe: 'format', arm: 'reasons_all' };
 
 // Focuses rail position 0, question Q1, of three choices recommending choice
-// 2, drawn as `draw` says, or unprobed for null.
-function probedRound(draw: ProbeDraw | null): FormsState {
+// 2, drawn as `draw` says, the round's repeat question for 'repeat', or
+// unprobed for null.
+function probedRound(draw: ProbeDraw | 'repeat' | null): FormsState {
   const shown = presented('r1', {
     questions: [{ ...question('Q1'), recommend: 2 }],
   });
   const probes: SavedProbe[] =
-    draw === null
+    draw === null || draw === 'repeat'
       ? []
       : [
           {
@@ -67,9 +68,13 @@ function probedRound(draw: ProbeDraw | null): FormsState {
             revealed_at: null,
           },
         ];
+  const repeat =
+    draw === 'repeat'
+      ? { index: 0, source_round: 'src', source_index: 0, order: [3, 1, 2] }
+      : undefined;
   return apply(
     initialState(
-      [{ ...shown, round: { ...shown.round, probes } }],
+      [{ ...shown, round: { ...shown.round, probes, repeat } }],
       'r1-session',
     ),
     { type: 'focusItem', item: 0 },
@@ -159,7 +164,7 @@ describe('choose', () => {
 
   it.each<{
     case: string;
-    draw: ProbeDraw | null;
+    draw: ProbeDraw | 'repeat' | null;
     actions: FormsAction[];
     picks: ProbePick[];
   }>([
@@ -206,6 +211,12 @@ describe('choose', () => {
     {
       case: 'never on an unprobed question',
       draw: null,
+      actions: [{ type: 'choose', number: 1 }],
+      picks: [],
+    },
+    {
+      case: 'never on the repeat question',
+      draw: 'repeat',
       actions: [{ type: 'choose', number: 1 }],
       picks: [],
     },
@@ -304,24 +315,33 @@ describe('acceptRecommendation', () => {
     expect(apply(state, { type: 'acceptRecommendation' })).toBe(state);
   });
 
-  // Q1 recommends choice 2; picking 1 reveals it.
+  // Q1 recommends choice 2; picking 1 reveals it on a blind question.
   it.each<{
     case: string;
+    draw: ProbeDraw | 'repeat';
     before: FormsAction[];
     expected: { isUnchanged: boolean; choice: number };
   }>([
     {
       case: 'leaves an unrevealed blind question unchanged',
+      draw: BLIND,
       before: [],
       expected: { isUnchanged: true, choice: 0 },
     },
     {
       case: 'picks the recommendation once the blind question is revealed',
+      draw: BLIND,
       before: [{ type: 'choose', number: 1 }],
       expected: { isUnchanged: false, choice: 2 },
     },
-  ])('accept $case', ({ before, expected }) => {
-    const state = run(probedRound(BLIND), ...before);
+    {
+      case: 'leaves the repeat question unchanged after a pick',
+      draw: 'repeat',
+      before: [{ type: 'choose', number: 1 }],
+      expected: { isUnchanged: true, choice: 1 },
+    },
+  ])('accept $case', ({ draw, before, expected }) => {
+    const state = run(probedRound(draw), ...before);
 
     const accepted = apply(state, { type: 'acceptRecommendation' });
 

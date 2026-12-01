@@ -184,8 +184,24 @@ export interface AgentFormType<Form, Body, Payload> {
   notShownPayload(form: Form, blockingHeading: string | null): Payload;
   // The message the user's submit of `form` with `body` sends into the
   // session's running turn as the user's own before any call returns the
-  // answers; null, or absent, for none. Never throws.
-  submitMessage?(form: Form, body: Body): string | null;
+  // answers; null, or absent, for none. Run only while a call waits on the
+  // form, since only then is the message sent. The service logs a throw and
+  // sends no message.
+  submitMessage?(
+    form: Form,
+    body: Body,
+    context: AgentFormSubmitContext,
+  ): string | null;
+  // The fields merged into the finished form's file once its submit message
+  // was sent or given up on; `queued` is true when the agent queued it, and
+  // `body` is the object `submitMessage` got. Null, or absent, for none. The
+  // service logs a throw and saves nothing.
+  submitMessageSent?(
+    form: Form,
+    body: Body,
+    queued: boolean,
+    nowSeconds: number,
+  ): Readonly<Record<string, unknown>> | null;
   // The three hooks below keep a form's own fields beside its answers, written
   // at the top level of its saved file. The service logs a throw from any of
   // them and carries on as if the hook were absent.
@@ -221,6 +237,17 @@ export interface AgentFormOpenContext<Body> {
   resent: Readonly<Record<string, unknown>> | null;
   // The draft the form opens with; null for none.
   draft: Body | null;
+}
+
+// What a type's `submitMessage` reads as the user submits a form.
+export interface AgentFormSubmitContext {
+  // The app's id for the session.
+  sessionId: string;
+  // `owner.sessionId` is the host's id, the one saved files carry.
+  owner: AgentFormOwnerInfo;
+  // Every saved form file of the type but the one being submitted, as plain
+  // JSON.
+  saved: readonly Readonly<Record<string, unknown>>[];
 }
 
 // How a form type answers a form itself, with no window, while the session is

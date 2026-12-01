@@ -47,10 +47,12 @@ form page: question card
    └─ repeat                a past blind question, choices shuffled, appended after the questions
           │
           ▼
-saved form file ~/.agents/wigley-forms/rounds/<id>.json   { …, probes[], repeat_probes[], settle_audit_due }
+saved form file ~/.agents/wigley-forms/rounds/<id>.json
+          { …, probes[], repeat_probes[], settle_audit_due, settle_audit_posted? }
 
 submitted form with Decided notices ──▶ settle-audit draw ──▶ AgentFormWake (chat.sendIntoTurn)
           ──▶ "Settle audit due: …" in the running turn ──▶ agent's next Decided notice sent as a question
+          ──▶ queued: settle_audit_posted on the submitted form's file
 ```
 
 - **`probes.ts`** (`src/plugins/forms/main/probes.ts`) is the only place probes are chosen. It is a deep module: it
@@ -151,7 +153,7 @@ Forms settings (`src/plugins/forms/manifest.ts` `settings`), each shown in Setti
 
 ## Saved fields
 
-Three top-level fields in the saved form file. The relay README § Saved forms holds their exact contract, and retro's
+Four top-level fields in the saved form file. The relay README § Saved forms holds their exact contract, and retro's
 picks reader is their reader; a change to any name changes that reader in the same change.
 
 - **`probes`** — one entry per probed question: `index` (0-based question index), `probe` (`blind`, `format` or
@@ -160,20 +162,24 @@ picks reader is their reader; a change to any name changes that reader in the sa
   until the reveal). The final pick stays in `body.answers[].choice`.
 - **`repeat_probes`** — one entry per repeat card: `source_round` and `source_index` (the past blind question),
   `order` (the shuffled order shown, as 1-based source numbers) and `pick` (the 1-based source choice, or `null`).
-- **`settle_audit_due`** — `true` on a form sent after the app posted the settle-audit line and before that session
-  answered an audit.
+- **`settle_audit_due`** — `true` on a form sent after the app posted the settle-audit line, on that line's local
+  day, before that session answered an audit.
+- **`settle_audit_posted`** — epoch seconds, on the submitted form whose settle-audit line the agent queued. It
+  drives `settle_audit_due` and the settle-audit daily cap.
 
 A file saved before these fields existed has none of them; a reader treats it as holding no probes.
 
 ## The settle-audit flow
 
 1. A form is submitted holding Decided notices, in an engaged session the app's chat owns. For each Decided notice
-   the app draws at `probeSettleAuditRate`, while no audit is due in that session and the day's cap is not reached.
-2. On a hit, the app posts one line into the session's running turn through `AgentFormWake`, with the same
-   `chat.sendIntoTurn` the "Approved in form" line uses:
+   the app draws at `probeSettleAuditRate`, while no audit is due in that session and the day's cap, counted across
+   every session, is not reached.
+2. On a hit, while a call waits on the form, the app posts one line into the session's running turn through
+   `AgentFormWake`, in the same message as any "Approved in form" line and after it:
    `Settle audit due: ask your next Decided notice as a question with settle_audit set (auri:forms § Settle audit).`
+   Once the agent queued it, the form's file gains `settle_audit_posted`.
 3. Each form the session sends from then on saves `settle_audit_due: true`, until a question carrying
-   `settle_audit` is answered.
+   `settle_audit` is answered or the line's local day ends.
 4. The agent turns its next Decided notice into a question: its would-be decision and two or three alternatives as
    the choices, and `settle_audit` naming its would-be choice and the rule it cited (`auri:forms` § Settle audit).
 5. The app draws that question blind as a settle audit and saves it under `probes`.

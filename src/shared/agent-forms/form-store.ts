@@ -115,6 +115,12 @@ export interface AgentFormStore {
     body: unknown,
   ): void;
   markReturned(record: SavedAgentForm): void;
+  // Merges `fields` over a finished form's fields and writes its file again.
+  // A failed write is logged, never thrown.
+  saveFields(
+    record: SavedAgentForm,
+    fields: Readonly<Record<string, unknown>>,
+  ): void;
   // The newest by `updated` with this fingerprint, from any owner and in any
   // state but auto-answered: what a re-sent form is pre-filled from.
   newestFor(fingerprint: string): SavedAgentForm | null;
@@ -603,6 +609,10 @@ export function createFolderFormStore(deps: {
     },
     markReturned: (record) => {
       record.returned = true;
+      saveOrLog(record);
+    },
+    saveFields: (record, fields) => {
+      record.fields = { ...record.fields, ...fields };
       saveOrLog(record);
     },
     ...formQueries(() => [...index.values()], paths),
