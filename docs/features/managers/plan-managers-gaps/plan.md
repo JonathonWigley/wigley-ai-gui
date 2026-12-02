@@ -301,4 +301,5 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - Edited beyond Files: AGENTS.md managers page entry, chat-bar design.md hub diagram and orders, layouts design.md managers row (stale foot and project field) · group 21
 ### Review rounds
 - Cycle 1 fix range f5bd739f..5fb48ce1 (0d15ac8f, eea69ca7, 55ab2eb7, 5fb48ce1): High: changes chat send/queue/interrupt and attach replay behaviour, chatroom delivery and the managers activity source; re-review correctness ×2 against the four fix commits.
+- Cycle 2 fix range 68fcaf83..79f0dce6 (8044b683 docs, 1294c444, 122a57e0, 79f0dce6; picks: Step back on the 5 repeats R2-1..R2-4, R2-6): High: repeats in chat's let-go, interrupt hold and turn counting; re-review correctness against the three code fix commits.
 ### Test gate
