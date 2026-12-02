@@ -1,13 +1,13 @@
 /* The default layout's criteria, examples and judge panes, their rows and the
    five judge parts. */
 
-/* The criteria and examples panes' tracks: the header, then the status line or
-   the filter bar and filter box, then the rows, which take the rest. The rows
-   keep the last track while the filter box is hidden. */
+/* The criteria and examples panes' tracks: the header, then the filter bar
+   and filter box in the examples pane, then the rows, which take the rest. The
+   rows keep the last track while the filter box is hidden. */
 .labels-criteria > .labels-pane,
 .labels-examples > .labels-pane {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   min-height: 0;
   min-width: 0;
 }

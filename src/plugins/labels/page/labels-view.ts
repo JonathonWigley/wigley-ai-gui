@@ -411,7 +411,7 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
   // places the slots below.
   const criteriaPane = element('div', 'labels-criteria');
   criteriaPane.tabIndex = -1;
-  const statusSlot = element('div', 'labels-status-slot');
+  const statusSlot = element('li', 'labels-status-slot');
   const criteriaRows = element('ol', 'labels-criteria-rows');
 
   const examplesPane = element('div', 'labels-examples');
@@ -561,19 +561,12 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       holders[part].key = undefined;
     }
     parts.redraw('criteria', criteriaPane, (criteria, into, rollback) => {
-      const slots = [
-        appSlot(statusSlot, 'status', rollback),
-        appSlot(criteriaRows, 'rows', rollback),
-      ] as const;
-      const [status, rows] = slots;
+      const rows = appSlot(criteriaRows, 'rows', rollback);
       const pane = criteria(into, {
         ...kitFor('criteria', rollback),
-        status: status.place,
         rows: rows.place,
       });
-      for (const slot of slots) {
-        slot.placeIfLeftOut(pane.element);
-      }
+      rows.placeIfLeftOut(pane.element);
       return pane;
     });
     parts.redraw('examples', examplesPane, (examples, into, rollback) => {
@@ -583,12 +576,16 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
         appSlot(exampleRows, 'rows', rollback),
       ] as const;
       const [bar, box, rows] = slots;
-      const pane = examples(into, {
-        ...kitFor(scopeOf('examples', isReading), rollback),
-        filterBar: bar.place,
-        filterBox: box.place,
-        rows: rows.place,
-      });
+      const pane = examples(
+        into,
+        { isReading },
+        {
+          ...kitFor(scopeOf('examples', isReading), rollback),
+          filterBar: bar.place,
+          filterBox: box.place,
+          rows: rows.place,
+        },
+      );
       for (const slot of slots) {
         slot.placeIfLeftOut(pane.element);
       }
@@ -655,6 +652,7 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     disposeDraws(heldDraws);
     criteriaRows.replaceChildren();
     drawReadRow(state);
+    criteriaRows.append(statusSlot);
     for (const criterion of state.criteria) {
       const drawn = parts.draw(
         'criterionRow',
@@ -1387,12 +1385,14 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
   };
 
   // Runs `call` as a write that answers `pair`'s example: once it lands, the
-  // cursor moves on as after any answer and `done` is logged.
+  // cursor moves on as after any answer and `done` is logged. The pair's
+  // pending note is cleared unless `keepsNote`.
   const writeAnswer = (
     name: string,
     pair: CursorPair,
     call: () => Promise<LabelsWriteResult>,
     done: string,
+    { keepsNote } = { keepsNote: false },
   ) => {
     const { criterion, example } = pair;
     const next = nextToLabel(visibleExamples(store.get()), example);
@@ -1401,7 +1401,14 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
         writeFailed(name, result.problem);
         return;
       }
-      dispatch({ type: 'answered', criterion, example, next, hasUserMoved });
+      dispatch({
+        type: 'answered',
+        criterion,
+        example,
+        next,
+        hasUserMoved,
+        keepsNote,
+      });
       deps.log(done);
     });
   };
@@ -1455,22 +1462,32 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
   };
 
   // Keeps the answer of a row waiting to be re-confirmed. The row's flag
-  // decides, since the view is null for the read rest after a cursor move.
+  // decides, since the view is null for the read rest after a cursor move. A
+  // keep sends no note, so a pending note stays for the next answer.
   const keep = () => {
     const pair = answerTarget();
     if (pair === null) {
       return;
     }
     const { criterion, example } = pair;
-    if (cursorRow(store.get())?.reconfirm !== true) {
+    const state = store.get();
+    if (cursorRow(state)?.reconfirm !== true) {
       deps.log(`keep ignored: ${example} waits for no re-confirm`);
       return;
+    }
+    if (noteFor(state, pair) !== null) {
+      deps.toast(
+        `Keep sends no note: ${example}'s note waits for the next answer`,
+        'info',
+      );
+      deps.log(`keep sends no note: ${example}'s note waits`);
     }
     writeAnswer(
       'keep',
       pair,
       () => channel.invoke('keep', criterion, example),
       `kept ${example}`,
+      { keepsNote: true },
     );
   };
 
@@ -2176,6 +2193,7 @@ function headOnly(head: JudgeHeadInput): JudgeInputs {
 function readHeadInput(state: LabelsPageState): JudgeHeadInput {
   const none: JudgeHeadInput = {
     kind: 'none',
+    isReading: true,
     problem: null,
     example: null,
     label: null,
@@ -2207,6 +2225,7 @@ function headExample(example: LabelsExample): JudgeHeadInput['example'] {
 function judgeHeadInput(state: LabelsPageState): JudgeHeadInput {
   const none: JudgeHeadInput = {
     kind: 'none',
+    isReading: false,
     problem: null,
     example: null,
     label: null,
@@ -2222,8 +2241,8 @@ function judgeHeadInput(state: LabelsPageState): JudgeHeadInput {
     return { ...none, kind: 'reading' };
   }
   return {
+    ...none,
     kind: 'shown',
-    problem: null,
     example: headExample(view.example),
     label:
       view.label === null

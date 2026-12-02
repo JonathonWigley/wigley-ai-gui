@@ -583,7 +583,6 @@ const layout = {
     hint(keys, kit, 'rescan', 'rescan');
     hint(keys, kit, 'undo', 'undo');
     edge(header, kit, 'end', 'panes.focusRight', 'examples');
-    kit.status(root);
     kit.rows(root);
     return { element: root };
   },
@@ -665,9 +664,13 @@ const layout = {
     );
     return row;
   },
-  examples(parent, kit) {
+  examples(parent, input, kit) {
     const root = paneRoot(parent, kit);
-    const header = paneHeader(root, kit, 'Examples');
+    const header = paneHeader(
+      root,
+      kit,
+      input.isReading ? 'Queue' : 'Examples',
+    );
     edge(header, kit, 'start', 'panes.focusLeft', 'criteria');
     const keys = kit.el(header, 'span', 'labels-pane-keys');
     hint(keys, kit, 'filter', 'filter');
@@ -804,6 +807,12 @@ const layout = {
       kit.tag(head, 'private', 'neutral');
     }
     kit.tag(head, example.split, 'neutral');
+    if (input.isReading) {
+      if (example.dropped !== null) {
+        kit.tag(head, 'dropped', 'neutral');
+      }
+      return head;
+    }
     answerTags(head, kit, {
       label: input.label?.value ?? null,
       isStale: input.label?.isStale ?? false,

@@ -58,9 +58,10 @@ export interface LabelsPageState {
   // read to land decides, shown, hidden or not cut; a failed read leaves it
   // waiting.
   isPendingUndo: boolean;
-  // A reloaded page's place, consumed once: its criterion on the first slot
-  // value holding it, its example on that criterion's first examples read;
-  // dropped by the first ready slot value lacking its criterion.
+  // A place to put back, consumed once: a reloaded page's, or the cursor a
+  // failed examples read cleared. Its criterion on the first slot value
+  // holding it, its example on that criterion's first examples read; dropped
+  // by the first ready slot value lacking its criterion.
   restore: { criterion: string | null; example: string | null } | null;
   // An undone example the filters hide; the view toasts and clears it.
   undoHidden: string | null;
@@ -79,7 +80,8 @@ export interface LabelsPageState {
   readView: ReadView | null;
   readViewProblem: string | null;
   // A queue example to put under the queue cursor, consumed by the next queue
-  // read: a reloaded place's, or an undone read's the queue did not hold.
+  // read: a reloaded place's, an undone read's the queue did not hold, or the
+  // cursor a failed queue read cleared.
   readRestore: string | null;
 }
 
@@ -137,14 +139,16 @@ export type LabelsAction =
     }
   | { type: 'writeStarted' }
   | { type: 'writeEnded' }
-  // After an answer or a drop: clears the pair's note, and moves the cursor
-  // to `next` only when the user has not moved since the write started.
+  // After an answer, a keep or a drop: clears the pair's note unless
+  // `keepsNote` (a keep sends none), and moves the cursor to `next` only when
+  // the user has not moved since the write started.
   | {
       type: 'answered';
       criterion: string;
       example: string;
       next: string | null;
       hasUserMoved: boolean;
+      keepsNote: boolean;
     }
   | {
       type: 'undone';
@@ -467,6 +471,7 @@ export function labelsReducer(
             ...state,
             queue: null,
             queueProblem: action.problem,
+            readRestore: state.readRestore ?? state.readExample,
             ...withReadExample(state, null),
           }
         : state;
@@ -501,6 +506,10 @@ export function labelsReducer(
             ...state,
             examples: null,
             examplesProblem: action.problem,
+            restore: state.restore ?? {
+              criterion: state.criterion,
+              example: state.example,
+            },
             ...withExample(state, null),
           }
         : state;
@@ -535,13 +544,10 @@ export function labelsReducer(
     case 'writeEnded':
       return { ...state, isWriting: false };
     case 'answered': {
-      const pendingNote = isNoteFor(
-        state.pendingNote,
-        action.criterion,
-        action.example,
-      )
-        ? null
-        : state.pendingNote;
+      const isNoteCleared =
+        !action.keepsNote &&
+        isNoteFor(state.pendingNote, action.criterion, action.example);
+      const pendingNote = isNoteCleared ? null : state.pendingNote;
       const isMoved = !action.hasUserMoved && action.next !== null;
       return {
         ...state,

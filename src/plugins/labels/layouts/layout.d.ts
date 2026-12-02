@@ -13,9 +13,8 @@ import type {
 // `[data-layout-owner="labels"][data-layout="<name>"]`.
 //
 // Slots. A slot member places an element the app owns or fills:
-// - `status` → `div.labels-status-slot`, which takes no box of its own; the app draws the `status` part into it.
-// - `rows` (criteria) → `ol.labels-criteria-rows`; the app replaces its children with the `readRow`, then the
-//   `criterionRow`s.
+// - `rows` (criteria) → `ol.labels-criteria-rows`; the app replaces its children with the `readRow`, then
+//   `li.labels-status-slot`, which takes no box of its own and holds the `status` part, then the `criterionRow`s.
 // - `filterBar` → `div.labels-filter-bar`; the app draws the `filters` part into it on each render, or in Read mode
 //   the `queueHeader` once the queue was read.
 // - `filterBox` places the app's filter frame (`labels-filter`) and returns it; the app keeps the one frame and its
@@ -56,9 +55,10 @@ export type BadReason = 'instruction' | 'no-moment' | 'cut' | 'other';
 export type HomeFilter = 'all' | 'private' | 'public';
 export type StateFilter = 'toLabel' | 'labelled' | 'stale' | 'dropped' | 'all';
 
-// The criteria pane's status: `unbound` while no plugin binds Labels, `problem` saying why when main knows;
-// `loading` until the first read ends; `refused` after a failed read, `problem` its line, over the last criteria read;
-// `ready` after a read. `isEmpty` is true when no criterion shows. Ready and not empty draws nothing visible.
+// The criteria pane's status, under the Read row: `unbound` while no plugin binds Labels, `problem` saying why when
+// main knows; `loading` until the first read ends; `refused` after a failed read, `problem` its line, over the last
+// criteria read; `ready` after a read. `isEmpty` is true when no criterion shows. Ready and not empty draws nothing
+// visible.
 export interface StatusInput {
   status: 'unbound' | 'loading' | 'ready' | 'refused';
   problem: string | null;
@@ -94,6 +94,11 @@ export interface CriterionRowInput {
   distance: number;
   poolShort: number;
   isCalibrated: boolean;
+}
+
+// The examples pane: `isReading` while it holds the Read queue.
+export interface ExamplesPaneInput {
+  isReading: boolean;
 }
 
 // The examples pane's filters as set now; `filter` is the text filter on ids, `''` for none. A layout's filter
@@ -171,9 +176,11 @@ export interface ReadAnswersInput {
 
 // The judge view's head. `kind` is `none` with no example under the cursor, `reading` while it is read, `failed`
 // when the read failed (`problem` its line), and `shown` with `example` and `label` (its current answer, null for
-// none) filled; both are null otherwise. While `kind` is not `shown`, no other judge part draws.
+// none) filled; both are null otherwise. While `kind` is not `shown`, no other judge part draws. `isReading` in the
+// read view, whose example has no answer.
 export interface JudgeHeadInput {
   kind: 'none' | 'reading' | 'failed' | 'shown';
+  isReading: boolean;
   problem: string | null;
   example: {
     id: string;
@@ -304,7 +311,6 @@ export interface JudgeTextInput {
 // The kit every Labels part draws with: the base kit, its keys in the part's scope.
 export interface LabelsKit extends BaseKit {}
 export interface CriteriaKit extends LabelsKit {
-  status(parent: HTMLElement): HTMLElement;
   rows(parent: HTMLElement): HTMLElement;
 }
 export interface ExamplesKit extends LabelsKit {
@@ -347,7 +353,11 @@ export interface LabelsLayout {
     input: CriterionRowInput,
     kit: RowKit,
   ): HTMLElement;
-  examples?(parent: HTMLElement, kit: ExamplesKit): LabelsPane;
+  examples?(
+    parent: HTMLElement,
+    input: ExamplesPaneInput,
+    kit: ExamplesKit,
+  ): LabelsPane;
   filters?(
     parent: HTMLElement,
     input: FiltersInput,

@@ -70,7 +70,7 @@ the private home; the app runs it and reads its JSON. A decision here stands unl
 - The page holds three panes side by side: criteria, examples, and the judge view.
 
   ```
-  [criteria: status · Read row · rows] │ [examples: header · chips · / box · rows]  │ [judge: head · grading block · conversation · answers · judge text]
+  [criteria: Read row · status · rows] │ [examples: header · chips · / box · rows]  │ [judge: head · grading block · conversation · answers · judge text]
                      Read row picked → │ [queue:    header · counts · rows]         │ [read:  head · conversation · read answers]
   ```
 
@@ -138,7 +138,8 @@ the private home; the app runs it and reads its JSON. A decision here stands unl
 
 ## Criteria
 
-- The criteria pane opens on the **Read row**, then one row per criterion doc-trial reports.
+- The criteria pane opens on the **Read row**, then the status line (States, below), then one row per criterion
+  doc-trial reports.
   - The Read row shows `Read`, and once the queue was read `<read> of <target>` (`14 of 40`). Its cursor puts the
     examples pane and the judge view in Read mode (Read mode, below). `gg`, or `k` from the first criterion, reaches
     it; `j` from it goes to the first criterion and `G` to the last.
@@ -267,7 +268,9 @@ never draws a long conversation again.
   the cursor moves on, and `u` undoes it. Calibration skips it as it skips not applicable.
 - `K` keeps an answer that waits to be re-confirmed: doc-trial re-stamps it under the current criterion and evidence,
   and the cursor moves on as after an answer. On an example with no re-confirm waiting, `K` writes nothing and logs
-  it. A new answer (`y`, `n`, `a` or `b`) replaces the old one instead.
+  it. A new answer (`y`, `n`, `a` or `b`) replaces the old one instead. A keep sends no note: a note waiting for the
+  example stays for its next answer, and the toast reads `Keep sends no note: <example>'s note waits for the next
+  answer`.
 - After an answer, the cursor moves to the next example in the filtered list, after the answered one, that needs a
   label (no answer, a stale one or one waiting to be re-confirmed, not dropped), wrapping to the list's start. With
   none, it stays.
@@ -296,7 +299,7 @@ criterion shown and writes free notes, which doc-trial later groups into failure
   scope (`labels.read`), and holds no criterion, so no criterion's examples are read meanwhile. Any criterion row's
   cursor puts both back. The queue is read once the Read row rests and again after each change main reports; the
   read view once the queue cursor rests.
-- **The queue** lists `read queue`'s examples in doc-trial's order (round-robin across the pools, stable). Its header
+- **The queue** takes the examples pane, titled `Queue`, and lists `read queue`'s examples in doc-trial's order (round-robin across the pools, stable). Its header
   (`queueHeader`) holds the `R` hint and three neutral Tags: `<read> of <target>`, `<count> kinds` (`1 kind`;
   `no kinds yet` before the first grouping) and, once grouped, `<n> added in the last 10`.
   - A row (`queueRow`) shows the id, `wrong` (`error` Tag), `fine` (`success` Tag) or `—` for an example not read
@@ -304,7 +307,8 @@ criterion shown and writes free notes, which doc-trial later groups into failure
     no task line. The cursor row carries its cursor prompt.
   - The cursor starts on the first example not read yet.
 - **The read view** draws `judgeHead` and `conversation` for the cursor queue example, built with no criterion: no
-  grading block, no `look here`, nothing dimmed, and no judge text. Under it, `readAnswers`:
+  answer in the head (a dropped example keeps its `dropped` Tag), no grading block, no `look here`, nothing dimmed,
+  and no judge text. Under it, `readAnswers`:
   - two rows under the head `Your read`: `w` **Something went wrong** and `f` **Fine**, the current read's row
     selected;
   - the note box, the note line (as in the judge view, for reads) and the key row (`s skip`, `i note`, `u undo`).

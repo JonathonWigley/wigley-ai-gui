@@ -153,10 +153,15 @@ function exampleView(
 }
 
 // Evidence item `n`, a judged message unless given; `focus` makes it a
-// moment.
+// moment, `task` the opening task.
 function evidence(
   n: number,
-  options: { kind?: EvidenceKind; focus?: boolean; judged?: boolean } = {},
+  options: {
+    kind?: EvidenceKind;
+    focus?: boolean;
+    judged?: boolean;
+    task?: boolean;
+  } = {},
 ): EvidenceItem {
   const kind = options.kind ?? 'message';
   return {
@@ -165,6 +170,7 @@ function evidence(
     kind,
     judged: options.judged ?? true,
     focus: options.focus ?? false,
+    task: options.task ?? false,
     text: kind === 'call' ? null : `said ${n}`,
     call:
       kind === 'call'
@@ -1331,7 +1337,12 @@ describe('labels view judge', () => {
       answers: {
         show: showing({
           evidence: [
-            evidence(1, { kind: 'user', judged: false, focus: true }),
+            evidence(1, {
+              kind: 'user',
+              judged: false,
+              focus: true,
+              task: true,
+            }),
             evidence(2),
             evidence(3, { judged: false }),
           ],
@@ -1472,7 +1483,29 @@ describe('labels view judge', () => {
 
     expect(invokesOf(setup, 'keep')).toEqual([['a-near', 'e1']]);
     expect(setup.logs).toContain('kept e1');
+    expect(setup.toasts).toEqual([]);
     expect(cursor(setup)).toBe('e2');
+  });
+
+  it('keep_PendingNote_ToastsAndTheNoteStillWaits', async () => {
+    const setup = await labelsSetup({ rows: { 'a-near': RECONFIRM_ROWS } });
+    setup.commands.activate();
+    setup.commands.note();
+    typeInto(setup, 'labels-note-input', 'why');
+    setup.commands.boxAccept();
+
+    setup.commands.keep();
+    await settle();
+    setup.commands.listUp();
+    await setup.rest();
+
+    expect(invokesOf(setup, 'keep')).toEqual([['a-near', 'e1']]);
+    expect(setup.toasts).toEqual([
+      ["Keep sends no note: e1's note waits for the next answer", 'info'],
+    ]);
+    expect(textOf(findAll(setup.sheet, 'labels-judge-note')[0])).toBe(
+      'Note, sent with the next answer: why',
+    );
   });
 
   it('keep_NoReconfirm_LogsAndSendsNothing', async () => {
@@ -1870,14 +1903,15 @@ describe('labels view read mode', () => {
     expect(cursor(setup)).toBe('r1');
   });
 
-  it('read_FInReadMode_DoesNotCycleTheHome', async () => {
+  it('read_PanesTitleTheQueueAndTheHeadShowsNoAnswer', async () => {
     const setup = await readSetup();
 
-    setup.commands.readFine();
-    await settle();
+    const titles = findAll(setup.sheet, 'ui-section-header-text').map(textOf);
+    const [head] = findAll(setup.sheet, 'labels-judge-head');
 
-    expect(setup.scopes.at(-1)).toBe('queue');
-    expect(setup.places.at(-1)?.home).toBe('all');
+    expect(titles).toContain('Queue');
+    expect(titles).not.toContain('Examples');
+    expect(findAll(head, 'labels-answer-none')).toEqual([]);
   });
 
   it('read_Changed_ReadsTheQueueAndViewNotTheExamples', async () => {

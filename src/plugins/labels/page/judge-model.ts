@@ -41,8 +41,8 @@ const FALLBACK_MEANINGS: Record<'yes' | 'no' | 'na', string> = {
 // the judge reads them; a focus call is a `call` entry of its own; a final
 // message follows a `divider` counting its turn's calls and forms. The
 // opening task, the item doc-trial marks `task`, counts as judged: the judge
-// reads it in its own task slot. `read` mode judges every item, focuses none and makes no
-// `call` entry.
+// reads it in its own task slot. `read` mode judges every item, focuses none
+// and makes no `call` entry.
 export function conversationEntries(
   evidence: readonly EvidenceItem[],
   mode: 'grade' | 'read',

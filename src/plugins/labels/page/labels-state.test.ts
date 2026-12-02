@@ -571,25 +571,57 @@ describe('labelsReducer', () => {
     expect([state.example, state.pendingExample]).toEqual(['e2', null]);
   });
 
+  const WHY = { criterion: 'a-near', example: 'e2', text: 'why' };
+
   it.each([
-    { name: 'to next', next: 'e4', hasUserMoved: false, cursor: 'e4' },
-    { name: 'none next', next: null, hasUserMoved: false, cursor: 'e2' },
-    { name: 'after a user move', next: 'e4', hasUserMoved: true, cursor: 'e2' },
-  ])('answered_$name', ({ next, hasUserMoved, cursor }) => {
+    {
+      name: 'to next',
+      next: 'e4',
+      hasUserMoved: false,
+      keepsNote: false,
+      cursor: 'e4',
+      note: null,
+    },
+    {
+      name: 'none next',
+      next: null,
+      hasUserMoved: false,
+      keepsNote: false,
+      cursor: 'e2',
+      note: null,
+    },
+    {
+      name: 'after a user move',
+      next: 'e4',
+      hasUserMoved: true,
+      keepsNote: false,
+      cursor: 'e2',
+      note: null,
+    },
+    {
+      name: 'a keep',
+      next: 'e4',
+      hasUserMoved: false,
+      keepsNote: true,
+      cursor: 'e4',
+      note: WHY,
+    },
+  ])('answered_$name', ({ next, hasUserMoved, keepsNote, cursor, note }) => {
     const state = reduce(
       readNear(),
       { type: 'move', pane: 'examples', to: 'down' },
-      { type: 'setNote', criterion: 'a-near', example: 'e2', text: 'why' },
+      { type: 'setNote', ...WHY },
       {
         type: 'answered',
         criterion: 'a-near',
         example: 'e2',
         next,
         hasUserMoved,
+        keepsNote,
       },
     );
 
-    expect([state.example, state.pendingNote]).toEqual([cursor, null]);
+    expect([state.example, state.pendingNote]).toEqual([cursor, note]);
   });
 
   it('answered_OtherExample_LeavesThePendingNote', () => {
@@ -603,6 +635,7 @@ describe('labelsReducer', () => {
         example: 'e1',
         next: 'e2',
         hasUserMoved: false,
+        keepsNote: false,
       },
     );
 
@@ -755,14 +788,40 @@ describe('labelsReducer', () => {
     ]);
   });
 
-  it('queueFailed_InReadMode_ClearsTheQueueAndKeepsTheProblem', () => {
-    const state = reduce(reading(), {
-      type: 'queueFailed',
-      problem: 'unreadable',
-    });
+  it.each([
+    {
+      name: 'queueFailed',
+      start: reading,
+      failed: { type: 'queueFailed', problem: 'unreadable' },
+      reread: queueRead(),
+      cursor: (state: LabelsPageState) => state.readExample,
+      moved: 'q2',
+    },
+    {
+      name: 'examplesFailed',
+      start: readNear,
+      failed: {
+        type: 'examplesFailed',
+        criterion: 'a-near',
+        problem: 'unreadable',
+      },
+      reread: read(ROWS),
+      cursor: (state: LabelsPageState) => state.example,
+      moved: 'e2',
+    },
+  ] as const)(
+    '$name_TheNextReadPutsTheCursorBack',
+    ({ start, failed, reread, cursor, moved }) => {
+      const failedState = reduce(
+        start(),
+        { type: 'move', pane: 'examples', to: 'down' },
+        failed,
+      );
+      const landed = reduce(failedState, reread);
 
-    expect([state.queue, state.queueProblem]).toEqual([null, 'unreadable']);
-  });
+      expect([cursor(failedState), cursor(landed)]).toEqual([null, moved]);
+    },
+  );
 
   it('writeStartedThenEnded_SetsThenClearsIsWriting', () => {
     const writing = reduce(readNear(), { type: 'writeStarted' });
