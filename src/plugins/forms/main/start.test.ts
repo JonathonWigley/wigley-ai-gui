@@ -907,10 +907,14 @@ describe('forms main part', () => {
     const { harness, sessions, forms } = startWithToolSessions();
     const toolSession = sessions.connect('app-a');
     const confirms = harness.state.read(formsConfirmsSlot, 'test');
-    void toolSession.call('ask_round', FIRST_ROUND_ARGS, {
-      toolUseId: null,
-      signal: live(),
-    });
+    // The stop at the end rejects this call (its session ended unanswered), so
+    // the test takes its outcome up front to keep the rejection handled.
+    const asked = Promise.allSettled([
+      toolSession.call('ask_round', FIRST_ROUND_ARGS, {
+        toolUseId: null,
+        signal: live(),
+      }),
+    ]);
     await flush();
     const abort = new AbortController();
 
@@ -934,6 +938,7 @@ describe('forms main part', () => {
     abort.abort();
     await confirmed;
     await harness.stop();
+    await asked;
   });
 
   // Breaks if start stops clearing the keys an earlier start left: that start's
@@ -953,11 +958,13 @@ describe('forms main part', () => {
     await flush();
     expect(confirms.all().size).toBe(1);
 
-    // Stopping does not settle the open confirm, so the test settles it once
-    // the part is down; the key stays standing.
+    // The test takes the confirm's outcome before stopping, so a rejection
+    // the stop causes is handled, and settles it once the part is down; the
+    // key stays standing.
+    const settled = Promise.allSettled([confirmed]);
     await harness.stop();
     abort.abort();
-    await Promise.allSettled([confirmed]);
+    await settled;
     expect(confirms.all().size).toBe(1);
 
     await harness.restart();

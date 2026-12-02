@@ -339,6 +339,7 @@ export function createReviewHold(deps: {
       }
     } catch (error: unknown) {
       log(`review release of ${formId} failed: ${errorText(error)}`);
+      leave(formId);
     }
   };
 

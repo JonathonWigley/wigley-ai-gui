@@ -549,6 +549,9 @@ describe('createReviewHold', () => {
 
     expect(presented).toEqual(['f-2']);
     expect(hold.logs).toEqual(['review release of f-1 failed: boom']);
+    expect(
+      (hold.held.get(OWNER) ?? []).map((round) => round.roundId),
+    ).not.toContain('f-1');
   });
 
   // Breaks if a form that moved on while held keeps its `held` entry.

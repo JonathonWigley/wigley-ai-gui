@@ -426,7 +426,7 @@ describe('createAgentFormChannelPresenter', () => {
         { formId: 'fc', owner: 'app-c', leads: false },
       ],
       closes: [] as string[],
-      marked: ['lead'],
+      marked: ['lead', 'lead'],
     },
     {
       case: 'a close leaving the oldest form and a leading one',
@@ -436,7 +436,7 @@ describe('createAgentFormChannelPresenter', () => {
         { formId: 'fl', owner: 'app-l', leads: true },
       ],
       closes: ['fc'],
-      marked: ['alpha', 'gamma', 'lead', 'lead'],
+      marked: ['alpha', 'alpha', 'lead', 'lead'],
     },
   ])('rowMark_LeadingFormOpen_NamesIt: $case', ({ shows, closes, marked }) => {
     const { marks, presenter } = setUp(

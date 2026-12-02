@@ -129,12 +129,8 @@ export function createAgentFormChannelPresenter<Form, Body>(deps: {
     listener: AgentFormListener<Body>,
     quiet: boolean,
   ) => {
-    const isBehindALeadingForm =
-      form.leads !== true && newestLeadingFormIn(form.sessionId) !== undefined;
     open.set(form.formId, { form, listener, quiet });
-    if (!isBehindALeadingForm) {
-      markRowOf(form);
-    }
+    markRowOf(firstFormShownIn(form.sessionId)?.form ?? form);
     channel.send('formShown', form);
     log(`form shown: ${form.label}`);
     if (!quiet) {

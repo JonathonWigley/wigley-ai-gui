@@ -62,14 +62,14 @@ export interface ActionInput {
 
 // `badge` is the workflow's letter (`S`), `workflowLabel` its word (`Small`), `stage` the stage's id (`build`), `label`
 // its word (`Build`), `status` what it is doing, `statusText` the two as one (`Build · running`), `detail` its line
-// (`3/7 · Claim grants`, or ''), `countdown` the seconds left (`9s`) or null, `mainAction` the stage's main
-// action, null when it has none, `onRowLabel` whether the row's own label already says the stage's state, and
-// `progress` what the stage shows after its word on the chip, its separator included (` 3/8`), or ''.
-// On a base, every stage field is the base's and `nested` is the claimed run's badge, its badge's CSS colour
-// (`badgeColor`), word, stage label, chip progress and status, null while that run draws no stage; `detail`, `countdown` and `mainAction` stay the claimed run's ('' and
-// null with none), and `onRowLabel` is false. With no base `nested` is null. `slim` is true on the compact chip a slim
-// row (a manager's worker) draws on its title line, whose input carries no `nested`, `countdown` or `mainAction`;
-// `default` draws it as the badge and the stage tag alone (`S Make 2/5`).
+// (`3/7 · Claim grants`, or ''), `countdown` the seconds left (`9s`) or null, `mainAction` the stage's main action,
+// null when it has none, `onRowLabel` whether the row's own label already says the stage's state, and `progress` what
+// the stage shows after its word on the chip, its separator included (` 3/8`), or ''. On a base, every stage field is
+// the base's and `nested` is the claimed run's badge, its badge's CSS colour (`badgeColor`), word, stage label, chip
+// progress and status, null while that run draws no stage; `detail`, `countdown` and `mainAction` stay the claimed
+// run's ('' and null with none), and `onRowLabel` is false. With no base `nested` is null. `slim` is true on the
+// compact chip a slim row (a manager's worker) draws on its title line, whose input carries no `nested`, `countdown` or
+// `mainAction`; `default` draws it as the badge and the stage tag alone (`S Make 2/5`).
 export interface ChipInput {
   badge: string;
   workflowLabel: string;
