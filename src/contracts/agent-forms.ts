@@ -75,7 +75,9 @@ export interface HeldAgentAnswers<Form, Body> extends HeldAgentForm<Form> {
 // Which session presents an owner's forms. `routeOf` is asked as each form
 // opens and again at each `onChanged`; null shows the form in its owner's own
 // popup. `held` runs once when a form becomes held, and once more each time a
-// route change moves its hold to another `presentIn`.
+// route change moves its hold to another `presentIn`. A shown form moves only
+// when its `presentIn` changes: a new `label` for the same session keeps the
+// label it shows under.
 export interface AgentFormRouting<Form, Body = unknown> {
   routeOf(ownerSessionId: string, form: Form): AgentFormRoute | null;
   onChanged(listener: () => void): Disposable;
@@ -92,7 +94,8 @@ export type AgentFormAnsweredBy = 'user' | 'reviewer';
 // calls no `presenter.show`; its move to shown calls `show`, and its end calls
 // `presenter.close(formId)` as a shown form's does. A form whose answers are
 // held is open and shows nowhere; a route change that stops holding them for
-// the same session releases them.
+// the same session releases them. After the service's `detach`, `heldForm` and
+// `heldAnswers` still answer, while every other method returns `not-held`.
 export interface AgentFormHolds<Form, Body> {
   // The held form with this id while it is open and its session live, else null.
   heldForm(formId: string): HeldAgentForm<Form> | null;
@@ -107,7 +110,8 @@ export interface AgentFormHolds<Form, Body> {
   // Ends the form submitted with the held body, answered by the user.
   releaseAnswers(formId: string): 'released' | 'not-held';
   // Records `callouts` with the held body in the saved form, then shows
-  // `form` where its route says now, with the held body as its draft.
+  // `form` where its route says now, with the held body read against `form`
+  // as its draft.
   returnAnswers(
     formId: string,
     form: Form,

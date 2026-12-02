@@ -31,8 +31,9 @@ export interface AgentFormChannelPresenter<
 // Shows forms on the page over the type's channel, each marked on the row of
 // the session that shows it with `markText` of its owner's row label and
 // `markAction`; refuses the owner's close while the form is open, cancels the
-// form when the close key closes the owner at once, and releases the showing
-// row once the last form it shows closes.
+// form when the close key closes the owner at once, and, as a form closes,
+// marks the showing row again from the first form it still shows, or releases
+// it once the last one closes.
 // Registers its channel handlers and close guard once, which the plugin's stop
 // removes. `source` names the alert open count and `alertNoun` what it counts;
 // `noun` names one form in the refusal, which a close and a switch-off read
@@ -60,8 +61,13 @@ export function createAgentFormChannelPresenter<Form, Body>(deps: {
     [...open.values()].filter(
       (entry) => entry.form.ownerSessionId === sessionId,
     );
-  const isShowingAForm = (sessionId: string) =>
-    [...open.values()].some((entry) => entry.form.sessionId === sessionId);
+  const firstFormShownIn = (sessionId: string) =>
+    [...open.values()].find((entry) => entry.form.sessionId === sessionId);
+  const markRowOf = (form: PresentedAgentForm<Form, Body>) =>
+    sessions.mark(form.sessionId, {
+      text: deps.markText(sessions.label(form.ownerSessionId) ?? form.label),
+      action: deps.markAction,
+    });
 
   // The form whose `finish` the page invoked, while that handler runs.
   let finishingFormId: string | null = null;
@@ -117,10 +123,7 @@ export function createAgentFormChannelPresenter<Form, Body>(deps: {
     quiet: boolean,
   ) => {
     open.set(form.formId, { form, listener, quiet });
-    sessions.mark(form.sessionId, {
-      text: deps.markText(sessions.label(form.ownerSessionId) ?? form.label),
-      action: deps.markAction,
-    });
+    markRowOf(form);
     channel.send('formShown', form);
     log(`form shown: ${form.label}`);
     if (!quiet) {
@@ -140,8 +143,11 @@ export function createAgentFormChannelPresenter<Form, Body>(deps: {
     if (!entry.quiet) {
       updateOpenCount();
     }
-    if (!isShowingAForm(entry.form.sessionId)) {
+    const remaining = firstFormShownIn(entry.form.sessionId);
+    if (remaining === undefined) {
       sessions.release(entry.form.sessionId);
+    } else {
+      markRowOf(remaining.form);
     }
   };
 

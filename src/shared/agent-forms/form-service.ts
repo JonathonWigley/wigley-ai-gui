@@ -212,7 +212,7 @@ function finishedPayload<Form, Body, Payload>(
 
 // `last` holds submitted answers the user or the reviewer gave to the form
 // `formFingerprint` names, which a re-send of that form gets back.
-function isUserSubmitted<Form, Body>(
+function isSubmittedAnswersOf<Form, Body>(
   last: FinishedForm<Form, Body>,
   formFingerprint: string,
 ): boolean {
@@ -1018,7 +1018,7 @@ async function openParsedForm<Form, Body, Payload>(
   if (
     open === null &&
     last !== null &&
-    isUserSubmitted(last, formFingerprint)
+    isSubmittedAnswersOf(last, formFingerprint)
   ) {
     return finishedPayload(session.type, last);
   }
@@ -1312,7 +1312,7 @@ async function autoAnswerForm<Form, Body, Payload>(
     return unreturned;
   }
   const last = session.lastFinished;
-  if (last !== null && isUserSubmitted(last, formFingerprint)) {
+  if (last !== null && isSubmittedAnswersOf(last, formFingerprint)) {
     return finishedPayload(session.type, last);
   }
   const replaysLastAutoAnswered =
@@ -1498,8 +1498,8 @@ function findHeldSubmit<Form, Body, Payload>(
 }
 
 // Records the reviewer's `callouts` with the held answers, then shows `form`
-// where its route says now with those answers as its draft; the user's next
-// submit may be held again.
+// where its route says now with those answers read against `form` as its
+// draft; the user's next submit may be held again.
 function returnSubmit<Form, Body, Payload>(
   owned: OwnedHeldSubmit<Form, Body, Payload>,
   form: Form,
@@ -1514,7 +1514,7 @@ function returnSubmit<Form, Body, Payload>(
     session,
     open,
     placeOf(session, form, routeOf(session, form)),
-    held.body,
+    open.latestBody,
   );
 }
 

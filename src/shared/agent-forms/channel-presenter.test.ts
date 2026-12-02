@@ -391,6 +391,31 @@ describe('createAgentFormChannelPresenter', () => {
     ]);
   });
 
+  // Breaks: the row still naming the owner whose form closed.
+  it("marks a presenting session again from its remaining form's owner as another closes", () => {
+    const { marks, presenter } = setUp(
+      new Map([
+        ['app-a', 'alpha'],
+        ['app-c', 'gamma'],
+      ]),
+    );
+    presenter.show(
+      { ...FORM, formId: 'fa', sessionId: 'app-b', ownerSessionId: 'app-a' },
+      fakeListener().listener,
+    );
+    presenter.show(
+      { ...FORM, formId: 'fc', sessionId: 'app-b', ownerSessionId: 'app-c' },
+      fakeListener().listener,
+    );
+
+    presenter.close('fc');
+
+    expect(marks.at(-1)).toEqual({
+      text: 'Round from alpha',
+      action: 'answer',
+    });
+  });
+
   it('serves open forms with their latest draft and passes drafts on', () => {
     const { presenter, openForms, saveDraft } = setUp();
     const { listener, drafts } = fakeListener();

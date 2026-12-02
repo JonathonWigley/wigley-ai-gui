@@ -19,10 +19,11 @@ import {
   type ToolSession,
 } from './sessions/contract';
 
-// What a fake chat's sends record and answer: `sent` gains each message,
-// `into` true for one sent into the running turn; `sendIntoTurn` resolves
-// `intoTurn`, false by default; `profileOf` answers each session's profile,
-// none by default.
+// What a fake chat's sends record and answer: `sent` gains each message `send`
+// sends, `into` false, and each `sendIntoTurn` tries, `into` true, whether or
+// not it joins the turn; `sendIntoTurn` resolves `intoTurn`, false by default,
+// as a declined send does; `profileOf` answers each session's profile, none
+// by default.
 export interface FakeChatSends {
   sent?: { sessionId: string; text: string; into: boolean }[];
   intoTurn?: boolean;

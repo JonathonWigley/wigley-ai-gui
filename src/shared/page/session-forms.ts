@@ -55,8 +55,9 @@ export interface SessionFormsState<
   view: SessionFormsView<FormView>;
   // Where keeping the form from the cancel prompt returns.
   confirmReturnView: FormView | 'review';
-  // The forms a `formClosed` removed with edits not saved, since the last
-  // `formShown`; a `formShown` of one of them keeps its edits.
+  // The forms a `formClosed` removed with edits not saved and no send under
+  // way, since the last `formShown`; a `formShown` of one of them keeps its
+  // edits.
   closedUnsaved: Form[];
 }
 
@@ -392,9 +393,10 @@ function keptEdits<Form extends SessionForm>(
   return { ...carried, sessionId, ownerSessionId, label, sending: null };
 }
 
-// A form closed with edits not saved joins `closedUnsaved`. The active form
-// closing makes the focused session's next open form active in `formView`,
-// or leaves the session focused with no form.
+// A form closed with edits not saved joins `closedUnsaved`, unless it closed
+// while sending: its finish ended it. The active form closing makes the
+// focused session's next open form active in `formView`, or leaves the
+// session focused with no form.
 function closeForm<Form extends SessionForm, FormView extends string>(
   state: SessionFormsState<Form, FormView>,
   formId: string,
@@ -405,10 +407,10 @@ function closeForm<Form extends SessionForm, FormView extends string>(
     return state;
   }
   const forms = state.forms.filter((form) => form.formId !== formId);
-  const closedUnsaved =
-    saveState(closed) === 'saved'
-      ? state.closedUnsaved
-      : [...state.closedUnsaved, closed];
+  const keepsEdits = closed.sending === null && saveState(closed) !== 'saved';
+  const closedUnsaved = keepsEdits
+    ? [...state.closedUnsaved, closed]
+    : state.closedUnsaved;
   const kept = { ...state, forms, closedUnsaved };
   if (formId !== state.activeFormId) {
     return kept;

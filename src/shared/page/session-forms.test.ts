@@ -265,6 +265,17 @@ describe('the session form queue', () => {
       forms: [],
       closedUnsaved: [unsaved],
     },
+    {
+      case: 'a form closed by its own finish does not carry its edits',
+      before: unsaved,
+      actions: [
+        { type: 'sendStarted', formId: 'a1', kind: 'submitted' },
+        { type: 'formClosed', formId: 'a1' },
+        { type: 'formShown', form: movedA1 },
+      ],
+      forms: [movedA1],
+      closedUnsaved: [],
+    },
   ])(
     "a form main closes and shows again keeps the page's unsaved edits: $case",
     ({ before, actions, forms, closedUnsaved }) => {

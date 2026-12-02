@@ -7303,6 +7303,14 @@ describe('createChatSessions attaching', () => {
       calls: [],
     },
     {
+      call: 'pickControl',
+      act: (test: ReturnType<typeof setUp>) =>
+        test.chat.pickControl(ROW_ID, 'effort', 'high'),
+      throws: `session ${ROW_ID} is still attaching`,
+      logged: null,
+      calls: [],
+    },
+    {
       call: 'clear',
       act: (test: ReturnType<typeof setUp>) => test.chat.clear(ROW_ID),
       throws: `session ${ROW_ID} is still attaching`,
@@ -10749,6 +10757,12 @@ describe('createChatSessions harness leave and return', () => {
       queues: false,
       act: (test: Awaited<ReturnType<typeof started>>) =>
         test.chat.setControl(ROW_ID, 'mode', 'plan'),
+    },
+    {
+      given: 'pickControl',
+      queues: false,
+      act: (test: Awaited<ReturnType<typeof started>>) =>
+        test.chat.pickControl(ROW_ID, 'mode', 'plan'),
     },
     {
       given: 'sendNow',
