@@ -701,7 +701,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  of a link or rules change, into its running turn, else as owed text that leads its next turn's first
                  message through chat's `addSendPrefix`; `rules-tool.ts`: the `set_worker_rules` tool); its demo step's main half,
                  its self-test script, and `drive-actions.ts`: the `managers.seed` drive action, a manager with owned and
-                 connected workers attached), page/ (the Managers section at the top of the side bar, each worker nested
+                 connected workers attached; `managers.setRules`, a manager's worker rules set as `set_worker_rules` does), page/ (the Managers section at the top of the side bar, each worker nested
                  under its manager on a slim row with its worker line (`worker-line.ts`), each manager row drawn brief
                  (`briefTopRows`: a high-level card), a manager session's hub sections through chat's `addSidePart`
                  (`hub-sections.ts`: Initiatives, each open ask with its workers from `initiatives-model.ts`, and

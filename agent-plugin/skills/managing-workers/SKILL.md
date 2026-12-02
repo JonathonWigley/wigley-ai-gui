@@ -53,7 +53,7 @@ The user wants to know what got done and what it needs from them, not how you an
 ## Becoming a manager
 
 - When the user asks this session to manage, run `run_command` with the command `managers.toggleManager` and no
-  `session`. The command acts on the caller's own row. The row gets the `Manager` tag and moves to the Managers
+  `session`. The command acts on the caller's own row. The row gets the Manager flow and moves to the Managers
   section at the top of the side bar. Run it again to untag; the untag releases every worker to its project group.
 - The tag sets the session's model and effort from the `managers.model` and `managers.effort` settings. A session
   tagged mid-turn takes them when that turn ends. A session with no controls yet takes them when its process first

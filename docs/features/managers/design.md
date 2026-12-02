@@ -120,7 +120,7 @@ tag and at each start once `managers.json` is read, and takes it off at the unta
 - **Open count**: the base's `open` is the count of the manager's open initiatives, so the tag reads
   `Managing · 4 open`. The flow draws no pane of its own; the initiatives draw in the managers plugin's hub section.
 - **A size run nests**: a size skill the manager loads for its own edits draws as a second, smaller tag after the
-  Manager tag in the session hub's header and its strip, and its checklist keeps its own section in the hub, above
+  Manager flow's tag in the session hub's header and its strip, and its checklist keeps its own section in the hub, above
   Initiatives. It never moves the row off the Manager flow. The manager's card in the sessions side bar leaves the
   size run out.
 - **The demo's manager**: a manager row the demo step holds gets the base too, with no ledger, so it reads
