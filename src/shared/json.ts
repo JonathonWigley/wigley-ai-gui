@@ -53,6 +53,11 @@ export function userValue(
   return { isSet: true, value: parent[last] };
 }
 
+// Whether `value` is a 1-based index: an integer of 1 or more.
+export function isIndex(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1;
+}
+
 // Whether `value` is a string with at least one character.
 export function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value !== '';

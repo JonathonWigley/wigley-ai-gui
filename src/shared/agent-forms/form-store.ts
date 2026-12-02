@@ -11,7 +11,7 @@ import { type Files, readIfPresent } from '../../contracts/files';
 import type { PluginLog } from '../../contracts/log';
 import type { Paths } from '../../contracts/paths';
 import { errorText } from '../error-text';
-import { isJsonObject, type JsonObject } from '../json';
+import { isIndex, isJsonObject, type JsonObject } from '../json';
 import { createSerialQueue } from '../serial-queue';
 
 // retro's backfill reaches back 90 days (scripts/factory/ledger.py STALE_DAYS).
@@ -232,10 +232,6 @@ function numberOrZero(value: unknown): number {
   return typeof value === 'number' ? value : 0;
 }
 
-function isIndex(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 1;
-}
-
 function isSavedOutcome(value: unknown): value is SavedOutcome {
   return value === 'open' || value === 'submitted' || value === 'cancelled';
 }
@@ -255,7 +251,7 @@ function sentBackFrom(value: unknown): SentBackAnswers[] {
 
 // The review items a file lists, dropping each entry that is not an object
 // with a string `kind` and an `index` of 1 or more, and each optional field of
-// the wrong type.
+// the wrong type, a `recommend` below 1 included, as `pass_round` refuses it.
 function reviewItemsFrom(items: readonly unknown[]): AgentFormReviewItem[] {
   return items.filter(isJsonObject).flatMap((entry) => {
     const { kind, index, recommend, rationale } = entry;
@@ -267,9 +263,7 @@ function reviewItemsFrom(items: readonly unknown[]): AgentFormReviewItem[] {
       {
         kind,
         index,
-        ...(Number.isInteger(recommend)
-          ? { recommend: recommend as number }
-          : {}),
+        ...(isIndex(recommend) ? { recommend } : {}),
         ...(typeof rationale === 'string' ? { rationale } : {}),
         ...(typeof action === 'string' ? { recommend_action: action } : {}),
       },

@@ -186,7 +186,8 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   runs; it then sends the reviewing session a message naming the round and its items.
 
 - **`answer_round`** — takes `round_id`, `answers` (per item `kind`, `index` and `entry`,
-  the answer as the saved body holds it) and the same optional `items` and `note`. It
+  the answer's `choice`, `action`, `not_applicable` and `notes`; any other field, such as
+  `dont_ask`, is dropped) and the same optional `items` and `note`. It
   fails for an item with a choice that approves an action. When every question and
   finding is answered, the asking call returns the answers at once with
   `answered_by: "reviewer"`; otherwise the form shows with the answers filled in.
@@ -365,7 +366,9 @@ a later one replacing them; `release_round` and `return_round` leave them as the
 that session had none yet. `review` holds `items` (the call's `items`, each with `kind`,
 `index` and the `recommend`, `rationale` and `recommend_action` it set, `[]` when it sent
 none), `answers` (`null` from `pass_round`; from `answer_round`, each `kind`, `index` and
-`entry` it answered, the entry as `body` holds it, kept when the user answers the rest)
+`entry` it answered, the entry exactly as `body` holds it for that item, every field its
+kind reads included — `choice` 0 and `action` `""` when the call sent none — so a reader
+can tell the item still holds the reviewer's answer; kept when the user answers the rest)
 and `note` (the call's note trimmed, `null` when it sent none or a blank one). Both are
 `null` on a form no reviewing session reviewed, and on a file saved before the fields
 existed. `sent_back` lists each

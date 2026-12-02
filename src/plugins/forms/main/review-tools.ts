@@ -5,7 +5,7 @@ import type {
   HeldAgentAnswers,
   HeldAgentForm,
 } from '../../../contracts/agent-forms';
-import { isJsonObject, type JsonObject } from '../../../shared/json';
+import { isIndex, isJsonObject, type JsonObject } from '../../../shared/json';
 import {
   type AgentSession,
   errorResult,
@@ -34,6 +34,7 @@ import {
 import { ownerTitle } from './review';
 import {
   approvesAnyChoice,
+  bodyEntries,
   type ItemRef,
   itemsNamed,
   itemsOf,
@@ -73,10 +74,6 @@ interface ReviewArgs {
 // One `answers` entry of an answer_round call.
 interface AnswerRef extends ItemRef {
   entry: JsonObject;
-}
-
-function isIndex(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 1;
 }
 
 // The entry as a ReviewedItem with only its known fields, or null when a
@@ -182,7 +179,8 @@ function readCallouts(args: unknown): RoundCallout[] | null {
   return callouts.length === 0 ? null : callouts;
 }
 
-// The answer's entry as the saved body holds it: the reviewer's fields only.
+// The answer's entry with the reviewer's fields only, before its kind reads
+// it into the body.
 function answerEntryOf(answer: AnswerRef): Record<string, unknown> {
   const entry: Record<string, unknown> = { index: answer.index };
   for (const field of ANSWER_ENTRY_FIELDS) {
@@ -193,12 +191,22 @@ function answerEntryOf(answer: AnswerRef): Record<string, unknown> {
   return entry;
 }
 
-// The answer as the saved review records it, its entry as the body holds it.
-function reviewAnswerOf(answer: AnswerRef): AgentFormReviewAnswer {
+// The answer as the saved review records it, its entry exactly as `body`
+// holds it for the item, as its kind read it; `answerEntries` has already
+// checked the answer's kind and index against the round.
+function reviewAnswerOf(
+  kinds: readonly MainItemKind[],
+  body: FormBody,
+  answer: AnswerRef,
+): AgentFormReviewAnswer {
+  const kind = kinds.find((each) => each.spec.id === answer.kind);
+  if (kind === undefined) {
+    throw new Error(`no item kind ${answer.kind}`);
+  }
   return {
     kind: answer.kind,
     index: answer.index,
-    entry: answerEntryOf(answer),
+    entry: bodyEntries(body, kind)[answer.index - 1] as Record<string, unknown>,
   };
 }
 
@@ -446,7 +454,11 @@ export function createReviewTools(deps: {
         `The round has nothing to answer: pass it with ${ROUND_PASS_TOOL}.`,
       );
     }
-    const review = reviewOf(caller, read, answers.map(reviewAnswerOf));
+    const review = reviewOf(
+      caller,
+      read,
+      answers.map((answer) => reviewAnswerOf(kinds, body, answer)),
+    );
     if (answers.length === answerable) {
       if (service.finishHeld(roundId, body, review) === 'not-held') {
         return errorResult(notHeldText(roundId));

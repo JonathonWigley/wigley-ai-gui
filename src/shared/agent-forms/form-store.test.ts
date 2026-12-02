@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { AgentFormReview } from '../../contracts/agent-forms';
 import type { Files, WatchOptions } from '../../contracts/files';
 import type { Paths } from '../../contracts/paths';
 import { createMemoryFiles, type MemoryFiles } from '../memory-files';
@@ -242,36 +243,56 @@ describe('createFolderFormStore', () => {
     expect(store.newestFor('fp-older')?.sent_back).toEqual(expected);
   });
 
-  // Breaks if a review never reaches the disk or reads back changed.
-  it('reviewed_RecordsTheReviewAndReadsItBack', async () => {
-    const store = storeIn(formsDir);
-    const record = store.create(MINE, 'fp', ARGS, null, null);
-    nowMs = 2_000_000;
-    store.reviewed(record, {
-      reviewedBy: 'host-p',
-      items: [{ kind: 'question', index: 1, recommend: 2 }],
-      answers: null,
-      note: 'n',
-    });
-    await store.flushed();
-    const reloaded = storeIn(formsDir);
-
-    await reloaded.load();
-
-    const expected = {
-      reviewed_by: 'host-p',
-      review: {
+  // Breaks if a review never reaches the disk, reads back changed, or a
+  // later review appends to an earlier one's answers instead of replacing it.
+  it.each<{ case: string; earlier: AgentFormReview[] }>([
+    { case: 'one pass', earlier: [] },
+    {
+      case: 'a pass after an answer review',
+      earlier: [
+        {
+          reviewedBy: 'host-q',
+          items: [],
+          answers: [{ kind: 'question', index: 1, entry: { choice: 2 } }],
+          note: 'first',
+        },
+      ],
+    },
+  ])(
+    'reviewed_RecordsTheLastReviewAndReadsItBack: $case',
+    async ({ earlier }) => {
+      const store = storeIn(formsDir);
+      const record = store.create(MINE, 'fp', ARGS, null, null);
+      for (const review of earlier) {
+        store.reviewed(record, review);
+      }
+      nowMs = 2_000_000;
+      store.reviewed(record, {
+        reviewedBy: 'host-p',
         items: [{ kind: 'question', index: 1, recommend: 2 }],
         answers: null,
         note: 'n',
-      },
-    };
-    expect(await savedForm(record.id)).toMatchObject({
-      ...expected,
-      updated: 2000,
-    });
-    expect(reloaded.newestFor('fp')).toMatchObject(expected);
-  });
+      });
+      await store.flushed();
+      const reloaded = storeIn(formsDir);
+
+      await reloaded.load();
+
+      const expected = {
+        reviewed_by: 'host-p',
+        review: {
+          items: [{ kind: 'question', index: 1, recommend: 2 }],
+          answers: null,
+          note: 'n',
+        },
+      };
+      expect(await savedForm(record.id)).toMatchObject({
+        ...expected,
+        updated: 2000,
+      });
+      expect(reloaded.newestFor('fp')).toMatchObject(expected);
+    },
+  );
 
   // Breaks if a file from before the fields, or one holding a stray value,
   // fails to load or hands a reader an entry of the wrong shape.
@@ -318,6 +339,8 @@ describe('createFolderFormStore', () => {
             { kind: 'q' },
             { kind: 'q', index: 0 },
             { kind: 'q', index: 2, recommend: 'two', rationale: 'r' },
+            { kind: 'q', index: 3, recommend: 0 },
+            { kind: 'q', index: 4, recommend: -1 },
           ],
           answers: [
             { kind: 'question', index: 1, entry: { choice: 2 } },
@@ -332,13 +355,15 @@ describe('createFolderFormStore', () => {
         items: [
           { kind: 'q', index: 1 },
           { kind: 'q', index: 2, rationale: 'r' },
+          { kind: 'q', index: 3 },
+          { kind: 'q', index: 4 },
         ],
         answers: [{ kind: 'question', index: 1, entry: { choice: 2 } }],
         note: null,
       },
     },
   ])(
-    'review_FileBeforeTheFieldsOrMalformed_ReadsNull: $case',
+    'review_FileBeforeTheFieldsOrMalformed_ReadsOnlyWellFormedParts: $case',
     async ({ file, reviewedBy, review }) => {
       const older = foreignForm('900-older', 'fp-older');
       const {

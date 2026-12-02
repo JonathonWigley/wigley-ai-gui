@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
-import type { AgentFormAnsweredBy } from '../../../contracts/agent-forms';
+import type {
+  AgentFormAnsweredBy,
+  AgentFormReviewItem,
+} from '../../../contracts/agent-forms';
 import {
   approvalLine,
   blindProbeOf,
@@ -416,12 +419,8 @@ export interface ItemRef {
 }
 
 // A review's change to one item's recommendation; a field left out keeps the
-// item's own.
-export interface ReviewedItem extends ItemRef {
-  recommend?: number;
-  rationale?: string;
-  recommend_action?: string;
-}
+// item's own. The saved review records the same shape.
+export type ReviewedItem = AgentFormReviewItem;
 
 // The fields of a ReviewedItem the item's kind parses over its own.
 const REVIEW_FIELDS = ['recommend', 'rationale', 'recommend_action'] as const;

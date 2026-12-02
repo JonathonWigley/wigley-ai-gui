@@ -937,6 +937,13 @@ const FINDING_ARGS = {
   recommend_action: 'fix_now',
 };
 
+// A round whose one item is FINDING_ARGS.
+const FINDING_ROUND_ARGS = {
+  heading: 'Review',
+  overview: 'One finding.',
+  findings: [FINDING_ARGS],
+};
+
 interface RoutedSetup {
   // The worker's route over ROUTE; null for none.
   route?: Partial<PresenterRoute> | null;
@@ -1668,34 +1675,80 @@ describe('presenter route', () => {
     await routed.harness.stop();
   });
 
-  // Breaks if answer_round finishes the round without saving the review.
-  it('answerRound_AllAnswered_SavesTheReviewWithTheReviewersAnswers', async () => {
-    const routed = startRouted();
-    const asked = callAskRound(routed.worker);
-    await flush();
-    const roundId = heldRoundId(routed);
+  // Breaks if answer_round finishes the round without saving the review, or
+  // saves a reviewer's entry other than the one the saved body holds for its
+  // item, which retro reads as the user overriding the reviewer.
+  it.each([
+    {
+      case: 'a question answered with a choice',
+      args: FIRST_ROUND_ARGS,
+      answer: { kind: 'question', index: 1, entry: { choice: 2 } },
+      bodyKey: 'answers',
+    },
+    {
+      case: 'a question answered not applicable',
+      args: FIRST_ROUND_ARGS,
+      answer: { kind: 'question', index: 1, entry: { not_applicable: true } },
+      bodyKey: 'answers',
+    },
+    {
+      case: 'a finding answered with a choice under its action',
+      args: FINDING_ROUND_ARGS,
+      answer: {
+        kind: 'finding',
+        index: 1,
+        entry: { choice: 1, action: 'fix_now' },
+      },
+      bodyKey: 'finding_answers',
+    },
+    {
+      case: 'a finding answered not applicable, with no action',
+      args: FINDING_ROUND_ARGS,
+      answer: { kind: 'finding', index: 1, entry: { not_applicable: true } },
+      bodyKey: 'finding_answers',
+    },
+    {
+      case: "a finding answered with an action's header alone",
+      args: FINDING_ROUND_ARGS,
+      answer: { kind: 'finding', index: 1, entry: { action: 'follow_up' } },
+      bodyKey: 'finding_answers',
+    },
+  ])(
+    'answerRound_AllAnswered_SavesTheReviewWithTheBodysEntry: $case',
+    async ({ args, answer, bodyKey }) => {
+      const routed = startRouted();
+      const asked = callAskRound(routed.worker, args);
+      await flush();
+      const roundId = heldRoundId(routed);
 
-    await callTool(routed.presenter, 'answer_round', {
-      round_id: roundId,
-      answers: [{ kind: 'question', index: 1, entry: { choice: 2 } }],
-      note: 'sure',
-    });
-    await asked.result;
+      await callTool(routed.presenter, 'answer_round', {
+        round_id: roundId,
+        answers: [answer],
+        note: 'sure',
+      });
+      await asked.result;
 
-    expect(await savedRound(routed, roundId)).toMatchObject({
-      outcome: 'submitted',
-      answered_by: 'reviewer',
-      reviewed_by: `host-${PRESENTER}`,
-      review: {
+      const saved = await savedRound(routed, roundId);
+      const body = saved.body as Record<string, unknown[]>;
+      expect(saved).toMatchObject({
+        outcome: 'submitted',
+        answered_by: 'reviewer',
+        reviewed_by: `host-${PRESENTER}`,
+      });
+      expect(saved.review).toEqual({
         items: [],
         answers: [
-          { kind: 'question', index: 1, entry: { index: 1, choice: 2 } },
+          {
+            kind: answer.kind,
+            index: answer.index,
+            entry: body[bodyKey][answer.index - 1],
+          },
         ],
         note: 'sure',
-      },
-    });
-    await routed.harness.stop();
-  });
+      });
+      await routed.harness.stop();
+    },
+  );
 
   // Breaks if the reviewer's answers on a partly answered round are lost once
   // the user submits the rest.

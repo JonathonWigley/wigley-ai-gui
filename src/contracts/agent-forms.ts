@@ -101,7 +101,9 @@ export interface AgentFormReviewItem {
 }
 
 // One item the reviewer answered itself: its kind, 1-based index and the
-// answer entry the form's body holds for it.
+// answer entry exactly as the form's body holds it for that item, as its kind
+// read it (a choice of 0 and an action of '' when the reviewer sent none), so
+// a reader can tell whether the item still holds the reviewer's answer.
 export interface AgentFormReviewAnswer {
   kind: string;
   index: number;

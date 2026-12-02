@@ -184,25 +184,46 @@ describe('createMemoryFormStore', () => {
     expect(record.updated).toBe(3000);
   });
 
-  // Breaks if the memory store drops the review or leaves it unstamped.
-  it('reviewed_SetsTheReviewAndStamps', () => {
+  // Breaks if the memory store drops the review, leaves it unstamped, or a
+  // later review keeps an earlier one's answers instead of replacing them.
+  it.each([
+    {
+      case: 'an answer review',
+      last: {
+        reviewedBy: 'host-p',
+        items: [{ kind: 'finding', index: 2, rationale: 'r' }],
+        answers: [{ kind: 'finding', index: 1, entry: { choice: 1 } }],
+        note: null,
+      },
+    },
+    {
+      case: 'a pass after an answer review',
+      last: {
+        reviewedBy: 'host-p',
+        items: [{ kind: 'finding', index: 2, rationale: 'r' }],
+        answers: null,
+        note: null,
+      },
+    },
+  ])('reviewed_SetsTheLastReviewAndStamps: $case', ({ last }) => {
     const subject = store();
     const record = subject.create(MINE, 'f1', {}, null, null);
     expect(record).toMatchObject({ reviewed_by: null, review: null });
+    subject.reviewed(record, {
+      reviewedBy: 'host-q',
+      items: [],
+      answers: [{ kind: 'finding', index: 3, entry: { choice: 2 } }],
+      note: 'first',
+    });
     nowMs = 2_000_000;
 
-    subject.reviewed(record, {
-      reviewedBy: 'host-p',
-      items: [{ kind: 'finding', index: 2, rationale: 'r' }],
-      answers: [{ kind: 'finding', index: 1, entry: { choice: 1 } }],
-      note: null,
-    });
+    subject.reviewed(record, last);
 
     expect(record).toMatchObject({
       reviewed_by: 'host-p',
       review: {
-        items: [{ kind: 'finding', index: 2, rationale: 'r' }],
-        answers: [{ kind: 'finding', index: 1, entry: { choice: 1 } }],
+        items: last.items,
+        answers: last.answers,
         note: null,
       },
       updated: 2000,
