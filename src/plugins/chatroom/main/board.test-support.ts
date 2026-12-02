@@ -34,6 +34,8 @@ export function flow(fields: Partial<SessionFlow> = {}): SessionFlow {
     movedUpFrom: null,
     stage: 'build',
     checklist: null,
+    taskLedger: null,
+    settledTaskIds: [],
     checklistReported: false,
     plan: null,
     counters: {},

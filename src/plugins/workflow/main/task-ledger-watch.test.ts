@@ -1,0 +1,239 @@
+import { describe, expect, it } from 'vitest';
+import type { WatchOptions } from '../../../contracts/files';
+import { posixPaths } from '../../../shared/paths/posix-paths';
+import type { ChecklistItem } from '../contract';
+import { createTaskLedgerWatch } from './task-ledger-watch';
+
+const settled = () => new Promise((settle) => setImmediate(settle));
+
+const LEDGER_PATH = '/state/sessions/s1.jsonl';
+const PATH_ARGS = ['task', 'path', '--session', 's1'];
+const SHOW_ARGS = ['task', 'show', '--session', 's1', '--json'];
+const UPDATED = '2026-12-02T10:00:00Z';
+
+const T1_DONE = { id: 'T1', text: 'one', state: 'done', note: null };
+const T2_RUNNING = { id: 'T2', text: 'two', state: 'in progress', note: 'n' };
+const T3_PENDING = { id: 'T3', text: 'three', state: 'pending', note: null };
+const T4_DROPPED = { id: 'T4', text: 'four', state: 'dropped', note: null };
+
+const ITEMS: ChecklistItem[] = [
+  { id: 'T1', text: 'one', done: true, running: false },
+  { id: 'T2', text: 'two', done: false, running: true, note: 'n' },
+  { id: 'T3', text: 'three', done: false, running: false },
+];
+
+function shown(tasks: readonly object[]) {
+  return {
+    code: 0,
+    stdout: JSON.stringify({
+      version: 1,
+      ledger: 's1',
+      kind: 'session',
+      items: tasks.map((task) => ({ ...task, updated: UPDATED })),
+    }),
+    stderr: '',
+  };
+}
+
+interface FakeWatch {
+  folder: string;
+  onChange: (path: string) => void;
+  options: WatchOptions | undefined;
+  disposed: boolean;
+}
+
+// The watch over a fake `intake` answering `path` with LEDGER_PATH and `show`
+// with `show`, fake folder watches, hand-run timers, and a flow whose ledger
+// is the last fold. `runs` holds each run's args.
+function startWatch() {
+  const runs: string[][] = [];
+  let show = shown([T1_DONE, T2_RUNNING, T3_PENDING, T4_DROPPED]);
+  const watches: FakeWatch[] = [];
+  const pending = new Map<number, () => void>();
+  let nextHandle = 1;
+  let ledger: readonly ChecklistItem[] | null = null;
+  const folds: {
+    sessionId: string;
+    items: readonly ChecklistItem[];
+    live: boolean;
+  }[] = [];
+  const logs: string[] = [];
+  const watch = createTaskLedgerWatch({
+    run: async (args) => {
+      runs.push([...args]);
+      return args[1] === 'path'
+        ? { code: 0, stdout: `${LEDGER_PATH}\n`, stderr: '' }
+        : show;
+    },
+    files: {
+      watch: (folder, onChange, options) => {
+        const fake = { folder, onChange, options, disposed: false };
+        watches.push(fake);
+        return {
+          dispose: () => {
+            fake.disposed = true;
+          },
+        };
+      },
+    },
+    paths: posixPaths,
+    timers: {
+      set: (run, _ms) => {
+        const handle = nextHandle++;
+        pending.set(handle, run);
+        return handle;
+      },
+      clear: (handle) => {
+        pending.delete(handle);
+      },
+    },
+    log: (line) => logs.push(line),
+    taskLedgerOf: () => ledger,
+    fold: (sessionId, items, live) => {
+      folds.push({ sessionId, items, live });
+      ledger = items;
+    },
+  });
+  return {
+    watch,
+    runs,
+    watches,
+    folds,
+    logs,
+    setShow: (next: ReturnType<typeof shown>) => {
+      show = next;
+    },
+    armedReads: () => pending.size,
+    // Runs every armed timer, as `TASK_LEDGER_DEBOUNCE_MS` passing would.
+    passDebounce: async () => {
+      const due = [...pending.values()];
+      pending.clear();
+      for (const run of due) {
+        run();
+      }
+      await settled();
+    },
+    showRuns: () => runs.filter((args) => args[1] === 'show').length,
+  };
+}
+
+describe('createTaskLedgerWatch', () => {
+  it('Watch_ReadsOnceNotLive_LeavingDroppedOut_AndWatchesTheLedgerFolder', async () => {
+    const fake = startWatch();
+
+    fake.watch.watch('s1');
+    await settled();
+
+    expect(fake.runs).toEqual([PATH_ARGS, SHOW_ARGS]);
+    expect(fake.watches.map(({ folder }) => folder)).toEqual([
+      '/state/sessions',
+    ]);
+    expect(fake.folds).toEqual([{ sessionId: 's1', items: ITEMS, live: false }]);
+  });
+
+  it('Change_ToTheLedgerFile_ReadsLiveOnceAfterTheBurst', async () => {
+    const fake = startWatch();
+    fake.watch.watch('s1');
+    await settled();
+    fake.setShow(shown([{ ...T1_DONE }, { ...T2_RUNNING, state: 'done' }]));
+    const [folderWatch] = fake.watches;
+
+    folderWatch.onChange('s2.jsonl');
+    expect(fake.armedReads()).toBe(0);
+    folderWatch.onChange('s1.jsonl');
+    folderWatch.onChange('s1.jsonl');
+    await settled();
+    expect(fake.showRuns()).toBe(1);
+    await fake.passDebounce();
+
+    expect(fake.showRuns()).toBe(2);
+    expect(fake.folds.at(-1)).toEqual({
+      sessionId: 's1',
+      items: [ITEMS[0], { ...ITEMS[1], done: true, running: false }],
+      live: true,
+    });
+  });
+
+  it('Change_ThatLeavesTheItems_FoldsNothing', async () => {
+    const fake = startWatch();
+    fake.watch.watch('s1');
+    await settled();
+
+    fake.watches[0].options?.onMissed?.();
+    await fake.passDebounce();
+
+    expect(fake.showRuns()).toBe(2);
+    expect(fake.folds).toHaveLength(1);
+  });
+
+  it('Refresh_WithAReadArmed_ReadsOnceNow', async () => {
+    const fake = startWatch();
+    fake.watch.watch('s1');
+    await settled();
+    fake.setShow(shown([T1_DONE]));
+    fake.watches[0].onChange('s1.jsonl');
+
+    await fake.watch.refresh('s1');
+
+    expect(fake.armedReads()).toBe(0);
+    expect(fake.showRuns()).toBe(2);
+    expect(fake.folds.at(-1)).toEqual({
+      sessionId: 's1',
+      items: [ITEMS[0]],
+      live: true,
+    });
+  });
+
+  it('Refresh_BeforeTheOpeningReadSettled_ReadsAfterIt', async () => {
+    const fake = startWatch();
+    fake.watch.watch('s1');
+
+    await fake.watch.refresh('s1');
+
+    expect(fake.runs).toEqual([PATH_ARGS, SHOW_ARGS, SHOW_ARGS]);
+    expect(fake.folds.map(({ live }) => live)).toEqual([false]);
+  });
+
+  it('Watch_TwiceForOneSession_LeavesOneWatcher', async () => {
+    const fake = startWatch();
+    fake.watch.watch('s1');
+    await settled();
+
+    fake.watch.watch('s1');
+    await settled();
+    fake.setShow(shown([T3_PENDING]));
+    fake.watches[1].onChange('s1.jsonl');
+    await fake.passDebounce();
+
+    expect(fake.watches.map(({ disposed }) => disposed)).toEqual([true, false]);
+    expect(fake.showRuns()).toBe(3);
+    expect(fake.folds.at(-1)?.items).toEqual([ITEMS[2]]);
+  });
+
+  it('Intake_ExitsNonZero_LogsOnce_FoldsNothing', async () => {
+    const fake = startWatch();
+    fake.setShow({ code: 2, stdout: '', stderr: 'intake: refused\n' });
+    fake.watch.watch('s1');
+    await settled();
+
+    await fake.watch.refresh('s1');
+
+    expect(fake.folds).toEqual([]);
+    expect(fake.logs).toHaveLength(1);
+    expect(fake.logs[0]).toContain('intake: refused');
+  });
+
+  it('Dispose_ClosesTheWatch_AndStopsReads', async () => {
+    const fake = startWatch();
+    const watched = fake.watch.watch('s1');
+    await settled();
+    fake.watches[0].onChange('s1.jsonl');
+
+    watched.dispose();
+    await fake.watch.refresh('s1');
+
+    expect(fake.watches[0].disposed).toBe(true);
+    expect(fake.armedReads()).toBe(0);
+    expect(fake.showRuns()).toBe(1);
+  });
+});

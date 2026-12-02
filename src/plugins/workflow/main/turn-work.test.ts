@@ -12,7 +12,6 @@ const ROLES: Readonly<Record<string, TurnRole>> = {
   chatroom_read: 'reports',
   chatroom_post: 'reports',
   set_workflow_step: 'reports',
-  set_workflow_checklist: 'reports',
   ask_round: 'waitsOnUser',
 };
 
@@ -141,11 +140,11 @@ describe('createTurnWork', () => {
       reminderDue: true,
     },
     {
-      name: 'an Edit and a set_workflow_checklist that touches the list',
+      name: 'an Edit and an intake task write that touches the list',
       steps: [
         TURN_STARTED,
         toolStarted(MAIN_AGENT_ID, 'Edit'),
-        appToolStarted('set_workflow_checklist'),
+        toolStarted(MAIN_AGENT_ID, 'Bash'),
         TOUCH_LIST,
       ],
       reminderDue: false,

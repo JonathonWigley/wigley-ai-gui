@@ -317,7 +317,6 @@ The `auri` server offers these tools to every session, unless the row says other
 | `collect_last_audio_picker` | Re-attaches to the open audio picker, or returns the last finished one.                                                                                                                            |
 | `show_live_view`            | Streams a Unity editor's Game View into the session's Live section.                                                                                                                                |
 | `hide_live_view`            | Stops the Live section's stream.                                                                                                                                                                   |
-| `set_workflow_checklist`    | Sets the session's checklist.                                                                                                                                                                      |
 | `set_workflow_step`         | Sets the session's step in its workflow. Offered while an enabled declared workflow names a step.                                                                                                  |
 | `set_workflow_plan`         | Sets the plan folder the session's run writes. Offered while an enabled workflow uses the plan capability.                                                                                         |
 | `chatroom_post`             | Posts a message in the project's chatroom, or in another project's when it names a session there.                                                                                                  |
@@ -368,8 +367,8 @@ The `auri` plugin's hooks, in `agent-plugin/hooks/hooks.json`. Each runs a Pytho
 | -------------- | -------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------- |
 | `PreToolUse`   | `Edit\|Write\|MultiEdit\|NotebookEdit\|Bash` | `scripts/chatroom/`          | Before an edit or a commit, names another session's claim or uncommitted edits on the same paths. |
 | `PostToolUse`  | `Edit\|Write\|MultiEdit\|NotebookEdit`       | `scripts/chatroom/`          | Reports the touched paths, and says when chatroom messages wait.                                  |
-| `PreToolUse`   | `Edit\|Write\|MultiEdit\|NotebookEdit`       | `scripts/checklist/`         | In an app session, denies the main agent's edit until the session has sent a checklist.           |
-| `Stop`         | —                                            | `scripts/checklist/`         | In an app session, reminds the agent once at turn end while checklist items are open.             |
+| `PreToolUse`   | `Edit\|Write\|MultiEdit\|NotebookEdit`       | `scripts/checklist/`         | In an app session, denies the main agent's edit until the session has written its task list.      |
+| `Stop`         | —                                            | `scripts/checklist/`         | In an app session, reminds the agent after a turn that did work and left open items unchanged.    |
 | `SessionStart` | `compact`                                    | `scripts/checklist/`         | In an app session, shows the last step and checklist again after a compaction.                    |
 | `PreToolUse`   | `AskUserQuestion`                            | `scripts/ask-user-question/` | Denies the call and points the agent at the `auri` server's `ask_round` tool.                     |
 

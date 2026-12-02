@@ -1,6 +1,6 @@
 # 04 — One list, the claim and clear resets, and the reminder
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses the flow fold, the main wiring, the plan pane, the relay hook reply and the Python hook
 Wave: 2 · Depends on: 01, 02
@@ -127,3 +127,5 @@ the list unchanged, and names the item in progress.
 Commit: one commit.
 
 ## Proof
+
+Commit 2074256b · proof: diff read: conversationCleared, tracksChecklist, running-items.ts (runningItems, planIsList, planItems), ChecklistHookReply fields, checklistHookHandler deps, hook.py pinned texts present; wave 2 typecheck passed, Python parses · concerns: touchList from a plan read outside a live turn creates a harmless turn entry; start.test plan-tick row relies on one settled() covering watch, re-read and fold; oxfmt not run; workflow design.md 'planned, not built yet' left for 08

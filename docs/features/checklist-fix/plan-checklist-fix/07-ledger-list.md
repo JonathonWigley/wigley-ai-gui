@@ -1,6 +1,6 @@
 # 07 — The session list from the ledger; `set_workflow_checklist` removed
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses a file watch, an external CLI, the flow fold and the hook across the relay
 Wave: 3 · Depends on: 03, 04, 05

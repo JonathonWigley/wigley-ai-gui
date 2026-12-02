@@ -46,6 +46,8 @@ const WAITING_FLOW: SessionFlow = {
   movedUpFrom: null,
   stage: 'build',
   checklist: null,
+  taskLedger: null,
+  settledTaskIds: [],
   checklistReported: false,
   plan: null,
   counters: {},

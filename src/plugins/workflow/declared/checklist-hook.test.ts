@@ -29,10 +29,15 @@ function trackingWorkflow(fields: Partial<MainWorkflow> = {}): MainWorkflow {
 const REPORTED_CHECKLIST = {
   checklistReported: true,
   checklist: [
-    { text: 'a', done: true },
-    { text: 'b', done: false },
-    { text: 'c', done: false },
+    { id: 'T1', text: 'a', done: true },
+    { id: 'T2', text: 'b', done: false },
+    { id: 'T3', text: 'c', done: false },
   ],
+};
+
+const ONE_OPEN = {
+  checklistReported: true,
+  checklist: [{ id: 'T1', text: 'a', done: false }],
 };
 
 const LARGE = sampleDeclared('large');
@@ -88,7 +93,7 @@ const CHECKLIST_REPLY: ChecklistHookReply = {
   tracked: true,
   remind: true,
   plan: false,
-  running: { number: 2, text: 'b' },
+  running: { id: 'T2', number: 2, text: 'b' },
 };
 
 describe('checklistHookReply', () => {
@@ -128,7 +133,7 @@ describe('checklistHookReply', () => {
           { text: 't3', done: false, running: false },
         ],
         plan: true,
-        running: { number: 2, text: 't2' },
+        running: { id: null, number: 2, text: 't2' },
       },
     },
     {
@@ -214,6 +219,7 @@ describe('checklistHookHandler', () => {
       trackingWorkflowOf: () => null,
       planFormatOf: () => FORMAT,
       reminderDue: (sessionId) => sessionId === 's1',
+      refreshTasks: async () => undefined,
     });
 
     const reply = handler({ id: 's1' } as Parameters<typeof handler>[0], {});
@@ -230,4 +236,92 @@ describe('checklistHookHandler', () => {
       remind: true,
     });
   });
+
+  // `open` is 2 only when the reply came from the flow the refresh left.
+  it.each<{
+    name: string;
+    mode: string;
+    before: SessionFlow | null;
+    tracksChecklist?: boolean;
+    refreshes: boolean;
+    open: number;
+  }>([
+    {
+      name: 'a stop on a reported list',
+      mode: 'stop',
+      before: flowWith(ONE_OPEN),
+      refreshes: true,
+      open: 2,
+    },
+    {
+      name: 'an edit before any list',
+      mode: 'edit',
+      before: flowWith({}),
+      refreshes: true,
+      open: 2,
+    },
+    {
+      name: 'an edit on a reported list',
+      mode: 'edit',
+      before: flowWith(ONE_OPEN),
+      refreshes: false,
+      open: 1,
+    },
+    {
+      name: 'an edit on an untracked list',
+      mode: 'edit',
+      before: flowWith({}),
+      tracksChecklist: false,
+      refreshes: false,
+      open: 0,
+    },
+    {
+      name: 'an edit on a read plan',
+      mode: 'edit',
+      before: flowWith({ plan: PLAN_NONE_RUNNING }),
+      refreshes: false,
+      open: 1,
+    },
+    {
+      name: 'a compaction',
+      mode: 'compact',
+      before: flowWith(ONE_OPEN),
+      refreshes: false,
+      open: 1,
+    },
+    {
+      name: 'a stop with no flow',
+      mode: 'stop',
+      before: null,
+      refreshes: false,
+      open: 0,
+    },
+  ])(
+    'Handler_ReadsTheLedgerFirst_OnlyWhenTheAnswerTurnsOnIt ($name)',
+    async ({ mode, before, tracksChecklist, refreshes, open }) => {
+      let flow = before;
+      const refreshed: string[] = [];
+      const handler = checklistHookHandler({
+        ready: Promise.resolve(),
+        flowOf: () => flow,
+        workflowOf: () => null,
+        trackingWorkflowOf: () => trackingWorkflow({ tracksChecklist }),
+        planFormatOf: () => FORMAT,
+        reminderDue: () => true,
+        refreshTasks: async (sessionId) => {
+          refreshed.push(sessionId);
+          await Promise.resolve();
+          flow = flowWith(REPORTED_CHECKLIST);
+        },
+      });
+
+      const reply = await handler(
+        { id: 's1' } as Parameters<typeof handler>[0],
+        { mode },
+      );
+
+      expect(refreshed).toEqual(refreshes ? ['s1'] : []);
+      expect(reply).toMatchObject({ open });
+    },
+  );
 });

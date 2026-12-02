@@ -38,8 +38,8 @@ export type PlanListFlow = SessionFlow & {
   plan: PlanState & { progress: PlanProgress };
 };
 
-// Whether the read plan is the session's list: once a plan is read, the pane,
-// the checklist hook and `set_workflow_checklist` all take its tasks.
+// Whether the read plan is the session's list: once a plan is read, the pane
+// and the checklist hook take its tasks.
 export function planIsList(flow: SessionFlow): flow is PlanListFlow {
   return flow.plan?.progress != null;
 }

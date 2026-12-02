@@ -63,15 +63,9 @@ import { workflowManifest } from '../manifest';
 import { startPlanCapability } from '../plan/plan-capability';
 import { createPlanFold } from '../plan/plan-fold';
 import { PLAN_RUNS_FOLDER } from '../plan/plan-reports';
-import { planIsList, planItems } from '../running-items';
+import { planItems } from '../running-items';
 import { createStageList } from '../stage-list';
 import { signalOf } from './agent-signals';
-import {
-  type ChecklistReportResult,
-  checklistToolDefinition,
-  SET_WORKFLOW_CHECKLIST_TOOL,
-  startChecklistTool,
-} from './checklist-tool';
 import { registerDemoSteps } from './demo-steps';
 import { addDriveActions } from './drive-actions';
 import { createFlowStore } from './flow-store';
@@ -87,6 +81,7 @@ import {
   startStepTool,
   stepToolDefinition,
 } from './step-tool';
+import { createTaskLedgerWatch, intakeRunOf } from './task-ledger-watch';
 import { createTurnWork } from './turn-work';
 
 type WorkflowApi = MainApi<
@@ -105,12 +100,14 @@ type WorkflowApi = MainApi<
 // while a registered workflow `flagsUnclaimedWork`, tells each observer every
 // fold, open, close and replay, contributes `set_workflow_step` while a
 // workflow has a reportable stage, which lists every workflow's stages'
-// `reportedAs` and moves a flow only by its own workflow's, and
-// `set_workflow_checklist`, hands chat the session note naming both, meters
-// each session's active time and spend and appends a line to `runs.jsonl` when
-// a fold enters a stage that finishes its workflow, writes each open session's
-// flow to `workflow.flows`, and offers a drive run the two tools' reports as
-// drive actions. A demo session (an ephemeral open, or a row on the demo
+// `reportedAs` and moves a flow only by its own workflow's, watches each open
+// flow's `intake` task ledger and folds each read that changed it as
+// `tasksChanged`, a live one touching the turn's list, hands chat the session
+// note naming `intake task` and the step tool, meters each session's active
+// time and spend and appends a line to `runs.jsonl` when a fold enters a stage
+// that finishes its workflow, writes each open session's flow to
+// `workflow.flows`, and offers a drive run a step report and a task list fold
+// as drive actions. A demo session (an ephemeral open, or a row on the demo
 // harness) opens no flow, so nothing of it reaches `flows.json`; registers the
 // main halves of the `workflow.engine` demo step and the four sample workflows'
 // steps. Exports `addWorkflow`, `signal`, `observe`, and `stageFinishes` for
@@ -334,7 +331,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         apply(sessionId, { type: 'stepReported', step: stage.id }, 'live');
         return store.get(sessionId)?.stage === stage.id;
       }, false);
-    // One headless-line state per session, shared by both workflow tools.
+    // One headless-line state per session.
     const headlessLines = createHeadlessLines({
       isHeadless: (sessionId) => chat.isHeadless(sessionId),
       launchedHeadless: (sessionId) => chat.launchedHeadless(sessionId),
@@ -345,39 +342,48 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       lines: headlessLines,
     });
 
-    // Folds a reported checklist as a live event, whatever workflow holds the
-    // flow, unless the read plan is the list; `noFlow` once the part stopped.
-    const reportChecklist = (
+    // Folds a read of the session's task ledger, whatever workflow holds the
+    // flow; a live one changed the turn's list.
+    const foldTaskRead = (
       sessionId: string,
       items: readonly ChecklistItem[],
-    ) =>
-      whenReady((): ChecklistReportResult => {
-        const flow = store.get(sessionId);
-        if (flow === null) {
-          return 'noFlow';
-        }
-        if (planIsList(flow)) {
-          return 'planRun';
-        }
-        apply(sessionId, { type: 'checklistReported', items }, 'live');
+      live: boolean,
+    ) => {
+      if (store.get(sessionId) === null) {
+        return;
+      }
+      apply(sessionId, { type: 'tasksChanged', items, live }, 'observed');
+      if (live) {
         turnWork.touchList(sessionId);
-        return 'set';
-      }, 'noFlow');
-    const startChecklistToolSession = startChecklistTool({
-      reportChecklist,
-      lines: headlessLines,
+      }
+    };
+    const taskLedger = createTaskLedgerWatch({
+      run: intakeRunOf(services.processes),
+      files: services.files,
+      paths: services.paths,
+      timers: services.timers,
+      log,
+      taskLedgerOf: (sessionId) => store.get(sessionId)?.taskLedger ?? null,
+      fold: foldTaskRead,
     });
-    sessions.contributeTools(
-      [checklistToolDefinition()],
-      startChecklistToolSession,
-      {
-        mainAgentOnly: true,
-        offline: { [SET_WORKFLOW_CHECKLIST_TOOL]: WORKFLOW_OFFLINE_ANSWER },
-        turnRoles: { [SET_WORKFLOW_CHECKLIST_TOOL]: 'reports' },
-      },
-    );
+    // Each open flow's ledger watch, by session id.
+    const ledgerWatches = new Map<string, Disposable>();
+    const closeLedgerWatch = (sessionId: string) => {
+      ledgerWatches.get(sessionId)?.dispose();
+      ledgerWatches.delete(sessionId);
+    };
+    // Folds `items` as a live ledger read, with no `intake` run; resolves false
+    // for a session with no flow and once the part stopped.
+    const foldTasks = (sessionId: string, items: readonly ChecklistItem[]) =>
+      whenReady(() => {
+        if (store.get(sessionId) === null) {
+          return false;
+        }
+        foldTaskRead(sessionId, items, true);
+        return true;
+      }, false);
     if (api.drive !== null) {
-      addDriveActions(api.drive, { reportStep, reportChecklist });
+      addDriveActions(api.drive, { reportStep, foldTasks });
     }
     chat.addInstructions(SESSION_NOTE);
     registerDemoSteps(services);
@@ -533,6 +539,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         trackingWorkflowOf: (flow) => workflowOf(flow) ?? null,
         planFormatOf,
         reminderDue: (sessionId) => turnWork.reminderDue(sessionId),
+        refreshTasks: (sessionId) => taskLedger.refresh(sessionId),
       }),
     );
     api.layouts.register({ layoutTypes });
@@ -553,6 +560,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       projectDir: string,
     ) => {
       const flow = store.open(sessionId, hostSessionId, projectDir);
+      ledgerWatches.set(sessionId, taskLedger.watch(sessionId));
       tellObservers((observer) => observer.opened(flow));
     };
 
@@ -619,6 +627,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       void whenReady(() => {
         turnWork.forget(sessionId);
         runMeter.forget(sessionId);
+        closeLedgerWatch(sessionId);
         tellObservers((observer) => observer.closed(sessionId));
         store.drop(sessionId);
       }, undefined);
@@ -677,6 +686,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         for (const sessionId of store.forgetFlows(projectDir)) {
           turnWork.forget(sessionId);
           runMeter.forget(sessionId);
+          closeLedgerWatch(sessionId);
           tellObservers((observer) => observer.closed(sessionId));
         }
       },
@@ -687,12 +697,8 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
           { toolUseId: null, signal: new AbortController().signal },
         );
       },
-      callChecklistTool(sessionId, items) {
-        void startChecklistToolSession(selfTestToolSession(sessionId)).call(
-          SET_WORKFLOW_CHECKLIST_TOOL,
-          { items },
-          { toolUseId: null, signal: new AbortController().signal },
-        );
+      foldTasks(sessionId, items) {
+        void foldTasks(sessionId, items);
       },
       onMainTurnEnded(listener) {
         const registered = (sessionId: string) => listener(sessionId);
@@ -750,6 +756,9 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         isStopped = true;
         autoStart.stop();
         planCapability?.dispose();
+        for (const sessionId of [...ledgerWatches.keys()]) {
+          closeLedgerWatch(sessionId);
+        }
         return store.flushed();
       },
       exports: (consumer): WorkflowMainExports => ({

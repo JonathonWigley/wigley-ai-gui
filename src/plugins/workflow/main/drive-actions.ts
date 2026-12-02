@@ -1,23 +1,24 @@
 import type { DriveHost } from '../../../contracts/plugin';
 import { argsObject, requiredString } from '../../../shared/drive-args';
 import type { ChecklistItem } from '../contract';
-import {
-  type ChecklistReportResult,
-  parseChecklistItems,
-} from './checklist-tool';
+import { isChecklistItem } from './flow-store';
 
-// The tools' own report paths.
+const BAD_ITEMS =
+  'items must be an array of { text: string, done: boolean, running?: boolean, id?: string, note?: string }, with text not empty.';
+
 export interface WorkflowDriveDeps {
   // Resolves whether the flow took the step.
   reportStep(sessionId: string, step: string): Promise<boolean>;
-  reportChecklist(
+  // Folds the items as a live ledger read; resolves false for a session with
+  // no flow.
+  foldTasks(
     sessionId: string,
     items: readonly ChecklistItem[],
-  ): Promise<ChecklistReportResult>;
+  ): Promise<boolean>;
 }
 
-// `workflow.reportStep` and `workflow.reportChecklist`, since a fake harness makes
-// no tool call.
+// `workflow.reportStep` and `workflow.foldTasks`, since a fake harness makes
+// no tool call and writes no task ledger.
 export function addDriveActions(
   drive: DriveHost,
   deps: WorkflowDriveDeps,
@@ -35,10 +36,10 @@ export function addDriveActions(
       return { accepted };
     },
   });
-  drive.add('reportChecklist', {
+  drive.add('foldTasks', {
     description:
-      'Reports a whole checklist for a session as set_workflow_checklist does. `accepted` is false for a session with no workflow and for a plan run, whose list is its plan.',
-    args: '{ "sessionId": string, "items": { "text": string, "done": boolean, "running"?: boolean }[] }',
+      "Folds a session's task list as a live read of its intake task ledger, with no intake run. `accepted` is false for a session with no workflow.",
+    args: '{ "sessionId": string, "items": { "text": string, "done": boolean, "running"?: boolean, "id"?: string, "note"?: string }[] }',
     async run(rawArgs) {
       const args = argsObject(rawArgs);
       const sessionId = requiredString(args, 'sessionId');
@@ -46,8 +47,30 @@ export function addDriveActions(
       if (typeof items === 'string') {
         throw new Error(items);
       }
-      const result = await deps.reportChecklist(sessionId, items);
-      return { accepted: result === 'set' };
+      return { accepted: await deps.foldTasks(sessionId, items) };
     },
   });
+}
+
+// The items with only their checklist fields, or the error text for a bad
+// shape.
+function parseChecklistItems(value: unknown): readonly ChecklistItem[] | string {
+  if (!Array.isArray(value)) {
+    return BAD_ITEMS;
+  }
+  const items: ChecklistItem[] = [];
+  for (const entry of value as unknown[]) {
+    if (!isChecklistItem(entry) || entry.text === '') {
+      return BAD_ITEMS;
+    }
+    const { text, done, running, id, note } = entry;
+    items.push({
+      text,
+      done,
+      ...(running === undefined ? {} : { running }),
+      ...(id === undefined ? {} : { id }),
+      ...(note === undefined ? {} : { note }),
+    });
+  }
+  return items;
 }

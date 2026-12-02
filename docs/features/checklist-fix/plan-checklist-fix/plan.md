@@ -206,9 +206,9 @@ Critical path: 02 → 04 → 07 → 08
 - [x] [intake: the session kind and `intake task`](03-intake-session-kind.md)
 
 ### Wave 2
-- [ ] [One list, the claim and clear resets, and the reminder](04-one-list-and-reminder.md) — after 01, 02
-- [ ] [Shared intake reader](05-shared-intake-reader.md) — after 03
-- [ ] [wigley skills and the workflow-gate test on `intake task`](06-wigley-docs-intake-task.md) — after 03
+- [x] [One list, the claim and clear resets, and the reminder](04-one-list-and-reminder.md) — after 01, 02
+- [x] [Shared intake reader](05-shared-intake-reader.md) — after 03
+- [x] [wigley skills and the workflow-gate test on `intake task`](06-wigley-docs-intake-task.md) — after 03
 
 ### Wave 3
 - [ ] [The session list from the ledger; set_workflow_checklist removed](07-ledger-list.md) — after 03, 04, 05
@@ -225,7 +225,14 @@ Review base: 6351c1e4
 - 01 · standard · 4a9df2e0 (app) · a8a381e9c (ai, pushed) · diff read: busyStatus on every stage, laterGroups draw openItemState, runsTasks gone from all 7 files + fixture + auri.json; wave 1 typecheck passed · concerns: SKILL writing-auri-json line 81 still names runsTasks (task 08's doc re-read)
 - 02 · hard · cdf8cdfd · diff read: TurnRole, turnRoles, turnRoleOf, toolStarted.appTool, createTurnWork({roleOf}), reminderDue, touchList present; wave 1 typecheck passed · concerns: turnRoleOf literal only in sessions start, workflow start.test and engine-fakes (others are Picks/casts the compiler does not name); turnRoles test rows in agent-commands, chatroom, chat, forms, audio-picker, workflow start (2), plan-capability; design.md still marks roles planned (task 08)
 - 03 · deep · 6b4b9aa83 (ai) · diff read: every intake task subcommand, sessions root, <row>.lock flock, show --json shape present; both files parse · concerns: a concurrent show can see part of a batch; a crashed partial append blocks later writes until fixed by hand; lock test assumes BlockingIOError on macOS; NUL in row unguarded
+- 04 · deep · 2074256b · diff read: conversationCleared, tracksChecklist, running-items.ts (runningItems, planIsList, planItems), ChecklistHookReply fields, checklistHookHandler deps, hook.py pinned texts present; wave 2 typecheck passed, Python parses · concerns: touchList from a plan read outside a live turn creates a harmless turn entry; start.test plan-tick row relies on one settled() covering watch, re-read and fold; oxfmt not run; workflow design.md 'planned, not built yet' left for 08
+- 05 · hard · f4f55536 · diff read: SessionTask, IntakeRun, parseSessionTasks, readSessionTasks, sessionLedgerPath, PlatformPrograms.intake with candidates present; wave 2 typecheck passed · concerns: node-processes.test.ts edited outside the file list (PlatformPrograms literal); parse does not check ledger; no CHANGELOG (internal until 07); oxfmt not run
+- 06 · standard · 4efe08f31 (ai) · diff read: five skills name no set_workflow_checklist (git grep empty over marketplace and wigley-agents/tools), gate fixture changed, manifests 3.15.0; gate test parses · concerns: none
 ### Contract changes
+- 04 planIsList(flow): boolean → type predicate 'flow is PlanListFlow' (PlanListFlow exported) · why: the pane reads flow.plan.progress without a cast · consumers: 07
+- 04 planItems as planned, plus exported planItemGroups(progress, format): PlanItemGroup[] (the pane's groups() mapping) that planItems flattens · why: the pane needs group numbers · consumers: 04 pane, 07
+- 04 checklistHookReply(flow, workflow) → checklistHookReply(flow, context: ChecklistHookContext {workflow, tracking, planFormat, reminderDue}); checklistHookHandler deps as planned · consumers: 07
+- 04 ChecklistReportResult = 'set'|'noFlow'|'planRun' exported from main/checklist-tool.ts; ChecklistToolDeps and WorkflowDriveDeps reportChecklist resolve it · consumers: 07
 ### Rulings
 - Review base is the app's 6351c1e4; the ai repo's base is 1f199c7d8 (worktree ai-checklist-fix for 03/06/08, ai-checklist-fix-auri-json for 01's auri.json push) — two repos, two bases — main agent
 - 01: auri.json drop of runsTasks pushed ahead of the app (ai main a8a381e9c, wigley 3.14.2). Ruling from the worker: SidePane_RunningItems_FollowTheMarks now runs with turnRunning true, since the stage no longer sets the open-item state.
@@ -235,5 +242,11 @@ Review base: 6351c1e4
 - 03: batch refuses an empty array, non-object ops, unknown fields, non-string fields and an add whose state is not open; empty --note/--why refused · group 03
 - Preflight: src/plugins/managers/main/intake-state.ts, SessionFlow.base and MANAGER_WORKFLOW are absent on the branch, so 04 builds only the claimed-run and Checklist branches of trackingWorkflowOf and 05 writes only the session module (Managers Gaps Plan rebases onto both)
 - ai worktree ai-checklist-fix rebased onto local main (a8a381e9c, 01's pushed 3.14.2) before 06, so 06 bumps 3.14.2 to 3.15.0
+- 04: trackingWorkflowOf is workflowOf(flow) ?? null (no base on the branch: claimed-run and Checklist branches are one lookup) · group 04
+- 04: a plan's first read counts as a list change; planTasksMoved compares count, done and running, not text · group 04
+- 04: a session with no flow answers tracked true, reported false, so edit still denies there · group 04
+- 04: fixed stale docs/features/feature-contributions/design.md:646 ('no claim resets') · group 04
+- 05: main.ts unchanged (intake takes no setting); src/main layer entry does not list src/shared/intake since main.ts does not import it · group 05
+- 06: nearby 'send the list' prose reworded to 'write'; gate row drops both checklist must-not-hold fragments (no other row read them) · group 06
 ### Review rounds
 ### Test gate

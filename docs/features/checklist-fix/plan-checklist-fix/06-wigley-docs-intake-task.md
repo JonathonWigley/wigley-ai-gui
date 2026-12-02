@@ -1,6 +1,6 @@
 # 06 — wigley skills and the workflow-gate test on `intake task`
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: standard · doc-only rewrite of one reporting paragraph per skill, plus one test fixture row
 Wave: 2 · Depends on: 03
@@ -52,3 +52,5 @@ Done when: `git grep -n set_workflow_checklist -- wigley-ai-marketplace wigley-a
 Commit: one commit in `ai` (in the `ai` worktree; pushed at the run's close by `wigley-push`).
 
 ## Proof
+
+Commit 4efe08f31 (ai) · proof: diff read: five skills name no set_workflow_checklist (git grep empty over marketplace and wigley-agents/tools), gate fixture changed, manifests 3.15.0; gate test parses · concerns: none

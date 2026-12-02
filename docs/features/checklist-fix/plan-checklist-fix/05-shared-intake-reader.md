@@ -1,6 +1,6 @@
 # 05 — Shared intake reader
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds the shared `src/shared/intake` layer and the `intake` program that 07 consumes
 Wave: 2 · Depends on: 03
@@ -68,3 +68,5 @@ Done when: `npm test` passes the files above; `npm run lint` passes.
 Commit: one commit.
 
 ## Proof
+
+Commit f4f55536 · proof: diff read: SessionTask, IntakeRun, parseSessionTasks, readSessionTasks, sessionLedgerPath, PlatformPrograms.intake with candidates present; wave 2 typecheck passed · concerns: node-processes.test.ts edited outside the file list (PlatformPrograms literal); parse does not check ledger; no CHANGELOG (internal until 07); oxfmt not run

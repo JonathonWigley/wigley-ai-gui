@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   CHECKLIST_STAGE,
   CHECKLIST_WORKFLOW_ID,
+  type ChecklistItem,
   checklistCount,
   isBusy,
   type MainStage,
@@ -58,6 +59,40 @@ const CHECKLIST = [{ text: 'a', done: false }];
 const UNCHANGED = 'unchanged';
 
 const SMALL_AT_BUILD = { workflow: 'small', stage: 'build' };
+
+const T1_DONE: ChecklistItem = {
+  id: 'T1',
+  text: 'one',
+  done: true,
+  running: false,
+};
+const T2_RUNNING: ChecklistItem = {
+  id: 'T2',
+  text: 'two',
+  done: false,
+  running: true,
+};
+const T3_PENDING: ChecklistItem = {
+  id: 'T3',
+  text: 'three',
+  done: false,
+  running: false,
+};
+const LEDGER = [T1_DONE, T2_RUNNING, T3_PENDING];
+
+// A flow that read `LEDGER` and settled nothing.
+const READ: Partial<SessionFlow> = { taskLedger: LEDGER, checklist: LEDGER };
+
+// A flow that read `LEDGER`, then a claim settled T1.
+const SETTLED: Partial<SessionFlow> = {
+  taskLedger: LEDGER,
+  settledTaskIds: ['T1'],
+  checklist: [T2_RUNNING, T3_PENDING],
+};
+
+function tasks(items: readonly ChecklistItem[], live = true): WorkflowSignal {
+  return { type: 'tasksChanged', items, live };
+}
 
 const WORKFLOW_ROWS: {
   name: string;
@@ -179,54 +214,110 @@ const WORKFLOW_ROWS: {
     },
   },
   {
-    name: 'a checklist replaces the list',
+    name: 'a live ledger read sets the list and checklistReported',
     flow: flowWith(SMALL_AT_BUILD),
-    signal: { type: 'checklistReported', items: CHECKLIST },
-    expected: { checklist: CHECKLIST },
+    signal: tasks(LEDGER),
+    expected: {
+      taskLedger: LEDGER,
+      checklist: LEDGER,
+      checklistReported: true,
+    },
   },
   {
-    name: 'an equal checklist keeps the flow',
-    flow: flowWith({
-      ...SMALL_AT_BUILD,
-      checklist: CHECKLIST,
-      checklistReported: true,
-    }),
-    signal: { type: 'checklistReported', items: structuredClone(CHECKLIST) },
+    name: "a watch's opening read sets the list and leaves checklistReported",
+    flow: flowWith(SMALL_AT_BUILD),
+    signal: tasks(LEDGER, false),
+    expected: { checklist: LEDGER, checklistReported: false },
+  },
+  {
+    name: 'an unchanged ledger read keeps the flow',
+    flow: flowWith({ ...SMALL_AT_BUILD, ...READ, checklistReported: true }),
+    signal: tasks(structuredClone(LEDGER)),
     expected: UNCHANGED,
   },
   {
-    name: 'a checklist that only moves the running item replaces the list',
-    flow: flowWith({ ...SMALL_AT_BUILD, checklist: CHECKLIST }),
-    signal: {
-      type: 'checklistReported',
-      items: CHECKLIST.map((item, index) => ({
-        ...item,
-        running: index === 0,
-      })),
-    },
+    name: 'a read that changes only a note replaces the list',
+    flow: flowWith({ ...SMALL_AT_BUILD, ...READ, checklistReported: true }),
+    signal: tasks([T1_DONE, { ...T2_RUNNING, note: 'waits' }, T3_PENDING]),
     expected: {
-      checklist: CHECKLIST.map((item, index) => ({
-        ...item,
-        running: index === 0,
-      })),
+      checklist: [T1_DONE, { ...T2_RUNNING, note: 'waits' }, T3_PENDING],
     },
   },
   {
-    name: 'a checklist on the Checklist flow sets the list and checklistReported',
+    name: 'a ledger read on the Checklist flow sets the list and checklistReported',
     flow: flowWith({}),
-    signal: { type: 'checklistReported', items: CHECKLIST },
+    signal: tasks(LEDGER),
     expected: {
       workflow: CHECKLIST_WORKFLOW_ID,
       stage: CHECKLIST_STAGE,
-      checklist: CHECKLIST,
+      checklist: LEDGER,
       checklistReported: true,
     },
   },
   {
-    name: 'a checklist on a workflow id no plugin holds sets the list and checklistReported',
+    name: 'a ledger read on a workflow id no plugin holds sets the list and checklistReported',
     flow: flowWith({ workflow: 'gone', stage: 'build' }),
-    signal: { type: 'checklistReported', items: CHECKLIST },
-    expected: { stage: 'build', checklist: CHECKLIST, checklistReported: true },
+    signal: tasks(LEDGER),
+    expected: { stage: 'build', checklist: LEDGER, checklistReported: true },
+  },
+  {
+    name: 'a claim settles the done items and shows the open ones',
+    flow: flowWith({ ...SMALL_AT_BUILD, ...READ, checklistReported: true }),
+    signal: skill('wigley:medium'),
+    expected: {
+      workflow: 'medium',
+      settledTaskIds: ['T1'],
+      checklist: [T2_RUNNING, T3_PENDING],
+      checklistReported: false,
+    },
+  },
+  {
+    name: 'conversationCleared settles the done items and shows the open ones',
+    flow: flowWith({ ...SMALL_AT_BUILD, ...READ, checklistReported: true }),
+    signal: { type: 'conversationCleared' },
+    expected: {
+      workflow: 'small',
+      settledTaskIds: ['T1'],
+      checklist: [T2_RUNNING, T3_PENDING],
+      checklistReported: false,
+    },
+  },
+  {
+    name: 'a claim before any ledger read keeps the settled ids',
+    flow: flowWith({ ...SMALL_AT_BUILD, settledTaskIds: ['T1'] }),
+    signal: skill('wigley:medium'),
+    expected: { settledTaskIds: ['T1'], checklist: null },
+  },
+  {
+    name: "a watch's opening read after a claim keeps the settled ids",
+    flow: flowWith({ ...SMALL_AT_BUILD, ...SETTLED }),
+    signal: tasks(structuredClone(LEDGER), false),
+    expected: UNCHANGED,
+  },
+  {
+    name: 'a settled item reopened shows again',
+    flow: flowWith({ ...SMALL_AT_BUILD, ...SETTLED }),
+    signal: tasks([{ ...T1_DONE, done: false }, T2_RUNNING, T3_PENDING]),
+    expected: {
+      settledTaskIds: [],
+      checklist: [{ ...T1_DONE, done: false }, T2_RUNNING, T3_PENDING],
+    },
+  },
+  {
+    name: 'a settled item no longer in the ledger leaves the settled ids',
+    flow: flowWith({ ...SMALL_AT_BUILD, ...SETTLED }),
+    signal: tasks([T2_RUNNING, T3_PENDING]),
+    expected: { settledTaskIds: [], checklist: [T2_RUNNING, T3_PENDING] },
+  },
+  {
+    name: 'a read that leaves only settled items empties the list',
+    flow: flowWith({ ...SMALL_AT_BUILD, ...SETTLED }),
+    signal: tasks([T1_DONE]),
+    expected: {
+      taskLedger: [T1_DONE],
+      settledTaskIds: ['T1'],
+      checklist: null,
+    },
   },
   {
     name: 'cleared clears unclaimedWork and keeps the workflow, stage, counters and list',

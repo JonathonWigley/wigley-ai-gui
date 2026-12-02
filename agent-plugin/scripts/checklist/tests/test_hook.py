@@ -18,15 +18,19 @@ from fake_hook_app import FakeHookApp  # noqa: E402
 TEST_DEADLINE_SECONDS = 0.5
 ROW_ENV = {"WIGLEY_SESSION_ROW": "row-7"}
 
-DENIAL = ("This app session has sent no task list yet. Before any edit, send it with the auri server's "
-          "set_workflow_checklist tool: every step of the work in hand as concrete items, the whole list. Then make "
-          "this edit again.")
-REMINDER_RUNNING = ("auri: this turn did work and left the task list as it was. Item 2 \"Write the hook\" is in "
-                    "progress: if it finished, send the list again with set_workflow_checklist, that item done. If the "
-                    "work waits on the user or a later turn, leave the list as it is.")
-REMINDER_TWO_OPEN = ("auri: this turn did work and left the task list as it was, with 2 open items. If an item "
-                     "finished, send the list again with set_workflow_checklist, each finished item done. If the work "
-                     "waits on the user or a later turn, leave the list as it is.")
+DENIAL = ("auri: this app session has written no task list for this task yet. Before any edit, write the work's items "
+          "with intake task (intake task batch, or intake task add --text …; the auri:workflows-and-checklist skill), "
+          "then make this edit again.")
+DENIAL_CARRIED = (DENIAL + "\nOpen items carried over from before:\n"
+                  "- [T2 in progress] Write the hook\n"
+                  "- [T3 pending] Run the tests\n"
+                  "Finish or drop what no longer applies.")
+REMINDER_RUNNING = ("auri: this turn did work and left the task list as it was. T2 \"Write the hook\" is in "
+                    "progress: if it finished, run intake task done T2. If the work waits on the user or a later "
+                    "turn, leave the list as it is.")
+REMINDER_TWO_OPEN = ("auri: this turn did work and left the task list as it was, with 2 open items. Mark what "
+                     "finished with intake task done <id>. If the work waits on the user or a later turn, leave the "
+                     "list as it is.")
 PLAN_REMINDER_RUNNING = ("auri: this turn did work and left the plan's tasks as they were. Task 2 \"Write the hook\" "
                          "is in progress: if it finished, set its Status and tick its box in the plan. If the work "
                          "waits on the user or a later turn, leave the plan as it is.")
@@ -34,28 +38,32 @@ PLAN_REMINDER_TWO_OPEN = ("auri: this turn did work and left the plan's tasks as
                           "Status and tick the box of each finished task in the plan. If the work waits on the user "
                           "or a later turn, leave the plan as it is.")
 COMPACT_LIST = ("auri: this session's task list before the compaction:\n"
-                "- [x] Read the relay\n"
-                "- [ ] Write the hook\n"
-                "- [ ] Run the tests\n"
-                "Send set_workflow_checklist again when the list no longer matches the work in hand.")
-COMPACT_NONE = ("auri: this session has sent no task list yet. Send it with set_workflow_checklist before your first "
-                "edit.")
+                "- [T1 done] Read the relay\n"
+                "- [T2 in progress] Write the hook\n"
+                "  note: waits on the relay\n"
+                "- [T3 pending] Run the tests\n"
+                "Run intake task show when the list no longer matches the work in hand, and change it with intake "
+                "task.")
+COMPACT_NONE = "auri: this session has written no task list yet. Write it with intake task before your first edit."
 STEP_LINE = "auri: this session's workflow step before the compaction: cold_read.\n"
-STEP_FOOTER = ("Report the step and checklist that match the work in hand now, with set_workflow_step and "
-               "set_workflow_checklist, in the same message as the next call.")
+STEP_FOOTER = ("Report the step that matches the work in hand with set_workflow_step, and change the task list with "
+               "intake task, in the same message as the next call.")
 COMPACT_STEP_LIST = STEP_LINE + COMPACT_LIST.rsplit("\n", 1)[0] + "\n" + STEP_FOOTER
 
-ITEMS = [{"text": "Read the relay", "done": True}, {"text": "Write the hook", "done": False, "running": True},
-         {"text": "Run the tests", "done": False}]
+ITEMS = [{"id": "T1", "text": "Read the relay", "done": True},
+         {"id": "T2", "text": "Write the hook", "done": False, "running": True, "note": "waits on the relay"},
+         {"id": "T3", "text": "Run the tests", "done": False, "running": False, "note": None}]
 REMINDER_ONE_OPEN = REMINDER_TWO_OPEN.replace("2 open items", "1 open item")
+RUNNING_T2 = {"id": "T2", "number": 2, "text": "Write the hook"}
 REPORTED = {"reported": True, "open": 2, "items": ITEMS, "step": None, "tracked": True, "remind": True,
-            "plan": False, "running": {"number": 2, "text": "Write the hook"}}
+            "plan": False, "running": RUNNING_T2}
 REPORTED_NONE_RUNNING = {**REPORTED, "running": None}
 REPORTED_ON_STEP = {**REPORTED, "step": "cold_read"}
 REPORTED_ONE_OPEN = {**REPORTED_NONE_RUNNING, "open": 1, "items": ITEMS[:2]}
-PLAN_REPORTED = {**REPORTED, "plan": True}
+PLAN_REPORTED = {**REPORTED, "plan": True, "running": {**RUNNING_T2, "id": None}}
 NOT_REPORTED = {"reported": False, "open": 0, "items": [], "step": None, "tracked": True, "remind": False,
                 "plan": False, "running": None}
+CARRIED_OVER = {**NOT_REPORTED, "open": 2, "items": ITEMS}
 UNTRACKED = {**NOT_REPORTED, "tracked": False}
 
 EDIT_INPUT = {"session_id": "session-1", "cwd": "/w", "hook_event_name": "PreToolUse", "tool_name": "Edit",
@@ -78,12 +86,16 @@ class DecideTests(unittest.TestCase):
     def test_decide(self):
         rows = [
             ("edit, no list sent", "edit", EDIT_INPUT, ROW_ENV, NOT_REPORTED, deny(DENIAL)),
+            ("edit, no list sent, open items carried over", "edit", EDIT_INPUT, ROW_ENV, CARRIED_OVER,
+             deny(DENIAL_CARRIED)),
             ("edit, list sent", "edit", EDIT_INPUT, ROW_ENV, REPORTED, None),
             ("edit, list not tracked", "edit", EDIT_INPUT, ROW_ENV, UNTRACKED, None),
             ("stop, list item running", "stop", STOP_INPUT, ROW_ENV, REPORTED, context("Stop", REMINDER_RUNNING)),
             ("stop, list 2 open", "stop", STOP_INPUT, ROW_ENV, REPORTED_NONE_RUNNING,
              context("Stop", REMINDER_TWO_OPEN)),
             ("stop, list 1 open", "stop", STOP_INPUT, ROW_ENV, REPORTED_ONE_OPEN, context("Stop", REMINDER_ONE_OPEN)),
+            ("stop, list item running with no id", "stop", STOP_INPUT, ROW_ENV,
+             {**REPORTED, "running": {**RUNNING_T2, "id": None}}, context("Stop", REMINDER_TWO_OPEN)),
             ("stop, plan task running", "stop", STOP_INPUT, ROW_ENV, PLAN_REPORTED,
              context("Stop", PLAN_REMINDER_RUNNING)),
             ("stop, plan 2 open", "stop", STOP_INPUT, ROW_ENV, {**PLAN_REPORTED, "running": None},
@@ -116,6 +128,12 @@ class DecideTests(unittest.TestCase):
             ("a reply with no plan", "stop", STOP_INPUT, ROW_ENV,
              {key: value for key, value in REPORTED.items() if key != "plan"}, None),
             ("running with no number", "stop", STOP_INPUT, ROW_ENV, {**REPORTED, "running": {"text": "a"}}, None),
+            ("running id not a string", "stop", STOP_INPUT, ROW_ENV, {**REPORTED, "running": {**RUNNING_T2, "id": 2}},
+             None),
+            ("an item id not a string", "compact", COMPACT_INPUT, ROW_ENV,
+             {**REPORTED, "items": [{"id": 1, "text": "a", "done": False}]}, None),
+            ("an item note not a string", "compact", COMPACT_INPUT, ROW_ENV,
+             {**REPORTED, "items": [{"id": "T1", "text": "a", "done": False, "note": 3}]}, None),
         ]
         for name, mode, hook_input, env, reply, expected in rows:
             with self.subTest(name):

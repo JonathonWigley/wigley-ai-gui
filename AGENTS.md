@@ -633,10 +633,10 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
   workflow/      manifest.ts, contract.ts (also `sampleFlow`, a `SessionFlow` built for a demo step), flow.ts (the pure fold of signals into a session's flow, run through the
                  rules of the flow's current workflow alone), main/ (the engine: hears `chat.agentEvent` and the sessions
                  events, keeps each session's flow in its plugin data and writes it to the `workflow.flows` slot, contributes
-                 `set_workflow_step` and `set_workflow_checklist` through sessions' `contributeTools` (each result of a headless
-                 session but an error ends on chat's `HEADLESS_NOTE`, and the first from either tool after headless turns off on
+                 `set_workflow_step` through sessions' `contributeTools` (each result of a headless
+                 session but an error ends on chat's `HEADLESS_NOTE`, and the first after headless turns off on
                  `HEADLESS_OFF_NOTE`: one line state per app session across tool sessions, started at the first result under each host
-                 id from chat's `launchedHeadless`, the flag the session's process started with), appends a line to
+                 id from chat's `launchedHeadless`, the flag the session's process started with), watches each open flow's `intake` session ledger and folds its items as the task list, appends a line to
                  `runs.jsonl` when a workflow finishes, reads the `workflows` and `planFormat` sections of `auri.json` through `contributions`, builds each declared workflow and the built-in Checklist flow through `addWorkflow`, and exports `addWorkflow`), page/
                  (hosts the row chip, the composer strip and the side pane, each drawn through the flow's workflow's layout,
                  and the preview; exports `addWorkflow`, `createWorkflowDraw` and `showSample`, which draws a given flow in place of a session's own until disposed), layouts/ (the workflow Layout contract and kit, no

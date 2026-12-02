@@ -9,16 +9,18 @@ changes for the user.
 ### Changed
 
 - The turn-end task-list reminder comes only after a turn that did work and left the list unchanged, and names the item in progress.
+- The session task list is an `intake` session ledger the agent writes with `intake task`, and the app draws it; a new task's list carries over the open items, and the edit gate's denial lists them.
 
 ### Fixed
 
 - The task list shows the item in progress as running on every step and in every wave.
 - The task list starts over when a workflow claims a new task and on `/clear`, so the edit gate, the turn-end reminder and the re-show after a compaction apply to the new task.
-- In a plan run the turn-end reminder and the re-show after a compaction follow the plan's tasks, and `set_workflow_checklist` answers that the plan is the list instead of changing it.
+- In a plan run the turn-end reminder and the re-show after a compaction follow the plan's tasks.
 
 ### Removed
 
 - The `runsTasks` stage field in a plugin's `auri.json`: every stage's task list now shows running.
+- The `set_workflow_checklist` tool: the agent writes the session task list with `intake task`.
 
 ## 1.26.0 — 2026-12-02
 
