@@ -21,7 +21,7 @@ import type {
   RoundEnd,
 } from '../contract';
 import type { BoxRef } from './boxes';
-import type { FormsAction } from './form-state';
+import type { FormsAction, FormsState } from './form-state';
 import { buildBody } from './round-draft';
 import { focusedItem } from './round-model';
 import {
@@ -33,9 +33,11 @@ import { type FormsPageEvent, startFormsEvents } from './forms-events';
 import {
   apply,
   finding,
+  BLIND,
   initialState,
   notice,
   presentedRound,
+  probedRound,
   questionAnswers,
   question,
 } from './test-rounds';
@@ -71,20 +73,18 @@ function setup(
   findings: Finding[] = [],
   questions: Question[] = [question('Alpha'), question('Beta')],
   notices: Notice[] = [notice('Heads up')],
+  start: FormsState = initialState(
+    [
+      presentedRound('r1', {
+        notices,
+        findings,
+        questions,
+      }),
+    ],
+    'r1-session',
+  ),
 ) {
-  const store = createReducerStore(
-    initialState(
-      [
-        presentedRound('r1', {
-          notices,
-          findings,
-          questions,
-        }),
-      ],
-      'r1-session',
-    ),
-    apply,
-  );
+  const store = createReducerStore(start, apply);
   const focused: BoxRef[] = [];
   const focusOptions: (FocusOptions | undefined)[] = [];
   let active: BoxRef | null = null;
@@ -1098,6 +1098,46 @@ describe('formsCommandHandlers', () => {
       expect(logs).toEqual(expected);
     },
   );
+
+  // Two blind questions, Q1 focused, only Q2 probed and revealed by its first
+  // pick; the agent recommends choice 2, so a pick of 1 offers Keep.
+  describe('keep commands', () => {
+    const probedSetup = (pick: number) => {
+      const test = setup([], [], [], probedRound(BLIND, 1, 2));
+      test.store.dispatch({ type: 'focusItem', item: 1 });
+      test.store.dispatch({ type: 'choose', number: pick });
+      test.store.dispatch({ type: 'focusItem', item: 0 });
+      test.logs.length = 0;
+      return test;
+    };
+
+    it.each([
+      { pick: 1, kept: [1], logs: ['kept the pick on question 2'] },
+      { pick: 2, kept: [], logs: [] },
+    ])(
+      'keepPickAt_PickIs$pick_KeepsAndLogsOnlyWhenOffered',
+      ({ pick, kept, logs: expected }) => {
+        const { run, round, logs } = probedSetup(pick);
+
+        run('keepPickAt', { arg: 1 });
+
+        expect(round().focus).toBe(1);
+        expect(questionAnswers(round())[1].choice).toBe(pick);
+        expect(round().keptPicks).toEqual(kept);
+        expect(logs).toEqual(expected);
+      },
+    );
+
+    it('keepPick_BoxInOtherItem_FocusesItAndKeepsItsPick', () => {
+      const { run, round, logs } = probedSetup(1);
+
+      run('keepPick', { editor: editorOf(notes2) });
+
+      expect(round().focus).toBe(1);
+      expect(round().keptPicks).toEqual([1]);
+      expect(logs).toEqual(['kept the pick on question 2']);
+    });
+  });
 
   // The commands whose arg is a rail position alone.
   const POSITION_COMMANDS: FormsCommand[] = [

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ProbePick, SavedProbe } from '../contract';
+import type { ProbePick } from '../contract';
 import { useBuiltInFindingOrigins } from '../finding-origins.test-support';
 import type { FormsAction, FormsState } from './form-state';
 import {
@@ -18,10 +18,13 @@ import { answerStatus, progress, unansweredItem } from './round-answers';
 import { focusedItem, railPosition } from './round-model';
 import {
   apply,
+  BLIND,
   finding,
   findingAnswers,
   initialState,
   noticeComments,
+  probedRound,
+  type ProbeDraw,
   questionAnswers,
 } from './test-rounds';
 
@@ -44,42 +47,7 @@ function twoFixRound(): FormsState {
   );
 }
 
-type ProbeDraw = Pick<SavedProbe, 'probe' | 'arm'>;
-
-const BLIND: ProbeDraw = { probe: 'blind', arm: 'blind' };
 const FORMAT: ProbeDraw = { probe: 'format', arm: 'reasons_all' };
-
-// Focuses rail position 0, question Q1, of three choices recommending choice
-// 2, drawn as `draw` says, the round's repeat question for 'repeat', or
-// unprobed for null.
-function probedRound(draw: ProbeDraw | 'repeat' | null): FormsState {
-  const shown = presented('r1', {
-    questions: [{ ...question('Q1'), recommend: 2 }],
-  });
-  const probes: SavedProbe[] =
-    draw === null || draw === 'repeat'
-      ? []
-      : [
-          {
-            index: 0,
-            ...draw,
-            propensity: 0.1,
-            first_pick: null,
-            revealed_at: null,
-          },
-        ];
-  const repeat =
-    draw === 'repeat'
-      ? { index: 0, source_round: 'src', source_index: 0, order: [3, 1, 2] }
-      : undefined;
-  return apply(
-    initialState(
-      [{ ...shown, round: { ...shown.round, probes, repeat } }],
-      'r1-session',
-    ),
-    { type: 'focusItem', item: 0 },
-  );
-}
 
 // Focuses the round's notices stop.
 function onNotices(state: FormsState): FormsState {

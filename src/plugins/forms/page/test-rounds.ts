@@ -10,7 +10,8 @@ import type {
   Round,
 } from '../contract';
 import { BUILT_IN_KIND_SPECS } from '../item-kinds';
-import { createFormsState } from './form-state';
+import type { SavedProbe } from '../contract';
+import { createFormsState, type FormsState } from './form-state';
 import type { FindingAnswer, NoticeAnswer, RoundState } from './round-model';
 import { BUILT_IN_PAGE_KINDS } from './kinds/formats';
 import { pageKindTable } from './kinds/page-kinds';
@@ -147,6 +148,55 @@ export function presentedRound(
     round: roundOf(roundId, parts),
     draft: null,
   };
+}
+
+export type ProbeDraw = Pick<SavedProbe, 'probe' | 'arm'>;
+
+export const BLIND: ProbeDraw = { probe: 'blind', arm: 'blind' };
+
+// Focuses rail position 0, the first of `questionCount` questions, each of
+// three choices recommending choice 2. Question `probedIndex` (0-based) is
+// drawn as `draw` says, or is the round's repeat question for 'repeat'; null
+// draws no probe.
+export function probedRound(
+  draw: ProbeDraw | 'repeat' | null,
+  probedIndex = 0,
+  questionCount = 1,
+): FormsState {
+  const shown = presentedRound('r1', {
+    questions: Array.from({ length: questionCount }, (_, i) => ({
+      ...question(`Q${i + 1}`),
+      recommend: 2,
+    })),
+  });
+  const probes: SavedProbe[] =
+    draw === null || draw === 'repeat'
+      ? []
+      : [
+          {
+            index: probedIndex,
+            ...draw,
+            propensity: 0.1,
+            first_pick: null,
+            revealed_at: null,
+          },
+        ];
+  const repeat =
+    draw === 'repeat'
+      ? {
+          index: probedIndex,
+          source_round: 'src',
+          source_index: 0,
+          order: [3, 1, 2],
+        }
+      : undefined;
+  return apply(
+    initialState(
+      [{ ...shown, round: { ...shown.round, probes, repeat } }],
+      'r1-session',
+    ),
+    { type: 'focusItem', item: 0 },
+  );
 }
 
 // A log that drops every line.

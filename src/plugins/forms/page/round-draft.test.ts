@@ -27,7 +27,7 @@ import {
   run,
 } from './form-state.test-support';
 import { BUILT_IN_PAGE_KINDS } from './kinds/formats';
-import { isRevealed } from './kinds/question/blind-reveal';
+import { isRevealed } from './blind-probe';
 import { createPageKinds } from './kinds/page-kinds';
 import { poll, pollPageKind } from './kinds/plugin-page-kind.test-support';
 import { answerStatus } from './round-answers';

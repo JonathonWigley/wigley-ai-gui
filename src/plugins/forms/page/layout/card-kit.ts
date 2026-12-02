@@ -63,7 +63,8 @@ import {
   type ReasonDeps,
   statusLabel,
 } from '../kinds/card-parts';
-import { agentPickOf, buildRevealPart } from '../kinds/question/blind-reveal';
+import { agentPickOf } from '../blind-probe';
+import { buildRevealPart } from '../kinds/question/blind-reveal';
 import type {
   BuiltInCard,
   CardDeps,

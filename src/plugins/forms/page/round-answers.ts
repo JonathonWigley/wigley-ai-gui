@@ -9,8 +9,8 @@ import type {
 } from '../contract';
 import { blindProbeOf } from '../contract';
 import { isResponded } from '../item-response';
+import { isKeepOffered, isRevealed } from './blind-probe';
 import { drawnActionWord } from './kinds/finding/verdict';
-import { isKeepOffered, isRevealed } from './kinds/question/blind-reveal';
 import {
   type AnswerableItem,
   answerableItems,
@@ -49,7 +49,8 @@ export type AnswerAction =
   | { type: 'toggleNotApplicable' }
   | { type: 'toggleDontAsk' }
   // Keeps the focused blind question's pick (`keptPicks`); nothing unless its
-  // Keep is offered: revealed, picked, and the pick is not the agent's.
+  // Keep is offered: revealed, picked, the pick not the agent's, and not yet
+  // kept.
   | { type: 'keepPick' };
 
 // The item's answer as its kind holds it. Throws when the round has no such
@@ -293,7 +294,11 @@ function hidesFocusedRecommendation(round: RoundState): boolean {
 // `revision` as it is, so nothing is saved.
 function keepFocusedPick(round: RoundState): RoundState {
   const index = focusedBlindQuestion(round);
-  if (index === null || !isKeepOffered(round, index)) {
+  if (index === null) {
+    return round;
+  }
+  const pick = pickNumber(round, { kind: QUESTION_KIND, index: index + 1 });
+  if (!isKeepOffered(round, index, pick)) {
     return round;
   }
   return { ...round, keptPicks: [...round.keptPicks, index] };
