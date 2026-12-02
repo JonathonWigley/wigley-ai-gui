@@ -200,8 +200,11 @@ Watched repos are chat's projects with their pool clones, plus `work.repoFolders
 
 ## Spin-up
 
-Start session (Inbox) and Session (Board) launch a visible session with `chat.launch`, as notes does, its message
-carrying the key, title, link and linked threads' summaries (up to five). `work.projects` pairs a Jira project key with
+Start session (Inbox) and Session (Board) launch a visible session with `chat.launch`, as notes does. A card's message
+carries its key, title, link and the summaries of the threads naming it (up to five). A thread's message leads with
+that thread as the ask — its title, link, summary and latest reply — since the user started from it; when it names
+tickets, each ticket follows (the board card's title and link when the board holds it) and then the other threads
+naming any of them (up to five). `work.projects` pairs a Jira project key with
 an Auri project chat lists; a key with no entry, a project chat does not list, and a thread with no ticket, open chat's
 new-session prompt with the message in its box, through chat's `newSessionWithDraft`. The session is linked to the
 card, so its branch and work count as signals.

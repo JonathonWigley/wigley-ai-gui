@@ -14,6 +14,12 @@ changes for the user.
 
 - The Factory walk shows each finding as the findings card: what changes, why, performance beside confidence, risk, and sources folded shut. The app reads report schema `factory.report/2`; a layout's `evidence` part is gone, and its `card` part draws the finding with `kit.findingCard`.
 
+## 1.21.2 — 2026-12-01
+
+### Fixed
+
+- A session started from an Inbox thread that names a Jira ticket now opens on that thread as the ask, with the tickets it names and their other threads after it, rather than as work on the ticket with the thread buried in a list.
+
 ## 1.21.1 — 2026-12-01
 
 ### Fixed

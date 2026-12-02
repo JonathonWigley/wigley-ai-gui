@@ -290,33 +290,46 @@ describe('spinUpMessage', () => {
       ].join('\n'),
     },
     {
-      name: 'an item whose key names a board card takes its title and url',
+      // Breaks when the ticket leads and the started thread sinks into a list of context threads.
+      name: 'an item with tickets leads with its own thread, then every ticket and the threads naming any of them',
       target: thread('p1', '2026-11-23T08:00:00.000Z', ['ABC-12', 'XYZ-1']),
       items: [
         thread('a', '2026-11-23T10:00:00.000Z', ['ABC-12']),
         thread('p1', '2026-11-23T08:00:00.000Z', ['ABC-12', 'XYZ-1']),
+        thread('b', '2026-11-23T11:00:00.000Z', ['xyz-1']),
+        thread('c', '2026-11-23T12:00:00.000Z', ['QRS-9']),
       ],
       cards: [jiraCard('ABC-12', 'To Do', { title: 'Fix login' })],
       text: [
-        'Work on ABC-12: Fix login',
-        'https://jira.example/browse/ABC-12',
+        'Follow up on this Slack thread: Thread p1',
+        'https://slack.example/p1',
         '',
-        'Slack threads about it:',
-        '- Thread p1: Ann asks for a review. (https://slack.example/p1)',
+        'Ann asks for a review.',
+        'Latest: Ann: any news?',
+        '',
+        'Tickets it names:',
+        '- ABC-12: Fix login (https://jira.example/browse/ABC-12)',
+        '- XYZ-1',
+        '',
+        'Other Slack threads about them:',
+        '- Thread b: Ann asks for a review. (https://slack.example/b)',
         '- Thread a: Ann asks for a review. (https://slack.example/a)',
       ].join('\n'),
     },
     {
-      name: 'an item whose key names no card takes its own title and url',
+      name: 'an item with a ticket and no other thread lists no thread section',
       target: thread('p1', '2026-11-23T08:00:00.000Z', ['ABC-12']),
       items: [thread('p1', '2026-11-23T08:00:00.000Z', ['ABC-12'])],
-      cards: [jiraCard('XYZ-1', 'To Do')],
+      cards: [jiraCard('ABC-12', 'To Do', { title: 'Fix login', url: null })],
       text: [
-        'Work on ABC-12: Thread p1',
+        'Follow up on this Slack thread: Thread p1',
         'https://slack.example/p1',
         '',
-        'Slack threads about it:',
-        '- Thread p1: Ann asks for a review. (https://slack.example/p1)',
+        'Ann asks for a review.',
+        'Latest: Ann: any news?',
+        '',
+        'Tickets it names:',
+        '- ABC-12: Fix login',
       ].join('\n'),
     },
   ])('$name', ({ target, items, cards, text }) => {
@@ -344,15 +357,15 @@ describe('spinUpMessage', () => {
     expect(threadLines(text)).toEqual(newest.map(line));
   });
 
-  it('lists the item first, not repeated, counting toward the cap', () => {
+  it("lists at most SPIN_UP_THREADS of an item's other threads, leaving the item out", () => {
     const others = threads(SPIN_UP_THREADS + 1);
-    const target = thread('p1', '2026-11-22T00:00:00.000Z', ['ABC-12']);
+    const target = thread('p1', '2026-11-24T00:00:00.000Z', ['ABC-12']);
     const items = [...others, target];
-    const newest = [...others].reverse().slice(0, SPIN_UP_THREADS - 1);
+    const newest = [...others].reverse().slice(0, SPIN_UP_THREADS);
 
-    const text = spinUpMessage(target, items, [jiraCard('ABC-12', 'To Do')]);
+    const text = spinUpMessage(target, items, []);
 
-    expect(threadLines(text)).toEqual([target, ...newest].map(line));
+    expect(threadLines(text)).toEqual(['- ABC-12', ...newest.map(line)]);
   });
 });
 
