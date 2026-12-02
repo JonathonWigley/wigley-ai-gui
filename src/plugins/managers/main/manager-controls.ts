@@ -123,7 +123,7 @@ export function createManagerControls(deps: ManagerControlsDeps): {
     },
     finished({ sessionId }) {
       if (waitingForTurn.delete(sessionId) && deps.isManager(sessionId)) {
-        apply(sessionId);
+        applyOnceIdle(sessionId);
       }
     },
     controlsChanged(rowId) {

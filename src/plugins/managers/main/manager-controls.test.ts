@@ -347,6 +347,18 @@ describe('createManagerControls', () => {
       log: [WAIT_TURN],
     },
     {
+      given: 'a next turn already running at the turn end',
+      session: 'working',
+      controls: BOTH,
+      after: (fake) => {
+        fake.finished('idle');
+        fake.setSession('idle');
+        fake.finished('idle');
+      },
+      calls: TWO_CALLS,
+      log: [WAIT_TURN, WAIT_TURN, ...TWO_LINES],
+    },
+    {
       given: 'a second turn end',
       session: 'working',
       controls: BOTH,

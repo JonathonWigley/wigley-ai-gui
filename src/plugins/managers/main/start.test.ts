@@ -173,11 +173,9 @@ interface PartOptions {
 // `presenterOf` from the last route and records each tool contribution for `callTool`, and a fake chat whose
 // `restored()` settles at `restored.resolve()`, whose `sendIntoTurn` records each message and joins the turn, whose
 // `pickControl` records each call in `picks`, whose row readers `rowNote` asks and whose `toolCaller` names the main
-// agent, and a
-// fake agent-commands that records each `addRiskyExemption` call in `exemptions`, marked disposed at its registration's
-// dispose. `riskyReason` asks the exemptions not disposed, in the order added, the first reason winning. The
-// `changed()` count starts at 0 after a restart. `enterDemo` enters the live `managers.section` step, its launches
-// handing out `d1`, `d2`, ….
+// agent, and a fake agent-commands that holds each exemption added until its registration's dispose. `riskyReason`
+// asks them in the order added, the first reason winning. The `changed()` count starts at 0 after a restart.
+// `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, ….
 async function startPart(options: PartOptions = {}) {
   const state = createSlotStore(() => undefined);
   const rows = state.publish(sessionsRowsSlot);
@@ -188,7 +186,7 @@ async function startPart(options: PartOptions = {}) {
   // Each `sendIntoTurn` call, as [session id, text].
   const intoTurn: [string, string][] = [];
   const picks: PickCall[] = [];
-  const exemptions: { exemption: RiskyExemption; disposed: boolean }[] = [];
+  const exemptions: RiskyExemption[] = [];
   const readers: RowReader[] = [];
   const contributed: {
     tools: ToolDefinition[];
@@ -257,11 +255,10 @@ async function startPart(options: PartOptions = {}) {
         agentCommandsMainKey,
         (consumer): AgentCommandsMainExports => ({
           addRiskyExemption(exemption) {
-            const entry = { exemption, disposed: false };
-            exemptions.push(entry);
+            exemptions.push(exemption);
             return consumer.track({
               dispose: () => {
-                entry.disposed = true;
+                exemptions.splice(exemptions.indexOf(exemption), 1);
               },
             });
           },
@@ -294,8 +291,8 @@ async function startPart(options: PartOptions = {}) {
     picks,
     exemptions,
     riskyReason: (run: RiskyRun): string | null => {
-      for (const { exemption, disposed } of exemptions) {
-        const reason = disposed ? null : exemption(run);
+      for (const exemption of exemptions) {
+        const reason = exemption(run);
         if (reason !== null) {
           return reason;
         }
@@ -813,10 +810,9 @@ describe('managersMainPart', () => {
       arg: undefined,
     };
 
-    // The restart in `startPart` leaves the first start's exemptions disposed in `exemptions`.
-    const live = part.exemptions.filter(({ disposed }) => !disposed);
-    const answering = live.filter(
-      ({ exemption }) => exemption(run) !== null,
+    const added = part.exemptions.length;
+    const answering = part.exemptions.filter(
+      (exemption) => exemption(run) !== null,
     ).length;
     const linked = part.riskyReason(run);
     const stage = await part.enterDemo();
@@ -830,7 +826,7 @@ describe('managersMainPart', () => {
     const stopped = part.riskyReason(run);
 
     expect({
-      added: live.length,
+      added,
       answering,
       linked,
       demo,
@@ -1112,9 +1108,10 @@ describe('managersMainPart', () => {
     expect(parsed(await part.fileAfterStop())).toEqual(LINKED_WITH_RULES);
   });
 
-  // Breaks if a change does not reach the link notes, the launch link sends the note its start already carried, or a
-  // resting worker's note waits for a turn start that is not heard.
-  it('linkNotes_WorkersHearAttachAndRulesNotTheLaunchLink', async () => {
+  // Breaks if a change does not reach the link notes, the launch link sends the note its start already carried, a
+  // resting worker's note waits for a turn start that is not heard, or a closed worker, running or resting, is sent or
+  // kept a release line.
+  it('linkNotes_WorkersHearAttachAndRulesNotTheLaunchLinkOrTheirClose', async () => {
     const part = await startPart({ rows: ROWS });
     part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
     const chatSessions = part.state.publish(chatSessionSlot);
@@ -1129,6 +1126,11 @@ describe('managersMainPart', () => {
     await part.call('attach', 'p', 'm');
     await flush();
     const beforeTurn = part.intoTurn.length;
+    await part.emit('chat.turnStarted', { sessionId: 'p' });
+    // `p` rests, owed a release line, then closes; `n` runs and closes.
+    await part.call('attach', 'p', null);
+    await part.emit('sessions.closed', { sessionId: 'p' });
+    await part.emit('sessions.closed', { sessionId: 'n' });
     await part.emit('chat.turnStarted', { sessionId: 'p' });
 
     expect({ beforeTurn, sent: part.intoTurn }).toEqual({

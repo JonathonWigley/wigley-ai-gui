@@ -1,18 +1,15 @@
-import {
-  type ChatEntry,
-  MAIN_AGENT_ID,
-  type UserMessage,
-} from '../../../contracts/agent';
+import { type ChatEntry, MAIN_AGENT_ID } from '../../../contracts/agent';
 import type { PluginLog } from '../../../contracts/log';
 import type { KeyedSlotReader, ListSlotReader } from '../../../contracts/state';
 import { cutToCodePoints } from '../../../shared/cut-to-code-points';
-import { errorText } from '../../../shared/error-text';
 import { hookLines } from '../../../shared/presenter-hooks';
 import type { ChatMainExports, ChatSessionInfo } from '../../chat/contract';
 import type { HeldRound } from '../../forms/contract';
 import type { SessionsMainExports } from '../../sessions/contract';
 import type { SessionFlow } from '../../workflow/contract';
 import type { ManagersState } from '../contract';
+import { ownsOpenForm } from './owns-open-form';
+import { sendIntoTurnOrSend } from './send-into-turn-or-send';
 
 // The most lines of a worker's last reply a stop report quotes.
 export const STOP_REPORT_LINES = 6;
@@ -97,25 +94,6 @@ export function createStopReports(deps: StopReportsDeps): {
 } {
   const { chat, log } = deps;
 
-  const ownsOpenForm = (workerId: string): boolean => {
-    const holdsRound = (deps.held.get(workerId)?.length ?? 0) > 0;
-    const showsForm = deps.sessions.closeRefusal(workerId) !== null;
-    return holdsRound || showsForm;
-  };
-
-  // A rejection of `sendIntoTurn` ends the report: no `send` follows.
-  const sendReport = (managerId: string, text: string): void => {
-    const message: UserMessage = { text, images: [] };
-    chat
-      .sendIntoTurn(managerId, message)
-      .then((joined) => (joined ? undefined : chat.send(managerId, message)))
-      .catch((error: unknown) =>
-        log(
-          `stop report not sent to ${deps.title(managerId)}: ${errorText(error)}`,
-        ),
-      );
-  };
-
   return {
     finished({ sessionId: workerId, how }) {
       const state = deps.state();
@@ -129,7 +107,7 @@ export function createStopReports(deps: StopReportsDeps): {
         return;
       }
       const workerTitle = deps.title(workerId);
-      if (ownsOpenForm(workerId)) {
+      if (ownsOpenForm(deps.held, deps.sessions, workerId)) {
         log(`stop report skipped: ${workerTitle} owns an open form`);
         return;
       }
@@ -154,7 +132,9 @@ export function createStopReports(deps: StopReportsDeps): {
         ),
       });
       log(`stop report: ${workerTitle} → ${managerTitle}`);
-      sendReport(managerId, text);
+      sendIntoTurnOrSend(chat, managerId, text, (reason) =>
+        log(`stop report not sent to ${managerTitle}: ${reason}`),
+      );
     },
   };
 }

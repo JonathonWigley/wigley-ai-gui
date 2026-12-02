@@ -6,13 +6,10 @@ import type { HeldRound } from '../../forms/contract';
 import type { ManagersState } from '../contract';
 import { closeExemption } from './close-exemption';
 
-// Manager `row-m` with worker `row-w`, manager `row-m2` with worker `row-w2`.
+// Manager `row-m` with worker `row-w`.
 const STATE: ManagersState = {
-  managers: {
-    'row-m': { answersForms: false, workerRules: '' },
-    'row-m2': { answersForms: false, workerRules: '' },
-  },
-  workers: { 'row-w': 'row-m', 'row-w2': 'row-m2' },
+  managers: { 'row-m': { answersForms: false, workerRules: '' } },
+  workers: { 'row-w': 'row-m' },
 };
 
 const TITLES: Record<string, string> = {
@@ -49,21 +46,21 @@ function keyedReader<V>(values: Record<string, V>): KeyedSlotReader<V> {
 }
 
 describe('closeExemption', () => {
-  // Breaks if any one condition is dropped: the close command, its plugin, the main agent, the target, the caller's
-  // own worker, chat holding the worker's row, the worker's idleness, a held round or a close guard's refusal.
+  // Breaks if any one condition is dropped: the close command, its plugin, the caller's own worker (its rows are
+  // `ownWorkerTarget`'s), chat holding the worker's row, the worker's idleness or a resting worker counted idle, or an
+  // open form (its rows are `ownsOpenForm`'s).
   it.each<{
     given: string;
     run?: Partial<RiskyRun>;
     // `row-w`'s `chat.session` over `IDLE`; null for no entry.
     worker?: Partial<ChatSessionInfo> | null;
     heldRound?: true;
-    refusal?: string;
     reason: string | null;
   }>([
     { given: "the manager's main agent on its idle worker", reason: REASON },
     {
       given: 'a resting worker',
-      worker: { running: false, activity: 'idle' },
+      worker: { running: false, activity: 'working', background: 1 },
       reason: REASON,
     },
     {
@@ -79,22 +76,6 @@ describe('closeExemption', () => {
     {
       given: 'a subagent of the manager',
       run: { callerIsMainAgent: false },
-      reason: null,
-    },
-    { given: 'no target', run: { targetSessionId: null }, reason: null },
-    {
-      given: 'another manager',
-      run: { callerSessionId: 'row-m2' },
-      reason: null,
-    },
-    {
-      given: "another manager's worker",
-      run: { targetSessionId: 'row-w2' },
-      reason: null,
-    },
-    {
-      given: 'a caller that is no manager',
-      run: { callerSessionId: 'row-w' },
       reason: null,
     },
     { given: 'a worker chat does not hold', worker: null, reason: null },
@@ -121,15 +102,10 @@ describe('closeExemption', () => {
       reason: null,
     },
     { given: 'a round held under the worker', heldRound: true, reason: null },
-    {
-      given: "a close guard's refusal",
-      refusal: 'Docs audit shows a form',
-      reason: null,
-    },
   ])(
     'closeExemption_Conditions: $given',
-    ({ run, worker, heldRound, refusal, reason }) => {
-      const sessions: Record<string, ChatSessionInfo> = { 'row-w2': IDLE };
+    ({ run, worker, heldRound, reason }) => {
+      const sessions: Record<string, ChatSessionInfo> = {};
       if (worker !== null) {
         sessions['row-w'] = { ...IDLE, ...worker };
       }
@@ -145,10 +121,7 @@ describe('closeExemption', () => {
         state: () => STATE,
         chatSessions: keyedReader(sessions),
         held: keyedReader(held),
-        sessions: {
-          closeRefusal: (sessionId) =>
-            sessionId === 'row-w' ? (refusal ?? null) : null,
-        },
+        sessions: { closeRefusal: () => null },
         title: (rowId) => TITLES[rowId] ?? rowId,
       });
 

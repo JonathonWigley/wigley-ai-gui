@@ -1,13 +1,14 @@
-import type { UserMessage } from '../../../contracts/agent';
 import type { Disposable } from '../../../contracts/disposable';
 import type { PluginLog } from '../../../contracts/log';
-import { errorText } from '../../../shared/error-text';
 import type { ChatMainExports } from '../../chat/contract';
 import type { ManagersState } from '../contract';
+import { sendIntoTurnOrSend } from './send-into-turn-or-send';
 import { releaseLine, workerNote } from './worker-note';
 
 export interface LinkNotesDeps {
   chat: Pick<ChatMainExports, 'send' | 'sendIntoTurn'>;
+  // The real state, read at a resting worker's turn start.
+  state(): ManagersState;
   // Whether the row's process runs now.
   running(rowId: string): boolean;
   // The row's title, asked before the change commits, so a manager that ends keeps its name.
@@ -17,93 +18,135 @@ export interface LinkNotesDeps {
   log: PluginLog;
 }
 
+// What a worker was told of its link: its manager, that manager's title then, and its rules.
+interface Told {
+  managerId: string;
+  title: string;
+  rules: string;
+}
+
 function managerOf(state: ManagersState, rowId: string): string | null {
   return Object.hasOwn(state.workers, rowId) ? state.workers[rowId] : null;
 }
 
 // Tells each worker of a change to its link once: the new manager's note on a new link or a move, the old manager's
 // release line on a dropped link, and the note again when its manager's rules changed. A running worker gets it at
-// once; a resting one at its next turn start, since a resume keeps the system prompt of the conversation's first
-// request, and only the latest message it is owed. Sends by `sendIntoTurn`, else `send`. The row `launchedRowId` a
-// launch just linked gets nothing: its start already carried the note. `dispose` stops hearing turn starts.
+// once, worked out from the state before the change. A resting one gets it at its next turn start, since a resume
+// keeps the system prompt of the conversation's first request, worked out from what it was last told against the
+// state then, so a worker whose link went back to what it was told hears nothing. Sends by `sendIntoTurn`, else
+// `send`. The row `quietRowId` hears nothing of the change: a launch's row, whose start carried the note, or a closed
+// row. `forget` drops what a closed row is owed. `dispose` stops hearing turn starts.
 export function createLinkNotes(deps: LinkNotesDeps): {
   changed(
     before: ManagersState,
     after: ManagersState,
-    launchedRowId: string | null,
+    quietRowId: string | null,
   ): void;
+  forget(rowId: string): void;
   dispose(): void;
 } {
   const { chat, log } = deps;
-  // Row id → the latest message a resting worker is owed, sent at its next turn start.
-  const pending = new Map<string, string>();
+  // Row id → what a resting worker was last told, null for no link, while it is owed a message at its next turn
+  // start.
+  const pending = new Map<string, Told | null>();
 
-  // The message the change brings the worker, or null for none.
+  // What `state` links the worker to, as it would be told; null for no link.
+  const toldOf = (state: ManagersState, workerId: string): Told | null => {
+    const managerId = managerOf(state, workerId);
+    if (managerId === null) {
+      return null;
+    }
+    return {
+      managerId,
+      title: deps.title(managerId),
+      rules: state.managers[managerId].workerRules,
+    };
+  };
+
+  // The message a worker told `told` is owed under `state`, or null for none.
   const messageOf = (
-    before: ManagersState,
-    after: ManagersState,
+    told: Told | null,
+    state: ManagersState,
     workerId: string,
   ): string | null => {
-    const managerBefore = managerOf(before, workerId);
-    const managerAfter = managerOf(after, workerId);
-    if (managerAfter === null) {
-      return managerBefore === null ? null : releaseLine(deps.title(managerBefore));
+    const managerId = managerOf(state, workerId);
+    if (managerId === null) {
+      return told === null ? null : releaseLine(told.title);
     }
-    const { workerRules } = after.managers[managerAfter];
-    const isNewLink = managerAfter !== managerBefore;
-    const rulesChanged =
-      !isNewLink && before.managers[managerAfter].workerRules !== workerRules;
-    if (!isNewLink && !rulesChanged) {
+    const { workerRules } = state.managers[managerId];
+    const isToldAlready =
+      told !== null &&
+      told.managerId === managerId &&
+      told.rules === workerRules;
+    if (isToldAlready) {
       return null;
     }
     return workerNote({
-      title: deps.title(managerAfter),
-      rowId: managerAfter,
+      title: deps.title(managerId),
+      rowId: managerId,
       rules: workerRules,
     });
   };
 
-  // A rejection of `sendIntoTurn` ends the note: no `send` follows.
   const sendNote = (workerId: string, text: string): void => {
-    const message: UserMessage = { text, images: [] };
     const workerTitle = deps.title(workerId);
     log(`link note: ${workerTitle}`);
-    chat
-      .sendIntoTurn(workerId, message)
-      .then((joined) => (joined ? undefined : chat.send(workerId, message)))
-      .catch((error: unknown) =>
-        log(`link note not sent to ${workerTitle}: ${errorText(error)}`),
-      );
+    sendIntoTurnOrSend(chat, workerId, text, (reason) =>
+      log(`link note not sent to ${workerTitle}: ${reason}`),
+    );
+  };
+
+  // Keeps what a resting worker was last told while the change leaves it owed a message, and drops it once not.
+  const owe = (
+    before: ManagersState,
+    after: ManagersState,
+    workerId: string,
+  ): void => {
+    const told = pending.has(workerId)
+      ? (pending.get(workerId) ?? null)
+      : toldOf(before, workerId);
+    if (messageOf(told, after, workerId) === null) {
+      pending.delete(workerId);
+    } else {
+      pending.set(workerId, told);
+    }
   };
 
   const turnsHeard = deps.onTurnStarted((rowId) => {
-    const text = pending.get(rowId);
-    if (text === undefined) {
+    if (!pending.has(rowId)) {
       return;
     }
+    const told = pending.get(rowId) ?? null;
     pending.delete(rowId);
-    sendNote(rowId, text);
+    const text = messageOf(told, deps.state(), rowId);
+    if (text !== null) {
+      sendNote(rowId, text);
+    }
   });
 
   return {
-    changed(before, after, launchedRowId) {
+    changed(before, after, quietRowId) {
       const workerIds = new Set([
         ...Object.keys(before.workers),
         ...Object.keys(after.workers),
       ]);
+      if (quietRowId !== null) {
+        workerIds.delete(quietRowId);
+      }
       for (const workerId of workerIds) {
-        const text =
-          workerId === launchedRowId ? null : messageOf(before, after, workerId);
-        if (text === null) {
+        if (!deps.running(workerId)) {
+          owe(before, after, workerId);
           continue;
         }
-        if (deps.running(workerId)) {
-          pending.delete(workerId);
+        pending.delete(workerId);
+        const text = messageOf(toldOf(before, workerId), after, workerId);
+        if (text !== null) {
           sendNote(workerId, text);
-        } else {
-          pending.set(workerId, text);
         }
       }
+    },
+    forget(rowId) {
+      pending.delete(rowId);
     },
     dispose() {
       turnsHeard.dispose();

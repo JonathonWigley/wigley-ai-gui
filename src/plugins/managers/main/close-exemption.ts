@@ -7,6 +7,8 @@ import {
   sessionsMainKey,
 } from '../../sessions/contract';
 import type { ManagersState } from '../contract';
+import { ownWorkerTarget } from './own-worker-target';
+import { ownsOpenForm } from './owns-open-form';
 
 const CLOSE_COMMAND = `${sessionsMainKey.id}.closeSession`;
 
@@ -25,12 +27,8 @@ export function closeExemption(deps: CloseExemptionDeps): RiskyExemption {
   return (run) => {
     const isClose =
       run.plugin === sessionsMainKey.id && run.command === CLOSE_COMMAND;
-    if (!isClose || !run.callerIsMainAgent || run.targetSessionId === null) {
-      return null;
-    }
-    const workerId = run.targetSessionId;
-    const isOwnWorker = deps.state().workers[workerId] === run.callerSessionId;
-    if (!isOwnWorker) {
+    const workerId = isClose ? ownWorkerTarget(deps.state(), run) : null;
+    if (workerId === null) {
       return null;
     }
     const info = deps.chatSessions.get(workerId);
@@ -42,10 +40,7 @@ export function closeExemption(deps: CloseExemptionDeps): RiskyExemption {
       (info.activity === 'idle' &&
         info.background === 0 &&
         info.compaction === null);
-    const ownsOpenForm =
-      (deps.held.get(workerId)?.length ?? 0) > 0 ||
-      deps.sessions.closeRefusal(workerId) !== null;
-    if (!isIdle || ownsOpenForm) {
+    if (!isIdle || ownsOpenForm(deps.held, deps.sessions, workerId)) {
       return null;
     }
     return `manager "${deps.title(run.callerSessionId)}" closes its idle worker "${deps.title(workerId)}"`;

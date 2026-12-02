@@ -36,7 +36,8 @@ const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 describe('createLinkNotes', () => {
   // Breaks if a running worker hears a change late or not at all, a resting worker hears it before its next turn,
-  // more than once, or a message older than the latest, or the launch link sends the note its start carried.
+  // more than once, or a message worked out from other than what it was last told, or the launch link sends the note
+  // its start carried.
   it.each<{
     given: string;
     before: ManagersState;
@@ -44,7 +45,7 @@ describe('createLinkNotes', () => {
     // A second change, from `after`.
     then?: ManagersState;
     running?: readonly string[];
-    launchedRowId?: string;
+    quietRowId?: string;
     joins?: boolean;
     atOnce: Sent[];
     // Sent once a turn of `w` and then of `v` starts.
@@ -122,16 +123,26 @@ describe('createLinkNotes', () => {
       atTurn: [['w', NEW_WORK_NOTE, 'into']],
     },
     {
+      given: 'a resting worker moved, then detached',
+      before: LINKED,
+      after: { ...LINKED, workers: { w: 'n', v: 'm' } },
+      then: { ...LINKED, workers: { v: 'm' } },
+      running: [],
+      atOnce: [],
+      atTurn: [['w', releaseLine('Docs'), 'into']],
+    },
+    {
       given: 'the launch link',
       before: UNLINKED,
       after: ATTACHED,
-      launchedRowId: 'w',
+      quietRowId: 'w',
       atOnce: [],
     },
   ])('changed_TellsEachWorkerOnce: $given', async (row) => {
     const sent: Sent[] = [];
     const running = row.running ?? ['w'];
     const turnListeners: ((rowId: string) => void)[] = [];
+    let state = row.before;
     const notes = createLinkNotes({
       chat: {
         sendIntoTurn: async (sessionId, message) => {
@@ -145,6 +156,7 @@ describe('createLinkNotes', () => {
           sent.push([sessionId, message.text, 'send']);
         },
       },
+      state: () => state,
       running: (rowId) => running.includes(rowId),
       title: (rowId) => TITLES[rowId],
       onTurnStarted: (listener) => {
@@ -154,9 +166,11 @@ describe('createLinkNotes', () => {
       log: () => undefined,
     });
 
-    notes.changed(row.before, row.after, row.launchedRowId ?? null);
+    notes.changed(row.before, row.after, row.quietRowId ?? null);
+    state = row.after;
     if (row.then !== undefined) {
       notes.changed(row.after, row.then, null);
+      state = row.then;
     }
     await settle();
     const atOnce = sent.splice(0);

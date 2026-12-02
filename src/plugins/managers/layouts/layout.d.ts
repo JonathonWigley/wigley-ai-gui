@@ -25,11 +25,11 @@ export interface ManagerFootInput {
   text: string;
 }
 
-// A worker's line, each field null while unknown: `project` is the name its row's project group would show; `model`
-// and `effort` the shown choices of its controls; `contextTokens` its context; `activeMs` its active time, null while
-// the worker is not working; `spendUsd` its spend, which the default line leaves out; `text` the line the default
-// draws, the known pieces joined by ` · `: `3m 05s · 126k · ai · Opus · High`, `idle` in place of the time while it is
-// not working.
+// A worker's line, each field but `project` null while unknown: `project` is the name its row's project group would
+// show; `model` and `effort` the shown choices of its controls; `contextTokens` its context; `activeMs` its active
+// time, null while the worker is not working; `spendUsd` its spend, which the default line leaves out; `text` the line
+// the default draws, the known pieces joined by ` · `: `3m 05s · 126k · ai · Opus · High`, `idle` in place of the time
+// while it is not working.
 export interface WorkerLineInput {
   project: string;
   model: string | null;

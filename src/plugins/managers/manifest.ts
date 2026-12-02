@@ -9,7 +9,7 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // starts, and tells a worker once when its link or its manager's rules change, at once while it runs, else at its next
 // turn start. A tag sets the session's model and effort from the `model` and `effort` settings. Its page part draws
 // the Managers section at the top of the side bar, each worker nested under its manager, with the row tags, a
-// manager's foot line and a worker's slim line (its project, model, effort, context, running time and spend), and
+// manager's foot line and a worker's slim line (its running time or idle, context, project, model and effort), and
 // runs the commands. It names `sessions` for the rows, their section, tags, close, close guards, projects, the
 // presenter route and the `set_worker_rules` tool, and `chat` for the launch, close, turn-start and turn-end events,
 // the end of chat's restore, a worker's replies, a manager's running and the report's send, a manager's controls and
@@ -60,7 +60,7 @@ export const managersManifest = definePlugin({
     layout: {
       label: 'Layout',
       description:
-        "The managers layout the manager's foot line and a worker's slim line (its project, model, effort, context, running time and spend) draw in: a folder name in managers' layouts folder, or default.",
+        "The managers layout the manager's foot line and a worker's slim line (its running time or idle, context, project, model and effort) draw in: a folder name in managers' layouts folder, or default.",
     },
     model: {
       label: 'Manager model',

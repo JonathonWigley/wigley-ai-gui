@@ -6,13 +6,10 @@ import type { DeclaredWorkflow, SessionFlow } from '../../workflow/contract';
 import type { ManagersState } from '../contract';
 import { makeExemption } from './make-exemption';
 
-// Manager `row-m` with worker `row-w`, manager `row-m2` with worker `row-w2`.
+// Manager `row-m` with worker `row-w`.
 const STATE: ManagersState = {
-  managers: {
-    'row-m': { answersForms: false, workerRules: '' },
-    'row-m2': { answersForms: false, workerRules: '' },
-  },
-  workers: { 'row-w': 'row-m', 'row-w2': 'row-m2' },
+  managers: { 'row-m': { answersForms: false, workerRules: '' } },
+  workers: { 'row-w': 'row-m' },
 };
 
 const TITLES: Record<string, string> = {
@@ -56,12 +53,12 @@ function flowAt(stage: string): SessionFlow {
 }
 
 describe('makeExemption', () => {
-  // Breaks if any one condition is dropped: the main agent, the caller's own worker, the worker's flow, its declared
-  // workflow, the stage's `auto` action, or the command's plugin.
+  // Breaks if any one condition is dropped: the caller's own worker (its rows are `ownWorkerTarget`'s), the worker's
+  // flow, its declared workflow, the stage's `auto` action, or the command's plugin.
   it.each<{
     given: string;
     run?: Partial<RiskyRun>;
-    // `row-w`'s stage; null for no flow. `row-w2` sits at `planReady`.
+    // `row-w`'s stage; null for no flow.
     stage?: string | null;
     notDeclared?: true;
     reason: string | null;
@@ -74,22 +71,6 @@ describe('makeExemption', () => {
     {
       given: 'a subagent of the manager',
       run: { callerIsMainAgent: false },
-      reason: null,
-    },
-    { given: 'no target', run: { targetSessionId: null }, reason: null },
-    {
-      given: 'another manager',
-      run: { callerSessionId: 'row-m2' },
-      reason: null,
-    },
-    {
-      given: "another manager's worker",
-      run: { targetSessionId: 'row-w2' },
-      reason: null,
-    },
-    {
-      given: 'a caller that is no manager',
-      run: { callerSessionId: 'row-w' },
       reason: null,
     },
     { given: 'a stage with no auto action', stage: 'featureRun', reason: null },
@@ -107,9 +88,7 @@ describe('makeExemption', () => {
     },
   ])('makeExemption_Conditions: $given', ({ run, stage, notDeclared, reason }) => {
     const workerStage = stage === undefined ? 'planReady' : stage;
-    const flows: Record<string, SessionFlow> = {
-      'row-w2': flowAt('planReady'),
-    };
+    const flows: Record<string, SessionFlow> = {};
     if (workerStage !== null) {
       flows['row-w'] = flowAt(workerStage);
     }

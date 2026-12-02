@@ -83,21 +83,13 @@ function isHeld(state: ManagersState, rowId: string): boolean {
   );
 }
 
-// Keeps the managers and their workers' links in `managers.json` and publishes them to `managers.state`: the page's
-// tag, attach and answers-switch calls, a launch whose starter is a manager, and the close of either row of a link
-// each change them, one at a time after the file's load, so no change lands on the empty state and is lost to the
-// load. Once chat's restore ends it drops the links of rows gone since the last run. Registers the presenter route
-// that sends a worker's forms to its manager. Sends a running manager a report each time one of its workers stops, read
-// from the real state at once. Adds the risky exemptions that let a manager's main agent run its own worker's stage
-// `auto` action, and close its own idle worker that owns no open form, with no Allow, read from the real state. Gives
-// each worker, at each of its process starts, a note naming its manager with the rules the manager set through
-// `set_worker_rules`, read from the published state, the launching manager's before the launch link lands; sends a
-// worker the note, or a release line, once when its link or its manager's rules change, at once while its process
-// runs, else at its next turn start, but not for the launch link. Sets a row's model and effort from the `model` and
-// `effort` settings when the page's tag makes it a manager, and at no other change. A file it cannot read is never
-// written in that run. Registers the layouts and hands the self-test its tag, attach, fold and answers script. The demo
-// step's managers and links join the slot and the route over the real ones, never the file: a close, the prune or a stop report acts on the real state only, and a
-// page call naming a demo row is refused.
+// Keeps the managers and their workers' links in `managers.json` and `managers.state`; the manifest names what the
+// part does. Its invariants: every change runs one at a time after the file's load, so none lands on the empty state
+// and is lost to the load, and a file it cannot read is never written in that run. The demo step's managers and links
+// join the slot and the presenter route over the real ones, never the file: a close, the prune, a stop report, a link
+// note and the exemptions act on the real state only, and a page call naming a demo row is refused. A worker's note
+// at its process start reads the published state, the launching manager's before the launch link lands. Model and
+// effort are set at the page's tag alone, never at a restore or any other change.
 export const managersMainPart: MainPart<typeof managersManifest> = {
   manifest: managersManifest,
   start(api: ManagersApi) {
@@ -166,6 +158,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     const linkNotes = createLinkNotes({
       chat,
+      state: () => real,
       running: (rowId) => chatSessions.get(rowId)?.running === true,
       title: titleOf,
       onTurnStarted: (listener) =>
@@ -238,16 +231,16 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     };
 
     // Commits a changed outcome and writes its lines; tells every reader of a manager that ended, by the title its
-    // row had before the change, and each running worker whose link or manager's rules changed, but the row
-    // `launchedRowId` a launch just linked, whose start carried its note.
+    // row had before the change, and each worker whose link or manager's rules changed, but the row `quietRowId`: a
+    // launch's row, whose start carried its note, or a closed row.
     const applied = (
       outcome: ChangedOutcome,
       lines: readonly string[],
-      launchedRowId: string | null = null,
+      quietRowId: string | null = null,
     ): void => {
       const managerTitle =
         outcome.released === null ? '' : titleOf(outcome.released.managerId);
-      linkNotes.changed(real, outcome.state, launchedRowId);
+      linkNotes.changed(real, outcome.state, quietRowId);
       commit(outcome.state);
       for (const line of lines) {
         log(line);
@@ -428,8 +421,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     });
 
     // A user close, a connected row's included, and chat's own closes; the second event of one close finds nothing.
+    // The closed row hears no link note and is owed none.
     const closed = ({ sessionId }: { sessionId: string }): void => {
       void queued(() => {
+        linkNotes.forget(sessionId);
         const outcome = rowClosed(real, sessionId);
         if (outcome.kind !== 'changed') {
           return;
@@ -439,7 +434,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           outcome.released === null
             ? `worker closed: ${title}`
             : `manager closed: ${title}, released ${outcome.released.workers}`;
-        applied(outcome, [line]);
+        applied(outcome, [line], sessionId);
       });
     };
     api.events.on('sessions.closed', closed);

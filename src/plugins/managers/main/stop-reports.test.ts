@@ -140,11 +140,10 @@ interface FinishedRow {
   event: { sessionId: string; how: 'idle' | 'rested' };
   managerRunning?: boolean;
   held?: readonly HeldRound[];
-  refusal?: string;
   // The worker's presenter route is gone.
   noRoute?: true;
   flow?: Pick<SessionFlow, 'workflow' | 'stage'>;
-  intoTurn?: 'joined' | 'not joined' | 'rejects';
+  intoTurn?: 'joined' | 'not joined';
   sendRejects?: boolean;
   sends: SendCall[];
   log: string[];
@@ -207,26 +206,9 @@ describe('createStopReports', () => {
       log: ['stop report skipped: Docs audit owns an open form'],
     },
     {
-      given: 'a close guard refusing the worker',
-      event: WORKER_IDLE,
-      refusal: 'Finish the round first',
-      sends: [],
-      log: ['stop report skipped: Docs audit owns an open form'],
-    },
-    {
       given: 'the turn joined',
       event: WORKER_IDLE,
       sends: [['row-m', REPORT, 'into']],
-      log: ['stop report: Docs audit → Boss'],
-    },
-    {
-      given: 'the turn not joined',
-      event: WORKER_IDLE,
-      intoTurn: 'not joined',
-      sends: [
-        ['row-m', REPORT, 'into'],
-        ['row-m', REPORT, 'send'],
-      ],
       log: ['stop report: Docs audit → Boss'],
     },
     {
@@ -238,16 +220,6 @@ describe('createStopReports', () => {
         ['row-m', REPORT, 'into'],
         ['row-m', REPORT, 'send'],
       ],
-      log: [
-        'stop report: Docs audit → Boss',
-        'stop report not sent to Boss: gone',
-      ],
-    },
-    {
-      given: 'a sendIntoTurn that rejects',
-      event: WORKER_IDLE,
-      intoTurn: 'rejects',
-      sends: [['row-m', REPORT, 'into']],
       log: [
         'stop report: Docs audit → Boss',
         'stop report not sent to Boss: gone',
@@ -282,9 +254,6 @@ describe('createStopReports', () => {
       chat: {
         sendIntoTurn: async (sessionId, message) => {
           sends.push([sessionId, message.text, 'into']);
-          if (row.intoTurn === 'rejects') {
-            throw new Error('gone');
-          }
           return row.intoTurn !== 'not joined';
         },
         send: async (sessionId, message) => {
@@ -303,8 +272,7 @@ describe('createStopReports', () => {
         row.flow === undefined ? {} : { 'row-w': row.flow as SessionFlow },
       ),
       sessions: {
-        closeRefusal: (sessionId) =>
-          sessionId === 'row-w' ? (row.refusal ?? null) : null,
+        closeRefusal: () => null,
         project: () => 'wigley-agents',
         presenterOf: () =>
           row.noRoute === true

@@ -7,6 +7,7 @@ import {
   workflowMainKey,
 } from '../../workflow/contract';
 import type { ManagersState } from '../contract';
+import { ownWorkerTarget } from './own-worker-target';
 
 export interface MakeExemptionDeps {
   state(): ManagersState; // the real state
@@ -20,12 +21,8 @@ export interface MakeExemptionDeps {
 // skips the Allow.
 export function makeExemption(deps: MakeExemptionDeps): RiskyExemption {
   return (run) => {
-    if (!run.callerIsMainAgent || run.targetSessionId === null) {
-      return null;
-    }
-    const workerId = run.targetSessionId;
-    const isOwnWorker = deps.state().workers[workerId] === run.callerSessionId;
-    if (!isOwnWorker) {
+    const workerId = ownWorkerTarget(deps.state(), run);
+    if (workerId === null) {
       return null;
     }
     const flow = deps.flows.get(workerId);
