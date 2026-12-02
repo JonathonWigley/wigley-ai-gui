@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.25.0 — 2026-12-02
+
 ### Added
 
 - A manager session's compaction queues a background retro of the stretch since its last retro, when the retro strategy's `on` lists `managerCompaction`; a later stretch of a manager still in the queue moves that item's end rather than adding a second item.
