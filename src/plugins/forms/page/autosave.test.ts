@@ -225,18 +225,17 @@ describe('startRoundAutosave', () => {
     expect(saveStateOf(store)).toBe('saved');
   });
 
-  it("drops a closed round's pending save", () => {
-    let saves = 0;
-    const { store, armed, fireAll } = setup(async () => {
-      saves++;
-    });
+  it("saves a closed round's kept unsaved edit once, at once", () => {
+    const { calls, save } = heldSaves();
+    const { store, armed, fireAll } = setup(save);
 
     typeNotes(store, 'a');
     store.dispatch({ type: 'formClosed', formId: 'r1' });
 
+    expect(calls.map((call) => call.body.answers[0].notes)).toEqual(['a']);
     expect(armed.size).toBe(0);
     fireAll();
-    expect(saves).toBe(0);
+    expect(calls).toHaveLength(1);
   });
 
   it('reads the delay when it schedules a save', async () => {
