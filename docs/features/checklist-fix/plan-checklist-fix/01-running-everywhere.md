@@ -1,6 +1,6 @@
 # 01 — Running state on every stage and group; `runsTasks` removed
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: standard · follows the existing `busyStatus` and `partitionedGroups` pattern in `page/workflow-view.ts`; adds no
 seam another task consumes

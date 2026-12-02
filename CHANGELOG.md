@@ -6,6 +6,14 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- The task list shows the item in progress as running on every step and in every wave.
+
+### Removed
+
+- The `runsTasks` stage field in a plugin's `auri.json`: every stage's task list now shows running.
+
 ## 1.26.0 — 2026-12-02
 
 ### Changed

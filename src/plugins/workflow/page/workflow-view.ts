@@ -27,6 +27,7 @@ import {
   type Drawn,
   IDLE_STAGE,
   isBusy,
+  busyStatus,
   type MarkState,
   type PageStage,
   type PageWorkflow,
@@ -356,9 +357,7 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
     if (checklist === null) {
       return null;
     }
-    const openItemState = stage.runsTasks
-      ? (stage.status(flow) ?? PENDING)
-      : PENDING;
+    const openItemState = busyStatus(flow);
     return {
       ...stripInput(workflow, stage, flow),
       checklistTitle: checklist.title,
@@ -821,8 +820,8 @@ function checklistOf(
 }
 
 // The checklist's groups in order: each with every item done is finished, the
-// first other is the current group, whose running items show `openItemState`
-// (`runningItems`), and the rest are later. Each item keeps its number in the
+// first other is the current group and the rest are later; the running items of
+// the current and later groups show `openItemState` (`runningItems`). Each item keeps its number in the
 // whole list, counted from 1 in the groups' order.
 function partitionedGroups(
   groups: readonly ChecklistGroup[],
@@ -845,7 +844,7 @@ function partitionedGroups(
       .filter(isFinished)
       .map((group) => side(group, PENDING)),
     currentGroup: current === undefined ? null : side(current, openItemState),
-    laterGroups: later.map((group) => side(group, PENDING)),
+    laterGroups: later.map((group) => side(group, openItemState)),
   };
 }
 

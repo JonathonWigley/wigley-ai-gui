@@ -364,7 +364,6 @@ function checkStage(
   }
   for (const field of [
     'inStepper',
-    'runsTasks',
     'finishes',
     'reopens',
   ] as const) {

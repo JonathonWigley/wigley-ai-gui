@@ -102,7 +102,6 @@ export interface StageDecl {
   step?: string;
   inStepper?: boolean;
   slot?: string;
-  runsTasks?: boolean;
   status: (typeof STAGE_STATUSES)[number];
   finishes?: boolean;
   reopens?: boolean;

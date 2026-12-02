@@ -1,6 +1,6 @@
 # 03 — intake: the `session` kind and `intake task`
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · adds a cross-process locked writer and the `intake task` CLI and JSON contract that 05, 06 and 07
 consume, read by the app's watcher while writes are in flight

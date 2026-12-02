@@ -21,7 +21,6 @@
           "id": "build",
           "label": "Make",
           "step": "make",
-          "runsTasks": true,
           "status": "busy",
           "progress": " {checklist}",
           "enter": [{ "step": "make" }]
@@ -84,7 +83,6 @@
           "id": "build",
           "label": "Make",
           "step": "make",
-          "runsTasks": true,
           "status": "busy",
           "progress": " {checklist}",
           "enter": [{ "step": "make" }]
@@ -270,7 +268,6 @@
           "id": "make",
           "label": "Make",
           "slot": "make",
-          "runsTasks": true,
           "status": "busy",
           "records": ["reviewRounds"],
           "progress": " {plan.build}",
@@ -357,7 +354,6 @@
           "id": "build",
           "label": "Make",
           "step": "make",
-          "runsTasks": true,
           "status": "busy",
           "progress": " {checklist}",
           "enter": [{ "step": "make" }]

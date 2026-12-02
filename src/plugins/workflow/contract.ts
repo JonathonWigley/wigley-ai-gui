@@ -422,9 +422,6 @@ export interface PageStage {
   // What follows the stage's word on the session row's chip, its separator
   // included: ' 3/8'. Left out, nothing follows.
   chipProgress?(flow: SessionFlow): string;
-  // True when the current group's open items draw the stage's status; left out,
-  // they draw `pending`.
-  runsTasks?: boolean;
   // What the session's row says while the stage waits on the user and the flow
   // is not busy, in place of the chip's tag. Left out, the row keeps its other
   // activities and the chip its tag.

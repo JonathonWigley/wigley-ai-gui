@@ -219,10 +219,11 @@ Critical path: 02 → 04 → 07 → 08
 
 ## Run log
 
-Review base: <sha, written by wigley:make at preflight>
+Review base: 6351c1e4
 
 ### Groups
 ### Contract changes
 ### Rulings
+- Review base is the app's 6351c1e4; the ai repo's base is 1f199c7d8 (worktree ai-checklist-fix for 03/06/08, ai-checklist-fix-auri-json for 01's auri.json push) — two repos, two bases — main agent
 ### Review rounds
 ### Test gate

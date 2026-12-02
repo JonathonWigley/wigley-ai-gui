@@ -1,6 +1,6 @@
 # 02 — Tool turn roles and the reminder-due rule
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · adds the `TurnRole` contract and `TurnWork.reminderDue` that 04 and 07 consume
 Wave: 1 · Depends on: none

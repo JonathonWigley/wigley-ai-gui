@@ -84,7 +84,6 @@ const STAGE = record(
     step: STRING,
     inStepper: BOOLEAN,
     slot: STRING,
-    runsTasks: BOOLEAN,
     status: { enum: [...STAGE_STATUSES] },
     finishes: BOOLEAN,
     reopens: BOOLEAN,
