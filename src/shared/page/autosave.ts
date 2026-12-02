@@ -99,10 +99,11 @@ interface PendingSave {
 // `save` settles; a failed one leaves the draft unsaved with its message, and
 // the next edit schedules a save again. On page hide every unsaved draft saves
 // at once, `save` called inside the listener. A draft that leaves `drafts`
-// unsaved saves at once when `keptDrafts` holds it, and the saves of each
-// instance of a draft, from when autosave first sees it until it leaves
-// `drafts`, report only to that instance: a draft shown again under its id
-// hears nothing of them. Its `Disposable` clears every scheduled save, the
+// unsaved saves at once when `keptDrafts` holds it. With `keptDrafts` given,
+// the saves of each instance of a draft, from when autosave first sees it
+// until it leaves `drafts`, report only to that instance: a draft shown again
+// under its id hears nothing of them. Without it a draft that leaves and
+// returns is one draft, and every save reports. Its `Disposable` clears every scheduled save, the
 // subscription and the page hide listener; a save still in flight then logs
 // and reports nothing when it settles.
 export function startAutosave<Draft extends DraftRevisions, Body>(
@@ -123,7 +124,9 @@ export function startAutosave<Draft extends DraftRevisions, Body>(
   };
   const save = (id: string) => {
     const instance = instanceOf(id);
-    const isCurrent = () => instances.get(id) === instance;
+    // Only a caller that keeps closed drafts reuses an id for a new instance.
+    const isCurrent = () =>
+      deps.keptDrafts === undefined || instances.get(id) === instance;
     void saveDraft(deps, pending, id, () => isDisposed, isCurrent);
   };
   const subscription = deps.subscribe(() => {

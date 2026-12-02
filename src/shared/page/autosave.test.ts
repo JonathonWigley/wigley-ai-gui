@@ -102,7 +102,7 @@ function unsavedDraft(body = 'typed'): TestDraft {
 // Autosave over drafts the test sets with `change`, which also sets the kept
 // drafts and reports the change. Each save waits in `saves` for the test to
 // settle it; each save action and log line is recorded in `calls`.
-function liveAutosave() {
+function liveAutosave(isKeeping = true) {
   let drafts: TestDraft[] = [];
   let kept: TestDraft[] = [];
   let listener: () => void = () => undefined;
@@ -115,7 +115,7 @@ function liveAutosave() {
       return { dispose: () => undefined };
     },
     drafts: () => drafts,
-    keptDrafts: () => kept,
+    ...(isKeeping ? { keptDrafts: () => kept } : {}),
     idOf: (each) => each.id,
     bodyOf: (each) => each.body,
     saveStarted: (id, revision) => calls.push(`started ${id} r${revision}`),
@@ -201,6 +201,23 @@ describe('startAutosave when a draft leaves', () => {
       expect(calls).toEqual(expected);
     },
   );
+});
+
+describe('startAutosave without keptDrafts', () => {
+  // Breaks if a caller whose drafts list empties while locked, such as notes,
+  // loses its in-flight save's result and shows Saving… for good.
+  it('reports a save finished for a draft that left and came back', async () => {
+    const { change, calls, saves, fireAll } = liveAutosave(false);
+    change([unsavedDraft()]);
+    fireAll();
+
+    change([]);
+    change([unsavedDraft()]);
+    saves[0].settle.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(calls).toEqual(['started d1 r2', 'finished d1 r2: null']);
+  });
 });
 
 describe('saveLabel', () => {
