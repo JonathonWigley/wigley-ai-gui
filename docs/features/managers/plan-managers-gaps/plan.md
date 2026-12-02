@@ -25,8 +25,8 @@ Added in the interview (the user's asks, relayed by Harness):
 8. A manager's chat shows only the user and the manager. Chatroom deliveries, stop reports, form hand-offs and
    agents' messages still reach the manager agent, as **notices** that draw nothing in its chat.
 9. The managers plugin keeps each manager's notifications and whether the manager has taken each in, behind a seam
-   named for a manager's notifications rather than for the chatroom. The hub's Updates section draws them (task 21,
-   held on the user's answer about that section).
+   named for a manager's notifications rather than for the chatroom. The hub's Worker chat section draws them as a running
+   conversation, folded shut by default with the count not taken in (task 21, signed off 2026-12-02).
 10. The `auri:managing-workers` skill says the manager speaks for its workers as extensions of itself (written ahead).
 11. A manager's card in the sessions side bar is high level: title, the Manager flow chip, Needs you and context.
     The `Answers forms` tag moves to the hub header.
@@ -112,8 +112,10 @@ its owner worker's entry under it, then `not started` where no worker owns it, t
 (`slimBuild`). A manager's card draws brief, through the section's `briefTopRows`: chevron, title, the chip, Needs
 you and context, nothing else. `Answers forms` moves to the hub header through chat's `setHeaderTag`.
 
-**Held: Updates (21).** The hub's Updates section lists `managers.notifications` newest first, marked ◦ until taken
-in and ✓ after. Its look waits on the user's answer, and nothing depends on it, so it can be cut alone.
+**Worker chat (21).** The hub's Worker chat section draws `managers.notifications` as a chat, oldest at the top and
+newest at the bottom, with a `not taken in` divider and a `seen by manager` mark, folded shut by default (a new
+`ChatSidePart.startsCollapsed`) with the count not taken in. Inbound only: the manager's own messages come with the
+mailbox plan (D36). The user signed off the look on 2026-12-02.
 
 **Checks (14).** `managers.seed` sets up a manager with owned and connected workers for drive runs, and the managers
 self-test gains a connected-row attach group.
@@ -166,8 +168,8 @@ Names that more than one part uses:
   - `managersInitiativesSlot`, `readLedgers`, `readLedgerShow`, `createInitiativesWatch`, `initiativesByRow`,
     `managerBase` (`open` = the open count), `ManagersChannel.invoke.waiting`, and the hub's `initiativesModel`,
     `InitiativeEntry`, `createHubSections`, `managers.toggleHubFold` and sessions' `drawSlimParts` (13).
-  - The hub's Updates section (21, held on the user's look answer): `updatesModel`, `ageText`,
-    `managers.showAllUpdates`, over 18's `managersNotificationsSlot`.
+  - The hub's Worker chat section (21): `workerChatModel`, `clockText`, `managers.showAllWorkerChat`,
+    `ChatSidePart.startsCollapsed`, over 18's `managersNotificationsSlot`.
   - The manager card (20): `SessionPart.briefBuild`, `SidebarSection.briefTopRows`, `SessionRowInput.brief`.
   - `intake` is added to `PlatformPrograms`.
 
@@ -213,7 +215,7 @@ groups may edit in one wave.
 - [ ] [Manager card, high level](20-manager-card-high-level.md) — after 10, 11, 13, 14
 
 ### Wave 8
-- [ ] [Manager hub: Updates](21-manager-hub-updates.md) — after 13, 18, 20 (held: the Updates section look awaits the user's answer)
+- [ ] [Manager hub: Worker chat](21-manager-hub-updates.md) — after 13, 18, 20
 
 ### Wave 9
 - [ ] [Doc re-read](15-doc-re-read.md) — after every task above
@@ -276,5 +278,6 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - 17: sent-now queued rows take in their notice at the confirmed entry · group 17
 - 18: firstLine moved to src/shared/first-line.ts for chatroom delivery, room-service and chat sendTo · group 18
 - 18: a notification's at is read when chat.noticeSent arrives · group 18
+- 21: user sign-off (Harness #400): the section is Worker chat, drawn as a chat (oldest top, newest bottom), folded shut by default with the not-taken-in count, inbound only; the manager's outbound messages come with the mailbox plan (D36). Task 21 rewritten: workerChatModel, clockText (no age timer), ChatSidePart.startsCollapsed with an expanded-sections list, mock.md section
 ### Review rounds
 ### Test gate

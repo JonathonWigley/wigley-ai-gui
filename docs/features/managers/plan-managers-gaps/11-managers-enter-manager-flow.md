@@ -1,6 +1,6 @@
 # 11 — Each tagged manager row runs on the Manager flow, its stage and open count set by the managers plugin
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · joins three live sources (initiatives, held forms, the page's Needs you) into one base per manager row, with a waiting state that must stay true across page reloads, untag and row close
 Wave: 5 · Depends on: 09, 12, 14, 18 (12, 14 and 18 list `src/plugins/managers/main/start.ts`)
