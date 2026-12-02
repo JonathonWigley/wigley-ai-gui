@@ -1,6 +1,6 @@
 // @ts-check
 
-// The built-in chat look: the entries, the activity lines (each one summary line, live or finished), the activity
+// The built-in chat look: the entries, the activity lines (each the kit's step line, live or finished), the activity
 // dock, its one line and that line's place just above the composer's box, the pending messages' rows, the composer,
 // the list rows and headings, a / completion row's description, the dialogs' frames and bodies, the image viewer, the
 // run time under a session's row, and the session hub's section frames and Session header. Every collapsible row's
@@ -58,41 +58,33 @@ function el(tag, className, text) {
   return element;
 }
 
-/**
- * @param {import('../layout').ToolInput} input
- * @param {import('../layout').ChatKit} kit
- * @param {HTMLElement} body
- */
-function fillToolBody(input, kit, body) {
-  body.replaceChildren();
-  kit.sectionHeader(body, 'Input');
-  kit.json(body, input.input);
-  if (input.result === null) {
-    body.append(el('div', 'chat-muted', 'Running…'));
-  } else {
-    kit.sectionHeader(body, input.result.isError ? 'Error' : 'Result');
-    body.append(el('pre', 'chat-tool-result', input.result.text));
-  }
-}
-
-/** @param {import('../layout').ToolInput} input */
-function toolLine(input) {
-  return input.summary === '' ? input.name : `${input.name} · ${input.summary}`;
-}
-
 // Running until the result arrives, then the result's outcome.
 /**
  * @param {import('../layout').ToolInput} input
- * @returns {import('../layout').DotStatus}
+ * @returns {'running' | 'success' | 'error'}
  */
-function toolStatus(input) {
+function toolCallStatus(input) {
   if (input.result === null) {
     return 'running';
   }
-  return input.result.isError ? 'error' : 'success';
+  return isFailedStep(input) ? 'error' : 'success';
 }
 
-// A step row's time after its summary, hidden and empty until its end is known.
+// The call a tool entry's row draws: its input always, its result once it
+// arrives.
+/** @param {import('../layout').EntryInputs['tool']} input */
+function toolCall(input) {
+  return {
+    name: input.name,
+    summary: input.summary,
+    status: toolCallStatus(input),
+    durationMs: input.durationMs,
+    input: input.input,
+    result: input.result?.text ?? null,
+  };
+}
+
+// The thinking row's time after its summary, hidden and empty until its end is known.
 /**
  * @param {HTMLElement} time
  * @param {number | null} durationMs
@@ -122,7 +114,7 @@ function resultLine(input, kit) {
     parts.push(kit.duration(input.durationMs));
   }
   if (input.stepCount > 0) {
-    parts.push(stepCount(input.stepCount));
+    parts.push(kit.stepCount(input.stepCount));
   }
   return parts.join(' · ');
 }
@@ -254,77 +246,34 @@ function isFailedStep(step) {
   return step.kind === 'tool' && step.result !== null && step.result.isError;
 }
 
-/** @param {number} count */
-function stepCount(count) {
-  return count === 1 ? '1 step' : `${count} steps`;
-}
-
-// Each tool's name with its count, most used first, ties in order of first
-// use.
+// The activity dock's tools: each tool's name with its count, in the kit's
+// order.
 /**
  * @param {import('../layout').StepInput[]} steps
- * @returns {[string, number][]}
- */
-function toolCounts(steps) {
-  /** @type {Map<string, number>} */
-  const counts = new Map();
-  for (const step of steps) {
-    if (step.kind === 'tool') {
-      counts.set(step.name, (counts.get(step.name) ?? 0) + 1);
-    }
-  }
-  return [...counts].sort((left, right) => right[1] - left[1]);
-}
-
-// The summary line: the step count and the tools, a tool used once named
-// alone, then the failed count, then the time.
-/**
- * @param {import('../layout').ActivityInput} input
- * @param {HTMLElement | null} time
- */
-function activitySummary(input, time) {
-  const summary = el('div', 'chat-activity-summary');
-  summary.append(
-    el(
-      'span',
-      'chat-activity-steps',
-      [
-        stepCount(input.steps.length),
-        ...toolCounts(input.steps).map(([name, count]) =>
-          count === 1 ? name : `${name} ${count}`,
-        ),
-      ].join(' · '),
-    ),
-  );
-  const failed = input.steps.filter(isFailedStep).length;
-  if (failed > 0) {
-    summary.append(el('span', 'chat-activity-failed', `· ${failed} failed`));
-  }
-  if (time !== null) {
-    summary.append(time);
-  }
-  return summary;
-}
-
-// The summary line, live or finished, open or closed; a live run's time
-// runs to now, and a run with no known start draws no time.
-/**
- * @param {HTMLElement} line
- * @param {import('../layout').ActivityInput} input
  * @param {import('../layout').BaseKit} kit
  */
-function fillActivity(line, input, kit) {
-  line.replaceChildren();
-  line.classList.toggle('is-live', input.live);
-  const time =
-    input.startedAt === null
-      ? null
-      : el(
-          'span',
-          'chat-activity-time',
-          `· ${kit.duration((input.endedAt ?? input.now) - input.startedAt)}`,
-        );
-  line.append(activitySummary(input, time));
+function toolCounts(steps, kit) {
+  return kit.toolCounts(
+    steps.flatMap((step) => (step.kind === 'tool' ? [step.name] : [])),
+  );
+}
+
+// The step line's input for a run: each tool step by its name and status,
+// each other step unnamed; a live run's time runs to now, and a run with no
+// known start draws no time.
+/** @param {import('../layout').ActivityInput} input */
+function stepLineInput(input) {
+  return {
+    steps: input.steps.map((step) =>
+      step.kind === 'tool'
+        ? { name: step.name, status: toolCallStatus(step) }
+        : { name: null, status: /** @type {const} */ ('success') },
+    ),
+    durationMs:
+      input.startedAt === null
+        ? null
+        : (input.endedAt ?? input.now) - input.startedAt,
+  };
 }
 
 // `m:ss` under an hour, `h:mm:ss` from one; a negative span is 0:00.
@@ -401,17 +350,20 @@ function doneParts(input, kit) {
  * @param {import('../layout').BaseKit} kit
  */
 function doneLine(input, kit) {
-  const counts = toolCounts(input.steps).map(
+  const counts = toolCounts(input.steps, kit).map(
     ([name, count]) => `${name} ${count}`,
   );
   return [...doneParts(input, kit), ...counts].join(' · ');
 }
 
 // A chip per tool with its count, most used first.
-/** @param {import('../layout').StepInput[]} steps */
-function toolCountChips(steps) {
+/**
+ * @param {import('../layout').StepInput[]} steps
+ * @param {import('../layout').BaseKit} kit
+ */
+function toolCountChips(steps, kit) {
   const chips = el('div', 'chat-working-counts');
-  for (const [name, count] of toolCounts(steps)) {
+  for (const [name, count] of toolCounts(steps, kit)) {
     const chip = el('span', 'chat-working-count');
     chip.append(
       el('span', 'chat-working-count-name', name),
@@ -474,7 +426,7 @@ function fillWorking(block, input, kit, bar) {
       el('div', 'chat-working-done', doneParts(input, kit).join(' · ')),
     );
     if (input.steps.some((step) => step.kind === 'tool')) {
-      block.append(toolCountChips(input.steps));
+      block.append(toolCountChips(input.steps, kit));
     }
     return;
   }
@@ -489,7 +441,7 @@ function fillWorking(block, input, kit, bar) {
   if (tools.length === 0) {
     return;
   }
-  block.append(workingBox(tools), toolCountChips(tools));
+  block.append(workingBox(tools), toolCountChips(tools, kit));
 }
 
 // A finished turn's one line, else the running turn's or compaction's header.
@@ -731,39 +683,16 @@ const layout = {
         },
       };
     },
-    // Built closed; the result arriving sets the dot and refills the body,
-    // leaving the row open or closed as it was, and the step's end arriving
-    // shows its time.
+    // The kit's tool row, built closed; the result arriving sets its dot and
+    // refills its body, leaving it open or closed as it was, and the step's
+    // end arriving shows its time.
     tool(parent, input, kit) {
-      let current = input;
-      /** @type {HTMLElement | null} */
-      let body = null;
       const entry = root(parent, 'chat-entry chat-tool');
-      const dot = kit.statusDot(entry, toolStatus(input));
-      const time = el('span', 'chat-step-time');
-      fillStepTime(time, input.durationMs, kit);
-      kit.collapsibleRow(entry, {
-        summary: toolLine(input),
-        mono: true,
-        leading: dot,
-        trailing: time,
-        body: () => {
-          if (body === null) {
-            body = el('div', 'chat-tool-body');
-            fillToolBody(current, kit, body);
-          }
-          return body;
-        },
-      });
+      const row = kit.toolRow(entry, toolCall(input));
       return {
         element: entry,
         update(next) {
-          current = next;
-          if (body !== null) {
-            fillToolBody(next, kit, body);
-          }
-          kit.setDotStatus(dot, toolStatus(next));
-          fillStepTime(time, next.durationMs, kit);
+          row.update(toolCall(next));
         },
       };
     },
@@ -859,16 +788,18 @@ const layout = {
       };
     },
   },
-  // The summary line, live or finished, open or closed. Every update draws
-  // the line afresh, so a run turning finished or a tick moving `now` redraws
-  // only this line.
+  // The kit's step line, live or finished, open or closed. Every update
+  // redraws its summary, so a run turning finished or a tick moving `now`
+  // redraws only this line.
   activity(parent, input, kit) {
-    const line = root(parent, 'chat-activity');
-    fillActivity(line, input, kit);
+    const activity = root(parent, 'chat-activity');
+    activity.classList.toggle('is-live', input.live);
+    const line = kit.stepLine(activity, stepLineInput(input));
     return {
-      element: line,
+      element: activity,
       update(next) {
-        fillActivity(line, next, kit);
+        activity.classList.toggle('is-live', next.live);
+        line.update(stepLineInput(next));
       },
     };
   },

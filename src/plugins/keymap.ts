@@ -299,6 +299,8 @@ export const defaultKeymap = {
         'labels.criteria',
         'labels.examples',
         'labels.judge',
+        'labels.queue',
+        'labels.read',
       ] as const
     ).map((scope) => ({
       keys: '<C-n>',
@@ -1009,7 +1011,9 @@ export const defaultKeymap = {
     { keys: '<CR>', scope: 'factory.box', command: 'factory.boxAccept' },
     { keys: '<Esc>', scope: 'factory.box', command: 'factory.boxCancel' },
     // ── Labels ─────────────────────────────────────────────────────────────
-    ...(['labels.criteria', 'labels.examples'] as const).flatMap((scope) => [
+    ...(
+      ['labels.criteria', 'labels.examples', 'labels.queue'] as const
+    ).flatMap((scope) => [
       { keys: 'j', scope, command: 'labels.listDown' as const },
       { keys: 'k', scope, command: 'labels.listUp' as const },
       { keys: 'gg', scope, command: 'labels.listTop' as const },
@@ -1017,9 +1021,15 @@ export const defaultKeymap = {
       { keys: '<CR>', scope, command: 'labels.activate' as const },
       { keys: 'R', scope, command: 'labels.rescan' as const },
     ]),
-    ...(['labels.criteria', 'labels.examples', 'labels.judge'] as const).map(
-      (scope) => ({ keys: 'u', scope, command: 'labels.undo' as const }),
-    ),
+    ...(
+      [
+        'labels.criteria',
+        'labels.examples',
+        'labels.judge',
+        'labels.queue',
+        'labels.read',
+      ] as const
+    ).map((scope) => ({ keys: 'u', scope, command: 'labels.undo' as const })),
     { keys: 'f', scope: 'labels.examples', command: 'labels.cycleHome' },
     { keys: 't', scope: 'labels.examples', command: 'labels.cycleState' },
     { keys: '/', scope: 'labels.examples', command: 'labels.filter' },
@@ -1032,18 +1042,47 @@ export const defaultKeymap = {
       { keys: 's', scope, command: 'labels.skip' as const },
       { keys: 'i', scope, command: 'labels.note' as const },
       { keys: 'x', scope, command: 'labels.drop' as const },
+      { keys: 'b', scope, command: 'labels.answerBad' as const },
+      { keys: 'K', scope, command: 'labels.keep' as const },
+      { keys: '<C-l>', scope, command: 'labels.nextMoment' as const },
+      { keys: '<C-h>', scope, command: 'labels.prevMoment' as const },
       { keys: '<C-j>', scope, command: 'labels.lineDown' as const },
       { keys: '<C-k>', scope, command: 'labels.lineUp' as const },
       { keys: '<C-S-j>', scope, command: 'labels.halfPageDown' as const },
       { keys: '<C-S-k>', scope, command: 'labels.halfPageUp' as const },
     ]),
-    { keys: 'za', scope: 'labels.judge', command: 'labels.toggleBody' },
+    { keys: 'za', scope: 'labels.judge', command: 'labels.toggleJudgeText' },
     { keys: 'j', scope: 'labels.judge', command: 'labels.lineDown' },
     { keys: 'k', scope: 'labels.judge', command: 'labels.lineUp' },
     { keys: 'gg', scope: 'labels.judge', command: 'labels.scrollTop' },
     { keys: 'G', scope: 'labels.judge', command: 'labels.scrollEnd' },
+    // Read mode: the verdict, skip and note keys act on the queue cursor's
+    // example from the queue and from its read view; the Ctrl scroll keys
+    // scroll the read view from either.
+    ...(['labels.queue', 'labels.read'] as const).flatMap((scope) => [
+      { keys: 'w', scope, command: 'labels.readWrong' as const },
+      { keys: 'f', scope, command: 'labels.readFine' as const },
+      { keys: 's', scope, command: 'labels.skip' as const },
+      { keys: 'i', scope, command: 'labels.note' as const },
+      { keys: '<C-j>', scope, command: 'labels.lineDown' as const },
+      { keys: '<C-k>', scope, command: 'labels.lineUp' as const },
+      { keys: '<C-S-j>', scope, command: 'labels.halfPageDown' as const },
+      { keys: '<C-S-k>', scope, command: 'labels.halfPageUp' as const },
+    ]),
+    { keys: 'j', scope: 'labels.read', command: 'labels.lineDown' },
+    { keys: 'k', scope: 'labels.read', command: 'labels.lineUp' },
+    { keys: 'gg', scope: 'labels.read', command: 'labels.scrollTop' },
+    { keys: 'G', scope: 'labels.read', command: 'labels.scrollEnd' },
     { keys: '<CR>', scope: 'labels.box', command: 'labels.boxAccept' },
     { keys: '<Esc>', scope: 'labels.box', command: 'labels.boxCancel' },
+    // The bad-example reason pick's four reasons, in `BAD_REASONS` order.
+    ...DIGITS.slice(0, 4).map((digit) => ({
+      keys: digit,
+      scope: 'labels.badReason' as const,
+      command: 'labels.pickBadReason' as const,
+      arg: Number(digit),
+    })),
+    { keys: '<Esc>', scope: 'labels.badReason', command: 'labels.boxCancel' },
 
     // ── Inbox and Board ────────────────────────────────────────────────────
     {

@@ -16,7 +16,13 @@ import { commandTarget } from '../../command-args';
 import { CommandRegistry } from '../../command-registry';
 import { createRuntimeCommands } from '../../runtime-commands';
 import { createSlotStore, layoutState } from '../../state/slot-store';
-import { asFake, asHtml, FakeElement, installFakeDom } from '../test-dom';
+import {
+  asFake,
+  asHtml,
+  FakeElement,
+  findAll,
+  installFakeDom,
+} from '../test-dom';
 import {
   type BaseKitDeps,
   commandRunner,
@@ -27,6 +33,7 @@ import {
   ownerBaseKitDeps,
 } from './base-kit';
 import { noLayoutState } from './fake-layout-state.test-support';
+import type { BaseKit, KitQuestionCardInput, KitToolCall } from './kit';
 import { recordingAnchors } from './test-layouts';
 import type { MarkdownMount } from '../markdown-mount';
 import {
@@ -44,6 +51,25 @@ const keyedSlot: KeyedSlotKey<number, 'page', 'p'> = {
   id: 'p.k',
   process: 'page',
   kind: 'keyed',
+};
+
+const READ_CALL: KitToolCall = {
+  name: 'Read',
+  summary: 'a.ts',
+  status: 'success',
+  durationMs: 2000,
+  input: { path: 'a.ts' },
+  result: 'one line',
+};
+
+const QUESTION: KitQuestionCardInput = {
+  headline: 'Pick a base',
+  context: '',
+  rationale: null,
+  recommendAction: null,
+  actionReasons: null,
+  choices: [{ label: 'Main', recommended: true, reason: null, action: null }],
+  notices: [],
 };
 
 const BOUND: Record<string, string> = {
@@ -114,21 +140,6 @@ describe('createBaseKit', () => {
   beforeEach(() => installFakeDom((name, value) => vi.stubGlobal(name, value)));
   afterEach(() => {
     vi.unstubAllGlobals();
-  });
-
-  it.each([
-    { ms: 0, text: '0s' },
-    { ms: 8000, text: '8s' },
-    { ms: 42999, text: '42s' },
-    { ms: 59999, text: '59s' },
-    { ms: 60000, text: '1m 00s' },
-    { ms: 185000, text: '3m 05s' },
-    { ms: 3599000, text: '59m 59s' },
-    { ms: 3600000, text: '1h 00m' },
-    { ms: 3720000, text: '1h 02m' },
-    { ms: -500, text: '0s' },
-  ])('duration_Ms_Formats ($ms → $text)', ({ ms, text }) => {
-    expect(kitOver(null).kit.duration(ms)).toBe(text);
   });
 
   it.each<{ row: string; id: string; arg?: CommandArg; throws: string }>([
@@ -604,6 +615,76 @@ describe('createBaseKit', () => {
     expect(parent.childNodes).toEqual([node]);
     expect(node.tagName).toBe('ARTICLE');
     expect(node.className).toBe('ui-finding-card');
+  });
+
+  it.each<{
+    member: string;
+    draw(kit: BaseKit, parent: HTMLElement): HTMLElement;
+    root: string;
+    inner: string;
+  }>([
+    {
+      member: 'toolRow',
+      draw: (kit, parent) => kit.toolRow(parent, READ_CALL).element,
+      root: 'ui-tool-row',
+      inner: 'ui-tool-row-time',
+    },
+    {
+      member: 'stepLine',
+      draw: (kit, parent) =>
+        kit.stepLine(
+          parent,
+          { steps: [{ name: 'Read', status: 'success' }], durationMs: 2000 },
+          { calls: [READ_CALL], open: true },
+        ).element,
+      root: 'ui-step-line',
+      inner: 'ui-tool-row',
+    },
+    {
+      member: 'questionCard',
+      draw: (kit, parent) => kit.questionCard(parent, QUESTION),
+      root: 'ui-question-card',
+      inner: 'ui-question-card-choice',
+    },
+  ])('kitBuilder_AppendsToItsParent: $member', ({ draw, root, inner }) => {
+    const { kit } = kitOver(null);
+    const parent = new FakeElement('div');
+
+    const node = asFake(draw(kit, asHtml(parent)));
+
+    expect(parent.childNodes).toEqual([node]);
+    expect(node.classList.contains(root)).toBe(true);
+    expect(findAll(node, inner)).toHaveLength(1);
+  });
+
+  it('stepCount_NamesTheCount', () => {
+    expect(kitOver(null).kit.stepCount(2)).toBe('2 steps');
+  });
+
+  it('toolCounts_CountsByTheStepLinesOrder', () => {
+    expect(kitOver(null).kit.toolCounts(['Grep', 'Read', 'Read'])).toEqual([
+      ['Read', 2],
+      ['Grep', 1],
+    ]);
+  });
+
+  it('questionCard_DrawsItsMarkdownThroughTheKitsMount', () => {
+    installMarkdownDom((name, value) => vi.stubGlobal(name, value));
+    const fence = liveFence();
+    const recorded: MarkdownMount[] = [];
+    const kit = createBaseKit({
+      ...kitOver(null).deps,
+      markdown: fence.markdown,
+      recordMount: (mount) => recorded.push(mount),
+    });
+
+    kit.questionCard(asHtml(new FakeElement('div')), {
+      ...QUESTION,
+      context: 'Two bases fit.',
+    });
+
+    expect(recorded).toHaveLength(1);
+    expect(fence.mounts).toBe(0);
   });
 
   it('section_BlankText_DrawsNothing', () => {

@@ -26,13 +26,15 @@ type LabelsApi = PageApi<typeof labelsManifest, LabelsChannel>;
 const TITLE = 'Labels';
 
 // Labels mode: the criteria pane beside the cursor criterion's examples
-// beside the judge view of the cursor example, drawn with the layout the
-// `layout` setting names. `showMode` shows the mode, and does nothing while it
-// shows. Each `labels.state` change draws the criteria again; each `changed`
-// message reads the cursor's examples and view again. The title bar's detail
-// is the cursor criterion. The place (the cursor ids and the filters) goes to
-// `labels.place` on each change, and a page load puts the last page's back.
-// The Labels demo step holds those writes for its length.
+// beside the judge view of the cursor example, or, on the Read row, beside
+// the Read queue and the read view, drawn with the layout the `layout`
+// setting names. `showMode` shows the mode, and does nothing while it shows.
+// Each `labels.state` change draws the criteria again; each `changed` message
+// reads the cursor's examples and view again, or the queue and the read view.
+// The title bar's detail is the cursor criterion, or `Read`. The place (the
+// cursor ids, the Read row flag and the filters) goes to `labels.place` on
+// each change, and a page load puts the last page's back. The Labels demo
+// step holds those writes for its length.
 export const labelsPagePart: PagePart<typeof labelsManifest> = {
   manifest: labelsManifest,
   start(api: LabelsApi) {
@@ -112,6 +114,7 @@ export const labelsPagePart: PagePart<typeof labelsManifest> = {
     registerDemoSteps(services, {
       commands: api.commands,
       holdPlace: () => place.hold(),
+      readsSettled: () => view.readsSettled(),
     });
 
     return {
@@ -126,6 +129,8 @@ export const labelsPagePart: PagePart<typeof labelsManifest> = {
         selectExample: ({ arg }) => view.selectExample(arg),
         setHomeFilter: ({ arg }) => view.setHomeFilter(arg),
         setStateFilter: ({ arg }) => view.setStateFilter(arg),
+        pickBadReason: ({ arg }) => view.pickBadReason(arg),
+        goToMoment: ({ arg }) => view.goToMoment(arg),
       },
       dispose() {
         stateListener.dispose();

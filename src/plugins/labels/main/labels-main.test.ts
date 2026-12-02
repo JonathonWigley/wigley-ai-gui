@@ -11,9 +11,13 @@ import {
   type LabelsCriterion,
   type LabelsExampleView,
   type LabelsState,
-  type LabelValue,
+  type ReadVerdict,
 } from '../contract';
-import { type DocTrialCli, DocTrialRefusal } from './doc-trial-cli';
+import {
+  type DocTrialCli,
+  DocTrialRefusal,
+  type LabelWrite,
+} from './doc-trial-cli';
 import {
   createLabelsMain,
   type LabelsBinding,
@@ -42,13 +46,19 @@ function criterion(
 ): LabelsCriterion {
   return {
     id,
+    status: 'active',
     pool: { test: 60, dev: 40 },
     labels: {
-      test: { yes: testYes, no: testNo, na: 0 },
-      dev: { yes: devYes, no: devNo, na: 0 },
+      test: { yes: testYes, no: testNo, na: 0, bad: 0 },
+      dev: { yes: devYes, no: devNo, na: 0, bad: 0 },
     },
     stale: 0,
     dropped: 0,
+    bad: {
+      total: 0,
+      byReason: { instruction: 0, 'no-moment': 0, cut: 0, other: 0 },
+    },
+    reconfirm: 0,
     calibration: null,
   };
 }
@@ -65,7 +75,13 @@ const TWO = [criterion('alpha', 10, 10), criterion('beta', 29, 30)];
 interface LabelCall {
   criterion: string;
   example: string;
-  value: LabelValue | 'undo';
+  write: LabelWrite;
+  done: Deferred<void>;
+}
+
+interface ReadNoteCall {
+  example: string;
+  verdict: ReadVerdict;
   note: string;
   done: Deferred<void>;
 }
@@ -82,7 +98,18 @@ function view(
   label: LabelsExampleView['label'],
 ): LabelsExampleView {
   return {
-    criterion: { id: criterionId, body: 'Settles it or asks.' },
+    criterion: {
+      id: criterionId,
+      body: 'Settles it or asks.',
+      question: 'Settles it or asks?',
+      yesWhen: [],
+      noWhen: [],
+      lookAt: null,
+      notFor: null,
+      focus: [],
+      status: 'active',
+      previousBody: null,
+    },
     example: {
       id: example,
       private: false,
@@ -90,15 +117,19 @@ function view(
       dropped: null,
       task: 'Fix the flaky test',
     },
+    evidence: [],
+    flags: { noMoment: false, override: null },
     text: 'The judge reads this.',
+    textSha: 'abc123',
     label,
   };
 }
 
-// A cli whose every criteria read, label and drop waits on a deferred the
-// test settles, and whose `show` answers with `shown`'s label, or rejects
-// with it, or rejects while it is undefined, or waits on a deferred in
-// `heldShows` while it is 'held'.
+// A cli whose every criteria read, label, drop, read note and read undo waits
+// on a deferred the test settles, and whose `show` answers with `shown`'s
+// label, or rejects with it, or rejects while it is undefined, or waits on a
+// deferred in `heldShows` while it is 'held'. `readCalls` records each read
+// queue and read show.
 function fakeCli(script: string) {
   const reads: {
     signal: AbortSignal | undefined;
@@ -109,6 +140,9 @@ function fakeCli(script: string) {
   const examples: string[] = [];
   const shows: [string, string][] = [];
   const heldShows: Deferred<LabelsExampleView>[] = [];
+  const readCalls: string[] = [];
+  const readNotes: ReadNoteCall[] = [];
+  const readUndos: Deferred<string | null>[] = [];
   const show: {
     shown: LabelsExampleView['label'] | Error | 'held' | undefined;
   } = {
@@ -140,15 +174,42 @@ function fakeCli(script: string) {
       }
       return Promise.resolve(view(criterionId, example, shown));
     },
-    label: (criterionId, example, value, note) => {
+    label: (criterionId, example, write) => {
       const done = deferred<void>();
-      labels.push({ criterion: criterionId, example, value, note, done });
+      labels.push({ criterion: criterionId, example, write, done });
       return done.promise;
     },
     setDropped: (example, reason) => {
       const done = deferred<void>();
       drops.push({ example, reason, done });
       return done.promise;
+    },
+    readQueue: () => {
+      readCalls.push('queue');
+      return Promise.resolve({
+        target: 40,
+        read: 0,
+        kinds: { count: 0, groupedAt: null, addedInLast10: null },
+        examples: [],
+      });
+    },
+    readShow: (example) => {
+      readCalls.push(`show ${example}`);
+      return Promise.resolve({
+        example: view('c', example, null).example,
+        evidence: [],
+        read: null,
+      });
+    },
+    readNote: (example, verdict, note) => {
+      const done = deferred<void>();
+      readNotes.push({ example, verdict, note, done });
+      return done.promise;
+    },
+    readUndo: () => {
+      const undone = deferred<string | null>();
+      readUndos.push(undone);
+      return undone.promise;
     },
   };
   return {
@@ -161,6 +222,9 @@ function fakeCli(script: string) {
     shows,
     show,
     heldShows,
+    readCalls,
+    readNotes,
+    readUndos,
   };
 }
 
@@ -322,13 +386,34 @@ async function settleLast<T>(
   return pending;
 }
 
+// Settles the newest read undo once `pending` reached it: with the example
+// doc-trial stepped back, null for none, or an error.
+async function settleReadUndo<T>(
+  pending: Promise<T>,
+  calls: Deferred<string | null>[],
+  outcome: string | null | Error,
+): Promise<T> {
+  await flush();
+  const call = calls.at(-1);
+  if (call === undefined) {
+    throw new Error('no read undo to settle');
+  }
+  if (outcome instanceof Error) {
+    call.reject(outcome);
+  } else {
+    call.resolve(outcome);
+  }
+  return pending;
+}
+
 const labelArgs = (calls: LabelCall[]) =>
-  calls.map(({ criterion: c, example, value, note }) => [
-    c,
-    example,
-    value,
-    note,
-  ]);
+  calls.map(({ criterion: c, example, write }) => [c, example, write]);
+
+const NOTHING_TO_UNDO_READ = {
+  ok: false,
+  problem: 'Nothing to undo',
+  example: null,
+};
 
 // The statuses published, each repeat of the one before left out.
 const statusesOf = (published: LabelsState[]) =>
@@ -669,12 +754,20 @@ describe('createLabelsMain', () => {
     ).toEqual({ ok: true });
     expect(
       await settleLast(
-        labels.handlers.answer('beta', 'e2', 'no', 'asked'),
+        labels.handlers.answerBad('beta', 'e2', 'cut', 'asked'),
         calls,
       ),
     ).toEqual({ ok: true });
-    expect(labels.changed()).toBe(3);
+    expect(
+      await settleLast(labels.handlers.keep('alpha', 'e3'), calls),
+    ).toEqual({ ok: true });
+    expect(labels.changed()).toBe(4);
 
+    expect(await settleLast(labels.handlers.undo(), calls)).toEqual({
+      ok: true,
+      criterion: 'alpha',
+      example: 'e3',
+    });
     expect(await settleLast(labels.handlers.undo(), calls)).toEqual({
       ok: true,
       criterion: 'beta',
@@ -692,13 +785,15 @@ describe('createLabelsMain', () => {
       example: null,
     });
     expect(labelArgs(calls)).toEqual([
-      ['alpha', 'e1', 'yes', ''],
-      ['beta', 'e2', 'no', 'asked'],
-      ['beta', 'e2', 'undo', ''],
-      ['alpha', 'e1', 'undo', ''],
+      ['alpha', 'e1', { kind: 'answer', value: 'yes', note: '' }],
+      ['beta', 'e2', { kind: 'bad', reason: 'cut', note: 'asked' }],
+      ['alpha', 'e3', { kind: 'keep' }],
+      ['alpha', 'e3', { kind: 'undo' }],
+      ['beta', 'e2', { kind: 'undo' }],
+      ['alpha', 'e1', { kind: 'undo' }],
     ]);
 
-    await settleLast(labels.handlers.answer('alpha', 'e3', 'na', ''), calls);
+    await settleLast(labels.handlers.answer('alpha', 'e4', 'na', ''), calls);
     labels.bind({ script: SCRIPT_B });
     labels.main.rebind();
     expect(await labels.handlers.undo()).toEqual({
@@ -715,36 +810,39 @@ describe('createLabelsMain', () => {
       name: 'a refusal with no label left drops the entry',
       error: new DocTrialRefusal('nothing to undo for e2'),
       shown: null,
-      next: ['alpha', 'e1', 'undo', ''],
+      next: ['alpha', 'e1', { kind: 'undo' }],
     },
     {
       name: 'a refusal with a label left keeps it',
       error: new DocTrialRefusal('criterion beta is being edited'),
       shown: {
         value: 'no' as const,
+        reason: null,
         note: '',
         at: '2026-11-30T10:00:00Z',
         stale: false,
+        staleReason: null,
+        reconfirm: false,
       },
-      next: ['beta', 'e2', 'undo', ''],
+      next: ['beta', 'e2', { kind: 'undo' }],
     },
     {
       name: 'a refusal whose re-read fails keeps it',
       error: new DocTrialRefusal('criterion beta is being edited'),
       shown: new Error('doc-trial labels show timed out'),
-      next: ['beta', 'e2', 'undo', ''],
+      next: ['beta', 'e2', { kind: 'undo' }],
     },
     {
       name: 'a start over during the re-read leaves the new stack alone',
       error: new DocTrialRefusal('nothing to undo for e2'),
       shown: 'held' as const,
-      next: ['alpha', 'e9', 'undo', ''],
+      next: ['alpha', 'e9', { kind: 'undo' }],
     },
     {
       name: 'another failure keeps it for a retry',
       error: new Error('doc-trial label timed out'),
       shown: undefined,
-      next: ['beta', 'e2', 'undo', ''],
+      next: ['beta', 'e2', { kind: 'undo' }],
     },
   ])('after a failed undo, $name', async ({ error, shown, next }) => {
     const labels = startLabels();
@@ -836,10 +934,10 @@ describe('createLabelsMain', () => {
     });
   });
 
-  it('resolves a failed answer, drop or undrop with its problem and tells the page nothing', async () => {
+  it('resolves a failed write with its problem, tells the page nothing and stacks nothing', async () => {
     const labels = startLabels();
     await labels.ready(reply(TWO));
-    const { labels: calls, drops } = labels.cli();
+    const { labels: calls, drops, readNotes } = labels.cli();
 
     expect(
       await settleLast(
@@ -848,6 +946,27 @@ describe('createLabelsMain', () => {
         new DocTrialRefusal('example dropped'),
       ),
     ).toEqual({ ok: false, problem: 'example dropped' });
+    expect(
+      await settleLast(
+        labels.handlers.answerBad('alpha', 'e1', 'other', ''),
+        calls,
+        new DocTrialRefusal('unknown reason'),
+      ),
+    ).toEqual({ ok: false, problem: 'unknown reason' });
+    expect(
+      await settleLast(
+        labels.handlers.keep('alpha', 'e1'),
+        calls,
+        new DocTrialRefusal('e1 has no label to keep'),
+      ),
+    ).toEqual({ ok: false, problem: 'e1 has no label to keep' });
+    expect(
+      await settleLast(
+        labels.handlers.readNote('e1', 'wrong', ''),
+        readNotes,
+        new Error('doc-trial read note timed out'),
+      ),
+    ).toEqual({ ok: false, problem: 'doc-trial read note timed out' });
     expect(
       await settleLast(
         labels.handlers.drop('e1', 'dup'),
@@ -870,22 +989,151 @@ describe('createLabelsMain', () => {
       criterion: null,
       example: null,
     });
+    expect(await labels.handlers.undoRead()).toEqual(NOTHING_TO_UNDO_READ);
   });
 
-  it('runs writes one at a time', async () => {
+  it('runs writes one at a time, read notes among them', async () => {
     const labels = startLabels();
     await labels.ready(reply(TWO));
-    const { labels: calls } = labels.cli();
+    const { labels: calls, readNotes } = labels.cli();
 
     void labels.handlers.answer('alpha', 'e1', 'yes', '');
+    void labels.handlers.readNote('e1', 'fine', '');
     void labels.handlers.answer('beta', 'e2', 'no', '');
     await flush();
-    expect(calls).toHaveLength(1);
+    expect([calls.length, readNotes.length]).toEqual([1, 0]);
     calls[0].done.resolve();
     await flush();
+    expect([calls.length, readNotes.length]).toEqual([1, 1]);
+    readNotes[0].done.resolve();
+    await flush();
 
-    expect(calls).toHaveLength(2);
+    expect([calls.length, readNotes.length]).toEqual([2, 1]);
   });
+
+  it("undoes this sitting's read notes newest first, reading no criteria", async () => {
+    const labels = startLabels();
+    await labels.ready(reply(TWO));
+    const { reads, readNotes, readUndos } = labels.cli();
+
+    expect(
+      await settleLast(
+        labels.handlers.readNote('e1', 'wrong', 'off'),
+        readNotes,
+      ),
+    ).toEqual({ ok: true });
+    expect(
+      await settleLast(labels.handlers.readNote('e2', 'fine', ''), readNotes),
+    ).toEqual({ ok: true });
+    expect(labels.changed()).toBe(3);
+
+    expect(
+      await settleReadUndo(labels.handlers.undoRead(), readUndos, 'e2'),
+    ).toEqual({ ok: true, example: 'e2' });
+    expect(
+      await settleReadUndo(labels.handlers.undoRead(), readUndos, 'e1'),
+    ).toEqual({ ok: true, example: 'e1' });
+    expect(await labels.handlers.undoRead()).toEqual(NOTHING_TO_UNDO_READ);
+
+    expect(
+      readNotes.map(({ example, verdict, note }) => [example, verdict, note]),
+    ).toEqual([
+      ['e1', 'wrong', 'off'],
+      ['e2', 'fine', ''],
+    ]);
+    expect(readUndos).toHaveLength(2);
+    expect(labels.changed()).toBe(5);
+    expect(reads).toHaveLength(1);
+  });
+
+  it.each([
+    {
+      name: 'an answer of no read drops the entry',
+      outcome: null,
+      result: NOTHING_TO_UNDO_READ,
+      undosAfterRetry: 1,
+    },
+    {
+      name: 'a refusal keeps it for a retry',
+      outcome: new DocTrialRefusal('reads file is locked'),
+      result: { ok: false, problem: 'reads file is locked', example: null },
+      undosAfterRetry: 2,
+    },
+    {
+      name: 'a timeout keeps it for a retry',
+      outcome: new Error('doc-trial read undo timed out'),
+      result: {
+        ok: false,
+        problem: 'doc-trial read undo timed out',
+        example: null,
+      },
+      undosAfterRetry: 2,
+    },
+  ])(
+    'after an undoRead that ends in $name',
+    async ({ outcome, result, undosAfterRetry }) => {
+      const labels = startLabels();
+      await labels.ready(reply(TWO));
+      const { readNotes, readUndos } = labels.cli();
+      await settleLast(labels.handlers.readNote('e1', 'wrong', ''), readNotes);
+      const changedBefore = labels.changed();
+
+      expect(
+        await settleReadUndo(labels.handlers.undoRead(), readUndos, outcome),
+      ).toEqual(result);
+      expect(labels.changed()).toBe(changedBefore);
+      void labels.handlers.undoRead();
+      await flush();
+
+      expect(readUndos).toHaveLength(undosAfterRetry);
+    },
+  );
+
+  it.each([
+    {
+      name: 'read note',
+      notesFirst: false,
+      hold: (labels: ReturnType<typeof startLabels>) =>
+        labels.handlers.readNote('e1', 'wrong', ''),
+      settle: (made: ReturnType<typeof fakeCli>) =>
+        made.readNotes[0].done.resolve(),
+      result: { ok: false, problem: STALE },
+    },
+    {
+      name: 'read undo',
+      notesFirst: true,
+      hold: (labels: ReturnType<typeof startLabels>) =>
+        labels.handlers.undoRead(),
+      settle: (made: ReturnType<typeof fakeCli>) =>
+        made.readUndos[0].resolve('e1'),
+      result: { ok: false, problem: STALE, example: null },
+    },
+  ])(
+    'resolves a $name a rebind overtook as stale, and keeps no read to undo past the rebind',
+    async ({ notesFirst, hold, settle, result }) => {
+      const labels = startLabels();
+      await labels.ready(reply(TWO));
+      const first = labels.cli();
+      if (notesFirst) {
+        await settleLast(
+          labels.handlers.readNote('e1', 'wrong', ''),
+          first.readNotes,
+        );
+      }
+      const changedBefore = labels.changed();
+      const pending = hold(labels);
+      await flush();
+
+      labels.bind({ script: SCRIPT_B });
+      labels.main.rebind();
+      settle(first);
+
+      expect(await pending).toEqual(result);
+      expect(labels.changed()).toBe(changedBefore);
+      expect(await labels.handlers.undoRead()).toEqual(NOTHING_TO_UNDO_READ);
+      expect(labels.cli().readUndos).toEqual([]);
+    },
+  );
 
   it.each([
     {
@@ -969,14 +1217,25 @@ describe('createLabelsMain', () => {
       await expect(labels.handlers.show('alpha', 'e1')).rejects.toThrow(
         problem,
       );
+      await expect(labels.handlers.readQueue()).rejects.toThrow(problem);
+      await expect(labels.handlers.readShow('e1')).rejects.toThrow(problem);
       expect(await labels.handlers.answer('alpha', 'e1', 'yes', '')).toEqual(
         refused,
       );
+      expect(await labels.handlers.answerBad('alpha', 'e1', 'cut', '')).toEqual(
+        refused,
+      );
+      expect(await labels.handlers.keep('alpha', 'e1')).toEqual(refused);
       expect(await labels.handlers.drop('e1', 'dup')).toEqual(refused);
       expect(await labels.handlers.undrop('e1')).toEqual(refused);
+      expect(await labels.handlers.readNote('e1', 'fine', '')).toEqual(refused);
       expect(await labels.handlers.undo()).toEqual({
         ...refused,
         criterion: null,
+        example: null,
+      });
+      expect(await labels.handlers.undoRead()).toEqual({
+        ...refused,
         example: null,
       });
       expect(
@@ -985,6 +1244,9 @@ describe('createLabelsMain', () => {
           ...made.shows,
           ...made.labels,
           ...made.drops,
+          ...made.readCalls,
+          ...made.readNotes,
+          ...made.readUndos,
         ]),
       ).toEqual([]);
     },

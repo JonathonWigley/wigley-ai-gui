@@ -1361,12 +1361,13 @@ const GROUPS: SelfTestGroup[] = [
   },
 ];
 
-// Raw JSON and tool output scroll in their own box, as code and tables do, the
-// activity dock's tool calls and done line end in an
+// Raw JSON and a tool row's input and output scroll in their own box, as code
+// and tables do, the activity dock's tool calls and done line end in an
 // ellipsis, and the tab bar's parts and the dock's one line clip in their own box.
 const SCROLLS_ITSELF = [
   '.chat-json',
-  '.chat-tool-result',
+  '.ui-tool-row-input',
+  '.ui-tool-row-result',
   '.md pre',
   '.md table',
   '.chat-working-action',

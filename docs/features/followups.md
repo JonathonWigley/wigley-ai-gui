@@ -778,6 +778,11 @@ User-facing features, those other work builds on first.
 
 Duplication and drift with no user-visible defect.
 
+- **Forms' question card draws through the shared question card** — *needs a feature plan*: the labels-view plan
+  added a read-only `questionCard` to BaseKit (`src/shared/page/ui/question-card.ts`), matching forms' card by look
+  (number ring, Recommended tag, notice badge tones), while forms' interactive card
+  (`src/plugins/forms/page/kinds/question/question-card.ts`) keeps its own builder. Open: whether the interactive
+  card builds on the shared one, so the look has one owner.
 - **One owner-title helper in sessions main** — *agent-ready*: forms, primer and the audio picker each write the
   owner-title rule `editableTitle(titles) || label || id` for the `Form from <owner>` label (forms' `ownerTitle` in
   `src/plugins/forms/main/review.ts` is one copy). A `SessionsMainExports.title(id)` helper would hold it once.

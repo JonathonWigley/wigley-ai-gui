@@ -7,7 +7,12 @@ import type { OsName } from '../../../contracts/platform';
 import type { ShownLayouts } from '../../../contracts/plugin';
 import type { UiState } from '../../../contracts/ui-state';
 import { capitalised } from '../../../shared/capitalised';
-import { element } from '../../../shared/page/dom';
+import { appended, element } from '../../../shared/page/dom';
+import {
+  createBaseKit,
+  ownerBaseKitDeps,
+} from '../../../shared/page/layout-host/base-kit';
+import type { BaseKit } from '../../../shared/page/layout-host/kit';
 import { type ButtonVariant, textButton } from '../../../shared/page/ui/button';
 import { card, createCollapsibleCard } from '../../../shared/page/ui/card';
 import { chip } from '../../../shared/page/ui/chip';
@@ -42,11 +47,17 @@ import { sheet } from '../../../shared/page/ui/sheet';
 import { sparkline } from '../../../shared/page/ui/sparkline';
 import { createSplit, type Split } from '../../../shared/page/ui/split';
 import { type DotStatus, statusDot } from '../../../shared/page/ui/status-dot';
+import { createStepLine } from '../../../shared/page/ui/step-line';
 import { tab, tabStrip } from '../../../shared/page/ui/tabs';
 import { tag, type TagTone } from '../../../shared/page/ui/tag';
 import { setToggleMark, toggleMark } from '../../../shared/page/ui/toggle-mark';
+import {
+  createToolRow,
+  type ToolRowCall,
+} from '../../../shared/page/ui/tool-row';
 import { waveform } from '../../../shared/page/ui/waveform';
 import type { GalleryHeadInput, Layout } from '../layouts/layout';
+import { galleryManifest } from '../manifest';
 import {
   createGalleryParts,
   type GalleryPartsDeps,
@@ -93,8 +104,9 @@ interface KeptDragReorder {
 // which the resize keys move while the mode shows; each `setLayouts` makes a
 // new one, so the caller reads it again after. `dispose` disposes the head's,
 // each section's and the Dialog sample frame's last draws, the HScroller
-// samples' scrollers and observers, and the split and drag samples the last
-// draw made; a second `dispose` does nothing.
+// samples' scrollers and observers, the question card samples' markdown, and
+// the split and drag samples the last draw made; a second `dispose` does
+// nothing.
 export interface GalleryView {
   element: HTMLElement;
   sheet: HTMLElement;
@@ -139,8 +151,17 @@ export function createGalleryView(
   const kept: KeptSplit = { split: null };
   const keptHScrollers: KeptHScrollers = { disposables: [] };
   const keptDragReorder: KeptDragReorder = { reorder: null };
+  // Draws the samples that need the kit's markdown; its mount lives as long
+  // as the view.
+  const sampleRecords: Disposable[] = [];
+  const sampleKit = createBaseKit(
+    ownerBaseKitDeps(galleryManifest, deps, 'gallery', {
+      recordAnchor: (record) => sampleRecords.push(record),
+    }),
+  );
   const specs = sectionSpecs(
     deps.platform,
+    sampleKit,
     (frameParent, input) => parts.dialogFrame(frameParent, input).built,
     {
       uiState: deps.uiState,
@@ -199,6 +220,7 @@ export function createGalleryView(
       callEach<() => void>(
         [
           () => disposeHScrollers(keptHScrollers),
+          ...sampleRecords.splice(0).map((record) => () => record.dispose()),
           () => split?.dispose(),
           () => reorder?.dispose(),
           () => parts.dispose(),
@@ -209,12 +231,14 @@ export function createGalleryView(
   };
 }
 
-// Every primitive's block, in the order the sheet shows them. `kept` holds the
+// Every primitive's block, in the order the sheet shows them. `kit` draws the
+// question card samples, which need its markdown. `kept` holds the
 // split the split sample made last; `hScrollers` what the HScroller samples
 // log through and the scrollers they made last; `keptDragReorder` the drag the
 // DragReorder sample made last.
 function sectionSpecs(
   platform: OsName,
+  kit: BaseKit,
   drawFrame: DrawDialogFrame,
   splitDeps: SplitSampleDeps,
   kept: KeptSplit,
@@ -243,7 +267,9 @@ function sectionSpecs(
     section('HScroller', () => hScrollerCells(hScrollers.log, hScrollers.kept)),
     section('Card', cardCells),
     section('Collapsible card', collapsibleCells),
+    section('Step line and tool row', stepLineCells),
     framed('Findings card', findingCardSample),
+    framed('Question card', () => questionCardSample(kit)),
     framed('FloatingPanel', () => floatingPanelSample(platform)),
     framed('Dialog', () => dialogSample(drawFrame), true),
     section('EmptyState', () => emptyStateCells(platform)),
@@ -1005,6 +1031,161 @@ function pairwiseFindingCard(): HTMLElement {
       counts: ['24 runs'],
     },
   });
+}
+
+// A tool row openable with its body shown, or flat.
+function toolRowSample(call: ToolRowCall, isOpen: boolean): HTMLElement {
+  const toolRow = createToolRow(call, { collapsible: createCollapsibleCard });
+  toolRow.setOpen(isOpen);
+  return toolRow.element;
+}
+
+const SAMPLE_CALLS: readonly ToolRowCall[] = [
+  {
+    name: 'Read',
+    summary: 'src/app.ts',
+    status: 'success',
+    durationMs: 400,
+    input: { file_path: 'src/app.ts' },
+    result: 'export const app = 1;',
+  },
+  {
+    name: 'Bash',
+    summary: 'false',
+    status: 'error',
+    durationMs: 1200,
+    input: { command: 'false' },
+    result: 'exit code 1',
+  },
+];
+
+function stepLineCells(): SampleCell[][] {
+  const steps = [
+    { name: 'Read', status: 'success' },
+    { name: 'Read', status: 'success' },
+    { name: 'Grep', status: 'success' },
+    { name: 'Edit', status: 'error' },
+    { name: 'Bash', status: 'success' },
+    { name: null, status: 'success' },
+  ] as const;
+  const toolRow = (parent: HTMLElement, call: ToolRowCall) => {
+    const built = createToolRow(call, { collapsible: createCollapsibleCard });
+    parent.append(built.element);
+    return built;
+  };
+  return [
+    [
+      cell(
+        toolRowSample(
+          {
+            name: 'Bash',
+            summary: 'npm test',
+            status: 'running',
+            input: { command: 'npm test' },
+          },
+          true,
+        ),
+        'Tool row, running',
+        true,
+      ),
+      cell(toolRowSample(SAMPLE_CALLS[0], true), 'Tool row, success', true),
+      cell(toolRowSample(SAMPLE_CALLS[1], true), 'Tool row, error', true),
+      cell(
+        toolRowSample(
+          {
+            name: 'Grep',
+            summary: 'TODO',
+            status: 'success',
+            durationMs: 300,
+          },
+          false,
+        ),
+        'Tool row, flat',
+        true,
+      ),
+    ],
+    [
+      cell(
+        createStepLine({ steps, durationMs: 12000 }, {}, { toolRow }).element,
+        'Step line, a failed step',
+        true,
+      ),
+      cell(
+        createStepLine(
+          { steps: SAMPLE_CALLS, durationMs: 1600 },
+          { calls: SAMPLE_CALLS, open: true },
+          { toolRow },
+        ).element,
+        'Step line, foldable, open',
+        true,
+      ),
+    ],
+  ];
+}
+
+// A question with a reason per choice, a rationale and two notices, then a
+// finding's Fix now and Follow-up groups, each in its own frame.
+function questionCardSample(kit: BaseKit): HTMLElement {
+  const cards = element('div', 'gallery-finding-cards');
+  const frame = () => appended(cards, element('div', 'gallery-finding-card'));
+  kit.questionCard(frame(), {
+    headline: 'Where should the **step line** live?',
+    context: 'Chat draws it today; Labels needs the same line.',
+    rationale: 'One builder keeps the wording in one place.',
+    recommendAction: null,
+    actionReasons: null,
+    choices: [
+      {
+        label: 'Keep it in Chat',
+        recommended: false,
+        reason: 'Labels copies it.',
+        action: null,
+      },
+      {
+        label: 'Move it to the shared kit',
+        recommended: true,
+        reason: 'Every layout draws it.',
+        action: null,
+      },
+      {
+        label: 'Draw it in Labels alone',
+        recommended: false,
+        reason: 'Chat keeps its own.',
+        action: null,
+      },
+    ],
+    notices: [
+      {
+        badge: 'Decided',
+        title: 'The CSS ships with the primitives',
+        context: 'A layout file loads only with its owner.',
+      },
+      { badge: 'Applied', title: 'Renamed the time class', context: '' },
+    ],
+  });
+  kit.questionCard(frame(), {
+    headline: 'The tool row drops its time on update',
+    context: '',
+    rationale: null,
+    recommendAction: 'follow_up',
+    actionReasons: { follow_up: 'It shows only on a slow call.' },
+    choices: [
+      {
+        label: 'Set the time in `update`',
+        recommended: false,
+        reason: 'A one-line fix.',
+        action: 'fix_now',
+      },
+      {
+        label: 'File a follow-up',
+        recommended: true,
+        reason: 'The next task touches the row.',
+        action: 'follow_up',
+      },
+    ],
+    notices: [],
+  });
+  return cards;
 }
 
 function floatingPanelSample(platform: OsName): HTMLElement {

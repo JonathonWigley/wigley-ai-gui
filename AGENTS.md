@@ -186,7 +186,7 @@ src/shared/      implementation both processes use (CommandRegistry, the plugin 
                  (`layout-host/`: showing layouts, the pick chain, drawing a part, rollback, chrome strips (`chrome-strip.ts`:
                  a slot drawn again on a changed input or pick, and its `is-no-target` marks), `BaseKit` (the kit every
                  owner's kit extends, with the shared `icon`, `chevron`, `edge`, `rowTrailing`, `meter`, `sparkline`, `duration`, `state` and
-                 `findingCard`, the findings card every factory or hill-climb view draws a finding with) and
+                 `findingCard`, the findings card every factory or hill-climb view draws a finding with, and Chat's `stepLine`, `toolRow` and `stepCount`, with the read-only forms `questionCard` (`ui/step-line.ts`, `ui/tool-row.ts`, `ui/question-card.ts`), which Chat's default layout and the Labels conversation draw through) and
                  `ownerBaseKitDeps` (the deps an owner's base kit is built from), the markdown mount
                  (`markdown-mount.ts`: draws markdown into an element, hydrates each registered fence's placeholder
                  through its contribution, reuses a mounted fence view while its language, closed flag and source are unchanged,
@@ -504,24 +504,23 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  Layout contract and the built-in `default` layout, whose `card` part draws the finding through
                  `kit.findingCard`); `docs/features/factory/design.md`
   labels/        manifest.ts, contract.ts (the `labels.state` slot, which holds criterion ids, counts, the status and
-                 the problem line and never an example's text; the page's `labels.place` slot of ids and filters;
-                 `LabelsChannel`; the page commands that write (the answers, drop, undo and the box's accept) are
+                 the problem line, each criterion's status and its bad, re-confirm and stale counts, and never an example's text; the page's `labels.place` slot of ids, the Read row flag and filters;
+                 `LabelsChannel`, which carries the answers, the keep and the Read pass calls `readQueue`, `readShow`, `readNote` and `undoRead`; the page commands that write (the answers, keep, the two read verdicts, drop, undo and the box's accept) are
                  `risky`, so an agent runs them through `run_command` only on the user's Allow), main/
                  (`labels-reader.ts`, the reader of the `labels` section of `auri.json`; `doc-trial-cli.ts`, the only
                  place the app spawns `doc-trial`: it runs the picked strategy's `script` with Python through
-                 `services.processes` and checks each JSON reply's `schema` and fields; `labels-main.ts`, which reads
+                 `services.processes`, calls `labels`, `label`, `example drop`, `example undrop` and `read queue`, `show`, `note` and `undo`, and checks each JSON reply's `schema` and fields; `labels-main.ts`, which reads
                  `labels criteria` at each pick, on `labels.refresh`, after a write only while the folder watch is not
                  whole (the watch's 2 s debounced read covers it otherwise) and 2 s after a change under a folder the
                  reply's `watch` names, drops a read a newer pick overtook, runs the writes one at a time and keeps this
-                 sitting's undo stack in memory; start.ts, the wiring; `selftest-fixture.ts`, a fake `doc-trial` Python
+                 sitting's answer undo stack and read undo stack in memory; start.ts, the wiring; `selftest-fixture.ts`, a fake `doc-trial` Python
                  script and its `suite/state.json` written into the temp home at start outside a live run, bound as
                  `LABELS_FIXTURE_CONTRIBUTION`; `selftest-script.ts`; `demo-steps.ts`, the demo step's half, which
                  writes the same fixture into the step's scratch folder and holds a `docTrialCli` over it in place of
                  whatever binds Labels for the step's length, in every run mode; `drive-actions.ts`, the drive actions
                  `labels.seed`, which writes the fixture again in its first state and drops a `bindScript` override, and
                  `labels.bindScript`, which binds a script path, or null for the unbound state, for the run), page/
-                 (Labels mode on `Space k l`: `labels-state.ts`, the pure view state; `labels-view.ts`, criteria,
-                 examples and the judge's text in three panes, answered by key; `demo-steps.ts`; layout/, the layout
+                 (Labels mode on `Space k l`: `labels-state.ts`, the pure view state; `judge-model.ts`, the pure judge-view inputs (conversation entries, moments, answer rows, the word diff); `rested-read.ts`, the read a resting cursor asks for; `labels-view.ts`, the Read row, criteria, examples or the Read queue, and the judge view or the read view, in three panes, answered by key; `demo-steps.ts`; layout/, the layout
                  reader and kit), layouts/ (its Layout contract and `default` layout);
                  `docs/features/grader-labels/design.md`
   work/          manifest.ts, contract.ts (the `work.state` slot, the keyed `work.details` slot of each ticket's and
@@ -584,7 +583,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  archived sessions, resume, sign-in, preview/: the layout preview's sample session, held with no
                  process), page/ (the Chat tab with its attached images and image viewer, app slash commands and the
                  sign-in dialog, the start prompt with its project, folder, profile, sign-in and session steps),
-                 layouts/ (the chat Layout contract and the built-in `default` chat layout); `image-rules.ts` at the
+                 layouts/ (the chat Layout contract and the built-in `default` chat layout, which draws its step lines and tool rows through the shared kit's `stepLine` and `toolRow`); `image-rules.ts` at the
                  root holds the attach rules both parts share; `agent-frame.ts` at the root holds the frame line an
                  agent's `chat.sendTo` opens its text with and the page reads back as a "from" tag, `chat.sendTo` runs
                  in main, and main exports `isHeadless`, `isUnattended` and `senderName` (the frame's cleaned sender

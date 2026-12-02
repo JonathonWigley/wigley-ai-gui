@@ -363,6 +363,41 @@ The primitives, each a builder in `src/shared/page/ui/`:
   empty Today or After), `No cases ran.` (a trial or pairwise with no rows) and `No sources recorded.`. In a container narrower than `480px` the
   Today and After panels stack, the arrow turning down, and Confidence drops under Performance.
 
+- **StepLine** (`createStepLine`, `kit.stepLine` in every layout): a run of an agent's steps as one dim line,
+  `div.ui-step-line` holding `div.ui-step-line-summary` in `text-ui` tabular numerals, `fg-tertiary`, its pieces
+  `space-1` apart and wrapping: `span.ui-step-line-steps` (`1 step` or `<n> steps`, then `· <name>` per tool, most
+  used first, ties in order of first use, a tool used once named alone, else `<name> <count>`), then
+  `span.ui-step-line-failed` `· <k> failed` in `status-error` when a step failed, then `span.ui-step-line-time`
+  `· <time>` (`8s`, `1m 05s`, `1h 02m`) when the time is known: `7 steps · Read 2 · Grep · Edit · Bash · 1 failed ·
+  12s`. A step that is no tool call counts in the step count alone. Given its calls, the line is
+  `ui-step-line--foldable` and its summary a button that toggles it: open, it carries `is-open` and holds
+  `div.ui-step-line-calls`, a ToolRow per call, built on the first open and kept. `kit.stepCount` is its count wording,
+  for any other line naming a step count (Chat's turn break), and `kit.toolCounts(names)` its tool ordering (name and
+  count, most used first, ties in order of first use), for any line or dock counting tools (Chat's activity dock).
+- **ToolRow** (`createToolRow`, `kit.toolRow` in every layout): one tool call as the plain collapsible row, also
+  `ui-tool-row`: a StatusDot (`running`, `success`, `error`) as its leading part, the mono summary `<name> · <target>`
+  (the name alone with no target), then `span.ui-tool-row-time` `· <time>` in `fg-tertiary` tabular numerals, hidden
+  while unknown. Open, `div.ui-tool-row-body` holds `Input` over the input as JSON, `Running…` in `fg-tertiary` while
+  it runs, then `Result` (`Error` for a failed call) over its output, each block (`pre.ui-tool-row-input`,
+  `pre.ui-tool-row-result`) on `block-background` with `radius-md` in `font-mono` `text-12`, scrolling in its own box
+  up to twelve `space-8` high; the body is built on the first open and refilled in place. A call with no input, no
+  result and not running has nothing to open: it draws flat, `div.ui-tool-row.is-flat`, its head
+  (`div.ui-tool-row-head`) keeping the chevron's width empty, taking no click, and turns openable in place when an
+  update gives it something to open. Chat's tool rows are its entry's expanders, so Enter toggles them.
+- **QuestionCard** (`questionCard`, `kit.questionCard` in every layout): a forms question, read-only, in forms' own
+  values: `div.ui-card.ui-question-card` holding a head with a neutral `Question` Tag, the headline (inline markdown,
+  `text-16` semibold), the context (markdown, live fences off), then under a hairline the choices, `ol` of
+  `li.ui-question-card-choice` split by hairlines, each its number in a `font-mono` ring, its text and, on the
+  recommended one (`is-recommended`, the ring in `accent`), an `accent` `Recommended` Tag. A choice's reason sits under
+  its text in `fg-secondary` after a semibold `Why —`; the question's rationale, unlabelled, under the recommended
+  choice's reason, or after the list with no recommended choice. A finding's choices draw in a
+  `section.ui-question-card-group` per action (`data-action`), in order of each action's first choice, then each
+  action only its recommendation or a reason names, then the choices with no action, headerless: a SectionHeader
+  (`Fix now`, `Follow-up`, `Leave it`), the action's reason, then its choices, numbered on across groups; the
+  recommended action's group carries `is-recommended` and an `accent` `Recommended` Tag in its header. Notice lines
+  follow, each a Tag of its badge (`Applied` `success`, `Dispatched` `running`, any other `neutral`) and its title
+  ellipsized on one line, its context under them in `fg-secondary`. No hover fill, selected state or key hint.
+
 - **FloatingPanel** (`floatingPanel`, opened with `openFloatingPanel`): the L3 glass panel.
 - **Dialog** (`createDialog`): a modal over the `scrim`, its panel, title and actions row drawn by the opener's
   layout (`drawFrame`, each owner's `dialogFrame` part); `restoreFocusAfterDialog` gives focus back to its opener on
@@ -584,11 +619,11 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   (`Compacted 182k` until the after-size is known). A turn's result leaves the same divider with `space-3` above and
   below, `Turn ended · 14m 22s · 31 steps`: the stop reason replaces the words unless the turn finished normally, and
   the time and the steps show when known. A chat layout that sets `activityInTranscript`
-  draws the steps in the transcript again, each run between two other entries as one **activity line**: one dim
+  draws the steps in the transcript again, each run between two other entries as one **activity line** (a StepLine): one dim
   `fg-tertiary` line, live or finished: the step count and the tools used, such as
   `6 steps · Read 3 · Bash 2 · Edit · 42s`, with `· 1 failed` in `status-error` before the time when a step failed.
   The time is compact in tabular numerals (`8s`, `1m 05s`, `1h 02m`) and dim; a live line's ticks once a second. An
-  opened activity line lists one plain row per step (the plain collapsible: a tool's status dot and its mono
+  opened activity line lists one plain row per step (the plain collapsible: a ToolRow's status dot and its mono
   summary, `Thinking`, `Raw event`; under a layout that sets `activityInTranscript`, each tool and thinking row ending
   with its time, dim, in tabular numerals), and a step row opens its input and result in place under it,
   with no card. Permission prompts are cards with a
@@ -681,22 +716,48 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
 
 - **Labels** (`docs/features/grader-labels/design.md`): no side bar. The sheet holds two nested Splits, three panes side
   by side: criteria (`320px` at first), examples (`420px` at first) and the judge view taking the rest; in a narrow
-  window they stack. The criteria pane is a header (its box hints and the edge prompt to the examples), the status line,
-  then one `row-list` row per criterion: the id, two Meters in the `normal` tone for the test half (`yes <n>/<need>`,
-  `no <n>/<need>`), `n/a · stale · dropped` counts as `fg-tertiary` detail, a `success` `calibrated` Tag when
-  calibrated, a `warning` `pool short <n>` Tag while the pool is short, and `<n> to go` (or `ready`) at the row's end.
+  window they stack. The criteria pane is a header (its box hints and the edge prompt to the examples), the Read row
+  (`Read`, then `<read> of <target>` as `fg-tertiary` detail once the queue was read), the status line, then one
+  `row-list` row per criterion: the id, an `accent` `draft` or a neutral `parked` Tag from its status, two Meters in
+  the `normal` tone for the test half (`yes <n>/<need>`, `no <n>/<need>`), the `n/a · bad · re-confirm · stale ·
+  dropped` counts above 0 as `fg-tertiary` detail, a second `fg-tertiary` line `bad <total>: <code> <n>, …` while bad
+  answers exist, a `success` `calibrated` Tag when calibrated, a `warning` `pool short <n>` Tag while the pool is
+  short, and `<n> to go` (or `ready`) at the row's end.
   The examples pane is a header (box hints, edge prompts), the filter bar, the filter box and the rows. The filter bar
   holds two chip groups, home (All, Private, Public) and state (To label, Labelled, Stale, Dropped, All), each a Button
   per value, `primary` while on and `ghost` while off, with its key as a control hint on the group's label. An example
   row is `row-list`: a `lock` Icon while private (an empty cell of its width otherwise), the id in `font-mono`, the
-  split as a neutral Tag, the answer as a Tag (`yes` `success`, `no` `error`, `n/a` neutral, the old answer beside a
-  `warning` `stale` Tag, `dropped` neutral, `—` in `fg-tertiary` for none), the task's first line clipped in
-  `fg-secondary`, and the cursor prompt on the cursor row. The judge view scrolls under a sticky head (the id, the
-  `lock` Icon and a neutral `private` Tag while private, the split and answer Tags): a collapsible `Criterion <id>`
-  section over its body as prose, a `Task` and a `Record` section header each over preformatted `font-mono` text that
-  wraps (never markdown, since it is what the judge reads), `Dropped: <reason>` in `status-warning` on a dropped
-  example, the note line (`fg-tertiary` for `No note.`) and the key row of KeyPrompts. The note and drop-reason boxes
-  open at the top of the judge pane, under its header and above the item, in an InputFrame with their box hints. Each empty pane shows one empty-state line.
+  split as a neutral Tag, the answer as a Tag (`yes` `success`, `no` `error`, `n/a` neutral, `bad` `attention`, the
+  old answer beside a `warning` `stale` or `re-confirm` Tag, `dropped` neutral, `—` in `fg-tertiary` for none), a
+  `warning` `override` Tag and a neutral `no moment` Tag when flagged, the task's first line clipped in
+  `fg-secondary`, and the cursor prompt on the cursor row. The judge view scrolls five parts, each drawn again only
+  when its own input changed. A sticky head: the id, the `lock` Icon and a neutral `private` Tag while private, the
+  split and answer Tags. The grading block, in the FindingCard's own block look and classes (`card-background`,
+  `radius-md`, an `accent` left edge): `What you're grading` with the criterion id in `font-mono` `fg-tertiary`, the
+  criterion's question in `text-16` semibold, Yes and No looks like panels side by side (stacking under `480px`),
+  Where to look (the `Look at:` line in `fg-secondary`, up to 8 `accent` pins and `+<k> more`, and the moment edge
+  prompts `‹ <i> of <m>` and `›`), the `no moment` and `override` flag lines, and while re-confirm waits, `Wording
+  changed` over the old body against the new, removed words struck in `status-error` and added ones in
+  `status-success`. The conversation in Chat's look, through the kit's step line, tool row and question card: a user
+  item as a Card headed `You · turn <t>`, messages as prose, each run of other calls as one step line, a focus call as
+  its own tool row, a form as read-only question cards, and `Turn ended · <S> steps` before the final message; a
+  moment carries the `accent` inset edge and an `accent` `look here` Tag, an item the judge does not read draws in
+  `fg-tertiary` with a neutral `judge doesn't read` Tag (the opening task, turn 1's prompt, counts as judged, since the judge
+  reads it in its own task slot), and the moment `Ctrl+h`/`Ctrl+l` or a pin went to carries the
+  cursor ring. The answers, in the forms' choice-row look under `Your answer`: Yes, No, Doesn't apply and Bad example,
+  each its key, its label and its one-line meaning, the current answer selected (`Bad example · <reason>` on a bad
+  answer, the `keep` hint while it waits to be re-confirmed); under them the bad-example reason pick (four numbered
+  rows), the note, drop-reason and bad-note boxes in their InputFrames, `Dropped: <reason>` in `status-warning`, the
+  note line (`fg-tertiary` for `No note.`) and the key row of KeyPrompts. Last, What the judge reads: a fold, closed at
+  first, its header the chevron, the section header and the `za` hint, open showing the judge's text as preformatted
+  `font-mono` text that wraps (never markdown). In Read mode, while the Read row holds the cursor, the examples pane
+  holds the Read queue: in place of the filter bar its header, the `R` hint and neutral Tags `<read> of <target>`,
+  `<n> kinds` and `<n> added in the last 10`; each row the example row's grid, with the `lock` Icon and a neutral
+  `private` Tag while private, the read as a Tag (`wrong` `error`, `fine` `success`, `—` for none), the task's first
+  line for a public example only, and the cursor prompt. The judge view becomes the read view: the head and the
+  conversation with no moment edge and nothing dimmed, no grading block and no judge text, then `Your read` in the
+  choice-row look (`w` Something went wrong, `f` Fine, the current read selected), the note box, the note line and the
+  key row. Each empty pane shows one empty-state line.
 - **Inbox** (`docs/features/work-inbox/design.md`): the section nav is the side bar, under an `Inbox` SectionHeader and
   the `sweep` key hint: a `row-list` row per section with its unseen open count at the end, in `fg-tertiary`, under two
   group headings in `text-11` semibold capitals in `fg-tertiary`: Threads (Needs you, You promised, Waiting on others,

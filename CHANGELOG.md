@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.28.0 — 2026-12-02
+
 ### Changed
 
 - The turn-end task-list reminder comes only after a turn that did work and left the list unchanged, and names the item in progress.
@@ -21,6 +23,18 @@ changes for the user.
 
 - The `runsTasks` stage field in a plugin's `auri.json`: every stage's task list now shows running.
 - The `set_workflow_checklist` tool: the agent writes the session task list with `intake task`.
+
+## 1.27.0 — 2026-12-02
+
+### Added
+
+- Every layout's kit draws Chat's step line (`kit.stepLine`), tool row (`kit.toolRow`) and a read-only forms question card (`kit.questionCard`), and names a step count as Chat does (`kit.stepCount`).
+- Labels has a Read mode: the Read row above the criteria opens the Read queue and a read view of each example with no criterion, read as wrong (`w`) or fine (`f`) with a note, skipped (`s`) and undone (`u`); criterion rows show a `draft` or `parked` Tag and count bad answers by reason.
+
+### Changed
+
+- Labels reads doc-trial's version 2 labels JSON and its Read pass JSON, and the `labels.state` slot counts each criterion's bad answers by reason, its re-confirms and its status.
+- The Labels judge view shows the grading block, the conversation in Chat's look and the answer rows, with bad example (`b`, then a reason `1`–`4`), keep for a re-confirm (`K`), the moments to look at (`Ctrl+h`/`Ctrl+l` or a pin), and what the judge reads folded on `za`.
 
 ## 1.26.0 — 2026-12-02
 

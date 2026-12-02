@@ -18,11 +18,7 @@ import {
   contributionsMainKey,
   type Strategy,
 } from '../../contributions/contract';
-import {
-  type LabelsCriterion,
-  type LabelsState,
-  labelsStateSlot,
-} from '../contract';
+import { type LabelsState, labelsStateSlot } from '../contract';
 import { labelsReader } from './labels-reader';
 import { labelsMainPart } from './start';
 
@@ -55,24 +51,39 @@ const OTHER_STRATEGY = strategy('other', '/other/doc-trial');
 const TILDE_STRATEGY = strategy('a', '~/a/doc-trial');
 const PLAIN_STRATEGY = strategy('b', '/b/doc-trial');
 
-function criterion(id: string): LabelsCriterion {
+// One criterion as `labels criteria --json` prints it.
+function criterionJson(id: string) {
+  const none = { yes: 0, no: 0, na: 0, bad: 0 };
   return {
     id,
+    status: 'active',
+    question: 'Does the agent ask first?',
     pool: { test: 40, dev: 20 },
-    labels: { test: { yes: 0, no: 0, na: 0 }, dev: { yes: 0, no: 0, na: 0 } },
+    labels: { test: none, dev: none },
     stale: 0,
     dropped: 0,
+    bad: {
+      total: 0,
+      by_reason: { instruction: 0, 'no-moment': 0, cut: 0, other: 0 },
+    },
+    reconfirm: 0,
     calibration: null,
   };
 }
 
 // What `labels criteria --json` prints for the two fixture criteria.
 const FIXTURE_REPLY = JSON.stringify({
-  schema: 'doc-trial.labels.criteria/1',
+  schema: 'doc-trial.labels.criteria/2',
   watch: [],
   need: 30,
-  criteria: [criterion('settles-or-asks'), criterion('asks-before-guessing')],
+  criteria: [
+    criterionJson('settles-or-asks'),
+    criterionJson('asks-before-guessing'),
+  ],
 });
+
+// The args before doc-trial's own, under the harness's Python.
+const FIXTURE_RUN = ['-X', 'utf8', FIXTURE_SCRIPT];
 
 interface Setup {
   // Read at each `strategies` call, so a test may change it in place.
@@ -119,6 +130,20 @@ function startLabelsMain(setup: Setup = {}) {
       { code: 0, stdout: FIXTURE_REPLY, stderr: '', timedOut: false },
     );
   }
+  harness.processes.script(
+    'python3',
+    [...FIXTURE_RUN, 'read', 'note', 'ex-101', 'wrong', '--json'],
+    {
+      code: 0,
+      stdout: JSON.stringify({
+        schema: 'doc-trial.reads.written/1',
+        example: 'ex-101',
+        verdict: 'wrong',
+      }),
+      stderr: '',
+      timedOut: false,
+    },
+  );
   const written: (LabelsState | undefined)[] = [];
   harness.state.read(labelsStateSlot, 'test').on((state) => {
     written.push(state);
@@ -191,6 +216,93 @@ describe('labelsMainPart', () => {
       'settles-or-asks',
     ]);
   });
+
+  it("publishes each criterion with exactly the contract's keys, the question left out", async () => {
+    const { ready, last } = startLabelsMain();
+
+    ready.resolve();
+    await flush();
+
+    const keys = [
+      'bad',
+      'calibration',
+      'dropped',
+      'id',
+      'labels',
+      'pool',
+      'reconfirm',
+      'stale',
+      'status',
+    ];
+    expect(last()?.criteria.map((each) => Object.keys(each).sort())).toEqual([
+      keys,
+      keys,
+    ]);
+  });
+
+  it.each<{
+    name: string;
+    notesFirst?: boolean;
+    call: [string, ...unknown[]];
+    args: string[];
+  }>([
+    {
+      name: 'answerBad',
+      call: ['answerBad', 'settles-or-asks', 'ex-101', 'cut', 'short'],
+      args: [
+        'label',
+        'settles-or-asks',
+        'ex-101',
+        'bad',
+        '--reason=cut',
+        '--note=short',
+        '--json',
+      ],
+    },
+    {
+      name: 'keep',
+      call: ['keep', 'settles-or-asks', 'ex-203'],
+      args: ['label', 'settles-or-asks', 'ex-203', '--keep', '--json'],
+    },
+    {
+      name: 'readQueue',
+      call: ['readQueue'],
+      args: ['read', 'queue', '--json'],
+    },
+    {
+      name: 'readShow',
+      call: ['readShow', 'ex-101'],
+      args: ['read', 'show', 'ex-101', '--json'],
+    },
+    {
+      name: 'readNote',
+      call: ['readNote', 'ex-101', 'fine', 'ok'],
+      args: ['read', 'note', 'ex-101', 'fine', '--note=ok', '--json'],
+    },
+    {
+      name: 'undoRead after a read note',
+      notesFirst: true,
+      call: ['undoRead'],
+      args: ['read', 'undo', '--json'],
+    },
+  ])(
+    "runs the page's $name call as doc-trial with its args",
+    async ({ notesFirst, call, args }) => {
+      const { harness, ready } = startLabelsMain();
+      ready.resolve();
+      await flush();
+      if (notesFirst === true) {
+        await harness.invoke('readNote', 'ex-101', 'wrong', '');
+      }
+
+      await Promise.resolve(harness.invoke(...call)).catch(() => undefined);
+
+      expect(harness.processes.runs.at(-1)?.args).toEqual([
+        ...FIXTURE_RUN,
+        ...args,
+      ]);
+    },
+  );
 
   it('GIVEN the fixture write held WHEN contributions are ready THEN no read runs until the write settles', async () => {
     const gate = deferred<void>();
