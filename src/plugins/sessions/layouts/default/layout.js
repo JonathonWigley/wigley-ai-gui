@@ -18,9 +18,9 @@
 // over a footer holding other plugins' row parts (`contributedParts`): the parts
 // ordered below 2 on the second line, and those ordered 2 and later always on
 // a third; a slim row (`slim`) instead draws no card and no status edge: a
-// status dot in its activity's tone, its title in regular weight, its tags and
-// a Tag only for an activity that needs the user, over its section's line
-// (`slimLine`); then, on the list cursor's row, the cursor prompt on a line of
+// status dot in its activity's tone, its title in regular weight, its tags,
+// other plugins' slim row parts (`slimParts`) and a Tag only for an activity
+// that needs the user, over its section's line (`slimLine`); then, on the list cursor's row, the cursor prompt on a line of
 // its own (one key hint per action of `prompt`),
 // each chat pane's frame and focus edges, the tab bar's prompts around its
 // strip, other plugins' bar parts (`contributedParts`) after them, then its
@@ -99,9 +99,9 @@ function drawCardRow(element, tags, activity, kit) {
 }
 
 // A slim row's first line starts with a dot in its activity's tone and ends in
-// its tags and a Tag only for an activity that needs the user; its section's
-// line goes under it. The edge class colours a solid Tag; the slim row's CSS
-// draws no edge.
+// its tags, the slim parts and a Tag only for an activity that needs the user;
+// its section's line goes under it. The edge class colours a solid Tag; the
+// slim row's CSS draws no edge.
 /**
  * @param {HTMLElement} element
  * @param {readonly import('../layout').RowTag[]} tags
@@ -114,15 +114,14 @@ function drawSlimRow(element, tags, activity, kit) {
   const needsUser =
     activity !== null &&
     (activity.tone === 'attention' || activity.emphasis === 'urgent');
-  if (tags.length > 0 || needsUser) {
-    const trailing = kit.rowTrailing(element);
-    for (const tag of tags) {
-      kit.tag(trailing, tag.text, tag.tone);
-    }
-    if (activity !== null && needsUser) {
-      drawActivityLabel(trailing, activity, kit);
-      element.classList.add(`session-row-edge--${activity.tone}`);
-    }
+  const trailing = kit.rowTrailing(element);
+  for (const tag of tags) {
+    kit.tag(trailing, tag.text, tag.tone);
+  }
+  kit.slimParts(trailing);
+  if (activity !== null && needsUser) {
+    drawActivityLabel(trailing, activity, kit);
+    element.classList.add(`session-row-edge--${activity.tone}`);
   }
   kit.slimLine(element);
 }

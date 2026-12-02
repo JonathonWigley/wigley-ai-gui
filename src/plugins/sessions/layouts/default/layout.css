@@ -484,6 +484,20 @@
   grid-column: 3;
 }
 
+/* Other plugins' slim parts (the workflow chip) sit in the trailing cell
+   between the tags and a Needs you Tag; a part with nothing to draw gives its
+   room back. */
+.session-row-slim-parts {
+  display: flex;
+  align-items: center;
+  gap: var(--wg-space-1);
+}
+
+.session-row-slim-part:empty,
+.session-row-slim-parts:not(:has(.session-row-slim-part:not(:empty))) {
+  display: none;
+}
+
 /* A slim row's second line: faint metadata on one line, ellipsized. */
 .session-row-line {
   grid-column: 1 / -1;

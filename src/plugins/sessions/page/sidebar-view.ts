@@ -142,7 +142,8 @@ const SECTION_TEXT: Record<SectionKind, { label: string; dropHint: string }> = {
 // then a `section` per other registered section that claimed a row. A
 // registered section holds its `row`s directly, with its header part, a nested
 // row after its parent and a folded parent's nested rows left out; a nested
-// row of a section with a `nestedLine` draws slim, over that line. The rows box carries
+// row of a section with a `nestedLine` draws slim, with the row parts'
+// `slimBuild`s and over that line. The rows box carries
 // `has-favorites` while Favorites holds a group, and `is-reordering` while a
 // group header drags; it takes focus by script alone (`tabIndex` -1) while the
 // list holds the keys, drawing no outline of its own. The view keeps each row's

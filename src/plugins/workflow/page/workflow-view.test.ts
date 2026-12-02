@@ -226,6 +226,18 @@ afterEach(() => {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+// Builds the chip part's compact chip for session `a` into `wrapper`.
+function buildSlimChip(
+  view: ReturnType<typeof createWorkflowView>,
+  wrapper: FakeElement,
+) {
+  const part = view.chipPart;
+  if (part.slimBuild === undefined) {
+    throw new Error('the chip part has no slimBuild');
+  }
+  return part.slimBuild(asHtml(wrapper), 'a');
+}
+
 describe('workflow view', () => {
   it.each<{
     case: string;
@@ -1008,6 +1020,53 @@ describe('workflow view on a base', () => {
       progress: ' · 2 open',
       onRowLabel: false,
       nested,
+    });
+  });
+
+  // Breaks: the full chip, with its nested, running or Headless tag or its
+  // countdown, drawn on a worker's entry, or a stageless flow drawing a chip.
+  it.each<{ name: string; flow: SessionFlow; drawn: number }>([
+    { name: 'a run with no base', flow: flowOf('small'), drawn: 1 },
+    { name: 'a stageless flow', flow: newFlow('a', '/p'), drawn: 0 },
+  ])('slimChip_DrawsTheCompactChipAlone ($name)', ({ flow, drawn }) => {
+    const { view, put, small, running, headless, sets } = setUpBase();
+    running.set('a', WORKING);
+    headless.add('a');
+    const wrapper = new FakeElement('div');
+    buildSlimChip(view, wrapper);
+
+    put(flow);
+
+    expect({
+      children: wrapper.children.length,
+      timers: sets.length,
+    }).toEqual({ children: drawn, timers: 0 });
+    if (drawn > 0) {
+      expect(small.chips.at(-1)).toMatchObject({
+        badge: 'S',
+        label: 'Build',
+        slim: true,
+        nested: null,
+        countdown: null,
+        mainAction: null,
+      });
+    }
+  });
+
+  // Breaks if the claimed run's tag shows on a base's compact chip.
+  it('slimChip_FlowWithABase_DrawsTheBasesBadgeAndStage', () => {
+    const { view, put, manager, small } = setUpBase();
+    buildSlimChip(view, new FakeElement('div'));
+
+    put(BASE_OVER_SMALL);
+
+    expect(small.chips).toHaveLength(0);
+    expect(manager.chips.at(-1)).toMatchObject({
+      badge: 'Mg',
+      label: 'Managing',
+      progress: ' · 2 open',
+      slim: true,
+      nested: null,
     });
   });
 

@@ -24,6 +24,10 @@ import {
 } from '../../sessions/contract';
 import { sessionRow } from '../../sessions/contract.test-support';
 import { usageSnapshotSlot } from '../../usage/contract';
+import {
+  type WorkflowPageExports,
+  workflowPageKey,
+} from '../../workflow/contract';
 import { type ManagersState, managersStateSlot } from '../contract';
 import { managersPagePart } from './start';
 
@@ -111,6 +115,13 @@ function startOnHarness(
             showOnly: () => consumer.track({ dispose() {} }),
             activate: () => undefined,
           }) as unknown as SessionsPageExports,
+      ),
+      fakeDependency(
+        workflowPageKey,
+        (consumer) =>
+          ({
+            showSample: () => consumer.track({ dispose() {} }),
+          }) as unknown as WorkflowPageExports,
       ),
     ],
   });
@@ -247,7 +258,7 @@ describe('managersPagePart', () => {
 
   // Breaks on the line missing, drawn on a manager or a plain row, or a slot it reads left unwired.
   it.each([
-    { rowId: 'w1', text: '3s · 126k · project · Opus · High' },
+    { rowId: 'w1', text: '3s · 126k · Opus · High' },
     { rowId: 'm1', text: null },
     { rowId: 'p1', text: null },
   ])('nestedLine_DrawsOnlyAWorkersLine: $rowId', ({ rowId, text }) => {
@@ -324,9 +335,9 @@ describe('managersPagePart', () => {
       afterPause: wrapper.textContent,
       timers: test.harness.counts().timers,
     }).toEqual({
-      ticked: { text: '1s · project', logs: 1 },
-      paused: 'idle · project',
-      afterPause: 'idle · project',
+      ticked: { text: '1s', logs: 1 },
+      paused: 'idle',
+      afterPause: 'idle',
       timers: 0,
     });
   });

@@ -62,15 +62,17 @@ function fakeKitServices() {
   return { anchors, logged, services };
 }
 
-// The sessions parts alone, over the fake services `sessionsViewSetup` uses and
-// no row or bar parts, for a part the view does not draw, with the anchors its
-// kits drew. Runs under
+// The sessions parts alone, over the fake services `sessionsViewSetup` uses, the
+// row parts in `rowParts` (none unless a store is handed in) and no bar parts,
+// for a part the view does not draw, with the anchors its kits drew. Runs under
 // `installFakeDom`.
-export function sessionsPartsSetup() {
+export function sessionsPartsSetup(
+  rowParts: PartStore<SessionPart> = createPartStore(),
+) {
   const { anchors, logged, services } = fakeKitServices();
   const parts = createSessionsParts({
     ...services,
-    rowParts: createPartStore(),
+    rowParts,
     barParts: createPartStore(),
   });
   return { parts, logged, anchors };

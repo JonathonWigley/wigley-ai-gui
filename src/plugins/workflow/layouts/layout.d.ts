@@ -4,7 +4,9 @@
 //   and status as one tag, and the countdown. Its input also carries the detail and the main action. An idle session
 //   draws no chip. A session on a base (a manager's Manager flow) draws the base's badge and tag, with the claimed
 //   run's badge and tag after it, smaller, while that run draws a stage. While the session is headless the app ends the
-//   row part on a `Headless` tag of its own, after the chip, in every stage.
+//   row part on a `Headless` tag of its own, after the chip, in every stage. On a slim row (a manager's worker) the
+//   app draws the chip on the row's title line instead, with `slim` set: the badge and the stage tag alone, a base's
+//   with no claimed run nested, and no countdown, running or Headless tag.
 // - `strip`, above the Chat tab's composer, in the composer part's wrapper: the stepper's trail while it shows the
 //   stage; for a stage outside it, the status mark and status line, with the trail until the session has a checklist.
 //   Then the countdown and the main action, and last the Headless chip (`kit.headlessChip`). Its input also carries the
@@ -65,7 +67,9 @@ export interface ActionInput {
 // `progress` what the stage shows after its word on the chip, its separator included (` 3/8`), or ''.
 // On a base, every stage field is the base's and `nested` is the claimed run's badge, word, stage label, chip progress
 // and status, null while that run draws no stage; `detail`, `countdown` and `mainAction` stay the claimed run's ('' and
-// null with none), and `onRowLabel` is false. With no base `nested` is null.
+// null with none), and `onRowLabel` is false. With no base `nested` is null. `slim` is true on the compact chip a slim
+// row (a manager's worker) draws on its title line, whose input carries no `nested`, `countdown` or `mainAction`;
+// `default` draws it as the badge and the stage tag alone (`S Make 2/5`).
 export interface ChipInput {
   badge: string;
   workflowLabel: string;
@@ -78,6 +82,7 @@ export interface ChipInput {
   countdown: string | null;
   mainAction: ActionInput | null;
   onRowLabel: boolean;
+  slim: boolean;
   nested: {
     badge: string;
     workflowLabel: string;

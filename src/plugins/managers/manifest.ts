@@ -6,18 +6,22 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // route. Its main part keeps the roles and links in `managers.json` and the `managers.state` slot, ends a link at the
 // close of either row, sends a running manager a report each time one of its workers stops, gives each worker a note
 // naming its manager, with the rules the manager set with its `set_worker_rules` tool, at each of the worker's process
-// starts, and tells a worker once when its link or its manager's rules change, at once while it runs, else at its next
-// turn start. A tag sets the session's model and effort from the `model` and `effort` settings. Its page part draws
-// the Managers section at the top of the side bar, each worker nested under its manager, with the row tags, a
-// manager's foot line and a worker's slim line (its running time or idle, context, project, model and effort), and
-// runs the commands. It names `sessions` for the rows, their section, tags, close, close guards, projects, the
-// presenter route and the `set_worker_rules` tool, and `chat` for the launch, close, turn-start and turn-end events,
-// the end of chat's restore, a worker's replies, a manager's running and the report's send, a manager's controls and
-// their pick, the row instructions that carry a worker's note, a worker's link notes, and the agent that called
-// `set_worker_rules`. It names `agent-commands` for the exemptions that let a manager run its worker's stage action,
-// and close its idle worker, with no Allow. Main reads `forms` and `workflow` for a worker's held rounds, its stage
-// and its workflow's declared stages; the page reads `forms` for the rounds held for a manager's review, `chat` for a
-// worker's clock and controls, and `usage` for its context and spend, which a missing `usage` leaves out.
+// starts, and tells a worker once when its link or its manager's rules change: at once while it runs, else the worker
+// is owed the note, which leads its next turn-starting message through chat's send prefix, never as a message of its
+// own, and a clear of the worker drops. A tag sets the session's model and effort from the `model` and `effort`
+// settings. Main also reads each tagged manager's initiatives from the intake tool's ledgers (`intake ledgers` and
+// `intake show`, read only) into the `managers.initiatives` keyed slot. Its page part draws the Managers section at the
+// top of the side bar, each worker nested under its manager, with the row tags, a manager's foot line and a worker's
+// slim line (its running time or idle, context, model and effort), and runs the commands. It names `sessions` for the
+// rows, their section, tags, close, close guards, projects, the presenter route and the `set_worker_rules` tool, and
+// `chat` for the launch, close, clear and turn-end events, the end of chat's restore, a worker's replies, a manager's
+// running and the report's send, a manager's controls and their pick, the row instructions that carry a worker's note,
+// the send prefix that carries a worker's owed link note, and the agent that called `set_worker_rules`. It names
+// `agent-commands` for the exemptions that let a manager run its worker's stage action, and close its idle worker,
+// with no Allow. Main reads `forms` and `workflow` for a worker's held rounds, its stage and its workflow's declared
+// stages; the page names `workflow` for the demo step's sample flows on the workers, and reads `forms` for the rounds
+// held for a manager's review, `chat` for a worker's clock and controls, and `usage` for its context and spend, which a
+// missing `usage` leaves out.
 // Each command acts on its run's target, else its caller's session, else the row in focus. `attach` always takes a
 // string, since a `'string'` argument cannot be left out: `''` opens the manager picker, `'none'` detaches the row,
 // any other value is the manager's row id.
@@ -28,7 +32,7 @@ export const managersManifest = definePlugin({
     "Manager sessions: each holds worker sessions, and a worker's forms go to its manager first.",
   dependsOn: {
     main: ['sessions', 'chat', 'agent-commands'],
-    page: ['sessions'],
+    page: ['sessions', 'workflow'],
   },
   reads: { main: ['forms', 'workflow'], page: ['forms', 'chat', 'usage'] },
   commands: {
@@ -60,7 +64,7 @@ export const managersManifest = definePlugin({
     layout: {
       label: 'Layout',
       description:
-        "The managers layout the manager's foot line and a worker's slim line (its running time or idle, context, project, model and effort) draw in: a folder name in managers' layouts folder, or default.",
+        "The managers layout the manager's foot line and a worker's slim line (its running time or idle, context, model and effort) draw in: a folder name in managers' layouts folder, or default.",
     },
     model: {
       label: 'Manager model',

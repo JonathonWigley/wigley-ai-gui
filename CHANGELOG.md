@@ -11,6 +11,7 @@ changes for the user.
 - A session row shows "chatroom <n>" while its agent has unread chatroom questions, blockers or handoffs addressed to it, and clears once the agent reads them.
 - The app reads each manager's initiatives from the `intake` tool's ledger, read only, and keeps them current as the ledger changes.
 - A built-in Manager flow: a manager row's chip shows its Manager tag (Managing, Reviewing or Waiting on you, with its open count) and, after it, smaller, the tag of the run it is on.
+- A worker under its manager shows its workflow tag on its slim row, and its line no longer names its project.
 
 ### Changed
 

@@ -641,10 +641,14 @@ export interface SessionsPlace {
 // changes between those draws redraws into its wrapper itself. A row part's
 // `tooltip` joins the row's tooltip, null adding nothing; it is read at each
 // row draw and each time the pointer enters the row, so a change needs no
-// redraw.
+// redraw. A slim row (`SidebarSection.nestedLine`) builds no row part's
+// `build`; it builds each row part's `slimBuild` instead, on its title line
+// after the tags, under `build`'s rules for a throw and the dispose, a part
+// with none drawing nothing there.
 export interface SessionPart {
   id: string;
   build(parent: HTMLElement, sessionId: string): { dispose?(): void };
+  slimBuild?(parent: HTMLElement, sessionId: string): { dispose?(): void };
   tooltip?(sessionId: string): string | null;
 }
 
@@ -661,10 +665,10 @@ export interface SidebarSection {
   parentOf?(row: SessionRow): string | null;
   header?: SectionPart; // drawn at the header's end
   // Set, the section's nested rows draw slim: two lines and no card, the
-  // first the row's state dot, title, tags and a Tag for an activity that
-  // needs the user, the second this part, built for the row; no other
-  // plugin's row part draws on a slim row. Left out, nested rows draw as every
-  // other row.
+  // first the row's state dot, title, tags, each row part's `slimBuild` and a
+  // Tag for an activity that needs the user, the second this part, built for
+  // the row; no row part's `build` draws on a slim row. Left out, nested rows
+  // draw as every other row.
   nestedLine?: SessionPart;
 }
 

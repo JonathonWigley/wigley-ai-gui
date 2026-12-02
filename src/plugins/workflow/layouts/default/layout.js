@@ -4,7 +4,8 @@
 // level's badge, the stage's tag with its progress (`Make 3/8`), coloured and
 // pulsing by its status, unless the
 // row's label says it, a base's claimed run as a smaller badge and tag after it,
-// and the countdown), a strip above the
+// and the countdown; on a slim row's title line the badge and tag alone), a
+// strip above the
 // composer (the stepper's trail while it shows the stage; for a stage outside
 // it, the status mark and line, with the trail until a checklist exists; the
 // countdown, the main action and the Headless chip), and the
@@ -91,10 +92,17 @@ function drawChecklist(parent, input, kit) {
 /** @type {import('../layout').CompleteLayout} */
 const layout = {
   chip(parent, input, kit) {
-    const chip = kit.el(parent, 'div', 'workflow-chip');
+    const chip = kit.el(
+      parent,
+      'div',
+      input.slim ? 'workflow-chip workflow-chip--slim' : 'workflow-chip',
+    );
     kit.badge(chip, input.badge, input.workflowLabel);
     if (!input.onRowLabel) {
       kit.stageTag(chip, input.label + input.progress, input.status);
+    }
+    if (input.slim) {
+      return { element: chip };
     }
     if (input.nested !== null) {
       const nested = kit.el(chip, 'span', 'workflow-chip-nested');

@@ -97,6 +97,7 @@ function chipInput(): ChipInput {
     countdown: null,
     mainAction: null,
     onRowLabel: false,
+    slim: false,
     nested: null,
   };
 }
@@ -221,6 +222,32 @@ describe('default layout chip', () => {
       'stage:Build:running',
       'countdown:9s',
     ]);
+  });
+
+  // Breaks if a countdown, a nested tag or the main action draws on a slim
+  // row's compact chip.
+  it('chip_Slim_DrawsTheBadgeAndStageTagOnly', () => {
+    const parent = new FakeElement('parent');
+
+    const chip = layout.chip(
+      asHtml(parent),
+      {
+        ...chipInput(),
+        slim: true,
+        countdown: '9s',
+        mainAction: MAIN_ACTION,
+        nested: {
+          badge: 'S',
+          workflowLabel: 'Small',
+          label: 'Build',
+          progress: '',
+          status: 'running',
+        },
+      },
+      fakeKit(),
+    );
+
+    expect(drawn(chip)).toEqual(['badge:L:Large', 'stage:Make 3/8:running']);
   });
 });
 

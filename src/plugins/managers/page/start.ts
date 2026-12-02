@@ -31,6 +31,7 @@ import {
   sessionsRowsSlot,
 } from '../../sessions/contract';
 import { usageSnapshotSlot } from '../../usage/contract';
+import { workflowPageKey } from '../../workflow/contract';
 import {
   EMPTY_MANAGERS_STATE,
   type ManagersChannel,
@@ -136,18 +137,20 @@ function tagsText(state: ManagersState, rowId: string): string {
 // of their rows exist change. Tags each manager's row `Manager`, and `Answers forms` while its switch is on; marks a
 // worker whose round `forms.held` holds for review `at manager`; and draws a manager's foot line (its workers and their
 // states, read from `sessions.activity`) under its row, and a worker's line under its slim row as the section's nested
-// line (its project, model and effort from `chat.controls`, context and spend from `usage.snapshot`, and running time
+// line (its model and effort from `chat.controls`, context and spend from `usage.snapshot`, and running time
 // from `chat.session`, ticking each second while it runs), through the `managers.layout` layout. The commands act on
 // the run's target, else its caller's session, else the row in focus, through main, toasting a refusal and rejecting
 // with it; `attach` with `''` opens the manager picker first. Toasts a manager's end when it released any worker. Logs
 // the section's counts, each row's tags, each `at manager` mark, each foot line and each worker line when they change,
-// the tick's draws aside. Registers the demo step, whose managers main shows. Stop clears every tag and activity it set.
+// the tick's draws aside. Registers the demo step, whose managers main shows and whose workers show workflow's
+// sample flows. Stop clears every tag and activity it set.
 export const managersPagePart: PagePart<typeof managersManifest> = {
   manifest: managersManifest,
   start(api: ManagersApi) {
     const { services } = api;
     const { log } = services;
     const sessions = api.dependency(sessionsPageKey);
+    const workflow = api.dependency(workflowPageKey);
     const kitServices: OwnerKitServices = {
       markdown: services.markdown,
       keys: api.keys,
@@ -244,7 +247,6 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         return;
       }
       const facts = workerLineFacts(
-        row.project,
         controls.get(sessionId) ?? [],
         usage.get()?.sessions.find((each) => each.sessionId === sessionId)
           ?.usage ?? null,
@@ -573,6 +575,8 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     registerDemoSteps(services, {
       showOnly: (sectionId) => sessions.showOnly(sectionId),
       activate: (sessionId) => sessions.activate(sessionId),
+      workersOf: presentWorkersOf,
+      showSample: (flow) => workflow.showSample(flow),
     });
 
     return {

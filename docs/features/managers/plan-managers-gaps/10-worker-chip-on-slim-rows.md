@@ -1,6 +1,6 @@
 # 10 — A worker's two-line entry drops its project and shows its compact workflow chip
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · a new sessions seam through the contract, the layout kit and the default layout, used by workflow's chip
 Wave: 2 · Depends on: 09 (both list `src/plugins/workflow/page/workflow-view.ts` and the workflow layout files)
