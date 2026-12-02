@@ -3579,8 +3579,17 @@ describe('notices', () => {
   });
 
   const RESULT = { from: 'Worker b', kind: 'result' } as const;
-  const noticeEntry = (id: string, body: string) =>
-    userText(id, frameNotice(RESULT, body));
+  // A user entry whose text is `text`, with `fields` over the rest.
+  const userWith = (
+    id: string,
+    text: string,
+    fields: Partial<Extract<ChatEntry, { kind: 'user' }>> = {},
+  ): ChatEntry => ({ ...user(id), text, ...fields });
+  const noticeEntry = (
+    id: string,
+    body: string,
+    fields: Partial<Extract<ChatEntry, { kind: 'user' }>> = {},
+  ) => userWith(id, frameNotice(RESULT, body), fields);
   const IMAGE = { mediaType: 'image/png', data: 'iVBORw0K' };
 
   // A user layout recording each user entry it draws as `[from, text]`, by id.
@@ -3639,9 +3648,9 @@ describe('notices', () => {
     },
     {
       given: 'hiding, a framed entry with images',
-      entry: { ...noticeEntry('u1', 'tests pass'), images: [IMAGE] },
+      entry: noticeEntry('u1', 'tests pass', { images: [IMAGE] }),
       hides: true,
-      expected: { ...userText('u1', ''), images: [IMAGE] },
+      expected: userWith('u1', '', { images: [IMAGE] }),
     },
     {
       given: "hiding, a noticed prefix then the user's text",
@@ -3715,7 +3724,7 @@ describe('notices', () => {
     list.setHidesNotices(true);
 
     put(delivered('u1', 'received'));
-    put({ ...noticeEntry('u2', 'tests pass'), delivery: 'received' });
+    put(noticeEntry('u2', 'tests pass', { delivery: 'received' }));
 
     expect(
       drawnSlots(list.element).map(
