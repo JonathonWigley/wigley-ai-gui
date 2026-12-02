@@ -160,6 +160,7 @@ interface Frame {
   body: HTMLElement;
   head: HTMLElement | null;
   summary: string | null;
+  summaryTone: 'accent' | null;
   drawn: DrawnPart<BuiltFrame> | null;
 }
 
@@ -211,6 +212,7 @@ export function createSideSections(deps: SideSectionsDeps): SideSections {
     partId: frame.part.id,
     title: frame.part.title,
     summary: frame.summary,
+    summaryTone: frame.summaryTone,
     collapsed: isCollapsed(frame.part),
   });
 
@@ -308,6 +310,7 @@ export function createSideSections(deps: SideSectionsDeps): SideSections {
         body: element('div', 'chat-side-section-body'),
         head: null,
         summary: null,
+        summaryTone: null,
         drawn: null,
       };
       frames.set(part.id, frame);
@@ -318,9 +321,10 @@ export function createSideSections(deps: SideSectionsDeps): SideSections {
         frame.drawn = null;
       };
       const section: ChatSideSection = {
-        setSummary(text) {
+        setSummary(text, tone?: 'accent') {
           if (frames.get(part.id) === frame) {
             frame.summary = text;
+            frame.summaryTone = tone ?? null;
             showFrame(frame);
           }
         },

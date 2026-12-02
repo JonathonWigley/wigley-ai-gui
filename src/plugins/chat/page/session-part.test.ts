@@ -102,7 +102,7 @@ function fakeSource(shown: SessionFacts, refusesUnlisten = false) {
 function partOver(source: ReturnType<typeof fakeSource>['source'] | null) {
   const log = () => undefined;
   const layouts = createChatLayouts(log);
-  const { part, setHeaderTag } = createSessionPart({
+  const { part, setHeaderTag, forget } = createSessionPart({
     markdown: {},
     keys: { anchor: () => ({ dispose: log }), keysFor: () => null },
     commands: { exists: () => true, argShape: () => undefined, run: log },
@@ -112,7 +112,7 @@ function partOver(source: ReturnType<typeof fakeSource>['source'] | null) {
     sourceOf: () => source,
   } as unknown as Parameters<typeof createSessionPart>[0]);
   const parent = new FakeElement('div');
-  return { layouts, parent, part, setHeaderTag };
+  return { layouts, parent, part, setHeaderTag, forget };
 }
 
 // The texts of the tags the drawn header in `parent` holds, none without one.
@@ -122,7 +122,7 @@ function headerTagNodes(parent: FakeElement): FakeElement[] {
 
 // A step of a header tags case: `build` builds the part for `row-1`, a pair
 // sets that source's tag on `row-1`.
-type HeaderStep = 'build' | [sourceId: string, tag: RowTag | null];
+type HeaderStep = 'build' | 'forget' | [sourceId: string, tag: RowTag | null];
 
 const NO_SECTION = { setSummary: () => undefined };
 
@@ -278,8 +278,8 @@ describe('Session part', () => {
   });
 
   // Breaks if Answers forms leaves the hub header, two sources' tags swap
-  // order, an equal tag draws the header again, or a tag set before the hub
-  // is lost.
+  // order, an equal tag draws the header again, a tag set before the hub
+  // is lost, or a tag outlives its row's leaving.
   it.each<{
     case: string;
     steps: HeaderStep[];
@@ -336,12 +336,19 @@ describe('Session part', () => {
         keepsTheDrawnTags: false,
       },
     },
+    {
+      case: 'the row leaves and its id comes back with no tag',
+      steps: [['managers.answers', ANSWERS], 'forget', 'build'],
+      expected: { tags: ['Claude Code'], keepsTheDrawnTags: false },
+    },
   ])('headerTags ($case)', ({ steps, expected }) => {
     const { source } = fakeSource(factsWithBranch('main'));
-    const { parent, part, setHeaderTag } = partOver(source);
+    const { parent, part, setHeaderTag, forget } = partOver(source);
     const run = (step: HeaderStep) => {
       if (step === 'build') {
         part.build(asHtml(parent), 'row-1', NO_SECTION);
+      } else if (step === 'forget') {
+        forget('row-1');
       } else {
         setHeaderTag('row-1', ...step);
       }

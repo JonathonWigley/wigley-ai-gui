@@ -1466,6 +1466,27 @@ describe('pending rows', () => {
     expect(list.focused()).toEqual(pendingStop('q1'));
   });
 
+  // Breaks if a click pulls back a row with the app's notice, which main
+  // keeps queued, or the row keeps its pointer.
+  it('pending_ClickNoticeRow_PullsNothingBackAndIsKept', () => {
+    const { list, put, pulled } = setUpList(defaultShown());
+    put(user('u1'));
+    list.setQueued([
+      {
+        ...queued('q1'),
+        notice: { id: 'n-1', from: 'Worker b', kind: 'result', summary: 's' },
+      },
+    ]);
+
+    const row = slotOf(list.element, 'chat-queued-slot', 0);
+    row.click();
+
+    expect({ pulled, kept: row.classList.contains('is-kept') }).toEqual({
+      pulled: [],
+      kept: true,
+    });
+  });
+
   it('pending_RebuildWithFocusOnRow_RowsStayAfterEntriesAndKeepTheFocus', () => {
     const { list, put, entries } = setUpList(defaultShown());
     [user('u1'), notice('n1')].forEach(put);

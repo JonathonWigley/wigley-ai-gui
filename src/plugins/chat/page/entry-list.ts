@@ -20,6 +20,7 @@ import { isScrolledToEnd, scrollContent } from '../../../shared/content-scroll';
 import type { ChatPlace, EntryFocus, QueuedMessage } from '../contract';
 import { readAgentFrame } from '../agent-frame';
 import { chatCommand, chatScope } from '../ids';
+import { canPullBack } from './chat-state';
 import { readNotices, unwrapNotices } from '../notice-frame';
 import defaultLayout from '../layouts/default/layout.js';
 import type {
@@ -1518,6 +1519,7 @@ function queuedInput(
     sent: message.sentEntryId !== null,
     holdReason: message.holdReason,
     skipKey,
+    pullsBack: canPullBack(message),
   };
 }
 
@@ -1531,12 +1533,14 @@ function isQueuedChanged(
     last.imageCount !== next.imageCount ||
     last.sent !== next.sent ||
     last.holdReason !== next.holdReason ||
-    last.skipKey !== next.skipKey
+    last.skipKey !== next.skipKey ||
+    last.pullsBack !== next.pullsBack
   );
 }
 
 // A pending row's slot, its row drawn, a click on it pulling the message
-// back; main refuses a row already sent.
+// back while its input `pullsBack`; main refuses a row already sent. A row
+// that does not pull back is marked `is-kept`, which draws no pointer.
 function buildQueuedSlot(
   message: QueuedMessage,
   input: QueuedMessageInput,
@@ -1544,13 +1548,19 @@ function buildQueuedSlot(
 ): QueuedSlot {
   const slot = element('li', 'chat-entry-slot chat-queued-slot');
   slot.dataset.chatEntry = queuedStopId(message.id);
-  slot.addEventListener('click', () => queuedPart.deps.pullBack(message.id));
-  return {
+  slot.classList.toggle('is-kept', !input.pullsBack);
+  const queued: QueuedSlot = {
     element: slot,
     message,
     input,
     drawn: drawSlotPart(slot, input, queuedPart),
   };
+  slot.addEventListener('click', () => {
+    if (queued.input.pullsBack) {
+      queuedPart.deps.pullBack(message.id);
+    }
+  });
+  return queued;
 }
 
 // Runs the slot's part update with `input`; a slot whose part has no update,

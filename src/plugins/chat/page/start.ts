@@ -311,6 +311,7 @@ export const chatPagePart: PagePart<typeof chatManifest> = {
           removed: (sessionId) => {
             listener(sessionId);
             forgetPlace(sessionId);
+            sessionPart.forget(sessionId);
           },
         }),
       onActiveChanged: (listener) =>

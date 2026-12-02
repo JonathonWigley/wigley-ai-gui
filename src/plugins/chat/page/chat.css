@@ -364,7 +364,7 @@
 
 /* Pending messages: a dim label over the text as typed, its line breaks
    kept. */
-.chat-queued-slot {
+.chat-queued-slot:not(.is-kept) {
   cursor: pointer;
 }
 

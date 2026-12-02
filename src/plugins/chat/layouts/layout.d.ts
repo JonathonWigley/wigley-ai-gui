@@ -230,7 +230,9 @@ export type WorkingInput = LiveWorkingInput | DoneWorkingInput;
 // turn, so it waits only for the agent to take it in. `holdReason` is the send gate's reason while the message waits
 // on a compaction it asked for, else null. `skipKey` is the keys that skip that compaction, formatted for the
 // platform; empty when the interrupt command is unbound. `from` is the sending session's name when another session's
-// agent sent the message, else null; `text` is then the message without its frame line.
+// agent sent the message, else null; `text` is then the message without its frame line. `pullsBack` is false for a
+// message carrying the app's notice, which main keeps queued: a click or Enter on its row pulls nothing back, and a
+// layout draws no pull-back affordance for it.
 export interface QueuedMessageInput {
   from: string | null;
   text: string;
@@ -238,6 +240,7 @@ export interface QueuedMessageInput {
   sent: boolean;
   holdReason: string | null;
   skipKey: string;
+  pullsBack: boolean;
 }
 
 // A session's run time under its side-bar row: `text` is the time already formatted, and `isRunning` holds while its
@@ -254,12 +257,14 @@ export interface RowProfileInput {
 }
 
 // One session hub section's frame: `partId` is the side part's id (`chat.session`, `chat.mainAgent`), for a layout that
-// frames one part its own way; `summary` is the text its part set, null for none; `collapsed` holds while its body is
-// hidden.
+// frames one part its own way; `summary` is the text its part set, null for none; `summaryTone` is the tone its part
+// set with it, `accent` for a summary that calls for the user's eye (the default layout draws it in `accent`), null
+// for none; `collapsed` holds while its body is hidden.
 export interface SideSectionInput {
   partId: string;
   title: string;
   summary: string | null;
+  summaryTone: 'accent' | null;
   collapsed: boolean;
 }
 

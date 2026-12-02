@@ -1333,9 +1333,15 @@ describe('default chat layout working', () => {
   });
 });
 
-function drawQueued(input: QueuedMessageInput): PartView<QueuedMessageInput> {
+function drawQueued(
+  input: Omit<QueuedMessageInput, 'pullsBack'>,
+): PartView<QueuedMessageInput> {
   const parent = new FakeElement('div');
-  const view = layout.queuedMessage(asHtml(parent), input, fakeKit().kit);
+  const view = layout.queuedMessage(
+    asHtml(parent),
+    { ...input, pullsBack: true },
+    fakeKit().kit,
+  );
   expect(parent.children).toEqual([asFake(view.element)]);
   return view;
 }
@@ -1481,6 +1487,7 @@ describe('default chat layout queuedMessage', () => {
       sent: false,
       holdReason: null,
       skipKey: '⌃C',
+      pullsBack: true,
     });
 
     expect(view.element).toBe(row);
@@ -1497,6 +1504,7 @@ describe('default chat layout queuedMessage', () => {
         sent: false,
         holdReason: null,
         skipKey: '⌃C',
+        pullsBack: true,
       });
 
       const children = describeChildren(asFake(row));

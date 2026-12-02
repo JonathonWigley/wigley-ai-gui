@@ -369,6 +369,45 @@ describe('createSideSections', () => {
     expect(summaryOf(first.root)).toBe('');
   });
 
+  // Breaks if the accent tone stops reaching the default layout's summary, an
+  // untoned summary draws it, or a later untoned call keeps it.
+  it.each<{
+    case: string;
+    calls: [text: string | null, tone?: 'accent'][];
+    expected: { text: string; accent: boolean };
+  }>([
+    {
+      case: 'toned draws the accent',
+      calls: [['3 new', 'accent']],
+      expected: { text: '3 new', accent: true },
+    },
+    {
+      case: 'untoned draws none',
+      calls: [['5/7']],
+      expected: { text: '5/7', accent: false },
+    },
+    {
+      case: 'a later untoned call clears the tone',
+      calls: [['3 new', 'accent'], ['3 new']],
+      expected: { text: '3 new', accent: false },
+    },
+  ])('setSummary tone ($case)', ({ calls, expected }) => {
+    const { parts, openTab } = setUp();
+    const part = recordingPart('part');
+    parts.add(part.part);
+    const { root } = openTab();
+
+    for (const [text, tone] of calls) {
+      part.sections[0].setSummary(text, tone);
+    }
+
+    const summary = findAll(root, 'chat-side-section-summary')[0];
+    expect({
+      text: summary.textContent,
+      accent: summary.classList.contains('is-accent'),
+    }).toEqual(expected);
+  });
+
   it('toggleHidden marks every tab, keeps the choice, and a later tab reads it', () => {
     const { sections, uiState, openTab, logs } = setUp();
     const { root } = openTab();

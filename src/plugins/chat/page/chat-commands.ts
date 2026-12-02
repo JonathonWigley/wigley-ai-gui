@@ -25,6 +25,7 @@ import type { CloseConfirm, ReasonBox } from './chat-dialogs';
 import type { WriteClipboard } from './clipboard';
 import type { EntryListStop } from './entry-list';
 import {
+  canPullBack,
   controlText,
   oldestPendingPermission,
   type PermissionEntry,
@@ -286,14 +287,19 @@ export function chatCommandHandlers(
     halfPageUp: inSession((session) =>
       scrollTranscript(session, 'halfPage', -1, log),
     ),
-    // A focused pending row is pulled back; an expander in the cursor's block
+    // A focused pending row is pulled back, but for one with a notice, which
+    // stays; an expander in the cursor's block
     // opens or closes alone; a focused user entry with images opens the viewer
     // on its first image and toggles nothing; a focused activity line opens or
     // closes, and any other focused entry toggles its expanders.
     toggleEntry: inSession((session) => {
       const focused = session.entries.focused();
       if (focused?.kind === 'queued') {
-        pullBackQueued(deps, session, focused.message.id);
+        if (canPullBack(focused.message)) {
+          pullBackQueued(deps, session, focused.message.id);
+        } else {
+          log(`a pending notice stays queued in ${session.name}`);
+        }
         return;
       }
       const toggledBlock = session.entries.toggleFocusedBlock();
@@ -397,9 +403,8 @@ export function chatCommandHandlers(
       });
     }),
     pullBackQueued: inSession((session) => {
-      // A message with a notice is the app's, which main keeps queued.
       const newest = session.state.queued.findLast(
-        (queued) => queued.sentEntryId === null && queued.notice === undefined,
+        (queued) => queued.sentEntryId === null && canPullBack(queued),
       );
       if (newest === undefined) {
         log(`no pending message in ${session.name}`);

@@ -597,7 +597,20 @@ describe('chat commands', () => {
     expect(run.logs).toEqual(['expanded activity line']);
   });
 
-  it('toggleEntry_pendingRow_pullsItBack', () => {
+  // Breaks if Enter on a pending row stops pulling it back, or pulls back a
+  // row with the app's notice, which main keeps queued.
+  it.each([
+    {
+      case: 'plain row pulls back',
+      notice: undefined,
+      invoked: [['pullBack', 'row-1', 'q-2']],
+    },
+    {
+      case: 'notice row stays',
+      notice: { id: 'n-1', from: 'Worker b', kind: 'result', summary: 's' },
+      invoked: [],
+    },
+  ] as const)('toggleEntry_pendingRow ($case)', ({ notice, invoked }) => {
     const entries = focusedOnStop({
       kind: 'queued',
       message: {
@@ -606,6 +619,7 @@ describe('chat commands', () => {
         images: [],
         sentEntryId: null,
         holdReason: null,
+        ...(notice === undefined ? {} : { notice }),
       },
     });
     const shown = Object.assign(session(true), { entries });
@@ -613,7 +627,7 @@ describe('chat commands', () => {
 
     run.handlers.toggleEntry({ arg: undefined });
 
-    expect(run.invoked).toEqual([['pullBack', 'row-1', 'q-2']]);
+    expect(run.invoked).toEqual(invoked);
     expect(entries.counts.toggles).toBe(0);
   });
 

@@ -579,6 +579,7 @@ function showSideSection(chevron, summary, section, input, kit) {
   chevron.replaceChildren();
   kit.icon(chevron, input.collapsed ? 'chevron-right' : 'chevron-down');
   summary.textContent = input.summary ?? '';
+  summary.classList.toggle('is-accent', input.summaryTone === 'accent');
 }
 
 /**

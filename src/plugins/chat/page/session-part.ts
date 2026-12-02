@@ -33,10 +33,12 @@ export interface SessionFactsSource {
 }
 
 // The Session part, and `setHeaderTag`, chat's export that puts other plugins'
-// tags on its header.
+// tags on its header. `forget` drops a session's header tags and its hubs'
+// redraws when its row leaves, so a row id that comes back starts with none.
 export interface SessionPartHandle {
   part: ChatSidePart;
   setHeaderTag(sessionId: string, sourceId: string, tag: RowTag | null): void;
+  forget(sessionId: string): void;
 }
 
 interface DrawnFacts {
@@ -149,6 +151,10 @@ export function createSessionPart(
       if (headerTags.set(sessionId, sourceId, tag)) {
         callEach([...(redraws.get(sessionId) ?? [])], (redraw) => redraw());
       }
+    },
+    forget(sessionId) {
+      headerTags.forget(sessionId);
+      redraws.delete(sessionId);
     },
   };
 }

@@ -465,6 +465,11 @@
   margin-left: auto;
 }
 
+/* A summary its part set in the accent tone. */
+.chat-side-section-summary.is-accent {
+  color: var(--wg-accent);
+}
+
 /* The hub's header: the repo in semibold with its branch beside it in mono,
    the folder dim in mono, then the tags, each ellipsized at the hub's width. */
 .chat-session-header {
