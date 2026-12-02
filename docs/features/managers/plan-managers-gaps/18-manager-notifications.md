@@ -1,6 +1,6 @@
 # 18 — Manager notifications: senders fill the notice, manager rows hide it, managers keeps the list
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses chatroom delivery, chat's notice events and managers' saved state, with async owed text
 Wave: 4 · Depends on: 03, 07, 17, 14 (both list `src/plugins/managers/main/start.ts`)
@@ -196,3 +196,5 @@ Commit: one commit for the group. The `auri:managing-workers` skill's § Speakin
 commit; this task's CHANGELOG line covers it.
 
 ## Proof
+
+Commit 1bc6b3ee · proof: diff read: notifications slot and store, withNotice/withTakenIn, noticeHiding on real managers, senders carry notices; wave 4 typecheck clean · concerns: design.md stop notice id lacks the :<n> counter; design.md implies demo managers hide notices; frameSenderName has no production caller; oxfmt not run

@@ -201,7 +201,7 @@ groups may edit in one wave.
 - [x] [Chat notices](17-chat-notices.md) — after 01, 05
 
 ### Wave 4
-- [ ] [Manager notifications](18-manager-notifications.md) — after 03, 07, 14, 17
+- [x] [Manager notifications](18-manager-notifications.md) — after 03, 07, 14, 17
 
 ### Wave 5
 - [ ] [Managers enter the Manager flow](11-managers-enter-manager-flow.md) — after 09, 12, 14, 18
@@ -237,6 +237,7 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - 03 · deep · b8644988 · diff read: sendForReview hand-off, per-turn release through the service, null review; wave 3 typecheck clean · concerns: handOff has no trailing catch, a throw in release is an unhandled rejection; not-held-at-release row unwritten (needs review.test.ts); oxfmt not run
 - 14 · deep · 8388ea52 · diff read: addDriveActions seed and setRules, lifted page handlers, hostSessionIdOf, sessions.ended drops links; wave 3 typecheck clean · concerns: design.md The link ends lacks sessions.ended; AGENTS.md drive-actions entry lacks setRules; sessions.ended on any other owned end() path would drop links; pending host-id wait leaves a rows listener after stop; self-test group 3 keys unrun
 - 17 · deep (compile fix on the same rung) · 69f81780 e215f898 · diff read: notice frame, MessageNotice, noticeSent/noticeTakenIn, addNoticeHiding, saved notices; wave 3 typecheck clean after a test-typing fix · concerns: timing-sensitive test rows (notices_ReturnedToQueue, notices_WrittenText, noticeHiding_ReadersAndChanged); a re-attach replay drop goes to the box framed; a clear requeues owed notices into the new conversation; oxfmt not run
+- 18 · deep · 1bc6b3ee · diff read: notifications slot and store, withNotice/withTakenIn, noticeHiding on real managers, senders carry notices; wave 4 typecheck clean · concerns: design.md stop notice id lacks the :<n> counter; design.md implies demo managers hide notices; frameSenderName has no production caller; oxfmt not run
 ### Contract changes
 - 08: WAKING_KINDS exported from chatroom contract.ts (07 switches delivery.ts to it)
 - 09: ChipInput.nested.status typed StageStatus | null, not string (consumers 10, 20); WorkflowPageDemoDeps = SampleDemoDeps
@@ -244,6 +245,7 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - 02: ConfirmRequest docs and FormsMainExports.confirm now on a confirm service of its own (behaviour as planned)
 - 10: the managers page reaches workflow through dependsOn.page, not reads.page, since showSample is an export
 - 17: NoticeKind derived from an exported NOTICE_KINDS const; extra exports escapedSenderName and unescapedSenderName; chat-sessions deliver's trailing parameter is now texts: readonly string[]
+- 18: ManagersFile named type; reviewNotice exported from forms review.ts; FakeChatSends.notices recorder; firstLine moved to src/shared/first-line.ts
 ### Rulings
 - 08: unreadAsks excludes the user's thread word · group 08
 - 02: onEnd fires only for the id's live tool session · group 02
@@ -272,5 +274,7 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - 17: interrupt leaves notice rows queued and pull-back refuses them · group 17
 - 17: a queued notice restored after a restart emits no noticeTakenIn in the new run · group 17
 - 17: sent-now queued rows take in their notice at the confirmed entry · group 17
+- 18: firstLine moved to src/shared/first-line.ts for chatroom delivery, room-service and chat sendTo · group 18
+- 18: a notification's at is read when chat.noticeSent arrives · group 18
 ### Review rounds
 ### Test gate
