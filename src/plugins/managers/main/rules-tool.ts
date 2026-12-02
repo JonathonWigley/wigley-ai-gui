@@ -1,10 +1,8 @@
-import { MAIN_AGENT_ID } from '../../../contracts/agent';
 import { isJsonObject } from '../../../shared/json';
 import {
   type AgentSession,
   errorResult,
   textResult,
-  type ToolCallContext,
   type ToolDefinition,
   type ToolResult,
   type ToolSession,
@@ -42,8 +40,6 @@ export const RULES_TOOLS: ToolDefinition[] = [
 export interface RulesToolDeps {
   // Whether the row is a manager in the real state.
   isManager(rowId: string): boolean;
-  // Chat's agent of a tool call: MAIN_AGENT_ID, a subagent's id, or null.
-  toolCaller(sessionId: string, toolUseId: string): Promise<string | null>;
   // Commits the manager's rules on the change queue; resolves to how many workers the manager has once they are set,
   // or null when the row is no manager by then.
   setRules(managerId: string, rules: string): Promise<number | null>;
@@ -54,21 +50,20 @@ export function createRulesTool(
   deps: RulesToolDeps,
 ): (session: AgentSession) => ToolSession {
   return (session) => ({
-    call: (name, args, context) =>
+    call: (name, args) =>
       name === SET_WORKER_RULES
-        ? setWorkerRulesCall(deps, session.id, args, context)
+        ? setWorkerRulesCall(deps, session.id, args)
         : Promise.resolve(errorResult(`Unknown tool ${name}`)),
     end: () => undefined,
   });
 }
 
-// Refuses a caller that is not a manager, then a call chat does not name as the main agent's, then rules over
+// Refuses a caller that is not a manager, then rules over
 // `WORKER_RULES_MAX` code points; else sets the rules and replies with the manager's worker count.
 async function setWorkerRulesCall(
   deps: RulesToolDeps,
   callerId: string,
   args: unknown,
-  context: ToolCallContext,
 ): Promise<ToolResult> {
   const rules = isJsonObject(args) ? args.rules : undefined;
   if (typeof rules !== 'string') {
@@ -76,15 +71,6 @@ async function setWorkerRulesCall(
   }
   if (!deps.isManager(callerId)) {
     return errorResult(NOT_A_MANAGER);
-  }
-  const { toolUseId } = context;
-  const callerIsMainAgent =
-    toolUseId !== null &&
-    (await deps.toolCaller(callerId, toolUseId)) === MAIN_AGENT_ID;
-  if (!callerIsMainAgent) {
-    return errorResult(
-      "set_worker_rules is for the manager's main agent, not a subagent.",
-    );
   }
   const length = [...rules].length;
   if (length > WORKER_RULES_MAX) {

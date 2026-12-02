@@ -395,10 +395,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       RULES_TOOLS,
       createRulesTool({
         isManager: (rowId) => Object.hasOwn(real.managers, rowId),
-        toolCaller: (sessionId, toolUseId) =>
-          chat.toolCaller(sessionId, toolUseId),
         setRules: rulesSet,
       }),
+      { mainAgentOnly: true },
     );
 
     api.events.on('chat.sessionOpened', (opened) => {

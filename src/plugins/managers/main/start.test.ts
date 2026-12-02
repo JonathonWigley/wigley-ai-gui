@@ -172,9 +172,8 @@ interface PartOptions {
 // The part on the harness over a fake sessions that records each presenter route, counts each `changed()`, answers
 // `presenterOf` from the last route and records each tool contribution for `callTool`, and a fake chat whose
 // `restored()` settles at `restored.resolve()`, whose `sendIntoTurn` records each message and joins the turn, whose
-// `pickControl` records each call in `picks`, whose row readers `rowNote` asks and whose `toolCaller` names the main
-// agent, and a fake agent-commands that holds each exemption added until its registration's dispose. `riskyReason`
-// asks them in the order added, the first reason winning. The `changed()` count starts at 0 after a restart.
+// `pickControl` records each call in `picks`, whose row readers `rowNote` asks, and a fake
+// agent-commands that holds each exemption added until its registration's dispose. `riskyReason` asks them in the order added, the first reason winning. The `changed()` count starts at 0 after a restart.
 // `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, ….
 async function startPart(options: PartOptions = {}) {
   const state = createSlotStore(() => undefined);
@@ -241,7 +240,6 @@ async function startPart(options: PartOptions = {}) {
                 },
               });
             },
-            toolCaller: async () => MAIN_AGENT_ID,
             sendIntoTurn: async (sessionId: string, message: { text: string }) => {
               intoTurn.push([sessionId, message.text]);
               return true;

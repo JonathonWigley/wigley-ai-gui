@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { MAIN_AGENT_ID } from '../../../contracts/agent';
 import type { SessionInfo } from '../../sessions/contract';
 import {
   createRulesTool,
@@ -18,7 +17,6 @@ describe('set_worker_rules', () => {
   it.each<{
     given: string;
     isManager?: boolean;
-    caller?: string;
     rules: string;
     // What `setRules` resolves to; null when the row stopped being a manager.
     workers?: number | null;
@@ -30,16 +28,6 @@ describe('set_worker_rules', () => {
       isManager: false,
       rules: 'Post first.',
       result: { text: NOT_A_MANAGER, isError: true },
-      committed: false,
-    },
-    {
-      given: "a subagent's call",
-      caller: 'agent-7',
-      rules: 'Post first.',
-      result: {
-        text: "set_worker_rules is for the manager's main agent, not a subagent.",
-        isError: true,
-      },
       committed: false,
     },
     {
@@ -69,7 +57,6 @@ describe('set_worker_rules', () => {
     const commits: [string, string][] = [];
     const start = createRulesTool({
       isManager: () => row.isManager ?? true,
-      toolCaller: async () => row.caller ?? MAIN_AGENT_ID,
       setRules: async (managerId, rules) => {
         commits.push([managerId, rules]);
         return row.workers === undefined ? 2 : row.workers;

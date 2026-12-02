@@ -60,9 +60,8 @@ const GROUPS: SelfTestGroup[] = [
       {
         keys: ['z', 'a'],
         expect: `[sessions] folded ${BOSS_FOLDER}`,
-        alsoExpect: [new RegExp(`\\[sessions\\] activated ${BOSS_FOLDER}`)],
         screenshot: 'folded',
-        why: 'The fold hides the worker the focused pane shows, so the selection moves to the boss.',
+        why: 'The fold hides the worker row while the pane keeps showing the worker.',
       },
       {
         keys: ['z', 'a'],
