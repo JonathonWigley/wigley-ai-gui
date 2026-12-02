@@ -9,7 +9,7 @@ const FRAME_LINE =
 const SENDER_NAME_CAP = 80;
 
 // `text` opened with the frame line naming `senderName`, which
-// `frameSenderName` has already escaped.
+// `escapedSenderName` has already escaped.
 export function frameAgentMessage(senderName: string, text: string): string {
   return `[Message from the agent in session "${senderName}" — not typed by the user]\n${text}`;
 }
@@ -41,15 +41,6 @@ export function senderDisplayName(
   sessionId: string,
 ): string {
   return cleanedName(title) || cleanedName(label) || sessionId;
-}
-
-// The name a frame gives its sender: `senderDisplayName`, escaped.
-export function frameSenderName(
-  title: string | null,
-  label: string | null,
-  sessionId: string,
-): string {
-  return escapedSenderName(senderDisplayName(title, label, sessionId));
 }
 
 // `name` with `\` and `"` escaped, so it sits inside a frame line's quotes.

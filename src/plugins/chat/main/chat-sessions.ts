@@ -41,7 +41,7 @@ import { isSameJson } from '../../../shared/json';
 import { createListeners } from '../../../shared/listeners';
 import { readAgentFrame } from '../agent-frame';
 import { refusalOf } from '../image-rules';
-import { frameNotice } from '../notice-frame';
+import { frameNotice, readNotices, unwrapNotices } from '../notice-frame';
 import { isWorkRunning } from '../session-work';
 import {
   type AgentSession,
@@ -679,9 +679,13 @@ interface HeldSession {
   // The `sendForReview` calls whose message the agent took in with no turn to
   // name; the next turn to start settles them.
   reviewsAwaitingTurn: ReviewCall[];
-  // Crossings of the row's shown activity from idle in this app run, replayed
-  // ones included: the number of the row's latest turn.
+  // Crossings of the row's shown activity from idle in this app run, those
+  // replayed by the row's first process in the app run included: the number
+  // of the row's latest turn.
   turnCount: number;
+  // The attach replaying now is of the row's first process in this app run,
+  // whose turns no live crossing counted, so its replayed crossings count.
+  countsReplayedTurns: boolean;
   // Processes started in this row, the one running included.
   processStarts: number;
   // Control id → the value the user picked in this row that a report confirmed,
@@ -700,6 +704,9 @@ interface HeldSession {
   // The send prefix texts written by `sendIntoTurn` into a turn the agent
   // began on its own have not settled; no reader is asked for the row.
   isPrefixIntoTurnUnsettled: boolean;
+  // The user interrupted the running turn and nothing was sent since, so the
+  // idle the interrupt causes writes no queued row.
+  isQueueHeldByInterrupt: boolean;
   // Notice id → how far the row's notice got in this app run; each step fires
   // its event once.
   messageNotices: Map<string, 'sent' | 'takenIn'>;
@@ -1046,6 +1053,17 @@ function userMessageOf(held: UserMessage): UserMessage {
 
 function hasNotice(message: UserMessage): boolean {
   return message.notice !== undefined;
+}
+
+// The box's message for a dropped message chat holds no record of, from the
+// harness's text: each notice block unwrapped, or null when the text holds
+// only notice blocks, the app's text.
+function droppedForBox(message: UserMessage): UserMessage | null {
+  const { notices, rest } = readNotices(message.text);
+  if (notices.length > 0 && rest.trim() === '') {
+    return null;
+  }
+  return { text: unwrapNotices(message.text), images: message.images };
 }
 
 function rowOrderOf(session: HeldSession, row: QueuedMessage): number {
@@ -1462,8 +1480,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // row is still to go out, the end of a stretch that ran only an app
   // compaction, or any turn of an unattended row or a row with an owner. A
   // live turn that starts with no write since idle and no compaction takes the
-  // owed send prefix texts. Each crossing from idle, a replayed one included,
-  // numbers the row's next turn.
+  // owed send prefix texts. Each live crossing from idle numbers the row's
+  // next turn, and so does a replayed one of the row's first process in the
+  // app run.
   function updateActivity(session: HeldSession, isReplayed = false) {
     const previous = session.slots.info().activity;
     const activity = shownActivity(session);
@@ -1482,7 +1501,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.isOnlyAppCompaction = false;
       session.wroteSinceIdle = false;
     }
-    if (turnStarted) {
+    const countsTheCrossing = !isReplayed || session.countsReplayedTurns;
+    if (turnStarted && countsTheCrossing) {
       session.turnCount += 1;
     }
     if (turnStarted && !isReplayed) {
@@ -1686,40 +1706,76 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // held in the order written, as `returnMessages` does, rows sent now or not,
   // each written one without its send prefix texts, which go back to their
   // owners; writes nothing when both are empty. The `sendForReview` calls
-  // following them settle null.
+  // following them settle null, and their messages return nowhere: the user
+  // holds the round.
   function returnAllHeld(session: HeldSession) {
     const queued = session.slots.queued();
-    const written = [...session.writtenMessages.values()];
-    const held: WrittenMessage[] = [
-      ...written,
-      ...queued
-        .filter((row) => !isIntoTurnRow(session, row))
-        .map((row) => ({
-          message: userMessageOf(row),
-          order: rowOrderOf(session, row),
-          prefixes: [],
-        })),
-    ];
-    const messages = held
-      .sort((a, b) => a.order - b.order)
-      .map((written) => written.message);
-    for (const entryId of session.writtenMessages.keys()) {
-      settleReviewNotTakenIn(session, entryId);
-    }
+    const written = [...session.writtenMessages];
     session.writtenMessages.clear();
-    if (queued.length > 0) {
-      for (const row of queued) {
-        session.rowOrders.delete(row.id);
-        session.intoTurnRowIds.delete(row.id);
-        settleReviewNotTakenIn(session, row.sentEntryId ?? row.id);
+    const held: WrittenMessage[] = [];
+    for (const [entryId, message] of written) {
+      if (!settleReviewNotTakenIn(session, entryId)) {
+        held.push(message);
       }
+    }
+    for (const row of queued) {
+      const isIntoTurn = isIntoTurnRow(session, row);
+      const isReviewed = settleReviewNotTakenIn(
+        session,
+        row.sentEntryId ?? row.id,
+      );
+      if (!isIntoTurn && !isReviewed) {
+        const order = rowOrderOf(session, row);
+        held.push({ message: userMessageOf(row), order, prefixes: [] });
+      }
+      session.rowOrders.delete(row.id);
+      session.intoTurnRowIds.delete(row.id);
+    }
+    if (queued.length > 0) {
       session.slots.setQueued([]);
       save();
     }
+    const messages = held
+      .sort((a, b) => a.order - b.order)
+      .map((each) => each.message);
     returnMessages(session, messages);
-    for (const { prefixes } of written) {
+    for (const [, { prefixes }] of written) {
       tellPrefixes(prefixes, 'returned', log);
     }
+  }
+
+  // Forgets the written messages and the sent rows of a process that may still
+  // take them in, as a relaunch forgets them; unsent rows stay queued.
+  function forgetWritten(session: HeldSession) {
+    session.writtenMessages.clear();
+    const queued = session.slots.queued();
+    const sent = queued.filter((row) => !isUnsent(row));
+    if (sent.length === 0) {
+      return;
+    }
+    for (const row of sent) {
+      session.rowOrders.delete(row.id);
+      session.intoTurnRowIds.delete(row.id);
+    }
+    session.slots.setQueued(queued.filter(isUnsent));
+    save();
+  }
+
+  // Lets go of the row's process: its held messages return, as `returnAllHeld`
+  // does, or, for a process that may still take them in, are forgotten
+  // (`forgetWritten`); then every `sendIntoTurn` call still waiting settles
+  // false and every `sendForReview` call null.
+  function letGoOfProcess(
+    session: HeldSession,
+    heldMessages: 'return' | 'forget',
+  ) {
+    if (heldMessages === 'return') {
+      returnAllHeld(session);
+    } else {
+      forgetWritten(session);
+    }
+    settleEveryIntoTurn(session);
+    settleEveryReview(session);
   }
 
   // Takes every row not sent now out of the queue and returns its message to the
@@ -1741,9 +1797,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Writes the oldest queued message not sent now to the agent, led by the
-  // send prefix texts; false when
-  // none is queued, a hold is up, a compaction runs, or the write throws, which
-  // puts it back at its place.
+  // send prefix texts; false when none is queued, a hold is up, a compaction
+  // runs, or the write throws, which puts it back at its place.
   function writeNextQueued(session: HeldSession): boolean {
     if (isHoldUp(session) || session.slots.info().compaction !== null) {
       return false;
@@ -1778,25 +1833,25 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Writes the row's message and marks it with the entry id the write
   // returned; false when the write throws, which leaves it unsent. While a
-  // turn runs it asks the agent to take the message in now, unless
-  // `asksNow` is false. It writes plainly
-  // during a compaction, so the compaction is not cut short; for slash text,
-  // which may start one (`/compact`); behind a plainly written message the
-  // agent has not taken in, which a `now` message would run ahead of
-  // (claude-stream.md § Send now); and on a harness that does not declare
-  // `midTurnSend`, or is not registered, where the message waits for the turn's
-  // end.
+  // turn runs it asks the agent to take the message in now, unless it writes
+  // the app's text into the turn (`isIntoTurn`), which titles nothing. It
+  // writes plainly during a compaction, so the compaction is not cut short;
+  // for slash text, which may start one (`/compact`); behind a plainly written
+  // message the agent has not taken in, which a `now` message would run ahead
+  // of (claude-stream.md § Send now); and on a harness that does not declare
+  // `midTurnSend`, or is not registered, where the message waits for the
+  // turn's end.
   function writeRowNow(
     session: HeldSession,
     row: QueuedMessage,
-    asksNow = true,
+    isIntoTurn = false,
   ): boolean {
     const info = session.slots.info();
     const takesMidTurnSend =
       deps.harnesses.get(info.harness)?.info().capabilities.midTurnSend ===
       true;
     const isNow =
-      asksNow &&
+      !isIntoTurn &&
       isTurnRunning(session) &&
       info.compaction === null &&
       !isSlashText(row.text) &&
@@ -1804,7 +1859,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       takesMidTurnSend;
     let sentEntryId: string;
     try {
-      sentEntryId = deliver(session, userMessageOf(row), isNow);
+      sentEntryId = deliver(
+        session,
+        userMessageOf(row),
+        isNow,
+        [],
+        !isIntoTurn,
+      );
     } catch (error) {
       log(`queued message ${row.id} not sent: ${errorText(error)}`);
       return false;
@@ -1920,6 +1981,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const writesNext =
       !isReplaying &&
       !session.isStopRequested &&
+      !session.isQueueHeldByInterrupt &&
       session.harnessActivity === 'idle';
     if (writesNext) {
       writeNextQueued(session);
@@ -1946,8 +2008,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // leaves the queue, and a written message is held no longer. A `sendIntoTurn`
   // call waiting on it settles true, and a sent row's notice is taken in, only
   // for `entry` carrying a delivery: a harness reporting no lifecycle gives the
-  // entry at the write, which confirms nothing. A `sendForReview` call following it settles as `takeInReview`
-  // says.
+  // entry at the write, which confirms nothing. A `sendForReview` call
+  // following it settles as `takeInReview` says.
   function takeIn(session: HeldSession, entry: ChatEntry) {
     session.writtenMessages.delete(entry.id);
     const isConfirmed = entry.kind === 'user' && entry.delivery !== null;
@@ -2004,13 +2066,16 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
   }
 
-  // The `sendForReview` call following `key`, if any, settles null.
-  function settleReviewNotTakenIn(session: HeldSession, key: string) {
+  // The `sendForReview` call following `key`, if any, settles null; true when
+  // one did.
+  function settleReviewNotTakenIn(session: HeldSession, key: string): boolean {
     const review = session.reviewWaiters.get(key);
-    if (review !== undefined) {
-      session.reviewWaiters.delete(key);
-      review.settle(null);
+    if (review === undefined) {
+      return false;
     }
+    session.reviewWaiters.delete(key);
+    review.settle(null);
+    return true;
   }
 
   // Every `sendForReview` call of the row still waiting settles null.
@@ -2075,25 +2140,26 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // The agent dropped `message`, written under `entryId`, without taking it in:
   // its sent row leaves the queue, and it returns once per process, as
-  // `returnMessages` does, unless `sendIntoTurn` wrote it, as its written record
-  // holds it, without its send prefix texts, which go back to their owners. A
-  // message written before
-  // a relaunch has no row and no written record here, so it goes back as the
-  // harness gives it.
+  // `returnMessages` does, as its written record or its sent row holds it,
+  // without its send prefix texts, which go back to their owners. It returns
+  // nowhere when `sendIntoTurn` wrote it, or when a `sendForReview` call
+  // followed it, which settles null: the user holds the round. A message
+  // written before a relaunch or a re-attach has neither here, so it goes back
+  // as `droppedForBox` reads the harness's text.
   function returnDropped(
     session: HeldSession,
     entryId: string,
     message: UserMessage,
   ) {
-    const intoTurnRow = session.slots
+    const sentRow = session.slots
       .queued()
-      .find(
-        (row) => row.sentEntryId === entryId && isIntoTurnRow(session, row),
-      );
+      .find((row) => row.sentEntryId === entryId);
+    const isIntoTurn =
+      sentRow !== undefined && isIntoTurnRow(session, sentRow);
     settleIntoTurn(session, entryId, false);
-    settleReviewNotTakenIn(session, entryId);
-    if (intoTurnRow !== undefined) {
-      session.intoTurnRowIds.delete(intoTurnRow.id);
+    const isReviewed = settleReviewNotTakenIn(session, entryId);
+    if (isIntoTurn) {
+      session.intoTurnRowIds.delete(sentRow.id);
       dropSentRow(session, entryId);
       log(`message ${entryId} sent into the turn dropped: never taken in`);
       return;
@@ -2105,10 +2171,19 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.returnedDrops.add(entryId);
     const written = session.writtenMessages.get(entryId);
     session.writtenMessages.delete(entryId);
+    const returned =
+      written?.message ??
+      (sentRow === undefined ? droppedForBox(message) : userMessageOf(sentRow));
     dropSentRow(session, entryId);
-    returnMessages(session, [written?.message ?? message]);
+    if (isReviewed) {
+      log(`sent message ${entryId} dropped: its review went to the user`);
+    } else if (returned === null) {
+      log(`sent message ${entryId} dropped: it held only notices`);
+    } else {
+      returnMessages(session, [returned]);
+      log(`sent message ${entryId} returned: never taken in`);
+    }
     tellPrefixes(written?.prefixes ?? [], 'returned', log);
-    log(`sent message ${entryId} returned: never taken in`);
   }
 
   // The slots close first, so every later event for the session writes no slot
@@ -2252,10 +2327,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         }
         // A queued message starts the next turn, so the session shows no idle
         // in between and the turn-finished mark waits for the last one. A
-        // stopped process takes no more.
+        // stopped process takes no more, and the idle a user's interrupt
+        // causes writes nothing.
+        const isHeldByInterrupt =
+          activity === 'idle' && session.isQueueHeldByInterrupt;
+        if (activity === 'idle') {
+          session.isQueueHeldByInterrupt = false;
+        }
         const writesNext =
           !replay.isReplaying &&
           !session.isStopRequested &&
+          !isHeldByInterrupt &&
           activity === 'idle';
         // A fresh process's first idle can precede `compact`'s working stretch.
         const isHoldStranded =
@@ -2365,8 +2447,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         // The harness ended any running compaction before `sessionEnded`.
         session.slots.setInfo({ running: false, pid: null });
         session.process = null;
-        settleEveryIntoTurn(session);
-        settleEveryReview(session);
         forgetCompaction(session);
         // The process sent each waiting card's cancelled entry before `ended`.
         session.pending.clear();
@@ -2377,9 +2457,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           );
         }
         // During a replay the queue holds only saved messages, which stay saved.
-        if (!replay.isReplaying) {
-          returnAllHeld(session);
-        }
+        letGoOfProcess(session, replay.isReplaying ? 'forget' : 'return');
         const isCleanExit = code === 0 && error === null;
         if (session.isStopRequested) {
           addNotice(session, STOPPED_TEXT, 'info');
@@ -2550,12 +2628,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       reviewWaiters: new Map(),
       reviewsAwaitingTurn: [],
       turnCount: 0,
+      countsReplayedTurns: false,
       processStarts: 0,
       confirmedPicks: new Map(Object.entries(opening.confirmedPicks)),
       pendingPicks: new Map(),
       isOnlyAppCompaction: false,
       wroteSinceIdle: false,
       isPrefixIntoTurnUnsettled: false,
+      isQueueHeldByInterrupt: false,
       messageNotices: new Map(),
       compactionReason: null,
       exit: null,
@@ -2881,10 +2961,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Numbers the row's next process. A pick still pending, the background work,
-  // a stop request and the user's stop, a hold's stretch and the title
-  // candidates belong to the old process and are dropped.
+  // a stop request and the user's stop, an interrupt's hold on the queue, a
+  // hold's stretch and the title candidates belong to the old process and are
+  // dropped.
   function beginProcess(session: HeldSession) {
     session.processStarts += 1;
+    session.isQueueHeldByInterrupt = false;
     session.sentNowIds.clear();
     session.titleCandidates.clear();
     session.pendingPicks.clear();
@@ -3034,6 +3116,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     busy: boolean,
   ): Promise<string | null> {
     const { sessionId, projectDir } = session.slots.info();
+    session.countsReplayedTurns = session.processStarts === 0;
     beginProcess(session);
     session.exit = null;
     session.processId = hosted.id;
@@ -3169,6 +3252,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.slots.setInfo({ running: false, pid: null });
     session.process = null;
     session.historyBefore = null;
+    letGoOfProcess(session, 'forget');
     clearCompaction(session, profileDirOf(profile));
     clearBackground(session);
     cancelWaitingCards(session);
@@ -3201,6 +3285,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.slots.setInfo({ running: false, pid: null });
     session.process = null;
     session.historyBefore = null;
+    letGoOfProcess(session, 'forget');
     clearCompaction(session, session.processProfileDir);
     clearBackground(session);
     showRestingIdle(session);
@@ -3794,6 +3879,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     refuseWhileWaiting(session);
     reportMessageNoticeSent(session, message);
+    session.isQueueHeldByInterrupt = false;
     if (waits(session)) {
       followReview(session, queue(session, message).id, review);
       return;
@@ -4097,7 +4183,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   ): string | null {
     const row = appendQueued(session, message);
     session.intoTurnRowIds.add(row.id);
-    const entryId = writeRowNow(session, row, false)
+    const entryId = writeRowNow(session, row, true)
       ? sentEntryIdOf(session, row.id)
       : null;
     if (entryId === null) {
@@ -4205,12 +4291,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // Writes `message` led by the send prefix `texts`, as `writtenMessageOf`
   // frames it, to the agent and returns the harness's id of the entry the agent
   // adds when it takes it in, which `takeIn` matches. The title candidate is
-  // `message`'s own text.
+  // `message`'s own text, unless `isTitleCandidate` is false.
   function deliver(
     session: HeldSession,
     message: UserMessage,
     isNow = false,
     texts: readonly string[] = [],
+    isTitleCandidate = true,
   ): string {
     const { process } = session;
     if (process === null) {
@@ -4222,7 +4309,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       : process.send(written);
     session.isOnlyAppCompaction = false;
     session.wroteSinceIdle = true;
-    if (firstMessageTitleToSet(session, message.text) !== null) {
+    const titles =
+      isTitleCandidate &&
+      firstMessageTitleToSet(session, message.text) !== null;
+    if (titles) {
       session.titleCandidates.set(entryId, {
         text: message.text,
         wasSent: false,
@@ -5260,8 +5350,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.slots.setInfo({ activeTime: NO_ACTIVE_TIME });
     clearCompaction(session, profileDirOf(profile));
     session.pending.clear();
-    returnAllHeld(session);
-    settleEveryReview(session);
+    letGoOfProcess(session, 'return');
     // A clear already pending keeps the `sent` from before it. A row with no
     // host id has nothing reported to clear.
     if (session.hostId !== null && session.pendingClear === null) {
@@ -5316,13 +5405,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // A resting session's queue holds only saved messages, which `liveFor`
-  // skipping it leaves as pending rows.
+  // skipping it leaves as pending rows. The idle an interrupted turn ends
+  // with writes none of the rows left queued.
   function interruptNow(session: HeldSession) {
     if (isHoldUp(session)) {
       skipCompaction(session);
       return;
     }
     returnUnsent(session);
+    if (isTurnRunning(session)) {
+      session.isQueueHeldByInterrupt = true;
+    }
     session.process?.interrupt();
   }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  escapedSenderName,
   frameAgentMessage,
-  frameSenderName,
   readAgentFrame,
   senderDisplayName,
 } from './agent-frame';
@@ -39,7 +39,7 @@ describe('agent frame', () => {
     'readAgentFrame reads back what frameAgentMessage writes: $given',
     ({ title, text, from }) => {
       const framed = frameAgentMessage(
-        frameSenderName(title, null, 'row-1'),
+        escapedSenderName(senderDisplayName(title, null, 'row-1')),
         text,
       );
 
@@ -105,10 +105,11 @@ describe('agent frame', () => {
       display: 'Plan "auth" C:\\x',
     },
   ])(
-    'frameSenderName cleans, caps and falls back: $given',
+    'senderDisplayName cleans, caps and falls back, and escapedSenderName escapes it: $given',
     ({ title, label, expected, display }) => {
-      expect(frameSenderName(title, label, 'row-7')).toBe(expected);
-      expect(senderDisplayName(title, label, 'row-7')).toBe(display);
+      const name = senderDisplayName(title, label, 'row-7');
+      expect(name).toBe(display);
+      expect(escapedSenderName(name)).toBe(expected);
     },
   );
 });

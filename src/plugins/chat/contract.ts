@@ -509,7 +509,10 @@ export interface ChatChannel extends ChannelShape {
     // queues nothing. The same goes while a compaction runs or a hold is up. An
     // idle send can be held by a send gate: it shows in `chat.queued` as the held
     // row, and the session compacts first. A written message the agent never
-    // takes in comes back in `chat.returned`.
+    // takes in comes back in `chat.returned`, or to the front of the queue when
+    // it carries a notice. One written before a relaunch or a re-attach comes
+    // back with each notice block unwrapped, and not at all when it holds only
+    // notice blocks.
     send(sessionId: string, message: UserMessage): Promise<void>;
     // Reads a restored session's earlier conversation into `chat.entries`.
     // While its profile is missing a call reads nothing and a later call
@@ -532,25 +535,30 @@ export interface ChatChannel extends ChannelShape {
     // is not the running sign-in.
     cancelLogIn(id: number): void;
     logOut(profile: string): Promise<void>;
-    // Returns every queued message not sent now, into `chat.returned`, then
-    // interrupts the running turn; messages sent now stay queued. While a hold
-    // is up it skips the compaction and returns nothing: the held row is written
-    // when the compaction ends, then the rows behind it.
+    // Returns every queued message not sent now and carrying no notice, into
+    // `chat.returned`, then interrupts the running turn; messages sent now and
+    // those with a notice stay queued, and the idle the interrupt causes writes
+    // none of them: they go out with the next send, or at the next idle the
+    // user did not cause. While a hold is up it skips the compaction and
+    // returns nothing: the held row is written when the compaction ends, then
+    // the rows behind it.
     interrupt(sessionId: string): void;
     // Ends the session's process and starts a fresh one as a new conversation,
     // whose host session id the harness reports; the entries become one
     // `Conversation cleared` notice in
     // `chat.entries`, the active time returns to 0 in `chat.session`, and
     // every message written but not taken in, then every queued message,
-    // goes into `chat.returned`. Rejects when the fresh process cannot start,
-    // leaving the row resting.
+    // goes into `chat.returned`, one with a notice to the front of the queue
+    // and one a `sendForReview` call followed nowhere. Rejects when the fresh
+    // process cannot start, leaving the row resting.
     clear(sessionId: string): void;
     // Writes the row's headless flag into `chat.session` and saves it; a
     // session chat does not hold is logged and left alone.
     setHeadless(sessionId: string, headless: boolean): void;
     // Takes the queued message out of the queue, into `chat.returned`; does
-    // nothing for one already written to the agent or sent now. On the held row
-    // the compaction goes on, and the rows behind wait for its end.
+    // nothing for one already written to the agent or sent now, or for one
+    // carrying a notice, the app's text. On the held row the compaction goes
+    // on, and the rows behind wait for its end.
     pullBack(sessionId: string, queuedId: string): void;
     // The page put these messages from `chat.returned` into the session's box, so
     // main holds them no longer.
@@ -559,9 +567,10 @@ export interface ChatChannel extends ChannelShape {
     // queue, and while a turn runs asks the agent to take it in now (not during
     // a compaction, for slash text, or behind a message written plainly and not
     // yet taken in); its row stays in `chat.queued` with `sentEntryId` set, until
-    // the agent takes it in. Does nothing for one already written or sent now.
-    // On the held row it skips the compaction, as `interrupt` does, and the row
-    // is written when the compaction ends.
+    // the agent takes it in, and comes back as `send` says if the agent drops
+    // it. Does nothing for one already written or sent now. On the held row it
+    // skips the compaction, as `interrupt` does, and the row is written when
+    // the compaction ends.
     sendNow(sessionId: string, queuedId: string): void;
     // While the agent reports the session's turn running, writes every queued
     // message not sent now, oldest first, then `message` as a new last row,
@@ -685,7 +694,8 @@ export type HistoryLoad =
 // or ended": they cover a compaction with no harness turn, a stopped turn, and an
 // exit with no `turnEnded` (`how: 'rested'`). They do not pair, since a crossing
 // in a replay fires none: `chatSessionSlot` holds the state. `turn` numbers the
-// row's turns in this app run from 1, a replayed crossing counted, and
+// row's turns in this app run from 1, a crossing replayed by the row's first
+// process in the app run counted and one a later re-attach replays not, and
 // `turnFinished` carries the number of the turn it ends; a working stretch with
 // no idle between harness turns is one turn. `agentEvent`'s `turnStarted` and
 // `turnEnded` report the harness stream instead, replays included. A listener
@@ -863,8 +873,10 @@ export interface ChatMainExports {
   // entry arrives with a delivery, else the next turn to start. Resolves null
   // when the agent drops it or never sends it to the model, its process ends
   // first, it leaves the queue unsent, its row closes or clears, or its write
-  // into the turn fails. `send`'s refusals reject, and so does a session chat
-  // does not hold.
+  // into the turn fails. A message that resolved null as the agent dropped it,
+  // its process ended or its row cleared comes back nowhere, neither queue nor
+  // box: the user holds the round. `send`'s refusals reject, and so does a
+  // session chat does not hold.
   sendForReview(
     sessionId: string,
     message: UserMessage,
@@ -1034,10 +1046,10 @@ export interface ChatStatusPart {
 }
 
 // A side part's handle on its section's frame in one Chat tab. `setSummary` sets
-// the text at the frame's end, null for none; after the build's dispose it does
-// nothing.
+// the text at the frame's end, null for none, drawn in the colour `tone` names
+// when one is given; after the build's dispose it does nothing.
 export interface ChatSideSection {
-  setSummary(text: string | null): void;
+  setSummary(text: string | null, tone?: 'accent'): void;
 }
 
 // What a plugin draws in the session hub beside every Chat tab's entries and
@@ -1144,8 +1156,9 @@ export type CompletionRowDraw = (
 // header, null removing it, as sessions' `setRowTag` does on a row: the header
 // draws its tags after the model and effort, in the order each source first
 // set a non-null tag in this page's life; an equal tag draws nothing new. A tag
-// set before the session's hub exists shows once it does, and every page load
-// starts with none.
+// set before the session's hub exists shows once it does. Chat forgets a
+// session's header tags when its row leaves `sessions.rows`, as sessions'
+// `setRowTag` drops a leaving row's tags, and every page load starts with none.
 // `newSessionWithDraft` opens the new-session prompt as the `startNewSession`
 // command does, and once the session it starts has its Chat tab (its
 // `chat.session` key and its `sessions.rows` row both on the page), puts `text`

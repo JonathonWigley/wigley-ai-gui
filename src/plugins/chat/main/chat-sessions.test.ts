@@ -859,6 +859,8 @@ async function startedSilent() {
     ...test,
     processes: fake.processes,
     written,
+    // The registered harness, to register again once it left.
+    silentHarness: silent,
     refuseWrites: (isRefused: boolean) => {
       isRefusing = isRefused;
     },
@@ -7371,6 +7373,8 @@ describe('createChatSessions attaching', () => {
   );
 
   const WRITTEN_BEFORE_QUIT: UserMessage = { text: 'dropped', images: [] };
+  const NOTICE_OPEN =
+    '[Notice from "Worker b": result — sent by the app, not typed by the user]';
 
   it.each([
     {
@@ -7486,6 +7490,42 @@ describe('createChatSessions attaching', () => {
 
       expect(heldTexts()).toEqual(texts.slice(1));
       expect(savedTexts()).toEqual(texts.slice(1));
+    },
+  );
+
+  // Breaks if the app's notice blocks reach the box from a drop chat holds no
+  // record of.
+  it.each([
+    { given: 'plain text', text: 'run it', box: ['run it'] },
+    {
+      given: "a notice block before the user's text",
+      text: `${NOTICE_OPEN}\nfyi\n[End of notice]\n\nrun it`,
+      box: ['fyi\n\nrun it'],
+    },
+    {
+      given: 'only a notice block',
+      text: `${NOTICE_OPEN}\nfyi\n[End of notice]`,
+      box: [],
+    },
+  ])(
+    'attach_DroppedMessageWithNoRecord_ReachesTheBoxUnwrapped: $given',
+    async ({ text, box }) => {
+      const test = setUp();
+      test.harness.scriptAttach('p1', {
+        outcome: 'process',
+        turns: 0,
+        replay: (events) =>
+          events.messageDropped('user-1', { text, images: [] }),
+      });
+
+      restoreOne(test, hostedRecord(), [hostedP1()]);
+      await flush();
+
+      const [session] = test.chat.sessions();
+      expect({
+        box: session.returned.map((held) => held.text),
+        queued: session.queued,
+      }).toEqual({ box, queued: [] });
     },
   );
 
@@ -8729,6 +8769,9 @@ describe('createChatSessions send gate and hold', () => {
     queues: boolean;
     turn: number | null;
     finished?: number[];
+    // The user's own route takes the message back into the box; every other
+    // route returns it nowhere.
+    boxed?: true;
   }>([
     {
       given: 'the running turn takes it in',
@@ -8794,11 +8837,47 @@ describe('createChatSessions send gate and hold', () => {
       turn: null,
     },
     {
+      given: 'the agent drops its idle write',
+      before: endTurnOne,
+      after: (_, events) => events.messageDropped('user-1', REVIEW),
+      queues: false,
+      turn: null,
+    },
+    {
+      given: 'the process ends before its idle write is taken in',
+      before: endTurnOne,
+      after: (_, events) => events.ended({ code: 0, error: null }),
+      queues: false,
+      turn: null,
+    },
+    {
+      given: 'the process ends while it is queued',
+      before: compactTurnOne,
+      after: (_, events) => events.ended({ code: 0, error: null }),
+      queues: true,
+      turn: null,
+    },
+    {
+      given: 'a clear before its idle write is taken in',
+      before: endTurnOne,
+      after: (test) => test.chat.clear(ROW_ID),
+      queues: false,
+      turn: null,
+    },
+    {
+      given: 'a clear while it is queued',
+      before: compactTurnOne,
+      after: (test) => test.chat.clear(ROW_ID),
+      queues: true,
+      turn: null,
+    },
+    {
       given: 'its queued row returns to the box',
       before: compactTurnOne,
       after: (test) => test.chat.interrupt(ROW_ID),
       queues: true,
       turn: null,
+      boxed: true,
     },
     {
       given: 'its queued row is removed by the user',
@@ -8806,6 +8885,7 @@ describe('createChatSessions send gate and hold', () => {
       after: (test) => test.chat.pullBack(ROW_ID, 'queued-1'),
       queues: true,
       turn: null,
+      boxed: true,
     },
     {
       given: 'the row closes while it is queued',
@@ -8854,7 +8934,15 @@ describe('createChatSessions send gate and hold', () => {
     },
   ])(
     'sendForReview_ResolvesWithTheTurnThatTookItIn: $given',
-    async ({ before, after, sessionId = ROW_ID, queues, turn, finished }) => {
+    async ({
+      before,
+      after,
+      sessionId = ROW_ID,
+      queues,
+      turn,
+      finished,
+      boxed,
+    }) => {
       const test = await startedSilent();
       const [process] = test.processes;
       before(test, process.events);
@@ -8866,9 +8954,16 @@ describe('createChatSessions send gate and hold', () => {
         (row) => row.text === 'review' && row.sentEntryId === null,
       );
       after(test, process.events);
+      const row = test.chat
+        .sessions()
+        .find((session) => session.sessionId === ROW_ID);
+      const heldTexts = [...(row?.queued ?? []), ...(row?.returned ?? [])]
+        .map((held) => held.text)
+        .filter((text) => text === 'review');
 
       expect(isQueued).toBe(queues);
       expect(await taken).toBe(turn);
+      expect(heldTexts).toEqual(boxed === true ? ['review'] : []);
       expect(
         test.logged.filter(
           (line) => line === `review message to ${sessionId} not taken in`,
@@ -9899,7 +9994,9 @@ describe('createChatSessions notices', () => {
     given: string;
     act(test: Silent): Promise<void> | void;
     written: UserMessage[];
-    title?: string;
+    // The first-message title the write gives the untitled row, null for
+    // none; left out, the row is not checked.
+    title?: string | null;
   }>([
     {
       given: 'a message with a notice',
@@ -9960,6 +10057,7 @@ describe('createChatSessions notices', () => {
         test.processes[0].events.activity('working');
       },
       written: [{ text: framed('fyi'), images: [] }],
+      title: null,
     },
     {
       given: 'a queued message with a notice written at idle',
@@ -9990,7 +10088,9 @@ describe('createChatSessions notices', () => {
       test.processes[0].events.entry(
         userEntry('user-1', test.written[0].text, 'received'),
       );
-      expect(test.titleCalls).toEqual([[ROW_ID, 'firstMessage', row.title]]);
+      expect(test.titleCalls).toEqual(
+        row.title === null ? [] : [[ROW_ID, 'firstMessage', row.title]],
+      );
     }
   });
 
@@ -10097,7 +10197,36 @@ describe('createChatSessions notices', () => {
   // Breaks if the app's text lands in the user's box, or a notice taken in
   // reports so again when written again. The queue is read at the return: a
   // clear's new process writes it at its first idle.
-  it.each<{ route: string; act(test: Silent): void }>([
+  it.each<{
+    route: string;
+    // Sends the two messages; left out, both are written at idle.
+    send?(test: Silent): Promise<void>;
+    act(test: Silent): void;
+    // Runs once the queue and the box are read.
+    settle?(test: Silent): void;
+    steps?: string[];
+  }>([
+    {
+      route: 'the harness drops both, sent now',
+      send: async (test) => {
+        test.processes[0].events.activity('working');
+        await test.chat.send(ROW_ID, noticed('tell'));
+        await test.chat.send(ROW_ID, { text: 'plain', images: [] });
+        await test.chat.sendAllNow(ROW_ID, null);
+      },
+      act: (test) => {
+        test.processes[0].events.messageDropped('user-1', {
+          text: framed('tell'),
+          images: [],
+        });
+        test.processes[0].events.messageDropped('user-2', {
+          text: 'plain',
+          images: [],
+        });
+      },
+      settle: (test) => test.processes[0].events.activity('idle'),
+      steps: ['sent n-1 w0', 'takenIn n-1 w3'],
+    },
     {
       route: 'the harness drops both',
       act: (test) => {
@@ -10123,13 +10252,18 @@ describe('createChatSessions notices', () => {
     const test = await startedSilent();
     const steps: string[] = [];
     logNoticeEvents(test, steps);
-    await test.chat.send(ROW_ID, noticed('tell'));
-    await test.chat.send(ROW_ID, { text: 'plain', images: [] });
+    if (row.send === undefined) {
+      await test.chat.send(ROW_ID, noticed('tell'));
+      await test.chat.send(ROW_ID, { text: 'plain', images: [] });
+    } else {
+      await row.send(test);
+    }
 
     row.act(test);
     const [returned] = test.chat.sessions();
     const queue = returned.queued.map(({ text, notice }) => ({ text, notice }));
     const box = returned.returned.map(({ text }) => text);
+    row.settle?.(test);
     await flush();
     await test.chat.send(ROW_ID, { text: 'next', images: [] });
     await flush();
@@ -10143,8 +10277,52 @@ describe('createChatSessions notices', () => {
       queue: [{ text: 'tell', notice: NOTICE }],
       box: ['plain'],
       rewritten: { text: framed('tell'), images: [] },
-      steps: ['sent n-1 w0', 'takenIn n-1 w1'],
+      steps: row.steps ?? ['sent n-1 w0', 'takenIn n-1 w1'],
     });
+  });
+
+  // Breaks if the idle a user's interrupt causes writes the app's queued text,
+  // or the text never goes out after it.
+  it.each<{ route: string; next(test: Silent): Promise<void> | void }>([
+    {
+      route: "the user's next send",
+      next: async (test) => {
+        await test.chat.send(ROW_ID, { text: 'next', images: [] });
+      },
+    },
+    {
+      route: 'the idle ending a turn the agent began',
+      next: (test) => {
+        test.processes[0].events.activity('working');
+        test.processes[0].events.activity('idle');
+      },
+    },
+  ])('notices_QueuedThroughAnInterrupt_WaitForTheNextSendOrIdle: $route', async (row) => {
+    const test = await startedSilent();
+    const [process] = test.processes;
+    process.events.activity('working');
+    await test.chat.send(ROW_ID, noticed('tell'));
+    test.chat.interrupt(ROW_ID);
+    process.events.activity('idle');
+    const [{ queued }] = test.chat.sessions();
+    test.chat.pullBack(ROW_ID, queued[0].id);
+    const writtenAtTheIdle = test.written.length;
+
+    await row.next(test);
+    await flush();
+
+    expect({
+      writtenAtTheIdle,
+      queued: queued.map(({ text }) => text),
+      first: test.written[0],
+    }).toStrictEqual({
+      writtenAtTheIdle: 0,
+      queued: ['tell'],
+      first: { text: framed('tell'), images: [] },
+    });
+    expect(test.logged).toContain(
+      `queued message ${queued[0].id} carries a notice; not pulled back`,
+    );
   });
 });
 
@@ -10943,25 +11121,73 @@ describe('createChatSessions message and turn events', () => {
     ]);
   });
 
-  // Breaks if a replayed crossing does not count toward the turn number.
-  it('turnEvents_ReplayedTurn_CountsBeforeTheFirstLiveTurn', async () => {
-    const test = setUp();
-    test.harness.scriptAttach('p1', {
-      outcome: 'process',
-      replay: (events) => {
-        events.activity('working');
-        events.activity('idle');
+  // Breaks if a relaunch's replayed crossing does not count toward the turn
+  // number, or a re-attach's replay counts turns already counted live.
+  it.each<{
+    given: string;
+    arrange(): Promise<{
+      test: ReturnType<typeof setUp>;
+      events: AgentProcessEvents;
+    }>;
+    turn: number;
+  }>([
+    {
+      given: 'a relaunch replays one turn',
+      arrange: async () => {
+        const test = setUp();
+        test.harness.scriptAttach('p1', {
+          outcome: 'process',
+          replay: (events) => {
+            events.activity('working');
+            events.activity('idle');
+          },
+        });
+        restoreOne(test, hostedRecord(), [hostedP1()]);
+        await flush();
+        return { test, events: test.harness.processes[0].events };
       },
-    });
-    restoreOne(test, hostedRecord(), [hostedP1()]);
-    await flush();
+      turn: 2,
+    },
+    {
+      given: 'the harness left after two turns and its return replays them',
+      arrange: async () => {
+        const test = await resumedOnFake();
+        const runTwoTurns = (events: AgentProcessEvents) => {
+          for (let turn = 0; turn < 2; turn += 1) {
+            events.activity('working');
+            events.activity('idle');
+          }
+        };
+        runTwoTurns(test.process.events);
+        const { processId } = test.process.request;
+        test.leave(FAKE_HARNESS_ID);
+        test.sessionHost.setList([
+          { id: processId, startedAt: 5000, running: true, current: true },
+        ]);
+        test.harness.scriptAttach(processId, {
+          outcome: 'process',
+          replay: runTwoTurns,
+        });
+        test.register(test.harness);
+        await test.chat.harnessReturned(FAKE_HARNESS_ID);
+        await flush();
+        return { test, events: attachedOf(test)[0].events };
+      },
+      turn: 3,
+    },
+  ])(
+    'turnEvents_ReplayedTurns_NumberTheFirstLiveTurn: $given',
+    async ({ arrange, turn }) => {
+      const { test, events } = await arrange();
 
-    test.harness.processes[0].events.activity('working');
+      events.activity('working');
 
-    expect(emittedOf(test, 'turnStarted')).toEqual([
-      { sessionId: test.chat.sessions()[0].sessionId, turn: 2 },
-    ]);
-  });
+      expect(emittedOf(test, 'turnStarted').at(-1)).toEqual({
+        sessionId: test.chat.sessions()[0].sessionId,
+        turn,
+      });
+    },
+  );
 });
 
 describe('createChatSessions resume sections', () => {
@@ -11947,6 +12173,44 @@ describe('createChatSessions harness leave and return', () => {
       expect(test.harness.processes.at(-1)?.request.sessionId).toBeNull();
     },
   );
+
+  // Breaks if letting go of the process leaves a call waiting on it: the next
+  // process's `user-1` would settle it, and the owed text would not lead.
+  it('harnessLeft_CallsWaitingOnTheProcess_SettleAndTheOwedTextLeadsTheNextWrite', async () => {
+    const test = await startedSilent();
+    const owed = owedText('NOTE');
+    test.chat.addSendPrefix(owed.read);
+    test.processes[0].events.activity('working');
+    let review: number | null | 'waiting' = 'waiting';
+    void test.chat
+      .sendForReview(ROW_ID, { text: 'review', images: [] })
+      .then((turn) => {
+        review = turn;
+      });
+    await flush();
+
+    test.leave(FAKE_HARNESS_ID);
+    test.sessionHost.setList([]);
+    test.register(test.silentHarness);
+    await test.chat.harnessReturned(FAKE_HARNESS_ID);
+    await flush();
+    await test.chat.send(ROW_ID, { text: 'next', images: [] });
+    await flush();
+    test.processes
+      .at(-1)
+      ?.events.entry(userEntry('user-1', 'NOTE\n\nnext', 'received'));
+    await flush();
+
+    expect({
+      review,
+      written: test.written.map(({ text }) => text),
+      delivered: owed.counts.delivered,
+    }).toEqual({
+      review: null,
+      written: ['NOTE', 'review', 'NOTE\n\nnext'],
+      delivered: 1,
+    });
+  });
 
   it('harnessLeft_AfterDetachAll_ChangesNoRow', async () => {
     const test = await started();
