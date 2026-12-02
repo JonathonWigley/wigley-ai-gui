@@ -112,7 +112,9 @@ export function createManagerControls(deps: ManagerControlsDeps): {
     if (isWorking) {
       waitingForTurn.add(rowId);
       if (!wasWaiting) {
-        log(`model and effort wait for the turn to end on ${deps.title(rowId)}`);
+        log(
+          `model and effort wait for the turn to end on ${deps.title(rowId)}`,
+        );
       }
       return;
     }

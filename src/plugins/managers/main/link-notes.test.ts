@@ -142,7 +142,8 @@ describe('createLinkNotes', () => {
       atOnce: [],
     },
     {
-      given: 'a worker attached while resting, then running for a change of another',
+      given:
+        'a worker attached while resting, then running for a change of another',
       before: UNLINKED,
       after: ATTACHED,
       then: { ...ATTACHED, workers: { w: 'm', v: 'm' } },
