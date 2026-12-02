@@ -8,7 +8,12 @@ import type {
 } from '../contract';
 import { useBuiltInFindingOrigins } from '../finding-origins.test-support';
 import { BUILT_IN_KINDS } from './kinds/formats';
-import { answerCopyText, handOffText, ownerTitle } from './review';
+import {
+  answerCopyText,
+  answersHandOffText,
+  handOffText,
+  ownerTitle,
+} from './review';
 import { parseRound } from './round';
 
 useBuiltInFindingOrigins();
@@ -218,14 +223,93 @@ function findingAnswer(entry: Partial<FindingAnswerEntry>): FindingAnswerEntry {
 function body(
   answers: AnswerEntry[],
   findingAnswers: FindingAnswerEntry[] = [],
+  note = '',
 ): FormBody {
   return {
-    note: '',
+    note,
     answers,
     finding_answers: findingAnswers,
     notice_comments: [],
   };
 }
+
+const SAVED_PATH = '/home/user/.agents/wigley-forms/rounds/r-1.json';
+
+const ANSWERS_HEAD =
+  'The user answered the form from "Worker title" (row row-w): round r-1, "Pick".';
+
+const ANSWERS_NEXT =
+  'Next: call release_round with round_id r-1 to send the answers on unchanged, or return_round with round_id r-1 and one callout per item you question.';
+
+describe('answersHandOffText', () => {
+  // Breaks if an answer line, the form note or a hook line is dropped or
+  // misplaced, an empty note still writes its line, or a long hand-off still
+  // writes its answers and note or loses its hook lines.
+  it.each([
+    {
+      case: 'a pick with notes, an n/a, a form note and a hook line',
+      round: () =>
+        roundOf({ questions: [question()], findings: [finding()] }),
+      body: body(
+        [answer({ choice: 2, notes: 'keep it' })],
+        [findingAnswer({ not_applicable: true })],
+        'ship Friday',
+      ),
+      hookLines: ['H'],
+      lines: [
+        ANSWERS_HEAD,
+        'Answers:',
+        '- finding 1 → n/a',
+        '- question 1 → 2 (keep it)',
+        'Form note: ship Friday',
+        'H',
+        ANSWERS_NEXT,
+      ],
+    },
+    {
+      case: 'no note and no hook lines',
+      round: () => roundOf({ questions: [question()] }),
+      body: body([answer({ choice: 1 })]),
+      hookLines: [],
+      lines: [ANSWERS_HEAD, 'Answers:', '- question 1 → 1', ANSWERS_NEXT],
+    },
+    {
+      case: 'over 4000 code points',
+      round: () =>
+        roundOf({
+          questions: Array.from({ length: 60 }, (_, i) =>
+            question({ title: `Question ${i + 1}` }),
+          ),
+        }),
+      body: body(
+        Array.from({ length: 60 }, (_, i) =>
+          answer({ index: i + 1, choice: 1, notes: 'n'.repeat(80) }),
+        ),
+        [],
+        'ship Friday',
+      ),
+      hookLines: ['H'],
+      lines: [
+        ANSWERS_HEAD,
+        `Answers: 60 items; read them in the saved round ${SAVED_PATH}.`,
+        'H',
+        ANSWERS_NEXT,
+      ],
+    },
+  ])('answersHandOffText_ $case', ({ round, body, hookLines, lines }) => {
+    const text = answersHandOffText(BUILT_IN_KINDS, {
+      ownerTitle: 'Worker title',
+      ownerId: 'row-w',
+      roundId: 'r-1',
+      round: round(),
+      body,
+      hookLines,
+      savedPath: SAVED_PATH,
+    });
+
+    expect(text.split('\n')).toEqual(lines);
+  });
+});
 
 describe('answerCopyText', () => {
   // Rounds are built inside each test: the finding's origin registers only then.

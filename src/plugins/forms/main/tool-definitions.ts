@@ -16,6 +16,8 @@ import {
   ROUND_COLLECT_TOOL,
   ROUND_OPEN_TOOL,
   ROUND_PASS_TOOL,
+  ROUND_RELEASE_TOOL,
+  ROUND_RETURN_TOOL,
 } from './mcp-wording';
 
 // The card sentence's proof clause: the cards whose origin requires proof
@@ -136,8 +138,9 @@ const PASS_ROUND_DESCRIPTION =
   'recommend too when that action has choices). Items you leave out keep the ' +
   "asking agent's recommendation. note draws under the form's overview. The " +
   "form shows in this session headed 'Form from <session>', and the user's " +
-  "answers go straight back to the asking agent's waiting call; you get a " +
-  'one-line copy. Only the session the round is held for may pass it.';
+  'answers come back to you for review before the asking agent gets them ' +
+  `(${ROUND_RELEASE_TOOL} or ${ROUND_RETURN_TOOL}). Only the session the ` +
+  'round is held for may pass it.';
 
 const ANSWER_ROUND_DESCRIPTION =
   'Answer a form held for your review yourself. In answers, send one entry ' +
@@ -151,6 +154,24 @@ const ANSWER_ROUND_DESCRIPTION =
   'at once, marked answered_by: reviewer; otherwise the form shows to the ' +
   'user in this session with your answers filled in. The review message ' +
   'says which questions you may answer.';
+
+const RELEASE_ROUND_DESCRIPTION =
+  "Send the user's answers to a form you reviewed on to the asking agent's " +
+  "waiting call, unchanged. The app sends you a message with the user's " +
+  'answers when the user submits a form held for your review; name its round ' +
+  'in round_id. Call it once the answers hold no contradiction with the ' +
+  "user's earlier decisions or the form's notes, and leave nothing undefined " +
+  'for the asking agent.';
+
+const RETURN_ROUND_DESCRIPTION =
+  'Send a form back to the user with your callouts, instead of releasing the ' +
+  "user's answers. In callouts, send one entry per item you question: kind " +
+  'and index (1-based within that kind) name the item, and text says what to ' +
+  'check — a contradiction with an earlier decision or a note, a change of ' +
+  'mind with no reason given, or what the pick leaves undefined. The form ' +
+  "opens again in this session with the user's answers filled in and each " +
+  "callout on its item. The user's new answers come back to you the same " +
+  'way. You never change an answer yourself.';
 
 const REVIEW_ROUND_ID_SCHEMA = {
   type: 'string',
@@ -208,7 +229,8 @@ function reviewItemsSchema(): Record<string, unknown> {
 }
 
 // The forms tools as MCP tools/list publishes them: ask_round,
-// collect_last_round, then the review tools pass_round and answer_round.
+// collect_last_round, then the review tools pass_round, answer_round,
+// release_round and return_round.
 // ask_round's item lists come from the same kinds parseRound validates with,
 // in their order, so the schema and the validator agree, but for one case:
 // the validator still reads a question's legacy `question` as its summary.
@@ -302,10 +324,53 @@ export function formsTools(kinds: readonly MainItemKind[]): ToolDefinition[] {
         },
       },
     },
+    {
+      name: ROUND_RELEASE_TOOL,
+      description: RELEASE_ROUND_DESCRIPTION,
+      inputSchema: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['round_id'],
+        properties: {
+          round_id: REVIEW_ROUND_ID_SCHEMA,
+        },
+      },
+    },
+    {
+      name: ROUND_RETURN_TOOL,
+      description: RETURN_ROUND_DESCRIPTION,
+      inputSchema: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['round_id', 'callouts'],
+        properties: {
+          round_id: REVIEW_ROUND_ID_SCHEMA,
+          callouts: {
+            type: 'array',
+            minItems: 1,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['kind', 'index', 'text'],
+              properties: {
+                kind: REVIEW_KIND_SCHEMA,
+                index: REVIEW_INDEX_SCHEMA,
+                text: {
+                  type: 'string',
+                  description:
+                    'What the user should check on this item. Plain text.',
+                },
+              },
+            },
+            description: 'Your callouts, one per item you question.',
+          },
+        },
+      },
+    },
   ];
 }
 
-// pass_round's and answer_round's answer while the app is closed: no form is
+// The review tools' answer while the app is closed: no form or answers are
 // held, and the asking session sends its form again once the app opens.
 export const REVIEW_OFFLINE: OfflineAnswer = {
   result: textResult(

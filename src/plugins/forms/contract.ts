@@ -239,6 +239,18 @@ export interface Round {
   // entries of a kind it has no registration for; outside the fingerprint and
   // the body.
   bodyKeys: Readonly<Record<ItemKind, string>>;
+  // The reviewing session's callouts on the items it questions, when it sent
+  // the user's answers back; each draws on its item's card. Outside the
+  // fingerprint and the body.
+  callouts?: readonly RoundCallout[];
+}
+
+// One item a reviewing session questions in the user's answers: `index` is
+// the item's 1-based number within `kind`, `text` what the user should check.
+export interface RoundCallout {
+  kind: ItemKind;
+  index: number;
+  text: string;
 }
 
 // One question's or finding's answer as last saved; field names are the
@@ -672,16 +684,19 @@ export const formsConfirmsSlot: KeyedSlotKey<OpenConfirm, 'main', 'forms'> = {
   kind: 'keyed',
 };
 
-// A round held for review, keyed in `formsHeldSlot` by its owner's row id.
+// A round held for review, keyed in `formsHeldSlot` by its owner's row id:
+// `before-user` while the round waits for review before the user sees it,
+// `after-user` while the user's answers to it wait for review.
 export interface HeldRound {
   roundId: string;
   presentIn: string;
+  stop: 'before-user' | 'after-user';
 }
 
-// The rounds the agents' service holds for review, keyed by the owning
-// session's row id, each with the session that reviews it; set when the round
-// is held, and the round leaves it when it shows or ends; a key with no rounds
-// is deleted.
+// The rounds the agents' service holds for review, at either stop, keyed by
+// the owning session's row id, each with the session that reviews it; set
+// when the round or its answers are held, and the round leaves it when it
+// shows or ends; a key with no rounds is deleted.
 export const formsHeldSlot: KeyedSlotKey<
   readonly HeldRound[],
   'main',

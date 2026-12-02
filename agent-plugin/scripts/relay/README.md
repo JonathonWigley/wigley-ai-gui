@@ -38,8 +38,9 @@ starter hold no forms logic ([Boundary rules](#boundary-rules)).
 
 ## The two tools
 
-The server, `auri`, registers eight form tools: the two tools for forms below, the two
-review tools a reviewing session calls (`pass_round` and `answer_round`, below), the
+The server, `auri`, registers ten form tools: the two tools for forms below, the four
+review tools a reviewing session calls (`pass_round`, `answer_round`, `release_round` and
+`return_round`, below), the
 feature primer's two ([The feature primer](#the-feature-primer)) and the audio picker's two
 (`open_audio_picker` and `collect_last_audio_picker`; their arguments and payload are in
 the app's `docs/features/audio-picker/design.md` § Tool contract). The app's tool list also holds
@@ -177,8 +178,9 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
 - **`pass_round`** — takes `round_id`, optional `items` (per item `kind`, `index`, and a
   changed `recommend`, `rationale` or `recommend_action`) and optional `note`, and shows a
   form the app holds for the calling session's review in that session, headed
-  `Form from <session>`. The asking session's waiting call returns the user's answers, and
-  the reviewing session gets a one-line copy. The app holds a form for review when a
+  `Form from <session>`. The user's answers come back to the reviewing session first, while
+  its process runs; with its process stopped they go straight to the asking session's
+  waiting call, and the reviewing session gets a one-line copy. The app holds a form for review when a
   plugin's presenter route sends a session's forms to a reviewing session whose process
   runs; it then sends the reviewing session a message naming the round and its items.
 
@@ -187,6 +189,21 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   fails for an item with a choice that approves an action. When every question and
   finding is answered, the asking call returns the answers at once with
   `answered_by: "reviewer"`; otherwise the form shows with the answers filled in.
+
+- **`release_round`** — takes `round_id` and sends the user's answers to a form the
+  calling session reviewed on to the asking agent's waiting call, unchanged. The app sends
+  the reviewing session a message with the user's answers when the user submits a form
+  held for its review; `round_id` names that round. The reviewing agent calls it once the
+  answers hold no contradiction with the user's earlier decisions or the form's notes and
+  leave nothing undefined for the asking agent.
+
+- **`return_round`** — takes `round_id` and `callouts` (at least one; per item `kind`,
+  `index`, 1-based within that kind, and `text`, what to check: a contradiction with an
+  earlier decision or a note, a change of mind with no reason given, or what the pick
+  leaves undefined) and sends the form back to the user instead of releasing the user's
+  answers. The form opens again in the reviewing session with the user's answers filled in
+  and each callout on its item, and the user's new answers come back to the reviewing
+  session the same way. The reviewing agent never changes an answer itself.
 
 One form is open per session at a time. While the user is still answering a form, an
 `ask_round` for a different form — queued behind another call, a re-send, or a fresh
@@ -336,7 +353,13 @@ which read it as plain JSON. Each file holds `id` (`<epoch>-<8 hex>`),
 `fingerprint`, `outcome` (`open`, `submitted` or `cancelled`), `returned`, `auto_answered`, `session_id`,
 `project_dir`, `tool_use_id`, `created` and `updated` (epoch seconds), `args` (the
 `ask_round` arguments as sent: `heading`, `overview`, `questions`, `notices`, and
-`findings` and `layout` when the call carried them) and `body`.
+`findings` and `layout` when the call carried them), `body`, `answered_by` and `sent_back`.
+`answered_by` is `user`, or `reviewer` on a form a reviewing session answered with
+`answer_round`; a file saved before the field existed reads `user`. `sent_back` lists each
+time a reviewing session sent the user's answers back with `return_round`, oldest first:
+`at` (epoch seconds), `body` (the answers the user had submitted) and `callouts` (as the
+reviewing session sent them); the final answers stay in `body`, and a file saved before the
+field existed reads `[]`.
 `session_id` is the relay hello's ([The relay](#the-relay)): the Claude Code session id, or for a Codex
 session the app did not start, the relay's own per-process id, `codex-<32 hex>` (`null` on a Codex
 form saved before the relay made one). A new Codex process makes a new id, so its forms do not

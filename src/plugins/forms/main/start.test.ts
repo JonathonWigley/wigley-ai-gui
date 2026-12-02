@@ -174,7 +174,7 @@ function startWithToolSessions() {
   return { harness, sessions, forms };
 }
 
-// What pass_round and answer_round answer while the app is closed.
+// What the review tools answer while the app is closed.
 const REVIEW_OFFLINE_ANSWER = {
   result: textResult(
     'The app is closed, so no form is held for review. The asking session sends its form again once the app opens.',
@@ -314,6 +314,8 @@ describe('forms main part', () => {
         },
         pass_round: REVIEW_OFFLINE_ANSWER,
         answer_round: REVIEW_OFFLINE_ANSWER,
+        release_round: REVIEW_OFFLINE_ANSWER,
+        return_round: REVIEW_OFFLINE_ANSWER,
       },
     });
     expect(contribution?.options?.offline).not.toHaveProperty(
@@ -864,10 +866,15 @@ const PRESENTER = 'row-mgr';
 
 const HOOK_LINE = 'Read the review guide first.';
 
+const AFTER_USER_LINE = 'Check them.';
+
 const ROUTE: PresenterRoute = {
   presentIn: PRESENTER,
   reviews: true,
-  hooks: [{ stop: 'before-user', line: () => HOOK_LINE }],
+  hooks: [
+    { stop: 'before-user', line: () => HOOK_LINE },
+    { stop: 'after-user', line: () => AFTER_USER_LINE },
+  ],
 };
 
 // A round of two questions, so one answer leaves one for the user.
@@ -1003,6 +1010,28 @@ function shownIn(routed: ReturnType<typeof startRouted>): string[] {
   return shownRounds(routed.harness.sent).map((round) => round.sessionId);
 }
 
+// The worker asks `args`, the presenter passes it, and the user submits it
+// with DENY_BODY in the presenter's popup; `sentBefore` counts chat's sends
+// ahead of the submit.
+async function submitHeldAnswers(
+  routed: ReturnType<typeof startRouted>,
+  args: unknown = FIRST_ROUND_ARGS,
+) {
+  const asked = callAskRound(routed.worker, args);
+  await flush();
+  const roundId = heldRoundId(routed);
+  await callTool(routed.presenter, 'pass_round', { round_id: roundId });
+  await flush();
+  const sentBefore = routed.sent.length;
+  routed.harness.invoke(
+    'finish',
+    shownRounds(routed.harness.sent).at(-1)?.formId,
+    { kind: 'submitted', body: DENY_BODY },
+  );
+  await flush();
+  return { asked, roundId, sentBefore };
+}
+
 // What the user's submit of the worker's shown round copies to the presenter.
 const ANSWER_COPY = {
   sessionId: PRESENTER,
@@ -1020,7 +1049,7 @@ describe('presenter route', () => {
     const roundId = heldRoundId(routed);
     expect(shownIn(routed)).toEqual([]);
     expect(routed.held.get(WORKER)).toEqual([
-      { roundId, presentIn: PRESENTER },
+      { roundId, presentIn: PRESENTER, stop: 'before-user' },
     ]);
     expect(routed.sent.map(({ sessionId, into }) => [sessionId, into])).toEqual(
       [
@@ -1109,7 +1138,7 @@ describe('presenter route', () => {
       }),
       expected: (roundId: string) =>
         textResult(
-          `Round ${roundId} is shown to the user in this session. The answers go straight to "row-w title"'s waiting call; you get a one-line copy.`,
+          `Round ${roundId} is shown to the user in this session. The user's answers come back to you for review before they reach "row-w title"'s waiting call.`,
         ),
       recommend: 2,
     },
@@ -1137,25 +1166,198 @@ describe('presenter route', () => {
     await routed.harness.stop();
   });
 
-  it('passRound_UserSubmits_AnswersTheOwnerAndCopiesThePresenter', async () => {
+  // Breaks if the user's submit in a running presenting session ends the
+  // owner's call at once, sends the copy beside the hand-off, drops the
+  // after-user hook line, or release_round sends answers held for another
+  // session or already gone.
+  it.each([
+    {
+      case: 'the presenting session',
+      caller: PRESENTER,
+      args: (roundId: string) => ({ round_id: roundId }),
+      releasesFirst: false,
+      expected: (roundId: string) =>
+        textResult(
+          `Round ${roundId}'s answers went to "row-w title"'s waiting call unchanged.`,
+        ),
+      ownerAnswered: true,
+    },
+    {
+      case: "the owner's session",
+      caller: WORKER,
+      args: (roundId: string) => ({ round_id: roundId }),
+      releasesFirst: false,
+      expected: (roundId: string) =>
+        errorResult(
+          `Round ${roundId}'s answers are held for another session's review.`,
+        ),
+      ownerAnswered: false,
+    },
+    {
+      case: 'a call after the release',
+      caller: PRESENTER,
+      args: (roundId: string) => ({ round_id: roundId }),
+      releasesFirst: true,
+      expected: (roundId: string) =>
+        errorResult(
+          `Round ${roundId} holds no answers for review: they were released, sent back, or the round ended.`,
+        ),
+      ownerAnswered: true,
+    },
+    {
+      case: 'no round_id',
+      caller: PRESENTER,
+      args: () => ({}),
+      releasesFirst: false,
+      expected: () => errorResult('release_round takes round_id (string).'),
+      ownerAnswered: false,
+    },
+  ])(
+    'releaseRound_ $case',
+    async ({ caller, args, releasesFirst, expected, ownerAnswered }) => {
+      const routed = startRouted();
+      const { asked, roundId, sentBefore } = await submitHeldAnswers(routed);
+      const handOffs = routed.sent.slice(sentBefore);
+
+      expect(asked.settled()).toBe(false);
+      expect(routed.held.get(WORKER)).toEqual([
+        { roundId, presentIn: PRESENTER, stop: 'after-user' },
+      ]);
+      expect(handOffs.map(({ sessionId }) => sessionId)).toEqual([
+        PRESENTER,
+        PRESENTER,
+      ]);
+      expect(handOffs[0]?.text).toContain(
+        `${AFTER_USER_LINE}\nNext: call release_round with round_id ${roundId}`,
+      );
+      expect(
+        handOffs.filter(({ text }) => text.startsWith('The user answered "')),
+      ).toEqual([]);
+
+      if (releasesFirst) {
+        await callTool(routed.presenter, 'release_round', args(roundId));
+      }
+      const callerSession =
+        caller === PRESENTER ? routed.presenter : routed.worker;
+      const result = await callTool(
+        callerSession,
+        'release_round',
+        args(roundId),
+      );
+      await flush();
+
+      expect(result).toEqual(expected(roundId));
+      expect(asked.settled()).toBe(ownerAnswered);
+      if (ownerAnswered) {
+        const payload = payloadOf(await asked.result);
+        expect(payload).toMatchObject({
+          outcome: 'submitted',
+          answers: [expect.objectContaining({ choice: 2 })],
+        });
+        expect(payload).not.toHaveProperty('answered_by');
+        expect(routed.held.get(WORKER)).toBeUndefined();
+      }
+      await routed.harness.stop();
+    },
+  );
+
+  // Breaks if return_round shows the round without the callouts or the
+  // user's answers, keeps untrimmed text, or takes a callout on an item
+  // missing from the round, on a notice, or with no text.
+  it.each([
+    {
+      case: 'one callout',
+      callouts: [{ kind: 'question', index: 2, text: '  Why skip it?  ' }],
+      error: null,
+    },
+    {
+      case: 'an unknown kind',
+      callouts: [{ kind: 'poll', index: 1, text: 'Why?' }],
+      error: 'callouts names no item kind "poll".',
+    },
+    {
+      case: 'an index out of range',
+      callouts: [{ kind: 'question', index: 3, text: 'Why?' }],
+      error: 'Question 3: is not in the round, which has 2 questions.',
+    },
+    {
+      case: 'a notice',
+      callouts: [{ kind: 'notice', index: 1, text: 'Why?' }],
+      error: 'Notice 1: takes no callout.',
+    },
+    {
+      case: 'blank text',
+      callouts: [{ kind: 'question', index: 1, text: '   ' }],
+      error: 'Question 1: has an empty callout.',
+    },
+    {
+      case: 'no callouts',
+      callouts: [],
+      error:
+        'return_round takes round_id (string) and callouts (a list of {kind, index, text}, at least one).',
+    },
+  ])('returnRound_ $case', async ({ callouts, error }) => {
     const routed = startRouted();
-    const asked = callAskRound(routed.worker);
-    await flush();
-    await callTool(routed.presenter, 'pass_round', {
-      round_id: heldRoundId(routed),
+    const { roundId } = await submitHeldAnswers(routed, {
+      ...TWO_QUESTIONS_ARGS,
+      notices: [NOTICE_ARGS],
+    });
+    const shownBefore = shownRounds(routed.harness.sent).length;
+
+    const result = await callTool(routed.presenter, 'return_round', {
+      round_id: roundId,
+      callouts,
     });
     await flush();
 
-    routed.harness.invoke(
-      'finish',
-      shownRounds(routed.harness.sent)[0]?.formId,
-      { kind: 'submitted', body: DENY_BODY },
-    );
+    const shownAgain = shownRounds(routed.harness.sent).slice(shownBefore);
+    if (error !== null) {
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain(error);
+      expect(shownAgain).toEqual([]);
+      expect(routed.held.get(WORKER)).toHaveLength(1);
+    } else {
+      expect(result).toEqual(
+        textResult(
+          `Round ${roundId} is back with the user in this session with your 1 callouts; the user's new answers come back to you for review.`,
+        ),
+      );
+      expect(shownAgain).toEqual([
+        expect.objectContaining({
+          formId: roundId,
+          sessionId: PRESENTER,
+          draft: expect.objectContaining({
+            answers: expect.arrayContaining([
+              expect.objectContaining({ index: 1, choice: 2 }),
+            ]),
+          }),
+        }),
+      ]);
+      expect(shownAgain[0]?.form.callouts).toEqual([
+        { kind: 'question', index: 2, text: 'Why skip it?' },
+      ]);
+      expect(routed.held.get(WORKER)).toBeUndefined();
+    }
+    await routed.harness.stop();
+  });
+
+  // Breaks if the presenting turn that got the after-user hand-off ends and
+  // the owner's call still waits on answers nobody looks at.
+  it('answersHeld_TurnEndReleases', async () => {
+    const routed = startRouted({ intoTurn: true });
+    const { asked } = await submitHeldAnswers(routed);
+
+    routed.harness.emit('chat.turnFinished', {
+      sessionId: PRESENTER,
+      how: 'idle',
+    });
+    await flush();
 
     expect(payloadOf(await asked.result)).toMatchObject({
       outcome: 'submitted',
+      answers: [expect.objectContaining({ choice: 2 })],
     });
-    expect(routed.sent.at(-1)).toEqual(ANSWER_COPY);
+    expect(routed.held.get(WORKER)).toBeUndefined();
     await routed.harness.stop();
   });
 
@@ -1512,7 +1714,7 @@ describe('presenter route', () => {
     await flush();
 
     expect(routed.held.get(WORKER)).toEqual([
-      { roundId, presentIn: 'row-mgr2' },
+      { roundId, presentIn: 'row-mgr2', stop: 'before-user' },
     ]);
     expect(
       routed.sent

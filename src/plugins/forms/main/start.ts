@@ -69,6 +69,8 @@ import {
   ROUND_ANSWER_TOOL,
   ROUND_OPEN_TOOL,
   ROUND_PASS_TOOL,
+  ROUND_RELEASE_TOOL,
+  ROUND_RETURN_TOOL,
 } from './mcp-wording';
 import { createLayoutPreview } from './preview/layout-preview';
 import { PREVIEW_ROUND_ARGS } from './preview/preview-round';
@@ -119,7 +121,8 @@ const PREVIEW_SAVED_ROUNDS = 20;
 // settles once the agents' service shows a round of the session, by its app
 // id, after the call, until `signal` aborts. Only the agents' service routes
 // its rounds through `hold`, the review hold over sessions' presenter routes,
-// which writes the rounds it holds into `held`; `agents` is that service
+// which writes the rounds and the answers it holds into `held`; `agents` is
+// that service
 // before the load wait and the layout check wrap it, for the review tools.
 function createForms(
   api: FormsApi,
@@ -341,9 +344,10 @@ export function addDriveActions(
   });
 }
 
-// Registers the built-in finding origins and item kinds and serves its two
-// tools, their schema following the registered origins and kinds and
-// ask_round with its offline answer, to every agent session; shows each
+// Registers the built-in finding origins and item kinds and serves its round
+// and review tools, their schema following the registered origins and kinds
+// and each with its offline answer but collect_last_round, to every agent
+// session; shows each
 // session's rounds on the page, wakes a round's chat session when the round
 // finishes with no call waiting, registers its layouts and opens the layout
 // preview on the page's ask, registers the `forms.round` demo step over the
@@ -439,6 +443,8 @@ function startOverOrigins(
         [ROUND_OPEN_TOOL]: ASK_ROUND_OFFLINE,
         [ROUND_PASS_TOOL]: REVIEW_OFFLINE,
         [ROUND_ANSWER_TOOL]: REVIEW_OFFLINE,
+        [ROUND_RELEASE_TOOL]: REVIEW_OFFLINE,
+        [ROUND_RETURN_TOOL]: REVIEW_OFFLINE,
       },
     },
     startSession: (session) => forms.startSession(session),

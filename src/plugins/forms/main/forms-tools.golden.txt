@@ -273,7 +273,7 @@
   },
   {
     "name": "pass_round",
-    "description": "Pass a form another session's agent asked, which the app holds for your review, to the user in this session. The app sends you a message naming each held form's round id, items and recommendations; name the round in round_id. In items, change a recommendation where you know better: kind and index (1-based within that kind) name the item; recommend sets the recommended choice of a question or a finding, rationale a question's rationale, and recommend_action a finding's recommended action (send recommend too when that action has choices). Items you leave out keep the asking agent's recommendation. note draws under the form's overview. The form shows in this session headed 'Form from <session>', and the user's answers go straight back to the asking agent's waiting call; you get a one-line copy. Only the session the round is held for may pass it.",
+    "description": "Pass a form another session's agent asked, which the app holds for your review, to the user in this session. The app sends you a message naming each held form's round id, items and recommendations; name the round in round_id. In items, change a recommendation where you know better: kind and index (1-based within that kind) name the item; recommend sets the recommended choice of a question or a finding, rationale a question's rationale, and recommend_action a finding's recommended action (send recommend too when that action has choices). Items you leave out keep the asking agent's recommendation. note draws under the form's overview. The form shows in this session headed 'Form from <session>', and the user's answers come back to you for review before the asking agent gets them (release_round or return_round). Only the session the round is held for may pass it.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -420,6 +420,70 @@
         "note": {
           "type": "string",
           "description": "A short note for the user, drawn under the form's overview. Inline markdown only."
+        }
+      }
+    }
+  },
+  {
+    "name": "release_round",
+    "description": "Send the user's answers to a form you reviewed on to the asking agent's waiting call, unchanged. The app sends you a message with the user's answers when the user submits a form held for your review; name its round in round_id. Call it once the answers hold no contradiction with the user's earlier decisions or the form's notes, and leave nothing undefined for the asking agent.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "round_id"
+      ],
+      "properties": {
+        "round_id": {
+          "type": "string",
+          "description": "The round id from the review message."
+        }
+      }
+    }
+  },
+  {
+    "name": "return_round",
+    "description": "Send a form back to the user with your callouts, instead of releasing the user's answers. In callouts, send one entry per item you question: kind and index (1-based within that kind) name the item, and text says what to check — a contradiction with an earlier decision or a note, a change of mind with no reason given, or what the pick leaves undefined. The form opens again in this session with the user's answers filled in and each callout on its item. The user's new answers come back to you the same way. You never change an answer yourself.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "round_id",
+        "callouts"
+      ],
+      "properties": {
+        "round_id": {
+          "type": "string",
+          "description": "The round id from the review message."
+        },
+        "callouts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "index",
+              "text"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "description": "The item's kind: questions are question, findings finding."
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The item's 1-based number within its kind."
+              },
+              "text": {
+                "type": "string",
+                "description": "What the user should check on this item. Plain text."
+              }
+            }
+          },
+          "description": "Your callouts, one per item you question."
         }
       }
     }

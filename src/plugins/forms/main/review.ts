@@ -3,6 +3,7 @@ import type {
   AgentFormListener,
   AgentFormPresenter,
   AgentFormRouting,
+  HeldAgentAnswers,
   HeldAgentForm,
   PresentedAgentForm,
 } from '../../../contracts/agent-forms';
@@ -23,7 +24,12 @@ import {
   type SessionsMainExports,
 } from '../../sessions/contract';
 import type { FormBody, HeldRound, MainItemKind, Round } from '../contract';
-import { ROUND_ANSWER_TOOL, ROUND_PASS_TOOL } from './mcp-wording';
+import {
+  ROUND_ANSWER_TOOL,
+  ROUND_PASS_TOOL,
+  ROUND_RELEASE_TOOL,
+  ROUND_RETURN_TOOL,
+} from './mcp-wording';
 import { bodyEntries, itemsOf, readFormBody } from './round';
 
 // The most code points a hand-off message writes with its item lines; a
@@ -41,20 +47,24 @@ export function ownerTitle(
   return title || sessions.label(sessionId) || sessionId;
 }
 
+// What a hand-off message names: the owner, the round, the route's hook lines
+// for the stop, and the saved round a long message points to.
+interface HandOff {
+  ownerTitle: string;
+  ownerId: string;
+  roundId: string;
+  round: Round;
+  hookLines: readonly string[];
+  savedPath: string;
+}
+
 // The message a reviewing session gets when the owner's round is held for it,
 // the `before-user` hand-off: the round, its items through each kind's
 // `reviewText`, the route's `before-user` hook lines and the tools to call
 // next.
 export function handOffText(
   kinds: readonly MainItemKind[],
-  hand: {
-    ownerTitle: string;
-    ownerId: string;
-    roundId: string;
-    round: Round;
-    hookLines: readonly string[];
-    savedPath: string;
-  },
+  hand: HandOff,
 ): string {
   const { round } = hand;
   const itemLines = kinds.flatMap((kind) =>
@@ -85,7 +95,7 @@ export function handOffText(
   ]);
 }
 
-// One item's pick in an answer copy, read from its kind's result.
+// One item's pick in the user's answers, read from its kind's result.
 function pickText(kind: MainItemKind, item: unknown, entry: unknown): string {
   const result = kind.result(item, entry);
   const fields = isJsonObject(result) ? result : {};
@@ -109,16 +119,15 @@ function pickText(kind: MainItemKind, item: unknown, entry: unknown): string {
   }
 }
 
-// The one-line copy of the user's answers the reviewing session gets: one part
-// per item of each answerable kind, in kind then item order.
-export function answerCopyText(
+// The user's answers as `<noun> <n> → <pick>`, one per item of each
+// answerable kind, in kind then item order.
+function answerParts(
   kinds: readonly MainItemKind[],
-  ownerTitle: string,
   round: Round,
   body: FormBody,
-): string {
+): string[] {
   const read = readFormBody(kinds, round, body);
-  const parts = kinds
+  return kinds
     .filter((kind) => kind.spec.answerable)
     .flatMap((kind) => {
       const entries = bodyEntries(read, kind);
@@ -127,28 +136,86 @@ export function answerCopyText(
           `${kind.noun} ${i + 1} → ${pickText(kind, item, entries[i])}`,
       );
     });
+}
+
+// The one-line copy of the user's answers the reviewing session gets when they
+// are not held for its review: one part per item of each answerable kind, in
+// kind then item order.
+export function answerCopyText(
+  kinds: readonly MainItemKind[],
+  ownerTitle: string,
+  round: Round,
+  body: FormBody,
+): string {
+  const parts = answerParts(kinds, round, body);
   const head = `The user answered "${ownerTitle}"'s form "${round.heading}"`;
   return parts.length === 0 ? `${head}.` : `${head}: ${parts.join(', ')}.`;
 }
 
-// One held round: its owner and the session it is held for. `armed` once the
-// hand-off reached that session's turn; `armsOnTurnStart` once the hand-off
-// went by `send`, until the turn it starts.
+// The message a reviewing session gets when the user's answers to the owner's
+// round are held for it, the `after-user` hand-off: the user's picks as the
+// answer copy reads them, the form note, the route's `after-user` hook lines
+// and the tools to call next.
+export function answersHandOffText(
+  kinds: readonly MainItemKind[],
+  hand: HandOff & { body: FormBody },
+): string {
+  const answerLines = answerParts(kinds, hand.round, hand.body).map(
+    (part) => `- ${part}`,
+  );
+  const { note } = hand.body;
+  const write = (answers: readonly string[]) =>
+    [
+      `The user answered the form from "${hand.ownerTitle}" (row ` +
+        `${hand.ownerId}): round ${hand.roundId}, "${hand.round.heading}".`,
+      ...answers,
+      ...hand.hookLines,
+      `Next: call ${ROUND_RELEASE_TOOL} with round_id ${hand.roundId} to ` +
+        `send the answers on unchanged, or ${ROUND_RETURN_TOOL} with ` +
+        `round_id ${hand.roundId} and one callout per item you question.`,
+    ].join('\n');
+  const full = write([
+    'Answers:',
+    ...answerLines,
+    ...(note === '' ? [] : [`Form note: ${note}`]),
+  ]);
+  if (Array.from(full).length <= HAND_OFF_MAX_POINTS) {
+    return full;
+  }
+  const count = answerLines.length;
+  return write([
+    `Answers: ${count} item${count !== 1 ? 's' : ''}; read them in the ` +
+      `saved round ${hand.savedPath}.`,
+  ]);
+}
+
+// Where a hold stops the round: before the user sees it, or after the user
+// answered it.
+type HoldStop = HeldRound['stop'];
+
+// One held round or held answers: its owner, the session it is held for and
+// its stop. `armed` once the hand-off reached that session's turn;
+// `armsOnTurnStart` once the hand-off went by `send`, until the turn it
+// starts.
 interface Hold {
   ownerSessionId: string;
   presentIn: string;
+  stop: HoldStop;
   armed: boolean;
   armsOnTurnStart: boolean;
 }
 
 // Forms' review hold: the agents' service's routing over sessions' presenter
-// routes, holding an owner's round while its route reviews and the presenting
-// session's process runs; each held round goes into `held` under its owner and
-// the presenting session gets the hand-off message. A presenting session whose
-// process stops, or whose turn that had the hand-off ends, releases its held
-// rounds to its popup. `presenter` wraps the service's presenter: a round
-// leaves `held` when it shows or closes, and a routed round the user submits
-// sends the presenting session the answer copy. `held` starts empty.
+// routes, holding an owner's round, and the user's submit of it, while its
+// route reviews and the presenting session's process runs; each held round or
+// held answers go into `held` under its owner with their stop, and the
+// presenting session gets that stop's hand-off message. A presenting session
+// whose process stops, or whose turn that had a hand-off ends, releases its
+// held rounds to its popup and its held answers to the owner's waiting call
+// unchanged. `presenter` wraps the service's presenter: a round leaves `held`
+// when it shows or closes, and a routed round the user submits whose answers
+// are not held sends the presenting session the answer copy. `held` starts
+// empty.
 export function createReviewHold(deps: {
   sessions: Pick<
     SessionsMainExports,
@@ -224,30 +291,41 @@ export function createReviewHold(deps: {
       );
   };
 
-  const heldRound = (form: HeldAgentForm<Round>) => {
+  // Holds `form` at `stop` for its route's presenting session: writes its
+  // `held` entry and its Hold, then sends that session the hand-off `write`
+  // makes with the route's hook lines for `stop`, unless the session has no
+  // chat. An owner with no route logs `noRoute` and holds nothing.
+  const holdAt = (
+    form: HeldAgentForm<Round>,
+    stop: HoldStop,
+    noRoute: string,
+    write: (hand: HandOff) => string,
+  ) => {
     const owner = form.ownerSessionId;
     const route = sessions.presenterOf(owner);
     if (route === null) {
-      log(`held form ${form.formId} has no route`);
+      log(noRoute);
       return;
     }
+    const { presentIn } = route;
     deps.held.set(owner, [
       ...(deps.held.get(owner) ?? []).filter(
         (round) => round.roundId !== form.formId,
       ),
-      { roundId: form.formId, presentIn: route.presentIn },
+      { roundId: form.formId, presentIn, stop },
     ]);
     const hold: Hold = {
       ownerSessionId: owner,
-      presentIn: route.presentIn,
+      presentIn,
+      stop,
       armed: false,
       armsOnTurnStart: false,
     };
     holds.set(form.formId, hold);
-    if (chat.profileOf(route.presentIn) === null) {
+    if (chat.profileOf(presentIn) === null) {
       return;
     }
-    const text = handOffText(deps.kinds(), {
+    const text = write({
       ownerTitle: ownerTitle(sessions, owner),
       ownerId: owner,
       roundId: form.formId,
@@ -255,9 +333,9 @@ export function createReviewHold(deps: {
       hookLines: hookLines(
         route.hooks,
         {
-          stop: 'before-user',
+          stop,
           ownerSessionId: owner,
-          presentIn: route.presentIn,
+          presentIn,
           formId: form.formId,
           heading: form.form.heading,
         },
@@ -268,6 +346,26 @@ export function createReviewHold(deps: {
     handOff(hold, { text, images: [] });
   };
 
+  const heldRound = (form: HeldAgentForm<Round>) =>
+    holdAt(
+      form,
+      'before-user',
+      `held form ${form.formId} has no route`,
+      (hand) => handOffText(deps.kinds(), hand),
+    );
+
+  const answersHeld = (answers: HeldAgentAnswers<Round, FormBody>) =>
+    holdAt(
+      answers,
+      'after-user',
+      `held answers ${answers.formId} have no route`,
+      (hand) =>
+        answersHandOffText(deps.kinds(), { ...hand, body: answers.body }),
+    );
+
+  // The service holds a submit for review inside `finish`, before it
+  // returns; the after-user hand-off then carries the answers in the copy's
+  // place.
   const withAnswerCopy = (
     form: PresentedAgentForm<Round, FormBody>,
     listener: AgentFormListener<FormBody>,
@@ -276,7 +374,12 @@ export function createReviewHold(deps: {
     cancel: () => listener.cancel(),
     finish: (end) => {
       listener.finish(end);
-      if (end.kind !== 'submitted' || chat.profileOf(form.sessionId) === null) {
+      const isHeldForReview = holds.get(form.formId)?.stop === 'after-user';
+      const hasNoCopy =
+        end.kind !== 'submitted' ||
+        isHeldForReview ||
+        chat.profileOf(form.sessionId) === null;
+      if (hasNoCopy) {
         return;
       }
       const text = answerCopyText(
@@ -336,6 +439,8 @@ export function createReviewHold(deps: {
       label: (owner) => `Form from ${ownerTitle(sessions, owner)}`,
       hold: holdsFor,
       held: heldRound,
+      holdAnswers: holdsFor,
+      answersHeld,
       onHoldChanged: (listener) => {
         listeners.add(listener);
         return { dispose: () => listeners.delete(listener) };

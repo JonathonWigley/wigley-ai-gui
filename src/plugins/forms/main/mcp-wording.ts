@@ -16,6 +16,8 @@ export const ROUND_OPEN_TOOL = 'ask_round';
 export const ROUND_COLLECT_TOOL = 'collect_last_round';
 export const ROUND_PASS_TOOL = 'pass_round';
 export const ROUND_ANSWER_TOOL = 'answer_round';
+export const ROUND_RELEASE_TOOL = 'release_round';
+export const ROUND_RETURN_TOOL = 'return_round';
 
 // The most code points of a choice, and of a rationale, an item's review
 // hand-off line writes before cutting it.

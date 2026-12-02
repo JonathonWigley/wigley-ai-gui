@@ -178,7 +178,9 @@ describe('managersPagePart', () => {
     const test = startOnHarness();
     test.setRows(['m1', 'w1']);
     test.setState({ ...LINKED, managers: { m1: { answersForms: true } } });
-    test.held.set('w1', [{ roundId: 'r1', presentIn: 'm1' }]);
+    test.held.set('w1', [
+      { roundId: 'r1', presentIn: 'm1', stop: 'before-user' },
+    ]);
     publishClock(test, { totalMs: 0, since: 0 });
     buildLine(test, 'w1');
     const before = {
@@ -442,20 +444,24 @@ describe('managersPagePart', () => {
     }).toEqual({ manager, answers });
   });
 
-  it('atManager_FollowsHeldForms', () => {
-    const test = startOnHarness();
-    test.setRows(['m1', 'w1']);
-    test.setState(LINKED);
+  // Breaks if the activity misses a form held at either stop.
+  it.each([{ stop: 'before-user' as const }, { stop: 'after-user' as const }])(
+    'atManager_FollowsHeldForms: $stop',
+    ({ stop }) => {
+      const test = startOnHarness();
+      test.setRows(['m1', 'w1']);
+      test.setState(LINKED);
 
-    test.held.set('w1', [{ roundId: 'r1', presentIn: 'm1' }]);
-    const whileHeld = test.activities.get('w1|managers');
-    test.held.delete('w1');
+      test.held.set('w1', [{ roundId: 'r1', presentIn: 'm1', stop }]);
+      const whileHeld = test.activities.get('w1|managers');
+      test.held.delete('w1');
 
-    expect({
-      whileHeld,
-      afterwards: test.activities.get('w1|managers'),
-    }).toEqual({ whileHeld: AT_MANAGER_ACTIVITY, afterwards: null });
-  });
+      expect({
+        whileHeld,
+        afterwards: test.activities.get('w1|managers'),
+      }).toEqual({ whileHeld: AT_MANAGER_ACTIVITY, afterwards: null });
+    },
+  );
 
   // Breaks if an agent's own run acts on the row the user has in focus.
   it.each([

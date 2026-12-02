@@ -293,6 +293,86 @@ describe('buildLayoutCard', () => {
   });
 });
 
+// A round of two questions whose first carries a review callout, open and
+// active.
+function calloutRound(): RoundState {
+  const presented = presentedRound('r1');
+  return apply(initialState([], presented.sessionId), {
+    type: 'formShown',
+    form: {
+      ...presented,
+      round: {
+        ...presented.round,
+        callouts: [{ kind: 'question', index: 1, text: 'Check **this**' }],
+      },
+    },
+  }).forms[0];
+}
+
+// A layout whose question card is a bare `div.ui-card` with no head.
+const HEADLESS_QUESTION_LAYOUT: Layout = {
+  cards: {
+    question: (parent, _input, kit) => ({ element: kit.card(parent, 'bare') }),
+  },
+};
+
+describe('buildCard callout', () => {
+  beforeEach(() => installFakeDom((name, value) => vi.stubGlobal(name, value)));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // Breaks if the callout lands on the wrong item, away from the head, or is
+  // lost on a card a layout draws with no head.
+  it.each([
+    {
+      case: 'a card with a head',
+      layout: defaultLayout,
+      index: 1,
+      calloutAt: 'after the head',
+    },
+    {
+      case: 'a card with no head',
+      layout: HEADLESS_QUESTION_LAYOUT,
+      index: 1,
+      calloutAt: 'first',
+    },
+    {
+      case: 'an item with no callout',
+      layout: defaultLayout,
+      index: 2,
+      calloutAt: 'none',
+    },
+  ])('buildCard_Callout_ $case', ({ layout, index, calloutAt }) => {
+    const card = asFake(
+      buildLayoutCard(
+        { name: 'mine', layout },
+        asHtml(new FakeElement('div')),
+        calloutRound(),
+        { kind: 'question', index },
+        index - 1,
+        fakeCardDeps(createFormsContributions()),
+      ).built.element,
+    );
+
+    const callouts = findAll(card, 'item-callout');
+    const classes = card.children.map((child) => child.className);
+    if (calloutAt === 'none') {
+      expect(callouts).toEqual([]);
+      return;
+    }
+    const at = classes.indexOf('item-callout');
+    expect(at).toBe(calloutAt === 'first' ? 0 : classes.indexOf('item-head') + 1);
+    expect(callouts).toHaveLength(1);
+    expect(
+      callouts[0].children.map((child) => [child.className, child.textContent]),
+    ).toEqual([
+      ['item-callout-label', 'Review callout'],
+      ['item-callout-text', 'Check **this**'],
+    ]);
+  });
+});
+
 // A round of one poll item, `Lunch`, after one finding, its poll kind
 // answerable or not, open and active.
 function pollRound(answerable: boolean): RoundState {

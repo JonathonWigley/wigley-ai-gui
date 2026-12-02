@@ -1,5 +1,6 @@
 import type {
   AgentFormHolds,
+  HeldAgentAnswers,
   HeldAgentForm,
 } from '../../../contracts/agent-forms';
 import { isJsonObject, type JsonObject } from '../../../shared/json';
@@ -13,6 +14,7 @@ import {
   type FormBody,
   type MainItemKind,
   type Round,
+  type RoundCallout,
   RoundError,
   type RoundErrorPath,
   roundErrorOf,
@@ -20,6 +22,8 @@ import {
 import {
   ROUND_ANSWER_TOOL,
   ROUND_PASS_TOOL,
+  ROUND_RELEASE_TOOL,
+  ROUND_RETURN_TOOL,
   roundErrorText,
 } from './mcp-wording';
 import { ownerTitle } from './review';
@@ -39,6 +43,10 @@ const PASS_ARGS_TEXT =
 const ANSWER_ARGS_TEXT =
   `${ROUND_ANSWER_TOOL} takes round_id (string), answers (list of {kind, ` +
   'index, entry}), and optional items (list) and note (string).';
+const RELEASE_ARGS_TEXT = `${ROUND_RELEASE_TOOL} takes round_id (string).`;
+const RETURN_ARGS_TEXT =
+  `${ROUND_RETURN_TOOL} takes round_id (string) and callouts (a list of ` +
+  '{kind, index, text}, at least one).';
 
 // The fields of an answer's `entry` a reviewer's answer carries; the user's
 // own signals, such as dont_ask, stay out.
@@ -139,6 +147,36 @@ function readAnswers(args: unknown): AnswerRef[] | null {
   return answers;
 }
 
+// The call's round_id, or null when it is missing or not a string.
+function readRoundId(args: unknown): string | null {
+  return isJsonObject(args) && typeof args.round_id === 'string'
+    ? args.round_id
+    : null;
+}
+
+// The call's callouts with their known fields, or null when they are not a
+// non-empty list of entries each with a string kind, an index and a string
+// text.
+function readCallouts(args: unknown): RoundCallout[] | null {
+  if (!isJsonObject(args) || !Array.isArray(args.callouts)) {
+    return null;
+  }
+  const callouts: RoundCallout[] = [];
+  for (const raw of args.callouts) {
+    if (!isJsonObject(raw)) {
+      return null;
+    }
+    const { kind, index, text } = raw;
+    const isWellFormed =
+      typeof kind === 'string' && isIndex(index) && typeof text === 'string';
+    if (!isWellFormed) {
+      return null;
+    }
+    callouts.push({ kind, index, text });
+  }
+  return callouts.length === 0 ? null : callouts;
+}
+
 // The answer's entry as the saved body holds it: the reviewer's fields only.
 function answerEntryOf(answer: AnswerRef): Record<string, unknown> {
   const entry: Record<string, unknown> = { index: answer.index };
@@ -154,6 +192,13 @@ function notHeldText(roundId: string): string {
   return (
     `Round ${roundId} is not held for review: it was shown, it ended, or no ` +
     'such round is open.'
+  );
+}
+
+function noAnswersText(roundId: string): string {
+  return (
+    `Round ${roundId} holds no answers for review: they were released, sent ` +
+    'back, or the round ended.'
   );
 }
 
@@ -220,6 +265,33 @@ function answerEntries(
   return entries;
 }
 
+// The callouts with their text trimmed, refusing with a RoundError a callout
+// `itemsNamed` refuses, one on a kind that takes no answer, or one whose text
+// is blank.
+function trimmedCallouts(
+  kinds: readonly MainItemKind[],
+  round: Round,
+  callouts: readonly RoundCallout[],
+): RoundCallout[] {
+  return itemsNamed(kinds, round, callouts, 'callouts').map(
+    ({ entry, kind }) => {
+      const at: RoundErrorPath = {
+        at: 'item',
+        kind: kind.spec.id,
+        number: entry.index,
+      };
+      if (!kind.spec.answerable) {
+        throw new RoundError({ path: at, problem: 'takes no callout.' });
+      }
+      const text = entry.text.trim();
+      if (text === '') {
+        throw new RoundError({ path: at, problem: 'has an empty callout.' });
+      }
+      return { kind: entry.kind, index: entry.index, text };
+    },
+  );
+}
+
 // How many items of the round's answerable kinds there are.
 function answerableCount(
   kinds: readonly MainItemKind[],
@@ -233,9 +305,12 @@ function answerableCount(
 // The review tools a presenting session calls on a round held for it:
 // `pass_round` shows the round to the user in that session with its changed
 // recommendations, and `answer_round` answers the items the reviewer is sure
-// of, finishing the round when it answers every one. `service` is the agents'
-// service as `createAgentFormService` returns it. `call` returns null for any
-// other tool name.
+// of, finishing the round when it answers every one; and on the user's
+// answers held for it: `release_round` sends them to the owner's waiting call
+// unchanged, and `return_round` shows the round to the user again with them
+// as its draft and a callout on each item the reviewer questions. `service` is
+// the agents' service as `createAgentFormService` returns it. `call` returns
+// null for any other tool name.
 export function createReviewTools(deps: {
   service: AgentFormHolds<Round, FormBody>;
   sessions: Pick<SessionsMainExports, 'presenterOf' | 'titles' | 'label'>;
@@ -269,6 +344,28 @@ export function createReviewTools(deps: {
     return { held };
   };
 
+  // The held answers when they are held for `callerId`, else the refusal.
+  const reachAnswers = (
+    callerId: string,
+    roundId: string,
+  ):
+    | { answers: HeldAgentAnswers<Round, FormBody> }
+    | { refusal: ToolResult } => {
+    const answers = service.heldAnswers(roundId);
+    if (answers === null) {
+      return { refusal: errorResult(noAnswersText(roundId)) };
+    }
+    const route = sessions.presenterOf(answers.ownerSessionId);
+    if (route?.presentIn !== callerId) {
+      return {
+        refusal: errorResult(
+          `Round ${roundId}'s answers are held for another session's review.`,
+        ),
+      };
+    }
+    return { answers };
+  };
+
   const passRound = (callerId: string, args: unknown): ToolResult => {
     const read = readReviewArgs(args);
     if (read === null) {
@@ -291,8 +388,8 @@ export function createReviewTools(deps: {
     const title = ownerTitle(sessions, reached.held.ownerSessionId);
     return textResult(
       `Round ${read.roundId} is shown to the user in this session. The ` +
-        `answers go straight to "${title}"'s waiting call; you get a ` +
-        'one-line copy.',
+        "user's answers come back to you for review before they reach " +
+        `"${title}"'s waiting call.`,
     );
   };
 
@@ -344,6 +441,54 @@ export function createReviewTools(deps: {
     );
   };
 
+  const releaseRound = (callerId: string, args: unknown): ToolResult => {
+    const roundId = readRoundId(args);
+    if (roundId === null) {
+      return errorResult(RELEASE_ARGS_TEXT);
+    }
+    const reached = reachAnswers(callerId, roundId);
+    if ('refusal' in reached) {
+      return reached.refusal;
+    }
+    if (service.releaseAnswers(roundId) === 'not-held') {
+      return errorResult(noAnswersText(roundId));
+    }
+    const title = ownerTitle(sessions, reached.answers.ownerSessionId);
+    return textResult(
+      `Round ${roundId}'s answers went to "${title}"'s waiting call ` +
+        'unchanged.',
+    );
+  };
+
+  const returnRound = (callerId: string, args: unknown): ToolResult => {
+    const roundId = readRoundId(args);
+    const callouts = readCallouts(args);
+    if (roundId === null || callouts === null) {
+      return errorResult(RETURN_ARGS_TEXT);
+    }
+    const reached = reachAnswers(callerId, roundId);
+    if ('refusal' in reached) {
+      return reached.refusal;
+    }
+    const kinds = deps.kinds();
+    const round = reached.answers.form;
+    let trimmed: RoundCallout[];
+    try {
+      trimmed = trimmedCallouts(kinds, round, callouts);
+    } catch (error) {
+      return roundRefusal(kinds, error);
+    }
+    const shown: Round = { ...round, callouts: trimmed };
+    if (service.returnAnswers(roundId, shown, trimmed) === 'not-held') {
+      return errorResult(noAnswersText(roundId));
+    }
+    return textResult(
+      `Round ${roundId} is back with the user in this session with your ` +
+        `${trimmed.length} callouts; the user's new answers come back to you ` +
+        'for review.',
+    );
+  };
+
   return {
     call: (callerId, name, args) => {
       switch (name) {
@@ -351,6 +496,10 @@ export function createReviewTools(deps: {
           return Promise.resolve().then(() => passRound(callerId, args));
         case ROUND_ANSWER_TOOL:
           return Promise.resolve().then(() => answerRound(callerId, args));
+        case ROUND_RELEASE_TOOL:
+          return Promise.resolve().then(() => releaseRound(callerId, args));
+        case ROUND_RETURN_TOOL:
+          return Promise.resolve().then(() => returnRound(callerId, args));
         default:
           return null;
       }

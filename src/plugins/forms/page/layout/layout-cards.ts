@@ -1,5 +1,6 @@
 import type { Disposable } from '../../../../contracts/disposable';
 import { errorText } from '../../../../shared/error-text';
+import { element } from '../../../../shared/page/dom';
 import {
   drawPart,
   type DrawnPart,
@@ -8,6 +9,7 @@ import {
 } from '../../../../shared/page/layout-host/draw-part';
 import type { MarkdownMount } from '../../../../shared/page/markdown-mount';
 import type { KeyHints } from '../../../../contracts/plugin';
+import type { Round } from '../../contract';
 import defaultLayout from '../../layouts/default/layout.js';
 import type { CardAnswer, LayoutCard, OtherCard } from '../../layouts/layout';
 import { answerStatus, findingActionOf, itemAnswer } from '../round-answers';
@@ -148,9 +150,10 @@ export function recordingDeps<D extends PlacingDeps>(
   };
 }
 
-// Builds the item's card through `builder`, checks its element, then places
-// the boxes the card left unplaced and places the contributed parts it left
-// unplaced, in that order, at the end of its element. A built-in or `kinds`
+// Builds the item's card through `builder`, checks its element, draws the
+// round's callout on the item, then places the boxes the card left unplaced
+// and places the contributed parts it left unplaced, in that order, at the
+// end of its element. A built-in or `kinds`
 // card's input comes from the item's kind's `cardInput.input`; the `other`
 // card's is the item's OtherCard.
 function buildCard(
@@ -180,9 +183,39 @@ function buildCard(
     (card as LayoutCard | undefined)?.element,
     `${item.kind} card`,
   );
+  insertCallout(element, round.round, item);
   kit.appendUnplacedBoxes(element);
   kit.appendUnplacedParts(element);
   return { element, card, kit };
+}
+
+// The round's callout on `item`, when it has one, drawn in `cardElement`
+// after its own `header.item-head`, else as its first child.
+function insertCallout(
+  cardElement: HTMLElement,
+  round: Round,
+  item: RoundItem,
+): void {
+  const callout = (round.callouts ?? []).find(
+    (each) => each.kind === item.kind && each.index === item.index,
+  );
+  if (callout === undefined) {
+    return;
+  }
+  const box = element('div', 'item-callout');
+  box.append(
+    element('span', 'item-callout-label', 'Review callout'),
+    element('div', 'item-callout-text', callout.text),
+  );
+  const head = [...cardElement.children].find(
+    (child) =>
+      child.tagName === 'HEADER' && child.classList.contains('item-head'),
+  );
+  if (head === undefined) {
+    cardElement.prepend(box);
+  } else {
+    cardElement.insertBefore(box, head.nextElementSibling);
+  }
 }
 
 // What drawCard builds a card's input from besides the item.

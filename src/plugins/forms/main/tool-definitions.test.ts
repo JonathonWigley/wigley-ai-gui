@@ -15,13 +15,26 @@ useBuiltInFindingOrigins();
 
 describe('formsTools', () => {
   // Breaks if a review tool is dropped from the list or the order changes.
-  it('formsTools_ListsTheFourToolsInOrder', () => {
+  it('formsTools_ListsEachToolInOrder', () => {
     expect(formsTools(BUILT_IN_KINDS).map((each) => each.name)).toEqual([
       'ask_round',
       'collect_last_round',
       'pass_round',
       'answer_round',
+      'release_round',
+      'return_round',
     ]);
+  });
+
+  // Breaks if a review tool's schema lets a call leave out the round or the
+  // callouts its handler refuses without.
+  it.each([
+    { name: 'release_round', required: ['round_id'] },
+    { name: 'return_round', required: ['round_id', 'callouts'] },
+  ])('formsTools_ReviewTool_RequiresItsArguments: $name', ({ name, required }) => {
+    const tool = formsTools(BUILT_IN_KINDS).find((each) => each.name === name);
+
+    expect(tool?.inputSchema.required).toEqual(required);
   });
 });
 
