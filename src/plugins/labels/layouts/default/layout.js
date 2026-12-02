@@ -65,7 +65,32 @@ const EMPTY_TEXTS = {
   failed: (input) => input.problem ?? '',
   noExamples: (input) => `No examples are cut for ${input.criterion ?? ''}.`,
   filtered: () => 'No examples match these filters.',
+  queueReading: () => 'Reading the read queue…',
+  queueFailed: (input) => input.problem ?? '',
+  queueEmpty: () => 'The read queue is empty.',
 };
+
+// A criterion's status Tag, none for an active one.
+/** @type {Record<import('../layout').CriterionRowInput['status'], [string, 'accent' | 'neutral'] | null>} */
+const STATUS_TAGS = {
+  active: null,
+  draft: ['draft', 'accent'],
+  parked: ['parked', 'neutral'],
+};
+
+// A read's verdict Tag.
+/** @type {Record<'wrong' | 'fine', ['wrong' | 'fine', 'error' | 'success']>} */
+const VERDICT_TAGS = {
+  wrong: ['wrong', 'error'],
+  fine: ['fine', 'success'],
+};
+
+// The read view's verdict rows and the command each one's key runs.
+/** @type {readonly ['wrong' | 'fine', string, string][]} */
+const VERDICT_ROWS = [
+  ['wrong', 'Something went wrong', 'readWrong'],
+  ['fine', 'Fine', 'readFine'],
+];
 
 // The command whose keys follow an empty line, by reason.
 /** @type {Partial<Record<import('../layout').EmptyInput['reason'], string>>} */
@@ -486,11 +511,45 @@ function badReasonPick(parent, kit) {
 }
 
 /**
- * The judge's note line, the first that holds: the note waiting for the next
- * answer, the current answer's note, else `No note.`.
+ * A read's verdict as a Tag, else `—` before a read.
  * @param {HTMLElement} parent
  * @param {import('../layout').LabelsKit} kit
- * @param {import('../layout').AnswersInput} input
+ * @param {'wrong' | 'fine' | null} verdict
+ */
+function verdictTag(parent, kit, verdict) {
+  if (verdict === null) {
+    return kit.el(parent, 'span', 'labels-answer-none', '—');
+  }
+  const [text, tone] = VERDICT_TAGS[verdict];
+  return kit.tag(parent, text, tone);
+}
+
+/**
+ * A criterion row's detail: each count above 0, in the order n/a, bad,
+ * re-confirm, stale, dropped; null when every one is 0.
+ * @param {import('../layout').CriterionRowInput} input
+ */
+function criterionDetail(input) {
+  /** @type {[string, number][]} */
+  const counts = [
+    ['n/a', input.na],
+    ['bad', input.bad.total],
+    ['re-confirm', input.reconfirm],
+    ['stale', input.stale],
+    ['dropped', input.dropped],
+  ];
+  const shown = counts
+    .filter(([, count]) => count > 0)
+    .map(([word, count]) => `${word} ${count}`);
+  return shown.length === 0 ? null : shown.join(' · ');
+}
+
+/**
+ * The judge's note line, the first that holds: the note waiting for the next
+ * answer or read, the current answer's or read's note, else `No note.`.
+ * @param {HTMLElement} parent
+ * @param {import('../layout').LabelsKit} kit
+ * @param {{ pendingNote: string | null; note: string }} input
  */
 function noteLine(parent, kit, input) {
   if (input.pendingNote !== null) {
@@ -557,14 +616,34 @@ const layout = {
     }
     return status;
   },
+  readRow(parent, input, kit) {
+    const row = kit.row(parent, {
+      density: 'list',
+      tag: 'li',
+      label: 'Read',
+      detail: input.target > 0 ? `${input.read} of ${input.target}` : null,
+    });
+    row.classList.add('labels-read-row');
+    return row;
+  },
   criterionRow(parent, input, kit) {
     const row = kit.row(parent, {
       density: 'list',
       tag: 'li',
       label: input.id,
-      detail: `n/a ${input.na} · stale ${input.stale} · dropped ${input.dropped}`,
+      detail: criterionDetail(input),
     });
     row.classList.add('labels-criterion-row');
+    const status = STATUS_TAGS[input.status];
+    if (status !== null) {
+      // The status Tag sits right after the id, before the detail.
+      const tag = kit.tag(row, status[0], status[1]);
+      const label = row.querySelector('.ui-row-label');
+      row.insertBefore(tag, label?.nextElementSibling ?? null);
+    }
+    if (input.bad.line !== null) {
+      kit.el(row, 'span', 'labels-criterion-bad', input.bad.line);
+    }
     const bars = kit.el(row, 'span', 'labels-criterion-bars');
     bar(bars, kit, 'yes', input.testYes, input.need);
     bar(bars, kit, 'no', input.testNo, input.need);
@@ -659,6 +738,49 @@ const layout = {
     }
     return empty;
   },
+  queueHeader(parent, input, kit) {
+    const header = kit.el(parent, 'div', 'labels-filters labels-queue-header');
+    hint(header, kit, 'rescan', 'rescan');
+    kit.tag(header, `${input.read} of ${input.target}`, 'neutral');
+    const kinds =
+      input.kinds === 0
+        ? 'no kinds yet'
+        : input.kinds === 1
+          ? '1 kind'
+          : `${input.kinds} kinds`;
+    kit.tag(header, kinds, 'neutral');
+    if (input.addedInLast10 !== null && input.addedInLast10 > 0) {
+      const added = `${input.addedInLast10} added in the last 10`;
+      kit.tag(header, added, 'neutral');
+    }
+    return header;
+  },
+  queueRow(parent, input, kit) {
+    const lock = document.createElement('span');
+    lock.className = 'labels-lock';
+    if (input.isPrivate) {
+      kit.icon(lock, 'lock');
+    }
+    const row = kit.row(parent, {
+      density: 'list',
+      tag: 'li',
+      label: input.id,
+      leading: lock,
+    });
+    row.classList.add('labels-queue-row');
+    const facts = kit.el(row, 'span', 'labels-example-facts');
+    if (input.isPrivate) {
+      kit.tag(facts, 'private', 'neutral');
+    }
+    verdictTag(facts, kit, input.verdict);
+    if (input.task !== null) {
+      kit.el(row, 'span', 'labels-example-task', input.task);
+    }
+    if (input.prompt.length > 0) {
+      promptHints(row, kit, input.prompt, 'labels-row-actions');
+    }
+    return row;
+  },
   judge(parent, kit) {
     const root = paneRoot(parent, kit);
     const header = paneHeader(root, kit, null);
@@ -751,6 +873,26 @@ const layout = {
     if (input.dropped !== null) {
       kit.el(root, 'p', 'labels-judge-dropped', `Dropped: ${input.dropped}`);
     }
+    noteLine(root, kit, input);
+    promptHints(root, kit, input.prompt, 'labels-judge-keys');
+    return root;
+  },
+  readAnswers(parent, input, kit) {
+    const root = kit.el(
+      parent,
+      'section',
+      'labels-answers labels-read-answers',
+    );
+    kit.sectionHeader(root, 'Your read');
+    const rows = kit.el(root, 'ol', 'labels-answer-rows');
+    for (const [verdict, label, command] of VERDICT_ROWS) {
+      const row = kit.el(rows, 'li', 'labels-answer');
+      row.classList.toggle('is-selected', input.verdict === verdict);
+      kit.keyHint(row, command, { className: 'labels-answer-key' });
+      const text = kit.el(row, 'span', 'labels-answer-text');
+      kit.el(text, 'span', 'labels-answer-label', label);
+    }
+    kit.noteBox(root);
     noteLine(root, kit, input);
     promptHints(root, kit, input.prompt, 'labels-judge-keys');
     return root;

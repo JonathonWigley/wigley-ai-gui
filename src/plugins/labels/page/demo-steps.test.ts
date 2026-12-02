@@ -68,6 +68,7 @@ const SAVED: LabelsPlace = {
   home: 'private',
   state: 'dropped',
   filter: 'zzz',
+  read: false,
 };
 
 describe('labels demo step', () => {
@@ -78,6 +79,7 @@ describe('labels demo step', () => {
       registerDemoSteps(services, {
         commands: { run: async () => undefined } as never,
         holdPlace: () => place.hold(),
+        readsSettled: async () => undefined,
       }),
     );
 
@@ -100,11 +102,13 @@ describe('labels demo step', () => {
         registerDemoSteps(services, {
           commands: placeCommands(shown, openBox),
           holdPlace: () => ({ dispose: () => undefined }),
+          readsSettled: async () => undefined,
         }),
       );
       const stage = await step.enter({ scratchDir: '/scratch', sessions: {} });
+      const example = stage.beats.find((beat) => beat.name === 'example');
 
-      await stage.beats[stage.beats.length - 1].show();
+      await example?.show();
 
       expect(shown).toEqual({
         criterion: 'settles-or-asks',
@@ -112,6 +116,7 @@ describe('labels demo step', () => {
         home: 'all',
         state: 'toLabel',
         filter: '',
+        read: false,
       });
     },
   );

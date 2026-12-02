@@ -32,6 +32,9 @@ import type {
   LabelsPlace,
   LabelsState,
   LabelsWriteResult,
+  ReadsQueue,
+  ReadsQueueRow,
+  ReadView,
 } from '../contract';
 import defaultLayout from '../layouts/default/layout.js';
 import type { ExampleRowInput, LabelsLayout } from '../layouts/layout';
@@ -201,6 +204,46 @@ function label(
 
 type Answer = (...args: unknown[]) => Promise<unknown>;
 
+function queueRow(
+  id: string,
+  overrides: Partial<ReadsQueueRow> = {},
+): ReadsQueueRow {
+  return { id, private: false, task: `${id} task`, read: null, ...overrides };
+}
+
+// r1 and r3 not read yet, r2 read fine.
+const QUEUE_ROWS = [
+  queueRow('r1'),
+  queueRow('r2', { read: { verdict: 'fine', at: 'then' } }),
+  queueRow('r3'),
+];
+
+function readsQueue(
+  rows: ReadsQueueRow[] = QUEUE_ROWS,
+  kinds: Partial<ReadsQueue['kinds']> = {},
+): ReadsQueue {
+  return {
+    target: 40,
+    read: 1,
+    kinds: { count: 0, groupedAt: null, addedInLast10: null, ...kinds },
+    examples: rows,
+  };
+}
+
+function readView(example: string, items: EvidenceItem[] = []): ReadView {
+  return {
+    example: {
+      id: example,
+      private: false,
+      split: 'test',
+      dropped: null,
+      task: `${example} task`,
+    },
+    evidence: items,
+    read: null,
+  };
+}
+
 interface SetupOptions {
   // Whether Labels shows as the view loads; true unless given.
   isShown?: boolean;
@@ -220,7 +263,8 @@ async function settle() {
 // false, its first examples and view read landed. `invokes` holds each
 // invoke with its args, `runs` each command run and click, `places` each
 // place written, `scopes` each base scope set, `events` each box scope
-// pushed or popped; `rest` fires the read waits and lets the replies land;
+// pushed or popped, `contexts` each title bar detail set; `rest` fires the
+// read waits and lets the replies land;
 // `move` presses the core's focus key on the focus target; `reload` changes
 // the slot.
 async function labelsSetup(options: SetupOptions = {}) {
@@ -231,6 +275,7 @@ async function labelsSetup(options: SetupOptions = {}) {
   const places: LabelsPlace[] = [];
   const scopes: string[] = [];
   const events: string[] = [];
+  const contexts: string[] = [];
   const rows = options.rows ?? {
     'a-near': [...ROWS],
     'b-far': [row('f1'), row('f2')],
@@ -252,6 +297,14 @@ async function labelsSetup(options: SetupOptions = {}) {
       ok: false,
       problem: 'Nothing to undo',
       criterion: null,
+      example: null,
+    }),
+    readQueue: async () => readsQueue(),
+    readShow: async (example) => readView(String(example)),
+    readNote: async () => ({ ok: true }),
+    undoRead: async () => ({
+      ok: false,
+      problem: 'Nothing to undo',
       example: null,
     }),
   };
@@ -305,7 +358,7 @@ async function labelsSetup(options: SetupOptions = {}) {
     run: (command) => runs.push(command),
     runKey: (key, arg) => runs.push(`${key.id} ${String(arg)}`),
     isShown: () => mode.isShown,
-    setContext: () => undefined,
+    setContext: (detail) => contexts.push(detail),
     labelsState: () => labelsState,
     savedPlace: null,
     placeChanged: (value) => places.push(value),
@@ -335,6 +388,7 @@ async function labelsSetup(options: SetupOptions = {}) {
     places,
     scopes,
     events,
+    contexts,
     rest,
     move: (direction: PaneDirection) => focusTarget?.move(direction) ?? false,
     // Main's slot changing to `value`.
@@ -375,6 +429,17 @@ function typeInto(setup: Setup, className: string, text: string) {
   const [input] = findAll(setup.sheet, className);
   (input as FocusFakeElement).value = text;
   input.fire('input');
+}
+
+// A Labels view with the Read row selected, its queue and the queue cursor's
+// read view landed, and the keys in the queue.
+async function readSetup(options: SetupOptions = {}) {
+  const setup = await labelsSetup(options);
+  setup.commands.selectRead();
+  await setup.rest();
+  await setup.rest();
+  setup.commands.activate();
+  return setup;
 }
 
 let fakeDocument: FocusFakeDocument;
@@ -1658,5 +1723,356 @@ describe('labels view judge', () => {
     expect(tagsOf(findAll(setup.sheet, 'labels-judge-head')[0])).toContain(
       're-confirm',
     );
+  });
+});
+
+describe('labels view read mode', () => {
+  it('read_FineSendsAndMovesToNextUnread', async () => {
+    const setup = await readSetup();
+
+    setup.commands.readFine();
+    await settle();
+
+    expect(invokesOf(setup, 'readNote')).toEqual([['r1', 'fine', '']]);
+    expect(setup.logs).toContain('read r1 fine');
+    expect(cursor(setup)).toBe('r3');
+  });
+
+  it('read_WrongWithNoteSendsTheNote', async () => {
+    const setup = await readSetup();
+
+    setup.commands.note();
+    typeInto(setup, 'labels-note-input', 'loops on the same call');
+    setup.commands.boxAccept();
+    setup.commands.readWrong();
+    await settle();
+
+    expect(setup.logs).toContain('note set r1');
+    expect(invokesOf(setup, 'readNote')).toEqual([
+      ['r1', 'wrong', 'loops on the same call'],
+    ]);
+  });
+
+  it('read_UndoSendsUndoRead', async () => {
+    const setup = await readSetup({
+      answers: { undoRead: async () => ({ ok: true, example: 'r1' }) },
+    });
+    setup.commands.readFine();
+    await settle();
+
+    setup.commands.undo();
+    await settle();
+
+    expect(invokesOf(setup, 'undoRead')).toEqual([[]]);
+    expect(invokesOf(setup, 'undo')).toEqual([]);
+    expect(setup.logs).toContain('undid read r1');
+    expect(cursor(setup)).toBe('r1');
+  });
+
+  const PROBLEM = 'doc-trial refused the read';
+
+  it.each([
+    {
+      name: 'refused',
+      readNote: async (): Promise<LabelsWriteResult> => ({
+        ok: false,
+        problem: PROBLEM,
+      }),
+    },
+    {
+      name: 'rejected',
+      readNote: async (): Promise<LabelsWriteResult> => {
+        throw new Error(PROBLEM);
+      },
+    },
+  ])('read_WriteFails_$name', async ({ readNote }) => {
+    const setup = await readSetup({ answers: { readNote } });
+
+    setup.commands.readFine();
+    await settle();
+    setup.commands.readWrong();
+    await settle();
+
+    expect(setup.toasts).toEqual([
+      [PROBLEM, 'error'],
+      [PROBLEM, 'error'],
+    ]);
+    expect(setup.logs).toContain(`read failed: ${PROBLEM}`);
+    expect(setup.logs).not.toContain('busy');
+    expect(invokesOf(setup, 'readNote')).toHaveLength(2);
+    expect(cursor(setup)).toBe('r1');
+  });
+
+  it('read_WhileAWriteIsInFlight_LogsBusy', async () => {
+    const setup = await readSetup({
+      answers: { readNote: () => new Promise(() => undefined) },
+    });
+
+    setup.commands.readFine();
+    setup.commands.readWrong();
+    await settle();
+
+    expect(setup.logs).toContain('busy');
+    expect(invokesOf(setup, 'readNote')).toHaveLength(1);
+  });
+
+  it('read_UndoWithNothing_ToastsNothingToUndo', async () => {
+    const setup = await readSetup();
+
+    setup.commands.undo();
+    await settle();
+
+    expect(setup.toasts).toEqual([['Nothing to undo', 'error']]);
+    expect(setup.logs).toContain('undo read failed: Nothing to undo');
+    expect(cursor(setup)).toBe('r1');
+  });
+
+  it('read_UndoNullExample_LogsUndidRead', async () => {
+    const setup = await readSetup({
+      answers: { undoRead: async () => ({ ok: true, example: null }) },
+    });
+
+    setup.commands.undo();
+    await settle();
+
+    expect(setup.logs).toContain('undid read');
+    expect(cursor(setup)).toBe('r1');
+  });
+
+  it('read_Skip_MovesAndWritesNothing', async () => {
+    const setup = await readSetup();
+
+    setup.commands.skip();
+    await settle();
+
+    expect(cursor(setup)).toBe('r3');
+    expect(setup.logs).toContain('skipped r1');
+    expect(invokesOf(setup, 'readNote')).toEqual([]);
+  });
+
+  it('read_SkipWithNoOtherUnread_LogsNothingElseToRead', async () => {
+    const setup = await readSetup({
+      answers: { readQueue: async () => readsQueue(QUEUE_ROWS.slice(0, 2)) },
+    });
+
+    setup.commands.skip();
+
+    expect(setup.logs).toContain('nothing else to read');
+    expect(cursor(setup)).toBe('r1');
+  });
+
+  it('read_FInReadMode_DoesNotCycleTheHome', async () => {
+    const setup = await readSetup();
+
+    setup.commands.readFine();
+    await settle();
+
+    expect(setup.scopes.at(-1)).toBe('queue');
+    expect(setup.places.at(-1)?.home).toBe('all');
+  });
+
+  it('read_Changed_ReadsTheQueueAndViewNotTheExamples', async () => {
+    const setup = await readSetup();
+    const from = setup.invokes.length;
+
+    setup.view.changed();
+    await settle();
+
+    expect(invokesOf(setup, 'readQueue', from)).toEqual([[]]);
+    expect(invokesOf(setup, 'readShow', from)).toEqual([['r1']]);
+    expect(invokesOf(setup, 'examples', from)).toEqual([]);
+  });
+
+  it.each([
+    {
+      name: 'queue reading',
+      answers: { readQueue: () => new Promise(() => undefined) },
+      within: 'labels-example-rows',
+      text: 'Reading the read queue…',
+      log: null,
+    },
+    {
+      name: 'queue failed',
+      answers: {
+        readQueue: async () => {
+          throw new Error('doc-trial could not read the queue');
+        },
+      },
+      within: 'labels-example-rows',
+      text: 'doc-trial could not read the queue',
+      log: 'queue failed: doc-trial could not read the queue',
+    },
+    {
+      name: 'queue empty',
+      answers: { readQueue: async () => readsQueue([]) },
+      within: 'labels-example-rows',
+      text: 'The read queue is empty.',
+      log: null,
+    },
+    {
+      name: 'example reading',
+      answers: { readShow: () => new Promise(() => undefined) },
+      within: 'labels-judge-body',
+      text: 'Reading the example…',
+      log: null,
+    },
+    {
+      name: 'example failed',
+      answers: {
+        readShow: async () => {
+          throw new Error('doc-trial could not read the example');
+        },
+      },
+      within: 'labels-judge-body',
+      text: 'doc-trial could not read the example',
+      log: 'read show failed: doc-trial could not read the example',
+    },
+  ] satisfies {
+    name: string;
+    answers: Partial<Record<string, Answer>>;
+    within: string;
+    text: string;
+    log: string | null;
+  }[])(
+    'read_QueueAndViewStates_$name',
+    async ({ answers, within, text, log }) => {
+      const setup = await readSetup({ answers });
+
+      const [shown] = findAll(setup.sheet, within);
+
+      expect(textOf(shown)).toContain(text);
+      if (log !== null) {
+        expect(setup.logs).toContain(log);
+      }
+    },
+  );
+
+  it.each([
+    { count: 0, added: null, tags: ['1 of 40', 'no kinds yet'] },
+    { count: 1, added: 0, tags: ['1 of 40', '1 kind'] },
+    {
+      count: 3,
+      added: 2,
+      tags: ['1 of 40', '3 kinds', '2 added in the last 10'],
+    },
+  ])(
+    'queueHeader_CountsKinds_$count_$added',
+    async ({ count, added, tags }) => {
+      const setup = await readSetup({
+        answers: {
+          readQueue: async () =>
+            readsQueue(QUEUE_ROWS, { count, addedInLast10: added }),
+        },
+      });
+
+      const [header] = findAll(setup.sheet, 'labels-queue-header');
+
+      expect(tagsOf(header)).toEqual(tags);
+    },
+  );
+
+  it('queueRow_Private_DrawsNoTask', async () => {
+    const setup = await readSetup({
+      answers: {
+        readQueue: async () =>
+          readsQueue([queueRow('p1', { private: true, task: 'private task' })]),
+      },
+    });
+
+    const [shown] = findAll(setup.sheet, 'labels-queue-row');
+
+    expect(findAll(shown, 'labels-example-task')).toEqual([]);
+    expect(textOf(shown)).not.toContain('private task');
+    expect(tagsOf(shown)).toEqual(['private']);
+  });
+
+  const BAD = {
+    total: 3,
+    byReason: { instruction: 1, 'no-moment': 0, cut: 2, other: 0 },
+  };
+
+  it.each([
+    {
+      name: 'every count above 0 in order',
+      shown: criterion(
+        'c',
+        { na: 2 },
+        { bad: BAD, reconfirm: 4, stale: 1, dropped: 5 },
+      ),
+      detail: 'n/a 2 · bad 3 · re-confirm 4 · stale 1 · dropped 5',
+      badLine: 'bad 3: instruction 1, cut 2',
+      tags: [],
+    },
+    {
+      name: 'zeros left out',
+      shown: criterion('c', {}, { stale: 2 }),
+      detail: 'stale 2',
+      badLine: null,
+      tags: [],
+    },
+    {
+      name: 'draft',
+      shown: criterion('c', {}, { status: 'draft' }),
+      detail: null,
+      badLine: null,
+      tags: ['draft accent'],
+    },
+    {
+      name: 'parked',
+      shown: criterion('c', {}, { status: 'parked' }),
+      detail: null,
+      badLine: null,
+      tags: ['parked neutral'],
+    },
+  ])(
+    'criterionRow_DetailAndBadLine_$name',
+    async ({ shown, detail, badLine, tags }) => {
+      const setup = await labelsSetup({ state: ready([shown]) });
+
+      const [drawn] = findAll(setup.sheet, 'labels-criterion-row');
+
+      expect(textOf(findAll(drawn, 'ui-row-detail')[0])).toBe(detail);
+      expect(textOf(findAll(drawn, 'labels-criterion-bad')[0])).toBe(badLine);
+      expect(
+        findAll(drawn, 'ui-tag').map((each) => {
+          const tone = each.className
+            .split(' ')
+            .find((name) => name.startsWith('ui-tag--'));
+          return `${textOf(each)} ${tone?.slice('ui-tag--'.length)}`;
+        }),
+      ).toEqual(tags);
+    },
+  );
+
+  it('readView_EveryEntryJudged_NoGradingBlock', async () => {
+    const setup = await readSetup({
+      answers: {
+        readShow: async (example) =>
+          readView(String(example), [
+            evidence(1, { judged: false }),
+            evidence(2, { focus: true }),
+          ]),
+      },
+    });
+
+    expect(findAll(setup.sheet, 'labels-entry')).toHaveLength(2);
+    expect(findAll(setup.sheet, 'is-unjudged')).toEqual([]);
+    expect(findAll(setup.sheet, 'is-focus')).toEqual([]);
+    expect(findAll(setup.sheet, 'labels-grading')).toEqual([]);
+    expect(findAll(setup.sheet, 'labels-judge-fold')).toEqual([]);
+    expect(textOf(findAll(setup.sheet, 'labels-read-answers')[0])).toContain(
+      'Your read',
+    );
+  });
+
+  it('readRow_TitleBarReadsRead', async () => {
+    const setup = await labelsSetup();
+
+    setup.commands.selectRead();
+    const reading = setup.contexts.at(-1);
+    setup.commands.listDown();
+
+    expect([reading, setup.contexts.at(-1)]).toEqual(['Read', 'a-near']);
+    expect(setup.logs).toContain('read row');
   });
 });

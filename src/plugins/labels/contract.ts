@@ -216,11 +216,15 @@ export type HomeFilter = 'all' | 'private' | 'public';
 export type StateFilter = 'toLabel' | 'labelled' | 'stale' | 'dropped' | 'all';
 
 // What a page reload puts back in Labels mode: the cursor criterion's and
-// example's ids, each null with none, the two filters and the text filter on
-// ids. It holds ids and filters only, never an example's text.
+// example's ids, each null with none, whether the Read row holds the cursor
+// (`example` then the queue cursor's example and `criterion` null), the two
+// filters and the text filter on ids. It holds ids, the Read row flag and
+// filters only, never an example's text. A value saved with no `read` field
+// reads as `read: false`.
 export interface LabelsPlace {
   criterion: string | null;
   example: string | null;
+  read: boolean;
   home: HomeFilter;
   state: StateFilter;
   filter: string;

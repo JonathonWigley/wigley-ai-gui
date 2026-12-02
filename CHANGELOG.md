@@ -9,6 +9,7 @@ changes for the user.
 ### Added
 
 - Every layout's kit draws Chat's step line (`kit.stepLine`), tool row (`kit.toolRow`) and a read-only forms question card (`kit.questionCard`), and names a step count as Chat does (`kit.stepCount`).
+- Labels has a Read mode: the Read row above the criteria opens the Read queue and a read view of each example with no criterion, read as wrong (`w`) or fine (`f`) with a note, skipped (`s`) and undone (`u`); criterion rows show a `draft` or `parked` Tag and count bad answers by reason.
 
 ### Changed
 

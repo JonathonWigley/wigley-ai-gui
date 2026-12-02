@@ -716,9 +716,12 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
 - **Labels** (`docs/features/grader-labels/design.md`): no side bar. The sheet holds two nested Splits, three panes side
   by side: criteria (`320px` at first), examples (`420px` at first) and the judge view taking the rest; in a narrow
   window they stack. The criteria pane is a header (its box hints and the edge prompt to the examples), the status line,
-  then one `row-list` row per criterion: the id, two Meters in the `normal` tone for the test half (`yes <n>/<need>`,
-  `no <n>/<need>`), `n/a · stale · dropped` counts as `fg-tertiary` detail, a `success` `calibrated` Tag when
-  calibrated, a `warning` `pool short <n>` Tag while the pool is short, and `<n> to go` (or `ready`) at the row's end.
+  the Read row (`Read`, then `<read> of <target>` as `fg-tertiary` detail once the queue was read), then one
+  `row-list` row per criterion: the id, an `accent` `draft` or a neutral `parked` Tag from its status, two Meters in
+  the `normal` tone for the test half (`yes <n>/<need>`, `no <n>/<need>`), the `n/a · bad · re-confirm · stale ·
+  dropped` counts above 0 as `fg-tertiary` detail, a second `fg-tertiary` line `bad <total>: <code> <n>, …` while bad
+  answers exist, a `success` `calibrated` Tag when calibrated, a `warning` `pool short <n>` Tag while the pool is
+  short, and `<n> to go` (or `ready`) at the row's end.
   The examples pane is a header (box hints, edge prompts), the filter bar, the filter box and the rows. The filter bar
   holds two chip groups, home (All, Private, Public) and state (To label, Labelled, Stale, Dropped, All), each a Button
   per value, `primary` while on and `ghost` while off, with its key as a control hint on the group's label. An example
@@ -745,7 +748,14 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   rows), the note, drop-reason and bad-note boxes in their InputFrames, `Dropped: <reason>` in `status-warning`, the
   note line (`fg-tertiary` for `No note.`) and the key row of KeyPrompts. Last, What the judge reads: a fold, closed at
   first, its header the chevron, the section header and the `za` hint, open showing the judge's text as preformatted
-  `font-mono` text that wraps (never markdown). Each empty pane shows one empty-state line.
+  `font-mono` text that wraps (never markdown). In Read mode, while the Read row holds the cursor, the examples pane
+  holds the Read queue: in place of the filter bar its header, the `R` hint and neutral Tags `<read> of <target>`,
+  `<n> kinds` and `<n> added in the last 10`; each row the example row's grid, with the `lock` Icon and a neutral
+  `private` Tag while private, the read as a Tag (`wrong` `error`, `fine` `success`, `—` for none), the task's first
+  line for a public example only, and the cursor prompt. The judge view becomes the read view: the head and the
+  conversation with no moment edge and nothing dimmed, no grading block and no judge text, then `Your read` in the
+  choice-row look (`w` Something went wrong, `f` Fine, the current read selected), the note box, the note line and the
+  key row. Each empty pane shows one empty-state line.
 - **Inbox** (`docs/features/work-inbox/design.md`): the section nav is the side bar, under an `Inbox` SectionHeader and
   the `sweep` key hint: a `row-list` row per section with its unseen open count at the end, in `fg-tertiary`, under two
   group headings in `text-11` semibold capitals in `fg-tertiary`: Threads (Needs you, You promised, Waiting on others,

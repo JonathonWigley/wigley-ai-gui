@@ -77,6 +77,15 @@
   order: 1;
 }
 
+/* The bad answers' line of a criterion row, a line of its own above the
+   bars. */
+.labels-criterion-bad {
+  color: var(--wg-fg-tertiary);
+  flex-basis: 100%;
+  font-size: var(--wg-text-12);
+  order: 1;
+}
+
 .labels-bar {
   align-items: center;
   display: inline-flex;
@@ -120,7 +129,8 @@
 /* The example row grid: the lock cell, the id, the split and answer Tags, the
    task line taking the rest; the cursor row's actions take a line of their
    own under it. */
-.ui-row.labels-example-row {
+.ui-row.labels-example-row,
+.ui-row.labels-queue-row {
   column-gap: var(--wg-space-2);
   display: grid;
   grid-template-columns:
@@ -135,6 +145,7 @@
 }
 
 .labels-example-row .ui-row-label,
+.labels-queue-row .ui-row-label,
 .labels-judge-id {
   font-family: var(--wg-font-mono);
 }

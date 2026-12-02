@@ -14,23 +14,25 @@ import type {
 //
 // Slots. A slot member places an element the app owns or fills:
 // - `status` → `div.labels-status-slot`, which takes no box of its own; the app draws the `status` part into it.
-// - `rows` (criteria) → `ol.labels-criteria-rows`; the app replaces its children with the `criterionRow`s.
-// - `filterBar` → `div.labels-filter-bar`; the app draws the `filters` part into it on each render.
+// - `rows` (criteria) → `ol.labels-criteria-rows`; the app replaces its children with the `readRow`, then the
+//   `criterionRow`s.
+// - `filterBar` → `div.labels-filter-bar`; the app draws the `filters` part into it on each render, or in Read mode
+//   the `queueHeader` once the queue was read.
 // - `filterBox` places the app's filter frame (`labels-filter`) and returns it; the app keeps the one frame and its
 //   input across every redraw.
-// - `rows` (examples) → `ol.labels-example-rows`; the app replaces its children with the `exampleRow`s, or the
-//   `empty` part, on each draw.
+// - `rows` (examples) → `ol.labels-example-rows`; the app replaces its children with the `exampleRow`s, or in Read
+//   mode the `queueRow`s, or the `empty` part, on each draw.
 // - `body` → `div.labels-judge-body`; the app draws `judgeHead`, `gradingBlock`, `conversation`, `answers` and
-//   `judgeText` into it, in that order.
-// - `noteBox`, `dropBox` and `badBox` (the `answers` part's) place the app's note, drop-reason and bad-note frames
-//   (`labels-note`, `labels-drop`, `labels-bad`) and return them; the app keeps each `hidden` while its box is closed.
-//   While `answers` does not draw, the app places them at the end of the judge body.
+//   `judgeText` into it, in that order; in Read mode `judgeHead`, `conversation` and `readAnswers`.
+// - `noteBox`, `dropBox` and `badBox` (the `answers` and `readAnswers` parts') place the app's note, drop-reason and
+//   bad-note frames (`labels-note`, `labels-drop`, `labels-bad`) and return them; the app keeps each `hidden` while its
+//   box is closed. While neither part draws, the app places them at the end of the judge body.
 // Each slot places once per draw: a slot called twice throws `<slot> placed twice`, which fails the part, so it
 // draws with `default`. A slot a part leaves out is appended at the end of the part's root.
-// The app sets the click on each `criterionRow` and `exampleRow` root and toggles `is-selected` and `is-cursor` there,
-// so a row gives `kit.row` no click.
+// The app sets the click on each `readRow`, `criterionRow`, `exampleRow` and `queueRow` root and toggles `is-selected`
+// and `is-cursor` there, so a row gives `kit.row` no click.
 //
-// The class names `labels-example-task` (an example row's task line) and `labels-judge-text` (the judge text's one
+// The class names `labels-example-task` (an example or queue row's task line) and `labels-judge-text` (the judge text's one
 // `pre`, present only while its fold is open) are part of this contract: the self-test reads them, so a layout keeps
 // them. So is the class `labels-entry` with `data-n="<n>"` on each conversation entry's root but a `divider`'s: the
 // app scrolls to a moment and toggles `is-cursor` on it through `[data-n]`.
@@ -63,17 +65,30 @@ export interface StatusInput {
   isEmpty: boolean;
 }
 
-// One criterion's row. `need` is the test answers of each value calibration needs; `testYes` and `testNo` the
-// test-split answers it holds; `na` the not-applicable answers of both splits; `stale` and `dropped` its stale labels
-// and dropped examples; `distance` the answers it still lacks (0 when ready); `poolShort` how many more unlabelled
-// test examples it needs than it has (0 when the pool holds enough); `isCalibrated` whether its newest calibration was
-// decisive.
+// The Read row, first in the criteria pane: `read` of `target` examples read once the queue was read, both 0 before;
+// `isSelected` while it holds the criteria cursor.
+export interface ReadRowInput {
+  read: number;
+  target: number;
+  isSelected: boolean;
+}
+
+// One criterion's row. `status` is `draft` for a criterion drafted from reads, `parked` for one no read supports,
+// `active` otherwise; `need` is the test answers of each value calibration needs; `testYes` and `testNo` the
+// test-split answers it holds; `na` the not-applicable answers of both splits; `bad.total` its bad answers and
+// `bad.line` the whole second detail line, `bad <total>: <code> <n>, …` in reason order with each code above 0, null
+// at 0; `reconfirm` the answers waiting to be re-confirmed; `stale` and `dropped` its stale labels and dropped
+// examples; `distance` the answers it still lacks (0 when ready); `poolShort` how many more unlabelled test examples
+// it needs than it has (0 when the pool holds enough); `isCalibrated` whether its newest calibration was decisive.
 export interface CriterionRowInput {
   id: string;
+  status: 'active' | 'draft' | 'parked';
   need: number;
   testYes: number;
   testNo: number;
   na: number;
+  bad: { total: number; line: string | null };
+  reconfirm: number;
   stale: number;
   dropped: number;
   distance: number;
@@ -110,11 +125,49 @@ export interface ExampleRowInput {
 }
 
 // Why the examples pane shows no rows: its examples being read, a read that failed (`problem` its line), none cut
-// for `criterion`, or filters that match none.
+// for `criterion`, or filters that match none; in Read mode the queue being read, its read failed (`problem` its
+// line), or an empty queue.
 export interface EmptyInput {
-  reason: 'reading' | 'failed' | 'noExamples' | 'filtered';
+  reason:
+    | 'reading'
+    | 'failed'
+    | 'noExamples'
+    | 'filtered'
+    | 'queueReading'
+    | 'queueFailed'
+    | 'queueEmpty';
   criterion: string | null;
   problem: string | null;
+}
+
+// The Read queue's header: `read` of `target` examples read, `kinds` the failure kinds grouped so far, and
+// `addedInLast10` the kinds the last 10 reads added, null before the first grouping.
+export interface QueueHeaderInput {
+  read: number;
+  target: number;
+  kinds: number;
+  addedInLast10: number | null;
+}
+
+// One Read queue row: its id, the first line of its task (null for a private example, whose task never shows), its
+// read's verdict (null before one), and `prompt` the actions on the cursor row, each drawn with
+// `kit.keyHint(parent, action.command, { label: action.label })`; empty on every other row.
+export interface QueueRowInput {
+  id: string;
+  task: string | null;
+  isPrivate: boolean;
+  verdict: 'wrong' | 'fine' | null;
+  isSelected: boolean;
+  prompt: readonly PromptActionInput[];
+}
+
+// The read view's answers: the current read's verdict (null before one), its note (`''` for none), the note waiting
+// to go with the next read (null for none), and `prompt` the key row's actions.
+export interface ReadAnswersInput {
+  verdict: 'wrong' | 'fine' | null;
+  note: string;
+  pendingNote: string | null;
+  prompt: readonly PromptActionInput[];
 }
 
 // The judge view's head. `kind` is `none` with no example under the cursor, `reading` while it is read, `failed`
@@ -270,21 +323,25 @@ export interface AnswersKit extends LabelsKit {
 export interface RowKit extends LabelsKit {}
 
 // A user layout defines only the parts it changes; `default` draws the rest. The `criteria`, `examples` and `judge`
-// panes are drawn into app-owned containers once per layout set; `criterionRow`, `filters`, `exampleRow` and `empty`
+// panes are drawn into app-owned containers once per layout set, and the `examples` and `judge` panes again each time
+// Read mode starts or ends; `readRow`, `criterionRow`, `filters`, `exampleRow`, `queueHeader`, `queueRow` and `empty`
 // on every render, one call per item; `status` on every render that changes its input, and again after each layout
-// set. Each of the five judge parts draws again only when its own input changed: `conversation` once per example
-// view read, and `judgeText` when the fold opens or closes or the text changed. Kit scopes: `criteria`, `status` and
+// set. Each judge part draws again only when its own input changed: `conversation` once per example view read, and
+// `judgeText` when the fold opens or closes or the text changed. Kit scopes: `criteria`, `status`, `readRow` and
 // `criterionRow` `labels.criteria`; `examples`, `filters`, `exampleRow` and `empty` `labels.examples`; `judge` and the
-// five judge parts `labels.judge`. A user layout draws the hints of its keys that are not vim keys itself: `rescan`
-// and `undo` in the criteria pane; `filter`, `rescan`, `cycleHome` and `cycleState` in the examples pane; the moment
-// edge prompts (`prevMoment`, `nextMoment`) in `gradingBlock`; in `answers` each row's answer key (`answerYes`,
+// five judge parts `labels.judge`. In Read mode the `examples` pane, `queueHeader`, `queueRow` and `empty` take
+// `labels.queue`, and the `judge` pane, `judgeHead`, `conversation` and `readAnswers` take `labels.read`. A user
+// layout draws the hints of its keys that are not vim keys itself: `rescan` and `undo` in the criteria pane;
+// `filter`, `rescan`, `cycleHome` and `cycleState` in the examples pane; `rescan` in `queueHeader`; the moment edge
+// prompts (`prevMoment`, `nextMoment`) in `gradingBlock`; in `answers` each row's answer key (`answerYes`,
 // `answerNo`, `answerNa`, `answerBad`), `keep` on the selected row while it waits to be re-confirmed, and the prompt's
-// actions; `toggleJudgeText` in `judgeText`; and the prompt's actions on an `exampleRow`. The pick's `pickBadReason`
-// keys live in the pushed `labels.badReason` scope, which no part draws in, so the pick draws its numbers 1 to 4 as
-// text.
+// actions; in `readAnswers` each row's key (`readWrong`, `readFine`) and the prompt's actions; `toggleJudgeText` in
+// `judgeText`; and the prompt's actions on an `exampleRow` and a `queueRow`. The pick's `pickBadReason` keys live in
+// the pushed `labels.badReason` scope, which no part draws in, so the pick draws its numbers 1 to 4 as text.
 export interface LabelsLayout {
   criteria?(parent: HTMLElement, kit: CriteriaKit): LabelsPane;
   status?(parent: HTMLElement, input: StatusInput, kit: LabelsKit): HTMLElement;
+  readRow?(parent: HTMLElement, input: ReadRowInput, kit: RowKit): HTMLElement;
   criterionRow?(
     parent: HTMLElement,
     input: CriterionRowInput,
@@ -302,6 +359,16 @@ export interface LabelsLayout {
     kit: RowKit,
   ): HTMLElement;
   empty?(parent: HTMLElement, input: EmptyInput, kit: LabelsKit): HTMLElement;
+  queueHeader?(
+    parent: HTMLElement,
+    input: QueueHeaderInput,
+    kit: LabelsKit,
+  ): HTMLElement;
+  queueRow?(
+    parent: HTMLElement,
+    input: QueueRowInput,
+    kit: RowKit,
+  ): HTMLElement;
   judge?(parent: HTMLElement, kit: JudgeKit): LabelsPane;
   judgeHead?(
     parent: HTMLElement,
@@ -327,6 +394,11 @@ export interface LabelsLayout {
     parent: HTMLElement,
     input: JudgeTextInput,
     kit: LabelsKit,
+  ): HTMLElement;
+  readAnswers?(
+    parent: HTMLElement,
+    input: ReadAnswersInput,
+    kit: AnswersKit,
   ): HTMLElement;
 }
 

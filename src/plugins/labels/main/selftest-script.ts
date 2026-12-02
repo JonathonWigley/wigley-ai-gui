@@ -45,11 +45,17 @@ function labelsGroups(): SelfTestGroup[] {
     },
     {
       keys: ['g', 'g'],
+      expect: line('read row'),
+      alsoExpect: [also('queue ex-101')],
+      why: 'The Read row is the first row, and the queue cursor starts on the first example not read yet.',
+    },
+    {
+      keys: ['j'],
       expect: line('criterion settles-or-asks'),
       alsoExpect: [also('example ex-101')],
       checksFit: true,
       screenshot: 'criteria',
-      why: 'The first read puts the example cursor on the first row to label.',
+      why: 'The still shows the Read row above the criteria. The first read puts the example cursor on the first row to label.',
     },
   ];
   const examples: SelfTestStep[] = [
@@ -97,6 +103,11 @@ function labelsGroups(): SelfTestGroup[] {
     { keys: ['z', 'a'], expect: line('judge text shown') },
     { keys: ['z', 'a'], expect: line('judge text hidden') },
   ];
+  const grading: SelfTestStep[] = [
+    { keys: ['<C-l>'], expect: line('moment 1 of 3') },
+    { keys: ['<C-l>'], expect: line('moment 2 of 3') },
+    { keys: ['<C-h>'], expect: line('moment 1 of 3') },
+  ];
   const answer: SelfTestStep[] = [
     { keys: ['i', ...'sample note', 'Enter'], expect: line('note set ex-101') },
     {
@@ -126,6 +137,22 @@ function labelsGroups(): SelfTestGroup[] {
       keys: ['u'],
       expect: line('undid ex-103'),
       why: 'ex-103 is stale again, so to label shows it and the cursor is on it.',
+    },
+  ];
+  const bad: SelfTestStep[] = [
+    { keys: ['b'], expect: line('bad box open') },
+    { keys: ['2'], expect: line('bad reason no-moment') },
+    {
+      keys: ['Enter'],
+      expect: line('answered ex-103 bad no-moment'),
+      alsoExpect: [also('example ex-105')],
+      why: "The undo's read landed, so the next to label after ex-103 is ex-105.",
+    },
+    {
+      keys: ['u'],
+      expect: line('undid ex-103'),
+      alsoExpect: [also('example ex-103')],
+      why: 'The undo puts the stale ex-103 back under the cursor.',
     },
   ];
   const drop: SelfTestStep[] = [
@@ -183,6 +210,40 @@ function labelsGroups(): SelfTestGroup[] {
       alsoExpect: [also('undid ex-201')],
     },
   ];
+  const keep: SelfTestStep[] = [
+    { keys: ['<A-l>'], expect: line('examples focused') },
+    {
+      keys: ['t', 't', 't', 't'],
+      expect: line('state all'),
+      alsoExpect: [also('example ex-201')],
+      why: 'Labelled moves the cursor to ex-204, stale to ex-203, dropped to none, and all to the first to label, ex-201.',
+    },
+    {
+      keys: ['K'],
+      expect: line('keep ignored: ex-201 waits for no re-confirm'),
+    },
+    {
+      keys: ['j', 'j'],
+      expect: line('example ex-203'),
+      alsoExpect: [also('example ex-202')],
+    },
+    {
+      keys: ['K'],
+      expect: line('kept ex-203'),
+      alsoExpect: [also('example ex-201')],
+      why: 'The next to label after ex-203 wraps to ex-201.',
+    },
+    {
+      keys: ['u'],
+      expect: line('undid ex-203'),
+      alsoExpect: [also('example ex-203')],
+    },
+    {
+      keys: ['t'],
+      expect: line('state toLabel'),
+      why: 'ex-203 waits again and stays under the cursor.',
+    },
+  ];
   const refused: SelfTestStep[] = [
     {
       writeFile: { path: LABELS_FIXTURE_REFUSE, text: '' },
@@ -197,23 +258,57 @@ function labelsGroups(): SelfTestGroup[] {
       expect: line('loaded 2 criteria'),
     },
   ];
+  const read: SelfTestStep[] = [
+    { keys: ['<A-h>'], expect: line('criteria focused') },
+    {
+      keys: ['g', 'g'],
+      expect: line('read row'),
+      alsoExpect: [also('queue ex-101')],
+    },
+    { keys: ['<A-l>'], expect: line('queue focused') },
+    {
+      keys: ['f'],
+      expect: line('read ex-101 fine'),
+      alsoExpect: [also('queue ex-103')],
+      why: 'The cursor passes ex-102, which is read.',
+    },
+    {
+      keys: ['s'],
+      expect: line('skipped ex-103'),
+      alsoExpect: [also('queue ex-105')],
+    },
+    {
+      keys: ['u'],
+      expect: line('undid read ex-101'),
+      alsoExpect: [also('queue ex-101')],
+    },
+    {
+      keys: ['Enter'],
+      expect: line('read focused'),
+      screenshot: 'read',
+      checksFit: true,
+      why: "The screenshot shows the queue header's counts over the queue, and the read view of ex-101 with no grading block and Your read under it.",
+    },
+    { keys: ['<A-h>', '<A-h>'], expect: line('criteria focused') },
+    {
+      keys: ['j'],
+      expect: line('criterion settles-or-asks'),
+      alsoExpect: [also('example ex-103')],
+      why: 'Leaving the Read row reads the criterion fresh, and ex-101 is labelled, so the first to label is the stale ex-103.',
+    },
+  ];
   const end: SelfTestStep[] = [
     {
       keys: ['<A-l>'],
       expect: line('examples focused'),
-      why: 'The across criteria group left the focus on the criteria.',
+      why: 'The read group left the focus on the criteria.',
     },
     { keys: ['<A-h>'], expect: line('criteria focused') },
-    {
-      keys: ['g', 'g'],
-      expect: line('criterion settles-or-asks'),
-      why: "The across criteria group's undo left the cursor on asks-before-guessing.",
-    },
   ];
   return [
     {
       name: 'open',
-      why: 'Space k l shows Labels, the nearer criterion first.',
+      why: 'Space k l shows Labels, the nearer criterion first, under the Read row.',
       steps: open,
     },
     {
@@ -227,6 +322,11 @@ function labelsGroups(): SelfTestGroup[] {
       steps: judge,
     },
     {
+      name: 'grading',
+      why: 'Ctrl+l and Ctrl+h step the moment cursor through the moments to look at.',
+      steps: grading,
+    },
+    {
       name: 'answer',
       why: 'y, n and a write and move to the next example to label; a note rides on the next answer.',
       steps: answer,
@@ -235,6 +335,11 @@ function labelsGroups(): SelfTestGroup[] {
       name: 'undo',
       why: 'u restores the answer before the last one and puts the cursor back on its example.',
       steps: undo,
+    },
+    {
+      name: 'bad',
+      why: 'b opens the reason pick, a number picks the reason, Enter sends the bad answer, and u undoes it.',
+      steps: bad,
     },
     {
       name: 'drop',
@@ -248,9 +353,19 @@ function labelsGroups(): SelfTestGroup[] {
       steps: acrossCriteria,
     },
     {
+      name: 'keep',
+      why: 'K keeps only an answer waiting to be re-confirmed, and u undoes the keep.',
+      steps: keep,
+    },
+    {
       name: 'refused',
       why: 'A doc-trial refusal shows its line, and R reads again once it is gone.',
       steps: refused,
+    },
+    {
+      name: 'read',
+      why: 'The Read row puts the queue and the read view in place: f writes a read and moves to the next unread, s skips, u undoes the read.',
+      steps: read,
     },
     {
       name: 'end',

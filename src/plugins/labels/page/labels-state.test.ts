@@ -7,6 +7,10 @@ import type {
   LabelsExampleView,
   LabelsPlace,
   LabelsState,
+  ReadsQueue,
+  ReadsQueueRow,
+  ReadVerdict,
+  ReadView,
 } from '../contract';
 import {
   initialLabelsPageState,
@@ -14,8 +18,12 @@ import {
   type LabelsPageState,
   labelsReducer,
   nextToLabel,
+  nextUnread,
+  noteFor,
   placeOf,
   poolShortfall,
+  readNoteFor,
+  scopeOf,
   visibleExamples,
 } from './labels-state';
 
@@ -25,6 +33,7 @@ function criterion(
   id: string,
   test: Partial<LabelCounts>,
   poolTest = 100,
+  dev: Partial<LabelCounts> = {},
 ): LabelsCriterion {
   return {
     id,
@@ -32,7 +41,7 @@ function criterion(
     pool: { test: poolTest, dev: 20 },
     labels: {
       test: { yes: 0, no: 0, na: 0, bad: 0, ...test },
-      dev: { yes: 0, no: 0, na: 0, bad: 0 },
+      dev: { yes: 0, no: 0, na: 0, bad: 0, ...dev },
     },
     stale: 0,
     dropped: 0,
@@ -153,11 +162,65 @@ function place(overrides: Partial<LabelsPlace> = {}): LabelsPlace {
   return {
     criterion: null,
     example: null,
+    read: false,
     home: 'all',
     state: 'toLabel',
     filter: '',
     ...overrides,
   };
+}
+
+function queueRow(
+  id: string,
+  verdict: ReadVerdict | null = null,
+): ReadsQueueRow {
+  return {
+    id,
+    private: false,
+    task: `${id} task`,
+    read: verdict === null ? null : { verdict, at: '2026-11-30T10:00:00Z' },
+  };
+}
+
+function queue(rows: ReadsQueueRow[]): ReadsQueue {
+  return {
+    target: 40,
+    read: rows.filter((each) => each.read !== null).length,
+    kinds: { count: 0, groupedAt: null, addedInLast10: null },
+    examples: rows,
+  };
+}
+
+function readView(example: string): ReadView {
+  return {
+    example: {
+      id: example,
+      private: false,
+      split: 'test',
+      dropped: null,
+      task: 'task',
+    },
+    evidence: [],
+    read: null,
+  };
+}
+
+// q2 is read, q1, q3 and q4 are not.
+const QUEUE = [
+  queueRow('q1'),
+  queueRow('q2', 'fine'),
+  queueRow('q3'),
+  queueRow('q4'),
+];
+
+function queueRead(rows: ReadsQueueRow[] = QUEUE): LabelsAction {
+  return { type: 'queueRead', queue: queue(rows) };
+}
+
+// a-near's rows read, then the Read row with `QUEUE` read, the queue cursor
+// on q1.
+function reading(): LabelsPageState {
+  return reduce(readNear(), { type: 'selectRead' }, queueRead());
 }
 
 describe('labels page state helpers', () => {
@@ -179,8 +242,23 @@ describe('labels page state helpers', () => {
       pool: 27,
       short: 38,
     },
-  ])('poolShortfall_$name', ({ test, pool, short }) => {
-    expect(poolShortfall(criterion('c', test, pool), NEED)).toBe(short);
+    {
+      name: 'test bad used up',
+      test: { yes: 10, no: 12, bad: 4 },
+      pool: 27,
+      short: 37,
+    },
+    {
+      name: 'dev bad leaves it',
+      test: { yes: 10, no: 12 },
+      dev: { bad: 4 },
+      pool: 27,
+      short: 33,
+    },
+  ])('poolShortfall_$name', ({ test, pool, short, ...rest }) => {
+    const dev = 'dev' in rest ? rest.dev : {};
+
+    expect(poolShortfall(criterion('c', test, pool, dev), NEED)).toBe(short);
   });
 
   // e1 public unlabelled, e2 private yes, e3 public stale, e4 private dropped
@@ -283,6 +361,7 @@ describe('labels page state helpers', () => {
     expect(placeOf(state)).toEqual({
       criterion: 'a-near',
       example: 'e1',
+      read: false,
       home: 'public',
       state: 'toLabel',
       filter: 'e',
@@ -722,6 +801,252 @@ describe('labelsReducer', () => {
     moment: number | null;
   }[])('stepMoment_StepsAndClamps_$name', ({ state, actions, moment }) => {
     expect(reduce(state(), ...actions).moment).toBe(moment);
+  });
+
+  it.each([
+    { focus: 'criteria', isReading: false, scope: 'criteria' },
+    { focus: 'examples', isReading: false, scope: 'examples' },
+    { focus: 'judge', isReading: false, scope: 'judge' },
+    { focus: 'criteria', isReading: true, scope: 'criteria' },
+    { focus: 'examples', isReading: true, scope: 'queue' },
+    { focus: 'judge', isReading: true, scope: 'read' },
+  ] as const)(
+    'scopeOf_MapsPaneAndMode_$focus_$isReading',
+    ({ focus, isReading, scope }) => {
+      expect(scopeOf(focus, isReading)).toBe(scope);
+    },
+  );
+
+  it.each([
+    { name: 'next after, past a read row', from: 'q1', next: 'q3' },
+    { name: 'the row after', from: 'q3', next: 'q4' },
+    { name: 'wraps to the top', from: 'q4', next: 'q1' },
+    { name: 'from not in rows', from: 'zz', next: 'q1' },
+    {
+      name: 'every other row read',
+      rows: [queueRow('q1'), queueRow('q2', 'wrong'), queueRow('q3', 'fine')],
+      from: 'q1',
+      next: null,
+    },
+  ])('nextUnread_SkipsReadRowsAndWraps_$name', ({ from, next, ...rest }) => {
+    const rows = rest.rows ?? QUEUE;
+
+    expect(nextUnread(rows, from)).toBe(next);
+  });
+
+  it.each([
+    {
+      name: 'gg from a criterion',
+      state: () => reduce(readNear(), { type: 'selectCriterion', id: 'b-far' }),
+      to: 'top',
+      isReading: true,
+      criterion: null,
+    },
+    {
+      name: 'k from the first criterion',
+      state: () => readNear(),
+      to: 'up',
+      isReading: true,
+      criterion: null,
+    },
+    {
+      name: 'j from the Read row',
+      state: reading,
+      to: 'down',
+      isReading: false,
+      criterion: 'a-near',
+    },
+    {
+      name: 'G from the Read row',
+      state: reading,
+      to: 'bottom',
+      isReading: false,
+      criterion: 'b-far',
+    },
+    {
+      name: 'k on the Read row stays',
+      state: reading,
+      to: 'up',
+      isReading: true,
+      criterion: null,
+    },
+  ] as const)(
+    'readRow_Moves_$name',
+    ({ state, to, isReading, criterion: cursor }) => {
+      const moved = reduce(state(), { type: 'move', pane: 'criteria', to });
+
+      expect([moved.isReading, moved.criterion]).toEqual([isReading, cursor]);
+    },
+  );
+
+  it('readRow_LeftAndVisitedAgain_KeepsTheQueueCursor', () => {
+    const left = reduce(
+      reading(),
+      { type: 'move', pane: 'examples', to: 'down' },
+      { type: 'move', pane: 'criteria', to: 'down' },
+    );
+    const back = reduce(left, { type: 'selectRead' });
+
+    expect([left.isReading, back.isReading, back.readExample]).toEqual([
+      false,
+      true,
+      'q2',
+    ]);
+  });
+
+  it('slot_WhileReading_LeavesCriterionNull', () => {
+    const state = reduce(reading(), {
+      type: 'slot',
+      value: ready([FAR, NEAR]),
+    });
+
+    expect([state.isReading, state.criterion]).toEqual([true, null]);
+  });
+
+  it.each([
+    {
+      name: 'the restore example held',
+      state: () => started(place({ read: true, example: 'q3' })),
+      rows: QUEUE,
+      cursor: 'q3',
+    },
+    {
+      name: 'the restore example missing falls to the first unread',
+      state: () => started(place({ read: true, example: 'gone' })),
+      rows: QUEUE,
+      cursor: 'q1',
+    },
+    {
+      name: 'the kept queue cursor',
+      state: () =>
+        reduce(reading(), { type: 'move', pane: 'examples', to: 'bottom' }),
+      rows: QUEUE,
+      cursor: 'q4',
+    },
+    {
+      name: 'every row read gives the first row',
+      state: () => reduce(readNear(), { type: 'selectRead' }),
+      rows: [queueRow('q1', 'fine'), queueRow('q2', 'wrong')],
+      cursor: 'q1',
+    },
+    {
+      name: 'an empty queue gives none',
+      state: () => reduce(readNear(), { type: 'selectRead' }),
+      rows: [],
+      cursor: null,
+    },
+  ])('queueRead_PlacesTheCursor_$name', ({ state, rows, cursor }) => {
+    const placed = reduce(state(), queueRead(rows));
+
+    expect([placed.readExample, placed.readRestore]).toEqual([cursor, null]);
+  });
+
+  it.each([
+    {
+      name: 'queue out of read mode',
+      state: readNear,
+      action: queueRead(),
+    },
+    {
+      name: 'view out of read mode',
+      state: () => reduce(reading(), { type: 'selectCriterion', id: 'a-near' }),
+      action: { type: 'readViewRead', example: 'q1', view: readView('q1') },
+    },
+    {
+      name: 'view for another example',
+      state: reading,
+      action: { type: 'readViewRead', example: 'q3', view: readView('q3') },
+    },
+    {
+      name: 'view failure for another example',
+      state: reading,
+      action: { type: 'readViewFailed', example: 'q3', problem: 'unreadable' },
+    },
+  ] satisfies {
+    name: string;
+    state: () => LabelsPageState;
+    action: LabelsAction;
+  }[])(
+    'readReplies_OutOfReadModeOrForAnotherExample_Ignored_$name',
+    ({ state, action }) => {
+      const before = state();
+
+      expect(labelsReducer(before, action)).toBe(before);
+    },
+  );
+
+  it('place_SavesAndRestoresReadMode', () => {
+    const saved = placeOf(
+      reduce(reading(), { type: 'move', pane: 'examples', to: 'down' }),
+    );
+    const restored = initialLabelsPageState(saved);
+    const { read: _read, ...savedBeforeRead } = place({
+      criterion: 'b-far',
+      example: 'e2',
+    });
+    const legacy = initialLabelsPageState(savedBeforeRead as LabelsPlace);
+
+    expect(saved).toMatchObject({ read: true, criterion: null, example: 'q2' });
+    expect([
+      restored.isReading,
+      restored.readRestore,
+      restored.restore,
+    ]).toEqual([true, 'q2', null]);
+    expect([legacy.isReading, legacy.restore]).toEqual([
+      false,
+      { criterion: 'b-far', example: 'e2' },
+    ]);
+  });
+
+  it('setNote_ReadNoteAndLabelNoteForOneExample_OneWaits', () => {
+    const state = reduce(
+      readNear(),
+      { type: 'setNote', criterion: 'a-near', example: 'e1', text: 'label' },
+      { type: 'selectRead' },
+      { type: 'setNote', criterion: null, example: 'e1', text: 'read' },
+    );
+
+    expect([
+      readNoteFor(state, 'e1'),
+      noteFor(state, { criterion: 'a-near', example: 'e1' }),
+    ]).toEqual(['read', null]);
+  });
+
+  it.each([
+    { name: 'moves to next', hasUserMoved: false, next: 'q3', cursor: 'q3' },
+    { name: 'none next stays', hasUserMoved: false, next: null, cursor: 'q1' },
+    {
+      name: 'after a user move stays',
+      hasUserMoved: true,
+      next: 'q3',
+      cursor: 'q1',
+    },
+  ])('readWritten_$name', ({ hasUserMoved, next, cursor }) => {
+    const state = reduce(
+      reading(),
+      { type: 'setNote', criterion: null, example: 'q1', text: 'why' },
+      { type: 'readWritten', example: 'q1', next, hasUserMoved },
+    );
+
+    expect([state.readExample, state.pendingNote]).toEqual([cursor, null]);
+  });
+
+  it.each([
+    { name: 'held moves at once', example: 'q3', cursor: 'q3', restore: null },
+    {
+      name: 'not held waits for the queue',
+      example: 'q9',
+      cursor: 'q1',
+      restore: 'q9',
+    },
+  ])('readUndone_$name', ({ example, cursor, restore }) => {
+    const state = reduce(reading(), {
+      type: 'readUndone',
+      example,
+      hasUserMoved: false,
+    });
+
+    expect([state.readExample, state.readRestore]).toEqual([cursor, restore]);
   });
 
   it('toggleJudgeText_StartsClosedThenFlips', () => {

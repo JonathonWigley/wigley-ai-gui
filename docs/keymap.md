@@ -71,9 +71,9 @@ hjkl is the direction in every layer; the modifier picks the verb.
   the editor), key repeat supplying the speed, and `Ctrl+Shift+j`/`Ctrl+Shift+k` scroll half a page, Shift being the
   bigger step. The views are the doc, its editor too while editing, the chat transcript, the session hub, an open
   agent-strip box's tool list, the form and its review, the primer card and its review, the audio picker's list, the
-  Backlog review pane, the Labels judge view, the Board's and the Inbox's detail panes, the Practice problem pane and console, the Factory
+  Backlog review pane, the Labels judge view and read view, the Board's and the Inbox's detail panes, the Practice problem pane and console, the Factory
   card and its apply sheet, the gallery and the key help; the docs tree takes both pairs and scrolls the doc beside it. The Backlog table takes both pairs
-  too and scrolls the review pane, the Labels example list scrolls the judge view, and the Schedules list and details both scroll the details pane. In the editor
+  too and scrolls the review pane, the Labels example list scrolls the judge view and the Read queue the read view, and the Schedules list and details both scroll the details pane. In the editor
   the line scroll keeps the cursor unless it would leave the view, as vim's `Ctrl+e`/`Ctrl+y` do, and the half page
   moves it with the scroll in visual mode, as vim's `Ctrl+d`/`Ctrl+u` do; in visual mode the selection grows or shrinks
   with the cursor. Other list views with a cursor (settings, the pickers, the chat session list) move with `j`/`k` and
@@ -89,7 +89,7 @@ hjkl is the direction in every layer; the modifier picks the verb.
   ahead of a box's vim, as Ctrl chords do.
 - **Ctrl+n** opens the new-session prompt with only its folder and profile steps, from every main view and its boxes in
   every vim mode: Sessions with nothing shown, the Sessions list, the Chat tab, its session hub and its agent strip, the
-  docs tree, doc and the doc's right column, the Backlog table, review pane and chunk strip, the Labels criteria, examples and judge view, the Inbox sections, list and draft
+  docs tree, doc and the doc's right column, the Backlog table, review pane and chunk strip, the Labels criteria, examples and judge view and its Read queue and read view, the Inbox sections, list and draft
   box, the Board, the Settings sections, rows
   and Leader menu panes, the gallery, a form and its review, the primer's columns, card and review, the audio picker's
   list, the note popup, the Schedules list, details and editor, the Builds list and job graph, the Factory overview, walk,
@@ -144,9 +144,9 @@ hjkl is the direction in every layer; the modifier picks the verb.
   returns to the focused pane.
 - **Every list picker** takes the same keys: `j`/`k`, `gg`/`G`, `Enter` and `l` choose, `/` filters, `Esc` closes.
 - **Every pane that scrolls or holds rows** takes vim's `gg`/`G` (top and bottom) and `j`/`k` (a row, or a line where
-  the pane has no rows): the doc, the Backlog review pane, the Labels judge view, the form and its review, the primer card and its review, the
+  the pane has no rows): the doc, the Backlog review pane, the Labels judge view and read view, the form and its review, the primer card and its review, the
   audio picker's list, the session hub (its section heads), the doc's right column, the Practice problem pane, the
-  gallery, the key help and the Inbox list; the Backlog table and the Labels criteria and example lists move a row, and the Board moves a card, with `h`/`l`
+  gallery, the key help and the Inbox list; the Backlog table and the Labels criteria and example lists and Read queue move a row, and the Board moves a card, with `h`/`l`
   between its columns. The doc's right column also opens its cursor row on `Enter`
   or `l` and returns to the doc on `Esc`. The right bar's system stats panel (scope `system-stats.panel`) moves its
   process rows with `j`/`k` and `gg`/`G`, cycles its sort column on `s`, opens a group on `Enter` or `l` and closes it

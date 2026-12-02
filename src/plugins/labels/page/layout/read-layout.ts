@@ -6,17 +6,21 @@ import type { LabelsLayout } from '../../layouts/layout';
 const LAYOUT_PARTS: Record<keyof LabelsLayout, true> = {
   criteria: true,
   status: true,
+  readRow: true,
   criterionRow: true,
   examples: true,
   filters: true,
   exampleRow: true,
   empty: true,
+  queueHeader: true,
+  queueRow: true,
   judge: true,
   judgeHead: true,
   gradingBlock: true,
   conversation: true,
   answers: true,
   judgeText: true,
+  readAnswers: true,
 };
 
 // The Labels layout a user's `layout.js` module exports as its default. A

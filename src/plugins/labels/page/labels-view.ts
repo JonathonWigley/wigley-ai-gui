@@ -56,6 +56,7 @@ import {
   distanceToCalibrate,
   type LabelsChannel,
   type LabelsCriterion,
+  type LabelsExample,
   type LabelsExampleRow,
   type LabelsExampleView,
   type LabelsPlace,
@@ -63,14 +64,20 @@ import {
   type LabelsWriteResult,
   labelsSelectCriterionCommand,
   labelsSelectExampleCommand,
+  type ReadsQueue,
+  type ReadsQueueRow,
+  type ReadVerdict,
+  type ReadView,
 } from '../contract';
 import defaultLayout from '../layouts/default/layout.js';
 import type {
   AnswersInput,
+  AnswersKit,
   CompleteLabelsLayout,
   ConversationEntry,
   CriterionRowInput,
   DiffSegment,
+  EmptyInput,
   ExampleRowInput,
   GradingBlockInput,
   JudgeHeadInput,
@@ -78,6 +85,8 @@ import type {
   LabelsLayout,
   LabelValue,
   MomentPin,
+  QueueRowInput,
+  ReadAnswersInput,
 } from '../layouts/layout';
 import type { labelsManifest } from '../manifest';
 import {
@@ -94,16 +103,21 @@ import {
   emptyReason,
   HOME_FILTERS,
   initialLabelsPageState,
+  isCursorSettled,
   type LabelsAction,
   type LabelsFocus,
   type LabelsPageState,
   labelsReducer,
   momentCount,
   nextToLabel,
+  nextUnread,
   noteFor,
   placeOf,
   poolShortfall,
+  queueEmptyReason,
+  readNoteFor,
   STATE_FILTERS,
+  scopeOf,
   visibleExamples,
   waitingUndo,
 } from './labels-state';
@@ -124,6 +138,7 @@ const CRITERIA_SPLIT = { initial: 320, min: 240, endMin: 600 };
 const EXAMPLES_SPLIT = { initial: 420, min: 300, endMin: 280 };
 
 const NO_CRITERION = 'No criterion';
+const READ_CONTEXT = 'Read';
 
 // The cursor prompt of an example that is kept, of one waiting to be
 // re-confirmed, and of one dropped.
@@ -153,6 +168,20 @@ const ANSWERS_PROMPT: readonly [LabelsCommand, string][] = [
   ['drop', 'drop'],
   ['undo', 'undo'],
 ];
+// The queue cursor row's prompt, and the read answers' key row under the
+// verdict rows, which carry the verdict keys themselves.
+const QUEUE_PROMPT: readonly [LabelsCommand, string][] = [
+  ['readWrong', 'wrong'],
+  ['readFine', 'fine'],
+  ['skip', 'skip'],
+  ['note', 'note'],
+  ['undo', 'undo'],
+];
+const READ_ANSWERS_PROMPT: readonly [LabelsCommand, string][] = [
+  ['skip', 'skip'],
+  ['note', 'note'],
+  ['undo', 'undo'],
+];
 
 const ANSWER_VALUES: readonly LabelValue[] = ['yes', 'no', 'na', 'bad'];
 
@@ -173,12 +202,13 @@ export type LabelsCommand = Exclude<
   | 'goToMoment'
 >;
 
-// A box with a text input: the id filter, the note or drop box, or the bad
+// A box with a text input: the id filter, the note or drop box, the bad
 // note box with the reason picked, each but the filter with the criterion
-// and example it opened on.
+// and example it opened on, or the note box on a queue example.
 type TextBox =
   | { kind: 'filter'; scope: PushedScope }
   | { kind: 'note' | 'drop'; scope: PushedScope; pair: CursorPair }
+  | { kind: 'readNote'; scope: PushedScope; example: string }
   | { kind: 'bad'; scope: PushedScope; pair: CursorPair; reason: BadReason };
 
 // The one box open over the base scope: a text box, or the bad-example
@@ -209,13 +239,18 @@ interface JudgeModel {
   reworded: DiffSegment[] | null;
 }
 
+// The answers holder's draw: the grading answers, or the read view's.
+type AnswersDraw =
+  | { kind: 'grade'; input: AnswersInput }
+  | { kind: 'read'; input: ReadAnswersInput };
+
 // Each judge part's input for one render; null for a part that draws
 // nothing.
 interface JudgeInputs {
   judgeHead: JudgeHeadInput;
   gradingBlock: GradingBlockInput | null;
   conversation: { entries: readonly ConversationEntry[] } | null;
-  answers: AnswersInput | null;
+  answers: AnswersDraw | null;
   judgeText: JudgeTextInput | null;
 }
 
@@ -242,6 +277,7 @@ export interface LabelsViewDeps {
   state: LayoutState;
   // The commands a layout's kit runs by qualified id.
   commands: KitCommands;
+  // Sets the keys' scope: the focus pane's, `queue` and `read` in Read mode.
   setScope(scope: LabelsBaseScope): void;
   // Sets the divider the resize keys move, after each `setScope`.
   setResizeTarget(target: ResizeTarget | null): void;
@@ -254,7 +290,8 @@ export interface LabelsViewDeps {
   // `labels.selectExample`.
   runKey<A>(key: CommandKey<A>, arg: A): void;
   isShown(): boolean;
-  // The title bar's detail: the cursor criterion's id, or `No criterion`.
+  // The title bar's detail: `Read` in Read mode, else the cursor criterion's
+  // id, or `No criterion`.
   setContext(detail: string): void;
   // The `labels.state` slot's value now; `NO_LABELS_STATE` before the first.
   labelsState(): LabelsState;
@@ -265,20 +302,26 @@ export interface LabelsViewDeps {
 }
 
 // Labels mode's view, logging under `labels`: the criteria pane beside the
-// cursor criterion's examples beside the judge view of the cursor example.
-// Every decision about what shows lives in `labelsReducer`; the view draws its
-// state after each change, through the layout picked for each part, and draws
-// with `default` until the first `setLayouts`. It asks main for a criterion's
-// examples and an example's judge view once the cursor rests `READ_REST_MS`,
-// and drops a reply a later ask replaced. It writes nothing itself: each
-// answer, drop, undrop and undo is one channel call at a time.
+// cursor criterion's examples beside the judge view of the cursor example,
+// or, while the Read row holds the criteria cursor, beside the Read queue
+// and the read view of the queue cursor's example. Every decision about what
+// shows lives in `labelsReducer`; the view draws its state after each change,
+// through the layout picked for each part, and draws with `default` until
+// the first `setLayouts`. It asks main for a criterion's examples, an
+// example's judge view, the queue and a queue example's read view once the
+// cursor rests `READ_REST_MS`, and drops a reply a later ask replaced. It
+// writes nothing itself: each answer, drop, undrop, read and undo is one
+// channel call at a time.
 export interface LabelsView {
   sheet: HTMLElement;
   // Takes the `labels.state` slot's value: at start, and on each change.
   load(): void;
   // Main's `changed`: reads the cursor criterion's examples and the cursor
-  // example's view again at once.
+  // example's view again at once; in Read mode the queue and the queue
+  // cursor's read view.
   changed(): void;
+  // Resolves once every read the cursors wait on has landed or failed.
+  readsSettled(): Promise<void>;
   shown(): void;
   // Main takes the keys back: the pane that held them takes them.
   focusMain(): void;
@@ -463,6 +506,7 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       case 'filter':
         return filterBox;
       case 'note':
+      case 'readNote':
         return noteBox;
       case 'drop':
         return dropBox;
@@ -474,18 +518,28 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
   const openBoxInput = (box: OpenBox): HTMLInputElement | null =>
     box.kind === 'badReason' ? null : textBoxOf(box);
   let isDisposed = false;
-  let shownFocus: LabelsFocus | null = null;
+  let shownScope: LabelsBaseScope | null = null;
+  let shownContext: string | null = null;
   let shownCriterion: string | null = null;
   let shownExample: string | null = null;
+  let shownReading = false;
+  let shownReadExample: string | null = null;
+  // The mode the examples and judge panes last drew in, whose kits take the
+  // queue and read scopes in Read mode.
+  let panesReading: boolean | null = null;
   // True while a click's `focusin` hands a pane the keys: the click already
   // put the DOM focus where it belongs, so `syncFocus` leaves it there.
   let isFocusFromClick = false;
   // The status input drawn last, as JSON; null to draw again.
   let statusDrawKey: string | null = null;
-  // The example the judge parts last drew, whose scroll a redraw keeps.
+  // The example the judge parts last drew, with its mode, whose scroll a
+  // redraw keeps.
   let judgeExample: string | null = null;
   // The judge model of the last landed view.
   let judgeModel: JudgeModel | null = null;
+  // The conversation of the last landed read view.
+  let readEntries: { view: ReadView; entries: ConversationEntry[] } | null =
+    null;
   // The moment cursor the judge last showed, and the entry it marks.
   let shownMoment: number | null = null;
   let momentEntry: HTMLElement | null = null;
@@ -496,8 +550,11 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
   let userMoves = 0;
 
   // ── Drawing ────────────────────────────────────────────────────────────
-  // Draws the three panes again, then every part in them.
+  // Draws the three panes again, then every part in them, the examples and
+  // judge panes with the scopes of the mode now.
   const drawPanes = () => {
+    const { isReading } = store.get();
+    panesReading = isReading;
     statusDrawKey = null;
     for (const part of JUDGE_PARTS) {
       holders[part].key = undefined;
@@ -526,7 +583,7 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       ] as const;
       const [bar, box, rows] = slots;
       const pane = examples(into, {
-        ...kitFor('examples', rollback),
+        ...kitFor(scopeOf('examples', isReading), rollback),
         filterBar: bar.place,
         filterBox: box.place,
         rows: rows.place,
@@ -539,7 +596,7 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     parts.redraw('judge', judgePane, (judge, into, rollback) => {
       const body = appSlot(judgeBody, 'body', rollback);
       const pane = judge(into, {
-        ...kitFor('judge', rollback),
+        ...kitFor(scopeOf('judge', isReading), rollback),
         body: body.place,
       });
       body.placeIfLeftOut(pane.element);
@@ -564,11 +621,39 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     }));
   };
 
+  // The Read row, first in the criteria rows once the labels were read.
+  const drawReadRow = (state: LabelsPageState) => {
+    if (state.status !== 'ready' && state.status !== 'refused') {
+      return;
+    }
+    const input = {
+      read: state.queue?.read ?? 0,
+      target: state.queue?.target ?? 0,
+      isSelected: state.isReading,
+    };
+    const drawn = parts.draw(
+      'readRow',
+      criteriaRows,
+      (readRow, into, rollback) => ({
+        element: readRow(into, input, kitFor('criteria', rollback)),
+      }),
+    );
+    criterionDraws.push(drawn);
+    const root = drawn.built.element;
+    rowAction(root, () => deps.run(qualify(PLUGIN_ID, 'selectRead')));
+    root.classList.toggle('is-selected', state.isReading);
+    root.classList.toggle(
+      'is-cursor',
+      state.isReading && state.focus === 'criteria' && openBox === null,
+    );
+  };
+
   const drawCriteria = (state: LabelsPageState) => {
     const heldDraws = criterionDraws;
     criterionDraws = [];
     disposeDraws(heldDraws);
     criteriaRows.replaceChildren();
+    drawReadRow(state);
     for (const criterion of state.criteria) {
       const drawn = parts.draw(
         'criterionRow',
@@ -602,14 +687,51 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       ?.scrollIntoView({ block: 'nearest' });
   };
 
+  // Draws the filters into the filter bar, or in Read mode the queue header
+  // once the queue was read, the bar hidden until then.
   const drawFilters = (state: LabelsPageState) => {
-    parts.redraw('filters', filterBar, (filters, into, rollback) => ({
-      element: filters(
-        into,
-        { home: state.home, state: state.state, filter: state.filter },
-        kitFor('examples', rollback),
-      ),
-    }));
+    if (!state.isReading) {
+      filterBar.hidden = false;
+      parts.redraw('filters', filterBar, (filters, into, rollback) => ({
+        element: filters(
+          into,
+          { home: state.home, state: state.state, filter: state.filter },
+          kitFor('examples', rollback),
+        ),
+      }));
+      return;
+    }
+    const { queue } = state;
+    filterBar.hidden = queue === null;
+    if (queue === null) {
+      return;
+    }
+    const input = {
+      read: queue.read,
+      target: queue.target,
+      kinds: queue.kinds.count,
+      addedInLast10: queue.kinds.addedInLast10,
+    };
+    parts.redraw(
+      'queueHeader',
+      filterBar,
+      (queueHeader, into, rollback) => ({
+        element: queueHeader(into, input, kitFor('queue', rollback)),
+      }),
+      'filters',
+    );
+  };
+
+  // Draws the examples pane's empty line `input`, when there is one.
+  const drawEmpty = (input: EmptyInput | null, scope: LabelsBaseScope) => {
+    if (input === null) {
+      return;
+    }
+    exampleDraws.push(
+      parts.draw('empty', exampleRows, (empty, into, rollback) => ({
+        element: empty(into, input, kitFor(scope, rollback)),
+      })),
+    );
   };
 
   const drawExamples = (state: LabelsPageState) => {
@@ -617,6 +739,59 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     exampleDraws = [];
     disposeDraws(heldDraws);
     exampleRows.replaceChildren();
+    if (state.isReading) {
+      drawQueueRows(state);
+    } else {
+      drawExampleRows(state);
+    }
+    examplesPane.classList.toggle(
+      'is-pane-inactive',
+      state.focus !== 'examples',
+    );
+    filterFrame.hidden =
+      state.isReading ||
+      (openBox?.kind !== 'filter' && state.filter.trim() === '');
+    if (openBox?.kind !== 'filter') {
+      filterBox.value = state.filter;
+    }
+    exampleRows
+      .querySelector('.is-selected')
+      ?.scrollIntoView({ block: 'nearest' });
+  };
+
+  const drawQueueRows = (state: LabelsPageState) => {
+    for (const row of state.queue?.examples ?? []) {
+      const isSelected = row.id === state.readExample;
+      const drawn = parts.draw(
+        'queueRow',
+        exampleRows,
+        (queueRow, into, rollback) => ({
+          element: queueRow(
+            into,
+            queueRowInput(row, isSelected),
+            kitFor('queue', rollback),
+          ),
+        }),
+      );
+      exampleDraws.push(drawn);
+      const root = drawn.built.element;
+      rowAction(root, () => deps.runKey(labelsSelectExampleCommand, row.id));
+      root.classList.toggle('is-selected', isSelected);
+      root.classList.toggle(
+        'is-cursor',
+        isSelected && state.focus === 'examples' && openBox === null,
+      );
+    }
+    const reason = queueEmptyReason(state);
+    drawEmpty(
+      reason === null
+        ? null
+        : { reason, criterion: null, problem: state.queueProblem },
+      'queue',
+    );
+  };
+
+  const drawExampleRows = (state: LabelsPageState) => {
     for (const row of visibleExamples(state)) {
       const isSelected = row.id === state.example;
       const drawn = parts.draw(
@@ -640,33 +815,16 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       );
     }
     const reason = emptyReason(state);
-    if (reason !== null) {
-      exampleDraws.push(
-        parts.draw('empty', exampleRows, (empty, into, rollback) => ({
-          element: empty(
-            into,
-            {
-              reason,
-              criterion: state.criterion,
-              problem: state.examplesProblem,
-            },
-            kitFor('examples', rollback),
-          ),
-        })),
-      );
-    }
-    examplesPane.classList.toggle(
-      'is-pane-inactive',
-      state.focus !== 'examples',
+    drawEmpty(
+      reason === null
+        ? null
+        : {
+            reason,
+            criterion: state.criterion,
+            problem: state.examplesProblem,
+          },
+      'examples',
     );
-    filterFrame.hidden =
-      openBox?.kind !== 'filter' && state.filter.trim() === '';
-    if (openBox?.kind !== 'filter') {
-      filterBox.value = state.filter;
-    }
-    exampleRows
-      .querySelector('.is-selected')
-      ?.scrollIntoView({ block: 'nearest' });
   };
 
   // The judge model of `view`, computed once per landed view.
@@ -677,9 +835,24 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     return judgeModel;
   };
 
+  // The conversation of `view`, built once per landed read view.
+  const readEntriesOf = (view: ReadView): ConversationEntry[] => {
+    if (readEntries?.view !== view) {
+      readEntries = {
+        view,
+        entries: conversationEntries(view.evidence, 'read'),
+      };
+    }
+    return readEntries.entries;
+  };
+
   // Each judge part's input now; every part but the head null while the
-  // head shows no example, and all null while no criterion exists.
+  // head shows no example, and all null while no criterion exists outside
+  // Read mode.
   const judgeInputs = (state: LabelsPageState): JudgeInputs | null => {
+    if (state.isReading) {
+      return readInputs(state);
+    }
     if (state.criteria.length === 0) {
       return null;
     }
@@ -687,13 +860,7 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     const { view } = state;
     const pair = cursorPair(state);
     if (head.kind !== 'shown' || view === null || pair === null) {
-      return {
-        judgeHead: head,
-        gradingBlock: null,
-        conversation: null,
-        answers: null,
-        judgeText: null,
-      };
+      return headOnly(head);
     }
     const model = modelOf(view);
     const dropped = cursorRow(state)?.dropped ?? view.example.dropped;
@@ -701,28 +868,60 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       judgeHead: head,
       gradingBlock: gradingBlockInput(view, model, state.moment),
       conversation: { entries: model.entries },
-      answers: answersInput(view, model, {
-        isBadPickOpen: openBox?.kind === 'badReason',
-        dropped,
-        pendingNote: noteFor(state, pair),
-      }),
+      answers: {
+        kind: 'grade',
+        input: answersInput(view, model, {
+          isBadPickOpen: openBox?.kind === 'badReason',
+          dropped,
+          pendingNote: noteFor(state, pair),
+        }),
+      },
       judgeText: { text: view.text, isShown: state.isJudgeTextShown },
     };
   };
 
-  // Each judge part's draw key: the small inputs as JSON, the conversation
-  // by its landed view and the judge text by its sha, never its text.
+  // The read view's parts: the head, then once the view landed the
+  // conversation and the read answers; no grading block and no judge text.
+  const readInputs = (state: LabelsPageState): JudgeInputs => {
+    const head = readHeadInput(state);
+    const view = state.readView;
+    const example = state.readExample;
+    if (head.kind !== 'shown' || view === null || example === null) {
+      return headOnly(head);
+    }
+    return {
+      judgeHead: head,
+      gradingBlock: null,
+      conversation: { entries: readEntriesOf(view) },
+      answers: {
+        kind: 'read',
+        input: {
+          verdict: view.read?.verdict ?? null,
+          note: view.read?.note ?? '',
+          pendingNote: readNoteFor(state, example),
+          prompt: promptOf(READ_ANSWERS_PROMPT),
+        },
+      },
+      judgeText: null,
+    };
+  };
+
+  // Each judge part's draw key: the small inputs as JSON with the mode, the
+  // conversation by its landed view and the judge text by its sha, never its
+  // text.
   const judgeKeys = (
     state: LabelsPageState,
     inputs: JudgeInputs | null,
   ): Record<JudgePart, unknown> => {
+    const mode = scopeOf('judge', state.isReading);
     const json = (input: object | null) =>
-      input === null ? null : JSON.stringify(input);
+      input === null ? null : `${mode}:${JSON.stringify(input)}`;
     const judgeText = inputs?.judgeText ?? null;
+    const landedView = state.isReading ? state.readView : state.view;
     return {
       judgeHead: json(inputs?.judgeHead ?? null),
       gradingBlock: json(inputs?.gradingBlock ?? null),
-      conversation: (inputs?.conversation ?? null) === null ? null : state.view,
+      conversation: (inputs?.conversation ?? null) === null ? null : landedView,
       answers: json(inputs?.answers ?? null),
       judgeText:
         judgeText === null || state.view === null
@@ -750,10 +949,37 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     }
   };
 
-  // The draw of judge part `part` with its input, null for no input.
+  // Draws an answers part with the note, drop and bad boxes as its slots,
+  // each placed at its root when the part left it out.
+  const answersRoot = (
+    scope: LabelsBaseScope,
+    rollback: RollbackDeps,
+    drawAnswers: (kit: AnswersKit) => HTMLElement,
+  ): { element: HTMLElement } => {
+    const slots = [
+      appSlot(noteFrame, 'noteBox', rollback),
+      appSlot(dropFrame, 'dropBox', rollback),
+      appSlot(badFrame, 'badBox', rollback),
+    ] as const;
+    const [note, drop, bad] = slots;
+    const root = drawAnswers({
+      ...kitFor(scope, rollback),
+      noteBox: note.place,
+      dropBox: drop.place,
+      badBox: bad.place,
+    });
+    for (const slot of slots) {
+      slot.placeIfLeftOut(root);
+    }
+    return { element: root };
+  };
+
+  // The draw of judge part `part` with its input in the kit `scope`, null for
+  // no input.
   const judgePartDraw = (
     part: JudgePart,
     inputs: JudgeInputs | null,
+    scope: LabelsBaseScope,
   ): ((into: HTMLElement) => DrawnRoot) | null => {
     switch (part) {
       case 'judgeHead': {
@@ -762,7 +988,7 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
           ? null
           : (into) =>
               parts.draw('judgeHead', into, (judgeHead, at, rollback) => ({
-                element: judgeHead(at, input, kitFor('judge', rollback)),
+                element: judgeHead(at, input, kitFor(scope, rollback)),
               }));
       }
       case 'gradingBlock': {
@@ -771,7 +997,7 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
           ? null
           : (into) =>
               parts.draw('gradingBlock', into, (grading, at, rollback) => ({
-                element: grading(at, input, kitFor('judge', rollback)),
+                element: grading(at, input, kitFor(scope, rollback)),
               }));
       }
       case 'conversation': {
@@ -783,33 +1009,27 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
                 'conversation',
                 into,
                 (conversation, at, rollback) => ({
-                  element: conversation(at, input, kitFor('judge', rollback)),
+                  element: conversation(at, input, kitFor(scope, rollback)),
                 }),
               );
       }
       case 'answers': {
-        const input = inputs?.answers ?? null;
-        return input === null
-          ? null
-          : (into) =>
-              parts.draw('answers', into, (answers, at, rollback) => {
-                const slots = [
-                  appSlot(noteFrame, 'noteBox', rollback),
-                  appSlot(dropFrame, 'dropBox', rollback),
-                  appSlot(badFrame, 'badBox', rollback),
-                ] as const;
-                const [note, drop, bad] = slots;
-                const root = answers(at, input, {
-                  ...kitFor('judge', rollback),
-                  noteBox: note.place,
-                  dropBox: drop.place,
-                  badBox: bad.place,
-                });
-                for (const slot of slots) {
-                  slot.placeIfLeftOut(root);
-                }
-                return { element: root };
-              });
+        const draw = inputs?.answers ?? null;
+        if (draw === null) {
+          return null;
+        }
+        return (into) =>
+          draw.kind === 'grade'
+            ? parts.draw('answers', into, (answers, at, rollback) =>
+                answersRoot(scope, rollback, (kit) =>
+                  answers(at, draw.input, kit),
+                ),
+              )
+            : parts.draw('readAnswers', into, (readAnswers, at, rollback) =>
+                answersRoot(scope, rollback, (kit) =>
+                  readAnswers(at, draw.input, kit),
+                ),
+              );
       }
       case 'judgeText': {
         const input = inputs?.judgeText ?? null;
@@ -817,7 +1037,7 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
           ? null
           : (into) =>
               parts.draw('judgeText', into, (judgeText, at, rollback) => ({
-                element: judgeText(at, input, kitFor('judge', rollback)),
+                element: judgeText(at, input, kitFor(scope, rollback)),
               }));
       }
     }
@@ -834,12 +1054,18 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       (part) => holders[part].key !== keys[part],
     );
     if (changed.length > 0) {
-      const scrollTop =
-        state.example === judgeExample ? judgePane.scrollTop : 0;
-      judgeExample = state.example;
+      const scope = scopeOf('judge', state.isReading);
+      const example = state.isReading ? state.readExample : state.example;
+      const shown = `${scope}:${example}`;
+      const scrollTop = shown === judgeExample ? judgePane.scrollTop : 0;
+      judgeExample = shown;
       const typing = typedBox();
       for (const part of changed) {
-        redrawHolder(holders[part], keys[part], judgePartDraw(part, inputs));
+        redrawHolder(
+          holders[part],
+          keys[part],
+          judgePartDraw(part, inputs, scope),
+        );
       }
       if (holders.answers.drawn === null) {
         judgeBody.append(noteFrame, dropFrame, badFrame);
@@ -934,17 +1160,51 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     },
   });
 
+  // The Read queue, read once the Read row rests; its one key makes it one
+  // read.
+  const queueReader = createRestedRead<'queue', ReadsQueue>({
+    timers: deps.timers,
+    restMs: READ_REST_MS,
+    key: (target) => target,
+    ask: () => channel.invoke('readQueue'),
+    landed: (_target, queue) => dispatch({ type: 'queueRead', queue }),
+    failed(_target, error) {
+      deps.log(`queue failed: ${errorText(error)}`);
+      dispatch({ type: 'queueFailed', problem: errorText(error) });
+    },
+  });
+
+  // The queue cursor's read view, read once a new queue cursor rests.
+  const readViewReader = createRestedRead<string, ReadView>({
+    timers: deps.timers,
+    restMs: READ_REST_MS,
+    key: (example) => example,
+    ask: (example) => channel.invoke('readShow', example),
+    landed: (example, view) =>
+      dispatch({ type: 'readViewRead', example, view }),
+    failed(example, error) {
+      deps.log(`read show failed: ${errorText(error)}`);
+      dispatch({
+        type: 'readViewFailed',
+        example,
+        problem: errorText(error),
+      });
+    },
+  });
+
   // ── Focus ──────────────────────────────────────────────────────────────
-  // Moves the DOM focus to the pane the keys act on, when that changed, and
-  // logs the pane that took them; a click's own focus stays put.
+  // Moves the DOM focus to the pane the keys act on, when their scope
+  // changed, and logs the scope that took them; a click's own focus stays
+  // put.
   const syncFocus = (state: LabelsPageState, always: boolean) => {
-    const isChanged = state.focus !== shownFocus;
+    const scope = scopeOf(state.focus, state.isReading);
+    const isChanged = scope !== shownScope;
     if (!deps.isShown() || (!always && !isChanged)) {
       return;
     }
-    shownFocus = state.focus;
+    shownScope = scope;
     if (isChanged) {
-      deps.log(`${state.focus} focused`);
+      deps.log(`${scope} focused`);
     }
     if (isFocusFromClick) {
       return;
@@ -956,17 +1216,37 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     if (!deps.isShown()) {
       return;
     }
-    deps.setScope(state.focus);
+    deps.setScope(scopeOf(state.focus, state.isReading));
     deps.setResizeTarget(resizeTargets[state.focus]);
     deps.setFocusTarget(focusTarget);
   };
 
   const logChanges = (state: LabelsPageState) => {
+    const context = state.isReading
+      ? READ_CONTEXT
+      : (state.criterion ?? NO_CRITERION);
+    if (context !== shownContext) {
+      shownContext = context;
+      deps.setContext(context);
+    }
     if (state.criterion !== shownCriterion) {
       shownCriterion = state.criterion;
-      deps.setContext(state.criterion ?? NO_CRITERION);
       if (state.criterion !== null) {
         deps.log(`criterion ${state.criterion}`);
+      }
+    }
+    if (state.isReading !== shownReading) {
+      shownReading = state.isReading;
+      // Each visit to the Read row logs its queue cursor afresh.
+      shownReadExample = null;
+      if (state.isReading) {
+        deps.log('read row');
+      }
+    }
+    if (state.isReading && state.readExample !== shownReadExample) {
+      shownReadExample = state.readExample;
+      if (state.readExample !== null) {
+        deps.log(`queue ${state.readExample}`);
       }
     }
     if (state.example !== shownExample) {
@@ -979,6 +1259,9 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
 
   const render = (always = false) => {
     const state = store.get();
+    if (state.isReading !== panesReading) {
+      drawPanes();
+    }
     drawStatus(state);
     drawCriteria(state);
     drawFilters(state);
@@ -986,6 +1269,8 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     drawJudge(state);
     examplesReader.afterRest(state.criterion);
     showReader.afterRest(cursorPair(state));
+    queueReader.afterRest(state.isReading ? 'queue' : null);
+    readViewReader.afterRest(state.isReading ? state.readExample : null);
     logChanges(state);
     syncTargets(state);
     syncFocus(state, always);
@@ -1036,7 +1321,6 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
 
   drawPanes();
   render();
-  deps.setContext(NO_CRITERION);
   store.subscribe(() => render());
   store.subscribe(() => deps.placeChanged(placeOf(store.get())));
 
@@ -1216,12 +1500,104 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
   };
 
   // Stores the note box's trimmed text as the pending note of the pair it
-  // opened on; empty text clears that pair's note.
-  const acceptNote = (pair: CursorPair) => {
+  // opened on, or as the read note of the queue example it opened on; empty
+  // text clears that note.
+  const acceptNote = (pair: { criterion: string | null; example: string }) => {
     const text = noteBox.value.trim();
     closeBox();
     dispatch({ type: 'setNote', ...pair, text });
     deps.log(`${text === '' ? 'note cleared' : 'note set'} ${pair.example}`);
+  };
+
+  // The queue example a read key acts on; null, logged, while a write is in
+  // flight or no queue example is under the cursor.
+  const readTarget = (): string | null => {
+    const state = store.get();
+    if (state.isWriting) {
+      deps.log('busy');
+      return null;
+    }
+    if (!state.isReading || state.readExample === null) {
+      deps.log('no example');
+      return null;
+    }
+    return state.readExample;
+  };
+
+  // Writes the read `verdict` of the queue cursor's example with its read
+  // note; once it lands, the cursor moves to the next example not read yet.
+  const writeRead = (verdict: ReadVerdict) => {
+    const example = readTarget();
+    if (example === null) {
+      return;
+    }
+    const state = store.get();
+    const note = readNoteFor(state, example) ?? '';
+    const next = nextUnread(state.queue?.examples ?? [], example);
+    write(
+      'read',
+      () => channel.invoke('readNote', example, verdict, note),
+      (result, hasUserMoved) => {
+        if (!result.ok) {
+          writeFailed('read', result.problem);
+          return;
+        }
+        dispatch({ type: 'readWritten', example, next, hasUserMoved });
+        deps.log(`read ${example} ${verdict}`);
+      },
+    );
+  };
+
+  // Moves the queue cursor to the next example not read yet, writing nothing.
+  const skipRead = () => {
+    const example = readTarget();
+    if (example === null) {
+      return;
+    }
+    const next = nextUnread(store.get().queue?.examples ?? [], example);
+    if (next === null) {
+      deps.log('nothing else to read');
+      return;
+    }
+    userMoved(() => dispatch({ type: 'selectExample', id: next }));
+    deps.log(`skipped ${example}`);
+  };
+
+  const openReadNote = () => {
+    const example = readTarget();
+    if (example === null || openBox !== null) {
+      return;
+    }
+    openTextBox(
+      { kind: 'readNote', scope: pushBox(), example },
+      noteFrame,
+      readNoteFor(store.get(), example) ?? '',
+    );
+  };
+
+  // Steps back the last read; the queue cursor returns to its example.
+  const undoRead = () => {
+    if (store.get().isWriting) {
+      deps.log('busy');
+      return;
+    }
+    write(
+      'undo read',
+      () => channel.invoke('undoRead'),
+      (result, hasUserMoved) => {
+        if (!result.ok) {
+          writeFailed('undo read', result.problem);
+          return;
+        }
+        const { example } = result;
+        if (example === null) {
+          deps.log('undid read');
+          return;
+        }
+        dispatch({ type: 'readUndone', example, hasUserMoved });
+        deps.log(`undid read ${example}`);
+      },
+    );
   };
 
   const undo = () => {
@@ -1271,6 +1647,7 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
         break;
       }
       case 'note':
+      case 'readNote':
         noteFrame.hidden = true;
         break;
       case 'drop':
@@ -1341,11 +1718,13 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     const before = store.get();
     move();
     const after = store.get();
-    if (
+    const isMoved =
       after.criterion !== before.criterion ||
       after.example !== before.example ||
-      after.pendingExample !== before.pendingExample
-    ) {
+      after.pendingExample !== before.pendingExample ||
+      after.isReading !== before.isReading ||
+      after.readExample !== before.readExample;
+    if (isMoved) {
       userMoves += 1;
     }
   };
@@ -1385,6 +1764,10 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
   };
 
   const commands: Record<LabelsCommand, () => void> = {
+    selectRead: whileShown('selectRead', () => {
+      userMoved(() => dispatch({ type: 'selectRead' }));
+      setFocus('criteria');
+    }),
     listDown: whileShown('listDown', listMove('down')),
     listUp: whileShown('listUp', listMove('up')),
     listTop: whileShown('listTop', listMove('top')),
@@ -1435,7 +1818,13 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       }
     }),
     keep: whileShown('keep', keep),
+    readWrong: whileShown('readWrong', () => writeRead('wrong')),
+    readFine: whileShown('readFine', () => writeRead('fine')),
     skip: whileShown('skip', () => {
+      if (store.get().isReading) {
+        skipRead();
+        return;
+      }
       const target = writeTarget();
       if (target === null) {
         return;
@@ -1449,6 +1838,10 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       deps.log(`skipped ${target.example}`);
     }),
     note: whileShown('note', () => {
+      if (store.get().isReading) {
+        openReadNote();
+        return;
+      }
       const target = writeTarget();
       if (target === null || openBox !== null) {
         return;
@@ -1477,7 +1870,13 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       openTextBox({ kind: 'drop', scope: pushBox(), pair }, dropFrame, '');
       deps.log('drop box open');
     }),
-    undo: whileShown('undo', undo),
+    undo: whileShown('undo', () => {
+      if (store.get().isReading) {
+        undoRead();
+      } else {
+        undo();
+      }
+    }),
     toggleJudgeText: whileShown('toggleJudgeText', () => {
       dispatch({ type: 'toggleJudgeText' });
       const isShown = store.get().isJudgeTextShown;
@@ -1510,6 +1909,9 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
         case 'note':
           acceptNote(openBox.pair);
           return;
+        case 'readNote':
+          acceptNote({ criterion: null, example: openBox.example });
+          return;
         case 'drop':
           acceptDrop(openBox.pair);
           return;
@@ -1534,6 +1936,13 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     load: () => dispatch({ type: 'slot', value: deps.labelsState() }),
     changed() {
       const state = store.get();
+      if (state.isReading) {
+        queueReader.now('queue');
+        if (state.readExample !== null) {
+          readViewReader.now(state.readExample);
+        }
+        return;
+      }
       if (state.criterion !== null) {
         examplesReader.now(state.criterion);
       }
@@ -1541,6 +1950,20 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       if (pair !== null) {
         showReader.now(pair);
       }
+    },
+    readsSettled() {
+      return new Promise<void>((resolve) => {
+        if (isCursorSettled(store.get())) {
+          resolve();
+          return;
+        }
+        const listener = store.subscribe(() => {
+          if (isCursorSettled(store.get())) {
+            listener.dispose();
+            resolve();
+          }
+        });
+      });
     },
     shown() {
       render(true);
@@ -1559,6 +1982,8 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       isDisposed = true;
       examplesReader.dispose();
       showReader.dispose();
+      queueReader.dispose();
+      readViewReader.dispose();
       const judgeDraws = JUDGE_PARTS.flatMap((part) => {
         const { drawn } = holders[part];
         holders[part].drawn = null;
@@ -1661,6 +2086,18 @@ function promptOf(
   }));
 }
 
+// The criterion row's second detail line, `bad <total>: <code> <n>, …` with
+// each reason above 0 in `BAD_REASONS` order; null with no bad answer.
+function badLine(bad: LabelsCriterion['bad']): string | null {
+  if (bad.total === 0) {
+    return null;
+  }
+  const counts = BAD_REASONS.filter((reason) => bad.byReason[reason] > 0).map(
+    (reason) => `${reason} ${bad.byReason[reason]}`,
+  );
+  return `bad ${bad.total}: ${counts.join(', ')}`;
+}
+
 function criterionRowInput(
   criterion: LabelsCriterion,
   need: number,
@@ -1668,6 +2105,9 @@ function criterionRowInput(
   const { test, dev } = criterion.labels;
   return {
     id: criterion.id,
+    status: criterion.status,
+    bad: { total: criterion.bad.total, line: badLine(criterion.bad) },
+    reconfirm: criterion.reconfirm,
     need,
     testYes: test.yes,
     testNo: test.no,
@@ -1699,6 +2139,62 @@ function exampleRowInput(
   };
 }
 
+// A queue row, its task left out for a private example, with the cursor
+// prompt while selected.
+function queueRowInput(row: ReadsQueueRow, isSelected: boolean): QueueRowInput {
+  return {
+    id: row.id,
+    task: row.private ? null : row.task,
+    isPrivate: row.private,
+    verdict: row.read?.verdict ?? null,
+    isSelected,
+    prompt: isSelected ? promptOf(QUEUE_PROMPT) : [],
+  };
+}
+
+// The judge inputs of a head that shows no example: every other part null.
+function headOnly(head: JudgeHeadInput): JudgeInputs {
+  return {
+    judgeHead: head,
+    gradingBlock: null,
+    conversation: null,
+    answers: null,
+    judgeText: null,
+  };
+}
+
+// The read view's head for the queue cursor's example: none without one,
+// failed when the read failed, reading until its view lands, else shown with
+// no label.
+function readHeadInput(state: LabelsPageState): JudgeHeadInput {
+  const none: JudgeHeadInput = {
+    kind: 'none',
+    problem: null,
+    example: null,
+    label: null,
+  };
+  const view = state.readView;
+  if (state.readExample === null) {
+    return none;
+  }
+  if (state.readViewProblem !== null) {
+    return { ...none, kind: 'failed', problem: state.readViewProblem };
+  }
+  if (view === null) {
+    return { ...none, kind: 'reading' };
+  }
+  return { ...none, kind: 'shown', example: headExample(view.example) };
+}
+
+function headExample(example: LabelsExample): JudgeHeadInput['example'] {
+  return {
+    id: example.id,
+    isPrivate: example.private,
+    split: example.split,
+    dropped: example.dropped,
+  };
+}
+
 // The judge head of the cursor example: none without one, failed when the
 // read failed, reading until its view lands, else shown.
 function judgeHeadInput(state: LabelsPageState): JudgeHeadInput {
@@ -1721,12 +2217,7 @@ function judgeHeadInput(state: LabelsPageState): JudgeHeadInput {
   return {
     kind: 'shown',
     problem: null,
-    example: {
-      id: view.example.id,
-      isPrivate: view.example.private,
-      split: view.example.split,
-      dropped: view.example.dropped,
-    },
+    example: headExample(view.example),
     label:
       view.label === null
         ? null

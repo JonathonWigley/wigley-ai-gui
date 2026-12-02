@@ -176,6 +176,7 @@ describe('labels page part lifecycle', () => {
       home: 'all',
       state: 'labelled',
       filter: '',
+      read: false,
     });
     const logs = harness.logs.slice(logsBefore).map((line) => line.message);
     expect(logs).toContain('example f1');
