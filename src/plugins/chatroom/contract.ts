@@ -244,8 +244,11 @@ export interface ChatroomMirror {
   ): Disposable;
 }
 
+// `messagesOf` lists every room's messages the row sent or received at or
+// before `untilMs`, oldest first.
 export interface ChatroomMainExports {
   addMirror(mirror: ChatroomMirror): Disposable;
+  messagesOf(rowId: string, untilMs: number): Promise<readonly RoomMessage[]>;
 }
 
 export const chatroomMainKey: DependencyKey<

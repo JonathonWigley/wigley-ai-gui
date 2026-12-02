@@ -243,6 +243,9 @@ message except its own human posts. The first adapter named is Telegram (forum t
 minute per group, bots largely blind to each other's posts) and then Discord (a webhook per room with a per-message
 username, 2,000-character messages, a gateway bot to read); neither is built, and no mirror ships.
 
+A second main export, `messagesOf(rowId, untilMs)`, lists every room's messages the row sent or received at or before
+`untilMs`, oldest first; auto-retro reads it to write a retro's request file.
+
 ## Store
 
 Plugin data, behind a `RoomStore` contract with a JSON-lines adapter and an in-memory adapter for tests:

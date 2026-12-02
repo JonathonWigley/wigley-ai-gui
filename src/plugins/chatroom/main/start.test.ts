@@ -923,6 +923,24 @@ describe('chatroomMainPart', () => {
 
     expect(published).toEqual(['one']);
   });
+
+  it('messagesOf_ReachesTheRoomService', async () => {
+    const { harness, callTool } = startChatroom();
+    const exports = harness
+      .started()
+      .exports?.(createRegistrations()) as ChatroomMainExports;
+    await callTool('rB', 'chatroom_board', {});
+
+    await callTool('rA', 'chatroom_post', {
+      kind: 'note',
+      body: 'to peer',
+      to: ['Peer'],
+    });
+    await settle();
+    const messages = await exports.messagesOf('rB', Number.MAX_SAFE_INTEGER);
+
+    expect(messages.map(({ body }) => body)).toEqual(['to peer']);
+  });
 });
 
 describe('chatroom demo step', () => {

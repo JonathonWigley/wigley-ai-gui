@@ -52,6 +52,7 @@ import { createJsonlRoomStore } from './jsonl-room-store';
 import type { ReportingLines } from './reporting-lines';
 import { createRoomService, type RoomService } from './room-service';
 import { buildRoomView } from './room-views';
+import { rowMessages } from './row-messages';
 import { createRoster } from './roster';
 import {
   type ChatroomFixtureDeps,
@@ -534,6 +535,7 @@ export const chatroomMainPart: MainPart<typeof chatroomManifest> = {
       commands: {},
       exports: (consumer): ChatroomMainExports => ({
         addMirror: (mirror) => consumer.track(room.addMirror(mirror)),
+        messagesOf: (rowId, untilMs) => rowMessages(room, rowId, untilMs),
       }),
       async dispose() {
         isStopped = true;
