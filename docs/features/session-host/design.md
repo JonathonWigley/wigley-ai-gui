@@ -73,6 +73,8 @@ and no MCP: every harness fact a queued run needs arrives in its spawn.
   (`command_lifecycle` in an end state) and the turn end's list of the messages it took in (`user_message_uuids`), and
   the line that lists background work (`system/background_tasks_changed`) with the kinds that count (`local_agent`).
   A part whose fields are null is off.
+- Planned in `acp-adapter`, not built yet: dotted-path keys and the response part (this bullet and the next), and
+  protocol 7.
 - A rule's key may be a dotted path (`params.activity`), read from the line's root one object at a time; a plain key
   is the one-segment case. The ACP adapter's Auri rule reads `_auri/activity`'s nested `params.activity` this way
   (`docs/features/acp-adapter/design.md` § Turns and the session host).
@@ -243,7 +245,8 @@ any older one fired.
 - `setPending`, `listRuns`, `forgetRuns`, and the pushed `runStarted` — the pending queue (§ Pending runs), since
   protocol 4. The client sends its pending list again on each connect.
 - `needsClient` on a pending entry, and its drop rule (§ Pending runs) — since protocol 5.
-- The idle rule's dotted-path keys and its response part (§ The host) — since protocol 7.
+- The idle rule's dotted-path keys and its response part (§ The host) — since protocol 7 (planned in `acp-adapter`,
+  not built yet).
 
 Each hosted process's OS pid reaches the app: `subscribe`'s reply carries `pid` (null when it has none), and the host
 sends the connection that spawned a process `{ type: 'spawned', id, pid }` once the OS reports it (both since

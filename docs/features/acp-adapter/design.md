@@ -1,5 +1,8 @@
 # ACP adapter: design
 
+Planned in `acp-adapter`, not built yet: the whole design. The plan is `plan-acp-adapter/`, parked until Auri's ACP
+server (harness entry 1.8) is built.
+
 **Contents**
 
 - **Intent** — Auri and other ACP agents beside Claude Code, chosen per session.

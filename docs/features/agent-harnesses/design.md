@@ -16,7 +16,7 @@
 ## Intent
 
 Claude Code is the first harness. Auri (`wigley-harness`), Codex and any other agent that speaks ACP follow through
-one adapter (`docs/features/acp-adapter/design.md`). A new harness is a new plugin folder that
+one adapter (`docs/features/acp-adapter/design.md`; planned in `acp-adapter`, not built yet). A new harness is a new plugin folder that
 registers an adapter, and no code outside that folder names a harness's CLI, files, environment variables, control ids
 or output format. Every decision below serves that.
 
@@ -57,6 +57,8 @@ or output format. Every decision below serves that.
 - Profile names are unique across harnesses, so a project's pinned profile, recent folders and saved sessions keep
   naming a profile by name alone. When two harnesses declare one name, the first registered keeps it and the
   registry logs the clash.
+- Planned in `acp-adapter`, not built yet: this bullet, the cursor and pin bullets below, and the extension point;
+  today the Profile step lists only `defaultHarness`'s profiles.
 - Every new session picks its agent, so a problem in one agent never blocks work. The start prompt's Profile step
   lists every listed harness's profiles, grouped under each harness's label (a `pickerHeading` per harness), and the
   picked profile names the harness. A harness with no profiles shows no group; the prompt reports only when no
@@ -78,7 +80,7 @@ or output format. Every decision below serves that.
 
 - The relay's hello carries the row id (`row_id`), which every adapter puts in its process's environment as
   `WIGLEY_SESSION_ROW`, and the harness id, which every adapter puts there as `WIGLEY_AGENT_HARNESS` and the relay
-  reads before its own Claude and Codex checks. Sessions joins an owned row by it, so `open` needs no host session id, and the host id is set
+  reads before its own Claude and Codex checks (the harness id planned in `acp-adapter`, not built yet). Sessions joins an owned row by it, so `open` needs no host session id, and the host id is set
   when the adapter reports it.
 - The row id holds across `/clear`, which changes the host id, so the newer relay of a cleared session joins the same
   row.
@@ -113,7 +115,7 @@ or output format. Every decision below serves that.
   with `--system-prompt-file`, so no project file is near it. The folder is removed once the ask settles and its
   child, if one started, has closed.
 - The ACP adapter answers `ask` for Auri with `auri --prompt` and no tools, and rejects it for a plain ACP agent
-  (`docs/features/acp-adapter/design.md` § Outside a session).
+  (`docs/features/acp-adapter/design.md` § Outside a session; planned in `acp-adapter`, not built yet).
 - The fake harness answers `ask` with a scripted reply, `setAskReply(text)`, and fails the next one with
   `failNextAsk(message)`, so no test or demo spawns a model.
 
