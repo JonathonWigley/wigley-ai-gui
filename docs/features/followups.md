@@ -494,6 +494,14 @@ User-facing features, those other work builds on first.
   come first, and the app part waits a few weeks of use. The ledger is the `intake.md` file in the manager's decisions
   domain, beside its decisions. Open: whether the hook writes rows or only reminds the manager when a turn added none,
   and whether the panel is a session tab or part of the manager's row.
+- **A row mark for a waiting chatroom message** — *needs a feature plan*: a question, blocker or handoff addressed to a
+  session that it has not read shows nowhere but the chatroom. Mark the session's side bar row while one waits, and
+  clear it on `chatroom_read`. From the user's "things that can't be missed" (Harness 3850, 3876, 2026-12-01); a
+  worker's ask to its manager already reaches a running manager in full (`src/plugins/chatroom/main/delivery.ts`).
+- **Wake a resting manager on its worker's ask** — *needs a feature plan*: a worker's question, blocker or handoff to a
+  manager whose process is not running waits for the manager's next turn; nothing starts it. Open: whether the app
+  resumes the manager's process for it, and how that meets the user's cost and the resting rule in
+  `docs/features/chatroom/design.md` § Delivery. Source: Harness 3876, 2026-12-01.
 - **Read-only Chat tab for terminal sessions** — *needs a feature plan*: a Chat tab for sessions started in a
   terminal, following the session's transcript file.
 - **"Always allow" on a chat permission card** — *needs a feature plan*: writes the rule to the project's local Claude
