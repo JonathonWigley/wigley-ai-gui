@@ -68,7 +68,8 @@ the app is built for, and its own extension messages get it the views a plain AC
 - `initialize` declares the client capabilities the adapter folds: plans, notices, compaction and subagent updates.
   The adapter declares no `fs` and no `terminal` capability, so the agent keeps file and shell work in its own
   process. It declares `auth.terminal`, so the agent's `authMethods` offer a terminal command (Auri's is
-  `{type: "terminal", args: ["auth", "add", "anthropic"]}`), which the app types into the session terminal. Elicitation
+  `{type: "terminal", args: ["auth", "add", "anthropic"]}`), which sign-in names for the user to run (§ Outside a
+  session). Elicitation
   stays off: asks arrive only as `session/request_permission`.
 - **Dialects.** An entry's `dialect` turns on that namespace's dialect in a session once the agent's `initialize`
   response also advertises it under `_meta` (`_meta.auri.extensions`): extra lines folded, and extra requests sent.
@@ -189,9 +190,12 @@ A line the fold doesn't know becomes a `raw` entry, so nothing on the wire is si
     or out and the method (`api_key` or `o_auth`), with no email or plan. `method` names the kind usable at that
     moment and can change between calls when credentials of mixed kinds rotate, so the adapter reads it on each
     `accountStatus` call and keeps no copy.
-  - Auri's sign-in types `auri auth add anthropic` (its `authMethods` terminal entry) into the session terminal.
-  - A plain ACP agent reports no account. Its sign-in types the agent's `authMethods` terminal command into the
-    session terminal.
+  - Sign-in (provisional, the user's answer pending): sign-in runs from the start prompt and the account view,
+    before any session terminal exists, and `logIn` reports only a link and takes a code. So Auri's sign-in ends
+    with an error naming the command to run in any terminal, `AURI_HOME=<profile dir> auri auth add anthropic` (its
+    `authMethods` terminal entry), and a plain agent's names its own `authMethods` terminal command. An in-app
+    terminal sign-in is a follow-up.
+  - A plain ACP agent reports signed in with no account, since signed out would block every start.
 - `ask`: Auri runs the one-shot `auri --prompt "<line>" [--system <text> | --system-file <path>] --no-tools` against
   the profile's `AURI_HOME`, the reply read from stdout (`wigley-harness/docs/reference/commands.md` § `--prompt`).
   - The adapter sends every `PromptOutput` piece but `Reply` to stderr on the command line

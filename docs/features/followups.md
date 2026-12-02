@@ -253,6 +253,12 @@ Defects seen in a drive run, a transcript or the user's own use.
 What a second harness — Auri (the user's own, `wigley-harness`), Codex, any ACP agent — and the agent settings and
 plugin features need.
 
+- **In-app terminal sign-in for an ACP agent** — *needs a decision*: the ACP adapter's `logIn` (planned in
+  `acp-adapter`, not built yet) ends with an error naming the command to run (`auri auth add anthropic`), because
+  `LogInEvents` reports only a link and takes a code, and no terminal exists at sign-in. To decide: a `LogInEvents`
+  member that opens a terminal with the command typed, or Auri pinning a machine-readable sign-in the adapter maps
+  onto `link` and `sendCode`. Source: the ACP adapter plan (`docs/features/acp-adapter/plan-acp-adapter/plan.md`
+  § Decisions).
 - **Agent settings through an adapter** — *needs a feature plan*: Settings mode edits only the app's own
   `settings.json`, so changing an agent's config (Claude's model, effort, permissions, hooks, env, per profile and per
   user, project and local scope) still needs a terminal: in print mode `/config` takes only `key=value`
