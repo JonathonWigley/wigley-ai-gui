@@ -845,6 +845,18 @@ because the earlier items rewrite many of these tests anyway.
   --plugin forms` fails one step, `␣zg fits the minimum width: pre.md-diff.ui-finding-card-diff holds 376px in 294px;
   code ends at 455px`, in the gallery group. It fails the same on base 6159400d (auri 1.24.0). Make the finding card's
   diff block wrap or scroll inside the card at the minimum width.
+- **Forms self-test's cancelled preview fails after a mid-run page reload** — *agent-ready*: the forms self-test's
+  cancelled-preview step assumes main's forms state is fresh on each page load, so it fails only when an earlier step
+  reloaded the page (seen in the managers-gaps final verification). Have the step set up its own state, or reset it.
+  Code: `src/plugins/forms/main/selftest-script.ts`.
+- **`managers.seed` after an app restart collides on fake host ids** — *agent-ready*: the fake harness numbers host
+  ids from `fake-session-1` in each app run, so the first seed after a restart fails `row <id> has no host session id`
+  (`Host session fake-session-1 is already open`) and a second seed works. The seed also remembers its earlier rows in
+  memory only, so after a restart it leaves the previous run's seed rows open. Number fake host ids past the restored
+  ones and keep the seed's rows across a restart. Code: `src/shared/fake-agent-harness.ts`, managers `drive-actions.ts`.
+- **No drive route stops one session's process** — *agent-ready*: the drive can stop every process (`Space b X`) or
+  have the fake end its own (`fake: end`), but not stop one session as the user would, so a check like "a stopped
+  manager holds no form" needs the stop-all. Add a drive action for one session's stop.
 
 - **Nested card rows draw their edge past the rounded corners** — *needs a look call*: `.session-row--nested {
   overflow: visible }` (`src/plugins/sessions/layouts/default/layout.css`) lifts the card's clip so the rail can draw,
