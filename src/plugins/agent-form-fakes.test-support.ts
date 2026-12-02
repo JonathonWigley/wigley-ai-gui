@@ -156,24 +156,35 @@ export function previewSessions() {
 }
 
 // Sessions faked so a test starts a plugin's tool session for an app session,
-// as a connecting session does: `connect(id)` runs the start the plugin
-// contributed and returns its tool session. `routes` holds each owner's
-// presenter route, which a test may change; `changed()` tells every
-// `onPresenterChanged` listener. Each row's agent title is `<id> title`.
+// as a connecting session does: `connect(id)` runs the start of each
+// contribution and returns a tool session that routes each call by tool name
+// to the latest contribution listing it, as sessions does; a call of a tool no
+// contribution lists rejects. A contribution made after a connect starts in
+// that session at once, as sessions starts it in every live session. `routes`
+// holds each owner's presenter route, which a test may change; `changed()`
+// tells every `onPresenterChanged` listener. Each row's agent title is
+// `<id> title`.
 export function toolSessionsFake(
   routes: Map<string, PresenterRoute> = new Map(),
 ) {
-  let start: ((session: AgentSession) => ToolSession) | null = null;
+  type Start = (session: AgentSession) => ToolSession;
+  const startsByTool = new Map<string, Start>();
+  const connected: {
+    session: AgentSession;
+    started: Map<Start, ToolSession>;
+  }[] = [];
   const listeners = new Set<() => void>();
   const dependency = fakeDependency(
     sessionsMainKey,
     (consumer) =>
       ({
-        contributeTools: (
-          _tools: unknown,
-          contributed: (session: AgentSession) => ToolSession,
-        ) => {
-          start = contributed;
+        contributeTools: (tools: ToolDefinition[], contributed: Start) => {
+          for (const tool of tools) {
+            startsByTool.set(tool.name, contributed);
+          }
+          for (const { session, started } of connected) {
+            started.set(contributed, contributed(session));
+          }
           return consumer.track({ dispose() {} });
         },
         addCloseGuard: () => consumer.track({ dispose() {} }),
@@ -201,10 +212,10 @@ export function toolSessionsFake(
       }
     },
     connect(id: string): ToolSession {
-      if (start === null) {
+      if (startsByTool.size === 0) {
         throw new Error('the plugin contributed no tools');
       }
-      return start({
+      const session: AgentSession = {
         id,
         info: {
           sessionId: `host-${id}`,
@@ -212,7 +223,29 @@ export function toolSessionsFake(
           harness: 'claude',
           rowId: null,
         },
-      });
+      };
+      const started = new Map(
+        [...new Set(startsByTool.values())].map(
+          (start): [Start, ToolSession] => [start, start(session)],
+        ),
+      );
+      connected.push({ session, started });
+      return {
+        call: (name, args, context) => {
+          const start = startsByTool.get(name);
+          const toolSession =
+            start === undefined ? undefined : started.get(start);
+          if (toolSession === undefined) {
+            return Promise.reject(new Error(`no contribution lists ${name}`));
+          }
+          return toolSession.call(name, args, context);
+        },
+        end: () => {
+          for (const toolSession of started.values()) {
+            toolSession.end();
+          }
+        },
+      };
     },
   };
 }

@@ -294,33 +294,47 @@ describe('forms main part', () => {
     expect(sessions.end).toHaveBeenCalledTimes(1);
   });
 
-  it('contributes ask_round and the review tools with their offline answers and leaves collect_last_round out', async () => {
+  // Breaks if a review tool joins the form tools' contribution, loses its
+  // main-agent-only mark or its offline answer, or collect_last_round gains
+  // one.
+  it('contributes the form tools, and the review tools main-agent-only, each with their offline answers', async () => {
     const sessions = previewSessions();
     const harness = startMainPart(formsMainPart, {
       dependencies: [fakeChat(), sessions.dependency],
     });
 
-    const contribution = sessions.contributions.find(({ tools }) =>
-      tools.some((tool) => tool.name === 'ask_round'),
-    );
-
-    expect(contribution?.options).toEqual({
-      offline: {
-        ask_round: {
-          result: textResult(
-            "The app is closed, so no form was shown. Take each item's recommended pick and list every pick as a Decided notice in your reply.",
-          ),
-          replay: false,
+    expect(
+      sessions.contributions.map(({ tools, options }) => ({
+        names: tools.map((tool) => tool.name),
+        options,
+      })),
+    ).toEqual([
+      {
+        names: ['ask_round', 'collect_last_round'],
+        options: {
+          offline: {
+            ask_round: {
+              result: textResult(
+                "The app is closed, so no form was shown. Take each item's recommended pick and list every pick as a Decided notice in your reply.",
+              ),
+              replay: false,
+            },
+          },
         },
-        pass_round: REVIEW_OFFLINE_ANSWER,
-        answer_round: REVIEW_OFFLINE_ANSWER,
-        release_round: REVIEW_OFFLINE_ANSWER,
-        return_round: REVIEW_OFFLINE_ANSWER,
       },
-    });
-    expect(contribution?.options?.offline).not.toHaveProperty(
-      'collect_last_round',
-    );
+      {
+        names: ['pass_round', 'answer_round', 'release_round', 'return_round'],
+        options: {
+          mainAgentOnly: true,
+          offline: {
+            pass_round: REVIEW_OFFLINE_ANSWER,
+            answer_round: REVIEW_OFFLINE_ANSWER,
+            release_round: REVIEW_OFFLINE_ANSWER,
+            return_round: REVIEW_OFFLINE_ANSWER,
+          },
+        },
+      },
+    ]);
     await harness.stop();
   });
 
@@ -1624,8 +1638,8 @@ describe('presenter route', () => {
     await routed.harness.stop();
   });
 
-  // Breaks if a round is held without a review or a running presenter, or a
-  // hold sends a hand-off to a session with no chat.
+  // Breaks if a round is held without a review, a running presenter or a
+  // presenter with a chat profile.
   it.each([
     {
       case: 'reviews, presenter not running',
@@ -1642,8 +1656,8 @@ describe('presenter route', () => {
     {
       case: 'reviews, presenter running, no chat profile',
       setup: { profileOf: () => null },
-      shownIn: [],
-      isHeld: true,
+      shownIn: [PRESENTER],
+      isHeld: false,
     },
   ])('holdDecision_ $case', async ({ setup, shownIn: shownSessions, isHeld }) => {
     const routed = startRouted(setup);

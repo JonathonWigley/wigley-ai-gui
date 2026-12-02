@@ -1194,7 +1194,8 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   sessions writes every contributed tool into `tools.json` and routes each call by tool name, so its MCP adapter
   names no tool. Before it runs a call, sessions asks each **tool-call guard** (`addToolCallGuard`, beside
   `addCloseGuard`), so a rule over calls is one registration. A contribution marks its tools main-agent-only with
-  `{ mainAgentOnly: true }` (the workflow tools, `set_session_title` and the four scheduling tools); chat's guard,
+  `{ mainAgentOnly: true }` (the workflow tools, `set_session_title`, the four scheduling tools, forms' review tools
+  `pass_round`, `answer_round`, `release_round` and `return_round`, and managers' `set_worker_rules`); chat's guard,
   which it registers through `addToolCallGuard`, answers a subagent's call of such a tool with a success that changes
   nothing. `contributeTools` returns a `Disposable`, and a contribution or its disposal reaches every live
   session: sessions starts or ends the contribution's tool session there and sends MCP

@@ -207,7 +207,8 @@ interface Hold {
 
 // Forms' review hold: the agents' service's routing over sessions' presenter
 // routes, holding an owner's round, and the user's submit of it, while its
-// route reviews and the presenting session's process runs; each held round or
+// route reviews and the presenting session has a chat profile and its process
+// runs; each held round or
 // held answers go into `held` under its owner with their stop, and the
 // presenting session gets that stop's hand-off message. A presenting session
 // whose process stops, or whose turn that had a hand-off ends, releases its
@@ -256,6 +257,7 @@ export function createReviewHold(deps: {
   const holdsFor = (route: PresenterRoute) =>
     route.reviews &&
     isRunning(route.presentIn) &&
+    chat.profileOf(route.presentIn) !== null &&
     !released.has(route.presentIn);
 
   const leave = (formId: string) => {
@@ -293,8 +295,8 @@ export function createReviewHold(deps: {
 
   // Holds `form` at `stop` for its route's presenting session: writes its
   // `held` entry and its Hold, then sends that session the hand-off `write`
-  // makes with the route's hook lines for `stop`, unless the session has no
-  // chat. An owner with no route logs `noRoute` and holds nothing.
+  // makes with the route's hook lines for `stop`. An owner with no route logs
+  // `noRoute` and holds nothing.
   const holdAt = (
     form: HeldAgentForm<Round>,
     stop: HoldStop,
@@ -322,9 +324,6 @@ export function createReviewHold(deps: {
       armsOnTurnStart: false,
     };
     holds.set(form.formId, hold);
-    if (chat.profileOf(presentIn) === null) {
-      return;
-    }
     const text = write({
       ownerTitle: ownerTitle(sessions, owner),
       ownerId: owner,

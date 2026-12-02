@@ -89,7 +89,7 @@ review tools). The skill is `agent-plugin/skills/managing-workers/SKILL.md`.
 - **The review hold**: a round from a worker whose route `reviews`, while the manager's process runs, does not show.
   Forms sends the manager a chat message — into its running turn, else queued — naming the worker, the round id,
   each item with its recommendation, the `before-user` hook lines and the tools to call next. A manager that is not
-  running gets the form shown at once, with no message. A route change (a link ending, the manager's process
+  running, or that has no chat profile, gets the form shown at once, with no message. A route change (a link ending, the manager's process
   ending) shows each held form where the new route says. When the manager's turn ends and a round it reviews is still
   held (it called no `pass_round`), the round shows to the user in the manager's popup at once, as when the manager
   is not running, so a held round never waits with no way out.
@@ -105,7 +105,8 @@ review tools). The skill is `agent-plugin/skills/managing-workers/SKILL.md`.
   or `return_round` (round id and one callout per item it questions) to show the form to the user again, with the
   answers as the draft and each callout on its item. The manager cannot change an answer. A manager whose process
   stops, or whose turn that had the hand-off ends, releases its held answers unchanged. When the answers are not held
-  (the manager is not running), the manager gets a one-line copy of them.
+  (the manager is not running), the manager gets a one-line copy of them. The copy goes by `chat.send`, so it wakes
+  a resting manager: by design until a queue holds messages for a resting manager's next wake (a follow-up).
 - **The answers switch** (`Answers forms`, per manager): one line in the `before-user` hand-off says whether the
   manager may also answer design and scope questions it is sure of. `answer_round` takes the manager's answers for
   the items it is sure of and shows the rest to the user. It refuses only an item with a choice that `approves` an
@@ -157,8 +158,10 @@ close: it ends the link and queues the worker's retro. The skill's § Closing a 
   only, 6000 characters at most; an empty string clears them). The rules are kept with the manager in
   `managers.json`.
 - **A change reaches a worker once**: a new link or a changed rule sends the note at once to a worker whose process
-  runs, and at its next turn start to a worker at rest; a dropped link sends a release line. The worker that a launch
-  just linked gets nothing extra, since its start carried the note.
+  runs, and at its next turn start to a worker at rest; a dropped link sends a release line. A worker at rest is
+  told against what it was last told, so one whose link went back to that hears nothing at its next turn start. The
+  worker that a launch just linked gets nothing extra, since its start carried the note, and a closed worker hears no
+  link note.
 - **Posts along a reporting line** reach their reader whole and at once: a manager's post to its worker, or to
   another manager, and a worker's `question`, `blocker` or `handoff` to its manager. The mechanics are in
   `docs/features/chatroom/design.md` (§ Delivery, posts along a reporting line) and

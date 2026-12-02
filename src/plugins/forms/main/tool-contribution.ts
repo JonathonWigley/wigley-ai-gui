@@ -8,7 +8,6 @@ import type {
   ContributeToolsOptions,
   SessionsMainExports,
   ToolDefinition,
-  ToolResult,
   ToolSession,
 } from '../../sessions/contract';
 import type { FormsSession } from '../contract';
@@ -23,7 +22,6 @@ import type { FormsSession } from '../contract';
 // the older one's end leaves it. `session` returns the live forms session of
 // an agent session id, or undefined once its tool session ended. `dispose`
 // ends every forms session, and a `refresh` after it does nothing. Each call
-// asks `review` first, with the calling session's id; one it answers null
 // goes to the form type's tool session.
 export function contributeFormsTools(deps: {
   sessions: Pick<SessionsMainExports, 'contributeTools'>;
@@ -34,11 +32,6 @@ export function contributeFormsTools(deps: {
     AgentFormType<unknown, unknown, unknown>,
     'openTool' | 'collectTool' | 'argsErrorText'
   >;
-  review: (
-    callerId: string,
-    name: string,
-    args: unknown,
-  ) => Promise<ToolResult> | null;
   log: PluginLog;
 }): {
   refresh(): void;
@@ -59,9 +52,7 @@ export function contributeFormsTools(deps: {
     const kept = forms;
     const toolSession = createAgentFormToolSession(kept, deps.type);
     return {
-      call: (name, args, context) =>
-        deps.review(session.id, name, args) ??
-        toolSession.call(name, args, context),
+      call: (name, args, context) => toolSession.call(name, args, context),
       end: () => {
         if (keepsSessions) {
           return;

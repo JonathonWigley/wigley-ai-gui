@@ -3,7 +3,7 @@ import { type MainItemKind, RoundError } from '../contract';
 import { BUILT_IN_KINDS } from './kinds/formats';
 import { POLL_SCHEMA, pollKind } from './kinds/poll-kind.test-support';
 import { parseRound } from './round';
-import { formsTools } from './tool-definitions';
+import { formsTools, reviewToolDefinitions } from './tool-definitions';
 import { findingOrigins } from '../finding-origins';
 import {
   SECURITY_ORIGIN,
@@ -14,16 +14,16 @@ import { findingCardsText } from './kinds/finding/finding-text';
 useBuiltInFindingOrigins();
 
 describe('formsTools', () => {
-  // Breaks if a review tool is dropped from the list or the order changes.
+  // Breaks if a tool is dropped from either list, moves between them, or the
+  // order changes.
   it('formsTools_ListsEachToolInOrder', () => {
-    expect(formsTools(BUILT_IN_KINDS).map((each) => each.name)).toEqual([
-      'ask_round',
-      'collect_last_round',
-      'pass_round',
-      'answer_round',
-      'release_round',
-      'return_round',
-    ]);
+    expect({
+      forms: formsTools(BUILT_IN_KINDS).map((each) => each.name),
+      review: reviewToolDefinitions().map((each) => each.name),
+    }).toEqual({
+      forms: ['ask_round', 'collect_last_round'],
+      review: ['pass_round', 'answer_round', 'release_round', 'return_round'],
+    });
   });
 
   // Breaks if a review tool's schema lets a call leave out the round or the
@@ -32,7 +32,7 @@ describe('formsTools', () => {
     { name: 'release_round', required: ['round_id'] },
     { name: 'return_round', required: ['round_id', 'callouts'] },
   ])('formsTools_ReviewTool_RequiresItsArguments: $name', ({ name, required }) => {
-    const tool = formsTools(BUILT_IN_KINDS).find((each) => each.name === name);
+    const tool = reviewToolDefinitions().find((each) => each.name === name);
 
     expect(tool?.inputSchema.required).toEqual(required);
   });

@@ -20,7 +20,7 @@ import {
   requireKnownLayouts,
 } from './round';
 import { autoAnsweredPayload, createRoundType } from './round-type';
-import { formsTools } from './tool-definitions';
+import { formsTools, reviewToolDefinitions } from './tool-definitions';
 import { useBuiltInFindingOrigins } from '../finding-origins.test-support';
 
 useBuiltInFindingOrigins();
@@ -921,7 +921,11 @@ describe('round wire text', () => {
 
   it('publishes the round tools as today', async () => {
     await expect(
-      JSON.stringify(formsTools(BUILT_IN_KINDS), null, 2),
+      JSON.stringify(
+        [...formsTools(BUILT_IN_KINDS), ...reviewToolDefinitions()],
+        null,
+        2,
+      ),
     ).toMatchFileSnapshot('./forms-tools.golden.txt');
   });
 

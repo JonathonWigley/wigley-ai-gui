@@ -5,10 +5,12 @@ import type {
 } from '../../../contracts/agent-forms';
 import { isJsonObject, type JsonObject } from '../../../shared/json';
 import {
+  type AgentSession,
   errorResult,
   type SessionsMainExports,
   textResult,
   type ToolResult,
+  type ToolSession,
 } from '../../sessions/contract';
 import {
   type FormBody,
@@ -310,18 +312,15 @@ function answerableCount(
 // answers held for it: `release_round` sends them to the owner's waiting call
 // unchanged, and `return_round` shows the round to the user again with them
 // as its draft and a callout on each item the reviewer questions. `service` is
-// the agents' service as `createAgentFormService` returns it. `call` returns
-// null for any other tool name.
+// the agents' service as `createAgentFormService` returns it. `start` is the
+// tool session of the contribution that lists `reviewToolDefinitions`; its
+// `call` rejects any other tool name.
 export function createReviewTools(deps: {
   service: AgentFormHolds<Round, FormBody>;
   sessions: Pick<SessionsMainExports, 'presenterOf' | 'titles' | 'label'>;
   kinds: () => readonly MainItemKind[];
 }): {
-  call(
-    callerId: string,
-    name: string,
-    args: unknown,
-  ): Promise<ToolResult> | null;
+  start(session: AgentSession): ToolSession;
 } {
   const { service, sessions } = deps;
 
@@ -490,20 +489,26 @@ export function createReviewTools(deps: {
     );
   };
 
+  const call = (callerId: string, name: string, args: unknown): ToolResult => {
+    switch (name) {
+      case ROUND_PASS_TOOL:
+        return passRound(callerId, args);
+      case ROUND_ANSWER_TOOL:
+        return answerRound(callerId, args);
+      case ROUND_RELEASE_TOOL:
+        return releaseRound(callerId, args);
+      case ROUND_RETURN_TOOL:
+        return returnRound(callerId, args);
+      default:
+        throw new Error(`no review tool ${name}`);
+    }
+  };
+
   return {
-    call: (callerId, name, args) => {
-      switch (name) {
-        case ROUND_PASS_TOOL:
-          return Promise.resolve().then(() => passRound(callerId, args));
-        case ROUND_ANSWER_TOOL:
-          return Promise.resolve().then(() => answerRound(callerId, args));
-        case ROUND_RELEASE_TOOL:
-          return Promise.resolve().then(() => releaseRound(callerId, args));
-        case ROUND_RETURN_TOOL:
-          return Promise.resolve().then(() => returnRound(callerId, args));
-        default:
-          return null;
-      }
-    },
+    start: (session) => ({
+      call: (name, args) =>
+        Promise.resolve().then(() => call(session.id, name, args)),
+      end: () => undefined,
+    }),
   };
 }

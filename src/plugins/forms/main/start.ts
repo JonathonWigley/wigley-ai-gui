@@ -92,6 +92,7 @@ import {
   ASK_ROUND_OFFLINE,
   formsTools,
   REVIEW_OFFLINE,
+  reviewToolDefinitions,
 } from './tool-definitions';
 
 type FormsApi = MainApi<
@@ -438,20 +439,24 @@ function startOverOrigins(
   const tools = contributeFormsTools({
     sessions,
     tools: () => formsTools(kinds()),
-    options: {
+    options: { offline: { [ROUND_OPEN_TOOL]: ASK_ROUND_OFFLINE } },
+    startSession: (session) => forms.startSession(session),
+    type: roundType,
+    log: api.services.log,
+  });
+  const reviewContribution = sessions.contributeTools(
+    reviewToolDefinitions(),
+    (session) => reviewTools.start(session),
+    {
+      mainAgentOnly: true,
       offline: {
-        [ROUND_OPEN_TOOL]: ASK_ROUND_OFFLINE,
         [ROUND_PASS_TOOL]: REVIEW_OFFLINE,
         [ROUND_ANSWER_TOOL]: REVIEW_OFFLINE,
         [ROUND_RELEASE_TOOL]: REVIEW_OFFLINE,
         [ROUND_RETURN_TOOL]: REVIEW_OFFLINE,
       },
     },
-    startSession: (session) => forms.startSession(session),
-    type: roundType,
-    review: (callerId, name, args) => reviewTools.call(callerId, name, args),
-    log: api.services.log,
-  });
+  );
   const kindsChanged = registry.onChanged(() => tools.refresh());
   const originsChanged = findingOrigins.onChanged(() => tools.refresh());
   originsHolds.push(originsChanged);
@@ -524,6 +529,7 @@ function startOverOrigins(
       }
       kindsChanged.dispose();
       tools.dispose();
+      reviewContribution.dispose();
       hold.dispose();
       preview.dispose();
       return Promise.all([layouts.dispose(), flushed()]).then(() => undefined);

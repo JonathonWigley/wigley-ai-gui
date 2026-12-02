@@ -228,9 +228,8 @@ function reviewItemsSchema(): Record<string, unknown> {
   };
 }
 
-// The forms tools as MCP tools/list publishes them: ask_round,
-// collect_last_round, then the review tools pass_round, answer_round,
-// release_round and return_round.
+// The form tools as MCP tools/list publishes them: ask_round, then
+// collect_last_round.
 // ask_round's item lists come from the same kinds parseRound validates with,
 // in their order, so the schema and the validator agree, but for one case:
 // the validator still reads a question's legacy `question` as its summary.
@@ -278,6 +277,13 @@ export function formsTools(kinds: readonly MainItemKind[]): ToolDefinition[] {
         },
       },
     },
+  ];
+}
+
+// The review tools as MCP tools/list publishes them: pass_round,
+// answer_round, release_round, then return_round. Their schemas name no kind.
+export function reviewToolDefinitions(): ToolDefinition[] {
+  return [
     {
       name: ROUND_PASS_TOOL,
       description: PASS_ROUND_DESCRIPTION,
