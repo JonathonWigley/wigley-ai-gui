@@ -1,6 +1,6 @@
 # 11 — Doc re-read
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · doc-only, prose checked against committed code
 Wave: 11 · Depends on: 15, 16, 17, 21, 18, 19, 20, 22, 23, 24, and 09 (the look the user signed off), 10 (the README, AGENTS.md and skill it checks the docs
