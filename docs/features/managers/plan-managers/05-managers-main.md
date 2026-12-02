@@ -1,6 +1,6 @@
 # 05 — Managers main: roles, links, route
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · a new plugin's main part with a save file, a load that races chat's events, restore pruning and the
 presenter route other plugins read

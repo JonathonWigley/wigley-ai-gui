@@ -1,6 +1,6 @@
 # 02 — Sessions side bar seams and presenter route
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · many parts (order, view, layout contract, kit, keys, main routes) and interfaces 05, 06 and 07 consume
 Wave: 1 · Depends on: none
@@ -453,3 +453,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit ceb1bbcf · proof: diff read: every Produces item present (contract, layout.d.ts, DrawnRow.foldToggle, TagTone accent-outline, listFold za, foldRowAt, fold log lines); wave 1 typecheck passes · concerns: formatting needs lint:fix; sidebar-view.test.ts edited outside Files (compile only); preview test expectations moved for the new top-section sample; self-test steps 1 and 4 unverified; two != null checks

@@ -323,9 +323,9 @@ Every name below is shared by more than one task. Signatures are exact.
 Critical path: 03 → 06 → 07 → 13 → 14 → 10 → 11 → 12 (02 → 05 → 07 joins it at 07)
 
 ### Wave 1
-- [ ] [Starter on launch](01-starter-on-launch.md)
-- [ ] [Sessions side bar seams and presenter route](02-sessions-seams.md)
-- [ ] [Agent-forms routing and owning session](03-agent-forms-routing.md)
+- [x] [Starter on launch](01-starter-on-launch.md)
+- [x] [Sessions side bar seams and presenter route](02-sessions-seams.md)
+- [x] [Agent-forms routing and owning session](03-agent-forms-routing.md)
 
 ### Wave 2
 - [ ] [Managers main: roles, links, route](05-managers-main.md) — after 01, 02
@@ -357,7 +357,18 @@ Critical path: 03 → 06 → 07 → 13 → 14 → 10 → 11 → 12 (02 → 05 �
 Review base: ded611a0
 
 ### Groups
+- 01 · hard · 709a6d7c · diff read: LaunchRequest.startedBy and sessionOpened.startedBy present; wave 1 typecheck passes · concerns: saved-session test assumes save without restore; origin table now toStrictEqual
+- 02 · hard · ceb1bbcf · diff read: every Produces item present (contract, layout.d.ts, DrawnRow.foldToggle, TagTone accent-outline, listFold za, foldRowAt, fold log lines); wave 1 typecheck passes · concerns: formatting needs lint:fix; sidebar-view.test.ts edited outside Files (compile only); preview test expectations moved for the new top-section sample; self-test steps 1 and 4 unverified; two != null checks
+- 03 · deep · 9ff4cc52 · diff read: every Produces item present (PresentedAgentForm owner fields, AgentFormRoute/Routing/HeldAgentForm, AgentFormHolds, answeredBy, answered_by); wave 1 typecheck passes · concerns: eight caller test files outside Files gained 'user' and owner fields; formatting needs lint:fix; it.each rows with expects in closures; a moved form re-shows at its last saved draft until 04
 ### Contract changes
 ### Rulings
+- 01: prepareLaunch test adopts prepared.adopt rather than adoptRun(), so a starter leaking from prepareLaunch would show · group 01
+- 02: RowFolds has no fold(); every path toggles · group 02
+- 02: rowInFocus returns the cursor row only when main knows it, else the shown pane's session · group 02
+- 02: foldRowAt sits in the manifest group list · group 02
+- 03: test labels avoid the words manager and worker (boundary rule) · group 03
+- 03: a held form that becomes shown opens with its opening draft · group 03
+- 03: openForm sets session.open itself so a held callback finds the form · group 03
+- 03: isUserSubmitted covers reviewer answers · group 03
 ### Review rounds
 ### Test gate

@@ -1,6 +1,6 @@
 # 01 — Starter on launch
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · the value rides the new row's deferred `sessionOpened`, which fires on the harness's async host id report
 Wave: 1 · Depends on: none
@@ -116,3 +116,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit 709a6d7c · proof: diff read: LaunchRequest.startedBy and sessionOpened.startedBy present; wave 1 typecheck passes · concerns: saved-session test assumes save without restore; origin table now toStrictEqual

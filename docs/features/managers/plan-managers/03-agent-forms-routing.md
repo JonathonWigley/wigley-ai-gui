@@ -1,6 +1,6 @@
 # 03 — Agent-forms routing and owning session
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · changes the shared form lifecycle (holds, moves between sessions, an agent finish) and the saved-form format
 Wave: 1 · Depends on: none
@@ -277,3 +277,5 @@ changelog check), the tests above pass
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 9ff4cc52 · proof: diff read: every Produces item present (PresentedAgentForm owner fields, AgentFormRoute/Routing/HeldAgentForm, AgentFormHolds, answeredBy, answered_by); wave 1 typecheck passes · concerns: eight caller test files outside Files gained 'user' and owner fields; formatting needs lint:fix; it.each rows with expects in closures; a moved form re-shows at its last saved draft until 04
