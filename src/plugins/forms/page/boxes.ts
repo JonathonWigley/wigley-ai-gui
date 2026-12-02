@@ -57,15 +57,15 @@ export function shownBoxes(state: FormsState): BoxRef[] {
 }
 
 // The boxes round `roundId`'s view draws, focused or not: its boxes in the
-// view its session's pane draws it in; none for the active round under the
-// cancel prompt.
+// view its session's pane draws it in; none for a round waiting behind its
+// session's active round, or the active round under the cancel prompt.
 export function roundViewBoxes(state: FormsState, roundId: string): BoxRef[] {
   const round = formById(state, roundId);
   const isUnderPrompt =
     state.view === 'confirm' && state.activeFormId === roundId;
   return round === undefined || isUnderPrompt
     ? []
-    : boxesInView(round, sessionPaneView(state, round.sessionId, 'forms'));
+    : boxesInView(round, sessionPaneView(state, roundId, 'forms'));
 }
 
 // The forms view shows the focused item's shown boxes, or on the notices stop

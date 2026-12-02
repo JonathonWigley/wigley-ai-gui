@@ -7,6 +7,7 @@ function formOf(sessionId: string): SessionForm {
   return {
     formId: `form-${sessionId}`,
     sessionId,
+    ownerSessionId: sessionId,
     label: sessionId,
     sending: null,
     revision: 0,
@@ -26,6 +27,7 @@ function stateWithActive(
     activeSessionId: sessionId,
     view: 'forms',
     confirmReturnView: 'review',
+    closedUnsaved: [],
   };
 }
 

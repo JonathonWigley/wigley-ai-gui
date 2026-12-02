@@ -143,6 +143,7 @@ export function presentedRound(
   return {
     roundId,
     sessionId: `${roundId}-session`,
+    ownerSessionId: `${roundId}-session`,
     label: `project · ${roundId}`,
     round: roundOf(roundId, parts),
     draft: null,

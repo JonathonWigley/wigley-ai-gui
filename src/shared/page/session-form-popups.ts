@@ -28,6 +28,14 @@ export interface FormStatusPart {
   tooltip(sessionId: string): string | null;
 }
 
+// A session's active form as its popup shows it: its status, and how many
+// open forms the session's popup holds, the active one included.
+export interface PopupForm {
+  formId: string;
+  status: string;
+  count: number;
+}
+
 export interface SessionFormPopupsDeps {
   // The sessions plugin's page export `addPopup` fits.
   addPopup(
@@ -48,19 +56,32 @@ export interface SessionFormPopupsDeps {
   beforeClose(sessionId: string, atOnce: boolean): boolean | Promise<boolean>;
   // Runs each time one of these popups becomes the visible surface.
   shown(): void;
-  // Called when a session's form starts or stops showing, so the host can tell the session's row.
+  // Called when whether the session's row shows a form needs the user changes:
+  // its popup holds a form, or a form it owns shows in another session's popup.
   formShown(sessionId: string, shown: boolean): void;
 }
 
 export interface SessionFormPopups {
-  // Puts a form's view root into the session's popup and opens it, adding the
-  // popup first when the session has none. A `restored` form, one the last page
-  // showed, opens nothing: its popup comes back as the last page left it.
-  mount(sessionId: string, root: HTMLElement, restored: boolean): void;
-  // For each popup: disposes it while `statusOf` is null, and otherwise keeps
-  // its status for `statusPart`'s tooltip and sends it to the popup's hidden bar
-  // entry when it changed; calls `formShown` when whether a form shows changed.
-  sync(statusOf: (sessionId: string) => string | null): void;
+  // Puts form `formId`'s view root into the session's popup and opens it,
+  // adding the popup first when the session has none, also when the form waits
+  // behind the active one. A `restored` form, one the last page showed, opens
+  // nothing: its popup comes back as the last page left it.
+  mount(
+    sessionId: string,
+    formId: string,
+    root: HTMLElement,
+    restored: boolean,
+  ): void;
+  // For each popup: disposes it while `formOf` is null; otherwise shows only
+  // the active form's root, drops a root the view removed, and keeps the
+  // status for `statusPart`'s tooltip, sending it to the popup's hidden bar
+  // entry when it changed. Then calls `formShown` for each session whose row
+  // starts or stops needing the user: one holding a popup, or one in
+  // `ownersElsewhere`.
+  sync(
+    formOf: (sessionId: string) => PopupForm | null,
+    ownersElsewhere: ReadonlySet<string>,
+  ): void;
   // Drops the session's popup entry once sessions dropped the popup.
   forget(sessionId: string): void;
   // Opens the session's popup; nothing when it has none.
@@ -72,81 +93,98 @@ export interface SessionFormPopups {
   statusPart: FormStatusPart;
 }
 
-// A session's popup: it holds the session's form views, with the status `sync`
-// last kept.
+// A session's popup: it holds the session's form views by form id, with the
+// status `sync` last kept.
 interface FormPopup {
   handle: FormPopupHandle;
   element: HTMLElement;
+  roots: Map<string, HTMLElement>;
   status: string;
-  // Whether `statusOf` last returned a status, even an empty one.
-  shown: boolean;
 }
 
 // One popup per session while it holds a form, added with its first form's
-// root and disposed once `statusOf` says it holds none.
+// root and disposed once `formOf` says it holds none. The helper owns each
+// mounted root's `hidden`.
 export function createSessionFormPopups(
   deps: SessionFormPopupsDeps,
 ): SessionFormPopups {
   const popups = new Map<string, FormPopup>();
+  // The sessions `formShown` was last told show a form.
+  let rowsShown = new Set<string>();
   const addPopup = (
     sessionId: string,
     root: HTMLElement,
     restored: boolean,
-  ) => {
-    const popup = element('div', deps.className);
-    popup.append(root);
+  ): FormPopup => {
+    const popupElement = element('div', deps.className);
+    popupElement.append(root);
     const handle = deps.addPopup(
       sessionId,
       {
         id: deps.popupId,
         title: deps.title,
         icon: deps.icon,
-        element: popup,
+        element: popupElement,
         closesAtOnce: () => deps.closesAtOnce(sessionId),
         beforeClose: (atOnce) => deps.beforeClose(sessionId, atOnce),
         shown: deps.shown,
       },
       { restored },
     );
-    popups.set(sessionId, {
+    const popup: FormPopup = {
       handle,
-      element: popup,
+      element: popupElement,
+      roots: new Map(),
       status: '',
-      shown: false,
-    });
+    };
+    popups.set(sessionId, popup);
+    return popup;
   };
 
   return {
-    mount(sessionId, root, restored) {
-      const popup = popups.get(sessionId);
-      if (popup === undefined) {
-        addPopup(sessionId, root, restored);
+    mount(sessionId, formId, root, restored) {
+      const held = popups.get(sessionId);
+      if (held === undefined) {
+        addPopup(sessionId, root, restored).roots.set(formId, root);
         return;
       }
-      popup.element.append(root);
+      held.element.append(root);
+      held.roots.set(formId, root);
       if (!restored) {
-        popup.handle.open();
+        held.handle.open();
       }
     },
-    sync(statusOf) {
+    sync(formOf, ownersElsewhere) {
       for (const [sessionId, popup] of popups) {
-        const status = statusOf(sessionId);
-        const shown = status !== null;
-        if (status === null) {
+        const form = formOf(sessionId);
+        if (form === null) {
           popup.handle.dispose();
           popups.delete(sessionId);
-        } else if (popup.status !== status) {
+          continue;
+        }
+        showActiveRoot(popup, form.formId);
+        const status = popupStatus(form);
+        if (popup.status !== status) {
           popup.status = status;
           popup.handle.setStatus(status);
         }
-        if (popup.shown !== shown) {
-          popup.shown = shown;
-          deps.formShown(sessionId, shown);
+      }
+      const showing = new Set([...popups.keys(), ...ownersElsewhere]);
+      for (const sessionId of showing) {
+        if (!rowsShown.has(sessionId)) {
+          deps.formShown(sessionId, true);
         }
       }
+      for (const sessionId of rowsShown) {
+        if (!showing.has(sessionId)) {
+          deps.formShown(sessionId, false);
+        }
+      }
+      rowsShown = showing;
     },
     forget(sessionId) {
       popups.delete(sessionId);
+      rowsShown.delete(sessionId);
     },
     open(sessionId) {
       popups.get(sessionId)?.handle.open();
@@ -163,4 +201,24 @@ export function createSessionFormPopups(
       },
     },
   };
+}
+
+// Shows the active form's root alone, dropping each root no longer in the
+// popup, which its view removed.
+function showActiveRoot(popup: FormPopup, activeFormId: string) {
+  for (const [formId, root] of popup.roots) {
+    if (root.parentNode !== popup.element) {
+      popup.roots.delete(formId);
+      continue;
+    }
+    root.hidden = formId !== activeFormId;
+  }
+}
+
+// The active form's status, followed by how many forms wait behind it, as in
+// `Naming decisions 0/2 · 2 more`.
+function popupStatus(form: PopupForm): string {
+  return form.count === 1
+    ? form.status
+    : `${form.status} · ${form.count - 1} more`;
 }

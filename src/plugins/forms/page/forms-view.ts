@@ -30,7 +30,8 @@ import {
 } from '../../../shared/page/session-form-popups';
 import {
   activeForm,
-  formOfSession,
+  ownersShownElsewhere,
+  popupFormOf,
   sessionPaneView,
 } from '../../../shared/page/session-forms';
 import {
@@ -232,14 +233,14 @@ export function mountFormsView(deps: FormsViewDeps): FormsView {
     }
     const state = store.get();
     syncRoundViews(state, shownRounds, popups, active, deps);
-    popups.sync((sessionId) => {
-      const round = formOfSession(state, sessionId);
-      return round === undefined ? null : sessionTitle(round);
-    });
+    popups.sync(
+      (sessionId) => popupFormOf(state, sessionId, sessionTitle),
+      ownersShownElsewhere(state),
+    );
     for (const round of state.forms) {
       roundViews
         .get(round.formId)
-        ?.update(round, sessionPaneView(state, round.sessionId, 'forms'));
+        ?.update(round, sessionPaneView(state, round.formId, 'forms'));
     }
     confirm.setBaseScope(() => {
       if (popups.isShown()) {
@@ -418,7 +419,12 @@ function showRound(
 ): RoundView {
   return createRoundView(
     (root) =>
-      popups.mount(round.sessionId, root, deps.savedPlaces.has(round.formId)),
+      popups.mount(
+        round.sessionId,
+        round.formId,
+        root,
+        deps.savedPlaces.has(round.formId),
+      ),
     round,
     active.shown,
     {

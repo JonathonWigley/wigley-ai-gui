@@ -139,6 +139,7 @@ export function openRoundOf(round: RoundState): OpenRound {
   return {
     roundId: round.formId,
     sessionId: round.sessionId,
+    ownerSessionId: round.ownerSessionId,
     label: round.label,
     round: round.round,
   };

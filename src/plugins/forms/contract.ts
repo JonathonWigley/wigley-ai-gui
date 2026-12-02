@@ -573,8 +573,10 @@ export type FormsService = AgentFormService<AnswersPayload>;
 // channel boundary.
 export interface PresentedRound {
   roundId: string;
-  // The app's id for the session the round belongs to.
+  // The app's id for the session whose popup shows the round.
   sessionId: string;
+  // The app's id for the session that opened the round.
+  ownerSessionId: string;
   // `project · heading`, or the heading alone without a project.
   label: string;
   round: Round;
@@ -695,7 +697,10 @@ export type FormsScreen = 'forms' | 'review' | 'confirm' | 'idle';
 // A round the forms page holds, as main presented it.
 export interface OpenRound {
   roundId: string;
+  // The session whose popup shows the round.
   sessionId: string;
+  // The session that opened the round.
+  ownerSessionId: string;
   label: string;
   round: Round;
 }

@@ -511,11 +511,12 @@ function entryOf(primer: OpenPrimer, entryId: string): PrimerEntry | null {
 }
 
 function restorePrimer(presented: PresentedPrimer): OpenPrimer {
-  const { formId, sessionId, label, form, draft } = presented;
+  const { formId, sessionId, ownerSessionId, label, form, draft } = presented;
   const edited = draft ?? form;
   return {
     formId,
     sessionId,
+    ownerSessionId,
     label,
     primer: form,
     feature: edited.feature,

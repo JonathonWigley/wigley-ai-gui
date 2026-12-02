@@ -3,6 +3,7 @@ import {
   createSessionFormPopups,
   type FormPopupHandle,
   type FormPopupView,
+  type PopupForm,
   type SessionFormPopupsDeps,
 } from './session-form-popups';
 import { asFake, asHtml, FakeElement, installFakeDom } from './test-dom';
@@ -79,6 +80,13 @@ function root(): HTMLElement {
   return asHtml(new FakeElement('div'));
 }
 
+// Form `formId` active alone in its popup, with `status`.
+function single(status: string, formId = 'f1'): PopupForm {
+  return { formId, status, count: 1 };
+}
+
+const NO_OWNERS: ReadonlySet<string> = new Set();
+
 type Popups = ReturnType<typeof popupsSetup>['popups'];
 
 describe('session form popups', () => {
@@ -97,65 +105,65 @@ describe('session form popups', () => {
     {
       name: 'a first mount adds the popup, opened by its add',
       before: () => undefined,
-      act: (popups) => popups.mount('s1', root(), false),
+      act: (popups) => popups.mount('s1', 'f1', root(), false),
       calls: [['add', 's1', 'form']],
       formShown: [],
     },
     {
       name: 'a mount into a held popup opens it',
-      before: (popups) => popups.mount('s1', root(), false),
-      act: (popups) => popups.mount('s1', root(), false),
+      before: (popups) => popups.mount('s1', 'f1', root(), false),
+      act: (popups) => popups.mount('s1', 'f2', root(), false),
       calls: [['open', 's1/form']],
       formShown: [],
     },
     {
       name: 'a restored mount into a held popup opens nothing',
-      before: (popups) => popups.mount('s1', root(), false),
-      act: (popups) => popups.mount('s1', root(), true),
+      before: (popups) => popups.mount('s1', 'f1', root(), false),
+      act: (popups) => popups.mount('s1', 'f2', root(), true),
       calls: [],
       formShown: [],
     },
     {
       name: 'a first status reports the form shown',
-      before: (popups) => popups.mount('s1', root(), false),
-      act: (popups) => popups.sync(() => 'Feature 0/2'),
+      before: (popups) => popups.mount('s1', 'f1', root(), false),
+      act: (popups) => popups.sync(() => single('Feature 0/2'), NO_OWNERS),
       calls: [['setStatus', 's1/form', 'Feature 0/2']],
       formShown: [['s1', true]],
     },
     {
       name: 'an unchanged status sends nothing',
       before: (popups) => {
-        popups.mount('s1', root(), false);
-        popups.sync(() => 'Feature 0/2');
+        popups.mount('s1', 'f1', root(), false);
+        popups.sync(() => single('Feature 0/2'), NO_OWNERS);
       },
-      act: (popups) => popups.sync(() => 'Feature 0/2'),
+      act: (popups) => popups.sync(() => single('Feature 0/2'), NO_OWNERS),
       calls: [],
       formShown: [],
     },
     {
       name: 'a changed status sends it and reports nothing',
       before: (popups) => {
-        popups.mount('s1', root(), false);
-        popups.sync(() => 'Feature 0/2');
+        popups.mount('s1', 'f1', root(), false);
+        popups.sync(() => single('Feature 0/2'), NO_OWNERS);
       },
-      act: (popups) => popups.sync(() => 'Feature 1/2'),
+      act: (popups) => popups.sync(() => single('Feature 1/2'), NO_OWNERS),
       calls: [['setStatus', 's1/form', 'Feature 1/2']],
       formShown: [],
     },
     {
-      name: 'a null status disposes a shown popup and reports it gone',
+      name: 'a null form disposes a shown popup and reports it gone',
       before: (popups) => {
-        popups.mount('s1', root(), false);
-        popups.sync(() => 'Feature 0/2');
+        popups.mount('s1', 'f1', root(), false);
+        popups.sync(() => single('Feature 0/2'), NO_OWNERS);
       },
-      act: (popups) => popups.sync(() => null),
+      act: (popups) => popups.sync(() => null, NO_OWNERS),
       calls: [['dispose', 's1/form']],
       formShown: [['s1', false]],
     },
     {
-      name: 'a null status before any status disposes and reports nothing',
-      before: (popups) => popups.mount('s1', root(), false),
-      act: (popups) => popups.sync(() => null),
+      name: 'a null form before any status disposes and reports nothing',
+      before: (popups) => popups.mount('s1', 'f1', root(), false),
+      act: (popups) => popups.sync(() => null, NO_OWNERS),
       calls: [['dispose', 's1/form']],
       formShown: [],
     },
@@ -171,13 +179,170 @@ describe('session form popups', () => {
     expect(setup.formShown).toEqual(formShown);
   });
 
+  // Breaks: two forms drawn at once in one popup, or a waiting form left out
+  // of the status.
+  it.each<{
+    case: string;
+    act: (popups: Popups, roots: Map<string, HTMLElement>) => void;
+    hidden: Record<string, boolean>;
+    status: string;
+  }>([
+    {
+      case: 'the oldest form active with one waiting',
+      act: (popups) =>
+        popups.sync(
+          () => ({ formId: 'f1', status: 'Feature 0/2', count: 2 }),
+          NO_OWNERS,
+        ),
+      hidden: { f1: false, f2: true },
+      status: 'Feature 0/2 · 1 more',
+    },
+    {
+      case: 'the waiting form active once the first left',
+      act: (popups, roots) => {
+        popups.sync(
+          () => ({ formId: 'f1', status: 'Feature 0/2', count: 2 }),
+          NO_OWNERS,
+        );
+        roots.get('f1')?.remove();
+        popups.sync(() => single('Feature 0/1', 'f2'), NO_OWNERS);
+      },
+      hidden: { f2: false },
+      status: 'Feature 0/1',
+    },
+  ])(
+    "shows only the active form's root and counts the rest: $case",
+    ({ act, hidden, status }) => {
+      const { popups, calls } = popupsSetup();
+      const roots = new Map([
+        ['f1', root()],
+        ['f2', root()],
+      ]);
+      for (const [formId, formRoot] of roots) {
+        popups.mount('s1', formId, formRoot, false);
+      }
+
+      act(popups, roots);
+
+      expect(
+        Object.fromEntries(
+          Object.keys(hidden).map((formId) => [
+            formId,
+            roots.get(formId)?.hidden,
+          ]),
+        ),
+      ).toEqual(hidden);
+      expect(calls.at(-1)).toEqual(['setStatus', 's1/form', status]);
+      expect(popups.statusPart.tooltip('s1')).toBe(status);
+    },
+  );
+
+  // Breaks: a waiting form that never opens the popup.
+  it('opens the popup for a second form that waits behind the first', () => {
+    const { popups, calls } = popupsSetup();
+
+    popups.mount('s1', 'f1', root(), false);
+    popups.mount('s1', 'f2', root(), false);
+
+    expect(calls).toEqual([
+      ['add', 's1', 'form'],
+      ['open', 's1/form'],
+    ]);
+  });
+
+  // Breaks: a root the view removed kept and toggled.
+  it('drops a root the view removed from the popup', () => {
+    const { popups, added } = popupsSetup();
+    const roots = { f1: root(), f2: root(), f3: root() };
+    popups.mount('s1', 'f1', roots.f1, false);
+    popups.mount('s1', 'f2', roots.f2, false);
+    popups.sync(
+      () => ({ formId: 'f1', status: 'Feature', count: 2 }),
+      NO_OWNERS,
+    );
+
+    roots.f1.remove();
+    popups.sync(() => single('Feature', 'f2'), NO_OWNERS);
+    popups.mount('s1', 'f3', roots.f3, false);
+    popups.sync(
+      () => ({ formId: 'f3', status: 'Feature', count: 2 }),
+      NO_OWNERS,
+    );
+
+    expect({
+      f1: roots.f1.hidden,
+      f2: roots.f2.hidden,
+      f3: roots.f3.hidden,
+    }).toEqual({ f1: false, f2: true, f3: false });
+    expect(asFake(added[0].view.element).childNodes).toEqual([
+      asFake(roots.f2),
+      asFake(roots.f3),
+    ]);
+  });
+
+  // Breaks: an owner's row left without needs you while its form shows in
+  // another session's popup.
+  it.each<{
+    case: string;
+    before: (popups: Popups) => void;
+    act: (popups: Popups) => void;
+    formShown: [string, boolean][];
+  }>([
+    {
+      case: 'an owner joins',
+      before: () => undefined,
+      act: (popups) => popups.sync(() => null, new Set(['w'])),
+      formShown: [['w', true]],
+    },
+    {
+      case: 'an owner leaves',
+      before: (popups) => popups.sync(() => null, new Set(['w'])),
+      act: (popups) => popups.sync(() => null, NO_OWNERS),
+      formShown: [['w', false]],
+    },
+    {
+      case: 'a popup session that is also an owner is told once',
+      before: (popups) => popups.mount('s1', 'f1', root(), false),
+      act: (popups) =>
+        popups.sync(
+          (sessionId) => (sessionId === 's1' ? single('Feature') : null),
+          new Set(['s1']),
+        ),
+      formShown: [['s1', true]],
+    },
+    {
+      case: 'a popup session, then an owner',
+      before: (popups) => popups.mount('s1', 'f1', root(), false),
+      act: (popups) =>
+        popups.sync(
+          (sessionId) => (sessionId === 's1' ? single('Feature') : null),
+          new Set(['w']),
+        ),
+      formShown: [
+        ['s1', true],
+        ['w', true],
+      ],
+    },
+  ])(
+    'tells a row it needs the user for its popup or for a form it owns elsewhere: $case',
+    ({ before, act, formShown }) => {
+      const setup = popupsSetup();
+      before(setup.popups);
+      setup.formShown.length = 0;
+
+      act(setup.popups);
+
+      expect(setup.formShown).toEqual(formShown);
+    },
+  );
+
   it('mounts each root into the session popup, in mount order', () => {
     const { popups, added } = popupsSetup();
     const first = root();
     const second = root();
 
-    popups.mount('s1', first, false);
-    popups.mount('s1', second, false);
+    popups.mount('s1', 'f1', first, false);
+    popups.mount('s1', 'f2', second, false);
 
     expect(added).toHaveLength(1);
     expect(added[0].view).toMatchObject({
@@ -193,8 +358,8 @@ describe('session form popups', () => {
 
   it('asks beforeClose and closesAtOnce about the popup session and passes shown on', () => {
     const { popups, added, beforeClose, shown } = popupsSetup();
-    popups.mount('closable', root(), false);
-    popups.mount('kept', root(), false);
+    popups.mount('closable', 'f1', root(), false);
+    popups.mount('kept', 'f2', root(), false);
 
     expect(added[0].view.closesAtOnce()).toBe(false);
     expect(added[1].view.closesAtOnce()).toBe(true);
@@ -213,7 +378,7 @@ describe('session form popups', () => {
     ({ restored }) => {
       const { popups, added } = popupsSetup();
 
-      popups.mount('s1', root(), restored);
+      popups.mount('s1', 'f1', root(), restored);
 
       expect(added.map((popup) => popup.restored)).toEqual([restored]);
     },
@@ -227,10 +392,14 @@ describe('session form popups', () => {
     'status part tooltip is the session status: $status',
     ({ status, tooltip }) => {
       const { popups } = popupsSetup();
-      popups.mount('s1', root(), false);
-      popups.sync(() => 'earlier');
+      popups.mount('s1', 'f1', root(), false);
+      popups.sync(() => single('earlier'), NO_OWNERS);
 
-      popups.sync((sessionId) => (sessionId === 's1' ? status : null));
+      popups.sync(
+        (sessionId) =>
+          sessionId === 's1' && status !== null ? single(status) : null,
+        NO_OWNERS,
+      );
 
       expect(popups.statusPart.id).toBe('forms.status');
       expect(popups.statusPart.tooltip('s1')).toBe(tooltip);
@@ -240,13 +409,13 @@ describe('session form popups', () => {
 
   it('adds a new popup for the next form once the last one left', () => {
     const { popups, calls } = popupsSetup();
-    popups.mount('s1', root(), false);
-    popups.sync(() => 'Feature 0/2');
-    popups.sync(() => null);
+    popups.mount('s1', 'f1', root(), false);
+    popups.sync(() => single('Feature 0/2'), NO_OWNERS);
+    popups.sync(() => null, NO_OWNERS);
     calls.length = 0;
 
-    popups.mount('s1', root(), false);
-    popups.sync(() => 'Feature 0/1');
+    popups.mount('s1', 'f2', root(), false);
+    popups.sync(() => single('Feature 0/1', 'f2'), NO_OWNERS);
 
     expect(calls).toEqual([
       ['add', 's1', 'form'],
@@ -256,10 +425,10 @@ describe('session form popups', () => {
 
   it('adds a new popup for a session it forgot, disposing nothing', () => {
     const { popups, calls } = popupsSetup();
-    popups.mount('s1', root(), false);
+    popups.mount('s1', 'f1', root(), false);
 
     popups.forget('s1');
-    popups.mount('s1', root(), false);
+    popups.mount('s1', 'f1', root(), false);
 
     expect(calls).toEqual([
       ['add', 's1', 'form'],
@@ -269,7 +438,7 @@ describe('session form popups', () => {
 
   it('opens the session popup, and nothing for a session with none', () => {
     const { popups, calls } = popupsSetup();
-    popups.mount('s1', root(), false);
+    popups.mount('s1', 'f1', root(), false);
     calls.length = 0;
 
     popups.open('s1');
@@ -280,8 +449,8 @@ describe('session form popups', () => {
 
   it('is shown while one of its popups is the visible surface', () => {
     const { popups, added } = popupsSetup();
-    popups.mount('s1', root(), false);
-    popups.mount('s2', root(), false);
+    popups.mount('s1', 'f1', root(), false);
+    popups.mount('s2', 'f2', root(), false);
 
     expect(popups.isShown()).toBe(false);
     added[1].handle.visible = true;
@@ -293,8 +462,8 @@ describe('session form popups', () => {
     const forms = popupsSetup(fake, 'form').popups;
     const primer = popupsSetup(fake, 'primer').popups;
 
-    primer.mount('s1', root(), false);
-    forms.mount('s1', root(), false);
+    primer.mount('s1', 'p1', root(), false);
+    forms.mount('s1', 'f1', root(), false);
 
     expect(fake.calls).toEqual([
       ['add', 's1', 'primer'],

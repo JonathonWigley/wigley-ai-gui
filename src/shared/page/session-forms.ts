@@ -7,8 +7,14 @@ import type { Disposable } from '../../contracts/disposable';
 import type { PluginLog } from '../../contracts/log';
 import type { ToastTone } from '../../contracts/plugin';
 import { errorText } from '../error-text';
-import { type DraftRevisions, finishSave, startSave } from './autosave';
+import {
+  type DraftRevisions,
+  finishSave,
+  saveState,
+  startSave,
+} from './autosave';
 import type { ReducerStore } from './reducer-store';
+import type { PopupForm } from './session-form-popups';
 
 // A finish handed to main and not yet answered by it.
 export interface FormSend {
@@ -20,6 +26,8 @@ export interface SessionForm extends DraftRevisions {
   formId: string;
   // The session whose popup the form fills.
   sessionId: string;
+  // The session that opened the form; the close rules key on it.
+  ownerSessionId: string;
   label: string;
   // Set from the send until main's close removes the form or the send fails;
   // a form main closes on its own fails its send first.
@@ -33,8 +41,9 @@ export type SessionFormsView<FormView extends string> =
   | 'confirm'
   | 'idle';
 
-// The active form is the form of the session the sessions plugin focuses, or
-// null when that session has none; keys and `view` act on it alone.
+// The active form is the active form of the session the sessions plugin
+// focuses (`formOfSession`), or null when that session has none; keys and
+// `view` act on it alone.
 export interface SessionFormsState<
   Form extends SessionForm,
   FormView extends string,
@@ -46,6 +55,9 @@ export interface SessionFormsState<
   view: SessionFormsView<FormView>;
   // Where keeping the form from the cancel prompt returns.
   confirmReturnView: FormView | 'review';
+  // The forms a `formClosed` removed with edits not saved, since the last
+  // `formShown`; a `formShown` of one of them keeps its edits.
+  closedUnsaved: Form[];
 }
 
 // `Presented` is the form as main sends it.
@@ -127,6 +139,7 @@ export function emptySessionForms<
     activeSessionId,
     view: 'idle',
     confirmReturnView: 'review',
+    closedUnsaved: [],
   };
 }
 
@@ -164,13 +177,53 @@ export function activeForm<Form extends SessionForm>(
   return state.forms.find((form) => form.formId === state.activeFormId) ?? null;
 }
 
-// The session's form; main keeps one open form per session, so the first
-// match is the only one.
+// The session's active form: its oldest open form, since `forms` keeps show
+// order.
 export function formOfSession<Form extends SessionForm>(
   state: SessionFormsState<Form, string>,
   sessionId: string | null,
 ): Form | undefined {
   return state.forms.find((form) => form.sessionId === sessionId);
+}
+
+// The session's open forms, oldest first; the first is its active form.
+export function formsOfSession<Form extends SessionForm>(
+  state: SessionFormsState<Form, string>,
+  sessionId: string,
+): Form[] {
+  return state.forms.filter((form) => form.sessionId === sessionId);
+}
+
+// The session's popup form for `SessionFormPopups.sync`: its active form's id
+// and `statusOf` status, and its open form count; null for a session with no
+// open form.
+export function popupFormOf<Form extends SessionForm>(
+  state: SessionFormsState<Form, string>,
+  sessionId: string,
+  statusOf: (form: Form) => string,
+): PopupForm | null {
+  const forms = formsOfSession(state, sessionId);
+  if (forms.length === 0) {
+    return null;
+  }
+  const [active] = forms;
+  return {
+    formId: active.formId,
+    status: statusOf(active),
+    count: forms.length,
+  };
+}
+
+// The owners of the open forms shown in another session's popup than their
+// owner's.
+export function ownersShownElsewhere<Form extends SessionForm>(
+  state: SessionFormsState<Form, string>,
+): ReadonlySet<string> {
+  return new Set(
+    state.forms
+      .filter((form) => form.ownerSessionId !== form.sessionId)
+      .map((form) => form.ownerSessionId),
+  );
 }
 
 export function formById<Form extends SessionForm>(
@@ -192,18 +245,25 @@ export function paneView<FormView extends string>(
   return view === 'confirm' ? state.confirmReturnView : view;
 }
 
-// The view the session's popup draws its form in, focused or not: the active
-// session's in `paneView`, every other session's in `formView`, the view it
-// opens in once its session is active; 'idle' for a session with no form.
+// The view the form's popup draws it in, focused or not: the active session's
+// active form in `paneView`, every other session's active form in `formView`,
+// the view it opens in once its session is active; 'idle' for a form that is
+// not its session's active form, or not open.
 export function sessionPaneView<FormView extends string>(
   state: SessionFormsState<SessionForm, FormView>,
-  sessionId: string,
+  formId: string,
   formView: FormView,
 ): FormView | 'review' | 'idle' {
-  if (formOfSession(state, sessionId) === undefined) {
+  const form = formById(state, formId);
+  if (
+    form === undefined ||
+    formOfSession(state, form.sessionId)?.formId !== formId
+  ) {
     return 'idle';
   }
-  return sessionId === state.activeSessionId ? paneView(state) : formView;
+  return form.sessionId === state.activeSessionId
+    ? paneView(state)
+    : formView;
 }
 
 // Returns `state` itself when `change` returns the form it was given.
@@ -246,7 +306,7 @@ function applyLifecycle<
     case 'formShown':
       return showForm(state, config.restore(action.form), config.formView);
     case 'formClosed':
-      return closeForm(state, action.formId);
+      return closeForm(state, action.formId, config.formView);
     case 'sessionActivated':
       return activateSession(state, action.sessionId, config.formView);
     case 'closeReview':
@@ -286,40 +346,78 @@ function applyLifecycle<
   }
 }
 
-// A form for the focused session becomes active; any other waits in the
-// background, drawn in its own popup. A form already open stays as it is.
+// A form for the focused session becomes active when that session has no
+// other open form; any other waits in the background, behind its session's
+// active form or drawn in its own popup. A form already open stays as it is.
+// A form `closedUnsaved` holds comes back with its edits, in the session and
+// under the label it is shown with now; `closedUnsaved` then empties.
 function showForm<Form extends SessionForm, FormView extends string>(
   state: SessionFormsState<Form, FormView>,
-  shown: Form,
+  restored: Form,
   formView: FormView,
 ): SessionFormsState<Form, FormView> {
-  if (formById(state, shown.formId) !== undefined) {
-    return state;
+  const cleared =
+    state.closedUnsaved.length === 0 ? state : { ...state, closedUnsaved: [] };
+  if (formById(state, restored.formId) !== undefined) {
+    return cleared;
   }
+  const shown = keptEdits(state, restored);
   const forms = [...state.forms, shown];
-  if (shown.sessionId !== state.activeSessionId) {
-    return { ...state, forms };
+  const isFocusedSession = shown.sessionId === state.activeSessionId;
+  const hasSessionForm = formOfSession(state, shown.sessionId) !== undefined;
+  if (!isFocusedSession || hasSessionForm) {
+    return { ...cleared, forms };
   }
-  return { ...state, forms, activeFormId: shown.formId, view: formView };
+  return {
+    ...cleared,
+    forms,
+    activeFormId: shown.formId,
+    view: formView,
+  };
 }
 
-// The active form closing leaves its session focused with no form.
+// The form `closedUnsaved` holds under the restored form's id, with the
+// restored form's session, owner and label; else the restored form.
+function keptEdits<Form extends SessionForm>(
+  state: SessionFormsState<Form, string>,
+  restored: Form,
+): Form {
+  const carried = state.closedUnsaved.find(
+    (form) => form.formId === restored.formId,
+  );
+  if (carried === undefined) {
+    return restored;
+  }
+  const { sessionId, ownerSessionId, label } = restored;
+  return { ...carried, sessionId, ownerSessionId, label, sending: null };
+}
+
+// A form closed with edits not saved joins `closedUnsaved`. The active form
+// closing makes the focused session's next open form active in `formView`,
+// or leaves the session focused with no form.
 function closeForm<Form extends SessionForm, FormView extends string>(
   state: SessionFormsState<Form, FormView>,
   formId: string,
+  formView: FormView,
 ): SessionFormsState<Form, FormView> {
-  const forms = state.forms.filter((form) => form.formId !== formId);
-  if (forms.length === state.forms.length) {
+  const closed = formById(state, formId);
+  if (closed === undefined) {
     return state;
   }
+  const forms = state.forms.filter((form) => form.formId !== formId);
+  const closedUnsaved =
+    saveState(closed) === 'saved'
+      ? state.closedUnsaved
+      : [...state.closedUnsaved, closed];
+  const kept = { ...state, forms, closedUnsaved };
   if (formId !== state.activeFormId) {
-    return { ...state, forms };
+    return kept;
   }
+  const next = formOfSession(kept, state.activeSessionId);
   return {
-    ...state,
-    forms,
-    activeFormId: null,
-    view: 'idle',
+    ...kept,
+    activeFormId: next?.formId ?? null,
+    view: next === undefined ? 'idle' : formView,
   };
 }
 
@@ -369,25 +467,37 @@ export interface SessionFormCommandDeps<Form extends SessionForm> {
   log: PluginLog;
 }
 
-// Whether the close key closes the session at once: it holds a form not
-// being sent, which main cancels as the session closes.
+// The open forms the session owns, in show order, wherever they show.
+function ownedForms<Form extends SessionForm>(
+  state: SessionFormsState<Form, string>,
+  sessionId: string,
+): Form[] {
+  return state.forms.filter((form) => form.ownerSessionId === sessionId);
+}
+
+// Whether the close key closes the session at once: it owns an open form and
+// none it owns is being sent; main cancels them as the session closes.
 export function formClosesAtOnce<Form extends SessionForm>(
   store: Pick<SessionFormsStore<Form>, 'get'>,
   sessionId: string,
 ): boolean {
-  const form = formOfSession(store.get(), sessionId);
-  return form !== undefined && form.sending === null;
+  const owned = ownedForms(store.get(), sessionId);
+  return owned.length > 0 && owned.every((form) => form.sending === null);
 }
 
-// A form being sent keeps its session, so the answers on their way are not
-// cancelled: the popup logs and toasts the send. Any other session may close;
-// main's close guard refuses an open form's plain close with its reason.
+// A form being sent keeps the session that owns it, so the answers on their
+// way are not cancelled: the popup logs and toasts the first such form's
+// send. Any other session may close, one showing another session's sending
+// form included; main's close guard refuses an open form's plain close with
+// its reason.
 export function mayCloseSessionForm<Form extends SessionForm>(
   deps: Pick<SessionFormCommandDeps<Form>, 'store' | 'words' | 'toast' | 'log'>,
   sessionId: string,
 ): boolean {
-  const form = formOfSession(deps.store.get(), sessionId);
-  if (form === undefined || form.sending === null) {
+  const form = ownedForms(deps.store.get(), sessionId).find(
+    (owned) => owned.sending !== null,
+  );
+  if (form === undefined) {
     return true;
   }
   deps.log(`session close kept: ${form.label} is sending`);

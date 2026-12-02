@@ -24,9 +24,9 @@ export const VISIBILITY_POLL_MS = 250;
 
 export interface PickerAudioDeps {
   output: AudioOutput;
-  // The bytes of one file of an open picker's candidate; null once main has
-  // closed the picker.
-  readAudio(sessionId: string, at: AudioPosition): Promise<Uint8Array | null>;
+  // The bytes of one file of open picker `formId`'s candidate; null once main
+  // has closed the picker.
+  readAudio(formId: string, at: AudioPosition): Promise<Uint8Array | null>;
   store: PickerStore;
   // A value in [0, 1), as Math.random returns.
   random(): number;
@@ -55,6 +55,7 @@ export interface PickerAudio extends Disposable {
 
 // One open picker's reads and decoded sounds.
 interface PickerLoad {
+  formId: string;
   sessionId: string;
   form: AudioPickerForm;
   cache: DecodedCache;
@@ -149,7 +150,7 @@ export function createPickerAudio(deps: PickerAudioDeps): PickerAudio {
     at: AudioPosition,
     isWanted: () => boolean,
   ): Promise<DecodedAudio | null> => {
-    const bytes = await deps.readAudio(load.sessionId, at);
+    const bytes = await deps.readAudio(load.formId, at);
     if (bytes === null || !isWanted()) {
       return null;
     }
@@ -245,6 +246,7 @@ export function createPickerAudio(deps: PickerAudioDeps): PickerAudio {
   const addPicker = (picker: OpenPicker) => {
     const { moments } = picker.picker;
     loads.set(picker.formId, {
+      formId: picker.formId,
       sessionId: picker.sessionId,
       form: picker.picker,
       cache: createDecodedCache(deps.cacheBytes),

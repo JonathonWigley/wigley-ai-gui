@@ -14,29 +14,25 @@ import {
   type PresentedAudioPicker,
 } from '../contract';
 
-// The page's one way to read sound bytes: only a file the session's open
-// picker lists, at most `maxBytes` long.
+// The page's one way to read sound bytes: only a file an open picker lists,
+// at most `maxBytes` long.
 export interface AudioReads {
   // `inner` with each form it shows kept until its close.
   watch(
     inner: AgentFormPresenter<AudioPickerForm, AudioPickerBody>,
   ): AgentFormPresenter<AudioPickerForm, AudioPickerBody>;
-  // `sessionId` is the app's. Null, reading nothing, when the session has no
-  // open picker; rejects, reading nothing, when the picker lists no file at
-  // `at`, and when the file is longer than `maxBytes`.
-  readAudio(sessionId: string, at: AudioPosition): Promise<Uint8Array | null>;
+  // Null, reading nothing, when no picker of id `formId` is open; rejects,
+  // reading nothing, when the picker lists no file at `at`, and when the file
+  // is longer than `maxBytes`.
+  readAudio(formId: string, at: AudioPosition): Promise<Uint8Array | null>;
 }
 
-function listedPath(
-  picker: PresentedAudioPicker,
-  sessionId: string,
-  at: AudioPosition,
-): string {
+function listedPath(picker: PresentedAudioPicker, at: AudioPosition): string {
   const path =
     picker.form.moments[at.moment]?.candidates[at.candidate]?.files[at.file];
   if (path === undefined) {
     throw new Error(
-      `The audio picker of session ${sessionId} lists no moment ` +
+      `The audio picker ${picker.formId} lists no moment ` +
         `${at.moment + 1}, candidate ${at.candidate + 1}, file ${at.file + 1}.`,
     );
   }
@@ -60,14 +56,12 @@ export function createAudioReads(deps: {
         inner.close(formId);
       },
     }),
-    async readAudio(sessionId, at) {
-      const picker = [...open.values()].find(
-        (each) => each.sessionId === sessionId,
-      );
+    async readAudio(formId, at) {
+      const picker = open.get(formId);
       if (picker === undefined) {
         return null;
       }
-      const path = listedPath(picker, sessionId, at);
+      const path = listedPath(picker, at);
       const bytes = await deps.files.readBytes(path);
       if (bytes.length > deps.maxBytes) {
         throw new Error(

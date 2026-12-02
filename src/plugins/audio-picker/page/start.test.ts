@@ -211,7 +211,7 @@ describe('audio picker page part', () => {
 
     expect(setup.invoked).toContainEqual([
       'readAudio',
-      'p1-session',
+      'p1',
       { moment: 0, candidate: 0, file: 0 },
     ]);
     expect(setup.invoked.filter(([method]) => method === 'draft')).toEqual([

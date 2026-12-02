@@ -52,7 +52,8 @@ import {
 } from '../../../shared/page/session-form-popups';
 import {
   activeForm,
-  formOfSession,
+  ownersShownElsewhere,
+  popupFormOf,
   sessionPaneView,
 } from '../../../shared/page/session-forms';
 import {
@@ -450,14 +451,14 @@ export function mountPrimerPopups(deps: PrimerViewDeps): PrimerPopups {
     }
     const state = store.get();
     syncPrimerViews(state, shownPrimers, popups, deps, () => shownLayouts);
-    popups.sync((sessionId) => {
-      const primer = formOfSession(state, sessionId);
-      return primer === undefined ? null : sessionTitle(primer);
-    });
+    popups.sync(
+      (sessionId) => popupFormOf(state, sessionId, sessionTitle),
+      ownersShownElsewhere(state),
+    );
     for (const primer of state.forms) {
       primerViews
         .get(primer.formId)
-        ?.update(primer, sessionPaneView(state, primer.sessionId, 'primer'));
+        ?.update(primer, sessionPaneView(state, primer.formId, 'primer'));
     }
     confirm.setBaseScope(() => {
       if (popups.isShown()) {
@@ -605,6 +606,7 @@ function syncPrimerViews(
         (root) =>
           popups.mount(
             primer.sessionId,
+            primer.formId,
             root,
             deps.savedPlaces.has(primer.formId),
           ),

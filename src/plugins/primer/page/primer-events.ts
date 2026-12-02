@@ -86,7 +86,7 @@ export function presentedOf(primer: OpenPrimer): PresentedPrimer {
   return {
     formId: primer.formId,
     sessionId: primer.sessionId,
-    ownerSessionId: primer.sessionId,
+    ownerSessionId: primer.ownerSessionId,
     label: primer.label,
     ownerLabel: primer.label,
     form: primer.primer,

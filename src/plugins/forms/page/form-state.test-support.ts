@@ -51,6 +51,7 @@ export function presented(
   return {
     roundId,
     sessionId: `${roundId}-session`,
+    ownerSessionId: `${roundId}-session`,
     label: `project · ${roundId}`,
     round: {
       ...roundOf(roundId, {

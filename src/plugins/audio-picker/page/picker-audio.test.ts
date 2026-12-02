@@ -129,7 +129,7 @@ function setup(options: Options = {}) {
       },
       dispose: () => {},
     },
-    readAudio: (_sessionId, at) =>
+    readAudio: (_formId, at) =>
       new Promise<Uint8Array | null>((resolve, reject) => {
         const key = keyOf(at);
         started.push(key);

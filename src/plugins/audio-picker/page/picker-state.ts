@@ -288,13 +288,14 @@ export function isRowOf(
 // Each moment opens on the draft's answer when its choice is one of the
 // moment's rows, else on the agent's recommendation with no note.
 function restorePicker(presented: PresentedAudioPicker): OpenPicker {
-  const { formId, sessionId, label, form, draft } = presented;
+  const { formId, sessionId, ownerSessionId, label, form, draft } = presented;
   const answers = form.moments.map((moment, i) =>
     restoredAnswer(moment, draft?.answers[i]),
   );
   return {
     formId,
     sessionId,
+    ownerSessionId,
     label,
     picker: form,
     answers,

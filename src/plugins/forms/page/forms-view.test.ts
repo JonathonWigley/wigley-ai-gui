@@ -480,6 +480,43 @@ describe('form popups of several sessions', () => {
     expect(roundShown(unfocused)).toBe(true);
     expect(itemsPane(unfocused).hidden).toBe(false);
   });
+
+  // Breaks: both rounds drawn in one popup, or the second never shown.
+  it('queues a second round in one popup and shows it once the first closes', () => {
+    const { store, popup } = formPopupSetup();
+
+    store.dispatch({
+      type: 'formShown',
+      form: { ...presentedRound('r2'), sessionId: 'r1-session' },
+    });
+
+    const [r1Root, r2Root] = popup.childNodes;
+    expect({
+      roots: popup.childNodes.length,
+      r1Hidden: r1Root.hidden,
+      r2Hidden: r2Root.hidden,
+      activeFormId: store.get().activeFormId,
+    }).toEqual({
+      roots: 2,
+      r1Hidden: false,
+      r2Hidden: true,
+      activeFormId: 'r1',
+    });
+
+    store.dispatch({ type: 'formClosed', formId: 'r1' });
+
+    expect({
+      roots: popup.childNodes,
+      r2Hidden: r2Root.hidden,
+      activeFormId: store.get().activeFormId,
+      view: store.get().view,
+    }).toEqual({
+      roots: [r2Root],
+      r2Hidden: false,
+      activeFormId: 'r2',
+      view: 'forms',
+    });
+  });
 });
 
 describe('form popup opening', () => {
@@ -510,6 +547,23 @@ describe('form popup row activity', () => {
     expect(activities).toEqual([
       [sessionId, 'forms', NEEDS_YOU_ACTIVITY],
       [sessionId, 'forms', null],
+    ]);
+  });
+
+  // Breaks: the owner's row left quiet while its round shows elsewhere.
+  it("marks the owner's row needs you while its round shows in another session's popup", () => {
+    const { store, activities } = formPopupSetup();
+
+    store.dispatch({
+      type: 'formShown',
+      form: { ...presentedRound('r2'), sessionId: 'r1-session' },
+    });
+    store.dispatch({ type: 'formClosed', formId: 'r2' });
+
+    expect(activities).toEqual([
+      ['r1-session', 'forms', NEEDS_YOU_ACTIVITY],
+      ['r2-session', 'forms', NEEDS_YOU_ACTIVITY],
+      ['r2-session', 'forms', null],
     ]);
   });
 });

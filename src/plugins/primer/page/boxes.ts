@@ -75,8 +75,8 @@ export function shownBoxes(state: PrimerState): PrimerBox[] {
 }
 
 // The boxes primer `primerId`'s view draws, focused or not: its boxes in the
-// view its session's pane draws it in; none for the active primer under the
-// cancel prompt.
+// view its session's pane draws it in; none for a primer waiting behind its
+// session's active primer, or the active primer under the cancel prompt.
 export function primerViewBoxes(
   state: PrimerState,
   primerId: string,
@@ -86,7 +86,7 @@ export function primerViewBoxes(
     state.view === 'confirm' && state.activeFormId === primerId;
   return primer === undefined || isUnderPrompt
     ? []
-    : boxesInView(primer, sessionPaneView(state, primer.sessionId, 'primer'));
+    : boxesInView(primer, sessionPaneView(state, primerId, 'primer'));
 }
 
 // The boxes of the card the card row shows in view 'primer', none in any

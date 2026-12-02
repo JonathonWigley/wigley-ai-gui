@@ -256,7 +256,7 @@ describe('audio-picker main part', () => {
     const harness = startWithSessions({ homeDir });
     const shown = await openedPicker(harness);
     const readFirst = () =>
-      harness.invoke('readAudio', shown.sessionId, {
+      harness.invoke('readAudio', shown.formId, {
         moment: 0,
         candidate: 0,
         file: 0,

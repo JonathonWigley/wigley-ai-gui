@@ -35,7 +35,8 @@ import { createSessionFormPopups } from '../../../shared/page/session-form-popup
 import {
   activeForm,
   formById,
-  formOfSession,
+  ownersShownElsewhere,
+  popupFormOf,
 } from '../../../shared/page/session-forms';
 import { textLineHeightPx } from '../../../shared/page/text-line';
 import { type ButtonVariant, textButton } from '../../../shared/page/ui/button';
@@ -321,7 +322,8 @@ export function mountPickerPopups(deps: PickerViewDeps): PickerPopups {
       if (!views.has(picker.formId)) {
         const restored = deps.savedPlaces.has(picker.formId);
         const view = createPickerFormView(
-          (root) => popups.mount(picker.sessionId, root, restored),
+          (root) =>
+            popups.mount(picker.sessionId, picker.formId, root, restored),
           picker,
           deps,
           () => shownLayouts,
@@ -343,10 +345,10 @@ export function mountPickerPopups(deps: PickerViewDeps): PickerPopups {
       boxes.leave();
     }
     syncViews(state);
-    popups.sync((sessionId) => {
-      const picker = formOfSession(state, sessionId);
-      return picker === undefined ? null : statusOf(picker);
-    });
+    popups.sync(
+      (sessionId) => popupFormOf(state, sessionId, statusOf),
+      ownersShownElsewhere(state),
+    );
     for (const picker of state.forms) {
       views.get(picker.formId)?.update(picker);
     }

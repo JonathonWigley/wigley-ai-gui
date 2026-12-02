@@ -19,6 +19,7 @@ import { createAudioReads, withAudioFileCheck } from './audio-reads';
 import { parseAudioPicker } from './picker';
 
 const SESSION_ID = 'app-1';
+const FORM_ID = 'form-1';
 const COIN = '/sounds/coin.wav';
 const CHIME = '/sounds/chime.mp3';
 
@@ -78,7 +79,7 @@ async function readsWith(options: {
   if (options.opened ?? true) {
     presenter.show(
       {
-        formId: 'form-1',
+        formId: FORM_ID,
         sessionId: SESSION_ID,
         ownerSessionId: SESSION_ID,
         label: 'game · Shop sounds',
@@ -90,7 +91,7 @@ async function readsWith(options: {
     );
   }
   if (options.closed ?? false) {
-    presenter.close('form-1');
+    presenter.close(FORM_ID);
   }
   return { files, reads, readBytes };
 }
@@ -107,10 +108,10 @@ function live(): AbortSignal {
 }
 
 describe('createAudioReads', () => {
-  it("serves the bytes of a file the session's open picker lists", async () => {
+  it('serves the bytes of a file the open picker lists', async () => {
     const { reads } = await readsWith({});
 
-    const bytes = await reads.readAudio(SESSION_ID, {
+    const bytes = await reads.readAudio(FORM_ID, {
       moment: 0,
       candidate: 1,
       file: 0,
@@ -125,48 +126,89 @@ describe('createAudioReads', () => {
   // reading the file anyway.
   it.each([
     {
-      name: 'a session with no picker',
+      name: 'no picker shown',
       opened: false,
-      sessionId: SESSION_ID,
+      formId: FORM_ID,
     },
-    { name: "another session's id", sessionId: 'app-2' },
+    { name: 'an unknown form id', formId: 'form-2' },
     {
       name: 'the form after close',
       closed: true,
-      sessionId: SESSION_ID,
+      formId: FORM_ID,
     },
   ])(
-    'answers null to a session with no open picker ($name)',
-    async ({ opened, closed, sessionId }) => {
+    'answers null to a form id with no open picker ($name)',
+    async ({ opened, closed, formId }) => {
       const { reads, readBytes } = await readsWith({ opened, closed });
 
-      await expect(reads.readAudio(sessionId, AT)).resolves.toBeNull();
+      await expect(reads.readAudio(formId, AT)).resolves.toBeNull();
       expect(readBytes).not.toHaveBeenCalled();
     },
   );
 
+  // Breaks: a read served from the session's first picker, not the one the
+  // form id names.
+  it('reads the file of the picker the form id names', async () => {
+    const files = createMemoryFiles();
+    await files.writeBytes('/a.wav', new Uint8Array([1]));
+    await files.writeBytes('/b.wav', new Uint8Array([2, 2]));
+    const readBytes = vi.spyOn(files, 'readBytes');
+    const reads = createAudioReads({ files, maxBytes: 64 });
+    const presenter = reads.watch(new ScriptedFormPresenter());
+    for (const [formId, path] of [
+      ['p1', '/a.wav'],
+      ['p2', '/b.wav'],
+    ]) {
+      const [first, ...rest] = PICKER_ARGS.moments[0].candidates;
+      const args = {
+        ...PICKER_ARGS,
+        moments: [
+          {
+            ...PICKER_ARGS.moments[0],
+            candidates: [{ ...first, files: [path] }, ...rest],
+          },
+        ],
+      };
+      presenter.show(
+        {
+          formId,
+          sessionId: 's',
+          ownerSessionId: 's',
+          label: `game · ${formId}`,
+          ownerLabel: `game · ${formId}`,
+          form: parse(args),
+          draft: null,
+        },
+        LISTENER,
+      );
+    }
+
+    const bytes = await reads.readAudio('p2', AT);
+
+    expect(readBytes.mock.calls).toEqual([['/b.wav']]);
+    expect(bytes).toEqual(new Uint8Array([2, 2]));
+    await expect(reads.readAudio('gone', AT)).resolves.toBeNull();
+  });
+
   it.each([
     {
       name: 'moment out of range',
-      sessionId: SESSION_ID,
       at: { ...AT, moment: 1 },
     },
     {
       name: 'candidate out of range',
-      sessionId: SESSION_ID,
       at: { ...AT, candidate: 2 },
     },
     {
       name: 'file out of range',
-      sessionId: SESSION_ID,
       at: { ...AT, file: 1 },
     },
   ])(
     'refuses a read the open picker does not list ($name)',
-    async ({ sessionId, at }) => {
+    async ({ at }) => {
       const { reads, readBytes } = await readsWith({});
 
-      await expect(reads.readAudio(sessionId, at)).rejects.toThrow(Error);
+      await expect(reads.readAudio(FORM_ID, at)).rejects.toThrow(Error);
       expect(readBytes).not.toHaveBeenCalled();
     },
   );
@@ -176,12 +218,12 @@ describe('createAudioReads', () => {
     await files.writeBytes(COIN, new Uint8Array(8));
     await files.writeBytes(CHIME, new Uint8Array(9));
 
-    const atLimit = await reads.readAudio(SESSION_ID, {
+    const atLimit = await reads.readAudio(FORM_ID, {
       moment: 0,
       candidate: 0,
       file: 0,
     });
-    const overLimit = reads.readAudio(SESSION_ID, {
+    const overLimit = reads.readAudio(FORM_ID, {
       moment: 0,
       candidate: 1,
       file: 0,

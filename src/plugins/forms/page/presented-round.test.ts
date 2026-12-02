@@ -16,7 +16,7 @@ describe('presentedRoundOf', () => {
     const mapped = presentedRoundOf({
       formId: 'r1',
       sessionId: 'app-1',
-      ownerSessionId: 'app-1',
+      ownerSessionId: 'app-2',
       label: 'project · r1 heading',
       ownerLabel: 'project · r1 heading',
       form: round,
@@ -26,6 +26,7 @@ describe('presentedRoundOf', () => {
     expect(mapped).toEqual({
       roundId: 'r1',
       sessionId: 'app-1',
+      ownerSessionId: 'app-2',
       label: 'project · r1 heading',
       round,
       draft,

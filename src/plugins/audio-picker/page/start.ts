@@ -188,12 +188,11 @@ export function createAudioPickerPagePart(
         savedPlaces: places.saved,
       });
       const output = makeOutput();
-      // The focused pane shows the session and its top popup is a picker,
-      // which is that session's one picker.
+      // The focused pane shows the session and its top popup is its picker
+      // popup.
       const audio = createPickerAudio({
         output,
-        readAudio: (sessionId, at) =>
-          api.channel.invoke('readAudio', sessionId, at),
+        readAudio: (formId, at) => api.channel.invoke('readAudio', formId, at),
         store,
         random: Math.random,
         toast: services.toast,
@@ -245,7 +244,7 @@ export function createAudioPickerPagePart(
             : {
                 formId: picker.formId,
                 sessionId: picker.sessionId,
-                ownerSessionId: picker.sessionId,
+                ownerSessionId: picker.ownerSessionId,
                 label: picker.label,
                 ownerLabel: picker.label,
                 form: picker.picker,

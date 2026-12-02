@@ -62,6 +62,7 @@ describe('formsEventsBetween', () => {
         data: {
           roundId: presented.roundId,
           sessionId: presented.sessionId,
+          ownerSessionId: presented.ownerSessionId,
           label: presented.label,
           round: presented.round,
         },
