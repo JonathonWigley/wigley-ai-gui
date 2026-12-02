@@ -1197,6 +1197,23 @@ describe('labels view drawing', () => {
     ).toEqual([]);
   });
 
+  it('status_SitsInTheCriteriaRowsAfterTheReadRowBeforeTheFirstCriterion', async () => {
+    const setup = await labelsSetup();
+
+    const [slot] = findAll(setup.sheet, 'labels-status-slot');
+    const order = (slot.parentNode?.children ?? []).map((child) =>
+      child.classList.contains('labels-read-row')
+        ? 'read'
+        : child.classList.contains('labels-criterion-row')
+          ? 'criterion'
+          : child === slot
+            ? 'status'
+            : 'other',
+    );
+
+    expect(order.slice(0, 3)).toEqual(['read', 'status', 'criterion']);
+  });
+
   it('beforeTheFirstSlotValue_StatusReadsLoading', async () => {
     const setup = await labelsSetup({ state: NO_LABELS_STATE });
 
@@ -1684,6 +1701,31 @@ describe('labels view judge', () => {
     ]);
   });
 
+  it('judge_RedrawWithoutAnswers_LeavesTheOpenNoteBoxInPlaceAndFocused', async () => {
+    const setup = await labelsSetup({
+      answers: { show: showing({ evidence: TWO_MOMENTS }) },
+    });
+    setup.commands.note();
+    typeInto(setup, 'labels-note-input', 'why not');
+    const [input] = findAll(
+      setup.sheet,
+      'labels-note-input',
+    ) as FocusFakeElement[];
+    input.focus();
+    const frame = input.parentNode;
+    const slot = frame?.parentNode;
+    const place = slot?.children.indexOf(frame as FakeElement);
+    const [answersBefore] = findAll(setup.sheet, 'labels-answers');
+
+    setup.commands.toggleJudgeText();
+
+    expect(findAll(setup.sheet, 'labels-answers')[0]).toBe(answersBefore);
+    expect(input.parentNode).toBe(frame);
+    expect(frame?.parentNode).toBe(slot);
+    expect(slot?.children.indexOf(frame as FakeElement)).toBe(place);
+    expect(fakeDocument.activeElement).toBe(input);
+  });
+
   it('judge_NewViewOfTheSameExample_DrawsTheConversationAgain_ToggleAndMomentDoNot', async () => {
     const setup = await labelsSetup({
       answers: { show: showing({ evidence: TWO_MOMENTS }) },
@@ -1793,6 +1835,25 @@ describe('labels view read mode', () => {
     expect(invokesOf(setup, 'readNote')).toEqual([
       ['r1', 'wrong', 'loops on the same call'],
     ]);
+  });
+
+  it.each([
+    { name: 'read mode', isReading: true, noun: 'read' },
+    { name: 'answer mode', isReading: false, noun: 'answer' },
+  ])('note_NamesTheNextSend_$name', async ({ isReading, noun }) => {
+    const setup = isReading ? await readSetup() : await labelsSetup();
+
+    setup.commands.note();
+    typeInto(setup, 'labels-note-input', 'why');
+    const [input] = findAll(setup.sheet, 'labels-note-input');
+    const placeholder = (input as unknown as { placeholder: string })
+      .placeholder;
+    setup.commands.boxAccept();
+
+    expect(placeholder).toBe(`A note sent with the next ${noun}`);
+    expect(textOf(findAll(setup.sheet, 'labels-judge-note')[0])).toBe(
+      `Note, sent with the next ${noun}: why`,
+    );
   });
 
   it('read_UndoSendsUndoRead', async () => {
