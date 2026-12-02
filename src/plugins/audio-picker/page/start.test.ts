@@ -395,7 +395,9 @@ describe('audio picker page part', () => {
       {
         formId: 'p2',
         sessionId: 'p2-session',
+        ownerSessionId: 'p2-session',
         label: 'project · p2',
+        ownerLabel: 'project · p2',
         form: twoMomentPicker(),
         draft: {
           answers: [

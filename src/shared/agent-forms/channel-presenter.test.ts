@@ -18,7 +18,9 @@ type TestEnd = AgentFormEnd<TestBody>;
 const FORM: PresentedAgentForm<TestForm, TestBody> = {
   formId: 'form-1',
   sessionId: 'app-1',
+  ownerSessionId: 'app-1',
   label: 'wigley-ai-gui · Pick a theme',
+  ownerLabel: 'wigley-ai-gui · Pick a theme',
   form: { heading: 'Pick a theme', items: ['Mocha is built in'] },
   draft: null,
 };
@@ -177,7 +179,12 @@ describe('createAgentFormChannelPresenter', () => {
 
   it('counts only the forms that are not quiet, and a quiet form ending leaves the count', () => {
     const { page, attention, presenter, openForms, finish } = setUp();
-    const quietForm = { ...FORM, formId: 'form-q', sessionId: 'app-q' };
+    const quietForm = {
+      ...FORM,
+      formId: 'form-q',
+      sessionId: 'app-q',
+      ownerSessionId: 'app-q',
+    };
     presenter.quiet.show(quietForm, fakeListener().listener);
     presenter.quiet.show(
       { ...quietForm, formId: 'form-q2' },
@@ -200,7 +207,12 @@ describe('createAgentFormChannelPresenter', () => {
     const { refusal, presenter, finish } = setUp();
     presenter.show(FORM, fakeListener().listener);
     presenter.show(
-      { ...FORM, formId: 'form-2', sessionId: 'app-2' },
+      {
+        ...FORM,
+        formId: 'form-2',
+        sessionId: 'app-2',
+        ownerSessionId: 'app-2',
+      },
       fakeListener().listener,
     );
 
@@ -218,7 +230,9 @@ describe('createAgentFormChannelPresenter', () => {
     ...FORM,
     formId: `form-${sessionId}`,
     sessionId,
+    ownerSessionId: sessionId,
     label,
+    ownerLabel: label,
   });
   type Presenter = ReturnType<typeof setUp>['presenter'];
 
@@ -287,7 +301,12 @@ describe('createAgentFormChannelPresenter', () => {
     const other = fakeListener();
     presenter.show(FORM, held.listener);
     presenter.show(
-      { ...FORM, formId: 'form-2', sessionId: 'app-2' },
+      {
+        ...FORM,
+        formId: 'form-2',
+        sessionId: 'app-2',
+        ownerSessionId: 'app-2',
+      },
       other.listener,
     );
     logged.length = 0;
@@ -319,6 +338,57 @@ describe('createAgentFormChannelPresenter', () => {
     presenter.show(FORM, fakeListener().listener);
 
     expect(marks).toEqual([{ text, action: 'answer' }]);
+  });
+
+  it('a form shown in another session marks that session and is guarded by its owner', () => {
+    const { calls, logged, marks, refusal, cancelHolds, presenter } = setUp(
+      new Map([['app-1', 'gamma 2']]),
+    );
+    const routed = fakeListener();
+    presenter.show(
+      {
+        ...FORM,
+        sessionId: 'app-m',
+        ownerSessionId: 'app-1',
+        label: 'Form from gamma 2',
+      },
+      routed.listener,
+    );
+
+    expect(calls[0]).toBe('mark app-m');
+    expect(marks).toEqual([{ text: 'Round from gamma 2', action: 'answer' }]);
+    expect(refusal('app-1')).toBe(
+      "Finish or cancel wigley-ai-gui · Pick a theme's round first",
+    );
+    expect(refusal('app-m')).toBeNull();
+    cancelHolds('app-m');
+    expect(routed.cancels()).toBe(0);
+    cancelHolds('app-1');
+    expect(routed.cancels()).toBe(1);
+    expect(logged.at(-1)).toBe(
+      'closing the session cancels wigley-ai-gui · Pick a theme',
+    );
+    expect(calls.at(-1)).toBe('release app-m');
+  });
+
+  it('releases a presenting session only once its last form closes', () => {
+    const { calls, presenter } = setUp();
+    presenter.show(
+      { ...FORM, formId: 'f1', sessionId: 'app-m', ownerSessionId: 'app-1' },
+      fakeListener().listener,
+    );
+    presenter.show(
+      { ...FORM, formId: 'f2', sessionId: 'app-m', ownerSessionId: 'app-2' },
+      fakeListener().listener,
+    );
+
+    presenter.close('f1');
+    expect(calls).not.toContain('release app-m');
+    presenter.close('f2');
+
+    expect(calls.filter((call) => call === 'release app-m')).toEqual([
+      'release app-m',
+    ]);
   });
 
   it('serves open forms with their latest draft and passes drafts on', () => {

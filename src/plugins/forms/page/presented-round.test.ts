@@ -16,7 +16,9 @@ describe('presentedRoundOf', () => {
     const mapped = presentedRoundOf({
       formId: 'r1',
       sessionId: 'app-1',
+      ownerSessionId: 'app-1',
       label: 'project · r1 heading',
+      ownerLabel: 'project · r1 heading',
       form: round,
       draft,
     });

@@ -9,6 +9,7 @@ changes for the user.
 ### Added
 
 - `start_session` records the session that started each new session, and the new row's `sessionOpened` event carries it as `startedBy`.
+- Saved agent forms record who answered them in `answered_by`: `user`, or `reviewer` for a form another session answered.
 
 ## 1.21.1 — 2026-12-01
 

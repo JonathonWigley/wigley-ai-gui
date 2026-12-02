@@ -66,6 +66,7 @@ function foreignForm(id: string, fingerprint: string): SavedAgentForm {
     outcome: 'open',
     returned: false,
     auto_answered: false,
+    answered_by: 'user',
     session_id: 's1',
     project_dir: '/p',
     tool_use_id: null,
@@ -151,12 +152,34 @@ describe('createFolderFormStore', () => {
       outcome: 'open',
       returned: false,
       auto_answered: false,
+      answered_by: 'user',
       session_id: 's1',
       project_dir: '/p',
       tool_use_id: 'toolu_1',
       created: 1000,
       updated: 1000,
     });
+  });
+
+  it('finish by the reviewer writes answered_by and reads it back', async () => {
+    const store = storeIn(formsDir);
+    const record = store.create(MINE, 'fp', ARGS, null, null);
+    store.finish(record, 'submitted', withNote('done'), 'reviewer');
+    await store.flushed();
+    // A file written before the field existed.
+    await files.write(
+      formPath('900-older'),
+      JSON.stringify(foreignForm('900-older', 'fp-older'), (key, value) =>
+        key === 'answered_by' ? undefined : value,
+      ),
+    );
+    const reloaded = storeIn(formsDir);
+
+    await reloaded.load();
+
+    expect((await savedForm(record.id)).answered_by).toBe('reviewer');
+    expect(reloaded.newestFor('fp')?.answered_by).toBe('reviewer');
+    expect(reloaded.newestFor('fp-older')?.answered_by).toBe('user');
   });
 
   it('createAutoAnswered_WritesOneSubmittedReturnedAutoAnsweredFile', async () => {

@@ -72,7 +72,9 @@ export function presentedPrimer(
   return {
     formId: primerId,
     sessionId: `${primerId}-session`,
+    ownerSessionId: `${primerId}-session`,
     label: `project · ${primerId}`,
+    ownerLabel: `project · ${primerId}`,
     form: {
       feature: parts.feature ?? primerFeature(),
       entries: parts.entries ?? primerEntries(),

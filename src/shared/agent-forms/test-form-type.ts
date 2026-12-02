@@ -1,4 +1,7 @@
-import type { AgentFormType } from '../../contracts/agent-forms';
+import type {
+  AgentFormAnsweredBy,
+  AgentFormType,
+} from '../../contracts/agent-forms';
 import { isJsonObject, isStringArray } from '../json';
 
 // The form type the shared lifecycle's tests run on: a heading and a list of
@@ -22,6 +25,8 @@ export interface TestPayload {
   earlier_heading?: string;
   notShown?: true;
   blockingHeading?: string | null;
+  // Present only on answers the reviewer gave.
+  answeredBy?: 'reviewer';
 }
 
 export function testFormError(message: string): Error {
@@ -50,8 +55,14 @@ function testPayload(
   form: TestForm,
   outcome: string,
   body: TestBody,
+  answeredBy: AgentFormAnsweredBy,
 ): TestPayload {
-  return { outcome, heading: form.heading, note: body.note };
+  const payload: TestPayload = {
+    outcome,
+    heading: form.heading,
+    note: body.note,
+  };
+  return answeredBy === 'reviewer' ? { ...payload, answeredBy } : payload;
 }
 
 export const TEST_FORM_TYPE: AgentFormType<TestForm, TestBody, TestPayload> = {
@@ -80,9 +91,10 @@ export const TEST_FORM_TYPE: AgentFormType<TestForm, TestBody, TestPayload> = {
   prefill: (_form, saved, finished) => ({
     note: finished ? `finished: ${saved.note}` : saved.note,
   }),
-  payload: testPayload,
-  handedBackPayload: (form, outcome, body) => ({
-    ...testPayload(form, outcome, body),
+  payload: (form, outcome, body, _messagePosted, answeredBy) =>
+    testPayload(form, outcome, body, answeredBy),
+  handedBackPayload: (form, outcome, body, _messagePosted, answeredBy) => ({
+    ...testPayload(form, outcome, body, answeredBy),
     earlier_heading: form.heading,
   }),
   noFormPayload: () => ({ outcome: 'no_form', heading: '', note: '' }),

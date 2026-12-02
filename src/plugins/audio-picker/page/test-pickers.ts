@@ -91,7 +91,9 @@ export function presentedPicker(
   return {
     formId,
     sessionId: `${formId}-session`,
+    ownerSessionId: `${formId}-session`,
     label: `project · ${formId}`,
+    ownerLabel: `project · ${formId}`,
     form: parts.form ?? twoMomentPicker(),
     draft: parts.draft ?? null,
   };

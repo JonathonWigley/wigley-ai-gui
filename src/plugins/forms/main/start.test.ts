@@ -948,7 +948,15 @@ const NO_LISTENER: AgentFormListener<string> = {
 };
 
 function formOf(sessionId: string, formId: string) {
-  return { formId, sessionId, label: 'label', form: 'form', draft: null };
+  return {
+    formId,
+    sessionId,
+    ownerSessionId: sessionId,
+    label: 'label',
+    ownerLabel: 'label',
+    form: 'form',
+    draft: null,
+  };
 }
 
 describe('withShownWaits', () => {

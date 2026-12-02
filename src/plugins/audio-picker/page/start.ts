@@ -245,7 +245,9 @@ export function createAudioPickerPagePart(
             : {
                 formId: picker.formId,
                 sessionId: picker.sessionId,
+                ownerSessionId: picker.sessionId,
                 label: picker.label,
+                ownerLabel: picker.label,
                 form: picker.picker,
                 draft: buildBody(picker),
               };

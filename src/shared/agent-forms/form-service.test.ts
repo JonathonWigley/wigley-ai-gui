@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
+  AgentFormAnsweredBy,
   AgentFormAutoAnswer,
   AgentFormOwnerInfo,
+  AgentFormRoute,
+  AgentFormRouting,
   AgentFormSession,
+  AgentFormType,
   AgentFormWake,
+  HeldAgentForm,
+  PresentedAgentForm,
 } from '../../contracts/agent-forms';
 import type { Timers } from '../../contracts/ambient';
 import { createMemoryFiles, type MemoryFiles } from '../memory-files';
@@ -73,7 +79,14 @@ const wake: AgentFormWake = {
   sendBeforeAnswers: () => Promise.resolve(false),
 };
 
-function newService(timers: Timers = globalTimers) {
+function newService(
+  timers: Timers = globalTimers,
+  more: {
+    routing?: AgentFormRouting<TestForm>;
+    type?: AgentFormType<TestForm, TestBody, TestPayload>;
+    wake?: AgentFormWake;
+  } = {},
+) {
   return createAgentFormService({
     type: TEST_FORM_TYPE,
     presenter,
@@ -81,6 +94,7 @@ function newService(timers: Timers = globalTimers) {
     wake,
     defaultDeadlineSeconds: () => DEFAULT_DEADLINE_SECONDS,
     timers,
+    ...more,
   });
 }
 
@@ -123,10 +137,11 @@ function saveEarlier(
   outcome: SavedOutcome,
   saved: TestBody,
   owner: AgentFormOwnerRef = SESSION,
+  answeredBy: AgentFormAnsweredBy = 'user',
 ): SavedAgentForm {
   const record = store.create(owner, fingerprintOf(args), args, saved, null);
   if (outcome !== 'open') {
-    store.finish(record, outcome, saved);
+    store.finish(record, outcome, saved, answeredBy);
   }
   return record;
 }
@@ -180,6 +195,7 @@ describe('open', () => {
         'submitted',
         body('choice 1'),
         false,
+        'user',
       ),
     );
   });
@@ -227,6 +243,7 @@ describe('open', () => {
         'submitted',
         body('choice 1'),
         false,
+        'user',
       ),
     );
     await vi.advanceTimersByTimeAsync(0);
@@ -866,6 +883,585 @@ describe('the wake', () => {
       await finishWithCallsAround(startSession());
 
       expect(wakes).toEqual(expected);
+    },
+  );
+});
+
+describe('routing', () => {
+  type RoutedService = ReturnType<typeof newService>;
+
+  const SHOWN_ROUTE: AgentFormRoute = {
+    presentIn: 'app-m',
+    label: 'Form from gamma 2',
+    hold: false,
+  };
+  const HELD_ROUTE: AgentFormRoute = {
+    presentIn: 'app-m',
+    label: 'Form from gamma 2',
+    hold: true,
+  };
+  const REVIEWED: TestForm = {
+    heading: 'Naming decisions, reviewed',
+    items: ['module_a or module_b'],
+  };
+  const OWN_LABEL = 'wigley · Naming decisions';
+
+  // A routing whose route the test sets: `change` sets it and tells every
+  // listener, as the routing's owner does on a route change.
+  function fakeRouting(first: AgentFormRoute | null) {
+    let route = first;
+    const listeners = new Set<() => void>();
+    const held: HeldAgentForm<TestForm>[] = [];
+    const routing: AgentFormRouting<TestForm> = {
+      routeOf: () => route,
+      onChanged: (listener) => {
+        listeners.add(listener);
+        return {
+          dispose: () => {
+            listeners.delete(listener);
+          },
+        };
+      },
+      held: (form) => {
+        held.push(form);
+      },
+    };
+    const change = (next: AgentFormRoute | null) => {
+      route = next;
+      for (const listener of listeners) {
+        listener();
+      }
+    };
+    return { routing, held, change };
+  }
+
+  // Owner 'app-1' under a routing that starts on `route`.
+  function startRouted(
+    route: AgentFormRoute | null,
+    more: Parameters<typeof newService>[1] = {},
+  ) {
+    const routed = fakeRouting(route);
+    const service = newService(globalTimers, {
+      routing: routed.routing,
+      ...more,
+    });
+    const session = service.startSession({ id: 'app-1', info: SESSION });
+    return { ...routed, service, session };
+  }
+
+  // The naming form held for 'app-m', its open call waiting under `host`.
+  function openHeld() {
+    const routed = startRouted(HELD_ROUTE);
+    const host = new AbortController();
+    const asking = routed.session.open(NAMING_ARGS, null, host.signal);
+    return { ...routed, host, asking, id: routed.held[0].formId };
+  }
+
+  function placesOf(shown: readonly PresentedAgentForm<TestForm, TestBody>[]) {
+    return shown.map(({ sessionId, ownerSessionId, label }) => ({
+      sessionId,
+      ownerSessionId,
+      label,
+    }));
+  }
+
+  it.each([
+    {
+      case: 'no routing dep',
+      routes: false,
+      route: null,
+      shown: [{ sessionId: 'app-1', ownerSessionId: 'app-1', label: OWN_LABEL }],
+      isHeld: false,
+    },
+    {
+      case: 'a null route',
+      routes: true,
+      route: null,
+      shown: [{ sessionId: 'app-1', ownerSessionId: 'app-1', label: OWN_LABEL }],
+      isHeld: false,
+    },
+    {
+      case: 'a route that shows',
+      routes: true,
+      route: SHOWN_ROUTE,
+      shown: [
+        {
+          sessionId: 'app-m',
+          ownerSessionId: 'app-1',
+          label: 'Form from gamma 2',
+        },
+      ],
+      isHeld: false,
+    },
+    {
+      case: 'a route that holds',
+      routes: true,
+      route: HELD_ROUTE,
+      shown: [],
+      isHeld: true,
+    },
+  ])(
+    'shows a form where its route says: $case',
+    ({ routes, route, shown, isHeld }) => {
+      const routed = fakeRouting(route);
+      const service = newService(
+        globalTimers,
+        routes ? { routing: routed.routing } : {},
+      );
+
+      void service
+        .startSession({ id: 'app-1', info: SESSION })
+        .open(NAMING_ARGS, null, live());
+      const { id } = newestSaved(fingerprintOf(NAMING_ARGS));
+
+      expect(placesOf(presenter.shown)).toEqual(shown);
+      expect(routed.held).toEqual(
+        isHeld
+          ? [{ formId: id, ownerSessionId: 'app-1', form: parse(NAMING_ARGS) }]
+          : [],
+      );
+    },
+  );
+
+  it.each<{
+    case: string;
+    check: (opened: ReturnType<typeof openHeld>) => Promise<void>;
+  }>([
+    {
+      case: 'a re-send re-attaches',
+      check: async ({ service, session, held, asking, id }) => {
+        await expireDeadline();
+        expect((await asking).outcome).toBe('draft');
+        const resent = session.open(NAMING_ARGS, null, live());
+        service.finishHeld(id, body('done'));
+
+        expect((await resent).note).toBe('done');
+        expect(presenter.shown).toEqual([]);
+        expect(held).toHaveLength(1);
+      },
+    },
+    {
+      case: 'the deadline returns a draft and the form stays held',
+      check: async ({ service, asking, id }) => {
+        await expireDeadline();
+
+        expect((await asking).outcome).toBe('draft');
+        expect(service.heldForm(id)).not.toBeNull();
+      },
+    },
+    {
+      case: 'another form waits until the held form ends',
+      check: async ({ service, session, held, asking, id }) => {
+        const placement = watch(session.open(PLACEMENT_ARGS, null, live()));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(placement.settled).toBe(false);
+        expect(held).toHaveLength(1);
+
+        service.finishHeld(id, body('done'));
+        await asking;
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(held.map((each) => each.form)).toEqual([
+          parse(NAMING_ARGS),
+          parse(PLACEMENT_ARGS),
+        ]);
+      },
+    },
+    {
+      case: 'the host cancelling its only call closes it',
+      check: async ({ service, host, asking, id }) => {
+        host.abort();
+        await asking;
+
+        expect(presenter.closed).toEqual([id]);
+        expect(service.heldForm(id)).toBeNull();
+      },
+    },
+  ])("a held form keeps its owner's rules: $case", async ({ check }) => {
+    await check(openHeld());
+  });
+
+  it("present shows the held form with the reviewer's form and draft, and the owner's call gets its answers", async () => {
+    const { service, asking, id } = openHeld();
+
+    expect(service.present(id, REVIEWED, body('reviewer pick'))).toBe('shown');
+    expect(presenter.latest()).toEqual({
+      formId: id,
+      sessionId: 'app-m',
+      ownerSessionId: 'app-1',
+      label: 'Form from gamma 2',
+      ownerLabel: 'wigley · Naming decisions, reviewed',
+      form: REVIEWED,
+      draft: body('reviewer pick'),
+    });
+    presenter.submit(id, body('user pick'));
+
+    expect(await asking).toEqual({
+      outcome: 'submitted',
+      heading: 'Naming decisions, reviewed',
+      note: 'user pick',
+    });
+    expect(service.heldForm(id)).toBeNull();
+  });
+
+  it.each([
+    { case: 'nothing saved earlier', saved: null, draft: null },
+    { case: 'a draft saved earlier', saved: HALF_BODY, draft: HALF_BODY },
+  ])(
+    'present with no draft shows the draft the form opened with: $case',
+    ({ saved, draft }) => {
+      if (saved !== null) {
+        saveEarlier(NAMING_ARGS, 'open', saved);
+      }
+      const { service, id } = openHeld();
+
+      service.present(id, REVIEWED, null);
+
+      expect(presenter.latest().draft).toEqual(draft);
+    },
+  );
+
+  it.each<{
+    case: string;
+    finish: (service: RoutedService, id: string) => void;
+    expected: [string, string][];
+  }>([
+    {
+      case: "the user's submit of the presented form",
+      finish: (service, id) => {
+        service.present(id, REVIEWED, null);
+        presenter.submit(id, body('ship it'));
+      },
+      expected: [['app-1', 'Approved in form: ship it']],
+    },
+    {
+      case: "the reviewer's finish",
+      finish: (service, id) => {
+        service.finishHeld(id, body('ship it'));
+      },
+      expected: [],
+    },
+  ])(
+    "the submit message goes into its owner's turn only for the user's submit: $case",
+    async ({ finish, expected }) => {
+      const sent: [string, string][] = [];
+      const { service, session, held } = startRouted(HELD_ROUTE, {
+        type: {
+          ...TEST_FORM_TYPE,
+          submitMessage: (_form, answers) => `Approved in form: ${answers.note}`,
+        },
+        wake: {
+          ...wake,
+          sendBeforeAnswers: (sessionId, text) => {
+            sent.push([sessionId, text]);
+            return Promise.resolve(true);
+          },
+        },
+      });
+      const asking = session.open(NAMING_ARGS, null, live());
+
+      finish(service, held[0].formId);
+      await asking;
+
+      expect(sent).toEqual(expected);
+    },
+  );
+
+  it.each<{
+    case: string;
+    route: AgentFormRoute;
+    idOf: (service: RoutedService, heldIds: string[]) => string;
+  }>([
+    { case: 'an unknown id', route: HELD_ROUTE, idOf: () => 'nope' },
+    {
+      case: 'a form its route shows',
+      route: SHOWN_ROUTE,
+      idOf: () => presenter.latest().formId,
+    },
+    {
+      case: 'a held form already presented',
+      route: HELD_ROUTE,
+      idOf: (service, heldIds) => {
+        service.present(heldIds[0], REVIEWED, null);
+        return heldIds[0];
+      },
+    },
+  ])(
+    'present and finishHeld refuse a form that is not held: $case',
+    ({ route, idOf }) => {
+      const { service, session, held } = startRouted(route);
+      void session.open(NAMING_ARGS, null, live());
+      const id = idOf(
+        service,
+        held.map((each) => each.formId),
+      );
+      const shown = [...presenter.shown];
+      const closed = [...presenter.closed];
+
+      expect(service.present(id, REVIEWED, body('x'))).toBe('not-held');
+      expect(service.finishHeld(id, body('x'))).toBe('not-held');
+      expect(presenter.shown).toEqual(shown);
+      expect(presenter.closed).toEqual(closed);
+    },
+  );
+
+  it("finishHeld returns the reviewer's answers to the waiting call, marked as the reviewer's", async () => {
+    const { service, asking, id } = openHeld();
+
+    expect(service.finishHeld(id, body('done'))).toBe('finished');
+
+    expect(await asking).toEqual({
+      outcome: 'submitted',
+      heading: 'Naming decisions',
+      note: 'done',
+      answeredBy: 'reviewer',
+    });
+    expect((await savedFile(id)).answered_by).toBe('reviewer');
+    expect(presenter.closed).toEqual([id]);
+  });
+
+  it("finishHeld after the call returned a draft wakes the owner, and a collect returns the reviewer's answers", async () => {
+    const { service, session, asking, id } = openHeld();
+    await expireDeadline();
+    expect((await asking).outcome).toBe('draft');
+
+    service.finishHeld(id, body('done'));
+
+    expect(wakes).toEqual([
+      [
+        'app-1',
+        'Your form "Naming decisions" was answered in the forms app. Call collect_last_form for its answers.',
+      ],
+    ]);
+    expect(await session.collect(false, live())).toEqual({
+      outcome: 'submitted',
+      heading: 'Naming decisions',
+      note: 'done',
+      answeredBy: 'reviewer',
+    });
+  });
+
+  it.each<{
+    case: string;
+    returnAnswers: () => Promise<TestPayload>;
+    expected: TestPayload;
+  }>([
+    {
+      case: 'a re-send replays them',
+      returnAnswers: async () => {
+        const { service, session, asking, id } = openHeld();
+        service.finishHeld(id, body('done'));
+        await asking;
+        return session.open(NAMING_ARGS, null, live());
+      },
+      expected: {
+        outcome: 'submitted',
+        heading: 'Naming decisions',
+        note: 'done',
+        answeredBy: 'reviewer',
+      },
+    },
+    {
+      case: 'a call for another form hands them back',
+      returnAnswers: async () => {
+        const { service, session, asking, id } = openHeld();
+        await expireDeadline();
+        await asking;
+        service.finishHeld(id, body('done'));
+        return session.open(PLACEMENT_ARGS, null, live());
+      },
+      expected: {
+        outcome: 'submitted',
+        heading: 'Naming decisions',
+        note: 'done',
+        earlier_heading: 'Naming decisions',
+        answeredBy: 'reviewer',
+      },
+    },
+    {
+      case: 'a later app run finds them unreturned on disk',
+      returnAnswers: () => {
+        saveEarlier(
+          NAMING_ARGS,
+          'submitted',
+          body('done'),
+          SESSION,
+          'reviewer',
+        );
+        return startSession().collect(false, live());
+      },
+      expected: {
+        outcome: 'submitted',
+        heading: 'Naming decisions',
+        note: 'done',
+        answeredBy: 'reviewer',
+      },
+    },
+    {
+      case: "a later app run finds the user's answers unreturned on disk",
+      returnAnswers: () => {
+        saveEarlier(NAMING_ARGS, 'submitted', body('done'), SESSION, 'user');
+        return startSession().collect(false, live());
+      },
+      expected: {
+        outcome: 'submitted',
+        heading: 'Naming decisions',
+        note: 'done',
+      },
+    },
+  ])(
+    "every later return of the reviewer's answers keeps the mark: $case",
+    async ({ returnAnswers, expected }) => {
+      expect(await returnAnswers()).toEqual(expected);
+    },
+  );
+
+  it('a collect reopens a form left open into a hold', async () => {
+    const earlier = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+    const { session, held } = startRouted(HELD_ROUTE);
+
+    const payload = await session.collect(false, live());
+
+    expect(presenter.shown).toEqual([]);
+    expect(held).toEqual([
+      { formId: earlier.id, ownerSessionId: 'app-1', form: parse(NAMING_ARGS) },
+    ]);
+    expect(payload.outcome).toBe('draft');
+  });
+
+  it.each<{
+    case: string;
+    first: AgentFormRoute;
+    before?: (service: RoutedService, id: string) => void;
+    next: AgentFormRoute | null;
+    shown: Partial<PresentedAgentForm<TestForm, TestBody>>[];
+    isClosed: boolean;
+    heldCalls: number;
+  }>([
+    {
+      case: 'held, its route ends',
+      first: HELD_ROUTE,
+      next: null,
+      shown: [{ sessionId: 'app-1', ownerSessionId: 'app-1', label: OWN_LABEL }],
+      isClosed: false,
+      heldCalls: 1,
+    },
+    {
+      case: 'held, its route now shows',
+      first: HELD_ROUTE,
+      next: SHOWN_ROUTE,
+      shown: [
+        {
+          sessionId: 'app-m',
+          ownerSessionId: 'app-1',
+          label: 'Form from gamma 2',
+        },
+      ],
+      isClosed: false,
+      heldCalls: 1,
+    },
+    {
+      case: 'held, the same hold again',
+      first: HELD_ROUTE,
+      next: { ...HELD_ROUTE },
+      shown: [],
+      isClosed: false,
+      heldCalls: 1,
+    },
+    {
+      case: 'held, the hold moves to another session',
+      first: HELD_ROUTE,
+      next: { ...HELD_ROUTE, presentIn: 'app-n' },
+      shown: [],
+      isClosed: false,
+      heldCalls: 2,
+    },
+    {
+      case: 'shown, its route ends',
+      first: SHOWN_ROUTE,
+      next: null,
+      shown: [{ sessionId: 'app-1', ownerSessionId: 'app-1', label: OWN_LABEL }],
+      isClosed: true,
+      heldCalls: 0,
+    },
+    {
+      case: 'shown, its route moves to another session and holds',
+      first: SHOWN_ROUTE,
+      next: { presentIn: 'app-n', label: 'Form from delta', hold: true },
+      shown: [
+        { sessionId: 'app-n', ownerSessionId: 'app-1', label: 'Form from delta' },
+      ],
+      isClosed: true,
+      heldCalls: 0,
+    },
+    {
+      case: 'shown, the same route again',
+      first: SHOWN_ROUTE,
+      next: { ...SHOWN_ROUTE },
+      shown: [],
+      isClosed: false,
+      heldCalls: 0,
+    },
+    {
+      case: 'presented, its route ends',
+      first: HELD_ROUTE,
+      before: (service, id) => {
+        service.present(id, REVIEWED, body('reviewer pick'));
+      },
+      next: null,
+      shown: [
+        {
+          sessionId: 'app-1',
+          ownerSessionId: 'app-1',
+          label: 'wigley · Naming decisions, reviewed',
+          form: REVIEWED,
+          draft: body('reviewer pick'),
+        },
+      ],
+      isClosed: true,
+      heldCalls: 1,
+    },
+    {
+      case: 'finished',
+      first: HELD_ROUTE,
+      before: (service, id) => {
+        service.finishHeld(id, body('done'));
+      },
+      next: null,
+      shown: [],
+      isClosed: false,
+      heldCalls: 1,
+    },
+    {
+      case: 'after a detach',
+      first: HELD_ROUTE,
+      before: (service) => {
+        service.detach();
+      },
+      next: null,
+      shown: [],
+      isClosed: false,
+      heldCalls: 1,
+    },
+  ])(
+    'moves an open form when its route changes: $case',
+    ({ first, before, next, shown, isClosed, heldCalls }) => {
+      const { service, session, held, change } = startRouted(first);
+      void session.open(NAMING_ARGS, null, live());
+      const { id } = newestSaved(fingerprintOf(NAMING_ARGS));
+      before?.(service, id);
+      const shownBefore = presenter.shown.length;
+      const closedBefore = presenter.closed.length;
+
+      change(next);
+
+      expect(presenter.shown.slice(shownBefore)).toMatchObject(shown);
+      expect(presenter.closed.slice(closedBefore)).toEqual(
+        isClosed ? [id] : [],
+      );
+      expect(held.map((each) => each.formId)).toEqual(
+        Array.from({ length: heldCalls }, () => id),
+      );
     },
   );
 });
@@ -1720,6 +2316,7 @@ describe('auto-answer', () => {
         'submitted',
         body('mine'),
         false,
+        'user',
       ),
     );
   });
@@ -1744,6 +2341,7 @@ describe('auto-answer', () => {
         'submitted',
         body('mine'),
         false,
+        'user',
       ),
     },
     {
@@ -1755,6 +2353,7 @@ describe('auto-answer', () => {
         'submitted',
         body('mine'),
         false,
+        'user',
       ),
     },
     {
@@ -1773,6 +2372,7 @@ describe('auto-answer', () => {
         'submitted',
         body('mine'),
         false,
+        'user',
       ),
     },
     {
@@ -1786,6 +2386,7 @@ describe('auto-answer', () => {
         'submitted',
         HALF_BODY,
         false,
+        'user',
       ),
     },
     {
@@ -1799,6 +2400,7 @@ describe('auto-answer', () => {
         'cancelled',
         HALF_BODY,
         false,
+        'user',
       ),
     },
   ])(
@@ -1850,6 +2452,7 @@ describe('auto-answer', () => {
         'submitted',
         body('mine'),
         false,
+        'user',
       ),
     );
     expect(presenter.shown).toHaveLength(1);

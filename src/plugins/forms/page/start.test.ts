@@ -36,7 +36,9 @@ function openForm() {
   return {
     formId: round.roundId,
     sessionId: round.sessionId,
+    ownerSessionId: round.sessionId,
     label: round.label,
+    ownerLabel: round.label,
     form: round.round,
     draft: round.draft,
   };
@@ -69,7 +71,9 @@ function threeQuestionForm(roundId = 'r1') {
   return {
     formId: round.roundId,
     sessionId: round.sessionId,
+    ownerSessionId: round.sessionId,
     label: round.label,
+    ownerLabel: round.label,
     form: round.round,
     draft: round.draft,
   };
@@ -351,7 +355,9 @@ describe('forms page part', () => {
     harness.send('formShown', {
       formId: round.roundId,
       sessionId: round.sessionId,
+      ownerSessionId: round.sessionId,
       label: round.label,
+      ownerLabel: round.label,
       form: round.round,
       draft: round.draft,
     });
@@ -594,7 +600,9 @@ describe('forms page part', () => {
         {
           formId: round.roundId,
           sessionId: round.sessionId,
+          ownerSessionId: round.sessionId,
           label: round.label,
+          ownerLabel: round.label,
           form: round.round,
           draft: round.draft,
         },
@@ -630,7 +638,9 @@ describe('forms page part', () => {
         {
           formId: round.roundId,
           sessionId: round.sessionId,
+          ownerSessionId: round.sessionId,
           label: round.label,
+          ownerLabel: round.label,
           form: round.round,
           draft: round.draft,
         },

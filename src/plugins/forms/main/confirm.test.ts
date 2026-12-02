@@ -268,7 +268,9 @@ describe('confirm', () => {
     const form: PresentedAgentForm<Round, FormBody> = {
       formId: 'f1',
       sessionId: 'app-a',
+      ownerSessionId: 'app-a',
       label: REQUEST.title,
+      ownerLabel: REQUEST.title,
       form: roundType.parse(confirmRoundArgs(REQUEST, 'n1')),
       draft: null,
     };

@@ -1,4 +1,5 @@
 import type {
+  AgentFormAnsweredBy,
   AgentFormEndKind,
   AgentFormOwnerInfo,
 } from '../../contracts/agent-forms';
@@ -36,6 +37,9 @@ export interface SavedAgentForm {
   // The service answered the form itself and showed none, so the answers are
   // not the user's.
   auto_answered: boolean;
+  // Who gave the answers: `reviewer` for a form another session finished. A
+  // file written before the field existed reads `user`.
+  answered_by: AgentFormAnsweredBy;
   session_id: string | null;
   project_dir: string | null;
   tool_use_id: string | null;
@@ -79,10 +83,12 @@ export interface AgentFormStore {
   // and the promise resolves. Rejects with an Error naming the form and the
   // disk's reason when the write fails.
   saveBody(record: SavedAgentForm, body: unknown): Promise<void>;
+  // `answeredBy` defaults to `'user'`.
   finish(
     record: SavedAgentForm,
     outcome: AgentFormEndKind,
     body: unknown,
+    answeredBy?: AgentFormAnsweredBy,
   ): void;
   markReturned(record: SavedAgentForm): void;
   // The newest by `updated` with this fingerprint, from any owner and in any
@@ -171,6 +177,7 @@ function savedFormFrom(data: unknown): SavedAgentForm | null {
     outcome,
     returned: fields.returned === true,
     auto_answered: fields.auto_answered === true,
+    answered_by: fields.answered_by === 'reviewer' ? 'reviewer' : 'user',
     session_id: stringOrNull(fields.session_id),
     project_dir: stringOrNull(fields.project_dir),
     tool_use_id: stringOrNull(fields.tool_use_id),
@@ -277,6 +284,7 @@ export function openRecord(
     outcome: 'open',
     returned: false,
     auto_answered: false,
+    answered_by: 'user',
     session_id: owner.sessionId,
     project_dir: owner.projectDir,
     tool_use_id: toolUseId,
@@ -504,9 +512,10 @@ export function createFolderFormStore(deps: {
       record.body = body;
       return save(record);
     },
-    finish: (record, outcome, body) => {
+    finish: (record, outcome, body, answeredBy = 'user') => {
       record.body = body;
       record.outcome = outcome;
+      record.answered_by = answeredBy;
       saveOrLog(record);
     },
     markReturned: (record) => {

@@ -688,7 +688,7 @@ const PAYLOAD_ROWS: PayloadRow[] = [
   {
     name: 'a submitted round',
     payload: () =>
-      roundType.payload(sampleRound(), 'submitted', ANSWERED, false),
+      roundType.payload(sampleRound(), 'submitted', ANSWERED, false, 'user'),
     expected: {
       outcome: 'submitted',
       summary: ANSWERED_SUMMARY,
@@ -699,7 +699,7 @@ const PAYLOAD_ROWS: PayloadRow[] = [
   {
     name: 'a cancelled round',
     payload: () =>
-      roundType.payload(sampleRound(), 'cancelled', ANSWERED, false),
+      roundType.payload(sampleRound(), 'cancelled', ANSWERED, false, 'user'),
     expected: {
       outcome: 'cancelled',
       summary: ANSWERED_SUMMARY,
@@ -715,6 +715,7 @@ const PAYLOAD_ROWS: PayloadRow[] = [
         'draft',
         readFormBody(BUILT_IN_KINDS, sampleRound(), {}),
         false,
+        'user',
       ),
     expected: {
       outcome: 'draft',
@@ -729,7 +730,13 @@ const PAYLOAD_ROWS: PayloadRow[] = [
   {
     name: "an earlier round's answers",
     payload: () =>
-      roundType.handedBackPayload(sampleRound(), 'submitted', ANSWERED, false),
+      roundType.handedBackPayload(
+        sampleRound(),
+        'submitted',
+        ANSWERED,
+        false,
+        'user',
+      ),
     expected: {
       outcome: 'submitted',
       summary: ANSWERED_SUMMARY,
@@ -844,6 +851,7 @@ const PAYLOAD_ROWS: PayloadRow[] = [
         'submitted',
         readFormBody(BUILT_IN_KINDS, NOTICES_ROUND, {}),
         false,
+        'user',
       ),
     expected: {
       outcome: 'submitted',

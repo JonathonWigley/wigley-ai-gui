@@ -28,10 +28,11 @@ export interface AgentFormChannelPresenter<
   mayStop(): string | null;
 }
 
-// Shows forms on the page over the type's channel, each marked on its
-// session's row with `markText` of the row's label and `markAction`; refuses
-// that row's close while the form is open, cancels the form when the close key
-// closes the session at once, and releases the row when the form closes.
+// Shows forms on the page over the type's channel, each marked on the row of
+// the session that shows it with `markText` of its owner's row label and
+// `markAction`; refuses the owner's close while the form is open, cancels the
+// form when the close key closes the owner at once, and releases the showing
+// row once the last form it shows closes.
 // Registers its channel handlers and close guard once, which the plugin's stop
 // removes. `source` names the alert open count and `alertNoun` what it counts;
 // `noun` names one form in the refusal, which a close and a switch-off read
@@ -55,8 +56,12 @@ export function createAgentFormChannelPresenter<Form, Body>(deps: {
       [...open.values()].filter((entry) => !entry.quiet).length,
       alertNoun,
     );
-  const openFormsOf = (sessionId: string) =>
-    [...open.values()].filter((entry) => entry.form.sessionId === sessionId);
+  const openFormsOwnedBy = (sessionId: string) =>
+    [...open.values()].filter(
+      (entry) => entry.form.ownerSessionId === sessionId,
+    );
+  const isShowingAForm = (sessionId: string) =>
+    [...open.values()].some((entry) => entry.form.sessionId === sessionId);
 
   // The form whose `finish` the page invoked, while that handler runs.
   let finishingFormId: string | null = null;
@@ -64,12 +69,13 @@ export function createAgentFormChannelPresenter<Form, Body>(deps: {
   const refusalFor = (held: OpenForm<Form, Body> | undefined) =>
     held === undefined
       ? null
-      : `Finish or cancel ${held.form.label}'s ${noun} first`;
-  const refusal = (sessionId: string) => refusalFor(openFormsOf(sessionId)[0]);
+      : `Finish or cancel ${held.form.ownerLabel}'s ${noun} first`;
+  const refusal = (sessionId: string) =>
+    refusalFor(openFormsOwnedBy(sessionId)[0]);
   // Not a finish, so the page drops each form quietly.
   const cancelHold = (sessionId: string) => {
-    for (const entry of openFormsOf(sessionId)) {
-      log(`closing the session cancels ${entry.form.label}`);
+    for (const entry of openFormsOwnedBy(sessionId)) {
+      log(`closing the session cancels ${entry.form.ownerLabel}`);
       entry.listener.cancel();
       close(entry.form.formId);
     }
@@ -112,7 +118,7 @@ export function createAgentFormChannelPresenter<Form, Body>(deps: {
   ) => {
     open.set(form.formId, { form, listener, quiet });
     sessions.mark(form.sessionId, {
-      text: deps.markText(sessions.label(form.sessionId) ?? form.label),
+      text: deps.markText(sessions.label(form.ownerSessionId) ?? form.label),
       action: deps.markAction,
     });
     channel.send('formShown', form);
@@ -134,7 +140,9 @@ export function createAgentFormChannelPresenter<Form, Body>(deps: {
     if (!entry.quiet) {
       updateOpenCount();
     }
-    sessions.release(entry.form.sessionId);
+    if (!isShowingAForm(entry.form.sessionId)) {
+      sessions.release(entry.form.sessionId);
+    }
   };
 
   return {

@@ -49,9 +49,10 @@ export function createMemoryFormStore(
       }
       return Promise.resolve();
     },
-    finish: (record, outcome, body) => {
+    finish: (record, outcome, body, answeredBy = 'user') => {
       record.body = body;
       record.outcome = outcome;
+      record.answered_by = answeredBy;
       stamp(record);
     },
     markReturned: (record) => {

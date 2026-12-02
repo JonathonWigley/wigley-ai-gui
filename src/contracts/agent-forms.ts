@@ -33,12 +33,62 @@ export interface AgentFormEnd<Body> {
 // One form as the window shows it.
 export interface PresentedAgentForm<Form, Body> {
   formId: string;
-  // The app's id for the session the form belongs to.
+  // The app's id for the session whose popup shows the form.
   sessionId: string;
-  // `project · heading`, or the heading alone without a project.
+  // The app's id for the session that opened the form; every rule of the form
+  // keys on it.
+  ownerSessionId: string;
+  // `project · heading`, or the heading alone without a project; a route's
+  // label for a form a route shows in another session.
   label: string;
+  // `project · heading` as the owner's own popup labels the form; the close
+  // guard's texts name it.
+  ownerLabel: string;
   form: Form;
   draft: Body | null;
+}
+
+// Where an owner's form shows: in `presentIn`'s popup under `label`, or, with
+// `hold`, nowhere yet, held for `presentIn` to review.
+export interface AgentFormRoute {
+  presentIn: string;
+  label: string;
+  hold: boolean;
+}
+
+// A form held for review. `formId` is the page's form id and the saved form's
+// file name `<formId>.json`.
+export interface HeldAgentForm<Form> {
+  formId: string;
+  ownerSessionId: string;
+  form: Form;
+}
+
+// Which session presents an owner's forms. `routeOf` is asked as each form
+// opens and again at each `onChanged`; null shows the form in its owner's own
+// popup. `held` runs once when a form becomes held, and once more each time a
+// route change moves its hold to another `presentIn`.
+export interface AgentFormRouting<Form> {
+  routeOf(ownerSessionId: string, form: Form): AgentFormRoute | null;
+  onChanged(listener: () => void): Disposable;
+  held(form: HeldAgentForm<Form>): void;
+}
+
+// Who gave a finished form's answers: the user in a popup, or the reviewer
+// through `finishHeld`.
+export type AgentFormAnsweredBy = 'user' | 'reviewer';
+
+// The service's held forms, reached by form id. A held form calls no
+// `presenter.show`; its move to shown calls `show`, and its end calls
+// `presenter.close(formId)` as a shown form's does.
+export interface AgentFormHolds<Form, Body> {
+  // The held form with this id while it is open and its session live, else null.
+  heldForm(formId: string): HeldAgentForm<Form> | null;
+  // Shows the held form as `form` where its route says now, or in its owner
+  // with no route, with `draft`, or the draft it opened with when that is null.
+  present(formId: string, form: Form, draft: Body | null): 'shown' | 'not-held';
+  // Ends the held form submitted with `body`, answered by the reviewer.
+  finishHeld(formId: string, body: Body): 'finished' | 'not-held';
 }
 
 export interface AgentFormListener<Body> {
@@ -105,7 +155,7 @@ export interface AgentFormChannel<Form, Body> extends ChannelShape {
 }
 
 // One connected session; the app keeps at most one open form of a type per
-// session.
+// owning session, wherever that form shows.
 export interface AgentFormSession<Payload> {
   // `args` is the raw tool input; invalid input rejects with the error the
   // type's `parse` threw. A call runs only after every earlier call has returned, and
@@ -167,18 +217,21 @@ export interface AgentFormType<Form, Body, Payload> {
   // A new form's draft from the newest saved body with its fingerprint; `finished` is true when that save finished.
   prefill(form: Form, saved: Body, finished: boolean): Body;
   // `messagePosted`: the agent queued the form's `submitMessage` in its
-  // running turn; false for a form that sent none.
+  // running turn; false for a form that sent none. `answeredBy`: who gave
+  // `body`, `'user'` for a draft.
   payload(
     form: Form,
     outcome: AgentFormEndKind | 'draft',
     body: Body,
     messagePosted: boolean,
+    answeredBy: AgentFormAnsweredBy,
   ): Payload;
   handedBackPayload(
     form: Form,
     outcome: AgentFormEndKind,
     body: Body,
     messagePosted: boolean,
+    answeredBy: AgentFormAnsweredBy,
   ): Payload;
   noFormPayload(): Payload;
   notShownPayload(form: Form, blockingHeading: string | null): Payload;
