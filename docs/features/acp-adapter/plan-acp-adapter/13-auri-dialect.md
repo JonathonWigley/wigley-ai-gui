@@ -16,6 +16,7 @@ Files:
 - test `src/plugins/acp/main/auri-dialect.test.ts`
 - test `src/plugins/acp/main/acp-fold.test.ts` (the held-prompt and reported-activity cases)
 - test `src/plugins/acp/main/acp-harness.test.ts` (the Auri cases)
+- test `src/plugins/acp/main/acp-idle-rules.test.ts` (the `AURI_IDLE_RULE` cases; task 12 creates the file)
 
 Bookkeeping: `CHANGELOG.md` under `## Unreleased` › `### Added`: "Auri sessions take a line mid-turn, show a queued
 line until Auri takes or drops it, replace a retried reply, show background turns as working, and compact on request."
@@ -71,21 +72,38 @@ Decisions:
   below reads `state.isDialectActive`, except the first writes of a start, which go before `initialize` answers
   (below).
 - **Pipelined start** (design: Auri takes the client's id; `initialize`, `session/new` and the first `session/prompt`
-  written together; acp.md § Process). A live start of an Auri entry mints `randomUuid()` for a new session (or takes
-  `request.sessionId` on a resume), calls `session.open(id, [])` at once (the Claude pattern: `sessionId` first, no
-  held emissions), and writes `initialize` and `session/new { cwd: projectDir, mcpServers: [relayServer(…)],
-  systemPrompt: instructions or null, meta: auriNewSessionMeta(id, request.permissions) }` as the spawn's `stdin`. The
-  instructions go in `systemPrompt`, since an Auri entry is written before `initialize` answers and Auri advertises
-  `sessionCapabilities.systemPrompt` (acp.md § Session). A resume of an Auri entry ends `Auri cannot resume a session:
-  it does not offer session/load` (Auri's `loadSession` is false; 12's resume rule, with its text). When the agent
-  turns out not to advertise the dialect, its `session/new` result's id is reported by 12's Id report rule, so the row
-  takes the agent's id.
+  written together; acp.md § Process). A live start of an Auri entry mints `randomUuid()` for a new session, calls
+  `session.open(id, [])` at once (the Claude pattern: `sessionId` first, no held emissions), and writes `initialize`
+  (`a1`) and `session/new` (`a2`) `{ cwd: projectDir, mcpServers: [relayServer(…)], systemPrompt: instructions or
+  null, meta: auriNewSessionMeta(id, request.permissions) }` back to back through the peer, without waiting for the
+  `initialize` result. The spawn's `stdin` is `[]`, as on 12's plain path, so the peer numbers every request and the
+  next one is `a3`. The instructions go in `systemPrompt`, since `session/new` is written before `initialize` answers
+  and Auri advertises `sessionCapabilities.systemPrompt` (acp.md § Session). When the `initialize` result does not
+  advertise `systemPrompt`, the first prompt written after that result carries the instructions as 12's text block.
+  When the agent turns out not to advertise the dialect, its `session/new` result's id is reported by 12's Id report
+  rule, so the row takes the agent's id.
+- **Pipelined start ends** (12's rule for a failed handshake). An error answering `initialize` or `session/new`
+  (Auri answers `session/new` -32000 when signed out, and -32602 when `cwd` is not its working directory) keeps 10's
+  `<method> failed: <message>` notice; the harness then kills the process and ends it `ended({ code: null, error:
+  '<label> could not start a session: <message>' })`. `sessionId` was already emitted, so the row ends rather than
+  waiting idle on a session the agent never made.
+- **Start controls** (12's Start controls). An Auri session sends them after the `session/new` result, as the plain
+  path does, never blind with the minted id: each `request.controls` entry that differs from the result's controls
+  goes through `setMode` or `setConfigOption`. Auri answers -32602 until its entry 2.5, and 10 logs the refusal.
+  `permissions: 'auto'` goes only as `_meta.auri.modeId` in `session/new`, so no `session/set_mode auto` follows.
+- **Resume** (design § A process and its session id: resume is offered when the agent advertises `loadSession`). A
+  resume of an Auri entry takes 12's resume route, not the pipelined start: `initialize`, then `session/load` when
+  the result's `loadSession` is true (Auri's 1.9), else the end `Auri cannot resume a session: it does not offer
+  session/load` (Auri 1.8). `open(request.sessionId, …)` comes at once, as in 12.
 - **prepareRun** (design: a prepared run writes the first message blind; contract: `stdin` holds what `start` writes,
   then `firstMessage`). An Auri entry resolves the program (11's `resolveAgentProgram`, which rejects on not found),
   and resolves `acpSpawn({ id: request.processId, program, entry, cwd: request.projectDir, env: acpLaunchEnv(agentEnv(…,
   entry, request.profileDir) laid under the `env` argument, entry, request.rowId), idleRule: AURI_IDLE_RULE, stdin:
-  [initialize, session/new as the start writes it with `request.sessionId`, session/prompt a3 with the first message and
-  `auriLineMeta('a3')`] })`. A control value not in `controls(request.profileDir)`'s choices for a control that lists
+  [requestLine('a1', initialize), requestLine('a2', session/new as the start writes it with `request.sessionId`),
+  requestLine('a3', session/prompt with the first message and `auriLineMeta('a3')`)] })`. The host writes these lines,
+  not the peer, so the attach of a prepared run numbers its peer from one past the highest `in` request number in the
+  log (12's Wire rule), `a4` here. The instructions go in `systemPrompt` only: the first prompt is written blind, so
+  a prepared run relies on Auri advertising `sessionCapabilities.systemPrompt`. A control value not in `controls(request.profileDir)`'s choices for a control that lists
   choices rejects `<label> has no <control label> "<value>"` (the contract's check); with no stored controls nothing
   is checked.
 - **Line ids.** Every `session/prompt` an Auri session sends carries `auriLineMeta(<the request's own id>)`, and every
@@ -114,7 +132,9 @@ Decisions:
   'user-<id>', message, at }` in the dialect's own map; `taken` emits its user entry (`delivery: 'sent'`) and
   `userMessage`; `dropped` emits `messageDropped`. The `_auri/steer` result `{ delivery: 'queued' }` emits
   `messageQueued(entryId)` (contract: the agent queued it for its running turn's next step); `turnStarted` emits
-  nothing (the `taken` follows); an error drops it with a `log` line `_auri/steer refused: <message>`. Without `now`,
+  nothing (the `taken` follows); an error drops it with a `log` line `_auri/steer refused: <message>`. The fold reads
+  that error from the line; the harness catches the `client.extension` rejection and does nothing more with it, so no
+  rejection goes unhandled. Without `now`,
   `send` writes a `session/prompt` with its line meta, which Auri queues behind the running turn.
 - **Dialect turns and activity** (design: Auri's rule reads every turn from `_auri/activity`, prompted or not).
   `_auri/activity { turnId, activity }` sets `state.reportedActivity` to `activity` when it is `working`, `waiting` or
@@ -135,7 +155,10 @@ Decisions:
   an empty final entry is the nearest a fold can send; whether chat hides an empty assistant entry is a task 16 check
   (Deferred).
 - **Tools and agents.** `agentIdOf(meta)` = `meta.auri.agentId` when a non-empty string, else null (10 then uses
-  `MAIN_AGENT_ID`). `toolUseIdOf` reads `AURI_TOOL_USE_ID_KEY` (12's rule).
+  `MAIN_AGENT_ID`). `toolUseIdOf` reads `AURI_TOOL_USE_ID_KEY` (12's rule). The key `auri/toolCallId` is provisional:
+  acp.md names no MCP `_meta` key, and Auri ignores `mcpServers` until its MCP stage (acp.md § Not served yet, "MCP
+  servers from session/new"). That stage defines the key; until then the constant stays as written and nothing reads
+  it from a live Auri.
 - **Compaction** (design § What the adapter folds; acp.md § Updates). `compactionOf(meta)` = `{ trigger:
   meta.auri.trigger when 'app', 'manual' or 'harness', else 'harness'; beforeTokens: null; durationMs: meta.auri.
   durationMs when a finite number, else null }` when `meta.auri` is an object, else null. `rowsBefore` and `rowsAfter`
@@ -144,8 +167,10 @@ Decisions:
   sends `client.extension('_auri/compact', { sessionId })`; Auri's `compaction_update` pair gives the contract's
   `compactionStarted` / `compactionEnded`. The fold reads an `error` answering `_auri/compact` as `compactionStarted {
   trigger: 'app' }` then `compactionEnded { trigger: 'app', outcome: 'failed', beforeTokens: null, durationMs: 0 }` and
-  a notice `Compaction refused: <message>` (tone `error`), so every returning `compact()` still gets its pair. With the
-  dialect inactive, 12's plain `compact()` runs.
+  a notice `Compaction refused: <message>` (tone `error`), so every returning `compact()` still gets its pair.
+  `compact()` returns `void` (`src/contracts/agent.ts` about line 506): it catches the `client.extension` rejection on
+  that same error and does nothing more with it, since the fold already made the pair. With the dialect inactive,
+  12's plain `compact()` runs.
 - **Turn cost.** `turnCostOf(meta)` = `meta.auri.costUsd` when a finite number ≥ 0, else null (design: "From 2.1, cost
   comes from `_meta.auri.costUsd`"; Auri 1.8 sends none, so 10's `usage_update` difference stands until then).
 - **`/clear`** (design § A process and its session id; acp.md § Session). Auri takes `/clear` as prompt text: an Auri
@@ -223,12 +248,40 @@ Tests:
   - `notAdvertised_RunsPlain` — the same `taken` lines after an `initialize` with no `_meta` → the plain fold's
     effects: `user-a3` at the `in` line, the `_auri/line` notification a raw entry.
   - `replay_EqualsLive` — the `taken` row's lines folded live and through `replayAcpLog` give the same entries.
+  - `worldEnd_ByPromptState: $label` — `it.each`, -32002 `Unknown session` answering: a held prompt `a4` →
+    `messageDropped { entryId: 'user-a4' }` and the `log` line, no result entry; a released prompt `a3` → a failed
+    turn (10): notice `Turn failed: Unknown session`, `result-a3` `stopReason: 'failed'`.
+  - `steer_TurnStarted_EmitsNothingUntilTaken` — `in` `_auri/steer` `a4`, result `{ delivery: 'turnStarted' }` → no
+    effect; then `_auri/line a4 taken` → entry `user-a4` `sent` and `userMessage`.
+  - `line_UnknownId_ChangesNothing` — `_auri/line { lineId: 'a9', state: 'taken' }` with nothing held → no effect, no
+    raw entry.
+  - `heldPromptFunctions_UnknownKey_ReturnFalse: $label` — `releaseHeldPrompt` and `dropHeldPrompt` for an unknown key,
+    and for a prompt already released → false, no effects.
+  - `userChunk_NotAnEcho_FallsThrough` — outside a prompt, a `user_message_chunk` whose `messageId` names no line the
+    process sent → `user-h1` (10's history rule).
+- `acp-idle-rules.test.ts` (12's file; the exported rule through `createProcessTable`):
+  - `AURI_IDLE_RULE_ByLines_ReadsBusy: $label` — `it.each`: `out` `_auri/activity { activity: 'working' }` → busy;
+    then `_auri/activity idle` → idle; `waiting` → busy; `in` `session/prompt` `a3` with no `_auri/activity` → busy
+    until `out` result `a3` (the response part, for an agent that does not advertise the dialect).
 - `acp-harness.test.ts` (the Auri entry with `AURI_SESSION_DIALECT`, `randomUuid` returning `u-1`):
-  - `start_Auri_WritesThePipelinedStartAndReportsTheMintedId` — stdin at spawn: `initialize` `a1`, `session/new` `a2`
-    with `_meta: { auri: { sessionId: 'u-1' } }` and `systemPrompt` holding the instructions; first event
-    `sessionId('u-1')` before any `out` line.
+  - `start_Auri_WritesThePipelinedStartAndReportsTheMintedId` — the spawn's `stdin` is `[]`; before any `out` line the
+    pipe holds `initialize` `a1` and `session/new` `a2` with `_meta: { auri: { sessionId: 'u-1' } }` and
+    `systemPrompt` holding the instructions; first event `sessionId('u-1')` before any `out` line.
+  - `start_Auri_SessionNewRefused_EndsTheProcess: $label` — `it.each`: `session/new` answered -32000 `Authentication
+    required` → the notice `session/new failed: Authentication required`, the process killed, `ended({ code: null,
+    error: 'Auri could not start a session: Authentication required' })`; answered -32602 `cwd mismatch` → the same
+    ending with that message.
   - `start_AutoPermissions_SendsTheModeMeta` — `permissions: 'auto'` → `session/new` `_meta.auri.modeId: 'auto'`, and
     no `session/set_mode`.
+  - `start_Auri_ControlsAfterSessionNew` — `controls: { model: 'opus' }` with the reported model `sonnet` → nothing
+    written before the `session/new` result; after it, `session/set_config_option { configId: 'model', value: 'opus'
+    }`.
+  - `start_Auri_NoSystemPromptCapability_SendsTheBlock` — an advertising `initialize` without
+    `sessionCapabilities.systemPrompt`, then `send('hi')` → the prompt's first block is the instructions with
+    `APP_INSTRUCTIONS_META_KEY`.
+  - `resume_Auri_ByLoadSession: $label` — `it.each`: `loadSession` false → `ended` error `Auri cannot resume a
+    session: it does not offer session/load`, no `session/load` written; `loadSession` true → `session/load` `a2`
+    with `sessionId: 's-1'`, no pipelined `session/new`, `sessionId('s-1')` first.
   - `send_Now_SendsASteerWithTheRequestIdAsLineId` — after an advertising `initialize`, `send({ text: 'also', images: []
     }, { now: true })` returns `user-a3` and writes `_auri/steer` `a3` `{ sessionId: 'u-1', lineId: 'a3', text: 'also',
     mode: 'steer' }`.
@@ -236,6 +289,12 @@ Tests:
     `session/prompt` with no `_meta`.
   - `compact_Auri_SendsTheExtensionWhenIdle` — idle → `_auri/compact { sessionId: 'u-1' }`; with a prompt open → throws a
     text starting `BUSY_REFUSAL_START`.
+  - `compact_AuriRefuses_ReturnsAndEmitsThePair` — `_auri/compact` answered -32602 → `compact()` returned, no
+    unhandled rejection, then `compactionStarted` and `compactionEnded { outcome: 'failed' }` and the notice.
+  - `send_NowWithImages_SendsAPrompt` — `send({ text: 'look', images: [<png>] }, { now: true })` → a `session/prompt`
+    with line meta, no `_auri/steer`, and the log line `acp: a line with images goes as a prompt, not a steer`.
+  - `send_SteerRefused_NoUnhandledRejection` — `_auri/steer` answered -32602 → `messageDropped`, the log line, and no
+    unhandled rejection.
   - `prepareRun_Auri_HoldsTheFirstPrompt` — `stdin` is three lines: `initialize`, `session/new` with
     `request.sessionId`, `session/prompt` `a3` with the first message's text and `_meta.auri.lineId: 'a3'`; `env` holds
     `WIGLEY_AGENT_HARNESS: 'auri'` and `idleRule` equals `AURI_IDLE_RULE`.
@@ -249,7 +308,7 @@ on `fake-auri`, `fake: retry`); a live Auri session once `auri acp` is on the PA
 background activity).
 
 Done when: `npm run typecheck`, `npm run lint` and `npm test` pass; the test gate runs `auri-dialect.test.ts`,
-`acp-fold.test.ts` and `acp-harness.test.ts`.
+`acp-fold.test.ts`, `acp-harness.test.ts` and `acp-idle-rules.test.ts`.
 
 Commit: one commit for the group: "acp: Auri's dialect — client session id, held lines, steer, activity turns,
 discards, completions, compaction and /clear".

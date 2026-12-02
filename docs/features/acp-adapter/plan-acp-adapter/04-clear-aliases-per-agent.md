@@ -145,7 +145,8 @@ its name (about line 33), or dropped when another command takes it (about line 3
 
 ## Deferred to 16
 
-- In a drive run, the `/` completion of a Claude row lists `/reset` and `/new`; that of a `fake-acp` row does not.
+- In a drive run on `acp-fake` (task 14), the `/` completion of a `Fake` row lists `/reset` (the fake harness's
+  alias); that of a `fake-acp` row does not.
 
 ## Commit
 

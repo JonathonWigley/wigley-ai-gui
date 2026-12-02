@@ -180,8 +180,9 @@ New:
   - `main/acp-harness.ts` (`createAcpHarness(deps: AcpHarnessDeps): AgentHarness`, `AcpSessionDialect`),
     `main/acp-launch.ts` (`acpSpawn`, `acpLaunchEnv`, `relayServer`), `main/acp-idle-rules.ts` (`ACP_IDLE_RULE`),
     `main/acp-entries.ts` (`readAcpEntries`), `main/start.ts` (`acpMainPart`) (12).
-  - `main/auri-dialect.ts` (13): `AURI_DIALECT`, `AURI_SESSION_DIALECT`, `AURI_IDLE_RULE`, `AURI_METHOD`,
-    `AURI_TOOL_USE_ID_KEY = 'auri/toolCallId'`; 13 also adds held-prompt members to 10's `acp-fold.ts`.
+  - `main/auri-dialect.ts` (13): `AURI_DIALECT`, `AURI_SESSION_DIALECT`, `AURI_METHOD`, `AURI_TOOL_USE_ID_KEY =
+    'auri/toolCallId'` (provisional until Auri's MCP stage names the key); 13 also adds `AURI_IDLE_RULE` to 12's
+    `main/acp-idle-rules.ts` and held-prompt members to 10's `acp-fold.ts`.
   - `main/acp-fake-agent.test.ts` (14): the end-to-end test through the real session host.
 - `scripts/fake-acp-agent.mjs` (09): the app's own fake agent, `--plain` or Auri's dialect.
 
@@ -195,7 +196,7 @@ Modified (owner task): `src/contracts/session-host.ts`, `session-host-protocol.t
 `src/main/processes/`, the fake runners (07); `src/plugins/manifests.ts` (08 lists the bare manifest, 12 its `realHarnessPluginIds`, 14
 `withoutRealHarnessPlugins`), `main.ts`, `README.md`, `AGENTS.md`, the `sessionId` comment in `src/contracts/agent.ts`
 (12); `selftest-config.ts`, `src/plugins/acp/contract.ts` (fake entries), `scripts/drive-args.mts`,
-`scripts/check-layers.mts`, `.agents/skills/drive/SKILL.md` (14);
+`scripts/check-layers.mts`, `.agents/skills/drive/SKILL.md`, `src/plugins/acp/contract.test.ts` (14);
 `src/main/run-mode.ts`, `src/main/main.ts` (14).
 
 Boundary rules: `src/plugins/acp/` imports only `src/contracts`, `src/shared` and contracts of plugins in its

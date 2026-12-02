@@ -146,8 +146,9 @@ Decisions:
   costs about forty lines. The file holds `{ sessions: [{ sessionId, cwd, title, updatedAt, updates }] }`; a missing
   file reads as no sessions. `updates` holds, in order, every `session/update` `update` object the session sent,
   with each prompt recorded as a `user_message_chunk` of its text. `title` is the first prompt's text cut to 40
-  characters. The file is written with `fs.writeFileSync` after every response to `session/new`, `session/load` and
-  `session/prompt`. `session/list {cwd?}` answers `{ sessions: [{ sessionId, cwd, title, updatedAt }] }`, those
+  characters. Before each write the script makes the file's folder (`fs.mkdirSync(path.dirname(file), { recursive:
+  true })`), since task 14 points `--store` into a fresh run home where `.fake-acp/` does not exist yet. The file is
+  written with `fs.writeFileSync` after every response to `session/new`, `session/load` and `session/prompt`. `session/list {cwd?}` answers `{ sessions: [{ sessionId, cwd, title, updatedAt }] }`, those
   whose `cwd` equals the given one when given, newest `updatedAt` first, with no `nextCursor`. `session/load
   {sessionId, cwd}` answers -32002 `Unknown session` with `data: { sessionId }` for an id not stored; else it sends
   each stored update as a `session/update`, then answers `{ modes, configOptions }`, and that session is the active
@@ -235,6 +236,8 @@ ends stdin and awaits exit; each line the helper reads is asserted to parse as J
   `first` and `second`, stdin ended; a second process with the same store: `session/list` returns that session with
   title `first`; `session/load` replays `user_message_chunk first`, the two reply chunks and `usage_update` for
   `first`, then those for `second`, then answers `{modes, configOptions}`; `session/load` of `nope` answers -32002.
+- `fakeAcpAgent_Store_MakesAMissingFolder` — `--store <tmp>/a/b/store.json` with `<tmp>/a` absent: `session/new`
+  answers, and the file exists afterwards with that session.
 
 Done when: `npm run lint` passes (the boundary scan reads `scripts/`, so the script names no user's path). The test
 gate runs `scripts/fake-acp-agent.test.mts`.

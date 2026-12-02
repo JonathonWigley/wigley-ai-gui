@@ -72,7 +72,7 @@ Produces:
     Promise<ControlsStore>`
 - in `src/plugins/acp/main/acp-outside.ts`:
   - `export interface AcpOutsideDeps extends AgentRunDeps { entry: AcpAgentEntry; files: Pick<Files, 'makeFolder' |
-    'write' | 'removeFolder'>; tempFolders: readonly string[]; randomUuid: RandomUuid; log: Log; controlsStore:
+    'write' | 'removeFolder' | 'stat'>; tempFolders: readonly string[]; randomUuid: RandomUuid; log: Log; controlsStore:
     ControlsStore; historyEntries(lines: readonly PipeLine[]): ChatEntry[] }`
   - `export type AcpOutside = Pick<AgentHarness, 'controls' | 'configRoots' | 'installedPlugins' | 'listSessions' |
     'history' | 'lastUsage' | 'sessionName' | 'configFolder' | 'accountStatus' | 'logIn' | 'logOut' | 'listProjects'
@@ -117,7 +117,21 @@ Decisions:
     peer, ends stdin, waits for `closed` up to `KILL_GRACE_MS`, then sends `kill('SIGKILL')`, and clears every timer.
     The result of `use` is returned, or the first rejection passed on, once the tail has ended.
 - **Capability gates** (design: "Without them, each returns nothing"). `list` = `initialized.agentCapabilities
-  ?.sessionCapabilities?.list` non-null; `load` = `initialized.agentCapabilities?.loadSession === true`.
+  ?.sessionCapabilities?.list` non-null; `load` = `initialized.agentCapabilities?.loadSession === true`; `logout` =
+  `initialized.agentCapabilities?.auth?.logout` non-null.
+- **The `initialize` cache** (design § Outside a session). `createAcpOutside` keeps one cached `initialize` result per
+  config folder (`configFolder(profileDir)`, so `null`, `~/.auri` and `/home/u/.auri` share one) for the life of the
+  outside, which lives as long as its harness registration. A miss runs `withAcpConnection(…, homeDir, null, (c) =>
+  c.initialized)` once: the cache holds the in-flight promise, so calls that miss at the same time share that one
+  spawn. A rejection is not cached: the entry is removed, and the next call spawns again. A changed `acp.agents`
+  entry clears the cache, since task 12 disposes the old harness and registers a new one with a new outside; an
+  unchanged entry's `refresh()` keeps it. The gated calls (`listSessions`, `listProjects`, `sessionName`, `history`,
+  `lastUsage`, `logOut`) and `probeControls` read their gate from the cache first: a closed gate answers as below
+  with no further spawn, and an open gate runs its own `withAcpConnection` for the work. A failed cache spawn fails
+  the call the same way its own run would (logged `[]` for the listing calls, a rejection for the others).
+- **Working folder** of the gated runs. `listSessions`, `sessionName`, `history` and `lastUsage` run in `projectDir`
+  when `files.stat(projectDir)` finds it, else in `homeDir` (a process cannot start in a missing folder). Every other
+  outside run, the cache spawn included, runs in `homeDir`, as stated with each call.
 - **`listSessions(projectDir, profileDir)`**: without `list`, `[]`. Else pages `session/list { cwd: projectDir,
   cursor }` while `nextCursor` is a non-empty string, at most 50 pages; keeps the sessions whose `cwd`
   `paths.samePath`s `projectDir`, the first of a repeated `sessionId` only, each as `{ sessionId, title:
@@ -172,9 +186,10 @@ Decisions:
   `withAcpConnection`; `cancel` aborts it, which kills the run (`SIGTERM`), and ends `{ status: null, error: 'Sign-in
   cancelled' }`; `cancel` after `ended` does nothing. `sendCode` does nothing. `ended` fires once.
 - **`logOut(profileDir)`**: Auri rejects `Auri has no sign-out: remove the credential with auri auth remove <id>`.
-  Plain: `withAcpConnection`; `agentCapabilities.auth.logout` non-null calls `client.logout()`, else rejects
-  `<label> offers no sign-out`.
-- **`planUsage`** rejects `<label> reports no plan usage` (design: none).
+  Plain: the `logout` gate from the cache; open → `withAcpConnection` in `homeDir` calls `client.logout()`; closed →
+  rejects `<label> offers no sign-out`.
+- **`planUsage(profileDir)`** resolves `{ rows: [], extraUsage: null, at: clock.now() }` with no run, for every entry,
+  and never rejects (design: no plan rows).
 - **`ask(request)`**, Auri (design § Outside a session):
   - Line breaks (`\r\n`, `\n`, `\r`) in the prompt become one space each: `--prompt` takes one line, and a `.cmd`
     launch on Windows cannot pass a line break.
@@ -198,11 +213,13 @@ Decisions:
   - Plain: rejects `<label> has no one-shot ask outside a session` without a run.
 - **`controls(profileDir)`** answers `controlsStore.controls(entry.id, configFolder(profileDir))`: [] when the agent
   never reported any on that profile's folder (design § Controls).
-- **`probeControls(profileDir)`**, Auri only (plain resolves at once): `withAcpConnection` in `homeDir`, reads
-  `initialized.agentCapabilities?._meta?.auri?.controls` (`{ modes, configOptions }`, acp.md § Session), maps it with
-  `acpControls`, and records a non-empty result with `controlsStore.record(entry.id, configFolder(profileDir), …)`. Never rejects: a failure is logged `<label>: reading controls failed:
-  <message>`. Task 12 calls it once per profile at plugin start and at each start of a session, and calls `record`
-  itself with the controls a running process reports.
+- **`probeControls(profileDir)`**, Auri only (plain resolves at once): reads the cached `initialize` result (filling
+  it on a miss), reads `initialized.agentCapabilities?._meta?.auri?.controls` (`{ modes, configOptions }`, acp.md
+  § Session), maps it with `acpControls`, and records a non-empty result with `controlsStore.record(entry.id,
+  configFolder(profileDir), …)`. Never rejects: a failure is logged `<label>: reading controls failed: <message>`.
+  Task 12 calls it once per profile of each new registration, without awaiting it. Each start of a session refreshes
+  the stored controls another way: task 12 records the controls a running process reports, and task 13 records an
+  Auri session's live `initialize` controls.
 - **Controls store** (`controls-store.ts`, in the plugin's data folder, `controls.json`): `{ version: 1, harnesses: {
   [harnessId]: { [configDir]: SessionControl[] } } }`. The key is the expanded config folder, not the profile
   setting as written: `null`, `~/.auri` and `/home/u/.auri` are one folder for Auri, so they share one list. `loadControlsStore` reads the file once: `stat` null →
@@ -224,7 +241,9 @@ reply is stdout, and the ask's folder is removed after the process closes.
 
 Tests (doubles: `FakeProcesses` with `scriptFoundProgram`; a test helper `answerAcp(spawn, answers)` reads each line the
 `FakeSpawn` was written, and for a request whose method is in `answers` writes the scripted `result` or `error` line to
-`spawn.stdout`, with any scripted notifications before it; `vi.useFakeTimers()` for the time limits; `Paths` from the
+`spawn.stdout`, with any scripted notifications before it, for every spawn of the run, the `initialize` cache spawn
+included; an in-memory `Files` double whose `stat` finds `/p` unless a row says otherwise; `vi.useFakeTimers()` for
+the time limits; `Paths` from the
 tree's POSIX paths; `clock.now()` scripted to count up by 10 from 1000):
 - `agent-runs.test.ts`:
   - `resolveAgentProgram_Found_ReturnsTheCandidate` — scripted `auri` → `{ command: '/opt/auri', args: [] }`
@@ -303,8 +322,18 @@ tree's POSIX paths; `clock.now()` scripted to count up by 10 from 1000):
   - `logOut_Routes_SignOutOrReject: $label` — Auri rejects `Auri has no sign-out: remove the credential with auri
     auth remove <id>`; plain with `auth: { logout: {} }` → a `logout` request written, resolves; plain with
     `auth: { logout: {} }` and `logout` answered error -32603 `boom` → rejects `boom`; plain without → rejects `Fake
-    ACP offers no sign-out`.
-  - `planUsage_Always_Rejects` — rejects `Auri reports no plan usage`.
+    ACP offers no sign-out`, after the cache spawn only.
+  - `planUsage_Always_ResolvesNoRows` — Auri and plain → `{ rows: [], extraUsage: null, at: <clock.now()> }`, no
+    spawn.
+  - `initializeCache_ByCalls_SpawnsOncePerFolder: $label` — `it.each`: two `listSessions` calls without the list
+    capability → one spawn, only `initialize` written; two `history` calls started together on an empty cache, with
+    `loadSession: true` → one `initialize`-only spawn shared by both, then one load spawn each (three spawns); Auri
+    `listSessions` on `null` then on `~/.auri` → one cache spawn; then on `~/.auri-work` → a second cache spawn; the
+    cache spawn's `initialize` answered error -32603 `boom` → that call answers as its failure rule says, and the next
+    call spawns again; a new `createAcpOutside` for the same entry → its first call spawns (a fresh cache).
+  - `gatedRuns_ByProjectDir_PickTheWorkingFolder: $label` — `it.each`: `listSessions('/p', …)` with `stat('/p')`
+    found → the list spawn's `cwd` is `/p`; not found → `/home/u`; `history` the same; the cache spawn's `cwd` is
+    `/home/u` in both.
   - `ask_Args_RouteInstructionsAndOutput: $label` — `randomUuid` `u1`, temp folder `/tmp`; rows: instructions `Be
     brief` → args after the found program `['--prompt', 'hi', '--system', 'Be brief', '--no-tools',
     '--PromptOutput:Banner=Stderr', '--PromptOutput:User=Stderr', '--PromptOutput:Tools=Stderr',

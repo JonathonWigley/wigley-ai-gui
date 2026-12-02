@@ -69,10 +69,10 @@ Produces:
   - `export interface JsonRpcPeerOptions { write(line: string): void; firstRequestNumber: number; onRequest(request:
     IncomingRequest): void; onNotification(notification: IncomingNotification): void }`
   - `export type ReceiveOutcome = 'result' | 'error' | 'unmatched' | 'request' | 'notification' | 'invalid';`
-  - `export interface JsonRpcPeer { request(method: string, params: unknown): { id: string; response:
+  - `export interface JsonRpcPeer { request(method: string, params: unknown, id?: string): { id: string; response:
     Promise<unknown> }; notify(method: string, params: unknown): void; respond(id: JsonRpcId, result: unknown): void;
     respondError(id: JsonRpcId, error: JsonRpcErrorObject): void; receive(line: string): ReceiveOutcome; close(reason:
-    string): void; nextRequestId(): string }`
+    string): void; nextRequestId(): string; reserveRequestId(): string }`
   - `export function createJsonRpcPeer(options: JsonRpcPeerOptions): JsonRpcPeer`
 - in `src/plugins/acp/main/wire/acp-client.ts`:
   - `export const ACP_CLIENT_CAPABILITIES: ClientCapabilities`
@@ -83,8 +83,8 @@ Produces:
     meta: Meta | null }): PromptParams`
   - `export interface AcpClient { initialize(): Promise<InitializeResult>; newSession(params: SessionNewParams):
     Promise<SessionNewResult>; loadSession(params: SessionLoadParams): Promise<SessionLoadResult>;
-    listSessions(params: SessionListParams): Promise<SessionListResult>; prompt(params: PromptParams): { id: string;
-    response: Promise<PromptResult> }; cancel(sessionId: string): void; setMode(sessionId: string, modeId: string):
+    listSessions(params: SessionListParams): Promise<SessionListResult>; prompt(params: PromptParams, id?: string): {
+    id: string; response: Promise<PromptResult> }; cancel(sessionId: string): void; setMode(sessionId: string, modeId: string):
     Promise<void>; setConfigOption(sessionId: string, configId: string, value: string):
     Promise<SetConfigOptionResult>; authenticate(methodId: string): Promise<void>; logout(): Promise<void>;
     extension(method: string, params: unknown): Promise<unknown> }`
@@ -181,7 +181,9 @@ Decisions:
   the number for a string matching `/^a([1-9]\d*)$/`, else null. A peer numbers its requests from
   `firstRequestNumber`, up by one per request. A new process passes 1; an attach passes one past the highest
   `requestNumber` among the log's `in` lines (task 12). `nextRequestId()` returns the id the next `request` takes and
-  takes nothing.
+  takes nothing. `reserveRequestId()` takes the next number and writes nothing; a later `request(method, params, id)`
+  (and `client.prompt(params, id)`) writes under that reserved id and takes no number. Task 12 reserves the id of a
+  prompt sent before the agent's `session/new` result, so `send` can return the entry id at once.
 - **The peer.** `request` writes `requestLine` and returns `{ id, response }`; the response resolves with `result`
   when a result line with that id arrives, and rejects with `JsonRpcRequestError` (the error's `code`, `message` and
   `data`) on an error line with that id. `receive(line)` parses one stdout line and returns its outcome: a result or
@@ -272,7 +274,9 @@ Tests:
   - `requestNumber_Ids_ReadsOnlyTheAppsOwn: $id → $n` — `'a1'` → 1, `'a42'` → 42, `'a0'` → null, `'a01'` → null,
     `'b1'` → null, `1` → null, `null` → null.
   - `peer_Requests_NumbersFromTheFirstNumber` — `firstRequestNumber: 5`: `nextRequestId()` is `'a5'` twice; two
-    requests write ids `'a5'` and `'a6'`; `nextRequestId()` then `'a7'`.
+    requests write ids `'a5'` and `'a6'`; `nextRequestId()` then `'a7'`; `reserveRequestId()` → `'a7'` and writes
+    nothing; the next `request` writes `'a8'`; `request(m, p, 'a7')` then writes `'a7'` and a result for `'a7'`
+    settles it; `nextRequestId()` then `'a9'`.
   - `peer_Receive_SettlesOnlyItsOwnRequest: $label` — `it.each`, each after requests `a1` and `a2` are pending:
     | label | line | outcome | a1 | a2 |
     |---|---|---|---|---|

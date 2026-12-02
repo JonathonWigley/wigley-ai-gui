@@ -2,7 +2,7 @@
 
 Status: not started
 Type: Task
-Rung: standard · run-mode plumbing and one end-to-end test; the logic it proves is 12's and 13's
+Rung: hard · a new end-to-end harness over the real session host and child processes, with no existing test of that shape to follow, and a changed `withoutRealHarnessPlugins` signature that `main.ts` consumes
 Wave: 5 · Depends on: 09, 12, 13
 Plan: [plan.md](plan.md)
 
@@ -20,6 +20,7 @@ Files:
 - modify `.agents/skills/drive/SKILL.md` (the `chat.start` profile text, about line 36; the harness values, about
   line 94; the `--harness claude` paragraph, about line 180)
 - create `src/plugins/acp/main/acp-fake-agent.test.ts`
+- create `src/plugins/acp/contract.test.ts` (`fakeAcpEntries`)
 - test `src/main/run-mode.test.ts`, `src/main/selftest-config.test.ts`, `src/plugins/manifests.test.ts`,
   `scripts/drive-args.test.mts`
 
@@ -69,7 +70,8 @@ Decisions:
 - **The run** (design § Testing: "the drive harness name `acp-fake` runs a drive session on it, registered as two
   `acp.agents` entries"). `WIGLEY_DRIVE_HARNESS=acp-fake` is a drive run whose agents are the `acp` plugin's, set to
   the two fake entries. `runEnvironmentOf`'s error becomes `WIGLEY_DRIVE_HARNESS is "<x>"; set it to fake, claude or
-  acp-fake`. `isFakeHarnessRun` stays false for it: the fake agent harness is not registered.
+  acp-fake`. `isFakeHarnessRun` stays false for it: the run keeps the `acp` plugin and its own settings (below), and
+  only `driveAgents` adds the fake agent harness (Agents and home).
 - **Plugins.** `withoutRealHarnessPlugins` takes `kept`: null returns both lists unchanged (a real run); a list drops
   every id in `realHarnessPluginIds` but the ones it names. main.ts passes null for a live run and a drive on `claude`,
   `[]` for the self-test and a drive on `fake`, and `[acpManifest.id]` for a drive on `acp-fake`, so Claude Code is left
@@ -93,8 +95,11 @@ Decisions:
   `acp-fake`, main.ts adds `ELECTRON_RUN_AS_NODE: '1'` to `services.agentEnvironment`, which 11's `agentEnv` and 12's
   launch env carry, so the fake agent runs under Node. Only the `acp` plugin and `claude-code` read
   `services.agentEnvironment`, and `claude-code` is left out of this run.
-- **Agents and home.** `driveAgents('acp-fake', homeDir)` = `{ harnesses: [], agentHomeDir: homeDir }`: no fake agent
-  harness, and the agents' `~` is the run's home, so `~/.fake-auri` never touches the user's real folders.
+- **Agents and home.** `driveAgents('acp-fake', homeDir)` = `fakeAgents(homeDir)` (`main.ts` about line 417): the
+  app's fake agent harness (label `Fake`, clear alias `reset`, its own controls) registers beside the two fake ACP
+  entries, and the agents' `~` is the run's home, so `~/.fake-auri` never touches the user's real folders. The fake
+  harness stands in for Claude Code, which this run leaves out: tasks 03, 04 and 06 need a second, non-ACP harness
+  beside the ACP entries in one drive run (task 16's rows), and the fake harness spawns nothing.
 - **Packaged.** `scripts/` is not in a packaged build, so `parseDriveArgs` rejects `start --packaged --harness
   acp-fake` with `--harness acp-fake runs from a dev start; drop --packaged`.
 - **check-layers.** `'src/main/main.ts'` gains `'src/plugins/acp/contract.ts'`. The `acp` `PLUGIN_EXTRAS` entry gains
@@ -114,15 +119,23 @@ Decisions:
   - `processes` is `hostNodeProcesses()`; `env` is `process.env`'s defined values plus `WIGLEY_AI_GUI_ENDPOINT_DIR` set
     to the temp folder; `agentPluginDir` is the repo's `agent-plugin`; the controls store is loaded over a temp data
     folder.
-  - Each step waits on events with a 10 s limit; `afterEach` ends every process and stops the host.
+  - The client's deps are `SessionHostClientDeps` in full (`session-host-client.ts` about line 54): `folder`,
+    `channel`, `hostScript: '<unused>'`, `execPath: process.execPath`, `processes: { startDetached }` as above,
+    `clock`, `timers` and `log` (the real clock and timers, a log that records lines).
+  - Each step waits on events with a 10 s limit. The host stops only through its exit rule (`host-server.ts` about
+    lines 534–589: no processes, no terminals, an empty queue and no clients). The test passes `startSessionHost` an
+    `exit(code)` that records the code and resolves a promise. `afterEach` ends every process the test started,
+    closes the client, then awaits that `exit` call with a 10 s limit and expects code 0.
   - This test spawns Node on the repo's own script; no package is installed or downloaded.
 - **Drive skill** is an agent doc: its edits follow `wigley:writing-for-agents`. The drive skill says:
-  `--harness acp-fake` starts chat on `fake-auri` (the Profile step also lists `fake-acp`); `chat.start` uses the first
+  `--harness acp-fake` starts chat on `fake-auri` (the Profile step also lists `fake-acp` and the fake harness
+  `Fake`); `chat.start` uses the first
   profile of the run's default harness, which is `fake-auri` under `acp-fake`; `WIGLEY_DRIVE_HARNESS` takes `fake`,
   `claude` or `acp-fake`; `--packaged` is refused with `acp-fake`.
 
-GIVEN `npm run drive -- start --harness acp-fake` WHEN the app starts THEN the Profile step lists `Fake Auri` and
-`Fake ACP agent`, Claude Code is not offered, and `chat.start` opens a `fake-auri` session.
+GIVEN `npm run drive -- start --harness acp-fake` WHEN the app starts THEN the Profile step lists `Fake`, `Fake Auri`
+and `Fake ACP agent`, each under its own heading, Claude Code is not offered, and `chat.start` opens a `fake-auri`
+session.
 GIVEN either fake entry WHEN the test sends `hello` through the real session host THEN the session shows the user
 entry, the reply `Fake reply: hello` and a result entry.
 GIVEN either fake entry WHEN the test detaches mid-permission and attaches again THEN the replay shows the turn so far
@@ -140,6 +153,14 @@ Tests:
   settings'; its existing rows pass `acpFakeSettings` and assert it is not applied.
 - `manifests.test.ts` `withoutRealHarnessPlugins_given $given` — `it.each`: `kept: null` → every id; `kept: []` →
   every id but `claude-code` and `acp`; `kept: ['acp']` → every id but `claude-code`.
+- `contract.test.ts`: `fakeAcpEntries_ByRun_BuildsBothEntries` — `{ execPath: '/n/node', appDir: '/app', homeDir:
+  '/h', join: path.posix.join }` → two entries, ids `fake-auri` then `fake-acp`; labels `Fake Auri` and `Fake ACP
+  agent`; `command: '/n/node'` for both; `fake-auri` args `['/app/scripts/fake-acp-agent.mjs', '--store',
+  '/h/.fake-acp/fake-auri-sessions.json']`; `fake-acp` args the same with its own store file and `--plain` last;
+  `profileEnv: 'FAKE_ACP_HOME'`; profiles `[{ name: 'fake-auri', configDir: '~/.fake-auri' }]` and `[{ name:
+  'fake-acp', configDir: '~/.fake-acp' }]`; dialect `'auri'` and null.
+- `ELECTRON_RUN_AS_NODE` and `driveAgents('acp-fake', …)` live in `main.ts`, which no unit test loads: task 16's drive
+  rows prove them (the fake agent starts only under Node, and the Profile step lists `Fake`).
 - `acp-fake-agent.test.ts`, `describe.each` over `fake-auri` and `fake-acp`:
   - `start_ReportsTheSessionIdFirst` — the first event is `sessionId`: `fake-auri` → the minted uuid the test's
     `randomUuid` returns (`u-1`); `fake-acp` → an id matching `/^fake-/` (09 mints `fake-` ids).
@@ -156,7 +177,7 @@ Tests:
   - `end_ClosesWithCodeZero` — `end()` → `ended({ code: 0, error: null })`.
 
 Deferred to 16:
-- A drive run with `--harness acp-fake`: the Profile step lists both fake agents and no Claude Code.
+- A drive run with `--harness acp-fake`: the Profile step lists `Fake` and both fake ACP agents, and no Claude Code.
 - A drive run on `fake-auri`: a chat turn, a permission card answered, an interrupt during `fake: hold`, `/clear`, and
   `fake: retry` showing one reply.
 - A drive run on `fake-acp`: a chat turn, a permission card, an interrupt, and a line typed during a turn waiting
@@ -164,8 +185,8 @@ Deferred to 16:
 - Screenshots of the `fake-auri` chat with a tool call, a compaction row (`fake: compact`) and a subagent
   (`fake: agents`), checked by eye.
 
-Done when: `npm run typecheck`, `npm run lint` and `npm test` pass; the test gate runs the four changed test files and
-`acp-fake-agent.test.ts`; `npm run drive -- start --harness acp-fake` starts and `quit` ends it (task 16 drives it).
+Done when: `npm run typecheck`, `npm run lint` and `npm test` pass; the test gate runs the four changed test files,
+`contract.test.ts` and `acp-fake-agent.test.ts`; `npm run drive -- start --harness acp-fake` starts and `quit` ends it (task 16 drives it).
 
 Commit: one commit for the group: "drive: the acp-fake harness, with fake-auri and fake-acp entries, and an
 end-to-end test of both through the real session host".

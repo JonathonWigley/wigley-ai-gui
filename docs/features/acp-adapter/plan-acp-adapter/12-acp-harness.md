@@ -23,7 +23,9 @@ Files:
   built yet")
 - test `src/plugins/acp/main/acp-entries.test.ts`
 - test `src/plugins/acp/main/acp-launch.test.ts`
+- test `src/plugins/acp/main/acp-idle-rules.test.ts`
 - test `src/plugins/acp/main/acp-harness.test.ts`
+- test `src/plugins/acp/main/start.test.ts`
 - test `src/plugins/manifests.test.ts` (the `withoutRealHarnessPlugins` fake-run row, about line 99)
 
 Bookkeeping: `CHANGELOG.md` under `## Unreleased` › `### Added`: "Sessions can run on any agent that speaks the
@@ -41,9 +43,11 @@ Consumes:
 - `AcpAgentEntry`, `AURI_ENTRY`, `AcpDialectId` ← 08 (`src/plugins/acp/contract.ts`)
 - the bare manifest ← 08 (`src/plugins/acp/manifest.ts`; this task uses its export by the name 08 gives it, written
   here as `acpManifest`, the `<id>Manifest` pattern of `claudeCodeManifest`)
-- `createJsonRpcPeer(options: JsonRpcPeerOptions): JsonRpcPeer`, `JsonRpcPeer`, `IncomingRequest`, `requestNumber(id:
-  unknown): number | null` ← 08 (`wire/json-rpc.ts`)
-- `createAcpClient(peer: JsonRpcPeer): AcpClient`, `AcpClient`, `routeAgentRequest(peer, request, onPermission)`,
+- `createJsonRpcPeer(options: JsonRpcPeerOptions): JsonRpcPeer`, `JsonRpcPeer` (with `reserveRequestId(): string` and
+  `request(method, params, id?)`), `IncomingRequest`, `requestNumber(id: unknown): number | null` ← 08
+  (`wire/json-rpc.ts`)
+- `createAcpClient(peer: JsonRpcPeer): AcpClient`, `AcpClient` (with `prompt(params, id?)`), `routeAgentRequest(peer,
+  request, onPermission)`,
   `permissionResult(optionId: string | null): RequestPermissionResult`, `optionForDecision(options, allowed): string
   | null`, `initializeParams()`, `sessionNewParams({ cwd, mcpServers, systemPrompt, meta })`, `promptParams(sessionId,
   message, { instructions, meta })` ← 08 (`wire/acp-client.ts`)
@@ -51,8 +55,9 @@ Consumes:
 - `ACP_MODE_CONTROL_ID`, `acpControls(modes, configOptions): SessionControl[]` ← 08 (`main/acp-controls.ts`)
 - `createAcpFoldState(seed: AcpFoldSeed): AcpFoldState`, `foldAcpLine(state, line): FoldStep<AcpFoldState>`,
   `advanceAcpFold(state, at)`, `nextAcpFoldDeadline(state)`, `foldAcpProcessClosed(state, at)`, `replayAcpLog(state,
-  log, now): FoldEffect[]`, `historyEntries(lines, seed): ChatEntry[]`, `Dialect`, `AcpFoldSeed`, `AcpFoldState`,
-  `ACP_INTERRUPT_GRACE_MS` ← 10 (`main/acp-fold.ts`)
+  log, now): FoldEffect[]`, `historyEntries(lines, seed): ChatEntry[]`, `pushAcpNotice(state, text, tone, raw, at,
+  effects)`, `Dialect`, `AcpFoldSeed`, `AcpFoldState` (with `lastStderr`), `ACP_INTERRUPT_GRACE_MS` ← 10
+  (`main/acp-fold.ts`)
 - `createAcpOutside(deps: AcpOutsideDeps): AcpOutside`, `AcpOutsideDeps` ← 11 (`main/acp-outside.ts`)
 - `resolveAgentProgram(processes, entry): Promise<ProgramCandidate>`, `agentEnv(deps, entry, profileDir):
   Record<string, string>`, `AgentRunDeps` ← 11 (`main/agent-runs.ts`)
@@ -73,7 +78,9 @@ Consumes:
   `PermissionRule` (`src/shared/permission-cap.ts`); `ConfigProblem` (`src/contracts/settings.ts`);
   `services.configProblems.set` (`src/contracts/plugin.ts`, about line 1263); `createFakeSessionHost`
   (`src/shared/fake-session-host.ts`); `FakeProcesses` (`src/shared/fake-processes.ts`); `fakeTimers`
-  (`src/shared/fake-timers.test-support.ts`)
+  (`src/shared/fake-timers.test-support.ts`); `createProcessTable` (`src/session-host/process-table.ts`, about line
+  392) and the pattern `src/session-host/claude-idle-rule-copy.test-support.ts` (the idle-rule test);
+  `AgentHarnessInfo.profiles` and its comment (`src/contracts/agent.ts`, about line 572)
 
 Produces:
 - in `src/plugins/acp/manifest.ts`: setting `agents: AcpAgentEntry[]`, default `[AURI_ENTRY]`.
@@ -122,16 +129,21 @@ Decisions:
   must be a list of strings`, `profileEnv must be a non-empty string`, `profiles must be a list of { name, configDir
   }`, `dialect must be "auri" or null`). A value that is not an array reads as no entries, one problem
   `acp.agents must be a list`. `start.ts` logs each problem and serves them with `services.configProblems.set`, each
-  `{ file: 'config.json', message: <problem> }`; an empty list clears them.
+  `{ file: 'config.json', message: <problem> }`; an empty list clears them. `profiles: []` is kept: the entry
+  registers and lists no profile. Profile names are not checked here: the registry's slot entry leaves out a name
+  an earlier registered harness holds, and the later of a name one harness lists twice (the `AgentHarnessInfo`
+  comment, `src/contracts/agent.ts` about line 572), which keeps design.md's "unique across every harness".
 - **Registration** (design: one harness per entry, a changed setting refreshes each). `start.ts` reads the entries,
   then for each calls `createAcpHarness` and `services.agentHarnesses.register`. On `api.onSettingsChanged`: an id
   still present whose entry is `isSameJson` gets `refresh()`; a changed entry is disposed and registered again with a
   new harness; a gone id is disposed; a new id is registered. Registration order follows the setting. A `register`
   that throws (a live id) is logged `acp: <id> is already registered by another harness` and the entry is skipped.
   The part's dispose disposes every registration, in reverse order. `controlsStore` is loaded once at part start with
-  `loadControlsStore({ data: api.data, log: api.log })`, before the first registration; after registering,
-  `start.ts` calls each harness's outside `probeControls(profile)` once per profile (11: once per profile at plugin
-  start). `infoChanged` is the registration's `refresh`.
+  `loadControlsStore({ data: api.data, log: api.log })`, before the first registration. After each new registration
+  (at part start, and for an entry a settings change adds or registers again), `start.ts` calls that harness's
+  outside `probeControls(profile.configDir)` once per profile and does not await it: each call never rejects (11),
+  so the part's start and a settings change never wait on an agent. A `refresh()` probes nothing. `infoChanged` is
+  the registration's `refresh`.
 - **Plugin lists.** `src/plugins/main.ts` puts `acpMainPart` right after `claudeCodeMainPart`, under the same comment
   (a harness registers before chat and usage start). `realHarnessPluginIds` gains `acpManifest.id`, so a fake run
   (self-test, drive on `fake`) leaves the plugin out; `manifests.test.ts`'s fake-run row then expects `claude-code`
@@ -176,7 +188,8 @@ Decisions:
   background: null, response: { requestKey: 'method', idKey: 'id', requests: [ACP_METHOD.sessionPrompt] } }`, task
   01's `ACP_RULE`: a `session/prompt` opens a turn and its response closes it. A dialect passes its own rule.
 - **Session shell.** One `HostedSession` per process (02), with `label` = `entry.label`, `exitFailure(exit)` =
-  `<label> exited with code <code>` (or `signal <signal>`), plus `: <last stderr line>` when one was seen, and
+  `<label> exited with code <code>` (or `signal <signal>`), plus `: <state.lastStderr>` when it is not null (10 keeps
+  the last `err` line's text; `HostedExit` has no stderr field), and
   `cancelled: ACP_PERMISSION_CANCELLED`. The fold is a `HostedFold` over 10: `line` = `foldAcpLine(state,
   line).effects`, `advance` = `advanceAcpFold`, `nextDeadline` = `nextAcpFoldDeadline`, `closed` =
   `foldAcpProcessClosed`; the fold has no own effect, so `runOwnEffect` is never called. Exit code 2 is the agent's
@@ -189,10 +202,13 @@ Decisions:
   reads every notification from the line. `firstRequestNumber` is 1 on a start, and one past the highest
   `requestNumber` among the log's `in` lines on an attach (08).
 - **Live start, plain agent** (design: a plain agent mints its own id; every emission held until the `session/new`
-  response). The spawn's `stdin` is `[initialize]` alone. On the `initialize` result: the capabilities feed Info, then
-  `session/new` goes out with `cwd: projectDir`, `mcpServers: [relayServer(…)]`, `systemPrompt: instructions` when
+  response). The spawn's `stdin` is `[]`, as in Claude's live start (`claude-code-harness.ts` about line 935): right
+  after the spawn, `client.initialize()` writes `initialize` (`a1`) through the pending pipe, so the peer numbers
+  every request the process gets. On the `initialize` result: the capabilities feed Info, then `session/new` (`a2`)
+  goes out with `cwd: projectDir`, `mcpServers: [relayServer(…)]`, `systemPrompt: instructions` when
   `agentCapabilities.sessionCapabilities.systemPrompt` is non-null and `instructions` is non-empty, else null, and
-  `meta: null`; or, for `request.resume`, `session/load { sessionId, cwd, mcpServers }` when `loadSession` is true. On
+  `meta: null`; or, for `request.resume`, `session/load` when `loadSession` is true, its params `{ ...sessionNewParams({
+  cwd, mcpServers, systemPrompt, meta: null }), sessionId }` with `systemPrompt` by the same rule. On
   the `session/new` result: `session.open(result.sessionId, state.controls)`, then the effects held since the spawn run
   in order, then the start's controls (below). Effects folded before `open` are held in a list, not run, so
   `sessionId` is the first event. An `initialize` or `session/new` error kills the process before any `open`, with
@@ -200,9 +216,12 @@ Decisions:
   with no `sessionId`, the same as a start that never spawned. A resume whose agent lacks `loadSession` ends the same
   way with `<label> cannot resume a session: it does not offer session/load`. A resume calls `open(request.sessionId,
   …)` at once, since the id is known.
-- **Instructions without `systemPrompt`** (design: "a text block before the first prompt's text"): the first
-  `session/prompt` of the process passes `instructions` to `promptParams`, which marks the block with
-  `APP_INSTRUCTIONS_META_KEY` (08) so the fold leaves it out of the user entry (10). Later prompts pass null.
+- **Instructions without `systemPrompt`** (design: "a text block before the first prompt's text"): when the agent
+  does not advertise `sessionCapabilities.systemPrompt`, the first `session/prompt` of each session passes
+  `instructions` to `promptParams`, which marks the block with `APP_INSTRUCTIONS_META_KEY` (08) so the fold leaves it
+  out of the user entry (10). Later prompts of that session pass null. A session starts at the start's `session/new`
+  and at each in-process `/clear`'s `session/new` (below), so the fresh session after a `/clear` gets the block
+  again. A `session/load` does not start one: the loaded history already holds the block its first prompt carried.
 - **Start controls.** After `open`, for each `request.controls` entry whose value differs from `state.controls`':
   `ACP_MODE_CONTROL_ID` through `client.setMode`, any other id through `client.setConfigOption`. A refusal is only
   logged (the fold's `<method> refused: <message>`; design § Controls). `request.permissions === 'auto'` on a plain
@@ -213,8 +232,10 @@ Decisions:
   user entry (10), read before the request is made. The prompt is `promptParams(state.sessionId, message, {
   instructions: <first prompt only, see above>, meta: null })` through `client.prompt`; its response is read by the
   fold. A plain agent ignores `options.now` (chat never passes it, `midTurnSend` false). A `send` before the plain
-  agent's `session/new` result is held in order and written right after it, with its id taken then: the returned id
-  is reserved at the call from the peer's count, since no other request can be made before the held lines go.
+  agent's `session/new` result is held: the call takes `peer.reserveRequestId()` (08) and returns `user-<that id>`.
+  Once the `session/new` result is handled and the start controls are written (below), each held prompt goes out in
+  call order through `client.prompt(params, <its reserved id>)`. The ids then reach the wire out of numeric order
+  (a held prompt `a2` after `session/new` `a3`); the agent and the fold match by id, so neither reads the order.
 - **In-process `/clear`** (design § The `acp` plugin: "for an agent that has no clear of its own, the adapter makes
   `/clear` start a new `session/new` in the same process"). A plain agent's `send` whose text, trimmed, is exactly
   `/clear` and whose message holds no image writes no prompt: it sends `session/new` as the start did (no
@@ -235,7 +256,8 @@ Decisions:
   sessionId)` (the fold starts the grace from the `in` line, 10), `session.syncGraceTimer()`, and
   `session.permissions.cancelAll(true)`: each open permission is answered `{ outcome: 'cancelled' }` (design: a request
   still open at cancel is answered cancelled). With no prompt open, the cancel still goes (it stops subagents, per the
-  contract) and no grace starts.
+  contract) and no grace starts. Before the plain agent's `session/new` result (`state.sessionId` null), `interrupt`
+  writes nothing: it drops every held send, each with `messageDropped(id, message)`, and the start goes on.
 - **Permissions** (design § Permissions). `onPermission(id, params)` calls `session.permissions.ask({ toolName:
   params.toolCall.name ?? params.toolCall.title ?? 'tool', input: params.toolCall.rawInput ?? null, raw: [<the line's
   message>] }, reply)`. `reply(decision)` writes `peer.respond(id, permissionResult(…))`: `decision ===
@@ -247,7 +269,8 @@ Decisions:
 - **compact.** A plain agent has no compaction request. `compact()` throws `busyRefusal('compact')` while
   `state.activity` is not `idle` (the contract), else emits `agentEvent` `compactionStarted { trigger: 'app' }` then
   `compactionEnded { trigger: 'app', outcome: 'failed', beforeTokens: null, durationMs: 0 }` and a notice entry `<label>
-  cannot compact a session` (tone `info`, id `notice-<n>` from the fold's count) through `session.emit`, so every
+  cannot compact a session` (tone `info`), made with 10's `pushAcpNotice` so its id `notice-<n>` comes from the
+  fold's count, through `session.emit`, so every
   returning `compact()` is followed by the pair. A dialect replaces this (13).
 - **setControl.** `requireRunning()`; throws for an id or value `state.controls` does not declare (the contract);
   else `setMode` or `setConfigOption` as in Start controls.
@@ -260,6 +283,9 @@ Decisions:
   contract comment this task rewrites under In-process `/clear`). `afterLive` asks each `state.openPermissions` entry again through
   `onPermission(id, params)`, in its `at` order; the first answer wins (an answer for a request the agent already
   settled is answered and ignored by the agent). The capabilities in the replayed `initialize` result feed Info.
+  When the replay leaves `state.sessionId` null (a plain process detached between its spawn and the `session/new`
+  result), nobody can finish its start: the attach kills the process and ends it `ended({ code: null, error:
+  '<label> lost its start while the app was away' })`, with no `sessionId`.
 - **prepareRun** (design: "`prepareRun` rejects: a scheduled run needs an agent that takes the client's id"). For an
   entry with no dialect it rejects `<label> cannot run scheduled tasks: it picks its own session id, and a scheduled
   run needs an agent that takes the app's` without looking up the program. Task 13 adds the Auri path.
@@ -292,6 +318,18 @@ Tests:
     | args not strings | `[{ ...gem, args: [1] }]` | `[]` | `['acp.agents[0]: args must be a list of strings']` |
     | bad profile | `[{ ...gem, profiles: [{ name: 'gem' }] }]` | `[]` | `['acp.agents[0]: profiles must be a list of { name, configDir }']` |
     | unknown dialect | `[{ ...gem, dialect: 'zed' }]` | `[]` | `['acp.agents[0]: dialect must be "auri" or null']` |
+    | dialect missing | `[{ ...gem, dialect: undefined }]` | `[]` | `['acp.agents[0]: dialect must be "auri" or null']` |
+    | the fake's id | `[{ ...gem, id: 'fake' }]` | `[]` | `['acp.agents[0]: id "fake" is taken by another harness']` |
+    | empty label | `[{ ...gem, label: '' }]` | `[]` | `['acp.agents[0]: label must be a non-empty string']` |
+    | command not a string | `[{ ...gem, command: 3 }]` | `[]` | `['acp.agents[0]: command must be a non-empty string']` |
+    | empty profileEnv | `[{ ...gem, profileEnv: '' }]` | `[]` | `['acp.agents[0]: profileEnv must be a non-empty string']` |
+    | no profiles | `[{ ...gem, profiles: [] }]` | `['gem']` | `[]` |
+    | two failures | `[{ ...gem, label: '', command: '' }]` | `[]` | `['acp.agents[0]: label must be a non-empty string']` (the first rule only) |
+- `acp-idle-rules.test.ts` (the pattern of `src/session-host/claude-idle-rule-copy.test-support.ts`: the exported
+  rule through `createProcessTable`, never a copy):
+  - `ACP_IDLE_RULE_ByLines_ReadsBusy: $label` — `it.each`: `in` `session/prompt` `a3` → busy; then `out` result `a3`
+    → idle; `out` `session/request_permission` id `a3` (a `method`) after the prompt → still busy; `out` result `a9`
+    for no open prompt → idle stays idle; `in` `session/cancel` alone → idle.
 - `acp-launch.test.ts`:
   - `acpLaunchEnv_SetsRowAndHarnessOverTheBase` — base `{ PATH: '/bin', GEMINI_HOME: '/h/.gemini' }`, row `r-1` →
     `{ PATH: '/bin', GEMINI_HOME: '/h/.gemini', WIGLEY_SESSION_ROW: 'r-1', WIGLEY_AGENT_HARNESS: 'gem' }`.
@@ -305,9 +343,35 @@ Tests:
 - `acp-harness.test.ts` (the `gem` entry; `createFakeSessionHost(clock)`; `FakeProcesses` with
   `scriptFoundProgram('gemini', { command: '/usr/bin/gemini', args: [] })`; `fakeTimers()`; lines written with
   `host.output(id, 'out', json)`; a recorder of `AgentProcessEvents` in call order):
-  - `start_PlainAgent_HoldsEveryEventUntilSessionNewAnswers` — after `initialize`'s result, stdin holds `initialize`
-    then `session/new` (ids `a1`, `a2`), events empty; after `{"jsonrpc":"2.0","id":"a2","result":{"sessionId":
-    "s-9"}}`, the first event is `sessionId('s-9')`.
+  - `start_PlainAgent_HoldsEveryEventUntilSessionNewAnswers` — the spawn's `stdin` is `[]`; the pipe gets
+    `initialize` `a1` at once; after `initialize`'s result, `session/new` `a2`, events empty; after
+    `{"jsonrpc":"2.0","id":"a2","result":{"sessionId":"s-9"}}`, the first event is `sessionId('s-9')`.
+  - `start_HandshakeError_EndsBeforeAnySessionId: $label` — `it.each`: `initialize` answered error -32603 `boom` →
+    process killed, `ended({ code: null, error: 'Gemini could not start a session: boom' })`, no `sessionId`;
+    `session/new` answered -32000 `Authentication required` → `ended` error `Gemini could not start a session:
+    Authentication required`, no `sessionId`.
+  - `start_ResumeWithLoadSession_LoadsAndOpensAtOnce` — `resume: true`, `sessionId: 's-1'`, `loadSession: true`,
+    `systemPrompt: {}` advertised → `sessionId('s-1')` before the `initialize` result; then `session/load` `a2` with
+    `{ cwd, mcpServers, systemPrompt, sessionId: 's-1' }`; the replayed updates show as history entries.
+  - `start_Controls_SetAfterOpen: $label` — `it.each`, the `session/new` result reporting the mode `ask` (modes `ask`,
+    `plan`, `auto`) and a model option `m1` (choices `m1`, `m2`): `controls: { model: 'm2' }` →
+    `session/set_config_option` `{ configId: 'model', value: 'm2' }` after `sessionId`; `controls: {
+    [ACP_MODE_CONTROL_ID]: 'auto' }` → `session/set_mode { modeId: 'auto' }`; `permissions: 'auto'` → `session/set_mode
+    auto`; `permissions: 'auto'` and the mode `plan` in `controls` → `session/set_mode plan` only; `permissions:
+    'auto'` with modes `ask` and `plan` only → no `set_mode`, one log line `acp: Gemini has no auto mode; the session
+    starts in ask`; `controls: { model: 'm1' }` (the reported value) → nothing written; `set_config_option` answered
+    -32602 → one log line, the session runs.
+  - `start_Capabilities_FeedInfo` — an `initialize` result with `loadSession: true` and `promptCapabilities.image:
+    true` → `info.capabilities.resume` and `images` true and `infoChanged` called once; a later start with the same
+    result → no second call.
+  - `send_BeforeSessionNew_ReturnsTheIdThePromptCarries` — `send('hi')` before `initialize` answers returns
+    `user-a2`; `session/new` goes as `a3`; after its result, the prompt goes with id `a2` and the fold's user entry is
+    `user-a2`; with a start control requested, the `set_config_option` line comes before the prompt.
+  - `interrupt_BeforeSessionNew_DropsHeldSends` — `send('hi')` before the `session/new` result, then `interrupt()` →
+    no `session/cancel` written, `messageDropped('user-a2', …)`; after the `session/new` result no prompt is written.
+  - `send_ClearWithoutSystemPrompt_SendsTheInstructionsAgain` — no `systemPrompt` advertised; `send('/clear')`, then
+    the result `s-10`, then `send('hi')` → that prompt's first block is the instructions with
+    `APP_INSTRUCTIONS_META_KEY`.
   - `start_ByInitialize_PlacesInstructions: $label` — `it.each`: `systemPrompt: {}` advertised → `session/new` carries
     `systemPrompt` with the instructions `"be brief"` and the first prompt has one text block; not advertised →
     `session/new` has no `systemPrompt` and the first prompt's first block is `"be brief"` with
@@ -335,17 +399,39 @@ Tests:
   - `compact_PlainAgent_EmitsAFailedPair` — idle → `compactionStarted` then `compactionEnded { outcome: 'failed' }`
     and the notice `Gemini cannot compact a session`; while a prompt is open → throws a text starting
     `BUSY_REFUSAL_START`.
+  - `attach_BeforeSessionNew_EndsTheProcess` — `host.addRunning` with a log holding only `initialize` and its result →
+    the process killed, `ended({ code: null, error: 'Gemini lost its start while the app was away' })`, no
+    `sessionId`.
+  - `setControl_Undeclared_Throws: $label` — `it.each`: an id the session's controls do not declare → throws; a value
+    the control does not list → throws; a declared mode value → `session/set_mode` written.
+  - `startAndCapControls_ByStore: $label` — `it.each`: no stored controls → `startControls()` `[]` and `capControls`
+    returns a copy; stored mode control (choices `ask`, `auto`, value `ask`) and a model → `startControls()` both with
+    `value: null`; `capControls` with cap `ask` keeps a mode of `auto` at `ask`.
+  - `toolUseIdOf_PlainEntry_IsNull` — `toolUseIdOf({ 'auri/toolCallId': 'x' })` → null for `gem`.
   - `prepareRun_PlainAgent_RejectsNamingTheAgent` — rejects `Gemini cannot run scheduled tasks: it picks its own
     session id, and a scheduled run needs an agent that takes the app's`.
   - `exit_Code2_EndsFailed` — the process closes with code 2 and stderr `boom` → `ended({ code: 2, error: 'Gemini
     exited with code 2: boom' })`.
+- `start.test.ts` (a fake `MainApi` with a recording `agentHarnesses` registry and `configProblems`; `FakeProcesses`
+  with no scripted program, so each probe logs and ends):
+  - `start_Entries_RegistersEachInSettingOrder` — the GIVEN below: `auri` then `gem`, each with its label and
+    profiles; the controls store loaded before the first `register`; `probeControls` called once per profile and not
+    awaited (the part's start resolves before a probe ends).
+  - `settingsChanged_ByEntry_RefreshesReregistersOrDisposes: $label` — `it.each`: the same entry → `refresh()`, no new
+    registration, no probe; a changed `label` → the old registration disposed, a new one registered and probed; an
+    entry gone → disposed; a new id → registered and probed.
+  - `register_Throws_LogsAndSkipsTheEntry` — a registry whose `register` throws for `gem` → log `acp: gem is already
+    registered by another harness`, `auri` still registered.
+  - `configProblems_ByValue_SetsAndClears` — a bad entry → `configProblems.set` with one `{ file: 'config.json',
+    message }`; a fixed setting → `set([])`.
+  - `dispose_DisposesInReverseOrder` — `gem`'s registration disposed before `auri`'s.
 - `manifests.test.ts` `withoutRealHarnessPlugins_given a fake run` expects every id but `claude-code` and `acp`.
 - `scripts/readme-coverage.test.mts` (unchanged) passes with the README rows.
 
 Deferred to 16: none of its own; the drive and live checks of ACP sessions are task 14's and task 16's.
 
 Done when: `npm run typecheck`, `npm run lint` (check-layers now finds `src/plugins/acp/manifest.ts` with a `main`) and
-`npm test` pass; the test gate runs the three `acp` test files, `manifests.test.ts` and `readme-coverage.test.mts`.
+`npm test` pass; the test gate runs the five `acp` test files, `manifests.test.ts` and `readme-coverage.test.mts`.
 
 Commit: one commit for the group: "acp: the plugin's agents setting and one harness per entry on the plain ACP path".
 

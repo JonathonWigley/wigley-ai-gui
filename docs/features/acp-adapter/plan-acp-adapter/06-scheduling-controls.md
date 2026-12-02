@@ -159,8 +159,9 @@ profiles; no assertion changes.
 
 ## Deferred to 16
 
-- In a drive run with Claude and `fake-acp` profiles, the Schedules editor's control rows change when the Profile row
-  changes from a Claude profile to a `fake-acp` profile.
+- In a drive run on `acp-fake` (task 14), after one `fake-acp` session has run (so the controls store holds its
+  controls), the Schedules editor's control rows change when the Profile row changes from a `Fake` profile to the
+  `fake-acp` profile.
 
 ## Commit
 

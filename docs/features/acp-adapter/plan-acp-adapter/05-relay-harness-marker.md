@@ -144,8 +144,8 @@ holds `meta: { 'claudecode/toolUseId': 'toolu_sub' }`, and `setUp` gives `toolUs
 
 ## Deferred to 16
 
-- In a drive run on `acp-fake`, a session's relay hello names its agent's harness id (the sessions log line of the
-  connect names it), and a form asked from it opens on that row.
+- None that a run can show: no ACP agent launches the relay yet (the fake agent never reads `mcpServers`, and Auri
+  ignores them until its MCP stage). Task 16 names it in one `Not checked:` line; the tests above are the proof.
 
 ## Commit
 

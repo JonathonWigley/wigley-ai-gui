@@ -174,8 +174,9 @@ row's section). Give the two harnesses labels: `claude` → `Claude Code`, `fake
 
 ## Deferred to 16
 
-- A drive run with two ACP entries (`fake-auri`, `fake-acp`) beside Claude shows the Profile step with one heading per
-  agent and the cursor on the default harness's first profile.
+- A drive run on `acp-fake` (two ACP entries, `fake-auri` and `fake-acp`, beside the fake harness `Fake`, which
+  stands in for Claude there; task 14) shows the Profile step with one heading per agent and the cursor on the
+  default harness's first profile.
 
 ## Commit
 

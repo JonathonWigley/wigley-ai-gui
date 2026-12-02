@@ -100,10 +100,15 @@ Decisions:
     and `compactionAwaitingSize: ChatEntry | null` (the done compaction entry whose `afterTokens` waits)
   - `contextTokens: number | null`, `spendUsd: number | null`, `spendAtLastResult: number | null`
   - `noticeCount: number`, `planIds: Set<string>`, `firstAt: Map<string, number>`
+  - `keylessCounts: Map<string, number>` — by `<kind>:<turn key>`, how many keyless messages of that kind the turn has
+    started (Updates)
+  - `lastStderr: string | null` — the last `err` line's text, which task 12's `exitFailure` adds to the exit error
+    (as `lastStderr` in Claude's `session-fold.ts`, about line 204)
   - `activity: ProcessActivity`, `graceDeadline: number | null`
 - **Entry ids and `at`.** Every entry id below is fixed by its source, so a replay gives the same ids. An entry sent
   again keeps its first `at` (`firstAt`). Ids: user `user-<request id>` (live) or `user-h<n>` (history); assistant
-  `assistant-<messageId>` or `assistant-<turn key>`; thinking `thinking-<messageId>` or `thinking-<turn key>`; tool
+  `assistant-<messageId>`, or for a keyless message `assistant-<turn key>`, then `assistant-<turn key>-2`,
+  `assistant-<turn key>-3`, … (Updates); thinking the same with `thinking-`; tool
   `tool-<toolCallId>`; result `result-<request id>`; notice `notice-<n>`; compaction `compaction-<compactionId>`;
   plan `plan` or `plan-<planId>`; raw `raw-<seq>`.
 - **`in` lines** (the app's):
@@ -138,7 +143,7 @@ Decisions:
   - notification `session/update` with params `{ sessionId, update }` where `update.sessionUpdate` is a string: see
     Updates. Any other notification: a raw entry.
   - `unparsed` and an `out` `result` or `error` that `answers` null: a raw entry.
-  - `stderr`: a `log` effect with its text.
+  - `stderr`: a `log` effect with its text; `lastStderr` takes the text.
 - **Dialect order.** For every decoded line, when `isDialectActive`, `dialect.foldDialectLine(state, line, at,
   effects)` runs first; when it returns true, the plain rules above skip the line. The plain fold calls
   `agentIdOf`, `compactionOf` and `turnCostOf` only while `isDialectActive`; with no active dialect, the agent is
@@ -160,9 +165,13 @@ Decisions:
   prompt's entry again with `notReceived`.
 - **Updates:**
   - `agent_message_chunk` / `agent_thought_chunk`: one entry per message key. The key is `<kind>:<messageId>` when the
-    chunk has a string `messageId`, else `<kind>:<turn key>`, the turn key being the newest open prompt's request id,
-    else `h<historyTurn>`. A chunk whose key differs from the open message's of the same agent makes every other open
-    message of that agent final (design: final "when the next `messageId` starts"). The entry is `{ kind: 'assistant'
+    chunk has a string `messageId`. A chunk with no `messageId` is keyless: its key is `<kind>:<turn key>`, the turn
+    key being the newest open prompt's request id, else `h<historyTurn>`, with `#<n>` added for the turn's n-th
+    keyless message of that kind from the second on (`keylessCounts`), and its entry id is `<kind>-<turn key>` or
+    `<kind>-<turn key>-<n>`. Any `session/update` other than these two chunks makes every open keyless message final.
+    A keyless message once final is never reopened: a keyless chunk whose kind's latest message in the turn is final
+    starts the next one (`assistant-a3-2`). A chunk whose key differs from the open message's of the same agent makes every
+    other open message of that agent final (design: final "when the next `messageId` starts"). The entry is `{ kind: 'assistant'
     or 'thinking', agentId, text, streaming: true, raw: [first, last] }` (one item while first and last are the same
     line): a text block appends its `text`; a resource_link block appends its `uri` on its own line; any other block
     appends nothing. Made final: `streaming: false`, sent again. `finishMessage(state, messageId, text, …)` makes the
@@ -267,6 +276,8 @@ Tests (`acp-fold.test.ts` builds lines with helpers `inLine(seq, at, message)`, 
     | a plain reply | the GIVEN above | the GIVEN's list exactly |
     | two messageIds | prompt `a3`; chunk `m1` `Hel`; chunk `m1` `lo`; chunk `m2` `Bye`; result | `assistant-m1` final (text `Hello`) comes before `assistant-m2` starts; `assistant-m2` final before `result-a3` |
     | a thought then a reply | prompt; thought chunk `x` (no id); message chunk `y` (no id); result | `thinking-a3` final before the result, `assistant-a3` text `y` |
+    | text, tool, text | prompt `a3`; message chunk `Look` (no id); `tool_call c1`; message chunk `Done` (no id); result | `assistant-a3` text `Look` final at the `tool_call`, before `tool-c1`; `assistant-a3-2` text `Done`, final before `result-a3` |
+    | thought, text, thought | prompt `a3`; thought chunk `a` (no id); message chunk `b` (no id); thought chunk `c` (no id); result | `thinking-a3` text `a`, final when `b` starts; `assistant-a3` text `b`, final when `c` starts; `thinking-a3-2` text `c`; no entry sent again after it is final |
     | instructions left out | prompt whose blocks are `[{type:'text',text:'Rules',_meta:{'auri-app/instructions':true}},{type:'text',text:'hi'}]` | user entry text `hi` |
     | an image | prompt with an image block `{mimeType:'image/png',data:'AAA'}` and text `look` | user entry `images: [{ mediaType: 'image/png', data: 'AAA' }]` |
     | a slash line | prompt text `/review now` | `skillStarted { skill: 'review', args: 'now' }` after `userMessage` |
@@ -286,7 +297,7 @@ Tests (`acp-fold.test.ts` builds lines with helpers `inLine(seq, at, message)`, 
     {severity:'error',title:'Disk full',description:'Free space'}` → notice `Disk full — Free space` tone `error`;
     `notice {severity:'warning',title:'Careful'}` → tone `info`; `session_info_update` → raw entry; a `session/update`
     whose `update` has no `sessionUpdate` → raw entry; `out` notification `_x/unknown` → raw entry; `out` `oops` →
-    raw entry; `err` `trace` → `log` `trace`; `plan_removed` for unknown `p9` → no effect; `out` request
+    raw entry; `err` `trace` → `log` `trace` and `state.lastStderr` `trace`; `plan_removed` for unknown `p9` → no effect; `out` request
     `fs/read_text_file` → no effect.
   - `foldAcpLine_Controls_FollowTheAgent: $label` — rows: `initialize` request `a1`, result; `session/new` `a2` result
     with the Auri controls of 08's test → `controls` with three controls and `state.sessionId`; `current_mode_update`

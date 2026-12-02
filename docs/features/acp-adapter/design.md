@@ -132,7 +132,7 @@ The adapter has its own decoder and fold, beside the Claude ones and sharing the
 
 | ACP line | Becomes |
 |---|---|
-| `agent_message_chunk` / `agent_thought_chunk` | One assistant or thinking entry per `messageId`, which is Auri's stream id, else one per turn. `_auri/stream_discarded {messageId}` removes it. Auri's `_auri/message_completed {messageId, text}` makes it final with the full text. A plain agent's entry is final when the next `messageId` starts or when the turn ends. |
+| `agent_message_chunk` / `agent_thought_chunk` | One assistant or thinking entry per `messageId`, which is Auri's stream id. Chunks with no `messageId` make one entry per unbroken run: any other session update ends it, and the next such chunk starts a new entry. `_auri/stream_discarded {messageId}` removes it. Auri's `_auri/message_completed {messageId, text}` makes it final with the full text. A plain agent's entry is final when the next `messageId` starts or when the turn ends. |
 | `tool_call` / `tool_call_update` | A tool entry keyed by `toolCallId`. The name comes from the standard `name` field, or from `title` when that is absent, and the agent comes from `_meta.auri.agentId`. Kind, status, input and result follow, and `edit` locations become file-written events. |
 | `plan` | A plan entry of kind `<harness id>:plan`. The contract has no plan agent event, so none is sent. |
 | `available_commands_update` | `commands` |
@@ -175,7 +175,8 @@ A line the fold doesn't know becomes a `raw` entry, so nothing on the wire is si
   forms deadline and `WIGLEY_AGENT_HARNESS` set to the harness id.
 - The relay's hello reads `WIGLEY_AGENT_HARNESS` before its Claude and Codex checks, so sessions looks up the right
   adapter. An ACP adapter's `toolUseIdOf` reads the tool call id from the key its dialect names, which is
-  `auri/toolCallId` for Auri.
+  `auri/toolCallId` for Auri. That key is provisional: `acp.md` names no MCP `_meta` key yet, and Auri's MCP stage
+  (below) defines it.
 - **Known gap:** Auri accepts `mcpServers` and ignores them until it loads MCP servers. Until then the app's tools,
   and its hook-based features, do not reach an Auri session: the checklist gate, the chatroom hooks and the question
   redirect.
@@ -207,7 +208,10 @@ A line the fold doesn't know becomes a `raw` entry, so nothing on the wire is si
   - Auri reads a command token wherever a `/<name>` starts the line or follows whitespace
     (`commands.md` § How a line reads), so the adapter rejects a prompt holding such a token rather than send it.
   - A plain ACP agent rejects with a reason that names the agent.
-- `planUsage`: none.
+- `planUsage`: no rows. It resolves `{ rows: [], extraUsage: null, at }` and never rejects.
+- The outside calls that speak ACP run in the project folder when it exists, else in the home folder. The
+  `initialize` result is cached per entry and profile folder while the plugin runs, so the capability gates cost one
+  agent process per profile; a changed `acp.agents` entry starts a fresh cache.
 - `configRoots`, `installedPlugins` and `projectConfigFolder` come from the dialect: Auri's `.auri` and its
   folders. A plain ACP agent declares none.
 
