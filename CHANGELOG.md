@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.26.0 — 2026-12-02
+
 ### Changed
 
 - The `auri:managing-workers` skill's Intake section tells a manager to keep each request in the domain's intake ledger through the `intake` command, one call per change, with no intake block in replies and the app checklist as a mirror until the app shows the ledger.
