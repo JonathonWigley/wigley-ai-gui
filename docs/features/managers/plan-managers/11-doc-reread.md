@@ -1,0 +1,46 @@
+# 11 — Doc re-read
+
+Status: not started
+Type: Task
+Rung: standard · doc-only, prose checked against committed code
+Wave: 7 · Depends on: 09 (the look the user signed off), 10 (the README, AGENTS.md and skill it checks the docs
+      against), 13 (the stop report the design doc gains), 14 (the model and effort the design doc states)
+Plan: [plan.md](plan.md)
+
+Files:     modify `docs/features/managers/design.md` · modify `docs/features/session-groups/design.md` · modify `docs/keymap.md`
+           · modify `docs/features/followups.md` · modify `docs/features/session-popups/design.md` · modify `docs/features/chatroom/design.md`
+Consumes:  the committed code of 01 to 10, 13 and 14
+Produces:  docs that state the built code
+Decisions: each doc written ahead (commit `7bdfd445`) is a hypothesis until this task reads it against the code
+           (`wigley:writing-for-agents` § Doctrine before code) · the follow-up in step 5 is Ruling R6 · write in
+           Simplified Technical English
+
+Steps:
+
+1. Read each doc in Files line by line against the committed code: names, signatures, keys, texts, slots, events,
+   behaviour. Fix every stale line.
+2. Drop every "planned in `managers`, not built yet" mark and the design doc's Status line's "Planned" wording; the
+   Status names the built files.
+3. `docs/features/session-popups/design.md`: add that a popup holds several forms one at a time, with the status
+   `<status> · <n> more`, and that a form can show in a session other than its owner.
+   `docs/features/chatroom/design.md`: check the board's `manager` bullet task 08 added against the code.
+4. Any decision the run's Rulings changed goes into the design doc's Decisions. These plan rulings change
+   `docs/features/managers/design.md` as written ahead:
+   - § Commands and keys: `managers.attach` takes `''` for the picker and `'none'` to detach. (The order "target,
+     else the caller, else the row in focus", Ruling R1, is in the doc already.)
+   - § Roles and links: a link also ends at `sessions.closed`; the toast text is
+     `Manager "<title>" ended: <n> workers back in their projects`.
+   - § Forms through a manager: the saved field is `answered_by` (`'user'` or `'reviewer'`), and the hand-off's
+     pointer to `auri:managing-workers` comes from the route's `reviewNote` (Ruling R2).
+   - A new bullet or section for the worker stop report (Ruling R9), as task 13 built it.
+5. `docs/features/followups.md` (Ruling R6): add one item to § Code cleanup, in the file's item format (a bold title,
+   an *agent-ready* mark, one paragraph): **One owner-title helper in sessions main** — forms, primer and the audio
+   picker each write the owner-title rule `editableTitle(titles) || label || id` for the `Form from <owner>` label;
+   a `SessionsMainExports.title(id)` helper would hold it once.
+
+Done when: no doc line contradicts the code; `grep -rn "not built yet" docs/features/managers/design.md docs/features/managers/mock.md docs/keymap.md docs/features/session-groups`
+           prints nothing (the plan folder `docs/features/managers/plan-managers/` is left out: its task files quote
+           the phrase)
+Commit:    one commit for the group
+
+## Proof
