@@ -52,6 +52,7 @@ import {
   CHECKLIST_WORKFLOW_ID,
   type ChecklistItem,
   type DeclaredWorkflow,
+  type FlowBase,
   type FoldEvent,
   type MainStage,
   type MainWorkflow,
@@ -598,6 +599,12 @@ async function runLogLines(
   const lines = await runLines(workflow);
   return lines.map((line) => JSON.parse(line) as RunLogLine);
 }
+
+const MANAGING: FlowBase = {
+  workflow: 'manager',
+  stage: 'managing',
+  open: 2,
+};
 
 // The two ways a session's flow goes.
 const FLOW_ENDS: {
@@ -1316,6 +1323,67 @@ describe('workflowMainPart', () => {
     });
   });
 
+  // Breaks: a base set before the row opens lost, as no flow held it yet.
+  it('setBase_BeforeTheFlowOpens_AppliesWhenItOpens', async () => {
+    const workflow = startWorkflowPart();
+
+    workflow.exported().setBase('s1', MANAGING);
+    await workflow.openS1();
+
+    expect(workflow.lastFlow()?.base).toEqual(MANAGING);
+  });
+
+  // Breaks: a base set before flows.json loads lost, or the loaded run
+  // replaced by a new flow.
+  it('setBase_BeforeFlowsLoad_AppliesToTheLoadedFlow', async () => {
+    const workflow = startWorkflowPart({
+      data: await savedFlowData({ stage: 'scope' }),
+    });
+
+    workflow.exported().setBase('s1', MANAGING);
+    await workflow.openS1();
+
+    expect(workflow.lastFlow()).toMatchObject({
+      workflow: 'stub',
+      stage: 'scope',
+      base: MANAGING,
+    });
+  });
+
+  // Breaks: a null that leaves the base on the open flow, or kept to fold
+  // into the flow when it opens.
+  it.each([
+    { name: 'on an open flow', opensFirst: true },
+    { name: 'before the flow opens', opensFirst: false },
+  ])('setBase_Null_TakesItOff ($name)', async ({ opensFirst }) => {
+    const workflow = startWorkflowPart();
+    if (opensFirst) {
+      await workflow.openS1();
+    }
+    workflow.exported().setBase('s1', MANAGING);
+
+    workflow.exported().setBase('s1', null);
+    await workflow.openS1();
+
+    expect(workflow.lastFlow()?.base).toBeNull();
+  });
+
+  // Breaks: a base kept for a session whose flow went, so the next flow under
+  // that id opens on a stale base.
+  it.each(FLOW_ENDS)(
+    'setBase_ClosedRow_DropsTheEntry ($name)',
+    async ({ end }) => {
+      const workflow = startWorkflowPart({ selfTest: true });
+      await workflow.openS1();
+      workflow.exported().setBase('s1', MANAGING);
+
+      await end(workflow);
+      await workflow.openS1();
+
+      expect(workflow.lastFlow()?.base).toBeNull();
+    },
+  );
+
   it.each(FLOW_ENDS)('TurnWork_ForgottenOnEnd ($name)', async ({ end }) => {
     const workflow = startWorkflowPart({ selfTest: true });
     await workflow.openS1();
@@ -2033,8 +2101,13 @@ describe('workflowMainPart › the sample Large', () => {
       const saved = JSON.parse(await workflow.data.read(FLOWS_FILE)) as {
         flows: { hostSessionId: string; flow: SessionFlow; savedAt: number }[];
       };
+      // flows.json holds no base.
       expect(saved.flows).toEqual([
-        { hostSessionId: 'h1', flow: ready, savedAt: START },
+        {
+          hostSessionId: 'h1',
+          flow: { ...ready, base: undefined },
+          savedAt: START,
+        },
       ]);
 
       workflow.time.advance(9_999);

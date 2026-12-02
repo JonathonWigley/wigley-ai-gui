@@ -2,7 +2,11 @@
 // flows slot.
 
 import type { CommandKey } from '../../contracts/commands';
-import type { PlanFormat, WorkflowDecl } from '../../contracts/contributions';
+import type {
+  PlanFormat,
+  StageDecl,
+  WorkflowDecl,
+} from '../../contracts/contributions';
 import type { DemoMainStep } from '../../contracts/demo';
 import type { Disposable } from '../../contracts/disposable';
 import type {
@@ -73,6 +77,42 @@ export const CHECKLIST_WORKFLOW: WorkflowDecl = {
   ],
 };
 
+// The engine's built-in base workflow (`setBase`), which the managers plugin puts
+// each manager row on over its claimed run. It claims no skill and never
+// finishes; its stages sit outside the stepper.
+export const MANAGER_WORKFLOW_ID: WorkflowId = 'manager';
+const MANAGER_PROGRESS = ' · {base.open} open';
+
+function managerStage(
+  id: StageId,
+  label: string,
+  status: StageDecl['status'],
+): StageDecl {
+  return {
+    id,
+    label,
+    inStepper: false,
+    status,
+    progress: MANAGER_PROGRESS,
+    chipProgress: MANAGER_PROGRESS,
+    enter: [],
+  };
+}
+
+export const MANAGER_WORKFLOW: WorkflowDecl = {
+  id: MANAGER_WORKFLOW_ID,
+  label: 'Manager',
+  badge: 'Mg',
+  order: 1001,
+  claims: [],
+  sidePane: { kind: 'checklist', title: 'Manager' },
+  stages: [
+    managerStage('managing', 'Managing', 'busy'),
+    managerStage('reviewing', 'Reviewing', 'busy'),
+    managerStage('waiting', 'Waiting on you', 'none'),
+  ],
+};
+
 // The short command id of a declared action: the workflow id with each `:`
 // as `-`, then `-<action id>` (`my-plugin-large-clearAndMake`).
 export function actionCommandShortId(
@@ -97,6 +137,14 @@ export const CHECKLIST_DECLARED: DeclaredWorkflow = {
   id: CHECKLIST_WORKFLOW_ID,
   pluginName: '',
   decl: CHECKLIST_WORKFLOW,
+  planFormat: null,
+};
+
+// The Manager flow as a declaration, registered beside the Checklist flow.
+export const MANAGER_DECLARED: DeclaredWorkflow = {
+  id: MANAGER_WORKFLOW_ID,
+  pluginName: '',
+  decl: MANAGER_WORKFLOW,
   planFormat: null,
 };
 
@@ -155,6 +203,14 @@ export interface ChecklistItem {
   running?: boolean;
 }
 
+// A base flow another plugin puts a session on over its claimed run: the
+// workflow and stage it draws, and `open`, a count its setter keeps.
+export interface FlowBase {
+  workflow: WorkflowId;
+  stage: StageId;
+  open: number;
+}
+
 export interface SessionFlow {
   sessionId: string;
   projectDir: string;
@@ -180,6 +236,8 @@ export interface SessionFlow {
   turnRunning: boolean;
   // Agent ids the main agent spawned that have not finished.
   runningSubagents: readonly string[];
+  // Moved only by a `baseSet`; never saved, so a loaded flow has none.
+  base: FlowBase | null;
 }
 
 export type WorkflowSignal =
@@ -212,7 +270,9 @@ export type WorkflowSignal =
   // A plan report through `set_workflow_plan` or a plan-run file.
   | { type: 'planReported'; planDir: string }
   // A declared event: an `event` action's, or a `launch` action's `then`.
-  | { type: 'event'; event: string };
+  | { type: 'event'; event: string }
+  // From `setBase`: the session's base, null for none.
+  | { type: 'baseSet'; base: FlowBase | null };
 
 export interface MainStage {
   id: StageId;
@@ -275,6 +335,7 @@ export function sampleFlow(
     unclaimedWork: false,
     turnRunning: false,
     runningSubagents: [],
+    base: null,
     ...fields,
   };
 }
@@ -523,6 +584,9 @@ export interface WorkflowMainExports {
   ): void;
   flowOf(sessionId: string): SessionFlow | null;
   flows(): readonly SessionFlow[];
+  // Puts the session on `base` over its claimed run, or takes it off with null:
+  // held for the app run, given to a flow that opens later, never saved.
+  setBase(sessionId: string, base: FlowBase | null): void;
   // True when the flow's stage is one with `finishes` in the registered
   // workflow holding the flow; false for a flow with no such workflow.
   stageFinishes(flow: SessionFlow): boolean;

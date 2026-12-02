@@ -23,6 +23,12 @@ const SAVED_H1: SessionFlow = {
 
 const NOW = 50_000;
 
+// `flow` as flows.json holds it: with no base.
+function onFile(flow: SessionFlow): Omit<SessionFlow, 'base'> {
+  const { base: _base, ...fields } = flow;
+  return fields;
+}
+
 function flowsFile(
   entries: { hostSessionId: string; flow: SessionFlow; savedAt?: unknown }[],
 ) {
@@ -277,19 +283,19 @@ describe('createFlowStore', () => {
 
     store.put(made);
     expect((await saved()).flows).toEqual([
-      { hostSessionId: 'h-x', flow: unopened, savedAt: NOW },
-      { hostSessionId: 'h1', flow: made, savedAt: NOW },
+      { hostSessionId: 'h-x', flow: onFile(unopened), savedAt: NOW },
+      { hostSessionId: 'h1', flow: onFile(made), savedAt: NOW },
     ]);
 
     store.rekey('s1', 'h2');
     expect((await saved()).flows).toEqual([
-      { hostSessionId: 'h-x', flow: unopened, savedAt: NOW },
-      { hostSessionId: 'h2', flow: made, savedAt: NOW },
+      { hostSessionId: 'h-x', flow: onFile(unopened), savedAt: NOW },
+      { hostSessionId: 'h2', flow: onFile(made), savedAt: NOW },
     ]);
 
     store.drop('s1');
     expect((await saved()).flows).toEqual([
-      { hostSessionId: 'h-x', flow: unopened, savedAt: NOW },
+      { hostSessionId: 'h-x', flow: onFile(unopened), savedAt: NOW },
     ]);
     expect(store.get('s1')).toBeNull();
   });
@@ -466,8 +472,33 @@ describe('createFlowStore', () => {
     expect(store.all()).toEqual([inQ]);
     expect(store.get('s1')).toBeNull();
     expect((await saved()).flows).toEqual([
-      { hostSessionId: 'h-y', flow: unopenedQ, savedAt: NOW },
-      { hostSessionId: 'h2', flow: inQ, savedAt: NOW },
+      { hostSessionId: 'h-y', flow: onFile(unopenedQ), savedAt: NOW },
+      { hostSessionId: 'h2', flow: onFile(inQ), savedAt: NOW },
     ]);
+  });
+
+  // Breaks: a base written to flows.json, so a restart shows a manager's base
+  // its setter never set again, or a file holding one refused as unreadable.
+  it('flowStore_SaveAndLoad_DropsTheBase', async () => {
+    const base = { workflow: 'manager', stage: 'managing', open: 2 };
+    const first = await loadStore(
+      flowsFile([{ hostSessionId: 'h-x', flow: { ...SAVED_H1, base } }]),
+    );
+    first.store.put({ ...first.store.open('s1', 'h1', '/r'), base });
+    const written = await first.saved();
+
+    const second = await loadStore(JSON.stringify(written));
+
+    expect({
+      written: written.flows.map((entry) => 'base' in entry.flow),
+      opened: second.store.open('s2', 'h-x', '/r').base,
+      reopened: second.store.open('s3', 'h1', '/r').base,
+      logs: [...first.logs, ...second.logs],
+    }).toEqual({
+      written: [false, false],
+      opened: null,
+      reopened: null,
+      logs: [],
+    });
   });
 });

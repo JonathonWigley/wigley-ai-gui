@@ -97,6 +97,7 @@ function chipInput(): ChipInput {
     countdown: null,
     mainAction: null,
     onRowLabel: false,
+    nested: null,
   };
 }
 
@@ -186,6 +187,41 @@ describe('default layout chip', () => {
       expect(drawn(chip)).toEqual(parts);
     },
   );
+
+  // Breaks: the claimed run drawn before its base, after the countdown, or
+  // outside its own smaller wrapper.
+  it('chip_Nested_DrawsAfterTheBaseTag', () => {
+    const parent = new FakeElement('parent');
+
+    const chip = layout.chip(
+      asHtml(parent),
+      {
+        ...chipInput(),
+        badge: 'Mg',
+        workflowLabel: 'Manager',
+        label: 'Managing',
+        progress: ' · 2 open',
+        countdown: '9s',
+        nested: {
+          badge: 'S',
+          workflowLabel: 'Small',
+          label: 'Build',
+          progress: '',
+          status: 'running',
+        },
+      },
+      fakeKit(),
+    );
+
+    expect(drawn(chip)).toEqual([
+      'badge:Mg:Manager',
+      'stage:Managing · 2 open:running',
+      'el:workflow-chip-nested',
+      'badge:S:Small',
+      'stage:Build:running',
+      'countdown:9s',
+    ]);
+  });
 });
 
 describe('default layout strip', () => {

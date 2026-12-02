@@ -12,6 +12,7 @@ import {
   CHECKLIST_WORKFLOW_ID,
   type ChecklistItem,
   type ChipInput,
+  type FlowBase,
   type MarkState,
   type PageStage,
   type PageWorkflow,
@@ -929,6 +930,170 @@ describe('workflow view over several workflows', () => {
     expect(logged.filter((line) => line.includes(' progress '))).toEqual(
       lines.map((line) => `proj progress ${line}`),
     );
+  });
+});
+
+describe('workflow view on a base', () => {
+  const MANAGING: FlowBase = {
+    workflow: 'manager',
+    stage: 'managing',
+    open: 2,
+  };
+
+  // A view over the Checklist flow, a Manager whose `managing` stage shows the
+  // open count, and a Small whose `build` stage is `runStatus` with the main
+  // action `go` and a `5s` countdown.
+  function setUpBase(runStatus: StageStatus = 'running') {
+    const setup = setUp();
+    const checklist = stubWorkflow(
+      CHECKLIST_WORKFLOW_ID,
+      stageOf(CHECKLIST_STAGE, 'Work', 0),
+    );
+    const manager = stubWorkflow(
+      'manager',
+      stageOf('managing', 'Managing', 0, {
+        inStepper: false,
+        chipProgress: (flow) => ` · ${flow.base?.open} open`,
+      }),
+      { badge: 'Mg', label: 'Manager' },
+    );
+    const small = stubWorkflow(
+      'small',
+      stageOf('build', 'Build', 10, {
+        status: () => runStatus,
+        actions: [actionOf('go')],
+      }),
+      { badge: 'S', label: 'Small', countdownText: () => '5s' },
+    );
+    setup.workflows.push(checklist.workflow, manager.workflow, small.workflow);
+    return { ...setup, manager, small };
+  }
+
+  const BASE_ONLY = flowOf(
+    CHECKLIST_WORKFLOW_ID,
+    { base: MANAGING },
+    CHECKLIST_STAGE,
+  );
+  const BASE_OVER_SMALL = flowOf('small', { base: MANAGING });
+
+  // Breaks: a base drawn through the run's workflow, a run drawn beside its
+  // base rather than nested in it, or a nested tag with no claimed run.
+  it.each<{
+    name: string;
+    flow: SessionFlow;
+    nested: ChipInput['nested'];
+  }>([
+    {
+      name: 'a claimed run nests under the base',
+      flow: BASE_OVER_SMALL,
+      nested: {
+        badge: 'S',
+        workflowLabel: 'Small',
+        label: 'Build',
+        progress: '',
+        status: 'running',
+      },
+    },
+    { name: 'a base alone nests nothing', flow: BASE_ONLY, nested: null },
+  ])('chip_Base_DrawsTheBaseTag ($name)', ({ flow, nested }) => {
+    const { view, put, manager, small } = setUpBase();
+    view.chipPart.build(asHtml(new FakeElement('div')), 'a');
+
+    put(flow);
+
+    expect(small.chips).toHaveLength(0);
+    expect(manager.chips.at(-1)).toMatchObject({
+      badge: 'Mg',
+      label: 'Managing',
+      progress: ' · 2 open',
+      onRowLabel: false,
+      nested,
+    });
+  });
+
+  // Breaks: a nested input on a chip with no base.
+  it('chip_NoBase_NestsNothing', () => {
+    const { view, put, small } = setUpBase();
+    view.chipPart.build(asHtml(new FakeElement('div')), 'a');
+
+    put(flowOf('small'));
+
+    expect(small.chips.at(-1)?.nested).toBeNull();
+  });
+
+  // Breaks: the base's chip dropping the run's countdown or main action, or a
+  // running tag compared against the base's status instead of the run's.
+  it.each<{ runStatus: StageStatus; workingTags: number }>([
+    { runStatus: 'running', workingTags: 0 },
+    { runStatus: 'done', workingTags: 1 },
+  ])(
+    'chip_BaseWithAClaimedRun_KeepsTheRunsCountdownAndTag ($runStatus)',
+    ({ runStatus, workingTags }) => {
+      const { view, put, manager, running } = setUpBase(runStatus);
+      running.set('a', WORKING);
+      const chip = new FakeElement('div');
+      view.chipPart.build(asHtml(chip), 'a');
+
+      put(BASE_OVER_SMALL);
+
+      expect(manager.chips.at(-1)).toMatchObject({
+        countdown: '5s',
+        mainAction: { command: 'go' },
+      });
+      expect(
+        chip.children.filter((child) => child.textContent === 'Working'),
+      ).toHaveLength(workingTags);
+    },
+  );
+
+  // Breaks: a base-only strip that draws nothing, one that offers the run's
+  // actions, or a base strip drawn over a run's.
+  it.each<{ name: string; flow: SessionFlow; drawnBy: 'manager' | 'small' }>([
+    {
+      name: 'the claimed run draws it',
+      flow: BASE_OVER_SMALL,
+      drawnBy: 'small',
+    },
+    {
+      name: 'a base alone draws its status',
+      flow: BASE_ONLY,
+      drawnBy: 'manager',
+    },
+  ])('strip_Base ($name)', ({ flow, drawnBy }) => {
+    const { view, put, manager, small } = setUpBase();
+    view.stripPart.build(asHtml(new FakeElement('div')), 'a');
+
+    put(flow);
+
+    expect({
+      manager: manager.strips.length,
+      small: small.strips.length,
+    }).toEqual({
+      manager: drawnBy === 'manager' ? 1 : 0,
+      small: drawnBy === 'small' ? 1 : 0,
+    });
+    if (drawnBy === 'manager') {
+      expect(manager.strips.at(-1)).toMatchObject({
+        label: 'Managing',
+        countdown: null,
+        actions: [],
+        hasChecklist: false,
+      });
+    }
+  });
+
+  // Breaks: a Manager side pane drawn for a base, which no flow claims.
+  it('sidePane_BaseOnly_DrawsNoSection', () => {
+    const { view, put, manager } = setUpBase();
+    const pane = new FakeElement('div');
+    const section = recordingSection();
+    view.sidePartFor(manager.workflow).build(asHtml(pane), 'a', section);
+
+    put(BASE_ONLY);
+
+    expect(manager.sidePanes).toHaveLength(0);
+    expect(pane.children).toHaveLength(0);
+    expect(section.summaries.at(-1)).toBeNull();
   });
 });
 

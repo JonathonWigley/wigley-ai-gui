@@ -3,6 +3,7 @@ import {
   CHECKLIST_STAGE,
   CHECKLIST_WORKFLOW_ID,
   checklistCount,
+  type FlowBase,
   isBusy,
   type MainStage,
   type MainWorkflow,
@@ -372,6 +373,94 @@ describe('markUnclaimedWork', () => {
     const flow = flowWith(fields);
 
     expect(markUnclaimedWork(flow, flagged)).toBe(flow);
+  });
+
+  // Breaks: a manager's own turns, on its base, read as work with no workflow.
+  it('markUnclaimedWork_FlowWithABase_IsNotFlagged', () => {
+    const flow = flowWith({ base: MANAGING });
+
+    expect(markUnclaimedWork(flow, true)).toBe(flow);
+  });
+});
+
+const MANAGING: FlowBase = {
+  workflow: 'manager',
+  stage: 'managing',
+  open: 2,
+};
+
+const reportedDone: MainStage['enter'] = (_flow, signal) =>
+  signal.type === 'stepReported' && signal.step === 'done' ? 'done' : null;
+
+// Small with a reported stage `done` that finishes it.
+const REPORTING_SMALL = workflow('small', 10, 'wigley:small', 'scope', [
+  { id: 'build', order: 10, enter: reportedBuild },
+  { id: 'done', order: 20, finishes: true, enter: reportedDone },
+]);
+
+describe('foldFlow on a baseSet', () => {
+  // Breaks: a base dropped by a claim or a finish, a null that leaves the old
+  // base, or a baseSet that moves the claim, stage or running state.
+  it.each<{
+    name: string;
+    flow: SessionFlow;
+    signals: WorkflowSignal[];
+    expected: Partial<SessionFlow>;
+  }>([
+    {
+      name: 'set on an idle flow',
+      flow: flowWith({}),
+      signals: [{ type: 'baseSet', base: MANAGING }],
+      expected: {
+        base: MANAGING,
+        workflow: CHECKLIST_WORKFLOW_ID,
+        stage: CHECKLIST_STAGE,
+      },
+    },
+    {
+      name: 'set under a claimed run',
+      flow: flowWith({ ...SMALL_AT_BUILD, turnRunning: true }),
+      signals: [{ type: 'baseSet', base: MANAGING }],
+      expected: { base: MANAGING, ...SMALL_AT_BUILD, turnRunning: true },
+    },
+    {
+      name: 'null clears it',
+      flow: flowWith({ ...SMALL_AT_BUILD, base: MANAGING }),
+      signals: [{ type: 'baseSet', base: null }],
+      expected: { base: null, ...SMALL_AT_BUILD },
+    },
+    {
+      name: 'a claim after it',
+      flow: flowWith({}),
+      signals: [{ type: 'baseSet', base: MANAGING }, skill('wigley:small')],
+      expected: { base: MANAGING, workflow: 'small', stage: 'scope' },
+    },
+    {
+      name: 'a finish after it',
+      flow: flowWith(SMALL_AT_BUILD),
+      signals: [
+        { type: 'baseSet', base: MANAGING },
+        { type: 'stepReported', step: 'done' },
+      ],
+      expected: { base: MANAGING, workflow: 'small', stage: 'done' },
+    },
+  ])(
+    'foldFlow_BaseSet_SetsAndClearsTheOverlay ($name)',
+    ({ flow, signals, expected }) => {
+      const folded = signals.reduce(
+        (each, signal) => foldFlow(each, signal, [REPORTING_SMALL]),
+        flow,
+      );
+
+      expect(folded).toMatchObject(expected);
+    },
+  );
+
+  // Breaks: an equal base that makes a new flow, and so a needless save.
+  it('an equal base keeps the same flow', () => {
+    const flow = flowWith({ base: { ...MANAGING } });
+
+    expect(foldFlow(flow, { type: 'baseSet', base: MANAGING }, [])).toBe(flow);
   });
 });
 

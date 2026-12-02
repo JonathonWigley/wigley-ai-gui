@@ -1,6 +1,6 @@
 # 09 — The workflow engine holds a base flow under a session's claimed run, and ships the built-in Manager flow
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · a new overlay through the pure fold, the store, templates, the chip and strip, and the layout contract
 Wave: 1 · Depends on: none

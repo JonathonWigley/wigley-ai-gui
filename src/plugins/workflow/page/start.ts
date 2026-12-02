@@ -24,8 +24,12 @@ import {
   actionCommandShortId,
   CHECKLIST_DECLARED,
   type DeclaredWorkflow,
+  MANAGER_DECLARED,
+  MANAGER_WORKFLOW,
+  MANAGER_WORKFLOW_ID,
   type PageWorkflow,
   type SessionFlow,
+  sampleFlow,
   type WorkflowChannel,
   workflowDeclaredSlot,
   type WorkflowDrawOptions,
@@ -37,6 +41,7 @@ import {
 import { CANCEL_COUNTDOWN_ACTION } from '../declared/actions';
 import { buildPageWorkflow, type PageBuildDeps } from '../declared/build-page';
 import { createDeclaredRegistry } from '../declared/declared-set';
+import { PREVIEW_PROJECT_DIR } from '../declared/preview';
 import { newFlow } from '../flow';
 import defaultLayout from '../layouts/default/layout.js';
 import defaultStylesheet from '../layouts/default/layout.css?url';
@@ -49,7 +54,10 @@ import {
   type WorkflowDrawDeps,
 } from './layout/workflow-draw';
 import { createPreview } from './preview-steps';
-import { registerSampleDemoSteps } from './sample-demo-steps';
+import {
+  registerSampleDemoSteps,
+  type SampleDemoDeps,
+} from './sample-demo-steps';
 import { createWorkflowView, topRunningActivity } from './workflow-view';
 import {
   keyRunner,
@@ -65,6 +73,21 @@ const DEFAULT_BADGE_COLOR = 'var(--wg-accent)';
 type SessionCommand = 'mainAction' | 'toggleFinishedWaves' | 'toggleHeadless';
 
 const SIDE_PANE_HIDDEN_KEY = 'sidePaneHidden';
+
+const PREVIEW_OPEN_COUNT = 4;
+
+// One sample per Manager stage, as the base of a session with no claimed run.
+function managerPreviewFlows(sessionId: string): SessionFlow[] {
+  return MANAGER_WORKFLOW.stages.map((stage) =>
+    sampleFlow(sessionId, PREVIEW_PROJECT_DIR, {
+      base: {
+        workflow: MANAGER_WORKFLOW_ID,
+        stage: stage.id,
+        open: PREVIEW_OPEN_COUNT,
+      },
+    }),
+  );
+}
 
 // Draws each session's flow as a chip under its row, a strip above its Chat
 // composer and a side pane beside its transcript, through the `draw` of the
@@ -83,7 +106,7 @@ const SIDE_PANE_HIDDEN_KEY = 'sidePaneHidden';
 // step's sample flow on its session in place of the stored flow, and like the
 // preview runs no action; registers the `workflow.engine` demo step and the
 // four sample workflows' steps, each adding a `demo:<id>` page half. Holds the
-// built-in Checklist flow's page half, and one page half per entry of
+// built-in Checklist and Manager flows' page halves, and one page half per entry of
 // `workflow.declared`, built again when its entry changes and disposed when it
 // leaves: each declared action is a runtime command `workflow.<short id>`,
 // bound to its key, and runs in main through the channel, `openPlan` aside,
@@ -307,15 +330,19 @@ export const workflowPagePart: PagePart<typeof workflowManifest> = {
       }
     };
 
-    // The built-in Checklist flow's page half, before any declared one.
-    addWorkflow(
+    // The built-in Checklist and Manager flows' page halves, before any
+    // declared one. The Manager flow previews as a base, since no flow is ever
+    // of it.
+    const builtInHalf = (entry: DeclaredWorkflow) =>
       buildPageWorkflow(
-        CHECKLIST_DECLARED,
-        buildDeps(
-          createWorkflowDraw(drawDeps, api, drawOptions(CHECKLIST_DECLARED)),
-        ),
-      ),
-    );
+        entry,
+        buildDeps(createWorkflowDraw(drawDeps, api, drawOptions(entry))),
+      );
+    addWorkflow(builtInHalf(CHECKLIST_DECLARED));
+    addWorkflow({
+      ...builtInHalf(MANAGER_DECLARED),
+      previewFlows: managerPreviewFlows,
+    });
 
     // Draws the sample now when its row is there, else once the row arrives.
     const showSample = (flow: SessionFlow): Disposable => {
@@ -351,8 +378,7 @@ export const workflowPagePart: PagePart<typeof workflowManifest> = {
         },
       };
     };
-    registerDemoSteps(services, { showSample });
-    registerSampleDemoSteps(services, {
+    const demoDeps: SampleDemoDeps = {
       showSample,
       addWorkflow,
       createDraw: (entry) =>
@@ -360,7 +386,9 @@ export const workflowPagePart: PagePart<typeof workflowManifest> = {
       planPane,
       runAction,
       openDoc,
-    });
+    };
+    registerDemoSteps(services, demoDeps);
+    registerSampleDemoSteps(services, demoDeps);
 
     const runKey = keyRunner(api.commands, log);
     // Acts on the run's target when it names one; else on the session

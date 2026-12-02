@@ -54,6 +54,7 @@ const WAITING_FLOW: SessionFlow = {
   unclaimedWork: false,
   turnRunning: false,
   runningSubagents: ['agent-1'],
+  base: null,
 };
 
 // The part on the harness, over a chat that records what is registered and
