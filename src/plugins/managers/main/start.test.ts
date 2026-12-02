@@ -681,8 +681,8 @@ describe('managersMainPart', () => {
     expect(parsed(await part.fileAfterStop())).toEqual(EMPTY_MANAGERS_STATE);
   });
 
-  // Breaks if the demo's links reach the file, a page call changes a demo row, a demo row's close releases, or the
-  // dispose leaves the demo links published.
+  // Breaks if the demo's links reach the file, the demo shows a real manager, a page call changes a demo row, a demo
+  // row's close releases, or the dispose leaves the demo links published or the real ones gone.
   it('demo_PublishedNeverSaved', async () => {
     const part = await startPart({
       rows: [...ROWS, ...DEMO_ROWS],
@@ -705,11 +705,10 @@ describe('managersMainPart', () => {
 
     const demoLinked: ManagersState = {
       managers: {
-        m: { answersForms: false, workerRules: '' },
         d1: { answersForms: false, workerRules: '' },
         d5: { answersForms: true, workerRules: '' },
       },
-      workers: { w: 'm', d2: 'd1', d3: 'd1', d4: 'd1', d6: 'd5' },
+      workers: { d2: 'd1', d3: 'd1', d4: 'd1', d6: 'd5' },
     };
     expect({
       stage: stage.sessions,

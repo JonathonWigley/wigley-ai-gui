@@ -237,16 +237,11 @@ export function keepRows(
   };
 }
 
-// The state to publish: the demo's managers and links over the real ones, while a demo holds any.
-export function mergedState(
+// The state to publish: the demo's alone while a demo holds any, so the page shows no real manager beside it, else
+// the real state.
+export function publishedState(
   real: ManagersState,
   demo: ManagersState | null,
 ): ManagersState {
-  if (demo === null) {
-    return real;
-  }
-  return {
-    managers: { ...real.managers, ...demo.managers },
-    workers: { ...real.workers, ...demo.workers },
-  };
+  return demo ?? real;
 }

@@ -48,7 +48,7 @@ import {
   type ManagersOutcome,
   type ManagersRefusal,
   managerAtStart,
-  mergedState,
+  publishedState,
   rowClosed,
   setWorkerRules,
   toggleAnswers,
@@ -86,7 +86,7 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 // Keeps the managers and their workers' links in `managers.json` and `managers.state`; the manifest names what the
 // part does. Its invariants: every change runs one at a time after the file's load, so none lands on the empty state
 // and is lost to the load, and a file it cannot read is never written in that run. The demo step's managers and links
-// join the slot and the presenter route over the real ones, never the file: a close, the prune, a stop report, a link
+// replace the real ones in the slot and the presenter route until the step ends, never in the file: a close, the prune, a stop report, a link
 // note and the exemptions act on the real state only, and a page call naming a demo row is refused. A worker's note
 // at its process start reads the published state, the launching manager's before the launch link lands. Model and
 // effort are set at the page's tag alone, never at a restore or any other change.
@@ -108,7 +108,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // Every change, in arrival order; the load is its first step.
     const changes = createSerialQueue();
     let real: ManagersState = EMPTY_MANAGERS_STATE;
-    // The demo step's managers and links, published over the real ones and never saved.
+    // The demo step's managers and links, published in place of the real ones, which return when it ends, and never saved.
     let demo: ManagersState | null = null;
     let published: ManagersState = EMPTY_MANAGERS_STATE;
     // Set by a load that failed: the file is the user's state, so this run writes none.
@@ -214,7 +214,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     };
 
     const publish = (): void => {
-      published = mergedState(real, demo);
+      published = publishedState(real, demo);
       stateSlot.set(published);
       rememberTitles();
     };

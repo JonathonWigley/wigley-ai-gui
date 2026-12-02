@@ -4,7 +4,7 @@ import {
   attach,
   keepRows,
   launched,
-  mergedState,
+  publishedState,
   rowClosed,
   setWorkerRules,
   toggleAnswers,
@@ -341,7 +341,7 @@ describe('managers state', () => {
     },
   );
 
-  it('mergedState_DemoOverReal', () => {
+  it('publishedState_DemoReplacesReal', () => {
     const demo: ManagersState = {
       managers: {
         n: { answersForms: false, workerRules: '' },
@@ -351,18 +351,11 @@ describe('managers state', () => {
     };
 
     expect({
-      none: mergedState(STATE, null),
-      demo: mergedState(STATE, demo),
+      none: publishedState(STATE, null),
+      demo: publishedState(STATE, demo),
     }).toEqual({
       none: STATE,
-      demo: {
-        managers: {
-          m: { answersForms: false, workerRules: '' },
-          n: { answersForms: false, workerRules: '' },
-          d: { answersForms: true, workerRules: '' },
-        },
-        workers: { w1: 'd', w2: 'm', dw: 'd' },
-      },
+      demo,
     });
   });
 
@@ -378,7 +371,7 @@ describe('managers state', () => {
     launched(STATE, 'new', 'm');
     rowClosed(STATE, 'm');
     keepRows(STATE, () => false);
-    mergedState(STATE, STATE);
+    publishedState(STATE, STATE);
 
     expect(STATE).toEqual(before);
   });
