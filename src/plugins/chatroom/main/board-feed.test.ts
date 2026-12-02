@@ -210,9 +210,24 @@ describe('createBoardFeed', () => {
     expect(rowOf(rows, 'rA').manager).toBeNull();
   });
 
-  it.each([
-    { name: 'a manager in another room', workers: { rB: 'rC' }, worker: 'rB', expected: 'Gamma' },
-    { name: 'a manager the roster lacks', workers: { rA: 'rZ' }, worker: 'rA', expected: 'session rZ' },
+  it.each<{
+    name: string;
+    workers: Record<string, string>;
+    worker: string;
+    expected: string;
+  }>([
+    {
+      name: 'a manager in another room',
+      workers: { rB: 'rC' },
+      worker: 'rB',
+      expected: 'Gamma',
+    },
+    {
+      name: 'a manager the roster lacks',
+      workers: { rA: 'rZ' },
+      worker: 'rA',
+      expected: 'session rZ',
+    },
   ])('rows_ManagerNamedByTheRoster: $name', async ({ workers, worker, expected }) => {
     const feed = feedOver({
       managers: { managers: {}, workers },
