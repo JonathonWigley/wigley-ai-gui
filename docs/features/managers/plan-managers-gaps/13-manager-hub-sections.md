@@ -1,6 +1,6 @@
 # 13 — A manager session's hub shows its Initiatives section: each open ask with the worker that has it
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · a new hub section through the managers layout contract, a sessions export for the workers' chips, a
 fold command and live redraws over four sources
@@ -145,3 +145,5 @@ prints nothing; the test gate runs the tests above.
 Commit: one commit for the group.
 
 ## Proof
+
+Commit f4c916f6 · proof: diff read: initiativesModel, drawSlimParts, initiatives layout part with HubKit/InitiativesKit, createHubSections, toggleHubFold; wave 6 typecheck clean · concerns: AGENTS.md managers entry lacks toggleHubFold; oxfmt not run (long template lines in hub-sections); drawSlimParts not tracked per consumer

@@ -209,7 +209,7 @@ groups may edit in one wave.
 - [x] [Managers enter the Manager flow](11-managers-enter-manager-flow.md) — after 09, 12, 14, 18
 
 ### Wave 6
-- [ ] [Manager hub sections: Initiatives](13-manager-hub-sections.md) — after 10, 11, 12
+- [x] [Manager hub sections: Initiatives](13-manager-hub-sections.md) — after 10, 11, 12
 
 ### Wave 7
 - [ ] [Manager card, high level](20-manager-card-high-level.md) — after 10, 11, 13, 14
@@ -241,6 +241,7 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - 17 · deep (compile fix on the same rung) · 69f81780 e215f898 · diff read: notice frame, MessageNotice, noticeSent/noticeTakenIn, addNoticeHiding, saved notices; wave 3 typecheck clean after a test-typing fix · concerns: timing-sensitive test rows (notices_ReturnedToQueue, notices_WrittenText, noticeHiding_ReadersAndChanged); a re-attach replay drop goes to the box framed; a clear requeues owed notices into the new conversation; oxfmt not run
 - 18 · deep · 1bc6b3ee · diff read: notifications slot and store, withNotice/withTakenIn, noticeHiding on real managers, senders carry notices; wave 4 typecheck clean · concerns: design.md stop notice id lacks the :<n> counter; design.md implies demo managers hide notices; frameSenderName has no production caller; oxfmt not run
 - 11 · deep · 2f718785 · diff read: managerBase, setBases on load/commit/demo/initiatives/rows/held/waiting, bases off at untag and stop, page waiting reports; wave 5 typecheck clean · concerns: a main-only restart loses the waiting set until the page's next activity change; no log line for a stage change or a waiting report; topActivity exported from manager-foot.ts outside Files; oxfmt not run
+- 13 · deep · f4c916f6 · diff read: initiativesModel, drawSlimParts, initiatives layout part with HubKit/InitiativesKit, createHubSections, toggleHubFold; wave 6 typecheck clean · concerns: AGENTS.md managers entry lacks toggleHubFold; oxfmt not run (long template lines in hub-sections); drawSlimParts not tracked per consumer
 ### Contract changes
 - 08: WAKING_KINDS exported from chatroom contract.ts (07 switches delivery.ts to it)
 - 09: ChipInput.nested.status typed StageStatus | null, not string (consumers 10, 20); WorkflowPageDemoDeps = SampleDemoDeps
@@ -249,6 +250,9 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - 10: the managers page reaches workflow through dependsOn.page, not reads.page, since showSample is an export
 - 17: NoticeKind derived from an exported NOTICE_KINDS const; extra exports escapedSenderName and unescapedSenderName; chat-sessions deliver's trailing parameter is now texts: readonly string[]
 - 18: ManagersFile named type; reviewNotice exported from forms review.ts; FakeChatSends.notices recorder; firstLine moved to src/shared/first-line.ts
+- createHubSections: { initiatives, changed, dispose } → also toggleFold(sessionId, id: HubFoldId) and exports HubFoldId · why: fold state lives with the section · consumers: 21 · group 13
+- InitiativeWorkerInput.tone: ActivityTone → DotStatus from the layout host kit (same six values) · why: layouts/ may import only the layout host · consumers: none · group 13
+- drawSlimParts: also a shared drawSlimParts(parent, sessionId, rowParts, log) in sessions-parts.ts · consumers: 21 · group 13
 ### Rulings
 - 08: unreadAsks excludes the user's thread word · group 08
 - 02: onEnd fires only for the id's live tool session · group 02
@@ -282,5 +286,9 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - 21: user sign-off (Harness #400): the section is Worker chat, drawn as a chat (oldest top, newest bottom), folded shut by default with the not-taken-in count, inbound only; the manager's outbound messages come with the mailbox plan (D36). Task 21 rewritten: workerChatModel, clockText (no age timer), ChatSidePart.startsCollapsed with an expanded-sections list, mock.md section
 - 11: a demo manager's base has no initiatives, and a waiting report for a demo row is ignored · group 11
 - 11: real managers' open counts come from initiativesByRow over the real state, not the slot · group 11
+- 13: initiative workers ordered by sessions.rows order, not the side bar's recency order · group 13 · group 13
+- 13: toggleHubFold with no target acts on sessions.active (focused pane) · group 13 · group 13
+- 13: input carries both folds; the default layout drops a zero-count fold · group 13 · group 13
+- 13: changed() redraws a frame only when its input JSON or layout changed · group 13 · group 13
 ### Review rounds
 ### Test gate
