@@ -1,6 +1,6 @@
 # 09 — The workflow engine holds a base flow under a session's claimed run, and ships the built-in Manager flow
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · a new overlay through the pure fold, the store, templates, the chip and strip, and the layout contract
 Wave: 1 · Depends on: none
@@ -127,3 +127,5 @@ Done when: compiles; `npm run typecheck` and `npm run lint` pass; the test gate 
 Commit: one commit for the group.
 
 ## Proof
+
+Commit 0524124e · proof: diff read: Produces present; wave 1 typecheck passed · concerns: DESIGN.md lacks the nested chip; base-only strip draws an all-pending stepper (look); nested badge uses the base workflow's draw options; addDemoHalf extracted in sample-demo-steps.ts outside Files

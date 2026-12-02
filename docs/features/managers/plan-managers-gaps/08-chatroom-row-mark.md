@@ -1,6 +1,6 @@
 # 08 — Chatroom row mark for unread asks
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds room-service reads and an event that 07 consumes, and a field to the `chatroom.rooms` view
 Wave: 1 · Depends on: none
@@ -94,3 +94,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit a2b1fc63 · proof: diff read: Produces present; wave 1 typecheck passed · concerns: roomView_RowAsksClearOnRead may hit a delivery send; onRead test asserts the log empty

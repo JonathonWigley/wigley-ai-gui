@@ -182,12 +182,12 @@ plugin's shared files (`managers/main/start.ts`, `manifest.ts`, `page/start.ts` 
 groups may edit in one wave.
 
 ### Wave 1
-- [ ] [Confirm's own slot](02-confirm-own-slot.md)
-- [ ] [Held save logs](04-held-save-logs.md)
-- [ ] [Chat send prefix](05-chat-send-prefix.md)
-- [ ] [Chatroom row mark](08-chatroom-row-mark.md)
-- [ ] [Manager flow](09-manager-flow.md)
-- [ ] [Initiatives reader](12-initiatives-reader.md)
+- [x] [Confirm's own slot](02-confirm-own-slot.md)
+- [x] [Held save logs](04-held-save-logs.md)
+- [x] [Chat send prefix](05-chat-send-prefix.md)
+- [x] [Chatroom row mark](08-chatroom-row-mark.md)
+- [x] [Manager flow](09-manager-flow.md)
+- [x] [Initiatives reader](12-initiatives-reader.md)
 
 ### Wave 2
 - [ ] [Chat turn identity](01-chat-turn-identity.md) — after 05
@@ -224,7 +224,27 @@ groups may edit in one wave.
 Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 
 ### Groups
+- 08 · deep · a2b1fc63 · diff read: Produces present; wave 1 typecheck passed · concerns: roomView_RowAsksClearOnRead may hit a delivery send; onRead test asserts the log empty
+- 04 · standard · aef675f8 · diff read: Produces present; wave 1 typecheck passed · concerns: none
+- 02 · deep · 93e4ef70 · diff read: Produces present; wave 1 typecheck passed · concerns: agent-commands/design.md risky-commands prose stale (over caller's tabs, saved with rounds); channel-presenter firstFormShownIn row mark follows main show order, not popup order; BesideAnOpenForm may hang if the deadline timer is not on the harness; presented-round.test.ts and round-draft.test.ts edited outside Files
+- 05 · deep · a7bd0ff3 · diff read: Produces present; wave 1 typecheck passed · concerns: demo/unity-pool page literals named by the task do not exist, chat-preview.ts got the field; fallback via sendIntoTurn can make owed text a title candidate on an untitled row; test rows assume fake compact() idles and a stopAll kill emits ended
+- 12 · deep · b0f213a7 · diff read: Produces present; wave 1 typecheck passed · concerns: oxfmt not run; managers/manifest.ts comment and README prerequisites do not name intake; start.test lines() filters intake lines
+- 09 · deep · 0524124e · diff read: Produces present; wave 1 typecheck passed · concerns: DESIGN.md lacks the nested chip; base-only strip draws an all-pending stepper (look); nested badge uses the base workflow's draw options; addDemoHalf extracted in sample-demo-steps.ts outside Files
 ### Contract changes
+- 08: WAKING_KINDS exported from chatroom contract.ts (07 switches delivery.ts to it)
+- 09: ChipInput.nested.status typed StageStatus | null, not string (consumers 10, 20); WorkflowPageDemoDeps = SampleDemoDeps
+- 12: LedgerShowRead ok carries skipped: string[]; extra exports IntakeLedger, IntakeUnread, InitiativesSnapshot, LedgerInitiatives, writeInitiatives
+- 02: ConfirmRequest docs and FormsMainExports.confirm now on a confirm service of its own (behaviour as planned)
 ### Rulings
+- 08: unreadAsks excludes the user's thread word · group 08
+- 02: onEnd fires only for the id's live tool session · group 02
+- 02: onEnd listeners fire at contribution dispose, so an open Allow closes at quit · group 02
+- 05: deliver takes a trailing written param; turn-starting writes go through deliverStartingTurn · group 05
+- 05: the into-turn fallback runs after the turnStarted emit, so 01's listener sees the turn first · group 05
+- 12: no stat; a change at a root entry that is no ledger folder reruns ledgers · group 12
+- 12: a failed ledgers rerun blanks every ledger until the minute rescan · group 12
+- 12: two ledgers naming one manager: the first in ledgers order wins · group 12
+- 09: base applied in openFlow from the bases map; a saved flow opens with base null · group 09
+- 09: running tag draws beside the base tag when the claimed run draws no stage · group 09
 ### Review rounds
 ### Test gate

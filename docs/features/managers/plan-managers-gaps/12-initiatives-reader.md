@@ -1,6 +1,6 @@
 # 12 — Managers main reads each manager's initiatives from the intake tool's ledger, read only
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · a watch over a CLI's output with rescans, stale reads, retries and version checks, keyed to rows by title
 Wave: 1 · Depends on: none
@@ -112,3 +112,5 @@ Done when: compiles; `npm run typecheck` and `npm run lint` pass; `grep -rn "wri
 Commit: one commit for the group.
 
 ## Proof
+
+Commit b0f213a7 · proof: diff read: Produces present; wave 1 typecheck passed · concerns: oxfmt not run; managers/manifest.ts comment and README prerequisites do not name intake; start.test lines() filters intake lines

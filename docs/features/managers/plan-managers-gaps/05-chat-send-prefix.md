@@ -1,6 +1,6 @@
 # 05 — Chat send prefix and the user-stopped flag
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses chat's write, queue, return and turn lifecycle, and adds the seam 06 and 07 consume
 Wave: 1 · Depends on: none
@@ -109,3 +109,4 @@ lines.
 
 ## Proof
 
+Commit a7bd0ff3 · proof: diff read: Produces present; wave 1 typecheck passed · concerns: demo/unity-pool page literals named by the task do not exist, chat-preview.ts got the field; fallback via sendIntoTurn can make owed text a title candidate on an untitled row; test rows assume fake compact() idles and a stopAll kill emits ended

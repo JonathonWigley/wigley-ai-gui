@@ -1,6 +1,6 @@
 # 02 — The Allow prompt opens on a confirm service of its own and leads its popup
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses the agent-forms service lifecycle, the routing seam and the page's form queue
 Wave: 1 · Depends on: none
@@ -173,3 +173,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit 93e4ef70 · proof: diff read: Produces present; wave 1 typecheck passed · concerns: agent-commands/design.md risky-commands prose stale (over caller's tabs, saved with rounds); channel-presenter firstFormShownIn row mark follows main show order, not popup order; BesideAnOpenForm may hang if the deadline timer is not on the harness; presented-round.test.ts and round-draft.test.ts edited outside Files
