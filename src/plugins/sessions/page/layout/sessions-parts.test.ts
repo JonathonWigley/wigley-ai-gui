@@ -1150,7 +1150,6 @@ describe('sessions parts', () => {
   // Breaks when a throwing `nestedLine` part loses the row or goes unlogged.
   it('row_NestedLinePartThrows_DrawsTheRowAndLogsTheFailure', () => {
     const { parts, logged } = sessionsPartsSetup();
-    parts.setLayouts(defaultLayout);
 
     const drawn = parts.row(
       document.createElement('div'),
