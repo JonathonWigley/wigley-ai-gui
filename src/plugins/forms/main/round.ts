@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
+import type { AgentFormAnsweredBy } from '../../../contracts/agent-forms';
 import {
   approvalLine,
   type FormBody,
+  MAX_ENTRIES,
   type MainItemKind,
   type Outcome,
   type PythonJsonValue,
@@ -47,6 +49,7 @@ export interface RoundResult {
   results: Readonly<Record<string, readonly unknown[]>>;
   // '' when the user wrote none.
   note: string;
+  answeredBy: AgentFormAnsweredBy;
 }
 
 const REASON_OF_OUTCOME: Record<RoundOutcome, RoundReason> = {
@@ -80,7 +83,10 @@ function parseItems(kind: MainItemKind, raw: unknown): unknown[] {
 
 // The kind's items in the round; a kind registered after the round parsed has
 // none.
-function itemsOf(round: Round, kind: MainItemKind): readonly unknown[] {
+export function itemsOf(
+  round: Round,
+  kind: MainItemKind,
+): readonly unknown[] {
   return round.items[kind.spec.id] ?? [];
 }
 
@@ -237,13 +243,15 @@ export function readFormBody(
   });
 }
 
-// The result for a round that ran, its reason read from `outcome`.
+// The result for a round that ran, its reason read from `outcome`;
+// `answeredBy` is who gave `body`.
 export function answersResult(
   kinds: readonly MainItemKind[],
   round: Round,
   outcome: RoundOutcome,
   body: FormBody,
   approvalPosted: boolean,
+  answeredBy: AgentFormAnsweredBy,
 ): RoundResult {
   const read = readFormBody(kinds, round, body);
   const results: Record<string, unknown[]> = {};
@@ -258,6 +266,7 @@ export function answersResult(
     reason: REASON_OF_OUTCOME[outcome],
     results,
     note: read.note,
+    answeredBy,
   };
 }
 
@@ -284,9 +293,10 @@ export function handedBackResult(
   outcome: FinishedOutcome,
   body: FormBody,
   approvalPosted: boolean,
+  answeredBy: AgentFormAnsweredBy,
 ): RoundResult {
   return {
-    ...answersResult(kinds, round, outcome, body, approvalPosted),
+    ...answersResult(kinds, round, outcome, body, approvalPosted, answeredBy),
     reason: { kind: 'handedBack', heading: round.heading },
   };
 }
@@ -305,6 +315,7 @@ export function notShownResult(
       'draft',
       readFormBody(kinds, round, {}),
       false,
+      'user',
     ),
     reason: { kind: 'notShown', heading: round.heading, blockingHeading },
   };
@@ -317,6 +328,7 @@ export function noRoundResult(kinds: readonly MainItemKind[]): RoundResult {
     reason: { kind: 'noRound' },
     results: Object.fromEntries(kinds.map((kind) => [kind.spec.id, []])),
     note: '',
+    answeredBy: 'user',
   };
 }
 
@@ -352,6 +364,167 @@ export function recommendedBody(
   return bodyOf(kinds, '', (kind) =>
     itemsOf(round, kind).map((item, i) => kind.recommendedEntry(item, i + 1)),
   );
+}
+
+// One entry of a list that names a round's item by its kind id and its
+// 1-based index within that kind.
+export interface ItemRef {
+  kind: string;
+  index: number;
+}
+
+// A review's change to one item's recommendation; a field left out keeps the
+// item's own.
+export interface ReviewedItem extends ItemRef {
+  recommend?: number;
+  rationale?: string;
+  recommend_action?: string;
+}
+
+// The fields of a ReviewedItem the item's kind parses over its own.
+const REVIEW_FIELDS = ['recommend', 'rationale', 'recommend_action'] as const;
+
+// One entry of `entries` with the registered kind and the round's item it
+// names.
+export interface NamedItem<Entry extends ItemRef> {
+  entry: Entry;
+  kind: MainItemKind;
+  item: unknown;
+}
+
+// Each entry with its kind and item, in order. Throws a RoundError, naming the
+// list `listName`, for the first entry whose kind no registered kind has,
+// whose index the round's items of that kind lack, or that names the item an
+// earlier entry named.
+export function itemsNamed<Entry extends ItemRef>(
+  kinds: readonly MainItemKind[],
+  round: Round,
+  entries: readonly Entry[],
+  listName: string,
+): NamedItem<Entry>[] {
+  const seen = new Set<string>();
+  return entries.map((entry) => {
+    const kind = kinds.find((each) => each.spec.id === entry.kind);
+    if (kind === undefined) {
+      throw new RoundError({
+        path: { at: 'call' },
+        problem: `${listName} names no item kind "${entry.kind}".`,
+        detail: `The kinds are ${quotedList(kinds.map((each) => each.spec.id))}.`,
+      });
+    }
+    const at: RoundErrorPath = {
+      at: 'item',
+      kind: kind.spec.id,
+      number: entry.index,
+    };
+    const items = itemsOf(round, kind);
+    if (entry.index < 1 || entry.index > items.length) {
+      const count = items.length;
+      throw new RoundError({
+        path: at,
+        problem: `is not in the round, which has ${count} ${kind.noun}${count !== 1 ? 's' : ''}.`,
+      });
+    }
+    const key = `${kind.spec.id} ${entry.index}`;
+    if (seen.has(key)) {
+      throw new RoundError({
+        path: at,
+        problem: `is listed twice in ${listName}.`,
+      });
+    }
+    seen.add(key);
+    return { entry, kind, item: items[entry.index - 1] };
+  });
+}
+
+// The item `reviewed` names, parsed again by its kind from its fingerprint
+// content and layout with the reviewed fields over them; a
+// `recommend_action` sent without `recommend` drops the item's own
+// `recommend` first. Throws the kind's RoundError for a field it refuses.
+function reviewedItem(
+  named: NamedItem<ReviewedItem>,
+  overrides: Readonly<Record<string, unknown>>,
+): unknown {
+  const { entry, kind, item } = named;
+  const layout = kind.layout(item);
+  const args: Record<string, unknown> = {
+    ...(kind.fingerprintContent(item) as Record<string, PythonJsonValue>),
+    ...(layout !== null ? { layout } : {}),
+  };
+  const dropsRecommend =
+    Object.hasOwn(overrides, 'recommend_action') &&
+    !Object.hasOwn(overrides, 'recommend');
+  if (dropsRecommend) {
+    delete args.recommend;
+  }
+  return kind.parse(
+    { ...args, ...overrides },
+    { at: 'item', kind: kind.spec.id, number: entry.index },
+  );
+}
+
+// The fields `entry` gives among REVIEW_FIELDS.
+function reviewOverrides(entry: ReviewedItem): Record<string, unknown> {
+  const overrides: Record<string, unknown> = {};
+  for (const field of REVIEW_FIELDS) {
+    if (entry[field] !== undefined) {
+      overrides[field] = entry[field];
+    }
+  }
+  return overrides;
+}
+
+// `round` as a reviewer passes it on: each item `items` names with its
+// recommendation changed, and `note`, when it trims non-empty, after the
+// overview as a review note. Every other field stays; `round` itself is not
+// changed. Throws a RoundError for an entry `itemsNamed` refuses or a field
+// the item's kind refuses.
+export function reviewedRound(
+  kinds: readonly MainItemKind[],
+  round: Round,
+  items: readonly ReviewedItem[],
+  note: string,
+): Round {
+  const changed: Record<string, unknown[]> = {};
+  for (const named of itemsNamed(kinds, round, items, 'items')) {
+    const overrides = reviewOverrides(named.entry);
+    if (Object.keys(overrides).length === 0) {
+      continue;
+    }
+    const id = named.kind.spec.id;
+    const list = changed[id] ?? [...itemsOf(round, named.kind)];
+    list[named.entry.index - 1] = reviewedItem(named, overrides);
+    changed[id] = list;
+  }
+  const trimmedNote = note.trim();
+  const reviewNote = `**Review note:** ${trimmedNote}`;
+  const overview =
+    trimmedNote === ''
+      ? round.overview
+      : round.overview === ''
+        ? reviewNote
+        : `${round.overview} ${reviewNote}`;
+  return { ...round, overview, items: { ...round.items, ...changed } };
+}
+
+// Whether some choice of `item`, answered alone, approves an action, so only
+// the user may answer it.
+export function approvesAnyChoice(
+  kind: MainItemKind,
+  item: unknown,
+  index: number,
+): boolean {
+  const { approvedActions } = kind;
+  if (approvedActions === undefined) {
+    return false;
+  }
+  for (let choice = 1; choice <= MAX_ENTRIES; choice++) {
+    const entry = kind.readEntry(index, { index, choice }, item);
+    if (approvedActions(item, entry).length > 0) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // Python's json.dumps(value, sort_keys=True, ensure_ascii=False) for the

@@ -14,6 +14,22 @@ import { AUTO_ANSWER_GATE_CLAUSE } from '../../chat/contract';
 
 export const ROUND_OPEN_TOOL = 'ask_round';
 export const ROUND_COLLECT_TOOL = 'collect_last_round';
+export const ROUND_PASS_TOOL = 'pass_round';
+export const ROUND_ANSWER_TOOL = 'answer_round';
+
+// The most code points of a choice, and of a rationale, an item's review
+// hand-off line writes before cutting it.
+export const REVIEW_CHOICE_MAX = 80;
+export const REVIEW_RATIONALE_MAX = 200;
+
+// `text` cut to `max` code points, its last one replaced by `…`, when longer.
+export function cutToCodePoints(text: string, max: number): string {
+  const points = Array.from(text);
+  if (points.length <= max) {
+    return text;
+  }
+  return `${points.slice(0, max - 1).join('')}…`;
+}
 
 const NEXT_ON_DRAFT =
   `The user has not submitted yet. Call ${ROUND_COLLECT_TOOL} to keep ` +
@@ -171,8 +187,9 @@ function nextOf(reason: RoundReason): string {
 // tool text is the payload's JSON: each registered kind's results at its
 // resultKey in reverse registration order, so a payload of the built-ins
 // alone reads `answers, findings, notices`; `note` only when the user wrote
-// one, `earlier_heading` only on an earlier round's answers. The one place
-// main builds an AnswersPayload.
+// one, `answered_by` only on the reviewing session's answers,
+// `earlier_heading` only on an earlier round's answers. The one place main
+// builds an AnswersPayload.
 export function roundPayload(
   kinds: readonly MainItemKind[],
   result: RoundResult,
@@ -187,6 +204,9 @@ export function roundPayload(
   }
   if (result.note !== '') {
     payload.note = result.note;
+  }
+  if (result.answeredBy === 'reviewer') {
+    payload.answered_by = 'reviewer';
   }
   if (result.reason.kind === 'handedBack') {
     payload.earlier_heading = result.reason.heading;

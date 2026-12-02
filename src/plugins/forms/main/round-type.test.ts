@@ -219,6 +219,51 @@ afterEach(() => {
 });
 
 describe('roundType', () => {
+  // Breaks if a lambda drops the fifth parameter: the reviewer's answers
+  // would read as the user's.
+  it.each([
+    {
+      case: "the reviewer's answers",
+      payload: (round: Round, body: FormBody) =>
+        roundType.payload(round, 'submitted', body, false, 'reviewer'),
+      answeredBy: 'reviewer',
+      handedBack: false,
+    },
+    {
+      case: "the reviewer's answers handed back",
+      payload: (round: Round, body: FormBody) =>
+        roundType.handedBackPayload(round, 'submitted', body, false, 'reviewer'),
+      answeredBy: 'reviewer',
+      handedBack: true,
+    },
+    {
+      case: "the user's answers",
+      payload: (round: Round, body: FormBody) =>
+        roundType.payload(round, 'submitted', body, false, 'user'),
+      answeredBy: undefined,
+      handedBack: false,
+    },
+  ])(
+    'the round type passes who answered into the payload: $case',
+    ({ payload, answeredBy, handedBack }) => {
+      const round = parseRound(BUILT_IN_KINDS, NAMING_ARGS);
+      const body: FormBody = {
+        note: '',
+        answers: [],
+        finding_answers: [],
+        notice_comments: [],
+      };
+
+      const result = payload(round, body);
+
+      expect(result.answered_by).toBe(answeredBy);
+      expect(Object.hasOwn(result, 'answered_by')).toBe(
+        answeredBy !== undefined,
+      );
+      expect(result.earlier_heading !== undefined).toBe(handedBack);
+    },
+  );
+
   it('notShownPayload names the blocking round', () => {
     const payload = roundType.notShownPayload(
       parseRound(BUILT_IN_KINDS, PLACEMENT_ARGS),

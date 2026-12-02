@@ -1,0 +1,369 @@
+import type {
+  AgentFormHolds,
+  HeldAgentForm,
+} from '../../../contracts/agent-forms';
+import type { PresenterRoute } from '../../../contracts/presenter-route';
+import { isJsonObject, type JsonObject } from '../../../shared/json';
+import {
+  errorResult,
+  type SessionsMainExports,
+  textResult,
+  type ToolResult,
+} from '../../sessions/contract';
+import {
+  type FormBody,
+  type MainItemKind,
+  type Round,
+  RoundError,
+  type RoundErrorPath,
+  roundErrorOf,
+} from '../contract';
+import {
+  ROUND_ANSWER_TOOL,
+  ROUND_PASS_TOOL,
+  roundErrorText,
+} from './mcp-wording';
+import { ownerTitle } from './review';
+import {
+  approvesAnyChoice,
+  type ItemRef,
+  itemsNamed,
+  itemsOf,
+  readFormBody,
+  type ReviewedItem,
+  reviewedRound,
+} from './round';
+
+const PASS_ARGS_TEXT =
+  `${ROUND_PASS_TOOL} takes round_id (string), and optional items (list) ` +
+  'and note (string).';
+const ANSWER_ARGS_TEXT =
+  `${ROUND_ANSWER_TOOL} takes round_id (string), answers (list of {kind, ` +
+  'index, entry}), and optional items (list) and note (string).';
+
+// The fields of an answer's `entry` a reviewer's answer carries; the user's
+// own signals, such as dont_ask, stay out.
+const ANSWER_ENTRY_FIELDS = [
+  'choice',
+  'action',
+  'not_applicable',
+  'notes',
+] as const;
+
+// Both tools' arguments after `readReviewArgs`.
+interface ReviewArgs {
+  roundId: string;
+  items: ReviewedItem[];
+  // '' when the call sent none.
+  note: string;
+}
+
+// One `answers` entry of an answer_round call.
+interface AnswerRef extends ItemRef {
+  entry: JsonObject;
+}
+
+function isIndex(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1;
+}
+
+// The entry as a ReviewedItem with only its known fields, or null when a
+// field is missing or of the wrong type.
+function reviewedItemOf(raw: unknown): ReviewedItem | null {
+  if (!isJsonObject(raw)) {
+    return null;
+  }
+  const { kind, index, recommend, rationale } = raw;
+  const action = raw.recommend_action;
+  const hasRecommend = Object.hasOwn(raw, 'recommend');
+  const hasRationale = Object.hasOwn(raw, 'rationale');
+  const hasAction = Object.hasOwn(raw, 'recommend_action');
+  const isWellFormed =
+    typeof kind === 'string' &&
+    isIndex(index) &&
+    (!hasRecommend || isIndex(recommend)) &&
+    (!hasRationale || typeof rationale === 'string') &&
+    (!hasAction || typeof action === 'string');
+  if (!isWellFormed) {
+    return null;
+  }
+  return {
+    kind,
+    index,
+    ...(hasRecommend ? { recommend: recommend as number } : {}),
+    ...(hasRationale ? { rationale: rationale as string } : {}),
+    ...(hasAction ? { recommend_action: action as string } : {}),
+  };
+}
+
+// The call's round_id, items and note, or null when one is missing or of the
+// wrong type: a host does not always enforce the input schema.
+function readReviewArgs(args: unknown): ReviewArgs | null {
+  if (!isJsonObject(args) || typeof args.round_id !== 'string') {
+    return null;
+  }
+  const note = Object.hasOwn(args, 'note') ? args.note : '';
+  const rawItems = Object.hasOwn(args, 'items') ? args.items : [];
+  if (typeof note !== 'string' || !Array.isArray(rawItems)) {
+    return null;
+  }
+  const items = rawItems.map(reviewedItemOf);
+  if (items.some((item) => item === null)) {
+    return null;
+  }
+  return {
+    roundId: args.round_id,
+    items: items.filter((item) => item !== null),
+    note,
+  };
+}
+
+// The call's answers, or null when they are not a list of entries each with
+// a string kind, an index and an object entry.
+function readAnswers(args: unknown): AnswerRef[] | null {
+  if (!isJsonObject(args) || !Array.isArray(args.answers)) {
+    return null;
+  }
+  const answers: AnswerRef[] = [];
+  for (const raw of args.answers) {
+    if (!isJsonObject(raw)) {
+      return null;
+    }
+    const { kind, index, entry } = raw;
+    const isWellFormed =
+      typeof kind === 'string' && isIndex(index) && isJsonObject(entry);
+    if (!isWellFormed) {
+      return null;
+    }
+    answers.push({ kind, index, entry });
+  }
+  return answers;
+}
+
+// The answer's entry as the saved body holds it: the reviewer's fields only.
+function answerEntryOf(answer: AnswerRef): Record<string, unknown> {
+  const entry: Record<string, unknown> = { index: answer.index };
+  for (const field of ANSWER_ENTRY_FIELDS) {
+    if (Object.hasOwn(answer.entry, field)) {
+      entry[field] = answer.entry[field];
+    }
+  }
+  return entry;
+}
+
+function notHeldText(roundId: string): string {
+  return (
+    `Round ${roundId} is not held for review: it was shown, it ended, or no ` +
+    'such round is open.'
+  );
+}
+
+// A RoundError as the tool's error: an item's text with its prefix, a call's
+// as its problem and detail alone, since `roundErrorText` names ask_round.
+function roundRefusal(
+  kinds: readonly MainItemKind[],
+  error: unknown,
+): ToolResult {
+  const roundError = roundErrorOf(error);
+  if (roundError === null) {
+    throw error;
+  }
+  if (roundError.path.at !== 'call') {
+    return errorResult(roundErrorText(kinds, roundError));
+  }
+  const { problem, detail } = roundError;
+  return errorResult(detail === '' ? problem : `${problem} ${detail}`);
+}
+
+// The answers' entries under each kind's body key, refusing with a RoundError
+// an answer to a kind that takes none, to an item with a choice that
+// approves an action, or that answers nothing.
+function answerEntries(
+  kinds: readonly MainItemKind[],
+  round: Round,
+  answers: readonly AnswerRef[],
+): Record<string, unknown[]> {
+  const entries: Record<string, unknown[]> = {};
+  for (const { entry, kind, item } of itemsNamed(
+    kinds,
+    round,
+    answers,
+    'answers',
+  )) {
+    const at: RoundErrorPath = {
+      at: 'item',
+      kind: kind.spec.id,
+      number: entry.index,
+    };
+    if (!kind.spec.answerable) {
+      throw new RoundError({ path: at, problem: 'takes no answer.' });
+    }
+    if (approvesAnyChoice(kind, item, entry.index)) {
+      throw new RoundError({
+        path: at,
+        problem:
+          'has a choice that approves an action, so only the user may ' +
+          'answer it.',
+        detail: 'Leave it out of answers.',
+      });
+    }
+    const built = answerEntryOf(entry);
+    const read = kind.readEntry(entry.index, built, item);
+    if (kind.status?.(kind.result(item, read)) === 'untouched') {
+      throw new RoundError({
+        path: at,
+        problem: 'answers nothing: pick a choice, or set not_applicable true.',
+      });
+    }
+    const key = kind.spec.bodyKey;
+    entries[key] = [...(entries[key] ?? []), built];
+  }
+  return entries;
+}
+
+// How many items of the round's answerable kinds there are.
+function answerableCount(
+  kinds: readonly MainItemKind[],
+  round: Round,
+): number {
+  return kinds
+    .filter((kind) => kind.spec.answerable)
+    .reduce((count, kind) => count + itemsOf(round, kind).length, 0);
+}
+
+// The review tools a presenting session calls on a round held for it:
+// `pass_round` shows the round to the user in that session with its changed
+// recommendations, and `answer_round` answers the items the reviewer is sure
+// of, finishing the round when it answers every one. `service` is the agents'
+// service as `createAgentFormService` returns it. `call` returns null for any
+// other tool name.
+export function createReviewTools(deps: {
+  service: AgentFormHolds<Round, FormBody>;
+  sessions: Pick<SessionsMainExports, 'presenterOf' | 'titles' | 'label'>;
+  kinds: () => readonly MainItemKind[];
+}): {
+  call(
+    callerId: string,
+    name: string,
+    args: unknown,
+  ): Promise<ToolResult> | null;
+} {
+  const { service, sessions } = deps;
+
+  // The held round and its route when the round is held for `callerId`,
+  // else the refusal.
+  const reach = (
+    callerId: string,
+    roundId: string,
+  ):
+    | { held: HeldAgentForm<Round>; route: PresenterRoute }
+    | { refusal: ToolResult } => {
+    const held = service.heldForm(roundId);
+    if (held === null) {
+      return { refusal: errorResult(notHeldText(roundId)) };
+    }
+    const route = sessions.presenterOf(held.ownerSessionId);
+    if (route?.presentIn !== callerId) {
+      return {
+        refusal: errorResult(
+          `Round ${roundId} is held for another session's review.`,
+        ),
+      };
+    }
+    return { held, route };
+  };
+
+  const passRound = (callerId: string, args: unknown): ToolResult => {
+    const read = readReviewArgs(args);
+    if (read === null) {
+      return errorResult(PASS_ARGS_TEXT);
+    }
+    const reached = reach(callerId, read.roundId);
+    if ('refusal' in reached) {
+      return reached.refusal;
+    }
+    const kinds = deps.kinds();
+    let shown: Round;
+    try {
+      shown = reviewedRound(kinds, reached.held.form, read.items, read.note);
+    } catch (error) {
+      return roundRefusal(kinds, error);
+    }
+    if (service.present(read.roundId, shown, null) === 'not-held') {
+      return errorResult(notHeldText(read.roundId));
+    }
+    const title = ownerTitle(sessions, reached.held.ownerSessionId);
+    return textResult(
+      `Round ${read.roundId} is shown to the user in this session. The ` +
+        `answers go straight to "${title}"'s waiting call; you get a ` +
+        'one-line copy.',
+    );
+  };
+
+  const answerRound = (callerId: string, args: unknown): ToolResult => {
+    const read = readReviewArgs(args);
+    const answers = readAnswers(args);
+    if (read === null || answers === null) {
+      return errorResult(ANSWER_ARGS_TEXT);
+    }
+    const { roundId } = read;
+    const reached = reach(callerId, roundId);
+    if ('refusal' in reached) {
+      return reached.refusal;
+    }
+    if (!reached.route.answers) {
+      return errorResult(
+        `The answers switch is off for this session, so you may not answer ` +
+          `round ${roundId}. Pass it to the user with ${ROUND_PASS_TOOL}.`,
+      );
+    }
+    const kinds = deps.kinds();
+    const round = reached.held.form;
+    let entries: Record<string, unknown[]>;
+    let shown: Round;
+    try {
+      entries = answerEntries(kinds, round, answers);
+      shown = reviewedRound(kinds, round, read.items, read.note);
+    } catch (error) {
+      return roundRefusal(kinds, error);
+    }
+    const body = readFormBody(kinds, round, { note: '', ...entries });
+    const answerable = answerableCount(kinds, round);
+    if (answerable === 0) {
+      return errorResult(
+        `The round has nothing to answer: pass it with ${ROUND_PASS_TOOL}.`,
+      );
+    }
+    if (answers.length === answerable) {
+      if (service.finishHeld(roundId, body) === 'not-held') {
+        return errorResult(notHeldText(roundId));
+      }
+      const title = ownerTitle(sessions, reached.held.ownerSessionId);
+      return textResult(
+        `Round ${roundId} is answered: "${title}"'s call returns your ` +
+          'answers, marked answered_by: reviewer.',
+      );
+    }
+    if (service.present(roundId, shown, body) === 'not-held') {
+      return errorResult(notHeldText(roundId));
+    }
+    return textResult(
+      `Round ${roundId} is shown to the user in this session with your ` +
+        `${answers.length} answers filled in; ` +
+        `${answerable - answers.length} items wait on the user.`,
+    );
+  };
+
+  return {
+    call: (callerId, name, args) => {
+      switch (name) {
+        case ROUND_PASS_TOOL:
+          return Promise.resolve().then(() => passRound(callerId, args));
+        case ROUND_ANSWER_TOOL:
+          return Promise.resolve().then(() => answerRound(callerId, args));
+        default:
+          return null;
+      }
+    },
+  };
+}

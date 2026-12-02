@@ -79,15 +79,29 @@ export function createRoundType(
     readBody: (round, raw) => readFormBody(kinds(), round, raw),
     prefill: (_round, saved, finished) =>
       prefillDraft(kinds(), saved, finished),
-    payload: (round, outcome, body, messagePosted) =>
+    payload: (round, outcome, body, messagePosted, answeredBy) =>
       roundPayload(
         kinds(),
-        answersResult(kinds(), round, outcome, body, messagePosted),
+        answersResult(
+          kinds(),
+          round,
+          outcome,
+          body,
+          messagePosted,
+          answeredBy,
+        ),
       ),
-    handedBackPayload: (round, outcome, body, messagePosted) =>
+    handedBackPayload: (round, outcome, body, messagePosted, answeredBy) =>
       roundPayload(
         kinds(),
-        handedBackResult(kinds(), round, outcome, body, messagePosted),
+        handedBackResult(
+          kinds(),
+          round,
+          outcome,
+          body,
+          messagePosted,
+          answeredBy,
+        ),
       ),
     noFormPayload: () => roundPayload(kinds(), noRoundResult(kinds())),
     notShownPayload: (round, blockingHeading) =>
@@ -104,7 +118,7 @@ export function autoAnsweredPayload(
 ): AnswersPayload {
   return roundPayload(
     kinds,
-    answersResult(kinds, round, 'auto_answered', body, false),
+    answersResult(kinds, round, 'auto_answered', body, false, 'user'),
   );
 }
 

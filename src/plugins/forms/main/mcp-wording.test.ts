@@ -696,6 +696,37 @@ const PAYLOAD_ROWS: PayloadRow[] = [
       ...ANSWERED_LISTS,
     },
   },
+  // Breaks if the reviewer's answers read as the user's, or if a user's
+  // payload gains the key.
+  {
+    name: 'answered by the reviewer',
+    payload: () =>
+      roundType.payload(
+        sampleRound(),
+        'submitted',
+        ANSWERED,
+        false,
+        'reviewer',
+      ),
+    expected: {
+      outcome: 'submitted',
+      summary: ANSWERED_SUMMARY,
+      next: '',
+      ...ANSWERED_LISTS,
+      answered_by: 'reviewer',
+    },
+  },
+  {
+    name: 'answered by the user',
+    payload: () =>
+      roundType.payload(sampleRound(), 'submitted', ANSWERED, false, 'user'),
+    expected: {
+      outcome: 'submitted',
+      summary: ANSWERED_SUMMARY,
+      next: '',
+      ...ANSWERED_LISTS,
+    },
+  },
   {
     name: 'a cancelled round',
     payload: () =>

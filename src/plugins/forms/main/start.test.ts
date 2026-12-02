@@ -6,28 +6,32 @@ import type {
 } from '../../../contracts/agent-forms';
 import type { Disposable, Registrations } from '../../../contracts/disposable';
 import type { MainPart } from '../../../contracts/plugin';
+import type { PresenterRoute } from '../../../contracts/presenter-route';
 import { fakeDriveHost } from '../../../shared/fake-drive-host';
 import { createMemoryFiles } from '../../../shared/memory-files';
 import { posixPaths } from '../../../shared/paths/posix-paths';
 import {
-  fakeDependency,
   noCounts,
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
 import { createRegistrations } from '../../../shared/registrations';
 import {
+  chatRow,
   fakeChat,
   fakeEndedEvent,
   fakeSessions,
   previewSessions,
   SUBMITTED,
+  toolSessionsFake,
 } from '../../agent-form-fakes.test-support';
+import { chatSessionSlot } from '../../chat/contract';
 import {
-  type AgentSession,
+  errorResult,
   type SessionsMainExports,
   sessionsMainKey,
   textResult,
   type ToolDefinition,
+  type ToolResult,
   type ToolSession,
 } from '../../sessions/contract';
 import { sessionsMainPart } from '../../sessions/main/start';
@@ -35,7 +39,9 @@ import {
   type ConfirmRequest,
   type FormBody,
   formsConfirmsSlot,
+  formsHeldSlot,
   type FormsMainExports,
+  type Question,
   type Round,
   SAVED_ROUNDS_FOLDER,
 } from '../contract';
@@ -151,50 +157,9 @@ function flush(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-// Sessions faked so a test starts forms' tool session for an app session, as
-// a connecting session does: `connect(id)` runs the start forms contributed
-// and returns its tool session.
-function toolSessions() {
-  let start: ((session: AgentSession) => ToolSession) | null = null;
-  const dependency = fakeDependency(
-    sessionsMainKey,
-    (consumer) =>
-      ({
-        contributeTools: (
-          _tools: unknown,
-          contributed: (session: AgentSession) => ToolSession,
-        ) => {
-          start = contributed;
-          return consumer.track({ dispose() {} });
-        },
-        addCloseGuard: () => consumer.track({ dispose() {} }),
-        mark() {},
-        label: () => null,
-        release() {},
-      }) as unknown as SessionsMainExports,
-  );
-  return {
-    dependency,
-    connect(id: string): ToolSession {
-      if (start === null) {
-        throw new Error('forms contributed no tools');
-      }
-      return start({
-        id,
-        info: {
-          sessionId: `host-${id}`,
-          projectDir: '/work',
-          harness: 'claude',
-          rowId: null,
-        },
-      });
-    },
-  };
-}
-
-// Forms over `toolSessions`, with the main exports a dependent gets.
+// Forms over `toolSessionsFake`, with the main exports a dependent gets.
 function startWithToolSessions() {
-  const sessions = toolSessions();
+  const sessions = toolSessionsFake();
   const harness = startMainPart(formsMainPart, {
     dependencies: [fakeChat(), sessions.dependency],
     services: {
@@ -208,6 +173,14 @@ function startWithToolSessions() {
     .exports?.(createRegistrations()) as FormsMainExports;
   return { harness, sessions, forms };
 }
+
+// What pass_round and answer_round answer while the app is closed.
+const REVIEW_OFFLINE_ANSWER = {
+  result: textResult(
+    'The app is closed, so no form is held for review. The asking session sends its form again once the app opens.',
+  ),
+  replay: false,
+};
 
 const CONFIRM_REQUEST: ConfirmRequest = {
   title: 'Trash notes.md',
@@ -321,7 +294,7 @@ describe('forms main part', () => {
     expect(sessions.end).toHaveBeenCalledTimes(1);
   });
 
-  it('contributes ask_round with its offline answer and leaves collect_last_round out', async () => {
+  it('contributes ask_round and the review tools with their offline answers and leaves collect_last_round out', async () => {
     const sessions = previewSessions();
     const harness = startMainPart(formsMainPart, {
       dependencies: [fakeChat(), sessions.dependency],
@@ -339,6 +312,8 @@ describe('forms main part', () => {
           ),
           replay: false,
         },
+        pass_round: REVIEW_OFFLINE_ANSWER,
+        answer_round: REVIEW_OFFLINE_ANSWER,
       },
     });
     expect(contribution?.options?.offline).not.toHaveProperty(
@@ -881,6 +856,680 @@ describe('forms main part', () => {
     ).rejects.toThrow('no forms session for app-z');
     expect(harness.state.read(formsConfirmsSlot, 'test').all().size).toBe(0);
     await harness.stop();
+  });
+});
+
+const WORKER = 'row-w';
+const PRESENTER = 'row-mgr';
+
+const ROUTE: PresenterRoute = {
+  presentIn: PRESENTER,
+  reviews: true,
+  answers: false,
+  reviewNote: 'Read the review guide first.',
+};
+
+// A round of two questions, so one answer leaves one for the user.
+const TWO_QUESTIONS_ARGS = {
+  ...FIRST_ROUND_ARGS,
+  questions: [
+    ...FIRST_ROUND_ARGS.questions,
+    { ...FIRST_ROUND_ARGS.questions[0], title: 'Folder' },
+  ],
+};
+
+// A round whose one question's first choice approves an action.
+const APPROVES_ARGS = {
+  ...FIRST_ROUND_ARGS,
+  questions: [
+    {
+      ...FIRST_ROUND_ARGS.questions[0],
+      approves: [{ choice: 1, action: 'push main' }],
+    },
+  ],
+};
+
+const NOTICE_ARGS = {
+  title: 'Renamed the helper',
+  context: '`_load_cfg` is now `_load_config`.',
+};
+
+const NOTICES_ONLY_ARGS = {
+  heading: 'Done',
+  overview: 'Settled.',
+  notices: [NOTICE_ARGS],
+};
+
+const FINDING_ARGS = {
+  title: 'Stale cache',
+  origin: 'caused',
+  severity: 'important',
+  impact: 'Users see stale data after a reload.',
+  finding: 'The cache keeps entries after a reload.',
+  proof: '- `cache.ts:40` never clears',
+  choices: [
+    { text: 'Fix it now', reason: 'It is one line.' },
+    { text: 'Keep the cache', reason: 'Reloads are rare.' },
+  ],
+  recommend: 1,
+  recommend_action: 'fix_now',
+};
+
+interface RoutedSetup {
+  // The worker's route over ROUTE; null for none.
+  route?: Partial<PresenterRoute> | null;
+  running?: boolean;
+  intoTurn?: boolean;
+  profileOf?: (sessionId: string) => string | null;
+}
+
+// Forms over `toolSessionsFake` with the worker `row-w` routed to `row-mgr`,
+// whose chat row runs, and a chat that answers a profile for every `row-mgr…`
+// row; `sent` records chat's sends, `held` reads forms' held slot.
+function startRouted(setup: RoutedSetup = {}) {
+  const routes = new Map<string, PresenterRoute>();
+  if (setup.route !== null) {
+    routes.set(WORKER, { ...ROUTE, ...setup.route });
+  }
+  const sessions = toolSessionsFake(routes);
+  const sent: { sessionId: string; text: string; into: boolean }[] = [];
+  const harness = startMainPart(formsMainPart, {
+    dependencies: [
+      fakeChat(undefined, {
+        sent,
+        intoTurn: setup.intoTurn ?? false,
+        profileOf:
+          setup.profileOf ?? ((id) => (id.startsWith(PRESENTER) ? 'p' : null)),
+      }),
+      sessions.dependency,
+    ],
+    services: {
+      homeDir: '/home/user',
+      alerts: { setOpenCount() {} },
+      git: { originRepoName: () => Promise.resolve(null) } as never,
+    },
+  });
+  const chatRows = harness.state.publish(chatSessionSlot);
+  chatRows.set(PRESENTER, chatRow(PRESENTER, setup.running ?? true));
+  return {
+    harness,
+    sessions,
+    sent,
+    chatRows,
+    held: harness.state.read(formsHeldSlot, 'test'),
+    worker: sessions.connect(WORKER),
+    presenter: sessions.connect(PRESENTER),
+  };
+}
+
+// The worker's ask_round call, with whether it has settled.
+function callAskRound(
+  session: ToolSession,
+  args: unknown = FIRST_ROUND_ARGS,
+  signal: AbortSignal = live(),
+) {
+  let isSettled = false;
+  const result = session
+    .call('ask_round', args, { toolUseId: null, signal })
+    .finally(() => {
+      isSettled = true;
+    });
+  result.catch(() => undefined);
+  return { result, settled: () => isSettled };
+}
+
+function callTool(
+  session: ToolSession,
+  name: string,
+  args: unknown,
+): Promise<ToolResult> {
+  return session.call(name, args, { toolUseId: null, signal: live() });
+}
+
+function payloadOf(result: ToolResult): Record<string, unknown> {
+  return JSON.parse(result.content[0]?.text ?? '{}') as Record<
+    string,
+    unknown
+  >;
+}
+
+// The id of the worker's one held round; '' when none is held.
+function heldRoundId(routed: ReturnType<typeof startRouted>): string {
+  return routed.held.get(WORKER)?.[0]?.roundId ?? '';
+}
+
+function shownIn(routed: ReturnType<typeof startRouted>): string[] {
+  return shownRounds(routed.harness.sent).map((round) => round.sessionId);
+}
+
+// What the user's submit of the worker's shown round copies to the presenter.
+const ANSWER_COPY = {
+  sessionId: PRESENTER,
+  text: 'The user answered "row-w title"\'s form "Pick a name": question 1 → 2.',
+  into: false,
+};
+
+describe('presenter route', () => {
+  it('heldRound_RunningPresenter_SendsHandOffAndShowsNothing', async () => {
+    const routed = startRouted();
+
+    callAskRound(routed.worker);
+    await flush();
+
+    const roundId = heldRoundId(routed);
+    expect(shownIn(routed)).toEqual([]);
+    expect(routed.held.get(WORKER)).toEqual([
+      { roundId, presentIn: PRESENTER },
+    ]);
+    expect(routed.sent.map(({ sessionId, into }) => [sessionId, into])).toEqual(
+      [
+        [PRESENTER, true],
+        [PRESENTER, false],
+      ],
+    );
+    expect(routed.sent[1]?.text).toBe(routed.sent[0]?.text);
+    expect(routed.sent[0]?.text).toContain(`round ${roundId}`);
+    await routed.harness.stop();
+  });
+
+  it('heldRound_PresenterStops_ShowsInPresenter', async () => {
+    const routed = startRouted();
+    callAskRound(routed.worker);
+    await flush();
+
+    routed.chatRows.set(PRESENTER, chatRow(PRESENTER, false));
+    await flush();
+
+    expect(shownRounds(routed.harness.sent)).toEqual([
+      expect.objectContaining({
+        sessionId: PRESENTER,
+        ownerSessionId: WORKER,
+        label: 'Form from row-w title',
+      }),
+    ]);
+    expect(routed.held.get(WORKER)).toBeUndefined();
+    await routed.harness.stop();
+  });
+
+  // Breaks if pass_round shows a round held for another session, takes a bad
+  // index, or drops the changed recommend.
+  it.each([
+    {
+      case: 'a caller the round is not held for',
+      caller: 'row-other',
+      args: (roundId: string) => ({ round_id: roundId }),
+      expected: (roundId: string) =>
+        errorResult(`Round ${roundId} is held for another session's review.`),
+      recommend: null,
+    },
+    {
+      case: 'an unknown round',
+      caller: PRESENTER,
+      args: () => ({ round_id: 'r-gone' }),
+      expected: () =>
+        errorResult(
+          'Round r-gone is not held for review: it was shown, it ended, or no such round is open.',
+        ),
+      recommend: null,
+    },
+    {
+      case: 'an index past the round',
+      caller: PRESENTER,
+      args: (roundId: string) => ({
+        round_id: roundId,
+        items: [{ kind: 'question', index: 2, recommend: 1 }],
+      }),
+      expected: () =>
+        errorResult('Question 2: is not in the round, which has 1 question.'),
+      recommend: null,
+    },
+    {
+      case: 'an index that is no integer',
+      caller: PRESENTER,
+      args: (roundId: string) => ({
+        round_id: roundId,
+        items: [{ kind: 'question', index: 1.5 }],
+      }),
+      expected: () =>
+        errorResult(
+          'pass_round takes round_id (string), and optional items (list) and note (string).',
+        ),
+      recommend: null,
+    },
+    {
+      case: 'a changed recommend',
+      caller: PRESENTER,
+      args: (roundId: string) => ({
+        round_id: roundId,
+        items: [{ kind: 'question', index: 1, recommend: 2 }],
+      }),
+      expected: (roundId: string) =>
+        textResult(
+          `Round ${roundId} is shown to the user in this session. The answers go straight to "row-w title"'s waiting call; you get a one-line copy.`,
+        ),
+      recommend: 2,
+    },
+  ])('passRound_ $case', async ({ caller, args, expected, recommend }) => {
+    const routed = startRouted();
+    const callerSession =
+      caller === PRESENTER ? routed.presenter : routed.sessions.connect(caller);
+    callAskRound(routed.worker);
+    await flush();
+    const roundId = heldRoundId(routed);
+
+    const result = await callTool(callerSession, 'pass_round', args(roundId));
+    await flush();
+
+    expect(result).toEqual(expected(roundId));
+    const shown = shownRounds(routed.harness.sent);
+    expect(
+      shown.map(
+        (round) => (round.form.items.question?.[0] as Question).recommend,
+      ),
+    ).toEqual(recommend === null ? [] : [recommend]);
+    expect(shown.map((round) => round.sessionId)).toEqual(
+      recommend === null ? [] : [PRESENTER],
+    );
+    await routed.harness.stop();
+  });
+
+  it('passRound_UserSubmits_AnswersTheOwnerAndCopiesThePresenter', async () => {
+    const routed = startRouted();
+    const asked = callAskRound(routed.worker);
+    await flush();
+    await callTool(routed.presenter, 'pass_round', {
+      round_id: heldRoundId(routed),
+    });
+    await flush();
+
+    routed.harness.invoke(
+      'finish',
+      shownRounds(routed.harness.sent)[0]?.formId,
+      { kind: 'submitted', body: DENY_BODY },
+    );
+
+    expect(payloadOf(await asked.result)).toMatchObject({
+      outcome: 'submitted',
+    });
+    expect(routed.sent.at(-1)).toEqual(ANSWER_COPY);
+    await routed.harness.stop();
+  });
+
+  // Breaks if answer_round ignores the answers switch or an approving
+  // choice, finishes a round with items left, or shows one it finished.
+  it.each([
+    {
+      case: 'the answers switch off',
+      answersSwitch: false,
+      args: FIRST_ROUND_ARGS,
+      expected: (roundId: string) =>
+        errorResult(
+          `The answers switch is off for this session, so you may not answer round ${roundId}. Pass it to the user with pass_round.`,
+        ),
+      finishes: false,
+      shownChoices: null,
+    },
+    {
+      case: 'a question whose choice approves an action',
+      answersSwitch: true,
+      args: APPROVES_ARGS,
+      expected: () =>
+        errorResult(
+          'Question 1: has a choice that approves an action, so only the user may answer it. Leave it out of answers.',
+        ),
+      finishes: false,
+      shownChoices: null,
+    },
+    {
+      case: 'every item answered',
+      answersSwitch: true,
+      args: FIRST_ROUND_ARGS,
+      expected: (roundId: string) =>
+        textResult(
+          `Round ${roundId} is answered: "row-w title"'s call returns your answers, marked answered_by: reviewer.`,
+        ),
+      finishes: true,
+      shownChoices: null,
+    },
+    {
+      case: 'one of two questions answered',
+      answersSwitch: true,
+      args: TWO_QUESTIONS_ARGS,
+      expected: (roundId: string) =>
+        textResult(
+          `Round ${roundId} is shown to the user in this session with your 1 answers filled in; 1 items wait on the user.`,
+        ),
+      finishes: false,
+      shownChoices: [2, 0],
+    },
+  ])(
+    'answerRound_ $case',
+    async ({ answersSwitch, args, expected, finishes, shownChoices }) => {
+      const routed = startRouted({ route: { answers: answersSwitch } });
+      const asked = callAskRound(routed.worker, args);
+      await flush();
+      const roundId = heldRoundId(routed);
+
+      const result = await callTool(routed.presenter, 'answer_round', {
+        round_id: roundId,
+        answers: [{ kind: 'question', index: 1, entry: { choice: 2 } }],
+      });
+      await flush();
+
+      expect(result).toEqual(expected(roundId));
+      expect(asked.settled()).toBe(finishes);
+      if (finishes) {
+        expect(payloadOf(await asked.result)).toMatchObject({
+          outcome: 'submitted',
+          answered_by: 'reviewer',
+        });
+      }
+      expect(
+        shownRounds(routed.harness.sent).map((round) =>
+          round.draft?.answers.map((answer) => answer.choice),
+        ),
+      ).toEqual(shownChoices === null ? [] : [shownChoices]);
+      await routed.harness.stop();
+    },
+  );
+
+  // Breaks if a refused answer still finishes or shows the round, or a
+  // refusal loses its item prefix.
+  it.each([
+    {
+      case: 'an untouched entry',
+      args: FIRST_ROUND_ARGS,
+      call: (roundId: string) => ({
+        round_id: roundId,
+        answers: [{ kind: 'question', index: 1, entry: {} }],
+      }),
+      text: 'Question 1: answers nothing: pick a choice, or set not_applicable true.',
+    },
+    {
+      case: 'an answer to a notice',
+      args: { ...FIRST_ROUND_ARGS, notices: [NOTICE_ARGS] },
+      call: (roundId: string) => ({
+        round_id: roundId,
+        answers: [{ kind: 'notice', index: 1, entry: { choice: 1 } }],
+      }),
+      text: 'Notice 1: takes no answer.',
+    },
+    {
+      case: 'an item answered twice',
+      args: FIRST_ROUND_ARGS,
+      call: (roundId: string) => ({
+        round_id: roundId,
+        answers: [
+          { kind: 'question', index: 1, entry: { choice: 1 } },
+          { kind: 'question', index: 1, entry: { choice: 2 } },
+        ],
+      }),
+      text: 'Question 1: is listed twice in answers.',
+    },
+    {
+      case: 'an unknown kind',
+      args: FIRST_ROUND_ARGS,
+      call: (roundId: string) => ({
+        round_id: roundId,
+        answers: [{ kind: 'poll', index: 1, entry: { choice: 1 } }],
+      }),
+      text: 'answers names no item kind "poll".',
+    },
+    {
+      case: 'an index past the round',
+      args: FIRST_ROUND_ARGS,
+      call: (roundId: string) => ({
+        round_id: roundId,
+        answers: [{ kind: 'question', index: 3, entry: { choice: 1 } }],
+      }),
+      text: 'Question 3: is not in the round, which has 1 question.',
+    },
+    {
+      case: 'answers that are no list',
+      args: FIRST_ROUND_ARGS,
+      call: (roundId: string) => ({ round_id: roundId, answers: 'all' }),
+      text: 'answer_round takes round_id (string), answers (list of {kind, index, entry}), and optional items (list) and note (string).',
+    },
+    {
+      case: 'an items index that is no integer',
+      args: FIRST_ROUND_ARGS,
+      call: (roundId: string) => ({
+        round_id: roundId,
+        answers: [],
+        items: [{ kind: 'question', index: 1.5 }],
+      }),
+      text: 'answer_round takes round_id (string), answers (list of {kind, index, entry}), and optional items (list) and note (string).',
+    },
+    {
+      case: 'a notices-only round',
+      args: NOTICES_ONLY_ARGS,
+      call: (roundId: string) => ({ round_id: roundId, answers: [] }),
+      text: 'The round has nothing to answer: pass it with pass_round.',
+    },
+  ])('answerRound_Refuses: $case', async ({ args, call, text }) => {
+    const routed = startRouted({ route: { answers: true } });
+    const asked = callAskRound(routed.worker, args);
+    await flush();
+
+    const result = await callTool(
+      routed.presenter,
+      'answer_round',
+      call(heldRoundId(routed)),
+    );
+    await flush();
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain(text);
+    expect(asked.settled()).toBe(false);
+    expect(shownIn(routed)).toEqual([]);
+    await routed.harness.stop();
+  });
+
+  // Breaks if the count of items left leaves out a kind.
+  it('answerRound_SomeAnswered_CountsWhatIsLeft', async () => {
+    const routed = startRouted({ route: { answers: true } });
+    callAskRound(routed.worker, {
+      ...TWO_QUESTIONS_ARGS,
+      findings: [FINDING_ARGS],
+    });
+    await flush();
+    const roundId = heldRoundId(routed);
+
+    const result = await callTool(routed.presenter, 'answer_round', {
+      round_id: roundId,
+      answers: [{ kind: 'question', index: 1, entry: { choice: 2 } }],
+    });
+
+    expect(result).toEqual(
+      textResult(
+        `Round ${roundId} is shown to the user in this session with your 1 answers filled in; 2 items wait on the user.`,
+      ),
+    );
+    await routed.harness.stop();
+  });
+
+  // Breaks if the reviewer's entry carries the user's own Don't-ask signal.
+  it('answerRound_DropsDontAsk', async () => {
+    const routed = startRouted({ route: { answers: true } });
+    const asked = callAskRound(routed.worker);
+    await flush();
+
+    await callTool(routed.presenter, 'answer_round', {
+      round_id: heldRoundId(routed),
+      answers: [
+        {
+          kind: 'question',
+          index: 1,
+          entry: { choice: 2, dont_ask: true, dont_ask_reason: 'x' },
+        },
+      ],
+    });
+
+    const [answer] = payloadOf(await asked.result).answers as Record<
+      string,
+      unknown
+    >[];
+    expect(answer).toMatchObject({ choice: 2 });
+    expect(answer).not.toHaveProperty('dont_ask');
+    expect(answer).not.toHaveProperty('dont_ask_reason');
+    await routed.harness.stop();
+  });
+
+  // Breaks if the copy goes on a cancel, or to an owner answering its own
+  // round.
+  it.each([
+    {
+      case: 'a routed round the user submits',
+      route: {},
+      kind: 'submitted' as const,
+      copies: [ANSWER_COPY],
+    },
+    {
+      case: 'a routed round the user cancels',
+      route: {},
+      kind: 'cancelled' as const,
+      copies: [],
+    },
+    {
+      case: 'an unrouted round the user submits',
+      route: null,
+      kind: 'submitted' as const,
+      copies: [],
+    },
+  ])('answerCopy_ $case', async ({ route, kind, copies }) => {
+    const routed = startRouted({
+      route,
+      running: false,
+      profileOf: () => 'p',
+    });
+    const asked = callAskRound(routed.worker);
+    await flush();
+    const sentBefore = routed.sent.length;
+
+    routed.harness.invoke(
+      'finish',
+      shownRounds(routed.harness.sent)[0]?.formId,
+      { kind, body: DENY_BODY },
+    );
+    await asked.result;
+
+    expect(routed.sent.slice(sentBefore)).toEqual(copies);
+    await routed.harness.stop();
+  });
+
+  // Breaks if a round is held without a review or a running presenter, or a
+  // hold sends a hand-off to a session with no chat.
+  it.each([
+    {
+      case: 'reviews, presenter not running',
+      setup: { running: false },
+      shownIn: [PRESENTER],
+      isHeld: false,
+    },
+    {
+      case: 'no review, presenter running',
+      setup: { route: { reviews: false } },
+      shownIn: [PRESENTER],
+      isHeld: false,
+    },
+    {
+      case: 'reviews, presenter running, no chat profile',
+      setup: { profileOf: () => null },
+      shownIn: [],
+      isHeld: true,
+    },
+  ])('holdDecision_ $case', async ({ setup, shownIn: shownSessions, isHeld }) => {
+    const routed = startRouted(setup);
+
+    callAskRound(routed.worker);
+    await flush();
+
+    expect(shownIn(routed)).toEqual(shownSessions);
+    expect(routed.held.get(WORKER)?.length ?? 0).toBe(isHeld ? 1 : 0);
+    expect(routed.sent).toEqual([]);
+    await routed.harness.stop();
+  });
+
+  it('heldRound_OwnerCancels_LeavesTheSlot', async () => {
+    const routed = startRouted();
+    const abort = new AbortController();
+    const asked = callAskRound(routed.worker, FIRST_ROUND_ARGS, abort.signal);
+    await flush();
+    expect(routed.held.get(WORKER)).toHaveLength(1);
+
+    abort.abort();
+    await Promise.allSettled([asked.result]);
+    await flush();
+
+    expect(routed.held.get(WORKER)).toBeUndefined();
+    expect(shownIn(routed)).toEqual([]);
+    await routed.harness.stop();
+  });
+
+  // Breaks if a presenting session that ends the turn the hand-off reached
+  // leaves the round held, or an earlier turn's end releases it.
+  it.each([
+    {
+      case: 'a hand-off into the turn, then the turn ends',
+      intoTurn: true,
+      events: ['chat.turnFinished'],
+      shownSessions: [PRESENTER],
+    },
+    {
+      case: 'a hand-off by send, then an earlier turn ends',
+      intoTurn: false,
+      events: ['chat.turnFinished'],
+      shownSessions: [],
+    },
+    {
+      case: 'a hand-off by send, then its turn starts and ends',
+      intoTurn: false,
+      events: ['chat.turnStarted', 'chat.turnFinished'],
+      shownSessions: [PRESENTER],
+    },
+  ])('heldRound_TurnEnds_ $case', async ({ intoTurn, events, shownSessions }) => {
+    const routed = startRouted({ intoTurn });
+    callAskRound(routed.worker);
+    await flush();
+
+    for (const event of events) {
+      routed.harness.emit(
+        event,
+        event === 'chat.turnFinished'
+          ? { sessionId: PRESENTER, how: 'idle' }
+          : { sessionId: PRESENTER },
+      );
+    }
+    await flush();
+
+    expect(shownIn(routed)).toEqual(shownSessions);
+    expect(routed.held.get(WORKER)?.length ?? 0).toBe(
+      shownSessions.length === 0 ? 1 : 0,
+    );
+    await routed.harness.stop();
+  });
+
+  it('heldRound_HoldMoves_TellsTheNewPresenter', async () => {
+    const routed = startRouted();
+    routed.chatRows.set('row-mgr2', chatRow('row-mgr2', true));
+    callAskRound(routed.worker);
+    await flush();
+    const roundId = heldRoundId(routed);
+
+    routed.sessions.routes.set(WORKER, { ...ROUTE, presentIn: 'row-mgr2' });
+    routed.sessions.changed();
+    await flush();
+
+    expect(routed.held.get(WORKER)).toEqual([
+      { roundId, presentIn: 'row-mgr2' },
+    ]);
+    expect(
+      routed.sent
+        .filter(({ sessionId }) => sessionId === 'row-mgr2')
+        .map(({ into }) => into),
+    ).toEqual([true, false]);
+    expect(shownIn(routed)).toEqual([]);
+    await routed.harness.stop();
   });
 });
 

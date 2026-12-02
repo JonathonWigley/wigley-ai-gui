@@ -13,6 +13,18 @@ import { findingCardsText } from './kinds/finding/finding-text';
 
 useBuiltInFindingOrigins();
 
+describe('formsTools', () => {
+  // Breaks if a review tool is dropped from the list or the order changes.
+  it('formsTools_ListsTheFourToolsInOrder', () => {
+    expect(formsTools(BUILT_IN_KINDS).map((each) => each.name)).toEqual([
+      'ask_round',
+      'collect_last_round',
+      'pass_round',
+      'answer_round',
+    ]);
+  });
+});
+
 describe('findingCardsText', () => {
   it('findingCardsText_BuiltIns_ListsEachCard', () => {
     expect(findingCardsText()).toBe(

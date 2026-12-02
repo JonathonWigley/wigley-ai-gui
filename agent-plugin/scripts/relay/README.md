@@ -4,7 +4,7 @@
 
 - **The two tools** — `ask_round` and `collect_last_round`: their arguments, the question fields `kind`,
   `choice_reasons` and `settle_audit`, the grouped finding card, the payload they return with its grouped finding
-  answers, layouts, what the caller does on each outcome, the wake and the settle-audit line; also the server's six
+  answers, layouts, what the caller does on each outcome, the wake and the settle-audit line; also the server's eight
   form tools, the audio picker's two named there.
 - **Saved forms** — the folder, the file format readers of the saved files read with its `probes`,
   `repeat_probes` and `settle_audit_due` fields, replay, hand-back, restart, and pruning.
@@ -38,7 +38,8 @@ starter hold no forms logic ([Boundary rules](#boundary-rules)).
 
 ## The two tools
 
-The server, `auri`, registers six form tools: the two tools for forms below, the
+The server, `auri`, registers eight form tools: the two tools for forms below, the two
+review tools a reviewing session calls (`pass_round` and `answer_round`, below), the
 feature primer's two ([The feature primer](#the-feature-primer)) and the audio picker's two
 (`open_audio_picker` and `collect_last_audio_picker`; their arguments and payload are in
 the app's `docs/features/audio-picker/design.md` § Tool contract). The app's tool list also holds
@@ -173,6 +174,21 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   form already open, or returns the last finished form's answers again. When to call it
   is under [Outcomes](#outcomes).
 
+- **`pass_round`** — takes `round_id`, optional `items` (per item `kind`, `index`, and a
+  changed `recommend`, `rationale` or `recommend_action`) and optional `note`, and shows a
+  form the app holds for the calling session's review in that session, headed
+  `Form from <session>`. The asking session's waiting call returns the user's answers, and
+  the reviewing session gets a one-line copy. The app holds a form for review when a
+  plugin's presenter route sends a session's forms to a reviewing session whose process
+  runs; it then sends the reviewing session a message naming the round and its items.
+
+- **`answer_round`** — takes `round_id`, `answers` (per item `kind`, `index` and `entry`,
+  the answer as the saved body holds it) and the same optional `items` and `note`. It
+  fails while the reviewing session's answers switch is off, and for an item with a choice
+  that approves an action. When every question and finding is answered, the asking call
+  returns the answers at once with `answered_by: "reviewer"`; otherwise the form shows
+  with the answers filled in.
+
 One form is open per session at a time. While the user is still answering a form, an
 `ask_round` for a different form — queued behind another call, a re-send, or a fresh
 call — waits until the user submits or cancels the open form in the app, then opens. When
@@ -286,6 +302,9 @@ the line.
 A result carrying `earlier_heading` holds the answers to that earlier form, not to the
 form just sent: the caller reads them as the earlier form's answers, then sends its
 form again.
+
+A result carrying `answered_by` (`"reviewer"`) holds answers the reviewing session gave
+through `answer_round`, not the user's.
 
 A call that fails, or a form whose reply was lost, is not an absent tool. The caller
 calls `collect_last_round` first and reads its outcome by this table: the lost reply may

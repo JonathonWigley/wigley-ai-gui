@@ -8,6 +8,7 @@ import {
   type MainItemKind,
   type Notice,
   type Question,
+  type Round,
   RoundError,
 } from '../contract';
 import { findingOrigins } from '../finding-origins';
@@ -21,6 +22,7 @@ import { createKindRegistry } from './kinds/registry';
 import { roundErrorText, roundPayload } from './mcp-wording';
 import {
   answersResult,
+  approvesAnyChoice,
   fingerprint,
   handedBackResult,
   noRoundResult,
@@ -29,6 +31,8 @@ import {
   readFormBody,
   recommendedBody,
   requireKnownLayouts,
+  type ReviewedItem,
+  reviewedRound,
 } from './round';
 import { autoAnsweredPayload, createRoundType } from './round-type';
 
@@ -1859,31 +1863,46 @@ describe('round results', () => {
   it.each([
     {
       name: 'draft',
-      result: () => answersResult(BUILT_IN_KINDS, round, 'draft', blank, false),
+      result: () =>
+        answersResult(BUILT_IN_KINDS, round, 'draft', blank, false, 'user'),
       reason: { kind: 'stillOpen' },
     },
     {
       name: 'submitted',
       result: () =>
-        answersResult(BUILT_IN_KINDS, round, 'submitted', blank, false),
+        answersResult(BUILT_IN_KINDS, round, 'submitted', blank, false, 'user'),
       reason: { kind: 'finished' },
     },
     {
       name: 'cancelled',
       result: () =>
-        answersResult(BUILT_IN_KINDS, round, 'cancelled', blank, false),
+        answersResult(BUILT_IN_KINDS, round, 'cancelled', blank, false, 'user'),
       reason: { kind: 'finished' },
     },
     {
       name: 'auto_answered',
       result: () =>
-        answersResult(BUILT_IN_KINDS, round, 'auto_answered', blank, false),
+        answersResult(
+          BUILT_IN_KINDS,
+          round,
+          'auto_answered',
+          blank,
+          false,
+          'user',
+        ),
       reason: { kind: 'autoAnswered' },
     },
     {
       name: 'handed-back',
       result: () =>
-        handedBackResult(BUILT_IN_KINDS, round, 'submitted', blank, false),
+        handedBackResult(
+          BUILT_IN_KINDS,
+          round,
+          'submitted',
+          blank,
+          false,
+          'user',
+        ),
       reason: { kind: 'handedBack', heading: 'H' },
     },
     {
@@ -1898,6 +1917,237 @@ describe('round results', () => {
     },
   ])('gives a $name result the reason $reason.kind', ({ result, reason }) => {
     expect(result().reason).toEqual(reason);
+  });
+});
+
+// The built-in kind with this id.
+function builtInKind(id: string): MainItemKind {
+  const kind = BUILT_IN_KINDS.find((each) => each.spec.id === id);
+  if (kind === undefined) {
+    throw new Error(`no built-in kind ${id}`);
+  }
+  return kind;
+}
+
+describe('reviewedRound', () => {
+  // Parsed inside each test: the finding's origin registers only then.
+  const reviewRound = () =>
+    parseRound(BUILT_IN_KINDS, {
+      heading: 'H',
+      overview: 'Two things.',
+      questions: [question()],
+      findings: [
+        finding({
+          choices: [
+            { text: 'Fix it', reason: 'One line.' },
+            { text: 'Later', reason: 'Rare.', action: 'follow_up' },
+          ],
+        }),
+      ],
+      notices: [notice()],
+    });
+  const shownQuestion = (round: Round) =>
+    (round.items.question ?? [])[0] as Question;
+  const shownFinding = (round: Round) =>
+    (round.items.finding ?? [])[0] as Finding;
+
+  // Breaks if an override is dropped, a field it does not name changes, or
+  // recommend_action alone keeps a recommend outside its action.
+  it.each([
+    {
+      case: 'a question recommend and rationale',
+      items: [
+        { kind: 'question', index: 1, recommend: 2, rationale: 'B fits.' },
+      ],
+      kind: 'question',
+      item: (round: Round) => ({
+        ...shownQuestion(round),
+        recommend: 2,
+        rationale: 'B fits.',
+      }),
+    },
+    {
+      case: 'a finding recommend and recommend_action',
+      items: [
+        {
+          kind: 'finding',
+          index: 1,
+          recommend: 2,
+          recommend_action: 'follow_up',
+        },
+      ],
+      kind: 'finding',
+      item: (round: Round) => ({
+        ...shownFinding(round),
+        recommend: 2,
+        recommend_action: 'follow_up',
+      }),
+    },
+    {
+      case: 'a finding recommend_action with no choices alone',
+      items: [{ kind: 'finding', index: 1, recommend_action: 'leave_it' }],
+      kind: 'finding',
+      item: (round: Round) => ({
+        ...shownFinding(round),
+        recommend: null,
+        recommend_action: 'leave_it',
+      }),
+    },
+  ])('reviewedRound_Overrides_ChangesTheItem: $case', ({ items, kind, item }) => {
+    const round = reviewRound();
+
+    const reviewed = reviewedRound(BUILT_IN_KINDS, round, items, '');
+
+    expect(reviewed.items[kind]).toEqual([item(round)]);
+    expect(reviewed.overview).toBe('Two things.');
+  });
+
+  // Breaks if a refused field passes, or an entry naming no item is skipped.
+  it.each([
+    {
+      case: 'a recommend past the choices',
+      items: [{ kind: 'question', index: 1, recommend: 5 }],
+      text: "Question 1: 'Naming' has 2 choices; recommend was 5. Use a number from 1 to 2.",
+    },
+    {
+      case: "a finding's rationale",
+      items: [{ kind: 'finding', index: 1, rationale: 'x' }],
+      text: 'Finding 1: unknown field(s) rationale.',
+    },
+    {
+      case: "a notice's recommend",
+      items: [{ kind: 'notice', index: 1, recommend: 1 }],
+      text: 'Notice 1: unknown field(s) recommend.',
+    },
+    {
+      case: 'an index past the kind',
+      items: [{ kind: 'question', index: 3, recommend: 1 }],
+      text: 'Question 3: is not in the round, which has 1 question.',
+    },
+    {
+      case: 'an item listed twice',
+      items: [
+        { kind: 'question', index: 1, recommend: 1 },
+        { kind: 'question', index: 1, recommend: 2 },
+      ],
+      text: 'Question 1: is listed twice in items.',
+    },
+    {
+      case: 'an unknown kind',
+      items: [{ kind: 'poll', index: 1, recommend: 1 }],
+      text: 'ask_round items names no item kind "poll".',
+    },
+  ])(
+    'reviewedRound_Overrides_Refuses: $case',
+    ({ items, text }: { items: ReviewedItem[]; text: string }) => {
+      let thrown: unknown = null;
+      try {
+        reviewedRound(BUILT_IN_KINDS, reviewRound(), items, '');
+      } catch (error) {
+        thrown = error;
+      }
+
+      expect(thrown).toBeInstanceOf(RoundError);
+      expect(roundErrorText(BUILT_IN_KINDS, thrown as RoundError)).toContain(
+        text,
+      );
+    },
+  );
+
+  // Breaks if the note is dropped, written with no overview's leading space
+  // rule, or an empty note changes the overview.
+  it.each([
+    {
+      case: 'after the overview',
+      overview: 'Two things.',
+      note: ' See B. ',
+      shown: 'Two things. **Review note:** See B.',
+    },
+    {
+      case: 'alone with no overview',
+      overview: '',
+      note: 'See B.',
+      shown: '**Review note:** See B.',
+    },
+    {
+      case: 'left out when blank',
+      overview: 'Two things.',
+      note: '  ',
+      shown: 'Two things.',
+    },
+  ])('reviewedRound_Note_ $case', ({ overview, note, shown }) => {
+    const round = reviewRound();
+
+    const reviewed = reviewedRound(
+      BUILT_IN_KINDS,
+      { ...round, overview },
+      [],
+      note,
+    );
+
+    expect(reviewed.overview).toBe(shown);
+    expect(reviewed.items).toEqual(round.items);
+  });
+});
+
+// Breaks if a kind's fingerprint stops being args-shaped, which pass_round
+// relies on to build a reviewed item.
+describe('fingerprintContent', () => {
+  const fixtures: Record<string, Record<string, unknown>> = {
+    question: question({ approves: [{ choice: 1, action: 'push main' }] }),
+    finding: finding({ action_reasons: { follow_up: 'Later is fine.' } }),
+    notice: notice({ badge: 'Decided' }),
+  };
+
+  it.each(
+    BUILT_IN_KINDS.flatMap((kind) =>
+      [null, 'compact'].map((layout) => ({
+        id: kind.spec.id,
+        layout,
+      })),
+    ),
+  )('fingerprintContent_ParsesBackToTheItem: $id, layout $layout', ({
+    id,
+    layout,
+  }) => {
+    const kind = builtInKind(id);
+    const at = { at: 'item', kind: id, number: 1 } as const;
+    const withLayout = (args: object) =>
+      layout === null ? args : { ...args, layout };
+    const item = kind.parse(withLayout(fixtures[id] ?? {}), at);
+
+    expect(
+      kind.parse(
+        withLayout(kind.fingerprintContent(item) as Record<string, unknown>),
+        at,
+      ),
+    ).toEqual(item);
+  });
+});
+
+// Breaks if an approving choice can be answered by the reviewer, or a kind
+// that approves nothing is refused.
+describe('approvesAnyChoice', () => {
+  it.each([
+    {
+      case: 'a question with approves',
+      id: 'question',
+      args: question({ approves: [{ choice: 2, action: 'push main' }] }),
+      approves: true,
+    },
+    {
+      case: 'a question without approves',
+      id: 'question',
+      args: question(),
+      approves: false,
+    },
+    { case: 'a finding', id: 'finding', args: finding(), approves: false },
+    { case: 'a notice', id: 'notice', args: notice(), approves: false },
+  ])('approvesAnyChoice_ $case', ({ id, args, approves }) => {
+    const kind = builtInKind(id);
+    const item = kind.parse(args, { at: 'item', kind: id, number: 1 });
+
+    expect(approvesAnyChoice(kind, item, 1)).toBe(approves);
   });
 });
 
@@ -1963,6 +2213,7 @@ describe('a registered kind', () => {
       'submitted',
       recommendedBody(kinds, round),
       false,
+      'user',
     );
 
     expect(Object.keys(roundPayload(kinds, result))).toEqual([
@@ -1984,6 +2235,7 @@ describe('a registered kind', () => {
       'submitted',
       recommendedBody(kinds, round),
       false,
+      'user',
     );
 
     expect(result.results.poll).toEqual([
@@ -1999,6 +2251,7 @@ describe('a registered kind', () => {
       'submitted',
       recommendedBody(kinds, round),
       false,
+      'user',
     );
 
     expect(roundPayload(kinds, result).summary).toBe(
@@ -2014,6 +2267,7 @@ describe('a registered kind', () => {
       'submitted',
       readFormBody(kinds, round, {}),
       false,
+      'user',
     );
 
     expect(readFormBody(kinds, round, {}).poll_answers).toEqual([]);
@@ -2049,6 +2303,7 @@ describe('a registered kind', () => {
       'submitted',
       readFormBody(BUILT_IN_KINDS, round, {}),
       false,
+      'user',
     );
 
     expect(readFormBody(BUILT_IN_KINDS, round, {})).not.toHaveProperty(

@@ -167,4 +167,5 @@ export const noticeKind: MainItemKind<Notice, NoticeComment, NoticeResult> = {
     }
     return result;
   },
+  reviewText: (notice) => `"${notice.title}" (${notice.badge})`,
 };

@@ -12,6 +12,7 @@ import {
   fakeSessions,
   previewSessions,
   SUBMITTED,
+  toolSessionsFake,
 } from '../../agent-form-fakes.test-support';
 import {
   type SessionsMainExports,
@@ -84,6 +85,8 @@ function recordingSessions() {
         contributeTools: () => consumer.track({ dispose() {} }),
         addCloseGuard: () => consumer.track({ dispose() {} }),
         connect: sessions.connect,
+        presenterOf: () => null,
+        onPresenterChanged: () => consumer.track({ dispose() {} }),
       }) as unknown as SessionsMainExports,
   );
   return { calls: sessions.calls, dependency };
@@ -433,6 +436,53 @@ describe('audio-picker main part', () => {
     });
     expect(contribution?.options?.offline).not.toHaveProperty(
       'collect_last_audio_picker',
+    );
+    await harness.stop();
+  });
+
+  // Breaks if the picker's service loses its routing, or a reviewing route
+  // holds a picker.
+  it('routedOwner_PickerShowsInPresenter', async () => {
+    const sessions = toolSessionsFake(
+      new Map([
+        [
+          'row-w',
+          {
+            presentIn: 'row-mgr',
+            reviews: true,
+            answers: false,
+            reviewNote: '',
+          },
+        ],
+      ]),
+    );
+    const harness = startMainPart(audioPickerMainPart, {
+      dependencies: [fakeChat(), sessions.dependency],
+      drive: true,
+      services: {
+        homeDir,
+        alerts: { setOpenCount() {} },
+        git: { originRepoName: () => Promise.resolve(null) } as never,
+      },
+    });
+    await driveActionsAdded(harness);
+
+    void sessions
+      .connect('row-w')
+      .call(OPEN_AUDIO_PICKER_TOOL, samplePickerArgs(SOUNDS_DIR, posixPaths), {
+        toolUseId: null,
+        signal: new AbortController().signal,
+      })
+      .catch(() => undefined);
+
+    await vi.waitFor(() =>
+      expect(shownPickers(harness)).toEqual([
+        expect.objectContaining({
+          sessionId: 'row-mgr',
+          ownerSessionId: 'row-w',
+          label: 'Audio picker from row-w title',
+        }),
+      ]),
     );
     await harness.stop();
   });

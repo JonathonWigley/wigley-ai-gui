@@ -16,11 +16,13 @@ import {
 } from '../../../shared/agent-forms/form-service';
 import { createFolderFormStore } from '../../../shared/agent-forms/form-store';
 import { createMemoryFormStore } from '../../../shared/agent-forms/memory-form-store';
+import { presenterRouting } from '../../../shared/agent-forms/presenter-routing';
 import { createAgentFormToolSession } from '../../../shared/agent-forms/tool-session';
 import { callEach } from '../../../shared/call-each';
 import { chatMainKey } from '../../chat/contract';
 import {
   DRIVE_SESSION_DEFAULTS,
+  editableTitle,
   type SessionsMainEvents,
   type SessionsMainExports,
   sessionsMainKey,
@@ -41,6 +43,17 @@ type PrimerApi = MainApi<
   Record<never, never>,
   QualifiedEvents<'sessions', SessionsMainEvents>
 >;
+
+// The owning session's title in a routed primer's label: its editable title,
+// else its row label, else its id.
+function ownerTitle(
+  sessions: Pick<SessionsMainExports, 'titles' | 'label'>,
+  sessionId: string,
+): string {
+  const titles = sessions.titles(sessionId);
+  const title = titles === null ? '' : editableTitle(titles);
+  return title || sessions.label(sessionId) || sessionId;
+}
 
 // Opens primers in a drive run's sessions and reads their answers:
 // `primer.openPrimer` and `primer.answers`, as `addAgentFormDriveActions` runs
@@ -113,6 +126,11 @@ export const primerMainPart: MainPart<typeof primerManifest> = {
       createAgentFormService({
         type: primerType,
         presenter,
+        // Shown at once in the presenting session: a primer is never held.
+        routing: presenterRouting({
+          routes: sessions,
+          label: (owner) => `Primer from ${ownerTitle(sessions, owner)}`,
+        }),
         store,
         wake: createChatFormWake(chat, services.log),
         defaultDeadlineSeconds,

@@ -3,10 +3,20 @@ import {
   textResult,
   type ToolDefinition,
 } from '../../sessions/contract';
-import { MAX_ENTRIES, type MainItemKind } from '../contract';
+import { FINDING_ACTIONS, MAX_ENTRIES, type MainItemKind } from '../contract';
 import { findingOrigins } from '../finding-origins';
+import { recommendActionDescription } from './kinds/finding/finding-format';
 import { cardKindsText, findingCardsText } from './kinds/finding/finding-text';
-import { ROUND_COLLECT_TOOL, ROUND_OPEN_TOOL } from './mcp-wording';
+import {
+  QUESTION_RATIONALE_DESCRIPTION,
+  QUESTION_RECOMMEND_DESCRIPTION,
+} from './kinds/question/question-format';
+import {
+  ROUND_ANSWER_TOOL,
+  ROUND_COLLECT_TOOL,
+  ROUND_OPEN_TOOL,
+  ROUND_PASS_TOOL,
+} from './mcp-wording';
 
 // The card sentence's proof clause: the cards whose origin requires proof
 // also show it; '' when no registered origin requires proof.
@@ -115,10 +125,94 @@ const COLLECT_LAST_ROUND_DESCRIPTION =
   "answers fill in. After an 'auto_answered' form it returns that result " +
   'again.';
 
-// The two forms tools as MCP tools/list publishes them. ask_round's item
-// lists come from the same kinds parseRound validates with, in their order, so
-// the schema and the validator agree, but for one case: the validator still
-// reads a question's legacy `question` as its summary.
+const PASS_ROUND_DESCRIPTION =
+  "Pass a form another session's agent asked, which the app holds for your " +
+  'review, to the user in this session. The app sends you a message naming ' +
+  "each held form's round id, items and recommendations; name the round in " +
+  'round_id. In items, change a recommendation where you know better: kind ' +
+  'and index (1-based within that kind) name the item; recommend sets the ' +
+  'recommended choice of a question or a finding, rationale a question\'s ' +
+  "rationale, and recommend_action a finding's recommended action (send " +
+  'recommend too when that action has choices). Items you leave out keep the ' +
+  "asking agent's recommendation. note draws under the form's overview. The " +
+  "form shows in this session headed 'Form from <session>', and the user's " +
+  "answers go straight back to the asking agent's waiting call; you get a " +
+  'one-line copy. Only the session the round is held for may pass it.';
+
+const ANSWER_ROUND_DESCRIPTION =
+  'Answer a form held for your review yourself, while the user has turned ' +
+  "on this session's Answers forms switch. In answers, send one entry per " +
+  'item you are sure of: kind and index (1-based within that kind) name the ' +
+  "item, and entry is its answer as the form's saved body holds it — a " +
+  'question {choice, notes?}, a finding {choice, action, notes?} with choice ' +
+  '0 for an action picked alone, or {not_applicable: true}. An item with a ' +
+  "choice that approves an action is the user's alone: leave it out. items " +
+  'and note change what the user sees, as in pass_round. When every question ' +
+  "and finding has an answer, the asking agent's call returns your answers " +
+  'at once, marked answered_by: reviewer; otherwise the form shows to the ' +
+  'user in this session with your answers filled in. With the switch off ' +
+  'the call fails: pass the round with pass_round.';
+
+const REVIEW_ROUND_ID_SCHEMA = {
+  type: 'string',
+  description: 'The round id from the review message.',
+};
+
+const REVIEW_NOTE_SCHEMA = {
+  type: 'string',
+  description:
+    "A short note for the user, drawn under the form's overview. Inline " +
+    'markdown only.',
+};
+
+const REVIEW_KIND_SCHEMA = {
+  type: 'string',
+  description: "The item's kind: questions are question, findings finding.",
+};
+
+const REVIEW_INDEX_SCHEMA = {
+  type: 'integer',
+  minimum: 1,
+  description: "The item's 1-based number within its kind.",
+};
+
+// The review tools' changed recommendations. Built on each call, since
+// recommend_action's text follows the registered origins.
+function reviewItemsSchema(): Record<string, unknown> {
+  return {
+    type: 'array',
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['kind', 'index'],
+      properties: {
+        kind: REVIEW_KIND_SCHEMA,
+        index: REVIEW_INDEX_SCHEMA,
+        recommend: {
+          type: 'integer',
+          minimum: 1,
+          description: QUESTION_RECOMMEND_DESCRIPTION,
+        },
+        rationale: {
+          type: 'string',
+          description: QUESTION_RATIONALE_DESCRIPTION,
+        },
+        recommend_action: {
+          type: 'string',
+          enum: [...FINDING_ACTIONS],
+          description: recommendActionDescription(),
+        },
+      },
+    },
+    description: 'Changed recommendations, one per item.',
+  };
+}
+
+// The forms tools as MCP tools/list publishes them: ask_round,
+// collect_last_round, then the review tools pass_round and answer_round.
+// ask_round's item lists come from the same kinds parseRound validates with,
+// in their order, so the schema and the validator agree, but for one case:
+// the validator still reads a question's legacy `question` as its summary.
 export function formsTools(kinds: readonly MainItemKind[]): ToolDefinition[] {
   return [
     {
@@ -163,8 +257,63 @@ export function formsTools(kinds: readonly MainItemKind[]): ToolDefinition[] {
         },
       },
     },
+    {
+      name: ROUND_PASS_TOOL,
+      description: PASS_ROUND_DESCRIPTION,
+      inputSchema: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['round_id'],
+        properties: {
+          round_id: REVIEW_ROUND_ID_SCHEMA,
+          items: reviewItemsSchema(),
+          note: REVIEW_NOTE_SCHEMA,
+        },
+      },
+    },
+    {
+      name: ROUND_ANSWER_TOOL,
+      description: ANSWER_ROUND_DESCRIPTION,
+      inputSchema: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['round_id', 'answers'],
+        properties: {
+          round_id: REVIEW_ROUND_ID_SCHEMA,
+          answers: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['kind', 'index', 'entry'],
+              properties: {
+                kind: REVIEW_KIND_SCHEMA,
+                index: REVIEW_INDEX_SCHEMA,
+                entry: {
+                  type: 'object',
+                  description:
+                    "The item's answer as the form's saved body holds it.",
+                },
+              },
+            },
+            description: 'Your answers, one per item you are sure of.',
+          },
+          items: reviewItemsSchema(),
+          note: REVIEW_NOTE_SCHEMA,
+        },
+      },
+    },
   ];
 }
+
+// pass_round's and answer_round's answer while the app is closed: no form is
+// held, and the asking session sends its form again once the app opens.
+export const REVIEW_OFFLINE: OfflineAnswer = {
+  result: textResult(
+    'The app is closed, so no form is held for review. The asking session sends its form again once the app opens.',
+  ),
+  replay: false,
+};
 
 // ask_round's answer while the app is closed: the agent takes the recommended
 // picks, as a headless session does. collect_last_round has none, so it

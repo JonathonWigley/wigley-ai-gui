@@ -1,5 +1,9 @@
-import type { AgentFormPresenter } from '../../../contracts/agent-forms';
+import type {
+  AgentFormHolds,
+  AgentFormPresenter,
+} from '../../../contracts/agent-forms';
 import type { Disposable } from '../../../contracts/disposable';
+import type { KeyedSlotWriter } from '../../../contracts/state';
 import type {
   DriveHost,
   MainApi,
@@ -23,7 +27,12 @@ import {
 import { createFolderFormStore } from '../../../shared/agent-forms/form-store';
 import { createMemoryFormStore } from '../../../shared/agent-forms/memory-form-store';
 import { errorText } from '../../../shared/error-text';
-import { chatMainKey, type ChatMainExports } from '../../chat/contract';
+import {
+  type ChatMainEvents,
+  chatMainKey,
+  type ChatMainExports,
+  chatSessionSlot,
+} from '../../chat/contract';
 import {
   DRIVE_SESSION_DEFAULTS,
   type SessionsMainEvents,
@@ -37,7 +46,9 @@ import {
   type FormsChannel,
   formsConfirmsSlot,
   type FormsMainExports,
+  formsHeldSlot,
   type FormsService,
+  type HeldRound,
   type MainItemKind,
   type Round,
   SAVED_ROUNDS_FOLDER,
@@ -54,9 +65,15 @@ import {
 import { registerDemoSteps } from './demo-steps';
 import { BUILT_IN_KINDS } from './kinds/formats';
 import { createKindRegistry } from './kinds/registry';
-import { ROUND_OPEN_TOOL } from './mcp-wording';
+import {
+  ROUND_ANSWER_TOOL,
+  ROUND_OPEN_TOOL,
+  ROUND_PASS_TOOL,
+} from './mcp-wording';
 import { createLayoutPreview } from './preview/layout-preview';
 import { PREVIEW_ROUND_ARGS } from './preview/preview-round';
+import { createReviewHold } from './review';
+import { createReviewTools } from './review-tools';
 import { recommendedBody } from './round';
 import {
   autoAnsweredPayload,
@@ -69,13 +86,18 @@ import {
   SELFTEST_LAYOUTS,
 } from './selftest-script';
 import { contributeFormsTools } from './tool-contribution';
-import { ASK_ROUND_OFFLINE, formsTools } from './tool-definitions';
+import {
+  ASK_ROUND_OFFLINE,
+  formsTools,
+  REVIEW_OFFLINE,
+} from './tool-definitions';
 
 type FormsApi = MainApi<
   typeof formsManifest,
   FormsChannel,
   Record<never, never>,
-  QualifiedEvents<'sessions', SessionsMainEvents>
+  QualifiedEvents<'sessions', SessionsMainEvents> &
+    QualifiedEvents<'chat', ChatMainEvents>
 >;
 
 // How many saved rounds the preview cycles through.
@@ -95,7 +117,10 @@ const PREVIEW_SAVED_ROUNDS = 20;
 // shows its rounds through `tracker`, so a sample confirm publishes nothing.
 // `flushed` settles once every saved-round write queued before it has. `shown`
 // settles once the agents' service shows a round of the session, by its app
-// id, after the call, until `signal` aborts.
+// id, after the call, until `signal` aborts. Only the agents' service routes
+// its rounds through `hold`, the review hold over sessions' presenter routes,
+// which writes the rounds it holds into `held`; `agents` is that service
+// before the load wait and the layout check wrap it, for the review tools.
 function createForms(
   api: FormsApi,
   sessions: SessionsMainExports,
@@ -104,8 +129,11 @@ function createForms(
   kinds: () => readonly MainItemKind[],
   layoutNames: () => readonly string[],
   tracker: ConfirmTracker,
+  held: KeyedSlotWriter<readonly HeldRound[]>,
 ): {
   forms: FormsService;
+  agents: AgentFormHolds<Round, FormBody>;
+  hold: Disposable;
   samples: FormsService;
   preview: { open(): void } & Disposable;
   presenter: AgentFormChannelPresenter<Round, FormBody>;
@@ -134,10 +162,31 @@ function createForms(
     sessions,
   });
   const defaultDeadlineSeconds = () => api.settings().deadlineSeconds;
+  const hold = createReviewHold({
+    sessions,
+    chat,
+    chatSessions: api.state.read(chatSessionSlot),
+    held,
+    onTurnStarted: (listener) =>
+      api.events.on('chat.turnStarted', ({ sessionId }) => listener(sessionId)),
+    onTurnFinished: (listener) =>
+      api.events.on('chat.turnFinished', ({ sessionId }) =>
+        listener(sessionId),
+      ),
+    kinds,
+    savedPath: (roundId) =>
+      services.paths.join(
+        services.homeDir,
+        SAVED_ROUNDS_FOLDER,
+        `${roundId}.json`,
+      ),
+    log: services.log,
+  });
   const agentsShows = withShownWaits(tracker.presenter(presenter));
   const agentsService = createAgentFormService({
     type: roundType,
-    presenter: agentsShows.presenter,
+    presenter: hold.presenter(agentsShows.presenter),
+    routing: hold.routing,
     store,
     wake: createChatFormWake(chat, services.log),
     defaultDeadlineSeconds,
@@ -176,6 +225,8 @@ function createForms(
       kinds,
       layoutNames,
     ),
+    agents: agentsService,
+    hold,
     samples,
     preview,
     presenter,
@@ -349,7 +400,21 @@ function startOverOrigins(
     confirms.delete(roundId);
   }
   const tracker = createConfirmTracker(confirms);
-  const { forms, samples, preview, presenter, flushed, shown } = createForms(
+  const held = api.state.publish(formsHeldSlot);
+  // An earlier start's holds ended with its service.
+  for (const ownerId of held.all().keys()) {
+    held.delete(ownerId);
+  }
+  const {
+    forms,
+    agents,
+    hold,
+    samples,
+    preview,
+    presenter,
+    flushed,
+    shown,
+  } = createForms(
     api,
     sessions,
     chat,
@@ -357,7 +422,9 @@ function startOverOrigins(
     kinds,
     layoutNames,
     tracker,
+    held,
   );
+  const reviewTools = createReviewTools({ service: agents, sessions, kinds });
   api.channel.handle('openPreview', () => preview.open());
   registerDemoSteps(api.services, {
     samples,
@@ -367,9 +434,16 @@ function startOverOrigins(
   const tools = contributeFormsTools({
     sessions,
     tools: () => formsTools(kinds()),
-    options: { offline: { [ROUND_OPEN_TOOL]: ASK_ROUND_OFFLINE } },
+    options: {
+      offline: {
+        [ROUND_OPEN_TOOL]: ASK_ROUND_OFFLINE,
+        [ROUND_PASS_TOOL]: REVIEW_OFFLINE,
+        [ROUND_ANSWER_TOOL]: REVIEW_OFFLINE,
+      },
+    },
     startSession: (session) => forms.startSession(session),
     type: roundType,
+    review: (callerId, name, args) => reviewTools.call(callerId, name, args),
     log: api.services.log,
   });
   const kindsChanged = registry.onChanged(() => tools.refresh());
@@ -444,6 +518,7 @@ function startOverOrigins(
       }
       kindsChanged.dispose();
       tools.dispose();
+      hold.dispose();
       preview.dispose();
       return Promise.all([layouts.dispose(), flushed()]).then(() => undefined);
     },

@@ -737,6 +737,27 @@ const SECOND_SESSION_STEPS: SelfTestStep[] = [
   ),
 ];
 
+const PRESENTER_ROUTE_STEPS: SelfTestStep[] = [
+  stepToSessionRow(
+    '<A-S-o>',
+    '[sessions] activated presenting',
+    STEP_TO_ROW_PRESSES_MAX,
+  ),
+  {
+    keys: [' ', 'b', 'p'],
+    expect: '[sessions] hid Form popup in presenting',
+  },
+  {
+    keys: [' ', 'b', 'p'],
+    expect: '[sessions] opened Form popup in presenting',
+  },
+  stepToSessionRow(
+    '<A-S-i>',
+    '[sessions] activated selftest',
+    STEP_TO_ROW_PRESSES_MAX,
+  ),
+];
+
 const SIDE_BAR_FROM_A_BOX_STEPS: SelfTestStep[] = [
   {
     keys: [' ', 'k', 's'],
@@ -1349,9 +1370,13 @@ function payloadProblems(payload: AnswersPayload, chips: ChipPaths): string[] {
 // unknown-layout call's refusal. The result rejects when this open's emptying
 // fails. An open superseded by a later one before its files are emptied
 // connects nothing, and one superseded before its rounds show opens no
-// Codex session; either one's result settles only by rejecting.
+// Codex session; either one's result settles only by rejecting. Beside them
+// it connects a `routed` session, whose forms a presenter route sends to a
+// `presenting` session, and asks the second round there: neither is a chat
+// row, so the round shows at once in the presenting session's popup, labelled
+// with the routed one; the route goes when a later run ends the sessions.
 export function formsSelfTestScript(
-  sessions: Pick<SessionsMainExports, 'connect' | 'open'>,
+  sessions: Pick<SessionsMainExports, 'connect' | 'open' | 'addPresenterRoute'>,
   userConfig: Pick<UserConfig, 'read' | 'writeSettings' | 'writeKeymap'>,
   os: OsName,
   shown: (sessionId: string, signal: AbortSignal) => Promise<void>,
@@ -1394,11 +1419,33 @@ export function formsSelfTestScript(
           'selftest',
           'claude',
         );
+        const routed = connect(`selftest-${run}-routed`, 'routed', 'claude');
+        const presenting = connect(
+          `selftest-${run}-presenting`,
+          'presenting',
+          'claude',
+        );
+        const route = sessions.addPresenterRoute((owner) =>
+          owner === routed.session.id
+            ? {
+                presentIn: presenting.session.id,
+                reviews: true,
+                answers: false,
+                reviewNote: '',
+              }
+            : null,
+        );
         const asked = [first, second, layouts];
-        started = [...asked];
+        started = [
+          ...asked,
+          routed,
+          presenting,
+          { end: () => route.dispose() },
+        ];
         const fixture = askFixtureRound(first, fixtureRound(run));
         const secondAsk = askFixtureRound(second, secondRound(run));
         const layoutsAsk = askFixtureRound(layouts, layoutsRound(run));
+        const routedAsk = askFixtureRound(routed, secondRound(run));
         // A session's wait ends on its round showing or its ask rejecting, so
         // a refused ask rejects the result; the waits are dropped once all
         // end.
@@ -1415,13 +1462,15 @@ export function formsSelfTestScript(
           showsOrRejects(first, fixture),
           showsOrRejects(second, secondAsk),
           showsOrRejects(layouts, layoutsAsk),
+          showsOrRejects(presenting, routedAsk),
         ]);
         const dropWaits = () => waits.abort();
         roundsShown.then(dropWaits, dropWaits);
-        // Nothing else checks the second and layouts calls' end: a later run
-        // ends their sessions.
+        // Nothing else checks the second, layouts and routed calls' end: a
+        // later run ends their sessions.
         secondAsk.catch(() => undefined);
         layoutsAsk.catch(() => undefined);
+        routedAsk.catch(() => undefined);
         const unknownLayout = roundsShown.then(() => {
           if (thisOpen !== latestOpen) {
             return new Promise<never>(() => {});
@@ -1447,6 +1496,7 @@ export function formsSelfTestScript(
       });
       return {
         shownLine: '[forms] form shown: selftest · Layouts self-test form',
+        alsoShown: [/^\[forms\] form shown: Form from routed$/],
         result,
       };
     },
@@ -1505,6 +1555,11 @@ export function formsSelfTestScript(
         name: 'second session',
         why: "The second session hides and shows its form's popup over its Docs tab, and Option+p finds its untouched question.",
         steps: SECOND_SESSION_STEPS,
+      },
+      {
+        name: 'presenter route',
+        why: "A round from a session with a presenter route shows in the presenting session's popup, labelled with the asking session, and not in its own.",
+        steps: PRESENTER_ROUTE_STEPS,
       },
       {
         name: 'side bar from a box',

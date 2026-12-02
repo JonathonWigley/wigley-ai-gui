@@ -16,12 +16,14 @@ import {
 } from '../../../shared/agent-forms/form-service';
 import { createFolderFormStore } from '../../../shared/agent-forms/form-store';
 import { createMemoryFormStore } from '../../../shared/agent-forms/memory-form-store';
+import { presenterRouting } from '../../../shared/agent-forms/presenter-routing';
 import { createAgentFormToolSession } from '../../../shared/agent-forms/tool-session';
 import { callEach } from '../../../shared/call-each';
 import { errorText } from '../../../shared/error-text';
 import { chatMainKey } from '../../chat/contract';
 import {
   DRIVE_SESSION_DEFAULTS,
+  editableTitle,
   type SessionsMainEvents,
   type SessionsMainExports,
   sessionsMainKey,
@@ -57,6 +59,17 @@ type AudioPickerApi = MainApi<
   Record<never, never>,
   QualifiedEvents<'sessions', SessionsMainEvents>
 >;
+
+// The owning session's title in a routed picker's label: its editable title,
+// else its row label, else its id.
+function ownerTitle(
+  sessions: Pick<SessionsMainExports, 'titles' | 'label'>,
+  sessionId: string,
+): string {
+  const titles = sessions.titles(sessionId);
+  const title = titles === null ? '' : editableTitle(titles);
+  return title || sessions.label(sessionId) || sessionId;
+}
 
 // Opens pickers in a drive run's sessions and reads their answers:
 // `audio-picker.openPicker` and `audio-picker.answers`, as
@@ -139,6 +152,11 @@ export const audioPickerMainPart: MainPart<typeof audioPickerManifest> = {
       createAgentFormService({
         type,
         presenter: reads.watch(presenter),
+        // Shown at once in the presenting session: a picker is never held.
+        routing: presenterRouting({
+          routes: sessions,
+          label: (owner) => `Audio picker from ${ownerTitle(sessions, owner)}`,
+        }),
         store,
         wake: createChatFormWake(chat, services.log),
         defaultDeadlineSeconds,

@@ -25,6 +25,7 @@ import {
   isFindingAction,
 } from '../../../finding-pick';
 import { isAnswered } from '../../../item-response';
+import { cutToCodePoints, REVIEW_CHOICE_MAX } from '../../mcp-wording';
 import { BUILT_IN_KIND_SPECS } from '../../../item-kinds';
 import {
   addNotesAndDontAsk,
@@ -182,7 +183,9 @@ const RECOMMEND_DESCRIPTION =
   'recommend_action. Leave it out, or send null, only when no choice has ' +
   'recommend_action.';
 
-function recommendActionDescription(): string {
+// Built on each call, since the action labels follow the registered origins;
+// pass_round's and answer_round's items describe recommend_action with it.
+export function recommendActionDescription(): string {
   return (
     'The recommended action. The values are the same three on every card, ' +
     'each card labelling them its own way — ' +
@@ -708,6 +711,27 @@ function findingResult(
 }
 
 // The schema and its texts follow the registered origins, read on each call.
+// The finding's line in a review hand-off: its origin, choices and
+// recommendation.
+function findingReviewText(finding: Finding): string {
+  const severity = finding.severity !== null ? `, ${finding.severity}` : '';
+  const choices = finding.choices
+    .map(
+      (choice, i) =>
+        `${i + 1}) [${choice.action}] ` +
+        cutToCodePoints(choice.text, REVIEW_CHOICE_MAX),
+    )
+    .join(' ');
+  const recommended =
+    finding.recommend !== null
+      ? `recommended ${finding.recommend} (${finding.recommend_action})`
+      : `recommended the ${finding.recommend_action} action alone`;
+  return (
+    `"${finding.title}" (${finding.origin}${severity}) — ` +
+    `choices: ${choices}; ${recommended}`
+  );
+}
+
 export const findingKind: MainItemKind<
   Finding,
   FindingAnswerEntry,
@@ -840,4 +864,5 @@ export const findingKind: MainItemKind<
   finishedEntry: withoutDontAsk,
   result: findingResult,
   status: (result) => result.status,
+  reviewText: findingReviewText,
 };

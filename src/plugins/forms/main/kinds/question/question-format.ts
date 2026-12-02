@@ -25,6 +25,11 @@ import {
   requireText,
 } from '../fields';
 import type { AnswerSubject } from '../item-format';
+import {
+  cutToCodePoints,
+  REVIEW_CHOICE_MAX,
+  REVIEW_RATIONALE_MAX,
+} from '../../mcp-wording';
 import { isJsonObject } from '../../../../../shared/json';
 
 const QUESTION_FIELDS = [
@@ -66,6 +71,15 @@ const QUESTION_CONTEXT_DESCRIPTION =
   'for a few changes, or a `:::tree` block when they span several places. ' +
   'Close each block with a line holding only `:::`. Markdown. Wording: ' +
   'the auri:forms skill.';
+
+// pass_round's and answer_round's items describe their fields the same way.
+export const QUESTION_RECOMMEND_DESCRIPTION =
+  'The 1-based number of the recommended choice.';
+
+export const QUESTION_RATIONALE_DESCRIPTION =
+  'Why the recommended choice, in a sentence or two. It draws under that ' +
+  'choice with no label, so it reads on from the choice and does not repeat ' +
+  'it.';
 
 const APPROVES_DESCRIPTION =
   'Optional. Tag each choice that approves an action auto mode gates — a ' +
@@ -259,6 +273,27 @@ function questionApprovedActions(
     .map((approval) => approval.action);
 }
 
+// The question's line in a review hand-off: its choices, recommendation and
+// approvals.
+function questionReviewText(question: Question): string {
+  const choices = question.choices
+    .map(
+      (choice, i) => `${i + 1}) ${cutToCodePoints(choice, REVIEW_CHOICE_MAX)}`,
+    )
+    .join(' ');
+  const rationale = cutToCodePoints(question.rationale, REVIEW_RATIONALE_MAX);
+  const approves =
+    question.approves.length === 0
+      ? ''
+      : `; approves: ${question.approves
+          .map((approval) => `choice ${approval.choice} → ${approval.action}`)
+          .join(', ')}`;
+  return (
+    `"${question.title}" — choices: ${choices}; ` +
+    `recommended ${question.recommend}: ${rationale}${approves}`
+  );
+}
+
 // What the answer result reads of a question.
 export function questionAnswerSubject(question: Question): AnswerSubject {
   return {
@@ -305,14 +340,11 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
         recommend: {
           type: 'integer',
           minimum: 1,
-          description: 'The 1-based number of the recommended choice.',
+          description: QUESTION_RECOMMEND_DESCRIPTION,
         },
         rationale: {
           type: 'string',
-          description:
-            'Why the recommended choice, in a sentence or two. It draws ' +
-            'under that choice with no label, so it reads on from the ' +
-            'choice and does not repeat it.',
+          description: QUESTION_RATIONALE_DESCRIPTION,
         },
         approves: {
           type: 'array',
@@ -369,4 +401,5 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
     answerResult(questionAnswerSubject(question), entry),
   status: (result) => result.status,
   approvedActions: questionApprovedActions,
+  reviewText: questionReviewText,
 };

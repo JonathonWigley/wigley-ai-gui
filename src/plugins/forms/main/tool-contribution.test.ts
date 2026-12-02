@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import type {
-  AgentSession,
-  ContributeToolsOptions,
-  ToolDefinition,
-  ToolSession,
+import {
+  type AgentSession,
+  type ContributeToolsOptions,
+  textResult,
+  type ToolDefinition,
+  type ToolResult,
+  type ToolSession,
 } from '../../sessions/contract';
 import type { FormsSession } from '../contract';
 import { contributeFormsTools } from './tool-contribution';
@@ -81,9 +83,23 @@ function fakeFormsSession(): FormsSession {
 
 const OPTIONS: ContributeToolsOptions = { mainAgentOnly: true };
 
+function live(): AbortSignal {
+  return new AbortController().signal;
+}
+
+type Review = (
+  callerId: string,
+  name: string,
+  args: unknown,
+) => Promise<ToolResult> | null;
+
 // The contribution over one live session `a`, its tool list read from
-// `toolList`, recording each forms session it starts.
-function setup(toolList: () => ToolDefinition[] = () => [tool('ask_round')]) {
+// `toolList`, recording each forms session it starts; `review` answers the
+// review tools, none by default.
+function setup(
+  toolList: () => ToolDefinition[] = () => [tool('ask_round')],
+  review: Review = () => null,
+) {
   const recorded = recordingSessions([agentSession('a')]);
   const formsSessions: FormsSession[] = [];
   const logLines: string[] = [];
@@ -101,6 +117,7 @@ function setup(toolList: () => ToolDefinition[] = () => [tool('ask_round')]) {
       collectTool: 'collect_last_round',
       argsErrorText: () => null,
     },
+    review,
     log: (message) => logLines.push(message),
   });
   return { ...recorded, formsSessions, logLines, handle };
@@ -189,6 +206,47 @@ describe('contributeFormsTools', () => {
       expect(formsSessions).toHaveLength(1);
       expect(formsSessions[0].end).not.toHaveBeenCalled();
       expect(logLines).toEqual([log]);
+    },
+  );
+
+  // Breaks if the review tools never reach review, reach it without the
+  // caller's id, or a review's null swallows the form type's own tools.
+  it.each([
+    {
+      case: 'a review tool',
+      name: 'pass_round',
+      answered: true,
+    },
+    {
+      case: 'a form tool',
+      name: 'ask_round',
+      answered: false,
+    },
+  ])(
+    'start_RoutesAReviewToolBeforeTheFormType: $case',
+    async ({ name, answered }) => {
+      const asked: [string, string, unknown][] = [];
+      const passed = textResult('passed');
+      const { contributions, formsSessions } = setup(
+        () => [tool('ask_round')],
+        (callerId, toolName, args) => {
+          asked.push([callerId, toolName, args]);
+          return toolName === 'pass_round' ? Promise.resolve(passed) : null;
+        },
+      );
+
+      const result = contributions[0].started[0]
+        .call(name, { round_id: 'r-1' }, { toolUseId: null, signal: live() })
+        .catch(() => null);
+
+      expect(asked).toEqual([['a', name, { round_id: 'r-1' }]]);
+      if (answered) {
+        await expect(result).resolves.toBe(passed);
+        expect(formsSessions[0].open).not.toHaveBeenCalled();
+      } else {
+        await result;
+        expect(formsSessions[0].open).toHaveBeenCalled();
+      }
     },
   );
 

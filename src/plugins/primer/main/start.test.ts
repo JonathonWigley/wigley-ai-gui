@@ -11,6 +11,7 @@ import {
   fakeSessions,
   previewSessions,
   SUBMITTED,
+  toolSessionsFake,
 } from '../../agent-form-fakes.test-support';
 import { sessionsMainPart } from '../../sessions/main/start';
 import { SAVED_PRIMERS_FOLDER } from '../contract';
@@ -243,5 +244,53 @@ describe('primer main part', () => {
     await expect(harness.stop('quit')).rejects.toThrow('end refused');
 
     expect(sessions.end).toHaveBeenCalledTimes(1);
+  });
+
+  // Breaks if the primer's service loses its routing, or a reviewing route
+  // holds a primer.
+  it('routedOwner_PrimerShowsInPresenter', async () => {
+    const sessions = toolSessionsFake(
+      new Map([
+        [
+          'row-w',
+          {
+            presentIn: 'row-mgr',
+            reviews: true,
+            answers: false,
+            reviewNote: '',
+          },
+        ],
+      ]),
+    );
+    const harness = startMainPart(primerMainPart, {
+      dependencies: [fakeChat(), sessions.dependency],
+      services: {
+        homeDir: '/home/user',
+        alerts: { setOpenCount() {} },
+        git: { originRepoName: () => Promise.resolve(null) } as never,
+      },
+    });
+
+    void sessions
+      .connect('row-w')
+      .call('open_primer', SAMPLE_PRIMER_ARGS, {
+        toolUseId: null,
+        signal: new AbortController().signal,
+      })
+      .catch(() => undefined);
+    await flush();
+
+    expect(
+      harness.sent
+        .filter((sent) => sent.message === 'formShown')
+        .map((sent) => sent.data),
+    ).toEqual([
+      expect.objectContaining({
+        sessionId: 'row-mgr',
+        ownerSessionId: 'row-w',
+        label: 'Primer from row-w title',
+      }),
+    ]);
+    await harness.stop();
   });
 });

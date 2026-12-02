@@ -325,6 +325,8 @@ export interface AnswersPayload {
   findings: FindingResult[];
   notices: NoticeResult[];
   note?: string;
+  // Set only when the reviewing session answered through answer_round
+  answered_by?: 'reviewer';
   earlier_heading?: string;
   // A registered kind's results sit at its resultKey.
   readonly [resultKey: string]: unknown;
@@ -446,6 +448,8 @@ export interface MainItemKind<
   parse(raw: unknown, at: RoundItemPath): Item;
   // The layout the item names, null for none.
   layout(item: Item): string | null;
+  // `parse` reads it back, with the item's `layout` added when not null, as
+  // the same item; `pass_round` builds a reviewed item that way.
   fingerprintContent(item: Item): PythonJsonValue;
   // Never throws; `saved` is the saved entry with that 1-based index, `{}`
   // when the body holds none, and `item` the round's item it answers.
@@ -466,6 +470,9 @@ export interface MainItemKind<
   // agent's plain words, which a submit posts as the user's own message;
   // absent for a kind whose answers approve nothing.
   approvedActions?(item: Item, entry: Entry): readonly string[];
+  // One line of the item for the review hand-off message, after its
+  // `<noun> <n>` prefix; absent writes the prefix alone.
+  reviewText?(item: Item): string;
 }
 
 // An answerable kind's answer, the part forms itself reads and toggles.
@@ -662,6 +669,22 @@ export const formsConfirmsSlot: KeyedSlotKey<OpenConfirm, 'main', 'forms'> = {
   process: 'main',
   kind: 'keyed',
 };
+
+// A round held for review, keyed in `formsHeldSlot` by its owner's row id.
+export interface HeldRound {
+  roundId: string;
+  presentIn: string;
+}
+
+// The rounds the agents' service holds for review, keyed by the owning
+// session's row id, each with the session that reviews it; set when the round
+// is held, and the round leaves it when it shows or ends; a key with no rounds
+// is deleted.
+export const formsHeldSlot: KeyedSlotKey<
+  readonly HeldRound[],
+  'main',
+  'forms'
+> = { id: 'forms.held', process: 'main', kind: 'keyed' };
 
 // The page part's exports and events.
 
