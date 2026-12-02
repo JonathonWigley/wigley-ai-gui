@@ -537,11 +537,12 @@ export interface ChatChannel extends ChannelShape {
     logOut(profile: string): Promise<void>;
     // Returns every queued message not sent now and carrying no notice, into
     // `chat.returned`, then interrupts the running turn; messages sent now and
-    // those with a notice stay queued, and the idle the interrupt causes writes
-    // none of them: they go out with the next send, or at the next idle the
-    // user did not cause. While a hold is up it skips the compaction and
-    // returns nothing: the held row is written when the compaction ends, then
-    // the rows behind it.
+    // those with a notice stay queued, and neither the idle the interrupt
+    // causes nor a compaction's end writes them: they go out with the next send,
+    // or at the idle ending a later stretch in which the agent ran a turn (one
+    // that ran only an app compaction does not count). While a hold is up it
+    // skips the compaction and returns nothing: the held row is written when
+    // the compaction ends, then the rows behind it.
     interrupt(sessionId: string): void;
     // Ends the session's process and starts a fresh one as a new conversation,
     // whose host session id the harness reports; the entries become one
@@ -694,13 +695,15 @@ export type HistoryLoad =
 // or ended": they cover a compaction with no harness turn, a stopped turn, and an
 // exit with no `turnEnded` (`how: 'rested'`). They do not pair, since a crossing
 // in a replay fires none: `chatSessionSlot` holds the state. `turn` numbers the
-// row's turns in this app run from 1, a crossing replayed by the row's first
-// process in the app run counted and one a later re-attach replays not, and
-// `turnFinished` carries the number of the turn it ends; a working stretch with
-// no idle between harness turns is one turn. `agentEvent`'s `turnStarted` and
-// `turnEnded` report the harness stream instead, replays included. A listener
-// reading `chatSessionSlot` finds the new `activity` and a current
-// `activeTime`.
+// row's turns in this app run from 1, each crossing of a process counted once:
+// a replay counts only the crossings of its process this app run has not
+// counted (a relaunch's replay counts the turns run while the app was closed,
+// a re-attach's replay of a process the row ran or already replayed counts
+// none of those again), and `turnFinished` carries the number of the turn it
+// ends; a working stretch with no idle between harness turns is one turn.
+// `agentEvent`'s `turnStarted` and `turnEnded` report the harness stream
+// instead, replays included. A listener reading `chatSessionSlot` finds the new
+// `activity` and a current `activeTime`.
 // `noticeSent`: once per row and notice id in the app run, at the first `send`,
 // `sendIntoTurn` or `sendForReview` call carrying it, its `oweNotice`, or a
 // send prefix delivering it unowed.
@@ -865,7 +868,8 @@ export interface ChatMainExports {
   // and resolves false: chat never writes the message late. A line the agent
   // already holds may still fold into the turn after a caller's timeout, or run
   // as a turn of its own after an interrupt. Rejects for a session chat does
-  // not hold.
+  // not hold at the call; resolves false for one that closes while the call
+  // waits on its attach.
   sendIntoTurn(sessionId: string, message: UserMessage): Promise<boolean>;
   // Writes `message` into the session's turn as `sendIntoTurn` does when one
   // takes it in, and otherwise sends it as `send` does. Resolves with the
@@ -876,7 +880,8 @@ export interface ChatMainExports {
   // into the turn fails. A message that resolved null as the agent dropped it,
   // its process ended or its row cleared comes back nowhere, neither queue nor
   // box: the user holds the round. `send`'s refusals reject, and so does a
-  // session chat does not hold.
+  // session chat does not hold at the call; one that closes while the call
+  // waits on its attach resolves null.
   sendForReview(
     sessionId: string,
     message: UserMessage,

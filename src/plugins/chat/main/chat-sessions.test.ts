@@ -10281,14 +10281,20 @@ describe('createChatSessions notices', () => {
     });
   });
 
-  // Breaks if the idle a user's interrupt causes writes the app's queued text,
-  // or the text never goes out after it.
-  it.each<{ route: string; next(test: Silent): Promise<void> | void }>([
+  // Breaks if the idle a user's interrupt causes, or a compaction after it,
+  // writes the app's queued text, or the text never goes out after a send or
+  // a turn the agent ran.
+  it.each<{
+    route: string;
+    next(test: Silent): Promise<void> | void;
+    writes: boolean;
+  }>([
     {
       route: "the user's next send",
       next: async (test) => {
         await test.chat.send(ROW_ID, { text: 'next', images: [] });
       },
+      writes: true,
     },
     {
       route: 'the idle ending a turn the agent began',
@@ -10296,6 +10302,25 @@ describe('createChatSessions notices', () => {
         test.processes[0].events.activity('working');
         test.processes[0].events.activity('idle');
       },
+      writes: true,
+    },
+    {
+      route: "a harness's auto compaction at the idle, then its end",
+      next: (test) => {
+        const { events } = test.processes[0];
+        events.agentEvent(compactionStartedEvent('harness'));
+        events.agentEvent(compactionEndedEvent('done', 'harness'));
+      },
+      writes: false,
+    },
+    {
+      route: "an app compaction's stretch",
+      next: async (test) => {
+        expect(test.chat.compact(ROW_ID, 'r')).toBe(true);
+        await flush();
+        expect(test.chat.sessions()[0].compaction).toBeNull();
+      },
+      writes: false,
     },
   ])('notices_QueuedThroughAnInterrupt_WaitForTheNextSendOrIdle: $route', async (row) => {
     const test = await startedSilent();
@@ -10318,7 +10343,7 @@ describe('createChatSessions notices', () => {
     }).toStrictEqual({
       writtenAtTheIdle: 0,
       queued: ['tell'],
-      first: { text: framed('tell'), images: [] },
+      first: row.writes ? { text: framed('tell'), images: [] } : undefined,
     });
     expect(test.logged).toContain(
       `queued message ${queued[0].id} carries a notice; not pulled back`,
@@ -11175,6 +11200,34 @@ describe('createChatSessions message and turn events', () => {
       },
       turn: 3,
     },
+    ...[0, 1].map((failedTurns) => ({
+      given: `a failed attach replays ${failedTurns} of the process's two turns, then a send's attach replays both and runs its own`,
+      arrange: async () => {
+        const test = setUp();
+        const runTurns = (events: AgentProcessEvents, turns: number) => {
+          for (let turn = 0; turn < turns; turn += 1) {
+            events.activity('working');
+            events.activity('idle');
+          }
+        };
+        test.harness.scriptAttach('p1', {
+          outcome: 'reject',
+          message: 'defs failed',
+          replay: (events) => runTurns(events, failedTurns),
+        });
+        restoreOne(test, hostedRecord({ sent: true }), [hostedP1()]);
+        await flush();
+        test.sessionHost.setList([hostedP1()]);
+        test.harness.scriptAttach('p1', {
+          outcome: 'process',
+          replay: (events) => runTurns(events, 2),
+        });
+        await test.chat.send(ROW_ID, { text: 'c', images: [] });
+        await flush();
+        return { test, events: attachedOf(test)[0].events };
+      },
+      turn: 4,
+    })),
   ])(
     'turnEvents_ReplayedTurns_NumberTheFirstLiveTurn: $given',
     async ({ arrange, turn }) => {
@@ -12123,7 +12176,9 @@ describe('createChatSessions harness leave and return', () => {
   });
 
   // Breaks if a process whose conversation has no settled host id is kept
-  // unheld, which the return would attach with no session id or the old one.
+  // unheld, which the return would attach with no session id or the old one,
+  // or if the ended process takes its held texts with it: a plain one returns
+  // to the box, and a reviewed one settles null and goes nowhere.
   // `arrange` may wait; `act` starts the process and must not, since the fake
   // reports the session id a microtask after the start.
   it.each([
@@ -12153,6 +12208,13 @@ describe('createChatSessions harness leave and return', () => {
       await arrange(test);
       const process = act(test);
       const settling = test.chat.hostSessionIdSettled(ROW_ID);
+      let review: number | null | 'waiting' = 'waiting';
+      void test.chat.send(ROW_ID, { text: 'plain', images: [] });
+      void test.chat
+        .sendForReview(ROW_ID, { text: 'review', images: [] })
+        .then((turn) => {
+          review = turn;
+        });
 
       test.leave(FAKE_HARNESS_ID);
 
@@ -12160,6 +12222,13 @@ describe('createChatSessions harness leave and return', () => {
         `session ${ROW_ID} ended before its harness reported a session id`,
       );
       await flush();
+      expect({
+        review,
+        returned: test
+          .sentReturned()
+          .flatMap(({ messages }) => messages.map(({ text }) => text)),
+        queued: test.chat.sessions()[0].queued.map(({ text }) => text),
+      }).toEqual({ review: null, returned: ['plain'], queued: [] });
       expect(process.calls).toContainEqual({ method: 'end' });
       expect(process.detached).toBe(false);
       expect(test.logged).toContain(

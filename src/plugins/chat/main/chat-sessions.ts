@@ -679,13 +679,15 @@ interface HeldSession {
   // The `sendForReview` calls whose message the agent took in with no turn to
   // name; the next turn to start settles them.
   reviewsAwaitingTurn: ReviewCall[];
-  // Crossings of the row's shown activity from idle in this app run, those
-  // replayed by the row's first process in the app run included: the number
-  // of the row's latest turn.
+  // Crossings of the row's shown activity from idle in this app run, each
+  // counted once per process (`countsCrossing`): the number of the row's
+  // latest turn.
   turnCount: number;
-  // The attach replaying now is of the row's first process in this app run,
-  // whose turns no live crossing counted, so its replayed crossings count.
-  countsReplayedTurns: boolean;
+  // Process id → the crossings of that process this app run counted, live or
+  // replayed.
+  crossingsCountedOf: Map<string, number>;
+  // The crossings the attach replaying now has replayed so far.
+  replayedCrossings: number;
   // Processes started in this row, the one running included.
   processStarts: number;
   // Control id → the value the user picked in this row that a report confirmed,
@@ -704,9 +706,10 @@ interface HeldSession {
   // The send prefix texts written by `sendIntoTurn` into a turn the agent
   // began on its own have not settled; no reader is asked for the row.
   isPrefixIntoTurnUnsettled: boolean;
-  // The user interrupted the running turn and nothing was sent since, so the
-  // idle the interrupt causes writes no queued row.
-  isQueueHeldByInterrupt: boolean;
+  // How far the hold a user's interrupt put on the queued rows has got; null
+  // when none holds (`isQueueHeldAt`). While it holds, no idle and no
+  // compaction's end writes a queued row.
+  interruptHold: 'interruptedTurn' | 'held' | 'agentTurn' | null;
   // Notice id → how far the row's notice got in this app run; each step fires
   // its event once.
   messageNotices: Map<string, 'sent' | 'takenIn'>;
@@ -1475,14 +1478,57 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     save();
   }
 
+  // Each crossing from idle of a process counts once in the app run: a live
+  // one always, and a replayed one only past the crossings of that process
+  // already counted, so a relaunch's replay counts the turns run while the
+  // app was closed and a re-attach's replay recounts none.
+  function countsCrossing(session: HeldSession, isReplayed: boolean): boolean {
+    const processId = session.processId ?? '';
+    const counted = session.crossingsCountedOf.get(processId) ?? 0;
+    if (isReplayed) {
+      session.replayedCrossings += 1;
+      if (session.replayedCrossings <= counted) {
+        return false;
+      }
+    }
+    session.crossingsCountedOf.set(processId, counted + 1);
+    return true;
+  }
+
+  // Steps a user's interrupt's hold on the queued rows with the harness's
+  // `activity`; true while it holds. The idle ending the interrupted turn
+  // keeps it, and so does the idle ending a stretch that ran only an app
+  // compaction; the idle ending a stretch in which the agent ran a turn ends
+  // it. A send ends it too (`sendSettled`).
+  function isQueueHeldAt(
+    session: HeldSession,
+    activity: ProcessActivity,
+  ): boolean {
+    const hold = session.interruptHold;
+    if (hold === null) {
+      return false;
+    }
+    if (activity !== 'idle') {
+      if (hold === 'held') {
+        session.interruptHold = 'agentTurn';
+      }
+      return true;
+    }
+    if (hold === 'agentTurn' && !session.isOnlyAppCompaction) {
+      session.interruptHold = null;
+      return false;
+    }
+    session.interruptHold = 'held';
+    return true;
+  }
+
   // A replayed turn's end marks nothing, since it ended while the app was
   // closed, and neither does one `stopAll` caused, an idle with a hold up, whose
   // row is still to go out, the end of a stretch that ran only an app
   // compaction, or any turn of an unattended row or a row with an owner. A
   // live turn that starts with no write since idle and no compaction takes the
-  // owed send prefix texts. Each live crossing from idle numbers the row's
-  // next turn, and so does a replayed one of the row's first process in the
-  // app run.
+  // owed send prefix texts. A crossing from idle that `countsCrossing` counts
+  // numbers the row's next turn.
   function updateActivity(session: HeldSession, isReplayed = false) {
     const previous = session.slots.info().activity;
     const activity = shownActivity(session);
@@ -1501,8 +1547,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.isOnlyAppCompaction = false;
       session.wroteSinceIdle = false;
     }
-    const countsTheCrossing = !isReplayed || session.countsReplayedTurns;
-    if (turnStarted && countsTheCrossing) {
+    if (turnStarted && countsCrossing(session, isReplayed)) {
       session.turnCount += 1;
     }
     if (turnStarted && !isReplayed) {
@@ -1761,18 +1806,22 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     save();
   }
 
-  // Lets go of the row's process: its held messages return, as `returnAllHeld`
-  // does, or, for a process that may still take them in, are forgotten
-  // (`forgetWritten`); then every `sendIntoTurn` call still waiting settles
-  // false and every `sendForReview` call null.
-  function letGoOfProcess(
-    session: HeldSession,
-    heldMessages: 'return' | 'forget',
-  ) {
-    if (heldMessages === 'return') {
-      returnAllHeld(session);
-    } else {
+  // Lets go of the row's process. While a replay can still return what the
+  // process dropped (the attach replaying now, or a later attach of the
+  // process left running on the session host as the row's unheld process,
+  // which `restDetached` keeps only for a settled host id with no clear
+  // pending), its written messages and sent rows are forgotten
+  // (`forgetWritten`) and that replay returns them. Otherwise no replay can,
+  // and every held message returns now, as `returnAllHeld` does. Then every
+  // `sendIntoTurn` call still waiting settles false and every `sendForReview`
+  // call null.
+  function letGoOfProcess(session: HeldSession) {
+    const isReplayable =
+      session.replay.isReplaying || session.unheldProcessId !== null;
+    if (isReplayable) {
       forgetWritten(session);
+    } else {
+      returnAllHeld(session);
     }
     settleEveryIntoTurn(session);
     settleEveryReview(session);
@@ -1981,7 +2030,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const writesNext =
       !isReplaying &&
       !session.isStopRequested &&
-      !session.isQueueHeldByInterrupt &&
+      session.interruptHold === null &&
       session.harnessActivity === 'idle';
     if (writesNext) {
       writeNextQueued(session);
@@ -2327,13 +2376,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         }
         // A queued message starts the next turn, so the session shows no idle
         // in between and the turn-finished mark waits for the last one. A
-        // stopped process takes no more, and the idle a user's interrupt
-        // causes writes nothing.
-        const isHeldByInterrupt =
-          activity === 'idle' && session.isQueueHeldByInterrupt;
-        if (activity === 'idle') {
-          session.isQueueHeldByInterrupt = false;
-        }
+        // stopped process takes no more, and an idle while a user's interrupt
+        // holds the queue writes nothing.
+        const isHeldByInterrupt = isQueueHeldAt(session, activity);
         const writesNext =
           !replay.isReplaying &&
           !session.isStopRequested &&
@@ -2456,8 +2501,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
             `session ${sessionId} ended before its harness reported a session id`,
           );
         }
-        // During a replay the queue holds only saved messages, which stay saved.
-        letGoOfProcess(session, replay.isReplaying ? 'forget' : 'return');
+        letGoOfProcess(session);
         const isCleanExit = code === 0 && error === null;
         if (session.isStopRequested) {
           addNotice(session, STOPPED_TEXT, 'info');
@@ -2628,14 +2672,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       reviewWaiters: new Map(),
       reviewsAwaitingTurn: [],
       turnCount: 0,
-      countsReplayedTurns: false,
+      crossingsCountedOf: new Map(),
+      replayedCrossings: 0,
       processStarts: 0,
       confirmedPicks: new Map(Object.entries(opening.confirmedPicks)),
       pendingPicks: new Map(),
       isOnlyAppCompaction: false,
       wroteSinceIdle: false,
       isPrefixIntoTurnUnsettled: false,
-      isQueueHeldByInterrupt: false,
+      interruptHold: null,
       messageNotices: new Map(),
       compactionReason: null,
       exit: null,
@@ -2966,7 +3011,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // dropped.
   function beginProcess(session: HeldSession) {
     session.processStarts += 1;
-    session.isQueueHeldByInterrupt = false;
+    session.interruptHold = null;
     session.sentNowIds.clear();
     session.titleCandidates.clear();
     session.pendingPicks.clear();
@@ -3116,8 +3161,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     busy: boolean,
   ): Promise<string | null> {
     const { sessionId, projectDir } = session.slots.info();
-    session.countsReplayedTurns = session.processStarts === 0;
     beginProcess(session);
+    session.replayedCrossings = 0;
     session.exit = null;
     session.processId = hosted.id;
     if (session.hostId !== null) {
@@ -3252,7 +3297,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.slots.setInfo({ running: false, pid: null });
     session.process = null;
     session.historyBefore = null;
-    letGoOfProcess(session, 'forget');
+    letGoOfProcess(session);
     clearCompaction(session, profileDirOf(profile));
     clearBackground(session);
     cancelWaitingCards(session);
@@ -3285,7 +3330,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.slots.setInfo({ running: false, pid: null });
     session.process = null;
     session.historyBefore = null;
-    letGoOfProcess(session, 'forget');
+    letGoOfProcess(session);
     clearCompaction(session, session.processProfileDir);
     clearBackground(session);
     showRestingIdle(session);
@@ -3879,7 +3924,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     refuseWhileWaiting(session);
     reportMessageNoticeSent(session, message);
-    session.isQueueHeldByInterrupt = false;
+    session.interruptHold = null;
     if (waits(session)) {
       followReview(session, queue(session, message).id, review);
       return;
@@ -5350,7 +5395,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.slots.setInfo({ activeTime: NO_ACTIVE_TIME });
     clearCompaction(session, profileDirOf(profile));
     session.pending.clear();
-    letGoOfProcess(session, 'return');
+    letGoOfProcess(session);
     // A clear already pending keeps the `sent` from before it. A row with no
     // host id has nothing reported to clear.
     if (session.hostId !== null && session.pendingClear === null) {
@@ -5414,7 +5459,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     returnUnsent(session);
     if (isTurnRunning(session)) {
-      session.isQueueHeldByInterrupt = true;
+      session.interruptHold = 'interruptedTurn';
     }
     session.process?.interrupt();
   }
