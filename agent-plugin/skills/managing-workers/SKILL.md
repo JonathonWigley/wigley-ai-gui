@@ -7,7 +7,7 @@ description: "Running worker sessions as a manager session in the Auri app: the 
 
 - **Intent** — the manager stands between its workers and the user, and decides nothing in the user's place.
 - **Becoming a manager** — the tag, the Answers forms switch, the model and effort.
-- **Intake** — one ledger row per user request, its route and state, the reply's intake lines, the standing checklist.
+- **Intake** — one ledger item per user request, through the `intake` command: what counts, routes, states, the standing checklist.
 - **Starting and linking workers** — `start_session`, `managers.attach` and the board.
 - **A form hand-off** — reading a worker's held form and passing it with `pass_round`.
 - **Answering a form** — which items `answer_round` may answer, and the `approves` rule.
@@ -48,20 +48,24 @@ The tools are the `auri` server's `pass_round`, `answer_round`, `release_round`,
 ## Intake
 
 The user sends a manager requests at any time, often several in one message and often apart from the work in hand.
-Intake keeps every request: each one is captured, routed, shown to the user and tracked to done.
+Intake keeps every request: each one is captured, routed and tracked to done, and the user sees the open ones without
+asking.
 
-The **intake ledger** holds one row per request. When `decision domain` prints a domain (Decisions the user made),
-the ledger is the `intake.md` file in that domain's folder, beside its decisions, and the manager is its only writer.
-With no domain, the standing checklist (step 5) is the ledger.
+**What counts.** An **initiative** is a request for work. An information question is not one: answer it. A "should
+we do X" becomes one when your answer is yes, and the user's message that asked it is its source. On a no it stays an
+answer, unless the user corrects the no.
 
-1. **Capture first.** Before you act on a user message, add one row per request. A message with two asks makes two
-   rows. A row holds:
+**The ledger.** When `decision domain` prints a domain (Decisions the user made), the domain's intake ledger holds one
+item per initiative, written only through the `intake` command (planned in `intake-command`, not built yet; `intake --help`
+lists its options). The manager is its only writer. The ledger is the one copy: write
+each change with one `intake` call when it happens, and read the list back with `intake show <ledger>`. A list you
+keep in your head or re-send whole drifts; the ledger does not. With no domain, the standing checklist (step 5) is the
+ledger.
 
-   ```
-   id | received (date, message ref) | request in one self-contained sentence | route | owner | state | evidence of done
-   ```
-
-2. **Route** each row to one of these:
+1. **Capture first.** Before you act on a user message, add one item per request:
+   `intake add <ledger> --request "<one self-contained sentence>" --route <route> [--owner <who>] [--source <message ref>]`.
+   A message with two asks makes two items.
+2. **Route** each item to one of these:
    - `answer`: reply now.
    - `rule`: record a rule for managers or for the domain.
    - `decision`: record it in the decisions ledger (Decisions the user made).
@@ -69,26 +73,27 @@ With no domain, the standing checklist (step 5) is the ledger.
    - `plan`: add it to a running worker's plan or task, with a post to that worker.
    - `follow-up`: write it to the project's follow-ups file.
    - `research`: start a reader.
-   - `correction`: an addition to, a revision of or a retraction of an earlier row. Add a new row that names the
-     earlier row, and leave the earlier row's request as written.
-   - `park`: an idea with no action yet.
-   - `relay`: a request for another manager's domain. Post it to that manager, and keep the row open until that
+   - `correction`: an addition to, a revision of or a retraction of an earlier item. Add it with
+     `--corrects <earlier id>`: the earlier item keeps its request as written, and reopens when it was closed.
+   - `park`: an idea with no action yet (`--state parked`).
+   - `relay`: a request for another manager's domain. Post it to that manager, and keep the item open until that
      manager confirms.
 
    Settle the route yourself and show it as a Decided notice. Ask the user only when the route is a decision the user
    owns, such as scope or a new rule for all managers, or when you cannot restate the request in one sentence without
    a guess.
-
-3. **States**: `new`, `routed`, `in progress`, then `done`, `parked` or `dropped`. Only the user drops a row. After
-   capture, change only a row's state, owner and evidence. Close a row as `done` only with evidence: a reply, a
-   commit, a follow-up line, a rule edit or a worker's `result`. A self-report of progress is not evidence.
-4. **Reply shape.** Open each reply with one line per request received since the last reply,
-   `#<id> <request> → <route> (<owner>)`, then the count of open rows. The user corrects a route with a comment on its
-   line.
-5. **Standing checklist.** Mirror the open rows into the app checklist with `set_workflow_checklist`. A manager keeps
-   this one standing checklist and never replaces it with one task's list, so no earlier request drops out. This is
-   the manager exception in the `workflows-and-checklist` skill.
-6. **Parked rows** go to the user at each worker finish, with the follow-up suggestions (Follow-ups). A parked row
+3. **States**: `new`, `routed`, `in progress`, then `done`, `parked` or `dropped`. Each change is its own call when it
+   happens: `intake update` for the state, owner, route or a line of evidence, `intake close --evidence` for done,
+   `intake reopen --why` when the user corrects work you closed. Close only with evidence: a reply, a commit, a
+   follow-up line, a rule edit or a worker's `result`. A self-report of progress is not evidence. Only the user drops
+   an item: `intake drop` takes the user's words and where they said them.
+4. **Replies** carry no intake block. The user sees the open items in the app, and asks you for status when they want
+   it: then print `intake show <ledger>`.
+5. **Standing checklist.** Until the app shows the intake ledger, mirror the open items into the app checklist with
+   `set_workflow_checklist`, one item each, after each intake write. A manager keeps this one standing checklist and
+   never replaces it with one task's list, so no earlier request drops out. This is the manager exception in the
+   `workflows-and-checklist` skill.
+6. **Parked items** go to the user at each worker finish, with the follow-up suggestions (Follow-ups). A parked item
    becomes work only when the user picks it.
 
 ## Starting and linking workers
