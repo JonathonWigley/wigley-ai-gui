@@ -1,6 +1,10 @@
 import type { ChatEntry } from '../../../contracts/agent';
-import type { RetroContribution } from '../../../contracts/contributions';
+import {
+  RETRO_TRIGGERS,
+  type RetroContribution,
+} from '../../../contracts/contributions';
 import { coreAgentHarnessesSlot } from '../../../contracts/core-state';
+import type { FileEntry } from '../../../contracts/files';
 import type {
   ChannelShape,
   MainApi,
@@ -17,6 +21,7 @@ import {
   chatMainKey,
   chatSessionSlot,
 } from '../../chat/contract';
+import { chatroomMainKey, type RoomMessage } from '../../chatroom/contract';
 import {
   contributionsMainKey,
   pickProblemText,
@@ -25,6 +30,11 @@ import {
   type StrategyPick,
 } from '../../contributions/contract';
 import {
+  type ManagersMainEvents,
+  managersStateSlot,
+} from '../../managers/contract';
+import {
+  editableTitle,
   followRows,
   sessionsMainKey,
   sessionsRowsSlot,
@@ -40,12 +50,15 @@ import {
   type RetroRowState,
   retroRowState,
 } from './retro-done';
+import { REQUESTS_FOLDER, requestFilePath, retroRequest } from './request-file';
 import {
   commandPrefix,
   EMPTY_QUEUE,
+  type ManagerRef,
   nextQueue,
   opensWithRetroCommand,
   type QueueEvent,
+  REQUEST_PLACEHOLDER,
   type RetroItem,
   type RetroPolicy,
   type RetroQueue,
@@ -57,7 +70,8 @@ type AutoRetroApi = MainApi<
   typeof autoRetroManifest,
   ChannelShape,
   Record<never, never>,
-  QualifiedEvents<'chat', ChatMainEvents>
+  QualifiedEvents<'chat', ChatMainEvents> &
+    QualifiedEvents<'managers', ManagersMainEvents>
 >;
 
 // The settle wait in ms: `settleSeconds` when it is a whole number of 0 or more, else the default.
@@ -84,19 +98,20 @@ function isAgentEntry(entry: ChatEntry): boolean {
 
 type RetroPick = StrategyPick<RetroContribution>;
 
-// The endings a close or a clear is checked against to tell whether it would have queued a retro under some pick.
-const EVERY_ENDING: RetroPolicy['on'] = ['close', 'clear'];
-
 // Registers the `retro` reader with `contributions`, then queues a retro for each session the user closes, and each
-// conversation a `/clear` ends, after it sent a message, when the picked retro strategy's `on` holds that ending, in
-// `queue.json` in the plugin data. It launches one unattended row at a time, in the picked strategy's folder with its
-// command, claims each retro row (launched, or restored with any installed strategy's command as its first message),
+// conversation a `/clear` ends, after it sent a message, each finished live compaction of a row `managers.state` lists
+// as a manager, and each `retroNow` run, when the picked retro strategy's `on` holds that trigger, in `queue.json` in
+// the plugin data. A closing worker's item carries its manager, from `managers.workerClosed` or the link in
+// `managers.state`, whichever the close finds. It launches one unattended row at a time, in the picked strategy's
+// folder with its command, first writing the run's request file in `requests/` when the command holds `{request}`;
+// the file is deleted when its run closes or is dropped, and every other one at start. It
+// claims each retro row (launched, or restored with any installed strategy's command as its first message),
 // and closes it `settleSeconds` after it reads done (`finished`) or lost, resting with no first turn run
 // (`start-failed`). With no pick it queues nothing and logs why once per pick; a queued retro waits at the head until
 // a pick returns. Every event, launch result and change of pick applies in one serial chain that starts once the queue
 // is loaded and the strategies are read. Writes the retro rows and the queued count to `auto-retro.state`. A
 // `queue.json` it cannot read is never written during that start. In the self-test it registers its layouts and
-// reader and queues nothing.
+// reader, queues nothing and refuses `retroNow`.
 // A demo session (`ephemeral` on chat's event) queues no retro. While the demo step is entered, the slot shows its
 // row after the real rows and its queued count in place of the real one; the queue and `queue.json` never hold it.
 export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
@@ -136,7 +151,11 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
     if (services.runMode === 'selfTest') {
       write({ rows: [], queued: 0 });
       return {
-        commands: {},
+        commands: {
+          retroNow() {
+            throw new Error('auto-retro queues no retro in the self-test');
+          },
+        },
         dispose() {
           readerRegistration.dispose();
         },
@@ -149,6 +168,10 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
     const entriesSlot = api.state.read(chatEntriesSlot);
     const harnessSlot = api.state.read(coreAgentHarnessesSlot);
     const file = createQueueFile(api.data);
+    const chatroom = api.dependency(chatroomMainKey);
+    const managersSlot = api.state.read(managersStateSlot);
+    // Each worker's manager `managers.workerClosed` named, by the worker's row id, until that row's close takes it.
+    const workerManagers = new Map<string, ManagerRef>();
 
     let queue: RetroQueue = EMPTY_QUEUE;
     let isFileWritable = true;
@@ -303,7 +326,7 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       log(
         `dropped retro ${host}: its history cannot be read (${reason}); row ${rowId} left open`,
       );
-      return apply({ kind: 'restoreMissed' });
+      return dropRunning();
     };
 
     // What chat's wait for a pending row's history came to, unless the row left or was claimed again since the call.
@@ -400,31 +423,55 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       await save();
       publish();
       if (isNewRun && queue.running !== null && strategy !== null) {
-        launch(queue.running.item, strategy);
+        void launch(queue.running.item, strategy);
       }
     };
 
     const apply = (event: QueueEvent) =>
       commit(nextQueue(queue, event, policyOf(retroPick())));
 
-    // Whether `event` would queue a retro under a pick whose `on` holds every ending.
+    // Deletes the request file at `path` in the plugin data; nothing there is no error, and a failure is logged.
+    const deleteRequestFile = async (path: string) => {
+      try {
+        await api.data.deleteFile(path);
+      } catch (error) {
+        log(`retro request ${path} not deleted: ${errorText(error)}`);
+      }
+    };
+
+    // Drops the running retro as a missed restore, deleting its request file first.
+    const dropRunning = async () => {
+      const { running } = queue;
+      if (running !== null) {
+        await deleteRequestFile(requestFilePath(running.item));
+      }
+      return apply({ kind: 'restoreMissed' });
+    };
+
+    // Whether `event` would queue a retro under a pick whose `on` holds every trigger.
     const wouldQueueUnderAPick = (event: QueueEvent) =>
       nextQueue(queue, event, {
         prefixes: installedPrefixes(),
-        on: EVERY_ENDING,
+        on: RETRO_TRIGGERS,
       }).queued.length > queue.queued.length;
 
-    // `apply`, logging the item `event` queued, or why an ending that would queue one under a pick queued none.
+    // `apply`, logging the item `event` queued or the queued item it merged into, or why a trigger that would queue
+    // one under a pick queued none. A merge leaves every other queued item as it was.
     const applyLoggingQueued = (event: QueueEvent) => {
       const pick = retroPick();
       const next = nextQueue(queue, event, policyOf(pick));
-      const queuedItem =
-        next.queued.length > queue.queued.length
-          ? next.queued.at(-1)
-          : undefined;
+      const isNewItem = next.queued.length > queue.queued.length;
+      const queuedItem = isNewItem ? next.queued.at(-1) : undefined;
+      const mergedItem = isNewItem
+        ? undefined
+        : next.queued.find((item, index) => item !== queue.queued[index]);
       if (queuedItem !== undefined) {
         log(
           `queued retro of ${hostIdsText(queuedItem)} (${next.queued.length} queued)`,
+        );
+      } else if (mergedItem !== undefined) {
+        log(
+          `merged into the queued retro of ${hostIdsText(mergedItem)}, now ${mergedItem.trigger ?? 'close'} up to ${mergedItem.until ?? 'its end'} (${next.queued.length} queued)`,
         );
       } else if (pick.kind !== 'picked' && wouldQueueUnderAPick(event)) {
         logNotQueued(pick);
@@ -432,10 +479,46 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       return commit(next);
     };
 
+    // The chatroom messages `item`'s row sent or received up to its `until`; none for an item with no row or range,
+    // or when the chatroom read fails.
+    const requestMessages = async (
+      item: RetroItem,
+    ): Promise<readonly RoomMessage[]> => {
+      if (item.rowId === undefined || item.until === undefined) {
+        return [];
+      }
+      try {
+        return await chatroom.messagesOf(item.rowId, Date.parse(item.until));
+      } catch (error) {
+        log(
+          `retro request of ${hostIdsText(item)}: chatroom messages not read: ${errorText(error)}`,
+        );
+        return [];
+      }
+    };
+
+    // Writes `item`'s request file; false, logged, when the write fails.
+    const writeRequest = async (item: RetroItem): Promise<boolean> => {
+      const messages = await requestMessages(item);
+      try {
+        await api.data.write(
+          requestFilePath(item),
+          JSON.stringify(retroRequest(item, messages), null, 2),
+        );
+        return true;
+      } catch (error) {
+        log(
+          `retro request not written for ${hostIdsText(item)}: ${errorText(error)}`,
+        );
+        return false;
+      }
+    };
+
     const launched = async (item: RetroItem, rowId: string) => {
       const host = rowsSlot.get(rowId)?.hostSessionId ?? null;
       if (host === null) {
         log(`retro row ${rowId} gone at launch`);
+        await deleteRequestFile(requestFilePath(item));
         await apply({ kind: 'launchFailed' });
         return;
       }
@@ -448,7 +531,24 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       checkDone(rowId, sessionSlot.get(rowId));
     };
 
-    const launch = (item: RetroItem, strategy: Strategy<RetroContribution>) => {
+    // Launches `item` outside the serial chain. A command holding `{request}` first writes the item's request file and
+    // names its full path; a write that fails drops the item as a failed launch does, and the next one launches.
+    const launch = async (
+      item: RetroItem,
+      strategy: Strategy<RetroContribution>,
+    ) => {
+      const { command } = strategy.value;
+      const hasRequest = command.includes(REQUEST_PLACEHOLDER);
+      if (hasRequest && !(await writeRequest(item))) {
+        serial(() => apply({ kind: 'launchFailed' }));
+        return;
+      }
+      if (isDisposed) {
+        return;
+      }
+      const requestPath = hasRequest
+        ? services.paths.join(api.dataFolder, requestFilePath(item))
+        : null;
       chat
         .launch({
           projectDir: services.paths.expandTilde(
@@ -457,7 +557,7 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
           ),
           profile: item.profile,
           message: {
-            text: retroCommandText(strategy.value.command, item.hostIds, null),
+            text: retroCommandText(command, item.hostIds, requestPath),
             images: [],
           },
           unattended: true,
@@ -465,35 +565,74 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
         .then(
           (rowId) => serial(() => launched(item, rowId)),
           (error: unknown) =>
-            serial(() => {
+            serial(async () => {
               log(
                 `retro launch failed for ${hostIdsText(item)}: ${errorText(error)}`,
               );
+              await deleteRequestFile(requestFilePath(item));
               return apply({ kind: 'launchFailed' });
             }),
         );
     };
 
-    // A close of the running row logs the lost retro unless the row already read done: closed `finished`, or in
-    // its settle wait when the close was emitted (`isSettling`).
-    const closed = (
+    // A close of the running row deletes its request file and logs the lost retro unless the row already read done:
+    // closed `finished`, or in its settle wait when the close was emitted (`isSettling`). `at` and `manager` are read
+    // at the emit.
+    const closed = async (
       event: ChatMainEvents['sessionClosed'],
       isSettling: boolean,
+      at: number,
+      manager: ManagerRef | null,
     ) => {
       const { running } = queue;
       const isRunningRow = running?.hostSessionId === event.hostSessionId;
       const isDone = event.reason === 'finished' || isSettling;
-      if (running !== null && isRunningRow && !isDone) {
-        log(
-          `retro ${event.sessionId} closed before done; ${hostIdsText(running.item)} not analyzed`,
-        );
+      if (running !== null && isRunningRow) {
+        if (!isDone) {
+          log(
+            `retro ${event.sessionId} closed before done; ${hostIdsText(running.item)} not analyzed`,
+          );
+        }
+        await deleteRequestFile(requestFilePath(running.item));
       }
-      return applyLoggingQueued({
-        kind: 'closed',
-        ...event,
-        at: services.clock.now(),
-        manager: null,
-      });
+      return applyLoggingQueued({ kind: 'closed', ...event, at, manager });
+    };
+
+    // The manager of row `rowId` at its close: the one `managers.workerClosed` kept, else the row's link in
+    // `managers.state`, which the managers part drops only after that event; null for a row no manager holds.
+    const managerAtClose = (rowId: string): ManagerRef | null => {
+      const kept = workerManagers.get(rowId);
+      if (kept !== undefined) {
+        workerManagers.delete(rowId);
+        return kept;
+      }
+      const managerRowId = managersSlot.get()?.workers[rowId];
+      const managerRow =
+        managerRowId === undefined ? undefined : rowsSlot.get(managerRowId);
+      const hostId = managerRow?.hostSessionId ?? null;
+      if (managerRow === undefined || hostId === null) {
+        return null;
+      }
+      return { hostId, title: editableTitle(managerRow.titles) };
+    };
+
+    // Deletes every request file but the running item's: one a quit or a dropped run left.
+    const sweepRequests = async () => {
+      const { running } = queue;
+      const kept = running === null ? null : requestFilePath(running.item);
+      let entries: FileEntry[];
+      try {
+        entries = await api.data.list(REQUESTS_FOLDER);
+      } catch (error) {
+        log(`retro requests not listed: ${errorText(error)}`);
+        return;
+      }
+      for (const entry of entries) {
+        const path = `${REQUESTS_FOLDER}/${entry.path}`;
+        if (entry.kind === 'file' && path !== kept) {
+          await deleteRequestFile(path);
+        }
+      }
     };
 
     const watchRestore = (host: string) => {
@@ -508,7 +647,7 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
               return;
             }
             log(`dropped retro ${host}: its row did not come back`);
-            return apply({ kind: 'restoreMissed' });
+            return dropRunning();
           }),
         RESTORE_WAIT_MS,
       );
@@ -532,6 +671,8 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
           `dropped retro ${before.hostSessionId}: profile ${before.item.profile} is gone`,
         );
       }
+      // Also deletes the file of a run the start just dropped.
+      await sweepRequests();
       // Claims a retro row present at start or restored before chat's restore ends — one `launched` holds, or one
       // the queue lost that opens with an installed strategy's command. A row that joins later, a resumed or
       // hand-started retro included, is left alone; a launch claims its own row in `launched`. A row chat restores
@@ -575,13 +716,62 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
 
     // Read at the emit: before the step runs, chat deletes the row's `chat.session` entry right after the emit, and
     // `endClosed` ends a session that is not running at once, dropping its sessions row; either clears the wait.
+    // The manager is read here too: the managers part drops the link from `managers.state` in its own step.
     api.events.on('chat.sessionClosed', (event) => {
       if (skipsDemoSession(event)) {
         return;
       }
       const isSettling = settles.has(event.sessionId);
-      serial(() => closed(event, isSettling));
+      const at = services.clock.now();
+      const manager = managerAtClose(event.sessionId);
+      serial(() => closed(event, isSettling, at, manager));
     });
+    // Kept for the worker's close, which may come before or after this event, and joined onto a close item already
+    // queued.
+    api.events.on('managers.workerClosed', (event) => {
+      const hostId = rowsSlot.get(event.managerRowId)?.hostSessionId ?? null;
+      if (hostId === null) {
+        log(`manager of ${event.workerRowId} not kept: no host id`);
+        return;
+      }
+      const manager: ManagerRef = { hostId, title: event.managerTitle };
+      workerManagers.set(event.workerRowId, manager);
+      serial(() =>
+        apply({ kind: 'workerClosed', sessionId: event.workerRowId, manager }),
+      );
+    });
+    // Read at the emit: a restored row's replayed history emits with `replayed` true.
+    api.events.on(
+      'chat.agentEvent',
+      ({ sessionId, hostSessionId, event, replayed }) => {
+        if (replayed || event.type !== 'compactionEnded') {
+          return;
+        }
+        const isManager = managersSlot.get()?.managers[sessionId] !== undefined;
+        if (event.outcome !== 'done' || !isManager) {
+          return;
+        }
+        const row = rowsSlot.get(sessionId);
+        const profile = chat.profileOf(sessionId);
+        if (row === undefined || profile === null) {
+          log(
+            `retro of manager ${sessionId} not queued: ${row === undefined ? 'no row' : 'no profile'}`,
+          );
+          return;
+        }
+        const { at } = event;
+        serial(() =>
+          applyLoggingQueued({
+            kind: 'managerCompacted',
+            sessionId,
+            hostSessionId,
+            at,
+            profile,
+            titles: row.titles,
+          }),
+        );
+      },
+    );
     // Chat's restore opens a row, sets its titles, then emits this, so a restored row's first message is known here
     // and not at its `added`. A resumed or launched row is left to its own path.
     api.events.on('chat.sessionOpened', ({ sessionId, origin }) => {
@@ -602,6 +792,7 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       if (skipsDemoSession(event)) {
         return;
       }
+      const at = services.clock.now();
       serial(() =>
         applyLoggingQueued({
           kind: 'cleared',
@@ -611,7 +802,7 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
           profile: event.profile,
           titles: event.titles,
           sent: event.sent,
-          at: services.clock.now(),
+          at,
         }),
       );
     });
@@ -654,6 +845,60 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
     const strategiesWatch = contributions.onChanged('retro', repick);
     api.onSettingsChanged(repick);
 
+    // Queues an asked retro of the calling session up to now, with `note`, or throws why it will not. It returns
+    // before the queue step runs.
+    const queueAskedRetro = (
+      callerSessionId: string | undefined,
+      note: string,
+    ) => {
+      if (callerSessionId === undefined) {
+        throw new Error('auto-retro.retroNow needs a calling session');
+      }
+      const row = rowsSlot.get(callerSessionId);
+      const host = row?.hostSessionId ?? null;
+      if (row === undefined || host === null) {
+        throw new Error('the calling session has no host session id yet');
+      }
+      const line = note.trim();
+      const isOneLine = line !== '' && !/[\n\r]/.test(line);
+      if (!isOneLine) {
+        throw new Error('note: one line of text, not empty');
+      }
+      const profile = chat.profileOf(callerSessionId);
+      if (profile === null) {
+        throw new Error('the calling session has no profile');
+      }
+      const pick = retroPick();
+      if (pick.kind !== 'picked') {
+        throw new Error(
+          `no retro strategy is picked: ${pickProblemText(retroReader.label, pick)}`,
+        );
+      }
+      if (!pick.strategy.value.on.includes('asked')) {
+        throw new Error(
+          'the picked retro strategy does not queue asked retros',
+        );
+      }
+      const isRetroSession =
+        queue.launched.includes(host) ||
+        opensWithRetroCommand(row.titles, installedPrefixes());
+      if (isRetroSession) {
+        throw new Error('a retro session asks for no retro');
+      }
+      const at = services.clock.now();
+      serial(() =>
+        applyLoggingQueued({
+          kind: 'asked',
+          sessionId: callerSessionId,
+          hostSessionId: host,
+          at,
+          note: line,
+          profile,
+          titles: row.titles,
+        }),
+      );
+    };
+
     chain = file.load().then(
       (loaded) => {
         queue = loaded;
@@ -671,7 +916,10 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
     );
 
     return {
-      commands: {},
+      commands: {
+        retroNow: ({ arg, callerSessionId }) =>
+          queueAskedRetro(callerSessionId, arg.note),
+      },
       async dispose() {
         await chain;
         isDisposed = true;

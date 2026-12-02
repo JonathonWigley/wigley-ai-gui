@@ -1,23 +1,32 @@
 import { definePlugin } from '../../shared/define-plugin';
 import { strategyControlKind } from '../contributions/contract';
 
-// Auto retro: each conversation the user ends, by closing its session or a /clear, after it sent a message, queues
-// the picked retro strategy's command, launched one at a time as an unattended chat row in that strategy's folder,
+// Auto retro: each conversation the user ends, by closing its session or a /clear, after it sent a message, each
+// finished compaction of a manager, and each `retroNow` a session runs queue the picked retro strategy's command,
+// launched one at a time as an unattended chat row in that strategy's folder with a request file in its plugin data,
 // shown in the side bar's Retro section and closed once its work ends or it ends before its first turn. It names `chat`
-// for the close, clear and process-end events, the launch, the session state and entries, a restored row's history
-// read and the close, `sessions` for the rows, their titles and the Retro section, and `contributions` for the retro
-// strategies; it reads the profiles from `core.agentHarnesses`.
+// for the close, clear, process-end and agent events, the profiles, the launch, the session state and entries, a
+// restored row's history read and the close, `sessions` for the rows, their titles and the Retro section,
+// `contributions` for the retro strategies and `chatroom` for a row's messages; it reads `managers` for its managers,
+// links and `workerClosed`, and the profiles from `core.agentHarnesses`.
 export const autoRetroManifest = definePlugin({
   id: 'auto-retro',
   label: 'Auto retro',
   description:
-    'Runs a background retro for each conversation the user ends, by a close or a /clear, shown in the side bar until it finishes.',
+    "Runs a background retro for each conversation the user ends, by a close or a /clear, each manager's compaction and each session's ask, shown in the side bar until it finishes.",
   dependsOn: {
-    main: ['chat', 'sessions', 'contributions'],
+    main: ['chat', 'sessions', 'contributions', 'chatroom'],
     page: ['sessions'],
   },
-  reads: { main: [], page: [] },
-  commands: {},
+  reads: { main: ['managers'], page: [] },
+  commands: {
+    retroNow: {
+      label: 'queue a retro of the calling session up to now',
+      group: 'retro',
+      runsIn: 'main',
+      arg: { note: 'string' },
+    },
+  },
   scopes: {},
   settings: { strategy: '', layout: 'default', settleSeconds: 5 },
   settingControls: {

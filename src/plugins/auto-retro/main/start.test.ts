@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   type ChatEntry,
   MAIN_AGENT_ID,
@@ -32,11 +32,21 @@ import {
   type SessionOrigin,
 } from '../../chat/contract';
 import {
+  type ChatroomMainExports,
+  chatroomMainKey,
+  type RoomMessage,
+} from '../../chatroom/contract';
+import {
   type ContributionsMainExports,
   contributionsMainKey,
   type FeatureReader,
   type Strategy,
 } from '../../contributions/contract';
+import {
+  EMPTY_MANAGERS_STATE,
+  type ManagersState,
+  managersStateSlot,
+} from '../../managers/contract';
 import {
   type SessionRow,
   type SessionsMainExports,
@@ -48,12 +58,14 @@ import { sessionRow } from '../../sessions/contract.test-support';
 import { autoRetroStateSlot } from '../contract';
 import { DEMO_QUEUED } from './demo-steps';
 import { QUEUE_FILE } from './queue-file';
+import type { RetroRequest } from './request-file';
 import { DEFAULT_SETTLE_SECONDS, RESTORE_WAIT_MS } from './retro-done';
 import type { RetroQueue } from './retro-queue';
 import { retroReader } from './retro-reader';
 import { autoRetroMainPart } from './start';
 
 const QUEUE_PATH = `/data/auto-retro/${QUEUE_FILE}`;
+const REQUESTS_PATH = '/data/auto-retro/requests';
 const SETTLE_MS = DEFAULT_SETTLE_SECONDS * 1000;
 
 const settled = () => new Promise((settle) => setImmediate(settle));
@@ -79,6 +91,13 @@ const WIGLEY = retroStrategy('wigley', {
   command: '/wigley:retro auto {sessions}',
   folder: '~/wigley-agents',
   on: ['close', 'clear'],
+});
+
+// The strategy that passes a request file and queues on every trigger.
+const REQUESTING = retroStrategy('wigley', {
+  command: '/wigley:retro auto {sessions} --request {request}',
+  folder: '~/wigley-agents',
+  on: ['close', 'clear', 'managerCompaction', 'asked'],
 });
 
 const ACME = retroStrategy('acme', {
@@ -206,12 +225,16 @@ const RETRO_HISTORY: readonly ChatEntry[] = [
 // resolves `read`, or rejects with its error, as chat holds a row that cannot read yet until its cause clears (a
 // harness wait, a missing profile, a refused host list); while `resolvesWith` is set a read writes nothing and
 // resolves it, as chat does for a row it can never read (`unreadable`) or no longer holds (`gone`).
-// `holdRestore` keeps the next start's `chat.restored()` pending.
+// `holdRestore` keeps the next start's `chat.restored()` pending. Chat's `profileOf` reads `profiles`. The chatroom's
+// `messagesOf` records each call in `messageReads` and answers through `answerMessages` (by default none).
+// `managers` writes `managers.state`, set to `options.managers` before the start, and `agentHarnesses` writes
+// `core.agentHarnesses`.
 function startPart(
   options: {
     runMode?: RunMode;
     settings?: typeof SETTINGS;
     strategies?: RetroStrategy[];
+    managers?: ManagersState;
   } = {},
 ) {
   const launches: LaunchRequest[] = [];
@@ -228,12 +251,17 @@ function startPart(
   const heldHistories = new Map<string, ((error: Error | null) => void)[]>();
   const demoSteps = createDemoStepRegistry<DemoMainStep>();
   const state = createSlotStore(() => undefined);
-  state.publish(coreAgentHarnessesSlot).set(
+  const agentHarnesses = state.publish(coreAgentHarnessesSlot);
+  agentHarnesses.set(
     'claude',
     harnessInfo({
       profiles: [{ name: 'work', configDir: '~/.claude-work' }],
     }),
   );
+  const managers = state.publish(managersStateSlot);
+  managers.set(options.managers ?? EMPTY_MANAGERS_STATE);
+  const profiles = new Map<string, string>();
+  const messageReads: [string, number][] = [];
   const harness = startMainPart(autoRetroMainPart, {
     settings,
     state,
@@ -257,8 +285,16 @@ function startPart(
             },
             restored: () => restored,
             loadHistory: (sessionId: string) => part.loadHistory(sessionId),
+            profileOf: (sessionId: string) => profiles.get(sessionId) ?? null,
           }) as unknown as ChatMainExports,
       ),
+      fakeDependency(chatroomMainKey, (): ChatroomMainExports => ({
+        addMirror: () => ({ dispose() {} }),
+        messagesOf(rowId, untilMs) {
+          messageReads.push([rowId, untilMs]);
+          return part.answerMessages(rowId, untilMs);
+        },
+      })),
       fakeDependency(
         sessionsMainKey,
         () =>
@@ -314,6 +350,25 @@ function startPart(
     launches,
     closes,
     titles,
+    managers,
+    agentHarnesses,
+    profiles,
+    messageReads,
+    answerMessages: (
+      _rowId: string,
+      _untilMs: number,
+    ): Promise<readonly RoomMessage[]> => Promise.resolve([]),
+    async requestFile(hostId: string): Promise<RetroRequest | null> {
+      const text = await readIfPresent(
+        harness.files,
+        `${REQUESTS_PATH}/${hostId}.json`,
+      );
+      return text === null ? null : (JSON.parse(text) as RetroRequest);
+    },
+    async requestFiles(): Promise<string[]> {
+      const entries = await harness.files.list(REQUESTS_PATH);
+      return entries.map((entry) => entry.path).toSorted();
+    },
     rows,
     sessions,
     entries,
@@ -1442,5 +1497,409 @@ describe('autoRetroMainPart', () => {
     stale.dispose();
 
     expect(part.state()).toEqual({ rows: ['row-demo'], queued: DEMO_QUEUED });
+  });
+
+  const COMPACTED_AT = 7000;
+
+  // The part with the `REQUESTING` strategy, manager row `m` (host `hm`, title `Docs`, profile `work`) and worker row
+  // `row-hw` (host `hw`) linked to it.
+  async function startWithManager(
+    options: Parameters<typeof startPart>[0] = {},
+  ) {
+    const part = startPart({
+      strategies: [REQUESTING],
+      managers: {
+        managers: { m: { answersForms: false, workerRules: '' } },
+        workers: { 'row-hw': 'm' },
+      },
+      ...options,
+    });
+    part.rows.set(
+      'm',
+      sessionRow('m', {
+        hostSessionId: 'hm',
+        titles: { user: 'Docs', agent: null, firstMessage: 'plan the docs' },
+      }),
+    );
+    part.profiles.set('m', 'work');
+    await settled();
+    return part;
+  }
+
+  function compactionEnded(
+    sessionId: string,
+    hostSessionId: string,
+    fields: {
+      outcome?: 'done' | 'failed' | 'interrupted';
+      replayed?: boolean;
+    } = {},
+  ): ChatMainEvents['agentEvent'] {
+    return {
+      sessionId,
+      profileDir: '~/.claude-work',
+      hostSessionId,
+      replayed: fields.replayed ?? false,
+      event: {
+        type: 'compactionEnded',
+        at: COMPACTED_AT,
+        trigger: 'harness',
+        outcome: fields.outcome ?? 'done',
+        beforeTokens: null,
+        durationMs: null,
+      },
+    };
+  }
+
+  const ROOM_MESSAGE: RoomMessage = {
+    id: 1,
+    room: 'project',
+    thread: 'plan-x',
+    from: {
+      kind: 'human',
+      rowId: null,
+      agentId: null,
+      mirrorId: null,
+      name: 'you',
+    },
+    to: [],
+    kind: 'note',
+    body: 'from now on, run the tests first',
+    refs: [],
+    replyTo: null,
+    answerBy: null,
+    onNoAnswer: null,
+    key: null,
+    at: 6000,
+    userWord: true,
+  };
+
+  // Breaks: the trigger not wired, a wrong or unquoted request path, or the row's messages left out of the file.
+  it('compactionEnded_LiveManager_LaunchesAStretchWithItsRequest', async () => {
+    const part = await startWithManager();
+    part.answerMessages = async () => [ROOM_MESSAGE];
+
+    part.harness.emit('chat.agentEvent', compactionEnded('m', 'hm'));
+    await settled();
+
+    expect(part.texts()).toEqual([
+      '/wigley:retro auto hm --request "/data/auto-retro/requests/hm.json"',
+    ]);
+    expect(part.messageReads).toEqual([['m', COMPACTED_AT]]);
+    expect((await part.requestFile('hm'))?.sessions).toEqual([
+      {
+        hostId: 'hm',
+        until: new Date(COMPACTED_AT).toISOString(),
+        trigger: 'managerCompaction',
+        note: null,
+        manager: null,
+        messages: [
+          {
+            at: new Date(6000).toISOString(),
+            from: 'you',
+            fromUser: true,
+            to: [],
+            kind: 'note',
+            body: 'from now on, run the tests first',
+          },
+        ],
+      },
+    ]);
+  });
+
+  // Breaks: a restored row's replayed history, a compaction that did not finish or a non-manager's queuing a retro.
+  it.each([
+    { case: 'replayed', event: compactionEnded('m', 'hm', { replayed: true }) },
+    {
+      case: 'outcome failed',
+      event: compactionEnded('m', 'hm', { outcome: 'failed' }),
+    },
+    {
+      case: 'outcome interrupted',
+      event: compactionEnded('m', 'hm', { outcome: 'interrupted' }),
+    },
+    { case: 'a row that is not a manager', event: compactionEnded('x', 'hx') },
+  ])('compactionEnded_NotQueued: $case', async ({ event }) => {
+    const part = await startWithManager();
+    part.rows.set('x', rowOf('x', 'hx'));
+    part.profiles.set('x', 'work');
+
+    part.harness.emit('chat.agentEvent', event);
+    await settled();
+
+    expect(part.launches).toEqual([]);
+  });
+
+  const runRetroNow = async (
+    part: ReturnType<typeof startPart>,
+    callerSessionId: string | undefined,
+    note: string,
+  ) =>
+    part.harness
+      .started()
+      .commands.retroNow({ arg: { note }, callerSessionId });
+
+  // Breaks: the command not registered, or not reading `callerSessionId`.
+  it('retroNow_Caller_LaunchesAnAskedRetro', async () => {
+    const part = await startWithManager();
+
+    await runRetroNow(part, 'm', '  user said: always run the tests ');
+    await settled();
+
+    expect(part.texts()).toEqual([
+      '/wigley:retro auto hm --request "/data/auto-retro/requests/hm.json"',
+    ]);
+    expect((await part.requestFile('hm'))?.sessions[0]).toMatchObject({
+      trigger: 'asked',
+      note: 'user said: always run the tests',
+    });
+  });
+
+  // Rows `np` (host `hnp`, no profile) and `retro-row` (host `hr`, a retro command's first message) join the
+  // manager's part.
+  it.each<{
+    case: string;
+    caller: string | undefined;
+    note: string;
+    strategies?: RetroStrategy[];
+    error: string;
+  }>([
+    {
+      case: 'no calling session',
+      caller: undefined,
+      note: 'a note',
+      error: 'auto-retro.retroNow needs a calling session',
+    },
+    {
+      case: 'a caller with no row',
+      caller: 'gone',
+      note: 'a note',
+      error: 'the calling session has no host session id yet',
+    },
+    {
+      case: 'a blank note',
+      caller: 'm',
+      note: '  ',
+      error: 'note: one line of text, not empty',
+    },
+    {
+      case: 'a note of two lines',
+      caller: 'm',
+      note: 'first\nsecond',
+      error: 'note: one line of text, not empty',
+    },
+    {
+      case: 'a caller with no profile',
+      caller: 'np',
+      note: 'a note',
+      error: 'the calling session has no profile',
+    },
+    {
+      case: 'no strategy picked',
+      caller: 'm',
+      note: 'a note',
+      strategies: [],
+      error: 'no retro strategy is picked: ',
+    },
+    {
+      case: 'a strategy that does not queue asked retros',
+      caller: 'm',
+      note: 'a note',
+      strategies: [WIGLEY],
+      error: 'the picked retro strategy does not queue asked retros',
+    },
+    {
+      case: 'a retro session',
+      caller: 'retro-row',
+      note: 'a note',
+      error: 'a retro session asks for no retro',
+    },
+  ])('retroNow_Refuses: $case', async ({ caller, note, strategies, error }) => {
+    const part = await startWithManager(
+      strategies === undefined ? {} : { strategies },
+    );
+    part.rows.set('np', rowOf('np', 'hnp'));
+    part.rows.set(
+      'retro-row',
+      sessionRow('retro-row', {
+        hostSessionId: 'hr',
+        titles: {
+          user: null,
+          agent: null,
+          firstMessage: '/wigley:retro auto h1',
+        },
+      }),
+    );
+    part.profiles.set('retro-row', 'work');
+
+    await expect(runRetroNow(part, caller, note)).rejects.toThrow(error);
+    await settled();
+
+    expect(part.launches).toEqual([]);
+  });
+
+  const WORKER_CLOSED = {
+    workerRowId: 'row-hw',
+    managerRowId: 'm',
+    managerTitle: 'Docs',
+  };
+
+  // Breaks: either order of the worker's close and `managers.workerClosed` losing the manager.
+  it.each([
+    {
+      order: 'the close, then managers.workerClosed',
+      arrive: async (part: ReturnType<typeof startPart>) => {
+        await part.close('hw');
+        part.harness.emit('managers.workerClosed', WORKER_CLOSED);
+        await settled();
+      },
+    },
+    {
+      order: 'managers.workerClosed, the slot unlinked, then the close',
+      arrive: async (part: ReturnType<typeof startPart>) => {
+        part.harness.emit('managers.workerClosed', WORKER_CLOSED);
+        part.managers.set({
+          managers: { m: { answersForms: false, workerRules: '' } },
+          workers: {},
+        });
+        await part.close('hw');
+      },
+    },
+  ])('workerClose_ManagerJoined: $order', async ({ arrive }) => {
+    const part = await startWithManager();
+
+    await arrive(part);
+
+    expect((await part.requestFile('hw'))?.sessions[0]?.manager).toEqual({
+      hostId: 'hm',
+      title: 'Docs',
+    });
+  });
+
+  // Breaks: a request file left behind by a run that closed.
+  it.each(['finished', 'user', 'start-failed'] satisfies SessionCloseReason[])(
+    'requestFile_DeletedWhenTheRunCloses: %s',
+    async (reason) => {
+      const part = await startWithManager();
+      await part.close('h1');
+      await part.close('h2');
+
+      expect(await part.requestFiles()).toEqual(['h1.json']);
+
+      part.harness.emit('chat.sessionClosed', {
+        ...closedEvent('retro-host-1', reason),
+        sessionId: 'retro-1',
+      });
+      await settled();
+
+      expect(part.texts()).toHaveLength(2);
+      expect(await part.requestFiles()).toEqual(['h2.json']);
+    },
+  );
+
+  // Breaks: a launch that points at a request file that was never written.
+  it('requestFile_WriteFails_DropsTheItemAndLaunchesTheNext', async () => {
+    const part = await startWithManager();
+    const write = part.harness.files.write.bind(part.harness.files);
+    vi.spyOn(part.harness.files, 'write').mockImplementation(
+      async (path, text) => {
+        if (path.endsWith('requests/h1.json')) {
+          throw new Error('disk full');
+        }
+        return write(path, text);
+      },
+    );
+
+    await part.close('h1');
+    await part.close('h2');
+
+    expect(part.messages()).toContain(
+      'retro request not written for h1: disk full',
+    );
+    expect(part.texts()).toEqual([
+      '/wigley:retro auto h2 --request "/data/auto-retro/requests/h2.json"',
+    ]);
+  });
+
+  // Breaks: a request file left behind by a launch that never ran.
+  it('requestFile_LaunchFailed_DeletesTheWrittenFile', async () => {
+    const part = await startWithManager();
+    part.answerLaunch = () => Promise.reject(new Error('unknown profile'));
+
+    await part.close('h1');
+
+    expect(part.texts()).toHaveLength(1);
+    expect(await part.requestFiles()).toEqual([]);
+  });
+
+  // Breaks: a file kept for a restored run the queue dropped, or the start's sweep deleting the running item's file.
+  it('requestFile_RestoreMissed_DropsTheRunningItemsFile', async () => {
+    const part = await startWithManager();
+    await part.close('h1');
+    part.rows.delete('retro-1');
+
+    await part.harness.restart();
+    await settled();
+
+    expect(await part.requestFiles()).toEqual(['h1.json']);
+
+    part.harness.advance(RESTORE_WAIT_MS);
+    await settled();
+
+    expect(await part.requestFiles()).toEqual([]);
+  });
+
+  // Breaks: a file kept for an item the start dropped for its gone profile.
+  it('requestFile_Started_DropsTheRunningItemsFile', async () => {
+    const part = await startWithManager();
+    await part.close('h1');
+    part.agentHarnesses.set(
+      'claude',
+      harnessInfo({
+        profiles: [{ name: 'other', configDir: '~/.claude-other' }],
+      }),
+    );
+
+    await part.harness.restart();
+    await settled();
+
+    expect(await part.requestFiles()).toEqual([]);
+  });
+
+  // Breaks: a run held back by a chatroom that cannot answer.
+  it('requestFile_MessagesRejected_LaunchesWithNoMessages', async () => {
+    const part = await startWithManager();
+    part.answerMessages = () => Promise.reject(new Error('store closed'));
+
+    part.harness.emit('chat.agentEvent', compactionEnded('m', 'hm'));
+    await settled();
+
+    expect(part.messages()).toContain(
+      'retro request of hm: chatroom messages not read: store closed',
+    );
+    expect(part.texts()).toHaveLength(1);
+    expect((await part.requestFile('hm'))?.sessions[0]?.messages).toEqual([]);
+  });
+
+  // Breaks: an orphan left by a quit kept, or the running item's file deleted.
+  it('requestFile_StartSweep_KeepsOnlyTheRunningItemsFile', async () => {
+    const part = await startWithManager();
+    await part.close('h1');
+    await part.harness.files.write(`${REQUESTS_PATH}/h0.json`, '{}');
+
+    await part.harness.restart();
+    await settled();
+
+    expect(await part.requestFiles()).toEqual(['h1.json']);
+  });
+
+  // Breaks: a request file written for a command with no `{request}`.
+  it('commandWithoutRequest_WritesNoFile', async () => {
+    const part = startPart();
+    await settled();
+
+    await part.close('h1');
+
+    expect(part.texts()).toEqual(['/wigley:retro auto h1']);
+    expect(await part.requestFiles()).toEqual([]);
   });
 });

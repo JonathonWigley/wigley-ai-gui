@@ -385,8 +385,10 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  page/ (live-section.ts, the session hub's Live section through chat's `addSidePart` with `shrinksLast`,
                  streaming only while on screen; stream-source.ts, the capture or `sample:` stream; layout/, the layout
                  reader), layouts/ (its Layout contract and `default` layout); `docs/features/live-view/design.md`
-  auto-retro/    manifest.ts, contract.ts, main/ (`retro-reader.ts`, the reader of the `retro` section of `auri.json`; hears `chat.sessionClosed` and `chat.sessionCleared`, queues a user
-                 close or a clear, when the picked retro strategy's `on` lists it, in `queue.json` in its plugin data, launches one unattended session at a time through chat's `launch`, running the strategy's `command` with `{sessions}` replaced by the ended hosts' ids in its `folder`, and
+  auto-retro/    manifest.ts (the `auto-retro.retroNow` command), contract.ts, main/ (`retro-reader.ts`, the reader of the `retro` section of `auri.json`; hears `chat.sessionClosed`, `chat.sessionCleared`,
+                 `chat.agentEvent` and `managers.workerClosed`, queues a user close, a clear, a finished live compaction of a row `managers.state` lists as a manager, or a `retroNow` run by the calling session,
+                 when the picked retro strategy's `on` lists that trigger, in `queue.json` in its plugin data, a closing worker's item carrying its manager; launches one unattended session at a time through chat's `launch`, running the strategy's `command` in its `folder` with `{sessions}` replaced by the hosts' ids and
+                 `{request}` by the path of the run's request file (`request-file.ts`: each session's range, trigger, note, manager and chatroom `messagesOf`, in `requests/` in its plugin data, deleted when the run closes or is dropped), and
                  closes it through chat's `close` once its turn ends with nothing running, or with `start-failed` once it rests without having run its first turn), page/ (the Retro section
                  through sessions' `addSection`, its header's queued count), layouts/ (its Layout contract and `default`
                  layout); `docs/features/auto-retro/design.md`
@@ -661,7 +663,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  thread, from a session others report to, addressed to another such session, or a question, blocker or handoff from a
                  session that reports to the row, addressed to the row — reaches its target
                  whole and at once, any kind, by `sendIntoTurn` into a running turn, else `send`), the dispatch
-                 and hand-back entries from `chat.agentEvent`, `addMirror`, its self-test script and the `seed` drive action, `demo-rooms.ts`: the memory room a demo step holds),
+                 and hand-back entries from `chat.agentEvent`, the main exports `addMirror` and `messagesOf` (`row-messages.ts`: every room's messages a row sent or received up to a time), its self-test script and the `seed` drive action, `demo-rooms.ts`: the memory room a demo step holds),
                  page/ (Chatroom mode, the row badge through sessions' `addRowPart`, the row activity, the layout preview),
                  layouts/ (its Layout contract and `default` layout); `docs/features/chatroom/design.md`
   managers/      manifest.ts (the `managers.toggleManager`, `managers.attach` and `managers.toggleAnswers` commands,
