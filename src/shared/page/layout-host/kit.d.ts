@@ -187,6 +187,78 @@ export interface FindingOccurrence {
   isNew: boolean;
 }
 
+// A tool call's state on its row and in a step line: `running` until its result arrives, then `success` or `error`.
+export type KitToolStatus = 'running' | 'success' | 'error';
+// One tool call, from any harness. `summary` is the call's one-line target ('' draws the name alone); `durationMs`
+// left out or null draws no time; `input` left out (`undefined`) draws no Input section, while `null` draws Input
+// holding `null`; `result` left out or null draws no Result section.
+export interface KitToolCall {
+  name: string;
+  summary: string;
+  status: KitToolStatus;
+  durationMs?: number | null;
+  input?: unknown;
+  result?: string | null;
+}
+export interface KitToolRow {
+  element: HTMLElement;
+  update(next: KitToolCall): void;
+  isOpen(): boolean;
+  setOpen(open: boolean): void;
+}
+// One step a step line counts: a tool call by its name, or a step that is no call (thinking, a raw event) with
+// `name` null. A `KitToolCall` is a `KitStep`.
+export interface KitStep {
+  name: string | null;
+  status: KitToolStatus;
+}
+// `durationMs` null draws no time.
+export interface KitStepLineInput {
+  steps: readonly KitStep[];
+  durationMs: number | null;
+}
+// `calls` given: the line toggles a tool row per call under it, built on its first open and kept; left out, the
+// line opens nothing and its owner places the rows (Chat's activity line). `open` opens it at once.
+export interface KitStepLineOptions {
+  calls?: readonly KitToolCall[];
+  open?: boolean;
+}
+export interface KitStepLine {
+  element: HTMLElement;
+  update(next: KitStepLineInput): void;
+  isOpen(): boolean;
+  setOpen(open: boolean): void;
+}
+// A review finding's action, as forms' `FindingAction` names it.
+export type KitFindingAction = 'fix_now' | 'follow_up' | 'leave_it';
+// `reason` is block markdown, null draws none; `action` set marks a finding's choice, grouped under its action.
+export interface KitQuestionChoice {
+  label: string;
+  recommended: boolean;
+  reason: string | null;
+  action: KitFindingAction | null;
+}
+// `context` is block markdown; '' draws none.
+export interface KitNoticeLine {
+  badge: string;
+  title: string;
+  context: string;
+}
+// `headline` is inline markdown, `context` and `rationale` block markdown; an empty string, a null, or an empty
+// list draws nothing. `recommendAction` and `actionReasons` are a finding's: the recommended action, and the reason
+// given per deferral action.
+export interface KitQuestionCardInput {
+  headline: string;
+  context: string;
+  rationale: string | null;
+  recommendAction: KitFindingAction | null;
+  actionReasons: Readonly<
+    Partial<Record<'follow_up' | 'leave_it', string>>
+  > | null;
+  choices: readonly KitQuestionChoice[];
+  notices: readonly KitNoticeLine[];
+}
+
 // Every part appends itself to `parent` and returns what it appended, except where its comment says otherwise.
 export interface BaseKit {
   el(
@@ -271,6 +343,21 @@ export interface BaseKit {
   // `article.ui-finding-card`: one finding's headline, What changes, Why, Performance beside Confidence, Risk and revert,
   // and its Sources folded shut.
   findingCard(parent: HTMLElement, input: FindingCardInput): HTMLElement;
+  // `div.ui-step-line`: a run's step count, each tool's name and count, its failed count and its time. With
+  // `options.calls`, its summary toggles a tool row per call under it.
+  stepLine(
+    parent: HTMLElement,
+    input: KitStepLineInput,
+    options?: KitStepLineOptions,
+  ): KitStepLine;
+  // `div.ui-tool-row`: one call's dot, `<name> · <summary>` and time, opening to its Input and Result; flat, with no
+  // chevron, while the call has nothing to open.
+  toolRow(parent: HTMLElement, call: KitToolCall): KitToolRow;
+  // `div.ui-question-card`: a read-only forms question, its headline, context, numbered choices with their reasons and
+  // notice lines; a finding's choices drawn in a group per action.
+  questionCard(parent: HTMLElement, input: KitQuestionCardInput): HTMLElement;
+  // `1 step` or `<count> steps`: the step line's own count wording, for any line that names a step count.
+  stepCount(count: number): string;
   // `.ui-row`: a list or tree row. The app sets `is-selected` and `is-cursor` on the rows it keeps the cursor on.
   row(parent: HTMLElement, options: KitRowOptions): HTMLElement;
   // `p.ui-empty`: one line saying what to do, then `hint`, the key or action that does it.

@@ -1,5 +1,5 @@
-/* The default Chat layout's look: entry text, a user message's delivery label, the turn and compaction dividers, activity
-   lines, the activity dock and its one line, queued messages, permission heads,
+/* The default Chat layout's look: entry text, a user message's delivery label, the turn and compaction dividers, the
+   thinking row's time, the activity dock and its one line, queued messages, permission heads,
    the composer and its status line, a / completion row's description, a picker
    section row's title and details, the dialog and image viewer parts, the run
    time under a session's row, the session hub's section heads and Session rows,
@@ -33,24 +33,6 @@
 
 .chat-user-delivery.is-not-received {
   color: var(--wg-status-error);
-}
-
-.chat-tool-result {
-  background: var(--wg-block-background);
-  border-radius: var(--wg-radius-md);
-  font-family: var(--wg-font-mono);
-  font-size: var(--wg-text-12);
-  margin: var(--wg-space-1) 0;
-  max-height: calc(var(--wg-space-8) * 12);
-  overflow-wrap: normal;
-  overflow-x: auto;
-  overflow-y: auto;
-  padding: var(--wg-space-2) var(--wg-space-3);
-  white-space: pre;
-}
-
-.chat-muted {
-  color: var(--wg-fg-tertiary);
 }
 
 .chat-result {
@@ -93,31 +75,7 @@
   padding-block: var(--wg-space-3);
 }
 
-/* Activity lines: one dim summary per run, live or finished (step count,
-   tools, failed count, time). Opened, the step rows sit indented under the
-   line as its list. */
-.chat-activity {
-  font-family: var(--wg-font-ui);
-  font-size: var(--wg-text-ui);
-  font-variant-numeric: tabular-nums;
-}
-
-.chat-activity-summary {
-  color: var(--wg-fg-tertiary);
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--wg-space-1);
-}
-
-.chat-activity-failed {
-  color: var(--wg-status-error);
-}
-
-.chat-activity-time {
-  color: var(--wg-fg-tertiary);
-}
-
-/* A step row's time after its summary, which ellipsizes before it does. */
+/* The thinking row's time after its summary, which ellipsizes before it does. */
 .chat-step-time {
   color: var(--wg-fg-tertiary);
   font-variant-numeric: tabular-nums;

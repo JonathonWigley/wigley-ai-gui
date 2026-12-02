@@ -363,6 +363,40 @@ The primitives, each a builder in `src/shared/page/ui/`:
   empty Today or After), `No cases ran.` (a trial or pairwise with no rows) and `No sources recorded.`. In a container narrower than `480px` the
   Today and After panels stack, the arrow turning down, and Confidence drops under Performance.
 
+- **StepLine** (`createStepLine`, `kit.stepLine` in every layout): a run of an agent's steps as one dim line,
+  `div.ui-step-line` holding `div.ui-step-line-summary` in `text-ui` tabular numerals, `fg-tertiary`, its pieces
+  `space-1` apart and wrapping: `span.ui-step-line-steps` (`1 step` or `<n> steps`, then `· <name>` per tool, most
+  used first, ties in order of first use, a tool used once named alone, else `<name> <count>`), then
+  `span.ui-step-line-failed` `· <k> failed` in `status-error` when a step failed, then `span.ui-step-line-time`
+  `· <time>` (`8s`, `1m 05s`, `1h 02m`) when the time is known: `7 steps · Read 2 · Grep · Edit · Bash · 1 failed ·
+  12s`. A step that is no tool call counts in the step count alone. Given its calls, the line is
+  `ui-step-line--foldable` and its summary a button that toggles it: open, it carries `is-open` and holds
+  `div.ui-step-line-calls`, a ToolRow per call, built on the first open and kept. `kit.stepCount` is its count wording,
+  for any other line naming a step count (Chat's turn break).
+- **ToolRow** (`createToolRow`, `kit.toolRow` in every layout): one tool call as the plain collapsible row, also
+  `ui-tool-row`: a StatusDot (`running`, `success`, `error`) as its leading part, the mono summary `<name> · <target>`
+  (the name alone with no target), then `span.ui-tool-row-time` `· <time>` in `fg-tertiary` tabular numerals, hidden
+  while unknown. Open, `div.ui-tool-row-body` holds `Input` over the input as JSON, `Running…` in `fg-tertiary` while
+  it runs, then `Result` (`Error` for a failed call) over its output, each block (`pre.ui-tool-row-input`,
+  `pre.ui-tool-row-result`) on `block-background` with `radius-md` in `font-mono` `text-12`, scrolling in its own box
+  up to twelve `space-8` high; the body is built on the first open and refilled in place. A call with no input, no
+  result and not running has nothing to open: it draws flat, `div.ui-tool-row.is-flat`, its head
+  (`div.ui-tool-row-head`) keeping the chevron's width empty, taking no click, and turns openable in place when an
+  update gives it something to open. Chat's tool rows are its entry's expanders, so Enter toggles them.
+- **QuestionCard** (`questionCard`, `kit.questionCard` in every layout): a forms question, read-only, in forms' own
+  values: `div.ui-card.ui-question-card` holding a head with a neutral `Question` Tag, the headline (inline markdown,
+  `text-16` semibold), the context (markdown, live fences off), then under a hairline the choices, `ol` of
+  `li.ui-question-card-choice` split by hairlines, each its number in a `font-mono` ring, its text and, on the
+  recommended one (`is-recommended`, the ring in `accent`), an `accent` `Recommended` Tag. A choice's reason sits under
+  its text in `fg-secondary` after a semibold `Why —`; the question's rationale, unlabelled, under the recommended
+  choice's reason, or after the list with no recommended choice. A finding's choices draw in a
+  `section.ui-question-card-group` per action (`data-action`), in order of each action's first choice, then each
+  action only its recommendation or a reason names, then the choices with no action, headerless: a SectionHeader
+  (`Fix now`, `Follow-up`, `Leave it`), the action's reason, then its choices, numbered on across groups; the
+  recommended action's group carries `is-recommended` and an `accent` `Recommended` Tag in its header. Notice lines
+  follow, each a Tag of its badge (`Applied` `success`, `Dispatched` `running`, any other `neutral`) and its title
+  ellipsized on one line, its context under them in `fg-secondary`. No hover fill, selected state or key hint.
+
 - **FloatingPanel** (`floatingPanel`, opened with `openFloatingPanel`): the L3 glass panel.
 - **Dialog** (`createDialog`): a modal over the `scrim`, its panel, title and actions row drawn by the opener's
   layout (`drawFrame`, each owner's `dialogFrame` part); `restoreFocusAfterDialog` gives focus back to its opener on
@@ -584,11 +618,11 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   (`Compacted 182k` until the after-size is known). A turn's result leaves the same divider with `space-3` above and
   below, `Turn ended · 14m 22s · 31 steps`: the stop reason replaces the words unless the turn finished normally, and
   the time and the steps show when known. A chat layout that sets `activityInTranscript`
-  draws the steps in the transcript again, each run between two other entries as one **activity line**: one dim
+  draws the steps in the transcript again, each run between two other entries as one **activity line** (a StepLine): one dim
   `fg-tertiary` line, live or finished: the step count and the tools used, such as
   `6 steps · Read 3 · Bash 2 · Edit · 42s`, with `· 1 failed` in `status-error` before the time when a step failed.
   The time is compact in tabular numerals (`8s`, `1m 05s`, `1h 02m`) and dim; a live line's ticks once a second. An
-  opened activity line lists one plain row per step (the plain collapsible: a tool's status dot and its mono
+  opened activity line lists one plain row per step (the plain collapsible: a ToolRow's status dot and its mono
   summary, `Thinking`, `Raw event`; under a layout that sets `activityInTranscript`, each tool and thinking row ending
   with its time, dim, in tabular numerals), and a step row opens its input and result in place under it,
   with no card. Permission prompts are cards with a

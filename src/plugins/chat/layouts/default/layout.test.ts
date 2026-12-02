@@ -20,7 +20,12 @@ import type {
   WorkingInput,
   WorkingState,
 } from '../layout';
-import type { KitRowOptions } from '../../../../shared/page/layout-host/kit';
+import type {
+  KitRowOptions,
+  KitStepLineInput,
+  KitStepLineOptions,
+  KitToolCall,
+} from '../../../../shared/page/layout-host/kit';
 import layout from './layout.js';
 
 // The main agent's id; this layer may not import the agent contract.
@@ -116,11 +121,21 @@ function part(parent: HTMLElement, tag: string, name: string): HTMLElement {
   return asHtml(node);
 }
 
+// A fake builder's root: a `div.<className>` appended to `parent`.
+function classedDiv(parent: HTMLElement, className: string): HTMLElement {
+  const node = new FakeElement('div');
+  node.className = className;
+  asFake(parent).append(node);
+  return asHtml(node);
+}
+
 // A kit whose parts append tagged fake elements and record each call; each
 // collapsible row keeps its options and each expander its summary and body,
 // so a test opens it by calling `body()`.
 // `markdown` tags a draw with live fences off ` (fences off)` and records
-// how many children its parent held when called.
+// how many children its parent held when called. `toolRow` and `stepLine`
+// append a `div.ui-tool-row` or `div.ui-step-line` and record their input and
+// each update.
 function fakeKit() {
   const calls = {
     collapsibleRows: [] as CollapsibleCardOptions[],
@@ -128,6 +143,10 @@ function fakeKit() {
     setOpen: [] as boolean[],
     setDotStatus: [] as [string | undefined, string][],
     markdownSiblings: [] as number[],
+    toolRows: [] as KitToolCall[],
+    toolRowUpdates: [] as KitToolCall[],
+    stepLines: [] as [KitStepLineInput, KitStepLineOptions | undefined][],
+    stepLineUpdates: [] as KitStepLineInput[],
   };
   const parts: Partial<ChatKit> = {
     markdown(parent, text, _className, options) {
@@ -164,8 +183,32 @@ function fakeKit() {
       part(parent, 'div', 'entryParts');
     },
     images: (parent) => part(parent, 'div', 'images'),
+    toolRow(parent, call) {
+      calls.toolRows.push(call);
+      return {
+        element: classedDiv(parent, 'ui-tool-row'),
+        update(next) {
+          calls.toolRowUpdates.push(next);
+        },
+        isOpen: () => false,
+        setOpen: () => undefined,
+      };
+    },
+    stepLine(parent, input, options) {
+      calls.stepLines.push([input, options]);
+      return {
+        element: classedDiv(parent, 'ui-step-line'),
+        update(next) {
+          calls.stepLineUpdates.push(next);
+        },
+        isOpen: () => false,
+        setOpen: () => undefined,
+      };
+    },
     duration: (ms) => `${Math.floor(ms / 1000)}s`,
     tokens: (count) => `${Math.round(count / 1000)}k`,
+    // The kit's step count, which this layer may not import.
+    stepCount: (count) => (count === 1 ? '1 step' : `${count} steps`),
   };
   return { kit: parts as ChatKit, calls };
 }
@@ -466,7 +509,6 @@ describe('default chat layout', () => {
     durationMs: null as number | null,
     raw: [] as unknown[],
   };
-  const inputJson = `json:${JSON.stringify({ command: 'ls -la' })}`;
   const thinkingEntry = {
     kind: 'thinking' as const,
     id: 'k1',
@@ -476,108 +518,106 @@ describe('default chat layout', () => {
     raw: [] as unknown[],
   };
 
-  // Draws a `kind` step row holding `durationMs`; returns its time element and
-  // an update to another duration.
-  function drawStepTime(
-    kind: 'tool' | 'thinking',
-    durationMs: number | null,
-    kit: ChatKit,
-    trailing: () => HTMLElement | null | undefined,
-  ): { time: FakeElement; update(next: number | null): void } {
-    if (kind === 'tool') {
-      const view = draw<'tool'>({ ...toolEntry, durationMs }, kit);
-      return {
-        time: asFake(trailing() as HTMLElement),
-        update: (next) => view.update?.({ ...toolEntry, durationMs: next }),
-      };
-    }
-    const view = draw<'thinking'>({ ...thinkingEntry, durationMs }, kit);
-    return {
-      time: asFake(trailing() as HTMLElement),
-      update: (next) => view.update?.({ ...thinkingEntry, durationMs: next }),
-    };
-  }
-
   // The fake kit's `duration` is whole seconds; the kit owns the real format.
-  it.each(
-    (['tool', 'thinking'] as const).flatMap((kind) => [
-      { kind, case: 'null', drawn: null, next: null, text: '', hidden: true },
-      {
-        kind,
-        case: '4200',
-        drawn: 4200,
-        next: 4200,
-        text: '· 4s',
-        hidden: false,
-      },
-      {
-        kind,
-        case: 'null then update 65000',
-        drawn: null,
-        next: 65000,
-        text: '· 65s',
-        hidden: false,
-      },
-    ]),
-  )(
-    '$kind duration: the trailing time shows and updates ($case)',
-    ({ kind, drawn, next, text, hidden }) => {
+  it.each([
+    { case: 'null', drawn: null, next: null, text: '', hidden: true },
+    { case: '4200', drawn: 4200, next: 4200, text: '· 4s', hidden: false },
+    {
+      case: 'null then update 65000',
+      drawn: null,
+      next: 65000,
+      text: '· 65s',
+      hidden: false,
+    },
+  ])(
+    'thinking duration: the trailing time shows and updates ($case)',
+    ({ drawn, next, text, hidden }) => {
       const { kit, calls } = fakeKit();
-      const { time, update } = drawStepTime(
-        kind,
-        drawn,
+      const view = draw<'thinking'>(
+        { ...thinkingEntry, durationMs: drawn },
         kit,
-        () => calls.collapsibleRows[0].trailing,
       );
+      const time = asFake(calls.collapsibleRows[0].trailing as HTMLElement);
       expect(time.className).toBe('chat-step-time');
       if (drawn === null) {
         expect([time.textContent, time.hidden]).toEqual(['', true]);
       }
 
-      update(next);
+      view.update?.({ ...thinkingEntry, durationMs: next });
 
       expect([time.textContent, time.hidden]).toEqual([text, hidden]);
     },
   );
 
+  const runningCall: KitToolCall = {
+    name: 'Bash',
+    summary: 'ls -la',
+    status: 'running',
+    durationMs: null,
+    input: { command: 'ls -la' },
+    result: null,
+  };
+
   it.each([
-    { summary: 'ls -la', line: 'Bash · ls -la' },
-    { summary: '', line: 'Bash' },
-  ])('tool line with summary "$summary" is $line', ({ summary, line }) => {
+    {
+      case: 'running',
+      result: null,
+      mapped: { ...runningCall, durationMs: 4200 },
+    },
+    {
+      case: 'succeeded',
+      result: { text: 'total 0', isError: false },
+      mapped: {
+        ...runningCall,
+        status: 'success',
+        durationMs: 4200,
+        result: 'total 0',
+      },
+    },
+    {
+      case: 'failed',
+      result: { text: 'denied', isError: true },
+      mapped: {
+        ...runningCall,
+        status: 'error',
+        durationMs: 4200,
+        result: 'denied',
+      },
+    },
+  ] satisfies {
+    case: string;
+    result: { text: string; isError: boolean } | null;
+    mapped: KitToolCall;
+  }[])('tool_Entry_DrawsTheKitsToolRow ($case)', ({ result, mapped }) => {
     const { kit, calls } = fakeKit();
 
-    draw({ ...toolEntry, summary }, kit);
-    const options = calls.collapsibleRows[0];
-    expect([
-      options.summary,
-      options.mono,
-      options.leading?.dataset.part,
-    ]).toEqual([line, true, 'dot:running']);
+    const view = draw(toolEntry, kit);
+    view.update?.({ ...toolEntry, result, durationMs: 4200 });
+
+    expect(describeChildren(asFake(view.element))).toEqual([
+      'div.ui-tool-row:',
+    ]);
+    expect(calls.toolRows).toEqual([runningCall]);
+    expect(calls.toolRowUpdates).toEqual([mapped]);
   });
 
-  it.each([
-    { isError: true, label: 'Error', status: 'error', text: 'denied' },
-    { isError: false, label: 'Result', status: 'success', text: 'total 0' },
-  ])(
-    'tool_updateSetsTheDotAndRefillsTheBody (isError $isError)',
-    ({ isError, label, status, text }) => {
-      const { kit, calls } = fakeKit();
-      const view = draw(toolEntry, kit);
-      const options = calls.collapsibleRows[0];
-      const body = asFake(options.body());
+  it('toolMapping_EveryEntry_IsNeverFlat', () => {
+    const { kit, calls } = fakeKit();
 
-      view.update?.({ ...toolEntry, result: { text, isError } });
-      expect(calls.setDotStatus).toEqual([['dot:running', status]]);
-      expect(asFake(options.body())).toBe(body);
-      expect(describeChildren(body)).toEqual([
-        'section:Input',
-        inputJson,
-        `section:${label}`,
-        `pre.chat-tool-result:${text}`,
-      ]);
-      expect(calls.setOpen).toEqual([]);
-    },
-  );
+    for (const result of [
+      null,
+      { text: '', isError: false },
+      { text: '', isError: true },
+    ]) {
+      draw({ ...toolEntry, result }, kit);
+    }
+
+    expect(
+      calls.toolRows.map(
+        (call) => call.status === 'running' || call.result !== null,
+      ),
+    ).toEqual([true, true, true]);
+  });
 
   const permissionEntry = {
     kind: 'permission' as const,
@@ -836,23 +876,25 @@ const sevenSteps = [
   { kind: 'raw', id: 'x1', raw: [] } as StepInput,
   toolStep('Bash', 'npm test', null),
 ];
-const sevenStepSummary =
-  'span.chat-activity-steps:7 steps · Read 2 · Grep · Edit · Bash span.chat-activity-failed:· 1 failed span.chat-activity-time:· 12s';
+// `sevenSteps` as the step line counts them.
+const sevenKitSteps = [
+  { name: 'Read', status: 'success' },
+  { name: 'Read', status: 'success' },
+  { name: null, status: 'success' },
+  { name: 'Grep', status: 'error' },
+  { name: 'Edit', status: 'success' },
+  { name: null, status: 'success' },
+  { name: 'Bash', status: 'running' },
+] as const;
 
-function drawActivity(input: ActivityInput): PartView<ActivityInput> {
+// Draws the activity part with a fresh fake kit, and checks the element it
+// returned is the parent's one child.
+function drawActivity(input: ActivityInput) {
+  const { kit, calls } = fakeKit();
   const parent = new FakeElement('div');
-  const view = layout.activity(asHtml(parent), input, fakeKit().kit);
+  const view = layout.activity(asHtml(parent), input, kit);
   expect(parent.children).toEqual([asFake(view.element)]);
-  return view;
-}
-
-// The part's root classes, then the summary line as its pieces.
-function activityLines(view: PartView<ActivityInput>): string[] {
-  const line = asFake(view.element);
-  return [
-    line.className,
-    ...line.children.map((child) => describeChildren(child).join(' ')),
-  ];
+  return { view, calls };
 }
 
 describe('default chat layout activity', () => {
@@ -866,123 +908,63 @@ describe('default chat layout activity', () => {
     vi.unstubAllGlobals();
   });
 
-  it.each([
-    {
-      state: 'Finished',
-      input: finishedRun(
-        [
-          toolStep('Read', 'a.ts'),
-          toolStep('Bash', 'ls'),
-          toolStep('Read', 'b.ts'),
-          toolStep('Edit', 'a.ts'),
-          toolStep('Bash', 'npm test', true),
-          toolStep('Read', 'c.ts'),
-        ],
-        42000,
-      ),
-      lines: [
-        'chat-activity',
-        'span.chat-activity-steps:6 steps · Read 3 · Bash 2 · Edit span.chat-activity-failed:· 1 failed span.chat-activity-time:· 42s',
-      ],
-    },
-    {
-      state: 'FinishedOneStep',
-      input: finishedRun([toolStep('Read', 'a.ts')], 8000),
-      lines: [
-        'chat-activity',
-        'span.chat-activity-steps:1 step · Read span.chat-activity-time:· 8s',
-      ],
-    },
-    {
-      state: 'FinishedThinkingOnly',
-      input: finishedRun([thinkingStep('t1'), thinkingStep('t2')], 8000),
-      lines: [
-        'chat-activity',
-        'span.chat-activity-steps:2 steps span.chat-activity-time:· 8s',
-      ],
-    },
-    {
-      state: 'LiveClosed',
-      input: liveRun(sevenSteps, false, 12000),
-      lines: ['chat-activity is-live', sevenStepSummary],
-    },
-    {
-      state: 'LiveClosedOneStep',
-      input: liveRun([toolStep('Read', 'a.ts', null)], false, 3000),
-      lines: [
-        'chat-activity is-live',
-        'span.chat-activity-steps:1 step · Read span.chat-activity-time:· 3s',
-      ],
-    },
-    {
-      state: 'LiveOpen',
-      input: liveRun(sevenSteps, true, 12000),
-      lines: ['chat-activity is-live', sevenStepSummary],
-    },
-    {
-      state: 'UpdatedFromLiveToFinished',
-      input: liveRun(sevenSteps, false, 12000),
-      next: finishedRun(sevenSteps, 20000),
-      lines: [
-        'chat-activity',
-        'span.chat-activity-steps:7 steps · Read 2 · Grep · Edit · Bash span.chat-activity-failed:· 1 failed span.chat-activity-time:· 20s',
-      ],
-    },
-    {
-      state: 'UnknownStart',
-      input: {
-        ...finishedRun([toolStep('Read', 'a.ts')], 8000),
-        startedAt: null,
-      },
-      lines: ['chat-activity', 'span.chat-activity-steps:1 step · Read'],
-    },
-    {
-      state: 'UnknownStartLive',
-      input: {
-        ...liveRun([toolStep('Read', 'a.ts', null)], false, 3000),
-        startedAt: null,
-      },
-      lines: [
-        'chat-activity is-live',
-        'span.chat-activity-steps:1 step · Read',
-      ],
-    },
-  ] as {
-    state: string;
+  const readStep = toolStep('Read', 'a.ts');
+
+  // The step line counts and times; these rows pin the input the part maps
+  // for it.
+  it.each<{
+    case: string;
     input: ActivityInput;
-    next?: ActivityInput;
-    lines: string[];
-  }[])('activity_Default_$state', ({ input, next, lines }) => {
-    const view = drawActivity(input);
-    const line = view.element;
+    root: string;
+    mapped: KitStepLineInput;
+  }>([
+    {
+      case: 'steps mapped',
+      input: finishedRun(sevenSteps, 12000),
+      root: 'chat-activity',
+      mapped: { steps: sevenKitSteps, durationMs: 12000 },
+    },
+    {
+      case: 'time from endedAt',
+      input: { ...finishedRun([readStep], 42000), startedAt: 1000, now: 50000 },
+      root: 'chat-activity',
+      mapped: {
+        steps: [{ name: 'Read', status: 'success' }],
+        durationMs: 41000,
+      },
+    },
+    {
+      case: 'time from now while live',
+      input: { ...liveRun(sevenSteps, true, 13000), startedAt: 1000 },
+      root: 'chat-activity is-live',
+      mapped: { steps: sevenKitSteps, durationMs: 12000 },
+    },
+    {
+      case: 'no time with no startedAt',
+      input: { ...liveRun(sevenSteps, false, 3000), startedAt: null },
+      root: 'chat-activity is-live',
+      mapped: { steps: sevenKitSteps, durationMs: null },
+    },
+  ])('activity_Default_MapsTheStepLine ($case)', ({ input, root, mapped }) => {
+    const { view, calls } = drawActivity(input);
 
-    if (next !== undefined) {
-      view.update?.(next);
-    }
-
-    expect(view.element).toBe(line);
-    expect(activityLines(view)).toEqual(lines);
+    expect(asFake(view.element).className).toBe(root);
+    expect(calls.stepLines).toEqual([[mapped, undefined]]);
   });
 
-  const oneStep = [toolStep('Read', 'a.ts')];
+  it('activity_UpdateAfterFinish_KeepsOneStepLineAndDropsIsLive', () => {
+    const { view, calls } = drawActivity(liveRun(sevenSteps, false, 12000));
+    const root = view.element;
 
-  // The kit's `duration` owns the format; these rows pin
-  // the span the line hands it, finished and ticking.
-  it.each([
-    { ms: 42999, text: '42s' },
-    { ms: 'tick 12000 → 13000', text: '13s' },
-  ])('activity_Default_Time ($ms → $text)', ({ ms, text }) => {
-    const isTick = typeof ms === 'string';
-    const view = drawActivity(
-      isTick ? liveRun(oneStep, false, 12000) : finishedRun(oneStep, ms),
-    );
+    view.update?.(finishedRun(sevenSteps, 20000));
 
-    if (isTick) {
-      view.update?.(liveRun(oneStep, false, 13000));
-    }
-
-    const timeLine = asFake(view.element).children[0];
-    expect(timeLine.children.at(-1)?.textContent).toBe(`· ${text}`);
+    expect(view.element).toBe(root);
+    expect(asFake(root).className).toBe('chat-activity');
+    expect(describeChildren(asFake(root))).toEqual(['div.ui-step-line:']);
+    expect(calls.stepLines).toHaveLength(1);
+    expect(calls.stepLineUpdates).toEqual([
+      { steps: sevenKitSteps, durationMs: 20000 },
+    ]);
   });
 });
 

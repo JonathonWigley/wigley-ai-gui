@@ -18,11 +18,12 @@ import type {
 import type { LayoutState } from '../../../contracts/state';
 import { checkCommandArg } from '../../command-args';
 import { errorText } from '../../error-text';
+import { formatDuration } from '../../format-duration';
 import { qualify } from '../../plugin-manifests';
 import { appended, element } from '../dom';
 import { createMarkdownMount, type MarkdownMount } from '../markdown-mount';
 import { textButton } from '../ui/button';
-import { card as cardPart } from '../ui/card';
+import { card as cardPart, createCollapsibleCard } from '../ui/card';
 import { emptyState } from '../ui/empty-state';
 import { findingCard } from '../ui/finding-card';
 import { icon } from '../ui/icon';
@@ -30,11 +31,14 @@ import { kbd } from '../ui/kbd';
 import { keyChevron } from '../ui/key-anchors';
 import { keyPrompt } from '../ui/key-prompt';
 import { meter } from '../ui/meter';
+import { questionCard } from '../ui/question-card';
 import { row } from '../ui/row';
 import { sectionHeader } from '../ui/section-header';
 import { sparkline } from '../ui/sparkline';
 import { setDotStatus, statusDot } from '../ui/status-dot';
+import { createStepLine, stepCountText } from '../ui/step-line';
 import { tag as tagPart } from '../ui/tag';
+import { createToolRow } from '../ui/tool-row';
 import type { RollbackDeps } from './draw-part';
 import type { BaseKit } from './kit';
 
@@ -300,6 +304,30 @@ export function createBaseKit(deps: BaseKitDeps): BaseKit {
     sparkline: (parent, values, tone) =>
       appended(parent, sparkline(values, tone)),
     findingCard: (parent, input) => appended(parent, findingCard(input)),
+    stepLine(parent, input, options = {}) {
+      const line = createStepLine(input, options, {
+        toolRow: (rows, call) => kit.toolRow(rows, call),
+      });
+      parent.append(line.element);
+      return line;
+    },
+    toolRow(parent, call) {
+      const toolRow = createToolRow(call, {
+        collapsible: createCollapsibleCard,
+      });
+      parent.append(toolRow.element);
+      return toolRow;
+    },
+    questionCard: (parent, input) =>
+      appended(
+        parent,
+        questionCard(input, {
+          inlineMarkdown: (target, text) => kit.inlineMarkdown(target, text),
+          markdown: (target, text) =>
+            kit.markdown(target, text, '', { liveFences: false }),
+        }),
+      ),
+    stepCount: (count) => stepCountText(count),
     row: (parent, options) => appended(parent, row(options)),
     emptyState: (parent, text, hint) =>
       appended(parent, emptyState(text, hint)),
@@ -328,7 +356,7 @@ export function createBaseKit(deps: BaseKitDeps): BaseKit {
     },
     rowTrailing: (parentRow) =>
       appended(parentRow, element('span', 'ui-row-trailing')),
-    duration: (ms) => durationText(ms),
+    duration: (ms) => formatDuration(ms),
     state: {
       read(id) {
         const reader = deps.state.read(id);
@@ -345,22 +373,6 @@ export function createBaseKit(deps: BaseKitDeps): BaseKit {
 }
 
 const NO_LOG: PluginLog = () => undefined;
-
-function durationText(ms: number): string {
-  const seconds = Math.max(0, Math.floor(ms / 1000));
-  if (seconds < 60) {
-    return `${seconds}s`;
-  }
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) {
-    return `${minutes}m ${twoDigits(seconds % 60)}s`;
-  }
-  return `${Math.floor(minutes / 60)}h ${twoDigits(minutes % 60)}m`;
-}
-
-function twoDigits(value: number): string {
-  return String(value).padStart(2, '0');
-}
 
 // The anchor options for `scope`: no scope option when null, and no label or
 // arg option when left out.

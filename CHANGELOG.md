@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- Every layout's kit draws Chat's step line (`kit.stepLine`), tool row (`kit.toolRow`) and a read-only forms question card (`kit.questionCard`), and names a step count as Chat does (`kit.stepCount`).
+
 ## 1.26.0 — 2026-12-02
 
 ### Changed

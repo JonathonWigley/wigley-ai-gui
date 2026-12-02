@@ -13,6 +13,7 @@ import {
   createCollapsibleCard,
 } from '../../../shared/page/ui/card';
 import { disposeAnchors } from '../../../shared/page/ui/key-anchors';
+import { createToolRow } from '../../../shared/page/ui/tool-row';
 import type { ChatEntryPart } from '../contract';
 import { type ChatCommandName, chatCommand, chatScope } from '../ids';
 import type { AnyEntryKind, ChatKit, EntryInput } from '../layouts/layout';
@@ -85,10 +86,9 @@ export function createEntryKit(
   const expanders: Expander[] = [];
   const permissionParts: PermissionPart[] = [];
   const anchors: Disposable[] = [];
-  // Builds a collapsible into `parent`, one of the kit's expanders; its head's
-  // click goes to `expanderClicked` with its place.
-  const addCollapsible = (
-    parent: HTMLElement,
+  // Builds a collapsible, one of the kit's expanders, appended nowhere; its
+  // head's click goes to `expanderClicked` with its place.
+  const registerCollapsible = (
     options: CollapsibleCardOptions,
   ): CollapsibleCard => {
     const place = expanders.length;
@@ -97,6 +97,13 @@ export function createEntryKit(
       onToggle: () => deps.expanderClicked(current.id, place),
     });
     expanders.push(built);
+    return built;
+  };
+  const addCollapsible = (
+    parent: HTMLElement,
+    options: CollapsibleCardOptions,
+  ): CollapsibleCard => {
+    const built = registerCollapsible(options);
     parent.append(built.element);
     return built;
   };
@@ -115,6 +122,15 @@ export function createEntryKit(
     collapsibleCard: (parent, options) => addCollapsible(parent, options),
     collapsibleRow: (parent, options) =>
       addCollapsible(parent, { ...options, plain: true }),
+    // Each openable row is one of the entry's expanders.
+    toolRow(parent, call) {
+      const toolRow = createToolRow(call, {
+        collapsible: (options) =>
+          registerCollapsible({ ...options, plain: true }),
+      });
+      parent.append(toolRow.element);
+      return toolRow;
+    },
     edgeCard: (parent, edge) => appended(parent, card(edge)),
     permissionActions(parent) {
       if (current.kind !== 'permission') {

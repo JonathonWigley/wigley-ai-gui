@@ -347,6 +347,27 @@ describe('createEntryKit', () => {
     expect([first.isOpen(), second.isOpen()]).toEqual([true, true]);
   });
 
+  it('toolRow_RegistersWithExpanders', () => {
+    const { entryKit } = kitOf();
+    const parent = asHtml(new FakeElement('div'));
+    entryKit.kit.collapsibleRow(parent, { summary: 'Thinking', body });
+    const row = entryKit.kit.toolRow(parent, {
+      name: 'Bash',
+      summary: 'ls',
+      status: 'success',
+      input: { command: 'ls' },
+      result: 'a.ts',
+    });
+
+    const toggled = entryKit.expanders.toggle(1);
+
+    expect(entryKit.expanders.count()).toBe(2);
+    expect(toggled).toBe('expanded');
+    expect(row.isOpen()).toBe(true);
+    expect(asFake(parent).children[1]).toBe(asFake(row.element));
+    expect(findAll(asFake(row.element), 'ui-tool-row-body')).toHaveLength(1);
+  });
+
   it('collapsibleRow_HeadClick_RunsExpanderClickedAndOpensNothing', () => {
     const { entryKit, expanderClicks } = kitOf();
     const parent = asHtml(new FakeElement('div'));
