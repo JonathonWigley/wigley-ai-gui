@@ -1,6 +1,6 @@
 # 16 — Final verification
 
-Status: not started
+Status: in progress
 Type: Task
 Run by: the main agent, in its own session: it drives the app and reads every capture itself
 Wave: 9 · Depends on: 15 (it runs after the doc re-read, on the finished code and docs)
