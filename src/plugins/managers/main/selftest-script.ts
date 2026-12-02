@@ -110,14 +110,10 @@ const GROUPS: SelfTestGroup[] = [
     name: 'attach a connected session',
     why: 'A connected session, as a relay joins one, attaches to a manager by Space b a as a chat session does.',
     steps: [
-      stepToSessionRow(
-        '<A-S-o>',
-        `[sessions] activated ${BOSS_FOLDER}`,
-        STEP_TO_ROW_PRESSES_MAX,
-      ),
       {
         keys: [' ', 'b', 'm'],
         expect: `[managers] manager tagged: ${BOSS_TITLE}`,
+        why: "The previous group's l left the boss's row shown, so its tag moves the row into the Managers section.",
       },
       stepToSessionRow(
         '<A-S-o>',
