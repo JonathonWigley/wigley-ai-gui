@@ -111,7 +111,7 @@ Work marked "planned in `labels-view`, not built yet" is settled and not yet in 
   | `s` | examples, judge, queue†, read† | skip: write nothing and move to the next example to label or read |
   | `i` | examples, judge, queue†, read† | open the note box (`Enter` keeps the note, `Esc` cancels) |
   | `x` | examples, judge | drop: open the drop-reason box; on a dropped example, undrop it |
-  | `u` | criteria, examples, judge, queue†, read† | undo the sitting's last answer or read and return to its example |
+  | `u` | criteria, examples, judge, queue†, read† | undo the sitting's last answer, or in Read mode its last read†, and return to its example |
   | `f` | examples | cycle the home filter: all, private, public |
   | `t` | examples | cycle the state filter: to label, labelled, stale, dropped, all |
   | `/` | examples | filter by id: `Enter` keeps it, `Esc` clears it |
@@ -150,7 +150,8 @@ Work marked "planned in `labels-view`, not built yet" is settled and not yet in 
 - The criteria pane opens on the **Read row**, then one row per criterion doc-trial reports. Planned in
   `labels-view`, not built yet: the Read row.
   - The Read row shows `Read`, and once the queue was read `<read> of <target>` (`14 of 40`). Its cursor puts the
-    examples pane and the judge view in Read mode (Read mode, below).
+    examples pane and the judge view in Read mode (Read mode, below). `gg`, or `k` from the first criterion, reaches
+    it; `j` from it goes to the first criterion and `G` to the last.
 - A criterion row shows its id, two bars for the test half (`yes <n>/<need>` and `no <n>/<need>`), and the detail
   `n/a <n> · stale <n> · dropped <n>`. A decisive calibration adds a `calibrated` Tag. Planned in `labels-view`,
   not built yet:
@@ -164,8 +165,8 @@ Work marked "planned in `labels-view`, not built yet" is settled and not yet in 
 - Rows are ordered by that distance, nearest first, then by id.
 - The shortfall: `pool short <n>` (a warning Tag) shows when the unlabelled test examples are fewer than the
   distance, `n` being the difference. The unlabelled test examples are the test pool less its yes, no and n/a
-  labels, and less every bad answer (planned in `labels-view`, not built yet: criteria/2 counts bad answers across
-  both halves, so a bad answer on the dev half also lowers the count). Adding examples is outside Labels.
+  labels, and less its bad answers on the test half (planned in `labels-view`, not built yet: criteria/2 counts bad
+  answers per half, so a bad answer on the dev half leaves the count as it was). Adding examples is outside Labels.
 - The counts always count the criterion's whole pool, whatever the example filters.
 
 ## Examples
@@ -183,12 +184,14 @@ Work marked "planned in `labels-view`, not built yet" is settled and not yet in 
   - home (`f`, or a chip): all, private, public
   - state (`t`, or a chip): to label (default), labelled, stale, dropped, all. To label holds every example that is
     not dropped and has no answer, a stale one or one waiting to be re-confirmed. Labelled holds the current answers
-    that are not stale and not waiting.
+    that are not stale and not waiting. Stale holds the stale answers and, planned in `labels-view`, not built yet,
+    the answers waiting to be re-confirmed.
   - `/`: a case-insensitive substring of the id
 - A filter change or a read keeps the cursor on its example while that example still shows, else moves it to the
   row now at its place.
 - `labels.place` keeps the page's place across a reload: the cursor criterion and example ids, whether the Read row
-  holds the cursor (planned in `labels-view`, not built yet), the two filters and the text filter.
+  holds the cursor and the queue cursor's example (planned in `labels-view`, not built yet), the two filters and the
+  text filter.
 
 ## The judge view
 
@@ -216,8 +219,8 @@ never draws a long conversation again.
      goes to that moment. The line's edge prompts read `⌃H ‹ <i> of <m> › ⌃L`;
    - with no focus item: a neutral `no moment` Tag and `Nothing in this example matches where this criterion
      looks.`;
-   - when the task holds an instruction that overrides the criterion: a `warning` `override` Tag and
-     `The task told the agent: “<quote>”`;
+   - when the task holds an instruction that overrides the criterion: a `warning` `override` Tag, and
+     `The task told the agent: “<quote>”` when the screen stored a quote;
    - while the answer waits to be re-confirmed: the head `Wording changed`, then the old body against the new as one
      text, each removed word struck through in `status-error` and each added word in `status-success`.
 3. **The conversation** (`conversation`), drawn from the evidence list in Chat's look, through the shared kit's
@@ -300,12 +303,15 @@ Planned in `labels-view`, not built yet. Read mode is the criterion-free Read pa
 criterion shown and writes free notes, which doc-trial later groups into failure kinds and drafts criteria from.
 
 - The Read row's cursor puts the examples pane in the queue's scope (`labels.queue`) and the judge view in the read
-  scope (`labels.read`). Any criterion row's cursor puts both back.
+  scope (`labels.read`), and holds no criterion, so no criterion's examples are read meanwhile. Any criterion row's
+  cursor puts both back. The queue is read once the Read row rests and again after each change main reports; the
+  read view once the queue cursor rests.
 - **The queue** lists `read queue`'s examples in doc-trial's order (round-robin across the pools, stable). Its header
   (`queueHeader`) holds the `R` hint and three neutral Tags: `<read> of <target>`, `<count> kinds` (`1 kind`;
   `no kinds yet` before the first grouping) and, once grouped, `<n> added in the last 10`.
-  - A row (`queueRow`) shows the lock Icon when private, the id, `wrong` (`error` Tag), `fine` (`success` Tag) or
-    `—` for an example not read yet, and the first line of its task. The cursor row carries its cursor prompt.
+  - A row (`queueRow`) shows the id, `wrong` (`error` Tag), `fine` (`success` Tag) or `—` for an example not read
+    yet, and the first line of its task. A private row shows the lock Icon and a neutral `private` Tag in place of
+    its task line. The cursor row carries its cursor prompt.
   - The cursor starts on the first example not read yet.
 - **The read view** draws `judgeHead` and `conversation` for the cursor queue example, built with no criterion: no
   grading block, no `look here`, nothing dimmed, and no judge text. Under it, `readAnswers`:
