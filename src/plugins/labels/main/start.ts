@@ -37,9 +37,10 @@ const SAMPLE_BINDING: LabelsBinding = { script: 'demo' };
 // are ready, on each change of the pick, on `labels.refresh`, after a write
 // the watch does not cover, and 2 s after a change under a folder the reply's
 // `watch` names. The page
-// reads examples, shows one and writes through `LabelsChannel`: the writes
-// run one at a time, `changed` tells the page after each and after each read,
-// and this sitting's answers stack in memory for `undo`. No example text
+// reads examples and the Read pass's queue, shows one and writes through
+// `LabelsChannel`: the writes run one at a time, `changed` tells the page
+// after each and after each read, and this sitting's answers stack in memory
+// for `undo`, its read notes for `undoRead`. No example text
 // reaches a slot, a log or plugin data. Outside a live run it binds the
 // fixture's fake doc-trial, which it writes into the temp home at start
 // before the first read, and hands the self-test script; a drive run gets
@@ -181,11 +182,23 @@ export const labelsMainPart: MainPart<typeof labelsManifest> = {
     channel.handle('answer', (criterion, example, value, note) =>
       main.handlers.answer(criterion, example, value, note),
     );
+    channel.handle('answerBad', (criterion, example, reason, note) =>
+      main.handlers.answerBad(criterion, example, reason, note),
+    );
+    channel.handle('keep', (criterion, example) =>
+      main.handlers.keep(criterion, example),
+    );
     channel.handle('undo', () => main.handlers.undo());
     channel.handle('drop', (example, reason) =>
       main.handlers.drop(example, reason),
     );
     channel.handle('undrop', (example) => main.handlers.undrop(example));
+    channel.handle('readQueue', () => main.handlers.readQueue());
+    channel.handle('readShow', (example) => main.handlers.readShow(example));
+    channel.handle('readNote', (example, verdict, note) =>
+      main.handlers.readNote(example, verdict, note),
+    );
+    channel.handle('undoRead', () => main.handlers.undoRead());
 
     services.selfTest?.run(
       labelsSelfTestScript({

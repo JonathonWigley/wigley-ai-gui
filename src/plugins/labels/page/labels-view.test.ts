@@ -44,13 +44,19 @@ function criterion(
 ): LabelsCriterion {
   return {
     id,
+    status: 'active',
     pool: { test: 100, dev: 20 },
     labels: {
-      test: { yes: 0, no: 0, na: 0, ...test },
-      dev: { yes: 0, no: 0, na: 0 },
+      test: { yes: 0, no: 0, na: 0, bad: 0, ...test },
+      dev: { yes: 0, no: 0, na: 0, bad: 0 },
     },
     stale: 0,
     dropped: 0,
+    bad: {
+      total: 0,
+      byReason: { instruction: 0, 'no-moment': 0, cut: 0, other: 0 },
+    },
+    reconfirm: 0,
     calibration: null,
     ...overrides,
   };
@@ -73,6 +79,9 @@ function row(
     split: 'test',
     label: null,
     stale: false,
+    staleReason: null,
+    reconfirm: false,
+    flags: { noMoment: false, override: false },
     dropped: null,
     task: `${id} task`,
     ...overrides,
@@ -99,7 +108,18 @@ function exampleView(
   text = `${example} record`,
 ): LabelsExampleView {
   return {
-    criterion: { id: criterionId, body: 'The body.' },
+    criterion: {
+      id: criterionId,
+      body: 'The body.',
+      question: 'The question?',
+      yesWhen: [],
+      noWhen: [],
+      lookAt: null,
+      notFor: null,
+      focus: [],
+      status: 'active',
+      previousBody: null,
+    },
     example: {
       id: example,
       private: false,
@@ -107,7 +127,10 @@ function exampleView(
       dropped: null,
       task: `${example} task`,
     },
+    evidence: [],
+    flags: { noMoment: false, override: null },
     text,
+    textSha: '',
     label: null,
   };
 }

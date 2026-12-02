@@ -33,8 +33,8 @@ export interface LabelsPane {
   element: HTMLElement;
 }
 
-// An answer: yes, no, or not applicable.
-export type LabelValue = 'yes' | 'no' | 'na';
+// An answer: yes, no, not applicable, or bad (the example cannot be judged).
+export type LabelValue = 'yes' | 'no' | 'na' | 'bad';
 
 // The examples pane's filters: `home` every example, the private or the public ones; `state` the ones to label (no
 // current label or a stale one, not dropped), the labelled, stale or dropped ones, or all.

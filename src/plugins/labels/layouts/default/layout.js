@@ -7,10 +7,15 @@ const UNBOUND_TEXT =
   'No plugin binds Labels: add a "labels" section to a plugin\'s auri.json.';
 
 /** @type {Record<import('../layout').LabelValue, string>} */
-const ANSWER_TEXTS = { yes: 'yes', no: 'no', na: 'n/a' };
+const ANSWER_TEXTS = { yes: 'yes', no: 'no', na: 'n/a', bad: 'bad' };
 
 /** @type {Record<import('../layout').LabelValue, 'success' | 'error' | 'neutral'>} */
-const ANSWER_TONES = { yes: 'success', no: 'error', na: 'neutral' };
+const ANSWER_TONES = {
+  yes: 'success',
+  no: 'error',
+  na: 'neutral',
+  bad: 'neutral',
+};
 
 /** @type {readonly [import('../layout').HomeFilter, string][]} */
 const HOME_CHIPS = [

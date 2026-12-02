@@ -1,32 +1,53 @@
 // The Labels plugin's slots, its channel between its parts, and the order rule
-// both parts read. The `labels.state` slot holds criterion ids, counts, the
-// status and the problem line, the page's `labels.place` slot ids and
-// filters, and neither holds an example's text: any agent session
+// both parts read. The `labels.state` slot holds criterion ids, statuses and
+// counts, the status and the problem line, the page's `labels.place` slot ids
+// and filters, and neither holds an example's text: any agent session
 // can read a slot through `read_state` and sends what it reads to its model
-// provider. Example rows and the judge's text travel only over `LabelsChannel`.
+// provider. Example rows, the evidence, the judge's text, the reads queue and
+// every note travel only over `LabelsChannel`.
 
 import type { CommandKey } from '../../contracts/commands';
 import type { ChannelShape } from '../../contracts/plugin';
 import type { SlotKey } from '../../contracts/state';
 
 // An answer: yes, no, or not applicable.
-export type LabelValue = 'yes' | 'no' | 'na';
+export type AnswerValue = 'yes' | 'no' | 'na';
+// An answer, or `bad`: the example cannot be judged for the criterion.
+export type LabelValue = AnswerValue | 'bad';
+export type BadReason = 'instruction' | 'no-moment' | 'cut' | 'other';
+export const BAD_REASONS: readonly BadReason[] = [
+  'instruction',
+  'no-moment',
+  'cut',
+  'other',
+];
+export type CriterionStatus = 'active' | 'draft' | 'parked';
+// Why a label is stale: the criterion's body changed (it then waits as a
+// re-confirm when the old body is on file, and `reconfirm` is true), or the
+// judge text changed.
+export type StaleReason = 'criterion' | 'evidence';
 
+// A split's current labels by value; `bad` counts apart from the answers.
 export interface LabelCounts {
   yes: number;
   no: number;
   na: number;
+  bad: number;
 }
 
-// One criterion of the suite: its pool of examples per split, its current
-// labels per split, how many labels are stale and how many examples dropped,
-// and its newest calibration, null before any.
+// One criterion of the suite: its status, its pool of examples per split, its
+// current labels per split, how many labels are stale, how many examples
+// dropped, its bad labels by reason, how many labels wait for re-confirm, and
+// its newest calibration, null before any.
 export interface LabelsCriterion {
   id: string;
+  status: CriterionStatus;
   pool: { test: number; dev: number };
   labels: { test: LabelCounts; dev: LabelCounts };
   stale: number;
   dropped: number;
+  bad: { total: number; byReason: Record<BadReason, number> };
+  reconfirm: number;
   calibration: { decisive: boolean; judgeModel: string; at: string } | null;
 }
 
@@ -39,23 +60,131 @@ export interface LabelsExampleRow {
   split: 'test' | 'dev';
   label: LabelValue | null;
   stale: boolean;
+  staleReason: StaleReason | null;
+  reconfirm: boolean;
+  flags: { noMoment: boolean; override: boolean };
   dropped: string | null;
   task: string;
 }
 
-// One example as the judge reads it for one criterion: the criterion's body,
-// the example's whole task, the judge's `text`, and its current label.
+export type EvidenceKind = 'user' | 'message' | 'call' | 'question' | 'final';
+export interface EvidenceEdit {
+  path: string;
+  old: string;
+  new: string;
+}
+export interface EvidenceCall {
+  name: string;
+  summary: string;
+  ok: boolean;
+  result: string | null;
+  edit: EvidenceEdit | null;
+}
+// A review finding's action (forms' `FindingAction`).
+export type EvidenceAction = 'fix_now' | 'follow_up' | 'leave_it';
+// `reason` is the choice's own reason (a question's `choice_reasons` entry, a
+// finding choice's reason, an AskUserQuestion option's description); `action`
+// is set on a finding's choices only.
+export interface EvidenceChoice {
+  label: string;
+  recommended: boolean;
+  reason: string | null;
+  action: EvidenceAction | null;
+}
+// A finding parses as a question with `recommendAction` set. `actionReasons`
+// keeps doc-trial's keys, which are action values, not field names:
+// `follow_up` and `leave_it`.
+export type EvidenceFormItem =
+  | {
+      kind: 'question';
+      summary: string;
+      context: string;
+      rationale: string | null;
+      recommendAction: EvidenceAction | null;
+      actionReasons: Partial<Record<'follow_up' | 'leave_it', string>> | null;
+      choices: EvidenceChoice[];
+    }
+  | { kind: 'notice'; badge: string; title: string; context: string };
+// One item of doc-trial's evidence list: `text` set for user, message and
+// final; `call` for call and question (a form's result is the user's
+// answers); `form` for question.
+export interface EvidenceItem {
+  n: number;
+  turn: number;
+  kind: EvidenceKind;
+  judged: boolean;
+  focus: boolean;
+  text: string | null;
+  call: EvidenceCall | null;
+  form: { items: EvidenceFormItem[] } | null;
+}
+
+// An example as `labels show` and `read show` give it.
+export interface LabelsExample {
+  id: string;
+  private: boolean;
+  split: 'test' | 'dev';
+  dropped: string | null;
+  task: string;
+}
+
+// One example as the judge reads it for one criterion, mirroring
+// `doc-trial.labels.show/2`. `previousBody` is the body the current label was
+// given under, set only while `label.reconfirm` is true.
 export interface LabelsExampleView {
-  criterion: { id: string; body: string };
-  example: {
+  criterion: {
     id: string;
-    private: boolean;
-    split: 'test' | 'dev';
-    dropped: string | null;
-    task: string;
+    body: string;
+    question: string;
+    yesWhen: string[];
+    noWhen: string[];
+    lookAt: string | null;
+    notFor: string | null;
+    focus: string[];
+    status: CriterionStatus;
+    previousBody: string | null;
   };
+  example: LabelsExample;
+  evidence: EvidenceItem[];
+  // `override` set means the pool screen flagged the example; its `quote` is
+  // null when the screen flagged it with no quote.
+  flags: { noMoment: boolean; override: { quote: string | null } | null };
   text: string;
-  label: { value: LabelValue; note: string; at: string; stale: boolean } | null;
+  textSha: string;
+  label: {
+    value: LabelValue;
+    reason: BadReason | null;
+    note: string;
+    at: string;
+    stale: boolean;
+    staleReason: StaleReason | null;
+    reconfirm: boolean;
+  } | null;
+}
+
+export type ReadVerdict = 'wrong' | 'fine';
+export interface ReadsQueueRow {
+  id: string;
+  private: boolean;
+  task: string;
+  read: { verdict: ReadVerdict; at: string } | null;
+}
+export interface ReadsQueue {
+  target: number;
+  read: number;
+  kinds: {
+    count: number;
+    groupedAt: string | null;
+    addedInLast10: number | null;
+  };
+  examples: ReadsQueueRow[];
+}
+// One example in the Read pass: its evidence built with no criterion, and its
+// read, null before one.
+export interface ReadView {
+  example: LabelsExample;
+  evidence: EvidenceItem[];
+  read: { verdict: ReadVerdict; note: string; at: string } | null;
 }
 
 // `unbound` while no strategy is picked, with the pick's problem; `loading`
@@ -122,7 +251,8 @@ export const labelsSelectExampleCommand: CommandKey<
 // calls only the page makes, never commands; a page command that leads to one
 // is risky, so `run_command` runs it only on the user's Allow. `undo` names
 // the example it stepped back, or the one it failed on, null when nothing was
-// undone.
+// undone; `undoRead` names the example whose read it stepped back, null when
+// it stepped none back.
 export interface LabelsChannel extends ChannelShape {
   invoke: {
     examples(criterion: string): Promise<LabelsExampleRow[]>;
@@ -130,14 +260,29 @@ export interface LabelsChannel extends ChannelShape {
     answer(
       criterion: string,
       example: string,
-      value: LabelValue,
+      value: AnswerValue,
       note: string,
     ): Promise<LabelsWriteResult>;
+    answerBad(
+      criterion: string,
+      example: string,
+      reason: BadReason,
+      note: string,
+    ): Promise<LabelsWriteResult>;
+    keep(criterion: string, example: string): Promise<LabelsWriteResult>;
     undo(): Promise<
       LabelsWriteResult & { criterion: string | null; example: string | null }
     >;
     drop(example: string, reason: string): Promise<LabelsWriteResult>;
     undrop(example: string): Promise<LabelsWriteResult>;
+    readQueue(): Promise<ReadsQueue>;
+    readShow(example: string): Promise<ReadView>;
+    readNote(
+      example: string,
+      verdict: ReadVerdict,
+      note: string,
+    ): Promise<LabelsWriteResult>;
+    undoRead(): Promise<LabelsWriteResult & { example: string | null }>;
   };
   messages: { changed: Record<string, never> };
 }

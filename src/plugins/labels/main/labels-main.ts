@@ -11,7 +11,11 @@ import {
   type LabelsState,
   type LabelsWriteResult,
 } from '../contract';
-import { type DocTrialCli, DocTrialRefusal } from './doc-trial-cli';
+import {
+  type DocTrialCli,
+  DocTrialRefusal,
+  type LabelWrite,
+} from './doc-trial-cli';
 
 // The picked strategy's script, `~` not yet expanded, or the pick's problem.
 export type LabelsBinding = { script: string } | { problem: string };
@@ -27,8 +31,8 @@ export interface LabelsMainDeps {
 }
 
 // `rebind` takes the binding when it changed, `reload` takes it whatever it
-// is; each starts over, dropping the read in flight, the watches and the undo
-// stack. `refresh` reads the criteria again. `dispose` drops every later
+// is; each starts over, dropping the read in flight, the watches and both undo
+// stacks. `refresh` reads the criteria again. `dispose` drops every later
 // result, and every later handler call answers that Labels stopped without
 // running doc-trial.
 export interface LabelsMain {
@@ -49,17 +53,21 @@ const STALE_WRITE_PROBLEM = 'Labels changed: read them again';
 const NOT_BOUND_YET_PROBLEM = 'Labels is still loading';
 // The handlers' problem after the dispose.
 const STOPPED_PROBLEM = 'Labels has stopped';
+// An undo's problem when this sitting holds nothing it can step back.
+const NOTHING_TO_UNDO_PROBLEM = 'Nothing to undo';
 
-type WriteAttempt =
-  | { kind: 'done' }
+type WriteAttempt<T = void> =
+  | { kind: 'done'; value: T }
   | { kind: 'failed'; error: unknown }
   | { kind: 'stale' };
 
 type UndoResult = Awaited<ReturnType<LabelsChannel['invoke']['undo']>>;
 
+type ReadUndoResult = Awaited<ReturnType<LabelsChannel['invoke']['undoRead']>>;
+
 type CriteriaReply = Awaited<ReturnType<DocTrialCli['criteria']>>;
 
-// An answer of this sitting, which `undo` steps back.
+// An answer, bad answer or keep of this sitting, which `undo` steps back.
 interface Answered {
   criterion: string;
   example: string;
@@ -70,8 +78,9 @@ interface Answered {
 // `WATCH_DEBOUNCE_MS` after the last change under a folder the reply's
 // `watch` names; a folder whose watch failed waits `WATCH_RETRY_MS` before a
 // read subscribes it again. Reads run one at a time; a read a start over
-// overtook changes nothing. Writes run one at a time through the cli of their
-// call, and this sitting's answers stack for `undo`.
+// overtook changes nothing. Writes, the read notes among them, run one at a
+// time through the cli of their call; this sitting's answers, bad answers and
+// keeps stack for `undo`, and its read notes for `undoRead`.
 export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
   const { files, timers, log } = deps;
   let state: LabelsState = {
@@ -106,7 +115,9 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
   let isWatchWhole = false;
   let debounceTimer: number | null = null;
 
-  let undoStack: Answered[] = [];
+  let labelUndoStack: Answered[] = [];
+  // The examples of this sitting's read notes, newest last.
+  let readUndoStack: string[] = [];
   const writes = createSerialQueue();
 
   const publish = (next: LabelsState) => {
@@ -323,7 +334,8 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
     raiseGeneration();
     disposeWatches();
     clearDebounce();
-    undoStack = [];
+    labelUndoStack = [];
+    readUndoStack = [];
     if ('problem' in binding) {
       cli = null;
       unboundProblem = binding.problem;
@@ -352,21 +364,24 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
 
   // Runs `write` unless a start over came since `writeGeneration`, and
   // reports a start over that came while it ran as stale too.
-  const attemptWrite = async (
+  const attemptWrite = async <T>(
     writeGeneration: number,
-    write: () => Promise<void>,
-  ): Promise<WriteAttempt> => {
+    write: () => Promise<T>,
+  ): Promise<WriteAttempt<T>> => {
     if (!isCurrent(writeGeneration)) {
       return { kind: 'stale' };
     }
+    let value: T;
     try {
-      await write();
+      value = await write();
     } catch (error) {
       return isCurrent(writeGeneration)
         ? { kind: 'failed', error }
         : { kind: 'stale' };
     }
-    return isCurrent(writeGeneration) ? { kind: 'done' } : { kind: 'stale' };
+    return isCurrent(writeGeneration)
+      ? { kind: 'done', value }
+      : { kind: 'stale' };
   };
 
   // Queues `work` with the cli and generation of the call, so it runs once
@@ -396,26 +411,35 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
       return resultOf(attempt);
     });
 
+  // An answer, a bad answer or a keep: on success it stacks for `undo` and
+  // runs `afterWrite`.
+  const writeLabel = (criterion: string, example: string, write: LabelWrite) =>
+    queueWrite(problemResult, async (writeCli, writeGeneration) => {
+      const attempt = await attemptWrite(writeGeneration, () =>
+        writeCli.label(criterion, example, write),
+      );
+      if (attempt.kind === 'done') {
+        labelUndoStack.push({ criterion, example });
+        afterWrite();
+      }
+      return resultOf(attempt);
+    });
+
+  // A read call outside the write queue; while unbound it runs nothing.
+  const whileBound = <R>(read: (boundCli: DocTrialCli) => Promise<R>) =>
+    cli === null ? Promise.reject(new Error(unboundProblem)) : read(cli);
+
   const handlers: LabelsChannel['invoke'] = {
     examples: (criterion) =>
-      cli === null
-        ? Promise.reject(new Error(unboundProblem))
-        : cli.examples(criterion),
+      whileBound((boundCli) => boundCli.examples(criterion)),
     show: (criterion, example) =>
-      cli === null
-        ? Promise.reject(new Error(unboundProblem))
-        : cli.show(criterion, example),
+      whileBound((boundCli) => boundCli.show(criterion, example)),
     answer: (criterion, example, value, note) =>
-      queueWrite(problemResult, async (writeCli, writeGeneration) => {
-        const attempt = await attemptWrite(writeGeneration, () =>
-          writeCli.label(criterion, example, value, note),
-        );
-        if (attempt.kind === 'done') {
-          undoStack.push({ criterion, example });
-          afterWrite();
-        }
-        return resultOf(attempt);
-      }),
+      writeLabel(criterion, example, { kind: 'answer', value, note }),
+    answerBad: (criterion, example, reason, note) =>
+      writeLabel(criterion, example, { kind: 'bad', reason, note }),
+    keep: (criterion, example) =>
+      writeLabel(criterion, example, { kind: 'keep' }),
     // A refusal drops the entry only when a re-read shows the example has no
     // current label, so doc-trial had nothing to pop; any other failure, or a
     // re-read that fails, keeps it for the next `undo` to retry.
@@ -424,12 +448,12 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
         if (!isCurrent(writeGeneration)) {
           return undoFailure(STALE_WRITE_PROBLEM);
         }
-        const top = undoStack.at(-1);
+        const top = labelUndoStack.at(-1);
         if (top === undefined) {
-          return undoFailure('Nothing to undo');
+          return undoFailure(NOTHING_TO_UNDO_PROBLEM);
         }
         const attempt = await attemptWrite(writeGeneration, () =>
-          writeCli.label(top.criterion, top.example, 'undo', ''),
+          writeCli.label(top.criterion, top.example, { kind: 'undo' }),
         );
         if (attempt.kind === 'stale') {
           return undoFailure(STALE_WRITE_PROBLEM);
@@ -440,7 +464,7 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
           attempt.error instanceof DocTrialRefusal &&
           (await hasNoCurrentLabel(writeCli, top));
         if ((isUndone || isNothingToPop) && isCurrent(writeGeneration)) {
-          undoStack.pop();
+          labelUndoStack.pop();
         }
         if (isUndone) {
           afterWrite();
@@ -459,6 +483,44 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
       return setDropped(example, trimmed);
     },
     undrop: (example) => setDropped(example, null),
+    readQueue: () => whileBound((boundCli) => boundCli.readQueue()),
+    readShow: (example) => whileBound((boundCli) => boundCli.readShow(example)),
+    // A read changes no criterion count, so the page hears `changed` and the
+    // criteria are not read again.
+    readNote: (example, verdict, note) =>
+      queueWrite(problemResult, async (writeCli, writeGeneration) => {
+        const attempt = await attemptWrite(writeGeneration, () =>
+          writeCli.readNote(example, verdict, note),
+        );
+        if (attempt.kind === 'done') {
+          readUndoStack.push(example);
+          deps.sendChanged();
+        }
+        return resultOf(attempt);
+      }),
+    // An undo doc-trial answers with no example had no read behind the entry,
+    // so the entry goes; any failure keeps it for the next `undoRead` to retry.
+    undoRead: () =>
+      queueWrite(readUndoFailure, async (writeCli, writeGeneration) => {
+        if (!isCurrent(writeGeneration)) {
+          return readUndoFailure(STALE_WRITE_PROBLEM);
+        }
+        if (readUndoStack.length === 0) {
+          return readUndoFailure(NOTHING_TO_UNDO_PROBLEM);
+        }
+        const attempt = await attemptWrite(writeGeneration, () =>
+          writeCli.readUndo(),
+        );
+        if (attempt.kind !== 'done') {
+          return readUndoFailure(problemOf(attempt));
+        }
+        readUndoStack.pop();
+        if (attempt.value === null) {
+          return readUndoFailure(NOTHING_TO_UNDO_PROBLEM);
+        }
+        deps.sendChanged();
+        return { ok: true, example: attempt.value };
+      }),
   };
 
   deps.publish(state);
@@ -513,15 +575,22 @@ function undoFailure(problem: string): UndoResult {
   return { ok: false, problem, criterion: null, example: null };
 }
 
-function resultOf(attempt: WriteAttempt): LabelsWriteResult {
-  switch (attempt.kind) {
-    case 'done':
-      return { ok: true };
-    case 'failed':
-      return { ok: false, problem: errorText(attempt.error) };
-    case 'stale':
-      return { ok: false, problem: STALE_WRITE_PROBLEM };
-  }
+function readUndoFailure(problem: string): ReadUndoResult {
+  return { ok: false, problem, example: null };
+}
+
+function resultOf(attempt: WriteAttempt<unknown>): LabelsWriteResult {
+  return attempt.kind === 'done'
+    ? { ok: true }
+    : { ok: false, problem: problemOf(attempt) };
+}
+
+function problemOf(
+  attempt: Exclude<WriteAttempt<unknown>, { kind: 'done' }>,
+): string {
+  return attempt.kind === 'failed'
+    ? errorText(attempt.error)
+    : STALE_WRITE_PROBLEM;
 }
 
 function compareIds(a: LabelsCriterion, b: LabelsCriterion): number {

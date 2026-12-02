@@ -27,13 +27,19 @@ function criterion(
 ): LabelsCriterion {
   return {
     id,
+    status: 'active',
     pool: { test: poolTest, dev: 20 },
     labels: {
-      test: { yes: 0, no: 0, na: 0, ...test },
-      dev: { yes: 0, no: 0, na: 0 },
+      test: { yes: 0, no: 0, na: 0, bad: 0, ...test },
+      dev: { yes: 0, no: 0, na: 0, bad: 0 },
     },
     stale: 0,
     dropped: 0,
+    bad: {
+      total: 0,
+      byReason: { instruction: 0, 'no-moment': 0, cut: 0, other: 0 },
+    },
+    reconfirm: 0,
     calibration: null,
   };
 }
@@ -51,6 +57,9 @@ function row(
     split: 'test',
     label: null,
     stale: false,
+    staleReason: null,
+    reconfirm: false,
+    flags: { noMoment: false, override: false },
     dropped: null,
     task: `${id} task`,
     ...overrides,
@@ -95,7 +104,18 @@ function readNear(): LabelsPageState {
 
 function view(example: string): LabelsExampleView {
   return {
-    criterion: { id: 'a-near', body: 'body' },
+    criterion: {
+      id: 'a-near',
+      body: 'body',
+      question: 'question',
+      yesWhen: [],
+      noWhen: [],
+      lookAt: null,
+      notFor: null,
+      focus: [],
+      status: 'active',
+      previousBody: null,
+    },
     example: {
       id: example,
       private: false,
@@ -103,7 +123,10 @@ function view(example: string): LabelsExampleView {
       dropped: null,
       task: 'task',
     },
+    evidence: [],
+    flags: { noMoment: false, override: null },
     text: 'text',
+    textSha: '',
     label: null,
   };
 }

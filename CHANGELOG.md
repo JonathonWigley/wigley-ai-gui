@@ -10,6 +10,10 @@ changes for the user.
 
 - Every layout's kit draws Chat's step line (`kit.stepLine`), tool row (`kit.toolRow`) and a read-only forms question card (`kit.questionCard`), and names a step count as Chat does (`kit.stepCount`).
 
+### Changed
+
+- Labels reads doc-trial's version 2 labels JSON and its Read pass JSON, and the `labels.state` slot counts each criterion's bad answers by reason, its re-confirms and its status.
+
 ## 1.26.0 — 2026-12-02
 
 ### Changed

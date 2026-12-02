@@ -50,6 +50,7 @@ import { sheet } from '../../../shared/page/ui/sheet';
 import { createSplit } from '../../../shared/page/ui/split';
 import { qualify } from '../../../shared/plugin-manifests';
 import {
+  type AnswerValue,
   distanceToCalibrate,
   type LabelsChannel,
   type LabelsCriterion,
@@ -57,7 +58,6 @@ import {
   type LabelsExampleView,
   type LabelsPlace,
   type LabelsState,
-  type LabelValue,
   labelsSelectCriterionCommand,
   labelsSelectExampleCommand,
 } from '../contract';
@@ -778,7 +778,7 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     deps.log(`${name} failed: ${problem}`);
   };
 
-  const answer = (value: LabelValue) => {
+  const answer = (value: AnswerValue) => {
     const target = writeTarget();
     if (target === null) {
       return;

@@ -19,13 +19,19 @@ import { labelsPagePart } from './start';
 function criterion(id: string): LabelsCriterion {
   return {
     id,
+    status: 'active',
     pool: { test: 100, dev: 20 },
     labels: {
-      test: { yes: 0, no: 0, na: 0 },
-      dev: { yes: 0, no: 0, na: 0 },
+      test: { yes: 0, no: 0, na: 0, bad: 0 },
+      dev: { yes: 0, no: 0, na: 0, bad: 0 },
     },
     stale: 0,
     dropped: 0,
+    bad: {
+      total: 0,
+      byReason: { instruction: 0, 'no-moment': 0, cut: 0, other: 0 },
+    },
+    reconfirm: 0,
     calibration: null,
   };
 }
@@ -37,6 +43,9 @@ function row(id: string, label: 'yes' | null = null): LabelsExampleRow {
     split: 'test',
     label,
     stale: false,
+    staleReason: null,
+    reconfirm: false,
+    flags: { noMoment: false, override: false },
     dropped: null,
     task: `${id} task`,
   };
@@ -56,7 +65,18 @@ async function answer(method: string, ...args: unknown[]): Promise<unknown> {
       return ROWS[criterionId] ?? [];
     case 'show':
       return {
-        criterion: { id: criterionId, body: 'The body.' },
+        criterion: {
+          id: criterionId,
+          body: 'The body.',
+          question: 'The question?',
+          yesWhen: [],
+          noWhen: [],
+          lookAt: null,
+          notFor: null,
+          focus: [],
+          status: 'active',
+          previousBody: null,
+        },
         example: {
           id: example,
           private: false,
@@ -64,7 +84,10 @@ async function answer(method: string, ...args: unknown[]): Promise<unknown> {
           dropped: null,
           task: 'task',
         },
+        evidence: [],
+        flags: { noMoment: false, override: null },
         text: 'record',
+        textSha: '',
         label: null,
       } satisfies LabelsExampleView;
     default:
