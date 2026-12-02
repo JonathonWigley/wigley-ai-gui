@@ -204,7 +204,9 @@ never draws a long conversation again.
      `your prompt · turn <t>`, `message · turn <t>`, `<call summary> · turn <t>` (the summary cut to 40 characters
      with `…`, the tool name when it has none), `the form it sent · turn <t>`, or `final message`. A label given
      twice is numbered from 2 after its kind word: two forms in turn 1 read `the form it sent · turn 1`, then
-     `form 2 · turn 1`. A click on a pin goes to that moment. The line's edge prompts read `⌃H ‹ <i> of <m> › ⌃L`;
+     `form 2 · turn 1`. A click on a pin goes to that moment. The line's edge prompts read
+     `‹ <i> of <m> ⌃H … ⌃L ›` (`–` for `<i>` while no moment is selected): the start prompt draws its chevron
+     `‹ <i> of <m>` before `⌃H`, the end prompt its `⌃L` before the chevron `›`;
    - with no focus item: a neutral `no moment` Tag and `No call or form in this example matches where this
      criterion looks.`;
    - when the task holds an instruction that overrides the criterion: a `warning` `override` Tag, and

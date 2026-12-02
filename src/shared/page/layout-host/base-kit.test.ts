@@ -661,6 +661,13 @@ describe('createBaseKit', () => {
     expect(kitOver(null).kit.stepCount(2)).toBe('2 steps');
   });
 
+  it('toolCounts_CountsByTheStepLinesOrder', () => {
+    expect(kitOver(null).kit.toolCounts(['Grep', 'Read', 'Read'])).toEqual([
+      ['Read', 2],
+      ['Grep', 1],
+    ]);
+  });
+
   it('questionCard_DrawsItsMarkdownThroughTheKitsMount', () => {
     installMarkdownDom((name, value) => vi.stubGlobal(name, value));
     const fence = liveFence();

@@ -372,7 +372,8 @@ The primitives, each a builder in `src/shared/page/ui/`:
   12s`. A step that is no tool call counts in the step count alone. Given its calls, the line is
   `ui-step-line--foldable` and its summary a button that toggles it: open, it carries `is-open` and holds
   `div.ui-step-line-calls`, a ToolRow per call, built on the first open and kept. `kit.stepCount` is its count wording,
-  for any other line naming a step count (Chat's turn break).
+  for any other line naming a step count (Chat's turn break), and `kit.toolCounts(names)` its tool ordering (name and
+  count, most used first, ties in order of first use), for any line or dock counting tools (Chat's activity dock).
 - **ToolRow** (`createToolRow`, `kit.toolRow` in every layout): one tool call as the plain collapsible row, also
   `ui-tool-row`: a StatusDot (`running`, `success`, `error`) as its leading part, the mono summary `<name> · <target>`
   (the name alone with no target), then `span.ui-tool-row-time` `· <time>` in `fg-tertiary` tabular numerals, hidden

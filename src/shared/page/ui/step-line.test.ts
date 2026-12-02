@@ -12,6 +12,7 @@ import {
   type StepLineInput,
   type StepLineStep,
   stepCountText,
+  toolCounts,
 } from './step-line';
 import type { ToolRowCall } from './tool-row';
 
@@ -137,6 +138,22 @@ describe('createStepLine', () => {
     { count: 2, text: '2 steps' },
   ])('stepCountText ($count → $text)', ({ count, text }) => {
     expect(stepCountText(count)).toBe(text);
+  });
+
+  it.each<{ case: string; names: string[]; counts: [string, number][] }>([
+    { case: 'no calls', names: [], counts: [] },
+    {
+      case: 'most used first, ties in order of first use',
+      names: ['Grep', 'Read', 'Edit', 'Read', 'Bash', 'Edit', 'Read'],
+      counts: [
+        ['Read', 3],
+        ['Edit', 2],
+        ['Grep', 1],
+        ['Bash', 1],
+      ],
+    },
+  ])('toolCounts_Names_MostUsedFirst ($case)', ({ names, counts }) => {
+    expect(toolCounts(names)).toEqual(counts);
   });
 
   it('setOpen_WithCalls_BuildsARowPerCallOnce', () => {

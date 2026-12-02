@@ -36,7 +36,7 @@ import { row } from '../ui/row';
 import { sectionHeader } from '../ui/section-header';
 import { sparkline } from '../ui/sparkline';
 import { setDotStatus, statusDot } from '../ui/status-dot';
-import { createStepLine, stepCountText } from '../ui/step-line';
+import { createStepLine, stepCountText, toolCounts } from '../ui/step-line';
 import { tag as tagPart } from '../ui/tag';
 import { createToolRow } from '../ui/tool-row';
 import type { RollbackDeps } from './draw-part';
@@ -328,6 +328,7 @@ export function createBaseKit(deps: BaseKitDeps): BaseKit {
         }),
       ),
     stepCount: (count) => stepCountText(count),
+    toolCounts: (names) => toolCounts(names),
     row: (parent, options) => appended(parent, row(options)),
     emptyState: (parent, text, hint) =>
       appended(parent, emptyState(text, hint)),

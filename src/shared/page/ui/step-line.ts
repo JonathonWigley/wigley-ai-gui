@@ -85,13 +85,11 @@ export function createStepLine(
 }
 
 // Each tool's name with its count, most used first, ties in order of first
-// use.
-function toolCounts(steps: readonly StepLineStep[]): [string, number][] {
+// use. `names` is one entry per call, in call order.
+export function toolCounts(names: readonly string[]): [string, number][] {
   const counts = new Map<string, number>();
-  for (const step of steps) {
-    if (step.name !== null) {
-      counts.set(step.name, (counts.get(step.name) ?? 0) + 1);
-    }
+  for (const name of names) {
+    counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   return [...counts].sort((left, right) => right[1] - left[1]);
 }
@@ -99,7 +97,9 @@ function toolCounts(steps: readonly StepLineStep[]): [string, number][] {
 // The step count and the tools, a tool used once named alone, then the failed
 // count, then the time.
 function fillSummary(summary: HTMLElement, input: StepLineInput) {
-  const names = toolCounts(input.steps).map(([name, count]) =>
+  const names = toolCounts(
+    input.steps.flatMap((step) => (step.name === null ? [] : [step.name])),
+  ).map(([name, count]) =>
     count === 1 ? name : `${name} ${count}`,
   );
   summary.replaceChildren(

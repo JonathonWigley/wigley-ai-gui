@@ -246,21 +246,16 @@ function isFailedStep(step) {
   return step.kind === 'tool' && step.result !== null && step.result.isError;
 }
 
-// The activity dock's tools: each tool's name with its count, most used
-// first, ties in order of first use.
+// The activity dock's tools: each tool's name with its count, in the kit's
+// order.
 /**
  * @param {import('../layout').StepInput[]} steps
- * @returns {[string, number][]}
+ * @param {import('../layout').BaseKit} kit
  */
-function toolCounts(steps) {
-  /** @type {Map<string, number>} */
-  const counts = new Map();
-  for (const step of steps) {
-    if (step.kind === 'tool') {
-      counts.set(step.name, (counts.get(step.name) ?? 0) + 1);
-    }
-  }
-  return [...counts].sort((left, right) => right[1] - left[1]);
+function toolCounts(steps, kit) {
+  return kit.toolCounts(
+    steps.flatMap((step) => (step.kind === 'tool' ? [step.name] : [])),
+  );
 }
 
 // The step line's input for a run: each tool step by its name and status,
@@ -355,17 +350,20 @@ function doneParts(input, kit) {
  * @param {import('../layout').BaseKit} kit
  */
 function doneLine(input, kit) {
-  const counts = toolCounts(input.steps).map(
+  const counts = toolCounts(input.steps, kit).map(
     ([name, count]) => `${name} ${count}`,
   );
   return [...doneParts(input, kit), ...counts].join(' · ');
 }
 
 // A chip per tool with its count, most used first.
-/** @param {import('../layout').StepInput[]} steps */
-function toolCountChips(steps) {
+/**
+ * @param {import('../layout').StepInput[]} steps
+ * @param {import('../layout').BaseKit} kit
+ */
+function toolCountChips(steps, kit) {
   const chips = el('div', 'chat-working-counts');
-  for (const [name, count] of toolCounts(steps)) {
+  for (const [name, count] of toolCounts(steps, kit)) {
     const chip = el('span', 'chat-working-count');
     chip.append(
       el('span', 'chat-working-count-name', name),
@@ -428,7 +426,7 @@ function fillWorking(block, input, kit, bar) {
       el('div', 'chat-working-done', doneParts(input, kit).join(' · ')),
     );
     if (input.steps.some((step) => step.kind === 'tool')) {
-      block.append(toolCountChips(input.steps));
+      block.append(toolCountChips(input.steps, kit));
     }
     return;
   }
@@ -443,7 +441,7 @@ function fillWorking(block, input, kit, bar) {
   if (tools.length === 0) {
     return;
   }
-  block.append(workingBox(tools), toolCountChips(tools));
+  block.append(workingBox(tools), toolCountChips(tools, kit));
 }
 
 // A finished turn's one line, else the running turn's or compaction's header.

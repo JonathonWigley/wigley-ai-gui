@@ -209,6 +209,13 @@ function fakeKit() {
     tokens: (count) => `${Math.round(count / 1000)}k`,
     // The kit's step count, which this layer may not import.
     stepCount: (count) => (count === 1 ? '1 step' : `${count} steps`),
+    // The kit's tool counts, in order of first use; the most-used-first order
+    // is tested where it lives, in step-line.test.ts.
+    toolCounts: (names) =>
+      [...new Set(names)].map((name) => [
+        name,
+        names.filter((other) => other === name).length,
+      ]),
   };
   return { kit: parts as ChatKit, calls };
 }
