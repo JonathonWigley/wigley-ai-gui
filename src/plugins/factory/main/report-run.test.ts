@@ -215,7 +215,16 @@ describe('readReport', () => {
     ...REPORT,
     factories: [{ ...REPORT.factories[0], candidates: [CANDIDATE] }],
   };
+  const withTrack = {
+    ...REPORT,
+    factories: [{ ...REPORT.factories[0], name: 'hill', kind: 'track' }],
+  };
   it.each<{ case: string; stdout: string; expected: ReportOutcome }>([
+    {
+      case: 'a track factory, which the hill-climb loop reports',
+      stdout: printed(withTrack),
+      expected: { ok: true, report: withTrack as FactoryReport },
+    },
     {
       case: 'a whole report',
       stdout: printed(REPORT),

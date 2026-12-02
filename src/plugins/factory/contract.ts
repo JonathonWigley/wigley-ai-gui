@@ -29,7 +29,7 @@ export interface FactoryReport {
 export interface FactoryReportFactory {
   name: string;
   task: string | null;
-  kind: 'retro' | 'watch';
+  kind: 'retro' | 'watch' | 'track';
   report: string | null;
   runs: FactoryRun[];
   candidates: FactoryCandidate[];
