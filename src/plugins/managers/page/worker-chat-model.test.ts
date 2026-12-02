@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ManagerNotification } from '../contract';
 import type { WorkerChatInput } from '../layouts/layout';
-import { clockText, workerChatModel } from './worker-chat-model';
+import { workerChatModel } from './worker-chat-model';
 
 // Local times, so the clock and day text read the same in any time zone.
 function localAt(month: number, day: number, hour: number, minute = 0) {
@@ -188,24 +188,5 @@ describe('workerChatModel', () => {
     const input = workerChatModel(list, WORKERS, showAll, NOW);
 
     expect(select(input)).toEqual(expected);
-  });
-});
-
-describe('clockText', () => {
-  // Breaks on 12-hour text, an unpadded hour or minute, or UTC in place of local time.
-  it.each([
-    { case: 'a morning time', at: localAt(12, 2, 9, 5), expected: '09:05' },
-    {
-      case: 'an afternoon time',
-      at: localAt(12, 2, 14, 30),
-      expected: '14:30',
-    },
-    {
-      case: 'just after midnight',
-      at: localAt(12, 2, 0, 7),
-      expected: '00:07',
-    },
-  ])('clockText ($case)', ({ at, expected }) => {
-    expect(clockText(at)).toBe(expected);
   });
 });

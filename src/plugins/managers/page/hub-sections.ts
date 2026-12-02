@@ -81,11 +81,12 @@ interface SectionDraw {
   draw(parent: HTMLElement): DrawnPart<ManagersPart>;
 }
 
-// One section: the layout part it draws with, the word its log lines start with, and what it draws on a manager
-// session, null for nothing.
+// One section: the layout part it draws with, the word its log lines start with, its summary's tone (left out, chat's
+// default), and what it draws on a manager session, null for nothing.
 interface SectionKind {
   layoutKey: 'initiatives' | 'workerChat';
   logLabel: string;
+  summaryTone?: 'accent';
   drawOf(managerId: string): SectionDraw | null;
 }
 
@@ -221,6 +222,7 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
   const workerChatKind: SectionKind = {
     layoutKey: 'workerChat',
     logLabel: 'worker chat',
+    summaryTone: 'accent',
     drawOf(managerId) {
       const list = deps.notificationsOf(managerId);
       if (list.length === 0) {
@@ -302,7 +304,7 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
       return;
     }
     holder.drawn = shown.draw(holder.parent);
-    holder.section.setSummary(shown.summary);
+    holder.section.setSummary(shown.summary, holder.kind.summaryTone);
     logCounts(holder, shown.logText);
   };
 

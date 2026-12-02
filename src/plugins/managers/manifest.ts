@@ -14,14 +14,13 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // the newest 50 per manager saved in `managers.json`; a row that stops being a manager loses its list. Main also reads
 // each tagged manager's initiatives from the intake tool's ledgers (`intake ledgers` and `intake show`, read only)
 // into the `managers.initiatives` keyed slot, puts each manager row on workflow's Manager flow, its stage Waiting on
-// you while the page reports the row showing Needs you, else Reviewing while it holds a worker's form, else Managing,
+// you while the row's top activity in `sessions.activity` is Needs you, else Reviewing while it holds a worker's form, else Managing,
 // with its open initiatives counted, and offers a drive run the `managers.seed` and `managers.setRules` fixtures. Its
 // page part draws the Managers section at the
 // top of the side bar, each manager drawn as a brief card and each worker nested under its manager with its slim line
 // (its running time or idle, context, model and effort), sets `Answers forms` on a manager's hub header, draws a tagged manager session's hub sections
 // Initiatives (each open ask with the workers that have it, and its Parked and Done folds) and Worker chat (its
-// notifications as a running conversation, folded until the user opens it), tells main whether each
-// manager row shows Needs you, and runs the commands. It names `sessions` for the
+// notifications as a running conversation, folded until the user opens it), and runs the commands. It names `sessions` for the
 // rows, their section, tags, close, end, close guards, projects, the presenter route, the `set_worker_rules` tool and
 // the seed's connected sessions, and
 // `chat` for the launch, close, clear and turn-end events, the end of chat's restore, a worker's replies, a manager's

@@ -9,7 +9,7 @@ export interface ManagerBaseInput {
   initiatives: readonly Initiative[];
   // `forms.held` holds a round this manager reviews, at either stop.
   reviewing: boolean;
-  // The page reported the manager's row showing Needs you.
+  // The manager's row shows Needs you.
   waiting: boolean;
 }
 

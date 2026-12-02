@@ -1,12 +1,16 @@
 import type { KeyedSlotWriter } from '../../../contracts/state';
-import type { RowActivity, RowActivitySource } from '../contract';
+import {
+  type RowActivity,
+  type RowActivitySource,
+  topActivity,
+} from '../contract';
 
 // Every session's activities in `sessionsActivitySlot`, one per source, in the
 // order they were last set. `set` stores or, for null, removes the source's
 // activity and returns whether the session's top changed, writing nothing when
 // the sources stay equal in order and content; a session needs no row to hold
-// activities. `top` is the highest-ranked activity, the latest set
-// winning a tie; null for none. `forget` drops all of the session's activities.
+// activities. `top` is the session's `topActivity`. `forget` drops all of the
+// session's activities.
 export interface RowActivities {
   set(
     sessionId: string,
@@ -20,15 +24,8 @@ export interface RowActivities {
 export function createRowActivities(
   slot: KeyedSlotWriter<RowActivitySource[]>,
 ): RowActivities {
-  const top = (sessionId: string): RowActivity | null => {
-    let found: RowActivity | null = null;
-    for (const { activity } of slot.get(sessionId) ?? []) {
-      if (found === null || activity.rank >= found.rank) {
-        found = activity;
-      }
-    }
-    return found;
-  };
+  const top = (sessionId: string): RowActivity | null =>
+    topActivity(slot.get(sessionId) ?? []);
 
   return {
     set(sessionId, sourceId, activity) {

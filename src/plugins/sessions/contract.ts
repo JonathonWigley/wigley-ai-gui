@@ -804,8 +804,9 @@ export interface SessionsPageExports {
   cutToTitleLimit(text: string): string;
   addRowPart(part: SessionPart): Disposable;
   // Draws each row part's `slimBuild` for the session into `parent`, in the
-  // parts' order, as a slim row's title line does; the `Disposable` runs every
-  // build's dispose.
+  // parts' order, as a slim row's title line does, a snapshot of the row parts
+  // added at the draw: a part added or disposed later does not reach it. The
+  // `Disposable` runs every build's dispose.
   drawSlimParts(parent: HTMLElement, sessionId: string): Disposable;
   addBarPart(part: SessionPart): Disposable;
   addSection(section: SidebarSection): Disposable;
@@ -859,6 +860,21 @@ export const sessionsActivitySlot: KeyedSlotKey<
   'page',
   'sessions'
 > = { id: 'sessions.activity', process: 'page', kind: 'keyed' };
+
+// The activity a row shows of `sources` in last-set order, as
+// `sessionsActivitySlot` holds them: the highest rank, the later source winning
+// a tie; null with no source.
+export function topActivity(
+  sources: readonly RowActivitySource[],
+): RowActivity | null {
+  let top: RowActivity | null = null;
+  for (const { activity } of sources) {
+    if (top === null || activity.rank >= top.rank) {
+      top = activity;
+    }
+  }
+  return top;
+}
 
 // Each session's place, by the session id, written on each change to its tabs,
 // their selection or which of its popups are hidden; a row leaving deletes its

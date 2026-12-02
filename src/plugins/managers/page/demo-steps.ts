@@ -195,7 +195,6 @@ export function registerDemoSteps(
       "Manager sessions hold their workers in the Managers section, each worker nested under its manager with its workflow chip, and a manager's hub lists its initiatives with the workers that have them, and its Worker chat: what its workers sent it, newest at the bottom.",
     files: [
       'src/plugins/managers/page/start.ts',
-      'src/plugins/managers/page/top-activity.ts',
       'src/plugins/managers/page/hub-sections.ts',
       'src/plugins/managers/page/initiatives-model.ts',
       'src/plugins/managers/page/worker-chat-model.ts',

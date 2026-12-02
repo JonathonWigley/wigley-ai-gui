@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DemoMainContext, DemoMainStep } from '../../../contracts/demo';
 import { readIfPresent } from '../../../contracts/files';
 import type { PresenterHookEvent } from '../../../contracts/presenter-route';
+import type { KeyedSlotWriter } from '../../../contracts/state';
 import { createDemoStepRegistry } from '../../../shared/demo-step-registry';
 import {
   dataEmitted,
@@ -36,10 +37,13 @@ import {
 import { formsHeldSlot } from '../../forms/contract';
 import {
   type AgentSession,
+  NEEDS_YOU_ACTIVITY,
   type PresenterRoute,
+  type RowActivitySource,
   type SessionInfo,
   type SessionRow,
   type SessionsMainExports,
+  sessionsActivitySlot,
   sessionsMainKey,
   sessionsRowsSlot,
   type ToolDefinition,
@@ -116,6 +120,15 @@ const MANAGING: FlowBase = {
 };
 const REVIEWING: FlowBase = { ...MANAGING, stage: 'reviewing' };
 const WAITING: FlowBase = { ...MANAGING, stage: 'waiting' };
+
+const NEEDS_YOU_SOURCE: RowActivitySource = {
+  sourceId: 'chat',
+  activity: NEEDS_YOU_ACTIVITY,
+};
+const AT_MANAGER_SOURCE: RowActivitySource = {
+  sourceId: 'managers',
+  activity: { word: 'at manager', tone: 'idle', rank: 25 },
+};
 
 // A `setBase` call, as [session id, base].
 type BaseCall = [string, FlowBase | null];
@@ -209,6 +222,8 @@ interface PartOptions {
   file?: string;
   // Holds the restart's read of `managers.json` until `heldRead.resolve()`.
   holdsRead?: boolean;
+  // Starts with a drive, whose `seed` launches a row with no host session id.
+  drive?: boolean;
 }
 
 // The part on the harness over a fake sessions that records each presenter route, counts each `changed()`, answers
@@ -246,6 +261,7 @@ async function startPart(options: PartOptions = {}) {
   const demoSteps = createDemoStepRegistry<DemoMainStep>();
   const harness = startMainPart(managersMainPart, {
     state,
+    drive: options.drive,
     services: { demoSteps },
     dependencies: [
       fakeDependency(
@@ -281,6 +297,8 @@ async function startPart(options: PartOptions = {}) {
         (consumer) =>
           ({
             restored: () => restored.promise,
+            launch: async () => 'launched',
+            closeSessionsIn: async () => undefined,
             addRowInstructions(read: RowReader) {
               readers.push(read);
               return consumer.track({
@@ -1747,76 +1765,114 @@ describe('managersMainPart', () => {
     expect(part.baseCalls()).toEqual(test.calls);
   });
 
-  // Breaks if a report of no Needs you leaves the row waiting, so a page reload, which reports every manager again from
-  // no activity, leaves a stale `Waiting on you`.
-  it('waiting_PageReload_ReportsAgainAndClearsTheStaleEntry', async () => {
-    const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
-    await flush();
-
-    await part.call('waiting', 'm', true);
-    await part.call('waiting', 'm', false);
-
-    expect(part.baseCalls()).toEqual([
-      ['m', MANAGING],
-      ['m', WAITING],
-      ['m', MANAGING],
-    ]);
-  });
-
-  // Breaks if a re-tagged or reopened row starts on `waiting`, or a report for a row that is no manager is kept.
+  // Breaks if a manager whose row needs the user is not on `waiting`, a row that stops needing the user stays there, an
+  // activity ranked under Needs you hides it or another top activity counts as it, a worker's Needs you moves a base,
+  // a row tagged or re-tagged while it needs the user misses it, or a restart misses a Needs you already held.
   it.each<{
     given: string;
-    run: (part: Part) => Promise<unknown>;
+    run: (
+      part: Part,
+      activities: KeyedSlotWriter<RowActivitySource[]>,
+    ) => Promise<unknown>;
     calls: BaseCall[];
   }>([
     {
-      given: 'untag drops the waiting entry (a re-tag starts on managing)',
-      run: async (part) => {
-        await part.call('waiting', 'm', true);
-        await part.call('toggleManager', 'm');
-        await part.call('toggleManager', 'm');
+      given: 'Needs you moves the manager to waiting and its end back',
+      run: async (_part, activities) => {
+        activities.set('m', [NEEDS_YOU_SOURCE]);
+        activities.delete('m');
       },
       calls: [
         ['m', MANAGING],
         ['m', WAITING],
-        ['m', null],
         ['m', MANAGING],
       ],
     },
     {
-      given: 'a closed row drops the waiting entry',
-      run: async (part) => {
-        await part.call('waiting', 'm', true);
-        part.rows.delete('m');
-        await part.emit('sessions.closed', { sessionId: 'm' });
-        part.rows.set('m', sessionRow('m', 'Docs'));
-        await part.call('toggleManager', 'm');
+      given: 'a lower activity set later leaves it waiting',
+      run: async (_part, activities) => {
+        activities.set('m', [NEEDS_YOU_SOURCE, AT_MANAGER_SOURCE]);
       },
       calls: [
         ['m', MANAGING],
         ['m', WAITING],
-        ['m', null],
-        ['m', MANAGING],
       ],
     },
     {
-      given: 'a report for a row that is no manager is ignored',
-      run: async (part) => {
-        await part.call('waiting', 'p', true);
+      given: 'another top activity is not waiting',
+      run: async (_part, activities) => {
+        activities.set('m', [AT_MANAGER_SOURCE]);
+      },
+      calls: [['m', MANAGING]],
+    },
+    {
+      given: "a worker's Needs you moves no base",
+      run: async (_part, activities) => {
+        activities.set('w', [NEEDS_YOU_SOURCE]);
+      },
+      calls: [['m', MANAGING]],
+    },
+    {
+      given: 'a row tagged while it needs you starts on waiting',
+      run: async (part, activities) => {
+        activities.set('p', [NEEDS_YOU_SOURCE]);
         await part.call('toggleManager', 'p');
       },
       calls: [
         ['m', MANAGING],
-        ['p', MANAGING],
+        ['p', WAITING],
       ],
     },
-  ])('waiting_EntryEndsWithTheManager: $given', async (test) => {
+    {
+      given: 'an untag takes the base off and a re-tag reads the row again',
+      run: async (part, activities) => {
+        activities.set('m', [NEEDS_YOU_SOURCE]);
+        await part.call('toggleManager', 'm');
+        await part.call('toggleManager', 'm');
+      },
+      calls: [
+        ['m', MANAGING],
+        ['m', WAITING],
+        ['m', null],
+        ['m', WAITING],
+      ],
+    },
+    {
+      given: 'a restart reads the held Needs you with no new write',
+      run: async (part, activities) => {
+        activities.set('m', [NEEDS_YOU_SOURCE]);
+        await part.harness.restart();
+        await flush();
+      },
+      calls: [
+        ['m', MANAGING],
+        ['m', WAITING],
+        ['m', null],
+        ['m', WAITING],
+      ],
+    },
+  ])('waiting_FollowsTheManagerRowsActivity: $given', async (test) => {
     const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
     part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
     await flush();
+    const activities = part.state.publish(sessionsActivitySlot);
 
-    await test.run(part);
+    await test.run(part, activities);
 
     expect(part.baseCalls()).toEqual(test.calls);
+  });
+
+  // Breaks if a stop leaves `managers.seed` waiting on a row's host session id, so the drive's run never ends.
+  it('seed_StopWhileItWaitsOnAHostSessionId_Rejects', async () => {
+    const part = await startPart({ drive: true });
+    const seeded = Promise.resolve(part.harness.drive!.run('seed', {})).then(
+      () => 'resolved',
+      (error: Error) => error.message,
+    );
+    await flush();
+
+    await part.harness.stop();
+
+    expect(await seeded).toBe('managers stopped');
   });
 });

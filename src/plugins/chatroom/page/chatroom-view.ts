@@ -2,6 +2,7 @@ import type { PluginLog } from '../../../contracts/log';
 import type { FocusTarget, ResizeTarget } from '../../../contracts/panes';
 import type { CommandsRunIn, PageChannel } from '../../../contracts/plugin';
 import { callEach } from '../../../shared/call-each';
+import { clockTime } from '../../../shared/clock-text';
 import { errorText } from '../../../shared/error-text';
 import { element } from '../../../shared/page/dom';
 import { appSlot } from '../../../shared/page/layout-host/app-slot';
@@ -40,7 +41,6 @@ import {
   type ComposerIntent,
   type CursorMove,
   canReplyTo,
-  clockTime,
   isQuietKind,
   movedIndex,
   parseThreadKey,

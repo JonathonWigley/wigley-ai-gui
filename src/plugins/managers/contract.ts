@@ -99,18 +99,15 @@ export interface ManagersMainEvents extends EventShape {
   workerClosed: ManagersWorkerClosed;
 }
 
-// Each invoke but `waiting` acts on a row in `sessions.rows` and rejects with the reason in words when it refuses.
+// Each invoke acts on a row in `sessions.rows` and rejects with the reason in words when it refuses.
 // `toggleManager` tags the row as a manager, detaching it from its own manager first, or untags it, releasing its
 // workers. `attach` links the row to the manager `managerId`, or detaches it for null. `toggleAnswers` flips a
-// manager's answers switch. `waiting` reports whether a manager's row shows Needs you, which sets its Manager flow
-// stage; it never rejects, and main ignores it for a row that is no real manager. `released` tells the page each
-// manager that ended, as the main event does.
+// manager's answers switch. `released` tells the page each manager that ended, as the main event does.
 export interface ManagersChannel extends ChannelShape {
   invoke: {
     toggleManager(rowId: string): Promise<void>;
     attach(rowId: string, managerId: string | null): Promise<void>;
     toggleAnswers(rowId: string): Promise<void>;
-    waiting(rowId: string, waiting: boolean): Promise<void>;
   };
   messages: { released: ManagersReleased };
 }

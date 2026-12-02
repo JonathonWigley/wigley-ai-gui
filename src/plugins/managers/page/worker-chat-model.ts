@@ -1,3 +1,4 @@
+import { clockTime, monthDayText } from '../../../shared/clock-text';
 import type { ManagerNotification } from '../contract';
 import type { WorkerChatInput, WorkerChatMessage } from '../layouts/layout';
 
@@ -5,31 +6,6 @@ import type { WorkerChatInput, WorkerChatMessage } from '../layouts/layout';
 export const WORKER_CHAT_SHOWN = 5;
 
 const WARNING_KINDS: ReadonlySet<string> = new Set(['question', 'blocker']);
-
-const MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-
-function twoDigits(value: number): string {
-  return String(value).padStart(2, '0');
-}
-
-// `at` (epoch ms) as the local 24-hour `HH:MM`.
-export function clockText(at: number): string {
-  const date = new Date(at);
-  return `${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
-}
 
 function isSameDay(a: Date, b: Date): boolean {
   return (
@@ -52,7 +28,7 @@ function dayText(at: number, now: number): string {
   if (isSameDay(day, yesterday)) {
     return 'Yesterday';
   }
-  return `${MONTHS[day.getMonth()]} ${day.getDate()}`;
+  return monthDayText(at);
 }
 
 // A manager's notifications (`list`, newest first) as its worker chat shows them: oldest at the top, the newest
@@ -74,7 +50,7 @@ export function workerChatModel(
       warn: WARNING_KINDS.has(notification.kind),
       from: notification.from,
       text: notification.summary,
-      time: clockText(notification.at),
+      time: clockTime(notification.at),
       day: dayText(notification.at, now),
       workerRowId:
         workers.find(({ title }) => title === notification.from)?.rowId ??

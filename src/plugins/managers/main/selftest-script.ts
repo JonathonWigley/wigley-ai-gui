@@ -26,18 +26,18 @@ const STEP_TO_ROW_PRESSES_MAX = 13;
 const GROUPS: SelfTestGroup[] = [
   {
     name: 'tag and attach',
-    why: "Space b m tags the shown session a manager; Alt+Shift+o steps to the other session; Space b a picks the manager from the list, and the worker draws under it.",
+    why: "Space b m tags the shown session a manager; Alt+Shift+o steps to the worker's session; Space b a picks the manager from the list, and the worker draws under it.",
     steps: [
       {
         keys: [' ', 'b', 'm'],
         expect: `[managers] manager tagged: ${BOSS_TITLE}`,
         alsoExpect: [/^\[managers\] section: managers 1, workers 0$/],
       },
-      {
-        keys: ['<A-S-o>'],
-        expect: `[sessions] activated ${WORKER_FOLDER}`,
-        why: 'The Managers section draws first, so the next row is the worker.',
-      },
+      stepToSessionRow(
+        '<A-S-o>',
+        `[sessions] activated ${WORKER_FOLDER}`,
+        STEP_TO_ROW_PRESSES_MAX,
+      ),
       {
         keys: [' ', 'b', 'a'],
         expect: '[managers] picker shown: Pick a manager',
@@ -155,8 +155,8 @@ export interface ManagersSelfTestDeps {
 
 // Each run closes the sessions an earlier run left in the two project folders and ends the connected session it left,
 // since `open` runs on each page load, launches the worker's session, then the boss's, each with a plain first message,
-// connects a session as a relay would and gives it its row at the end of the list, and activates the boss's row so
-// that a pane shows its Chat tab.
+// connects a session as a relay would and activates it so that it has a row, whose project group, the newest,
+// sorts first in Recent, and activates the boss's row so that a pane shows its Chat tab.
 export function managersSelfTestScript(
   deps: ManagersSelfTestDeps,
 ): SelfTestScript {

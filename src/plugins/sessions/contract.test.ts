@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { KeyedSlotWriter } from '../../contracts/state';
 import { createSlotStore } from '../../shared/state/slot-store';
-import { followRows, type SessionRow, sessionsRowsSlot } from './contract';
+import {
+  followRows,
+  type RowActivitySource,
+  type SessionRow,
+  sessionsRowsSlot,
+  topActivity,
+} from './contract';
 import { sessionRow } from './contract.test-support';
 
 function row(sessionId: string, hostSessionId: string | null): SessionRow {
@@ -109,5 +115,41 @@ describe('followRows', () => {
 
     expect(added).not.toHaveBeenCalled();
     expect(removed).not.toHaveBeenCalled();
+  });
+});
+
+function activitySource(
+  sourceId: string,
+  word: string,
+  rank: number,
+): RowActivitySource {
+  return { sourceId, activity: { word, tone: 'idle', rank } };
+}
+
+describe('topActivity', () => {
+  // Breaks if a lower rank set later wins, a tie keeps the earlier source, or no source reads as an activity.
+  it.each<{ given: string; sources: RowActivitySource[]; word: string | null }>(
+    [
+      { given: 'no source', sources: [], word: null },
+      {
+        given: 'a lower rank set later',
+        sources: [
+          activitySource('managers', 'at manager', 25),
+          activitySource('chat', 'working', 20),
+        ],
+        word: 'at manager',
+      },
+      {
+        given: 'sources tied at the top rank',
+        sources: [
+          activitySource('a', 'error', 30),
+          activitySource('b', 'stuck', 30),
+          activitySource('c', 'working', 20),
+        ],
+        word: 'stuck',
+      },
+    ],
+  )('topActivity_HighestRankLaterWinsATie: $given', ({ sources, word }) => {
+    expect(topActivity(sources)?.word ?? null).toBe(word);
   });
 });

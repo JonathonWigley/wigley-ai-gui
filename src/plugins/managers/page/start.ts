@@ -26,7 +26,6 @@ import {
 import { formsHeldSlot, type HeldRound } from '../../forms/contract';
 import {
   editableTitle,
-  NEEDS_YOU_ACTIVITY,
   type RowActivity,
   type RowTag,
   type SessionPart,
@@ -35,6 +34,7 @@ import {
   sessionsActivitySlot,
   sessionsPageKey,
   sessionsRowsSlot,
+  topActivity,
 } from '../../sessions/contract';
 import { usageSnapshotSlot } from '../../usage/contract';
 import { workflowPageKey } from '../../workflow/contract';
@@ -56,7 +56,6 @@ import { managersManifest } from '../manifest';
 import { registerDemoSteps } from './demo-steps';
 import { createHubSections, type HubFoldId } from './hub-sections';
 import { readManagersLayout } from './layout/read-managers-layout';
-import { topActivity } from './top-activity';
 import { workerLineFacts, workerLineText } from './worker-line';
 
 type ManagersApi = PageApi<typeof managersManifest, ManagersChannel>;
@@ -155,9 +154,7 @@ function workersText(count: number): string {
 // section's nested line (its model and effort from `chat.controls`, context and spend from `usage.snapshot`, and
 // running time from `chat.session`, ticking each second while it runs), through the `managers.layout` layout.
 // The commands act on the run's target, else its caller's session, else the row in focus, through main, toasting a refusal and rejecting
-// with it; `attach` with `''` opens the manager picker first. Tells main whether each manager row's top activity in
-// `sessions.activity` is Needs you, for its Manager flow stage: every manager at start, a newly tagged one, and each
-// change. Toasts a manager's end when it released any worker. Adds the manager hub's Initiatives and Worker chat
+// with it; `attach` with `''` opens the manager picker first. Toasts a manager's end when it released any worker. Adds the manager hub's Initiatives and Worker chat
 // sections through chat's `addSidePart` (`hub-sections.ts`), redrawn on each change of the managers,
 // `managers.initiatives`, `managers.notifications`, the rows, their activities and the layouts; `toggleHubFold` and
 // `showAllWorkerChat` act on their run's target, else the focused pane's session (`sessions.active`). Logs
@@ -218,8 +215,6 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     const lines = new Map<string, HeldWrapper>();
     // Each worker's line text last logged.
     const loggedLines = new Map<string, string>();
-    // Each manager row's Needs you, as last told to main.
-    const reportedWaiting = new Map<string, boolean>();
     let isDisposed = false;
 
     const titleOf = (rowId: string): string => {
@@ -427,39 +422,6 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       }
     };
 
-    // Tells main each manager row's Needs you that differs from the last report, and forgets a row that is no manager,
-    // so a re-tag reports again.
-    const followWaiting = () => {
-      const current = state();
-      for (const rowId of [...reportedWaiting.keys()]) {
-        if (!Object.hasOwn(current.managers, rowId)) {
-          reportedWaiting.delete(rowId);
-        }
-      }
-      for (const rowId of Object.keys(current.managers)) {
-        const top = topActivity(activities.get(rowId) ?? []);
-        const isWaiting = top?.word === NEEDS_YOU_ACTIVITY.word;
-        if (reportedWaiting.get(rowId) === isWaiting) {
-          continue;
-        }
-        reportedWaiting.set(rowId, isWaiting);
-        api.channel
-          .invoke('waiting', rowId, isWaiting)
-          .catch((error: unknown) => {
-            log(`waiting not told for ${titleOf(rowId)}: ${errorText(error)}`);
-          });
-      }
-    };
-
-    // The workers of the manager whose rows `sessions.rows` holds: the rows the section nests under it.
-    const presentWorkersOf = (managerId: string): string[] =>
-      Object.entries(state().workers)
-        .filter(
-          ([workerId, linkedTo]) =>
-            linkedTo === managerId && rows.get(workerId) !== undefined,
-        )
-        .map(([workerId]) => workerId);
-
     const redrawAllLines = () => redrawLines([...lines.keys()]);
 
     // The manager's workers whose rows `sessions.rows` holds, in its order.
@@ -515,7 +477,6 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     };
 
     followTags();
-    followWaiting();
     for (const [ownerId, rounds] of heldRounds.all()) {
       followHeld(ownerId, rounds);
     }
@@ -523,7 +484,6 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     stateSlot.on(() => {
       followShape();
       followTags();
-      followWaiting();
       redrawAllLines();
       hub.changed();
     });
@@ -532,10 +492,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       redrawAllLines();
       hub.changed();
     });
-    activities.on(() => {
-      followWaiting();
-      hub.changed();
-    });
+    activities.on(() => hub.changed());
     initiatives.on(() => hub.changed());
     notifications.on(() => hub.changed());
     chatSessions.on((sessionId) => redrawLines([sessionId]));
@@ -625,7 +582,8 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     registerDemoSteps(services, {
       showOnly: (sectionId) => sessions.showOnly(sectionId),
       activate: (sessionId) => sessions.activate(sessionId),
-      workersOf: presentWorkersOf,
+      workersOf: (managerId) =>
+        workerRowsOf(managerId).map(({ rowId }) => rowId),
       titleOf,
       showSample: (flow) => workflow.showSample(flow),
       showInitiatives: (managerId, samples) =>

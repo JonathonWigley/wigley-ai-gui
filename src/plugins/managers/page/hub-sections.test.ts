@@ -116,7 +116,11 @@ function setUp(
     sessionIds.map((sessionId) => {
       const parent = document.createElement('div');
       hub[part].build(parent, sessionId, {
-        setSummary: (text) => summaries.set(sessionId, text),
+        setSummary: (text, tone) =>
+          summaries.set(
+            sessionId,
+            text === null || tone === undefined ? text : `${text} (${tone})`,
+          ),
       });
       return [sessionId, asFake(parent)];
     }),
@@ -435,9 +439,9 @@ describe('createHubSections', () => {
     },
   );
 
-  // Breaks if the summary counts taken-in items or shows at 0, the section draws on a session that is no manager or
-  // for a manager with nothing held, a show-all reaches another manager's chat, or a sender opens no row, another
-  // than the first worker with its title, or a row for a sender no worker is.
+  // Breaks if the summary counts taken-in items, shows at 0 or out of the accent, the section draws on a session that
+  // is no manager or for a manager with nothing held, a show-all reaches another manager's chat, or a sender opens no
+  // row, another than the first worker with its title, or a row for a sender no worker is.
   it.each<{
     case: string;
     world: World;
@@ -464,7 +468,7 @@ describe('createHubSections', () => {
         {
           sections: {
             m1: {
-              summary: '2 not taken in',
+              summary: '2 not taken in (accent)',
               body: [
                 'day Today',
                 'message Intake Tool Plan result 08:00 | summary a',

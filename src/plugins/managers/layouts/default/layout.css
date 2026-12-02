@@ -85,11 +85,6 @@
   font-size: var(--wg-text-12);
 }
 
-/* The summary chat's frame draws (`<n> not taken in`), in the accent while it shows. */
-.chat-side-part[data-part='managers.workerChat'] .chat-side-section-summary {
-  color: var(--wg-accent);
-}
-
 [data-layout-owner='managers'][data-layout='default'] .managers-worker-chat-earlier {
   align-self: center;
   font-size: var(--wg-text-11);
@@ -99,7 +94,7 @@
 
 [data-layout-owner='managers'][data-layout='default'] .managers-worker-chat-day {
   align-self: center;
-  font-size: var(--wg-text-11);
+  font-size: calc(var(--wg-text-11) - 0.5px);
   color: var(--wg-fg-tertiary);
 }
 
@@ -109,7 +104,7 @@
   align-self: stretch;
   align-items: center;
   gap: var(--wg-space-1_5);
-  font-size: var(--wg-text-11);
+  font-size: calc(var(--wg-text-11) - 0.5px);
   color: var(--wg-accent);
 }
 
@@ -162,7 +157,7 @@
 
 [data-layout-owner='managers'][data-layout='default'] .managers-worker-chat-time {
   margin-left: auto;
-  font-size: var(--wg-text-11);
+  font-size: calc(var(--wg-text-11) - 0.5px);
   color: var(--wg-fg-tertiary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -187,6 +182,6 @@
 }
 
 [data-layout-owner='managers'][data-layout='default'] .managers-worker-chat-seen {
-  font-size: var(--wg-text-11);
+  font-size: calc(var(--wg-text-11) - 0.5px);
   color: var(--wg-fg-tertiary);
 }

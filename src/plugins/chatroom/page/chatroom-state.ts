@@ -246,10 +246,3 @@ export function userPostFor(
 export function senderName(message: RoomMessage): string {
   return message.userWord ? 'you' : message.from.name;
 }
-
-// `HH:MM` in local time.
-export function clockTime(at: number): string {
-  const date = new Date(at);
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}

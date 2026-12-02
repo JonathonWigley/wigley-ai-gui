@@ -18,10 +18,13 @@ import {
 import { formsHeldSlot } from '../../forms/contract';
 import {
   editableTitle,
+  NEEDS_YOU_ACTIVITY,
   type SessionRow,
   type SessionsMainEvents,
+  sessionsActivitySlot,
   sessionsMainKey,
   sessionsRowsSlot,
+  topActivity,
 } from '../../sessions/contract';
 import {
   type FlowBase,
@@ -110,13 +113,13 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 
 // Keeps the managers and their workers' links, and each manager's notifications, in `managers.json`, `managers.state`
 // and `managers.notifications`; the manifest names what the part does. Its invariants: every change, a notification's
-// and a waiting report's included, runs one at a time after the file's load, so none lands on the empty state and is
-// lost to the load, and a file it cannot read is never written in that run. The demo step's managers and links
-// replace the real ones in the slot and the presenter route until the step ends, never in the file: a close, the
-// prune, a stop report, a link note, the exemptions, notice hiding, notifications and waiting reports act on the real
-// state only, and a page call naming a demo row is refused, its waiting report ignored. Each real manager and each
-// demo manager is on the Manager flow base, a demo manager's with no initiatives, set only when it changed and taken
-// off when the row stops being a manager or the part stops. A worker's note
+// included, runs one at a time after the file's load, so none lands on the empty state and is lost to the load, and a
+// file it cannot read is never written in that run. The demo step's managers and links replace the real ones in the
+// slot and the presenter route until the step ends, never in the file: a close, the prune, a stop report, a link
+// note, the exemptions, notice hiding and notifications act on the real state only, and a page call naming a demo row
+// is refused. Each real manager and each demo manager is on the Manager flow base, a demo manager's with no
+// initiatives, its stage read from the row's top activity in `sessions.activity` among the rest, set only when it
+// changed and taken off when the row stops being a manager or the part stops. A worker's note
 // at its process start reads the published state, the launching manager's before the launch link lands. Model and
 // effort are set at the page's tag alone, never at a restore or any other change.
 export const managersMainPart: MainPart<typeof managersManifest> = {
@@ -133,6 +136,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const chatControls = api.state.read(chatControlsSlot);
     const flows = api.state.read(workflowFlowsSlot);
     const held = api.state.read(formsHeldSlot);
+    const activities = api.state.read(sessionsActivitySlot);
     const stateSlot = api.state.publish(managersStateSlot);
     const store = createManagersStore(api.data);
     // Every change, in arrival order; the load is its first step.
@@ -149,8 +153,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     let isStopped = false;
     // Row id → the title its row last had, so a row that left `sessions.rows` keeps its name.
     const titles = new Map<string, string>();
-    // Each real manager whose row the page last reported showing Needs you.
-    const waitingRows = new Set<string>();
     // Each manager row's Manager flow base, as last set.
     const bases = new Map<string, FlowBase>();
 
@@ -269,6 +271,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         rounds.some((round) => round.presentIn === rowId),
       );
 
+    // Whether the row's top activity in `sessions.activity` is Needs you.
+    const needsYou = (rowId: string): boolean =>
+      topActivity(activities.get(rowId) ?? [])?.word ===
+      NEEDS_YOU_ACTIVITY.word;
+
     // Each real manager's base, its initiatives read over the real state so a demo leaves them be, then each demo
     // manager's, which has no ledger.
     const wantedBases = (): Map<string, FlowBase> => {
@@ -285,7 +292,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           managerBase({
             initiatives: managerInitiatives,
             reviewing: reviews(rowId),
-            waiting: waitingRows.has(rowId),
+            waiting: needsYou(rowId),
           }),
         );
       };
@@ -336,6 +343,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       setBases();
     });
     held.on(setBases);
+    activities.on(setBases);
 
     const publish = (): void => {
       published = publishedState(real, demo);
@@ -373,18 +381,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
     };
 
-    const dropFormerManagersWaiting = (): void => {
-      for (const rowId of [...waitingRows]) {
-        if (!Object.hasOwn(real.managers, rowId)) {
-          waitingRows.delete(rowId);
-        }
-      }
-    };
-
     const commit = (state: ManagersState): void => {
       real = state;
       dropFormerManagersNotifications();
-      dropFormerManagersWaiting();
       publish();
       route.changed();
       saveFile();
@@ -542,22 +541,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     api.channel.handle('toggleManager', pageToggleManager);
     api.channel.handle('attach', pageAttach);
-
-    // A report for a demo row, or any row that is no real manager now, changes nothing.
-    api.channel.handle('waiting', (rowId, isWaiting) =>
-      queued(() => {
-        const isRealManager = Object.hasOwn(real.managers, rowId);
-        if (!isRealManager || waitingRows.has(rowId) === isWaiting) {
-          return;
-        }
-        if (isWaiting) {
-          waitingRows.add(rowId);
-        } else {
-          waitingRows.delete(rowId);
-        }
-        setBases();
-      }),
-    );
 
     api.channel.handle('toggleAnswers', (rowId) =>
       invoked(
@@ -760,20 +743,31 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }),
     );
 
-    // Resolves to the row's host session id once `sessions.rows` holds one.
+    // Each pending `hostSessionIdOf` wait's failure, which the stop runs.
+    const hostSessionIdWaits = new Set<(error: Error) => void>();
+
+    // Resolves to the row's host session id once `sessions.rows` holds one; rejects past the wait or at the stop.
     const hostSessionIdOf = (rowId: string): Promise<string> =>
       new Promise((resolve, reject) => {
         let timer: number | null = null;
         let heard: Disposable | null = null;
+        const end = (): void => {
+          if (timer !== null) {
+            services.timers.clear(timer);
+          }
+          heard?.dispose();
+          hostSessionIdWaits.delete(fail);
+        };
+        const fail = (error: Error): void => {
+          end();
+          reject(error);
+        };
         const settled = (): boolean => {
           const hostSessionId = rows.get(rowId)?.hostSessionId ?? null;
           if (hostSessionId === null) {
             return false;
           }
-          if (timer !== null) {
-            services.timers.clear(timer);
-          }
-          heard?.dispose();
+          end();
           resolve(hostSessionId);
           return true;
         };
@@ -786,9 +780,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           }
         });
         timer = services.timers.set(() => {
-          heard?.dispose();
-          reject(new Error(`row ${rowId} has no host session id`));
+          timer = null;
+          fail(new Error(`row ${rowId} has no host session id`));
         }, HOST_SESSION_ID_WAIT_MS);
+        hostSessionIdWaits.add(fail);
       });
 
     let driveActions: Disposable | null = null;
@@ -821,6 +816,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           workflow.setBase(rowId, null);
         }
         bases.clear();
+        for (const fail of [...hostSessionIdWaits]) {
+          fail(new Error('managers stopped'));
+        }
         driveActions?.dispose();
         initiativesWatch.dispose();
         controlsHeard.dispose();

@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { clockTime, monthDayText } from './clock-text';
+
+// Local times, so the text reads the same in any time zone.
+function localAt(month: number, day: number, hour: number, minute = 0) {
+  return new Date(2026, month - 1, day, hour, minute).getTime();
+}
+
+describe('clock text', () => {
+  // Breaks on 12-hour text, an unpadded hour or minute, a padded or zero-based day or month, or UTC in place of local
+  // time.
+  it.each<{
+    case: string;
+    at: number;
+    clock: string;
+    monthDay: string;
+  }>([
+    {
+      case: 'a morning time',
+      at: localAt(12, 2, 9, 5),
+      clock: '09:05',
+      monthDay: 'Dec 2',
+    },
+    {
+      case: 'an afternoon time',
+      at: localAt(12, 2, 14, 30),
+      clock: '14:30',
+      monthDay: 'Dec 2',
+    },
+    {
+      case: 'just after midnight',
+      at: localAt(1, 1, 0, 7),
+      clock: '00:07',
+      monthDay: 'Jan 1',
+    },
+    {
+      case: 'a two-digit day',
+      at: localAt(11, 30, 23, 59),
+      clock: '23:59',
+      monthDay: 'Nov 30',
+    },
+  ])('clockTime_And_monthDayText ($case)', ({ at, clock, monthDay }) => {
+    expect({ clock: clockTime(at), monthDay: monthDayText(at) }).toEqual({
+      clock,
+      monthDay,
+    });
+  });
+});
