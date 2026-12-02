@@ -15,6 +15,7 @@ changes for the user.
 ### Fixed
 
 - A risky command's Allow prompt no longer hides an open form or loses its answers: it shows first in the popup beside the form, a linked worker's Allow shows in its manager's popup for the user alone, and the form's answers still reach the agent.
+- A resting or idle worker told of a new manager link or rules now reads the note at the start of its next message, so its first reply already follows them; a note never wakes a worker.
 
 ## 1.26.0 — 2026-12-02
 

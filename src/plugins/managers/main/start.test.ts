@@ -90,6 +90,8 @@ const LINKED_WITH_RULES: ManagersState = {
 
 type RowReader = Parameters<ChatMainExports['addRowInstructions']>[0];
 
+type PrefixReader = Parameters<ChatMainExports['addSendPrefix']>[0];
+
 const flush = () => new Promise<void>((settle) => setImmediate(settle));
 
 // A `pickControl` call, as [session id, control id, value].
@@ -178,7 +180,8 @@ interface PartOptions {
 // The part on the harness over a fake sessions that records each presenter route, counts each `changed()`, answers
 // `presenterOf` from the last route and records each tool contribution for `callTool`, and a fake chat whose
 // `restored()` settles at `restored.resolve()`, whose `sendIntoTurn` records each message and joins the turn, whose
-// `pickControl` records each call in `picks`, whose row readers `rowNote` asks, and a fake
+// `pickControl` records each call in `picks`, whose row readers `rowNote` asks, whose send prefix readers
+// `sendPrefix` asks, and a fake
 // agent-commands that holds each exemption added until its registration's dispose. `riskyReason` asks them in the order added, the first reason winning. The `changed()` count starts at 0 after a restart.
 // `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, ….
 // `lines` leaves out the initiatives watch's `intake` lines, which a start with no `intake` run scripted logs.
@@ -194,6 +197,7 @@ async function startPart(options: PartOptions = {}) {
   const picks: PickCall[] = [];
   const exemptions: RiskyExemption[] = [];
   const readers: RowReader[] = [];
+  const prefixReaders: PrefixReader[] = [];
   const contributed: {
     tools: ToolDefinition[];
     start: (session: AgentSession) => ToolSession;
@@ -253,6 +257,14 @@ async function startPart(options: PartOptions = {}) {
             ) => {
               intoTurn.push([sessionId, message.text]);
               return true;
+            },
+            addSendPrefix(read: PrefixReader) {
+              prefixReaders.push(read);
+              return consumer.track({
+                dispose: () => {
+                  prefixReaders.splice(prefixReaders.indexOf(read), 1);
+                },
+              });
             },
             pickControl: (
               sessionId: string,
@@ -327,6 +339,16 @@ async function startPart(options: PartOptions = {}) {
         throw new Error('managers added no row instructions');
       }
       return read(row);
+    },
+    // The send prefix text the latest reader owes the row's next turn-starting write, delivered once read.
+    sendPrefix: (rowId: string): string | null => {
+      const read = prefixReaders.at(-1);
+      if (read === undefined) {
+        throw new Error('managers added no send prefix reader');
+      }
+      const prefix = read({ rowId });
+      prefix?.delivered();
+      return prefix?.text ?? null;
     },
     callTool: (rowId: string, name: string, args: unknown) => {
       const contribution = contributed.findLast(({ tools }) =>
@@ -1218,8 +1240,8 @@ describe('managersMainPart', () => {
   });
 
   // Breaks if a change does not reach the link notes, the launch link sends the note its start already carried, a
-  // resting worker's note waits for a turn start that is not heard, or a closed worker, running or resting, is sent or
-  // kept a release line.
+  // resting worker's note is not owed to its next turn-starting write, or a closed worker, running or resting, is sent
+  // or kept a release line.
   it('linkNotes_WorkersHearAttachAndRulesNotTheLaunchLinkOrTheirClose', async () => {
     const part = await startPart({ rows: ROWS });
     part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
@@ -1234,27 +1256,27 @@ describe('managersMainPart', () => {
     await part.callTool('m', 'set_worker_rules', { rules: RULES });
     await part.call('attach', 'p', 'm');
     await flush();
-    const beforeTurn = part.intoTurn.length;
-    await part.emit('chat.turnStarted', { sessionId: 'p' });
+    const owedAtAttach = part.sendPrefix('p');
     // `p` rests, owed a release line, then closes; `n` runs and closes.
     await part.call('attach', 'p', null);
     await part.emit('sessions.closed', { sessionId: 'p' });
     await part.emit('sessions.closed', { sessionId: 'n' });
-    await part.emit('chat.turnStarted', { sessionId: 'p' });
 
-    expect({ beforeTurn, sent: part.intoTurn }).toEqual({
-      beforeTurn: 3,
+    expect({
+      sent: part.intoTurn,
+      owed: [owedAtAttach, part.sendPrefix('p')],
+    }).toEqual({
       sent: [
         ['w', workerNote({ title: 'Docs', rowId: 'm', rules: '' })],
         ['n', workerNote({ title: 'Docs', rowId: 'm', rules: RULES })],
         ['w', workerNote({ title: 'Docs', rowId: 'm', rules: RULES })],
-        ['p', workerNote({ title: 'Docs', rowId: 'm', rules: RULES })],
       ],
+      owed: [workerNote({ title: 'Docs', rowId: 'm', rules: RULES }), null],
     });
   });
 
   // Breaks if an idle worker whose process runs is sent the note as a message that wakes it, instead of owed it for
-  // its next turn start.
+  // its next turn-starting write.
   it('linkNotes_IdleWorkerWithProcessUpHearsAtItsNextTurn', async () => {
     const part = await startPart({ rows: ROWS });
     part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
@@ -1265,13 +1287,32 @@ describe('managersMainPart', () => {
     await part.call('toggleManager', 'm');
     await part.call('attach', 'p', 'm');
     await flush();
-    const atOnce = [...part.intoTurn];
-    await part.emit('chat.turnStarted', { sessionId: 'p' });
 
-    expect({ atOnce, sent: part.intoTurn }).toEqual({
+    expect({ atOnce: part.intoTurn, owed: part.sendPrefix('p') }).toEqual({
       atOnce: [],
-      sent: [['p', workerNote({ title: 'Docs', rowId: 'm', rules: '' })]],
+      owed: workerNote({ title: 'Docs', rowId: 'm', rules: '' }),
     });
+  });
+
+  // Breaks if the wiring drops the send prefix reader, or a `/clear` leaves the worker owed the note its fresh
+  // process already carried in its row instructions.
+  it('linkNotes_ClearDropsWhatIsOwed', async () => {
+    const part = await startPart({ rows: ROWS });
+    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+
+    await part.call('toggleManager', 'm');
+    await part.call('attach', 'p', 'm');
+    await part.emit('chat.sessionCleared', {
+      sessionId: 'p',
+      oldHostSessionId: 'host-p',
+      newHostSessionId: 'host-p-2',
+      projectDir: '/projects/p',
+      profile: 'work',
+      titles: { user: TITLES.p ?? null, agent: null, firstMessage: null },
+      sent: true,
+    });
+
+    expect(part.sendPrefix('p')).toBeNull();
   });
 
   // Breaks if the slot misses a tagged manager's ledger, or keeps its key after the untag.

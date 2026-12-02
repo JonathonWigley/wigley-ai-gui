@@ -1,6 +1,6 @@
 # 06 — Link notes ride the send prefix
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · owed state across returns, clear and a late sendIntoTurn settle
 Wave: 2 · Depends on: 05

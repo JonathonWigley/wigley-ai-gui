@@ -172,10 +172,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         return session?.running === true && session.activity !== 'idle';
       },
       title: titleOf,
-      onTurnStarted: (listener) =>
-        api.events.on('chat.turnStarted', ({ sessionId }) =>
-          listener(sessionId),
-        ),
       log,
     });
 
@@ -483,6 +479,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     };
     api.events.on('sessions.closed', closed);
     api.events.on('chat.sessionClosed', closed);
+
+    // A cleared worker's fresh process carried the current note in its row instructions, so it is owed none.
+    api.events.on('chat.sessionCleared', ({ sessionId }) =>
+      linkNotes.forget(sessionId),
+    );
 
     const reports = createStopReports({
       state: () => real,

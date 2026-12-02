@@ -740,13 +740,6 @@ Duplication and drift with no user-visible defect.
   unity-pool and session-stash (grep `editableTitle(`). Managers keeps a closed row's last title in its own map
   because `SessionsMainExports.titles()` returns null once the row is gone; a helper that keeps it would let that map
   go.
-- **An owed link note leads the turn's first message** — *needs a feature plan*: a worker with no turn running is owed
-  its link note or release line until its next turn starts (`src/plugins/managers/main/link-notes.ts`), and the note
-  then goes in through `sendIntoTurn`. A resumed real-Claude worker queues it behind the user's message, so it answers
-  its first reply under the old rules and takes the note in after (task 12 live check, step 21, 2026-12-02). Pending
-  chatroom line posts to a resting session show the same timing (`src/plugins/chatroom/main/delivery.ts`). Wanted: a
-  chat send seam that puts owed text at the start of the next message sent into a session. Three fixes stacked on
-  this mechanism (Harness 3992, 4131).
 - **A managers state module out of the managers main part** — *agent-ready*: `start()` in
   `src/plugins/managers/main/start.ts` is one long closure over the real, demo and published states, the change chain,
   the route, link notes, the rules tool, the exemptions, controls, stop reports and the demo. Eight tasks edited it, and
