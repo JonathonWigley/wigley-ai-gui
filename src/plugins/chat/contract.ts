@@ -813,6 +813,13 @@ export interface ChatMainExports {
   // as a turn of its own after an interrupt. Rejects for a session chat does
   // not hold.
   sendIntoTurn(sessionId: string, message: UserMessage): Promise<boolean>;
+  // Sets a control of a session chat holds as the user's pick in the chat picker does. A row whose process runs:
+  // as the channel's setControl, its throws included, and the pick is the user's once a controls report holds it.
+  // A row with no running process: sets the control's value in chat.controls and keeps the value as a confirmed
+  // pick (a permissionMode control keeps only its value), saves the row, and the next process start passes it.
+  // Throws for a session chat does not hold, a row waiting on its harness, a row still attaching, a control id
+  // chat.controls does not hold for the row, and a value that is no choice of that control.
+  pickControl(sessionId: string, controlId: string, value: string): void;
   // The `/clear` command's clear: resolves once the fresh process started and
   // reported its host session id; rejects when it cannot start, or for a
   // session chat does not hold.

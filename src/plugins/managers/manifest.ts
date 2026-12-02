@@ -4,11 +4,13 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // Manager sessions: a row tagged as a manager holds worker rows, linked when the manager starts them with
 // `start_session` or attached by hand, and a worker's forms go to its manager first through sessions' presenter
 // route. Its main part keeps the roles and links in `managers.json` and the `managers.state` slot, ends a link at the
-// close of either row, and sends a running manager a report each time one of its workers stops. Its page part draws
+// close of either row, and sends a running manager a report each time one of its workers stops. A tag sets the
+// session's model and effort from the `model` and `effort` settings. Its page part draws
 // the Managers section at the top of the side bar, each worker nested under its manager, with the row tags, a
 // manager's foot line and a worker's project chip, and runs the commands. It names `sessions` for the rows, their
 // section, tags, close, close guards, projects and the presenter route, and `chat` for the launch, close and turn-end
-// events, the end of chat's restore, a worker's replies, a manager's running and the report's send. Main reads `forms`
+// events, the end of chat's restore, a worker's replies, a manager's running and the report's send, and a manager's
+// controls and their pick. Main reads `forms`
 // and `workflow` for a worker's held rounds and its stage; the page reads `forms` for the rounds held for a manager's
 // review.
 // Each command acts on its run's target, else its caller's session, else the row in focus. `attach` always takes a
@@ -44,13 +46,23 @@ export const managersManifest = definePlugin({
     ...LIST_PICKER_COMMANDS,
   },
   scopes: { picker: 'In the manager picker' },
-  settings: { layout: 'default' },
+  settings: { layout: 'default', model: 'fable', effort: 'medium' },
   settingControls: { layout: 'layout' },
   settingInfo: {
     layout: {
       label: 'Layout',
       description:
         "The managers layout the manager's foot line and a worker's project chip draw in: a folder name in managers' layouts folder, or default.",
+    },
+    model: {
+      label: 'Manager model',
+      description:
+        "The model a session takes when it is tagged a manager: a value of its harness's model picker. Empty, the tag leaves the model as it is.",
+    },
+    effort: {
+      label: 'Manager effort',
+      description:
+        "The effort a session takes when it is tagged a manager: a value of its harness's effort picker. Empty, the tag leaves the effort as it is.",
     },
   },
   themeTokens: {},

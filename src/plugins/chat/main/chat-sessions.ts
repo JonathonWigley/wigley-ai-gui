@@ -414,6 +414,13 @@ export interface ChatSessions {
   // report confirms before the process ends, or a newer pick replaces, is
   // never passed.
   setControl(sessionId: string, controlId: string, value: string): void;
+  // On a row whose process runs, `setControl`, its throws included. On a
+  // resting row, sets the control's value in `chat.controls`, keeps it as a
+  // confirmed pick unless the control's role is `permissionMode`, and saves
+  // the row, so the next start passes it. Throws for a session chat does not
+  // hold, `send`'s refusal for a row waiting on its harness, and on a resting
+  // row for a control id its controls lack or a value no choice holds.
+  pickControl(sessionId: string, controlId: string, value: string): void;
   // Hands the answer to the permission card `entryId` to the row's process,
   // whose answered entry then replaces the card; logs and does nothing for an
   // entry no request of the row's running process waits on.
@@ -4682,6 +4689,50 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.process?.interrupt();
   }
 
+  function setControl(sessionId: string, controlId: string, value: string) {
+    const session = held.get(sessionId);
+    if (session !== undefined) {
+      refuseWhileWaiting(session);
+    }
+    if (session === undefined || !session.slots.info().running) {
+      throw new Error(`session ${sessionId} has no running process`);
+    }
+    if (session.attaching !== null) {
+      throw new Error(`session ${sessionId} is still attaching`);
+    }
+    session.process?.setControl(controlId, value);
+    session.pendingPicks.set(controlId, value);
+  }
+
+  // Sets the control's value in a resting row's controls and keeps it as a
+  // confirmed pick, as `openingControlsOf` does for a launch's values, so
+  // `controlValuesOf` passes it at the next start.
+  function pickRestingControl(
+    session: HeldSession,
+    controlId: string,
+    value: string,
+  ) {
+    const controls = session.slots.controls();
+    const control = controls.find((candidate) => candidate.id === controlId);
+    if (control === undefined) {
+      throw new Error(
+        `session ${session.sessionId} has no control ${controlId}`,
+      );
+    }
+    if (!control.choices.some((choice) => choice.value === value)) {
+      throw new Error(`control ${controlId} has no choice ${value}`);
+    }
+    session.slots.setControls(
+      controls.map((candidate) =>
+        candidate.id === controlId ? { ...candidate, value } : candidate,
+      ),
+    );
+    if (control.role !== CONTROL_ROLES.permissionMode) {
+      session.confirmedPicks.set(controlId, value);
+    }
+    save();
+  }
+
   return {
     sessions: () => [...held.values()].map((session) => session.slots.read()),
     hostSessionIdOf: (sessionId) => held.get(sessionId)?.hostId ?? null,
@@ -4854,19 +4905,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       }
     },
     sendAllNow,
-    setControl(sessionId, controlId, value) {
+    setControl,
+    pickControl(sessionId, controlId, value) {
       const session = held.get(sessionId);
-      if (session !== undefined) {
-        refuseWhileWaiting(session);
+      if (session === undefined) {
+        throw new Error(`session ${sessionId} is not held`);
       }
-      if (session === undefined || !session.slots.info().running) {
-        throw new Error(`session ${sessionId} has no running process`);
+      refuseWhileWaiting(session);
+      if (session.slots.info().running) {
+        setControl(sessionId, controlId, value);
+        return;
       }
-      if (session.attaching !== null) {
-        throw new Error(`session ${sessionId} is still attaching`);
-      }
-      session.process?.setControl(controlId, value);
-      session.pendingPicks.set(controlId, value);
+      pickRestingControl(session, controlId, value);
     },
     answerPermission(sessionId, entryId, answer) {
       const session = liveFor('answerPermission', sessionId);

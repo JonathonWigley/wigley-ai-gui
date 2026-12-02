@@ -7,6 +7,7 @@ import { errorText } from '../../../shared/error-text';
 import { createSerialQueue } from '../../../shared/serial-queue';
 import {
   type ChatMainEvents,
+  chatControlsSlot,
   chatEntriesSlot,
   chatMainKey,
   chatSessionSlot,
@@ -31,6 +32,7 @@ import {
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import { managersManifest } from '../manifest';
 import { registerDemoSteps } from './demo-steps';
+import { createManagerControls } from './manager-controls';
 import {
   attach,
   keepRows,
@@ -74,8 +76,9 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 // each change them, one at a time after the file's load, so no change lands on the empty state and is lost to the
 // load. Once chat's restore ends it drops the links of rows gone since the last run. Registers the presenter route
 // that sends a worker's forms to its manager. Sends a running manager a report each time one of its workers stops, read
-// from the real state at once. A file it cannot read is never written in that run. Registers the layouts and hands
-// the self-test its tag, attach, fold and answers script. The demo step's managers and links join the slot and the
+// from the real state at once. Sets a row's model and effort from the `model` and `effort` settings when the page's tag
+// makes it a manager, and at no other change. A file it cannot read is never written in that run. Registers the
+// layouts and hands the self-test its tag, attach, fold and answers script. The demo step's managers and links join the slot and the
 // route over the real ones, never the file: a close, the prune or a stop report acts on the real state only, and a
 // page call naming a demo row is refused.
 export const managersMainPart: MainPart<typeof managersManifest> = {
@@ -87,6 +90,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const chat = api.dependency(chatMainKey);
     const sessions = api.dependency(sessionsMainKey);
     const rows = api.state.read(sessionsRowsSlot);
+    const chatSessions = api.state.read(chatSessionSlot);
+    const chatControls = api.state.read(chatControlsSlot);
     const stateSlot = api.state.publish(managersStateSlot);
     const store = createManagersStore(api.data);
     // Every change, in arrival order; the load is its first step.
@@ -126,6 +131,16 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       titles.set(rowId, title);
       return title;
     };
+
+    const managerControls = createManagerControls({
+      settings: () => api.settings(),
+      isManager: (rowId) => Object.hasOwn(real.managers, rowId),
+      chat,
+      chatSessions,
+      controls: chatControls,
+      title: titleOf,
+      log,
+    });
 
     // Reads the title of every row the published state holds and forgets the rest.
     const rememberTitles = (): void => {
@@ -214,14 +229,15 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       demo !== null && isHeld(demo, rowId);
 
     // Runs the page's call on the chain: refuses a demo row, then a row `sessions.rows` does not hold, then the
-    // reducer's refusal, and applies a change with the lines `linesOf` gives for it, read before the change.
-    // `managerId` is the row a `not-a-manager` refusal names.
+    // reducer's refusal, and applies a change with the lines `linesOf` gives for it, read before the change, then runs
+    // `afterChange` on it. `managerId` is the row a `not-a-manager` refusal names.
     const invoked = (
       method: ManagersMethod,
       rowId: string,
       managerId: string,
       reduce: (state: ManagersState) => ManagersOutcome,
       linesOf: (outcome: ChangedOutcome) => string[],
+      afterChange?: (outcome: ChangedOutcome) => void,
     ): Promise<void> =>
       queued(() => {
         const demoRowId = [rowId, managerId].find(isDemoRow);
@@ -237,6 +253,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         }
         if (outcome.kind === 'changed') {
           applied(outcome, linesOf(outcome));
+          afterChange?.(outcome);
         }
       });
 
@@ -256,6 +273,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           const wasWorker = Object.hasOwn(real.workers, rowId);
           const detachedLines = wasWorker ? [`worker detached: ${title}`] : [];
           return [...detachedLines, `manager tagged: ${title}`];
+        },
+        (outcome) => {
+          if (Object.hasOwn(outcome.state.managers, rowId)) {
+            managerControls.tagged(rowId);
+          }
         },
       ),
     );
@@ -323,7 +345,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const reports = createStopReports({
       state: () => real,
       chat,
-      chatSessions: api.state.read(chatSessionSlot),
+      chatSessions,
       entries: api.state.read(chatEntriesSlot),
       held: api.state.read(formsHeldSlot),
       flows: api.state.read(workflowFlowsSlot),
@@ -331,7 +353,13 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       title: titleOf,
       log,
     });
-    api.events.on('chat.turnFinished', (event) => reports.finished(event));
+    api.events.on('chat.turnFinished', (event) => {
+      reports.finished(event);
+      managerControls.finished(event);
+    });
+    const controlsHeard = chatControls.on((rowId) =>
+      managerControls.controlsChanged(rowId),
+    );
 
     rows.on((rowId, row) => {
       if (row !== undefined && isHeld(published, rowId)) {
@@ -400,6 +428,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       commands: {},
       async dispose() {
         isStopped = true;
+        controlsHeard.dispose();
         await changes.settled();
         await store.settled();
       },

@@ -10,10 +10,11 @@ import {
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
 import { createSlotStore } from '../../../shared/state/slot-store';
-import { MAIN_AGENT_ID } from '../../../contracts/agent';
+import { MAIN_AGENT_ID, type SessionControl } from '../../../contracts/agent';
 import {
   type ChatMainExports,
   type ChatSessionInfo,
+  chatControlsSlot,
   chatEntriesSlot,
   chatMainKey,
   chatSessionSlot,
@@ -60,6 +61,32 @@ const LINKED: ManagersState = {
 };
 
 const flush = () => new Promise<void>((settle) => setImmediate(settle));
+
+// A `pickControl` call, as [session id, control id, value].
+type PickCall = [string, string, string];
+
+const BOTH_ROLES: SessionControl[] = [
+  {
+    id: 'model',
+    label: 'Model',
+    role: 'model',
+    choices: [
+      { value: 'fable', label: 'Fable' },
+      { value: 'opus', label: 'Opus' },
+    ],
+    value: 'opus',
+  },
+  {
+    id: 'effort',
+    label: 'Effort',
+    role: 'effort',
+    choices: [
+      { value: 'low', label: 'Low' },
+      { value: 'medium', label: 'Medium' },
+    ],
+    value: 'low',
+  },
+];
 
 function sessionRow(sessionId: string, title: string | null): SessionRow {
   return {
@@ -115,8 +142,8 @@ interface PartOptions {
 }
 
 // The part on the harness over a fake sessions that records each presenter route and counts each `changed()`, and a
-// fake chat whose `restored()` settles at `restored.resolve()` and whose `sendIntoTurn` records each message and
-// joins the turn. The `changed()` count starts at 0 after a restart. `enterDemo` enters the live `managers.section`
+// fake chat whose `restored()` settles at `restored.resolve()`, whose `sendIntoTurn` records each message and
+// joins the turn, and whose `pickControl` records each call in `picks`. The `changed()` count starts at 0 after a restart. `enterDemo` enters the live `managers.section`
 // step, its launches handing out `d1`, `d2`, ….
 async function startPart(options: PartOptions = {}) {
   const state = createSlotStore(() => undefined);
@@ -127,6 +154,7 @@ async function startPart(options: PartOptions = {}) {
   const routes: ((ownerSessionId: string) => PresenterRoute | null)[] = [];
   // Each `sendIntoTurn` call, as [session id, text].
   const intoTurn: [string, string][] = [];
+  const picks: PickCall[] = [];
   let changes = 0;
   const restored = deferred<void>();
   const heldRead = deferred<void>();
@@ -163,6 +191,9 @@ async function startPart(options: PartOptions = {}) {
               intoTurn.push([sessionId, message.text]);
               return true;
             },
+            pickControl: (sessionId: string, controlId: string, value: string) => {
+              picks.push([sessionId, controlId, value]);
+            },
           }) as unknown as ChatMainExports,
       ),
     ],
@@ -189,6 +220,7 @@ async function startPart(options: PartOptions = {}) {
     rows,
     restored,
     intoTurn,
+    picks,
     heldRead,
     route: (ownerSessionId: string) => {
       const latest = routes.at(-1);
@@ -240,6 +272,17 @@ async function startPart(options: PartOptions = {}) {
 }
 
 type Part = Awaited<ReturnType<typeof startPart>>;
+
+// Publishes `chat.controls` and a resting `chat.session` for each row of `controlsOf`; returns the controls slot.
+function publishChat(part: Part, controlsOf: Record<string, SessionControl[]>) {
+  const controls = part.state.publish(chatControlsSlot);
+  const sessions = part.state.publish(chatSessionSlot);
+  for (const [rowId, list] of Object.entries(controlsOf)) {
+    controls.set(rowId, list);
+    sessions.set(rowId, { running: false, activity: 'idle' } as ChatSessionInfo);
+  }
+  return controls;
+}
 
 function parsed(text: string | null): unknown {
   return text === null ? null : (JSON.parse(text) as unknown);
@@ -495,6 +538,8 @@ describe('managersMainPart', () => {
     },
   ])('channel_Success: $given', async (test) => {
     const part = await startPart({ rows: ROWS });
+    // A tag then sets no model or effort, so the log holds the managers lines alone.
+    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
 
     await test.run(part);
 
@@ -590,6 +635,111 @@ describe('managersMainPart', () => {
     expect(part.intoTurn).toEqual([
       ['m', expect.stringMatching(/^Worker "[\s\S]*\n> Done\.\n/)],
     ]);
+  });
+
+  // Breaks if a change other than the tag, a restore above all, puts the settings back over the user's later pick,
+  // or if `chat.controls` is not heard, or still heard after the stop.
+  it.each<{
+    given: string;
+    // `managers.json` holds `LINKED`: `m` a manager of `w`.
+    linked?: true;
+    // `chat.controls` of `p` at the start; `m` and `p` hold both roles by default.
+    controlsOfP?: SessionControl[];
+    settings?: { model: string; effort: string };
+    run: (part: Part) => Promise<void>;
+    picks: PickCall[];
+    // `p`'s controls are published with both roles after the run, with the part running or stopped first.
+    publish?: 'live' | 'after stop';
+    picksAfterPublish?: PickCall[];
+  }>([
+    {
+      given: 'a plain row tagged',
+      run: (part) => part.call('toggleManager', 'p'),
+      picks: [
+        ['p', 'model', 'fable'],
+        ['p', 'effort', 'medium'],
+      ],
+    },
+    {
+      given: 'a manager untagged',
+      linked: true,
+      run: (part) => part.call('toggleManager', 'm'),
+      picks: [],
+    },
+    {
+      given: 'a saved manager restored',
+      linked: true,
+      run: async (part) => {
+        part.restored.resolve();
+        await flush();
+      },
+      picks: [],
+    },
+    {
+      given: 'attach and the answers switch',
+      linked: true,
+      run: async (part) => {
+        await part.call('attach', 'p', 'm');
+        await part.call('toggleAnswers', 'm');
+      },
+      picks: [],
+    },
+    {
+      given: 'settings opus and low',
+      settings: { model: 'opus', effort: 'low' },
+      run: (part) => part.call('toggleManager', 'p'),
+      picks: [
+        ['p', 'model', 'opus'],
+        ['p', 'effort', 'low'],
+      ],
+    },
+    {
+      given: 'controls that come after the tag',
+      controlsOfP: [],
+      run: (part) => part.call('toggleManager', 'p'),
+      picks: [],
+      publish: 'live',
+      picksAfterPublish: [
+        ['p', 'model', 'fable'],
+        ['p', 'effort', 'medium'],
+      ],
+    },
+    {
+      given: 'controls that come after the stop',
+      controlsOfP: [],
+      run: (part) => part.call('toggleManager', 'p'),
+      picks: [],
+      publish: 'after stop',
+      picksAfterPublish: [],
+    },
+  ])('tag_AppliesModelAndEffortOnlyOnTheTag: $given', async (row) => {
+    const part = await startPart({
+      rows: ROWS,
+      file: row.linked === true ? JSON.stringify(LINKED) : undefined,
+    });
+    await flush();
+    const controls = publishChat(part, {
+      m: BOTH_ROLES,
+      p: row.controlsOfP ?? BOTH_ROLES,
+    });
+    if (row.settings !== undefined) {
+      part.harness.pushSettings({ layout: 'default', ...row.settings });
+    }
+
+    await row.run(part);
+    const picks = [...part.picks];
+    if (row.publish === 'after stop') {
+      await part.harness.stop();
+    }
+    if (row.publish !== undefined) {
+      controls.set('p', BOTH_ROLES);
+      await flush();
+    }
+
+    expect({
+      picks,
+      picksAfterPublish: row.publish === undefined ? undefined : part.picks,
+    }).toEqual({ picks: row.picks, picksAfterPublish: row.picksAfterPublish });
   });
 
   it('unreadableFile_NeverOverwritten', async () => {

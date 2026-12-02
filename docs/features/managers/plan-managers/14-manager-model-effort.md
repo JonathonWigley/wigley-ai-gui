@@ -1,6 +1,6 @@
 # 14 — Manager model and effort
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · it sets another plugin's per-session controls across a running, a working and a resting process, and
 adds a chat path that writes a saved pick to a resting row

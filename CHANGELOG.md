@@ -12,6 +12,7 @@ changes for the user.
 - `start_session` records the session that started each new session, and the new row's `sessionOpened` event carries it as `startedBy`.
 - Saved agent forms record who answered them in `answered_by`: `user`, or `reviewer` for a form another session answered.
 - A session's forms can go to another session for review first: that session's agent shows each one to the user with `pass_round`, or answers the items it is sure of with `answer_round` while the user allows it.
+- Tagging a session a manager sets its model and effort from the `managers.model` and `managers.effort` settings (`fable` and `medium` by default); the normal pickers change them per manager after that.
 
 ## 1.21.1 — 2026-12-01
 

@@ -3452,6 +3452,141 @@ describe('createChatSessions', () => {
     expect(test.process.calls).toEqual([]);
   });
 
+  // The fake process reports `mode` auto, `effort` medium, `model` fake-small
+  // and `verbosity` brief.
+  const REPORTED_VALUES = {
+    mode: 'auto',
+    effort: 'medium',
+    model: 'fake-small',
+    verbosity: 'brief',
+  };
+
+  // Breaks if a resting row's pick is dropped by the next start, a permission
+  // mode is kept as a pick, a refused pick changes the row, or a running row's
+  // pick skips its process.
+  it.each([
+    {
+      given: 'a resting row, model',
+      rests: true,
+      sessionId: ROW_ID,
+      controlId: 'model',
+      value: 'fake-large',
+      error: null,
+      values: { ...REPORTED_VALUES, model: 'fake-large' },
+      confirmedPicks: { model: 'fake-large' },
+      calls: [],
+      nextStart: { mode: 'auto', model: 'fake-large' },
+    },
+    {
+      given: 'a resting row, a permissionMode control',
+      rests: true,
+      sessionId: ROW_ID,
+      controlId: 'mode',
+      value: 'plan',
+      error: null,
+      values: { ...REPORTED_VALUES, mode: 'plan' },
+      confirmedPicks: {},
+      calls: [],
+      nextStart: { mode: 'plan' },
+    },
+    {
+      given: 'a resting row, a control it lacks',
+      rests: true,
+      sessionId: ROW_ID,
+      controlId: 'x',
+      value: 'plan',
+      error: `session ${ROW_ID} has no control x`,
+      values: REPORTED_VALUES,
+      confirmedPicks: {},
+      calls: [],
+      nextStart: { mode: 'auto' },
+    },
+    {
+      given: 'a resting row, a value no choice holds',
+      rests: true,
+      sessionId: ROW_ID,
+      controlId: 'model',
+      value: 'z',
+      error: 'control model has no choice z',
+      values: REPORTED_VALUES,
+      confirmedPicks: {},
+      calls: [],
+      nextStart: { mode: 'auto' },
+    },
+    {
+      given: 'a running idle row',
+      rests: false,
+      sessionId: ROW_ID,
+      controlId: 'effort',
+      value: 'high',
+      error: null,
+      values: { ...REPORTED_VALUES, effort: 'high' },
+      confirmedPicks: { effort: 'high' },
+      calls: [{ method: 'setControl', id: 'effort', value: 'high' }],
+      nextStart: { mode: 'auto', effort: 'high' },
+    },
+    {
+      given: 'a session chat does not hold',
+      rests: true,
+      sessionId: 'row-x',
+      controlId: 'model',
+      value: 'fake-large',
+      error: 'session row-x is not held',
+      values: REPORTED_VALUES,
+      confirmedPicks: {},
+      calls: [],
+      nextStart: { mode: 'auto' },
+    },
+  ])('pickControl_RunningOrResting: $given', async (row) => {
+    const test = setUp();
+    test.chat.restore(NOTHING_SAVED, []);
+    test.chat.start({
+      harness: FAKE_HARNESS_ID,
+      projectDir: PROJECT_DIR,
+      profile: 'personal',
+    });
+    await flush();
+    const first = test.harness.processes[0];
+    if (row.rests) {
+      first.events.ended({ code: 0, error: null });
+      await flush();
+    }
+
+    let error: string | null = null;
+    try {
+      test.chat.pickControl(row.sessionId, row.controlId, row.value);
+    } catch (thrown) {
+      error = (thrown as Error).message;
+    }
+    await flush();
+    const values = Object.fromEntries(
+      test.chat
+        .sessions()[0]
+        .controls.map((control) => [control.id, control.value]),
+    );
+    const confirmedPicks = test.saved.last()?.sessions[0].confirmedPicks;
+    const calls = first.calls.filter((call) => call.method === 'setControl');
+    if (!row.rests) {
+      first.events.ended({ code: 0, error: null });
+    }
+    test.chat.send(ROW_ID, { text: 'second', images: [] });
+    await flush();
+
+    expect({
+      error,
+      values,
+      confirmedPicks,
+      calls,
+      nextStart: test.harness.processes.at(-1)?.request.controls,
+    }).toEqual({
+      error: row.error,
+      values: row.values,
+      confirmedPicks: row.confirmedPicks,
+      calls: row.calls,
+      nextStart: row.nextStart,
+    });
+  });
+
   it('permission_callAddsAWaitingEntry', async () => {
     const test = await started();
     test.activity('working');
@@ -4180,6 +4315,7 @@ describe('createChatSessions saved sessions', () => {
 
   it('savedSession_LaunchWithStarter_SavesNoStarter', async () => {
     const test = setUp();
+    test.chat.restore(NOTHING_SAVED, []);
     test.chat.launch({
       projectDir: PROJECT_DIR,
       profile: 'personal',
