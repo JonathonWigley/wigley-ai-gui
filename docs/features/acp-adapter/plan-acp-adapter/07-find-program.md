@@ -43,7 +43,7 @@ Produces:
 
 1. `ProcessRunner.findProgram(command)` contract comment, under `resolveProgram`'s:
    The program `command` names, as the found file with no leading args: a path (holding a separator, or starting with
-   `~`) with `~` expanded, when that file exists; a bare name looked up in each folder of the login shell's PATH in
+   `~/`, `~\` on Windows) with `~` expanded, when that file exists; a bare name looked up in each folder of the login shell's PATH in
    order, and on Windows over PATH × PATHEXT, as `resolveProgram` looks up a candidate. Null when nothing is found.
    Never rejects. `run` and `spawn` start a found `.cmd` or `.bat` through `cmd.exe /d /s /c`, as they start any
    command.

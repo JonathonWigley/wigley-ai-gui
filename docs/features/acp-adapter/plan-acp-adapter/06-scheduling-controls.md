@@ -14,6 +14,7 @@ Files:
   `toolDeps`, about line 710)
 - modify `src/plugins/scheduling/main/task-tools.ts` (`TaskToolsDeps`, about line 145; `readControls`, about line 328;
   the two `capControls` calls, about lines 451 and 592)
+- modify `src/plugins/chat/main/lookups.ts` (`harnessOfProfile`'s body only)
 - modify `src/plugins/scheduling/page/schedules-state.ts` (`taskDetailInput`, `newTaskEditor`, `taskEditor`,
   `editorRows`, `draftOf`)
 - test `src/plugins/scheduling/main/start.test.ts`
@@ -27,12 +28,12 @@ Bookkeeping:
   `docs/features/followups.md`.
 - `CHANGELOG.md` under `## Unreleased`, `### Fixed`: `- The Schedules editor and the scheduling tools offer and cap the controls of the agent that runs the task's profile, not the first agent's.`
 
-Consumes: `AgentHarnessRegistry.list()`, `AgentHarness.startControls()`, `AgentHarness.capControls()` (tree:
+Consumes: `AgentHarnessRegistry.get()`, `AgentHarness.startControls()`, `AgentHarness.capControls()` (tree:
 `src/contracts/agent.ts`) · `registeredProfiles`, `listedHarnesses` (tree: `src/shared/harness-profiles.ts`) ·
-`registeredInfos` (tree: `src/shared/agent-harness-label.ts`)
+`coreAgentHarnessesSlot` (tree: `src/contracts/core-state.ts`)
 
 Produces:
-- `export function harnessDeclaring(harnesses: Pick<AgentHarnessRegistry, 'list'>, profile: string): AgentHarness | null`
+- `export function harnessDeclaring(harnesses: Pick<AgentHarnessRegistry, 'get'>, infos: ReadonlyMap<string, AgentHarnessInfo>, profile: string): AgentHarness | null`
   in `src/shared/harness-profiles.ts`
 - `EditorChoices.controls: Readonly<Record<string, SessionControl[]>>` in `src/plugins/scheduling/contract.ts`
 - `TaskToolsDeps.controlIds(profile: string): string[]` and
@@ -51,17 +52,25 @@ task's profile.
 
 **After:**
 
-1. `harnessDeclaring(harnesses, profile)`: the first harness of `harnesses.list()` whose `info().profiles` names
-   `profile`; null when none does. The registry publishes each profile name for the first harness that declares it,
-   so the first match is that harness.
-2. `start.ts` deletes `controlsHarness`. `editorChoices` answers `controls` as a record from each name of
-   `profileNames()` to `harnessDeclaring(services.agentHarnesses, name)?.startControls() ?? []`.
+1. `harnessDeclaring(harnesses, infos, profile)`: `infos` is `core.agentHarnesses` as published, where the
+   registry's clash rule has already left out each name an earlier harness holds. It finds `profile` in
+   `registeredProfiles(listedHarnesses(infos))` and answers `harnesses.get(<its harnessId>)`; null when no published
+   profile has the name. A harness's own `info()` and `list()` order are not read: chat's
+   `harnessOfProfile_ClashingName_ReturnsTheHarnessThatPublishesIt` pins why.
+2. `start.ts` reads the published slot as contributions' start does (`api.state.read(coreAgentHarnessesSlot)`, its
+   `all()` at each call) and deletes `controlsHarness`. `profileNames()` reads the same published infos in place of
+   `registeredInfos(services.agentHarnesses)`, so a clashing name is listed once. `editorChoices` answers `controls`
+   as a record from each name of `profileNames()` to `harnessDeclaring(services.agentHarnesses, infos, name)
+   ?.startControls() ?? []`.
 3. `toolDeps.controlIds(profile)` is `harnessDeclaring(…, profile)?.startControls().map((c) => c.id) ?? []`.
    `toolDeps.capControls(profile, controls, cap)` is `harness.capControls(controls, cap)` for the declaring harness,
    else `{}`.
 4. `task-tools.ts`: `readControls(deps, profile, value)` takes the resolved profile and passes it to `controlIds`. In
    `scheduleTask` it runs after `chooseProfile` with `profile.value`; in `updateScheduledTask` after
-   `updatedPlacement` with `placement.value.profile`. Both `capControls` calls pass that same profile first. The
+   `updatedPlacement` with `placement.value.profile`. Both `capControls` calls pass that same profile first. When
+   an update changes the profile and names no `controls`, the kept `task.controls` are first filtered to
+   `controlIds(<new profile>)`, as the editor's `draftOf` drops ids the new profile's harness lacks, so no saved id
+   makes chat's `prepareLaunch` refuse every later run. The
    comments on `controlIds` and `capControls` in `TaskToolsDeps` name the task profile's harness.
 5. `schedules-state.ts`: `controlsOf(choices, profile)` is `choices.controls[profile] ?? []`. Every read of
    `choices.controls` goes through it:
@@ -79,9 +88,12 @@ task's profile.
 
 ## Decisions
 
-- The route: a shared helper over `services.agentHarnesses`, not chat main's `harnessOfProfile`. Scheduling may import
-  `src/shared` and the registry service, and no plugin imports another plugin's main code
-  (`src/plugins/chat/main/lookups.ts` stays chat's).
+- The route: a shared helper over the registry and the published `core.agentHarnesses`. Scheduling may import
+  `src/shared`, the registry service and the core slot, and no plugin imports another plugin's main code. Chat's
+  `harnessOfProfile` (`src/plugins/chat/main/lookups.ts`) answers the same question over the same published data
+  through chat's per-id `profilesOf`; this task rewrites its body to call `harnessDeclaring` with
+  `chatHarnessesOf`'s registry and a map built from `profilesOf`, so the rule lives once, and chat's tests stay
+  unchanged.
 - The editor gets every profile's controls in one `editorChoices` answer, keyed by profile name, so a profile change in
   the editor needs no second invoke.
 - A control value kept in `fields.controls` for an id the newly picked profile's harness lacks stays in the fields but
@@ -103,8 +115,9 @@ task's profile.
 
 `src/shared/harness-profiles.test.ts`:
 
-- `harnessDeclaring_ProfileName_FindsTheFirstDeclaringHarness` (table): `work` → `claude`; `spare` → `other`; a name
-  both declare → the first registered; `gone` → null.
+- `harnessDeclaring_ProfileName_FindsThePublishingHarness` (table): `work` → `claude`; `spare` → `other`; a name both
+  declare, with `list()` order [`other`, `claude`] and the published infos holding it under `claude` only → `claude`;
+  `gone` → null; a name published only for an unlisted harness → null.
 
 `src/plugins/scheduling/main/start.test.ts`:
 
@@ -121,6 +134,8 @@ task's profile.
   profile it got (`vi.fn((profile, controls, cap) => ({ ...controls, cappedAt: JSON.stringify(cap) }))`).
 - Add `scheduleTask_ControlsCheckedAgainstTheChosenProfile`: `profile: 'home'`, `controls: { model: 'opus' }` → error
   `Unknown control "model". Controls: mode.`; with `profile: 'work'` it saves.
+- Add `updateTask_ProfileChangeWithoutControls_DropsTheOldHarnessesIds`: `NIGHTLY` saved with `{ model: 'opus' }`,
+  updated to `profile: 'home'` with no `controls` argument → saved `controls` is `{}`.
 - Add `updateTask_CapsWithTheTasksProfile`: an update of `NIGHTLY` that names `controls` → `capControls`'s first
   argument is `NIGHTLY.profile`; with `profile: 'home'` in the same call → `'home'`.
 - Existing rows asserting `Unknown control "effort". Controls: mode, model.` stay (their profile is not `home`).

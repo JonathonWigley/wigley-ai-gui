@@ -18,6 +18,11 @@ Files:
 - modify `docs/features/projects/design.md` (the `profile` field bullet and the Start prompt bullet)
 - modify `docs/features/agent-chat/design.md` (the **Start prompt** bullet only)
 
+  Both docs state the rule of `docs/features/agent-harnesses/design.md` § Profiles and the agent of a session, which
+  is the source, and point at it: the Profile step lists every listed harness's profiles grouped under its label; a
+  project's pinned profile is its harness's only row (the pin applies within its agent); the step is skipped when one
+  row is left; `defaultHarness` places only the cursor.
+
 Bookkeeping:
 - remove "The start prompt opens nothing for a default harness that is missing or has no profiles" from
   `docs/features/followups.md` (§ Harness seams, about line 319 measured at plan time). Leave the other follow-up that

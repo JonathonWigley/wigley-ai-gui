@@ -122,10 +122,15 @@ requests: ['session/prompt'] } }` and `ACTIVITY_RULE` = the same with `key: 'par
   `idKey: 'm.id'`: in `{"m": prompt("a1")}`, out `{"m":{"jsonrpc":"2.0","id":"a1","result":{}}}` → false.
 - `drain_OpenRequest_EndsOnlyAtItsResponse` — spawn with `ACP_RULE`, write `prompt("a1")`, `table.drain()`: stdin not
   ended; then out the result for `"a1"`: stdin ended.
+- `turnState_OpenRequest_TurnEndKeepsItBusy` (table), on `ACP_RULE` with `value: 'turn_end'` and `busyStdinValues:
+  ['steer']`: "a prompt open, then a `turn_end` line" → busy; "a stdin line in both `busyStdinValues` and `requests`
+  (a `steer` request), then its turn end" → busy until its response arrives.
 - Rows added to `spawn_Throws_ClosesWithTheMessageAndKeepsNoEntry` (error `process a has no well-formed idle rule`
   for each): "the idle rule has no response part, as an older one" (`{ ...IDLE_RULE, response: undefined as never }`),
   "the response part has no requests" (`response: { requestKey: 'method', idKey: 'id' } as never`), "a response
-  request is not a string" (`response: { requestKey: 'method', idKey: 'id', requests: [1] } as never`).
+  request is not a string" (`response: { requestKey: 'method', idKey: 'id', requests: [1] } as never`), "the
+  `idKey` is not a string" (`response: { requestKey: 'method', idKey: 1, requests: [] } as never`), "the response
+  part is not an object" (`response: 'x' as never`).
 - Unchanged and still green: `scripts/claude-idle-rule-copies.test.mts` (both copies gain `response: null`), every
   existing `idleRule_…`, `turnState_…`, `keepWindow_…` and `drain_…` row (the plain-key case).
 

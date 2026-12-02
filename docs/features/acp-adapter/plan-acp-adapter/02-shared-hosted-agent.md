@@ -188,7 +188,8 @@ Tests:
   assembler through Claude's fold), and `src/plugins/managers/main/manager-controls.test.ts`.
 
 Done when: `npm run typecheck` and `npm run lint` pass (`check-layers` accepts the new layer and rejects nothing);
-`grep -rn "pending-pipe\|function createPipeForwarder\|function reportEffect" src/plugins/claude-code` finds nothing;
+`grep -rn "from './pending-pipe'\|function createPipeForwarder\|function reportEffect" src/plugins/claude-code` finds
+nothing (the shared import path itself holds `pending-pipe`);
 `grep -n "WORKING_REFUSAL_START" src/plugins/managers/main/manager-controls.ts` finds nothing; the test gate runs
 `src/shared/hosted-agent/`, `src/plugins/claude-code/main/` and `src/plugins/managers/main/manager-controls.test.ts`.
 

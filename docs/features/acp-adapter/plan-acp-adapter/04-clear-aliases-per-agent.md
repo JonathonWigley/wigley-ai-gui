@@ -18,7 +18,7 @@ Files:
 - modify `src/contracts/agent.ts` (the `clearAliases` comment only, about line 573)
 - test `src/plugins/chat/page/slash-commands.test.ts`
 - test `src/plugins/chat/page/clear-commands.test.ts`
-- test `src/plugins/chat/page/chat-commands.test.ts` (only where it builds `SlashCommands`, if the new methods break its type)
+- test `src/plugins/chat/page/chat-commands.test.ts`
 
 Bookkeeping:
 - remove "Clear aliases are app-wide" (about line 299) and "A clear alias dropped for a conflicting command does not
@@ -60,7 +60,8 @@ its name (about line 33), or dropped when another command takes it (about line 3
      in `wanted` order. Each alias is `commands.addAlias(clearCommand(name), onDropped, appliesTo)`, where
      `appliesTo = (harness) => harnesses.get(harness)?.clearAliases.includes(name) === true`, read from the slot at
      each call. `onDropped` deletes `name` from `held` and logs as now. A name held by another command is skipped and
-     logged as now: `clear alias /<name> skipped: /<name> is already registered`.
+     logged as now: `clear alias /<name> skipped: /<name> is already registered`, once: a `skipped` set keeps each
+     name logged, and a name leaves it when it is held or no longer wanted, so a later pass does not log it again.
    - On a `core.agentHarnesses` change: compute the new `wanted`. When it equals the old (`sameNames`), do nothing.
      Else set `wanted` first, then dispose and delete from `held` each name no longer wanted, then `ensureAliases()`.
    - `commands.onRemoved((name) => …)`: when `name` is in `wanted` and not in `held`, `ensureAliases()`. A name the
@@ -127,6 +128,12 @@ its name (about line 33), or dropped when another command takes it (about line 3
 - `addClearCommands_DroppedAliasReturnsWhenTheCommandGoes`: harnesses `[['reset']]`; `commands.add(command('reset'))`
   then dispose it; the clear alias holds `/reset` again; `logged` is
   `['clear alias /reset dropped: /reset is registered by another command']`.
+- Add `addClearCommands_TwoSkippedNames_EachLoggedOnce`: `before: [command('a'), command('b')]`, harnesses
+  `[['a', 'b']]`; dispose the plugin's `a`: `logged` holds `b`'s skip line once.
+- `chat-commands.test.ts`: add `ranSlashCommand_AliasFollowsTheRowsHarness` (table): a `claude` row (aliases
+  `reset`) sending `/reset` clears it; an `auri` row (no aliases) sending `/reset` sends the text to the agent as a
+  message. Add `boxCompletions_PassesTheTabsHarness`: an agent command `reset` shows in the `auri` row's completion
+  and the clear alias in the `claude` row's.
 - Keep `addClearCommands_SlotChanges_ReregistersTheAliases`, `…_AliasHeldByAnotherCommand_SkipsAndLogs`,
   `…_AliasThenPluginCommand_AliasYieldsAndLogs` and the dispose table; pass a harness to each `match`. The dispose
   table also asserts that disposing the handle and then disposing another command re-adds nothing (`list()` stays
