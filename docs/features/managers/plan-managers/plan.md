@@ -453,4 +453,8 @@ Review base: ded611a0
 - Fix range 8a7617dd (managers rules tool): Low — a guard moved onto the project mechanism, a self-test expectation dropped; closes on commit and the test gate.
 - Fix range ae36a319 (form autosave, A1): Medium — shared autosave rewritten past AutosaveDeps for per-instance results and a kept-draft flush; correctness re-review over the fix commits.
 - Fix range 9c88b507 (forms holds and review tools, A2/A5/A6): Medium — the review tools moved to their own contribution and the shared fake reworked; correctness re-review over the fix commits.
+- Re-review cycle 1: lane A (0436d6e6, ae36a319, 9c88b507) NEEDS FIXES 1 important 2 minor; lane B (43163758) NEEDS FIXES 1 important (repeat, Harness 3992 chose the stated fix) 2 minor
+- 120cfebe autosave instance rule opt-in — Low: one condition restoring pre-A1 behaviour for callers without keptDrafts, row added
+- c16f8aa4 re-review minors — Low: test fake, comment reflow, one log guard
+- b1f2782d link-notes lastTold — Low: one lookup shared with owe, two rows pin it; closes the review
 ### Test gate
