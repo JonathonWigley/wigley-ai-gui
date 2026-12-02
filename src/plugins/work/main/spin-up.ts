@@ -31,8 +31,8 @@ export const SPIN_UP_THREADS = 5;
 const isCard = (target: WorkCard | WorkItem): target is WorkCard =>
   'kind' in target;
 
-const namesKey = (item: WorkItem, key: string) =>
-  item.ticketKeys.some((listed) => listed.toUpperCase() === key.toUpperCase());
+const namesAnyKey = (item: WorkItem, keys: ReadonlySet<string>) =>
+  item.ticketKeys.some((listed) => keys.has(listed.toUpperCase()));
 
 const newestFirst = (items: readonly WorkItem[]) =>
   [...items].sort((left, right) => Date.parse(right.at) - Date.parse(left.at));
@@ -87,22 +87,59 @@ function localTaskMessage(
   return lines.join('\n');
 }
 
-// The items naming `key`, newest first, at most `SPIN_UP_THREADS`; `first`, when given, leads and is not repeated.
+// The items other than `skipId` naming any of `keys`, newest first, at most `SPIN_UP_THREADS`.
 function threadsAbout(
-  key: string,
+  keys: readonly string[],
   items: readonly WorkItem[],
-  first: WorkItem | null,
+  skipId: string | null,
 ): WorkItem[] {
-  const others = newestFirst(
-    items.filter((item) => item.id !== first?.id && namesKey(item, key)),
+  const wanted = new Set(keys.map((key) => key.toUpperCase()));
+  return newestFirst(
+    items.filter((item) => item.id !== skipId && namesAnyKey(item, wanted)),
+  ).slice(0, SPIN_UP_THREADS);
+}
+
+// One ticket an item names: the board card's key, title and url when the board holds it, else the bare key.
+function ticketLine(key: string, cards: readonly WorkCard[]): string {
+  const card = cards.find(
+    (candidate): candidate is WorkJiraCard =>
+      candidate.kind === 'jira' &&
+      candidate.key.toUpperCase() === key.toUpperCase(),
   );
-  const threads = first === null ? others : [first, ...others];
-  return threads.slice(0, SPIN_UP_THREADS);
+  if (card === undefined) {
+    return `- ${key}`;
+  }
+  const url = card.url === null ? '' : ` (${card.url})`;
+  return `- ${card.key}: ${card.title}${url}`;
+}
+
+// An item naming tickets: the thread leads as the ask, since the user started from it; the tickets it names and the
+// other threads naming them follow as context.
+function itemWithTicketsMessage(
+  item: WorkItem,
+  items: readonly WorkItem[],
+  cards: readonly WorkCard[],
+): string {
+  const lines = [
+    threadMessage(item),
+    '',
+    'Tickets it names:',
+    ...item.ticketKeys.map((key) => ticketLine(key, cards)),
+  ];
+  const others = threadsAbout(item.ticketKeys, items, item.id);
+  if (others.length > 0) {
+    lines.push(
+      '',
+      'Other Slack threads about them:',
+      ...others.map(threadLine),
+    );
+  }
+  return lines.join('\n');
 }
 
 // The harness-neutral first message of a session started from `target`: a Jira card's key, title, url and the
-// threads naming it; a local task's title, url and source thread; an item with a ticket as its first key's card,
-// titled from the board's card when the board holds one; an item with none as the thread to follow up.
+// threads naming it; a local task's title, url and source thread; an item as the thread to follow up, then, when it
+// names tickets, those tickets and the other threads naming them.
 export function spinUpMessage(
   target: WorkCard | WorkItem,
   items: readonly WorkItem[],
@@ -116,23 +153,13 @@ export function spinUpMessage(
       target.key,
       target.title,
       target.url,
-      threadsAbout(target.key, items, null),
+      threadsAbout([target.key], items, null),
     );
   }
-  const key = target.ticketKeys.at(0);
-  if (key === undefined) {
+  if (target.ticketKeys.length === 0) {
     return threadMessage(target);
   }
-  const card = cards.find(
-    (candidate): candidate is WorkJiraCard =>
-      candidate.kind === 'jira' &&
-      candidate.key.toUpperCase() === key.toUpperCase(),
-  );
-  const threads = threadsAbout(key, items, target);
-  if (card === undefined) {
-    return ticketMessage(key, target.title, target.url, threads);
-  }
-  return ticketMessage(card.key, card.title, card.url, threads);
+  return itemWithTicketsMessage(target, items, cards);
 }
 
 // The cards a session started from `target` links to: a card itself; an item's Jira cards by its ticket keys and the
