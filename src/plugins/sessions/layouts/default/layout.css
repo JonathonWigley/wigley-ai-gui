@@ -340,25 +340,46 @@
   font-size: var(--wg-text-11);
 }
 
-/* A row a plugin section claimed is muted: no card fill at rest, a
-   `fg-secondary` title unless selected, and a dashed accent edge on its start.
-   Selection, hover and on-screen keep their rules; the edge stays accent: the
-   class twice outranks the selected and on-screen `border-color`, and ties the
-   hover rules' and wins by coming after them. */
-.ui-row.session-row.session-row--claimed {
+/* A row a plugin section placed at the end claimed is muted: no card fill at
+   rest, a `fg-secondary` title unless selected, and a dashed accent edge on its
+   start. A top section's rows draw as plain cards. Selection, hover and
+   on-screen keep their rules; the edge stays accent: the class twice outranks
+   the selected and on-screen `border-color`, and ties the hover rules' and wins
+   by coming after them. */
+.session-section--end .ui-row.session-row.session-row--claimed {
   border-inline-start: var(--wg-indicator-width) dashed var(--wg-accent);
 }
 
-.ui-row.session-row.session-row--claimed.session-row--claimed {
+.session-section--end .ui-row.session-row.session-row--claimed.session-row--claimed {
   border-inline-start-color: var(--wg-accent);
 }
 
-.ui-row.session-row.session-row--claimed:not(.is-selected, .is-hover, :hover) {
+.session-section--end
+  .ui-row.session-row.session-row--claimed:not(.is-selected, .is-hover, :hover) {
   background: transparent;
 }
 
-.session-row.session-row--claimed:not(.is-selected) > .ui-row-label {
+.session-section--end
+  .session-row.session-row--claimed:not(.is-selected)
+  > .ui-row-label {
   color: var(--wg-fg-secondary);
+}
+
+/* A nested row sits indented behind a `border-strong` rule in the gap at its
+   start. The rule runs up across the gap above it, so the rules of consecutive
+   nested rows join and the first touches its parent. */
+.ui-row.session-row.session-row--nested {
+  position: relative;
+  margin-inline-start: var(--wg-space-3);
+  overflow: visible;
+}
+
+.ui-row.session-row.session-row--nested::after {
+  content: '';
+  position: absolute;
+  inset-block: calc(-1 * var(--wg-space-1_5)) 0;
+  inset-inline-start: calc(-1 * var(--wg-space-2));
+  border-inline-start: 1px solid var(--wg-border-strong);
 }
 
 /* A row's first line never wraps: the title (`New Chat` for a row with no
@@ -385,9 +406,30 @@
 .session-row > .ui-row-trailing {
   display: flex;
   align-items: center;
+  gap: var(--wg-space-1);
   grid-column: 2;
   justify-self: end;
   margin-left: var(--wg-space-2);
+}
+
+/* A row with nested rows starts its first line with the fold chevron, the
+   title and the trailing cell each one column on. */
+.ui-row.session-row.session-row--foldable {
+  grid-template-columns: auto minmax(auto, max-content) minmax(auto, 1fr);
+}
+
+.session-row--foldable > .session-row-fold {
+  grid-column: 1;
+  grid-row: 1;
+  margin-inline-end: var(--wg-space-1);
+}
+
+.session-row--foldable > .ui-row-label {
+  grid-column: 2;
+}
+
+.session-row--foldable > .ui-row-trailing {
+  grid-column: 3;
 }
 
 /* An activity with no action for the user: quiet text sized to match the Tag

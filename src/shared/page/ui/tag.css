@@ -20,6 +20,11 @@
   color: var(--wg-accent);
 }
 
+.ui-tag--accent-outline {
+  border: 1px solid var(--wg-accent);
+  color: var(--wg-accent);
+}
+
 .ui-tag--info {
   background: var(--wg-status-info-tint);
   color: var(--wg-status-info);

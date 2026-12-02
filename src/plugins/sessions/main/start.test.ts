@@ -558,8 +558,19 @@ describe('sessions main part', () => {
     const connectedId = dependentView.connect(hostInfo('host-dep')).session.id;
     const guard = vi.fn(async () => ({ kind: 'run' }) as const);
     dependentView.addToolCallGuard(guard);
+    dependentView.addPresenterRoute(() => ({
+      presentIn: 'presenter',
+      reviews: true,
+      answers: false,
+      reviewNote: '',
+    }));
+    const presenterListener = vi.fn();
+    dependentView.onPresenterChanged(presenterListener);
+    const bystanderRoute = bystanderView.addPresenterRoute(() => null);
 
     dependent.dispose();
+    presenterListener.mockClear();
+    bystanderRoute.changed();
     await hostOne.call(
       SET_SESSION_TITLE_TOOL.name,
       { title: 'Titles' },
@@ -574,6 +585,8 @@ describe('sessions main part', () => {
     expect(bystanderView.titles(ownedId)).toBeNull();
     expect(bystanderView.titles(connectedId)).toBeNull();
     expect(bystanderView.titles(hostOne.session.id)).not.toBeNull();
+    expect(bystanderView.presenterOf('owner')).toBeNull();
+    expect(presenterListener).not.toHaveBeenCalled();
   });
 
   it('addProjectNamer_DependentStops_RowsReaskedWithoutIt', () => {

@@ -376,6 +376,7 @@ export const defaultKeymap = {
     { keys: 'J', scope: 'sessions.sidebar', command: 'sessions.listMoveDown' },
     { keys: 'r', scope: 'sessions.sidebar', command: 'sessions.listRename' },
     { keys: 'd', scope: 'sessions.sidebar', command: 'sessions.listClose' },
+    { keys: 'za', scope: 'sessions.sidebar', command: 'sessions.listFold' },
 
     // ── Workflow ───────────────────────────────────────────────────────────
     { keys: '<Leader>ww', scope: 'any', command: 'workflow.mainAction' },

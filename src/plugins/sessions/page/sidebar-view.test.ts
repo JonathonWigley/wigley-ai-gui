@@ -22,6 +22,7 @@ describe('sidebar view', () => {
       {
         activate: () => undefined,
         toggleFavorite: () => undefined,
+        toggleFold: () => undefined,
         dropped: () => undefined,
       },
       {
@@ -54,6 +55,7 @@ describe('sidebar view', () => {
     view.render(
       { rows: [row], selectedSessionId: null },
       {
+        top: [],
         favorites: [],
         recent: [{ project: 'alpha', isFavorite: false, rows: [row] }],
         plugins: [],
@@ -61,6 +63,7 @@ describe('sidebar view', () => {
       () => ({
         title: null,
         activity: null,
+        tags: [],
         partTooltips: () => [],
         onScreen: false,
       }),
@@ -82,6 +85,7 @@ describe('sidebar view', () => {
       {
         activate: () => undefined,
         toggleFavorite: () => undefined,
+        toggleFold: () => undefined,
         dropped: () => undefined,
       },
       {
@@ -110,6 +114,7 @@ describe('sidebar view', () => {
     view.render(
       { rows, selectedSessionId: null },
       {
+        top: [],
         favorites: [],
         recent: [{ project: 'alpha', isFavorite: false, rows }],
         plugins: [],
@@ -117,6 +122,7 @@ describe('sidebar view', () => {
       () => ({
         title: null,
         activity: null,
+        tags: [],
         partTooltips: () => [],
         onScreen: false,
       }),

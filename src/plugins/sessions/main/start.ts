@@ -43,10 +43,12 @@ import {
   OFFLINE_ENV,
   replayOfflineCalls,
 } from './offline-calls';
+import { createPresenterRoutes } from './presenter-routes';
 import { createEndpointWriter, endedDriveRunLaunch } from './relay/endpoint';
 import { type ConnectHold, createConnectHold } from './relay/connect-hold';
 import { createHookRoutes, type HookRoutes } from './relay/hook-routes';
 import { startRelayServer } from './relay/relay-server';
+import { sessionsNestingSelfTestScript } from './selftest-nesting-script';
 import { sessionsSelfTestScript } from './selftest-script';
 import { createSessionList, type SessionList } from './session-list';
 import {
@@ -298,7 +300,8 @@ export function addDriveActions(
 // answers with the handlers other plugins register, the tools other
 // plugins contribute for them and its own `set_session_title`, their sidebar
 // rows and the project each row groups under, from the namers other plugins
-// register, and the sessions layouts.
+// register, the presenter routes other plugins register, and the sessions
+// layouts.
 // A contribution reaches every live session, and each one added queues a
 // rewrite of the endpoint files, the offline table among them, so a relay that
 // starts the app, or answers while it is closed, finds every tool listed. A
@@ -308,7 +311,7 @@ export function addDriveActions(
 // app was closed through the session list's normal call path. Each dependent gets
 // its own view of the exports, which files its registrations under it. In the
 // self-test it opens no relay and writes
-// no file, and hands its pane keys' script; a drive run opens it in the run's
+// no file, and hands its pane keys' script, then its nesting script; a drive run opens it in the run's
 // own home and gets the drive actions. A stop ends every session, then closes
 // the relay, which finds nothing left to end, even when an end threw.
 export const sessionsMainPart: MainPart<typeof sessionsManifest> = {
@@ -332,6 +335,7 @@ export const sessionsMainPart: MainPart<typeof sessionsManifest> = {
     );
     const offlineCallsFolder = paths.join(endpointDir, OFFLINE_CALLS_FOLDER);
     const endpointWriter = createEndpointWriter(files, paths, endpointDir, log);
+    const presenterRoutes = createPresenterRoutes(log);
     const exports: SessionsMainExports = {
       contributeTools(tools, start, options) {
         const contribution = list.contributeTools(tools, start, options);
@@ -359,6 +363,10 @@ export const sessionsMainPart: MainPart<typeof sessionsManifest> = {
         list.setTitle(sessionId, source, title),
       titles: (sessionId) => list.titles(sessionId),
       addProjectNamer: (namer) => list.addProjectNamer(namer),
+      addPresenterRoute: (route) => presenterRoutes.add(route),
+      presenterOf: (ownerSessionId) =>
+        presenterRoutes.presenterOf(ownerSessionId),
+      onPresenterChanged: (listener) => presenterRoutes.onChanged(listener),
       holdConnects: (until) => hold.hold(until),
       offlineEnv: (): Readonly<Record<string, string>> =>
         opened === null ? {} : { [OFFLINE_ENV]: offlineCallsFolder },
@@ -396,6 +404,7 @@ export const sessionsMainPart: MainPart<typeof sessionsManifest> = {
     api.services.selfTest?.run(
       sessionsSelfTestScript(exports, () => list.state()),
     );
+    api.services.selfTest?.run(sessionsNestingSelfTestScript(exports));
     return {
       commands: {},
       exports: (consumer) => sessionsMainView(exports, consumer),

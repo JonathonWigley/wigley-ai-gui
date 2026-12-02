@@ -29,6 +29,7 @@ import {
   sessionsClaimedSlot,
   sessionsPlaceSlot,
   sessionsFavoriteProjectAtCommand,
+  sessionsFoldRowAtCommand,
   type SessionsPageEvents,
   type SessionsPageExports,
   sessionsRowsSlot,
@@ -55,6 +56,8 @@ import {
 import { previewToggle } from './preview';
 import { createProjectFavorites } from './project-favorites';
 import { createRenameDialog } from './rename-dialog';
+import { createRowFolds } from './row-folds';
+import { nestingSelfTestSection } from './selftest-nesting';
 import { createSessionRecency } from './session-recency';
 import { createSessionsPageModel } from './sessions-page-model';
 import { mountSessionsView, type SessionsView } from './sessions-view';
@@ -159,6 +162,7 @@ function createExports(
   activate: (sessionId: string) => void,
   labelOf: (sessionId: string) => string,
   shownSessionId: () => string | null,
+  rowInFocus: () => string | null,
   isStopped: () => boolean,
 ): SessionsPageExports {
   return {
@@ -187,6 +191,9 @@ function createExports(
     shownSessionId,
     setActivity: (sessionId, sourceId, activity) =>
       view.setActivity(sessionId, sourceId, activity),
+    setRowTag: (sessionId, sourceId, tag) =>
+      view.setRowTag(sessionId, sourceId, tag),
+    rowInFocus,
   };
 }
 
@@ -224,9 +231,16 @@ function createExports(
 // `titleMaxLength` setting, drawn again when it changes. The rows group by
 // project under Favorites and Recent, from the favorites and recency stamps in
 // uiState, less the rows a section another plugin registers (`addSection`)
-// claims, which draw in that section after Recent and which each draw writes to
-// `sessions.claimed`, [] at each start, for main's post-close selection to
-// skip; `showOnly` holds the side bar to one section, `sessions.claimed` then
+// claims, which draw in that section before Favorites when it is placed at the
+// top, else after Recent, and which each draw writes to `sessions.claimed`, []
+// at each start, for main's post-close selection to skip. A section's row nests
+// under the parent row its `parentOf` names; `za` in the list and a click on a
+// parent's chevron fold and unfold its nested rows, the folds kept in uiState
+// `folded` and pruned with the places once the restore window settles, and a
+// folded parent's rows leave the drawn order. Other plugins tag rows
+// (`setRowTag`), and `rowInFocus` reads the list cursor's row while the list
+// holds the keys, else the focused pane's session. In a self-test run the page
+// registers the `Nesting` top section (`selftest-nesting.ts`). `showOnly` holds the side bar to one section, `sessions.claimed` then
 // holding every row it does not draw; the session step keys follow
 // that drawn order, and the project keys change the focused pane's session's
 // project's favorite. The side bar's rows are the Sessions list, reached by
@@ -263,9 +277,11 @@ export const sessionsPagePart: PagePart<typeof sessionsManifest> = {
     // The old page's claims went with its sections, which register again.
     const claimed = api.state.publish(sessionsClaimedSlot);
     claimed.set([]);
-    api.restores.onSettled(() =>
-      pruneKeys(places, (sessionId) => rows.all().has(sessionId)),
-    );
+    const folds = createRowFolds(uiState);
+    api.restores.onSettled(() => {
+      pruneKeys(places, (sessionId) => rows.all().has(sessionId));
+      folds.keepOnly((sessionId) => rows.all().has(sessionId));
+    });
 
     // Hands the keys to the focused pane as a key move does: the focused
     // element blurs and the visible tab is told it shows again, so the keys
@@ -288,6 +304,9 @@ export const sessionsPagePart: PagePart<typeof sessionsManifest> = {
         void api.commands.run(sessionsSelectRowCommand, sessionId),
       runFavorite: (project) =>
         void api.commands.run(sessionsFavoriteProjectAtCommand, project),
+      runFoldRowAt: (sessionId) =>
+        void api.commands.run(sessionsFoldRowAtCommand, sessionId),
+      folds,
       selectTab: (sessionId, tab) =>
         void api.commands.run(sessionsSelectTabCommand, { sessionId, tab }),
       isModeShown: () => model.isModeShown(),
@@ -397,6 +416,19 @@ export const sessionsPagePart: PagePart<typeof sessionsManifest> = {
         view.redrawRows();
       }
     });
+    const shownSessionId = () =>
+      model.isModeShown() ? view.panes.focusedSessionId() : null;
+    // The list cursor's row while the list holds the keys, null when it is no
+    // row of main's; else the shown session.
+    const rowInFocus = () => {
+      if (!view.list.holdsKeys()) {
+        return shownSessionId();
+      }
+      const sessionId = view.list.cursorSessionId();
+      const isMainRow =
+        sessionId !== null && model.rowOf(sessionId) !== undefined;
+      return isMainRow ? sessionId : null;
+    };
     const exports = createExports(
       api,
       view,
@@ -405,9 +437,13 @@ export const sessionsPagePart: PagePart<typeof sessionsManifest> = {
       sections,
       model.activate,
       model.labelOf,
-      () => (model.isModeShown() ? view.panes.focusedSessionId() : null),
+      shownSessionId,
+      rowInFocus,
       () => isStopped,
     );
+    if (api.services.runMode === 'selfTest') {
+      sections.add(nestingSelfTestSection(() => rows.all().values()));
+    }
 
     // Gives the Sessions list the keys, the cursor on the selected row.
     const focusList = () => {
@@ -857,6 +893,8 @@ export const sessionsPagePart: PagePart<typeof sessionsManifest> = {
         favoriteProject: projectKey((project) => view.toggleFavorite(project)),
         favoriteProjectAt: ({ arg }: PageCommandContext<string>) =>
           view.toggleFavorite(arg),
+        foldRowAt: ({ arg }: PageCommandContext<string>) =>
+          view.toggleFold(arg),
         moveProjectUp: projectKey((project) => view.moveFavorite(project, -1)),
         moveProjectDown: projectKey((project) => view.moveFavorite(project, 1)),
         listDown: moveListCursor(1),
@@ -880,6 +918,7 @@ export const sessionsPagePart: PagePart<typeof sessionsManifest> = {
             }
           });
         }),
+        listFold: cursorRowKey((row) => view.listFold(row.sessionId)),
       },
       exports: (consumer) =>
         sessionsPageView(exports, consumer, (listener) =>

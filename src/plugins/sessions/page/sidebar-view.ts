@@ -12,6 +12,7 @@ import {
 import { rowAction } from '../../../shared/page/ui/row';
 import type {
   RowActivity,
+  RowTag,
   SessionRow,
   SessionsState,
   SidebarSection,
@@ -20,38 +21,43 @@ import type {
   ActivityInput,
   SectionInput,
   SectionPane,
-  SessionsPart,
 } from '../layouts/layout';
 import type {
   DrawnGroup,
+  DrawnRow,
   DrawnSideBar,
   SessionsParts,
 } from './layout/sessions-parts';
 import {
   type ClaimedSection,
   drawnRows,
+  drawnSectionRows,
+  type RowNest,
   type SidebarGroup,
   type SidebarSections,
 } from './sidebar-order';
 import { hasOtherSession } from './tabs';
 
 // What a row draws beside its session: its shown title and its activity, each
-// null for none, its row parts' tooltips, read at each draw and each time the
-// pointer enters the row, and whether its session shows in a pane other than
-// the focused one.
+// null for none, its tags, in order, its row parts' tooltips, read at each draw
+// and each time the pointer enters the row, and whether its session shows in a
+// pane other than the focused one.
 export interface RowState {
   title: string | null;
   activity: RowActivity | null;
+  tags: readonly RowTag[];
   partTooltips(): string[];
   onScreen: boolean;
 }
 
 // What the side bar's clicks and drops ask for; the view owns what they mean.
 // `dropped`'s zone is a section's kind, and `shownFavorites` the Favorites
-// section's projects as drawn, the dragged one included.
+// section's projects as drawn, the dragged one included. `toggleFold` is a
+// click on a row's fold chevron.
 export interface SidebarEvents {
   activate(sessionId: string): void;
   toggleFavorite(project: string): void;
+  toggleFold(sessionId: string): void;
   dropped(drop: ReorderDrop, shownFavorites: readonly string[]): void;
 }
 
@@ -91,6 +97,17 @@ export interface SidebarView {
   focus(): void;
 }
 
+// The cursor prompt's fold action on an open row with nested rows, and on a
+// folded one.
+const FOLD_ACTION: PromptActionInput = {
+  command: 'sessions.listFold',
+  label: 'fold',
+};
+const UNFOLD_ACTION: PromptActionInput = {
+  command: 'sessions.listFold',
+  label: 'unfold',
+};
+
 // The cursor prompt's actions on a favorite project's row, and on any other row.
 const FAVORITE_ROW_ACTIONS: readonly PromptActionInput[] = [
   { command: 'sessions.listFavorite', label: 'unfavorite' },
@@ -118,16 +135,19 @@ const SECTION_TEXT: Record<SectionKind, { label: string; dropHint: string }> = {
 
 // Sessions mode's side bar, drawn through the sessions layout: the `sideBar`
 // pane (a "Sessions" header holding the previous and next session prompts,
-// hidden while no session a step reaches is there to move to) over the
-// Favorites and Recent `section`s, each holding a `group` per project over its
-// `row`s, then a `section` per registered section that claimed a row, holding
-// its `row`s directly, with its header part. The rows box carries
+// hidden while no session a step reaches is there to move to) over a `section`
+// per registered section placed at the top that claimed a row, the Favorites
+// and Recent `section`s, each holding a `group` per project over its `row`s,
+// then a `section` per other registered section that claimed a row. A
+// registered section holds its `row`s directly, with its header part, a nested
+// row after its parent and a folded parent's nested rows left out. The rows box carries
 // `has-favorites` while Favorites holds a group, and `is-reordering` while a
 // group header drags; it takes focus by script alone (`tabIndex` -1) while the
 // list holds the keys, drawing no outline of its own. The view keeps each row's
 // click, which activates its session, its tooltip, the selected row's mark, the
-// cursor's ring, each star's click and each header's tooltip and drag. A row
-// names its harness by the label in `harnesses`, read at each draw.
+// cursor's ring, each star's click, each fold chevron's click, which never
+// activates its row, and each header's tooltip and drag. A row names its
+// harness by the label in `harnesses`, read at each draw.
 export function mountSidebarView(
   events: SidebarEvents,
   parts: SessionsParts,
@@ -137,21 +157,25 @@ export function mountSidebarView(
   const host = element('div', 'session-side-host');
   host.style.display = 'contents';
   // Whether `session`'s row is the cursor's while the list holds the keys, and
-  // the actions it prompts then: the favorite ones on a favorite project's row,
-  // none on a row that is not the cursor's.
+  // the actions it prompts then: the fold action first on a row with nested
+  // rows, then the favorite ones on a favorite project's row, none on a row
+  // that is not the cursor's.
   const promptOf = (
     cursor: SidebarCursor,
     session: SessionRow,
     isFavorite: boolean,
+    fold: RowNest['fold'],
   ): { isPrompted: boolean; prompt: readonly PromptActionInput[] } => {
     const isPrompted = cursor.hasKeys && session.sessionId === cursor.sessionId;
     if (!isPrompted) {
       return { isPrompted, prompt: [] };
     }
-    return {
-      isPrompted,
-      prompt: isFavorite ? FAVORITE_ROW_ACTIONS : OTHER_ROW_ACTIONS,
-    };
+    const rowActions = isFavorite ? FAVORITE_ROW_ACTIONS : OTHER_ROW_ACTIONS;
+    if (fold === null) {
+      return { isPrompted, prompt: rowActions };
+    }
+    const foldAction = fold === 'folded' ? UNFOLD_ACTION : FOLD_ACTION;
+    return { isPrompted, prompt: [foldAction, ...rowActions] };
   };
   const drawPane = (): DrawnPart<DrawnSideBar> => {
     host.replaceChildren();
@@ -163,7 +187,7 @@ export function mountSidebarView(
     return drawn;
   };
   let pane = drawPane();
-  let rows: DrawnPart<SessionsPart>[] = [];
+  let rows: DrawnPart<DrawnRow>[] = [];
   let groups: DrawnPart<DrawnGroup>[] = [];
   let sections: DrawnPart<SectionPane>[] = [];
   let shownFavorites: string[] = [];
@@ -237,8 +261,9 @@ export function mountSidebarView(
           session.sessionId === selectedSessionId,
           rowStateOf(session),
           null,
-          events.activate,
-          promptOf(cursor, session, isFavorite),
+          GROUP_ROW_NEST,
+          events,
+          promptOf(cursor, session, isFavorite, null),
           harnesses,
         ),
       );
@@ -259,6 +284,7 @@ export function mountSidebarView(
         id: kind,
         ...SECTION_TEXT[kind],
         isEmpty: sectionGroups.length === 0,
+        placement: null,
       },
       null,
     );
@@ -278,13 +304,15 @@ export function mountSidebarView(
     }
   };
 
-  // A registered section: no drop zone, its rows straight in its box.
+  // A registered section: no drop zone, its drawn rows straight in its box,
+  // each with its nest.
   const drawPluginSection = (
-    { section, rows: sectionRows }: ClaimedSection<SessionRow, SidebarSection>,
+    claimed: ClaimedSection<SessionRow, SidebarSection>,
     selectedSessionId: string | null,
     rowStateOf: (row: SessionRow) => RowState,
     cursor: SidebarCursor,
   ) => {
+    const { section, nests } = claimed;
     const drawn = parts.section(
       pane.built.rows,
       {
@@ -293,11 +321,13 @@ export function mountSidebarView(
         label: section.label,
         dropHint: '',
         isEmpty: false,
+        placement: section.placement ?? 'end',
       },
       section.header ?? null,
     );
     sections.push(drawn);
-    for (const session of sectionRows) {
+    for (const session of drawnSectionRows(claimed)) {
+      const nest = nests.get(session.sessionId) ?? GROUP_ROW_NEST;
       rows.push(
         drawRow(
           parts,
@@ -306,8 +336,14 @@ export function mountSidebarView(
           session.sessionId === selectedSessionId,
           rowStateOf(session),
           section.id,
-          events.activate,
-          promptOf(cursor, session, shownFavorites.includes(session.project)),
+          nest,
+          events,
+          promptOf(
+            cursor,
+            session,
+            shownFavorites.includes(session.project),
+            nest.fold,
+          ),
           harnesses,
         ),
       );
@@ -347,6 +383,9 @@ export function mountSidebarView(
           nextSections.favorites.length > 0,
         );
         shownFavorites = nextSections.favorites.map((group) => group.project);
+        for (const claimed of nextSections.top) {
+          drawPluginSection(claimed, selectedSessionId, rowStateOf, cursor);
+        }
         drawSection(
           'favorites',
           nextSections.favorites,
@@ -408,20 +447,24 @@ export function harnessInput(
   return harness === null ? '' : harnessLabel(harnesses, harness);
 }
 
+// A project group's row: a top row with no nested rows.
+const GROUP_ROW_NEST: RowNest = { depth: 0, parentId: null, fold: null };
+
 function drawRow(
   parts: SessionsParts,
   list: HTMLElement,
   session: SessionRow,
   isSelected: boolean,
-  { title, activity, partTooltips, onScreen }: RowState,
+  { title, activity, tags, partTooltips, onScreen }: RowState,
   section: string | null,
-  activate: (sessionId: string) => void,
+  { depth, fold }: RowNest,
+  events: Pick<SidebarEvents, 'activate' | 'toggleFold'>,
   {
     isPrompted,
     prompt,
   }: { isPrompted: boolean; prompt: readonly PromptActionInput[] },
   harnesses: () => ReadonlyMap<string, AgentHarnessInfo>,
-): DrawnPart<SessionsPart> {
+): DrawnPart<DrawnRow> {
   const drawn = parts.row(list, {
     sessionId: session.sessionId,
     title,
@@ -431,12 +474,23 @@ function drawRow(
     activity: activityInput(activity),
     onScreen,
     section,
+    depth,
+    fold,
+    tags,
     isPrompted,
     prompt,
   });
   drawn.built.element.classList.toggle('is-cursor', isPrompted);
   const entry = drawn.built.element;
-  rowAction(entry, () => activate(session.sessionId));
+  rowAction(entry, () => events.activate(session.sessionId));
+  const { foldToggle } = drawn.built;
+  if (foldToggle !== null) {
+    foldToggle.addEventListener('mousedown', (event) => event.preventDefault());
+    foldToggle.addEventListener('click', (event) => {
+      event.stopPropagation();
+      events.toggleFold(session.sessionId);
+    });
+  }
   const setTooltip = () => {
     entry.title = [
       title,

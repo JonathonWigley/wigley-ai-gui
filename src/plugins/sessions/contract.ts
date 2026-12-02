@@ -1,6 +1,7 @@
 import type { CommandKey } from '../../contracts/commands';
 import type { ActivityTone, RowEmphasis } from '../../contracts/contributions';
 import type { Disposable } from '../../contracts/disposable';
+import type { PresenterRoute } from '../../contracts/presenter-route';
 import type {
   ChannelShape,
   DependencyKey,
@@ -12,7 +13,10 @@ import type {
   KeyedSlotReader,
   SlotKey,
 } from '../../contracts/state';
+import type { TagTone } from '../../contracts/tag-tone';
 import { callEach } from '../../shared/call-each';
+
+export type { PresenterRoute } from '../../contracts/presenter-route';
 
 // Activates the session whose id is the arg and closes the side bar's overlay,
 // as a click on its row does.
@@ -35,6 +39,12 @@ export const sessionsFavoriteProjectAtCommand: CommandKey<
   string,
   'sessions.favoriteProjectAt'
 > = { id: 'sessions.favoriteProjectAt' };
+
+// Folds or unfolds the row whose id is the arg, as a click on its chevron does.
+export const sessionsFoldRowAtCommand: CommandKey<
+  string,
+  'sessions.foldRowAt'
+> = { id: 'sessions.foldRowAt' };
 
 // What a drive action connects a fixture session with when its caller leaves
 // a field out.
@@ -278,6 +288,12 @@ export interface ProjectNamerHandle extends Disposable {
   changed(): void;
 }
 
+// `changed()` fires every presenter listener while the route is registered and does nothing after its `dispose`;
+// the first `dispose` removes the route and fires every listener, a second does nothing.
+export interface PresenterRouteHandle extends Disposable {
+  changed(): void;
+}
+
 export interface SessionsMainExports {
   // Starts the contribution's tool session in every live session, and in each
   // session that connects later. The handle's `dispose` ends those tool
@@ -412,6 +428,18 @@ export interface SessionsMainExports {
   // guarantees; before that it is skipped as a subagent's. Rejects when the claim or the read of the calls file fails
   // for any reason but a missing file; the file is then left on disk, and nothing replays it again.
   replayCalls(hostSessionId: string): Promise<number>;
+  // Adds a route that names which session presents an owning session's forms. Adding fires nothing; the handle's
+  // `changed()` and first `dispose` fire every `onPresenterChanged` listener. Each call is its own registration.
+  addPresenterRoute(
+    route: (ownerSessionId: string) => PresenterRoute | null,
+  ): PresenterRouteHandle;
+  // The owning session's presenter: routes asked latest registration first, the first non-null answer winning. An
+  // answer whose `presentIn` is the owner counts as null and the next route is asked; a route that throws is logged
+  // and counts as null. Null when no route answers.
+  presenterOf(ownerSessionId: string): PresenterRoute | null;
+  // Runs `listener` at each route's `changed()` and first `dispose`; a listener that throws is logged and the
+  // others still run. The `Disposable` stops it.
+  onPresenterChanged(listener: () => void): Disposable;
 }
 
 export const sessionsMainKey: DependencyKey<
@@ -616,13 +644,17 @@ export interface SessionPart {
   tooltip?(sessionId: string): string | null;
 }
 
-// A side bar section another plugin registers, drawn after Favorites and
-// Recent: its label over the rows it claims, with no project groups.
+// A side bar section another plugin registers, drawn before Favorites with
+// `placement: 'top'`, else after Recent: its label over the rows it claims,
+// with no project groups. `parentOf` names the row id a claimed row nests
+// under, which must be a row the same section claims; null for a top row.
 export interface SidebarSection {
   id: string; // unique among registered sections
   label: string; // the section header's text
-  order: number; // sections sort by order after Favorites and Recent
+  order: number; // sections sort by order among those of their placement
+  placement?: 'top' | 'end'; // left out, 'end'
   claims(row: SessionRow): boolean;
+  parentOf?(row: SessionRow): string | null;
   header?: SectionPart; // drawn at the header's end
 }
 
@@ -646,6 +678,13 @@ export interface RowActivity {
   tone: ActivityTone;
   rank: number;
   emphasis?: RowEmphasis;
+}
+
+// A tag a plugin puts on a session row, drawn on its title line before the
+// activity label.
+export interface RowTag {
+  text: string;
+  tone: TagTone;
 }
 
 // Something waiting on the user: the one copy every source sets.
@@ -690,8 +729,19 @@ export const NEEDS_YOU_ACTIVITY: RowActivity = {
 // its project group and draws in the section, newest first; a row two sections
 // claim goes to the lower `order`, a tie to the section registered first, and a
 // `claims` that throws counts as false and is logged. The sections that claim
-// a row draw after Recent, by `order`, a tie in registration order; one that
-// claims none draws nothing. A row a section claims is never where main's
+// a row with `placement: 'top'` draw before Favorites, the others after Recent,
+// each group by `order`, a tie in registration order; one that claims none
+// draws nothing. A claimed row nests one level under the row its section's
+// `parentOf` names when the section claims that parent and the parent is a
+// top row of the section; every other claimed row is a top row, so a chain
+// draws one level deep and a cycle draws both as top rows. A section draws its
+// top rows newest first, each followed by its nested rows, newest first; a
+// `parentOf` that throws counts as null and is logged. A row with nested rows
+// folds and unfolds by `za` in the Sessions list or a click on its chevron;
+// the folded row ids live in the page's `uiState` under `folded`, a reload
+// keeps them, and a row leaving drops its id. A folded row's nested rows leave
+// the side bar, the list cursor, the step keys and the split picker, except
+// the focused pane's session, which the step keys still step from. A row a section claims is never where main's
 // selection lands after a close (`sessionsClaimedSlot`), unless `showOnly`
 // shows that section. Adding a
 // section and disposing its `Disposable` each redraw the side bar. `header`
@@ -704,6 +754,14 @@ export const NEEDS_YOU_ACTIVITY: RowActivity = {
 // While a section shows alone, only its own `claims` decides its rows: a row
 // another section also claims still draws in it. A section id no section
 // registered gives an empty side bar.
+// `setRowTag` sets the tag `sourceId` holds on the session's row, null
+// removing it. A row draws its tags in the order each source first set a
+// non-null tag in this page's life; an equal tag draws nothing new. A tag set
+// before the session's row arrives shows once it does; a row leaving drops its
+// tags, and every page load starts with none.
+// `rowInFocus` is the row the side bar's list cursor sits on while the list
+// holds the keys (null on a preview row or on no row), else the focused pane's
+// session as `shownSessionId` reads it.
 export interface SessionsPageExports {
   addTab(sessionId: string, tab: SessionTabView): SessionTabHandle;
   addPopup(
@@ -738,6 +796,8 @@ export interface SessionsPageExports {
     sourceId: string,
     activity: RowActivity | null,
   ): void;
+  setRowTag(sessionId: string, sourceId: string, tag: RowTag | null): void;
+  rowInFocus(): string | null;
 }
 
 export const sessionsPageKey: DependencyKey<

@@ -20,6 +20,7 @@ import {
 } from '../contract';
 import { createSessionsParts } from './layout/sessions-parts';
 import { createProjectFavorites } from './project-favorites';
+import { createRowFolds } from './row-folds';
 import { sessionRow } from '../contract.test-support';
 import { fakeUiState } from './session-fakes';
 import { createSessionRecency } from './session-recency';
@@ -76,7 +77,7 @@ export function sessionsPartsSetup() {
 }
 
 // What `sessionsViewSetup` runs on beyond its stores: `uiState` holds the
-// favorites, recency stamps and drawer height, `isModeShown` reads whether
+// favorites, recency stamps, folds and drawer height, `isModeShown` reads whether
 // Sessions mode shows, true unless handed in, `clock` makes the recency
 // stamps, a fixed time unless handed in, so rows keep main's order, `timers` never runs a timer unless handed in,
 // `places` holds the sessions' places, a new empty slot unless handed in,
@@ -95,8 +96,9 @@ export interface SessionsViewOptions {
 
 // A sessions view over fake keys that record each anchor, a log that records
 // each line, `activated` recording each session a row click activates, `runs`
-// each command a row's, star's or tab's click runs with its arg (a star's and a
-// tab's run then act as their commands do), `cursorMoves` each row
+// each command a row's, star's, fold chevron's or tab's click runs with its arg
+// (a star's, a chevron's and a tab's run then act as their commands do),
+// `cursorMoves` each row
 // `cursorMoved` reports (null for none), the row parts its rows draw
 // (`rowParts`, a new store unless one is handed in) and the bar parts its tab
 // bars draw (`barParts`,
@@ -134,6 +136,11 @@ export function sessionsViewSetup(
       runs.push(['sessions.favoriteProjectAt', project]);
       view.toggleFavorite(project);
     },
+    runFoldRowAt(sessionId) {
+      runs.push(['sessions.foldRowAt', sessionId]);
+      view.toggleFold(sessionId);
+    },
+    folds: createRowFolds(uiState),
     selectTab(sessionId, tab) {
       runs.push(['sessions.selectTab', { sessionId, tab }]);
       view.tabs.select(sessionId, tab);
@@ -191,14 +198,14 @@ export function rowNamed(rows: FakeElement[], text: string): FakeElement {
   return found;
 }
 
-// The rows in the `default` side bar's groups, then in its plugin sections, in
-// drawn order, by their place since a user layout's row need not carry the
-// `default` row's class.
+// The rows in the `default` side bar's sections in drawn order: a plugin
+// section's rows, a project section's rows group by group. By their place,
+// since a user layout's row need not carry the `default` row's class.
 export function drawnRows(sideBar: FakeElement): FakeElement[] {
-  const pluginBoxes = findAll(sideBar, 'session-section--plugin').flatMap(
-    (section) => findAll(section, 'session-section-groups'),
-  );
-  return [...findAll(sideBar, 'session-group-rows'), ...pluginBoxes].flatMap(
-    (box) => box.children,
-  );
+  return findAll(sideBar, 'session-section').flatMap((section) => {
+    const boxes = section.classList.contains('session-section--plugin')
+      ? findAll(section, 'session-section-groups')
+      : findAll(section, 'session-group-rows');
+    return boxes.flatMap((box) => box.children);
+  });
 }

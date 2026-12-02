@@ -467,6 +467,27 @@ describe('sessions page part', () => {
     ]);
   });
 
+  it('prune_DropsFoldsOfRowsMainDoesNotHold', () => {
+    const state = createSlotStore(() => undefined);
+    const rowsWriter = state.publish(sessionsRowsSlot);
+    const uiState = fakeUiState([['folded', ['s-live', 's-gone']]]);
+    const harness = startPagePart(sessionsPagePart, {
+      state,
+      services: { picker: fakeListPickerService(), uiState },
+      holdsRestores: true,
+    });
+
+    harness.ready();
+    const afterReady = uiState.get('folded');
+    rowsWriter.set('s-live', sessionRow('s-live'));
+    harness.settleRestores();
+
+    expect([afterReady, uiState.get('folded')]).toEqual([
+      ['s-live', 's-gone'],
+      ['s-live'],
+    ]);
+  });
+
   it('addTab_TabAdded_FiresTabAdded', async () => {
     const setup = await startApplied(['s1'], 's1');
 
@@ -1505,6 +1526,105 @@ describe('the sessions list in the page part', () => {
 
       run(setup);
 
+      await setup.harness.stop();
+    },
+  );
+
+  it.each<{
+    case: string;
+    rowIds: string[];
+    selected: string | null;
+    act: (setup: Awaited<ReturnType<typeof startWithList>>) => void;
+    expected: string | null;
+  }>([
+    {
+      case: "the list holds the keys on main's row",
+      rowIds: ['s1', 's2'],
+      selected: 's1',
+      act: (setup) => {
+        setup.mode.focusSideBar?.();
+        setup.commands.listDown({ arg: undefined });
+      },
+      expected: 's2',
+    },
+    {
+      case: 'the list holds the keys on no row',
+      rowIds: [],
+      selected: null,
+      act: (setup) => setup.mode.focusSideBar?.(),
+      expected: null,
+    },
+    {
+      case: 'the list holds the keys on a preview row',
+      rowIds: ['s1'],
+      selected: 's1',
+      act: (setup) => {
+        setup.commands.openPreview({ arg: undefined });
+        setup.mode.focusSideBar?.();
+      },
+      expected: null,
+    },
+    {
+      case: 'the list does not hold the keys',
+      rowIds: ['s1', 's2'],
+      selected: 's1',
+      act: () => undefined,
+      expected: 's1',
+    },
+  ])(
+    'rowInFocus_ReadsTheCursorRowElseTheFocusedPane: $case',
+    async ({ rowIds, selected, act, expected }) => {
+      const setup = await startWithList(rowIds, selected);
+
+      act(setup);
+
+      expect(setup.exports.rowInFocus()).toBe(expected);
+      await setup.harness.stop();
+    },
+  );
+
+  it.each<{
+    case: string;
+    sessionId: string;
+    folded: string[];
+    line: string | null;
+  }>([
+    {
+      case: "a parent's id folds it",
+      sessionId: 'p1',
+      folded: ['p1'],
+      line: 'folded label p1',
+    },
+    { case: "a child's id folds nothing", sessionId: 'c1', folded: [], line: null },
+    {
+      case: "a childless row's id folds nothing",
+      sessionId: 's3',
+      folded: [],
+      line: null,
+    },
+  ])(
+    'foldRowAt_TogglesTheNamedRow: $case',
+    async ({ sessionId, folded, line }) => {
+      const uiState = fakeUiState([['folded', []]]);
+      const setup = await startWithList(['p1', 'c1', 's3'], 's3', uiState);
+      setup.exports.addSection({
+        id: 'mgr',
+        label: 'Managers',
+        order: 0,
+        placement: 'top',
+        claims: (row) => row.sessionId === 'p1' || row.sessionId === 'c1',
+        parentOf: (row) => (row.sessionId === 'c1' ? 'p1' : null),
+      });
+      const start = setup.harness.logs.length;
+
+      setup.commands.foldRowAt({ arg: sessionId });
+
+      expect({
+        folded: uiState.get('folded'),
+        foldLines: setup
+          .linesFrom(start)
+          .filter((logged) => /^(un)?folded /.test(logged)),
+      }).toEqual({ folded, foldLines: line === null ? [] : [line] });
       await setup.harness.stop();
     },
   );

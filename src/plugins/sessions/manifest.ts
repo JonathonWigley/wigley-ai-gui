@@ -73,6 +73,12 @@ export const sessionsManifest = definePlugin({
       runsIn: 'page',
       arg: 'string',
     },
+    foldRowAt: {
+      label: 'fold or unfold the named row',
+      group: 'list',
+      runsIn: 'page',
+      arg: 'string',
+    },
     moveProjectUp: {
       label: 'move the project up',
       group: 'projects',
@@ -127,6 +133,11 @@ export const sessionsManifest = definePlugin({
       group: 'list',
       runsIn: 'page',
       risky: true,
+    },
+    listFold: {
+      label: "fold or unfold the row's nested rows",
+      group: 'list',
+      runsIn: 'page',
     },
     splitDown: {
       label: 'split the pane, new pane below',

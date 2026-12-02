@@ -16,7 +16,8 @@ user keeps several clones of `new-games-prototypes`, one per Unity editor — re
 ## Status
 
 Built, in `src/plugins/sessions/` (the project name in `main/`; the order, recency and favorites modules, the side
-bar view and the layout parts in `page/`; the layout contract in `layouts/`), `src/main/git/` and
+bar view, the layout parts, the fold store `row-folds.ts` and the row tag store `row-tags.ts` in `page/`; the
+layout contract in `layouts/`; the presenter routes in `main/presenter-routes.ts`), `src/main/git/` and
 `src/contracts/git.ts` (`originRepoName`), `src/shared/page/ui/drag-reorder.ts` and `src/plugins/keymap.ts`.
 
 ## Projects
@@ -38,8 +39,9 @@ the Unity editors apart, and other plugins and log lines use it.
 
 ## Order
 
-The side bar holds **Favorites** then **Recent**, each a list of project groups, each group a header over its rows,
-then each section a plugin registers (`addSection`) that claims a row, its claimed rows flat with no groups. The
+The side bar holds each section a plugin registers (`addSection`) at the top that claims a row, then **Favorites**
+then **Recent**, each a list of project groups, each group a header over its rows, then each other section a plugin
+registers that claims a row. A plugin section's rows have no groups; a row may nest one level under a parent row. The
 default layout draws the Favorites and Recent labels only while a favorite project has an open session or a group is
 dragged; otherwise the groups sit directly under the Sessions header. A plugin section draws only while it claims a
 row, and always with its label, unless a plugin holds `showOnly` on it.
@@ -50,10 +52,13 @@ row, and always with its label, unless a plugin holds `showOnly` on it.
   asked for, or every section.
 
 - **Plugin sections** come after Recent, by their `order`, a tie in registration order; a section registered with
-  `placement: 'top'` comes before Favorites instead (the Managers section, `docs/features/managers/design.md`;
-  planned, not built yet). A section's `parentOf` nests a claimed row under another row of the same section, and a
-  parent row folds: its fold state sits in the sessions page's `uiState`, `za` on the list cursor or a click on its
-  chevron toggles it, and a folded parent's rows leave the drawn order. A claimed row leaves its
+  `placement: 'top'` comes before Favorites instead (the Managers section, `docs/features/managers/design.md`, is
+  planned, not built yet). A section's `parentOf` nests a claimed row under another row of the same section that is
+  a top row of it, newest first under its parent; a chain draws one level deep and a cycle draws both rows at the top.
+  A parent row folds: its fold state sits in the sessions page's `uiState` (`folded`), pruned of rows main no longer
+  holds, `za` on the list cursor (on a nested row, its parent) or a click on its chevron toggles it, and a folded
+  parent's rows leave the drawn order, the step keys and the list cursor, except the focused pane's session, which
+  keeps its place for the step keys; a fold that hides the focused pane's session activates the parent. A claimed row leaves its
   project group and sits in its section, newest arrival first; a row two sections claim goes to the lower `order`.
   A claimed row is not a drop target and has no project group, so it takes no part in favorites.
 
@@ -97,6 +102,13 @@ label and header part over its rows, asked for only while it claims a row) and `
 the app fills with rows), with a `GroupKit` that draws the star (`favoriteToggle`) and the grip (`dragHandle`, a
 visual cue: the whole header drags). The app keeps the star's click and the drag on each header, through the
 DragReorder primitive (`DESIGN.md` § Primitives).
+
+A section's input carries its `placement` (`top` or `end` for a plugin section, null for Favorites and Recent), and
+`default` draws a top section's rows as plain cards rather than the muted claimed look. A row's input carries its
+`depth` (1 for a nested row, else 0), its `fold` (`open` or `folded` on a row with nested rows, else null) and the
+`tags` other plugins put on it (`setRowTag`). The row kit's `foldToggle` places the fold chevron, whose click the app
+keeps: it runs `sessions.foldRowAt` and never activates the row. `default` starts a foldable row's title line with the
+chevron, indents a nested row behind a vertical rule, and draws the tags before the activity label.
 
 ## Decisions
 

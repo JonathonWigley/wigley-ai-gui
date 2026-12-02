@@ -83,6 +83,76 @@ function drag(setup: Setup, project: string, index: 0 | 1, clientY = -1) {
 
 const PREVIEW_IGNORED_LINE = 'projects ignored: the layout preview shows';
 
+// A top section `mgr` claiming p1 and c1, c1 nested under p1.
+function nestingSection(): SidebarSection {
+  return {
+    id: 'mgr',
+    label: 'Managers',
+    order: 0,
+    placement: 'top',
+    claims: (row) => row.sessionId === 'p1' || row.sessionId === 'c1',
+    parentOf: (row) => (row.sessionId === 'c1' ? 'p1' : null),
+  };
+}
+
+// The side bar over `nestingSection`'s p1 and c1, f1 in the favorite gamma
+// and x in beta under Recent, the rows in `folded` folded.
+function nestingSetup(folded: string[] = []) {
+  const uiState = fakeUiState([
+    ['favorites', ['gamma']],
+    ['folded', folded],
+  ]);
+  const setup = sessionsViewSetup(undefined, undefined, undefined, {
+    uiState,
+  });
+  setup.sections.add(nestingSection());
+  setup.view.render(stateWith(NESTING_ROWS));
+  return { ...setup, uiState };
+}
+
+const NESTING_ROWS = [
+  rowIn('p1', 'alpha'),
+  rowIn('c1', 'alpha'),
+  rowIn('f1', 'gamma'),
+  rowIn('x', 'beta'),
+];
+
+// A drawn row's session id, read from its tooltip.
+function drawnId(row: FakeElement): string {
+  return row.title.replace(/.*label /, '');
+}
+
+// The drawn row of session `id`.
+function drawnRowOf({ sideBar }: Setup, id: string): FakeElement {
+  return rowNamed(drawnRows(sideBar), `label ${id}`);
+}
+
+// Two panes side by side, `a` showing `left` and `b` showing `right`, the
+// pane `focusedId` focused.
+function restoreSplit(
+  setup: Setup,
+  focusedId: 'a' | 'b',
+  left: string,
+  right: string,
+) {
+  setup.view.panes.restore(
+    {
+      focusedId,
+      root: {
+        kind: 'split',
+        axis: 'row',
+        ratio: 0.5,
+        first: { kind: 'leaf', id: 'a' },
+        second: { kind: 'leaf', id: 'b' },
+      },
+    },
+    new Map([
+      ['a', left],
+      ['b', right],
+    ]),
+  );
+}
+
 beforeEach(() => {
   installFakeDom(vi.stubGlobal);
 });
@@ -877,6 +947,187 @@ describe('sessions view side bar', () => {
     ]);
     expect(setup.logged).toContain('moved alpha down');
   });
+
+  it('sessionsView_TopSection_DrawsBeforeFavoritesWithNestedRows', () => {
+    const setup = nestingSetup();
+
+    expect({
+      drawn: drawnRows(setup.sideBar).map(drawnId),
+      ordered: setup.view.orderedRows().map((row) => row.sessionId),
+      isChildNested: drawnRowOf(setup, 'c1').classList.contains(
+        'session-row--nested',
+      ),
+      isParentFoldable: drawnRowOf(setup, 'p1').classList.contains(
+        'session-row--foldable',
+      ),
+      isTopPlaced:
+        findAll(setup.sideBar, 'session-section--top').length === 1,
+    }).toEqual({
+      drawn: ['p1', 'c1', 'f1', 'x'],
+      ordered: ['p1', 'c1', 'f1', 'x'],
+      isChildNested: true,
+      isParentFoldable: true,
+      isTopPlaced: true,
+    });
+  });
+
+  it('sessionsView_ParentOfThrows_RowDrawsTopAndLogsOnce', () => {
+    const setup = sessionsViewSetup();
+    setup.sections.add({
+      ...nestingSection(),
+      parentOf(row) {
+        if (row.sessionId === 'c1') {
+          throw new Error('boom');
+        }
+        return null;
+      },
+    });
+
+    setup.view.render(stateWith(NESTING_ROWS));
+    setup.view.render(stateWith(NESTING_ROWS));
+
+    expect(
+      setup.logged.filter(
+        (line) => line === 'section mgr parentOf failed: boom',
+      ),
+    ).toHaveLength(1);
+    expect(
+      drawnRowOf(setup, 'c1').classList.contains('session-row--nested'),
+    ).toBe(false);
+    expect(
+      drawnRowOf(setup, 'p1').classList.contains('session-row--foldable'),
+    ).toBe(false);
+  });
+
+  it('sessionsView_ChevronClick_RunsFoldRowAtAndNotActivate', () => {
+    const setup = nestingSetup();
+    let stopped = 0;
+
+    findAll(drawnRowOf(setup, 'p1'), 'session-row-fold')[0].fire('click', {
+      stopPropagation: () => stopped++,
+    });
+
+    expect({
+      runs: setup.runs,
+      activated: setup.activated,
+      stopped,
+      drawn: drawnRows(setup.sideBar).map(drawnId),
+      saved: setup.uiState.get('folded'),
+    }).toEqual({
+      runs: [['sessions.foldRowAt', 'p1']],
+      activated: [],
+      stopped: 1,
+      drawn: ['p1', 'f1', 'x'],
+      saved: ['p1'],
+    });
+    expect(setup.logged).toContain('folded label p1');
+  });
+
+  it('sessionsView_FoldedRowLeaves_FoldedDropsItsId', () => {
+    const setup = nestingSetup();
+    setup.view.toggleFold('p1');
+    const savedFolded = setup.uiState.get('folded');
+
+    setup.view.render(stateWith(NESTING_ROWS.slice(1)));
+
+    expect([savedFolded, setup.uiState.get('folded')]).toEqual([['p1'], []]);
+  });
+
+  it.each<{
+    case: string;
+    show: (setup: Setup) => void;
+    activated: string[];
+  }>([
+    {
+      case: 'the focused pane shows the hidden row',
+      show: (setup) => setup.view.panes.load(setup.view.panes.focusedPaneId(), 'c1'),
+      activated: ['p1'],
+    },
+    {
+      case: 'only another pane shows the hidden row',
+      show: (setup) => restoreSplit(setup, 'b', 'c1', 'x'),
+      activated: [],
+    },
+  ])(
+    'sessionsView_FoldHidingTheFocusedSession_ActivatesTheParent: $case',
+    ({ show, activated }) => {
+      const setup = nestingSetup();
+      show(setup);
+      setup.activated.length = 0;
+
+      setup.view.toggleFold('p1');
+
+      expect(setup.activated).toEqual(activated);
+    },
+  );
+
+  it.each<{ case: string; focused: string; ordered: string[] }>([
+    {
+      case: 'the focused pane shows the hidden row',
+      focused: 'c1',
+      ordered: ['p1', 'c1', 'f1', 'x'],
+    },
+    {
+      case: 'the focused pane shows another row',
+      focused: 'x',
+      ordered: ['p1', 'f1', 'x'],
+    },
+  ])(
+    'sessionsView_OrderedRows_KeepsTheFocusedHiddenRowAtItsPlace: $case',
+    ({ focused, ordered }) => {
+      const setup = nestingSetup(['p1']);
+
+      setup.view.panes.load(setup.view.panes.focusedPaneId(), focused);
+
+      expect({
+        ordered: setup.view.orderedRows().map((row) => row.sessionId),
+        drawn: drawnRows(setup.sideBar).map(drawnId),
+      }).toEqual({ ordered, drawn: ['p1', 'f1', 'x'] });
+    },
+  );
+
+  it('sessionsView_SetRowTag_DrawsTagsBeforeTheActivityAndDropsWithTheRow', () => {
+    const setup = nestingSetup();
+    setup.view.setRowTag('x', 'managers', {
+      text: 'Lead',
+      tone: 'accent-outline',
+    });
+    setup.view.setRowTag('x', 'review', { text: 'Review', tone: 'info' });
+    setup.view.setActivity('x', 'forms', NEEDS_YOU_ACTIVITY);
+    const trailingOf = () =>
+      findAll(drawnRowOf(setup, 'x'), 'ui-row-trailing')[0]?.children ?? [];
+    const drawnTrailing = trailingOf().map((child) =>
+      child.classList.contains('ui-tag') ? child.textContent : 'activity',
+    );
+
+    setup.view.render(stateWith(NESTING_ROWS.slice(0, 3)));
+    setup.view.render(stateWith(NESTING_ROWS));
+
+    expect({
+      drawnTrailing,
+      tagsAfterReturn: findAll(drawnRowOf(setup, 'x'), 'ui-tag').length,
+    }).toEqual({
+      drawnTrailing: ['Lead', 'Review', 'activity'],
+      tagsAfterReturn: 0,
+    });
+  });
+
+  it('sessionsView_FoldWhilePreviewShows_LogsAndFoldsNothing', () => {
+    const setup = nestingSetup();
+    setup.view.showPreview(true);
+
+    setup.view.toggleFold('p1');
+    setup.view.listFold('c1');
+    setup.view.showPreview(false);
+
+    expect({
+      saved: setup.uiState.get('folded'),
+      lines: setup.logged.filter(
+        (line) => line === 'fold ignored: the layout preview shows',
+      ).length,
+      drawn: drawnRows(setup.sideBar).map(drawnId),
+    }).toEqual({ saved: [], lines: 2, drawn: ['p1', 'c1', 'f1', 'x'] });
+  });
 });
 
 // A side bar section `id` that claims the rows in `sessionIds`.
@@ -1050,4 +1301,137 @@ describe('the sessions list', () => {
     expect(setup.activated).toEqual(['a']);
     expect(drawnList(setup).ringed).toEqual(['a']);
   });
+
+  // The live key hints in the cursor row's prompt, as `<command> <label>`.
+  function promptHints(setup: Setup, id: string): string[] {
+    const actions = findAll(drawnRowOf(setup, id), 'session-row-actions')[0];
+    const hints: unknown[] = actions?.children ?? [];
+    return setup.anchors
+      .filter((anchor) => !anchor.isDisposed && hints.includes(anchor.element))
+      .map((anchor) => `${anchor.command} ${String(anchor.label)}`);
+  }
+
+  it.each<{ case: string; folded: string[]; cursor: string; first: string }>([
+    {
+      case: 'an open parent',
+      folded: [],
+      cursor: 'p1',
+      first: 'sessions.listFold fold',
+    },
+    {
+      case: 'a folded parent',
+      folded: ['p1'],
+      cursor: 'p1',
+      first: 'sessions.listFold unfold',
+    },
+  ])(
+    'sessionsView_CursorPrompt_FoldActionFirstOnANestingRow: $case',
+    ({ folded, cursor, first }) => {
+      const setup = nestingSetup(folded);
+      setup.view.list.enter();
+
+      expect(setup.view.list.cursorSessionId()).toBe(cursor);
+      expect(promptHints(setup, cursor)[0]).toBe(first);
+    },
+  );
+
+  it('sessionsView_CursorPrompt_NoFoldActionOnARowWithNothingToFold', () => {
+    const setup = nestingSetup();
+    setup.view.list.enter();
+
+    setup.view.list.move('last');
+
+    expect(setup.view.list.cursorSessionId()).toBe('x');
+    expect(promptHints(setup, 'x')).not.toEqual([]);
+    expect(
+      promptHints(setup, 'x').filter((hint) =>
+        hint.startsWith('sessions.listFold'),
+      ),
+    ).toEqual([]);
+  });
+
+  it.each<{
+    case: string;
+    folded: string[];
+    act: (setup: Setup) => unknown;
+    result: unknown;
+    cursor: string;
+    line?: string;
+    cursorMoves?: (string | null)[];
+  }>([
+    {
+      case: 'a fold from a child moves the cursor to its parent',
+      folded: [],
+      act: ({ view }) => {
+        view.list.enter();
+        view.list.move(1);
+        view.listFold('c1');
+        return view.orderedRows().map((row) => row.sessionId);
+      },
+      result: ['p1', 'f1', 'x'],
+      cursor: 'p1',
+      line: 'folded label p1',
+      cursorMoves: ['p1'],
+    },
+    {
+      case: 'an unfold on the parent',
+      folded: ['p1'],
+      act: ({ view }) => {
+        view.list.enter();
+        view.listFold('p1');
+        return view.orderedRows().map((row) => row.sessionId);
+      },
+      result: ['p1', 'c1', 'f1', 'x'],
+      cursor: 'p1',
+      line: 'unfolded label p1',
+    },
+    {
+      case: 'a row with no nest folds nothing',
+      folded: [],
+      act: ({ view }) => {
+        view.list.enter();
+        view.list.move('last');
+        view.listFold('x');
+        return view.orderedRows().map((row) => row.sessionId);
+      },
+      result: ['p1', 'c1', 'f1', 'x'],
+      cursor: 'x',
+      line: 'label x has no nested rows',
+    },
+    {
+      case: 'a move from a folded parent lands past its rows',
+      folded: ['p1'],
+      act: ({ view }) => {
+        view.list.enter();
+        return view.list.move(1)?.sessionId;
+      },
+      result: 'f1',
+      cursor: 'f1',
+    },
+    {
+      case: 'entry while a fold hides the selected row lands on its parent',
+      folded: ['p1'],
+      act: ({ view }) => {
+        view.panes.load(view.panes.focusedPaneId(), 'c1');
+        return view.list.enter()?.sessionId;
+      },
+      result: 'p1',
+      cursor: 'p1',
+    },
+  ])(
+    'sessionList_Fold_SkipsHiddenRowsAndMovesTheCursorToTheParent: $case',
+    ({ folded, act, result, cursor, line, cursorMoves }) => {
+      const setup = nestingSetup(folded);
+
+      expect(act(setup)).toEqual(result);
+
+      expect(setup.view.list.cursorSessionId()).toBe(cursor);
+      if (line !== undefined) {
+        expect(setup.logged).toContain(line);
+      }
+      if (cursorMoves !== undefined) {
+        expect(setup.cursorMoves).toEqual(cursorMoves);
+      }
+    },
+  );
 });

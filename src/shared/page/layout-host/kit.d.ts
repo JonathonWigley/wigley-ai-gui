@@ -5,6 +5,7 @@
 export type TagTone =
   | 'neutral'
   | 'accent'
+  | 'accent-outline'
   | 'info'
   | 'running'
   | 'success'

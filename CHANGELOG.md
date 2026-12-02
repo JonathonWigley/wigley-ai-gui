@@ -8,6 +8,7 @@ changes for the user.
 
 ### Added
 
+- The Sessions side bar can show a plugin's section above Favorites, with rows nested under a parent row that `za` in the Sessions list or the row's chevron folds and unfolds, and plugins can put tags on a row.
 - `start_session` records the session that started each new session, and the new row's `sessionOpened` event carries it as `startedBy`.
 - Saved agent forms record who answered them in `answered_by`: `user`, or `reviewer` for a form another session answered.
 

@@ -4,6 +4,7 @@ import { createRegistrations } from '../../../shared/registrations';
 import {
   NEEDS_YOU_ACTIVITY,
   type RowActivity,
+  type RowTag,
   type SessionDrawerView,
   type SessionPart,
   type SessionPopupView,
@@ -12,11 +13,14 @@ import {
 } from '../contract';
 import { sessionsPageView } from './consumer-view';
 
-// Records `setActivity` calls and counts each handle's disposes, by what it was
-// added for; `removed.tell` removes a session.
+const LEAD: RowTag = { text: 'Lead', tone: 'accent-outline' };
+
+// Records `setActivity` and `setRowTag` calls and counts each handle's
+// disposes, by what it was added for; `removed.tell` removes a session.
 function fakeExports() {
   const removed = createListeners<string>();
   const activities: [string, string, RowActivity | null][] = [];
+  const tags: [string, string, RowTag | null][] = [];
   const disposes = {
     tab: 0,
     popup: 0,
@@ -78,8 +82,11 @@ function fakeExports() {
     shownSessionId: () => null,
     setActivity: (sessionId, sourceId, activity) =>
       activities.push([sessionId, sourceId, activity]),
+    setRowTag: (sessionId, sourceId, tag) =>
+      tags.push([sessionId, sourceId, tag]),
+    rowInFocus: () => null,
   };
-  return { exports, activities, disposes, removed };
+  return { exports, activities, tags, disposes, removed };
 }
 
 describe('sessionsPageView', () => {
@@ -161,5 +168,34 @@ describe('sessionsPageView', () => {
     consumer.dispose();
 
     expect(activities.slice(setBefore)).toEqual([['s2', 'src', null]]);
+  });
+
+  it('clears each row tag the consumer still holds when its registrations dispose', () => {
+    const { exports, tags, removed } = fakeExports();
+    const consumer = createRegistrations();
+    const view = sessionsPageView(exports, consumer, removed.add);
+
+    view.setRowTag('s1', 'src', LEAD);
+    view.setRowTag('s2', 'src', LEAD);
+    view.setRowTag('s2', 'src', null);
+    const setBefore = tags.length;
+    consumer.dispose();
+
+    expect(tags.slice(setBefore)).toEqual([['s1', 'src', null]]);
+  });
+
+  it("forgets a removed session's row tags, keeping another session's", () => {
+    const { exports, tags, removed } = fakeExports();
+    const consumer = createRegistrations();
+    const view = sessionsPageView(exports, consumer, removed.add);
+
+    view.setRowTag('s1', 'src', LEAD);
+    view.setRowTag('s1', 'other', LEAD);
+    view.setRowTag('s2', 'src', LEAD);
+    removed.tell('s1');
+    const setBefore = tags.length;
+    consumer.dispose();
+
+    expect(tags.slice(setBefore)).toEqual([['s2', 'src', null]]);
   });
 });

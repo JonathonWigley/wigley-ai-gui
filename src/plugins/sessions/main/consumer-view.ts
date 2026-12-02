@@ -36,8 +36,9 @@ function ownedWith(consumer: Registrations, owned: OwnedSession): OwnedSession {
 }
 
 // One dependent's view of sessions' main exports: every tool contribution,
-// close guard, tool-call guard, hook handler and project namer it adds, and
-// every session it connects or opens, is filed under its registrations.
+// close guard, tool-call guard, hook handler, project namer, presenter route
+// and presenter listener it adds, and every session it connects or opens, is
+// filed under its registrations.
 export function sessionsMainView(
   exports: SessionsMainExports,
   consumer: Registrations,
@@ -53,6 +54,10 @@ export function sessionsMainView(
     addHookHandler: (name, handler) =>
       consumer.track(exports.addHookHandler(name, handler)),
     addProjectNamer: (namer) => consumer.track(exports.addProjectNamer(namer)),
+    addPresenterRoute: (route) =>
+      consumer.track(exports.addPresenterRoute(route)),
+    onPresenterChanged: (listener) =>
+      consumer.track(exports.onPresenterChanged(listener)),
     connect: (info) => endedWith(consumer, exports.connect(info)),
     open: (info, options) => ownedWith(consumer, exports.open(info, options)),
   };

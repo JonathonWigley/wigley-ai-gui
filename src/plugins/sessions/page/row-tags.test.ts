@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+import type { RowTag } from '../contract';
+import { createRowTags } from './row-tags';
+
+const LEAD: RowTag = { text: 'Lead', tone: 'accent-outline' };
+const REVIEW: RowTag = { text: 'Review', tone: 'info' };
+const DRAFT: RowTag = { text: 'Draft', tone: 'neutral' };
+
+type Step =
+  | { set: [sessionId: string, sourceId: string, tag: RowTag | null] }
+  | { forget: string };
+
+describe('row tags', () => {
+  it.each<{
+    case: string;
+    steps: Step[];
+    // What the last `set` returned.
+    lastChanged?: boolean;
+    // Row s2's tags' texts, in order.
+    expected: string[];
+  }>([
+    {
+      case: 'sources list in the order each first set a tag',
+      steps: [
+        { set: ['s1', 'b', REVIEW] },
+        { set: ['s1', 'a', LEAD] },
+        { set: ['s2', 'a', LEAD] },
+        { set: ['s2', 'b', DRAFT] },
+      ],
+      lastChanged: true,
+      expected: ['Draft', 'Lead'],
+    },
+    {
+      case: 'a later set keeps the source in its place',
+      steps: [
+        { set: ['s2', 'b', REVIEW] },
+        { set: ['s2', 'a', LEAD] },
+        { set: ['s2', 'b', null] },
+        { set: ['s2', 'b', DRAFT] },
+      ],
+      lastChanged: true,
+      expected: ['Draft', 'Lead'],
+    },
+    {
+      case: 'null removes the source tag',
+      steps: [
+        { set: ['s2', 'a', LEAD] },
+        { set: ['s2', 'b', REVIEW] },
+        { set: ['s2', 'a', null] },
+      ],
+      lastChanged: true,
+      expected: ['Review'],
+    },
+    {
+      case: 'null for a source with no tag changes nothing',
+      steps: [{ set: ['s2', 'a', null] }],
+      lastChanged: false,
+      expected: [],
+    },
+    {
+      case: 'an equal tag changes nothing',
+      steps: [{ set: ['s2', 'a', LEAD] }, { set: ['s2', 'a', { ...LEAD }] }],
+      lastChanged: false,
+      expected: ['Lead'],
+    },
+    {
+      case: 'a tag of another tone is a change',
+      steps: [
+        { set: ['s2', 'a', LEAD] },
+        { set: ['s2', 'a', { ...LEAD, tone: 'accent' }] },
+      ],
+      lastChanged: true,
+      expected: ['Lead'],
+    },
+    {
+      case: 'forget drops the row tags only',
+      steps: [
+        { set: ['s1', 'a', LEAD] },
+        { set: ['s2', 'a', REVIEW] },
+        { forget: 's1' },
+      ],
+      lastChanged: true,
+      expected: ['Review'],
+    },
+    {
+      case: 'forget drops every tag of the row',
+      steps: [
+        { set: ['s2', 'a', LEAD] },
+        { set: ['s2', 'b', REVIEW] },
+        { forget: 's2' },
+      ],
+      lastChanged: true,
+      expected: [],
+    },
+  ])(
+    'rowTags_OrdersBySourceAndReportsChanges: $case',
+    ({ steps, lastChanged, expected }) => {
+      const tags = createRowTags();
+      let changed: boolean | undefined;
+      for (const step of steps) {
+        if ('set' in step) {
+          changed = tags.set(...step.set);
+        } else {
+          tags.forget(step.forget);
+        }
+      }
+
+      expect({
+        changed,
+        texts: tags.tagsOf('s2').map((tag) => tag.text),
+      }).toEqual({ changed: lastChanged, texts: expected });
+    },
+  );
+});

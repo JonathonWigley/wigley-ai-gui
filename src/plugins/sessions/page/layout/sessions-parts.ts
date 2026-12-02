@@ -94,6 +94,12 @@ export interface DrawnGroup extends GroupPane {
   favoriteToggle: HTMLElement | null;
 }
 
+// A drawn row and the fold toggle its kit placed, null when the layout placed
+// none.
+export interface DrawnRow extends SessionsPart {
+  foldToggle: HTMLElement | null;
+}
+
 // A drawn pane: its root and body, and `update`, which applies a new input in
 // place, false when the layout has no `update` or it threw.
 export interface DrawnPanePart {
@@ -130,7 +136,7 @@ export interface SessionsParts {
   group(parent: HTMLElement, input: GroupInput): DrawnPart<DrawnGroup>;
   // Draws in the `sessions.sidebar` scope, so the hints of `input.prompt` hide
   // while the Sessions list does not hold the keys.
-  row(parent: HTMLElement, input: SessionRowInput): DrawnPart<SessionsPart>;
+  row(parent: HTMLElement, input: SessionRowInput): DrawnPart<DrawnRow>;
   pane(parent: HTMLElement, input: PaneInput): DrawnPart<DrawnPanePart>;
   // `sessionId` is the session whose frame the bar tops.
   tabBar(parent: HTMLElement, sessionId: string): DrawnPart<DrawnTabBar>;
@@ -282,8 +288,27 @@ export function createSessionsParts(deps: SessionsPartsDeps): SessionsParts {
     row: (parent, input) =>
       parts.draw('row', parent, (builder, into, rollback) => {
         let isPlaced = false;
+        let foldToggle: HTMLElement | null = null;
         const kit: RowKit = {
           ...sessionsKit(rollback, 'sidebar'),
+          foldToggle(toggleParent) {
+            if (foldToggle !== null) {
+              throw new Error('foldToggle placed twice');
+            }
+            if (input.fold === null) {
+              throw new Error('foldToggle on a row with no nested rows');
+            }
+            const isFolded = input.fold === 'folded';
+            foldToggle = iconButton(
+              isFolded ? 'chevron-right' : 'chevron-down',
+              isFolded ? 'Unfold' : 'Fold',
+              () => undefined,
+              'sm',
+            );
+            foldToggle.classList.add('session-row-fold');
+            toggleParent.append(foldToggle);
+            return foldToggle;
+          },
           contributedParts(partsParent) {
             if (isPlaced) {
               throw new Error('row placed contributed parts twice');
@@ -303,7 +328,7 @@ export function createSessionsParts(deps: SessionsPartsDeps): SessionsParts {
         if (!isPlaced && deps.rowParts.parts().length > 0) {
           kit.contributedParts(requireElementIn(into, row.element, 'row'));
         }
-        return row;
+        return { element: row.element, foldToggle };
       }),
     pane: (parent, input) =>
       parts.draw('pane', parent, (builder, into, rollback) => {

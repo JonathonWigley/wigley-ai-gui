@@ -292,8 +292,9 @@ The primitives, each a builder in `src/shared/page/ui/`:
 - **Button** (`textButton`): a labelled button, variants primary, secondary, ghost, danger.
 - **IconButton** (`iconButton`): a square Codicon button, sizes `sm` and `md`.
 - **Chip** (`chip`): a session control's label and value; a button when given a click handler.
-- **Tag** (`tag`): a small static label in a tone (`neutral`, `accent`, `info`, `running`, `success`, `warning`,
-  `attention`, `error`). The workflow strip's Headless chip is the one Tag drawn as a toggle button
+- **Tag** (`tag`): a small static label in a tone (`neutral`, `accent`, `accent-outline`, `info`, `running`,
+  `success`, `warning`, `attention`, `error`). `accent-outline` is an outlined accent label: 1px `accent` border,
+  `accent` text, no fill; a row's standing role tag. The workflow strip's Headless chip is the one Tag drawn as a toggle button
   (`button.ui-tag`, its `data-state` and `aria-pressed` carrying on or off).
 - **File chip**: a file's path drawn inside a vim box as a pill: `block-background`, `radius-sm`, `space-1` padding
   on the sides only so the box keeps its line height, `font-mono`, a file Codicon in `fg-secondary`, then the file's
@@ -374,13 +375,13 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   narrow for it), and while a config file is broken an error-tone Tag badge naming it; in the dev
   app, a neutral Dev tag at the start. The OS window buttons stay native.
 - **Activity bar:** L1, icons in groups split by a `border-default` hairline, the last group against the bar's bottom; the shown mode carries a 2px accent mark on its window-side edge, and a mode with a count above zero an `accent` dot on its icon. Resting the pointer for `activitybar-peek-delay` peeks the bar out over the content at `activitybar-expanded-width` with the floating shadow, each item then showing its title, its count as an accent pill and its key, and the Pin button at the bar's end; pinned, the bar keeps that width beside the content (`docs/features/activity-bar/design.md`).
-- **Side bar:** L1 dense glass. Sessions mode's rows sit in project groups under Favorites and Recent sections, then flat under each section a plugin registers (Retro), whose rows draw muted with a dashed accent edge. Rows are `row-tree` or `row-list`; hover fills with
+- **Side bar:** L1 dense glass. Sessions mode's rows sit first under each section a plugin registers at the top, as plain cards, then in project groups under Favorites and Recent sections, then flat under each other section a plugin registers (Retro), whose rows draw muted with a dashed accent edge. A plugin section's row may nest under a parent row of its section: the nested row is indented behind a `border-strong` vertical rule, and the parent's title line opens with a fold chevron (`chevron-down` open, `chevron-right` folded) that folds its nested rows away. Rows are `row-tree` or `row-list`; hover fills with
   `list-hover-background`; the selected row takes `list-active-background` and `fg`; the keyboard
   cursor adds the focus ring. In a split whose panes each keep a selection (Settings mode, the docs
   tree, the primer popup's tasks and items columns), the pane without focus marks itself `is-pane-inactive` and its selected
   row takes `list-inactive-selection-background` instead, so the pane the keys act on reads at a glance.
   Sessions mode's rows are compact cards, `card-background` under a `card-border` hairline with `radius-md`,
-  `space-1` apart within a group: the title and activity's label on the first line (a Tag for Needs you and Error, `fg-tertiary` text for Done, and nothing for Working, which the workflow chip's tag says; an activity with an emphasis takes a Tag and a status edge at `indicator-width` on the card's start: `urgent`, Needs you, fills its Tag with the status colour over `fg-on-accent`, the one solid status fill, `raised`, Ready to make and Closed, keeps the tint, and a success Tag opens on a check), and a second line holding other
+  `space-1` apart within a group: the title, the Tags other plugins put on the row, then the activity's label on the first line (a Tag for Needs you and Error, `fg-tertiary` text for Done, and nothing for Working, which the workflow chip's tag says; an activity with an emphasis takes a Tag and a status edge at `indicator-width` on the card's start: `urgent`, Needs you, fills its Tag with the status colour over `fg-on-accent`, the one solid status fill, `raised`, Ready to make and Closed, keeps the tint, and a success Tag opens on a check), and a second line holding other
   plugins' row parts ordered below 2 (the profile, then the workflow chip with its `Working` and `Headless` tags beside it, the chip's stage tag ellipsizing in the line's room), and a third, `space-0_5` under it, always holding the end group, the parts ordered 2 and later: the context bar filling the free room, then the run time and the cache mark in slots of fixed least width, so the bars line up from row to row. Every card keeps these lines whatever its parts' widths; a line with no parts takes no height. Hover
   strengthens the border to `border-strong`, and the selected card takes `list-active-background` with an
   `accent-tint-strong` border.

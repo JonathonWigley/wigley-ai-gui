@@ -1,16 +1,20 @@
 // @ts-check
 
 // The built-in Sessions look: the side bar's "Sessions" header over its
-// sections, Favorites then Recent, each a label beside a hairline and a drop
-// hint over its groups, each group a project's header (name, count, star and
-// grip) over its rows, then each plugin section, its label always shown with
-// its header part at the hairline's end, over its claimed rows,
+// sections, the plugin sections placed at the top, Favorites then Recent, each
+// a label beside a hairline and a drop hint over its groups, each group a
+// project's header (name, count, star and grip) over its rows, then each other
+// plugin section, each plugin section's label always shown with its header part
+// at the hairline's end, over its claimed rows,
 // each row a compact card of three lines: its title (`New Chat` for a row with no
-// title; no harness name) with its activity's label or, with no
+// title; no harness name), after the fold chevron on a row with nested rows,
+// with its tags and then its activity's label or, with no
 // activity, a needs you label while `marked` (a running activity draws no
 // label: the workflow chip's tag in the footer says it), a status edge for an
-// activity with an emphasis, its on-screen mark, and for a row a plugin section
-// claimed, a muted title and card with a dashed accent edge,
+// activity with an emphasis, its on-screen mark, a nested row indented behind a
+// vertical rule, and for a row a plugin section placed at the end claimed, a
+// muted title and card with a dashed accent edge (a top section's rows draw as
+// plain cards),
 // over a footer holding other plugins' row parts (`contributedParts`): the parts
 // ordered below 2 on the second line, and those ordered 2 and later always on
 // a third, then, on the list cursor's row, the cursor prompt on a line of its
@@ -81,7 +85,12 @@ const layout = {
     element.dataset.section = input.id;
     const label = kit.el(element, 'div', 'session-section-label', input.label);
     if (input.kind === 'plugin') {
-      element.classList.add('session-section--plugin');
+      element.classList.add(
+        'session-section--plugin',
+        input.placement === 'top'
+          ? 'session-section--top'
+          : 'session-section--end',
+      );
       kit.headerPart(label);
     } else {
       kit.el(element, 'div', 'session-section-drop-hint', input.dropHint);
@@ -109,12 +118,24 @@ const layout = {
     element.classList.add('session-row');
     element.classList.toggle('is-on-screen', input.onScreen);
     element.classList.toggle('session-row--claimed', input.section !== null);
+    element.classList.toggle('session-row--nested', input.depth > 0);
+    if (input.fold !== null) {
+      element.classList.add('session-row--foldable');
+      element.prepend(kit.foldToggle(element));
+    }
     const activity =
       input.activity ?? (input.marked ? MARKED_ROW_ACTIVITY : null);
-    if (activity !== null && activity.tone !== 'running') {
-      drawActivityLabel(kit.rowTrailing(element), activity, kit);
-      if (activity.emphasis !== null) {
-        element.classList.add(`session-row-edge--${activity.tone}`);
+    const drawsActivity = activity !== null && activity.tone !== 'running';
+    if (input.tags.length > 0 || drawsActivity) {
+      const trailing = kit.rowTrailing(element);
+      for (const tag of input.tags) {
+        kit.tag(trailing, tag.text, tag.tone);
+      }
+      if (activity !== null && drawsActivity) {
+        drawActivityLabel(trailing, activity, kit);
+        if (activity.emphasis !== null) {
+          element.classList.add(`session-row-edge--${activity.tone}`);
+        }
       }
     }
     const foot = kit.el(element, 'div', 'session-row-foot');

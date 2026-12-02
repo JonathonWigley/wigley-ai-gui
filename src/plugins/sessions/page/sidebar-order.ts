@@ -1,6 +1,9 @@
-// The order the Sessions side bar draws its rows in: two sections of project
-// groups, Favorites and Recent, then the registered sections that claim a row,
-// each holding its rows flat. Pure, over the smallest row the order needs.
+// The order the Sessions side bar draws its rows in: the registered sections
+// placed at the top that claim a row, two sections of project groups, Favorites
+// and Recent, then the other registered sections that claim a row. A
+// registered section's rows nest one level under a parent row it also claims,
+// and a folded parent's nested rows leave the drawn order. Pure, over the
+// smallest row the order needs.
 
 export interface OrderedRow {
   sessionId: string;
@@ -8,11 +11,14 @@ export interface OrderedRow {
 }
 
 // A registered section as the order reads it: its id, its place among the
-// registered sections, and which rows it takes out of the project groups.
+// registered sections of its placement (`'end'` when left out), which rows it
+// takes out of the project groups, and the row id each claimed row nests under.
 export interface RowClaim<R extends OrderedRow> {
   id: string;
   order: number;
+  placement?: 'top' | 'end';
   claims(row: R): boolean;
+  parentOf?(row: R): string | null;
 }
 
 export interface SidebarGroup<R extends OrderedRow> {
@@ -21,16 +27,29 @@ export interface SidebarGroup<R extends OrderedRow> {
   rows: R[];
 }
 
-// A registered section and the rows it claimed, newest first.
+// Where a section's row draws: its depth (0 for a top row, 1 for a nested
+// one), the row it nests under, and whether its nested rows show (`'open'`),
+// are hidden (`'folded'`), or it has none (null).
+export interface RowNest {
+  depth: number;
+  parentId: string | null;
+  fold: 'open' | 'folded' | null;
+}
+
+// A registered section and every row it claimed in draw order, a folded
+// parent's nested rows included, with one nest per row, by its session id.
 export interface ClaimedSection<R extends OrderedRow, S extends RowClaim<R>> {
   section: S;
   rows: R[];
+  nests: ReadonlyMap<string, RowNest>;
 }
 
+// `top` holds the sections placed at the top, `plugins` the others.
 export interface SidebarSections<
   R extends OrderedRow,
   S extends RowClaim<R> = RowClaim<R>,
 > {
+  top: ClaimedSection<R, S>[];
   favorites: SidebarGroup<R>[];
   recent: SidebarGroup<R>[];
   plugins: ClaimedSection<R, S>[];
@@ -43,17 +62,24 @@ const NO_STAMP = -Infinity;
 // Recent every other group, most recent first by its project's stamp, a project
 // with no stamp older than every stamped one. Every section's `claims` is asked
 // of every row; a row two sections claim goes to the lower `order`, a tie to
-// the one earlier in `sections`. `plugins` holds the sections that claimed a
-// row, by `order`, a tie in `sections` order. Rows run newest first inside
-// every group and section, a row with no stamp older than every stamped row.
-// Tied rows keep the order of `rows`, and tied groups the order their first
-// row appears in it.
+// the one earlier in `sections`. `top` holds the sections placed at the top
+// that claimed a row and `plugins` the others, each by `order`, a tie in
+// `sections` order. Rows run newest first inside every group, a row with no
+// stamp older than every stamped row. A section's claimed row nests under the
+// row its `parentOf` names when the section claims that parent and the parent
+// is a top row of the section (its own `parentOf` null, or naming a row the
+// section does not claim); every other claimed row is a top row. A section
+// draws its top rows newest first, each followed by its nested rows, newest
+// first. A row with nested rows is `'folded'` when `folded` holds its id, else
+// `'open'`. Tied rows keep the order of `rows`, and tied groups the order their
+// first row appears in it.
 export function sidebarSections<R extends OrderedRow, S extends RowClaim<R>>(
   rows: readonly R[],
   favorites: readonly string[],
   stamps: ReadonlyMap<string, number>,
   projectStamps: ReadonlyMap<string, number>,
   sections: readonly S[],
+  folded: ReadonlySet<string>,
 ): SidebarSections<R, S> {
   const stampOf = (row: R) => stamps.get(row.sessionId) ?? NO_STAMP;
   const byNewest = (left: R, right: R) =>
@@ -95,19 +121,87 @@ export function sidebarSections<R extends OrderedRow, S extends RowClaim<R>>(
   recentGroups.sort((left, right) =>
     newestFirst(projectStampOf(left), projectStampOf(right)),
   );
+  const top: ClaimedSection<R, S>[] = [];
   const plugins: ClaimedSection<R, S>[] = [];
   for (const [section, sectionRows] of claimedRows) {
-    if (sectionRows.length > 0) {
-      plugins.push({ section, rows: sectionRows.sort(byNewest) });
+    if (sectionRows.length === 0) {
+      continue;
+    }
+    const claimed = nestedSection(section, sectionRows.sort(byNewest), folded);
+    (section.placement === 'top' ? top : plugins).push(claimed);
+  }
+  return {
+    top,
+    favorites: favoriteGroups,
+    recent: recentGroups,
+    plugins,
+  };
+}
+
+// `section` over `sorted`, its claimed rows newest first, put in nest order:
+// each top row followed by its nested rows, each row given its nest.
+function nestedSection<R extends OrderedRow, S extends RowClaim<R>>(
+  section: S,
+  sorted: readonly R[],
+  folded: ReadonlySet<string>,
+): ClaimedSection<R, S> {
+  const claimedIds = new Set(sorted.map((row) => row.sessionId));
+  // Each row's parent when `parentOf` names another row the section claims.
+  const claimedParents = new Map<string, string | null>();
+  for (const row of sorted) {
+    const named = section.parentOf?.(row) ?? null;
+    const isClaimedParent =
+      named !== null && named !== row.sessionId && claimedIds.has(named);
+    claimedParents.set(row.sessionId, isClaimedParent ? named : null);
+  }
+  const isTopRow = (sessionId: string) =>
+    (claimedParents.get(sessionId) ?? null) === null;
+  const childrenOf = new Map<string, R[]>();
+  const topRows: R[] = [];
+  for (const row of sorted) {
+    const parentId = claimedParents.get(row.sessionId) ?? null;
+    if (parentId === null || !isTopRow(parentId)) {
+      topRows.push(row);
+      continue;
+    }
+    const children = childrenOf.get(parentId) ?? [];
+    children.push(row);
+    childrenOf.set(parentId, children);
+  }
+  const ordered: R[] = [];
+  const nests = new Map<string, RowNest>();
+  for (const row of topRows) {
+    const children = childrenOf.get(row.sessionId) ?? [];
+    const fold = foldOf(children.length, folded.has(row.sessionId));
+    ordered.push(row);
+    nests.set(row.sessionId, { depth: 0, parentId: null, fold });
+    for (const child of children) {
+      ordered.push(child);
+      nests.set(child.sessionId, {
+        depth: 1,
+        parentId: row.sessionId,
+        fold: null,
+      });
     }
   }
-  return { favorites: favoriteGroups, recent: recentGroups, plugins };
+  return { section, rows: ordered, nests };
+}
+
+function foldOf(
+  childCount: number,
+  isFolded: boolean,
+): 'open' | 'folded' | null {
+  if (childCount === 0) {
+    return null;
+  }
+  return isFolded ? 'folded' : 'open';
 }
 
 // `sections` narrowed to the one registered section `sectionId`: no Favorites
-// or Recent groups, and that section with the rows it claimed, its header over
-// no rows when it claimed none; no section when none in `registered` holds
-// that id.
+// or Recent groups, and that section with the rows it claimed and their nests,
+// in `top` when it is placed at the top, else in `plugins`, its header over no
+// rows when it claimed none; no section when none in `registered` holds that
+// id.
 export function onlySection<R extends OrderedRow, S extends RowClaim<R>>(
   sections: SidebarSections<R, S>,
   registered: readonly S[],
@@ -115,29 +209,80 @@ export function onlySection<R extends OrderedRow, S extends RowClaim<R>>(
 ): SidebarSections<R, S> {
   const section = registered.find((each) => each.id === sectionId);
   if (section === undefined) {
-    return { favorites: [], recent: [], plugins: [] };
+    return { top: [], favorites: [], recent: [], plugins: [] };
   }
-  const claimed = sections.plugins.find(
+  const claimed = [...sections.top, ...sections.plugins].find(
     (each) => each.section.id === sectionId,
   );
+  const held: ClaimedSection<R, S> = {
+    section,
+    rows: claimed?.rows ?? [],
+    nests: claimed?.nests ?? new Map(),
+  };
+  const isTop = section.placement === 'top';
   return {
+    top: isTop ? [held] : [],
     favorites: [],
     recent: [],
-    plugins: [{ section, rows: claimed?.rows ?? [] }],
+    plugins: isTop ? [] : [held],
   };
 }
 
-// Every row in drawn order: favorites' groups, then recent's, then each
-// registered section's rows.
+// Every drawn row in drawn order: the top sections' rows, then favorites'
+// groups, then recent's, then each other registered section's rows. A row a
+// folded parent hides is left out, unless its id is `keptHidden`, which stays
+// at its place in its section.
 export function drawnRows<R extends OrderedRow>(
   sections: SidebarSections<R, RowClaim<R>>,
+  keptHidden: string | null = null,
 ): R[] {
+  const sectionRows = (claimed: ClaimedSection<R, RowClaim<R>>) =>
+    drawnSectionRows(claimed, keptHidden);
   return [
+    ...sections.top.flatMap(sectionRows),
     ...[...sections.favorites, ...sections.recent].flatMap(
       (group) => group.rows,
     ),
-    ...sections.plugins.flatMap((claimed) => claimed.rows),
+    ...sections.plugins.flatMap(sectionRows),
   ];
+}
+
+// A registered section's drawn rows in drawn order: every row it claimed but
+// the rows a folded parent hides, except `keptHidden`.
+export function drawnSectionRows<R extends OrderedRow>(
+  claimed: ClaimedSection<R, RowClaim<R>>,
+  keptHidden: string | null = null,
+): R[] {
+  return claimed.rows.filter(
+    (row) =>
+      row.sessionId === keptHidden ||
+      foldedParentIn(claimed, row.sessionId) === null,
+  );
+}
+
+// The folded parent that hides row `sessionId` from the drawn rows; null for
+// a row no fold hides.
+export function foldedParentOf<R extends OrderedRow>(
+  sections: SidebarSections<R, RowClaim<R>>,
+  sessionId: string,
+): string | null {
+  for (const claimed of [...sections.top, ...sections.plugins]) {
+    const parentId = foldedParentIn(claimed, sessionId);
+    if (parentId !== null) {
+      return parentId;
+    }
+  }
+  return null;
+}
+
+function foldedParentIn<R extends OrderedRow>(
+  claimed: ClaimedSection<R, RowClaim<R>>,
+  sessionId: string,
+): string | null {
+  const parentId = claimed.nests.get(sessionId)?.parentId ?? null;
+  const isFolded =
+    parentId !== null && claimed.nests.get(parentId)?.fold === 'folded';
+  return isFolded ? parentId : null;
 }
 
 // The first of `byOrder` that claims `row`, every section asked.

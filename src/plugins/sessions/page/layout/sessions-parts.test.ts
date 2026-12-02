@@ -50,6 +50,7 @@ const RECENT: SectionInput = {
   label: 'Recent',
   dropHint: 'Drop here',
   isEmpty: false,
+  placement: null,
 };
 
 // What a drawn section or group shows: the layout that drew it, what its
@@ -78,6 +79,7 @@ const RETRO: SectionInput = {
   label: 'Retro',
   dropHint: '',
   isEmpty: false,
+  placement: 'end',
 };
 
 // A header part that draws `text`.
@@ -317,6 +319,8 @@ describe('sessions parts', () => {
     layout: Layout;
     partName: string;
     roots: (setup: Setup) => FakeElement[];
+    // Nests row b under row a in a top section.
+    nests?: boolean;
   }>([
     {
       case: 'row throws',
@@ -331,6 +335,34 @@ describe('sessions parts', () => {
           const element = kit.el(parent, 'div', 'bare', input.label);
           kit.contributedParts(element);
           kit.contributedParts(element);
+          return { element };
+        },
+      },
+      partName: 'row',
+      roots: ({ sideBar }) => drawnRows(sideBar),
+    },
+    {
+      case: 'row places foldToggle twice',
+      layout: {
+        row: (parent, input, kit) => {
+          const element = kit.el(parent, 'div', 'bare', input.label);
+          if (input.fold !== null) {
+            kit.foldToggle(element);
+            kit.foldToggle(element);
+          }
+          return { element };
+        },
+      },
+      partName: 'row',
+      roots: ({ sideBar }) => [rowNamed(drawnRows(sideBar), 'label a')],
+      nests: true,
+    },
+    {
+      case: 'row places foldToggle on a row with no nested rows',
+      layout: {
+        row: (parent, input, kit) => {
+          const element = kit.el(parent, 'div', 'bare', input.label);
+          kit.foldToggle(element);
           return { element };
         },
       },
@@ -397,8 +429,18 @@ describe('sessions parts', () => {
     },
   ])(
     'sessionsParts_PartFails_DrawsWithDefault ($case)',
-    ({ layout, partName, roots }) => {
+    ({ layout, partName, roots, nests = false }) => {
       const setup = sessionsViewSetup();
+      if (nests) {
+        setup.sections.add({
+          id: 'nest',
+          label: 'Nest',
+          order: 0,
+          placement: 'top',
+          claims: () => true,
+          parentOf: (row) => (row.sessionId === 'b' ? 'a' : null),
+        });
+      }
       setup.view.setLayouts(withUser<Layout>(defaultLayout, layout));
       setup.view.tabs.add('a', tabView('t1'));
       setup.view.tabs.add('a', tabView('t2'));
@@ -760,6 +802,9 @@ describe('sessions parts', () => {
         activity: null,
         onScreen: false,
         section: null,
+        depth: 0,
+        fold: null,
+        tags: [],
         isPrompted: prompt.length > 0,
         prompt,
       });

@@ -2,6 +2,7 @@ import type { ModeHandle } from '../../../contracts/plugin';
 import {
   NEEDS_YOU_ACTIVITY,
   type RowActivity,
+  type RowTag,
   type SessionRow,
   type SessionsState,
   type SessionTitles,
@@ -27,6 +28,11 @@ export const PREVIEW_TITLES: Readonly<Record<string, SessionTitles>> = {
       'Look into why the docs index skips symlinked folders on Windows',
   },
   'preview-6': { ...NO_TITLES, user: 'Retro of Scratchpad' },
+  'preview-7': { ...NO_TITLES, user: 'Release prep' },
+  'preview-8': { ...NO_TITLES, user: 'Changelog draft' },
+  'preview-9': { ...NO_TITLES, user: 'Version bump' },
+  'preview-10': { ...NO_TITLES, user: 'Docs audit' },
+  'preview-11': { ...NO_TITLES, user: 'Link check' },
 };
 
 // Each sample row's activity, null for none.
@@ -38,7 +44,18 @@ export const PREVIEW_ACTIVITIES: Readonly<Record<string, RowActivity | null>> =
     'preview-4': NEEDS_YOU_ACTIVITY,
     'preview-5': { word: 'done', tone: 'success', rank: 10 },
     'preview-6': { word: 'working', tone: 'running', rank: 20 },
+    'preview-7': null,
+    'preview-8': { word: 'working', tone: 'running', rank: 20 },
+    'preview-9': NEEDS_YOU_ACTIVITY,
   };
+
+const LEAD_TAG: RowTag = { text: 'Lead', tone: 'accent-outline' };
+
+// Each sample row's tags; a row left out has none.
+export const PREVIEW_TAGS: Readonly<Record<string, readonly RowTag[]>> = {
+  'preview-7': [LEAD_TAG],
+  'preview-10': [LEAD_TAG],
+};
 
 function sampleRow(
   sessionId: string,
@@ -66,8 +83,9 @@ function sampleRow(
 // agent: a selected row, marked and unmarked rows, each harness and none, a
 // label long enough to end in an ellipsis, user, agent and first-message
 // titles and rows with none, an activity of each tone the rows use, three
-// projects, two of them holding two rows from different folders, and a row the
-// sample plugin section claims.
+// projects, two of them holding two rows from different folders, a row the
+// sample plugin section claims, and five rows the sample top section claims:
+// two rows each with nested rows and a tag, one open and one folded.
 export const PREVIEW_STATE: SessionsState = {
   rows: [
     sampleRow('preview-1', 'wigley-ai-gui', 'wigley-ai-gui', 'claude', false),
@@ -94,6 +112,11 @@ export const PREVIEW_STATE: SessionsState = {
       false,
     ),
     sampleRow('preview-6', 'wigley-agents 2', 'wigley-agents', 'claude', false),
+    sampleRow('preview-7', 'wigley-ai-gui 2', 'wigley-ai-gui', 'claude', false),
+    sampleRow('preview-8', 'wigley-ai-gui 3', 'wigley-ai-gui', 'claude', false),
+    sampleRow('preview-9', 'wigley-agents 3', 'wigley-agents', 'codex', false),
+    sampleRow('preview-10', 'wigley-agents 4', 'wigley-agents', 'claude', false),
+    sampleRow('preview-11', 'wigley-agents 5', 'wigley-agents', 'claude', false),
   ],
   selectedSessionId: 'preview-1',
 };
@@ -109,6 +132,34 @@ const PREVIEW_SECTION: SidebarSection = {
   claims: (row) => row.sessionId === 'preview-6',
 };
 
+// The parent each nested sample row of the top section draws under.
+const PREVIEW_PARENTS: Readonly<Record<string, string>> = {
+  'preview-8': 'preview-7',
+  'preview-9': 'preview-7',
+  'preview-11': 'preview-10',
+};
+
+const PREVIEW_TOP_IDS: ReadonlySet<string> = new Set([
+  'preview-7',
+  'preview-8',
+  'preview-9',
+  'preview-10',
+  'preview-11',
+]);
+
+// The sample's own section placed at the top, nesting rows under two parents.
+const PREVIEW_TOP_SECTION: SidebarSection = {
+  id: 'preview-top-section',
+  label: 'Nested',
+  order: 0,
+  placement: 'top',
+  claims: (row) => PREVIEW_TOP_IDS.has(row.sessionId),
+  parentOf: (row) => PREVIEW_PARENTS[row.sessionId] ?? null,
+};
+
+// The sample's own folded rows, never the user's.
+const PREVIEW_FOLDED: ReadonlySet<string> = new Set(['preview-10']);
+
 // The sample rows in the order the side bar draws them.
 export function previewSections(
   preview: SessionsState,
@@ -118,17 +169,19 @@ export function previewSections(
     PREVIEW_FAVORITES,
     new Map(),
     new Map(),
-    [PREVIEW_SECTION],
+    [PREVIEW_SECTION, PREVIEW_TOP_SECTION],
+    PREVIEW_FOLDED,
   );
 }
 
-// Each sample row's state at the title length `titleMax`: its shown title and
-// its activity, no part tooltips, and never on screen, since no pane shows a
-// sample session.
+// Each sample row's state at the title length `titleMax`: its shown title, its
+// activity and its tags, no part tooltips, and never on screen, since no pane
+// shows a sample session.
 export function previewRowState(row: SessionRow, titleMax: number): RowState {
   return {
     title: shownTitle(row.titles, titleMax),
     activity: PREVIEW_ACTIVITIES[row.sessionId] ?? null,
+    tags: PREVIEW_TAGS[row.sessionId] ?? [],
     partTooltips: () => [],
     onScreen: false,
   };

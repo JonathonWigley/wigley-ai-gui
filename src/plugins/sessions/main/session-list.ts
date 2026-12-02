@@ -60,7 +60,14 @@ export interface SessionListDeps {
 // one disposed, once each.
 export interface SessionList extends Omit<
   SessionsMainExports,
-  'holdConnects' | 'activate' | 'offlineEnv' | 'replayCalls' | 'addHookHandler'
+  | 'holdConnects'
+  | 'activate'
+  | 'offlineEnv'
+  | 'replayCalls'
+  | 'addHookHandler'
+  | 'addPresenterRoute'
+  | 'presenterOf'
+  | 'onPresenterChanged'
 > {
   // `SessionsMainExports.activate`; true when it wrote the rows or the selection.
   activate(sessionId: string): boolean;

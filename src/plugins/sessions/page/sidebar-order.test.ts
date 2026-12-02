@@ -24,6 +24,47 @@ function drawnSection(
   return `${claimed.section.id}: ${ids}`;
 }
 
+// Each claimed row's nest as `<id>:<depth>:<fold or ->`, in the section's order.
+function drawnNests(
+  claimed: ClaimedSection<OrderedRow, RowClaim<OrderedRow>>,
+): string[] {
+  return claimed.rows.map((row) => {
+    const nest = claimed.nests.get(row.sessionId);
+    return `${row.sessionId}:${nest?.depth}:${nest?.fold ?? '-'}`;
+  });
+}
+
+// A section entry's placement and the parent each of its rows names.
+interface SectionShape {
+  placement?: 'top' | 'end';
+  parents?: Record<string, string>;
+}
+
+// Rows p1 p2 c1 c2 c3, c1 and c2 naming p1 and c3 naming p2, all claimed by
+// `mgr`, stamped so the children are newer than their parents.
+const NESTING = {
+  rows: [
+    ['p1', 'alpha'],
+    ['p2', 'alpha'],
+    ['c1', 'alpha'],
+    ['c2', 'alpha'],
+    ['c3', 'alpha'],
+  ] satisfies [string, string][],
+  favorites: [],
+  stamps: { p1: 1, p2: 2, c1: 3, c2: 4, c3: 5 },
+  sections: [
+    [
+      'mgr',
+      0,
+      ['p1', 'p2', 'c1', 'c2', 'c3'],
+      { parents: { c1: 'p1', c2: 'p1', c3: 'p2' } },
+    ],
+  ] satisfies [string, number, string[], SectionShape][],
+  expectedFavorites: [],
+  expectedRecent: [],
+  expectedPlugins: ['mgr: p2 c3 p1 c2 c1'],
+};
+
 describe('sidebarSections', () => {
   it.each<{
     case: string;
@@ -31,10 +72,18 @@ describe('sidebarSections', () => {
     favorites: string[];
     stamps: Record<string, number>;
     projectStamps?: Record<string, number>;
-    sections?: [id: string, order: number, claimed: string[]][];
+    sections?: [
+      id: string,
+      order: number,
+      claimed: string[],
+      shape?: SectionShape,
+    ][];
+    folded?: string[];
+    expectedTop?: string[];
     expectedFavorites: string[];
     expectedRecent: string[];
     expectedPlugins?: string[];
+    expectedNests?: string[];
     expectedDrawn: string[];
   }>([
     {
@@ -255,6 +304,129 @@ describe('sidebarSections', () => {
       expectedPlugins: ['retro: f1'],
       expectedDrawn: ['f2', 'f1'],
     },
+    {
+      case: 'a top section draws before favorites',
+      rows: [
+        ['t1', 'alpha'],
+        ['f1', 'fav'],
+        ['r1', 'alpha'],
+        ['e1', 'alpha'],
+      ],
+      favorites: ['fav'],
+      stamps: {},
+      sections: [
+        ['top', 0, ['t1'], { placement: 'top' }],
+        ['end', 0, ['e1']],
+      ],
+      expectedTop: ['top: t1'],
+      expectedFavorites: ['fav*: f1'],
+      expectedRecent: ['alpha: r1'],
+      expectedPlugins: ['end: e1'],
+      expectedDrawn: ['t1', 'f1', 'r1', 'e1'],
+    },
+    {
+      case: 'children draw newest first under their parent',
+      ...NESTING,
+      expectedNests: [
+        'p2:0:open',
+        'c3:1:-',
+        'p1:0:open',
+        'c2:1:-',
+        'c1:1:-',
+      ],
+      expectedDrawn: ['p2', 'c3', 'p1', 'c2', 'c1'],
+    },
+    {
+      case: 'a parent the section does not claim makes a top row',
+      rows: [
+        ['c1', 'alpha'],
+        ['x', 'alpha'],
+      ],
+      favorites: [],
+      stamps: {},
+      sections: [['mgr', 0, ['c1'], { parents: { c1: 'x' } }]],
+      expectedFavorites: [],
+      expectedRecent: ['alpha: x'],
+      expectedPlugins: ['mgr: c1'],
+      expectedNests: ['c1:0:-'],
+      expectedDrawn: ['x', 'c1'],
+    },
+    {
+      case: 'a chain nests one level',
+      rows: [
+        ['a', 'alpha'],
+        ['b', 'alpha'],
+        ['c', 'alpha'],
+      ],
+      favorites: [],
+      stamps: { a: 1, b: 2, c: 3 },
+      sections: [['mgr', 0, ['a', 'b', 'c'], { parents: { b: 'a', c: 'b' } }]],
+      expectedFavorites: [],
+      expectedRecent: [],
+      expectedPlugins: ['mgr: c a b'],
+      expectedNests: ['c:0:-', 'a:0:open', 'b:1:-'],
+      expectedDrawn: ['c', 'a', 'b'],
+    },
+    {
+      case: 'a cycle draws both as top rows',
+      rows: [
+        ['a', 'alpha'],
+        ['b', 'alpha'],
+      ],
+      favorites: [],
+      stamps: {},
+      sections: [['mgr', 0, ['a', 'b'], { parents: { a: 'b', b: 'a' } }]],
+      expectedFavorites: [],
+      expectedRecent: [],
+      expectedPlugins: ['mgr: a b'],
+      expectedNests: ['a:0:-', 'b:0:-'],
+      expectedDrawn: ['a', 'b'],
+    },
+    {
+      case: 'a folded parent hides its children from the drawn order',
+      ...NESTING,
+      folded: ['p1'],
+      expectedNests: [
+        'p2:0:open',
+        'c3:1:-',
+        'p1:0:folded',
+        'c2:1:-',
+        'c1:1:-',
+      ],
+      expectedDrawn: ['p2', 'c3', 'p1'],
+    },
+    {
+      case: 'a folded id on a row with no children folds nothing',
+      ...NESTING,
+      folded: ['c3'],
+      expectedNests: [
+        'p2:0:open',
+        'c3:1:-',
+        'p1:0:open',
+        'c2:1:-',
+        'c1:1:-',
+      ],
+      expectedDrawn: ['p2', 'c3', 'p1', 'c2', 'c1'],
+    },
+    {
+      case: 'top sections order by order, a tie in registration order',
+      rows: [
+        ['a1', 'alpha'],
+        ['b1', 'alpha'],
+        ['c1', 'alpha'],
+      ],
+      favorites: [],
+      stamps: {},
+      sections: [
+        ['tb', 1, ['b1'], { placement: 'top' }],
+        ['ta', 0, ['a1'], { placement: 'top' }],
+        ['tc', 0, ['c1'], { placement: 'top' }],
+      ],
+      expectedTop: ['ta: a1', 'tc: c1', 'tb: b1'],
+      expectedFavorites: [],
+      expectedRecent: [],
+      expectedDrawn: ['a1', 'c1', 'b1'],
+    },
   ])(
     'sidebarSections_ordersSectionsGroupsAndRows: $case',
     ({
@@ -263,9 +435,12 @@ describe('sidebarSections', () => {
       stamps,
       projectStamps = {},
       sections: claims = [],
+      folded = [],
+      expectedTop = [],
       expectedFavorites,
       expectedRecent,
       expectedPlugins = [],
+      expectedNests,
       expectedDrawn,
     }) => {
       const sections = sidebarSections(
@@ -273,15 +448,28 @@ describe('sidebarSections', () => {
         favorites,
         new Map(Object.entries(stamps)),
         new Map(Object.entries(projectStamps)),
-        claims.map(([id, order, ids]): RowClaim<OrderedRow> => ({
-          id,
-          order,
-          claims: (row) => ids.includes(row.sessionId),
-        })),
+        claims.map(
+          ([id, order, ids, { placement, parents = {} } = {}]): RowClaim<
+            OrderedRow
+          > => ({
+            id,
+            order,
+            placement,
+            claims: (row) => ids.includes(row.sessionId),
+            parentOf: (row) => parents[row.sessionId] ?? null,
+          }),
+        ),
+        new Set(folded),
       );
+      expect(sections.top.map(drawnSection)).toEqual(expectedTop);
       expect(sections.favorites.map(drawnGroup)).toEqual(expectedFavorites);
       expect(sections.recent.map(drawnGroup)).toEqual(expectedRecent);
       expect(sections.plugins.map(drawnSection)).toEqual(expectedPlugins);
+      if (expectedNests !== undefined) {
+        expect(
+          [...sections.top, ...sections.plugins].flatMap(drawnNests),
+        ).toEqual(expectedNests);
+      }
       expect(drawnRows(sections).map((row) => row.sessionId)).toEqual(
         expectedDrawn,
       );
@@ -291,10 +479,12 @@ describe('sidebarSections', () => {
 
 describe('onlySection', () => {
   // Rows f1 in the favorite fav, r1 and r2 in recent proj, d1 and d2 claimed
-  // by demo; demo and retro registered, retro claiming nothing.
+  // by demo; demo, retro and the top section pinned registered, retro and
+  // pinned claiming nothing.
   const registered: RowClaim<OrderedRow>[] = [
     { id: 'demo', order: 0, claims: (row) => row.sessionId.startsWith('d') },
     { id: 'retro', order: 1000, claims: () => false },
+    { id: 'pinned', order: 0, placement: 'top', claims: () => false },
   ];
   const sections = sidebarSections(
     [
@@ -314,9 +504,15 @@ describe('onlySection', () => {
     ]),
     new Map(),
     registered,
+    new Set(),
   );
 
-  it.each<{ case: string; sectionId: string; expectedPlugins: string[] }>([
+  it.each<{
+    case: string;
+    sectionId: string;
+    expectedTop?: string[];
+    expectedPlugins: string[];
+  }>([
     {
       case: 'a held section with rows keeps them',
       sectionId: 'demo',
@@ -332,19 +528,27 @@ describe('onlySection', () => {
       sectionId: 'missing',
       expectedPlugins: [],
     },
+    {
+      case: 'a held top section returns in top',
+      sectionId: 'pinned',
+      expectedTop: ['pinned: '],
+      expectedPlugins: [],
+    },
   ])(
     'onlySection_EmptiesFavoritesAndRecent: $case',
-    ({ sectionId, expectedPlugins }) => {
+    ({ sectionId, expectedTop = [], expectedPlugins }) => {
       const only = onlySection(sections, registered, sectionId);
 
       expect({
         before: [...sections.favorites, ...sections.recent].map(drawnGroup),
         favorites: only.favorites.map(drawnGroup),
+        top: only.top.map(drawnSection),
         recent: only.recent.map(drawnGroup),
         plugins: only.plugins.map(drawnSection),
       }).toEqual({
         before: ['fav*: f1', 'proj: r1 r2'],
         favorites: [],
+        top: expectedTop,
         recent: [],
         plugins: expectedPlugins,
       });

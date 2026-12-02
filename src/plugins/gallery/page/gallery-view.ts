@@ -456,6 +456,7 @@ function tagCells(): SampleCell[][] {
   const tags: [string, TagTone][] = [
     ['Nit', 'neutral'],
     ['Recommended', 'accent'],
+    ['Lead', 'accent-outline'],
     ['On demand', 'info'],
     ['Running', 'running'],
     ['Applied', 'success'],

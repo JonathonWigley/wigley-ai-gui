@@ -24,6 +24,7 @@ import { createPaneTreeView } from '../../../shared/page/pane-tree/pane-tree-vie
 import {
   type RowActivity,
   type RowActivitySource,
+  type RowTag,
   type SessionPart,
   type SessionPopupView,
   type SessionRow,
@@ -42,6 +43,8 @@ import { type PaneSessions, shownElsewhere } from './pane-sessions';
 import { PREVIEW_STATE, previewRowState, previewSections } from './preview';
 import type { ProjectFavorites } from './project-favorites';
 import { createRowActivities } from './row-activities';
+import type { RowFolds } from './row-folds';
+import { createRowTags } from './row-tags';
 import type { SessionRecency } from './session-recency';
 import {
   mountSessionTabsView,
@@ -51,8 +54,10 @@ import {
   cursorAfterDraw,
   type CursorMove,
   drawnRows,
+  foldedParentOf,
   movedCursor,
   onlySection,
+  type RowNest,
   type SidebarSections,
   sidebarSections,
 } from './sidebar-order';
@@ -65,7 +70,8 @@ import {
 import { rowChanges, stepSession } from './tabs';
 
 // `activate` runs on a row click and `runFavorite` on a star's click, neither
-// while the preview shows; `selectTab` runs on a tab's click; `isModeShown`
+// while the preview shows; `runFoldRowAt` runs on a fold chevron's click,
+// except while the preview shows; `selectTab` runs on a tab's click; `isModeShown`
 // reads whether Sessions mode shows; `tabsChanged` runs after any change to a
 // session's tabs or their selection, or to its popups; `popupOpenedFromBar`
 // runs after a click on a hidden popup's bar entry opened it; `keys` draws the
@@ -86,7 +92,8 @@ import { rowChanges, stepSession } from './tabs';
 // last draw of main's rows;
 // `titleMaxLength` reads the setting
 // each row draw cuts a first-message title to; `recency` and `favorites` order
-// the side bar's rows; `uiState` holds the one drawer height; `drawerLeft`
+// the side bar's rows, and `folds` holds the rows the user folded;
+// `uiState` holds the one drawer height; `drawerLeft`
 // hands the keys from a session's drawer holding focus to the focused pane's
 // selected tab; the rest is what the sessions layout's kits read.
 export interface SessionsViewDeps extends Omit<
@@ -95,6 +102,7 @@ export interface SessionsViewDeps extends Omit<
 > {
   activate(sessionId: string): void;
   runFavorite(project: string): void;
+  runFoldRowAt(sessionId: string): void;
   selectTab(sessionId: string, tabId: string): void;
   isModeShown(): boolean;
   tabsChanged(): void;
@@ -112,6 +120,7 @@ export interface SessionsViewDeps extends Omit<
   titleMaxLength(): number;
   recency: SessionRecency;
   favorites: ProjectFavorites;
+  folds: RowFolds;
   uiState: UiState;
   drawerLeft(): void;
   // Writes `sessionsActivitySlot`, which holds the rows' activities.
@@ -128,7 +137,8 @@ export interface SessionsViewDeps extends Omit<
 
 // The Sessions list: the side bar's rows as a keyboard pane, its cursor a
 // session row apart from the selected one. `enter` gives the list the keys,
-// the cursor on the selected row, else the first drawn row, the rows box
+// the cursor on the selected row, else on its folded parent when a fold hides
+// it, else on the first drawn row, the rows box
 // focused, and returns the cursor's row; `leave` takes the cursor's ring and
 // prompt off, the cursor reading the selected row again, and returns whether
 // the list held the keys;
@@ -189,9 +199,20 @@ export interface SessionPanes {
 // real rows again. `setActivity` sets a source's activity for a session, as
 // `SessionsPageExports.setActivity` says, drawing the side bar again only when
 // the row's shown activity changed; `render` drops the activities of the rows
-// that left and hands the rows' changes to recency. `redrawRows` draws the side
+// that left, their tags and their folds, and hands the rows' changes to
+// recency. `setRowTag` sets a source's tag on a session's row, as
+// `SessionsPageExports.setRowTag` says, drawing the side bar again only when
+// the row's tags changed. `redrawRows` draws the side
 // bar's rows again, for a changed title length. `orderedRows` lists main's rows
-// the side bar draws, in its order, the preview's sample never among them.
+// the side bar draws, in its order, the preview's sample never among them, and
+// the focused pane's session at its place in its section while a fold hides it.
+// `toggleFold` folds or unfolds a row with nested rows and does nothing on any
+// other row; `listFold` does the same on a row with nested rows, folds a nested
+// row's parent, and logs `<label> has no nested rows` on any other row. A fold
+// logs `folded <label>` or `unfolded <label>`; one that hides the list
+// cursor's row moves the cursor to the folded row, and one that hides the
+// focused pane's session activates the folded row. While the preview shows,
+// each logs `fold ignored: the layout preview shows` and does nothing.
 // `showOnly` holds the side bar to one registered section, as
 // `SessionsPageExports.showOnly` says: while held, the list and `orderedRows`
 // walk that section's rows, and `claimed` holds main's rows the side bar does
@@ -225,12 +246,15 @@ export interface SessionsView {
     sourceId: string,
     activity: RowActivity | null,
   ): void;
+  setRowTag(sessionId: string, sourceId: string, tag: RowTag | null): void;
   redrawRows(): void;
   dispose(): void;
   orderedRows(): SessionRow[];
   showOnly(sectionId: string): Disposable;
   toggleFavorite(project: string): void;
   moveFavorite(project: string, by: 1 | -1): void;
+  toggleFold(sessionId: string): void;
+  listFold(sessionId: string): void;
 }
 
 // Sessions mode's two parts: the side bar of session rows, which the shell
@@ -279,6 +303,11 @@ export function mountSessionsView(deps: SessionsViewDeps): SessionsView {
           deps.runFavorite(project);
         }
       },
+      toggleFold(sessionId) {
+        if (preview === null) {
+          deps.runFoldRowAt(sessionId);
+        }
+      },
       dropped({ key: project, zone, index }, shownFavorites) {
         if (preview !== null) {
           return;
@@ -308,6 +337,7 @@ export function mountSessionsView(deps: SessionsViewDeps): SessionsView {
   // The session ids the last side bar draw drew, in order.
   let drawnOrder: string[] = [];
   const activities = createRowActivities(deps.activities);
+  const rowTags = createRowTags();
   const assigned = new Map<string, string | null>();
   let paneCount = 1;
 
@@ -323,11 +353,13 @@ export function mountSessionsView(deps: SessionsViewDeps): SessionsView {
       recency.stampsOf(rows),
       recency.projectStamps(),
       registered,
+      deps.folds.folded(),
     );
   };
 
   // The real rows' order with every registered section, each section's
-  // `claims` guarded so one that throws claims nothing and logs once per call.
+  // `claims` and `parentOf` guarded so one that throws claims nothing or names
+  // no parent and logs once per call.
   const allSections = () =>
     sectionsOf(guardedSections(deps.sections.parts(), deps.log));
 
@@ -388,6 +420,7 @@ export function mountSessionsView(deps: SessionsViewDeps): SessionsView {
       rowStateOf: (row) => ({
         title: shownTitle(row.titles, titleMax),
         activity: activities.top(row.sessionId),
+        tags: rowTags.tagsOf(row.sessionId),
         partTooltips: () => partTooltips(row.sessionId),
         onScreen: elsewhere.has(row.sessionId),
       }),
@@ -402,13 +435,13 @@ export function mountSessionsView(deps: SessionsViewDeps): SessionsView {
     ) ?? null;
 
   // The rows main's post-close selection skips: with no holder, the rows the
-  // sections claim, in drawn order; while one is held, main's rows `sections`
+  // sections claim, in draw order; while one is held, main's rows `sections`
   // does not draw, in state order.
   const claimedIds = (
     sections: SidebarSections<SessionRow, SidebarSection>,
   ): string[] => {
     if (holders.length === 0) {
-      return sections.plugins.flatMap((claimed) =>
+      return [...sections.top, ...sections.plugins].flatMap((claimed) =>
         claimed.rows.map((row) => row.sessionId),
       );
     }
@@ -463,13 +496,67 @@ export function mountSessionsView(deps: SessionsViewDeps): SessionsView {
     }
   };
 
+  // The nest of main's row `sessionId` in a shown section; null for a row no
+  // shown section holds.
+  const nestOf = (sessionId: string): RowNest | null => {
+    const sections = shownSections();
+    for (const claimed of [...sections.top, ...sections.plugins]) {
+      const nest = claimed.nests.get(sessionId);
+      if (nest !== undefined) {
+        return nest;
+      }
+    }
+    return null;
+  };
+
+  // Main's row `sessionId`, null for none.
+  const stateRowOf = (sessionId: string) =>
+    state?.rows.find((row) => row.sessionId === sessionId) ?? null;
+
+  // Whether the preview shows, logging that a fold did nothing.
+  const isFoldIgnoredByPreview = () => {
+    if (preview === null) {
+      return false;
+    }
+    deps.log('fold ignored: the layout preview shows');
+    return true;
+  };
+
+  // Folds or unfolds `sessionId`, a row with nested rows. A fold that hides
+  // the cursor's row moves the cursor to it, and one that hides the focused
+  // pane's session activates it.
+  const toggleFold = (sessionId: string) => {
+    const isFolded = deps.folds.toggle(sessionId);
+    const isHiddenByThisFold = (id: string | null) =>
+      isFolded && id !== null && nestOf(id)?.parentId === sessionId;
+    const hidesCursor = cursor.hasKeys && isHiddenByThisFold(cursor.sessionId);
+    const hidesFocused = isHiddenByThisFold(panes.focusedSessionId());
+    if (hidesCursor) {
+      cursor = { sessionId, hasKeys: true };
+    }
+    drawSidebar();
+    const row = stateRowOf(sessionId);
+    deps.log(`${isFolded ? 'folded' : 'unfolded'} ${row?.label ?? sessionId}`);
+    if (hidesCursor) {
+      deps.cursorMoved(drawnRowOf(sessionId));
+    }
+    if (hidesFocused) {
+      deps.activate(sessionId);
+    }
+  };
+
   const list: SessionList = {
     enter() {
       const drawn = sidebarDraw();
       const rows = drawnRows(drawn.sections);
       const selectedId = drawn.state?.selectedSessionId ?? null;
+      const hiddenBy =
+        selectedId === null ? null : foldedParentOf(drawn.sections, selectedId);
       const entry =
-        rows.find((row) => row.sessionId === selectedId) ?? rows[0] ?? null;
+        rows.find((row) => row.sessionId === selectedId) ??
+        rows.find((row) => row.sessionId === hiddenBy) ??
+        rows[0] ??
+        null;
       cursor = { sessionId: entry?.sessionId ?? null, hasKeys: true };
       drawSidebar();
       sidebar.focus();
@@ -635,9 +722,12 @@ export function mountSessionsView(deps: SessionsViewDeps): SessionsView {
     list,
     render(next) {
       const before = state?.rows ?? null;
-      for (const sessionId of rowChanges(before ?? [], next.rows).removed) {
+      const { removed } = rowChanges(before ?? [], next.rows);
+      for (const sessionId of removed) {
         activities.forget(sessionId);
+        rowTags.forget(sessionId);
       }
+      deps.folds.forget(removed);
       recency.rowsChanged(before, next.rows);
       state = next;
       drawSidebar();
@@ -674,6 +764,11 @@ export function mountSessionsView(deps: SessionsViewDeps): SessionsView {
         drawSidebar();
       }
     },
+    setRowTag(sessionId, sourceId, tag) {
+      if (rowTags.set(sessionId, sourceId, tag)) {
+        drawSidebar();
+      }
+    },
     redrawRows: () => drawSidebar(),
     dispose() {
       callEach<() => void>(
@@ -686,7 +781,7 @@ export function mountSessionsView(deps: SessionsViewDeps): SessionsView {
         (step) => step(),
       );
     },
-    orderedRows: () => drawnRows(shownSections()),
+    orderedRows: () => drawnRows(shownSections(), panes.focusedSessionId()),
     showOnly(sectionId) {
       const holder = { sectionId };
       holders.push(holder);
@@ -735,28 +830,61 @@ export function mountSessionsView(deps: SessionsViewDeps): SessionsView {
       drawSidebar();
       deps.log(`moved ${project} ${direction}`);
     },
+    toggleFold(sessionId) {
+      if (!isFoldIgnoredByPreview() && nestOf(sessionId)?.fold != null) {
+        toggleFold(sessionId);
+      }
+    },
+    listFold(sessionId) {
+      if (isFoldIgnoredByPreview()) {
+        return;
+      }
+      const nest = nestOf(sessionId);
+      if (nest?.fold != null) {
+        toggleFold(sessionId);
+        return;
+      }
+      if (nest?.parentId != null) {
+        toggleFold(nest.parentId);
+        return;
+      }
+      deps.log(`${stateRowOf(sessionId)?.label ?? sessionId} has no nested rows`);
+    },
   };
 }
 
-// `sections` with each `claims` wrapped: a throw counts as false for that row,
-// and the first throw of each section is logged.
+// `sections` with each `claims` and `parentOf` wrapped: a throw counts as
+// false or null for that row, and the first throw of each of the two per
+// section is logged.
 function guardedSections(
   sections: readonly SidebarSection[],
   log: PluginLog,
 ): SidebarSection[] {
   return sections.map((section) => {
-    let hasLogged = false;
+    let hasLoggedClaims = false;
+    let hasLoggedParentOf = false;
     return {
       ...section,
       claims(row) {
         try {
           return section.claims(row);
         } catch (error) {
-          if (!hasLogged) {
-            hasLogged = true;
+          if (!hasLoggedClaims) {
+            hasLoggedClaims = true;
             log(`section ${section.id} claims failed: ${errorText(error)}`);
           }
           return false;
+        }
+      },
+      parentOf(row) {
+        try {
+          return section.parentOf?.(row) ?? null;
+        } catch (error) {
+          if (!hasLoggedParentOf) {
+            hasLoggedParentOf = true;
+            log(`section ${section.id} parentOf failed: ${errorText(error)}`);
+          }
+          return null;
         }
       },
     };

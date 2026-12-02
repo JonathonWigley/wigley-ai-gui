@@ -23,6 +23,7 @@ import {
   sessionsViewSetup,
   stateOf,
 } from './sessions-view-fakes';
+import { drawnRows as orderedDrawnRows } from './sidebar-order';
 
 const WORKING: RowActivity = { word: 'working', tone: 'running', rank: 20 };
 
@@ -77,11 +78,19 @@ describe('sessions preview', () => {
     expect(new Set(rows.map((row) => row.harness))).toEqual(
       new Set(['claude', 'codex', null]),
     );
-    expect(
-      previewSections(PREVIEW_STATE).plugins.map((claimed) =>
-        claimed.rows.map((row) => row.sessionId),
-      ),
-    ).toEqual([['preview-6']]);
+    const sections = previewSections(PREVIEW_STATE);
+    const idsOf = (claimed: { rows: SessionRow[] }) =>
+      claimed.rows.map((row) => row.sessionId);
+    expect(sections.plugins.map(idsOf)).toEqual([['preview-6']]);
+    expect(sections.top.map(idsOf)).toEqual([
+      ['preview-7', 'preview-8', 'preview-9', 'preview-10', 'preview-11'],
+    ]);
+    const drawnIds = orderedDrawnRows(sections).map((row) => row.sessionId);
+    expect(drawnIds).toContain('preview-10');
+    expect(drawnIds).not.toContain('preview-11');
+    expect(previewRowState(sampleNamed('wigley-ai-gui 2'), 40).tags).toEqual([
+      { text: 'Lead', tone: 'accent-outline' },
+    ]);
   });
 
   it('previewRowState_SampleRows_AreNeverOnScreen', () => {
@@ -134,7 +143,8 @@ describe('sessions preview', () => {
 
     expect(activated).toEqual([]);
     expect(selected.classList.contains('is-selected')).toBe(true);
-    expect(rowsWhileShown).toHaveLength(PREVIEW_STATE.rows.length);
+    // The sample's folded parent hides one nested row.
+    expect(rowsWhileShown).toHaveLength(PREVIEW_STATE.rows.length - 1);
     const realRows = drawnRows(sideBar);
     expect(realRows).toHaveLength(1);
     expect(realRows[0].title).toContain('label real-3');
@@ -142,7 +152,7 @@ describe('sessions preview', () => {
 
   it.each([
     { by: 1 as const, selected: 'plugin-marketplace' },
-    { by: -1 as const, selected: 'wigley-agents 2' },
+    { by: -1 as const, selected: 'wigley-agents 4' },
   ])(
     'sessionsView_StepPreview_MovesSampleSelectionOnly (by $by)',
     ({ by, selected }) => {

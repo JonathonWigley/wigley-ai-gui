@@ -4,6 +4,7 @@ import type {
   DialogFramePart,
   DotStatus,
   PromptActionInput,
+  TagTone,
 } from '../../../shared/page/layout-host/kit';
 
 // The sessions layout contract: what a layout in `layouts/sessions/<name>/layout.js` draws Sessions mode's side bar,
@@ -14,10 +15,13 @@ import type {
 // its own parts.
 //
 // Panes. `sideBar` draws once per layout set, and `tabBar` once per session per layout set and again whenever another
-// plugin adds or removes a bar part. The app fills the side bar's `rows` with the `section`s: Favorites, Recent, then
-// each section another plugin registers that claims a row, by its order. Favorites and Recent always draw. The app fills
-// a Favorites or Recent `section`'s `groups` with one `group` per project and a `group`'s `rows` with that project's
-// `row`s; a plugin section's `groups` holds its `row`s directly, with no `group`, and is no drop zone. It fills each tab
+// plugin adds or removes a bar part. The app fills the side bar's `rows` with the `section`s: each section another
+// plugin registers with `placement: 'top'` that claims a row, Favorites, Recent, then each other section another plugin
+// registers that claims a row, each group of plugin sections by its order. Favorites and Recent always draw. The app
+// fills a Favorites or Recent `section`'s `groups` with one `group` per project and a `group`'s `rows` with that
+// project's `row`s; a plugin section's `groups` holds its `row`s directly, with no `group`, and is no drop zone: a
+// nested row (`depth` 1) comes right after its parent or the parent's other nested rows, and the rows of a folded
+// parent are left out. It fills each tab
 // bar's `strip` with one `tab` per tab of its session, replacing their children on each draw. A `row` places other plugins'
 // row parts and a `tabBar` their bar parts, each through its kit's `contributedParts`. The side bar's rows are the
 // Sessions list, which holds the keys in scope `sessions.sidebar` once Alt+h moves past the leftmost pane; the row
@@ -43,6 +47,8 @@ import type {
 //   keys act on the focused pane only;
 // - whether the empty text shows: `emptyText` draws only while the tab area shows no tab;
 // - the click on the star `favoriteToggle` places, which favorites or unfavorites the group's project;
+// - the click on the fold toggle `foldToggle` places, which folds or unfolds the row's nested rows and never activates
+//   the row;
 // - the `title` tooltip (`project`) on each group's `header` and the drag on it, the whole header being the drag source;
 // - `is-empty` on the element of a `section` with no groups;
 // - the plugin's own content in the header part `headerPart` places, which its plugin draws;
@@ -85,10 +91,21 @@ export interface ActivityInput {
   emphasis: 'raised' | 'urgent' | null;
 }
 
+// A tag a plugin puts on a session row: its text and tone.
+export interface RowTag {
+  text: string;
+  tone: TagTone;
+}
+
 // One session row. `title` is the session's title as the row shows it (the user's, else the agent's, else the first
 // message cut to the title length), null for none, which `default` draws as `New Chat`; `section` is the id of the
-// plugin section that claimed the row, null for a row in a project group, and `default` draws a claimed row muted with a
-// dashed accent edge; `label` is the session's folder label (`gamma 2`); `harness` is
+// plugin section that claimed the row, null for a row in a project group, and `default` draws a row a section placed
+// at the end claimed muted with a dashed accent edge, and a top section's rows as plain cards; `depth` is 1 for a row
+// nested under its parent, 0 for every other row, and `default` indents a nested row behind a vertical rule; `fold`
+// is `open` or `folded` on a row with nested rows, null on every other row, and `default` starts its title line with
+// the fold toggle (`chevron-down` open, `chevron-right` folded); `tags` are the tags plugins put on the row, in order,
+// which `default` draws on the title line before the activity label; `label` is the session's folder label
+// (`gamma 2`); `harness` is
 // the harness's name, '' for none; `marked` is true while something marked the row waits unviewed, and never on the selected row; `activity` is what the session is
 // doing, its word, its tone and its emphasis, null for none; `default` draws the word as a label, a Tag for attention, warning and
 // error or any emphasis, solid for `urgent`, gives a row with an emphasis a status edge in its tone,
@@ -96,7 +113,8 @@ export interface ActivityInput {
 // the focused one; `isPrompted` is true on the list cursor's row while the list holds the keys; no row is prompted while
 // the list does not hold the keys. `prompt` is the cursor prompt's actions, in order, empty on every row but the
 // prompted one: `s favorite  r rename  d close`, with `K up  J down` after the favorite key on a favorite project's row,
-// the favorite key then reading `unfavorite`. `default` draws them in a `span.session-row-actions` at the row's end,
+// the favorite key then reading `unfavorite`, and `za fold` first on a row with nested rows (`za unfold` on a folded
+// one). `default` draws them in a `span.session-row-actions` at the row's end,
 // one `kit.keyHint(parent, action.command, { label: action.label })` per action; a row that draws none shows no prompt.
 // The hints fire in `sessions.sidebar` and hide, keeping their space, in every other scope.
 export interface SessionRowInput {
@@ -108,21 +126,26 @@ export interface SessionRowInput {
   activity: ActivityInput | null;
   onScreen: boolean;
   section: string | null;
+  depth: number;
+  fold: 'open' | 'folded' | null;
+  tags: readonly RowTag[];
   isPrompted: boolean;
   prompt: readonly PromptActionInput[];
 }
 
-// One side bar section: Favorites and Recent always draw, then each plugin section that claims a row. `kind` is
-// `plugin` for a section another plugin registered; `id` is the kind for Favorites and Recent, the registration's id for
-// a plugin section; `label` is its name (`Favorites`, `Recent`, the registration's label); `dropHint` says what dropping
-// a group into it does, shown while it is empty and a group is dragged, '' for a plugin section; `isEmpty` is true
-// while it holds no groups, and never for a plugin section.
+// One side bar section: each plugin section placed at the top that claims a row, Favorites and Recent, which always
+// draw, then each other plugin section that claims a row. `kind` is `plugin` for a section another plugin registered;
+// `id` is the kind for Favorites and Recent, the registration's id for a plugin section; `label` is its name
+// (`Favorites`, `Recent`, the registration's label); `dropHint` says what dropping a group into it does, shown while it
+// is empty and a group is dragged, '' for a plugin section; `isEmpty` is true while it holds no groups, and never for a
+// plugin section; `placement` is `top` or `end` for a plugin section, null for Favorites and Recent.
 export interface SectionInput {
   kind: 'favorites' | 'recent' | 'plugin';
   id: string;
   label: string;
   dropHint: string;
   isEmpty: boolean;
+  placement: 'top' | 'end' | null;
 }
 
 // One project's group. `project` is its name; `count` is how many rows it holds; `isFavorite` is true for a favorite
@@ -207,14 +230,16 @@ export interface SessionsPart {
   element: HTMLElement;
 }
 
-// `rows` is the box the app fills with the `section`s: Favorites, Recent, then each plugin section that claims a row, by
-// its order; a child of `element`.
+// `rows` is the box the app fills with the `section`s: each plugin section placed at the top that claims a row,
+// Favorites, Recent, then each other plugin section that claims a row, each group of plugin sections by its order; a
+// child of `element`.
 export interface SideBarPane extends SessionsPart {
   rows: HTMLElement;
 }
 
 // `groups` is the box the app fills with one `group` per project, and a drop zone while a group is dragged; a plugin
-// section's `groups` holds its `row`s directly, with no `group`, and is no drop zone. A child of `element`.
+// section's `groups` holds its `row`s directly, with no `group`, each nested row right after its parent, and is no
+// drop zone. A child of `element`.
 export interface SectionPane extends SessionsPart {
   groups: HTMLElement;
 }
@@ -273,6 +298,11 @@ export interface RowKit extends SessionsKit {
   // draws nothing. A second call throws `row placed contributed parts twice`, so the row draws with `default`. The
   // holder lays its parts on one line, each part keeping its content's width.
   contributedParts(parent: HTMLElement): HTMLElement;
+  // `button.session-row-fold`: the fold toggle, `chevron-down` labelled `Fold` on an open row, `chevron-right` labelled
+  // `Unfold` on a folded one, appended to `parent`. A row that leaves it out has no chevron to click. A second call
+  // throws `foldToggle placed twice`, and a call on a row whose `fold` is null throws `foldToggle on a row with no
+  // nested rows`, so the row draws with `default`.
+  foldToggle(parent: HTMLElement): HTMLElement;
 }
 
 export interface SectionKit extends SessionsKit {
