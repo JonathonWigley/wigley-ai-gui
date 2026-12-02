@@ -57,7 +57,9 @@ function controlText(
     return null;
   }
   const { value } = control;
-  return control.choices.find((choice) => choice.value === value)?.label ?? value;
+  return (
+    control.choices.find((choice) => choice.value === value)?.label ?? value
+  );
 }
 
 // The agent box's token count: `126k`, `1.2M` from 999 500 up.

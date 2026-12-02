@@ -232,7 +232,13 @@ describe('roundType', () => {
     {
       case: "the reviewer's answers handed back",
       payload: (round: Round, body: FormBody) =>
-        roundType.handedBackPayload(round, 'submitted', body, false, 'reviewer'),
+        roundType.handedBackPayload(
+          round,
+          'submitted',
+          body,
+          false,
+          'reviewer',
+        ),
       answeredBy: 'reviewer',
       handedBack: true,
     },

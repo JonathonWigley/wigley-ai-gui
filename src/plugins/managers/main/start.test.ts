@@ -153,7 +153,11 @@ function closedEvent(sessionId: string) {
     hostSessionId: `host-${sessionId}`,
     projectDir: `/projects/${sessionId}`,
     profile: 'work',
-    titles: { user: TITLES[sessionId] ?? null, agent: null, firstMessage: null },
+    titles: {
+      user: TITLES[sessionId] ?? null,
+      agent: null,
+      firstMessage: null,
+    },
     sent: true,
     headless: false,
     reason: 'user',
@@ -240,11 +244,18 @@ async function startPart(options: PartOptions = {}) {
                 },
               });
             },
-            sendIntoTurn: async (sessionId: string, message: { text: string }) => {
+            sendIntoTurn: async (
+              sessionId: string,
+              message: { text: string },
+            ) => {
               intoTurn.push([sessionId, message.text]);
               return true;
             },
-            pickControl: (sessionId: string, controlId: string, value: string) => {
+            pickControl: (
+              sessionId: string,
+              controlId: string,
+              value: string,
+            ) => {
               picks.push([sessionId, controlId, value]);
             },
           }) as unknown as ChatMainExports,
@@ -329,9 +340,7 @@ async function startPart(options: PartOptions = {}) {
         });
     },
     enterDemo: () => {
-      const step = demoSteps
-        .list()
-        .find(({ id }) => id === 'managers.section');
+      const step = demoSteps.list().find(({ id }) => id === 'managers.section');
       if (step === undefined) {
         throw new Error('managers registered no managers.section step');
       }
@@ -376,7 +385,10 @@ function publishChat(part: Part, controlsOf: Record<string, SessionControl[]>) {
   const sessions = part.state.publish(chatSessionSlot);
   for (const [rowId, list] of Object.entries(controlsOf)) {
     controls.set(rowId, list);
-    sessions.set(rowId, { running: false, activity: 'idle' } as ChatSessionInfo);
+    sessions.set(rowId, {
+      running: false,
+      activity: 'idle',
+    } as ChatSessionInfo);
   }
   return controls;
 }
@@ -524,7 +536,10 @@ describe('managersMainPart', () => {
     await flush();
 
     const both = {
-      managers: { r1: { answersForms: false, workerRules: '' }, r2: { answersForms: false, workerRules: '' } },
+      managers: {
+        r1: { answersForms: false, workerRules: '' },
+        r2: { answersForms: false, workerRules: '' },
+      },
       workers: {},
     };
     expect({
@@ -591,7 +606,10 @@ describe('managersMainPart', () => {
           openedEvent('n', { startedBy: 'm' }),
         );
       },
-      lines: ['manager tagged: Docs', 'worker linked at launch: New work → Docs'],
+      lines: [
+        'manager tagged: Docs',
+        'worker linked at launch: New work → Docs',
+      ],
     },
     {
       given: 'a manager with one worker closed',
@@ -693,17 +711,20 @@ describe('managersMainPart', () => {
       },
       workers: { w: 'm', d2: 'd1', d3: 'd1', d4: 'd1', d6: 'd5' },
     };
-    expect({ stage: stage.sessions, withDemo, afterClose, afterDispose }).toEqual(
-      {
-        stage: { boss: 'd1', audit: 'd5' },
-        withDemo: demoLinked,
-        afterClose: {
-          slot: demoLinked,
-          released: { events: [], messages: [] },
-        },
-        afterDispose: LINKED,
+    expect({
+      stage: stage.sessions,
+      withDemo,
+      afterClose,
+      afterDispose,
+    }).toEqual({
+      stage: { boss: 'd1', audit: 'd5' },
+      withDemo: demoLinked,
+      afterClose: {
+        slot: demoLinked,
+        released: { events: [], messages: [] },
       },
-    );
+      afterDispose: LINKED,
+    });
     expect(parsed(await part.fileAfterStop())).toEqual(LINKED);
   });
 
@@ -777,7 +798,9 @@ describe('managersMainPart', () => {
     const stopped = part.riskyReason(run);
 
     expect({ linked, demo, stopped }).toEqual({
-      linked: expect.stringMatching(/^manager "Docs" runs the clearAndMake action of its worker "Fix login"/),
+      linked: expect.stringMatching(
+        /^manager "Docs" runs the clearAndMake action of its worker "Fix login"/,
+      ),
       demo: null,
       stopped: null,
     });

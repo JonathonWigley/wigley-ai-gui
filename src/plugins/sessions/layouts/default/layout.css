@@ -346,16 +346,24 @@
    on-screen keep their rules; the edge stays accent: the class twice outranks
    the selected and on-screen `border-color`, and ties the hover rules' and wins
    by coming after them. */
-.session-section--end .ui-row.session-row.session-row--claimed:not(.session-row--slim) {
+.session-section--end
+  .ui-row.session-row.session-row--claimed:not(.session-row--slim) {
   border-inline-start: var(--wg-indicator-width) dashed var(--wg-accent);
 }
 
-.session-section--end .ui-row.session-row.session-row--claimed.session-row--claimed:not(.session-row--slim) {
+.session-section--end
+  .ui-row.session-row.session-row--claimed.session-row--claimed:not(
+    .session-row--slim
+  ) {
   border-inline-start-color: var(--wg-accent);
 }
 
 .session-section--end
-  .ui-row.session-row.session-row--claimed:not(.is-selected, .is-hover, :hover) {
+  .ui-row.session-row.session-row--claimed:not(
+    .is-selected,
+    .is-hover,
+    :hover
+  ) {
   background: transparent;
 }
 

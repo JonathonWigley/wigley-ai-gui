@@ -77,6 +77,7 @@ With no domain, the standing checklist (step 5) is the ledger.
    Settle the route yourself and show it as a Decided notice. Ask the user only when the route is a decision the user
    owns, such as scope or a new rule for all managers, or when you cannot restate the request in one sentence without
    a guess.
+
 3. **States**: `new`, `routed`, `in progress`, then `done`, `parked` or `dropped`. Only the user drops a row. After
    capture, change only a row's state, owner and evidence. Close a row as `done` only with evidence: a reply, a
    commit, a follow-up line, a rule edit or a worker's `result`. A self-report of progress is not evidence.

@@ -182,7 +182,10 @@ describe('createBoardFeed', () => {
           },
         ],
       },
-      managers: { managers: { rA: { answersForms: false, workerRules: '' } }, workers: { rB: 'rA' } },
+      managers: {
+        managers: { rA: { answersForms: false, workerRules: '' } },
+        workers: { rB: 'rA' },
+      },
     });
     feed.noteTouched('rA', 'main', ['/r/c2/src/a.ts']);
     feed.noteTouched('rC', 'main', ['/r/c2/src/c.ts']);
@@ -228,14 +231,17 @@ describe('createBoardFeed', () => {
       worker: 'rA',
       expected: 'session rZ',
     },
-  ])('rows_ManagerNamedByTheRoster: $name', async ({ workers, worker, expected }) => {
-    const feed = feedOver({
-      managers: { managers: {}, workers },
-    });
-    await trackAll(feed, ['rA', 'rB', 'rC']);
+  ])(
+    'rows_ManagerNamedByTheRoster: $name',
+    async ({ workers, worker, expected }) => {
+      const feed = feedOver({
+        managers: { managers: {}, workers },
+      });
+      await trackAll(feed, ['rA', 'rB', 'rC']);
 
-    expect(rowOf(feed.rows('a'), worker).manager).toBe(expected);
-  });
+      expect(rowOf(feed.rows('a'), worker).manager).toBe(expected);
+    },
+  );
 
   it('refresh_ThrottlesAndForgets: three refreshes inside the window read git twice', async () => {
     const feed = feedOver();

@@ -897,7 +897,13 @@ describe('roundType.payload', () => {
   });
 
   it('tells a draft caller to keep waiting', () => {
-    const payload = roundType.payload(roundOf(1), 'draft', body([]), false, 'user');
+    const payload = roundType.payload(
+      roundOf(1),
+      'draft',
+      body([]),
+      false,
+      'user',
+    );
 
     expect(payload.next).toContain('collect_last_round');
   });
@@ -1400,8 +1406,7 @@ describe('roundType.payload free text', () => {
         body([], { note: 'hello' }),
         false,
         'user',
-      )
-        .note,
+      ).note,
     ).toBe('hello');
   });
 
@@ -1993,14 +1998,17 @@ describe('reviewedRound', () => {
         recommend_action: 'leave_it',
       }),
     },
-  ])('reviewedRound_Overrides_ChangesTheItem: $case', ({ items, kind, item }) => {
-    const round = reviewRound();
+  ])(
+    'reviewedRound_Overrides_ChangesTheItem: $case',
+    ({ items, kind, item }) => {
+      const round = reviewRound();
 
-    const reviewed = reviewedRound(BUILT_IN_KINDS, round, items, '');
+      const reviewed = reviewedRound(BUILT_IN_KINDS, round, items, '');
 
-    expect(reviewed.items[kind]).toEqual([item(round)]);
-    expect(reviewed.overview).toBe('Two things.');
-  });
+      expect(reviewed.items[kind]).toEqual([item(round)]);
+      expect(reviewed.overview).toBe('Two things.');
+    },
+  );
 
   // Breaks if a refused field passes, or an entry naming no item is skipped.
   it.each([
@@ -2106,23 +2114,23 @@ describe('fingerprintContent', () => {
         layout,
       })),
     ),
-  )('fingerprintContent_ParsesBackToTheItem: $id, layout $layout', ({
-    id,
-    layout,
-  }) => {
-    const kind = builtInKind(id);
-    const at = { at: 'item', kind: id, number: 1 } as const;
-    const withLayout = (args: object) =>
-      layout === null ? args : { ...args, layout };
-    const item = kind.parse(withLayout(fixtures[id] ?? {}), at);
+  )(
+    'fingerprintContent_ParsesBackToTheItem: $id, layout $layout',
+    ({ id, layout }) => {
+      const kind = builtInKind(id);
+      const at = { at: 'item', kind: id, number: 1 } as const;
+      const withLayout = (args: object) =>
+        layout === null ? args : { ...args, layout };
+      const item = kind.parse(withLayout(fixtures[id] ?? {}), at);
 
-    expect(
-      kind.parse(
-        withLayout(kind.fingerprintContent(item) as Record<string, unknown>),
-        at,
-      ),
-    ).toEqual(item);
-  });
+      expect(
+        kind.parse(
+          withLayout(kind.fingerprintContent(item) as Record<string, unknown>),
+          at,
+        ),
+      ).toEqual(item);
+    },
+  );
 });
 
 // Breaks if an approving choice can be answered by the reviewer, or a kind

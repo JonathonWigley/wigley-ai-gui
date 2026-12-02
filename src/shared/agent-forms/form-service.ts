@@ -1477,8 +1477,11 @@ function findHeld<Form, Body, Payload>(
 }
 
 // An open form whose user's submit is held, with that submit.
-interface OwnedHeldSubmit<Form, Body, Payload>
-  extends OwnedOpenForm<Form, Body, Payload> {
+interface OwnedHeldSubmit<Form, Body, Payload> extends OwnedOpenForm<
+  Form,
+  Body,
+  Payload
+> {
   held: HeldSubmit<Body>;
 }
 

@@ -116,8 +116,20 @@ export const PREVIEW_STATE: SessionsState = {
     sampleRow('preview-7', 'wigley-ai-gui 2', 'wigley-ai-gui', 'claude', false),
     sampleRow('preview-8', 'wigley-ai-gui 3', 'wigley-ai-gui', 'claude', false),
     sampleRow('preview-9', 'wigley-agents 3', 'wigley-agents', 'codex', false),
-    sampleRow('preview-10', 'wigley-agents 4', 'wigley-agents', 'claude', false),
-    sampleRow('preview-11', 'wigley-agents 5', 'wigley-agents', 'claude', false),
+    sampleRow(
+      'preview-10',
+      'wigley-agents 4',
+      'wigley-agents',
+      'claude',
+      false,
+    ),
+    sampleRow(
+      'preview-11',
+      'wigley-agents 5',
+      'wigley-agents',
+      'claude',
+      false,
+    ),
   ],
   selectedSessionId: 'preview-1',
 };

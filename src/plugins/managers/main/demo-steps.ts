@@ -8,7 +8,11 @@ export interface ManagersDemoDeps {
 
 // The demo sessions, launched in this order: two managers, each followed by its workers.
 const BOSS = 'Auri Build Master';
-const BOSS_WORKERS = ['Auri 1.1 Remove TUI', 'Auri 1.6 Transport', 'ACP Adapter'];
+const BOSS_WORKERS = [
+  'Auri 1.1 Remove TUI',
+  'Auri 1.6 Transport',
+  'ACP Adapter',
+];
 const AUDIT = 'Agent Docs Audit';
 const AUDIT_WORKERS = ['Audit the skills folder'];
 

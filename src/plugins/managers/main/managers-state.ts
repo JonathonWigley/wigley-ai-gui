@@ -61,10 +61,7 @@ function untagged(state: ManagersState, managerId: string): ManagersOutcome {
   const managers = withoutEntries(state.managers, (id) => id === managerId);
   const releasedCount =
     Object.keys(state.workers).length - Object.keys(workers).length;
-  return changed(
-    { managers, workers },
-    { managerId, workers: releasedCount },
-  );
+  return changed({ managers, workers }, { managerId, workers: releasedCount });
 }
 
 function linked(
@@ -154,7 +151,10 @@ export function setWorkerRules(
     return SAME;
   }
   return changed({
-    managers: { ...state.managers, [managerId]: { ...manager, workerRules: rules } },
+    managers: {
+      ...state.managers,
+      [managerId]: { ...manager, workerRules: rules },
+    },
     workers: state.workers,
   });
 }

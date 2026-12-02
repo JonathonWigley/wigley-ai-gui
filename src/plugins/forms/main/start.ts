@@ -410,25 +410,17 @@ function startOverOrigins(
   for (const ownerId of held.all().keys()) {
     held.delete(ownerId);
   }
-  const {
-    forms,
-    agents,
-    hold,
-    samples,
-    preview,
-    presenter,
-    flushed,
-    shown,
-  } = createForms(
-    api,
-    sessions,
-    chat,
-    roundType,
-    kinds,
-    layoutNames,
-    tracker,
-    held,
-  );
+  const { forms, agents, hold, samples, preview, presenter, flushed, shown } =
+    createForms(
+      api,
+      sessions,
+      chat,
+      roundType,
+      kinds,
+      layoutNames,
+      tracker,
+      held,
+    );
   const reviewTools = createReviewTools({ service: agents, sessions, kinds });
   api.channel.handle('openPreview', () => preview.open());
   registerDemoSteps(api.services, {

@@ -175,7 +175,12 @@ describe('createManagerControls', () => {
       session: 'idle',
       controls: [
         MODEL,
-        { id: 'effort', label: 'Effort', choices: EFFORT.choices, value: 'low' },
+        {
+          id: 'effort',
+          label: 'Effort',
+          choices: EFFORT.choices,
+          value: 'low',
+        },
       ],
       calls: [MODEL_CALL],
       log: [SET_MODEL, 'effort left as it is on Boss: no effort control'],

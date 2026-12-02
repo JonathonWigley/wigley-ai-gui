@@ -960,8 +960,7 @@ describe('sessions view side bar', () => {
       isParentFoldable: drawnRowOf(setup, 'p1').classList.contains(
         'session-row--foldable',
       ),
-      isTopPlaced:
-        findAll(setup.sideBar, 'session-section--top').length === 1,
+      isTopPlaced: findAll(setup.sideBar, 'session-section--top').length === 1,
     }).toEqual({
       drawn: ['p1', 'c1', 'f1', 'x'],
       ordered: ['p1', 'c1', 'f1', 'x'],
@@ -1086,7 +1085,8 @@ describe('sessions view side bar', () => {
   }>([
     {
       case: 'the focused pane shows the hidden row',
-      show: (setup) => setup.view.panes.load(setup.view.panes.focusedPaneId(), 'c1'),
+      show: (setup) =>
+        setup.view.panes.load(setup.view.panes.focusedPaneId(), 'c1'),
       ordered: ['p1', 'c1', 'f1', 'x'],
     },
     {

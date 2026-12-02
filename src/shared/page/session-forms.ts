@@ -262,9 +262,7 @@ export function sessionPaneView<FormView extends string>(
   ) {
     return 'idle';
   }
-  return form.sessionId === state.activeSessionId
-    ? paneView(state)
-    : formView;
+  return form.sessionId === state.activeSessionId ? paneView(state) : formView;
 }
 
 // Returns `state` itself when `change` returns the form it was given.

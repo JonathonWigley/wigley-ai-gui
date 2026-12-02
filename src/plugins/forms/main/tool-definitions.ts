@@ -133,7 +133,7 @@ const PASS_ROUND_DESCRIPTION =
   "each held form's round id, items and recommendations; name the round in " +
   'round_id. In items, change a recommendation where you know better: kind ' +
   'and index (1-based within that kind) name the item; recommend sets the ' +
-  'recommended choice of a question or a finding, rationale a question\'s ' +
+  "recommended choice of a question or a finding, rationale a question's " +
   "rationale, and recommend_action a finding's recommended action (send " +
   'recommend too when that action has choices). Items you leave out keep the ' +
   "asking agent's recommendation. note draws under the form's overview. The " +

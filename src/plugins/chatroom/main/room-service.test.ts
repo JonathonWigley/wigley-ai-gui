@@ -1905,8 +1905,7 @@ const HIERARCHY_LINES: ReportingLines = {
   reportsTo: (rowId) => REPORTS_TO[rowId] ?? null,
   isReportedTo: (rowId) => rowId === 'm1' || rowId === 'm2',
   name: (rowId) =>
-    HIERARCHY.find((participant) => participant.rowId === rowId)?.name ??
-    rowId,
+    HIERARCHY.find((participant) => participant.rowId === rowId)?.name ?? rowId,
 };
 const W2_OUTSIDE_W1A_LINE =
   '"W2" is outside your reporting line: you report to "M1". Address "M1", or a session that also reports to "M1".';
@@ -1935,9 +1934,7 @@ describe('createRoomService reporting lines', () => {
       ),
     );
     const reply = (to: string[], body: string) =>
-      over.post(
-        postBy(w1a, { kind: 'answer', replyTo: asked.id, to, body }),
-      );
+      over.post(postBy(w1a, { kind: 'answer', replyTo: asked.id, to, body }));
 
     const toAsker = await reply(['P'], 'build 12');
     const toThread = await reply([], 'build 13');

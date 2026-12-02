@@ -83,9 +83,7 @@ const OPTIONS: ContributeToolsOptions = { mainAgentOnly: true };
 
 // The contribution over one live session `a`, its tool list read from
 // `toolList`, recording each forms session it starts.
-function setup(
-  toolList: () => ToolDefinition[] = () => [tool('ask_round')],
-) {
+function setup(toolList: () => ToolDefinition[] = () => [tool('ask_round')]) {
   const recorded = recordingSessions([agentSession('a')]);
   const formsSessions: FormsSession[] = [];
   const logLines: string[] = [];

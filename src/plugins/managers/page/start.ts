@@ -169,8 +169,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     const picker = services.picker.create();
 
     const stateSlot = api.state.read(managersStateSlot);
-    const state = (): ManagersState =>
-      stateSlot.get() ?? EMPTY_MANAGERS_STATE;
+    const state = (): ManagersState => stateSlot.get() ?? EMPTY_MANAGERS_STATE;
     const rows = api.state.read(sessionsRowsSlot);
     const activities = api.state.read(sessionsActivitySlot);
     const heldRounds = api.state.read(formsHeldSlot);
@@ -233,7 +232,11 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       (chatSessions.get(rowId)?.activeTime.since ?? null) !== null;
 
     // Draws the worker's line; a draw that is not the tick logs its text when it changed.
-    const drawLine = (sessionId: string, holder: HeldWrapper, isTick: boolean) => {
+    const drawLine = (
+      sessionId: string,
+      holder: HeldWrapper,
+      isTick: boolean,
+    ) => {
       clearWrapper(holder);
       const row = rows.get(sessionId);
       if (row === undefined || !Object.hasOwn(state().workers, sessionId)) {
@@ -554,9 +557,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       const selected =
         currentManager === null
           ? 0
-          : choices.findIndex(
-              (choice) => choice.managerId === currentManager,
-            );
+          : choices.findIndex((choice) => choice.managerId === currentManager);
       picker.open<PickerChoice>({
         title: PICKER_TITLE,
         items: choices,

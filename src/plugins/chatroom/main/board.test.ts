@@ -424,7 +424,11 @@ describe('buildBoard', () => {
     managers: Map<string, string>;
     expected: string | null;
   }>([
-    { name: 'a worker row', managers: new Map([['A', 'Boss']]), expected: 'Boss' },
+    {
+      name: 'a worker row',
+      managers: new Map([['A', 'Boss']]),
+      expected: 'Boss',
+    },
     {
       name: 'another row is the worker',
       managers: new Map([['B', 'Boss']]),

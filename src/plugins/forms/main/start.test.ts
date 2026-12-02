@@ -1009,10 +1009,7 @@ function callTool(
 }
 
 function payloadOf(result: ToolResult): Record<string, unknown> {
-  return JSON.parse(result.content[0]?.text ?? '{}') as Record<
-    string,
-    unknown
-  >;
+  return JSON.parse(result.content[0]?.text ?? '{}') as Record<string, unknown>;
 }
 
 // The id of the worker's one held round; '' when none is held.
@@ -1659,17 +1656,20 @@ describe('presenter route', () => {
       shownIn: [PRESENTER],
       isHeld: false,
     },
-  ])('holdDecision_ $case', async ({ setup, shownIn: shownSessions, isHeld }) => {
-    const routed = startRouted(setup);
+  ])(
+    'holdDecision_ $case',
+    async ({ setup, shownIn: shownSessions, isHeld }) => {
+      const routed = startRouted(setup);
 
-    callAskRound(routed.worker);
-    await flush();
+      callAskRound(routed.worker);
+      await flush();
 
-    expect(shownIn(routed)).toEqual(shownSessions);
-    expect(routed.held.get(WORKER)?.length ?? 0).toBe(isHeld ? 1 : 0);
-    expect(routed.sent).toEqual([]);
-    await routed.harness.stop();
-  });
+      expect(shownIn(routed)).toEqual(shownSessions);
+      expect(routed.held.get(WORKER)?.length ?? 0).toBe(isHeld ? 1 : 0);
+      expect(routed.sent).toEqual([]);
+      await routed.harness.stop();
+    },
+  );
 
   it('heldRound_OwnerCancels_LeavesTheSlot', async () => {
     const routed = startRouted();
@@ -1736,27 +1736,30 @@ describe('presenter route', () => {
       events: ['chat.turnStarted', 'chat.turnFinished'],
       shownSessions: [PRESENTER],
     },
-  ])('heldRound_TurnEnds_ $case', async ({ intoTurn, events, shownSessions }) => {
-    const routed = startRouted({ intoTurn });
-    callAskRound(routed.worker);
-    await flush();
+  ])(
+    'heldRound_TurnEnds_ $case',
+    async ({ intoTurn, events, shownSessions }) => {
+      const routed = startRouted({ intoTurn });
+      callAskRound(routed.worker);
+      await flush();
 
-    for (const event of events) {
-      routed.harness.emit(
-        event,
-        event === 'chat.turnFinished'
-          ? { sessionId: PRESENTER, how: 'idle' }
-          : { sessionId: PRESENTER },
+      for (const event of events) {
+        routed.harness.emit(
+          event,
+          event === 'chat.turnFinished'
+            ? { sessionId: PRESENTER, how: 'idle' }
+            : { sessionId: PRESENTER },
+        );
+      }
+      await flush();
+
+      expect(shownIn(routed)).toEqual(shownSessions);
+      expect(routed.held.get(WORKER)?.length ?? 0).toBe(
+        shownSessions.length === 0 ? 1 : 0,
       );
-    }
-    await flush();
-
-    expect(shownIn(routed)).toEqual(shownSessions);
-    expect(routed.held.get(WORKER)?.length ?? 0).toBe(
-      shownSessions.length === 0 ? 1 : 0,
-    );
-    await routed.harness.stop();
-  });
+      await routed.harness.stop();
+    },
+  );
 
   it('heldRound_HoldMoves_TellsTheNewPresenter', async () => {
     const routed = startRouted();

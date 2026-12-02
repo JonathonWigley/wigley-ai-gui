@@ -23,10 +23,7 @@ const LARGE: DeclaredWorkflow = {
   pluginName: 'p',
   planFormat: null,
   decl: {
-    stages: [
-      { id: 'planReady', auto: 'clearAndMake' },
-      { id: 'featureRun' },
-    ],
+    stages: [{ id: 'planReady', auto: 'clearAndMake' }, { id: 'featureRun' }],
   } as unknown as WorkflowDecl,
 };
 
@@ -82,25 +79,28 @@ describe('makeExemption', () => {
       reason: null,
     },
     {
-      given: "the same command id of another plugin",
+      given: 'the same command id of another plugin',
       run: { plugin: 'docs' },
       reason: null,
     },
-  ])('makeExemption_Conditions: $given', ({ run, stage, notDeclared, reason }) => {
-    const workerStage = stage === undefined ? 'planReady' : stage;
-    const flows: Record<string, SessionFlow> = {};
-    if (workerStage !== null) {
-      flows['row-w'] = flowAt(workerStage);
-    }
-    const exemption = makeExemption({
-      state: () => STATE,
-      flows: keyedReader(flows),
-      declared: keyedReader(
-        notDeclared === true ? {} : { [LARGE.id]: LARGE },
-      ),
-      title: (rowId) => TITLES[rowId] ?? rowId,
-    });
+  ])(
+    'makeExemption_Conditions: $given',
+    ({ run, stage, notDeclared, reason }) => {
+      const workerStage = stage === undefined ? 'planReady' : stage;
+      const flows: Record<string, SessionFlow> = {};
+      if (workerStage !== null) {
+        flows['row-w'] = flowAt(workerStage);
+      }
+      const exemption = makeExemption({
+        state: () => STATE,
+        flows: keyedReader(flows),
+        declared: keyedReader(
+          notDeclared === true ? {} : { [LARGE.id]: LARGE },
+        ),
+        title: (rowId) => TITLES[rowId] ?? rowId,
+      });
 
-    expect(exemption({ ...BASE_RUN, ...run })).toBe(reason);
-  });
+      expect(exemption({ ...BASE_RUN, ...run })).toBe(reason);
+    },
+  );
 });

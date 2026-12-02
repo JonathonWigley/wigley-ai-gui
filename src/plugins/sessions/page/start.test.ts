@@ -1595,7 +1595,12 @@ describe('the sessions list in the page part', () => {
       folded: ['p1'],
       line: 'folded label p1',
     },
-    { case: "a child's id folds nothing", sessionId: 'c1', folded: [], line: null },
+    {
+      case: "a child's id folds nothing",
+      sessionId: 'c1',
+      folded: [],
+      line: null,
+    },
     {
       case: "a childless row's id folds nothing",
       sessionId: 's3',

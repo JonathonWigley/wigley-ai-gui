@@ -83,8 +83,7 @@ export function restoreRound(
   kinds: PageKindTable,
   log: PluginLog,
 ): RoundState {
-  const { roundId, sessionId, ownerSessionId, label, round, draft } =
-    presented;
+  const { roundId, sessionId, ownerSessionId, label, round, draft } = presented;
   const itemAnswers: Record<ItemKind, readonly unknown[]> = {};
   for (const kind of kinds.kinds()) {
     const { id, bodyKey } = kind.spec;

@@ -43,9 +43,7 @@ function subagentRefusal(
   lines: ReportingLines,
 ): string | null {
   const starter = lines.name(rowId);
-  const refusedTarget = post.to.find(
-    (target) => !isMainAgentOf(target, rowId),
-  );
+  const refusedTarget = post.to.find((target) => !isMainAgentOf(target, rowId));
   if (refusedTarget !== undefined) {
     return `a subagent posts only to the session that started it: address "${starter}" instead of "${refusedTarget.name}".`;
   }

@@ -9,7 +9,10 @@ export interface ManagersState {
   workers: Record<string, string>;
 }
 
-export const EMPTY_MANAGERS_STATE: ManagersState = { managers: {}, workers: {} };
+export const EMPTY_MANAGERS_STATE: ManagersState = {
+  managers: {},
+  workers: {},
+};
 
 // The managers and links main holds now, written at start, once `managers.json` is read, and after each change.
 export const managersStateSlot: SlotKey<ManagersState, 'main', 'managers'> = {

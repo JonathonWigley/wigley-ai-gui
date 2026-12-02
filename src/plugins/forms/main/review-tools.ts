@@ -296,10 +296,7 @@ function trimmedCallouts(
 }
 
 // How many items of the round's answerable kinds there are.
-function answerableCount(
-  kinds: readonly MainItemKind[],
-  round: Round,
-): number {
+function answerableCount(kinds: readonly MainItemKind[], round: Round): number {
   return kinds
     .filter((kind) => kind.spec.answerable)
     .reduce((count, kind) => count + itemsOf(round, kind).length, 0);

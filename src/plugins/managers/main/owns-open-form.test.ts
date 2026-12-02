@@ -28,13 +28,22 @@ describe('ownsOpenForm', () => {
   }>([
     { given: 'no round and no refusal', held: {}, owns: false },
     { given: 'an empty held list', held: { 'row-w': [] }, owns: false },
-    { given: 'a round held under the row', held: { 'row-w': [ROUND] }, owns: true },
+    {
+      given: 'a round held under the row',
+      held: { 'row-w': [ROUND] },
+      owns: true,
+    },
     {
       given: 'a round held under another row',
       held: { 'row-x': [ROUND] },
       owns: false,
     },
-    { given: "a close guard's refusal", held: {}, refusalOf: 'row-w', owns: true },
+    {
+      given: "a close guard's refusal",
+      held: {},
+      refusalOf: 'row-w',
+      owns: true,
+    },
     {
       given: "a close guard's refusal of another row",
       held: {},

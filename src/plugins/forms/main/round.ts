@@ -83,10 +83,7 @@ function parseItems(kind: MainItemKind, raw: unknown): unknown[] {
 
 // The kind's items in the round; a kind registered after the round parsed has
 // none.
-export function itemsOf(
-  round: Round,
-  kind: MainItemKind,
-): readonly unknown[] {
+export function itemsOf(round: Round, kind: MainItemKind): readonly unknown[] {
   return round.items[kind.spec.id] ?? [];
 }
 

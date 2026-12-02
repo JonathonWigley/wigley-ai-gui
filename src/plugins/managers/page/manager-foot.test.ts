@@ -70,7 +70,10 @@ describe('managerFoot', () => {
     {
       given: 'at manager over working',
       workers: {
-        w1: [source('chat', 'working', 20), source('managers', 'at manager', 25)],
+        w1: [
+          source('chat', 'working', 20),
+          source('managers', 'at manager', 25),
+        ],
         w2: [source('chat', 'working', 20)],
       },
       text: '2 workers · 1 at manager · 1 working',
@@ -79,18 +82,15 @@ describe('managerFoot', () => {
         { word: 'working', count: 1 },
       ],
     },
-  ])(
-    'managerFoot_RollsUpWorkerStates: $given',
-    ({ workers, text, states }) => {
-      const foot = managerFoot(
-        Object.keys(workers),
-        (rowId) => workers[rowId] ?? [],
-      );
+  ])('managerFoot_RollsUpWorkerStates: $given', ({ workers, text, states }) => {
+    const foot = managerFoot(
+      Object.keys(workers),
+      (rowId) => workers[rowId] ?? [],
+    );
 
-      expect({ text: foot.text, states: foot.states }).toEqual({
-        text,
-        states,
-      });
-    },
-  );
+    expect({ text: foot.text, states: foot.states }).toEqual({
+      text,
+      states,
+    });
+  });
 });

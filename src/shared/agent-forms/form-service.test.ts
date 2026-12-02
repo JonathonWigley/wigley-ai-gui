@@ -987,14 +987,18 @@ describe('routing', () => {
       case: 'no routing dep',
       routes: false,
       route: null,
-      shown: [{ sessionId: 'app-1', ownerSessionId: 'app-1', label: OWN_LABEL }],
+      shown: [
+        { sessionId: 'app-1', ownerSessionId: 'app-1', label: OWN_LABEL },
+      ],
       isHeld: false,
     },
     {
       case: 'a null route',
       routes: true,
       route: null,
-      shown: [{ sessionId: 'app-1', ownerSessionId: 'app-1', label: OWN_LABEL }],
+      shown: [
+        { sessionId: 'app-1', ownerSessionId: 'app-1', label: OWN_LABEL },
+      ],
       isHeld: false,
     },
     {
@@ -1165,7 +1169,8 @@ describe('routing', () => {
       const { service, session, held } = startRouted(HELD_ROUTE, {
         type: {
           ...TEST_FORM_TYPE,
-          submitMessage: (_form, answers) => `Approved in form: ${answers.note}`,
+          submitMessage: (_form, answers) =>
+            `Approved in form: ${answers.note}`,
         },
         wake: {
           ...wake,
@@ -1359,7 +1364,9 @@ describe('routing', () => {
       case: 'held, its route ends',
       first: HELD_ROUTE,
       next: null,
-      shown: [{ sessionId: 'app-1', ownerSessionId: 'app-1', label: OWN_LABEL }],
+      shown: [
+        { sessionId: 'app-1', ownerSessionId: 'app-1', label: OWN_LABEL },
+      ],
       isClosed: false,
       heldCalls: 1,
     },
@@ -1397,7 +1404,9 @@ describe('routing', () => {
       case: 'shown, its route ends',
       first: SHOWN_ROUTE,
       next: null,
-      shown: [{ sessionId: 'app-1', ownerSessionId: 'app-1', label: OWN_LABEL }],
+      shown: [
+        { sessionId: 'app-1', ownerSessionId: 'app-1', label: OWN_LABEL },
+      ],
       isClosed: true,
       heldCalls: 0,
     },
@@ -1411,7 +1420,11 @@ describe('routing', () => {
         holdAnswers: false,
       },
       shown: [
-        { sessionId: 'app-n', ownerSessionId: 'app-1', label: 'Form from delta' },
+        {
+          sessionId: 'app-n',
+          ownerSessionId: 'app-1',
+          label: 'Form from delta',
+        },
       ],
       isClosed: true,
       heldCalls: 0,
@@ -1590,12 +1603,15 @@ describe('routing', () => {
     presenter.submit(id, body('user pick'));
     const shownBefore = presenter.shown.length;
 
-    expect(service.returnAnswers(id, REVIEWED, ['check item 1'])).toBe(
-      'shown',
-    );
+    expect(service.returnAnswers(id, REVIEWED, ['check item 1'])).toBe('shown');
 
     expect(presenter.shown.slice(shownBefore)).toMatchObject([
-      { formId: id, sessionId: 'app-m', form: REVIEWED, draft: body('user pick') },
+      {
+        formId: id,
+        sessionId: 'app-m',
+        form: REVIEWED,
+        draft: body('user pick'),
+      },
     ]);
     expect((await savedFile(id)).sent_back).toEqual([
       { at: 1000, body: body('user pick'), callouts: ['check item 1'] },
@@ -1611,26 +1627,24 @@ describe('routing', () => {
 
   // Breaks if held answers wait on a route that no longer holds them there,
   // or a route change that still holds them releases them.
-  it.each<{ case: string; next: AgentFormRoute | null; isReleased: boolean }>(
-    [
-      { case: 'the route goes', next: null, isReleased: true },
-      {
-        case: 'the route stops holding answers',
-        next: SHOWN_ROUTE,
-        isReleased: true,
-      },
-      {
-        case: 'the route moves to another session',
-        next: { ...ANSWERS_ROUTE, presentIn: 'app-n' },
-        isReleased: true,
-      },
-      {
-        case: 'the same route again',
-        next: { ...ANSWERS_ROUTE },
-        isReleased: false,
-      },
-    ],
-  )(
+  it.each<{ case: string; next: AgentFormRoute | null; isReleased: boolean }>([
+    { case: 'the route goes', next: null, isReleased: true },
+    {
+      case: 'the route stops holding answers',
+      next: SHOWN_ROUTE,
+      isReleased: true,
+    },
+    {
+      case: 'the route moves to another session',
+      next: { ...ANSWERS_ROUTE, presentIn: 'app-n' },
+      isReleased: true,
+    },
+    {
+      case: 'the same route again',
+      next: { ...ANSWERS_ROUTE },
+      isReleased: false,
+    },
+  ])(
     'answersHold_RouteChanges_ReleasesWhenNoLongerHeldThere: $case',
     async ({ next, isReleased }) => {
       const { service, change, asking, watched, id } = openShownForReview();

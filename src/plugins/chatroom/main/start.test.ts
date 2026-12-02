@@ -674,7 +674,10 @@ describe('chatroomMainPart', () => {
     const toQuiet = { kind: 'note', body: 'for Quiet', to: ['Quiet'] };
 
     const linked = await callTool('rA', 'chatroom_post', toQuiet);
-    managers.set({ managers: { rB: { answersForms: false, workerRules: '' } }, workers: {} });
+    managers.set({
+      managers: { rB: { answersForms: false, workerRules: '' } },
+      workers: {},
+    });
     const unlinked = await callTool('rA', 'chatroom_post', toQuiet);
 
     expect(linked.isError).toBe(true);

@@ -13,7 +13,10 @@ import {
 
 // Manager `m` (switch off) with workers `w1` and `w2`, manager `n` (switch on) with no workers, and `p` a plain row.
 const STATE: ManagersState = {
-  managers: { m: { answersForms: false, workerRules: '' }, n: { answersForms: true, workerRules: '' } },
+  managers: {
+    m: { answersForms: false, workerRules: '' },
+    n: { answersForms: true, workerRules: '' },
+  },
   workers: { w1: 'm', w2: 'm' },
 };
 
@@ -36,7 +39,10 @@ describe('managers state', () => {
       expected: {
         kind: 'changed',
         state: {
-          managers: { ...STATE.managers, p: { answersForms: false, workerRules: '' } },
+          managers: {
+            ...STATE.managers,
+            p: { answersForms: false, workerRules: '' },
+          },
           workers: STATE.workers,
         },
         released: null,
@@ -48,7 +54,10 @@ describe('managers state', () => {
       expected: {
         kind: 'changed',
         state: {
-          managers: { ...STATE.managers, w1: { answersForms: false, workerRules: '' } },
+          managers: {
+            ...STATE.managers,
+            w1: { answersForms: false, workerRules: '' },
+          },
           workers: { w2: 'm' },
         },
         released: null,
@@ -59,7 +68,10 @@ describe('managers state', () => {
       rowId: 'n',
       expected: {
         kind: 'changed',
-        state: { managers: { m: { answersForms: false, workerRules: '' } }, workers: STATE.workers },
+        state: {
+          managers: { m: { answersForms: false, workerRules: '' } },
+          workers: STATE.workers,
+        },
         released: { managerId: 'n', workers: 0 },
       },
     },
@@ -68,13 +80,19 @@ describe('managers state', () => {
       rowId: 'm',
       expected: {
         kind: 'changed',
-        state: { managers: { n: { answersForms: true, workerRules: '' } }, workers: {} },
+        state: {
+          managers: { n: { answersForms: true, workerRules: '' } },
+          workers: {},
+        },
         released: { managerId: 'm', workers: 2 },
       },
     },
-  ])('toggleManager_TagsUntagsOrDetachesFirst: $given', ({ rowId, expected }) => {
-    expect(toggleManager(STATE, rowId)).toEqual(expected);
-  });
+  ])(
+    'toggleManager_TagsUntagsOrDetachesFirst: $given',
+    ({ rowId, expected }) => {
+      expect(toggleManager(STATE, rowId)).toEqual(expected);
+    },
+  );
 
   it.each([
     {
@@ -170,9 +188,12 @@ describe('managers state', () => {
       startedBy: 'm',
       expected: { kind: 'same' },
     },
-  ])('launched_LinksOnlyUnderAManager: $given', ({ rowId, startedBy, expected }) => {
-    expect(launched(STATE, rowId, startedBy)).toEqual(expected);
-  });
+  ])(
+    'launched_LinksOnlyUnderAManager: $given',
+    ({ rowId, startedBy, expected }) => {
+      expect(launched(STATE, rowId, startedBy)).toEqual(expected);
+    },
+  );
 
   it.each([
     {
@@ -211,7 +232,10 @@ describe('managers state', () => {
   it.each([
     {
       given: 'a gone manager takes its live worker link with it',
-      state: { managers: { m: { answersForms: false, workerRules: '' } }, workers: { w1: 'm' } },
+      state: {
+        managers: { m: { answersForms: false, workerRules: '' } },
+        workers: { w1: 'm' },
+      },
       live: ['w1'],
       expected: { state: EMPTY_MANAGERS_STATE, dropped: 2 },
     },
@@ -238,7 +262,10 @@ describe('managers state', () => {
       expected: {
         kind: 'changed',
         state: {
-          managers: { m: { answersForms: true, workerRules: '' }, n: { answersForms: true, workerRules: '' } },
+          managers: {
+            m: { answersForms: true, workerRules: '' },
+            n: { answersForms: true, workerRules: '' },
+          },
           workers: STATE.workers,
         },
         released: null,
@@ -250,7 +277,10 @@ describe('managers state', () => {
       expected: {
         kind: 'changed',
         state: {
-          managers: { m: { answersForms: false, workerRules: '' }, n: { answersForms: false, workerRules: '' } },
+          managers: {
+            m: { answersForms: false, workerRules: '' },
+            n: { answersForms: false, workerRules: '' },
+          },
           workers: STATE.workers,
         },
         released: null,
@@ -313,7 +343,10 @@ describe('managers state', () => {
 
   it('mergedState_DemoOverReal', () => {
     const demo: ManagersState = {
-      managers: { n: { answersForms: false, workerRules: '' }, d: { answersForms: true, workerRules: '' } },
+      managers: {
+        n: { answersForms: false, workerRules: '' },
+        d: { answersForms: true, workerRules: '' },
+      },
       workers: { w1: 'd', dw: 'd' },
     };
 

@@ -1108,9 +1108,7 @@ describe('sessions parts', () => {
         drawnBy: drawn.layoutName,
         dots: findAll(row, 'ui-dot').map((each) => each.dataset.status),
         tags: findAll(row, 'ui-tag').map((each) => each.textContent),
-        lines: findAll(row, 'session-row-line').map(
-          (each) => each.textContent,
-        ),
+        lines: findAll(row, 'session-row-line').map((each) => each.textContent),
         partHolders: findAll(row, 'session-row-parts').length,
       }).toEqual({
         drawnBy: 'default',

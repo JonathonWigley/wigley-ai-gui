@@ -844,7 +844,9 @@ export function mountSessionsView(deps: SessionsViewDeps): SessionsView {
         toggleFold(nest.parentId);
         return;
       }
-      deps.log(`${stateRowOf(sessionId)?.label ?? sessionId} has no nested rows`);
+      deps.log(
+        `${stateRowOf(sessionId)?.label ?? sessionId} has no nested rows`,
+      );
     },
   };
 }

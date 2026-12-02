@@ -9379,9 +9379,7 @@ describe('createChatSessions lifecycle events', () => {
           message: IDLE_SEND,
           startedBy: 'row-starter',
         }),
-      opened: [
-        { ...OPENED_NEW, origin: 'launched', startedBy: 'row-starter' },
-      ],
+      opened: [{ ...OPENED_NEW, origin: 'launched', startedBy: 'row-starter' }],
     },
     {
       given: 'a resume by a fresh start',

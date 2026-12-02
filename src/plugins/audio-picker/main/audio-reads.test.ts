@@ -203,15 +203,12 @@ describe('createAudioReads', () => {
       name: 'file out of range',
       at: { ...AT, file: 1 },
     },
-  ])(
-    'refuses a read the open picker does not list ($name)',
-    async ({ at }) => {
-      const { reads, readBytes } = await readsWith({});
+  ])('refuses a read the open picker does not list ($name)', async ({ at }) => {
+    const { reads, readBytes } = await readsWith({});
 
-      await expect(reads.readAudio(FORM_ID, at)).rejects.toThrow(Error);
-      expect(readBytes).not.toHaveBeenCalled();
-    },
-  );
+    await expect(reads.readAudio(FORM_ID, at)).rejects.toThrow(Error);
+    expect(readBytes).not.toHaveBeenCalled();
+  });
 
   it('refuses a file longer than maxBytes', async () => {
     const { files, reads } = await readsWith({ maxBytes: 8 });

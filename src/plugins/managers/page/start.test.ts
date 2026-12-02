@@ -47,7 +47,11 @@ const TITLES: Record<string, string> = {
 
 function titledRow(sessionId: string) {
   return sessionRow(sessionId, {
-    titles: { user: TITLES[sessionId] ?? null, agent: null, firstMessage: null },
+    titles: {
+      user: TITLES[sessionId] ?? null,
+      agent: null,
+      firstMessage: null,
+    },
   });
 }
 
@@ -183,7 +187,10 @@ describe('managersPagePart', () => {
   it('stop_LeavesNoLiveRegistration', async () => {
     const test = startOnHarness();
     test.setRows(['m1', 'w1']);
-    test.setState({ ...LINKED, managers: { m1: { answersForms: true, workerRules: '' } } });
+    test.setState({
+      ...LINKED,
+      managers: { m1: { answersForms: true, workerRules: '' } },
+    });
     test.held.set('w1', [
       { roundId: 'r1', presentIn: 'm1', stop: 'before-user' },
     ]);
@@ -290,9 +297,9 @@ describe('managersPagePart', () => {
 
     const wrapper = buildLine(test, rowId);
 
-    expect(
-      wrapper.children.length === 0 ? null : wrapper.textContent,
-    ).toEqual(text);
+    expect(wrapper.children.length === 0 ? null : wrapper.textContent).toEqual(
+      text,
+    );
   });
 
   // Breaks on a tick that logs each second, or one that keeps running once the worker stops.
@@ -343,7 +350,10 @@ describe('managersPagePart', () => {
     const test = startOnHarness();
     test.setRows(['m1', 'w1', 'w2', 'p1']);
     test.setState({
-      managers: { m1: { answersForms: false, workerRules: '' }, gone: { answersForms: false, workerRules: '' } },
+      managers: {
+        m1: { answersForms: false, workerRules: '' },
+        gone: { answersForms: false, workerRules: '' },
+      },
       workers: { w1: 'm1', w2: 'gone' },
     });
     const section = test.lastSection();
@@ -366,7 +376,10 @@ describe('managersPagePart', () => {
     {
       given: 'an answers switch flip',
       change: (test: Test) =>
-        test.setState({ ...LINKED, managers: { m1: { answersForms: true, workerRules: '' } } }),
+        test.setState({
+          ...LINKED,
+          managers: { m1: { answersForms: true, workerRules: '' } },
+        }),
       adds: 0,
       workerClaimed: true,
     },
@@ -423,14 +436,23 @@ describe('managersPagePart', () => {
     },
     {
       given: 'switch on',
-      states: [LINKED, { ...LINKED, managers: { m1: { answersForms: true, workerRules: '' } } }],
+      states: [
+        LINKED,
+        {
+          ...LINKED,
+          managers: { m1: { answersForms: true, workerRules: '' } },
+        },
+      ],
       manager: MANAGER_TAG,
       answers: ANSWERS_TAG,
     },
     {
       given: 'untagged',
       states: [
-        { ...LINKED, managers: { m1: { answersForms: true, workerRules: '' } } },
+        {
+          ...LINKED,
+          managers: { m1: { answersForms: true, workerRules: '' } },
+        },
         { managers: {}, workers: {} },
       ],
       manager: null,
@@ -493,7 +515,11 @@ describe('managersPagePart', () => {
     { given: 'none', run: {}, focus: null, acted: null },
   ])(
     'commands_ResolveTheirRow: $given',
-    async ({ run, focus, acted }: {
+    async ({
+      run,
+      focus,
+      acted,
+    }: {
       run: CommandSessions;
       focus: string | null;
       acted: string | null;
@@ -559,7 +585,10 @@ describe('managersPagePart', () => {
     part.setRows(['m1', 'm2', 'w1']);
     part.setState(
       test.onlyManager === true
-        ? { managers: { m2: { answersForms: false, workerRules: '' } }, workers: {} }
+        ? {
+            managers: { m2: { answersForms: false, workerRules: '' } },
+            workers: {},
+          }
         : {
             managers: {
               m1: { answersForms: false, workerRules: '' },
@@ -608,11 +637,15 @@ describe('managersPagePart', () => {
   it.each([
     {
       workers: 2,
-      toasts: ['toast info: Manager "Docs" ended: 2 workers back in their projects'],
+      toasts: [
+        'toast info: Manager "Docs" ended: 2 workers back in their projects',
+      ],
     },
     {
       workers: 1,
-      toasts: ['toast info: Manager "Docs" ended: 1 worker back in their projects'],
+      toasts: [
+        'toast info: Manager "Docs" ended: 1 worker back in their projects',
+      ],
     },
     { workers: 0, toasts: [] },
   ])('released_Toasts: $workers workers', ({ workers, toasts }) => {

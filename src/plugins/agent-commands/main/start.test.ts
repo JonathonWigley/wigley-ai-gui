@@ -145,9 +145,9 @@ describe('agentCommandsMainPart', () => {
         return handle;
       },
     };
-    const exports = harness.started().exports?.(
-      consumer,
-    ) as AgentCommandsMainExports;
+    const exports = harness
+      .started()
+      .exports?.(consumer) as AgentCommandsMainExports;
     const toolSession = startedTools[0]?.({
       id: 'c1',
       info: {

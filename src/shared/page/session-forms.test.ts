@@ -289,10 +289,7 @@ describe('the session form queue', () => {
   ])(
     "a form main closes and shows again keeps the page's unsaved edits: $case",
     ({ before, actions, forms, closedUnsaved }) => {
-      const after = actions.reduce(
-        applyQueue,
-        queueState([before], 'a1', 's'),
-      );
+      const after = actions.reduce(applyQueue, queueState([before], 'a1', 's'));
 
       expect({
         forms: after.forms,

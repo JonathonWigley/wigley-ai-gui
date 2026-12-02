@@ -31,11 +31,14 @@ describe('formsTools', () => {
   it.each([
     { name: 'release_round', required: ['round_id'] },
     { name: 'return_round', required: ['round_id', 'callouts'] },
-  ])('formsTools_ReviewTool_RequiresItsArguments: $name', ({ name, required }) => {
-    const tool = reviewToolDefinitions().find((each) => each.name === name);
+  ])(
+    'formsTools_ReviewTool_RequiresItsArguments: $name',
+    ({ name, required }) => {
+      const tool = reviewToolDefinitions().find((each) => each.name === name);
 
-    expect(tool?.inputSchema.required).toEqual(required);
-  });
+      expect(tool?.inputSchema.required).toEqual(required);
+    },
+  );
 });
 
 describe('findingCardsText', () => {

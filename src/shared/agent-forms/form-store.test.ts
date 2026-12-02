@@ -218,23 +218,20 @@ describe('createFolderFormStore', () => {
       sentBack: [7, { at: 5, body: withNote('b'), callouts: ['c'] }],
       expected: [{ at: 5, body: withNote('b'), callouts: ['c'] }],
     },
-  ])(
-    'sentBack_ReadsAFileOfAnyShape: $case',
-    async ({ sentBack, expected }) => {
-      await files.write(
-        formPath('900-older'),
-        JSON.stringify({
-          ...foreignForm('900-older', 'fp-older'),
-          sent_back: sentBack,
-        }),
-      );
-      const store = storeIn(formsDir);
+  ])('sentBack_ReadsAFileOfAnyShape: $case', async ({ sentBack, expected }) => {
+    await files.write(
+      formPath('900-older'),
+      JSON.stringify({
+        ...foreignForm('900-older', 'fp-older'),
+        sent_back: sentBack,
+      }),
+    );
+    const store = storeIn(formsDir);
 
-      await store.load();
+    await store.load();
 
-      expect(store.newestFor('fp-older')?.sent_back).toEqual(expected);
-    },
-  );
+    expect(store.newestFor('fp-older')?.sent_back).toEqual(expected);
+  });
 
   it('createAutoAnswered_WritesOneSubmittedReturnedAutoAnsweredFile', async () => {
     const store = storeIn(formsDir);

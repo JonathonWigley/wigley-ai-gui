@@ -327,13 +327,7 @@ describe('sidebarSections', () => {
     {
       case: 'children draw newest first under their parent',
       ...NESTING,
-      expectedNests: [
-        'p2:0:open',
-        'c3:1:-',
-        'p1:0:open',
-        'c2:1:-',
-        'c1:1:-',
-      ],
+      expectedNests: ['p2:0:open', 'c3:1:-', 'p1:0:open', 'c2:1:-', 'c1:1:-'],
       expectedDrawn: ['p2', 'c3', 'p1', 'c2', 'c1'],
     },
     {
@@ -386,26 +380,14 @@ describe('sidebarSections', () => {
       case: 'a folded parent hides its children from the drawn order',
       ...NESTING,
       folded: ['p1'],
-      expectedNests: [
-        'p2:0:open',
-        'c3:1:-',
-        'p1:0:folded',
-        'c2:1:-',
-        'c1:1:-',
-      ],
+      expectedNests: ['p2:0:open', 'c3:1:-', 'p1:0:folded', 'c2:1:-', 'c1:1:-'],
       expectedDrawn: ['p2', 'c3', 'p1'],
     },
     {
       case: 'a folded id on a row with no children folds nothing',
       ...NESTING,
       folded: ['c3'],
-      expectedNests: [
-        'p2:0:open',
-        'c3:1:-',
-        'p1:0:open',
-        'c2:1:-',
-        'c1:1:-',
-      ],
+      expectedNests: ['p2:0:open', 'c3:1:-', 'p1:0:open', 'c2:1:-', 'c1:1:-'],
       expectedDrawn: ['p2', 'c3', 'p1', 'c2', 'c1'],
     },
     {
@@ -449,9 +431,12 @@ describe('sidebarSections', () => {
         new Map(Object.entries(stamps)),
         new Map(Object.entries(projectStamps)),
         claims.map(
-          ([id, order, ids, { placement, parents = {} } = {}]): RowClaim<
-            OrderedRow
-          > => ({
+          ([
+            id,
+            order,
+            ids,
+            { placement, parents = {} } = {},
+          ]): RowClaim<OrderedRow> => ({
             id,
             order,
             placement,

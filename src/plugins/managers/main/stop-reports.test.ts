@@ -200,7 +200,11 @@ describe('createStopReports', () => {
       given: 'a round held for review',
       event: WORKER_IDLE,
       held: [
-        { roundId: 'round-1', presentIn: 'row-m', stop: 'before-user' as const },
+        {
+          roundId: 'round-1',
+          presentIn: 'row-m',
+          stop: 'before-user' as const,
+        },
       ],
       sends: [],
       log: ['stop report skipped: Docs audit owns an open form'],

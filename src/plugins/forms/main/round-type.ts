@@ -82,14 +82,7 @@ export function createRoundType(
     payload: (round, outcome, body, messagePosted, answeredBy) =>
       roundPayload(
         kinds(),
-        answersResult(
-          kinds(),
-          round,
-          outcome,
-          body,
-          messagePosted,
-          answeredBy,
-        ),
+        answersResult(kinds(), round, outcome, body, messagePosted, answeredBy),
       ),
     handedBackPayload: (round, outcome, body, messagePosted, answeredBy) =>
       roundPayload(

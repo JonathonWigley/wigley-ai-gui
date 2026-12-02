@@ -85,10 +85,10 @@ describe('handOffText', () => {
   // Parsed inside each test: the finding's origin registers only then.
   const round = () =>
     roundOf({
-    overview: 'Two things.',
-    questions: [question({ approves: [{ choice: 1, action: 'push main' }] })],
-    findings: [finding()],
-    notices: [{ title: 'Renamed', context: 'Done.', badge: 'Decided' }],
+      overview: 'Two things.',
+      questions: [question({ approves: [{ choice: 1, action: 'push main' }] })],
+      findings: [finding()],
+      notices: [{ title: 'Renamed', context: 'Done.', badge: 'Decided' }],
     });
 
   // Breaks if a line is dropped or reordered, a hook line lands outside the
@@ -187,7 +187,12 @@ describe('ownerTitle', () => {
       label: 'gamma 2',
       expected: 'gamma 2',
     },
-    { case: 'no titles, no label', titles: null, label: null, expected: 'row-w' },
+    {
+      case: 'no titles, no label',
+      titles: null,
+      label: null,
+      expected: 'row-w',
+    },
   ])('ownerTitle_ $case', ({ titles, label, expected }) => {
     const sessions = {
       titles: () => titles,
@@ -248,8 +253,7 @@ describe('answersHandOffText', () => {
   it.each([
     {
       case: 'a pick with notes, an n/a, a form note and a hook line',
-      round: () =>
-        roundOf({ questions: [question()], findings: [finding()] }),
+      round: () => roundOf({ questions: [question()], findings: [finding()] }),
       body: body(
         [answer({ choice: 2, notes: 'keep it' })],
         [findingAnswer({ not_applicable: true })],
@@ -344,7 +348,11 @@ describe('answerCopyText', () => {
           findings: [
             finding({
               choices: [
-                { text: 'Fix it', reason: 'It is one line.', action: 'fix_now' },
+                {
+                  text: 'Fix it',
+                  reason: 'It is one line.',
+                  action: 'fix_now',
+                },
               ],
             }),
           ],
@@ -354,7 +362,8 @@ describe('answerCopyText', () => {
     },
     {
       case: 'notices only',
-      round: () => roundOf({ notices: [{ title: 'Renamed', context: 'Done.' }] }),
+      round: () =>
+        roundOf({ notices: [{ title: 'Renamed', context: 'Done.' }] }),
       body: body([]),
       text: 'The user answered "Worker title"\'s form "Pick".',
     },
