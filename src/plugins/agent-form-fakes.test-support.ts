@@ -72,6 +72,7 @@ export function chatRow(sessionId: string, running: boolean): ChatSessionInfo {
     branch: null,
     worktrees: [],
     headless: false,
+    userStopped: false,
   };
 }
 

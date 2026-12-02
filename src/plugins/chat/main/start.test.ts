@@ -1916,6 +1916,21 @@ describe('chat main part', () => {
       expected: [[{ text: 'hi', images: [] }]],
     },
     {
+      contribution: 'a send prefix',
+      contribute: (view: ChatMainExports) =>
+        view.addSendPrefix(() => ({ text: 'NOTE', delivered: () => {} })),
+      observe: async (chat: ReturnType<typeof startChatPart>) => {
+        chat.invoke('start', {
+          projectDir: '/p',
+          harness: 'claude',
+          profile: 'work',
+        });
+        await chat.exports.send('row-1', { text: 'hi', images: [] });
+        return chat.processSends.mock.calls;
+      },
+      expected: [[{ text: 'hi', images: [] }]],
+    },
+    {
       contribution: 'an idle compact threshold',
       contribute: (view: ChatMainExports) =>
         view.addIdleCompactThreshold(() => 150_000),

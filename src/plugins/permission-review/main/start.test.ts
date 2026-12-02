@@ -93,6 +93,7 @@ function chatSession(
     branch: null,
     worktrees: [],
     headless: false,
+    userStopped: false,
     ...session,
   };
 }

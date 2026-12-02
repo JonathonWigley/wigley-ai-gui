@@ -130,6 +130,7 @@ function stateOf(
     branch: 'main',
     worktrees: [],
     headless: false,
+    userStopped: false,
     compaction: null,
     ...overrides,
   };

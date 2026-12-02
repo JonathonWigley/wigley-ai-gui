@@ -71,6 +71,7 @@ import {
   type ResumeSectionRow,
   type ResumeSectionRows,
   type SendGate,
+  type SendPrefix,
   type SessionCloseReason,
   type SessionCompaction,
   type SessionOrigin,
@@ -161,6 +162,8 @@ export interface InstructionsRow {
 }
 
 export type RowInstructionsReader = (row: InstructionsRow) => string | null;
+
+export type SendPrefixReader = (row: { rowId: string }) => SendPrefix | null;
 
 export interface ChatSessions {
   sessions(): ChatSessionState[];
@@ -490,6 +493,16 @@ export interface ChatSessions {
   // throws is logged and counts as null. Each call is its own registration, and
   // its handle removes only it; a second `dispose` does nothing.
   addSendGate(gate: SendGate): Disposable;
+  // Adds `read` at the end of the readers asked, in order, at each write that
+  // starts a row's turn: the final write of an idle send, after its gates, and
+  // each queued message written at idle. Their non-null texts, joined by a
+  // blank line, lead the message, after an agent frame line; slash text, a
+  // launch's first message and writes into a running turn ask no reader. A
+  // turn that starts with no write since the row went idle writes the texts by
+  // `sendIntoTurn`. See `SendPrefix` for `delivered` and `returned`. Each call
+  // is its own registration, and its handle removes only it; a second
+  // `dispose` does nothing.
+  addSendPrefix(read: SendPrefixReader): Disposable;
   // Registers `read`; each process start from now on asks the newest reader
   // still registered for its `idleCompactMinTokens`, null with none or when it
   // throws, which is logged. Its handle removes only this registration; a second
@@ -548,9 +561,12 @@ interface PendingPermission {
   requestId: string;
 }
 
+// `message` is as sent, without the send prefix texts the write led it with;
+// `prefixes` owe those texts back when it returns to the box.
 interface WrittenMessage {
   message: UserMessage;
   order: number;
+  prefixes: readonly SendPrefix[];
 }
 
 // `process` is null whenever the session rests, and while the harness's
@@ -627,6 +643,12 @@ interface HeldSession {
   // Since the last idle, the process ran an app compaction, a hold's or
   // `compact`'s, and no message was written to it, so that idle ends no turn.
   isOnlyAppCompaction: boolean;
+  // A message was written to the process since the row's shown activity last
+  // went idle, so a turn starting now is not one the agent began on its own.
+  wroteSinceIdle: boolean;
+  // The send prefix texts written by `sendIntoTurn` into a turn the agent
+  // began on its own have not settled; no reader is asked for the row.
+  isPrefixIntoTurnUnsettled: boolean;
   // The reason of the app compaction starting or running, a hold's or
   // `compact`'s, until that compaction ends.
   compactionReason: string | null;
@@ -1060,6 +1082,44 @@ function firstMessageTitleOf(text: string): string {
   return [...titled.trimStart()].slice(0, FIRST_MESSAGE_TITLE_CAP).join('');
 }
 
+// Slash text runs a command, which may start a compaction.
+function isSlashText(text: string): boolean {
+  return text.trimStart().startsWith('/');
+}
+
+// `message` led by `texts` joined by a blank line, after its agent frame line
+// when it opens with one; the texts alone when nothing follows them.
+function withSendPrefix(
+  message: UserMessage,
+  texts: readonly string[],
+): UserMessage {
+  if (texts.length === 0) {
+    return message;
+  }
+  const lead = texts.join('\n\n');
+  const frame = readAgentFrame(message.text);
+  const body = frame?.body ?? message.text;
+  const frameHead = message.text.slice(0, message.text.length - body.length);
+  const led = body === '' ? lead : `${lead}\n\n${body}`;
+  return { ...message, text: `${frameHead}${led}` };
+}
+
+// Calls each prefix's `delivered` or `returned`; one that throws is logged and
+// stops none of the rest.
+function tellPrefixes(
+  prefixes: readonly SendPrefix[],
+  which: 'delivered' | 'returned',
+  log: PluginLog,
+) {
+  for (const prefix of prefixes) {
+    try {
+      prefix[which]?.();
+    } catch (error) {
+      log(`send prefix ${which} threw: ${errorText(error)}`);
+    }
+  }
+}
+
 // A row's owner as a resume's rejection names it.
 function ownerName(owner: string | null): string {
   return owner ?? 'no owner';
@@ -1077,7 +1137,8 @@ function isRowIdHeldError(error: unknown, rowId: string): boolean {
 // entries, controls and commands, the activity it shows, the permission
 // requests waiting on the user, the messages queued behind its running turn
 // or its compaction, the compaction running and the send gates that start
-// one, and the messages written to the agent it has not taken in yet;
+// one, the send prefix texts that lead each write starting a turn, and the
+// messages written to the agent it has not taken in yet;
 // the folder's saved sessions it can resume; and
 // the open sessions it saves across a relaunch, re-attaching to each process
 // the session host still runs, as it does when a harness that left registers
@@ -1130,6 +1191,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   const instructionListeners = createListeners<void>();
   // One object per `addSendGate` call, in registration order.
   const sendGateRegistrations = new Set<{ gate: SendGate }>();
+  // One object per `addSendPrefix` call, in registration order.
+  const sendPrefixReaders = new Set<{ read: SendPrefixReader }>();
   // One object per `addIdleCompactThreshold` call, in registration order.
   const idleCompactRegistrations = new Set<{ read: () => number | null }>();
   // One object per `addResumeSection` call, in registration order.
@@ -1311,7 +1374,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // A replayed turn's end marks nothing, since it ended while the app was
   // closed, and neither does one `stopAll` caused, an idle with a hold up, whose
   // row is still to go out, the end of a stretch that ran only an app
-  // compaction, or any turn of an unattended row or a row with an owner.
+  // compaction, or any turn of an unattended row or a row with an owner. A
+  // live turn that starts with no write since idle and no compaction takes the
+  // owed send prefix texts.
   function updateActivity(session: HeldSession, isReplayed = false) {
     const previous = session.slots.info().activity;
     const activity = shownActivity(session);
@@ -1328,9 +1393,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const ranATurn = !isHoldUp(session) && !session.isOnlyAppCompaction;
     if (turnFinished) {
       session.isOnlyAppCompaction = false;
+      session.wroteSinceIdle = false;
     }
     if (turnStarted && !isReplayed) {
       deps.emit('turnStarted', { sessionId });
+      const isAgentsOwnTurn =
+        !session.wroteSinceIdle &&
+        session.slots.info().compaction === null &&
+        !session.isOnlyAppCompaction;
+      if (isAgentsOwnTurn) {
+        sendPrefixIntoTurn(session);
+      }
     }
     if (turnFinished && !isReplayed) {
       deps.emit('turnFinished', { sessionId, how: 'idle' });
@@ -1363,6 +1436,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (session.slots.info().activity === 'idle') {
       return;
     }
+    session.wroteSinceIdle = false;
     session.slots.setInfo({ activity: 'idle' });
     updateActiveTime(session);
     if (!session.replay.isReplaying) {
@@ -1405,17 +1479,20 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Empties the queue and the written messages, and returns every message they
-  // held to the box in the order written, rows sent now or not; writes nothing
-  // when both are empty.
+  // held to the box in the order written, rows sent now or not, each written
+  // one without its send prefix texts, which go back to their owners; writes
+  // nothing when both are empty.
   function returnAllHeld(session: HeldSession) {
     const queued = session.slots.queued();
+    const written = [...session.writtenMessages.values()];
     const held: WrittenMessage[] = [
-      ...session.writtenMessages.values(),
+      ...written,
       ...queued
         .filter((row) => !isIntoTurnRow(session, row))
         .map((row) => ({
           message: userMessageOf(row),
           order: rowOrderOf(session, row),
+          prefixes: [],
         })),
     ];
     const messages = held
@@ -1432,6 +1509,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     if (messages.length > 0) {
       returnToBox(session, messages);
+    }
+    for (const { prefixes } of written) {
+      tellPrefixes(prefixes, 'returned', log);
     }
   }
 
@@ -1451,7 +1531,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     returnToBox(session, unsent);
   }
 
-  // Writes the oldest queued message not sent now to the agent; false when
+  // Writes the oldest queued message not sent now to the agent, led by the
+  // send prefix texts; false when
   // none is queued, a hold is up, a compaction runs, or the write throws, which
   // puts it back at its place.
   function writeNextQueued(session: HeldSession): boolean {
@@ -1467,7 +1548,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.slots.setQueued(queued.filter((row) => row.id !== next.id));
     save();
     try {
-      deliverWritten(session, userMessageOf(next), rowOrderOf(session, next));
+      deliverStartingTurn(
+        session,
+        userMessageOf(next),
+        rowOrderOf(session, next),
+      );
     } catch (error) {
       const restored = [...session.slots.queued()];
       restored.splice(index, 0, next);
@@ -1503,7 +1588,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       asksNow &&
       isTurnRunning(session) &&
       info.compaction === null &&
-      !row.text.trimStart().startsWith('/') &&
+      !isSlashText(row.text) &&
       !hasPlainWriteWaiting(session) &&
       takesMidTurnSend;
     let sentEntryId: string;
@@ -1697,8 +1782,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // The agent dropped `message`, written under `entryId`, without taking it in:
   // its sent row leaves the queue, and it goes back to the page once per process,
-  // unless `sendIntoTurn` wrote it. A message written before a relaunch has no
-  // row and no written record here.
+  // unless `sendIntoTurn` wrote it, as its written record holds it, without its
+  // send prefix texts, which go back to their owners. A message written before
+  // a relaunch has no row and no written record here, so it goes back as the
+  // harness gives it.
   function returnDropped(
     session: HeldSession,
     entryId: string,
@@ -1721,9 +1808,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     session.returnedDrops.add(entryId);
+    const written = session.writtenMessages.get(entryId);
     session.writtenMessages.delete(entryId);
     dropSentRow(session, entryId);
-    returnToBox(session, [message]);
+    returnToBox(session, [written?.message ?? message]);
+    tellPrefixes(written?.prefixes ?? [], 'returned', log);
     log(`sent message ${entryId} returned: never taken in`);
   }
 
@@ -1996,6 +2085,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         const isCleanExit = code === 0 && error === null;
         if (session.isStopRequested) {
           addNotice(session, STOPPED_TEXT, 'info');
+          session.slots.setInfo({ userStopped: true });
         } else {
           addNotice(
             session,
@@ -2134,6 +2224,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         branch: null,
         worktrees: [],
         headless: opening.headless,
+        userStopped: false,
       }),
       owned,
       hostId,
@@ -2161,6 +2252,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       confirmedPicks: new Map(Object.entries(opening.confirmedPicks)),
       pendingPicks: new Map(),
       isOnlyAppCompaction: false,
+      wroteSinceIdle: false,
+      isPrefixIntoTurnUnsettled: false,
       compactionReason: null,
       exit: null,
       branchReads: 0,
@@ -2485,8 +2578,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Numbers the row's next process. A pick still pending, the background work,
-  // a stop request, a hold's stretch and the title candidates belong to the old
-  // process and are dropped.
+  // a stop request and the user's stop, a hold's stretch and the title
+  // candidates belong to the old process and are dropped.
   function beginProcess(session: HeldSession) {
     session.processStarts += 1;
     session.sentNowIds.clear();
@@ -2494,6 +2587,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.pendingPicks.clear();
     clearBackground(session);
     session.isStopRequested = false;
+    if (session.slots.info().userStopped) {
+      session.slots.setInfo({ userStopped: false });
+    }
     session.isOnlyAppCompaction = false;
   }
 
@@ -3390,7 +3486,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Writes `message` to a session that waits on nothing, starting a resting
   // session's process first; saved queued messages go first. The send gates are
-  // asked once the process runs, and a verdict holds the message instead. A send
+  // asked once the process runs, and a verdict holds the message instead; the
+  // send prefix readers are asked after them, at the write. A send
   // that came to wait during the history read queues. An unheld row runs the
   // guard first, then `sendAgain`, since the guard may have attached a process.
   async function writeAtIdle(
@@ -3455,7 +3552,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       writeNextQueued(session);
       return;
     }
-    deliverWritten(session, message);
+    deliverStartingTurn(session, message);
   }
 
   // The first verdict's reason, in registration order; null with no running
@@ -3702,21 +3799,24 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return session.heldCount;
   }
 
-  // Writes `message` to the agent and returns the harness's id of the entry the
-  // agent adds when it takes it in, which `takeIn` matches.
+  // Writes `written`, `message` itself unless a send prefix leads it, to the
+  // agent and returns the harness's id of the entry the agent adds when it
+  // takes it in, which `takeIn` matches. The title candidate is `message`'s.
   function deliver(
     session: HeldSession,
     message: UserMessage,
     isNow = false,
+    written = message,
   ): string {
     const { process } = session;
     if (process === null) {
       throw new Error(`session ${session.sessionId} has no running process`);
     }
     const entryId = isNow
-      ? process.send(message, { now: true })
-      : process.send(message);
+      ? process.send(written, { now: true })
+      : process.send(written);
     session.isOnlyAppCompaction = false;
+    session.wroteSinceIdle = true;
     if (firstMessageTitleToSet(session, message.text) !== null) {
       session.titleCandidates.set(entryId, {
         text: message.text,
@@ -3734,14 +3834,84 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return entryId;
   }
 
-  // Delivers a message that has no queued row, holding it until its entry
-  // arrives under `order`, a new stamp when none is given.
+  // Delivers a message that has no queued row, led by the `prefixes` texts,
+  // holding it without them until its entry arrives under `order`, a new stamp
+  // when none is given.
   function deliverWritten(
     session: HeldSession,
     message: UserMessage,
     order = nextHeldOrder(session),
+    prefixes: readonly SendPrefix[] = [],
   ) {
-    session.writtenMessages.set(deliver(session, message), { message, order });
+    const texts = prefixes.map((prefix) => prefix.text);
+    const written = withSendPrefix(message, texts);
+    const entryId = deliver(session, message, false, written);
+    session.writtenMessages.set(entryId, { message, order, prefixes });
+  }
+
+  // Delivers a message that starts a turn as `deliverWritten` does, led by the
+  // send prefix texts the readers owe the row; slash text takes none. Each
+  // kept prefix is delivered once the write returns, none when it throws.
+  function deliverStartingTurn(
+    session: HeldSession,
+    message: UserMessage,
+    order = nextHeldOrder(session),
+  ) {
+    const prefixes = isSlashText(message.text) ? [] : readSendPrefixes(session);
+    deliverWritten(session, message, order, prefixes);
+    tellPrefixes(prefixes, 'delivered', log);
+  }
+
+  // The non-null prefix of each reader, in registration order; none while the
+  // texts written into a turn the agent began have not settled.
+  function readSendPrefixes(session: HeldSession): SendPrefix[] {
+    if (session.isPrefixIntoTurnUnsettled) {
+      return [];
+    }
+    const prefixes: SendPrefix[] = [];
+    for (const { read } of sendPrefixReaders) {
+      try {
+        const prefix = read({ rowId: session.sessionId });
+        if (prefix !== null) {
+          prefixes.push(prefix);
+        }
+      } catch (error) {
+        log(`send prefix reader threw: ${errorText(error)}`);
+      }
+    }
+    return prefixes;
+  }
+
+  // A turn the agent began on its own takes the owed texts by `sendIntoTurn`
+  // alone, never `send`, so nothing wakes the row; they stay owed unless it
+  // resolves true.
+  function sendPrefixIntoTurn(session: HeldSession) {
+    const prefixes = readSendPrefixes(session);
+    if (prefixes.length === 0) {
+      return;
+    }
+    const { sessionId } = session;
+    const message = withSendPrefix(
+      { text: '', images: [] },
+      prefixes.map((prefix) => prefix.text),
+    );
+    session.isPrefixIntoTurnUnsettled = true;
+    void sendIntoTurn(sessionId, message)
+      .then(
+        (isQueued) => {
+          if (isQueued) {
+            tellPrefixes(prefixes, 'delivered', log);
+          }
+        },
+        (error: unknown) => {
+          log(
+            `send prefix not sent into the turn of ${sessionId}: ${errorText(error)}`,
+          );
+        },
+      )
+      .finally(() => {
+        session.isPrefixIntoTurnUnsettled = false;
+      });
   }
 
   // The written message under `entryId` titles the row once its harness reports
@@ -5104,6 +5274,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return {
         dispose() {
           sendGateRegistrations.delete(registration);
+        },
+      };
+    },
+    addSendPrefix(read) {
+      const registration = { read };
+      sendPrefixReaders.add(registration);
+      return {
+        dispose() {
+          sendPrefixReaders.delete(registration);
         },
       };
     },

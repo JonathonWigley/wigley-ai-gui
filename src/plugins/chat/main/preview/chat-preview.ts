@@ -90,6 +90,7 @@ export function createChatPreview(deps: ChatPreviewDeps): ChatPreview {
         branch: 'main',
         worktrees: ['app-session-facts'],
         headless: false,
+        userStopped: false,
       });
       preview = { owned, slots, noticeCount: 0 };
       for (const event of previewAgentEvents(deps.clock.now())) {

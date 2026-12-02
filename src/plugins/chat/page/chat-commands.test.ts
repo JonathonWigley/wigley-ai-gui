@@ -148,6 +148,7 @@ function session(
     branch: 'main',
     worktrees: [],
     headless: false,
+    userStopped: false,
     ...stateFields,
   };
   const entries = {

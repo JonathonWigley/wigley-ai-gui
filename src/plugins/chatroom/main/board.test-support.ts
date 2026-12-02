@@ -21,6 +21,7 @@ export function chatInfo(
     branch: null,
     worktrees: [],
     headless: false,
+    userStopped: false,
     ...fields,
   };
 }

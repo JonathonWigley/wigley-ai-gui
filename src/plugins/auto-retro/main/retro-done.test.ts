@@ -30,6 +30,7 @@ function info(
     branch: 'main',
     worktrees: [],
     headless: false,
+    userStopped: false,
   };
 }
 

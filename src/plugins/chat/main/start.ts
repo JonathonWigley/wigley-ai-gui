@@ -750,6 +750,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       onInstructionsChanged: (listener) =>
         consumer.track(chat.onInstructionsChanged(listener)),
       addSendGate: (gate) => consumer.track(chat.addSendGate(gate)),
+      addSendPrefix: (read) => consumer.track(chat.addSendPrefix(read)),
       addIdleCompactThreshold: (read) =>
         consumer.track(chat.addIdleCompactThreshold(read)),
       compact: (sessionId, reason) => chat.compact(sessionId, reason),

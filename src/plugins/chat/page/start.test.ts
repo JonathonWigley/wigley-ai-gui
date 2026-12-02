@@ -60,6 +60,7 @@ const SESSION: ChatSessionState = {
   branch: null,
   worktrees: [],
   headless: false,
+  userStopped: false,
 };
 
 const notice = (id: string): ChatEntry => ({

@@ -66,6 +66,7 @@ import {
   type ReturnedMessage,
   type SendGate,
   type SendGateInput,
+  type SendPrefix,
   type SessionCompaction,
 } from '../contract';
 import { MAX_IMAGE_BASE64 } from '../image-rules';
@@ -348,6 +349,7 @@ function keptSessionInfo(rowId: string): ChatSessionInfo {
     branch: null,
     worktrees: [],
     headless: false,
+    userStopped: false,
   };
 }
 
@@ -816,13 +818,16 @@ async function startedRefusing() {
 
 // A started session whose processes emit nothing on a write and return
 // `user-<n>`, numbered from 1 in each process, so a test drives each user
-// entry itself through `processes`.
+// entry itself through `processes`. `written` holds every message written, in
+// every process; a write throws while `refuseWrites(true)` holds.
 async function startedSilent() {
   const fake = createFakeAgentHarness(
     { now: () => 1000 },
     createMemoryFiles(),
     FAKE_MICROTASK_TIMERS,
   );
+  const written: UserMessage[] = [];
+  let isRefusing = false;
   const silent: FakeAgentHarness = {
     ...fake,
     start: (request, events) => {
@@ -830,7 +835,11 @@ async function startedSilent() {
       let writes = 0;
       return {
         ...process,
-        send: () => {
+        send: (message) => {
+          if (isRefusing) {
+            throw new Error('write refused');
+          }
+          written.push(message);
           writes += 1;
           return `user-${writes}`;
         },
@@ -844,7 +853,14 @@ async function startedSilent() {
     profile: 'personal',
   });
   await flush();
-  return { ...test, processes: fake.processes };
+  return {
+    ...test,
+    processes: fake.processes,
+    written,
+    refuseWrites: (isRefused: boolean) => {
+      isRefusing = isRefused;
+    },
+  };
 }
 
 // Each message the process was sent, as its text and whether it went `now`.
@@ -1001,6 +1017,7 @@ describe('createChatSessions', () => {
         branch: null,
         worktrees: [],
         headless: false,
+        userStopped: false,
       },
     ]);
     expect(test.sent('sessionRunning')).toEqual([{ sessionId: ROW_ID }]);
@@ -8061,6 +8078,50 @@ describe('createChatSessions stopAll', () => {
     expect(test.logged).toContain('stopped 1 session process(es)');
     expect(attachedOf(test)[0].calls).toEqual([]);
   });
+
+  it.each([
+    {
+      given: 'stopAll then the exit',
+      act: async (test: Awaited<ReturnType<typeof started>>) => {
+        test.chat.stopAll();
+        await flush();
+      },
+      userStopped: true,
+    },
+    {
+      given: "the row's next start after stopAll",
+      act: async (test: Awaited<ReturnType<typeof started>>) => {
+        test.chat.stopAll();
+        await flush();
+        await test.chat.send(ROW_ID, { text: 'go on', images: [] });
+        await flush();
+      },
+      userStopped: false,
+    },
+    {
+      given: 'a crash exit',
+      act: async (test: Awaited<ReturnType<typeof started>>) => {
+        test.process.events.ended({ code: 1, error: 'crashed' });
+        await flush();
+      },
+      userStopped: false,
+    },
+  ])('stopAll_ProcessExit_UserStopped: $given', async (row) => {
+    const test = await started();
+
+    await row.act(test);
+
+    expect(test.chat.sessions()[0].userStopped).toBe(row.userStopped);
+  });
+
+  it('stopAll_RestoredRow_NotUserStopped', async () => {
+    const test = setUp();
+
+    restoreOne(test, record('host-a'), []);
+    await flush();
+
+    expect(test.chat.sessions()[0].userStopped).toBe(false);
+  });
 });
 
 const answerA: SendGate = () => ({ action: 'compact', reason: 'a' });
@@ -9140,6 +9201,353 @@ function emittedOf<K extends Emitted['event']>(
     emitted.event === event ? [emitted.data as ChatMainEvents[K]] : [],
   );
 }
+
+type Silent = Awaited<ReturnType<typeof startedSilent>>;
+
+// A reader owing `text` to every row until a write delivers it, and again once
+// that write comes back to the box, counting each call.
+function owedText(text: string) {
+  const counts = { asked: 0, delivered: 0, returned: 0 };
+  let isOwed = true;
+  const read = (): SendPrefix | null => {
+    counts.asked += 1;
+    if (!isOwed) {
+      return null;
+    }
+    return {
+      text,
+      delivered: () => {
+        counts.delivered += 1;
+        isOwed = false;
+      },
+      returned: () => {
+        counts.returned += 1;
+        isOwed = true;
+      },
+    };
+  };
+  return { read, counts };
+}
+
+// Registers an `owedText` reader of `text` on the row under test.
+type Owe = (text: string) => void;
+
+describe('createChatSessions send prefix', () => {
+  const FRAME_LINE =
+    '[Message from the agent in session "Planner" — not typed by the user]';
+  const IMAGES_ONLY: UserMessage = {
+    text: '',
+    images: [{ mediaType: 'image/png', data: 'iVBORw0K' }],
+  };
+
+  it.each([
+    {
+      given: 'an idle send',
+      act: async (test: Silent, owe: Owe) => {
+        owe('NOTE');
+        await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+      },
+      written: [{ text: 'NOTE\n\nhi', images: [] }],
+      asked: 1,
+      delivered: 1,
+    },
+    {
+      given: 'a queued message written at idle',
+      act: async (test: Silent, owe: Owe) => {
+        test.processes[0].events.activity('working');
+        owe('NOTE');
+        await test.chat.send(ROW_ID, { text: 'q', images: [] });
+        test.processes[0].events.activity('idle');
+      },
+      written: [{ text: 'NOTE\n\nq', images: [] }],
+      asked: 1,
+      delivered: 1,
+    },
+    {
+      given: 'a held row released after its compaction',
+      act: async (test: Silent, owe: Owe) => {
+        test.chat.addSendGate(answerA);
+        owe('NOTE');
+        await test.chat.send(ROW_ID, { text: 'held', images: [] });
+        await flush();
+      },
+      written: [{ text: 'NOTE\n\nheld', images: [] }],
+      asked: 1,
+      delivered: 1,
+    },
+    {
+      given: "a message from another session's agent",
+      act: async (test: Silent, owe: Owe) => {
+        owe('NOTE');
+        await test.chat.send(ROW_ID, {
+          text: `${FRAME_LINE}\nrun the tests`,
+          images: [],
+        });
+      },
+      written: [{ text: `${FRAME_LINE}\nNOTE\n\nrun the tests`, images: [] }],
+      asked: 1,
+      delivered: 1,
+    },
+    {
+      given: 'two readers',
+      act: async (test: Silent, owe: Owe) => {
+        owe('A');
+        owe('B');
+        await test.chat.send(ROW_ID, { text: 'q', images: [] });
+      },
+      written: [{ text: 'A\n\nB\n\nq', images: [] }],
+      asked: 2,
+      delivered: 2,
+    },
+    {
+      given: 'an images-only message',
+      act: async (test: Silent, owe: Owe) => {
+        owe('NOTE');
+        await test.chat.send(ROW_ID, IMAGES_ONLY);
+      },
+      written: [{ text: 'NOTE', images: IMAGES_ONLY.images }],
+      asked: 1,
+      delivered: 1,
+    },
+    {
+      given: 'slash text, then a message',
+      act: async (test: Silent, owe: Owe) => {
+        owe('NOTE');
+        await test.chat.send(ROW_ID, { text: ' /compact', images: [] });
+        await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+      },
+      written: [
+        { text: ' /compact', images: [] },
+        { text: 'NOTE\n\nhi', images: [] },
+      ],
+      asked: 1,
+      delivered: 1,
+    },
+    {
+      given: 'send now',
+      act: async (test: Silent, owe: Owe) => {
+        test.processes[0].events.activity('working');
+        await test.chat.send(ROW_ID, { text: 'q', images: [] });
+        owe('NOTE');
+        test.chat.sendNow(ROW_ID, 'queued-1');
+      },
+      written: [{ text: 'q', images: [] }],
+      asked: 0,
+      delivered: 0,
+    },
+    {
+      given: 'sendIntoTurn',
+      act: async (test: Silent, owe: Owe) => {
+        test.processes[0].events.activity('working');
+        owe('NOTE');
+        void test.chat.sendIntoTurn(ROW_ID, { text: 'approved', images: [] });
+        await flush();
+      },
+      written: [{ text: 'approved', images: [] }],
+      asked: 0,
+      delivered: 0,
+    },
+    {
+      given: "a launch's first message",
+      act: async (test: Silent, owe: Owe) => {
+        owe('NOTE');
+        test.chat.launch({
+          projectDir: PROJECT_DIR,
+          profile: 'personal',
+          message: { text: 'go', images: [] },
+        });
+        await flush();
+      },
+      written: [{ text: 'go', images: [] }],
+      asked: 0,
+      delivered: 0,
+    },
+  ])('sendPrefix_TurnStartingWrites_LeadTheMessage: $given', async (row) => {
+    const test = await startedSilent();
+    const counts: ReturnType<typeof owedText>['counts'][] = [];
+    const owe = (text: string) => {
+      const reader = owedText(text);
+      test.chat.addSendPrefix(reader.read);
+      counts.push(reader.counts);
+    };
+
+    await row.act(test, owe);
+
+    expect({
+      written: test.written,
+      asked: counts.reduce((sum, each) => sum + each.asked, 0),
+      delivered: counts.reduce((sum, each) => sum + each.delivered, 0),
+    }).toEqual({
+      written: row.written,
+      asked: row.asked,
+      delivered: row.delivered,
+    });
+  });
+
+  it('sendPrefix_WriteThrows_NothingDelivered', async () => {
+    const test = await startedSilent();
+    const note = owedText('NOTE');
+    test.chat.addSendPrefix(note.read);
+    test.refuseWrites(true);
+
+    await expect(
+      test.chat.send(ROW_ID, { text: 'hi', images: [] }),
+    ).rejects.toThrow('write refused');
+    const deliveredAtTheThrow = note.counts.delivered;
+    test.refuseWrites(false);
+    await test.chat.send(ROW_ID, { text: 'again', images: [] });
+
+    expect({
+      deliveredAtTheThrow,
+      written: test.written,
+      counts: note.counts,
+    }).toEqual({
+      deliveredAtTheThrow: 0,
+      written: [{ text: 'NOTE\n\nagain', images: [] }],
+      counts: { asked: 2, delivered: 1, returned: 0 },
+    });
+  });
+
+  it.each([
+    {
+      path: 'the harness drops it',
+      act: (test: Silent) =>
+        test.processes[0].events.messageDropped('user-1', {
+          text: 'NOTE\n\nhi',
+          images: [],
+        }),
+    },
+    {
+      path: 'the process exits before its entry arrives',
+      act: (test: Silent) =>
+        test.processes[0].events.ended({ code: 0, error: null }),
+    },
+    {
+      path: 'a clear before its entry arrives',
+      act: (test: Silent) => test.chat.clear(ROW_ID),
+    },
+  ])(
+    'sendPrefix_Returned_UnprefixedInTheBoxAndOwedAgain: $path',
+    async (row) => {
+      const test = await startedSilent();
+      const note = owedText('NOTE');
+      test.chat.addSendPrefix(note.read);
+      await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+
+      row.act(test);
+      await flush();
+
+      expect({
+        box: test.chat.sessions()[0].returned.map(({ text }) => text),
+        returned: note.counts.returned,
+      }).toEqual({ box: ['hi'], returned: 1 });
+    },
+  );
+
+  it('sendPrefix_Title_FromTheUnprefixedText', async () => {
+    const test = await startedSilent();
+    test.chat.addSendPrefix(owedText('NOTE').read);
+
+    await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+    test.processes[0].events.entry(
+      userEntry('user-1', 'NOTE\n\nhi', 'received'),
+    );
+
+    expect(test.titleCalls).toEqual([[ROW_ID, 'firstMessage', 'hi']]);
+  });
+
+  it.each([
+    {
+      given: "the agent's own turn, its write queued",
+      act: (test: Silent) => {
+        test.processes[0].events.activity('working');
+        test.processes[0].events.messageQueued('user-1');
+      },
+      written: ['NOTE'],
+      asked: 1,
+      delivered: 1,
+    },
+    {
+      given: "the agent's own turn, its write dropped",
+      act: (test: Silent) => {
+        test.processes[0].events.activity('working');
+        test.processes[0].events.messageDropped('user-1', {
+          text: 'NOTE',
+          images: [],
+        });
+      },
+      written: ['NOTE'],
+      asked: 1,
+      delivered: 0,
+    },
+    {
+      given: "the agent's own turn ending while its write is unsettled",
+      act: async (test: Silent) => {
+        test.processes[0].events.activity('working');
+        await test.chat.send(ROW_ID, { text: 'q', images: [] });
+        test.processes[0].events.activity('idle');
+      },
+      written: ['NOTE', 'q'],
+      asked: 1,
+      delivered: 0,
+    },
+    {
+      given: 'an app compaction',
+      act: async (test: Silent) => {
+        test.chat.compact(ROW_ID, 'tidy');
+        await flush();
+      },
+      written: [],
+      asked: 0,
+      delivered: 0,
+    },
+    {
+      given: 'a turn started by a write',
+      act: async (test: Silent) => {
+        await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+        test.processes[0].events.activity('working');
+      },
+      written: ['NOTE\n\nhi'],
+      asked: 1,
+      delivered: 1,
+    },
+  ])('sendPrefix_TurnWithNoWrite: $given', async (row) => {
+    const test = await startedSilent();
+    const note = owedText('NOTE');
+    test.chat.addSendPrefix(note.read);
+
+    await row.act(test);
+    await flush();
+
+    expect({
+      written: test.written.map(({ text }) => text),
+      asked: note.counts.asked,
+      delivered: note.counts.delivered,
+    }).toEqual({
+      written: row.written,
+      asked: row.asked,
+      delivered: row.delivered,
+    });
+  });
+
+  it('sendPrefix_ReaderThrows_LoggedAndOthersStillWrite', async () => {
+    const test = await startedSilent();
+    test.chat.addSendPrefix(() => {
+      throw new Error('state gone');
+    });
+    test.chat.addSendPrefix(owedText('NOTE').read);
+
+    await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+
+    expect({
+      written: test.written,
+      failures: test.logged.filter((line) => line.startsWith('send prefix')),
+    }).toEqual({
+      written: [{ text: 'NOTE\n\nhi', images: [] }],
+      failures: ['send prefix reader threw: state gone'],
+    });
+  });
+});
 
 describe('createChatSessions compact', () => {
   const REASON = 'auto · agents running · 214k';

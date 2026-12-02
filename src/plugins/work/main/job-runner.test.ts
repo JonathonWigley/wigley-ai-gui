@@ -93,6 +93,7 @@ function sessionInfo(
     branch: null,
     worktrees: [],
     headless: false,
+    userStopped: false,
   };
 }
 

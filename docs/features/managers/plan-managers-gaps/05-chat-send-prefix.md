@@ -1,6 +1,6 @@
 # 05 — Chat send prefix and the user-stopped flag
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses chat's write, queue, return and turn lifecycle, and adds the seam 06 and 07 consume
 Wave: 1 · Depends on: none

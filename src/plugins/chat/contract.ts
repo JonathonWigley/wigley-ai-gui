@@ -256,6 +256,16 @@ export interface SendGateVerdict {
 // the write go on.
 export type SendGate = (input: SendGateInput) => SendGateVerdict | null;
 
+// Text a plugin owes a row's next turn, which leads the message that starts it.
+// Chat calls `delivered` once the write carrying `text` returns, and
+// `returned` when that message comes back to the box untaken; until
+// `delivered`, the owner still owes the text.
+export interface SendPrefix {
+  text: string;
+  delivered(): void;
+  returned?(): void;
+}
+
 // A saved session a resume section lists. `note` is the section's word about
 // the session, drawn after its title. True `headless` resumes it headless.
 // `harness` is as `ResumeRequest` has it.
@@ -339,6 +349,10 @@ export interface ChatSessionInfo {
   // relaunch, and a stashed row's resume; any other resumed saved session
   // starts with it off.
   headless: boolean;
+  // The user stopped the row's last process (`chat.stopAll`): true from its
+  // exit until the row's next process starts. False for every other rest, a
+  // row restored at app start included. Not saved.
+  userStopped: boolean;
 }
 
 // What the slots add up to for one session.
@@ -861,6 +875,17 @@ export interface ChatMainExports {
   // that throws is logged and counts as null. Disposing the handle removes the
   // gate.
   addSendGate(gate: SendGate): Disposable;
+  // Asked in registration order at each write that starts a row's turn: an idle
+  // send once its gates let it through, the next queued message at a turn's
+  // end, a held row's release. The kept texts, joined by a blank line, lead the
+  // message, after an agent frame line; slash text asks no reader. Writes into
+  // a running turn and a launch's first message ask none. A turn that starts
+  // with no write since the row went idle gets the texts by `sendIntoTurn`
+  // alone. A reader that throws is logged and counts as null. Disposing the
+  // handle removes only this reader.
+  addSendPrefix(
+    read: (row: { rowId: string }) => SendPrefix | null,
+  ): Disposable;
   // At each process start chat asks the newest reader still registered for the
   // context size above which the harness may compact the idle session on its
   // own; with none, or when it throws (logged), the harness keeps its default. A
