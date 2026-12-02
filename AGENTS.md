@@ -642,10 +642,11 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  `chatroom.post` hook handlers through sessions' `addHookHandler`, the reporting lines
                  (`reporting-lines.ts`: `reportingRefusal` refuses an agent's post outside its sender's lines and names
                  whom to address: a subagent posts only to the session that started it, a session that reports to
-                 another only to that one and the sessions that also report to it; chatroom's start builds the lines
+                 another only to that one and the sessions that also report to it, a session others report to never to a session that reports to another; chatroom's start builds the lines
                  from `managers.state`), delivery through chat's `send` (`delivery.ts`: a post along a reporting line —
                  from the session a row reports to, addressed to the row or with an empty `to` in the row's own
-                 thread, or from a session others report to, addressed to another such session — reaches its target
+                 thread, from a session others report to, addressed to another such session, or a question, blocker or handoff from a
+                 session that reports to the row, addressed to the row — reaches its target
                  whole and at once, any kind, by `sendIntoTurn` into a running turn, else `send`), the dispatch
                  and hand-back entries from `chat.agentEvent`, `addMirror`, its self-test script and the `seed` drive action, `demo-rooms.ts`: the memory room a demo step holds),
                  page/ (Chatroom mode, the row badge through sessions' `addRowPart`, the row activity, the layout preview),
@@ -661,9 +662,10 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  review at `after-user`, the nudge at `turn-end`, a worker's turn end); the worker stop report
                  (`stop-reports.ts`: a running manager hears each worker turn end that owns no open form);
                  the manager controls (`manager-controls.ts`: the tag sets the row's model and effort from
-                 `managers.model` and `managers.effort` through chat's `pickControl`); the clear-and-make exemption
-                 (`make-exemption.ts`, through agent-commands' `addRiskyExemption`: a manager's main agent runs its
-                 own worker's stage `auto` action with no Allow); the worker note and rules (`worker-note.ts`, carried
+                 `managers.model` and `managers.effort` through chat's `pickControl`); the clear-and-make and close exemptions
+                 (`make-exemption.ts` and `close-exemption.ts`, through agent-commands' `addRiskyExemption`: a manager's
+                 main agent runs its own worker's stage `auto` action, and closes it while idle with no open form,
+                 with no Allow); the worker note and rules (`worker-note.ts`, carried
                  through chat's `addRowInstructions` at each worker process start; `link-notes.ts`: a worker told once
                  of a link or rules change; `rules-tool.ts`: the `set_worker_rules` tool); its demo step's main half
                  and its self-test script), page/ (the Managers section at the top of the side bar, each worker nested

@@ -29,7 +29,8 @@ the user's goals. It answers only what the user lets it answer, and it reports e
 goes to the user. A good run: the user answers clear forms in one session, and no worker waits without a next step.
 
 The tools are the `auri` server's `pass_round`, `answer_round`, `release_round`, `return_round`, `set_worker_rules`,
-`start_session`, `run_command`, `chatroom_board`, `chatroom_post` and `ask_round`.
+`start_session`, `run_command`, `list_commands`, `set_workflow_checklist`, `chatroom_board`, `chatroom_read`,
+`chatroom_post` and `ask_round`.
 
 ## Becoming a manager
 
@@ -104,7 +105,8 @@ With no domain, the standing checklist (step 5) is the ledger.
 A worker's form goes to its manager first. While the manager runs, the app holds the form and sends the manager a
 message: `A form from "<worker>" (row <id>) waits for your review: round <round id>, "<heading>".`, the items with
 their recommendations, the Answers forms switch line, and `Next:`. A long form names its saved file in place of the
-items: read that file. The worker row shows `at manager` while the form waits.
+items: read that file. The worker's slim row draws no `at manager` label: its dot goes idle, and your foot line counts the worker
+`at manager` while the form waits.
 
 1. Read every item and its recommendation.
 2. Check each recommendation against what you know of the work, the user's earlier decisions and the user's goals.
@@ -133,7 +135,7 @@ When `answer_round` answers every item, the worker's call returns your answers a
 
 ## The user's answers
 
-The user's answers to a form you passed stop at you before the worker gets them. The app sends a message:
+The user's answers to a form you passed stop at you before the worker gets them. They wait only while your process runs and your turn has not ended: when your turn ends or your process stops, the app sends them on to the worker unchanged. So release or return them before your turn ends. The app sends a message:
 `The user answered the form from "<worker>" (row <id>): round <round id>, "<heading>".`, then the answers and an
 instruction to check them.
 

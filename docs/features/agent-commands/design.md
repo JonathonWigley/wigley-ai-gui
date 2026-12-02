@@ -152,8 +152,9 @@ For a risky command, `run_command` checks in this order:
    `Ran <command> with no Allow: <reason>.`; a failure or a skip replies as any run does.
 5. With no reason: the headless or unattended refusal, then the confirm, as above.
 
-The managers plugin adds the one exemption today: a manager's main agent runs, on its own linked worker, the action
-that worker's current workflow stage declares as `auto` (`docs/features/managers/design.md`).
+The managers plugin adds two exemptions today, both for a manager's main agent on its own linked worker: it runs the
+action that worker's current workflow stage declares as `auto` (clear and make), and it closes the worker while the
+worker is idle with no open form (`docs/features/managers/design.md`).
 
 ## Sending to another session
 

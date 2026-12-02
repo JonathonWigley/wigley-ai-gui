@@ -62,10 +62,11 @@ review tools). The skill is `agent-plugin/skills/managing-workers/SKILL.md`.
 - **Foot line**: the manager's row part reads `3 workers · 1 needs you`: the worker count, then the workers' states
   with needs you first. A worker's row draws slim, as its section's nested line (`SidebarSection.nestedLine`): no
   card, a status dot, its title in regular weight and a Needs you Tag when one applies, over one faint line holding
-  its running time or `idle`, context tokens, project, model and effort (`3m 05s · 126k · ai · Opus · High`; spend is
+  its running time or `idle`, context tokens, project, model and effort (`12m 04s · 126k · ai · Opus · High`; spend is
   left to a custom layout); its time ticks each second while it works.
 - A worker whose form waits on its manager's review shows `at manager`, an activity of tone `idle`, which the
-  default layout draws as quiet text (it draws no label for a `running` activity); once the form shows to the user
+  default layout draws on a slim worker row as an idle dot with no label (the manager's foot line counts the worker
+  `at manager`); once the form shows to the user
   it shows `needs you`, as does the manager row that holds it.
 
 ## Forms through a manager

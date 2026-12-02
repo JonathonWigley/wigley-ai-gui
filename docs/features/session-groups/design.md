@@ -59,7 +59,7 @@ row, and always with its label, unless a plugin holds `showOnly` on it.
   A parent row folds: its fold state sits in the sessions page's `uiState` (`folded`), pruned of rows main no longer
   holds, `za` on the list cursor (on a nested row, its parent) or a click on its chevron toggles it, and a folded
   parent's rows leave the drawn order, the step keys and the list cursor, except the focused pane's session, which
-  keeps its place for the step keys; a fold that hides the focused pane's session activates the parent. A claimed row leaves its
+  keeps its place for the step keys; a fold that hides the focused pane's session leaves the pane on it. A claimed row leaves its
   project group and sits in its section, newest arrival first; a row two sections claim goes to the lower `order`.
   A claimed row is not a drop target and has no project group, so it takes no part in favorites.
 

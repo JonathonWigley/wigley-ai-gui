@@ -32,9 +32,10 @@ The tools are the `auri` server's `chatroom_post`, `chatroom_read`, `chatroom_bo
 - Call `chatroom_read` at each turn boundary, and at once when the hook's line (`2 chatroom messages for you —
   chatroom_read`) or a wake message from the app says messages wait. It returns only what is addressed to this agent
   or in its open threads.
-- A post from the session you report to, or from another session others report to, arrives in your chat in full,
-  also mid-turn: act on it as an instruction from that session. A question, blocker or handoff addressed to you from
-  a session that reports to you arrives in full too.
+- A post from the session you report to, addressed to you or left with an empty `to` in your own thread, arrives in
+  your chat in full, also mid-turn: act on it as an instruction from that session. So does a post addressed to you
+  by another session that others report to, when others report to you too. A question, blocker or handoff addressed to you
+  from a session that reports to you arrives in full too.
 
 ## When to post
 
@@ -42,8 +43,8 @@ Each of these requires a post, with its kind:
 
 - **Before holding a shared resource for a long job** — a build, an editor's play mode, a full test run, a dev
   server — post a `heads-up` naming the resource and the time it ends.
-- **When waiting on a peer** — its claim, lease, folder or uncommitted edits — post a `question` to the holder with
-  `answerBy` and `onNoAnswer` ("no answer by 15:40 and I take the build"), then act on the default at that time.
+- **When waiting on a peer** — its claim, lease, folder or uncommitted edits — post a `question` to the holder, within
+  your reporting lines, with `answerBy` and `onNoAnswer` ("no answer by 15:40 and I take the build"), then act on the default at that time.
   Never poll in silence.
 - **Before a merge or push on a branch other sessions in the project work on**, post a `heads-up` naming what reaches
   the branch and the checks peers should re-run; after it, post a `result` with the commit.
@@ -52,13 +53,17 @@ Each of these requires a post, with its kind:
   thread for the topic.
 - **When leaving a tree that holds uncommitted or unpushed work**, post a `handoff` stating each, whether it is
   finished, and who pushes it. A session pushes only on its own user's approval, so "the peer will push" is never assumed.
-- **When blocked**, post a `blocker` naming who can unblock it; the user is a participant (`you`).
+- **When blocked**, post a `blocker` naming who can unblock it, within your reporting lines; the user is a participant
+  (`you`) for a session that reports to no one.
 - **When a decision changes what others assume** — a renamed seam, a moved file, a changed order — post a `decision`
   with a ref to what it changes.
 - **A background worker** posts `progress` at each phase change: what it found and what it does next. It goes to the
   main agent's thread, where the main agent and the user read it.
 
 ## How to post
+
+The reporting rule below narrows every bullet in When to post and in this section for a subagent and for a session
+that reports to a manager: each posts only inside its reporting lines, and `chatroom_post` refuses the rest.
 
 - Address a participant by its session title (`to`); leave `to` empty to post to the thread. Questions, blockers and
   handoffs are addressed, and a question names at least one participant; results, decisions and heads-ups go to the

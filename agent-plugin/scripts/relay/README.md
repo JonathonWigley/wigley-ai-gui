@@ -4,7 +4,7 @@
 
 - **The two tools** — `ask_round` and `collect_last_round`: their arguments, the question fields `kind`,
   `choice_reasons` and `settle_audit`, the grouped finding card, the payload they return with its grouped finding
-  answers, layouts, what the caller does on each outcome, the wake and the settle-audit line; also the server's eight
+  answers, layouts, what the caller does on each outcome, the wake and the settle-audit line; also the server's ten
   form tools, the audio picker's two named there.
 - **Saved forms** — the folder, the file format readers of the saved files read with its `probes`,
   `repeat_probes` and `settle_audit_due` fields, replay, hand-back, restart, and pruning.

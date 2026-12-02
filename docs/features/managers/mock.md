@@ -9,11 +9,11 @@ MANAGERS
 ▾ Auri Build Master                 [Manager]
   3 workers · 1 needs you
   │ ● Auri 1.1 Remove TUI
-  │   ai · Opus · High · 126k · 12m 04s · $0.42
+  │   12m 04s · 126k · ai · Opus · High
   │ ● Auri 1.6 Transport             [Needs you]
-  │   ai · Opus · High · 84k · idle · $1.10
+  │   idle · 84k · ai · Opus · High
   │ ○ ACP Adapter
-  │   wigley-ai-gui · Sonnet · Medium · 40k · idle · $0.18
+  │   idle · 40k · wigley-ai-gui · Sonnet · Medium
 ▸ Agent Docs Audit                  [Manager]
   4 workers · 2 working
 RECENT
@@ -52,9 +52,9 @@ body{margin:0;background:transparent;color:var(--wg-fg);font-family:var(--wg-fon
 <div class="sec">Managers</div>
 <div class="row"><div class="l1"><span class="t"><span class="chev">▾</span>Auri Build Master</span><span class="tag mgr">Manager</span></div><div class="foot">3 workers · 1 needs you</div></div>
 <div class="kids">
-<div class="wrow"><div class="l1"><span class="t"><span class="dot run"></span>Auri 1.1 Remove TUI</span></div><div class="wline">ai · Opus · High · 126k · 12m 04s · $0.42</div></div>
-<div class="wrow"><div class="l1"><span class="t"><span class="dot att"></span>Auri 1.6 Transport</span><span class="tag n">Needs you</span></div><div class="wline">ai · Opus · High · 84k · idle · $1.10</div></div>
-<div class="wrow"><div class="l1"><span class="t"><span class="dot idle"></span>ACP Adapter</span></div><div class="wline">wigley-ai-gui · Sonnet · Medium · 40k · idle · $0.18</div></div>
+<div class="wrow"><div class="l1"><span class="t"><span class="dot run"></span>Auri 1.1 Remove TUI</span></div><div class="wline">12m 04s · 126k · ai · Opus · High</div></div>
+<div class="wrow"><div class="l1"><span class="t"><span class="dot att"></span>Auri 1.6 Transport</span><span class="tag n">Needs you</span></div><div class="wline">idle · 84k · ai · Opus · High</div></div>
+<div class="wrow"><div class="l1"><span class="t"><span class="dot idle"></span>ACP Adapter</span></div><div class="wline">idle · 40k · wigley-ai-gui · Sonnet · Medium</div></div>
 </div>
 <div class="row"><div class="l1"><span class="t"><span class="chev">▸</span>Agent Docs Audit</span><span class="tag mgr">Manager</span></div><div class="foot">4 workers · 2 working</div></div>
 <div class="sec">Recent</div>
