@@ -238,6 +238,8 @@ Review base: 6351c1e4
 - 07: drive action reportChecklist → foldTasks {sessionId, items} returning {accepted}; WorkflowSelfTestHooks.foldTasks replaces callChecklistTool (no WorkflowHooks type exists)
 - 07: createTaskLedgerWatch(deps {run, files, paths, timers, log, taskLedgerOf, fold}) → {watch, refresh}; also exports intakeRunOf and TASK_LEDGER_DEBOUNCE_MS = 200
 - 07: hook.py gains denial_text, item_line, CHECKLIST_DENIAL_CARRIED and CHECKLIST_DENIAL_CARRIED_FOOTER
+- TaskLedgerWatch gains readable(sessionId); checklist hook deps and ChecklistHookContext gain tasksReadable · fix cycle 1 (finding 4) · consumers: checklist hook, workflow start
+- parseSessionTasks(json) → parseSessionTasks(json, rowId), rejecting another row's ledger · fix cycle 1 (finding 16) · consumers: task-ledger-watch
 ### Rulings
 - Review base is the app's 6351c1e4; the ai repo's base is 1f199c7d8 (worktree ai-checklist-fix for 03/06/08, ai-checklist-fix-auri-json for 01's auri.json push) — two repos, two bases — main agent
 - 01: auri.json drop of runsTasks pushed ahead of the app (ai main a8a381e9c, wigley 3.14.2). Ruling from the worker: SidePane_RunningItems_FollowTheMarks now runs with turnRunning true, since the stage no longer sets the open-item state.
@@ -262,4 +264,7 @@ Review base: 6351c1e4
 - workflows-and-checklist SKILL.md already matched (07 rewrote it), no edit · group 08
 ### Review rounds
 - Round 1 · implementation review at app 8f0fac99 + ai a8a381e9c/ab5dcfeb3/4efe08f31/4452505e6 · 5 lanes (c1 ledger path, c2 engine, c3 turn roles, pd1 01/02/04, pd2 03/05-08) · Verdict: NEEDS FIXES · 7 Important, 21 Minor, 1 pre-existing; 0 lead-applied; 4 fix workers dispatched; findings 20 and 22 to Harness as questions · report scratchpad/review-8f0fac99.md
+- Fix range 1 (app 4ca2c277, ac6f12e6, 6bb19771; ai 7c765f956) · risk Medium: changes edit-gate tracking, ledger-watch retry and turn-role behaviour · typecheck passed, Python parses · re-review: correctness on the fix commits
+- Round 2 · re-review of fix range 1 (correctness) · NEEDS FIXES · every fixed finding closed; 1 Important (WigleyRepos research exemption), 5 Minor incl. 2 repeats (R1#6 watch-throw row, R1#9 comment length) sent to Harness; fix cycle 2 dispatched · report scratchpad/review-lane-rr1.md
+- Fix range 2 (re-review findings 1-6 incl. repeats R1/R2 per Harness #4612) · risk Low: comments, docs, a per-kind logged-once key and one test row · typecheck passed, oxfmt applied to the touched files · closed on commit and compile; last cycle
 ### Test gate

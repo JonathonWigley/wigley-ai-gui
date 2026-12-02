@@ -341,8 +341,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       lines: headlessLines,
     });
 
-    // Folds a read of the session's task ledger, whatever workflow holds the
-    // flow; a live one changed the turn's list unless the read plan is it.
+    // Folds a ledger read; a live one touches the turn's list unless a plan is it.
     const foldTaskRead = (
       sessionId: string,
       items: readonly ChecklistItem[],
@@ -372,8 +371,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       ledgerWatches.get(sessionId)?.dispose();
       ledgerWatches.delete(sessionId);
     };
-    // Folds `items` as a live ledger read, with no `intake` run; resolves false
-    // for a session with no flow and once the part stopped.
+    // Folds `items` as a live ledger read; false for no flow or a stopped part.
     const foldTasks = (sessionId: string, items: readonly ChecklistItem[]) =>
       whenReady(() => {
         if (store.get(sessionId) === null) {
@@ -439,13 +437,11 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     contributions.onChanged('workflows', syncDeclared);
     contributions.onChanged('planFormat', syncDeclared);
 
-    // The plan format of the declared workflow holding `flow`, as the page's
-    // plan pane reads it.
+    // The plan format of the declared workflow holding `flow`.
     const planFormatOf = (flow: SessionFlow) =>
       enabled.workflowOf(flow)?.planFormat ?? null;
 
-    // Folds a plan capability signal; a plan read that changes the boxes or
-    // the running task changes the turn's list.
+    // Folds a plan signal; a changed box or running task touches the turn's list.
     const applyPlanSignal = (
       sessionId: string,
       signal: WorkflowSignal,

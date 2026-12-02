@@ -9,16 +9,14 @@ const BAD_ITEMS =
 export interface WorkflowDriveDeps {
   // Resolves whether the flow took the step.
   reportStep(sessionId: string, step: string): Promise<boolean>;
-  // Folds the items as a live ledger read; resolves false for a session with
-  // no flow.
+  // Folds the items as a live ledger read; false for a session with no flow.
   foldTasks(
     sessionId: string,
     items: readonly ChecklistItem[],
   ): Promise<boolean>;
 }
 
-// `workflow.reportStep` and `workflow.foldTasks`, since a fake harness makes
-// no tool call and writes no task ledger.
+// `workflow.reportStep` and `workflow.foldTasks`, as a fake harness has no tools.
 export function addDriveActions(
   drive: DriveHost,
   deps: WorkflowDriveDeps,
@@ -52,9 +50,10 @@ export function addDriveActions(
   });
 }
 
-// The items with only their checklist fields, or the error text for a bad
-// shape.
-function parseChecklistItems(value: unknown): readonly ChecklistItem[] | string {
+// The items with only their checklist fields, or the error text for a bad shape.
+function parseChecklistItems(
+  value: unknown,
+): readonly ChecklistItem[] | string {
   if (!Array.isArray(value)) {
     return BAD_ITEMS;
   }

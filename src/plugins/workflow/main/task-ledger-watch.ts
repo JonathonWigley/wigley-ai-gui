@@ -24,11 +24,19 @@ const INTAKE_TIMEOUT_MS = 10_000;
 export interface TaskLedgerWatch {
   // Watches the ledger's folder and reads once, closing an earlier watch.
   watch(sessionId: string): Disposable;
-  // Reads after any read in flight, first watching again while unwatched.
+  // Reads after any read in flight, watching again first while none is held.
   refresh(sessionId: string): Promise<void>;
-  // False from a failed path or read until a read succeeds; true unwatched.
+  // False from a failed path or read until a read succeeds; true if not watched.
   readable(sessionId: string): boolean;
 }
+
+type FailureKind = 'path' | 'read' | 'watch';
+
+const FAILURE_TEXT: Record<FailureKind, string> = {
+  path: 'task ledger path not read',
+  read: 'task ledger not read',
+  watch: 'task ledger not watched',
+};
 
 interface Watched {
   fileWatch: FileWatch | null;
@@ -50,15 +58,19 @@ export function createTaskLedgerWatch(deps: {
 }): TaskLedgerWatch {
   const { run, files, paths, timers, log } = deps;
   const watched = new Map<string, Watched>();
-  // Cleared for a session once its ledger is watched and read.
+  // One entry per session and failure kind, cleared once that kind recovers.
   const failureLogged = new Set<string>();
 
-  const logFailure = (sessionId: string, failed: string, error: unknown) => {
-    if (failureLogged.has(sessionId)) {
+  const failureKey = (sessionId: string, kind: FailureKind) =>
+    `${sessionId}\0${kind}`;
+
+  const logFailure = (sessionId: string, kind: FailureKind, error: unknown) => {
+    const key = failureKey(sessionId, kind);
+    if (failureLogged.has(key)) {
       return;
     }
-    failureLogged.add(sessionId);
-    log(`${failed} for ${sessionId}: ${errorText(error)}`);
+    failureLogged.add(key);
+    log(`${FAILURE_TEXT[kind]} for ${sessionId}: ${errorText(error)}`);
   };
 
   const logFoldFailure = (sessionId: string) => (error: unknown) => {
@@ -90,14 +102,14 @@ export function createTaskLedgerWatch(deps: {
     }, TASK_LEDGER_DEBOUNCE_MS);
   };
 
-  // Watches the ledger's folder; false when its path is not read.
+  // Watches the ledger's folder; false when its path is not read or the watch closed.
   const watchLedger = async (sessionId: string, entry: Watched) => {
     let ledger: string;
     try {
       ledger = await sessionLedgerPath(run, sessionId);
     } catch (error) {
       entry.readable = false;
-      logFailure(sessionId, 'task ledger path not read', error);
+      logFailure(sessionId, 'path', error);
       return false;
     }
     if (entry.closed) {
@@ -117,12 +129,14 @@ export function createTaskLedgerWatch(deps: {
           onMissed: () => armRead(sessionId, entry),
           onError: (error) => {
             entry.fileWatch = null;
-            log(`task ledger watch failed for ${sessionId}: ${errorText(error)}`);
+            log(
+              `task ledger watch failed for ${sessionId}: ${errorText(error)}`,
+            );
           },
         },
       );
     } catch (error) {
-      logFailure(sessionId, 'task ledger not watched', error);
+      logFailure(sessionId, 'watch', error);
     }
     return true;
   };
@@ -139,12 +153,14 @@ export function createTaskLedgerWatch(deps: {
       tasks = await readSessionTasks(run, sessionId);
     } catch (error) {
       entry.readable = false;
-      logFailure(sessionId, 'task ledger not read', error);
+      logFailure(sessionId, 'read', error);
       return;
     }
     entry.readable = true;
+    failureLogged.delete(failureKey(sessionId, 'path'));
+    failureLogged.delete(failureKey(sessionId, 'read'));
     if (entry.fileWatch !== null) {
-      failureLogged.delete(sessionId);
+      failureLogged.delete(failureKey(sessionId, 'watch'));
     }
     const items = tasks
       .filter((task) => task.state !== 'dropped')

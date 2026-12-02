@@ -1348,7 +1348,10 @@ describe('schedulingMainPart', () => {
 
     expect(
       part.contributions.map(({ tools, options }) => ({ tools, options })),
-    ).toEqual([{ tools: TASK_TOOLS, options: {
+    ).toEqual([
+      {
+        tools: TASK_TOOLS,
+        options: {
           mainAgentOnly: true,
           turnRoles: { list_scheduled_tasks: 'reports' },
         },

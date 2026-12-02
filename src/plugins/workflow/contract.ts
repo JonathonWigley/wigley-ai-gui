@@ -166,17 +166,13 @@ export interface SessionFlow {
   workflow: WorkflowId;
   movedUpFrom: WorkflowId | null;
   stage: StageId;
-  // The shown list: `taskLedger` without the `settledTaskIds` items; null when
-  // that leaves nothing.
+  // The shown list: `taskLedger` less the `settledTaskIds` items; null if empty.
   checklist: readonly ChecklistItem[] | null;
-  // The last read of the session's task ledger, every item but dropped ones;
-  // null before the first read. Not saved.
+  // The last ledger read, dropped items left out; null before one. Not saved.
   taskLedger: readonly ChecklistItem[] | null;
-  // The ids of the ledger's items done at the last claim or
-  // `conversationCleared`, which the shown list leaves out.
+  // Ids of the ledger's done items at the last claim or clear; not shown.
   settledTaskIds: readonly string[];
-  // True once a live `tasksChanged` folded; every claim and a
-  // `conversationCleared` set it false.
+  // True once a live `tasksChanged` folded; a claim or clear sets it false.
   checklistReported: boolean;
   // The plan capability's; null on another workflow's claim.
   plan: PlanState | null;
@@ -205,8 +201,7 @@ export type WorkflowSignal =
   | { type: 'fileWritten'; path: string }
   // From `set_workflow_step`: the agent says the session moved to this stage.
   | { type: 'stepReported'; step: StageId }
-  // A read of the session's task ledger, its dropped items left out; `live`
-  // is false for the read a watch makes when it opens.
+  // A ledger read, dropped items left out; `live` is false for a watch's first.
   | { type: 'tasksChanged'; items: readonly ChecklistItem[]; live: boolean }
   | { type: 'turnStarted' }
   // Also from a sessionEnded of the flow's current host session (a crash
@@ -218,8 +213,7 @@ export type WorkflowSignal =
   | { type: 'subagentFinished'; agentId: string }
   // Resets turnRunning and runningSubagents: a fresh process runs nothing.
   | { type: 'cleared' }
-  // From chat's `sessionCleared` (a `/clear`): settles the ledger's done items
-  // and sets checklistReported false.
+  // From a `/clear`: settles done ledger items and unsets `checklistReported`.
   | { type: 'conversationCleared' }
   // From the plan capability: the read plan changed, or its folder holds no
   // plan file.
@@ -267,8 +261,7 @@ export interface MainWorkflow {
   // While this workflow is registered, a live turn with agent work that ends
   // on the Checklist flow marks the flow's `unclaimedWork`. Left out: false.
   flagsUnclaimedWork?: boolean;
-  // False turns off the checklist hook's edit gate, turn-end reminder and
-  // compaction re-show for the flows it tracks. Left out: tracked.
+  // False turns off the hook's edit gate, reminder and re-show. Left out: tracked.
   tracksChecklist?: false;
 }
 
@@ -700,9 +693,7 @@ export const workflowPageKey: DependencyKey<
 export const workflowFlowsSlot: KeyedSlotKey<SessionFlow, 'main', 'workflow'> =
   { id: 'workflow.flows', process: 'main', kind: 'keyed' };
 
-// The answer of set_workflow_step and set_workflow_plan while the app is
-// closed: the call is recorded and replays onto its row when the app adopts
-// the run, and the run carries on headless.
+// The offline answer of the step and plan tools; the call replays on adoption.
 export const WORKFLOW_OFFLINE_ANSWER: OfflineAnswer = {
   result: textResult(
     `Recorded. The app applies it when it opens.\n\n${HEADLESS_NOTE}`,

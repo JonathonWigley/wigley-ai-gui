@@ -1,5 +1,4 @@
-// The session's one task list: which open items run, whether the read plan is
-// the list, and the plan's tasks as list items. Pure.
+// The session's one task list: the running items and the plan as the list. Pure.
 
 import type { PlanFormat } from '../../contracts/contributions';
 import type {
@@ -10,15 +9,13 @@ import type {
   SessionFlow,
 } from './contract';
 
-// The plan's tasks under one group: `group` is the plan's group number, null
-// for tasks under no group or every task of a format with no `groupHeading`.
+// The plan's tasks under one group; `group` is null for tasks under none.
 export interface PlanItemGroup {
   group: number | null;
   items: ChecklistItem[];
 }
 
-// The open items that run: those marked `running: true`, else the first open
-// item not marked `running: false`, so an unmarked list runs one item at a time.
+// The open items that run: marked `running: true`, else the first not marked false.
 export function runningItems(
   groups: readonly ChecklistGroup[],
 ): ReadonlySet<ChecklistItem> {
@@ -38,14 +35,12 @@ export type PlanListFlow = SessionFlow & {
   plan: PlanState & { progress: PlanProgress };
 };
 
-// Whether the read plan is the session's list: once a plan is read, the pane
-// and the checklist hook take its tasks.
+// Whether the read plan is the session's list, as the pane and hook take it.
 export function planIsList(flow: SessionFlow): flow is PlanListFlow {
   return flow.plan?.progress != null;
 }
 
-// The read plan's tasks as list items, in group order; none while no plan is
-// read.
+// The read plan's tasks as list items in group order; none while unread.
 export function planItems(
   flow: SessionFlow,
   format: PlanFormat | null,
@@ -55,8 +50,7 @@ export function planItems(
     : [];
 }
 
-// Whether the plan's tasks in `after` differ from `before`'s in number, a box
-// or the running task.
+// Whether the plan's tasks differ in number, a box or the running task.
 export function planTasksMoved(
   before: SessionFlow,
   after: SessionFlow,
@@ -73,9 +67,7 @@ export function planTasksMoved(
   );
 }
 
-// The plan's boxes grouped by the group each sits under, in the order the
-// groups first appear. A box runs while its task document's status is
-// `taskDocs.running`, and every other box is marked not running.
+// The plan's boxes by group; a box runs while its task doc is `taskDocs.running`.
 export function planItemGroups(
   progress: PlanProgress,
   format: PlanFormat | null,

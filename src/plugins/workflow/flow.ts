@@ -118,13 +118,7 @@ function applyBookkeeping(next: SessionFlow, signal: WorkflowSignal): void {
   }
 }
 
-// Every claim settles the ledger's done items and unsets `checklistReported`,
-// so the shown list holds the open items carried over. A claim from a stage
-// that finishes its workflow, or from the Checklist flow, starts a new run,
-// which moved up from nothing. Mid-run, another workflow's claim moved up from
-// the current one, and the current workflow's own claim continues the run.
-// Another workflow's claim starts it over at its first stage, with no plan,
-// counters, entry stage or countdown.
+// A claim settles done ledger items, then starts, moves up or continues a run.
 function applyClaim(
   next: SessionFlow,
   signal: WorkflowSignal,
@@ -165,9 +159,7 @@ function stageFinishes(
   return stage?.finishes === true;
 }
 
-// Takes a ledger read: a settled id whose item is no longer done shows again,
-// and a live read sets `checklistReported`. An equal list keeps the current
-// array, so the fold reads as no change.
+// Takes a ledger read; an equal list keeps the current array.
 function applyTasks(next: SessionFlow, signal: WorkflowSignal): void {
   if (signal.type !== 'tasksChanged') {
     return;
@@ -183,8 +175,7 @@ function applyTasks(next: SessionFlow, signal: WorkflowSignal): void {
   showUnsettledTasks(next);
 }
 
-// Settles every done ledger item, and shows the rest. Before the first read
-// the settled ids stay, since no item is known to have reopened.
+// Settles every done ledger item and shows the rest.
 function settleDoneTasks(next: SessionFlow): void {
   if (next.taskLedger !== null) {
     next.settledTaskIds = [...doneTaskIds(next.taskLedger)];
@@ -225,8 +216,7 @@ function applyStageRules(
   }
 }
 
-// Whether `incoming` holds the same items as `current`, field by field; never
-// for a `current` of null.
+// Whether `incoming` holds the same items as `current`; never for null.
 export function sameChecklist(
   current: readonly ChecklistItem[] | null,
   incoming: readonly ChecklistItem[],
@@ -251,9 +241,7 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((id, index) => id === b[index]);
 }
 
-// `checklist` and `taskLedger` compare by reference: the fold keeps the current
-// array whenever the incoming one is equal. `plan` and `counters` compare by
-// their JSON.
+// `checklist` and `taskLedger` compare by reference, `plan` and `counters` by JSON.
 function sameFlow(a: SessionFlow, b: SessionFlow): boolean {
   return (
     a.sessionId === b.sessionId &&

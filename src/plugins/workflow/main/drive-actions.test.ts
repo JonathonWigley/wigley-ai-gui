@@ -9,8 +9,7 @@ import { startEngineMainPart } from './engine-fakes.test-support';
 
 const settled = () => new Promise((settle) => setImmediate(settle));
 
-// The real engine with a drive host and a workflow `stub` holding `s1`, at
-// `scope`.
+// The real engine with a drive host and a `stub` workflow holding `s1`.
 async function startEngine() {
   const { engine: part } = startEngineMainPart({ drive: true });
   const engine = part

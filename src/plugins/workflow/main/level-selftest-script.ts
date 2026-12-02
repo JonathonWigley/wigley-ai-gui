@@ -19,9 +19,7 @@ import {
   type WorkflowSelfTestHooks,
 } from '../contract';
 
-// Sends the fake answers as any other, whose turn end makes the step report
-// or the task list fold the send asks for, as a real agent's tool call or
-// `intake task` write would.
+// A send whose turn end folds the step or list, as a real agent's call would.
 const REPORT_SEND_PREFIX = 'fake: report ';
 export const CHECKLIST_SEND = 'fake: checklist';
 const CHECKLIST_ITEMS: readonly ChecklistItem[] = [

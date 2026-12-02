@@ -289,8 +289,7 @@ describe('createFlowStore', () => {
     expect(logs).toEqual([]);
   });
 
-  // Breaks if a ledger read reaches flows.json, where a restart would show it
-  // before the connect read.
+  // Breaks if a ledger read reaches flows.json, where a restart would show it.
   it('TaskLedger_NeverSaved_AndNeverLoaded', async () => {
     const ledger = [{ id: 'T1', text: 'a', done: false }];
     const { store, saved } = await loadStore(

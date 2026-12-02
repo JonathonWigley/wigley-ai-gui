@@ -183,24 +183,7 @@ function session(id: string, hostSessionId: string): AgentSession {
   };
 }
 
-// Workflow's main part started over a fake `MainApi`: memory files for its
-// data, hand-moved time, fakes of chat and sessions, and a real store for its slot:
-// `sent` holds each flow the slot's notices carry. `data` is workflow's data folder
-// as the last run left it; `selfTest` starts the part with the self-test on, so its
-// hooks are exported.
-// `setActiveTime` sets the clock chat's fake reports for every session.
-// `project` is the project files the plan capability reads, under git that
-// finds every folder outside a clone; `chatCalls` holds each send and clear
-// chat's fake took; `autoStart` is the starting `workflow.autoStart`, and
-// `sessionLabel` s1's side-bar label.
-// `contributionsFake` is the contributions fake, ready at once unless the test
-// passes its own; `contributions` holds each tool contribution; `pushSettings` replaces the settings and tells the part;
-// `hooks` holds each relay hook handler and `invokeHandlers` each channel
-// handler the part took. `processes` runs no `intake` until `scriptTasks`
-// answers s1's ledger path and `show`; `changeTasks` also writes the ledger
-// file and lets the burst's wait pass. `foldTasks` folds s1's items through
-// the self-test hooks. `turnRoles` are the roles sessions' `turnRoleOf` gives,
-// else `work`; `remind` is s1's checklist hook reply's `remind`.
+// Starts workflow's main part over fakes, returning each fake and the hooks it took.
 function startWorkflowPart(
   options: {
     data?: MemoryFiles;
@@ -933,20 +916,17 @@ describe('workflowMainPart', () => {
         workflow.emit('sessions.ended', { sessionId: 's1' }),
       showRuns: 0,
     },
-  ])(
-    'LedgerWatch_ReadsOncePerChange ($name)',
-    async ({ reopen, showRuns }) => {
-      const workflow = startSmallAndMedium();
-      workflow.scriptTasks([]);
-      await workflow.openS1();
-      await reopen(workflow);
-      const showRunsBefore = workflow.showRuns();
+  ])('LedgerWatch_ReadsOncePerChange ($name)', async ({ reopen, showRuns }) => {
+    const workflow = startSmallAndMedium();
+    workflow.scriptTasks([]);
+    await workflow.openS1();
+    await reopen(workflow);
+    const showRunsBefore = workflow.showRuns();
 
-      await workflow.changeTasks([T1_PENDING]);
+    await workflow.changeTasks([T1_PENDING]);
 
-      expect(workflow.showRuns() - showRunsBefore).toBe(showRuns);
-    },
-  );
+    expect(workflow.showRuns() - showRunsBefore).toBe(showRuns);
+  });
 
   it.each<{ name: string; tool: AgentEvent; remind: boolean }>([
     { name: 'an edit', tool: EDIT_STARTED, remind: true },

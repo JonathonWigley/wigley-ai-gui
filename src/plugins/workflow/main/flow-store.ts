@@ -267,8 +267,7 @@ const RETIRED_WORKFLOW_IDS: ReadonlySet<string> = new Set([
   'workflow-large',
 ]);
 
-// A new flow on the Checklist flow holding `flow`'s checklist, its settled
-// ids and running state: the run of a retired workflow starts over.
+// A new Checklist flow with `flow`'s checklist, settled ids and running state.
 function onChecklistFlow(flow: SessionFlow): SessionFlow {
   return {
     ...newFlow(flow.sessionId, flow.projectDir),

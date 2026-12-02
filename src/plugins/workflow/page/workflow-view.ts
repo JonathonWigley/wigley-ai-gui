@@ -820,10 +820,7 @@ function checklistOf(
     : workflow.checklist(flow);
 }
 
-// The checklist's groups in order: each with every item done is finished, the
-// first other is the current group and the rest are later; the running items
-// of the current and later groups show `openItemState` (`runningItems`). Each
-// item keeps its number in the whole list, counted from 1 in the groups' order.
+// The groups in order, finished, current or later, with items numbered from 1.
 function partitionedGroups(
   groups: readonly ChecklistGroup[],
   openItemState: MarkState,

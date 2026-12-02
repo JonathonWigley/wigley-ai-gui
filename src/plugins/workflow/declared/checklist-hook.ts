@@ -1,9 +1,4 @@
-// The `workflow.checklist` relay hook: whether the session's agent reported its
-// list, the list's items and how many are open, the step the session is on,
-// whether its workflow tracks the list, whether the turn-end reminder is due,
-// and the item in progress. Once a plan is read, the plan's tasks are the list.
-// The session's task ledger is read again before a `stop` answer on a tracked
-// list, and before an `edit` answer while the tracked list is not reported.
+// The `workflow.checklist` relay hook: the session's list and its tracking.
 
 import type { PlanFormat } from '../../../contracts/contributions';
 import type { HookHandler } from '../../sessions/contract';
@@ -22,26 +17,26 @@ export interface ChecklistHookReply {
   // The flow's stage as `set_workflow_step` names it; null on the Checklist
   // flow, a workflow no entry holds, and a stage no step report names.
   step: string | null;
-  // False when the tracking workflow sets `tracksChecklist: false`, or the
-  // app cannot read the task ledger of a list that is not a plan.
+  // False when `tracksChecklist` is false or a non-plan list's ledger is unreadable.
   tracked: boolean;
   remind: boolean;
   // True when `items` are the read plan's tasks.
   plan: boolean;
-  // `number` counts from 1 in `items`; `id` is the ledger item's, null for a
-  // plan task.
+  // `number` counts from 1 in `items`; `id` is null for a plan task.
   running: { id: string | null; number: number; text: string } | null;
 }
 
-// What the reply reads beside the flow: `workflow` is the declared workflow
-// holding it, `tracking` the registered workflow that decides tracking (null
-// for none, which tracks), `reminderDue` the turn's `TurnWork.reminderDue`,
-// and `tasksReadable` whether the last ledger read succeeded.
+// What the reply reads beside the flow.
 export interface ChecklistHookContext {
+  // The declared workflow holding the flow.
   workflow: DeclaredWorkflow | null;
+  // The registered workflow that decides tracking; null tracks.
   tracking: MainWorkflow | null;
+  // How the workflow's plan is read.
   planFormat: PlanFormat | null;
+  // The turn's `TurnWork.reminderDue`.
   reminderDue: boolean;
+  // Whether the last ledger read succeeded.
   tasksReadable: boolean;
 }
 
@@ -89,8 +84,7 @@ export function checklistHookReply(
   };
 }
 
-// Answers from the flow of the hook's session, once `ready` settles, and once
-// `refreshTasks` settles when `readsTasksFirst` holds.
+// Answers from the session's flow once `ready`, after `refreshTasks` if due.
 export function checklistHookHandler(deps: {
   ready: Promise<void>;
   flowOf(sessionId: string): SessionFlow | null;
@@ -141,8 +135,7 @@ function modeOf(request: unknown): unknown {
     : undefined;
 }
 
-// Whether the answer waits on a fresh ledger read: a `stop` on a tracked list,
-// or an `edit` the gate would deny on the list as last read.
+// Whether the answer first reads the ledger: a tracked `stop`, or a gated `edit`.
 function readsTasksFirst(
   flow: SessionFlow,
   mode: unknown,

@@ -52,6 +52,7 @@ function startWatch() {
   let path = PATH_SHOWN;
   let show = shown([T1_DONE, T2_RUNNING, T3_PENDING, T4_DROPPED]);
   let showHeld: Promise<void> = Promise.resolve();
+  let watchThrows = 0;
   const watches: FakeWatch[] = [];
   const pending = new Map<number, () => void>();
   let nextHandle = 1;
@@ -73,6 +74,10 @@ function startWatch() {
     },
     files: {
       watch: (folder, onChange, options) => {
+        if (watchThrows > 0) {
+          watchThrows -= 1;
+          throw new Error('no watcher');
+        }
         const fake = { folder, onChange, options, disposed: false };
         watches.push(fake);
         return {
@@ -112,6 +117,10 @@ function startWatch() {
     setPath: (next: typeof PATH_SHOWN) => {
       path = next;
     },
+    // Makes the next `count` folder watches throw.
+    failWatches: (count: number) => {
+      watchThrows = count;
+    },
     // Holds each later `show` run until the returned release runs.
     holdShow: () => {
       let release: () => void = () => undefined;
@@ -146,7 +155,9 @@ describe('createTaskLedgerWatch', () => {
     expect(fake.watches.map(({ folder }) => folder)).toEqual([
       '/state/sessions',
     ]);
-    expect(fake.folds).toEqual([{ sessionId: 's1', items: ITEMS, live: false }]);
+    expect(fake.folds).toEqual([
+      { sessionId: 's1', items: ITEMS, live: false },
+    ]);
   });
 
   it('Change_ToTheLedgerFile_ReadsLiveOnceAfterTheBurst', async () => {
@@ -271,6 +282,27 @@ describe('createTaskLedgerWatch', () => {
     expect(fake.pathRuns()).toBe(3);
     expect(fake.logs).toHaveLength(2);
     expect(fake.logs[1]).toContain('intake: refused');
+  });
+
+  it('WatchThrows_ReadStillFolds_LogsOnce_AndRefreshRetriesTheWatch', async () => {
+    const fake = startWatch();
+    fake.failWatches(1);
+    fake.watch.watch('s1');
+    await settled();
+
+    expect(fake.folds).toEqual([
+      { sessionId: 's1', items: ITEMS, live: false },
+    ]);
+    expect(fake.watch.readable('s1')).toBe(true);
+    expect(fake.logs).toHaveLength(1);
+    expect(fake.logs[0]).toContain('no watcher');
+    expect(fake.watches).toEqual([]);
+
+    await fake.watch.refresh('s1');
+
+    expect(fake.pathRuns()).toBe(2);
+    expect(fake.watches).toHaveLength(1);
+    expect(fake.logs).toHaveLength(1);
   });
 
   it('WatchError_RefreshWatchesAgain', async () => {

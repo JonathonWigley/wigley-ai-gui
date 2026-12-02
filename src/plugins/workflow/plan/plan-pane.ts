@@ -29,9 +29,7 @@ export function createPlanPane(): PlanPane {
   };
 }
 
-// The plan's item groups (`planItemGroups`), each titled `groupHeading.title`
-// with its number, and the group of boxes under no group, or of every box
-// with no `groupHeading`, titled `Tasks`.
+// The plan's item groups, each titled with its number, else `Tasks`.
 function groups(
   progress: PlanProgress,
   format: PlanFormat | null,
