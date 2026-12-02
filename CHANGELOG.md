@@ -13,7 +13,7 @@ changes for the user.
 - Each retro launch whose strategy command holds `{request}` writes a request file, naming each session's trigger, end time (none for a close or a clear), note, its manager when it was a worker, and the chatroom messages its row sent or received.
 - The chatroom's main export `messagesOf(rowId, untilMs)` lists the messages a row sent or received.
 - The managers plugin emits `managers.workerClosed` with the worker's and its manager's rows when a linked worker's row closes, before the link is dropped.
-- Saved agent forms record the reviewing session in `reviewed_by` and its changed recommendations and note in `review` when it runs `pass_round` or `answer_round`.
+- Saved agent forms record the reviewing session in `reviewed_by` and its changed recommendations, note and the answers it gave itself in `review` when it runs `pass_round` or `answer_round`.
 
 ## 1.24.0 — 2026-12-02
 

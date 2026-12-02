@@ -137,7 +137,7 @@ Any installed agent plugin may hold an `auri.json` at its root. It binds these f
 | ------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------------ |
 | `workflows`  | declared workflows: stages, steps, actions, side pane                                        | each one on unless switched off (`workflow.off`) |
 | `planFormat` | how a workflow's plan file is read                                                           | per workflow, from its own plugin                |
-| `retro`      | a background retro after each ended conversation, a manager's compaction, or a manager's ask | one plugin at a time (`auto-retro.strategy`)     |
+| `retro`      | a background retro after each ended conversation, a manager's compaction, or a session's ask | one plugin at a time (`auto-retro.strategy`)     |
 | `backlog`    | where follow-up files live                                                                   | one plugin at a time (`backlog.strategy`)        |
 | `factory`    | the factory report script, apply command and folder                                          | one plugin at a time (`factory.strategy`)        |
 | `labels`     | grader examples to label, through doc-trial                                                  | one plugin at a time (`labels.strategy`)         |

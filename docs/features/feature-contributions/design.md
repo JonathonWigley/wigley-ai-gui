@@ -508,14 +508,14 @@ The user's:
 | Field | Meaning |
 |---|---|
 | `label` | The Settings choice's text. Default: the plugin name. |
-| `command` | The retro row's first message. `{sessions}` is the ended conversation's host session ids, joined by spaces. |
+| `command` | The retro row's first message. `{sessions}` is the ended conversation's host session ids, joined by spaces. `{request}`, optional, at most once and after `{sessions}`: the absolute path of a JSON file the app writes for each run, in double quotes, holding each session's range, trigger, note, manager and chatroom messages; the file is deleted when the run closes. |
 | `folder` | The folder each retro row runs in. `~` is the home folder. |
-| `on` | Which endings queue a retro: `close` (a user close after a sent message), `clear` (a `/clear` after a sent message). |
+| `on` | Which triggers queue a retro, one or more of: `close` (a user close after a sent message), `clear` (a `/clear` after a sent message), `managerCompaction` (a manager session compacts), `asked` (a session runs `auto-retro.retroNow`). |
 
 A row whose first message starts with the command's text before `{sessions}` is a retro row and queues no retro, as `opensWithRetroCommand` does today. `auto-retro.folder` is removed: the folder comes from the strategy.
 
 ```json
-"retro": { "command": "/wigley:retro auto {sessions}", "folder": "~/wigley-agents", "on": ["close", "clear"] }
+"retro": { "command": "/wigley:retro auto {sessions} --request {request}", "folder": "~/wigley-agents", "on": ["close", "clear", "managerCompaction", "asked"] }
 ```
 
 ## Section: backlog
@@ -728,7 +728,7 @@ interface PlanFormat {
   taskDocs?: { link: 'bareMd'; statusField: string; statusLines: number; statuses: string[]; running: string };
   verificationTask?: { lastTaskDocLacking: string };
 }
-interface RetroContribution { label?: string; command: string; folder: string; on: ('close' | 'clear')[] }
+interface RetroContribution { label?: string; command: string; folder: string; on: RetroTrigger[] }
 interface BacklogContribution {
   label?: string; homes: string[]; file: string; areaFolder?: string; assistant?: { instructions: string };
 }

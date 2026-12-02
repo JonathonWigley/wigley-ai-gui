@@ -226,7 +226,8 @@ looks for them as ordinary findings, so a run for each would repeat that work.
 
 When the command is refused or `list_commands` shows no such command, say so in one line in the reply and do not
 retry. The refusals name their cause: no host session id yet, a note that is empty or spans lines, no retro strategy
-picked, a picked strategy that queues no asked retros, or a retro session as the caller. Retrying meets the same cause.
+picked, a picked strategy that queues no asked retros, the calling session has no profile, or a retro session as the
+caller. Retrying meets the same cause.
 
 ## Posts and reporting lines
 
