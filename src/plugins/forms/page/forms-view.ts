@@ -506,14 +506,7 @@ function redrawChangedTabStrips(
   );
   callEach(changed, ([sessionId, kept]) => {
     disposeTabStripDraw(kept);
-    keepTabStripDraw(
-      sessionId,
-      kept.strip,
-      kept.form,
-      tabStrips,
-      active,
-      deps,
-    );
+    keepTabStripDraw(sessionId, kept.strip, kept.form, tabStrips, active, deps);
   });
 }
 
