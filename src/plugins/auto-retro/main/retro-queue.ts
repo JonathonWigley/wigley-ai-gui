@@ -1,13 +1,30 @@
+import {
+  RETRO_TRIGGERS,
+  type RetroTrigger,
+} from '../../../contracts/contributions';
 import { isJsonObject, isStringArray } from '../../../shared/json';
 import { isUserClose, type SessionCloseReason } from '../../chat/contract';
 import { editableTitle, type SessionTitles } from '../../sessions/contract';
 
-// One retro to run: the host ids of the conversation a close or a `/clear` ended, the profile it ran under and the
-// title its retro row takes, null for none.
+// A worker's manager: its host session id and its row's title.
+export interface ManagerRef {
+  hostId: string;
+  title: string;
+}
+
+// One retro to run: the host ids of the conversation it reads, the profile it ran under and the title its retro row
+// takes, null for none. `rowId` is the row the host ran in, `until` (ISO 8601 UTC) the moment the range ends, `note`
+// an asked retro's note and `manager` a closed worker's manager. An item an earlier build queued has none of these,
+// and its trigger reads as `close`.
 export interface RetroItem {
   hostIds: string[];
   profile: string;
   title: string | null;
+  rowId?: string;
+  trigger?: RetroTrigger;
+  until?: string;
+  note?: string;
+  manager?: ManagerRef;
 }
 
 // Every row is keyed by its host session id, which a restored row keeps. `running.hostSessionId` is null while
@@ -21,11 +38,15 @@ export interface RetroQueue {
 // What a retro strategy's command holds once, in place of the ended conversation's host ids.
 export const SESSIONS_PLACEHOLDER = '{sessions}';
 
-// The prefix of every installed retro strategy's command, and the endings the picked one queues on, none without a
+// What a retro strategy's command may hold once, after `{sessions}`, in place of the quoted path of the run's request
+// file.
+export const REQUEST_PLACEHOLDER = '{request}';
+
+// The prefix of every installed retro strategy's command, and the triggers the picked one queues on, none without a
 // pick.
 export interface RetroPolicy {
   prefixes: readonly string[];
-  on: readonly ('close' | 'clear')[];
+  on: readonly RetroTrigger[];
 }
 
 export const EMPTY_QUEUE: RetroQueue = {
@@ -34,12 +55,17 @@ export const EMPTY_QUEUE: RetroQueue = {
   launched: [],
 };
 
-// `started` carries the names of every registered harness's profiles at the part's start; `restoreMissed` drops a
-// running retro whose row did not come back after a start, or whose restored row's history chat can never read.
+// `sessionId` is the app row id and `at` epoch ms. `managerCompacted` is a manager row's finished compaction, `asked`
+// a row's `auto-retro.retroNow`, and `workerClosed` a closing worker's manager. `started` carries the names of every
+// registered harness's profiles at the part's start; `restoreMissed` drops a running retro whose row did not come
+// back after a start, or whose restored row's history chat can never read.
 export type QueueEvent =
   | {
       kind: 'closed';
+      sessionId: string;
       hostSessionId: string;
+      at: number;
+      manager: ManagerRef | null;
       profile: string;
       titles: SessionTitles;
       sent: boolean;
@@ -47,12 +73,32 @@ export type QueueEvent =
     }
   | {
       kind: 'cleared';
+      sessionId: string;
       oldHostSessionId: string;
       newHostSessionId: string;
+      at: number;
       profile: string;
       titles: SessionTitles;
       sent: boolean;
     }
+  | {
+      kind: 'managerCompacted';
+      sessionId: string;
+      hostSessionId: string;
+      at: number;
+      profile: string;
+      titles: SessionTitles;
+    }
+  | {
+      kind: 'asked';
+      sessionId: string;
+      hostSessionId: string;
+      at: number;
+      note: string;
+      profile: string;
+      titles: SessionTitles;
+    }
+  | { kind: 'workerClosed'; sessionId: string; manager: ManagerRef }
   | { kind: 'launching' }
   | { kind: 'launched'; hostSessionId: string }
   | { kind: 'launchFailed' }
@@ -60,9 +106,12 @@ export type QueueEvent =
   | { kind: 'restoreMissed' };
 
 // The queue after `event`: a new object, `queue` left as it was. A user close or a `/clear` whose conversation sent a
-// message queues a retro of that conversation when `policy.on` holds that ending, unless the row is a retro row: one
-// in `launched`, or one whose first message opens with one of `policy.prefixes`, which covers a retro row `launched`
-// lost. One retro runs at a time. Only `closed` and `cleared` read the policy.
+// message, a manager's compaction and an asked retro each queue a retro of that conversation when `policy.on` holds
+// its trigger, unless the row is a retro row: one in `launched`, or one whose first message opens with one of
+// `policy.prefixes`, which covers a retro row `launched` lost. A compaction or an ask for the host of a queued stretch
+// (a `managerCompaction` or `asked` item) merges into it, and a close or clear of that host turns it into a close or
+// clear item. `workerClosed` sets the manager of a queued close item of that row that has none. One retro runs at a
+// time. Only `closed`, `cleared`, `managerCompacted` and `asked` read the policy.
 export function nextQueue(
   queue: RetroQueue,
   event: QueueEvent,
@@ -73,6 +122,11 @@ export function nextQueue(
       return afterClose(queue, event, policy);
     case 'cleared':
       return afterClear(queue, event, policy);
+    case 'managerCompacted':
+    case 'asked':
+      return afterStretch(queue, event, policy);
+    case 'workerClosed':
+      return afterWorkerClosed(queue, event.sessionId, event.manager);
     case 'launching':
       return afterLaunching(queue);
     case 'launched':
@@ -105,9 +159,24 @@ function afterClose(
     isUserClose(closed.reason) &&
     closed.sent &&
     !opensWithRetroCommand(closed.titles, policy.prefixes);
-  return queuesRetro
-    ? withRetroQueued(queue, host, closed.profile, closed.titles)
-    : { ...queue };
+  if (!queuesRetro) {
+    return { ...queue };
+  }
+  const item = rangeItem(
+    host,
+    closed.sessionId,
+    'close',
+    closed.at,
+    closed.profile,
+    closed.titles,
+  );
+  const manager = closed.manager === null ? {} : { manager: closed.manager };
+  return withRetroQueued({ ...item, ...manager }, queue, (stretch) => ({
+    ...stretch,
+    trigger: 'close',
+    until: item.until,
+    ...manager,
+  }));
 }
 
 function afterClear(
@@ -132,9 +201,86 @@ function afterClear(
     policy.on.includes('clear') &&
     cleared.sent &&
     !opensWithRetroCommand(cleared.titles, policy.prefixes);
-  return queuesRetro
-    ? withRetroQueued(queue, oldHost, cleared.profile, cleared.titles)
-    : { ...queue };
+  if (!queuesRetro) {
+    return { ...queue };
+  }
+  const item = rangeItem(
+    oldHost,
+    cleared.sessionId,
+    'clear',
+    cleared.at,
+    cleared.profile,
+    cleared.titles,
+  );
+  return withRetroQueued(item, queue, (stretch) => ({
+    ...stretch,
+    trigger: 'clear',
+    until: item.until,
+  }));
+}
+
+// A compaction or an ask needs no sent message: either proves the conversation ran.
+function afterStretch(
+  queue: RetroQueue,
+  event: Extract<QueueEvent, { kind: 'managerCompacted' | 'asked' }>,
+  policy: RetroPolicy,
+): RetroQueue {
+  const host = event.hostSessionId;
+  const trigger: RetroTrigger =
+    event.kind === 'asked' ? 'asked' : 'managerCompaction';
+  const queuesRetro =
+    policy.on.includes(trigger) &&
+    !queue.launched.includes(host) &&
+    !opensWithRetroCommand(event.titles, policy.prefixes);
+  if (!queuesRetro) {
+    return { ...queue };
+  }
+  const range = rangeItem(
+    host,
+    event.sessionId,
+    trigger,
+    event.at,
+    event.profile,
+    event.titles,
+  );
+  const item = event.kind === 'asked' ? { ...range, note: event.note } : range;
+  return withRetroQueued(item, queue, (stretch) =>
+    mergedStretch(stretch, item),
+  );
+}
+
+// `stretch` reaching on to `later`: the later `until`, both notes in arrival order, and `asked` when either side is.
+function mergedStretch(stretch: RetroItem, later: RangeItem): RetroItem {
+  const movesUntil =
+    stretch.until === undefined ||
+    Date.parse(later.until) > Date.parse(stretch.until);
+  const notes = [stretch.note, later.note].filter(
+    (note): note is string => note !== undefined,
+  );
+  const isAsked = stretch.trigger === 'asked' || later.trigger === 'asked';
+  return {
+    ...stretch,
+    trigger: isAsked ? 'asked' : 'managerCompaction',
+    until: movesUntil ? later.until : stretch.until,
+    ...(notes.length > 0 ? { note: notes.join('; ') } : {}),
+  };
+}
+
+function afterWorkerClosed(
+  queue: RetroQueue,
+  rowId: string,
+  manager: ManagerRef,
+): RetroQueue {
+  return {
+    ...queue,
+    queued: queue.queued.map((item) => {
+      const joinsManager =
+        item.rowId === rowId &&
+        item.trigger === 'close' &&
+        item.manager === undefined;
+      return joinsManager ? { ...item, manager } : item;
+    }),
+  };
 }
 
 // Whether a row's first message opens with one of `prefixes`, as every retro row's opens with its strategy's, one
@@ -155,27 +301,75 @@ export function commandPrefix(command: string): string {
   return command.slice(0, command.indexOf(SESSIONS_PLACEHOLDER));
 }
 
-// A retro command with `{sessions}` replaced by `hostIds`, joined by spaces: a retro row's first message.
+// A retro command with `{sessions}` replaced by `hostIds`, joined by spaces, and `{request}` by `requestPath` in
+// double quotes: a retro row's first message. Throws for a command holding `{request}` with no path.
 export function retroCommandText(
   command: string,
   hostIds: readonly string[],
+  requestPath: string | null,
 ): string {
-  return command.replace(SESSIONS_PLACEHOLDER, () => hostIds.join(' '));
+  const text = command.replace(SESSIONS_PLACEHOLDER, () => hostIds.join(' '));
+  if (!command.includes(REQUEST_PLACEHOLDER)) {
+    return text;
+  }
+  if (requestPath === null) {
+    throw new Error(
+      `retro command holds ${REQUEST_PLACEHOLDER} but no request file was written`,
+    );
+  }
+  return text.replace(REQUEST_PLACEHOLDER, () => `"${requestPath}"`);
 }
 
-function withRetroQueued(
-  queue: RetroQueue,
+type RangeItem = RetroItem & {
+  rowId: string;
+  trigger: RetroTrigger;
+  until: string;
+};
+
+// A retro of `host` in row `rowId` up to `at`, queued by `trigger`.
+function rangeItem(
   host: string,
+  rowId: string,
+  trigger: RetroTrigger,
+  at: number,
   profile: string,
   titles: SessionTitles,
-): RetroQueue {
+): RangeItem {
   const title = editableTitle(titles);
-  const item: RetroItem = {
+  return {
     hostIds: [host],
     profile,
     title: title === '' ? null : title,
+    rowId,
+    trigger,
+    until: new Date(at).toISOString(),
   };
-  return { ...queue, queued: [...queue.queued, item] };
+}
+
+function isStretch(item: RetroItem): boolean {
+  return item.trigger === 'managerCompaction' || item.trigger === 'asked';
+}
+
+// `queue` with the queued stretch of `item`'s host replaced by `merge(stretch)`, or with `item` queued last when the
+// host has none. The running item is never merged into.
+function withRetroQueued(
+  item: RetroItem,
+  queue: RetroQueue,
+  merge: (stretch: RetroItem) => RetroItem,
+): RetroQueue {
+  const host = item.hostIds[0];
+  const stretchIndex = queue.queued.findIndex(
+    (each) => each.hostIds[0] === host && isStretch(each),
+  );
+  if (stretchIndex === -1) {
+    return { ...queue, queued: [...queue.queued, item] };
+  }
+  return {
+    ...queue,
+    queued: queue.queued.map((each, index) =>
+      index === stretchIndex ? merge(each) : each,
+    ),
+  };
 }
 
 function afterLaunching(queue: RetroQueue): RetroQueue {
@@ -232,12 +426,31 @@ function withoutRun(queue: RetroQueue, host: string): RetroQueue {
   };
 }
 
+function isManagerRef(value: unknown): value is ManagerRef {
+  return (
+    isJsonObject(value) &&
+    typeof value.hostId === 'string' &&
+    typeof value.title === 'string'
+  );
+}
+
+function isOptionalString(value: unknown): boolean {
+  return value === undefined || typeof value === 'string';
+}
+
+// An item an earlier build wrote has none of the optional fields; each one present must hold its type.
 function isRetroItem(value: unknown): value is RetroItem {
   return (
     isJsonObject(value) &&
     isStringArray(value.hostIds) &&
     typeof value.profile === 'string' &&
-    (value.title === null || typeof value.title === 'string')
+    (value.title === null || typeof value.title === 'string') &&
+    isOptionalString(value.rowId) &&
+    (value.trigger === undefined ||
+      RETRO_TRIGGERS.includes(value.trigger as RetroTrigger)) &&
+    isOptionalString(value.until) &&
+    isOptionalString(value.note) &&
+    (value.manager === undefined || isManagerRef(value.manager))
   );
 }
 

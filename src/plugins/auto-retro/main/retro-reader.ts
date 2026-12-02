@@ -1,12 +1,14 @@
-import type { RetroContribution } from '../../../contracts/contributions';
+import {
+  RETRO_TRIGGERS,
+  type RetroContribution,
+  type RetroTrigger,
+} from '../../../contracts/contributions';
 import { isJsonObject, isNonEmptyString } from '../../../shared/json';
 import { placeholderReasons } from '../../../shared/placeholder-reasons';
 import type { FeatureReader } from '../../contributions/contract';
-import { SESSIONS_PLACEHOLDER } from './retro-queue';
+import { REQUEST_PLACEHOLDER, SESSIONS_PLACEHOLDER } from './retro-queue';
 
-type RetroTrigger = RetroContribution['on'][number];
-
-const TRIGGERS: readonly RetroTrigger[] = ['close', 'clear'];
+const TRIGGERS: readonly RetroTrigger[] = RETRO_TRIGGERS;
 
 function isTriggerList(on: unknown): on is RetroTrigger[] {
   return (
@@ -17,6 +19,31 @@ function isTriggerList(on: unknown): on is RetroTrigger[] {
   );
 }
 
+// What is wrong with a command's optional `{request}`: it may stand at most once, and after `{sessions}`.
+function requestReasons(command: unknown): string[] {
+  if (!isNonEmptyString(command)) {
+    return [];
+  }
+  const requestCount = command.split(REQUEST_PLACEHOLDER).length - 1;
+  const reasons =
+    requestCount > 1
+      ? [
+          `command: holds ${REQUEST_PLACEHOLDER} ${requestCount} times, not at most once`,
+        ]
+      : [];
+  const sessionsIndex = command.indexOf(SESSIONS_PLACEHOLDER);
+  const isBeforeSessions =
+    requestCount > 0 &&
+    sessionsIndex !== -1 &&
+    command.indexOf(REQUEST_PLACEHOLDER) < sessionsIndex;
+  if (isBeforeSessions) {
+    reasons.push(
+      `command: has ${REQUEST_PLACEHOLDER} before ${SESSIONS_PLACEHOLDER}`,
+    );
+  }
+  return reasons;
+}
+
 // The `retro` section of `auri.json`: its `label`, `command`, `folder` and `on`, with every other key dropped.
 export const retroReader: FeatureReader<RetroContribution> = {
   label: 'Retro',
@@ -25,16 +52,17 @@ export const retroReader: FeatureReader<RetroContribution> = {
       return { ok: false, reasons: ['"retro" is not an object'] };
     }
     const { label, command, folder, on } = section;
-    const reasons = placeholderReasons(
-      'command',
-      command,
-      SESSIONS_PLACEHOLDER,
-    );
+    const reasons = [
+      ...placeholderReasons('command', command, SESSIONS_PLACEHOLDER),
+      ...requestReasons(command),
+    ];
     if (!isNonEmptyString(folder)) {
       reasons.push('folder: not a non-empty string');
     }
     if (!isTriggerList(on)) {
-      reasons.push('on: not a list of close and clear');
+      reasons.push(
+        'on: not a list of close, clear, managerCompaction and asked',
+      );
     }
     if (label !== undefined && typeof label !== 'string') {
       reasons.push('label: not a string');

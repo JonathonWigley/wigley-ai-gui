@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import type { RetroTrigger } from '../../../contracts/contributions';
 import type { SessionCloseReason } from '../../chat/contract';
 import type { SessionTitles } from '../../sessions/contract';
 import {
   commandPrefix,
   EMPTY_QUEUE,
+  type ManagerRef,
   nextQueue,
   parseQueue,
   type QueueEvent,
@@ -19,25 +21,64 @@ const WIGLEY_POLICY: RetroPolicy = {
   on: ['close', 'clear'],
 };
 
+const EVERY_TRIGGER: RetroPolicy = {
+  ...WIGLEY_POLICY,
+  on: ['close', 'clear', 'managerCompaction', 'asked'],
+};
+
 const TITLES: SessionTitles = {
   user: 'Fix login',
   agent: null,
   firstMessage: 'hi',
 };
 
+const OTHER_TITLES: SessionTitles = {
+  user: 'Other title',
+  agent: null,
+  firstMessage: 'hello',
+};
+
+const T1 = Date.UTC(2026, 11, 1, 9, 0, 0);
+const T2 = T1 + 60_000;
+const T3 = T1 + 120_000;
+const T4 = T1 + 180_000;
+
+const MANAGER: ManagerRef = { hostId: 'hm', title: 'Docs' };
+const OTHER_MANAGER: ManagerRef = { hostId: 'hx', title: 'Ops' };
+
 const A: RetroItem = { hostIds: ['a1'], profile: 'work', title: 'Alpha' };
 const B: RetroItem = { hostIds: ['b0', 'b1'], profile: 'work', title: null };
 const OLD_A: RetroItem = { ...A, profile: 'old' };
+
+// The item an event on row `row-<host>` titled `Fix login` queues for `host`, up to `at`.
+function queuedItem(
+  host: string,
+  trigger: RetroTrigger = 'close',
+  at = T1,
+): RetroItem {
+  return {
+    hostIds: [host],
+    profile: 'work',
+    title: 'Fix login',
+    rowId: `row-${host}`,
+    trigger,
+    until: new Date(at).toISOString(),
+  };
+}
 
 function closed(
   hostSessionId: string,
   reason: SessionCloseReason = 'user',
   sent = true,
   titles: SessionTitles = TITLES,
-): QueueEvent {
+  manager: ManagerRef | null = null,
+): Extract<QueueEvent, { kind: 'closed' }> {
   return {
     kind: 'closed',
+    sessionId: `row-${hostSessionId}`,
     hostSessionId,
+    at: T1,
+    manager,
     profile: 'work',
     titles,
     sent,
@@ -50,15 +91,53 @@ function cleared(
   newHostSessionId: string,
   sent = true,
   titles: SessionTitles = TITLES,
-): QueueEvent {
+): Extract<QueueEvent, { kind: 'cleared' }> {
   return {
     kind: 'cleared',
+    sessionId: `row-${oldHostSessionId}`,
     oldHostSessionId,
     newHostSessionId,
+    at: T1,
     profile: 'work',
     titles,
     sent,
   };
+}
+
+function compacted(
+  hostSessionId: string,
+  at: number,
+  titles: SessionTitles = TITLES,
+): Extract<QueueEvent, { kind: 'managerCompacted' }> {
+  return {
+    kind: 'managerCompacted',
+    sessionId: `row-${hostSessionId}`,
+    hostSessionId,
+    at,
+    profile: 'work',
+    titles,
+  };
+}
+
+function asked(
+  hostSessionId: string,
+  at: number,
+  note: string,
+  titles: SessionTitles = TITLES,
+): QueueEvent {
+  return {
+    kind: 'asked',
+    sessionId: `row-${hostSessionId}`,
+    hostSessionId,
+    at,
+    note,
+    profile: 'work',
+    titles,
+  };
+}
+
+function workerClosed(sessionId: string, manager: ManagerRef): QueueEvent {
+  return { kind: 'workerClosed', sessionId, manager };
 }
 
 const RETRO_TITLES: SessionTitles = {
@@ -84,9 +163,7 @@ describe('nextQueue', () => {
       case: 'a user close that sent queues its host id',
       start: EMPTY_QUEUE,
       events: [closed('h1')],
-      expected: queueOf({
-        queued: [{ hostIds: ['h1'], profile: 'work', title: 'Fix login' }],
-      }),
+      expected: queueOf({ queued: [queuedItem('h1')] }),
     },
     {
       case: 'a user close that sent nothing queues nothing',
@@ -129,8 +206,8 @@ describe('nextQueue', () => {
       ],
       expected: queueOf({
         queued: [
-          { hostIds: ['h1'], profile: 'work', title: 'Agent title' },
-          { hostIds: ['h2'], profile: 'work', title: null },
+          { ...queuedItem('h1'), title: 'Agent title' },
+          { ...queuedItem('h2'), title: null },
         ],
       }),
     },
@@ -138,9 +215,7 @@ describe('nextQueue', () => {
       case: 'a clear that sent queues the id it ended',
       start: EMPTY_QUEUE,
       events: [cleared('h0', 'h1')],
-      expected: queueOf({
-        queued: [{ hostIds: ['h0'], profile: 'work', title: 'Fix login' }],
-      }),
+      expected: queueOf({ queued: [queuedItem('h0', 'clear')] }),
     },
     {
       case: 'a clear that sent nothing queues nothing',
@@ -160,9 +235,9 @@ describe('nextQueue', () => {
       events: [cleared('h0', 'h1'), cleared('h1', 'h2'), closed('h2')],
       expected: queueOf({
         queued: [
-          { hostIds: ['h0'], profile: 'work', title: 'Fix login' },
-          { hostIds: ['h1'], profile: 'work', title: 'Fix login' },
-          { hostIds: ['h2'], profile: 'work', title: 'Fix login' },
+          queuedItem('h0', 'clear'),
+          queuedItem('h1', 'clear'),
+          queuedItem('h2'),
         ],
       }),
     },
@@ -226,12 +301,7 @@ describe('nextQueue', () => {
       case: 'a re-closed row queues again',
       start: EMPTY_QUEUE,
       events: [closed('h1'), closed('h1')],
-      expected: queueOf({
-        queued: [
-          { hostIds: ['h1'], profile: 'work', title: 'Fix login' },
-          { hostIds: ['h1'], profile: 'work', title: 'Fix login' },
-        ],
-      }),
+      expected: queueOf({ queued: [queuedItem('h1'), queuedItem('h1')] }),
     },
     {
       case: 'a cleared retro row keeps its run and queues nothing',
@@ -321,6 +391,228 @@ describe('nextQueue', () => {
       policy: { prefixes: ['/a:retro ', '/b:retro '], on: ['close', 'clear'] },
       expected: EMPTY_QUEUE,
     },
+    {
+      case: 'a manager compaction queues a stretch to its at',
+      start: EMPTY_QUEUE,
+      events: [compacted('hm', T1)],
+      policy: EVERY_TRIGGER,
+      expected: queueOf({
+        queued: [queuedItem('hm', 'managerCompaction', T1)],
+      }),
+    },
+    {
+      case: 'a second compaction of a queued host moves until and adds no item',
+      start: EMPTY_QUEUE,
+      events: [compacted('hm', T1), compacted('hm', T2)],
+      policy: EVERY_TRIGGER,
+      expected: queueOf({
+        queued: [queuedItem('hm', 'managerCompaction', T2)],
+      }),
+    },
+    {
+      case: 'an earlier compaction never moves until back',
+      start: EMPTY_QUEUE,
+      events: [compacted('hm', T2), compacted('hm', T1)],
+      policy: EVERY_TRIGGER,
+      expected: queueOf({
+        queued: [queuedItem('hm', 'managerCompaction', T2)],
+      }),
+    },
+    {
+      case: 'an asked retro of a queued stretch takes trigger asked and its note',
+      start: EMPTY_QUEUE,
+      events: [compacted('hm', T1), asked('hm', T3, 'stop guessing')],
+      policy: EVERY_TRIGGER,
+      expected: queueOf({
+        queued: [{ ...queuedItem('hm', 'asked', T3), note: 'stop guessing' }],
+      }),
+    },
+    {
+      case: "two asked retros join their notes with '; '",
+      start: EMPTY_QUEUE,
+      events: [asked('hm', T1, 'a'), asked('hm', T2, 'b')],
+      policy: EVERY_TRIGGER,
+      expected: queueOf({
+        queued: [{ ...queuedItem('hm', 'asked', T2), note: 'a; b' }],
+      }),
+    },
+    {
+      case: 'an asked retro, then a compaction, keeps trigger asked',
+      start: EMPTY_QUEUE,
+      events: [asked('hm', T1, 'a'), compacted('hm', T2)],
+      policy: EVERY_TRIGGER,
+      expected: queueOf({
+        queued: [{ ...queuedItem('hm', 'asked', T2), note: 'a' }],
+      }),
+    },
+    {
+      case: 'rowId, profile and title stay as queued on a merge and on a takeover',
+      start: EMPTY_QUEUE,
+      events: [
+        compacted('hm', T1),
+        {
+          ...compacted('hm', T2, OTHER_TITLES),
+          sessionId: 'row-other',
+          profile: 'home',
+        },
+        {
+          ...closed('hm', 'user', true, OTHER_TITLES),
+          sessionId: 'row-other',
+          profile: 'home',
+          at: T3,
+        },
+      ],
+      policy: EVERY_TRIGGER,
+      expected: queueOf({ queued: [queuedItem('hm', 'close', T3)] }),
+    },
+    {
+      case: 'a stretch of the running host queues its own item',
+      start: queueOf({
+        running: {
+          item: queuedItem('hm', 'managerCompaction', T1),
+          hostSessionId: 'r1',
+        },
+        launched: ['r1'],
+      }),
+      events: [compacted('hm', T2)],
+      policy: EVERY_TRIGGER,
+      expected: queueOf({
+        running: {
+          item: queuedItem('hm', 'managerCompaction', T1),
+          hostSessionId: 'r1',
+        },
+        launched: ['r1'],
+        queued: [queuedItem('hm', 'managerCompaction', T2)],
+      }),
+    },
+    {
+      case: 'a stretch after a queued close of the host queues its own item',
+      start: queueOf({ queued: [queuedItem('hm', 'close', T1)] }),
+      events: [compacted('hm', T2)],
+      policy: EVERY_TRIGGER,
+      expected: queueOf({
+        queued: [
+          queuedItem('hm', 'close', T1),
+          queuedItem('hm', 'managerCompaction', T2),
+        ],
+      }),
+    },
+    {
+      case: 'a close of a host with a queued stretch makes it a close item, keeping the note',
+      start: EMPTY_QUEUE,
+      events: [
+        asked('hm', T1, 'a'),
+        { ...closed('hm', 'user', true, TITLES, MANAGER), at: T4 },
+      ],
+      policy: EVERY_TRIGGER,
+      expected: queueOf({
+        queued: [
+          { ...queuedItem('hm', 'close', T4), note: 'a', manager: MANAGER },
+        ],
+      }),
+    },
+    {
+      case: 'a clear of a host with a queued stretch makes it a clear item',
+      start: EMPTY_QUEUE,
+      events: [compacted('hm', T1), { ...cleared('hm', 'hm2'), at: T4 }],
+      policy: EVERY_TRIGGER,
+      expected: queueOf({ queued: [queuedItem('hm', 'clear', T4)] }),
+    },
+    {
+      case: 'a close of a host whose stretch is running queues its own item',
+      start: queueOf({
+        running: {
+          item: queuedItem('hm', 'asked', T1),
+          hostSessionId: 'r1',
+        },
+        launched: ['r1'],
+      }),
+      events: [{ ...closed('hm'), at: T2 }],
+      policy: EVERY_TRIGGER,
+      expected: queueOf({
+        running: {
+          item: queuedItem('hm', 'asked', T1),
+          hostSessionId: 'r1',
+        },
+        launched: ['r1'],
+        queued: [queuedItem('hm', 'close', T2)],
+      }),
+    },
+    {
+      case: 'a compaction with on lacking managerCompaction queues nothing',
+      start: EMPTY_QUEUE,
+      events: [compacted('hm', T1)],
+      policy: { ...WIGLEY_POLICY, on: ['close', 'clear', 'asked'] },
+      expected: EMPTY_QUEUE,
+    },
+    {
+      case: 'an asked retro with on lacking asked queues nothing',
+      start: EMPTY_QUEUE,
+      events: [asked('hm', T1, 'a')],
+      policy: { ...WIGLEY_POLICY, on: ['close', 'clear', 'managerCompaction'] },
+      expected: EMPTY_QUEUE,
+    },
+    {
+      case: 'a stretch of a launched host queues nothing',
+      start: queueOf({
+        running: { item: A, hostSessionId: 'r1' },
+        launched: ['r1'],
+      }),
+      events: [compacted('r1', T1), asked('r1', T2, 'a')],
+      policy: EVERY_TRIGGER,
+      expected: queueOf({
+        running: { item: A, hostSessionId: 'r1' },
+        launched: ['r1'],
+      }),
+    },
+    {
+      case: 'a stretch of a row opening with a retro command queues nothing',
+      start: EMPTY_QUEUE,
+      events: [
+        compacted('r1', T1, RETRO_TITLES),
+        asked('r1', T2, 'a', RETRO_TITLES),
+      ],
+      policy: EVERY_TRIGGER,
+      expected: EMPTY_QUEUE,
+    },
+    {
+      case: 'a close carrying its manager queues it',
+      start: EMPTY_QUEUE,
+      events: [closed('w', 'user', true, TITLES, MANAGER)],
+      expected: queueOf({
+        queued: [{ ...queuedItem('w'), manager: MANAGER }],
+      }),
+    },
+    {
+      case: 'workerClosed after the close joins the manager',
+      start: EMPTY_QUEUE,
+      events: [closed('w'), workerClosed('row-w', MANAGER)],
+      expected: queueOf({
+        queued: [{ ...queuedItem('w'), manager: MANAGER }],
+      }),
+    },
+    {
+      case: 'workerClosed with the item running changes nothing',
+      start: queueOf({
+        running: { item: queuedItem('w'), hostSessionId: 'r1' },
+        launched: ['r1'],
+      }),
+      events: [workerClosed('row-w', MANAGER)],
+      expected: queueOf({
+        running: { item: queuedItem('w'), hostSessionId: 'r1' },
+        launched: ['r1'],
+      }),
+    },
+    {
+      case: 'workerClosed for an item with a manager changes nothing',
+      start: queueOf({
+        queued: [{ ...queuedItem('w'), manager: OTHER_MANAGER }],
+      }),
+      events: [workerClosed('row-w', MANAGER)],
+      expected: queueOf({
+        queued: [{ ...queuedItem('w'), manager: OTHER_MANAGER }],
+      }),
+    },
   ])(
     'nextQueue_AppliesEachRule: $case',
     ({ start, events, policy = WIGLEY_POLICY, expected }) => {
@@ -344,23 +636,42 @@ describe('retro command', () => {
     );
   });
 
-  it.each([
+  it.each<{
+    command: string;
+    hostIds: string[];
+    requestPath: string | null;
+    expected: string;
+  }>([
     {
       command: '/wigley:retro auto {sessions}',
       hostIds: ['h1', 'h2'],
+      requestPath: null,
       expected: '/wigley:retro auto h1 h2',
     },
     {
       command: '/acme:retro {sessions} --quiet',
       hostIds: ['h1'],
+      requestPath: '/a/r.json',
       expected: '/acme:retro h1 --quiet',
+    },
+    {
+      command: '/wigley:retro auto {sessions} --request {request}',
+      hostIds: ['h1'],
+      requestPath: '/a b/r.json',
+      expected: '/wigley:retro auto h1 --request "/a b/r.json"',
     },
   ])(
     'retroCommandText_PutsTheHostIdsInPlaceOfSessions: $command',
-    ({ command, hostIds, expected }) => {
-      expect(retroCommandText(command, hostIds)).toBe(expected);
+    ({ command, hostIds, requestPath, expected }) => {
+      expect(retroCommandText(command, hostIds, requestPath)).toBe(expected);
     },
   );
+
+  it('retroCommandText_RequestWithNoPath_Throws', () => {
+    expect(() =>
+      retroCommandText('/acme:retro {sessions} {request}', ['h1'], null),
+    ).toThrow('retro command holds {request} but no request file was written');
+  });
 });
 
 describe('parseQueue', () => {
@@ -370,6 +681,11 @@ describe('parseQueue', () => {
     launched: ['r1', 'r0'],
   };
   const { launched: _launched, ...withoutLaunched } = FULL;
+  const EVERY_FIELD: RetroItem = {
+    ...queuedItem('w', 'asked', T2),
+    note: 'stop guessing',
+    manager: MANAGER,
+  };
 
   it.each([
     { case: 'not json', text: '{' },
@@ -382,17 +698,56 @@ describe('parseQueue', () => {
         queued: [{ profile: 'work', title: null }],
       }),
     },
+    {
+      case: 'an item with an unknown trigger',
+      text: JSON.stringify({
+        ...FULL,
+        queued: [{ ...queuedItem('w'), trigger: 'quit' }],
+      }),
+    },
+    {
+      case: 'an item whose manager has no hostId',
+      text: JSON.stringify({
+        ...FULL,
+        queued: [{ ...queuedItem('w'), manager: { title: 'Docs' } }],
+      }),
+    },
+    {
+      case: 'an item whose until is a number',
+      text: JSON.stringify({
+        ...FULL,
+        queued: [{ ...queuedItem('w'), until: T1 }],
+      }),
+    },
   ])('parseQueue_BadText_Throws: $case', ({ text }) => {
     expect(() => parseQueue(text)).toThrow('queue.json is not a queue');
   });
 
-  it.each([
-    { case: 'the queue', text: JSON.stringify(FULL) },
+  it.each<{ case: string; text: string; expected: RetroQueue }>([
+    {
+      case: "the installed build's items",
+      text: JSON.stringify(FULL),
+      expected: FULL,
+    },
     {
       case: 'the old shape with a cleared map',
       text: JSON.stringify({ ...FULL, cleared: { h2: ['h0', 'h1'] } }),
+      expected: FULL,
     },
-  ])('parseQueue_GoodText_ReturnsTheQueue: $case', ({ text }) => {
-    expect(parseQueue(text)).toEqual(FULL);
+    {
+      case: 'an item with every new field',
+      text: JSON.stringify({
+        ...FULL,
+        queued: [EVERY_FIELD],
+        running: { item: EVERY_FIELD, hostSessionId: 'r1' },
+      }),
+      expected: {
+        ...FULL,
+        queued: [EVERY_FIELD],
+        running: { item: EVERY_FIELD, hostSessionId: 'r1' },
+      },
+    },
+  ])('parseQueue_GoodText_ReturnsTheQueue: $case', ({ text, expected }) => {
+    expect(parseQueue(text)).toEqual(expected);
   });
 });

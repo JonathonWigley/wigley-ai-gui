@@ -1268,7 +1268,16 @@ describe('autoRetroMainPart', () => {
 
     const saved = await part.queueFile();
     expect({ queued: saved?.queued, running: saved?.running }).toEqual({
-      queued: [{ hostIds: ['h2'], profile: 'work', title: 'Fix login' }],
+      queued: [
+        {
+          hostIds: ['h2'],
+          profile: 'work',
+          title: 'Fix login',
+          rowId: 'row-h2',
+          trigger: 'close',
+          until: new Date(0).toISOString(),
+        },
+      ],
       running: null,
     });
     expect(part.texts()).toEqual(['/wigley:retro auto h1']);

@@ -161,12 +161,12 @@ checklist: every box in the file, no groups, the title from the first `# ` headi
 
 ## retro
 
-| Field     | Meaning                                                                                                |
-| --------- | ------------------------------------------------------------------------------------------------------ |
-| `label`   | The Settings choice's text. Default: the plugin name.                                                  |
-| `command` | The retro row's first message. `{sessions}` is the ended conversation's session ids, joined by spaces. |
-| `folder`  | The folder each retro row runs in; `~` is the home folder.                                             |
-| `on`      | Which endings queue a retro: `close`, `clear`, or both.                                                |
+| Field     | Meaning                                                                                                                                                                                                                                                                                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `label`   | The Settings choice's text. Default: the plugin name.                                                                                                                                                                                                                                                                                                              |
+| `command` | The retro row's first message. `{sessions}` is the session ids the retro reads, joined by spaces. `{request}`, optional, at most once and after `{sessions}`: the absolute path of a JSON file the app writes for each run, in double quotes, holding each session's range, trigger, note, manager and chatroom messages; the file is deleted when the run closes. |
+| `folder`  | The folder each retro row runs in; `~` is the home folder.                                                                                                                                                                                                                                                                                                         |
+| `on`      | Which triggers queue a retro, one or more of: `close` (the user closes the session), `clear` (a `/clear`), `managerCompaction` (a manager session compacts), `asked` (a session runs `auto-retro.retroNow`).                                                                                                                                                       |
 
 ## backlog
 

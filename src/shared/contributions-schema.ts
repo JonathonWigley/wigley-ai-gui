@@ -3,6 +3,7 @@ import {
   ACTIVITY_TONES,
   type JsonValue,
   NAMED_PREDICATES,
+  RETRO_TRIGGERS,
   ROW_EMPHASES,
   SIDE_PANE_KINDS,
   STAGE_STATUSES,
@@ -169,7 +170,7 @@ const RETRO = record(
     label: STRING,
     command: STRING,
     folder: STRING,
-    on: { type: 'array', items: { enum: ['close', 'clear'] } },
+    on: { type: 'array', items: { enum: [...RETRO_TRIGGERS] } },
   },
   ['command', 'folder', 'on'],
 );

@@ -20,6 +20,8 @@ const SECTION: RetroContribution = {
   on: ['close', 'clear'],
 };
 
+const ON_REASON = 'on: not a list of close, clear, managerCompaction and asked';
+
 const refused = (...reasons: string[]): ReadResult<RetroContribution> => ({
   ok: false,
   reasons,
@@ -77,6 +79,47 @@ describe('retroReader', () => {
       expected: refused('command: has no text before {sessions}'),
     },
     {
+      case: 'on with every trigger',
+      section: {
+        ...SECTION,
+        on: ['close', 'clear', 'managerCompaction', 'asked'],
+      },
+      expected: {
+        ok: true,
+        value: {
+          ...SECTION,
+          on: ['close', 'clear', 'managerCompaction', 'asked'],
+        },
+      },
+    },
+    {
+      case: 'a command with {request} after {sessions}',
+      section: {
+        ...SECTION,
+        command: '/acme:retro {sessions} --request {request}',
+      },
+      expected: {
+        ok: true,
+        value: {
+          ...SECTION,
+          command: '/acme:retro {sessions} --request {request}',
+        },
+      },
+    },
+    {
+      case: 'a command with {request} twice',
+      section: {
+        ...SECTION,
+        command: '/acme:retro {sessions} {request} {request}',
+      },
+      expected: refused('command: holds {request} 2 times, not at most once'),
+    },
+    {
+      case: 'a command with {request} before {sessions}',
+      section: { ...SECTION, command: '/acme:retro {request} {sessions}' },
+      expected: refused('command: has {request} before {sessions}'),
+    },
+    {
       case: 'an empty folder',
       section: { ...SECTION, folder: '' },
       expected: refused('folder: not a non-empty string'),
@@ -84,22 +127,22 @@ describe('retroReader', () => {
     {
       case: 'an empty on',
       section: { ...SECTION, on: [] },
-      expected: refused('on: not a list of close and clear'),
+      expected: refused(ON_REASON),
     },
     {
       case: 'an unknown ending in on',
       section: { ...SECTION, on: ['close', 'quit'] },
-      expected: refused('on: not a list of close and clear'),
+      expected: refused(ON_REASON),
     },
     {
       case: 'a repeated ending in on',
       section: { ...SECTION, on: ['clear', 'clear'] },
-      expected: refused('on: not a list of close and clear'),
+      expected: refused(ON_REASON),
     },
     {
       case: 'on as a string',
       section: { ...SECTION, on: 'close' },
-      expected: refused('on: not a list of close and clear'),
+      expected: refused(ON_REASON),
     },
     {
       case: 'a label that is no string',
@@ -112,7 +155,7 @@ describe('retroReader', () => {
       expected: refused(
         'command: not a non-empty string',
         'folder: not a non-empty string',
-        'on: not a list of close and clear',
+        ON_REASON,
         'label: not a string',
       ),
     },

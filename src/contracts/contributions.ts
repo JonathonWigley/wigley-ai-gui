@@ -181,11 +181,20 @@ export interface PlanFormat {
   verificationTask?: { lastTaskDocLacking: string };
 }
 
+// What queues a retro: a user close, a `/clear`, a manager session's compaction, or the `auto-retro.retroNow` command.
+export const RETRO_TRIGGERS = [
+  'close',
+  'clear',
+  'managerCompaction',
+  'asked',
+] as const;
+export type RetroTrigger = (typeof RETRO_TRIGGERS)[number];
+
 export interface RetroContribution {
   label?: string;
   command: string;
   folder: string;
-  on: ('close' | 'clear')[];
+  on: RetroTrigger[];
 }
 
 export interface BacklogContribution {

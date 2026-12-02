@@ -457,7 +457,7 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
           ),
           profile: item.profile,
           message: {
-            text: retroCommandText(strategy.value.command, item.hostIds),
+            text: retroCommandText(strategy.value.command, item.hostIds, null),
             images: [],
           },
           unattended: true,
@@ -488,7 +488,12 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
           `retro ${event.sessionId} closed before done; ${hostIdsText(running.item)} not analyzed`,
         );
       }
-      return applyLoggingQueued({ kind: 'closed', ...event });
+      return applyLoggingQueued({
+        kind: 'closed',
+        ...event,
+        at: services.clock.now(),
+        manager: null,
+      });
     };
 
     const watchRestore = (host: string) => {
@@ -600,11 +605,13 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       serial(() =>
         applyLoggingQueued({
           kind: 'cleared',
+          sessionId: event.sessionId,
           oldHostSessionId: event.oldHostSessionId,
           newHostSessionId: event.newHostSessionId,
           profile: event.profile,
           titles: event.titles,
           sent: event.sent,
+          at: services.clock.now(),
         }),
       );
     });
