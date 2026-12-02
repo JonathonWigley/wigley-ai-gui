@@ -54,6 +54,10 @@ describe('platformFor', () => {
       { command: '~/.unity/bin/unity', args: [] },
     ],
     shell: [{ command: '/bin/zsh', args: ['-l'] }],
+    intake: [
+      { command: 'intake', args: [] },
+      { command: '~/.local/bin/intake', args: [] },
+    ],
   };
 
   // The order decides which Python runs.
@@ -79,6 +83,7 @@ describe('platformFor', () => {
           { command: 'pwsh', args: ['-NoLogo'] },
           { command: 'powershell.exe', args: ['-NoLogo'] },
         ],
+        intake: [{ command: 'intake', args: [] }],
       },
     },
     { os: 'linux', programs: posixPrograms },
