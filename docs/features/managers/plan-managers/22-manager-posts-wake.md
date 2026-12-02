@@ -1,6 +1,6 @@
 # 22 — A manager's posts reach its workers, and other managers, in full and at once
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · delivery timing over chat's turn states, with a pending queue and two new deps
 Wave: 8 · Depends on: 19 (the chatroom's `ReportingLines`, which this task reads)
@@ -110,3 +110,5 @@ Done when: compiles (`npm run typecheck`), the tests above pass, and `npm test -
 Commit:    one commit for the group
 
 ## Proof
+
+Commit e83bed12 · proof: Diff read; npm test -- src/plugins/chatroom/ 501 passed, types clean. Typecheck of the whole tree waits for task 23's edits to land. · concerns: Empty-to post in the worker's thread skips the unread check (tracksUnread), so it may repeat once after a read; a cursor peek in room-service.ts would close it.

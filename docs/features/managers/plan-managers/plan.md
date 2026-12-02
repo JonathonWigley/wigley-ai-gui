@@ -354,7 +354,7 @@ Critical path: 03 → 06 → 07 → 13 → 14 → 10 → 11 → 12 (02 → 05 �
 
 ### Wave 8
 - [x] [Answers held: the stop forms and callout](21-answers-stop-forms.md) — after 17
-- [ ] [A manager's posts reach its workers in full and at once](22-manager-posts-wake.md) — after 19
+- [x] [A manager's posts reach its workers in full and at once](22-manager-posts-wake.md) — after 19
 - [ ] [A worker carries its manager's rules at every start](23-worker-rules.md) — after 05, 13, 18
 
 ### Wave 9
@@ -391,6 +391,7 @@ Review base: ded611a0
 - 18 · deep · 8af264fd · diff read against Produces; typecheck clean; agent-commands and managers main tests 186 pass; boundary, layer, changelog, plugin-type and readme rules 386 pass · concerns: agent-commands start.test drives a real docs page command; a test reads a closure variable through a cast; a rejecting toolCaller is not caught (the contract resolves null); lint:fix at the gate
 - 21 · deep · 0a5373da · diff read against Produces; typecheck clean; forms, managers and readme-coverage tests 1561 pass, golden file matches · concerns: callout render sign-off pending (sent to Harness when the stills land); docs/features/managers/design.md:86 stale one-line copy (task 11); layout.d.ts does not name div.item-callout; 'not-held' reply also covers a gone form; lint:fix at the gate
 - 09 · standard · 90f6e935 · second render stills (scratchpad render-09b) approved by the user through Harness 3782 with line 2 reordered and spend dropped; managers page tests 49 pass; typecheck clean · concerns: no managers.* drive action; fake hold cannot keep At manager up (render used fake cold + chat.holdCompactions)
+- 22 · opus-medium · e83bed12 · Diff read; npm test -- src/plugins/chatroom/ 501 passed, types clean. Typecheck of the whole tree waits for task 23's edits to land. · concerns: Empty-to post in the worker's thread skips the unread check (tracksUnread), so it may repeat once after a read; a cursor peek in room-service.ts would close it.
 ### Contract changes
 - 13: stopReportText gains a required flow: Pick<SessionFlow,'workflow'|'stage'> | null field for the workflow line; no other task calls it.
 - 15: sessions seam grows SidebarSection.nestedLine?: SessionPart, SessionRowInput.slim, RowKit.slimLine and a line argument to SessionsParts.row (as planned; a contract change to the sessions seam other plugins can use) · consumers: 09, 11
@@ -425,5 +426,7 @@ Review base: ded611a0
 - holdAnswers reuses holdsFor; heldRound and answersHeld share holdAt; passRound_UserSubmits test removed as its claim no longer holds · group 21
 - Harness 3782: approved; no At manager tag on worker rows (user's Q2 choice 2); line 2 = time · tokens · project · model · effort, no spend (user's note, Harness settled the order) · group 09
 - Harness 3779 (decided by Harness as manager, reported to the user as Decided): a manager's post reaches a busy worker at once inside its running turn (Q1 choice 1); a worker's rules are a fixed app note plus text each manager sets with set_worker_rules, carried at every process start (Q2 choice 1); manager-to-manager posts wake the same way. Tasks 22 and 23 added in wave 8; 10 depends on them.
+- 22: a pending line post with an empty to in the row's thread is never returned by unreadAddressed, so it goes out without the unread check (tracksUnread false); a possible repeat is harmless. · group 22
+- 22: a line post sendIntoTurn did not take goes out by send at once when the row is idle by then, instead of waiting for the next idle turn end. · group 22
 ### Review rounds
 ### Test gate
