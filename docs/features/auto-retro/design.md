@@ -4,7 +4,10 @@
 
 - **Intent** — why a closed or cleared conversation gets a retro of its own.
 - **Flow** — from the user's close or `/clear` to the retro row closing itself.
-- **The queue** — which closes and clears queue a retro, one run at a time, and what survives a restart.
+- **The queue** — which closes, clears, compactions and asks queue a retro, one run at a time, and what survives a
+  restart.
+- **The request file** — the JSON each launch hands the strategy's command: each session's range, trigger, note and
+  chatroom messages.
 - **The Retro section** — where a retro row shows and how it looks.
 - **Unattended sessions** — how a launched row runs with nobody to answer it.
 - **Done** — when a retro row counts as finished.
@@ -19,18 +22,28 @@ see it, and closes it when it is done. A `/clear` ends a conversation as surely 
 clear, not when the row finally closes. The user never has to touch it. The skill's side of the split is its `auto <session ids>` mode
 (`plugins/wigley/skills/retro/SKILL.md` § Modes in wigley-ai-marketplace).
 
+A manager session never closes or clears, so close and clear alone never reach it. Planned in `manager-retro`, not
+built yet: a manager's compaction queues a retro of the stretch since its last retro, the manager asks for one when the
+user corrects or directs it, and a worker's retro also reads its manager's side for that worker. The strategy's ledger
+keeps how far each session was analyzed, so each trigger only says "up to here".
+
 ## Flow
 
 ```
-user closes a row ──► chat.sessionClosed (reason user, sent true)
+user closes a row ──► chat.sessionClosed (reason user, sent true) ◄── joins ── managers.workerClosed  [planned]
 user runs /clear  ──► chat.sessionCleared (sent true)
+manager compacts  ──► chat.agentEvent compactionEnded (live, done)                         [planned]
+manager asks      ──► run_command auto-retro.retroNow { note }                             [planned]
                           │
                           ▼
               auto-retro queue (plugin data) ──► one run at a time
                           │
                           ▼
+   request file <plugin data>/requests/<id>.json ◄── chatroom messagesOf                   [planned]
+                          │
+                          ▼
    chat.launch({ projectDir: <strategy folder>, profile, unattended: true,
-                 message: <strategy command, {sessions} = host ids> })
+                 message: <strategy command, {sessions} = host ids, {request} = path> })
                           │
                           ▼
      retro row in the Retro section ── turn ends, nothing running ──►
@@ -48,6 +61,18 @@ user runs /clear  ──► chat.sessionCleared (sent true)
     `closeSessionsIn`, `finished` — and a quit queue nothing.
   - A `chat.sessionCleared` with `sent` true: the conversation the clear ended. A clear of a conversation that sent
     nothing queues nothing.
+  - Planned in `manager-retro`, not built yet: `managerCompaction`, a live `chat.agentEvent` `compactionEnded` that
+    finished, for a row `managers.state` lists as a manager. Its `until` is the compaction's time. Every other row's
+    compaction queues nothing.
+  - Planned in `manager-retro`, not built yet: `asked`, the `auto-retro.retroNow` command with `{ note: string }`, run
+    by a manager through `run_command` on the user's direct word: a correction, or directing language. It queues a
+    retro of the calling session up to now; the note, one line of what the user said, rides in the request file.
+
+  Planned in `manager-retro`, not built yet: a worker's close joins its manager. The managers plugin fires
+  `managers.workerClosed { workerRowId, managerRowId, managerTitle }` before it unlinks a closing worker, whether the
+  user closed it or its manager did through `sessions.closeSession`. The worker's queue item then carries its
+  manager, its request entry holds the chatroom messages the worker sent or received, and the digest shows its forms
+  as the manager passed them on. The manager's own transcript is left to its stretch retros.
 
   The first-message check covers a retro row the queue lost — `queue.json` unread at start, or a row dropped by the
   restore wait or a gone profile — so its close or clear queues no retro of a retro session. A terminal session never
@@ -56,6 +81,9 @@ user runs /clear  ──► chat.sessionCleared (sent true)
 - **What a run gets.** One host session id — the closed row's current one, or the id a clear ended — with the row's
   profile and title. Each conversation is its own queue item, so a row cleared twice and then closed queues three
   retros, each at the moment its conversation ended.
+- **A queued host's later stretch coalesces** (planned in `manager-retro`, not built yet). The queue holds one item per
+  host id. A compaction or ask for a host already queued, and not yet running, moves that item's `until` later
+  rather than adding a second item.
 - **One at a time.** The ledger and its commits in `~/wigley-agents` take one writer, and two Opus retros at once spend
   the plan for nothing. The skill's ledger lock also keeps a manual run and a background run apart.
 - **On disk.** The queue, the running retro and every retro the plugin launched live in `queue.json` in the plugin's
@@ -63,6 +91,38 @@ user runs /clear  ──► chat.sessionCleared (sent true)
   its saved one, and only the host id always survives a restart. A close just before a quit runs on the next start;
   a retro row restored at start is still known as one, so closing it queues nothing. A running row that is gone at
   start (its profile was removed) is dropped and the next item launches.
+
+## The request file
+
+Planned in `manager-retro`, not built yet. Each launch writes one JSON file, `<plugin data>/requests/<id>.json`, and
+the strategy's command names it through the `{request}` placeholder, beside `{sessions}`, which keeps plain host ids.
+The file is deleted when the retro run closes, whatever its end. The shape is the app's own:
+
+```json
+{
+  "version": 1,
+  "sessions": [
+    {
+      "hostId": "<host session id>",
+      "until": "<ISO 8601 UTC>",
+      "trigger": "close | clear | managerCompaction | asked",
+      "note": "<one line> | null",
+      "manager": { "hostId": "<manager host id>", "title": "<row title>" },
+      "messages": [
+        { "at": "<ISO 8601 UTC>", "from": "<name>", "fromUser": false, "to": ["<name>"], "kind": "<kind>",
+          "body": "<markdown>" }
+      ]
+    }
+  ]
+}
+```
+
+- `until` is null for a close or a clear: the transcript's end. The start is never sent; the strategy's ledger keeps
+  where its last retro of the session stopped.
+- `note` is the `asked` command's note, null otherwise.
+- `manager` is null unless the session was a worker when it closed.
+- `messages` holds every chatroom message the session's row sent or received at or before `until` (the close time
+  for a close or clear), oldest first, from the chatroom's main export `messagesOf(rowId, untilMs)`.
 
 ## The Retro section
 
@@ -148,3 +208,11 @@ sessions seen, so the next manual retro's backfill analyzes them and its report 
 - **A retro at the clear, not at the close.** The user treats a `/clear` as the end of a conversation. Holding its id
   until the row closed left long-lived rows' conversations unanalyzed for days, and lost them when the last
   conversation before the close sent nothing.
+- **One request file per launch, not a richer `{sessions}` grammar** (planned in `manager-retro`). `{sessions}` keeps
+  plain host ids, so the strategy's command line keeps its grammar; every range detail rides in the JSON file
+  `{request}` names. The strategy reads no app data folder beyond that file.
+- **Compaction retros for managers only** (planned in `manager-retro`). A manager never closes or clears, so its
+  compaction is the only point where a stretch of it ends. Every other session keeps close and clear, which now cover
+  only what no earlier retro of it covered.
+- **An old `queue.json` still parses** (planned in `manager-retro`). The new item fields are optional, so a queue an
+  earlier build wrote is never dropped.
