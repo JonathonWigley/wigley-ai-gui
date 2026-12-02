@@ -663,6 +663,25 @@ describe('chatroomMainPart', () => {
     }
   });
 
+  it('post_ReportingLinesFromManagersState', async () => {
+    const { harness, callTool } = startChatroom();
+    const managers = harness.state.publish(managersStateSlot);
+    await callTool('rC', 'chatroom_post', { kind: 'note', body: 'here' });
+    managers.set({
+      managers: { rB: { answersForms: false } },
+      workers: { rA: 'rB' },
+    });
+    const toQuiet = { kind: 'note', body: 'for Quiet', to: ['Quiet'] };
+
+    const linked = await callTool('rA', 'chatroom_post', toQuiet);
+    managers.set({ managers: { rB: { answersForms: false } }, workers: {} });
+    const unlinked = await callTool('rA', 'chatroom_post', toQuiet);
+
+    expect(linked.isError).toBe(true);
+    expect(linked.content[0]?.text).toContain('you report to "Peer"');
+    expect(unlinked.isError).toBeFalsy();
+  });
+
   it('rebuilds_InOrder', async () => {
     const { roomView, postAsUser } = startChatroom();
     await settle();

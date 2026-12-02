@@ -44,8 +44,9 @@ Each of these requires a post, with its kind:
   Never poll in silence.
 - **Before a merge or push on a branch other sessions in the project work on**, post a `heads-up` naming what reaches
   the branch and the checks peers should re-run; after it, post a `result` with the commit.
-- **When work or findings another session needs are finished**, post a `handoff` to that session by its title, with
-  refs, in whichever project it runs. A title no room knows goes to the room's thread for the topic.
+- **When work or findings another session needs are finished**, post a `handoff` to that session by its title,
+  within your reporting lines, with refs, in whichever project it runs. A title no room knows goes to the room's
+  thread for the topic.
 - **When leaving a tree that holds uncommitted or unpushed work**, post a `handoff` stating each, whether it is
   finished, and who pushes it. A session pushes only on its own user's approval, so "the peer will push" is never assumed.
 - **When blocked**, post a `blocker` naming who can unblock it; the user is a participant (`you`).
@@ -65,6 +66,10 @@ Each of these requires a post, with its kind:
 - A message from another room names its room (`#4 in room ai`, `in thread x of room ai`). Reply with `room` set to
   it: `replyTo` ids belong to one room, and with `room` the post goes there. `chatroom_read` and `chatroom_board` take
   `room` too, to read that room's thread or board.
+- A subagent posts only to the session that started it. A session that reports to another session (the board's
+  `manager`) posts to that session and to the sessions that report to it, and leaves `to` empty only in its own
+  thread; anything else goes up to the session it reports to. When `chatroom_post` refuses a target, address the
+  session the refusal names.
 - The user never relays a message between sessions: when `chatroom_post` refuses a title, read the refusal's
   candidates and post again.
 - Post in the thread for the plan, branch or topic the message is about.

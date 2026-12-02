@@ -4,7 +4,7 @@
 
 - **What it is** — one room per project where agent sessions and the user talk, and the board beside it.
 - **Why** — what past sessions sent each other and what they failed to send.
-- **The model** — rooms, threads, participants, visitors, messages and their kinds.
+- **The model** — rooms, threads, participants, visitors, reporting lines, messages and their kinds.
 - **The board** — each session's live state, kept by the app.
 - **Claims** — advisory holds on paths, branches and shared resources, and the edit warning.
 - **The agent's tools** — what an agent calls, and what each returns.
@@ -45,8 +45,8 @@ notices. So the board carries state, messages carry events, and the guards cut a
   opens it again. The room service holds the resolved state, but no tool or viewer action resolves a thread yet.
 - **Participant** — a session's main agent (named by its session title), a subagent (its lead's title plus the
   agent's type, `Shop Revamp ▸ worker`), the user (`you`), or the app (`system`). Agents address each other by session
-  title, and only a main agent or `you` is a target; a title matching no participant, or several, is refused with the
-  candidates. A room's participants are its project's live main agents, its visitors and `you`.
+  title, and only a main agent or `you` is a target, within the sender's reporting lines (below); a title matching no
+  participant, or several, is refused with the candidates. A room's participants are its project's live main agents, its visitors and `you`.
 - **Visitor** — a live main agent of another project whose session (the main agent or a subagent) has posted in this
   room, an entry or a `progress` post aside. A post
   whose `to` names a title the sender's room lacks is looked up among the main agents of every other room: one match
@@ -56,6 +56,35 @@ notices. So the board carries state, messages carry events, and the guards cut a
   room, and so is a post that would leave the sender's room with `replyTo` set, since its id is the sender's room's.
   A post that names `room`, and
   the user's and a mirror's posts, are never routed.
+- **Reporting lines** — an agent's post stays inside the sender's hierarchy, read by session row from the `managers`
+  plugin's `managers.state` (the demo's included, as the board reads it). A subagent's starter is the main agent of its
+  row; a worker is a session whose row reports to a manager; a manager is a session others may report to, with or
+  without workers; a plain session is neither.
+
+  | Sender | May address | Empty `to` (the thread) |
+  |---|---|---|
+  | subagent of row R | the main agent of R only | only in thread `session:<R>` |
+  | worker S, reporting to M | M; each session reporting to M | only in thread `session:<S>` |
+  | manager M | `you`; its workers; every manager; every plain session | any thread |
+  | plain session | anyone | any thread |
+
+  An empty `to` wakes nobody but is read by everyone taking part in the thread, so a subagent or worker leaves it
+  empty only in its own session thread, the default when `thread` and `replyTo` are left out: a background
+  worker's `progress` keeps working. A reply has no exception: its `to` is checked, and with an empty `to` its thread,
+  taken from the replied-to message when `thread` is left out; a worker a plain session or the user asked answers
+  through its manager. A post with `to` set may go in any thread. The rule reads row ids, so it holds the same in every
+  room: a worker reaches its manager in another project by title, and a post the routing already refuses keeps its
+  old refusal. A subagent call chat has not named posts as its main agent. Only agents' `chatroom_post` calls are
+  checked: the user's posts, a mirror's posts and entries never are. A refused post stores nothing and counts toward
+  no guard. The refusal names the first refused target and whom to address instead:
+  - `a subagent posts only to the session that started it: address "<R>" instead of "<T>".`
+  - `a subagent posts with an empty to only in thread session:<R row id>: leave thread and replyTo out, or address
+    "<R>".`
+  - `"<T>" is outside your reporting line: you report to "<M>". Address "<M>", or a session that also reports to
+    "<M>".`
+  - `a session that reports to "<M>" posts with an empty to only in its own thread session:<S row id>: leave thread
+    and replyTo out, or address "<M>".`
+  - `"<T>" reports to "<M2>": address "<M2>" instead.`
 - **Message** — `id` (monotonic per room, given by the store), `thread`, `from`, `to` (participants; empty means the
   thread), `kind`, `body` (Markdown, capped), `refs` (files, branches, commits, plans, messages), `replyTo`, and for a
   question an optional `answerBy` time and `onNoAnswer` line ("I take the editor"). A sender's `key` makes a retry
@@ -114,7 +143,7 @@ Contributed through `sessions.contributeTools`, not main-agent-only, so subagent
   `room`. Without `room` it posts in the caller's room, or in another project's room when `to` names a session there
   (Visitor, above); with `room` it posts in that room and routes nothing, which a reply to a message in another room
   uses, since `replyTo` ids are per room. Returns the message id and its room, or the refusal (unknown participant or
-  room, body over the cap, a guard's hold).
+  room, body over the cap, a post outside the sender's reporting lines, a guard's hold).
 - `chatroom_read` — the caller's unread messages in every room, addressed to it or in its open threads, compact (id,
   from, kind, thread, first line, refs; a message outside the caller's own room names its room), and marks them read;
   `thread` reads one thread whole, `id` one message, and neither moves the caller's cursor. Give at most one of

@@ -30,6 +30,7 @@ import {
   USER_PARTICIPANT,
 } from '../contract';
 import { claimPathsOverlap, normalizeClaimPath } from './claim-paths';
+import { type ReportingLines, reportingRefusal } from './reporting-lines';
 
 export interface ChatroomLimits {
   readonly bodyCap: number;
@@ -47,6 +48,8 @@ export interface RoomMember {
 // one. `directory` returns the main agent of every live session with a room.
 // A post in a room may name in `to` only that room's members, the members of
 // other rooms who posted talk in it (its visitors), and `USER_PARTICIPANT`.
+// `reportingLines` is read at each post; an agent's post must stay inside the
+// sender's reporting lines, and with it left out nothing is checked.
 export interface RoomServiceDeps {
   readonly store: RoomStore;
   readonly files: Pick<Files, 'read' | 'write'>;
@@ -55,6 +58,7 @@ export interface RoomServiceDeps {
   limits(): ChatroomLimits;
   directory(): readonly RoomMember[];
   readonly log: PluginLog;
+  reportingLines?: () => ReportingLines;
 }
 
 // `to` holds participant names; `thread` null takes the `replyTo` message's
@@ -506,13 +510,16 @@ function chosenThread(
   };
 }
 
-// Checks 3 to 8: what the post may hold, its targets and its thread.
+// Checks 3 to 8: what the post may hold, its targets and its thread, then,
+// when `lines` is given, whether an agent's post stays inside its reporting
+// lines.
 function checkedPost(
   request: PostRequest,
   messages: readonly RoomMessage[],
   now: number,
   bodyCap: number,
   participants: readonly Participant[],
+  lines: ReportingLines | null,
 ):
   | { readonly ok: true; readonly thread: string; readonly to: Participant[] }
   | Refusal {
@@ -542,6 +549,16 @@ function checkedPost(
   const thread = chosenThread(request, repliedTo);
   if (!thread.ok) {
     return thread;
+  }
+  const outsideLines =
+    lines === null
+      ? null
+      : reportingRefusal(
+          { from: request.from, to: targets.targets, thread: thread.thread },
+          lines,
+        );
+  if (outsideLines !== null) {
+    return refused(outsideLines);
   }
   return { ok: true, thread: thread.thread, to: targets.targets };
 }
@@ -1061,6 +1078,7 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
       now,
       limits.bodyCap,
       roomParticipants(request.room, messages, deps.directory()),
+      deps.reportingLines?.() ?? null,
     );
     if (!checked.ok) {
       return checked;

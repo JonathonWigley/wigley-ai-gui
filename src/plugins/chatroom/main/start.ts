@@ -22,7 +22,10 @@ import {
   sessionsMainKey,
   sessionsRowsSlot,
 } from '../../sessions/contract';
-import { managersStateSlot } from '../../managers/contract';
+import {
+  EMPTY_MANAGERS_STATE,
+  managersStateSlot,
+} from '../../managers/contract';
 import { unityPoolSnapshotSlot } from '../../unity-pool/contract';
 import { workflowFlowsSlot, workflowMainKey } from '../../workflow/contract';
 import {
@@ -46,6 +49,7 @@ import { createDemoRooms } from './demo-rooms';
 import { registerDemoSteps } from './demo-steps';
 import { createHookHandlers, WARN_AT_POST } from './hook-handlers';
 import { createJsonlRoomStore } from './jsonl-room-store';
+import type { ReportingLines } from './reporting-lines';
 import { createRoomService, type RoomService } from './room-service';
 import { buildRoomView } from './room-views';
 import { createRoster } from './roster';
@@ -97,6 +101,18 @@ export const chatroomMainPart: MainPart<typeof chatroomManifest> = {
     const roomsSlot = api.state.publish(chatroomRoomsSlot);
 
     const roster = createRoster({ sessions });
+    // A worker reports to its manager; a manager is reported to, with or
+    // without workers. Read at each post, so a link made or dropped applies
+    // to the next one.
+    const reportingLines = (): ReportingLines => {
+      const { managers, workers } = managersSlot.get() ?? EMPTY_MANAGERS_STATE;
+      return {
+        reportsTo: (rowId) =>
+          Object.hasOwn(workers, rowId) ? workers[rowId] : null,
+        isReportedTo: (rowId) => Object.hasOwn(managers, rowId),
+        name: (rowId) => roster.participant(rowId, null).name,
+      };
+    };
     const room = createRoomService({
       store: createJsonlRoomStore({ files: api.data, log }),
       files: api.data,
@@ -108,6 +124,7 @@ export const chatroomMainPart: MainPart<typeof chatroomManifest> = {
       },
       directory: () => roster.directory(),
       log,
+      reportingLines,
     });
     const tracker = createTouchTracker(services.paths);
     const boardFeed = createBoardFeed({

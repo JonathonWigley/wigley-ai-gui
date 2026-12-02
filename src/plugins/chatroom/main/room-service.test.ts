@@ -17,6 +17,7 @@ import {
   USER_PARTICIPANT,
 } from '../contract';
 import { createMemoryRoomStore } from './memory-room-store';
+import type { ReportingLines } from './reporting-lines';
 import {
   type ChatroomLimits,
   createRoomService,
@@ -1876,5 +1877,113 @@ describe('createRoomService', () => {
       expect(await store.read(ROOM, 0)).toEqual([]);
       expect(logged).toEqual(['mirror tg post refused: body is empty']);
     });
+  });
+});
+
+function mainAgent(rowId: string, name: string): Participant {
+  return { kind: 'agent', rowId, agentId: null, mirrorId: null, name };
+}
+
+const m1 = mainAgent('m1', 'M1');
+const w1a = mainAgent('w1a', 'W1a');
+const w2 = mainAgent('w2', 'W2');
+const plain = mainAgent('p', 'P');
+const HIERARCHY: readonly Participant[] = [
+  m1,
+  mainAgent('m2', 'M2'),
+  w1a,
+  mainAgent('w1b', 'W1b'),
+  w2,
+  plain,
+];
+const REPORTS_TO: Readonly<Record<string, string>> = {
+  w1a: 'm1',
+  w1b: 'm1',
+  w2: 'm2',
+};
+const HIERARCHY_LINES: ReportingLines = {
+  reportsTo: (rowId) => REPORTS_TO[rowId] ?? null,
+  isReportedTo: (rowId) => rowId === 'm1' || rowId === 'm2',
+  name: (rowId) =>
+    HIERARCHY.find((participant) => participant.rowId === rowId)?.name ??
+    rowId,
+};
+const W2_OUTSIDE_W1A_LINE =
+  '"W2" is outside your reporting line: you report to "M1". Address "M1", or a session that also reports to "M1".';
+
+describe('createRoomService reporting lines', () => {
+  const linedService = (directory: readonly RoomMember[]) =>
+    serviceOver({
+      directory: () => directory,
+      reportingLines: () => HIERARCHY_LINES,
+    });
+
+  it('post_ReportingLines_RefusesAndStoresNothing', async () => {
+    const over = linedService(membersOf(HIERARCHY));
+
+    const result = await over.post(postBy(w1a, { to: ['W2'] }));
+
+    expect(reasonOf(result)).toBe(W2_OUTSIDE_W1A_LINE);
+    expect(await store.read(ROOM, 0)).toEqual([]);
+  });
+
+  it('post_ReportingLines_ReplyFollowsTheRule', async () => {
+    const over = linedService(membersOf(HIERARCHY));
+    const asked = accepted(
+      await over.post(
+        postBy(plain, { kind: 'question', to: ['W1a'], body: 'which build?' }),
+      ),
+    );
+    const reply = (to: string[], body: string) =>
+      over.post(
+        postBy(w1a, { kind: 'answer', replyTo: asked.id, to, body }),
+      );
+
+    const toAsker = await reply(['P'], 'build 12');
+    const toThread = await reply([], 'build 13');
+    const toLine = await reply(['M1'], 'build 14');
+
+    expect([toAsker.ok, toThread.ok, toLine.ok]).toEqual([false, false, true]);
+  });
+
+  it.each([
+    {
+      row: 'the user',
+      send: async (over: RoomService) => {
+        accepted(await over.postHuman(humanPost({ to: ['W2'] })));
+      },
+    },
+    {
+      row: 'a mirror',
+      send: async (over: RoomService) => {
+        const mirror = fakeMirror('tg', true);
+        over.addMirror(mirror.mirror);
+        mirror.say('plan-x', 'from the phone');
+        await over.settled();
+      },
+    },
+  ])('post_ReportingLines_UserAndMirrorUnchecked: $row', async ({ send }) => {
+    const over = linedService(membersOf(HIERARCHY));
+
+    await send(over);
+
+    expect(idsOf(await store.read(ROOM, 0))).toEqual([1]);
+    expect(logged).toEqual([]);
+  });
+
+  it('post_ReportingLines_FollowsTargetsAcrossRooms', async () => {
+    const over = linedService([
+      { room: 'a', participant: w1a },
+      { room: 'b', participant: m1 },
+      { room: 'b', participant: w2 },
+    ]);
+    const postFromA = (to: string[], body: string) =>
+      over.post(postBy(w1a, { room: 'a', to, body, followTargets: true }));
+
+    const toAbove = await postFromA(['M1'], 'ready for review');
+    const toOtherLine = await postFromA(['W2'], 'can you look?');
+
+    expect(accepted(toAbove).room).toBe('b');
+    expect(reasonOf(toOtherLine)).toBe(W2_OUTSIDE_W1A_LINE);
   });
 });
