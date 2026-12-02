@@ -1,0 +1,160 @@
+import type { Files } from '../../../contracts/files';
+import type { Paths } from '../../../contracts/paths';
+import type { SelfTestGroup, SelfTestScript } from '../../../contracts/plugin';
+import type { ChatMainExports } from '../../chat/contract';
+import type { SessionsMainExports } from '../../sessions/contract';
+
+// The self-test's project folders, one session each, made under the self-test's home. Each folder's name is its
+// row's side bar label.
+const WORKER_FOLDER = 'managers-selftest-worker';
+const BOSS_FOLDER = 'managers-selftest-boss';
+// The first messages, and so each row's title.
+const WORKER_TITLE = 'managers self-test worker';
+const BOSS_TITLE = 'managers self-test boss';
+
+const GROUPS: SelfTestGroup[] = [
+  {
+    name: 'tag and attach',
+    why: "Space b m tags the shown session a manager; Alt+Shift+o steps to the other session; Space b a picks the manager from the list, and the worker draws under it with the manager's foot line.",
+    steps: [
+      {
+        keys: [' ', 'b', 'm'],
+        expect: `[managers] manager tagged: ${BOSS_TITLE}`,
+        alsoExpect: [/^\[managers\] section: managers 1, workers 0$/],
+      },
+      {
+        keys: ['<A-S-o>'],
+        expect: `[sessions] activated ${WORKER_FOLDER}`,
+        why: 'The Managers section draws first, so the next row is the worker.',
+      },
+      {
+        keys: [' ', 'b', 'a'],
+        expect: '[managers] picker shown: Pick a manager',
+        screenshot: 'manager-picker',
+      },
+      {
+        keys: ['Enter'],
+        expect: `[managers] worker attached: ${WORKER_TITLE} → ${BOSS_TITLE}`,
+        alsoExpect: [
+          /^\[managers\] section: managers 1, workers 1$/,
+          new RegExp(`^\\[managers\\] foot ${BOSS_TITLE}: 1 worker`),
+        ],
+        screenshot: 'nested-worker',
+        why: 'No row but the boss draws a foot line, and no row but the worker draws a project chip.',
+      },
+    ],
+  },
+  {
+    name: 'fold, answers and untag',
+    why: "In the Sessions list, za folds the manager over its worker and opens it again; Space b f turns the manager's answers switch on, and Space b m on the cursor row untags it, toasting the released worker.",
+    steps: [
+      {
+        keys: ['<A-h>'],
+        expect: `[sessions] list focused on ${WORKER_FOLDER}`,
+      },
+      {
+        keys: ['k'],
+        expect: `[sessions] list cursor on ${BOSS_FOLDER}`,
+      },
+      {
+        keys: ['z', 'a'],
+        expect: `[sessions] folded ${BOSS_FOLDER}`,
+        alsoExpect: [new RegExp(`\\[sessions\\] activated ${BOSS_FOLDER}`)],
+        screenshot: 'folded',
+        why: 'The fold hides the worker the focused pane shows, so the selection moves to the boss.',
+      },
+      {
+        keys: ['z', 'a'],
+        expect: `[sessions] unfolded ${BOSS_FOLDER}`,
+      },
+      {
+        keys: [' ', 'b', 'f'],
+        expect: `[managers] answers forms on: ${BOSS_TITLE}`,
+        alsoExpect: [
+          new RegExp(
+            `^\\[managers\\] tags ${BOSS_TITLE}: Manager, Answers forms$`,
+          ),
+        ],
+        screenshot: 'answers-tag',
+      },
+      {
+        keys: [' ', 'b', 'm'],
+        expect: `[managers] manager untagged: ${BOSS_TITLE}, released 1`,
+        alsoExpect: [
+          new RegExp(
+            `^\\[managers\\] toast: Manager "${BOSS_TITLE}" ended: 1 worker back in their projects$`,
+          ),
+          /^\[managers\] section: managers 0, workers 0$/,
+        ],
+      },
+      {
+        keys: ['Escape'],
+        expect: '[sessions] list left',
+      },
+    ],
+  },
+];
+
+export interface ManagersSelfTestDeps {
+  homeDir: string;
+  files: Pick<Files, 'makeFolder' | 'realPath'>;
+  paths: Paths;
+  chat: Pick<ChatMainExports, 'launch' | 'closeSessionsIn'>;
+  sessions: Pick<SessionsMainExports, 'activate'>;
+}
+
+// Each run closes the sessions an earlier run left in the two project folders, since `open` runs on each page load,
+// launches the worker's session, then the boss's, each with a plain first message, and activates the boss's row so
+// that a pane shows its Chat tab.
+export function managersSelfTestScript(
+  deps: ManagersSelfTestDeps,
+): SelfTestScript {
+  const { homeDir, files, paths, chat, sessions } = deps;
+  let made: Promise<{ workerDir: string; bossDir: string }> | null = null;
+
+  async function makeProjects(): Promise<{
+    workerDir: string;
+    bossDir: string;
+  }> {
+    const home = await files.realPath(homeDir);
+    const workerDir = paths.join(home, WORKER_FOLDER);
+    const bossDir = paths.join(home, BOSS_FOLDER);
+    await files.makeFolder(workerDir);
+    await files.makeFolder(bossDir);
+    return { workerDir, bossDir };
+  }
+
+  return {
+    pageBinds: [],
+    settings: {},
+    scrollsItself: [],
+    open() {
+      made ??= makeProjects().catch((error: unknown) => {
+        made = null;
+        throw error;
+      });
+      const result = made.then(async ({ workerDir, bossDir }) => {
+        await chat.closeSessionsIn(workerDir);
+        await chat.closeSessionsIn(bossDir);
+        await chat.launch({
+          projectDir: workerDir,
+          profile: 'work',
+          message: { text: WORKER_TITLE, images: [] },
+        });
+        const bossId = await chat.launch({
+          projectDir: bossDir,
+          profile: 'work',
+          message: { text: BOSS_TITLE, images: [] },
+        });
+        sessions.activate(bossId);
+      });
+      return {
+        shownLine: `[chat] Chat tab shown in ${BOSS_FOLDER}`,
+        alsoShown: [new RegExp(`^\\[chat\\] ${BOSS_FOLDER} is idle$`)],
+        result,
+      };
+    },
+    groups: GROUPS,
+    problems: () => [],
+  };
+}

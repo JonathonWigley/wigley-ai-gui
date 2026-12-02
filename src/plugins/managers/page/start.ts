@@ -1,0 +1,533 @@
+import type { CommandSessions } from '../../../contracts/commands';
+import type { Disposable } from '../../../contracts/disposable';
+import type { PageApi, PagePart } from '../../../contracts/plugin';
+import { callEach } from '../../../shared/call-each';
+import { errorText } from '../../../shared/error-text';
+import { isSameJson } from '../../../shared/json';
+import { compareText } from '../../../shared/key-hints';
+import {
+  createBaseKit,
+  kitCommandsOf,
+  type OwnerKitServices,
+  ownerBaseKitDeps,
+} from '../../../shared/page/layout-host/base-kit';
+import type {
+  DrawnPart,
+  RollbackDeps,
+} from '../../../shared/page/layout-host/draw-part';
+import { createLayoutParts } from '../../../shared/page/layout-host/layout-parts';
+import { listPickerCommands } from '../../../shared/page/list-picker';
+import { formsHeldSlot, type HeldRound } from '../../forms/contract';
+import {
+  editableTitle,
+  type RowActivity,
+  type RowTag,
+  type SessionRow,
+  sessionsActivitySlot,
+  sessionsPageKey,
+  sessionsRowsSlot,
+} from '../../sessions/contract';
+import {
+  EMPTY_MANAGERS_STATE,
+  type ManagersChannel,
+  type ManagersReleased,
+  type ManagersState,
+  managersStateSlot,
+} from '../contract';
+import defaultLayout from '../layouts/default/layout.js';
+import defaultStylesheet from '../layouts/default/layout.css?url';
+import type { CompleteLayout, Layout, ManagersPart } from '../layouts/layout';
+import { managersManifest } from '../manifest';
+import { registerDemoSteps } from './demo-steps';
+import { readManagersLayout } from './layout/read-managers-layout';
+import { managerFoot, workersText } from './manager-foot';
+
+type ManagersApi = PageApi<typeof managersManifest, ManagersChannel>;
+
+const SECTION_ID = 'managers';
+const MANAGER_TAG_SOURCE = 'managers';
+const ANSWERS_TAG_SOURCE = 'managers.answers';
+const ACTIVITY_SOURCE = 'managers';
+const MANAGER_TAG: RowTag = { text: 'Manager', tone: 'accent-outline' };
+const ANSWERS_TAG: RowTag = { text: 'Answers forms', tone: 'accent-outline' };
+// A worker whose form waits on its manager's review: over chat's `working` (20), which the worker's waiting
+// `ask_round` holds, under `error` (30) and `needs you` (40). An idle tone draws as quiet text; nothing waits on the
+// user.
+export const AT_MANAGER_ACTIVITY: RowActivity = {
+  word: 'at manager',
+  tone: 'idle',
+  rank: 25,
+};
+// Before chat's `chat.rowProfile` (-1) on the row's foot line.
+const ROW_PART_ORDER = '-2';
+// The `attach` argument that detaches the row; `''` opens the picker.
+const DETACH_ARG = 'none';
+const PICKER_TITLE = 'Pick a manager';
+const NO_MANAGER_LABEL = 'No manager';
+
+// What the section's `claims` and `parentOf` answer from: the managers, the links, and which of those rows
+// `sessions.rows` holds. A change of it adds the section again.
+interface SectionShape {
+  managers: readonly string[];
+  workers: Readonly<Record<string, string>>;
+  present: readonly string[];
+}
+
+type ManagerEntry = ManagersState['managers'][string];
+
+// One manager picker choice: a manager's row id, or null for none.
+interface PickerChoice {
+  managerId: string | null;
+  label: string;
+}
+
+// A wrapper sessions handed a row part, and the part drawn into it last.
+interface HeldWrapper {
+  wrapper: HTMLElement;
+  drawn: DrawnPart<ManagersPart> | null;
+}
+
+function rowTitle(row: SessionRow): string {
+  return editableTitle(row.titles) || row.label;
+}
+
+function sectionShape(
+  state: ManagersState,
+  isPresent: (rowId: string) => boolean,
+): SectionShape {
+  const managers = Object.keys(state.managers).sort();
+  const present = [...managers, ...Object.keys(state.workers)]
+    .filter(isPresent)
+    .sort();
+  return { managers, workers: state.workers, present };
+}
+
+// The worker's manager when the shape holds that manager's row, else null.
+function parentIn(shape: SectionShape, rowId: string): string | null {
+  if (!Object.hasOwn(shape.workers, rowId)) {
+    return null;
+  }
+  const managerId = shape.workers[rowId];
+  return shape.present.includes(managerId) ? managerId : null;
+}
+
+function claimsIn(shape: SectionShape, rowId: string): boolean {
+  return shape.managers.includes(rowId) || parentIn(shape, rowId) !== null;
+}
+
+// `Manager`, `Manager, Answers forms`, or `none` for a row that is no manager.
+function tagsText(state: ManagersState, rowId: string): string {
+  if (!Object.hasOwn(state.managers, rowId)) {
+    return 'none';
+  }
+  return state.managers[rowId].answersForms
+    ? `${MANAGER_TAG.text}, ${ANSWERS_TAG.text}`
+    : MANAGER_TAG.text;
+}
+
+// Draws the Managers section at the top of the side bar: each manager, with its workers nested under it, from the
+// `managers.state` main slot and `sessions.rows`, adding the section again whenever the managers, the links or which
+// of their rows exist change. Tags each manager's row `Manager`, and `Answers forms` while its switch is on; marks a
+// worker whose round `forms.held` holds for review `at manager`; and draws a manager's foot line (its workers and their
+// states, read from `sessions.activity`) and a worker's project chip under their rows through the `managers.layout`
+// layout. The commands act on the run's target, else its caller's session, else the row in focus, through main,
+// toasting a refusal and rejecting with it; `attach` with `''` opens the manager picker first. Toasts a manager's end
+// when it released any worker. Logs the section's counts, each row's tags, each `at manager` mark and each foot line
+// when they change. Registers the demo step, whose managers main shows. Stop clears every tag and activity it set.
+export const managersPagePart: PagePart<typeof managersManifest> = {
+  manifest: managersManifest,
+  start(api: ManagersApi) {
+    const { services } = api;
+    const { log } = services;
+    const sessions = api.dependency(sessionsPageKey);
+    const kitServices: OwnerKitServices = {
+      markdown: services.markdown,
+      keys: api.keys,
+      commands: kitCommandsOf(api),
+      platform: api.platform.os,
+      state: api.state.forLayouts,
+    };
+    const kitFor = (rollback: RollbackDeps) =>
+      createBaseKit(
+        ownerBaseKitDeps(managersManifest, kitServices, null, rollback),
+      );
+    const layoutParts = createLayoutParts<Layout, CompleteLayout>({
+      owner: managersManifest.id,
+      defaultLayout,
+      log,
+    });
+    const picker = services.picker.create();
+
+    const stateSlot = api.state.read(managersStateSlot);
+    const state = (): ManagersState =>
+      stateSlot.get() ?? EMPTY_MANAGERS_STATE;
+    const rows = api.state.read(sessionsRowsSlot);
+    const activities = api.state.read(sessionsActivitySlot);
+    const heldRounds = api.state.read(formsHeldSlot);
+
+    // Each row the part tagged, by the tag text last logged for it.
+    const tagged = new Map<string, string>();
+    // Each row marked `at manager`.
+    const atManager = new Set<string>();
+    const feet = new Map<string, HeldWrapper>();
+    const projects = new Map<string, HeldWrapper>();
+    // Each manager's foot text last logged.
+    const loggedFeet = new Map<string, string>();
+    let isDisposed = false;
+
+    const titleOf = (rowId: string): string => {
+      const row = rows.get(rowId);
+      return row === undefined ? rowId : rowTitle(row);
+    };
+
+    const currentShape = () =>
+      sectionShape(state(), (rowId) => rows.get(rowId) !== undefined);
+
+    const addSection = (shape: SectionShape): Disposable => {
+      const section = sessions.addSection({
+        id: SECTION_ID,
+        label: 'Managers',
+        order: 0,
+        placement: 'top',
+        claims: (row) => claimsIn(shape, row.sessionId),
+        parentOf: (row) => parentIn(shape, row.sessionId),
+      });
+      const managerCount = shape.managers.filter((id) =>
+        shape.present.includes(id),
+      ).length;
+      const workerCount = Object.keys(shape.workers).filter(
+        (id) => shape.present.includes(id) && parentIn(shape, id) !== null,
+      ).length;
+      log(`section: managers ${managerCount}, workers ${workerCount}`);
+      return section;
+    };
+
+    let shownShape = currentShape();
+    let section = addSection(shownShape);
+
+    // Sessions hears no change of `claims`, so a new shape adds the section again.
+    const followShape = () => {
+      const next = currentShape();
+      if (isSameJson(shownShape, next)) {
+        return;
+      }
+      shownShape = next;
+      section.dispose();
+      section = addSection(next);
+    };
+
+    // Both tags of a manager with `manager`'s switch, or neither for null.
+    const setTags = (rowId: string, manager: ManagerEntry | null) => {
+      sessions.setRowTag(
+        rowId,
+        MANAGER_TAG_SOURCE,
+        manager === null ? null : MANAGER_TAG,
+      );
+      sessions.setRowTag(
+        rowId,
+        ANSWERS_TAG_SOURCE,
+        manager?.answersForms === true ? ANSWERS_TAG : null,
+      );
+    };
+
+    const followTags = () => {
+      const current = state();
+      for (const [rowId, manager] of Object.entries(current.managers)) {
+        setTags(rowId, manager);
+      }
+      for (const rowId of [...tagged.keys()]) {
+        if (!Object.hasOwn(current.managers, rowId)) {
+          setTags(rowId, null);
+        }
+      }
+      const rowIds = new Set([
+        ...tagged.keys(),
+        ...Object.keys(current.managers),
+      ]);
+      for (const rowId of rowIds) {
+        const text = tagsText(current, rowId);
+        if (text === (tagged.get(rowId) ?? 'none')) {
+          continue;
+        }
+        log(`tags ${titleOf(rowId)}: ${text}`);
+        if (text === 'none') {
+          tagged.delete(rowId);
+        } else {
+          tagged.set(rowId, text);
+        }
+      }
+    };
+
+    const followHeld = (
+      ownerId: string,
+      rounds: readonly HeldRound[] | undefined,
+    ) => {
+      const isHeld = rounds !== undefined && rounds.length > 0;
+      if (isHeld === atManager.has(ownerId)) {
+        return;
+      }
+      if (isHeld) {
+        atManager.add(ownerId);
+        sessions.setActivity(ownerId, ACTIVITY_SOURCE, AT_MANAGER_ACTIVITY);
+        log(`at manager on ${titleOf(ownerId)}`);
+      } else {
+        atManager.delete(ownerId);
+        sessions.setActivity(ownerId, ACTIVITY_SOURCE, null);
+        log(`at manager off ${titleOf(ownerId)}`);
+      }
+    };
+
+    const clearWrapper = (holder: HeldWrapper) => {
+      const drawn = holder.drawn;
+      holder.drawn = null;
+      try {
+        drawn?.dispose();
+      } finally {
+        holder.wrapper.replaceChildren();
+      }
+    };
+
+    // The workers of the manager whose rows `sessions.rows` holds: the rows the section nests under it.
+    const presentWorkersOf = (managerId: string): string[] =>
+      Object.entries(state().workers)
+        .filter(
+          ([workerId, linkedTo]) =>
+            linkedTo === managerId && rows.get(workerId) !== undefined,
+        )
+        .map(([workerId]) => workerId);
+
+    const drawFoot = (sessionId: string, holder: HeldWrapper) => {
+      clearWrapper(holder);
+      if (!Object.hasOwn(state().managers, sessionId)) {
+        loggedFeet.delete(sessionId);
+        return;
+      }
+      const input = managerFoot(
+        presentWorkersOf(sessionId),
+        (rowId) => activities.get(rowId) ?? [],
+      );
+      holder.drawn = layoutParts.draw(
+        'managerFoot',
+        holder.wrapper,
+        (part, slot, rollback) => part(slot, input, kitFor(rollback)),
+      );
+      if (loggedFeet.get(sessionId) !== input.text) {
+        loggedFeet.set(sessionId, input.text);
+        log(`foot ${titleOf(sessionId)}: ${input.text}`);
+      }
+    };
+
+    const drawProject = (sessionId: string, holder: HeldWrapper) => {
+      clearWrapper(holder);
+      const row = rows.get(sessionId);
+      if (row === undefined || !Object.hasOwn(state().workers, sessionId)) {
+        return;
+      }
+      const input = { project: row.project };
+      holder.drawn = layoutParts.draw(
+        'workerProject',
+        holder.wrapper,
+        (part, slot, rollback) => part(slot, input, kitFor(rollback)),
+      );
+    };
+
+    const redrawFeet = () => {
+      if (!isDisposed) {
+        callEach([...feet], ([sessionId, holder]) =>
+          drawFoot(sessionId, holder),
+        );
+      }
+    };
+
+    const redrawParts = () => {
+      if (isDisposed) {
+        return;
+      }
+      callEach<() => void>(
+        [
+          redrawFeet,
+          () =>
+            callEach([...projects], ([sessionId, holder]) =>
+              drawProject(sessionId, holder),
+            ),
+        ],
+        (step) => step(),
+      );
+    };
+
+    const addRowPart = (
+      id: string,
+      held: Map<string, HeldWrapper>,
+      draw: (sessionId: string, holder: HeldWrapper) => void,
+    ) =>
+      sessions.addRowPart({
+        id,
+        build(wrapper, sessionId) {
+          wrapper.style.order = ROW_PART_ORDER;
+          const holder: HeldWrapper = { wrapper, drawn: null };
+          held.set(sessionId, holder);
+          draw(sessionId, holder);
+          return {
+            dispose() {
+              if (held.get(sessionId) === holder) {
+                held.delete(sessionId);
+              }
+              holder.drawn?.dispose();
+              holder.drawn = null;
+            },
+          };
+        },
+      });
+    addRowPart('managers.foot', feet, drawFoot);
+    addRowPart('managers.project', projects, drawProject);
+
+    followTags();
+    for (const [ownerId, rounds] of heldRounds.all()) {
+      followHeld(ownerId, rounds);
+    }
+
+    stateSlot.on(() => {
+      followShape();
+      followTags();
+      redrawParts();
+    });
+    rows.on(() => {
+      followShape();
+      redrawParts();
+    });
+    activities.on(() => redrawFeet());
+    heldRounds.on((ownerId, rounds) => followHeld(ownerId, rounds));
+
+    api.layouts.show<Layout>({
+      defaultLayout,
+      defaultStylesheet,
+      read: readManagersLayout,
+      userLayout: () => api.settings().layout,
+      setLayouts(shown) {
+        layoutParts.setLayouts(shown);
+        redrawParts();
+      },
+    });
+
+    api.channel.on('released', (released: ManagersReleased) => {
+      if (released.workers === 0) {
+        return;
+      }
+      const text = `Manager "${released.managerTitle}" ended: ${workersText(released.workers)} back in their projects`;
+      services.toast(text, 'info');
+      log(`toast: ${text}`);
+    });
+
+    // Main's call, its refusal toasted and passed on, so a key run logs it and an agent's run reports it.
+    const invoked = async (call: Promise<void>): Promise<void> => {
+      try {
+        await call;
+      } catch (error) {
+        if (!isDisposed) {
+          services.toast(errorText(error), 'error');
+        }
+        throw error;
+      }
+    };
+
+    const attach = (rowId: string, managerId: string | null) =>
+      invoked(api.channel.invoke('attach', rowId, managerId));
+
+    // An agent's run acts on its own row; a key run carries no caller, so a key acts on the row in focus.
+    const rowOf = (run: CommandSessions): string | null => {
+      const rowId =
+        run.targetSessionId ?? run.callerSessionId ?? sessions.rowInFocus();
+      if (rowId === null) {
+        log('no session to act on');
+      }
+      return rowId;
+    };
+
+    const openPicker = (rowId: string) => {
+      const current = state();
+      const managers: PickerChoice[] = Object.keys(current.managers)
+        .filter((managerId) => managerId !== rowId)
+        .map((managerId) => ({ managerId, label: titleOf(managerId) }))
+        .sort((a, b) => compareText(a.label, b.label));
+      if (managers.length === 0) {
+        services.toast('No manager to attach to', 'info');
+        return;
+      }
+      const choices: PickerChoice[] = [
+        ...managers,
+        { managerId: null, label: NO_MANAGER_LABEL },
+      ];
+      const currentManager = Object.hasOwn(current.workers, rowId)
+        ? current.workers[rowId]
+        : null;
+      const selected =
+        currentManager === null
+          ? 0
+          : choices.findIndex(
+              (choice) => choice.managerId === currentManager,
+            );
+      picker.open<PickerChoice>({
+        title: PICKER_TITLE,
+        items: choices,
+        label: (choice) => choice.label,
+        selected: Math.max(selected, 0),
+        chosen: (choice) => {
+          // The refusal is toasted, and main logs it; the key run that opened the picker has ended.
+          attach(rowId, choice.managerId).catch(() => undefined);
+        },
+      });
+    };
+
+    registerDemoSteps(services, {
+      showOnly: (sectionId) => sessions.showOnly(sectionId),
+      activate: (sessionId) => sessions.activate(sessionId),
+    });
+
+    return {
+      commands: {
+        toggleManager: async (run) => {
+          const rowId = rowOf(run);
+          if (rowId !== null) {
+            await invoked(api.channel.invoke('toggleManager', rowId));
+          }
+        },
+        toggleAnswers: async (run) => {
+          const rowId = rowOf(run);
+          if (rowId !== null) {
+            await invoked(api.channel.invoke('toggleAnswers', rowId));
+          }
+        },
+        attach: async (run) => {
+          const rowId = rowOf(run);
+          if (rowId === null) {
+            return;
+          }
+          if (run.arg === '') {
+            openPicker(rowId);
+            return;
+          }
+          await attach(rowId, run.arg === DETACH_ARG ? null : run.arg);
+        },
+        ...listPickerCommands(picker),
+      },
+      dispose() {
+        isDisposed = true;
+        const taggedRows = [...tagged.keys()];
+        const markedRows = [...atManager];
+        tagged.clear();
+        atManager.clear();
+        callEach<() => void>(
+          [
+            ...taggedRows.map((rowId) => () => setTags(rowId, null)),
+            ...markedRows.map(
+              (rowId) => () =>
+                sessions.setActivity(rowId, ACTIVITY_SOURCE, null),
+            ),
+            () => section.dispose(),
+          ],
+          (step) => step(),
+        );
+      },
+    };
+  },
+};

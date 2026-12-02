@@ -1,0 +1,506 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CommandSessions } from '../../../contracts/commands';
+import type {
+  ListPicker,
+  ListPickerRequest,
+} from '../../../contracts/list-picker';
+import { installFakeDom } from '../../../shared/page/test-dom';
+import {
+  fakeDependency,
+  noCounts,
+  startPagePart,
+} from '../../../shared/plugin-part-harness.test-support';
+import { formsHeldSlot } from '../../forms/contract';
+import {
+  type RowActivity,
+  type RowTag,
+  type SessionPart,
+  type SessionsPageExports,
+  type SidebarSection,
+  sessionsPageKey,
+  sessionsRowsSlot,
+} from '../../sessions/contract';
+import { sessionRow } from '../../sessions/contract.test-support';
+import { type ManagersState, managersStateSlot } from '../contract';
+import { AT_MANAGER_ACTIVITY, managersPagePart } from './start';
+
+const MANAGER_TAG: RowTag = { text: 'Manager', tone: 'accent-outline' };
+const ANSWERS_TAG: RowTag = { text: 'Answers forms', tone: 'accent-outline' };
+
+// Each row's user title.
+const TITLES: Record<string, string> = {
+  m1: 'Docs',
+  m2: 'Alpha',
+  w1: 'Fix login',
+  w2: 'Gone boss work',
+  p1: 'Plain',
+};
+
+function titledRow(sessionId: string) {
+  return sessionRow(sessionId, {
+    titles: { user: TITLES[sessionId] ?? null, agent: null, firstMessage: null },
+  });
+}
+
+// Manager `m1` with worker `w1`.
+const LINKED: ManagersState = {
+  managers: { m1: { answersForms: false } },
+  workers: { w1: 'm1' },
+};
+
+// The part on the harness over a fake sessions that records each section added, each row tag and activity by
+// `<row>|<source>`, each row part by id, and answers `rowInFocus` with `focus`; a fake picker that records each
+// request opened. `invoke` answers main's channel, each call recorded in `invoked`.
+function startOnHarness(
+  invoke: (method: string, ...args: unknown[]) => Promise<unknown> = () =>
+    Promise.resolve(),
+) {
+  const sections: SidebarSection[] = [];
+  const tags = new Map<string, RowTag | null>();
+  const activities = new Map<string, RowActivity | null>();
+  const parts = new Map<string, SessionPart>();
+  const opened: ListPickerRequest<unknown>[] = [];
+  const invoked: unknown[][] = [];
+  const fake = { focus: null as string | null };
+  const picker = {
+    open: (request: ListPickerRequest<unknown>) => opened.push(request),
+  } as unknown as ListPicker;
+  const harness = startPagePart(managersPagePart, {
+    invoke: (method, ...args) => {
+      invoked.push([method, ...args]);
+      return invoke(method, ...args);
+    },
+    services: { picker: { create: () => picker } },
+    dependencies: [
+      fakeDependency(
+        sessionsPageKey,
+        (consumer) =>
+          ({
+            addSection(section: SidebarSection) {
+              sections.push(section);
+              return consumer.track({ dispose() {} });
+            },
+            addRowPart(part: SessionPart) {
+              parts.set(part.id, part);
+              return consumer.track({ dispose() {} });
+            },
+            setRowTag(sessionId: string, sourceId: string, tag: RowTag | null) {
+              tags.set(`${sessionId}|${sourceId}`, tag);
+            },
+            setActivity(
+              sessionId: string,
+              sourceId: string,
+              activity: RowActivity | null,
+            ) {
+              activities.set(`${sessionId}|${sourceId}`, activity);
+            },
+            rowInFocus: () => fake.focus,
+            showOnly: () => consumer.track({ dispose() {} }),
+            activate: () => undefined,
+          }) as unknown as SessionsPageExports,
+      ),
+    ],
+  });
+  const rows = harness.state.publish(sessionsRowsSlot);
+  const state = harness.state.publish(managersStateSlot);
+  const held = harness.state.publish(formsHeldSlot);
+  return {
+    harness,
+    sections,
+    tags,
+    activities,
+    parts,
+    opened,
+    invoked,
+    fake,
+    rows,
+    held,
+    setRows: (rowIds: readonly string[]) => {
+      for (const rowId of rowIds) {
+        rows.set(rowId, titledRow(rowId));
+      }
+    },
+    setState: (next: ManagersState) => state.set(next),
+    lastSection: () => {
+      const last = sections.at(-1);
+      if (last === undefined) {
+        throw new Error('managers added no section');
+      }
+      return last;
+    },
+    lines: () =>
+      harness.logs
+        .filter(({ source }) => source === 'managers')
+        .map(({ message }) => message),
+  };
+}
+
+type Test = ReturnType<typeof startOnHarness>;
+
+describe('managersPagePart', () => {
+  beforeEach(() => {
+    installFakeDom(vi.stubGlobal);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('stop_LeavesNoLiveRegistration', async () => {
+    const test = startOnHarness();
+    test.setRows(['m1', 'w1']);
+    test.setState({ ...LINKED, managers: { m1: { answersForms: true } } });
+    test.held.set('w1', [{ roundId: 'r1', presentIn: 'm1' }]);
+    const before = {
+      manager: test.tags.get('m1|managers'),
+      answers: test.tags.get('m1|managers.answers'),
+      atManager: test.activities.get('w1|managers'),
+    };
+
+    await test.harness.stop();
+
+    expect({
+      before,
+      after: {
+        manager: test.tags.get('m1|managers'),
+        answers: test.tags.get('m1|managers.answers'),
+        atManager: test.activities.get('w1|managers'),
+      },
+      counts: test.harness.counts(),
+    }).toEqual({
+      before: {
+        manager: MANAGER_TAG,
+        answers: ANSWERS_TAG,
+        atManager: AT_MANAGER_ACTIVITY,
+      },
+      after: { manager: null, answers: null, atManager: null },
+      counts: noCounts,
+    });
+  });
+
+  // Breaks on a part that draws an empty box on a row it does not serve, or draws nothing on the row it does.
+  it.each([
+    { part: 'managers.foot', rowId: 'p1', children: 0 },
+    { part: 'managers.foot', rowId: 'w1', children: 0 },
+    { part: 'managers.foot', rowId: 'm1', children: 1 },
+    { part: 'managers.project', rowId: 'p1', children: 0 },
+    { part: 'managers.project', rowId: 'm1', children: 0 },
+    { part: 'managers.project', rowId: 'w1', children: 1 },
+  ])(
+    'rowParts_DeclineOtherRows: $part on $rowId',
+    ({ part, rowId, children }) => {
+      const test = startOnHarness();
+      test.setRows(['m1', 'w1', 'p1']);
+      test.setState(LINKED);
+      const wrapper = document.createElement('div');
+
+      test.parts.get(part)?.build(wrapper, rowId);
+
+      expect({
+        children: wrapper.children.length,
+        order: wrapper.style.order,
+      }).toEqual({ children, order: '-2' });
+    },
+  );
+
+  it.each([
+    { given: 'a manager', rowId: 'm1', claims: true, parentOf: null },
+    {
+      given: 'a worker with its manager present',
+      rowId: 'w1',
+      claims: true,
+      parentOf: 'm1',
+    },
+    {
+      given: 'a worker with its manager absent',
+      rowId: 'w2',
+      claims: false,
+      parentOf: null,
+    },
+    { given: 'a plain row', rowId: 'p1', claims: false, parentOf: null },
+  ])('section_ClaimsAndParents: $given', ({ rowId, claims, parentOf }) => {
+    const test = startOnHarness();
+    test.setRows(['m1', 'w1', 'w2', 'p1']);
+    test.setState({
+      managers: { m1: { answersForms: false }, gone: { answersForms: false } },
+      workers: { w1: 'm1', w2: 'gone' },
+    });
+    const section = test.lastSection();
+    const row = titledRow(rowId);
+
+    expect({
+      claims: section.claims(row),
+      parentOf: section.parentOf?.(row),
+      placement: section.placement,
+    }).toEqual({ claims, parentOf, placement: 'top' });
+  });
+
+  it.each([
+    {
+      given: 'a link change',
+      change: (test: Test) => test.setState({ ...LINKED, workers: {} }),
+      adds: 1,
+      workerClaimed: false,
+    },
+    {
+      given: 'an answers switch flip',
+      change: (test: Test) =>
+        test.setState({ ...LINKED, managers: { m1: { answersForms: true } } }),
+      adds: 0,
+      workerClaimed: true,
+    },
+    {
+      given: 'a title change of a row',
+      change: (test: Test) =>
+        test.rows.set('w1', {
+          ...titledRow('w1'),
+          titles: { user: 'Renamed', agent: null, firstMessage: null },
+        }),
+      adds: 0,
+      workerClaimed: true,
+    },
+    {
+      given: 'a plain row added',
+      change: (test: Test) => test.setRows(['p1']),
+      adds: 0,
+      workerClaimed: true,
+    },
+    {
+      given: "the manager's row removed",
+      change: (test: Test) => test.rows.delete('m1'),
+      adds: 1,
+      workerClaimed: false,
+    },
+  ])(
+    'section_ReAddedOnShapeChangeOnly: $given',
+    ({ change, adds, workerClaimed }) => {
+      const test = startOnHarness();
+      test.setRows(['m1', 'w1']);
+      test.setState(LINKED);
+      const before = test.sections.length;
+
+      change(test);
+
+      expect({
+        adds: test.sections.length - before,
+        workerClaimed: test.lastSection().claims(titledRow('w1')),
+      }).toEqual({ adds, workerClaimed });
+    },
+  );
+
+  it.each<{
+    given: string;
+    states: ManagersState[];
+    manager: RowTag | null;
+    answers: RowTag | null;
+  }>([
+    {
+      given: 'switch off',
+      states: [LINKED],
+      manager: MANAGER_TAG,
+      answers: null,
+    },
+    {
+      given: 'switch on',
+      states: [LINKED, { ...LINKED, managers: { m1: { answersForms: true } } }],
+      manager: MANAGER_TAG,
+      answers: ANSWERS_TAG,
+    },
+    {
+      given: 'untagged',
+      states: [
+        { ...LINKED, managers: { m1: { answersForms: true } } },
+        { managers: {}, workers: {} },
+      ],
+      manager: null,
+      answers: null,
+    },
+  ])('tags_FollowTheState: $given', ({ states, manager, answers }) => {
+    const test = startOnHarness();
+    test.setRows(['m1', 'w1']);
+
+    for (const next of states) {
+      test.setState(next);
+    }
+
+    expect({
+      manager: test.tags.get('m1|managers'),
+      answers: test.tags.get('m1|managers.answers'),
+    }).toEqual({ manager, answers });
+  });
+
+  it('atManager_FollowsHeldForms', () => {
+    const test = startOnHarness();
+    test.setRows(['m1', 'w1']);
+    test.setState(LINKED);
+
+    test.held.set('w1', [{ roundId: 'r1', presentIn: 'm1' }]);
+    const whileHeld = test.activities.get('w1|managers');
+    test.held.delete('w1');
+
+    expect({
+      whileHeld,
+      afterwards: test.activities.get('w1|managers'),
+    }).toEqual({ whileHeld: AT_MANAGER_ACTIVITY, afterwards: null });
+  });
+
+  // Breaks if an agent's own run acts on the row the user has in focus.
+  it.each([
+    {
+      given: 'target, caller and focus',
+      run: { targetSessionId: 't1', callerSessionId: 'c1' },
+      focus: 'f1',
+      acted: 't1',
+    },
+    {
+      given: 'caller and focus',
+      run: { callerSessionId: 'c1' },
+      focus: 'f1',
+      acted: 'c1',
+    },
+    { given: 'focus only', run: {}, focus: 'f1', acted: 'f1' },
+    {
+      given: 'caller only',
+      run: { callerSessionId: 'c1' },
+      focus: null,
+      acted: 'c1',
+    },
+    { given: 'none', run: {}, focus: null, acted: null },
+  ])(
+    'commands_ResolveTheirRow: $given',
+    async ({ run, focus, acted }: {
+      run: CommandSessions;
+      focus: string | null;
+      acted: string | null;
+    }) => {
+      const test = startOnHarness();
+      test.fake.focus = focus;
+
+      await test.harness.started().commands.toggleManager({
+        ...run,
+        arg: undefined,
+      });
+
+      expect({
+        invoked: test.invoked,
+        noRow: test.lines().includes('no session to act on'),
+      }).toEqual({
+        invoked: acted === null ? [] : [['toggleManager', acted]],
+        noRow: acted === null,
+      });
+    },
+  );
+
+  it.each([
+    {
+      given: "'' opens the picker",
+      rowId: 'w1',
+      arg: '',
+      invoked: [],
+      picker: {
+        title: 'Pick a manager',
+        labels: ['Alpha', 'Docs', 'No manager'],
+        selected: 1,
+      },
+      toasted: false,
+    },
+    {
+      given: "'none' detaches",
+      rowId: 'w1',
+      arg: 'none',
+      invoked: [['attach', 'w1', null]],
+      picker: null,
+      toasted: false,
+    },
+    {
+      given: 'a row id attaches to it',
+      rowId: 'w1',
+      arg: 'm1',
+      invoked: [['attach', 'w1', 'm1']],
+      picker: null,
+      toasted: false,
+    },
+    {
+      given: "'' with no other manager",
+      rowId: 'm2',
+      arg: '',
+      invoked: [],
+      picker: null,
+      toasted: true,
+      onlyManager: true,
+    },
+  ])('attach_ArgOutcome: $given', async (test) => {
+    const part = startOnHarness();
+    part.setRows(['m1', 'm2', 'w1']);
+    part.setState(
+      test.onlyManager === true
+        ? { managers: { m2: { answersForms: false } }, workers: {} }
+        : {
+            managers: {
+              m1: { answersForms: false },
+              m2: { answersForms: false },
+            },
+            workers: { w1: 'm1' },
+          },
+    );
+
+    await part.harness
+      .started()
+      .commands.attach({ arg: test.arg, targetSessionId: test.rowId });
+
+    const request = part.opened.at(-1);
+    expect({
+      invoked: part.invoked,
+      picker:
+        request === undefined
+          ? null
+          : {
+              title: request.title,
+              labels: request.items.map((item) => request.label(item)),
+              selected: request.selected,
+            },
+      toasted: part.lines().includes('toast info: No manager to attach to'),
+    }).toEqual({
+      invoked: test.invoked,
+      picker: test.picker,
+      toasted: test.toasted,
+    });
+  });
+
+  it('refusal_ToastsAndRejects', async () => {
+    const test = startOnHarness(() =>
+      Promise.reject(new Error('Docs is not a manager')),
+    );
+
+    await expect(
+      test.harness
+        .started()
+        .commands.toggleAnswers({ arg: undefined, targetSessionId: 'p1' }),
+    ).rejects.toThrow('Docs is not a manager');
+    expect(test.lines()).toContain('toast error: Docs is not a manager');
+  });
+
+  it.each([
+    {
+      workers: 2,
+      toasts: ['toast info: Manager "Docs" ended: 2 workers back in their projects'],
+    },
+    {
+      workers: 1,
+      toasts: ['toast info: Manager "Docs" ended: 1 worker back in their projects'],
+    },
+    { workers: 0, toasts: [] },
+  ])('released_Toasts: $workers workers', ({ workers, toasts }) => {
+    const test = startOnHarness();
+
+    test.harness.send('released', {
+      managerId: 'm1',
+      managerTitle: 'Docs',
+      workers,
+    });
+
+    expect(
+      test.lines().filter((line) => line.startsWith('toast info:')),
+    ).toEqual(toasts);
+  });
+});

@@ -37,6 +37,7 @@ import { sessionsPagePart } from './sessions/page/start';
 import { settingsPagePart } from './settings/page/start';
 import { systemStatsPagePart } from './system-stats/page/start';
 import { unityPoolPagePart } from './unity-pool/page/start';
+import { managersPagePart } from './managers/page/start';
 import { usagePagePart } from './usage/page/start';
 import { usageTabLinePagePart } from './usage-tab-line/page/start';
 import { terminalPagePart } from './terminal/page/start';
@@ -67,6 +68,7 @@ export const pageParts: readonly PagePart[] = [
   agentLinesPagePart,
   workflowPagePart,
   unityPoolPagePart,
+  managersPagePart,
   buildsPagePart,
   systemStatsPagePart,
   autoRetroPagePart,

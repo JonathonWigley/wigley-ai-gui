@@ -178,6 +178,7 @@ export const LIST_PICKER_SCOPES = [
   'keys.picker',
   'scheduling.picker',
   'builds.picker',
+  'managers.picker',
 ] as const;
 
 type ListPickerScope = (typeof LIST_PICKER_SCOPES)[number];
@@ -358,6 +359,9 @@ export const defaultKeymap = {
     { keys: '<Leader>bp', scope: 'any', command: 'sessions.togglePopup' },
     { keys: '<Leader>bh', scope: 'any', command: 'chat.toggleSideParts' },
     { keys: '<Leader>bt', scope: 'any', command: 'terminal.toggle' },
+    { keys: '<Leader>bm', scope: 'any', command: 'managers.toggleManager' },
+    { keys: '<Leader>ba', scope: 'any', command: 'managers.attach', arg: '' },
+    { keys: '<Leader>bf', scope: 'any', command: 'managers.toggleAnswers' },
     { keys: '<C-`>', scope: 'any', command: 'terminal.toggle' },
     { keys: '<Esc>', scope: 'terminal.terminal', command: 'terminal.back' },
     { keys: '<Leader>pf', scope: 'any', command: 'sessions.favoriteProject' },

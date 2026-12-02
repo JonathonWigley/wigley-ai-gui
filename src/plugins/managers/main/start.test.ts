@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { DemoMainContext, DemoMainStep } from '../../../contracts/demo';
 import { readIfPresent } from '../../../contracts/files';
+import { createDemoStepRegistry } from '../../../shared/demo-step-registry';
 import {
   dataEmitted,
   deferred,
@@ -35,7 +37,12 @@ const TITLES: Record<string, string> = {
   p: 'Plain',
   r1: 'One',
   r2: 'Two',
+  d1: 'Auri Build Master',
+  d5: 'Agent Docs Audit',
 };
+
+// The six rows the demo step launches, in launch order.
+const DEMO_ROWS = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6'];
 
 const ROWS = ['m', 'w', 'n', 'p'];
 
@@ -102,6 +109,7 @@ interface PartOptions {
 
 // The part on the harness over a fake sessions that records each presenter route and counts each `changed()`, and a
 // fake chat whose `restored()` settles at `restored.resolve()`. The `changed()` count starts at 0 after a restart.
+// `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, ….
 async function startPart(options: PartOptions = {}) {
   const state = createSlotStore(() => undefined);
   const rows = state.publish(sessionsRowsSlot);
@@ -112,8 +120,10 @@ async function startPart(options: PartOptions = {}) {
   let changes = 0;
   const restored = deferred<void>();
   const heldRead = deferred<void>();
+  const demoSteps = createDemoStepRegistry<DemoMainStep>();
   const harness = startMainPart(managersMainPart, {
     state,
+    services: { demoSteps },
     dependencies: [
       fakeDependency(
         sessionsMainKey,
@@ -168,6 +178,22 @@ async function startPart(options: PartOptions = {}) {
     },
     changes: () => changes,
     slot: () => slot.get(),
+    enterDemo: () => {
+      const step = demoSteps
+        .list()
+        .find(({ id }) => id === 'managers.section');
+      if (step === undefined) {
+        throw new Error('managers registered no managers.section step');
+      }
+      let launched = 0;
+      return step.enter({
+        scratchDir: '/scratch',
+        launchSession: async () => {
+          launched += 1;
+          return `d${launched}`;
+        },
+      } as unknown as DemoMainContext);
+    },
     call: (method: string, ...args: unknown[]) =>
       harness.invoke(method, ...args) as Promise<void>,
     emit: async (event: string, data: unknown) => {
@@ -472,6 +498,50 @@ describe('managersMainPart', () => {
       lines: ['dropped 1 links of rows gone since the last run'],
     });
     expect(parsed(await part.fileAfterStop())).toEqual(EMPTY_MANAGERS_STATE);
+  });
+
+  // Breaks if the demo's links reach the file, a page call changes a demo row, a demo row's close releases, or the
+  // dispose leaves the demo links published.
+  it('demo_PublishedNeverSaved', async () => {
+    const part = await startPart({
+      rows: [...ROWS, ...DEMO_ROWS],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+
+    const stage = await part.enterDemo();
+    const withDemo = part.slot();
+    await expect(part.call('toggleManager', 'd1')).rejects.toThrow(
+      'Auri Build Master is a demo session',
+    );
+    await expect(part.call('attach', 'p', 'd5')).rejects.toThrow(
+      'Agent Docs Audit is a demo session',
+    );
+    await part.emit('sessions.closed', { sessionId: 'd1' });
+    const afterClose = { slot: part.slot(), released: part.released() };
+    stage.dispose();
+    const afterDispose = part.slot();
+
+    const demoLinked: ManagersState = {
+      managers: {
+        m: { answersForms: false },
+        d1: { answersForms: false },
+        d5: { answersForms: true },
+      },
+      workers: { w: 'm', d2: 'd1', d3: 'd1', d4: 'd1', d6: 'd5' },
+    };
+    expect({ stage: stage.sessions, withDemo, afterClose, afterDispose }).toEqual(
+      {
+        stage: { boss: 'd1', audit: 'd5' },
+        withDemo: demoLinked,
+        afterClose: {
+          slot: demoLinked,
+          released: { events: [], messages: [] },
+        },
+        afterDispose: LINKED,
+      },
+    );
+    expect(parsed(await part.fileAfterStop())).toEqual(LINKED);
   });
 
   it('unreadableFile_NeverOverwritten', async () => {

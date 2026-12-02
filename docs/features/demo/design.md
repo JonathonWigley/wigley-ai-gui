@@ -105,6 +105,8 @@ The Settings and keys steps show the user's own settings and keymap, read only:
 
 - **Unity pool**: the badge and panel show sample clones; Hold, Release and Open do nothing on
   them.
+- **Managers**: the step's managers and workers live in the managers main part's memory beside the user's own;
+  `managers.json` is never written for them, and the row actions refuse a demo session.
 - **Schedules**: the three demo tasks live in memory; they never fire, run, save or reach the
   schedule store.
 - **Auto-retro**: ignores demo sessions (the `ephemeral` key on chat's events); it never queues a

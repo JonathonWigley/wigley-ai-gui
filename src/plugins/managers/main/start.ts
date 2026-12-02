@@ -21,7 +21,9 @@ import {
   type ManagersState,
   managersStateSlot,
 } from '../contract';
+import layoutTypes from '../layouts/layout.d.ts?raw';
 import { managersManifest } from '../manifest';
+import { registerDemoSteps } from './demo-steps';
 import {
   attach,
   keepRows,
@@ -35,6 +37,7 @@ import {
 } from './managers-state';
 import { createManagersStore } from './managers-store';
 import { MANAGER_REVIEW_NOTE } from './review-note';
+import { managersSelfTestScript } from './selftest-script';
 
 type ManagersApi = MainApi<
   typeof managersManifest,
@@ -62,12 +65,16 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 // tag, attach and answers-switch calls, a launch whose starter is a manager, and the close of either row of a link
 // each change them, one at a time after the file's load, so no change lands on the empty state and is lost to the
 // load. Once chat's restore ends it drops the links of rows gone since the last run. Registers the presenter route
-// that sends a worker's forms to its manager. A file it cannot read is never written in that run.
+// that sends a worker's forms to its manager. A file it cannot read is never written in that run. Registers the
+// layouts and hands the self-test its tag, attach, fold and answers script. The demo step's managers and links join
+// the slot and the route over the real ones, never the file: a close or the prune acts on the real state only, and a
+// page call naming a demo row is refused.
 export const managersMainPart: MainPart<typeof managersManifest> = {
   manifest: managersManifest,
   start(api: ManagersApi) {
     const { services } = api;
     const { log } = services;
+    api.layouts.register({ layoutTypes });
     const chat = api.dependency(chatMainKey);
     const sessions = api.dependency(sessionsMainKey);
     const rows = api.state.read(sessionsRowsSlot);
@@ -193,9 +200,13 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
     };
 
-    // Runs the page's call on the chain: refuses a row `sessions.rows` does not hold, then the reducer's refusal, and
-    // applies a change with the lines `linesOf` gives for it, read before the change. `managerId` is the row a
-    // `not-a-manager` refusal names.
+    // A row of the demo step's managers and links: the page's calls leave it alone.
+    const isDemoRow = (rowId: string): boolean =>
+      demo !== null && isHeld(demo, rowId);
+
+    // Runs the page's call on the chain: refuses a demo row, then a row `sessions.rows` does not hold, then the
+    // reducer's refusal, and applies a change with the lines `linesOf` gives for it, read before the change.
+    // `managerId` is the row a `not-a-manager` refusal names.
     const invoked = (
       method: ManagersMethod,
       rowId: string,
@@ -204,6 +215,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       linesOf: (outcome: ChangedOutcome) => string[],
     ): Promise<void> =>
       queued(() => {
+        const demoRowId = [rowId, managerId].find(isDemoRow);
+        if (demoRowId !== undefined) {
+          refuse(method, `${titleOf(demoRowId)} is a demo session`);
+        }
         if (rows.get(rowId) === undefined) {
           refuse(method, `no session row ${rowId}`);
         }
@@ -335,6 +350,27 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         }
         commit(kept.state);
         log(`dropped ${kept.dropped} links of rows gone since the last run`);
+      }),
+    );
+
+    registerDemoSteps(services, {
+      setDemoState(state) {
+        if (isStopped) {
+          return;
+        }
+        demo = state;
+        publish();
+        route.changed();
+      },
+    });
+
+    services.selfTest?.run(
+      managersSelfTestScript({
+        homeDir: services.homeDir,
+        files: services.files,
+        paths: services.paths,
+        chat,
+        sessions,
       }),
     );
 
