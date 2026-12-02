@@ -353,7 +353,7 @@ Critical path: 03 → 06 → 07 → 13 → 14 → 10 → 11 → 12 (02 → 05 �
 - [x] [Answers held: the service](17-answers-held-service.md) — after 16
 
 ### Wave 8
-- [ ] [Answers held: the stop forms and callout](21-answers-stop-forms.md) — after 17
+- [x] [Answers held: the stop forms and callout](21-answers-stop-forms.md) — after 17
 
 ### Wave 9
 - [ ] [README, changelog, AGENTS.md and skill](10-readme-skill.md) — after every build task but 20
@@ -387,6 +387,7 @@ Review base: ded611a0
 - 15 · hard · 3b6405e8 · diff read: SidebarSection.nestedLine, slim rows, workerLine in managers page; wave 6 typecheck clean; sessions and managers page tests pass (1048), two stale sessions-view tests fixed · concerns: tokenCount copied from the agent box layout (layouts import nothing); workerLineFacts and PREVIEW_NESTED_LINE exported for tests; slim row keeps the session-row-edge tone class with the edge hidden; sidebar-view.test.ts edited outside Files for the new line argument; long lines left for lint:fix
 - 17 · deep · 00dd2e55 · diff read against Produces; typecheck clean; agent-forms and forms review tests 290 pass · concerns: relay README saved-file fields lack answered_by and sent_back (task 21); owner cancel or end while answers held closes the form with no routing callback, task 21 reads not-held as gone; returned draft keeps the old form's shape if the reviewer changes items; lint:fix at the gate
 - 18 · deep · 8af264fd · diff read against Produces; typecheck clean; agent-commands and managers main tests 186 pass; boundary, layer, changelog, plugin-type and readme rules 386 pass · concerns: agent-commands start.test drives a real docs page command; a test reads a closure variable through a cast; a rejecting toolCaller is not caught (the contract resolves null); lint:fix at the gate
+- 21 · deep · 0a5373da · diff read against Produces; typecheck clean; forms, managers and readme-coverage tests 1561 pass, golden file matches · concerns: callout render sign-off pending (sent to Harness when the stills land); docs/features/managers/design.md:86 stale one-line copy (task 11); layout.d.ts does not name div.item-callout; 'not-held' reply also covers a gone form; lint:fix at the gate
 ### Contract changes
 - 13: stopReportText gains a required flow: Pick<SessionFlow,'workflow'|'stage'> | null field for the workflow line; no other task calls it.
 - 15: sessions seam grows SidebarSection.nestedLine?: SessionPart, SessionRowInput.slim, RowKit.slimLine and a line argument to SessionsParts.row (as planned; a contract change to the sessions seam other plugins can use) · consumers: 09, 11
@@ -418,5 +419,6 @@ Review base: ded611a0
 - Harness 3734 (user): Q1 task 18 exempts the target stage's declared auto action (choice 1; the user knows a workflow file edit widens it). Q2 task 20: an idle worker closes with no Allow, a busy one only with the Allow; the skill says close only an idle worker with its work pushed. Held answers release unchanged in the three Decided cases (no comment).
 - OpenForm.heldSubmit {presentIn, body} replaces answersHeldFor and heldBody; releaseAnswers and returnAnswers refuse after detach, heldAnswers does not · group 17
 - AgentCommandToolDeps.riskyExemption(run) became riskyExemptions(): the list in order, so tools.ts can skip toolCaller when none is added · group 18
+- holdAnswers reuses holdsFor; heldRound and answersHeld share holdAt; passRound_UserSubmits test removed as its claim no longer holds · group 21
 ### Review rounds
 ### Test gate

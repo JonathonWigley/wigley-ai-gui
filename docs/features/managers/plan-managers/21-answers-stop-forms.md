@@ -1,6 +1,6 @@
 # 21 — The after-user stop in forms: hand-off, release, return, callouts
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · it joins the service's held answers, chat's turn events and the presenter route's hooks through forms'
 review hold, adds two MCP tools, and draws a new item part on the forms page
@@ -202,3 +202,5 @@ Done when: compiles (`npm run typecheck`), `npm run lint` passes, the tests abov
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 0a5373da · proof: diff read against Produces; typecheck clean; forms, managers and readme-coverage tests 1561 pass, golden file matches · concerns: callout render sign-off pending (sent to Harness when the stills land); docs/features/managers/design.md:86 stale one-line copy (task 11); layout.d.ts does not name div.item-callout; 'not-held' reply also covers a gone form; lint:fix at the gate
