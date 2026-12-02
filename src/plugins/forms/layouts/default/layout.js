@@ -119,6 +119,17 @@ const layout = {
     kit.itemEdge(pager, 'end');
     return { element: pager };
   },
+  tabStrip(parent, input, kit) {
+    const row = kit.el(parent, 'nav', 'form-tabs');
+    row.setAttribute('aria-label', 'Forms');
+    kit.formEdge(row, 'start');
+    const tabs = kit.el(row, 'div', 'ui-tabs ui-tabs--scroll form-tabs-list');
+    for (const tab of input.tabs) {
+      kit.tab(tabs, tab);
+    }
+    kit.formEdge(row, 'end');
+    return { element: row };
+  },
   notices(parent, input, kit) {
     const pane = kit.el(parent, 'section', 'notices');
     const list = kit.el(pane, 'div', 'notice-lines');

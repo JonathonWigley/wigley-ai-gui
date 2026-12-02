@@ -34,6 +34,9 @@ export interface SessionForm extends DraftRevisions {
   sending: FormSend | null;
   // Set on a form that goes first in its popup, ahead of the forms open there.
   leads?: true;
+  // Set on the form the user picked in its session's popup; view state, never
+  // saved.
+  picked?: true;
 }
 
 // `FormView` names the view that shows the form itself, e.g. `forms`.
@@ -69,6 +72,8 @@ export type SessionFormsAction<Presented> =
   | { type: 'formShown'; form: Presented }
   | { type: 'formClosed'; formId: string }
   | { type: 'sessionActivated'; sessionId: string | null }
+  // The user picked the form in its session's popup (`selectForm`).
+  | { type: 'formSelected'; formId: string }
   | { type: 'closeReview' }
   | { type: 'askCancel' }
   | { type: 'dismissConfirm' }
@@ -110,6 +115,7 @@ const LIFECYCLE_ACTIONS: ReadonlySet<string> = new Set<
   'formShown',
   'formClosed',
   'sessionActivated',
+  'formSelected',
   'closeReview',
   'askCancel',
   'dismissConfirm',
@@ -181,15 +187,17 @@ export function activeForm<Form extends SessionForm>(
   return state.forms.find((form) => form.formId === state.activeFormId) ?? null;
 }
 
-// The session's active form: its first open form in popup order.
+// The session's active form: its picked form, else its first open form in
+// popup order.
 export function formOfSession<Form extends SessionForm>(
   state: SessionFormsState<Form, string>,
   sessionId: string | null,
 ): Form | undefined {
-  return state.forms.find((form) => form.sessionId === sessionId);
+  const forms = state.forms.filter((form) => form.sessionId === sessionId);
+  return forms.find((form) => form.picked === true) ?? forms[0];
 }
 
-// The session's open forms in popup order; the first is its active form.
+// The session's open forms in popup order.
 export function formsOfSession<Form extends SessionForm>(
   state: SessionFormsState<Form, string>,
   sessionId: string,
@@ -198,23 +206,94 @@ export function formsOfSession<Form extends SessionForm>(
 }
 
 // The session's popup form for `SessionFormPopups.sync`: its active form's id
-// and `statusOf` status, and its open form count; null for a session with no
-// open form.
+// and `statusOf` status, its open form count, and a tab per open form in popup
+// order, headed by `headingOf`, whose sender is the form's label when another
+// session owns it; null for a session with no open form.
 export function popupFormOf<Form extends SessionForm>(
   state: SessionFormsState<Form, string>,
   sessionId: string,
   statusOf: (form: Form) => string,
+  headingOf: (form: Form) => string,
 ): PopupForm | null {
   const forms = formsOfSession(state, sessionId);
-  if (forms.length === 0) {
+  const active = formOfSession(state, sessionId);
+  if (active === undefined) {
     return null;
   }
-  const [active] = forms;
   return {
     formId: active.formId,
     status: statusOf(active),
     count: forms.length,
+    tabs: forms.map((form) => ({
+      formId: form.formId,
+      heading: headingOf(form),
+      sender: form.ownerSessionId === form.sessionId ? null : form.label,
+    })),
   };
+}
+
+// The form `step` places after (1) or before (-1) the session's active form in
+// popup order, wrapping at both ends; null while the session holds fewer than
+// two forms.
+export function formAfter<Form extends SessionForm>(
+  state: SessionFormsState<Form, string>,
+  sessionId: string,
+  step: 1 | -1,
+): Form | null {
+  const forms = formsOfSession(state, sessionId);
+  const active = formOfSession(state, sessionId);
+  if (forms.length < 2 || active === undefined) {
+    return null;
+  }
+  const place = forms.indexOf(active);
+  return forms[(place + step + forms.length) % forms.length];
+}
+
+// Makes form `formId` its session's active form, keeping popup order: the
+// form carries `picked` and its session's other forms drop it. In the focused
+// session it also becomes `activeFormId`, opening in `formView` from any view,
+// the review included. Returns `state` itself for a form not open, one already
+// active, or a form of the focused session while the cancel prompt is up.
+export function selectForm<Form extends SessionForm, FormView extends string>(
+  state: SessionFormsState<Form, FormView>,
+  formId: string,
+  formView: FormView,
+): SessionFormsState<Form, FormView> {
+  const form = formById(state, formId);
+  if (form === undefined) {
+    return state;
+  }
+  const { sessionId } = form;
+  const isFocusedSession = sessionId === state.activeSessionId;
+  const isAlreadyActive = formOfSession(state, sessionId) === form;
+  const isCancelAsked = isFocusedSession && state.view === 'confirm';
+  if (isAlreadyActive || isCancelAsked) {
+    return state;
+  }
+  const forms = state.forms.map((each) =>
+    each.sessionId === sessionId
+      ? withPick(each, each.formId === formId)
+      : each,
+  );
+  return isFocusedSession
+    ? { ...state, forms, activeFormId: formId, view: formView }
+    : { ...state, forms };
+}
+
+// `form` carrying `picked` when `isPicked`, else without it; `form` itself
+// when it already is.
+function withPick<Form extends SessionForm>(
+  form: Form,
+  isPicked: boolean,
+): Form {
+  if ((form.picked === true) === isPicked) {
+    return form;
+  }
+  if (isPicked) {
+    return { ...form, picked: true };
+  }
+  const { picked: _picked, ...unpicked } = form;
+  return unpicked as Form;
 }
 
 // The owners of the open forms shown in another session's popup than their
@@ -310,6 +389,8 @@ function applyLifecycle<
       return closeForm(state, action.formId, config.formView);
     case 'sessionActivated':
       return activateSession(state, action.sessionId, config.formView);
+    case 'formSelected':
+      return selectForm(state, action.formId, config.formView);
     case 'closeReview':
       return state.view === 'review'
         ? { ...state, view: config.formView }
@@ -347,12 +428,13 @@ function applyLifecycle<
   }
 }
 
-// A leading form goes ahead of every form open in its session, and becomes
-// the active form in `formView` when its session is focused, whatever view
-// was up; the forms behind it keep their edits and sends. Any other form goes
-// last, and becomes active when its session is focused and has no other open
-// form; else it waits in the background, behind its session's active form or
-// drawn in its own popup. A form already open stays as it is. A form
+// A leading form goes ahead of every form open in its session and becomes
+// its session's active form, every pick in the session dropped; in the
+// focused session it opens in `formView`, whatever view was up. The forms
+// behind it keep their edits and sends. Any other form goes last and changes
+// no pick; it becomes active when its session is focused and has no other
+// open form, else it waits in the background, behind its session's active
+// form or drawn in its own popup. A form already open stays as it is. A form
 // `closedUnsaved` holds comes back with its edits, in the session and under
 // the label it is shown with now; `closedUnsaved` then empties.
 function showForm<Form extends SessionForm, FormView extends string>(
@@ -368,7 +450,10 @@ function showForm<Form extends SessionForm, FormView extends string>(
   const shown = keptEdits(state, restored);
   const isLeading = restored.leads === true;
   const forms = isLeading
-    ? aheadOfSessionForms(state.forms, shown)
+    ? aheadOfSessionForms(
+        unpickedInSession(state.forms, shown.sessionId),
+        shown,
+      )
     : [...state.forms, shown];
   const isFocusedSession = shown.sessionId === state.activeSessionId;
   const hasSessionForm = formOfSession(state, shown.sessionId) !== undefined;
@@ -396,10 +481,20 @@ function aheadOfSessionForms<Form extends SessionForm>(
     : [...forms.slice(0, first), shown, ...forms.slice(first)];
 }
 
+// `forms` with no form of `sessionId` carrying `picked`.
+function unpickedInSession<Form extends SessionForm>(
+  forms: readonly Form[],
+  sessionId: string,
+): Form[] {
+  return forms.map((form) =>
+    form.sessionId === sessionId ? withPick(form, false) : form,
+  );
+}
+
 // The form `closedUnsaved` holds under the restored form's id, with the
-// restored form's session, owner and label and no save in flight, since
-// autosave reports the closed instance's saves to it no more; else the
-// restored form.
+// restored form's session, owner and label, no save in flight, since
+// autosave reports the closed instance's saves to it no more, and no pick;
+// else the restored form.
 function keptEdits<Form extends SessionForm>(
   state: SessionFormsState<Form, string>,
   restored: Form,
@@ -411,20 +506,24 @@ function keptEdits<Form extends SessionForm>(
     return restored;
   }
   const { sessionId, ownerSessionId, label } = restored;
-  return {
-    ...carried,
-    sessionId,
-    ownerSessionId,
-    label,
-    sending: null,
-    savingRevision: null,
-  };
+  return withPick(
+    {
+      ...carried,
+      sessionId,
+      ownerSessionId,
+      label,
+      sending: null,
+      savingRevision: null,
+    },
+    false,
+  );
 }
 
 // A form closed with edits not saved joins `closedUnsaved`, unless it closed
 // while sending: its finish ended it. The active form closing makes the
-// focused session's next open form active in `formView`, or leaves the
-// session focused with no form.
+// focused session's active form (`formOfSession`: its first open form in
+// popup order, as the closed form took its pick with it) active in
+// `formView`, or leaves the session focused with no form.
 function closeForm<Form extends SessionForm, FormView extends string>(
   state: SessionFormsState<Form, FormView>,
   formId: string,

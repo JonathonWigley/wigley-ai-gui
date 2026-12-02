@@ -786,6 +786,50 @@ const PRESENTER_ROUTE_STEPS: SelfTestStep[] = [
   ),
 ];
 
+const PRESENTING_HEADING = 'Presenting self-test form';
+
+// The presenting session's popup holds the routed round, then its own.
+const FORM_TABS_STEPS: SelfTestStep[] = [
+  stepToSessionRow(
+    '<A-S-o>',
+    '[sessions] activated presenting',
+    STEP_TO_ROW_PRESSES_MAX,
+  ),
+  {
+    keys: ['g', 't'],
+    expect: `[forms] form 2 of 2: ${PRESENTING_HEADING}`,
+  },
+  {
+    keys: ['g', 'T'],
+    expect: '[forms] form 1 of 2: Second self-test form',
+  },
+  {
+    keys: ['g', 'T'],
+    expect: `[forms] form 2 of 2: ${PRESENTING_HEADING}`,
+    why: 'gT on the first form wraps to the last.',
+  },
+  {
+    keys: ['<A-S-n>'],
+    expect: '[forms] form 1 of 2: Second self-test form',
+    why: 'Option+Shift+n on the last form wraps to the first.',
+  },
+  {
+    click: '.session-form-tabs .form-tab-button:not(.is-active)',
+    keys: [],
+    expect: `[forms] form 2 of 2: ${PRESENTING_HEADING}`,
+    screenshot: 'form-tabs',
+  },
+  {
+    keys: ['<A-S-p>'],
+    expect: '[forms] form 1 of 2: Second self-test form',
+  },
+  stepToSessionRow(
+    '<A-S-i>',
+    '[sessions] activated selftest',
+    STEP_TO_ROW_PRESSES_MAX,
+  ),
+];
+
 const SIDE_BAR_FROM_A_BOX_STEPS: SelfTestStep[] = [
   {
     keys: [' ', 'k', 's'],
@@ -1185,6 +1229,26 @@ function secondRound(run: number) {
   };
 }
 
+// The presenting session's own round, asked once the routed round shows
+// there, so its popup holds two forms; the run never answers it.
+function presentingRound(run: number) {
+  return {
+    heading: PRESENTING_HEADING,
+    overview: 'Waits behind the routed form.',
+    notices: [],
+    questions: [
+      {
+        title: 'Waits',
+        context: `Run ${run}: waits here.`,
+        summary: 'Pick one.',
+        choices: ['Yes', 'No'],
+        recommend: 1,
+        rationale: 'Yes is the default.',
+      },
+    ],
+  };
+}
+
 // The round the third session holds, drawn in the self-test layouts: the
 // round names selftest and question 1 names selftest-partial. Its fields copy
 // the fixture round's Nit and second question.
@@ -1403,6 +1467,8 @@ function payloadProblems(payload: AnswersPayload, chips: ChipPaths): string[] {
 // `presenting` session, and asks the second round there: neither is a chat
 // row, so the round shows at once in the presenting session's popup, labelled
 // with the routed one; the route goes when a later run ends the sessions.
+// Once that round shows, the presenting session asks its own round, which
+// waits behind it as the popup's second form.
 export function formsSelfTestScript(
   sessions: Pick<SessionsMainExports, 'connect' | 'open' | 'addPresenterRoute'>,
   userConfig: Pick<UserConfig, 'read' | 'writeSettings' | 'writeKeymap'>,
@@ -1485,19 +1551,26 @@ export function formsSelfTestScript(
             shown(session.session.id, waits.signal),
             ask.then(() => new Promise<never>(() => {})),
           ]);
+        const routedShown = showsOrRejects(presenting, routedAsk);
         const roundsShown = Promise.all([
           showsOrRejects(first, fixture),
           showsOrRejects(second, secondAsk),
           showsOrRejects(layouts, layoutsAsk),
-          showsOrRejects(presenting, routedAsk),
+          routedShown,
         ]);
         const dropWaits = () => waits.abort();
         roundsShown.then(dropWaits, dropWaits);
-        // Nothing else checks the second, layouts and routed calls' end: a
-        // later run ends their sessions.
+        const presentingAsk = routedShown.then(() =>
+          thisOpen === latestOpen
+            ? askFixtureRound(presenting, presentingRound(run))
+            : undefined,
+        );
+        // Nothing else checks the second, layouts, routed and presenting
+        // calls' end: a later run ends their sessions.
         secondAsk.catch(() => undefined);
         layoutsAsk.catch(() => undefined);
         routedAsk.catch(() => undefined);
+        presentingAsk.catch(() => undefined);
         const unknownLayout = roundsShown.then(() => {
           if (thisOpen !== latestOpen) {
             return new Promise<never>(() => {});
@@ -1523,7 +1596,12 @@ export function formsSelfTestScript(
       });
       return {
         shownLine: '[forms] form shown: selftest · Layouts self-test form',
-        alsoShown: [/^\[forms\] form shown: Form from routed$/],
+        alsoShown: [
+          /^\[forms\] form shown: Form from routed$/,
+          new RegExp(
+            `^\\[forms\\] form shown: presenting · ${PRESENTING_HEADING}$`,
+          ),
+        ],
         result,
       };
     },
@@ -1587,6 +1665,11 @@ export function formsSelfTestScript(
         name: 'presenter route',
         why: "A round from a session with a presenter route shows in the presenting session's popup, labelled with the asking session, and not in its own.",
         steps: PRESENTER_ROUTE_STEPS,
+      },
+      {
+        name: 'form tabs',
+        why: 'A popup with two forms shows a tab per form; a click, gt, gT and Alt+Shift+n move the active form and wrap.',
+        steps: FORM_TABS_STEPS,
       },
       {
         name: 'side bar from a box',

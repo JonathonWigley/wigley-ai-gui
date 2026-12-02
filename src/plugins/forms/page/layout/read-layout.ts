@@ -16,6 +16,7 @@ const FUNCTION_PARTS: Record<Exclude<keyof Layout, 'cards'>, true> = {
   notices: true,
   dialogFrame: true,
   confirmBody: true,
+  tabStrip: true,
 };
 // The named cards; `kinds` is read on its own.
 const CARD_KINDS: Record<Exclude<keyof LayoutCards, 'kinds'>, true> = {

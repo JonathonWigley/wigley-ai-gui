@@ -452,7 +452,13 @@ export function mountPrimerPopups(deps: PrimerViewDeps): PrimerPopups {
     const state = store.get();
     syncPrimerViews(state, shownPrimers, popups, deps, () => shownLayouts);
     popups.sync(
-      (sessionId) => popupFormOf(state, sessionId, sessionTitle),
+      (sessionId) =>
+        popupFormOf(
+          state,
+          sessionId,
+          sessionTitle,
+          (primer) => primer.feature.name,
+        ),
       ownersShownElsewhere(state),
     );
     for (const primer of state.forms) {

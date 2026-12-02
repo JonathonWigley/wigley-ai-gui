@@ -17,6 +17,7 @@ import {
   pickLayout,
   pickRoundLayouts,
   type LayoutPane as LayoutPaneName,
+  type LayoutPart,
   type RoundPickChanges,
   type RoundPicks,
   roundLayoutNames,
@@ -69,21 +70,23 @@ describe('pickLayout', () => {
     expect(pick.layout).toBe(theirs);
   });
 
-  it('pickLayout_Pane_SkipsALayoutWithOnlyCards', () => {
-    const rail: Layout = { rail: pane };
+  it.each<{ case: string; part: LayoutPart; theirs: Layout }>([
+    { case: 'a pane', part: { pane: 'rail' }, theirs: { rail: pane } },
+    {
+      case: 'a popup part',
+      part: { popup: 'tabStrip' },
+      theirs: { tabStrip: pane },
+    },
+  ])('pickLayout_SkipsALayoutWithOnlyCards: $case', ({ part, theirs }) => {
     const loaded = new Map<string, Layout>([
       ['mine', allCards()],
-      ['theirs', rail],
+      ['theirs', theirs],
       ['default', allCards()],
     ]);
 
-    const pick = pickLayout(
-      { pane: 'rail' },
-      ['mine', 'theirs', 'default'],
-      loaded,
-    );
+    const pick = pickLayout(part, ['mine', 'theirs', 'default'], loaded);
 
-    expect(pick).toEqual({ name: 'theirs', layout: rail });
+    expect(pick).toEqual({ name: 'theirs', layout: theirs });
   });
 
   it('pickCard_PluginKind_KindsBuilderBeatsAnEarlierOther', () => {

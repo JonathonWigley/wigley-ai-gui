@@ -1,3 +1,5 @@
+import type { Disposable } from '../../contracts/disposable';
+import { callEach } from '../call-each';
 import { element } from './dom';
 
 // A popup opened over a session; the sessions plugin's `SessionPopupView` fits.
@@ -28,12 +30,22 @@ export interface FormStatusPart {
   tooltip(sessionId: string): string | null;
 }
 
-// A session's active form as its popup shows it: its status, and how many
-// open forms the session's popup holds, the active one included.
+// One form's tab in its popup's strip: `sender` is the form's label when
+// another session owns it, else null.
+export interface PopupTab {
+  formId: string;
+  heading: string;
+  sender: string | null;
+}
+
+// A session's active form as its popup shows it: its status, how many open
+// forms the session's popup holds, the active one included, and their tabs in
+// popup order.
 export interface PopupForm {
   formId: string;
   status: string;
   count: number;
+  tabs: PopupTab[];
 }
 
 export interface SessionFormPopupsDeps {
@@ -59,6 +71,10 @@ export interface SessionFormPopupsDeps {
   // Called when whether the session's row shows a form needs the user changes:
   // its popup holds a form, or a form it owns shows in another session's popup.
   formShown(sessionId: string, shown: boolean): void;
+  // Draws the session popup's tab strip into `strip`; the helper disposes the
+  // draw before the next one and when the popup goes or is forgotten. Without
+  // it no strip shows.
+  drawTabs?(sessionId: string, strip: HTMLElement, form: PopupForm): Disposable;
 }
 
 export interface SessionFormPopups {
@@ -72,8 +88,10 @@ export interface SessionFormPopups {
     root: HTMLElement,
     restored: boolean,
   ): void;
-  // For each popup: disposes it while `formOf` is null; otherwise shows only
-  // the active form's root, drops a root the view removed, and keeps the
+  // For each popup: disposes it, and its strip's draw, while `formOf` is
+  // null; otherwise shows only the active form's root, drops a root the view
+  // removed, shows the tab strip while the popup holds two or more forms,
+  // drawing it again when its tabs or active form changed, and keeps the
   // status for `statusPart`'s tooltip, sending it to the popup's hidden bar
   // entry when it changed. Then calls `formShown` for each session whose row
   // starts or stops needing the user: one holding a popup, or one in
@@ -82,7 +100,8 @@ export interface SessionFormPopups {
     formOf: (sessionId: string) => PopupForm | null,
     ownersElsewhere: ReadonlySet<string>,
   ): void;
-  // Drops the session's popup entry once sessions dropped the popup.
+  // Drops the session's popup entry once sessions dropped the popup,
+  // disposing its strip's draw.
   forget(sessionId: string): void;
   // Opens the session's popup; nothing when it has none.
   open(sessionId: string): void;
@@ -93,17 +112,21 @@ export interface SessionFormPopups {
   statusPart: FormStatusPart;
 }
 
-// A session's popup: it holds the session's form views by form id, with the
-// status `sync` last kept.
+// A session's popup: it holds the session's tab strip and its form views by
+// form id, with the status `sync` last kept and the strip's last draw, with
+// the form it drew, null while none is drawn.
 interface FormPopup {
   handle: FormPopupHandle;
   element: HTMLElement;
+  strip: HTMLElement;
   roots: Map<string, HTMLElement>;
   status: string;
+  tabs: { form: PopupForm; draw: Disposable } | null;
 }
 
 // One popup per session while it holds a form, added with its first form's
-// root and disposed once `formOf` says it holds none. The helper owns each
+// root and disposed once `formOf` says it holds none. Its first child is its
+// tab strip, `div.session-form-tabs`. The helper owns the strip's and each
 // mounted root's `hidden`.
 export function createSessionFormPopups(
   deps: SessionFormPopupsDeps,
@@ -117,7 +140,9 @@ export function createSessionFormPopups(
     restored: boolean,
   ): FormPopup => {
     const popupElement = element('div', deps.className);
-    popupElement.append(root);
+    const strip = element('div', 'session-form-tabs');
+    strip.hidden = true;
+    popupElement.append(strip, root);
     const handle = deps.addPopup(
       sessionId,
       {
@@ -134,8 +159,10 @@ export function createSessionFormPopups(
     const popup: FormPopup = {
       handle,
       element: popupElement,
+      strip,
       roots: new Map(),
       status: '',
+      tabs: null,
     };
     popups.set(sessionId, popup);
     return popup;
@@ -158,11 +185,15 @@ export function createSessionFormPopups(
       for (const [sessionId, popup] of popups) {
         const form = formOf(sessionId);
         if (form === null) {
-          popup.handle.dispose();
           popups.delete(sessionId);
+          callEach<() => void>(
+            [() => disposeTabs(popup), () => popup.handle.dispose()],
+            (step) => step(),
+          );
           continue;
         }
         showActiveRoot(popup, form.formId);
+        syncTabStrip(popup, sessionId, form, deps.drawTabs);
         const status = popupStatus(form);
         if (popup.status !== status) {
           popup.status = status;
@@ -183,8 +214,12 @@ export function createSessionFormPopups(
       rowsShown = showing;
     },
     forget(sessionId) {
+      const popup = popups.get(sessionId);
       popups.delete(sessionId);
       rowsShown.delete(sessionId);
+      if (popup !== undefined) {
+        disposeTabs(popup);
+      }
     },
     open(sessionId) {
       popups.get(sessionId)?.handle.open();
@@ -213,6 +248,52 @@ function showActiveRoot(popup: FormPopup, activeFormId: string) {
     }
     root.hidden = formId !== activeFormId;
   }
+}
+
+// Shows the popup's strip while it holds two or more forms and `drawTabs` is
+// given, drawing it through `drawTabs` when no draw is up or the tabs or the
+// active form changed since the last, disposing that draw first; hides it
+// otherwise, disposing its draw.
+function syncTabStrip(
+  popup: FormPopup,
+  sessionId: string,
+  form: PopupForm,
+  drawTabs: SessionFormPopupsDeps['drawTabs'],
+) {
+  const showsTabs = drawTabs !== undefined && form.count >= 2;
+  popup.strip.hidden = !showsTabs;
+  if (!showsTabs) {
+    disposeTabs(popup);
+    return;
+  }
+  if (popup.tabs !== null && isSameTabStrip(popup.tabs.form, form)) {
+    return;
+  }
+  disposeTabs(popup);
+  popup.tabs = { form, draw: drawTabs(sessionId, popup.strip, form) };
+}
+
+function disposeTabs(popup: FormPopup) {
+  const drawn = popup.tabs;
+  popup.tabs = null;
+  drawn?.draw.dispose();
+}
+
+// Whether `a` and `b` draw the same strip: the same active form and the same
+// tabs in the same order.
+function isSameTabStrip(a: PopupForm, b: PopupForm): boolean {
+  return (
+    a.formId === b.formId &&
+    a.tabs.length === b.tabs.length &&
+    a.tabs.every((tab, i) => {
+      const other = b.tabs[i];
+      return (
+        tab.formId === other.formId &&
+        tab.heading === other.heading &&
+        tab.sender === other.sender
+      );
+    })
+  );
 }
 
 // The active form's status, followed by how many forms wait behind it, as in

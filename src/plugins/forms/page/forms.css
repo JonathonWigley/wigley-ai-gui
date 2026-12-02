@@ -1,15 +1,24 @@
-/* A session's form popup holds its round views. */
+/* A session's form popup holds its tab strip, shown while it holds two or
+   more forms, above its round views. */
 .form-tab {
+  display: flex;
+  flex-direction: column;
   height: 100%;
+}
+
+.form-tab > .session-form-tabs {
+  flex: none;
 }
 
 /* :where() scopes these rules to the form popup and adds no specificity, so a
    layout's own layout.css overrides them. */
 
-/* A round fills its session's form popup: a split with the rail in its start
-   pane, on the sheet colour, and the round's main column in its end pane. */
+/* A round fills its session's form popup below the tab strip: a split with
+   the rail in its start pane, on the sheet colour, and the round's main column
+   in its end pane. */
 :where(.form-tab) .round {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
 }
 
 :where(.form-tab) .round-main {

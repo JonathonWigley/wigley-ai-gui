@@ -256,7 +256,7 @@ Critical path: 01 → 02 → 03 → 05 → 07 → 08
 ### Wave 2
 - [ ] [Several open forms per session](02-open-forms-map.md) — after 01 (sign-off)
 - [ ] [Hold without the turn-end release](04-hold-until-reviewed.md) — after 01 (sign-off)
-- [ ] [Row mark follows popup order](06-row-mark-popup-order.md) — after 01 (sign-off)
+- [x] ~~[Row mark follows popup order](06-row-mark-popup-order.md)~~ — dropped: built on managers-gaps (122a57e0: firstFormShownIn picks the newest leading form, else the oldest; show marks from it; rowMark_LeadingFormOpen_NamesIt tests)
 
 ### Wave 3
 - [ ] [Sends that return at once, collect by round_id, the wake](03-send-at-once.md) — after 02
@@ -273,10 +273,12 @@ Critical path: 01 → 02 → 03 → 05 → 07 → 08
 
 ## Run log
 
-Review base: <sha, written by wigley:make at preflight>
+Review base: 1c2197cfd9b5a4cc644b81ff47a16054d62dc157
 
 ### Groups
 ### Contract changes
 ### Rulings
+- Plan built on managers-gaps local tip 8f90837e (rebased from f5dc1d89; docs-written-ahead commit is now 1105bfdb) at Work Harness's word, since managers-gaps is not on origin yet; rebase onto origin/main once it pushes — D-h — wrong base costs a rebase · main agent
+- Task 06 struck: managers-gaps 122a57e0 built its Decisions; its uncovered GIVEN rows (L1,L2 with L2 closing → L1; A,B with A closing → B) go to the review as a concern — the plan's test shape is a table refactor of the same rule — a missing row lets a leads-order regression through · main agent
 ### Review rounds
 ### Test gate

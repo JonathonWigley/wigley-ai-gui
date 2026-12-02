@@ -346,7 +346,13 @@ export function mountPickerPopups(deps: PickerViewDeps): PickerPopups {
     }
     syncViews(state);
     popups.sync(
-      (sessionId) => popupFormOf(state, sessionId, statusOf),
+      (sessionId) =>
+        popupFormOf(
+          state,
+          sessionId,
+          statusOf,
+          (picker) => picker.picker.heading,
+        ),
       ownersShownElsewhere(state),
     );
     for (const picker of state.forms) {

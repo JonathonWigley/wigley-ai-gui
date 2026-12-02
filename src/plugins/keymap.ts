@@ -87,6 +87,16 @@ function formsBoxBinds(scope: 'forms.forms' | 'forms.review') {
   ];
 }
 
+// The form popup's tabs step in the form's and the review's views alike.
+function formTabBinds(scope: 'forms.forms' | 'forms.review') {
+  return [
+    { keys: '<A-S-n>', scope, command: 'forms.nextForm' as const },
+    { keys: 'gt', scope, command: 'forms.nextForm' as const },
+    { keys: '<A-S-p>', scope, command: 'forms.prevForm' as const },
+    { keys: 'gT', scope, command: 'forms.prevForm' as const },
+  ];
+}
+
 // The primer card and its review each scroll by a line and by half a page.
 function primerScrollBinds(scope: 'primer.card' | 'primer.review') {
   return [
@@ -473,6 +483,7 @@ export const defaultKeymap = {
     { keys: 'K', scope: 'forms.forms', command: 'forms.keepPick' },
     { keys: '<A-n>', scope: 'forms.forms', command: 'forms.nextUnanswered' },
     { keys: '<A-p>', scope: 'forms.forms', command: 'forms.prevUnanswered' },
+    ...formTabBinds('forms.forms'),
     {
       keys: '<Leader><Leader>',
       scope: 'forms.forms',
@@ -494,6 +505,7 @@ export const defaultKeymap = {
     { keys: '<C-S-k>', scope: 'forms.review', command: 'forms.halfPageUp' },
     { keys: '<Tab>', scope: 'forms.review', command: 'forms.nextBox' },
     { keys: '<S-Tab>', scope: 'forms.review', command: 'forms.prevBox' },
+    ...formTabBinds('forms.review'),
     { keys: 'y', scope: 'forms.confirm', command: 'forms.confirmCancel' },
     { keys: 'n', scope: 'forms.confirm', command: 'forms.dismissConfirm' },
     { keys: '<Esc>', scope: 'forms.confirm', command: 'forms.dismissConfirm' },

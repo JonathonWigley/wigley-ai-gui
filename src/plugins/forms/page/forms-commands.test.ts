@@ -1329,3 +1329,121 @@ describe('formsCommandHandlers', () => {
     expect(logs).toEqual([]);
   });
 });
+
+// Round `roundId` shown in r1's session, as a second form of its popup.
+function inR1Session(roundId: string) {
+  return {
+    ...presentedRound(roundId),
+    sessionId: 'r1-session',
+    ownerSessionId: 'r1-session',
+  };
+}
+
+describe('the form tab commands', () => {
+  const threeForms = () =>
+    initialState(
+      [presentedRound('r1'), inR1Session('r2'), inR1Session('r3')],
+      'r1-session',
+    );
+
+  // Breaks: a step that does not wrap, a pick of another session's form, a
+  // pick taken while the form sends, a log for a pick that changed nothing,
+  // or a pick that moves the DOM focus.
+  it.each<{
+    name: string;
+    start: () => FormsState;
+    before: (store: ReturnType<typeof setup>['store']) => void;
+    command: 'nextForm' | 'prevForm' | 'selectForm';
+    arg?: string;
+    logs: string[];
+    active: string;
+  }>([
+    {
+      name: 'nextForm opens the next form',
+      start: threeForms,
+      before: () => undefined,
+      command: 'nextForm',
+      logs: ['form 2 of 3: r2 heading'],
+      active: 'r2',
+    },
+    {
+      name: 'prevForm on the first form wraps to the last',
+      start: threeForms,
+      before: () => undefined,
+      command: 'prevForm',
+      logs: ['form 3 of 3: r3 heading'],
+      active: 'r3',
+    },
+    {
+      name: 'nextForm on the last form wraps to the first',
+      start: threeForms,
+      before: (store) => store.dispatch({ type: 'formSelected', formId: 'r3' }),
+      command: 'nextForm',
+      logs: ['form 1 of 3: r1 heading'],
+      active: 'r1',
+    },
+    {
+      name: 'selectForm opens the form it names',
+      start: threeForms,
+      before: () => undefined,
+      command: 'selectForm',
+      arg: 'r3',
+      logs: ['form 3 of 3: r3 heading'],
+      active: 'r3',
+    },
+    {
+      name: 'selectForm of the active form logs nothing',
+      start: threeForms,
+      before: () => undefined,
+      command: 'selectForm',
+      arg: 'r1',
+      logs: [],
+      active: 'r1',
+    },
+    {
+      name: 'selectForm of a form not open logs it',
+      start: threeForms,
+      before: () => undefined,
+      command: 'selectForm',
+      arg: 'gone',
+      logs: ['no form gone'],
+      active: 'r1',
+    },
+    {
+      name: 'nextForm in a session with one form logs it',
+      start: () => initialState([presentedRound('r1')], 'r1-session'),
+      before: () => undefined,
+      command: 'nextForm',
+      logs: ['no other form in the popup'],
+      active: 'r1',
+    },
+    {
+      name: 'nextForm while the active form sends changes nothing',
+      start: threeForms,
+      before: (store) =>
+        store.dispatch({
+          type: 'sendStarted',
+          formId: 'r1',
+          kind: 'submitted',
+        }),
+      command: 'nextForm',
+      logs: [],
+      active: 'r1',
+    },
+  ])('$name', ({ start, before, command, arg, logs: expected, active }) => {
+    const { store, run, logs, focused, round } = setup(
+      undefined,
+      undefined,
+      undefined,
+      start(),
+    );
+    before(store);
+    logs.length = 0;
+
+    run(command, arg === undefined ? {} : { arg });
+
+    expect(logs).toEqual(expected);
+    expect(round().formId).toBe(active);
+    expect(focused).toEqual([]);
+  });
+});

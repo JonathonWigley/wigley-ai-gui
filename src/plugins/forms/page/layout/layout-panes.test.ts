@@ -33,6 +33,7 @@ import {
   drawPager,
   drawRailFoot,
   drawRailHead,
+  drawTabStrip,
   type PaneDeps,
 } from './layout-panes';
 import type { LayoutPick } from './layout-resolver';
@@ -845,5 +846,67 @@ describe('chrome strips', () => {
     const root = asFake(drawn.built.element);
     expect(root.classList.contains('mine')).toBe(true);
     expect(root.children[root.children.length - 1]).toBe(saveStatus);
+  });
+});
+
+// The popup's tab strip drawn with `layout` over two forms, f2 active and
+// sent from session w.
+function drawTabs(layout: Layout = defaultLayout) {
+  const { deps, anchor, run } = fakePaneDeps(createFormsContributions());
+  const drawn = drawTabStrip(
+    { name: 'test', layout },
+    asHtml(new FakeElement('div')),
+    {
+      tabs: [
+        { formId: 'f1', heading: 'One', sender: null, active: false },
+        { formId: 'f2', heading: 'Two', sender: 'Form from w', active: true },
+      ],
+    },
+    deps,
+  );
+  const tabs = findAll(asFake(drawn.built.element), 'form-tab-button');
+  return { tabs, anchor, run };
+}
+
+describe('tab strip', () => {
+  beforeEach(() => installFakeDom((name, value) => vi.stubGlobal(name, value)));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('tabStrip_DefaultLayout_MarksTheActiveTabAndDrawsSendersOnly', () => {
+    const { tabs } = drawTabs();
+
+    expect(
+      tabs.map((tab) => ({
+        formId: tab.dataset.formId,
+        active: tab.classList.contains('is-active'),
+        senders: findAll(tab, 'form-tab-sender').length,
+      })),
+    ).toEqual([
+      { formId: 'f1', active: false, senders: 0 },
+      { formId: 'f2', active: true, senders: 1 },
+    ]);
+  });
+
+  it('tabStrip_TabClick_RunsSelectFormWithItsFormId', () => {
+    const { tabs, run } = drawTabs();
+
+    tabs[0].click();
+
+    expect(run.mock.calls).toEqual([['forms.selectForm', 'f1']]);
+  });
+
+  it('tabStrip_DefaultLayout_AnchorsTheFormKeysInTheFormAndReviewScopes', () => {
+    const { anchor } = drawTabs();
+
+    expect(
+      anchor.mock.calls.map(([, command, options]) => [command, options]),
+    ).toEqual([
+      ['forms.prevForm', { scope: 'forms.forms' }],
+      ['forms.prevForm', { scope: 'forms.review' }],
+      ['forms.nextForm', { scope: 'forms.forms' }],
+      ['forms.nextForm', { scope: 'forms.review' }],
+    ]);
   });
 });

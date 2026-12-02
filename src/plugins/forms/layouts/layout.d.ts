@@ -343,6 +343,29 @@ export interface PagerKit extends FormsBaseKit {
   itemEdge(parent: HTMLElement, side: 'start' | 'end'): HTMLElement;
 }
 
+// One form's tab: its form's id and heading; `sender` is the form's label (`Form from <session>`) when another
+// session asked it, null for the popup session's own form; `active` marks the form the popup shows.
+export interface FormTabInput {
+  formId: string;
+  heading: string;
+  sender: string | null;
+  active: boolean;
+}
+// The popup's forms, in popup order.
+export interface TabStripInput {
+  tabs: FormTabInput[];
+}
+
+export interface TabStripKit extends FormsBaseKit {
+  // `button.ui-tab.form-tab-button` (`data-form-id="<formId>"`): the heading, then the sender in
+  // `span.form-tab-sender` when it is not null. The app marks the active tab `is-active`; a click runs
+  // `forms.selectForm` with its `formId`, and a press takes no focus.
+  tab(parent: HTMLElement, tab: FormTabInput): HTMLElement;
+  // `span.ui-key-edge.form-tab-edge`: `start` is the prevForm anchor then `‹`, `end` is `›` then the nextForm anchor,
+  // each shown in the form and in its review.
+  formEdge(parent: HTMLElement, side: 'start' | 'end'): HTMLElement;
+}
+
 // The notices pane's parts.
 export interface NoticesKit extends FormsBaseKit {
   // Draws the line for notice `index` (its chevron, its open state, its hidden body holding the notice's
@@ -366,7 +389,7 @@ export interface ConfirmBodyKit extends FormsBaseKit, ConfirmButtonsKit {}
 // (`cards.question`, `cards.finding`, `cards.notice`) among the item's `layout`, the round's `layout`, the
 // `forms.layout` setting and `default`; a plugin kind's from the first layout in that chain defining
 // `cards.kinds[id]`, else from the first defining `cards.other`; each pane the same way without the item; the cancel
-// prompt's `dialogFrame` and `confirmBody` from the `forms.layout` setting, then `default`. A part that throws, or
+// prompt's `dialogFrame` and `confirmBody` and the popup's `tabStrip` from the `forms.layout` setting, then `default`. A part that throws, or
 // returns no element appended to `parent`, is drawn by `default` instead (a plugin kind's card by its `other`).
 export interface Layout {
   cards?: Partial<LayoutCards>;
@@ -391,6 +414,14 @@ export interface Layout {
   ): LayoutPane;
   // Over the cards, under the head, drawn again when its input changes.
   pager?(parent: HTMLElement, input: PagerInput, kit: PagerKit): LayoutPane;
+  // The popup's tab strip, a tab per form, over its forms while it holds two or more, drawn again when its tabs or
+  // active form change. Picked by the `forms.layout` setting, then `default`; never by a round or item, as the strip
+  // spans several rounds.
+  tabStrip?(
+    parent: HTMLElement,
+    input: TabStripInput,
+    kit: TabStripKit,
+  ): LayoutPane;
   // Shown in place of the cards while the user reviews the round or confirms a cancel, built once per round and again
   // when a reload changes its layout.
   review?(parent: HTMLElement, input: ReviewInput, kit: ReviewKit): LayoutPane;
@@ -435,6 +466,11 @@ export interface CompleteLayout extends Layout {
     kit: FormsBaseKit,
   ): LayoutPane;
   pager(parent: HTMLElement, input: PagerInput, kit: PagerKit): LayoutPane;
+  tabStrip(
+    parent: HTMLElement,
+    input: TabStripInput,
+    kit: TabStripKit,
+  ): LayoutPane;
   review(parent: HTMLElement, input: ReviewInput, kit: ReviewKit): LayoutPane;
   notices(
     parent: HTMLElement,
