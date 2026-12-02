@@ -234,7 +234,7 @@ tool's contribution declares its answer and whether it replays, through `contrib
 | `show_live_view`, `hide_live_view` | no stream: carry on without it | no |
 | `start_session`, `add_practice_problem`, `read_practice_state`, `read_backlog_state`, `set_backlog_chunks` | did not run | no |
 | `set_headless` | the session stays headless | no |
-| `set_workflow_step`, `set_workflow_checklist`, `set_workflow_plan` | recorded, applied when the app opens, then `HEADLESS_NOTE` | yes |
+| `set_workflow_step`, `set_workflow_plan` | recorded, applied when the app opens, then `HEADLESS_NOTE` | yes |
 | `set_session_title` | title recorded, applied when the app opens | yes |
 | the four scheduling tools | did not run | no |
 

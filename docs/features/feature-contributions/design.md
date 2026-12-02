@@ -213,7 +213,6 @@ Every skill in `claims` appears in exactly one stage's `skill` trigger: that tri
 | `step` | string | The value `set_workflow_step` names this stage by. Left out, no report enters it. |
 | `inStepper` | boolean | Default `true`. |
 | `slot` | string | Stages that share a slot take one place in the stepper. |
-| `runsTasks` | boolean | The current group's open items draw the stage's status. Removed in `checklist-fix` (planned, not built yet): every stage draws a running item with the flow's state. |
 | `status` | string | `busy` (running while busy, else paused), `finishing` (running while busy, else done), `ready`, `none`. |
 | `finishes` | boolean | Entering it finishes the run and writes the run log line. |
 | `reopens` | boolean | A finishing stage only: a `planChanged` while the flow is here and busy returns the flow to the stage it entered this one from. |
@@ -311,9 +310,9 @@ A template is a string with `{variable}` slots:
 | `{plan.wave}` | the first group with an open box |
 | `{plan.counter.<name>}` | a `planFormat` counter |
 | `{counter.<name>}` | a workflow counter |
-| `{checklist}` | `<checked>/<total>` of the agent's checklist |
+| `{checklist}` | `<checked>/<total>` of the session's list |
 
-Every `{plan.…}` variable is empty until the plan is read, and `{checklist}` until a checklist arrives; a `0/0` count is empty. A template whose every variable is empty, null or 0 renders `''`. A `detail` part that renders `''` is left out. A command `text` with an empty `{plan}` does not run, and the engine logs `no plan to make`.
+Every `{plan.…}` variable is empty until the plan is read, and `{checklist}` until the session's list holds an item; a `0/0` count is empty. A template whose every variable is empty, null or 0 renders `''`. A `detail` part that renders `''` is left out. A command `text` with an empty `{plan}` does not run, and the engine logs `no plan to make`.
 
 ### Example: the user's workflows
 
@@ -329,7 +328,7 @@ with it. Small, Medium and Spike follow one shape. Small:
   "sidePane": { "kind": "checklist", "title": "Checklist" },
   "stages": [
     { "id": "scope", "label": "Explore", "status": "busy", "enter": [{ "skill": "wigley:small" }] },
-    { "id": "build", "label": "Make", "step": "make", "runsTasks": true, "status": "busy", "progress": " {checklist}",
+    { "id": "build", "label": "Make", "step": "make", "status": "busy", "progress": " {checklist}",
       "enter": [{ "step": "make" }] },
     { "id": "check", "label": "Review", "step": "review", "status": "busy", "enter": [{ "step": "review" }] },
     { "id": "land", "label": "Close", "step": "close", "slot": "land", "status": "busy", "enter": [{ "step": "close" }] },
@@ -353,7 +352,7 @@ Medium adds its counter, and its fix stage shows it:
   "sidePane": { "kind": "checklist", "title": "Checklist" },
   "stages": [
     { "id": "interview", "label": "Interview", "status": "busy", "enter": [{ "skill": "wigley:medium" }] },
-    { "id": "build", "label": "Make", "step": "make", "runsTasks": true, "status": "busy", "progress": " {checklist}",
+    { "id": "build", "label": "Make", "step": "make", "status": "busy", "progress": " {checklist}",
       "enter": [{ "step": "make" }] },
     { "id": "review", "label": "Review", "step": "review", "status": "busy", "enter": [{ "step": "review" }] },
     { "id": "fix", "label": "Fix", "step": "fix", "status": "busy", "progress": " · cycle {counter.fix}",
@@ -375,7 +374,7 @@ Spike's interview takes both triggers, so a new ask returns the flow to it:
   "stages": [
     { "id": "interview", "label": "Interview", "step": "interview", "status": "busy",
       "enter": [{ "skill": "wigley:spike" }, { "step": "interview" }] },
-    { "id": "build", "label": "Make", "step": "make", "runsTasks": true, "status": "busy", "progress": " {checklist}",
+    { "id": "build", "label": "Make", "step": "make", "status": "busy", "progress": " {checklist}",
       "enter": [{ "step": "make" }] },
     { "id": "check", "label": "Review", "step": "review", "status": "busy", "enter": [{ "step": "review" }] },
     { "id": "land", "label": "Close", "step": "close", "slot": "land", "status": "busy", "enter": [{ "step": "close" }] },
@@ -430,7 +429,7 @@ Large uses every part of the schema:
       "actions": ["clearAndMake", "makeInNewSession", "openPlan"], "auto": "clearAndMake",
       "enter": [{ "event": "turnEnded", "from": ["featureRun"], "when": ["idle", "planHasTasks"] },
                 { "event": "planChanged", "from": ["featureRun"], "when": ["idle", "planHasTasks"] }] },
-    { "id": "make", "label": "Make", "slot": "make", "runsTasks": true, "status": "busy",
+    { "id": "make", "label": "Make", "slot": "make", "status": "busy",
       "records": ["reviewRounds"], "progress": " {plan.build}",
       "detail": ["{plan.build}", "wave {plan.wave}", "{plan.title}"], "actions": ["resumeMake", "openPlan"],
       "enter": [{ "skill": "wigley:make", "planFromArgs": true }] },
@@ -643,7 +642,7 @@ Every app session keeps a task list. The engine ships one built-in workflow, `CH
 
 `newFlow` starts every flow on it. A declared workflow's claimed skill replaces it as any other claim does; `movedUpFrom` stays null for a move up from the Checklist flow. The flow's `unclaimedWork` means: a live turn with agent work ended while the flow was on the Checklist flow and a registered workflow sets `flagsUnclaimedWork`; with none, a working session on the Checklist flow is never tagged. A saved flow on a retired level id (`workflow-spike`, `workflow-small`, `workflow-medium`, `workflow-large`, the ids from before declared workflows) opens on the Checklist flow with its checklist: no plugin can hold those ids. A flow saved on any other workflow keeps it, stage and run included, whether or not anything registers it at open, so a plugin whose `workflows` section is refused this launch, a plugin briefly uninstalled, a workflow switched off or one added late loses no run. The retired-id remap is a one-release bridge.
 
-The agent sends its list with `set_workflow_checklist`, which the engine contributes to every session at all times. The `auri` plugin's checklist hook asks the app, over the relay's hook protocol, whether the session's row reported a checklist: the engine answers from the flow's `checklistReported` field, which a `checklistReported` signal sets and every claim and a `/clear` unset, or from a read plan, which is the list in a plan run. A checklist report folds whatever the flow's workflow id, a workflow not registered (switched off, uninstalled, not loaded yet) included, so the gate never sticks shut. The hook denies an edit until then, reminds the agent at the end of a working turn that left the list unchanged while items are open, naming the item in progress, and shows the step and the list again after a compaction; a workflow with `tracksChecklist: false` turns all three off. It recognises an app session by `WIGLEY_SESSION_ROW`.
+The agent writes its list with `intake task` in the shell, into the session's ledger under `WIGLEY_SESSION_ROW`; no tool reports it. The workflow engine watches the ledger and reads it with `intake task show --json`. The `auri` plugin's checklist hook asks the app, over the relay's hook protocol, whether the session's row reported a checklist: the engine answers from the flow's `checklistReported` field, which a live `tasksChanged` signal sets and every claim and a `/clear` unset, or from a read plan, which is the list in a plan run. A ledger read folds whatever the flow's workflow id, a workflow not registered (switched off, uninstalled, not loaded yet) included, so the gate never sticks shut. The hook denies an edit until then, reminds the agent at the end of a working turn that left the list unchanged while items are open, naming the item in progress, and shows the step and the list again after a compaction; a workflow with `tracksChecklist: false` turns all three off. It recognises an app session by `WIGLEY_SESSION_ROW`.
 
 `set_workflow_step` lists the union of the `step` values of every enabled declared workflow, each once, in workflow order then stage order. The Checklist flow adds none. With no enabled workflow declaring a step, no step tool is contributed. The engine contributes the tool again whenever a workflow is added, removed, switched on or switched off. A step the flow's own workflow does not declare succeeds with text saying so, as today. The tool's description names no plugin: "Set this session's step in its workflow, so the app shows it."
 
@@ -698,7 +697,7 @@ interface WorkflowDecl {
 }
 interface StageDecl {
   id: string; label: string; step?: string;
-  inStepper?: boolean; slot?: string; runsTasks?: boolean;
+  inStepper?: boolean; slot?: string;
   status: 'busy' | 'finishing' | 'ready' | 'none';
   finishes?: boolean; reopens?: boolean; records?: string[];
   enter: TriggerDecl[];

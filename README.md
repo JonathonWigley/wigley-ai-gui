@@ -59,6 +59,8 @@ Settings mode: every setting, grouped by plugin, each with its description.
 - The Claude Code CLI (`claude`) on `PATH` or in `~/.local/bin`, or named by the `claude-code.command` setting.
 - Python 3 with the standard library only: the MCP relay, the hooks and the docs index run on it. The
   `programs.python` setting names it when the default lookup does not find it.
+- The `intake` command (`wigley-agents/tools/intake` in the `ai` repo) on `PATH` or in `~/.local/bin`: the app reads
+  each session's task list from its ledger through it. Without it a session's list does not show.
 - git.
 - The GitHub CLI (`gh`), logged in, for the Board's suggested moves from pull requests; without it those suggestions
   are skipped.

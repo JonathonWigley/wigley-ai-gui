@@ -1,6 +1,6 @@
 # 07 — The session list from the ledger; `set_workflow_checklist` removed
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses a file watch, an external CLI, the flow fold and the hook across the relay
 Wave: 3 · Depends on: 03, 04, 05
@@ -142,3 +142,5 @@ ledger the agent writes with `intake task`, and the app draws it.
 Commit: one commit.
 
 ## Proof
+
+Commit bc3207b5, d0d0d2f8 · proof: diff read; wave 3 typecheck passed after the test-row type fix (d0d0d2f8) · concerns: plan-watch had no timer debounce to copy; WorkflowHooks does not exist, so foldTasks went on WorkflowSelfTestHooks; turn-work.test.ts and AGENTS.md edited outside the file list; README does not say the app needs intake on PATH

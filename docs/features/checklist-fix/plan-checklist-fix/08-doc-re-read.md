@@ -1,6 +1,6 @@
 # 08 — Doc re-read
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: standard · doc-only re-read against committed code
 Wave: 4 · Depends on: 01 (drops the runsTasks rows once 01 removed the field), 03, 07

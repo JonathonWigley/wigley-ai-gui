@@ -51,8 +51,9 @@ and the level-skill checks from `main/level-selftest-script.ts`.
   (§ Signals).
 - **Trail** — the stepper's row of step words, each workflow's own steps: Explore to Close for Small, Interview to Close for
   Medium and Spike, Primer or Explore to Close for Large.
-- **Checklist** — the work items the side pane shows. Large's comes from `plan.md` once a plan is read; the others',
-  and Large's until then, from the agent through `set_workflow_checklist`.
+- **Checklist** — the work items the side pane shows. Once a plan is read, the plan's tasks are the list in any
+  workflow; otherwise it is the session's task ledger, which the agent writes with `intake task` and the app reads
+  (§ Signals, `tasksChanged`).
 - **Run log** — `runs.jsonl`, one line per finished workflow (§ Signals).
 - **Main action** — the one action of a stage that `ww` runs, the strip's one button and the first of the side pane's buttons. A stage with no button has none.
 - **Key-only action** — an action that runs from its own `Space w` key and draws no button (`keyOnly`).
@@ -97,7 +98,7 @@ Running means the flow is busy: a turn or a subagent at any depth runs. A permis
 The last `plan.md` written in a session is its plan. `wigley:make`'s argument names the plan when it is a plan
 folder. Only the main agent moves the stage, with one exception: a subagent's write of a `plan-*/plan.md` names the
 plan, since `wigley:feature` drafts the plan in a subagent. Any other skill or write by a subagent is not a signal, and
-a subagent's `set_workflow_step` or `set_workflow_checklist` call succeeds and changes nothing (§ Signals).
+a subagent's `set_workflow_step` call succeeds and changes nothing (§ Signals).
 
 A plan folder has a copy in each checkout of its repo: the same repo-relative folder in the main clone and in each git
 worktree of that clone. A `wigley:make` run in a worktree ticks the worktree's copy, often through a shell, so the app
@@ -221,9 +222,9 @@ Main folds these, for owned sessions only:
 | turn started | `chat.agentEvent` `turnStarted` (every turn, a subagent's result turn included) | — |
 | subagent started, finished | `chat.agentEvent` `agentSpawned` of any agent, a subagent's own included, and `agentFinished` | the agent id |
 | cleared | `sessions.hostSessionChanged` | — (the flow is rekeyed to the new host session id) |
-| conversation cleared | `chat.sessionCleared` (a `/clear`, and Clear & make's clear) | — (the checklist and its sent flag reset: the new conversation never saw the old list); planned in `checklist-fix`, not built yet |
+| conversation cleared | `chat.sessionCleared` (a `/clear`, and Clear & make's clear) | — (`conversationCleared`: the ledger's done items settle and leave the shown list, the open items stay, and `checklistReported` unsets: the new conversation never saw the old list) |
 | step reported | the `set_workflow_step` tool | the stage the step names |
-| checklist reported | the `set_workflow_checklist` tool | the whole list of `{ text, done, running? }` items |
+| tasks changed | the task ledger watch (`main/task-ledger-watch.ts`) | `tasksChanged`: the ledger's items as `ChecklistItem`s (`id`, `text`, `done`, `running`, `note`), dropped items left out, and `live`, false for the read a watch makes when it opens |
 | plan | the plan capability | `planChanged` with the plan's progress, `planGone`, and `planReported` with a reported folder |
 | event | a declared `event` action, or a `launch` action's `then` | the event name, which a stage's `event` trigger reads (Large's `handedOff` and `dismissed`) |
 
@@ -243,41 +244,51 @@ folder and marks it reported. Make in new session and Dismiss signal `handedOff`
 **The claim.** A workflow claims the skills that start it: Small `wigley:small`, Medium `wigley:medium`, Large
 `wigley:feature`, `wigley:feature-primer` and `wigley:make`, Spike `wigley:spike`. `wigley:review` and every other skill claim nothing, so they
 run inside the level. A claim by a workflow other than the flow's current one sets `movedUpFrom` to the current workflow
-(null for a session in none), sets the new workflow, its first stage, a null plan, empty counters, no countdown and a null checklist, and clears
+(null for a session in none), sets the new workflow, its first stage, a null plan, empty counters and no countdown, and clears
 `unclaimedWork`. Every claim, an own claim included, also clears `checklistReported`, so the edit gate asks for the new
-task's list and the reminder and re-show follow it (planned in `checklist-fix`, not built yet). The engine does not check that the move is upward: moving down is the user's word, by the same skill
-load. A claim by the current workflow (an own claim) nulls the checklist, so a second ask shows no old list; it changes nothing
+task's list and the reminder and re-show follow it. Every claim also settles the ledger: its done items' ids go to `settledTaskIds` and leave the shown list, so a new ask shows no old finished work, and the open items carry over. The engine does not check that the move is upward: moving down is the user's word, by the same skill
+load. A claim by the current workflow (an own claim) changes nothing
 else on the flow's identity (`movedUpFrom` stays), and its stage rules may restart it. A claim from a stage with
 `finishes` starts a new run, so `movedUpFrom` is null for it, whichever workflow claims. When two workflows claim one
 skill, the lowest `order` wins (Small 10, Medium 20, Large 30, Spike 40).
 
-The engine contributes `set_workflow_step` and `set_workflow_checklist` through sessions' `contributeTools`, so every
-session's agent can call them. A wigley skill calls the step tool at each step boundary; a skill that does not call it
+The engine contributes `set_workflow_step` through sessions' `contributeTools`, so every
+session's agent can call it. A wigley skill calls the step tool at each step boundary; a skill that does not call it
 leaves the flow in its last step.
 
 - `set_workflow_step`'s one required string `step` takes a `reportedAs` value of any registered workflow: Large's are
   `explore`, `interview`, `plan`, `cold_read` and `fix`, Small's `make`, `review`, `close`, `done` and `answered`, Medium's `make`,
   `review`, `fix`, `close` and `done`, Spike's `interview`, `make`, `review`, `close` and `done`. Small, Medium and Spike all report `review`; each session's own workflow resolves it. The flow's current workflow's stage rules answer the report, so a value outside that
   workflow's stages is ignored.
-- `set_workflow_checklist`'s one required `items` is an array of `{ text, done, running? }`. Each call replaces the
-  whole list, so a missed call cannot leave the app out of step. In every group and on every stage, an open item marked
-  `running: true` takes the flow's state: running while a turn or subagent runs, else paused; with none
-  marked, the first open item not marked `running: false` takes it. Every other open item shows pending. Large calls it while it explores and plans; once a plan is read,
-  Large's checklist comes from `plan.md`, and the plan's tasks are the session's one list: the pane, the turn-end
-  reminder and the compaction re-show all read them, and a call during that run changes nothing and says the plan is
-  the list. (The running state on every stage and the one list in a plan run are planned in `checklist-fix`, not built
-  yet.)
+- **The task ledger** is the session's list. The agent writes it with `intake task` in the shell
+  (`wigley-agents/tools/intake/README.md` § Session ledgers), under `WIGLEY_SESSION_ROW`, and no tool call reports it.
+  The workflow plugin's ledger watch (`main/task-ledger-watch.ts`) resolves the session's ledger path, watches its
+  folder, and runs `intake task show --session <row> --json` once when it opens and again 200 ms after the last change
+  of a burst. A read whose items differ from `SessionFlow.taskLedger` folds as `tasksChanged`; the app needs `intake`
+  on `PATH` or in `~/.local/bin`, and a missing or failing one is logged once per session and folds nothing. A live
+  read sets `checklistReported`; the opening read does not. `taskLedger` is every item but the dropped ones and is not
+  saved; `checklist` is the shown list, `taskLedger` without the `settledTaskIds` items. A ledger item in progress is
+  marked `running: true`, a pending one `running: false`, so only `intake task start` makes an item run. In every group
+  and on every stage, an open item marked `running: true` takes the flow's state: running while a turn or subagent
+  runs, else paused; with none marked, the first open item not marked `running: false` takes it. Every other open item
+  shows pending. Once a plan is read, the plan's tasks are the session's one list: the pane, the edit gate, the
+  turn-end reminder and the compaction re-show all read them, and the ledger's items are not shown.
 - **The checklist hook** (`workflow.checklist`, asked by the `auri` plugin's `scripts/checklist/hook.py`) answers from
-  the flow. Planned in `checklist-fix`, not built yet:
-  - The list it reads is the read plan's tasks once a plan is read, else the agent's checklist.
-  - The workflow that decides whether the list is tracked is the claimed run's, else the flow's base (the manager
-    overlay, `SessionFlow.base`). One that sets `tracksChecklist: false` (the Manager flow) gets no edit gate,
-    reminder or re-show; a claimed run on top of a manager base tracks its own list as usual.
-  - The turn-end reminder is due only when the main agent's current turn did work, sent no list, and did not end
-    waiting on the user. Work is a main-agent tool call whose contributed role is `work` (the default). The app's
-    reporting tools (step, list, plan, title, chatroom reads and posts, state reads) are `reports`, and form opens and
-    collects are `waitsOnUser`. A turn started by a subagent's or a worker's result that only read it is no work.
-  - The reminder names the in-progress item by its number and text, or the open count when none is in progress.
+  the flow, and reads the ledger again first when its `mode` is `stop`, or `edit` while the tracked list is not
+  reported (`declared/checklist-hook.ts`):
+  - The list it reads is the read plan's tasks once a plan is read, else the shown checklist.
+  - The workflow that decides whether the list is tracked is the claimed run's, else the flow's own. One that sets
+    `tracksChecklist: false` gets no edit gate, reminder or re-show. No workflow sets it yet: the Manager flow and
+    `SessionFlow.base` (a manager's overlay) come with the Managers Gaps Plan.
+  - The turn-end reminder is due only when the main agent's current turn did work, did not change the list
+    (`touchList`: a ledger read that changed the list, a plan read that changed its tasks), and did not end waiting
+    on the user (`reminderDue`, from `main/turn-work.ts`). Work is a main-agent tool call whose contributed
+    `TurnRole` is `work` (the default, and any tool with no app tool name, such as Bash). The app's reporting tools
+    (step, plan, title, chatroom reads and posts, state reads) are `reports`, and form opens are `waitsOnUser`, set
+    through `contributeTools(…, { turnRoles })` and read by `turnRoleOf`. A turn started by a subagent's or a worker's
+    result that only read it is no work.
+  - The reply carries the item in progress (`running`: its ledger id, number and text), which the reminder names, or
+    the open count when none is in progress.
 - Only the main agent's call counts. The engine contributes both tools as main-agent-only. Sessions asks its tool-call
   guards before it runs a contributed tool, and chat's guard names the agent behind the call's tool-use id from the
   stream's tool events. A subagent's call succeeds with a
@@ -354,11 +365,11 @@ plugin, or a user's override in `layouts/workflow/<name>/`, set by the plugin's 
 - **Side pane** — one section of the session hub beside the Chat tab's transcript (chat's `addSidePart`,
   `docs/features/chat-bar/design.md` § The session hub) for each workflow, drawn only while a session's flow is of that
   workflow. The section's title is the workflow's `sidePane.title`: `Plan` for Large and `Checklist` for Small, Medium, Spike and the Checklist flow.
-  - Large's pane shows once the agent has set a checklist or a plan is read, until Dismiss, and a new plan swaps the agent's list back in until that plan is read: the status line, the detail, a progress bar, the checklist and every button of the stage. Until a plan is read the
-    checklist is the agent's own, as Small's is. A read plan's checklist shows every wave in full: the finished waves
+  - Large's pane shows once the session's ledger holds a list or a plan is read, until Dismiss, and a new plan swaps the ledger's list back in until that plan is read: the status line, the detail, a progress bar, the checklist and every button of the stage. Until a plan is read the
+    checklist is the session's task ledger, as Small's is. A read plan's checklist shows every wave in full: the finished waves
     under a fold row that starts open, then the current wave, then each later wave.
-    A task in any wave whose task document reads `Status: in progress` shows the flow's state — running while a turn or subagent runs, paused otherwise; every other open task shows pending (any wave: planned in `checklist-fix`, not built yet).
-  - Small's, Medium's and Spike's pane shows once the agent has set a checklist: the status line, a `<checked>/<total>` line, a
+    A task in any wave whose task document reads `Status: in progress` shows the flow's state — running while a turn or subagent runs, paused otherwise; every other open task shows pending.
+  - Small's, Medium's and Spike's pane shows once the session's ledger holds a list: the status line, a `<checked>/<total>` line, a
     progress bar and the list as one flat list.
   - Each checklist row leads with its number, counted from 1 down the whole list across every group, then its mark, so
     an agent's "task 3" names one row. A plan's tasks, numbered `01`, `02`… in plan order, keep the same numbers.

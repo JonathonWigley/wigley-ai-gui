@@ -297,11 +297,11 @@ plugin features need.
   `coreModeSlot` write to first, as the registry model does, or release the fake's claim before it tells.
 
 - **Headless off note: chat sends it, not the workflow tools** — *needs a feature plan*: turning a session's
-  headless flag off reaches the agent only as a line on its next `set_workflow_step` or `set_workflow_checklist`
-  result (`src/plugins/workflow/main/headless-line.ts`). Four stacked fixes in the retro-briefs run (track at tool
+  headless flag off reaches the agent only as a line on its next workflow tool result (`set_workflow_step` or `set_workflow_plan`)
+  (`src/plugins/workflow/main/headless-line.ts`). Four stacked fixes in the retro-briefs run (track at tool
   start, re-seed at a host id change, `launchedHeadless` at the first result with `forget`, `launchHeadless`
   saved in `SavedSession`) still leave two gaps: a workflow main restart loses the line state, and an agent that
-  calls neither workflow tool never hears the flag went off. Chosen direction: chat owns the off note and sends it
+  calls no workflow tool never hears the flag went off. Chosen direction: chat owns the off note and sends it
   with the user's next prompt (or on the next tool result of any kind), so the workflow tools carry no line state.
 - **Clear aliases are app-wide** — *needs a decision*: `clearAliasesOf` (`src/plugins/chat/page/clear-commands.ts:70`)
   takes the union of every registered harness's `clearAliases`, and `registerAliases` (`:44`) registers each as an
@@ -370,10 +370,14 @@ plugin features need.
   (`wigley-harness/docs/direction.md` in the `ai` repo). Source session: Claude Code 54f5371c-c3cb-4a34-bee8-bf218fc06e72 in ~/Documents/ai.
 
 - **The checklist edit gate lets Bash edits through** — *needs a feature plan*: `agent-plugin/hooks/hooks.json` gates only
-  `Edit|Write|MultiEdit|NotebookEdit`, so an edit through `sed`, a heredoc or `replace-exact` passes with no list sent.
+  `Edit|Write|MultiEdit|NotebookEdit`, so an edit through `sed`, a heredoc or `replace-exact` passes with no list written.
   The task-list study (2026-12-02, 101 app sessions) saw one never-sent list in 74 compacted sessions, and gating Bash
   would deny reads or need a guess at which commands edit. Options: gate Bash commands that match known edit tools,
   drop the gate, or leave it. Source: Checklist Fix Plan, Decided notice.
+- **Old session ledgers are never removed** — *needs a decision*: every app session's task ledger and its `.lock` file
+  stay under `~/.local/state/intake/sessions/` (`INTAKE_SESSIONS_ROOT`) after the session closes, so the folder only
+  grows (`wigley-agents/tools/intake/README.md` § Session ledgers). To decide: when a session's ledger goes (when its
+  row closes, after an age, or on a sweep), and whether the app or `intake` does it. Source: Checklist Fix Plan.
 
 ## Platform and packaging
 

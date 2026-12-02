@@ -78,7 +78,6 @@ claimed skills loads (`workflows-and-checklist` skill).
 | `step`                               | The value `set_workflow_step` enters this stage by. Left out, no report enters it.                                  |
 | `inStepper`, `slot`                  | Default `true`; stages sharing a slot take one place in the stepper.                                                |
 | `status`                             | `busy`, `finishing`, `ready` or `none`.                                                                             |
-| `runsTasks`                          | The plan's current group draws the stage's status. Removed in `checklist-fix` (planned, not built yet).             |
 | `finishes`, `reopens`                | Entering it ends the run; a `planChanged` while busy returns the flow to the stage it came from.                    |
 | `records`                            | Plan counters to snapshot on entry, for `counterRose`.                                                              |
 | `enter`                              | Triggers, in order.                                                                                                 |
