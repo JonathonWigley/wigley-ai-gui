@@ -365,7 +365,7 @@ Critical path: 03 → 06 → 07 → 13 → 14 → 10 → 11 → 12 (02 → 05 �
 - [x] [A worker's question, blocker or handoff reaches its manager](24-worker-asks-reach-manager.md) — after 22
 
 ### Wave 11
-- [ ] [Doc re-read](11-doc-reread.md) — after every build task, 09 and 10
+- [x] [Doc re-read](11-doc-reread.md) — after every build task, 09 and 10
 
 ### Wave 12
 - [ ] [Final verification](12-final-verification.md) — after every other task
@@ -397,6 +397,7 @@ Review base: ded611a0
 - 10 · opus-medium · a0c87d0c · Diff read: skill read whole against the tools and texts; readme coverage 240 passed; styles, changelog and boundary checks pass. · concerns: npm run lint's layer check fails on files this run added (agent-form-fakes.test-support.ts imports src/contracts; forms start.test.ts imports chat contract; managers page start.test.ts imports the fakes): fix at the gate; oxfmt may reflow AGENTS.md and README lines (lint:fix at the gate).
 - 24 · standard · afc937a2 · Diff read: isLinePost gains the worker-ask case (reportsTo(sender) === row, addressed, WAKING_KINDS); npm test -- delivery.test.ts 36 passed; typecheck clean (vitest typecheck). · concerns: none beyond: delivery.test linePost_ByState gained an isWorkerAsk field on every row
 - 20 · deep · d9f40af1 · Diff read: closeExemption checks the six conditions in order with the task's reason; wired beside makeExemption with one hoisted held reader; skill section added. typecheck clean; npm test -- src/plugins/managers/main/ 170 passed. · concerns: The resting-worker row cannot catch a dropped !info.running check (a resting idle row passes the idle clause anyway). The start.test counts only undisposed exemptions, since startPart's restart leaves disposed ones in the fake's array.
+- 11 · standard · 3ac5d975 · Diff read; Done-when grep prints nothing; turn-end and the absent reviewNote field checked against src/contracts/presenter-route.ts and src. · concerns: The plan named worker-turn-end and a route reviewNote field; the code has turn-end and no such field, and the docs state the code. keymap, session-groups and chatroom docs already matched.
 ### Contract changes
 - 13: stopReportText gains a required flow: Pick<SessionFlow,'workflow'|'stage'> | null field for the workflow line; no other task calls it.
 - 15: sessions seam grows SidebarSection.nestedLine?: SessionPart, SessionRowInput.slim, RowKit.slimLine and a line argument to SessionsParts.row (as planned; a contract change to the sessions seam other plugins can use) · consumers: 09, 11
@@ -404,6 +405,7 @@ Review base: ded611a0
 - 17: AgentFormRouting and presenterRouting gain a Body type argument (default unknown); forms review.ts passes FormBody. Store gains sentBack and SavedAgentForm.sent_back; form-store exports sentBackEntry.
 - 18: AgentCommandToolDeps takes riskyExemptions(): readonly RiskyExemption[] in place of riskyExemption(run); steps 1-3 run in tools.ts. agent-commands design.md's run_command reply cell lists the exempt reply.
 - 23: createLinkNotes(deps).changed(before, after, launchedRowId) — a third argument, since the launch link cannot be told from the two states; it also returns dispose(), and LinkNotesDeps gains onTurnStarted.
+- Task 11 found: the presenter hook point is turn-end (not worker-turn-end), and PresenterRoute has no reviewNote or answers field; the switch is a before-user hook line.
 ### Rulings
 - 01: prepareLaunch test adopts prepared.adopt rather than adoptRun(), so a starter leaking from prepareLaunch would show · group 01
 - 02: RowFolds has no fold(); every path toggles · group 02

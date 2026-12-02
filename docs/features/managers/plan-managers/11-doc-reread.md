@@ -1,6 +1,6 @@
 # 11 — Doc re-read
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · doc-only, prose checked against committed code
 Wave: 11 · Depends on: 15, 16, 17, 21, 18, 19, 20, 22, 23, 24, and 09 (the look the user signed off), 10 (the README, AGENTS.md and skill it checks the docs
@@ -63,3 +63,5 @@ Done when: no doc line contradicts the code; `grep -rn "not built yet" docs/feat
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 3ac5d975 · proof: Diff read; Done-when grep prints nothing; turn-end and the absent reviewNote field checked against src/contracts/presenter-route.ts and src. · concerns: The plan named worker-turn-end and a route reviewNote field; the code has turn-end and no such field, and the docs state the code. keymap, session-groups and chatroom docs already matched.
