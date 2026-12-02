@@ -57,7 +57,7 @@ the app is built for, and its own extension messages get it the views a plain AC
   harness side does the same. The pinned schema is research R22
   (`wigley-agents/research/reports/2026-12-02-acp-wire-schema/` in the `ai` repo) and the client-side shapes R23
   (`2026-12-02-acp-client-side-wire/`).
-- Auri's side of the wire is `wigley-harness/docs/reference/acp.md` (branch `acp-server` until it lands): the one
+- Auri's side of the wire is `wigley-harness/docs/reference/acp.md` in the `ai` repo's `main`: the one
   source for every `_auri/` method and `_meta.auri` field this doc names. One Auri process holds one ACP session, so a
   second `session/new` answers -32602 and Auri's `/clear` goes as prompt text.
 - One message per line on stdin and stdout. stderr is the agent's log. The adapter's request ids are strings
@@ -107,6 +107,9 @@ the app is built for, and its own extension messages get it the views a plain AC
   rule's keys gain dotted paths. `waiting` shows that an ask is pending.
 - `interrupt` sends `session/cancel`. The open prompt answers `cancelled` and the process stays. The contract's
   grace applies, and a second interrupt within the grace ends the process.
+- Auri's world can end while stdin is open (a `/quit` or `/exit` line, or a fault): pending prompts answer
+  `cancelled`, later requests answer -32002, and the process exits 0, or 2 on a fault. The adapter reads the exit as
+  the session's end, as for any agent process, and an exit 2 ends it as failed.
 - **Mid-turn send.**
   - Auri takes a line sent with `now` through `_auri/steer {lineId, text, mode: steer}`. It answers `queued` (taken
     at the next iteration boundary), or `turnStarted` when no turn was running. A queued line is a plain
@@ -180,14 +183,18 @@ A line the fold doesn't know becomes a `raw` entry, so nothing on the wire is si
 - `accountStatus`, `logIn` and `logOut`:
   - Auri runs `auri auth status --json` and the sign-in commands against the profile's folder. The answer
     `{signedIn, method?, providers[{id, usable, credentials}]}` names no account, so the account view shows signed in
-    or out and the method (`api_key` or `o_auth`), with no email or plan.
+    or out and the method (`api_key` or `o_auth`), with no email or plan. `method` names the kind usable at that
+    moment and can change between calls when credentials of mixed kinds rotate, so the adapter reads it on each
+    `accountStatus` call and keeps no copy.
   - Auri's sign-in types `auri auth add anthropic` (its `authMethods` terminal entry) into the session terminal.
   - A plain ACP agent reports no account. Its sign-in types the agent's `authMethods` terminal command into the
     session terminal.
 - `ask`: Auri runs the one-shot `auri --prompt "<line>" [--system <text> | --system-file <path>] --no-tools` against
   the profile's `AURI_HOME`, the reply read from stdout (`wigley-harness/docs/reference/commands.md` § `--prompt`).
-  - The adapter turns every `PromptOutput` piece but `Reply` off on the command line (`--PromptOutput:<Piece>=Off`),
-    so stdout carries the reply alone whatever the profile's settings say.
+  - The adapter sends every `PromptOutput` piece but `Reply` to stderr on the command line
+    (`--PromptOutput:<Piece>=Stderr`, `Retries` and `Notices` included, as `acp.md` § One-shot asks the caller to),
+    so stdout carries the reply alone whatever the profile's settings say, and stderr keeps the lines a rejection
+    quotes.
   - Exit 0 is the answer; exit 1 (a turn not completed) and 2 (a failure) reject with stderr's last lines.
   - Instructions longer than a command line go through `--system-file`, written to a temp file the adapter removes.
   - A line that starts with `/` would run as a command, so the adapter rejects such a prompt rather than send it.
