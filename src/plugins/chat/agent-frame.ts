@@ -28,20 +28,38 @@ export function readAgentFrame(
     return null;
   }
   return {
-    from: match[1].replace(/\\(.)/g, '$1'),
+    from: unescapedSenderName(match[1]),
     body: text.slice(newline + 1),
   };
 }
 
-// The name a frame gives its sender: the title, else the label, else the id,
-// with whitespace runs collapsed, capped, and `\` and `"` escaped.
+// The name a sender goes by: the title, else the label, else the id, with
+// whitespace runs collapsed and capped.
+export function senderDisplayName(
+  title: string | null,
+  label: string | null,
+  sessionId: string,
+): string {
+  return cleanedName(title) || cleanedName(label) || sessionId;
+}
+
+// The name a frame gives its sender: `senderDisplayName`, escaped.
 export function frameSenderName(
   title: string | null,
   label: string | null,
   sessionId: string,
 ): string {
-  const name = cleanedName(title) || cleanedName(label) || sessionId;
+  return escapedSenderName(senderDisplayName(title, label, sessionId));
+}
+
+// `name` with `\` and `"` escaped, so it sits inside a frame line's quotes.
+export function escapedSenderName(name: string): string {
   return name.replace(/[\\"]/g, '\\$&');
+}
+
+// A frame line's quoted name with its escapes undone.
+export function unescapedSenderName(quoted: string): string {
+  return quoted.replace(/\\(.)/g, '$1');
 }
 
 function cleanedName(name: string | null): string {

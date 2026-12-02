@@ -22,6 +22,7 @@ export function chatInfo(
     worktrees: [],
     headless: false,
     userStopped: false,
+    hidesNotices: false,
     ...fields,
   };
 }

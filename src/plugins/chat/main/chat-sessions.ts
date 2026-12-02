@@ -9,6 +9,7 @@ import {
   CONTROL_ROLES,
   type ChatEntry,
   type HarnessProfile,
+  type MessageNotice,
   type PermissionDecision,
   type ProcessActivity,
   type SessionControl,
@@ -40,6 +41,7 @@ import { isSameJson } from '../../../shared/json';
 import { createListeners } from '../../../shared/listeners';
 import { readAgentFrame } from '../agent-frame';
 import { refusalOf } from '../image-rules';
+import { frameNotice } from '../notice-frame';
 import { isWorkRunning } from '../session-work';
 import {
   type AgentSession,
@@ -58,6 +60,7 @@ import {
   HEADLESS_NOTE,
   type HistoryLoad,
   type LaunchRequest,
+  type NoticeHidingHandle,
   type PastSessionRow,
   type PermissionAnswer,
   type PoolProvider,
@@ -164,6 +167,8 @@ export interface InstructionsRow {
 export type RowInstructionsReader = (row: InstructionsRow) => string | null;
 
 export type SendPrefixReader = (row: { rowId: string }) => SendPrefix | null;
+
+export type NoticeHidingReader = (row: { rowId: string }) => boolean;
 
 export interface ChatSessions {
   sessions(): ChatSessionState[];
@@ -348,6 +353,10 @@ export interface ChatSessions {
   // once from a harness that reports no delivery; a local command sets none. A
   // row waiting on its harness rejects with
   // `<label> is not loaded. Send again once it is.` before anything queues.
+  // A message with a notice fires `noticeSent` at the call, once its refusal
+  // passes, and is written framed (`frameNotice`); a return puts it back at the
+  // front of the queue, never in the box, and an interrupt or pull-back leaves
+  // it queued.
   send(sessionId: string, message: UserMessage): Promise<void>;
   // While the harness reports the turn running, with no compaction running and
   // no hold up, writes `message` to the agent at once and plainly, never asking
@@ -516,6 +525,18 @@ export interface ChatSessions {
   // is its own registration, and its handle removes only it; a second
   // `dispose` does nothing.
   addSendPrefix(read: SendPrefixReader): Disposable;
+  // Adds `read` to the readers a row's `hidesNotices` comes from: true while any
+  // reader still registered returns true for it. Every held row is asked again
+  // at the add, at the handle's `changed()` and at its `dispose`, and a row
+  // whose answer changed gets its `chat.session` written; `changed()` after
+  // `dispose` does nothing. A reader that throws is logged and counts as false.
+  addNoticeHiding(read: NoticeHidingReader): NoticeHidingHandle;
+  // Fires `noticeSent` for `notice` unless the row already sent it; logs and
+  // does nothing for a session chat does not hold.
+  oweNotice(sessionId: string, notice: MessageNotice): void;
+  // Fires `noticeTakenIn` for a notice the row sent and has not taken in; any
+  // other id does nothing. Logs for a session chat does not hold.
+  takeInNotice(sessionId: string, noticeId: string): void;
   // Registers `read`; each process start from now on asks the newest reader
   // still registered for its `idleCompactMinTokens`, null with none or when it
   // throws, which is logged. Its handle removes only this registration; a second
@@ -679,6 +700,9 @@ interface HeldSession {
   // The send prefix texts written by `sendIntoTurn` into a turn the agent
   // began on its own have not settled; no reader is asked for the row.
   isPrefixIntoTurnUnsettled: boolean;
+  // Notice id → how far the row's notice got in this app run; each step fires
+  // its event once.
+  messageNotices: Map<string, 'sent' | 'takenIn'>;
   // The reason of the app compaction starting or running, a hold's or
   // `compact`'s, until that compaction ends.
   compactionReason: string | null;
@@ -1014,8 +1038,14 @@ function dropPicksOfUnsetControls(
   }
 }
 
+// The message of a queued or returned row, its notice kept.
 function userMessageOf(held: UserMessage): UserMessage {
-  return { text: held.text, images: held.images };
+  const { text, images, notice } = held;
+  return notice === undefined ? { text, images } : { text, images, notice };
+}
+
+function hasNotice(message: UserMessage): boolean {
+  return message.notice !== undefined;
 }
 
 function rowOrderOf(session: HeldSession, row: QueuedMessage): number {
@@ -1134,6 +1164,30 @@ function withSendPrefix(
   return { ...message, text: `${frameHead}${led}` };
 }
 
+// What the agent gets for `message` led by `texts`, with no `notice` field: a
+// message with a notice is framed whole, its agent frame line inside the
+// block, after the texts; any other is led as `withSendPrefix` does.
+function writtenMessageOf(
+  message: UserMessage,
+  texts: readonly string[],
+): UserMessage {
+  const { text, images, notice } = message;
+  if (notice === undefined) {
+    return withSendPrefix({ text, images }, texts);
+  }
+  return { text: [...texts, frameNotice(notice, text)].join('\n\n'), images };
+}
+
+// A prefix's written part: its `text` when not '', then each `noticed` item
+// framed, joined by a blank line; '' for a prefix with neither.
+function sendPrefixTextOf(prefix: SendPrefix): string {
+  const texts = prefix.text === '' ? [] : [prefix.text];
+  for (const { notice, text } of prefix.noticed ?? []) {
+    texts.push(frameNotice(notice, text));
+  }
+  return texts.join('\n\n');
+}
+
 // Calls each prefix's `delivered` or `returned`; one that throws is logged and
 // stops none of the rest.
 function tellPrefixes(
@@ -1223,6 +1277,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   const sendGateRegistrations = new Set<{ gate: SendGate }>();
   // One object per `addSendPrefix` call, in registration order.
   const sendPrefixReaders = new Set<{ read: SendPrefixReader }>();
+  // One object per `addNoticeHiding` call still registered.
+  const noticeHidingReaders = new Set<{ read: NoticeHidingReader }>();
   // One object per `addIdleCompactThreshold` call, in registration order.
   const idleCompactRegistrations = new Set<{ read: () => number | null }>();
   // One object per `addResumeSection` call, in registration order.
@@ -1507,6 +1563,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // in the slot and the row's record until the page reports it placed: with no
   // page to hear the write, the page reads it at mount.
   function returnToBox(session: HeldSession, messages: readonly UserMessage[]) {
+    if (messages.length === 0) {
+      return;
+    }
     const returned = messages.map((message): ReturnedMessage => {
       session.returnedCount += 1;
       return {
@@ -1518,11 +1577,116 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     save();
   }
 
+  // Returns messages the row did not take in: each with a notice goes back to
+  // the front of the queue, in order, since it is the app's text, not the
+  // user's; the rest go to the box.
+  function returnMessages(
+    session: HeldSession,
+    messages: readonly UserMessage[],
+  ) {
+    requeueFirst(session, messages.filter(hasNotice));
+    returnToBox(
+      session,
+      messages.filter((message) => !hasNotice(message)),
+    );
+  }
+
+  // Puts messages at the front of the queue, in order, for the row's next
+  // write.
+  function requeueFirst(session: HeldSession, messages: readonly UserMessage[]) {
+    if (messages.length === 0) {
+      return;
+    }
+    const rows = messages.map((message) =>
+      newQueuedRow(session, userMessageOf(message), null),
+    );
+    session.slots.setQueued([...rows, ...session.slots.queued()]);
+    save();
+    log(
+      `${rows.length} message(s) with a notice queued again in session ${session.sessionId}`,
+    );
+  }
+
+  // `noticeSent` for `notice`, unless the row already sent it.
+  function reportNoticeSent(session: HeldSession, notice: MessageNotice) {
+    if (session.messageNotices.has(notice.id)) {
+      return;
+    }
+    session.messageNotices.set(notice.id, 'sent');
+    deps.emit('noticeSent', { sessionId: session.sessionId, notice });
+  }
+
+  // `noticeTakenIn` for a notice the row sent and has not taken in.
+  function reportNoticeTakenIn(session: HeldSession, noticeId: string) {
+    if (session.messageNotices.get(noticeId) !== 'sent') {
+      return;
+    }
+    session.messageNotices.set(noticeId, 'takenIn');
+    deps.emit('noticeTakenIn', { sessionId: session.sessionId, noticeId });
+  }
+
+  function reportMessageNoticeSent(session: HeldSession, message: UserMessage) {
+    if (message.notice !== undefined) {
+      reportNoticeSent(session, message.notice);
+    }
+  }
+
+  // The queued row written under `entryId`, if any, has its notice taken in.
+  function takeInRowNotice(session: HeldSession, entryId: string) {
+    const row = session.slots
+      .queued()
+      .find((queued) => queued.sentEntryId === entryId);
+    if (row?.notice !== undefined) {
+      reportNoticeTakenIn(session, row.notice.id);
+    }
+  }
+
+  // Calls each prefix's `delivered`, then reports each notice it carried sent,
+  // when new, and taken in.
+  function deliverPrefixes(
+    session: HeldSession,
+    prefixes: readonly SendPrefix[],
+  ) {
+    for (const prefix of prefixes) {
+      tellPrefixes([prefix], 'delivered', log);
+      for (const { notice } of prefix.noticed ?? []) {
+        reportNoticeSent(session, notice);
+        reportNoticeTakenIn(session, notice.id);
+      }
+    }
+  }
+
+  // Whether any reader still registered hides notices on the row; a reader
+  // that throws counts as false.
+  function hidesNoticesOf(rowId: string): boolean {
+    for (const { read } of noticeHidingReaders) {
+      try {
+        if (read({ rowId })) {
+          return true;
+        }
+      } catch (error) {
+        log(`notice hiding reader threw: ${errorText(error)}`);
+      }
+    }
+    return false;
+  }
+
+  // Asks the readers about every held row, writing `chat.session` only for a
+  // row whose answer changed.
+  function refreshHidesNotices() {
+    for (const session of held.values()) {
+      const hidesNotices = hidesNoticesOf(session.sessionId);
+      if (hidesNotices !== session.slots.info().hidesNotices) {
+        session.slots.setInfo({ hidesNotices });
+      }
+    }
+  }
+
   // Empties the queue and the written messages, and returns every message they
-  // held to the box in the order written, rows sent now or not, each written
-  // one without its send prefix texts, which go back to their owners; writes
-  // nothing when both are empty. The `sendForReview` calls following them
-  // settle null.
+  // held in the order written, as `returnMessages` does, rows sent now or not,
+  // each written one without its send prefix texts, which go back to their
+  // owners; writes nothing when both are empty. The `sendForReview` calls
+  // following them settle null.
   function returnAllHeld(session: HeldSession) {
     const queued = session.slots.queued();
     const written = [...session.writtenMessages.values()];
@@ -1552,19 +1716,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.slots.setQueued([]);
       save();
     }
-    if (messages.length > 0) {
-      returnToBox(session, messages);
-    }
+    returnMessages(session, messages);
     for (const { prefixes } of written) {
       tellPrefixes(prefixes, 'returned', log);
     }
   }
 
   // Takes every row not sent now out of the queue and returns its message to the
-  // box, oldest first; writes nothing when none is unsent.
+  // box, oldest first; writes nothing when none is unsent. A row with a notice
+  // stays queued.
   function returnUnsent(session: HeldSession) {
     const queued = session.slots.queued();
-    const unsent = queued.filter(isUnsent);
+    const unsent = queued.filter((row) => isUnsent(row) && !hasNotice(row));
     if (unsent.length === 0) {
       return;
     }
@@ -1572,7 +1735,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.rowOrders.delete(row.id);
       settleReviewNotTakenIn(session, row.id);
     }
-    session.slots.setQueued(queued.filter((row) => !isUnsent(row)));
+    session.slots.setQueued(queued.filter((row) => !unsent.includes(row)));
     save();
     returnToBox(session, unsent);
   }
@@ -1781,13 +1944,16 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // The agent took in the message written under `entryId`: a sent row for it
   // leaves the queue, and a written message is held no longer. A `sendIntoTurn`
-  // call waiting on it settles true only for `entry` carrying a delivery: a
-  // harness reporting no lifecycle gives the entry at the write, which confirms
-  // nothing. A `sendForReview` call following it settles as `takeInReview`
+  // call waiting on it settles true, and a sent row's notice is taken in, only
+  // for `entry` carrying a delivery: a harness reporting no lifecycle gives the
+  // entry at the write, which confirms nothing. A `sendForReview` call following it settles as `takeInReview`
   // says.
   function takeIn(session: HeldSession, entry: ChatEntry) {
     session.writtenMessages.delete(entry.id);
     const isConfirmed = entry.kind === 'user' && entry.delivery !== null;
+    if (isConfirmed) {
+      takeInRowNotice(session, entry.id);
+    }
     settleIntoTurn(session, entry.id, isConfirmed);
     takeInReview(session, entry);
     dropSentRow(session, entry.id);
@@ -1908,9 +2074,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // The agent dropped `message`, written under `entryId`, without taking it in:
-  // its sent row leaves the queue, and it goes back to the page once per process,
-  // unless `sendIntoTurn` wrote it, as its written record holds it, without its
-  // send prefix texts, which go back to their owners. A message written before
+  // its sent row leaves the queue, and it returns once per process, as
+  // `returnMessages` does, unless `sendIntoTurn` wrote it, as its written record
+  // holds it, without its send prefix texts, which go back to their owners. A
+  // message written before
   // a relaunch has no row and no written record here, so it goes back as the
   // harness gives it.
   function returnDropped(
@@ -1939,7 +2106,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const written = session.writtenMessages.get(entryId);
     session.writtenMessages.delete(entryId);
     dropSentRow(session, entryId);
-    returnToBox(session, [written?.message ?? message]);
+    returnMessages(session, [written?.message ?? message]);
     tellPrefixes(written?.prefixes ?? [], 'returned', log);
     log(`sent message ${entryId} returned: never taken in`);
   }
@@ -2163,10 +2330,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           compactionEnded(session, event.outcome, replay.isReplaying);
         }
       },
-      // The agent queued a written message: a `sendIntoTurn` call waiting on
-      // it settles.
+      // The agent queued a written message: its sent row's notice is taken in,
+      // and a `sendIntoTurn` call waiting on it settles.
       messageQueued(entryId) {
         if (isLive(session, processStart)) {
+          takeInRowNotice(session, entryId);
           settleIntoTurn(session, entryId, true);
         }
       },
@@ -2355,6 +2523,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         worktrees: [],
         headless: opening.headless,
         userStopped: false,
+        hidesNotices: hidesNoticesOf(sessionId),
       }),
       owned,
       hostId,
@@ -2387,6 +2556,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       isOnlyAppCompaction: false,
       wroteSinceIdle: false,
       isPrefixIntoTurnUnsettled: false,
+      messageNotices: new Map(),
       compactionReason: null,
       exit: null,
       branchReads: 0,
@@ -2542,10 +2712,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       }
       save();
     }
-    const returned = records.flatMap((record) => record.returned);
-    if (returned.length > 0) {
-      returnToBox(session, returned);
-    }
+    returnMessages(
+      session,
+      records.flatMap((record) => record.returned),
+    );
   }
 
   // Adds the worktree holding `filePath` to the row's worktrees, when it is in
@@ -3623,6 +3793,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     refuseWhileWaiting(session);
+    reportMessageNoticeSent(session, message);
     if (waits(session)) {
       followReview(session, queue(session, message).id, review);
       return;
@@ -3891,6 +4062,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return Promise.resolve(false);
     }
     refuseWhileWaiting(session);
+    reportMessageNoticeSent(session, message);
     if (!takesMessagesIntoTurn(session)) {
       log(
         `message not sent into the turn of ${sessionId}: no turn takes it in`,
@@ -3975,6 +4147,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     refuseWhileWaiting(session);
+    reportMessageNoticeSent(session, message);
     if (!takesMessagesIntoTurn(session)) {
       await sendSettled(sessionId, message, review);
       return;
@@ -4002,6 +4175,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     message: UserMessage,
     holdReason: string | null = null,
   ): QueuedMessage {
+    const row = newQueuedRow(session, message, holdReason);
+    session.slots.setQueued([...session.slots.queued(), row]);
+    return row;
+  }
+
+  // A row for `message`, stamped next in the order written.
+  function newQueuedRow(
+    session: HeldSession,
+    message: UserMessage,
+    holdReason: string | null,
+  ): QueuedMessage {
     session.queuedCount += 1;
     const row = {
       ...message,
@@ -4010,7 +4194,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       holdReason,
     };
     session.rowOrders.set(row.id, nextHeldOrder(session));
-    session.slots.setQueued([...session.slots.queued(), row]);
     return row;
   }
 
@@ -4019,19 +4202,21 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return session.heldCount;
   }
 
-  // Writes `written`, `message` itself unless a send prefix leads it, to the
-  // agent and returns the harness's id of the entry the agent adds when it
-  // takes it in, which `takeIn` matches. The title candidate is `message`'s.
+  // Writes `message` led by the send prefix `texts`, as `writtenMessageOf`
+  // frames it, to the agent and returns the harness's id of the entry the agent
+  // adds when it takes it in, which `takeIn` matches. The title candidate is
+  // `message`'s own text.
   function deliver(
     session: HeldSession,
     message: UserMessage,
     isNow = false,
-    written = message,
+    texts: readonly string[] = [],
   ): string {
     const { process } = session;
     if (process === null) {
       throw new Error(`session ${session.sessionId} has no running process`);
     }
+    const written = writtenMessageOf(message, texts);
     const entryId = isNow
       ? process.send(written, { now: true })
       : process.send(written);
@@ -4063,17 +4248,20 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     order = nextHeldOrder(session),
     prefixes: readonly SendPrefix[] = [],
   ): string {
-    const texts = prefixes.map((prefix) => prefix.text);
-    const written = withSendPrefix(message, texts);
-    const entryId = deliver(session, message, false, written);
+    const entryId = deliver(
+      session,
+      message,
+      false,
+      prefixes.map(sendPrefixTextOf),
+    );
     session.writtenMessages.set(entryId, { message, order, prefixes });
     return entryId;
   }
 
   // Delivers a message that starts a turn as `deliverWritten` does, led by the
-  // send prefix texts the readers owe the row; slash text takes none. Each
-  // kept prefix is delivered once the write returns, none when it throws.
-  // Returns the entry id.
+  // send prefix texts the readers owe the row; slash text takes none. Once the
+  // write returns, each kept prefix is delivered and the message's notice taken
+  // in; neither when it throws. Returns the entry id.
   function deliverStartingTurn(
     session: HeldSession,
     message: UserMessage,
@@ -4081,12 +4269,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   ): string {
     const prefixes = isSlashText(message.text) ? [] : readSendPrefixes(session);
     const entryId = deliverWritten(session, message, order, prefixes);
-    tellPrefixes(prefixes, 'delivered', log);
+    deliverPrefixes(session, prefixes);
+    if (message.notice !== undefined) {
+      reportNoticeTakenIn(session, message.notice.id);
+    }
     return entryId;
   }
 
-  // The non-null prefix of each reader, in registration order; none while the
-  // texts written into a turn the agent began have not settled.
+  // The prefix of each reader that has a written part, in registration order;
+  // none while the texts written into a turn the agent began have not settled.
   function readSendPrefixes(session: HeldSession): SendPrefix[] {
     if (session.isPrefixIntoTurnUnsettled) {
       return [];
@@ -4095,7 +4286,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     for (const { read } of sendPrefixReaders) {
       try {
         const prefix = read({ rowId: session.sessionId });
-        if (prefix !== null) {
+        if (prefix !== null && sendPrefixTextOf(prefix) !== '') {
           prefixes.push(prefix);
         }
       } catch (error) {
@@ -4116,14 +4307,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const { sessionId } = session;
     const message = withSendPrefix(
       { text: '', images: [] },
-      prefixes.map((prefix) => prefix.text),
+      prefixes.map(sendPrefixTextOf),
     );
     session.isPrefixIntoTurnUnsettled = true;
     void sendIntoTurn(sessionId, message)
       .then(
         (isQueued) => {
           if (isQueued) {
-            tellPrefixes(prefixes, 'delivered', log);
+            deliverPrefixes(session, prefixes);
           }
         },
         (error: unknown) => {
@@ -5307,6 +5498,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         log(`queued message ${queuedId} already sent`);
         return;
       }
+      if (hasNotice(pulled)) {
+        log(`queued message ${queuedId} carries a notice; not pulled back`);
+        return;
+      }
       session.rowOrders.delete(pulled.id);
       settleReviewNotTakenIn(session, pulled.id);
       session.slots.setQueued(queued.filter((row) => row.id !== pulled.id));
@@ -5511,6 +5706,39 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           sendPrefixReaders.delete(registration);
         },
       };
+    },
+    addNoticeHiding(read) {
+      const registration = { read };
+      noticeHidingReaders.add(registration);
+      refreshHidesNotices();
+      return {
+        changed() {
+          if (noticeHidingReaders.has(registration)) {
+            refreshHidesNotices();
+          }
+        },
+        dispose() {
+          if (noticeHidingReaders.delete(registration)) {
+            refreshHidesNotices();
+          }
+        },
+      };
+    },
+    oweNotice(sessionId, notice) {
+      const session = held.get(sessionId);
+      if (session === undefined) {
+        log(`oweNotice for unknown session ${sessionId} ignored`);
+        return;
+      }
+      reportNoticeSent(session, notice);
+    },
+    takeInNotice(sessionId, noticeId) {
+      const session = held.get(sessionId);
+      if (session === undefined) {
+        log(`takeInNotice for unknown session ${sessionId} ignored`);
+        return;
+      }
+      reportNoticeTakenIn(session, noticeId);
     },
     compact,
     addResumeSection(section) {

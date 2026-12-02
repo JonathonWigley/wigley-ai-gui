@@ -60,6 +60,7 @@ const STATE: ChatSessionState = {
   worktrees: [],
   headless: false,
   userStopped: false,
+  hidesNotices: false,
 };
 
 function writersOf(store: SlotStore): ChatSlotWriters {

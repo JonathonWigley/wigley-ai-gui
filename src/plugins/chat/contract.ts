@@ -6,6 +6,7 @@ import type {
   ChatEntry,
   ChatImage,
   CompactionTrigger,
+  MessageNotice,
   PlanRowUpdate,
   ProcessActivity,
   SessionControl,
@@ -77,6 +78,12 @@ export interface PoolProvider {
 // `changed()` says the provider's `folders` changed, so chat re-asks every
 // row's project; `dispose` removes the provider.
 export interface PoolProviderHandle extends Disposable {
+  changed(): void;
+}
+
+// `changed()` says the reader's answers changed, so chat asks it about every
+// row again; `dispose` removes the reader.
+export interface NoticeHidingHandle extends Disposable {
   changed(): void;
 }
 
@@ -256,12 +263,20 @@ export interface SendGateVerdict {
 // the write go on.
 export type SendGate = (input: SendGateInput) => SendGateVerdict | null;
 
-// Text a plugin owes a row's next turn, which leads the message that starts it.
-// Chat calls `delivered` once the write carrying `text` returns, and
-// `returned` when that message comes back to the box untaken; until
-// `delivered`, the owner still owes the text.
+// A text owed with a notice, written as `frameNotice(notice, text)`.
+export interface NoticedText {
+  notice: MessageNotice;
+  text: string;
+}
+
+// Text a plugin owes a row's next turn, which leads the message that starts it:
+// `text` when not '', then each `noticed` item framed, joined by a blank line;
+// a prefix with neither counts as none. Chat calls `delivered` once the write
+// carrying them returns, and `returned` when that message comes back to the
+// box untaken; until `delivered`, the owner still owes them.
 export interface SendPrefix {
   text: string;
+  noticed?: readonly NoticedText[];
   delivered(): void;
   returned?(): void;
 }
@@ -353,6 +368,9 @@ export interface ChatSessionInfo {
   // exit until the row's next process starts. False for every other rest, a
   // row restored at app start included. Not saved.
   userStopped: boolean;
+  // Some `addNoticeHiding` reader still registered says the row hides
+  // notices: its page draws no notice block. Not saved.
+  hidesNotices: boolean;
 }
 
 // What the slots add up to for one session.
@@ -673,6 +691,13 @@ export type HistoryLoad =
 // `turnEnded` report the harness stream instead, replays included. A listener
 // reading `chatSessionSlot` finds the new `activity` and a current
 // `activeTime`.
+// `noticeSent`: once per row and notice id in the app run, at the first `send`,
+// `sendIntoTurn` or `sendForReview` call carrying it, its `oweNotice`, or a
+// send prefix delivering it unowed.
+// `noticeTakenIn`: once per row and notice id, after its `noticeSent`, when
+// the agent took it in: a turn-starting write carrying it returned, a write
+// into a running turn was confirmed, a send prefix holding it was delivered,
+// or `takeInNotice` named it. A queued message's notice waits for its write.
 export interface ChatMainEvents extends EventShape {
   agentEvent: ChatAgentEvent;
   planUsage: { profileDir: string | null; update: PlanRowUpdate };
@@ -719,6 +744,8 @@ export interface ChatMainEvents extends EventShape {
   messageSent: { sessionId: string; entryId: string };
   turnStarted: { sessionId: string; turn: number };
   turnFinished: { sessionId: string; how: 'idle' | 'rested'; turn: number };
+  noticeSent: { sessionId: string; notice: MessageNotice };
+  noticeTakenIn: { sessionId: string; noticeId: string };
 }
 
 // The main part's exports.
@@ -901,6 +928,21 @@ export interface ChatMainExports {
   addSendPrefix(
     read: (row: { rowId: string }) => SendPrefix | null,
   ): Disposable;
+  // A row hides notices (`ChatSessionInfo.hidesNotices`) while any reader
+  // still registered returns true for it. Chat asks at the row's open, at each
+  // registration, at a handle's `changed()` and at its `dispose`; `changed()`
+  // after `dispose` does nothing. A reader that throws is logged and counts as
+  // false.
+  addNoticeHiding(
+    read: (row: { rowId: string }) => boolean,
+  ): NoticeHidingHandle;
+  // Tells chat the sender owes the row `notice` through a send prefix:
+  // `noticeSent` fires now. Logs and does nothing for a session chat does not
+  // hold.
+  oweNotice(sessionId: string, notice: MessageNotice): void;
+  // The agent took in a sent notice some other way: `noticeTakenIn` fires,
+  // once. Does nothing for a notice the row has not sent or already took in.
+  takeInNotice(sessionId: string, noticeId: string): void;
   // At each process start chat asks the newest reader still registered for the
   // context size above which the harness may compact the idle session on its
   // own; with none, or when it throws (logged), the harness keeps its default. A

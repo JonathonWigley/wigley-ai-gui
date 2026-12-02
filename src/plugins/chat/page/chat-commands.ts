@@ -397,8 +397,9 @@ export function chatCommandHandlers(
       });
     }),
     pullBackQueued: inSession((session) => {
+      // A message with a notice is the app's, which main keeps queued.
       const newest = session.state.queued.findLast(
-        (queued) => queued.sentEntryId === null,
+        (queued) => queued.sentEntryId === null && queued.notice === undefined,
       );
       if (newest === undefined) {
         log(`no pending message in ${session.name}`);

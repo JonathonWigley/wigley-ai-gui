@@ -41,11 +41,36 @@ export interface ChatImage {
   data: string;
 }
 
+// What a notice tells its reader the app brings.
+export const NOTICE_KINDS = [
+  'question',
+  'blocker',
+  'handoff',
+  'result',
+  'stopped',
+  'note',
+] as const;
+
+export type NoticeKind = (typeof NOTICE_KINDS)[number];
+
+// A message the app sends the agent on another's behalf. `id` is the
+// sender's, unique for the row in the app run, so a message sent again keeps
+// one notice.
+export interface MessageNotice {
+  id: string;
+  from: string;
+  kind: NoticeKind;
+  summary: string;
+}
+
 // What the user sends: `images` go before `text`, in order; either may be
-// empty.
+// empty. A message with `notice` is one the app sends on another's behalf:
+// chat frames its text in a notice block, and `notice` never reaches the
+// harness.
 export interface UserMessage {
   text: string;
   images: ChatImage[];
+  notice?: MessageNotice;
 }
 
 // What started a compaction: `app`, the app called `AgentProcess.compact()`; `manual`, the user sent `/compact`;

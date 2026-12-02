@@ -1,6 +1,6 @@
 # 17 — Chat notices: framed in the text, hidden on rows that hide them, reported when taken in
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses chat's write, queue, send prefix and history read, and adds the seam and events 18 consumes
 Wave: 3 · Depends on: 01, 05

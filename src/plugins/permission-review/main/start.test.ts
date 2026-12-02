@@ -94,6 +94,7 @@ function chatSession(
     worktrees: [],
     headless: false,
     userStopped: false,
+    hidesNotices: false,
     ...session,
   };
 }

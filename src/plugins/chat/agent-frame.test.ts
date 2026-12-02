@@ -3,6 +3,7 @@ import {
   frameAgentMessage,
   frameSenderName,
   readAgentFrame,
+  senderDisplayName,
 } from './agent-frame';
 
 const FRAME_OPENING = '[Message from the agent in session "Planner"';
@@ -73,29 +74,41 @@ describe('agent frame', () => {
       title: ' fix the\nlogin  bug ',
       label: 'alpha 2',
       expected: 'fix the login bug',
+      display: 'fix the login bug',
     },
     {
       given: 'a long title',
       title: 'é'.repeat(100),
       label: 'alpha 2',
       expected: `${'é'.repeat(79)}…`,
+      display: `${'é'.repeat(79)}…`,
     },
     {
       given: 'a blank title with a label',
       title: ' \n ',
       label: ' alpha\t2 ',
       expected: 'alpha 2',
+      display: 'alpha 2',
     },
     {
       given: 'a blank title and label',
       title: null,
       label: '  ',
       expected: 'row-7',
+      display: 'row-7',
+    },
+    {
+      given: 'a title with " and \\',
+      title: ' Plan  "auth" C:\\x ',
+      label: null,
+      expected: 'Plan \\"auth\\" C:\\\\x',
+      display: 'Plan "auth" C:\\x',
     },
   ])(
     'frameSenderName cleans, caps and falls back: $given',
-    ({ title, label, expected }) => {
+    ({ title, label, expected, display }) => {
       expect(frameSenderName(title, label, 'row-7')).toBe(expected);
+      expect(senderDisplayName(title, label, 'row-7')).toBe(display);
     },
   );
 });

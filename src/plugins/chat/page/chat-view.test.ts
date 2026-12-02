@@ -131,6 +131,7 @@ function stateOf(
     worktrees: [],
     headless: false,
     userStopped: false,
+    hidesNotices: false,
     compaction: null,
     ...overrides,
   };

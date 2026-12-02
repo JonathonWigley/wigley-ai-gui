@@ -176,6 +176,7 @@ function sessionInfo(
     worktrees: [],
     headless: false,
     userStopped: false,
+    hidesNotices: false,
   };
 }
 

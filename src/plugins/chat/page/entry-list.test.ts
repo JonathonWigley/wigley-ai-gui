@@ -25,6 +25,7 @@ import type {
 } from '../contract';
 import { frameAgentMessage } from '../agent-frame';
 import { chatCommand } from '../ids';
+import { frameNotice } from '../notice-frame';
 import defaultLayout from '../layouts/default/layout.js';
 import type {
   ActivityInput,
@@ -44,6 +45,7 @@ import {
   type EntryList,
   type EntryListPlace,
   type EntryListStop,
+  shownEntry,
   sourceOfLines,
 } from './entry-list';
 import { NO_FENCES } from '../../../shared/page/markdown-mount.test-support';
@@ -1536,6 +1538,26 @@ describe('pending rows', () => {
       { how: 'draw', sent: false },
       { how: 'update', sent: true },
     ]);
+  });
+
+  it('pending_NoticeOnAHidingList_DrawsNoRow', () => {
+    const { list, put } = setUpList(defaultShown());
+    list.setHidesNotices(true);
+    put(user('u1'));
+
+    list.setQueued([
+      queued('q1'),
+      {
+        ...queued('q2'),
+        notice: { id: 'n-1', from: 'Worker b', kind: 'result', summary: 's' },
+      },
+    ]);
+
+    expect(
+      drawnSlots(list.element).filter((slot) =>
+        slot.classList.contains('chat-queued-slot'),
+      ),
+    ).toHaveLength(1);
   });
 
   it('pending_HeldRow_PartGetsHoldReasonAndSkipKey', () => {
@@ -3543,5 +3565,163 @@ describe('block stops', () => {
 
     expect(second?.result).toBe('collapsed');
     expect(drawn.map(({ isOpen }) => isOpen())).toEqual([false, false]);
+  });
+});
+
+describe('notices', () => {
+  beforeEach(() => {
+    installFakeDom((name, value) => vi.stubGlobal(name, value));
+    vi.stubGlobal('getComputedStyle', () => ({ scrollPaddingBottom: '0px' }));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const RESULT = { from: 'Worker b', kind: 'result' } as const;
+  const noticeEntry = (id: string, body: string) =>
+    userText(id, frameNotice(RESULT, body));
+  const IMAGE = { mediaType: 'image/png', data: 'iVBORw0K' };
+
+  // A user layout recording each user entry it draws as `[from, text]`, by id.
+  function recordingUsers() {
+    const drawn = new Map<string, [string | null, string]>();
+    const shown = withUser<ChatLayout>(
+      defaultLayout,
+      {
+        entries: {
+          user(parent, input, kit) {
+            drawn.set(input.id, [input.from, input.text]);
+            return { element: kit.el(parent, 'div', 'recorded') };
+          },
+        },
+      },
+      'recording',
+    );
+    return { drawn, shown };
+  }
+
+  it.each<{
+    given: string;
+    entry: ChatEntry;
+    hides: boolean;
+    expected: ChatEntry | null;
+  }>([
+    {
+      given: 'no hiding, a plain entry',
+      entry: userText('u1', 'go'),
+      hides: false,
+      expected: userText('u1', 'go'),
+    },
+    {
+      given: 'no hiding, a framed entry',
+      entry: noticeEntry('u1', 'tests pass'),
+      hides: false,
+      expected: userText('u1', 'tests pass'),
+    },
+    {
+      given: 'no hiding, a framed chat.sendTo message',
+      entry: noticeEntry('u1', frameAgentMessage('Planner', 'go')),
+      hides: false,
+      expected: userText('u1', frameAgentMessage('Planner', 'go')),
+    },
+    {
+      given: 'hiding, a plain user entry',
+      entry: userText('u1', 'go'),
+      hides: true,
+      expected: userText('u1', 'go'),
+    },
+    {
+      given: 'hiding, a framed entry with no images',
+      entry: noticeEntry('u1', 'tests pass'),
+      hides: true,
+      expected: null,
+    },
+    {
+      given: 'hiding, a framed entry with images',
+      entry: { ...noticeEntry('u1', 'tests pass'), images: [IMAGE] },
+      hides: true,
+      expected: { ...userText('u1', ''), images: [IMAGE] },
+    },
+    {
+      given: "hiding, a noticed prefix then the user's text",
+      entry: userText('u1', `${frameNotice(RESULT, 'tests pass')}\n\nship it`),
+      hides: true,
+      expected: userText('u1', 'ship it'),
+    },
+    {
+      given: 'hiding, a framed entry as a history read at app start builds it',
+      entry: noticeEntry('history-3', 'tests pass'),
+      hides: true,
+      expected: null,
+    },
+    {
+      given: 'hiding, an assistant entry',
+      entry: assistant('done'),
+      hides: true,
+      expected: assistant('done'),
+    },
+  ])('shownEntry_ByRowAndEntry: $given', ({ entry, hides, expected }) => {
+    expect(shownEntry(entry, hides)).toEqual(expected);
+  });
+
+  it('notices_HiddenEntryReplyStillDraws', () => {
+    const { list, put } = setUpList(activityShown());
+    list.setHidesNotices(true);
+
+    [noticeEntry('u1', 'tests pass'), tool('t1'), assistant('done')].forEach(
+      put,
+    );
+
+    expect(slotClasses(list.element)).toEqual([
+      'chat-entry-slot chat-activity-slot',
+      'chat-entry-slot chat-step-slot hidden',
+      'chat-entry-slot is-cursor',
+    ]);
+  });
+
+  it('notices_RestartRebuild_StaysHidden', () => {
+    const { drawn, shown } = recordingUsers();
+    const { list } = setUpList(shown);
+    list.setHidesNotices(true);
+
+    list.rebuild([
+      noticeEntry('history-1', 'worker b is done'),
+      assistantText('history-2', 'noted'),
+      userText('history-3', `${frameNotice(RESULT, 'tests pass')}\n\nship it`),
+      assistantText('history-4', 'shipping'),
+    ]);
+
+    expect([...drawn]).toEqual([['history-3', [null, 'ship it']]]);
+    expect(drawnSlots(list.element)).toHaveLength(3);
+  });
+
+  it('notices_SetHidesNoticesRebuilds', () => {
+    const { list, put } = setUpList(defaultShown());
+    put(userText('u1', 'hi'));
+    put(noticeEntry('u2', 'tests pass'));
+    const counts = [drawnSlots(list.element).length];
+
+    list.setHidesNotices(true);
+    counts.push(drawnSlots(list.element).length);
+    list.setHidesNotices(false);
+    counts.push(drawnSlots(list.element).length);
+
+    expect(counts).toEqual([2, 1, 2]);
+  });
+
+  it('notices_ReceivedOnLatestDrawn', () => {
+    const { list, put } = setUpList(defaultShown());
+    list.setHidesNotices(true);
+
+    put(delivered('u1', 'received'));
+    put({ ...noticeEntry('u2', 'tests pass'), delivery: 'received' });
+
+    expect(
+      drawnSlots(list.element).map(
+        (slot) =>
+          slot.querySelector('.chat-user-delivery')?.textContent ?? null,
+      ),
+    ).toEqual(['Received']);
   });
 });

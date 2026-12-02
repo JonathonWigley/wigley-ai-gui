@@ -12,6 +12,7 @@ import {
   type CompactionTrigger,
   type HarnessProfile,
   MAIN_AGENT_ID,
+  type MessageNotice,
   type PermissionDecision,
   type ProcessActivity,
   type SessionControl,
@@ -350,6 +351,7 @@ function keptSessionInfo(rowId: string): ChatSessionInfo {
     worktrees: [],
     headless: false,
     userStopped: false,
+    hidesNotices: false,
   };
 }
 
@@ -1018,6 +1020,7 @@ describe('createChatSessions', () => {
         worktrees: [],
         headless: false,
         userStopped: false,
+        hidesNotices: false,
       },
     ]);
     expect(test.sent('sessionRunning')).toEqual([{ sessionId: ROW_ID }]);
@@ -9724,6 +9727,423 @@ describe('createChatSessions send prefix', () => {
     }).toEqual({
       written: [{ text: 'NOTE\n\nhi', images: [] }],
       failures: ['send prefix reader threw: state gone'],
+    });
+  });
+});
+
+describe('createChatSessions notices', () => {
+  const NOTICE: MessageNotice = {
+    id: 'n-1',
+    from: 'Worker b',
+    kind: 'result',
+    summary: 'tests pass',
+  };
+  const BLOCKER: MessageNotice = {
+    id: 'n-2',
+    from: 'Worker b',
+    kind: 'blocker',
+    summary: 'no clone',
+  };
+  const OPEN =
+    '[Notice from "Worker b": result — sent by the app, not typed by the user]';
+  const OPEN_BLOCKER =
+    '[Notice from "Worker b": blocker — sent by the app, not typed by the user]';
+  const CLOSE = '[End of notice]';
+  const FRAME_LINE =
+    '[Message from the agent in session "Planner" — not typed by the user]';
+
+  const noticed = (text: string): UserMessage => ({
+    text,
+    images: [],
+    notice: NOTICE,
+  });
+  const framed = (text: string) => `${OPEN}\n${text}\n${CLOSE}`;
+  const FYI: Pick<SendPrefix, 'text' | 'noticed'> = {
+    text: '',
+    noticed: [{ notice: NOTICE, text: 'fyi' }],
+  };
+
+  // Each notice event as `sent <id> w<n>` or `takenIn <id> w<n>`, `n` being
+  // how many messages the processes were written when it fired.
+  const logNoticeEvents = (test: Silent, steps: string[]) => {
+    test.setOnEmit((emitted) => {
+      if (emitted.event === 'noticeSent') {
+        steps.push(`sent ${emitted.data.notice.id} w${test.written.length}`);
+      }
+      if (emitted.event === 'noticeTakenIn') {
+        steps.push(`takenIn ${emitted.data.noticeId} w${test.written.length}`);
+      }
+    });
+  };
+
+  // A reader owing `prefix` to every row until a write delivers it, pushing
+  // `delivered` to `steps` then.
+  const owedPrefix = (
+    prefix: Pick<SendPrefix, 'text' | 'noticed'>,
+    steps: string[] = [],
+  ) => {
+    let isOwed = true;
+    return (): SendPrefix | null =>
+      isOwed
+        ? {
+            ...prefix,
+            delivered: () => {
+              steps.push('delivered');
+              isOwed = false;
+            },
+          }
+        : null;
+  };
+
+  // Breaks if an event fires twice for one id, before the write, or on a
+  // false resolve.
+  it.each<{
+    route: string;
+    act(test: Silent, steps: string[]): Promise<void> | void;
+    expected: string[];
+  }>([
+    {
+      route: 'an idle send',
+      act: async (test) => {
+        await test.chat.send(ROW_ID, noticed('tell'));
+      },
+      expected: ['sent n-1 w0', 'takenIn n-1 w1'],
+    },
+    {
+      route: 'a send queued, then written at idle',
+      act: async (test) => {
+        test.processes[0].events.activity('working');
+        await test.chat.send(ROW_ID, noticed('tell'));
+        test.processes[0].events.activity('idle');
+      },
+      expected: ['sent n-1 w0', 'takenIn n-1 w1'],
+    },
+    {
+      route: 'sendIntoTurn queued',
+      act: async (test) => {
+        test.processes[0].events.activity('working');
+        void test.chat.sendIntoTurn(ROW_ID, noticed('tell'));
+        await flush();
+        test.processes[0].events.messageQueued('user-1');
+      },
+      expected: ['sent n-1 w0', 'takenIn n-1 w1'],
+    },
+    {
+      route: 'sendIntoTurn resolving false, then send',
+      act: async (test) => {
+        await test.chat.sendIntoTurn(ROW_ID, noticed('tell'));
+        await test.chat.send(ROW_ID, noticed('tell'));
+      },
+      expected: ['sent n-1 w0', 'takenIn n-1 w1'],
+    },
+    {
+      route: 'sendForReview into the turn',
+      act: async (test) => {
+        test.processes[0].events.activity('working');
+        void test.chat.sendForReview(ROW_ID, noticed('tell'));
+        await flush();
+        test.processes[0].events.entry(
+          userEntry('user-1', framed('tell'), 'sent'),
+        );
+      },
+      expected: ['sent n-1 w0', 'takenIn n-1 w1'],
+    },
+    {
+      route: 'oweNotice, then the prefix delivered',
+      act: async (test, steps) => {
+        test.chat.oweNotice(ROW_ID, NOTICE);
+        test.chat.addSendPrefix(owedPrefix(FYI, steps));
+        await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+      },
+      expected: ['sent n-1 w0', 'delivered', 'takenIn n-1 w1'],
+    },
+    {
+      route: 'oweNotice, then takeInNotice twice',
+      act: (test) => {
+        test.chat.oweNotice(ROW_ID, NOTICE);
+        test.chat.takeInNotice(ROW_ID, NOTICE.id);
+        test.chat.takeInNotice(ROW_ID, NOTICE.id);
+      },
+      expected: ['sent n-1 w0', 'takenIn n-1 w0'],
+    },
+    {
+      route: 'a write that throws',
+      act: async (test) => {
+        test.refuseWrites(true);
+        await test.chat.send(ROW_ID, noticed('tell')).catch(() => undefined);
+      },
+      expected: ['sent n-1 w0'],
+    },
+    {
+      route: 'a prefix delivered with a notice never owed',
+      act: async (test, steps) => {
+        test.chat.addSendPrefix(owedPrefix(FYI, steps));
+        await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+      },
+      expected: ['delivered', 'sent n-1 w1', 'takenIn n-1 w1'],
+    },
+  ])('notices_SentAndTakenIn: $route', async (row) => {
+    const test = await startedSilent();
+    const steps: string[] = [];
+    logNoticeEvents(test, steps);
+
+    await row.act(test, steps);
+    await flush();
+
+    expect(steps).toEqual(row.expected);
+  });
+
+  // Breaks if the frame or its order moves, the `notice` field reaches the
+  // harness, or the title takes the frame.
+  it.each<{
+    given: string;
+    act(test: Silent): Promise<void> | void;
+    written: UserMessage[];
+    title?: string;
+  }>([
+    {
+      given: 'a message with a notice',
+      act: async (test) => {
+        await test.chat.send(ROW_ID, noticed('tell'));
+      },
+      written: [{ text: framed('tell'), images: [] }],
+      title: 'tell',
+    },
+    {
+      given: "a message from another session's agent with a notice",
+      act: async (test) => {
+        await test.chat.send(ROW_ID, noticed(`${FRAME_LINE}\nrun the tests`));
+      },
+      written: [{ text: framed(`${FRAME_LINE}\nrun the tests`), images: [] }],
+      title: 'run the tests',
+    },
+    {
+      given: 'a user message under a prefix with two noticed items',
+      act: async (test) => {
+        test.chat.addSendPrefix(
+          owedPrefix({
+            text: '',
+            noticed: [
+              { notice: NOTICE, text: 'one' },
+              { notice: BLOCKER, text: 'two' },
+            ],
+          }),
+        );
+        await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+      },
+      written: [
+        {
+          text: `${framed('one')}\n\n${OPEN_BLOCKER}\ntwo\n${CLOSE}\n\nhi`,
+          images: [],
+        },
+      ],
+      title: 'hi',
+    },
+    {
+      given: 'a prefix with text and a noticed item',
+      act: async (test) => {
+        test.chat.addSendPrefix(
+          owedPrefix({
+            text: 'NOTE',
+            noticed: [{ notice: NOTICE, text: 'one' }],
+          }),
+        );
+        await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+      },
+      written: [{ text: `NOTE\n\n${framed('one')}\n\nhi`, images: [] }],
+      title: 'hi',
+    },
+    {
+      given: 'the write into a turn the agent began on its own',
+      act: (test) => {
+        test.chat.addSendPrefix(owedPrefix(FYI));
+        test.processes[0].events.activity('working');
+      },
+      written: [{ text: framed('fyi'), images: [] }],
+    },
+    {
+      given: 'a queued message with a notice written at idle',
+      act: async (test) => {
+        test.processes[0].events.activity('working');
+        await test.chat.send(ROW_ID, noticed('q'));
+        test.processes[0].events.activity('idle');
+      },
+      written: [{ text: framed('q'), images: [] }],
+      title: 'q',
+    },
+    {
+      given: 'slash text',
+      act: async (test) => {
+        test.chat.addSendPrefix(owedPrefix(FYI));
+        await test.chat.send(ROW_ID, { text: ' /compact', images: [] });
+      },
+      written: [{ text: ' /compact', images: [] }],
+    },
+  ])('notices_WrittenText: $given', async (row) => {
+    const test = await startedSilent();
+
+    await row.act(test);
+    await flush();
+
+    expect(test.written).toStrictEqual(row.written);
+    if (row.title !== undefined) {
+      test.processes[0].events.entry(
+        userEntry('user-1', test.written[0].text, 'received'),
+      );
+      expect(test.titleCalls).toEqual([[ROW_ID, 'firstMessage', row.title]]);
+    }
+  });
+
+  const startRow = (test: ReturnType<typeof setUp>) =>
+    test.chat.start({
+      harness: FAKE_HARNESS_ID,
+      projectDir: PROJECT_DIR,
+      profile: 'personal',
+    });
+
+  // Breaks if `hidesNotices` goes stale after `changed()` or `dispose`, or a
+  // row opened or restored later misses the readers.
+  it.each<{
+    given: string;
+    act(test: ReturnType<typeof setUp>): void;
+    hides: boolean[];
+    logged?: string;
+  }>([
+    {
+      given: 'no reader',
+      act: startRow,
+      hides: [false],
+    },
+    {
+      given: 'a reader hiding the row',
+      act: (test) => {
+        startRow(test);
+        test.chat.addNoticeHiding(() => true);
+      },
+      hides: [true],
+    },
+    {
+      given: 'a reader that throws',
+      act: (test) => {
+        startRow(test);
+        test.chat.addNoticeHiding(() => {
+          throw new Error('state gone');
+        });
+      },
+      hides: [false],
+      logged: 'notice hiding reader threw: state gone',
+    },
+    {
+      given: "changed() once the reader's answer flips",
+      act: (test) => {
+        startRow(test);
+        let isHiding = false;
+        const handle = test.chat.addNoticeHiding(() => isHiding);
+        isHiding = true;
+        handle.changed();
+      },
+      hides: [true],
+    },
+    {
+      given: 'dispose',
+      act: (test) => {
+        startRow(test);
+        test.chat.addNoticeHiding(() => true).dispose();
+      },
+      hides: [false],
+    },
+    {
+      given: 'changed() after dispose',
+      act: (test) => {
+        startRow(test);
+        const handle = test.chat.addNoticeHiding(() => true);
+        handle.dispose();
+        handle.changed();
+      },
+      hides: [false],
+    },
+    {
+      given: 'a row opened after the registration',
+      act: (test) => {
+        test.chat.addNoticeHiding(({ rowId }) => rowId === ROW_ID);
+        startRow(test);
+      },
+      hides: [true],
+    },
+    {
+      given: 'a row restored after the registration',
+      act: (test) => {
+        test.chat.addNoticeHiding(() => true);
+        test.chat.restore(
+          { sessions: [record('host-a')], selectedHostSessionId: null },
+          [],
+        );
+      },
+      hides: [true],
+    },
+  ])('noticeHiding_ReadersAndChanged: $given', async (row) => {
+    const test = setUp();
+
+    row.act(test);
+    await flush();
+
+    const hides = test.chat.sessions().map((session) => session.hidesNotices);
+    expect(hides).toEqual(row.hides);
+    if (row.logged !== undefined) {
+      expect(test.logged).toContain(row.logged);
+    }
+  });
+
+  // Breaks if the app's text lands in the user's box, or a notice taken in
+  // reports so again when written again. The queue is read at the return: a
+  // clear's new process writes it at its first idle.
+  it.each<{ route: string; act(test: Silent): void }>([
+    {
+      route: 'the harness drops both',
+      act: (test) => {
+        test.processes[0].events.messageDropped('user-1', {
+          text: framed('tell'),
+          images: [],
+        });
+        test.processes[0].events.messageDropped('user-2', {
+          text: 'plain',
+          images: [],
+        });
+      },
+    },
+    {
+      route: 'the process exits before their entries arrive',
+      act: (test) => test.processes[0].events.ended({ code: 0, error: null }),
+    },
+    {
+      route: 'a clear before their entries arrive',
+      act: (test) => test.chat.clear(ROW_ID),
+    },
+  ])('notices_ReturnedToQueue: $route', async (row) => {
+    const test = await startedSilent();
+    const steps: string[] = [];
+    logNoticeEvents(test, steps);
+    await test.chat.send(ROW_ID, noticed('tell'));
+    await test.chat.send(ROW_ID, { text: 'plain', images: [] });
+
+    row.act(test);
+    const [returned] = test.chat.sessions();
+    const queue = returned.queued.map(({ text, notice }) => ({ text, notice }));
+    const box = returned.returned.map(({ text }) => text);
+    await flush();
+    await test.chat.send(ROW_ID, { text: 'next', images: [] });
+    await flush();
+
+    expect({
+      queue,
+      box,
+      rewritten: test.written[2],
+      steps,
+    }).toStrictEqual({
+      queue: [{ text: 'tell', notice: NOTICE }],
+      box: ['plain'],
+      rewritten: { text: framed('tell'), images: [] },
+      steps: ['sent n-1 w0', 'takenIn n-1 w1'],
     });
   });
 });
