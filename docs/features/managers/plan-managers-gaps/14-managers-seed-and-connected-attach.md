@@ -1,6 +1,6 @@
 # 14 — A managers.seed drive action and a connected-row attach check
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: deep · lifecycle and async across chat, sessions and managers state: connected-session handles, awaited row waits with a 10 s timeout, and a new `sessions.ended` listener that edits the saved links
 Wave: 3 · Depends on: 06 (both list `src/plugins/managers/main/start.ts`)
@@ -189,3 +189,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit 8388ea52 · proof: diff read: addDriveActions seed and setRules, lifted page handlers, hostSessionIdOf, sessions.ended drops links; wave 3 typecheck clean · concerns: design.md The link ends lacks sessions.ended; AGENTS.md drive-actions entry lacks setRules; sessions.ended on any other owned end() path would drop links; pending host-id wait leaves a rows listener after stop; self-test group 3 keys unrun

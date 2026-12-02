@@ -1,6 +1,6 @@
 # 17 — Chat notices: framed in the text, hidden on rows that hide them, reported when taken in
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses chat's write, queue, send prefix and history read, and adds the seam and events 18 consumes
 Wave: 3 · Depends on: 01, 05
@@ -224,3 +224,5 @@ Commit: one commit for the group. No CHANGELOG line: no row hides notices until 
 that shows notices reads as before.
 
 ## Proof
+
+Commit 69f81780 e215f898 · proof: diff read: notice frame, MessageNotice, noticeSent/noticeTakenIn, addNoticeHiding, saved notices; wave 3 typecheck clean after a test-typing fix · concerns: timing-sensitive test rows (notices_ReturnedToQueue, notices_WrittenText, noticeHiding_ReadersAndChanged); a re-attach replay drop goes to the box framed; a clear requeues owed notices into the new conversation; oxfmt not run

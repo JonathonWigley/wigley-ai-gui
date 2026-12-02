@@ -1,6 +1,6 @@
 # 03 — A turn end releases only the held forms whose hand-off that turn took in
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · async release keyed on chat's turn identity, across the review hold and the agent-forms holds
 Wave: 3 · Depends on: 04 (both list `src/shared/agent-forms/form-service.ts` and its test), 01, 02 (both list `src/plugins/forms/main/start.ts`, `src/plugins/forms/main/start.test.ts` and `src/contracts/agent-forms.ts`)
@@ -141,3 +141,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit b8644988 · proof: diff read: sendForReview hand-off, per-turn release through the service, null review; wave 3 typecheck clean · concerns: handOff has no trailing catch, a throw in release is an unhandled rejection; not-held-at-release row unwritten (needs review.test.ts); oxfmt not run

@@ -196,9 +196,9 @@ groups may edit in one wave.
 - [x] [Worker chip on slim rows](10-worker-chip-on-slim-rows.md) — after 09
 
 ### Wave 3
-- [ ] [Per-form release](03-per-form-release.md) — after 01, 02, 04
-- [ ] [managers.seed and connected attach](14-managers-seed-and-connected-attach.md) — after 06
-- [ ] [Chat notices](17-chat-notices.md) — after 01, 05
+- [x] [Per-form release](03-per-form-release.md) — after 01, 02, 04
+- [x] [managers.seed and connected attach](14-managers-seed-and-connected-attach.md) — after 06
+- [x] [Chat notices](17-chat-notices.md) — after 01, 05
 
 ### Wave 4
 - [ ] [Manager notifications](18-manager-notifications.md) — after 03, 07, 14, 17
@@ -234,12 +234,16 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - 07 · deep · 527f443b · diff read: owed map via addSendPrefix, isUnread/onRead, startResting, drive post/read; wave 2 typecheck clean · concerns: AGENTS.md chatroom entry names only the seed drive action; startResting owes on a rejected send after the row ended; start.test chat fake needed addSendPrefix
 - 01 · deep · 4d0cb829 · diff read: turnCount on turn events, sendForReview behind requireHeld; wave 2 typecheck clean · concerns: agent-chat/design.md For review lacks the notReceived-null and clear cases; harnessLeft re-attach gap (replayed entry may settle a waiter)
 - 10 · hard · 0f27ec8c · diff read: SessionPart.slimBuild, kit.slimParts, workflow slim chip, worker line without project, demo samples; wave 2 typecheck clean · concerns: demo reads worker ids from managers.state in the beat's show and may race main's reply; empty slimParts holder in custom layouts; AGENTS.md managers/sessions entries unchecked for slimParts and the workflow dependency
+- 03 · deep · b8644988 · diff read: sendForReview hand-off, per-turn release through the service, null review; wave 3 typecheck clean · concerns: handOff has no trailing catch, a throw in release is an unhandled rejection; not-held-at-release row unwritten (needs review.test.ts); oxfmt not run
+- 14 · deep · 8388ea52 · diff read: addDriveActions seed and setRules, lifted page handlers, hostSessionIdOf, sessions.ended drops links; wave 3 typecheck clean · concerns: design.md The link ends lacks sessions.ended; AGENTS.md drive-actions entry lacks setRules; sessions.ended on any other owned end() path would drop links; pending host-id wait leaves a rows listener after stop; self-test group 3 keys unrun
+- 17 · deep (compile fix on the same rung) · 69f81780 e215f898 · diff read: notice frame, MessageNotice, noticeSent/noticeTakenIn, addNoticeHiding, saved notices; wave 3 typecheck clean after a test-typing fix · concerns: timing-sensitive test rows (notices_ReturnedToQueue, notices_WrittenText, noticeHiding_ReadersAndChanged); a re-attach replay drop goes to the box framed; a clear requeues owed notices into the new conversation; oxfmt not run
 ### Contract changes
 - 08: WAKING_KINDS exported from chatroom contract.ts (07 switches delivery.ts to it)
 - 09: ChipInput.nested.status typed StageStatus | null, not string (consumers 10, 20); WorkflowPageDemoDeps = SampleDemoDeps
 - 12: LedgerShowRead ok carries skipped: string[]; extra exports IntakeLedger, IntakeUnread, InitiativesSnapshot, LedgerInitiatives, writeInitiatives
 - 02: ConfirmRequest docs and FormsMainExports.confirm now on a confirm service of its own (behaviour as planned)
 - 10: the managers page reaches workflow through dependsOn.page, not reads.page, since showSample is an export
+- 17: NoticeKind derived from an exported NOTICE_KINDS const; extra exports escapedSenderName and unescapedSenderName; chat-sessions deliver's trailing parameter is now texts: readonly string[]
 ### Rulings
 - 08: unreadAsks excludes the user's thread word · group 08
 - 02: onEnd fires only for the id's live tool session · group 02
@@ -261,5 +265,12 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - 01: a clear settles every review call null; waiters re-key row id to entry id at the write · group 01
 - 10: the slim chip keeps onRowLabel as the full chip computes it · group 10
 - 10: the demo workers show sample Checklist flows, read from the managers.state slot · group 10
+- 03: the settles-late fourth row moves the form on by pass_round and a user submit (task said return_round) · group 03
+- 03: heldForm null at release counts as not-held and leaves the hold · group 03
+- 14: every made folder joins the close set as it is made; the set resets only after every close succeeds · group 14
+- 14: worker counts are whole numbers 0 to 8 · group 14
+- 17: interrupt leaves notice rows queued and pull-back refuses them · group 17
+- 17: a queued notice restored after a restart emits no noticeTakenIn in the new run · group 17
+- 17: sent-now queued rows take in their notice at the confirmed entry · group 17
 ### Review rounds
 ### Test gate
