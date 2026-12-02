@@ -92,6 +92,10 @@ away while the form waits.
   below, the bar sits above the pane's down prompt, as the sheet does.
 - Both draw through the sessions layout: the `popup` part (the frame around the plugin's element) and the
   `popupBar` part (the hidden bar), in the built-in `default` layout.
+- **A popup holds several forms, one at a time.** The popup's status is the active form's status followed by
+  `· <n> more` when other forms wait (`Naming decisions 0/2 · 2 more`); the next form shows when one ends.
+- **A form can show in a session other than its owner.** A presenter route (`docs/features/managers/design.md`
+  § Forms through a manager) moves the popup to another session. The owner's row still shows `needs you`.
 - **The scrim and the layer belong to the app.** The scrim is an app-drawn element under the popup, and the layer's
   clipping and the `inert` on every popup but the top one are app CSS and code; only the slide and the popup's
   look are the layout's. A user layout that drops the transition still gets inert and clipping.

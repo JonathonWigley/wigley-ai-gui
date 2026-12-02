@@ -434,6 +434,8 @@ Closed lists that become registrations, so a plugin adds what is hardcoded today
 
 User-facing features, those other work builds on first.
 
+- **A manager control panel** — *needs a feature plan*: one place in a manager's session to see and steer its
+  workers (state, forms waiting, rules), beyond the side bar rows.
 - **Chat holds a scrolled-up position and shows a "new messages" bubble** — *needs a feature plan*: the transcript
   jumps to the bottom only while the user is already there. Scrolled up, the user's position holds through every
   new entry, streaming text and resize, and a "new messages" bubble floats at the bottom of the transcript, above
@@ -695,6 +697,9 @@ User-facing features, those other work builds on first.
 
 Duplication and drift with no user-visible defect.
 
+- **One owner-title helper in sessions main** — *agent-ready*: forms, primer and the audio picker each write the
+  owner-title rule `editableTitle(titles) || label || id` for the `Form from <owner>` label (forms' `ownerTitle` in
+  `src/plugins/forms/main/review.ts` is one copy). A `SessionsMainExports.title(id)` helper would hold it once.
 - **One hidden rule for `.ui-scrim`** — *agent-ready*: `.ui-scrim` sets `display: grid`, which beats the `[hidden]`
   attribute, so `visual.css`, `chat.css` and explain's `preview.css` each add their own `[hidden] { display: none }`
   override. One rule in `dialog.css` beside `.ui-scrim` would serve all three.

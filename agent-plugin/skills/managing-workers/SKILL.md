@@ -212,6 +212,10 @@ Any kind of post a manager sends its own worker, by `to` or in the worker's own 
 at once, also mid-turn. A post to another manager by `to` does the same. Use a post for an instruction the worker acts
 on in its current turn; use `chat.sendTo` to start a worker that is at rest.
 
+A worker's `question`, `blocker` or `handoff` post to you, with your main agent in `to`, reaches you the same way: in
+full and at once, also mid-turn. Its `progress`, `note` and `result` posts do not interrupt you; read them with
+`chatroom_read`. A worker's stop report already tells you that it stopped.
+
 ## Setting worker rules
 
 Call `set_worker_rules` with the rules every worker must carry through clears and compaction: for example, how to route
@@ -243,7 +247,8 @@ hold through clears and compaction:
 
 - The worker's forms go to its manager first. The manager may answer them, pass them to the user, or send them back.
 - Send questions, blockers and results to the manager with `chatroom_post`, `to` naming the manager's title. Address no
-  other manager.
+  other manager. A `question`, `blocker` or `handoff` post reaches the manager in full, also mid-turn; use that kind
+  when the manager must act. A `progress` post does not interrupt it.
 - A post or message from the manager arrives in the worker's chat in full, also mid-turn. Act on it as the manager's
   instruction.
 - The worker's subagents post only to the worker. Say so in every subagent prompt.

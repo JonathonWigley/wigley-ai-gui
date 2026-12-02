@@ -2,11 +2,16 @@
 
 **Contents**
 
-- **Status** — what is built.
+- **Status** — what is built, and where.
 - **Roles and links** — a manager, its workers, how a link starts and ends, and where links are kept.
 - **The side bar** — the Managers section, folding, row tags and the slim worker row and its line.
-- **Forms through a manager** — the presenter route, the review hold, `pass_round`, the answers switch and
-  `answer_round`.
+- **Forms through a manager** — the presenter route, its hook points, the review hold, `pass_round`, the hold on the
+  user's answers and the answers switch.
+- **Model and effort** — what a tag sets on a manager's session.
+- **Worker stop reports** — what a manager gets when a worker stops.
+- **Clear and make with no Allow** — the one workflow action a manager runs on its worker without asking.
+- **Closing a worker** — the close a manager runs on its idle worker without asking.
+- **Worker rules and manager posts** — the worker note, `set_worker_rules` and the posts along a reporting line.
 - **Commands and keys** — the row actions and how an agent reaches them.
 - **The chatroom board** — the worker's manager on its board row.
 - **Decisions** — choices a future change would otherwise reopen.
@@ -19,8 +24,10 @@ reviewed it. The user settled the design on 2026-12-01; the approved look is [mo
 
 ## Status
 
-Planned in `docs/features/managers/plan-managers/`, not built yet. The `managers` plugin, the sessions and forms
-seams below and the `auri:managing-workers` skill land with that plan.
+Built. The `managers` plugin is `src/plugins/managers/`: its main part keeps the links, the stop reports, the worker
+note and the exemptions, and its page part draws the Managers section and runs the commands. The seams it uses are in
+sessions (nesting, folding, row tags, the presenter route and its hook points) and in forms (the review hold and the
+review tools). The skill is `agent-plugin/skills/managing-workers/SKILL.md`.
 
 ## Roles and links
 
@@ -30,9 +37,10 @@ seams below and the `auri:managing-workers` skill land with that plan.
   chat's `LaunchRequest.startedBy` carries the caller's row id to the `sessionOpened` event, and the `managers` plugin
   links the new row when the starter is a manager. A row action attaches any other row to a manager, or detaches it.
   A manager cannot be a worker, and a worker has one manager.
-- **The link ends** at the user's close of either row (chat's `sessionClosed`), and at the manager's untag. A worker
-  whose link ends goes back to its project group, and its forms show in its own session again. Closing a manager
-  toasts how many workers it released.
+- **The link ends** at the close of either row (sessions' `closed` event and chat's `sessionClosed`; the second event
+  of one close finds nothing), and at the manager's untag. A worker whose link ends goes back to its project group,
+  and its forms show in its own session again. A manager that ends toasts
+  `Manager "<title>" ended: <n> workers back in their projects`.
 - **Where they are kept**: the `managers` plugin's data (`managers.json`), keyed by row id, and the main slot
   `managers.state`. Chat rows keep their id through `/clear` and a relaunch, so links do too. A connected row (a
   terminal session) gets a new id each app run, so its links end at the relaunch; a link whose row is gone once
@@ -45,9 +53,9 @@ seams below and the `auri:managing-workers` skill land with that plan.
   group. A manager with no workers still sits in the section.
 - **Generic seams in sessions**: `SidebarSection` takes `placement: 'top'` and `parentOf(row)`, so a section draws
   rows nested under a parent row in the same section. Sessions owns fold state (its `uiState`, so it lasts a
-  relaunch), the fold key `za` on the list cursor and a click on the chevron. A folded parent's children leave the
-  drawn order, so the step keys and the list cursor skip them; folding with the cursor on a child moves the cursor
-  to the parent.
+  relaunch), the fold key `za` on the list cursor (`sessions.listFold`) and a click on the chevron. A folded parent's
+  children leave the drawn order, so the step keys and the list cursor skip them; folding with the cursor on a child
+  folds its parent.
 - **Row tags**: `setRowTag(sessionId, sourceId, tag | null)` puts a plugin's standing tag on a row's title line,
   beside the activity label. The manager row carries an outlined accent `Manager` tag, and `Answers forms` while the
   switch is on.
@@ -63,31 +71,46 @@ seams below and the `auri:managing-workers` skill land with that plan.
 ## Forms through a manager
 
 - **The presenter route** (sessions main, `addPresenterRoute`): for an owning session, the session whose popups
-  present its forms, whether that session's agent reviews them first (`reviews`) and whether it may answer them
-  (`answers`). The `managers` plugin registers one route: a worker's forms go to its manager. With no route a form
-  shows in its own session, as before.
+  present its forms (`presentIn`), whether that session's agent reviews them first (`reviews`) and the hooks that add
+  lines to the hand-off messages. The `managers` plugin registers one route: a worker's forms go to its manager, with
+  `reviews` true. With no route a form shows in its own session, as before.
+- **Hook points** (`src/contracts/presenter-route.ts`): `before-user` (a form reaches the presenter for review),
+  `after-user` (the user's answers reach it) and `turn-end` (the owner's turn or process ended). Each hook adds one
+  line to that point's message, in registration order. The `managers` route registers four: the answers switch's
+  state, then the pointer to `auri:managing-workers`, at `before-user`; the pointer and a check of the answers against
+  the user's earlier decisions at `after-user`; the pointer and the nudge command at `turn-end`. The pointer's text
+  is `MANAGER_REVIEW_NOTE` (`src/plugins/managers/main/review-note.ts`); forms and the stop report only add each
+  hook's line.
 - **The agent-forms service** keeps every rule keyed on the owning session: one open form per owner, the deadline,
   re-attach, hand-back, the wake and the `Approved in form:` line into the worker's own turn. Only the popup moves:
   a presented form carries both `sessionId` (the popup's session) and `ownerSessionId`. A session's popup holds
   several forms one at a time, oldest first, and moves to the next when one ends.
 - **The review hold**: a round from a worker whose route `reviews`, while the manager's process runs, does not show.
   Forms sends the manager a chat message — into its running turn, else queued — naming the worker, the round id,
-  each item with its recommendation, and the switch's state. A manager that is not running gets the form shown at
-  once, with no message. A route change (a link ending, the manager's process ending) shows each held form where the
-  new route says. When the manager's turn ends and a round it reviews is still held (it called no `pass_round`), the
-  round shows to the user in the manager's popup at once, as when the manager is not running, so a held round never
-  waits with no way out.
+  each item with its recommendation, the `before-user` hook lines and the tools to call next. A manager that is not
+  running gets the form shown at once, with no message. A route change (a link ending, the manager's process
+  ending) shows each held form where the new route says. When the manager's turn ends and a round it reviews is still
+  held (it called no `pass_round`), the round shows to the user in the manager's popup at once, as when the manager
+  is not running, so a held round never waits with no way out.
 - **Closing the manager**: the close guard keys on the owning session, so the user may close a manager while a
   worker's form shows or sends in its popup. The link ends with the close, and the form moves to the worker's own
   popup with the edits the user typed in it.
 - **`pass_round`** (manager's tool): the round id, and per item a changed recommendation or rationale. The form
   shows in the manager's popup headed `Form from <worker>`, with the manager's recommendations. The worker's own
-  round is unchanged, so its re-send still re-attaches. The user's answers return to the worker's waiting call, and
-  the manager gets a one-line copy.
-- **The answers switch** (`Answers forms`, per manager): while on, `answer_round` takes the manager's answers for
-  the items it is sure of and passes the rest. A question with an `approves` choice is always passed, so an approval
-  is always the user's own. The manager's answers pre-fill the form the user sees; when nothing is left to pass, the
-  worker's call returns the manager's answers at once, marked as the reviewer's (the saved field `answered_by`).
+  round is unchanged, so its re-send still re-attaches.
+- **The user's answers are held at the manager**: when the user submits a form that shows in the manager's popup
+  and the manager's process runs, the answers do not reach the worker's call yet. The manager gets an `after-user`
+  message with the user's picks and the form note. It calls `release_round` (round id) to send them on unchanged,
+  or `return_round` (round id and one callout per item it questions) to show the form to the user again, with the
+  answers as the draft and each callout on its item. The manager cannot change an answer. A manager whose process
+  stops, or whose turn that had the hand-off ends, releases its held answers unchanged. When the answers are not held
+  (the manager is not running), the manager gets a one-line copy of them.
+- **The answers switch** (`Answers forms`, per manager): one line in the `before-user` hand-off says whether the
+  manager may also answer design and scope questions it is sure of. `answer_round` takes the manager's answers for
+  the items it is sure of and shows the rest to the user. It refuses only an item with a choice that `approves` an
+  action, so an approval is always the user's own. The manager's answers pre-fill the form the user sees; when every
+  item is answered, the worker's call returns the manager's answers at once, marked as the reviewer's (the saved
+  field `answered_by` is `'user'` or `'reviewer'`).
 
 ## Model and effort
 
@@ -103,12 +126,42 @@ them. Untagging leaves them as they are. Workers start on the ordinary default.
 ## Worker stop reports
 
 Each time a worker's turn ends or its process exits (chat main's `turnFinished`), the `managers` plugin sends its
-manager a report — into the manager's running turn, else queued — naming the worker, its project, how it stopped and
-the closing lines of its last reply. No report goes when the worker owns an open form (the form already reaches the
-manager) or when the manager is not running (the worker keeps its own `Turn finished` mark). The manager nudges the
-worker with `run_command` `chat.sendTo` (arg `{ sessionId, text }`), which sends through chat's `send` and so starts
-a worker whose process ended; the chatroom wakes only a running session, so it does not serve here. Or the manager
-forwards the blocker to the user in a form of its own, so its row shows `needs you`.
+manager a report — into the manager's running turn, else queued — naming the worker, its project, how it stopped,
+its workflow stage and the closing lines of its last reply, then the `turn-end` hook lines of the worker's route. No
+report goes when the worker owns an open form (the form already reaches the manager) or when the manager is not
+running (the worker keeps its own `Turn finished` mark). The manager nudges the worker with `run_command`
+`chat.sendTo` (arg `{ sessionId, text }`), which sends through chat's `send` and so starts a worker whose process
+ended; the chatroom wakes only a running session, so it does not serve here. Or the manager forwards the blocker to
+the user in a form of its own, so its row shows `needs you`.
+
+## Clear and make with no Allow
+
+A manager's main agent runs, with no Allow, the action that its own linked worker's current workflow stage declares as
+`auto`, on that worker (`makeExemption`, added through `agent-commands`' `addRiskyExemption`). The exemption reads
+the real state, so a demo link never skips the Allow, and the `run_command` reply names the reason. Every other risky
+command a manager runs still asks the user.
+
+## Closing a worker
+
+A manager's main agent closes its own linked worker with `sessions.closeSession`, with no Allow, when chat holds the
+worker's row, the worker is idle (its process rests, or it is idle with no background task and no compaction) and it
+owns no open form, held or shown (`closeExemption`). Any other close asks the user. The close is the user's own
+close: it ends the link and queues the worker's retro. The skill's § Closing a worker holds the manager's steps.
+
+## Worker rules and manager posts
+
+- **The worker note** names the worker's manager by title and row id and gives the worker its rules for forms, posts
+  and subagents. A worker carries it at every process start (chat's row instructions), so it holds through `/clear`
+  and compaction. The manager's own rules follow it, set with the `set_worker_rules` tool (the manager's main agent
+  only, 6000 characters at most; an empty string clears them). The rules are kept with the manager in
+  `managers.json`.
+- **A change reaches a worker once**: a new link or a changed rule sends the note at once to a worker whose process
+  runs, and at its next turn start to a worker at rest; a dropped link sends a release line. The worker that a launch
+  just linked gets nothing extra, since its start carried the note.
+- **Posts along a reporting line** reach their reader whole and at once: a manager's post to its worker, or to
+  another manager, and a worker's `question`, `blocker` or `handoff` to its manager. The mechanics are in
+  `docs/features/chatroom/design.md` (§ Delivery, posts along a reporting line) and
+  `docs/features/agent-chat/design.md`.
 
 ## Commands and keys
 
@@ -117,8 +170,9 @@ row), else the row in focus (the side bar's cursor row while the side bar holds 
 session):
 
 - `managers.toggleManager` — `<Leader>bm`: tag or untag a manager.
-- `managers.attach` — `<Leader>ba`: pick a manager for the row from the list picker, or No manager; an agent passes
-  the manager's row id as the argument.
+- `managers.attach` — `<Leader>ba`: pick a manager for the row from the list picker, or No manager. The command
+  takes a string: `''` opens the picker, `'none'` detaches the row, any other value is the manager's row id (an
+  agent's usual call).
 - `managers.toggleAnswers` — `<Leader>bf`: flip the manager's answers switch.
 
 `za` in the Sessions list (`sessions.listFold`) folds or opens the cursor row.
@@ -132,12 +186,18 @@ its workers.
 
 - **Built in, over generic seams**: a user-folder plugin cannot nest or fold rows or record the starter. The
   `managers` plugin holds the manager knowledge; sessions gains nesting, folding, row tags and the presenter route,
-  and forms gains the review hold and two tools, none naming a manager.
+  and forms gains the review hold and the review tools, none naming a manager.
 - **Answers go straight to the worker's call**: the manager never relays answers by message, so an `approves` pick
   stays the user's own answer in the worker's turn.
+- **The user's answers stop at the manager**: a manager that reviews a form also reviews the answers before they
+  reach the worker, but cannot change them; it releases them or returns the form to the user with a callout per item.
 - **Rounds only are reviewed**: the primer and the audio picker move to the manager's popup through the same route,
   with no review hold, since their answers are the user's picks, not recommendations.
 - **The switch is visible state**: it outlives the manager's compaction and shows on its row.
+- **No Allow only for two narrow runs**: a manager's own worker's `auto` stage action, and the close of its idle
+  worker with no open form, each one exemption; every other risky command asks.
+- **A worker's stop is a report, not a post**: the manager gets a stop report for each stopped worker, so a worker's
+  `progress` post does not wake it; only a `question`, `blocker` or `handoff` post does.
 
 ## Out of scope
 
