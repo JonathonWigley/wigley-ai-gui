@@ -212,7 +212,7 @@ groups may edit in one wave.
 - [x] [Manager hub sections: Initiatives](13-manager-hub-sections.md) — after 10, 11, 12
 
 ### Wave 7
-- [ ] [Manager card, high level](20-manager-card-high-level.md) — after 10, 11, 13, 14
+- [x] [Manager card, high level](20-manager-card-high-level.md) — after 10, 11, 13, 14
 
 ### Wave 8
 - [ ] [Manager hub: Worker chat](21-manager-hub-updates.md) — after 13, 18, 20
@@ -242,6 +242,7 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - 18 · deep · 1bc6b3ee · diff read: notifications slot and store, withNotice/withTakenIn, noticeHiding on real managers, senders carry notices; wave 4 typecheck clean · concerns: design.md stop notice id lacks the :<n> counter; design.md implies demo managers hide notices; frameSenderName has no production caller; oxfmt not run
 - 11 · deep · 2f718785 · diff read: managerBase, setBases on load/commit/demo/initiatives/rows/held/waiting, bases off at untag and stop, page waiting reports; wave 5 typecheck clean · concerns: a main-only restart loses the waiting set until the page's next activity change; no log line for a stage change or a waiting report; topActivity exported from manager-foot.ts outside Files; oxfmt not run
 - 13 · deep · f4c916f6 · diff read: initiativesModel, drawSlimParts, initiatives layout part with HubKit/InitiativesKit, createHubSections, toggleHubFold; wave 6 typecheck clean · concerns: AGENTS.md managers entry lacks toggleHubFold; oxfmt not run (long template lines in hub-sections); drawSlimParts not tracked per consumer
+- 20 · hard · 6337882e · diff read: Produces present (briefBuild, briefTopRows, brief, setHeaderTag, SessionFactsInput.tags); grep managerFoot|managers.foot in src prints nothing; npm run typecheck passes · concerns: self-test hub step uses l (listShow) since chat.toggleSideParts would hide the default-shown hub; chat never forgets a closed session's header tags; .session-row--brief CSS not checked against DESIGN.md; two new sessions-parts test assumptions unrun; design.md ~123 names a Manager tag in the hub header
 ### Contract changes
 - 08: WAKING_KINDS exported from chatroom contract.ts (07 switches delivery.ts to it)
 - 09: ChipInput.nested.status typed StageStatus | null, not string (consumers 10, 20); WorkflowPageDemoDeps = SampleDemoDeps
@@ -253,6 +254,7 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - createHubSections: { initiatives, changed, dispose } → also toggleFold(sessionId, id: HubFoldId) and exports HubFoldId · why: fold state lives with the section · consumers: 21 · group 13
 - InitiativeWorkerInput.tone: ActivityTone → DotStatus from the layout host kit (same six values) · why: layouts/ may import only the layout host · consumers: none · group 13
 - drawSlimParts: also a shared drawSlimParts(parent, sessionId, rowParts, log) in sessions-parts.ts · consumers: 21 · group 13
+- 20: slimParts throw text reads 'slimParts on a row that is neither slim nor brief'; managers layout drops managerFoot and ManagerFootInput (planned); row-tags.ts moves to src/shared/page/session-tags.ts
 ### Rulings
 - 08: unreadAsks excludes the user's thread word · group 08
 - 02: onEnd fires only for the id's live tool session · group 02
@@ -290,5 +292,7 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - 13: toggleHubFold with no target acts on sessions.active (focused pane) · group 13 · group 13
 - 13: input carries both folds; the default layout drops a zero-count fold · group 13 · group 13
 - 13: changed() redraws a frame only when its input JSON or layout changed · group 13 · group 13
+- The session tag store moves to src/shared/page/session-tags.ts (check-layers bars chat importing a sessions page module); topActivity gets its own module top-activity.ts · group 20
+- Self-test hub step presses l (sessions.listShow) in place of <Leader>bh, which toggles the already-shown hub off · group 20
 ### Review rounds
 ### Test gate

@@ -1,6 +1,6 @@
 # 20 — A manager's card in the sessions side bar is high level: title, Manager flow chip, Needs you and context
 
-Status: not started
+Status: done
 Type: Task
 Rung: hard · a new sessions seam (brief rows) through the contract, the parts host and the default layout, used by
 usage, the workflow chip's slim build reused, and the managers foot and tag taken out
@@ -155,3 +155,5 @@ nothing; the managers self-test script has every edit listed under Self-test scr
 Commit: one commit for the group.
 
 ## Proof
+
+Commit 6337882e · proof: diff read: Produces present (briefBuild, briefTopRows, brief, setHeaderTag, SessionFactsInput.tags); grep managerFoot|managers.foot in src prints nothing; npm run typecheck passes · concerns: self-test hub step uses l (listShow) since chat.toggleSideParts would hide the default-shown hub; chat never forgets a closed session's header tags; .session-row--brief CSS not checked against DESIGN.md; two new sessions-parts test assumptions unrun; design.md ~123 names a Manager tag in the hub header
