@@ -1,6 +1,6 @@
 # 15 — Slim worker rows
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds a sessions seam (`SidebarSection.nestedLine`, `SessionRowInput.slim`, `RowKit.slimLine`) and swaps a
 managers layout part; its one-second tick follows `row-clock.ts`
@@ -252,3 +252,5 @@ and no file outside `src/plugins/managers/`, the skill and the docs names "manag
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 3b6405e8 · proof: diff read: SidebarSection.nestedLine, slim rows, workerLine in managers page; wave 6 typecheck clean; sessions and managers page tests pass (1048), two stale sessions-view tests fixed · concerns: tokenCount copied from the agent box layout (layouts import nothing); workerLineFacts and PREVIEW_NESTED_LINE exported for tests; slim row keeps the session-row-edge tone class with the edge hidden; sidebar-view.test.ts edited outside Files for the new line argument; long lines left for lint:fix

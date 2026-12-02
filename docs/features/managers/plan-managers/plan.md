@@ -343,7 +343,7 @@ Critical path: 03 → 06 → 07 → 13 → 14 → 10 → 11 → 12 (02 → 05 �
 - [x] [Manager model and effort](14-manager-model-effort.md) — after 07, 13 (each edits `manifest.ts` and `main/start.ts`)
 
 ### Wave 6
-- [ ] [Slim worker rows](15-slim-worker-rows.md) — after 07, 14
+- [x] [Slim worker rows](15-slim-worker-rows.md) — after 07, 14
 - [x] [Manager hook points](16-manager-hook-points.md) — after 13, 14
 - [x] [Chatroom reporting lines](19-chatroom-hierarchy.md) — after 08
 
@@ -384,6 +384,7 @@ Review base: ded611a0
 - 14 · deep · 6be57eff · diff read: pickControl in chat contract, chat-sessions and start; createManagerControls wired to the tag, turnFinished and chat.controls; typecheck clean; managers and chat tests 2849 pass · concerns: AGENTS.md chat exports line lacks pickControl (task 10); long lines for lint:fix; flush timing assumptions in pickControl and restart tests; finished applies without re-checking activity (decision 12 as written); also fixed task 01's saved-session test that skipped restore
 - 19 · hard · f13e3eee · diff read against Produces (ReportingLines, reportingRefusal in reporting-lines.ts, checked last in checkedPost); wave 6 typecheck clean; 211 chatroom tests pass · concerns: ReportingLines doc comment reworded to name no role; oxfmt may reflow test lines (lint:fix at the gate); CHANGELOG, README and AGENTS.md lines left to task 10
 - 16 · deep · 67248ad1 · diff read: PresenterRoute {presentIn, reviews, hooks}, hookLines, createManagerHooks, stop report via turn-end hooks; wave 6 typecheck clean; golden regenerated; forms, managers, sessions, primer, audio-picker tests pass · concerns: PresenterHook.line takes PresenterHookEvent & {stop: P}, since Extract over the two-point form stop gives never; hookLines calls each hook through one cast; the answers-switch-off answer_round row dropped as a duplicate; managers design.md lines 8 and 84 stale (task 11)
+- 15 · hard · 3b6405e8 · diff read: SidebarSection.nestedLine, slim rows, workerLine in managers page; wave 6 typecheck clean; sessions and managers page tests pass (1048), two stale sessions-view tests fixed · concerns: tokenCount copied from the agent box layout (layouts import nothing); workerLineFacts and PREVIEW_NESTED_LINE exported for tests; slim row keeps the session-row-edge tone class with the edge hidden; sidebar-view.test.ts edited outside Files for the new line argument; long lines left for lint:fix
 ### Contract changes
 - 13: stopReportText gains a required flow: Pick<SessionFlow,'workflow'|'stage'> | null field for the workflow line; no other task calls it.
 ### Rulings
@@ -407,5 +408,6 @@ Review base: ded611a0
 - Decisions Store 94/108: the decision command list is final (wigley-agents/tools/decision/README.md, branch decisions-store); task 10's ledger section uses it.
 - 19: the ReportingLines comment names no role (boundary rule) in place of naming managers.state · group 19
 - 16 contract change: PresenterHook.line(event: PresenterHookEvent & { stop: P }) in place of Extract<PresenterHookEvent, { stop: P }>, which is never for before-user and after-user; consumers 17, 18, 21 write hooks the same way · group 16
+- 15: two sessions-view tests stale since an earlier wave were fixed in this group (parentOf guard logs once per draw; tag order uses a non-Tag activity) · group 15
 ### Review rounds
 ### Test gate
