@@ -2,6 +2,7 @@ import type { Clock, RandomHex } from '../../../contracts/ambient';
 import type { Disposable } from '../../../contracts/disposable';
 import { type Files, readIfPresent } from '../../../contracts/files';
 import type { PluginLog } from '../../../contracts/log';
+import { cutToCodePoints } from '../../../shared/cut-to-code-points';
 import { errorText } from '../../../shared/error-text';
 import { isJsonObject, isStringArray } from '../../../shared/json';
 import { compareText } from '../../../shared/key-hints';
@@ -272,18 +273,9 @@ function characterCount(text: string): number {
   return Array.from(text).length;
 }
 
-// `text` when it holds at most `max` characters, else its first `max - 1`
-// and `…`.
-function cutTo(text: string, max: number): string {
-  const characters = Array.from(text);
-  return characters.length <= max
-    ? text
-    : characters.slice(0, max - 1).join('') + '…';
-}
-
 function firstLine(body: string): string {
   const line = body.split(/\r?\n/).find((each) => each.trim() !== '') ?? '';
-  return cutTo(line.trim(), READ_LINE_LENGTH);
+  return cutToCodePoints(line.trim(), READ_LINE_LENGTH);
 }
 
 function nameKey(name: string): string {
@@ -1226,7 +1218,7 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
           from: entry.from,
           to: [],
           kind: entry.kind,
-          body: cutTo(entry.body, deps.limits().bodyCap),
+          body: cutToCodePoints(entry.body, deps.limits().bodyCap),
           refs: entry.refs,
           replyTo: null,
           answerBy: null,

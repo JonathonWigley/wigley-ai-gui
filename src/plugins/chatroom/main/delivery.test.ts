@@ -42,6 +42,10 @@ let room: RoomService;
 let sends: [string, UserMessage][];
 let intoTurn: [string, UserMessage][];
 let takesIntoTurn: boolean;
+// When set, replaces `takesIntoTurn` as what `sendIntoTurn` does after
+// recording the call.
+let intoTurnFake: (() => Promise<boolean>) | null;
+let logged: string[];
 type ChatState = Pick<ChatSessionInfo, 'activity' | 'running'>;
 
 let chatStates: Map<string, ChatState>;
@@ -140,6 +144,8 @@ beforeEach(() => {
   sends = [];
   intoTurn = [];
   takesIntoTurn = true;
+  intoTurnFake = null;
+  logged = [];
   bodyCount = 0;
   chatStates = new Map(
     ROWS.map((id): [string, ChatState] => [
@@ -160,7 +166,7 @@ beforeEach(() => {
       }),
       sendIntoTurn: vi.fn(async (rowId: string, message: UserMessage) => {
         intoTurn.push([rowId, message]);
-        return takesIntoTurn;
+        return intoTurnFake === null ? takesIntoTurn : intoTurnFake();
       }),
     },
     reportingLines: () => ({
@@ -172,7 +178,7 @@ beforeEach(() => {
     onTurnFinished: (listener) =>
       turnsFinished.add(({ sessionId, how }) => listener(sessionId, how)),
     onSessionEnded: (listener) => sessionsEnded.add(listener),
-    log: () => undefined,
+    log: (line) => logged.push(line),
   });
 });
 
@@ -471,17 +477,19 @@ describe('startDelivery', () => {
 
   it.each<{
     case: string;
-    isWorkerAsk: boolean;
+    isAskFromReporter: boolean;
     state: ChatState;
     takes: boolean;
     thread: string | null;
     then: (() => void) | null;
+    fake?: () => Promise<boolean>;
     expectedNow: [string, string][];
     expectedAfter: [string, string][];
+    expectedLogged?: unknown[];
   }>([
     {
       case: 'idle',
-      isWorkerAsk: false,
+      isAskFromReporter: false,
       state: { activity: 'idle', running: true },
       takes: true,
       thread: null,
@@ -491,7 +499,7 @@ describe('startDelivery', () => {
     },
     {
       case: 'working',
-      isWorkerAsk: false,
+      isAskFromReporter: false,
       state: { activity: 'working', running: true },
       takes: true,
       thread: null,
@@ -501,7 +509,7 @@ describe('startDelivery', () => {
     },
     {
       case: 'working, the turn does not take it',
-      isWorkerAsk: false,
+      isAskFromReporter: false,
       state: { activity: 'working', running: true },
       takes: false,
       thread: null,
@@ -513,8 +521,43 @@ describe('startDelivery', () => {
       ],
     },
     {
+      case: 'working, the turn does not take it and the row went idle by then',
+      isAskFromReporter: false,
+      state: { activity: 'working', running: true },
+      takes: false,
+      thread: null,
+      then: null,
+      fake: async () => {
+        chatStates.set('rW', { activity: 'idle', running: true });
+        return false;
+      },
+      expectedNow: [
+        ['intoTurn', 'rW'],
+        ['send', 'rW'],
+      ],
+      expectedAfter: [
+        ['intoTurn', 'rW'],
+        ['send', 'rW'],
+      ],
+    },
+    {
+      case: 'working, writing into the turn fails',
+      isAskFromReporter: false,
+      state: { activity: 'working', running: true },
+      takes: false,
+      thread: null,
+      then: () => finishTurn('rW'),
+      fake: () => Promise.reject(new Error('turn closed')),
+      expectedNow: [['intoTurn', 'rW']],
+      expectedAfter: [
+        ['intoTurn', 'rW'],
+        ['send', 'rW'],
+      ],
+      expectedLogged: [expect.stringContaining('turn closed')],
+    },
+    {
       case: 'resting, then its turn starts',
-      isWorkerAsk: false,
+      isAskFromReporter: false,
       state: { activity: 'idle', running: false },
       takes: true,
       thread: null,
@@ -527,7 +570,7 @@ describe('startDelivery', () => {
     },
     {
       case: "working manager, the worker's question",
-      isWorkerAsk: true,
+      isAskFromReporter: true,
       state: { activity: 'working', running: true },
       takes: true,
       thread: null,
@@ -537,7 +580,7 @@ describe('startDelivery', () => {
     },
     {
       case: 'resting, empty to in its thread, then its turn starts',
-      isWorkerAsk: false,
+      isAskFromReporter: false,
       state: { activity: 'idle', running: false },
       takes: true,
       thread: 'session:rW',
@@ -551,22 +594,25 @@ describe('startDelivery', () => {
   ])(
     'linePost_ByState: $case',
     async ({
-      isWorkerAsk,
+      isAskFromReporter,
       state,
       takes,
       thread,
       then,
+      fake,
       expectedNow,
       expectedAfter,
+      expectedLogged = [],
     }) => {
-      chatStates.set(isWorkerAsk ? 'rM' : 'rW', state);
+      chatStates.set(isAskFromReporter ? 'rM' : 'rW', state);
       takesIntoTurn = takes;
+      intoTurnFake = fake ?? null;
       const delivered = (): [string, string][] => [
         ...intoTurn.map(([rowId]): [string, string] => ['intoTurn', rowId]),
         ...sends.map(([rowId]): [string, string] => ['send', rowId]),
       ];
 
-      if (isWorkerAsk) {
+      if (isAskFromReporter) {
         await post('rW', {
           kind: 'question',
           to: ['Boss'],
@@ -586,6 +632,7 @@ describe('startDelivery', () => {
       then?.();
       await settle();
       expect(delivered()).toEqual(expectedAfter);
+      expect(logged).toEqual(expectedLogged);
       expect(
         [...intoTurn, ...sends].every(([, message]) =>
           message.text.includes('\n\nRebase first.\n\n'),

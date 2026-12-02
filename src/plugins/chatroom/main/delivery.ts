@@ -123,14 +123,14 @@ function isLinePost(
   const isFromReportsTo = lines.reportsTo(rowId) === senderRow;
   const isBetweenReportedTo =
     lines.isReportedTo(senderRow) && lines.isReportedTo(rowId);
-  const isWorkerAsk =
+  const isAskFromReporter =
     lines.reportsTo(senderRow) === rowId &&
     isAddressed &&
     WAKING_KINDS.includes(message.kind as PostKind);
   return (
     (isFromReportsTo && (isAddressed || isInRowThread)) ||
     (isBetweenReportedTo && isAddressed) ||
-    isWorkerAsk
+    isAskFromReporter
   );
 }
 
