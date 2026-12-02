@@ -105,7 +105,7 @@ away while the form waits.
 - **The tab strip.** While the popup holds two or more forms, its header draws a tab strip: one tab per form, in
   popup order, the active form's tab marked. A click on a tab makes that form the active one (`selectForm` on the
   session-forms state), and so do the next and previous form commands (Keys and focus). With one form the strip is
-  hidden. When the active form ends, the next form in popup order becomes active; a new form joins the strip in
+  hidden. When the active form ends, the first form in popup order becomes active; a new form joins the strip in
   its place in that order and leaves the active form as it is, except an Allow prompt, which becomes active.
 - **A form can show in a session other than its owner.** A presenter route (`docs/features/managers/design.md`
   § Forms through a manager) moves the popup to another session. The owner's row still shows `needs you`.
