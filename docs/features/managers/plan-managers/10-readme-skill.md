@@ -1,6 +1,6 @@
 # 10 — README, changelog, AGENTS.md and skill
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: hard · writes the skill a manager agent follows, which steers how forms reach the user
 Wave: 9 · Depends on: 15, 16, 17, 21, 18, 19, 22, 23 (the new tasks; task 20 runs after this task and adds its own skill section and CHANGELOG line; see the Run log rulings from Harness 3538–3653), and 04 (the popup queue the changelog and AGENTS.md describe), 06 (the tools the skill teaches),
@@ -128,3 +128,5 @@ Done when: both pass; each item's text matches the committed code
 Commit:    one commit for the group
 
 ## Proof
+
+Commit a0c87d0c · proof: Diff read: skill read whole against the tools and texts; readme coverage 240 passed; styles, changelog and boundary checks pass. · concerns: npm run lint's layer check fails on files this run added (agent-form-fakes.test-support.ts imports src/contracts; forms start.test.ts imports chat contract; managers page start.test.ts imports the fakes): fix at the gate; oxfmt may reflow AGENTS.md and README lines (lint:fix at the gate).

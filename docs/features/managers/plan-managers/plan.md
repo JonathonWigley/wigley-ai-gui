@@ -358,7 +358,7 @@ Critical path: 03 → 06 → 07 → 13 → 14 → 10 → 11 → 12 (02 → 05 �
 - [x] [A worker carries its manager's rules at every start](23-worker-rules.md) — after 05, 13, 18
 
 ### Wave 9
-- [ ] [README, changelog, AGENTS.md and skill](10-readme-skill.md) — after every build task but 20
+- [x] [README, changelog, AGENTS.md and skill](10-readme-skill.md) — after every build task but 20
 
 ### Wave 10
 - [ ] [A manager closes its worker](20-manager-closes-worker.md) — after 18, 10 (10 creates the skill this task edits)
@@ -393,6 +393,7 @@ Review base: ded611a0
 - 09 · standard · 90f6e935 · second render stills (scratchpad render-09b) approved by the user through Harness 3782 with line 2 reordered and spend dropped; managers page tests 49 pass; typecheck clean · concerns: no managers.* drive action; fake hold cannot keep At manager up (render used fake cold + chat.holdCompactions)
 - 22 · opus-medium · e83bed12 · Diff read; npm test -- src/plugins/chatroom/ 501 passed, types clean. Typecheck of the whole tree waits for task 23's edits to land. · concerns: Empty-to post in the worker's thread skips the unread check (tracksUnread), so it may repeat once after a read; a cursor peek in room-service.ts would close it.
 - 23 · opus-high · adc0223f · Diff read; npm run typecheck clean; npm test -- src/plugins/chat/ src/plugins/managers/ src/plugins/chatroom/ scripts/readme-coverage.test.mts: 88 files, 3190 passed. · concerns: A worker closed while resting keeps its queued release line (one map entry per closed worker); link-notes copies stop-reports' sendIntoTurn-else-send pattern (one helper later); formatter not run (lint:fix at the gate); resume keeps the first system prompt, so task 12 checks a resumed worker gets the note at its turn start.
+- 10 · opus-medium · a0c87d0c · Diff read: skill read whole against the tools and texts; readme coverage 240 passed; styles, changelog and boundary checks pass. · concerns: npm run lint's layer check fails on files this run added (agent-form-fakes.test-support.ts imports src/contracts; forms start.test.ts imports chat contract; managers page start.test.ts imports the fakes): fix at the gate; oxfmt may reflow AGENTS.md and README lines (lint:fix at the gate).
 ### Contract changes
 - 13: stopReportText gains a required flow: Pick<SessionFlow,'workflow'|'stage'> | null field for the workflow line; no other task calls it.
 - 15: sessions seam grows SidebarSection.nestedLine?: SessionPart, SessionRowInput.slim, RowKit.slimLine and a line argument to SessionsParts.row (as planned; a contract change to the sessions seam other plugins can use) · consumers: 09, 11
@@ -433,5 +434,7 @@ Review base: ded611a0
 - 23: docs/features/chat/design.md does not exist; the row-reader paragraph went into docs/features/agent-chat/design.md. · group 23
 - 23: a resumed Claude conversation keeps its first request's system prompt (agent-chat design, --system-prompt-snapshot), so link-notes holds the latest note or release line for a resting worker and sends it at its next turn start. · group 23
 - 23: edits outside Files only add workerRules: '' to manager literals (demo-steps, chatroom and managers tests). · group 23
+- 10: the Decisions section runs the decision recall steps only when the decision command is on PATH and returns a domain for the session; else it reads the user's answers from the conversation (the app works for anyone). · group 10
+- 10: the manager control panel follow-up and the keymap planned marks moved to task 11 (outside 10's Files). · group 10
 ### Review rounds
 ### Test gate
