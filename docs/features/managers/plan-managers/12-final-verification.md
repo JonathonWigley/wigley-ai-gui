@@ -114,9 +114,9 @@ start a plain real Claude session `m3`, send it `Say hello.`, and leave it untag
     round and change question 1's recommendation to choice 2.` The round shows in `boss`'s popup headed
     `Form from w`, with question 1 recommending choice 2. Capture `pass-round`. Submit it: `forms.answers` for `w`
     returns `submitted`, and `boss` gets one line `The user answered "w"'s form "<heading>": …`.
-18. `answer_round` (06). With the switch off, open a round in `w` and tell `boss` to answer it with `answer_round`:
-    the tool returns `The answers switch is off for this session, so you may not answer round <round_id>. Pass it to
-    the user with pass_round.`, and the round stays held. Cancel it. Turn the switch on (`Space b f` on `boss`). Open a round of two questions with no `approves`
+18. `answer_round` (06, 16). With the switch off, open a round in `w`: the hand-off holds the switch line saying
+    the switch is off. Cancel it. Turn the switch on (`Space b f` on `boss`): the next hand-off's switch line says it
+    is on. Open a round of two questions with no `approves`
     choice in `w`; tell `boss` to answer question 1 only with `answer_round`: the round shows with question 1
     pre-filled. Open another and tell `boss` to answer every question: nothing shows, and `forms.answers` for `w`
     returns `submitted` with `answered_by: 'reviewer'`. Open a round whose question has an `approves` choice and tell
@@ -144,8 +144,22 @@ start a plain real Claude session `m3`, send it `Say hello.`, and leave it untag
     `note` to `w` with `chatroom_post`: `w`'s chat shows the full text inside its running turn (capture
     `line-post`). Detach `w` (`Space b a`, none): `w` gets `You no longer report to "boss"; its rules no longer apply.`
     With a real Claude worker, run `/compact` and ask it to quote its manager's name from its rules; record the answer
-    in the Proof.
-22. `npm run drive -- quit`.
+    in the Proof. Then a resting worker: attach `w` again, `fake: end` it, tell `boss` to call `set_worker_rules`
+    with new text, and send `w` a message: its turn gets the new note as it starts (a resume keeps the old system
+    prompt).
+22. Answers held (17, 21). Open a round in `w`; tell `boss` to pass it unchanged. Submit it as the user: `forms.answers`
+    for `w` is not `submitted` yet, and `boss` gets the answers hand-off. Tell `boss` to call `return_round` with a
+    callout on question 1: the form reopens in `boss`'s popup with the user's answers as draft and a callout box on
+    question 1 (capture `callout`). Submit again; tell `boss` to call `release_round`: `forms.answers` for `w`
+    returns `submitted` with `answered_by: 'user'`.
+23. Clear and make with no Allow (18). Put `w` at its workflow's plan-ready stage (a Large workflow; `workflow.*`
+    drive actions or a plan folder); tell `boss` to run the stage's clear-and-make action on `w` through
+    `run_command`: it runs with no Allow prompt and replies `Ran <id> with no Allow: …`. Tell `boss` to run the same
+    action on a row that is not its worker: the Allow prompt shows. Deny it.
+24. Reporting lines (19). Start a second manager `boss2` with a worker `v`. Tell `w` to post a `note` to `v`: the
+    post is refused and names `boss` as who to send it to. Tell `boss` to post a `note` to `boss2`: it lands, and
+    `boss2`'s chat shows it whole (22).
+25. `npm run drive -- quit`.
 
 Done when: steps 1 to 4 pass, and every step of B and C showed what it must show, with each capture read. The one
            allowed miss is step 20's `no choice fable` outcome, written in the Proof with the model values

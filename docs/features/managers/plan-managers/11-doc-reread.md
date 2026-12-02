@@ -3,7 +3,7 @@
 Status: not started
 Type: Task
 Rung: standard · doc-only, prose checked against committed code
-Wave: 11 · Depends on: 15, 16, 17, 21, 18, 19, 20, and 09 (the look the user signed off), 10 (the README, AGENTS.md and skill it checks the docs
+Wave: 11 · Depends on: 15, 16, 17, 21, 18, 19, 20, 22, 23, and 09 (the look the user signed off), 10 (the README, AGENTS.md and skill it checks the docs
       against), 13 (the stop report the design doc gains), 14 (the model and effort the design doc states)
 Plan: [plan.md](plan.md)
 
@@ -33,6 +33,18 @@ Steps:
    - § Forms through a manager: the saved field is `answered_by` (`'user'` or `'reviewer'`), and the hand-off's
      pointer to `auri:managing-workers` comes from the route's `reviewNote` (Ruling R2).
    - A new bullet or section for the worker stop report (Ruling R9), as task 13 built it.
+   - § Forms through a manager, as tasks 16, 17 and 21 built it: the hook points `before-user`, `after-user` and
+     `worker-turn-end`; the switch as a line in the `before-user` hand-off; `answer_round` refusing only `approves`
+     items; the user's answers held at the manager, then `release_round` or `return_round` with a callout per item.
+     Lines 8, 84 and 86 (the one-line copy) are known stale.
+   - A section "Clear and make with no Allow" (task 18): a manager's main agent runs its own worker's plan-ready
+     `auto` action with no Allow; every other risky command still asks.
+   - A section "Closing a worker" (task 20), as task 20 built it.
+   - A section "Worker rules and manager posts" (tasks 22, 23): the worker note and `set_worker_rules`, carried at
+     every process start, a change sent to a running worker at once and to a resting one at its next turn start; a
+     manager's post reaching its worker, or another manager, whole and at once. Point to
+     `docs/features/chatroom/design.md` and `docs/features/agent-chat/design.md` for the mechanics rather than
+     repeat them.
 5. `docs/features/followups.md` (Ruling R6): add one item to § Code cleanup, in the file's item format (a bold title,
    an *agent-ready* mark, one paragraph): **One owner-title helper in sessions main** — forms, primer and the audio
    picker each write the owner-title rule `editableTitle(titles) || label || id` for the `Form from <owner>` label;
