@@ -199,16 +199,18 @@ export function answersHandOffText(
 type HoldStop = HeldRound['stop'];
 
 // The `handoff` notice of a message forms sends a presenting session about the
-// owner's round: a hand-off at its stop, or the answer copy.
+// owner's round: a hand-off at its stop, or the answer copy. `sendNumber`
+// counts forms' review sends, so each send's id is new.
 export function reviewNotice(
   formId: string,
   sent: HoldStop | 'copy',
+  sendNumber: number,
   ownerTitle: string,
   heading: string,
 ): MessageNotice {
   const quoted = `"${cutToCodePoints(heading, NOTICE_HEADING_MAX)}"`;
   return {
-    id: `form:${formId}:${sent}`,
+    id: `form:${formId}:${sent}:${sendNumber}`,
     from: ownerTitle,
     kind: 'handoff',
     summary:
@@ -233,16 +235,17 @@ interface Hold {
 // route reviews and the presenting session has a chat profile and its process
 // runs; each held round or held answers go into `held` under its owner with
 // their stop, and the presenting session gets that stop's hand-off message
-// by `sendForReview`, with its `reviewNotice`. A presenting session whose process stops releases every
-// hold it presents; a turn end of it releases each hold whose hand-off that
-// turn took in, and a hand-off that no turn took in, or whose turn already
-// ended, releases its hold at once. A released round shows in the presenting
-// session's popup with the draft it opened with, and released answers go to
-// the owner's waiting call unchanged. `presenter` wraps the service's
-// presenter: a round leaves `held` when it shows or closes, and a routed round
-// the user submits whose answers are not held sends the presenting session the
-// answer copy, with its notice. `held` starts empty; `holds` is read only when a hand-off
-// settles or a turn ends.
+// by `sendForReview`, with its `reviewNotice`. A presenting session whose
+// process stops releases every hold it presents; a turn end of it releases
+// each hold whose hand-off that turn took in, and a hand-off that no turn took
+// in, or whose turn already ended, releases its hold at once. A released round
+// shows in the presenting session's popup with the draft it opened with, and
+// released answers go to the owner's waiting call unchanged. `presenter` wraps
+// the service's presenter: a round leaves `held` when it shows or closes, and
+// a routed round the user submits whose answers are not held sends the
+// presenting session the answer copy, with its notice. A release that throws
+// logs and leaves the other holds to release. `held` starts empty; `holds` is
+// read only when a hand-off settles or a turn ends.
 export function createReviewHold(deps: {
   sessions: Pick<
     SessionsMainExports,
@@ -272,6 +275,16 @@ export function createReviewHold(deps: {
   const lastFinishedTurn = new Map<string, number>();
   const listeners = new Set<() => void>();
   const running = new Map<string, boolean>();
+  let sendCount = 0;
+  const notice = (
+    formId: string,
+    sent: HoldStop | 'copy',
+    owner: string,
+    heading: string,
+  ) => {
+    sendCount += 1;
+    return reviewNotice(formId, sent, sendCount, owner, heading);
+  };
   for (const [key, info] of chatSessions.all()) {
     running.set(key, info.running);
   }
@@ -309,19 +322,23 @@ export function createReviewHold(deps: {
   // on to the owner's waiting call; a form that already moved on leaves its
   // hold.
   const release = (formId: string, hold: Hold) => {
-    const service = deps.holds();
-    let result: 'shown' | 'released' | 'not-held';
-    if (hold.stop === 'before-user') {
-      const heldForm = service.heldForm(formId);
-      result =
-        heldForm === null
-          ? 'not-held'
-          : service.present(formId, heldForm.form, null, null);
-    } else {
-      result = service.releaseAnswers(formId);
-    }
-    if (result === 'not-held') {
-      leave(formId);
+    try {
+      const service = deps.holds();
+      let result: 'shown' | 'released' | 'not-held';
+      if (hold.stop === 'before-user') {
+        const heldForm = service.heldForm(formId);
+        result =
+          heldForm === null
+            ? 'not-held'
+            : service.present(formId, heldForm.form, null, null);
+      } else {
+        result = service.releaseAnswers(formId);
+      }
+      if (result === 'not-held') {
+        leave(formId);
+      }
+    } catch (error: unknown) {
+      log(`review release of ${formId} failed: ${errorText(error)}`);
     }
   };
 
@@ -407,7 +424,7 @@ export function createReviewHold(deps: {
     handOff(form.formId, hold, {
       text,
       images: [],
-      notice: reviewNotice(form.formId, stop, title, form.form.heading),
+      notice: notice(form.formId, stop, title, form.form.heading),
     });
   };
 
@@ -449,14 +466,12 @@ export function createReviewHold(deps: {
       }
       const title = ownerTitle(sessions, form.ownerSessionId);
       const text = answerCopyText(deps.kinds(), title, form.form, end.body);
-      const notice = reviewNotice(
-        form.formId,
-        'copy',
-        title,
-        form.form.heading,
-      );
       chat
-        .send(form.sessionId, { text, images: [], notice })
+        .send(form.sessionId, {
+          text,
+          images: [],
+          notice: notice(form.formId, 'copy', title, form.form.heading),
+        })
         .catch((error: unknown) =>
           log(`answer copy not sent to ${form.sessionId}: ${errorText(error)}`),
         );

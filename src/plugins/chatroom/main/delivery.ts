@@ -9,6 +9,7 @@ import type {
   SendPrefix,
 } from '../../chat/contract';
 import {
+  isWakingKind,
   type Participant,
   participantKey,
   type PostKind,
@@ -44,7 +45,7 @@ export interface DeliveryDeps {
     RoomService,
     'onMessage' | 'unreadAddressed' | 'isUnread' | 'onRead'
   >;
-  readonly roster: Pick<Roster, 'sessions' | 'participant' | 'roomOf'>;
+  readonly roster: Pick<Roster, 'sessions' | 'participant' | 'roomOf' | 'has'>;
   readonly chat: Pick<
     ChatMainExports,
     | 'profileOf'
@@ -67,9 +68,11 @@ export interface DeliveryDeps {
 
 // What reaches a row for a message. `line` marks a post along a reporting
 // line: its text carries the message, and it may enter a running turn.
+// `startsResting` marks a worker's post that starts its resting manager.
 interface Wake {
   readonly text: string;
   readonly line: boolean;
+  readonly startsResting: boolean;
 }
 
 // A text for a row, sent or owed, for the message it came from, with that
@@ -155,7 +158,7 @@ function isReporterPost(
     senderRow !== null &&
     lines.reportsTo(senderRow) === rowId &&
     addresses(message, mainAgent) &&
-    kinds.includes(message.kind as PostKind)
+    kinds.some((kind) => kind === message.kind)
   );
 }
 
@@ -201,11 +204,12 @@ function isLinePost(
 // report to, of any kind; or a question, blocker or handoff from a session
 // that reports to it) carries the whole message instead, and reaches a running
 // turn at once. A worker's question, blocker, handoff or result to its resting
-// manager starts the manager by `send`, unless the user stopped it. Every
-// other wake or post for a busy or resting session is owed to it: chat is told
-// its notice at once, it leads the next message chat writes to start a turn
-// there (the send prefix), and what is still owed and unread at the session's
-// next idle turn end goes by `send`. Every text carries its message's notice
+// manager starts the manager by `send`, unless the user stopped it; a start
+// that fails is owed while the manager's session lives. Every other wake or
+// post for a busy or resting session is owed to it: chat is told its notice at
+// once, it leads the next message chat writes to start a turn there (the send
+// prefix), and what is still owed and unread at the session's next idle turn
+// end goes by `send`. Every text carries its message's notice
 // (`noticeOf`). A read that leaves an owed message read drops its text and
 // tells chat its notice was taken in.
 export function startDelivery(deps: DeliveryDeps): Disposable {
@@ -319,7 +323,13 @@ export function startDelivery(deps: DeliveryDeps): Disposable {
     };
   };
 
-  const send = (rowId: string, text: OwedText): void => {
+  // Sends `text` to the row by chat's `send`; with `oweOnFailure`, a send that
+  // fails while the row's session lives owes it.
+  const send = (
+    rowId: string,
+    text: OwedText,
+    { oweOnFailure }: { oweOnFailure: boolean },
+  ): void => {
     if (isStopped) {
       return;
     }
@@ -327,19 +337,8 @@ export function startDelivery(deps: DeliveryDeps): Disposable {
       .send(rowId, { text: text.text, images: [], notice: text.notice })
       .catch((error: unknown) => {
         deps.log(`chatroom wake not sent to ${rowId}: ${errorText(error)}`);
-      });
-  };
-
-  // Starts a resting manager with the post; a start that fails owes it.
-  const startResting = (rowId: string, text: OwedText): void => {
-    if (isStopped) {
-      return;
-    }
-    chat
-      .send(rowId, { text: text.text, images: [], notice: text.notice })
-      .catch((error: unknown) => {
-        deps.log(`chatroom wake not sent to ${rowId}: ${errorText(error)}`);
-        if (!isStopped) {
+        const isOwed = oweOnFailure && !isStopped && roster.has(rowId);
+        if (isOwed) {
           owe(rowId, text);
         }
       });
@@ -370,10 +369,20 @@ export function startDelivery(deps: DeliveryDeps): Disposable {
       return;
     }
     if (isIdle(rowId)) {
-      send(rowId, text);
+      send(rowId, text, { oweOnFailure: false });
     } else {
       owe(rowId, text);
     }
+  };
+
+  // Whether `message` is among those the room counts unread and addressed to
+  // `mainAgent`.
+  const isUnreadAddressed = async (
+    message: RoomMessage,
+    mainAgent: Participant,
+  ): Promise<boolean> => {
+    const unread = await room.unreadAddressed(mainAgent, message.room);
+    return unread.some((each) => isMessage(each, message.room, message.id));
   };
 
   // The wake when `message` reaches the row's main agent, else null.
@@ -385,30 +394,30 @@ export function startDelivery(deps: DeliveryDeps): Disposable {
   ): Promise<Wake | null> => {
     const ownRoom = roster.roomOf(rowId);
     const isAddressed = addresses(message, mainAgent);
-    const isAddressedAsk =
-      isAddressed && WAKING_KINDS.includes(message.kind as PostKind);
-    if (message.userWord) {
-      if (isAddressed) {
-        return { text: wakeText(message, true, ownRoom), line: false };
-      }
-      if (message.to.length === 0) {
-        const unread = await room.unreadAddressed(mainAgent, message.room);
-        if (unread.some((each) => isMessage(each, message.room, message.id))) {
-          return { text: wakeText(message, true, ownRoom), line: false };
-        }
-      }
-    }
-    const isResultToRestingManager =
+    const isUserWordToRow =
+      message.userWord &&
+      (isAddressed ||
+        (message.to.length === 0 &&
+          (await isUnreadAddressed(message, mainAgent))));
+    const startsResting =
       !isRunning(rowId) &&
-      isReporterPost(message, rowId, mainAgent, lines, ['result']);
-    if (
-      isLinePost(message, rowId, mainAgent, lines) ||
-      isResultToRestingManager
-    ) {
-      return { text: deliveredText(message, ownRoom), line: true };
+      isReporterPost(message, rowId, mainAgent, lines, MANAGER_WAKING_KINDS);
+    if (isUserWordToRow) {
+      return {
+        text: wakeText(message, true, ownRoom),
+        line: false,
+        startsResting,
+      };
     }
-    return isAddressedAsk
-      ? { text: wakeText(message, false, ownRoom), line: false }
+    if (isLinePost(message, rowId, mainAgent, lines) || startsResting) {
+      return {
+        text: deliveredText(message, ownRoom),
+        line: true,
+        startsResting,
+      };
+    }
+    return isAddressed && isWakingKind(message.kind)
+      ? { text: wakeText(message, false, ownRoom), line: false, startsResting }
       : null;
   };
 
@@ -430,16 +439,12 @@ export function startDelivery(deps: DeliveryDeps): Disposable {
         id: message.id,
         notice,
       };
-      const wakesRestingManager =
-        !isRunning(rowId) &&
-        !isUserStopped(rowId) &&
-        isReporterPost(message, rowId, mainAgent, lines, MANAGER_WAKING_KINDS);
       if (isIdle(rowId)) {
-        send(rowId, text);
+        send(rowId, text, { oweOnFailure: false });
       } else if (wake.line && isRunning(rowId)) {
         void deliverIntoTurn(rowId, text);
-      } else if (wakesRestingManager) {
-        startResting(rowId, text);
+      } else if (wake.startsResting && !isUserStopped(rowId)) {
+        send(rowId, text, { oweOnFailure: true });
       } else {
         owe(rowId, text);
       }
@@ -459,7 +464,7 @@ export function startDelivery(deps: DeliveryDeps): Disposable {
     takeIn(rowId, read);
     for (const text of entries) {
       if (!read.includes(text)) {
-        send(rowId, text);
+        send(rowId, text, { oweOnFailure: false });
       }
     }
   };

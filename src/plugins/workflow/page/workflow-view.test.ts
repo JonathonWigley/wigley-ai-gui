@@ -73,7 +73,7 @@ function actionOf(command: string): StageActionSpec {
 }
 
 // A draw whose parts each record their input and draw one `div`.
-function stubDraw(sideTitle = 'Plan') {
+function stubDraw(sideTitle = 'Plan', badgeColor = 'var(--badge)') {
   const chips: ChipInput[] = [];
   const strips: StripInput[] = [];
   const sidePanes: SidePaneInput[] = [];
@@ -84,6 +84,7 @@ function stubDraw(sideTitle = 'Plan') {
   };
   const draw: WorkflowDraw = {
     sideTitle,
+    badgeColor,
     chip(parent, input) {
       chips.push(input);
       return part(parent);
@@ -100,13 +101,14 @@ function stubDraw(sideTitle = 'Plan') {
   return { draw, chips, strips, sidePanes };
 }
 
-// A workflow `id` over a stub draw, holding one stage `build`.
+// A workflow `id` over a stub draw whose badge colour is `var(--badge-<id>)`,
+// holding one stage `build`.
 function stubWorkflow(
   id: string,
   stage: PageStage = stageOf('build', 'Build', 10),
   fields: Partial<PageWorkflow> = {},
 ) {
-  const drawn = stubDraw();
+  const drawn = stubDraw('Plan', `var(--badge-${id})`);
   const runAction = vi.fn(async () => undefined);
   const workflow: PageWorkflow = {
     id,
@@ -953,22 +955,23 @@ describe('workflow view on a base', () => {
   };
 
   // A view over the Checklist flow, a Manager whose `managing` stage shows the
-  // open count, and a Small whose `build` stage is `runStatus` with the main
-  // action `go` and a `5s` countdown.
+  // open count beside a stepper stage `wrap`, and a Small whose `build` stage
+  // is `runStatus` with the main action `go` and a `5s` countdown.
   function setUpBase(runStatus: StageStatus = 'running') {
     const setup = setUp();
     const checklist = stubWorkflow(
       CHECKLIST_WORKFLOW_ID,
       stageOf(CHECKLIST_STAGE, 'Work', 0),
     );
-    const manager = stubWorkflow(
-      'manager',
-      stageOf('managing', 'Managing', 0, {
-        inStepper: false,
-        chipProgress: (flow) => ` · ${flow.base?.open} open`,
-      }),
-      { badge: 'Mg', label: 'Manager' },
-    );
+    const managing = stageOf('managing', 'Managing', 0, {
+      inStepper: false,
+      chipProgress: (flow) => ` · ${flow.base?.open} open`,
+    });
+    const manager = stubWorkflow('manager', managing, {
+      badge: 'Mg',
+      label: 'Manager',
+      stages: [managing, stageOf('wrap', 'Wrap', 1)],
+    });
     const small = stubWorkflow(
       'small',
       stageOf('build', 'Build', 10, {
@@ -1000,6 +1003,7 @@ describe('workflow view on a base', () => {
       flow: BASE_OVER_SMALL,
       nested: {
         badge: 'S',
+        badgeColor: 'var(--badge-small)',
         workflowLabel: 'Small',
         label: 'Build',
         progress: '',
@@ -1135,6 +1139,7 @@ describe('workflow view on a base', () => {
       expect(manager.strips.at(-1)).toMatchObject({
         label: 'Managing',
         countdown: null,
+        steps: [],
         actions: [],
         hasChecklist: false,
       });

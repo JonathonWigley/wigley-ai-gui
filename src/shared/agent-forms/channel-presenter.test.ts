@@ -416,6 +416,61 @@ describe('createAgentFormChannelPresenter', () => {
     });
   });
 
+  // Breaks if the row names a form the popup shows behind a leading one: a
+  // plain form shown after it, or the oldest form left as another closes.
+  it.each([
+    {
+      case: 'a plain form shown behind a leading one',
+      shows: [
+        { formId: 'fl', owner: 'app-l', leads: true },
+        { formId: 'fc', owner: 'app-c', leads: false },
+      ],
+      closes: [] as string[],
+      marked: ['lead'],
+    },
+    {
+      case: 'a close leaving the oldest form and a leading one',
+      shows: [
+        { formId: 'fa', owner: 'app-a', leads: false },
+        { formId: 'fc', owner: 'app-c', leads: false },
+        { formId: 'fl', owner: 'app-l', leads: true },
+      ],
+      closes: ['fc'],
+      marked: ['alpha', 'gamma', 'lead', 'lead'],
+    },
+  ])('rowMark_LeadingFormOpen_NamesIt: $case', ({ shows, closes, marked }) => {
+    const { marks, presenter } = setUp(
+      new Map([
+        ['app-a', 'alpha'],
+        ['app-c', 'gamma'],
+        ['app-l', 'lead'],
+      ]),
+    );
+    for (const { formId, owner, leads } of shows) {
+      presenter.show(
+        {
+          ...FORM,
+          formId,
+          sessionId: 'app-b',
+          ownerSessionId: owner,
+          ...(leads ? { leads: true as const } : {}),
+        },
+        fakeListener().listener,
+      );
+    }
+
+    for (const formId of closes) {
+      presenter.close(formId);
+    }
+
+    expect(marks).toEqual(
+      marked.map((label) => ({
+        text: `Round from ${label}`,
+        action: 'answer',
+      })),
+    );
+  });
+
   it('serves open forms with their latest draft and passes drafts on', () => {
     const { presenter, openForms, saveDraft } = setUp();
     const { listener, drafts } = fakeListener();

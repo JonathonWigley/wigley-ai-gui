@@ -19,6 +19,7 @@ import {
   ENTRY_KINDS,
   type EntryKind,
   isParticipant,
+  isWakingKind,
   MESSAGE_REF_TYPES,
   type MessageRef,
   type NewMessage,
@@ -31,7 +32,6 @@ import {
   type RowAsks,
   sessionThread,
   USER_PARTICIPANT,
-  WAKING_KINDS,
 } from '../contract';
 import { claimPathsOverlap, normalizeClaimPath } from './claim-paths';
 import { type ReportingLines, reportingRefusal } from './reporting-lines';
@@ -296,7 +296,7 @@ function names(message: RoomMessage, key: string): boolean {
 }
 
 function isWaking(message: RoomMessage): boolean {
-  return (WAKING_KINDS as readonly string[]).includes(message.kind);
+  return isWakingKind(message.kind);
 }
 
 function isMainAgent(participant: Participant): boolean {

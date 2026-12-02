@@ -57,7 +57,13 @@ function fakeKit(): WorkflowKit {
     actionButton: (parent, action) =>
       part(parent, `action:${action.label}`) as HTMLButtonElement,
     tag: (parent, text) => part(parent, `tag:${text}`),
-    badge: (parent, letter, label) => part(parent, `badge:${letter}:${label}`),
+    badge: (parent, letter, label, color) =>
+      part(
+        parent,
+        color === undefined
+          ? `badge:${letter}:${label}`
+          : `badge:${letter}:${label}:${color}`,
+      ),
     stageTag: (parent, label, status) =>
       part(parent, `stage:${label}:${status}`),
     meter: (parent, percent) => part(parent, `meter:${percent}`),
@@ -189,8 +195,8 @@ describe('default layout chip', () => {
     },
   );
 
-  // Breaks: the claimed run drawn before its base, after the countdown, or
-  // outside its own smaller wrapper.
+  // Breaks: the claimed run drawn before its base, after the countdown,
+  // outside its own smaller wrapper, or in the base's badge colour.
   it('chip_Nested_DrawsAfterTheBaseTag', () => {
     const parent = new FakeElement('parent');
 
@@ -205,6 +211,7 @@ describe('default layout chip', () => {
         countdown: '9s',
         nested: {
           badge: 'S',
+          badgeColor: 'var(--small)',
           workflowLabel: 'Small',
           label: 'Build',
           progress: '',
@@ -218,7 +225,7 @@ describe('default layout chip', () => {
       'badge:Mg:Manager',
       'stage:Managing · 2 open:running',
       'el:workflow-chip-nested',
-      'badge:S:Small',
+      'badge:S:Small:var(--small)',
       'stage:Build:running',
       'countdown:9s',
     ]);
@@ -238,6 +245,7 @@ describe('default layout chip', () => {
         mainAction: MAIN_ACTION,
         nested: {
           badge: 'S',
+          badgeColor: 'var(--small)',
           workflowLabel: 'Small',
           label: 'Build',
           progress: '',
@@ -277,11 +285,20 @@ describe('default layout strip', () => {
       stepId: 'review',
       parts: ['mark:running', 'el:workflow-status-line'],
     },
+    {
+      name: 'no plan, no steps (a base alone)',
+      hasChecklist: false,
+      stepId: null,
+      parts: ['mark:running', 'el:workflow-status-line'],
+    },
   ])('strip_DrawsThePinnedParts ($name)', ({ hasChecklist, stepId, parts }) => {
     const parent = new FakeElement('parent');
     const input: StripInput = {
       ...stripInput(hasChecklist),
-      steps: [{ id: stepId, label: stepId, state: 'running', progress: '' }],
+      steps:
+        stepId === null
+          ? []
+          : [{ id: stepId, label: stepId, state: 'running', progress: '' }],
     };
 
     const drawnParts = drawn(layout.strip(asHtml(parent), input, fakeKit()));

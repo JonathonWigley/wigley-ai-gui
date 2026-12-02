@@ -37,6 +37,11 @@ export const WAKING_KINDS: readonly PostKind[] = [
   'handoff',
 ];
 
+// Whether a message of `kind` wakes the agent its post names in `to`.
+export function isWakingKind(kind: PostKind | EntryKind): boolean {
+  return WAKING_KINDS.some((waking) => waking === kind);
+}
+
 export const ENTRY_KINDS: readonly EntryKind[] = [
   'dispatch',
   'hand-back',

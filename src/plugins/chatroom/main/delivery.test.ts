@@ -60,6 +60,8 @@ let takesIntoTurn: boolean;
 let intoTurnFake: (() => Promise<boolean>) | null;
 // When set, `send` records the call and rejects with this error.
 let sendError: Error | null;
+// When set, `send` runs it with the row id before it settles.
+let duringSend: ((rowId: string) => void) | null;
 // Each `oweNotice` call, and each `takeInNotice` call as [row id, notice id].
 let owedNotices: [string, MessageNotice][];
 let takenIn: [string, string][];
@@ -226,6 +228,7 @@ beforeEach(() => {
   takesIntoTurn = true;
   intoTurnFake = null;
   sendError = null;
+  duringSend = null;
   owedNotices = [];
   takenIn = [];
   hearsReads = true;
@@ -259,6 +262,7 @@ beforeEach(() => {
       profileOf: (rowId) => PROFILES[rowId] ?? null,
       send: vi.fn(async (rowId: string, message: UserMessage) => {
         sends.push([rowId, message]);
+        duringSend?.(rowId);
         if (sendError !== null) {
           throw sendError;
         }
@@ -881,20 +885,53 @@ describe('startDelivery', () => {
     },
   );
 
-  it('linePost_RestingManagerSendRejects_Owed', async () => {
-    chatStates.set('rM', RESTING);
-    sendError = new Error('profile missing');
+  // Breaks if a failed start is dropped, or owed to a session that ended
+  // before the failure.
+  it.each<{
+    given: string;
+    endsDuringSend: boolean;
+    owed: string | null;
+    owedNotices: [string, MessageNotice][];
+  }>([
+    {
+      given: 'the manager lives',
+      endsDuringSend: false,
+      owed: WORKER_QUESTION,
+      owedNotices: [
+        ['rM', notice(ROOM, 1, 'Worker', 'question', 'Rebase first.')],
+      ],
+    },
+    {
+      given: "the manager's session ended before the rejection",
+      endsDuringSend: true,
+      owed: null,
+      owedNotices: [],
+    },
+  ])(
+    'linePost_RestingManagerSendRejects_Owed: $given',
+    async ({ endsDuringSend, owed, owedNotices: expectedNotices }) => {
+      chatStates.set('rM', RESTING);
+      sendError = new Error('profile missing');
+      if (endsDuringSend) {
+        duringSend = (rowId) => {
+          roster.ended(rowId);
+          sessionsEnded.tell(rowId);
+        };
+      }
 
-    await post('rW', { kind: 'question', to: ['Boss'], body: 'Rebase first.' });
-    await settle();
+      await post('rW', {
+        kind: 'question',
+        to: ['Boss'],
+        body: 'Rebase first.',
+      });
+      await settle();
 
-    expect(sends.map(([rowId]) => rowId)).toEqual(['rM']);
-    expect(logged).toEqual([expect.stringContaining('profile missing')]);
-    expect(owedText('rM')).toBe(WORKER_QUESTION);
-    expect(owedNotices).toEqual([
-      ['rM', notice(ROOM, 1, 'Worker', 'question', 'Rebase first.')],
-    ]);
-  });
+      expect(sends.map(([rowId]) => rowId)).toEqual(['rM']);
+      expect(logged).toEqual([expect.stringContaining('profile missing')]);
+      expect(owedText('rM')).toBe(owed);
+      expect(owedNotices).toEqual(expectedNotices);
+    },
+  );
 
   // Each row owes rW the manager's post #1, which its main agent then reads.
   // `isReadHeard` false keeps the read from delivery's `onRead`, so only the

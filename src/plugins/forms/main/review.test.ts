@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import type { UserMessage } from '../../../contracts/agent';
+import type { AgentFormHolds } from '../../../contracts/agent-forms';
+import type { PresenterRoute } from '../../../contracts/presenter-route';
+import type { ChatMainExports } from '../../chat/contract';
 import type { SessionsMainExports } from '../../sessions/contract';
 import type {
   AnswerEntry,
   FindingAnswerEntry,
   FormBody,
+  HeldRound,
   Round,
 } from '../contract';
 import { useBuiltInFindingOrigins } from '../finding-origins.test-support';
@@ -11,6 +16,7 @@ import { BUILT_IN_KINDS } from './kinds/formats';
 import {
   answerCopyText,
   answersHandOffText,
+  createReviewHold,
   handOffText,
   ownerTitle,
   reviewNotice,
@@ -389,36 +395,222 @@ describe('reviewNotice', () => {
       given: 'a held round',
       sent: 'before-user',
       heading: 'Pick',
-      id: 'form:round-1:before-user',
+      id: 'form:round-1:before-user:3',
       summary: 'form "Pick" waits for review',
     },
     {
       given: 'held answers',
       sent: 'after-user',
       heading: 'Pick',
-      id: 'form:round-1:after-user',
+      id: 'form:round-1:after-user:3',
       summary: 'the user answered "Pick"',
     },
     {
       given: 'the answer copy',
       sent: 'copy',
       heading: 'Pick',
-      id: 'form:round-1:copy',
+      id: 'form:round-1:copy:3',
       summary: 'the user answered "Pick"',
     },
     {
       given: 'a heading of 250 code points',
       sent: 'before-user',
       heading: '😀'.repeat(250),
-      id: 'form:round-1:before-user',
+      id: 'form:round-1:before-user:3',
       summary: `form "${'😀'.repeat(199)}…" waits for review`,
     },
   ])('reviewNotice_Fields: $given', ({ sent, heading, id, summary }) => {
-    expect(reviewNotice('round-1', sent, 'Worker title', heading)).toEqual({
+    expect(reviewNotice('round-1', sent, 3, 'Worker title', heading)).toEqual({
       id,
       from: 'Worker title',
       kind: 'handoff',
       summary,
     });
+  });
+});
+
+const OWNER = 'row-w';
+const PRESENT_IN = 'row-mgr';
+
+// A review hold over one route from OWNER to PRESENT_IN whose hand-offs each
+// resolve with turn 1, over `service`'s holds; `notices` records each
+// hand-off's notice id, `presented` each form `present` showed.
+function reviewHoldOf(service: Partial<AgentFormHolds<Round, FormBody>>) {
+  const held = new Map<string, readonly HeldRound[]>();
+  const notices: string[] = [];
+  const logs: string[] = [];
+  let turnFinished: (sessionId: string, turn: number) => void = () =>
+    undefined;
+  const route: PresenterRoute = {
+    presentIn: PRESENT_IN,
+    reviews: true,
+    hooks: [],
+  };
+  const holds = {
+    heldForm: (formId: string) => ({
+      formId,
+      ownerSessionId: OWNER,
+      form: roundOf({ questions: [question()] }),
+    }),
+    present: () => 'shown' as const,
+    releaseAnswers: () => 'released' as const,
+    ...service,
+  } as AgentFormHolds<Round, FormBody>;
+  const review = createReviewHold({
+    sessions: {
+      presenterOf: () => route,
+      onPresenterChanged: () => ({ dispose() {} }),
+      titles: () => null,
+      label: () => 'Worker title',
+    },
+    chat: {
+      profileOf: () => 'p',
+      send: () => Promise.resolve(),
+      sendForReview: (_sessionId: string, message: UserMessage) => {
+        notices.push(message.notice?.id ?? '');
+        return Promise.resolve(1);
+      },
+    } as unknown as Pick<
+      ChatMainExports,
+      'profileOf' | 'send' | 'sendForReview'
+    >,
+    chatSessions: {
+      get: () => undefined,
+      all: () => new Map(),
+      on: () => ({ dispose() {} }),
+    },
+    held: {
+      get: (key) => held.get(key),
+      all: () => held,
+      set: (key, value) => {
+        held.set(key, value);
+      },
+      delete: (key) => {
+        held.delete(key);
+      },
+      dispose() {},
+    },
+    onTurnFinished: (listener) => {
+      turnFinished = listener;
+      return { dispose() {} };
+    },
+    holds: () => holds,
+    kinds: () => BUILT_IN_KINDS,
+    savedPath: (roundId) => `/saved/${roundId}.json`,
+    log: (message) => logs.push(message),
+  });
+  const holdRound = (formId: string) =>
+    review.routing.held({
+      formId,
+      ownerSessionId: OWNER,
+      form: roundOf({ questions: [question()] }),
+    });
+  const holdAnswers = (formId: string) =>
+    review.routing.answersHeld({
+      formId,
+      ownerSessionId: OWNER,
+      form: roundOf({ questions: [question()] }),
+      body: body([answer({ choice: 1 })]),
+    });
+  return {
+    review,
+    held,
+    notices,
+    logs,
+    holdRound,
+    holdAnswers,
+    endTurn: (turn: number) => turnFinished(PRESENT_IN, turn),
+  };
+}
+
+function settle(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+describe('createReviewHold', () => {
+  // Breaks if a release that throws escapes the turn end and leaves the
+  // later holds of that turn held.
+  it('release_Throws_LogsAndReleasesTheNextHold', async () => {
+    const presented: string[] = [];
+    const hold = reviewHoldOf({
+      present: (formId) => {
+        if (formId === 'f-1') {
+          throw new Error('boom');
+        }
+        presented.push(formId);
+        return 'shown';
+      },
+    });
+    hold.holdRound('f-1');
+    hold.holdRound('f-2');
+    await settle();
+
+    hold.endTurn(1);
+
+    expect(presented).toEqual(['f-2']);
+    expect(hold.logs).toEqual(['review release of f-1 failed: boom']);
+  });
+
+  // Breaks if a form that moved on while held keeps its `held` entry.
+  it.each([
+    {
+      case: 'a round no longer held',
+      stop: 'before-user' as const,
+      service: { heldForm: () => null },
+    },
+    {
+      case: 'a round present answers not-held',
+      stop: 'before-user' as const,
+      service: { present: () => 'not-held' as const },
+    },
+    {
+      case: 'answers no longer held',
+      stop: 'after-user' as const,
+      service: { releaseAnswers: () => 'not-held' as const },
+    },
+  ])('release_NotHeld_LeavesTheHold: $case', async ({ stop, service }) => {
+    const hold = reviewHoldOf(service);
+    if (stop === 'before-user') {
+      hold.holdRound('f-1');
+    } else {
+      hold.holdAnswers('f-1');
+    }
+    await settle();
+    expect(hold.held.get(OWNER)).toHaveLength(1);
+
+    hold.endTurn(1);
+
+    expect(hold.held.has(OWNER)).toBe(false);
+    expect(hold.logs).toEqual([]);
+  });
+
+  // Breaks if a form held again after a return reuses its first hand-off's
+  // notice id, which chat takes for a notice it already drew.
+  it('holdAgain_AfterAReturn_TakesANewNoticeId', async () => {
+    const hold = reviewHoldOf({});
+    const inner = { show() {}, close() {} };
+    hold.holdAnswers('f-1');
+    await settle();
+
+    hold.review.presenter(inner).show(
+      {
+        formId: 'f-1',
+        sessionId: PRESENT_IN,
+        ownerSessionId: OWNER,
+        label: 'Form from Worker title',
+        ownerLabel: 'Pick',
+        form: roundOf({ questions: [question()] }),
+        draft: null,
+      },
+      {
+        draft: () => Promise.resolve(),
+        cancel() {},
+        finish() {},
+      },
+    );
+    hold.holdAnswers('f-1');
+
+    expect(hold.notices).toHaveLength(2);
+    expect(new Set(hold.notices).size).toBe(2);
   });
 });

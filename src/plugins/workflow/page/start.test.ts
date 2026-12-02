@@ -179,6 +179,7 @@ function stubSmall(stages: readonly PageStage[] = [stageOf('build', 10)]) {
   };
   const draw: WorkflowDraw = {
     sideTitle: 'List',
+    badgeColor: 'var(--badge)',
     chip: part,
     strip(parent, input) {
       strips.push(input);

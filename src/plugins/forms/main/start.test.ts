@@ -1216,13 +1216,14 @@ const ANSWER_COPY = {
 };
 
 // The notice of forms' send about round `roundId` of the worker's round
-// FIRST_ROUND_ARGS.
+// FIRST_ROUND_ARGS, forms' review send number `sendNumber`.
 function formNotice(
   roundId: string,
   sent: 'before-user' | 'after-user' | 'copy',
+  sendNumber: number,
 ): MessageNotice {
   return {
-    id: `form:${roundId}:${sent}`,
+    id: `form:${roundId}:${sent}:${sendNumber}`,
     from: 'row-w title',
     kind: 'handoff',
     summary:
@@ -1252,7 +1253,7 @@ describe('presenter route', () => {
       `${HOOK_LINE}\nNext: call pass_round with round_id ${roundId}`,
     );
     expect(routed.notices).toEqual([
-      { sessionId: PRESENTER, notice: formNotice(roundId, 'before-user') },
+      { sessionId: PRESENTER, notice: formNotice(roundId, 'before-user', 1) },
     ]);
     await routed.harness.stop();
   });
@@ -1493,7 +1494,7 @@ describe('presenter route', () => {
         `${AFTER_USER_LINE}\nNext: call release_round with round_id ${roundId}`,
       );
       expect(routed.notices.slice(sentBefore)).toEqual([
-        { sessionId: PRESENTER, notice: formNotice(roundId, 'after-user') },
+        { sessionId: PRESENTER, notice: formNotice(roundId, 'after-user', 2) },
       ]);
       expect(
         handOffs.filter(({ text }) => text.startsWith('The user answered "')),
@@ -2000,7 +2001,7 @@ describe('presenter route', () => {
     expect(routed.notices.slice(sentBefore)).toEqual(
       copies.map(() => ({
         sessionId: PRESENTER,
-        notice: formNotice(formId, 'copy'),
+        notice: formNotice(formId, 'copy', 1),
       })),
     );
     await routed.harness.stop();

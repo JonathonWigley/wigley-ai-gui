@@ -323,7 +323,12 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
   ): ChipInput => {
     const status = base.stage.status(flow);
     const runInput =
-      run === null ? null : chipInput(run.workflow, run.stage, flow);
+      run === null
+        ? null
+        : {
+            ...chipInput(run.workflow, run.stage, flow),
+            badgeColor: run.workflow.draw.badgeColor,
+          };
     return {
       badge: base.workflow.badge,
       workflowLabel: base.workflow.label,
@@ -342,6 +347,7 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
           ? null
           : {
               badge: runInput.badge,
+              badgeColor: runInput.badgeColor,
               workflowLabel: runInput.workflowLabel,
               label: runInput.label,
               progress: runInput.progress,
@@ -414,9 +420,10 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
     };
   };
 
-  // The base's status line: a base has no countdown, action or checklist.
+  // The base's status line: a base has no steps, countdown, action or
+  // checklist.
   const baseStripInput = (base: DrawnStage, flow: SessionFlow): StripInput => {
-    const { workflow, stage } = base;
+    const { stage } = base;
     const status = stage.status(flow);
     return {
       stage: stage.id,
@@ -426,7 +433,7 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
       statusLine: statusLine(stage, flow),
       detail: stage.detail(flow),
       countdown: null,
-      steps: steps(workflow, stage, flow, status),
+      steps: [],
       actions: [],
       hasChecklist: false,
       headless: deps.isHeadless(flow.sessionId),

@@ -663,9 +663,10 @@ export const workflowStageActionCommand: CommandKey<
 // One workflow plugin's parts: each draws into `parent` with the plugin's layouts
 // as last shown, falling back to its `default` on a throw, its buttons running
 // `workflow.stageAction` for `sessionId`. No part takes a key scope. `sideTitle` is
-// the title of the workflow's side part.
+// the title of the workflow's side part, `badgeColor` its badge's CSS color.
 export interface WorkflowDraw {
   sideTitle: string;
+  badgeColor: string;
   chip(parent: HTMLElement, input: ChipInput, sessionId: string): Drawn;
   strip(parent: HTMLElement, input: StripInput, sessionId: string): Drawn;
   sidePane(parent: HTMLElement, input: SidePaneInput, sessionId: string): Drawn;
