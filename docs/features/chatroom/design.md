@@ -244,7 +244,8 @@ minute per group, bots largely blind to each other's posts) and then Discord (a 
 username, 2,000-character messages, a gateway bot to read); neither is built, and no mirror ships.
 
 A second main export, `messagesOf(rowId, untilMs)`, lists every room's messages at or before `untilMs` that the row
-sent, that name it in `to`, or that a non-system participant posted to no one in the row's session thread, oldest first; auto-retro reads it to write a retro's request file.
+sent, that name it in `to`, or that a non-system participant posted to no one in the row's session thread, oldest
+first; auto-retro reads it to write a retro's request file.
 
 ## Store
 

@@ -4,7 +4,8 @@ import type { RoomService } from './room-service';
 
 // Every room's messages at or before `untilMs` that the row sent, that name it
 // in `to`, or that a participant other than the system posted to no one in the
-// row's session thread, ordered by `at`, then room name, then id. Rejects when a room read rejects.
+// row's session thread, ordered by `at`, then room name, then id. Rejects when
+// a room read rejects.
 export async function rowMessages(
   source: Pick<RoomService, 'rooms' | 'messages'>,
   rowId: string,

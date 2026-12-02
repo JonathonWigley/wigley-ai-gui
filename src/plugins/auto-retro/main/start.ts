@@ -473,8 +473,8 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       return commit(next);
     };
 
-    // The chatroom messages `item`'s row sent or received up to its `until`; none for an item with no row or range,
-    // or when the chatroom read fails.
+    // The chatroom messages `item`'s row sent, that name it in `to`, or that a non-system participant posted to no one
+    // in its session thread, up to its `until`; none for an item with no row or range, or when the chatroom read fails.
     const requestMessages = async (
       item: RetroItem,
     ): Promise<readonly RoomMessage[]> => {

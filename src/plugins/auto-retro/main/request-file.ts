@@ -7,8 +7,9 @@ import type { ManagerRef, RetroItem } from './retro-queue';
 // The plugin data folder that holds one request file per launch.
 export const REQUESTS_FOLDER = 'requests';
 
-// One chatroom message a session's row sent or received. `at` is ISO 8601 UTC, `from` and `to` participants' names,
-// and `fromUser` true for the user's own words, a verified mirror's post included.
+// One chatroom message a session's row sent, that names it in `to`, or that a non-system participant posted to no one
+// in its session thread. `at` is ISO 8601 UTC, `from` and `to` participants' names, and `fromUser` true for the
+// user's own words, a verified mirror's post included.
 export interface RequestMessage {
   at: string;
   from: string;

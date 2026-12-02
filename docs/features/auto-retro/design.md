@@ -71,8 +71,9 @@ manager asks      ──► run_command auto-retro.retroNow { note }            
   Planned in `manager-retro`, not built yet: a worker's close joins its manager. The managers plugin fires
   `managers.workerClosed { workerRowId, managerRowId, managerTitle }` before it unlinks a closing worker, whether the
   user closed it or its manager did through `sessions.closeSession`. The worker's queue item then carries its
-  manager, its request entry holds the chatroom messages the worker sent or received, and the digest shows its forms
-  as the manager passed them on. The manager's own transcript is left to its stretch retros.
+  manager, its request entry holds the chatroom messages the worker sent, that name it in `to`, or that a
+  non-system participant posted to no one in its session thread, and the digest shows its forms as the manager
+  passed them on. The manager's own transcript is left to its stretch retros.
 
   The first-message check covers a retro row the queue lost — `queue.json` unread at start, or a row dropped by the
   restore wait or a gone profile — so its close or clear queues no retro of a retro session. A terminal session never
@@ -121,8 +122,9 @@ The file is deleted when the retro run closes, whatever its end. The shape is th
   where its last retro of the session stopped.
 - `note` is the `asked` command's note, null otherwise.
 - `manager` is null unless the session was a worker when it closed.
-- `messages` holds every chatroom message the session's row sent or received at or before `until` (the close time
-  for a close or clear), oldest first, from the chatroom's main export `messagesOf(rowId, untilMs)`.
+- `messages` holds every chatroom message at or before `until` (the close time for a close or clear) that the
+  session's row sent, that names it in `to`, or that a non-system participant posted to no one in its session
+  thread, oldest first, from the chatroom's main export `messagesOf(rowId, untilMs)`.
 
 ## The Retro section
 

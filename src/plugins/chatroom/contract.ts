@@ -244,8 +244,9 @@ export interface ChatroomMirror {
   ): Disposable;
 }
 
-// `messagesOf` lists every room's messages the row sent or received at or
-// before `untilMs`, oldest first.
+// `messagesOf` lists every room's messages at or before `untilMs` that the row
+// sent, that name it in `to`, or that a non-system participant posted to no one
+// in the row's session thread, oldest first.
 export interface ChatroomMainExports {
   addMirror(mirror: ChatroomMirror): Disposable;
   messagesOf(rowId: string, untilMs: number): Promise<readonly RoomMessage[]>;
