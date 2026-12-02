@@ -837,6 +837,10 @@ because the earlier items rewrite many of these tests anyway.
   that already read done, while `auto-retro.settleSeconds` held it, logs `retro <id> closed before done; … not
   analyzed` every time (`isSettling` in `src/plugins/auto-retro/main/start.ts`); the request file is still removed.
   A row that reached done should close as finished.
+- **Forms self-test fails the minimum-width fit on a finding card's diff** — *agent-ready*: `npm run selftest --
+  --plugin forms` fails one step, `␣zg fits the minimum width: pre.md-diff.ui-finding-card-diff holds 376px in 294px;
+  code ends at 455px`, in the gallery group. It fails the same on base 6159400d (auri 1.24.0). Make the finding card's
+  diff block wrap or scroll inside the card at the minimum width.
 
 - **A turn end releases every held form in the session** — *agent-ready*: `onTurnFinished` in
   `src/plugins/forms/main/review.ts` releases every hold presented in the session once any armed hold exists, so a
