@@ -479,6 +479,21 @@ User-facing features, those other work builds on first.
   user sees it. Design it with the chat bar's agent strip (`docs/features/chat-bar/plan-strip-and-status-line/`),
   which draws a session's subagents. Source session: Claude Code b3e1a3e8-589a-4bbd-adba-abc78ad2405f in
   ~/Documents/ai-dev.
+- **Sender marked on chat lines, not said in their text** — *needs a feature plan*: a line one session sends another
+  names its sender in the text today. A chatroom delivery opens `Chatroom: <sender> sent you a <kind>`
+  (`src/plugins/chatroom/main/delivery.ts`), and `chat.sendTo` adds a frame line, so a manager's message to a worker
+  also says who sent it ("from the manager, not the user"). Carry the sender as a marked field on the chat line
+  instead, for both `chat.sendTo` and a chatroom delivery, and have the chat view show it (a manager, a worker, a
+  peer session or the user), so the text need not say it. Settled by the user on 2026-12-01: the mark replaces the
+  sender wording. Open: how the mark reaches the agent (the harness gets text only, so the agent may still need a
+  short prefix the chat view hides), and how the chat layout draws it.
+- **App support for manager intake** — *needs a feature plan*: a manager session keeps an intake ledger, one row per
+  user request with a route and a state (`auri:managing-workers` § Intake); today the manager writes it by hand. Add
+  an intake panel that shows the ledger's rows and states, and a hook that captures each user message to a manager
+  into its ledger, so a busy manager cannot skip the write. Settled by the user on 2026-12-01: the rule and the skill
+  come first, and the app part waits a few weeks of use. The ledger is the `intake.md` file in the manager's decisions
+  domain, beside its decisions. Open: whether the hook writes rows or only reminds the manager when a turn added none,
+  and whether the panel is a session tab or part of the manager's row.
 - **Read-only Chat tab for terminal sessions** — *needs a feature plan*: a Chat tab for sessions started in a
   terminal, following the session's transcript file.
 - **"Always allow" on a chat permission card** — *needs a feature plan*: writes the rule to the project's local Claude

@@ -7,7 +7,7 @@ description: "Reporting a session's checklist, workflow step and plan to the Aur
 
 - **Intent** — the user follows each session's work in the app.
 - **Session title** — naming the session in the side bar.
-- **The checklist** — sending the task list, keeping it current, and the edit gate.
+- **The checklist** — sending the task list, keeping it current, a manager's standing list, and the edit gate.
 - **The Checklist flow** — the workflow every session starts on.
 - **Declared workflows** — workflows a plugin's `auri.json` declares, and how a session enters one.
 - **Steps** — `set_workflow_step` and the values it takes.
@@ -34,6 +34,9 @@ work's focus clearly changes.
 - Send the whole list each time: a call replaces the list before it. Add items as new steps appear, tick each as it
   finishes, and mark the item in hand `running: true`. With none marked, the app shows the first open item as running.
 - A separate ask from the user is a new task: send its own checklist in place of the last one.
+- **A manager session** is the exception. It keeps one standing checklist that mirrors the open rows of its intake
+  ledger, and it never replaces that list with one task's list: a replaced list drops the user's earlier requests.
+  The `managing-workers` skill's Intake section holds the ledger.
 - **The edit gate.** In a session the app started, the `auri` plugin's checklist hook denies the main agent's Edit,
   Write, MultiEdit and NotebookEdit calls until the session has sent a checklist. The denial says so. Send the
   checklist, then make the edit again. A subagent's edits pass, and so does every edit when the app is not reachable.

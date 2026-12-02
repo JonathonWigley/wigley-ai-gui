@@ -18,6 +18,7 @@ changes for the user.
 - Manager sessions: `<Leader>bm` tags a session a manager, which shows in a Managers section at the top of the side bar with its workers nested under it on slim rows (running time, tokens, project, model and effort). A session a manager starts with `start_session` becomes its worker, and `<Leader>ba` attaches any other session to a manager.
 - A worker's forms go to its manager first: the manager reviews them and passes them to the user in its own popup, headed `Form from <worker>`, while the worker's row shows `at manager`. The manager's Answers forms switch (`<Leader>bf`) lets it answer design and scope questions too, and the `auri:managing-workers` skill teaches the manager the whole flow.
 - The chatroom board names the manager each session reports to.
+- The `auri:managing-workers` skill gives a manager an intake ledger: one row per user request with a route and a state, a line per new request at the top of each reply, and one standing checklist that mirrors the open rows and is never replaced by a single task's list.
 - A manager gets a short report each time one of its workers finishes its turn or its process ends, with the worker's workflow stage and the end of its last reply, so it can nudge the worker or ask the user.
 
 ### Changed

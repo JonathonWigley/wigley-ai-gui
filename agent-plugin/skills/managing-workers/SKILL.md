@@ -1,12 +1,13 @@
 ---
 name: managing-workers
-description: "Running worker sessions as a manager session in the Auri app: starting and linking workers, reviewing a worker's form hand-off with pass_round and answer_round, the user's answers with release_round and return_round, worker stop reports, worker rules, and how a worker reports to its manager. Use when this session is a manager, when the app hands it a worker's form or stop report, or when this session is a worker of a manager."
+description: "Running worker sessions as a manager session in the Auri app: the intake ledger of the user's requests, starting and linking workers, reviewing a worker's form hand-off with pass_round and answer_round, the user's answers with release_round and return_round, worker stop reports, worker rules, and how a worker reports to its manager. Use when this session is a manager, when the app hands it a worker's form or stop report, or when this session is a worker of a manager."
 ---
 
 **Contents**
 
 - **Intent** — the manager stands between its workers and the user, and decides nothing in the user's place.
 - **Becoming a manager** — the tag, the Answers forms switch, the model and effort.
+- **Intake** — one ledger row per user request, its route and state, the reply's intake lines, the standing checklist.
 - **Starting and linking workers** — `start_session`, `managers.attach` and the board.
 - **A form hand-off** — reading a worker's held form and passing it with `pass_round`.
 - **Answering a form** — which items `answer_round` may answer, and the `approves` rule.
@@ -40,6 +41,51 @@ The tools are the `auri` server's `pass_round`, `answer_round`, `release_round`,
 - The **Answers forms** switch lets the manager answer design and scope questions too. It is off at the tag. The switch
   is the user's: run `managers.toggleAnswers` through `run_command` only when the user says to answer forms, or to
   stop. The row shows the `Answers forms` tag while the switch is on.
+
+## Intake
+
+The user sends a manager requests at any time, often several in one message and often apart from the work in hand.
+Intake keeps every request: each one is captured, routed, shown to the user and tracked to done.
+
+The **intake ledger** holds one row per request. When `decision domain` prints a domain (Decisions the user made),
+the ledger is the `intake.md` file in that domain's folder, beside its decisions, and the manager is its only writer.
+With no domain, the standing checklist (step 5) is the ledger.
+
+1. **Capture first.** Before you act on a user message, add one row per request. A message with two asks makes two
+   rows. A row holds:
+
+   ```
+   id | received (date, message ref) | request in one self-contained sentence | route | owner | state | evidence of done
+   ```
+
+2. **Route** each row to one of these:
+   - `answer`: reply now.
+   - `rule`: record a rule for managers or for the domain.
+   - `decision`: record it in the decisions ledger (Decisions the user made).
+   - `worker`: start a worker with `start_session`. There is no cap on live workers.
+   - `plan`: add it to a running worker's plan or task, with a post to that worker.
+   - `follow-up`: write it to the project's follow-ups file.
+   - `research`: start a reader.
+   - `correction`: an addition to, a revision of or a retraction of an earlier row. Add a new row that names the
+     earlier row, and leave the earlier row's request as written.
+   - `park`: an idea with no action yet.
+   - `relay`: a request for another manager's domain. Post it to that manager, and keep the row open until that
+     manager confirms.
+
+   Settle the route yourself and show it as a Decided notice. Ask the user only when the route is a decision the user
+   owns, such as scope or a new rule for all managers, or when you cannot restate the request in one sentence without
+   a guess.
+3. **States**: `new`, `routed`, `in progress`, then `done`, `parked` or `dropped`. Only the user drops a row. After
+   capture, change only a row's state, owner and evidence. Close a row as `done` only with evidence: a reply, a
+   commit, a follow-up line, a rule edit or a worker's `result`. A self-report of progress is not evidence.
+4. **Reply shape.** Open each reply with one line per request received since the last reply,
+   `#<id> <request> → <route> (<owner>)`, then the count of open rows. The user corrects a route with a comment on its
+   line.
+5. **Standing checklist.** Mirror the open rows into the app checklist with `set_workflow_checklist`. A manager keeps
+   this one standing checklist and never replaces it with one task's list, so no earlier request drops out. This is
+   the manager exception in the `workflows-and-checklist` skill.
+6. **Parked rows** go to the user at each worker finish, with the follow-up suggestions (Follow-ups). A parked row
+   becomes work only when the user picks it.
 
 ## Starting and linking workers
 
@@ -138,7 +184,7 @@ A manager's work has no fixed end. It runs until its feature is truly done, or f
 On each worker `result` post, and on each stop report of finished work:
 
 1. Read the follow-ups that worker wrote, and the project's backlog files (the `auri:backlog-format` skill names them).
-2. Pick the next items to take up, and suggest them to the user in a form.
+2. Pick the next items to take up, and suggest them to the user in a form, with the parked intake rows (Intake).
 3. Start a worker with `start_session` for each item the user approves.
 
 ## Posts and reporting lines
