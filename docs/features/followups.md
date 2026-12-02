@@ -60,6 +60,28 @@ Core seams that most items below assume.
 
 Defects seen in a drive run, a transcript or the user's own use.
 
+- **The forms popup takes focus while the user types in the composer** — *agent-ready*, splits the user's text: a
+  form shown while the user types in a session's composer takes focus on `roundShown`, so the rest of the typing lands
+  in the form's notes. Managers make it common: a worker's form pops into the manager's popup while the user types
+  there (task 12 live check, Harness 4131, 2026-12-02). Wanted: a form shown while the composer has focus leaves the
+  focus where it is.
+- **A cancelled round's note pre-fills a later question of the same title** — *agent-ready*: in the task 12 live
+  check, a note typed into a round that was then cancelled showed up in a later round's question with the same title.
+- **The fake harness reports a delivered message as not delivered** — *agent-ready*: `takeIn` in
+  `src/plugins/chat/main/chat-sessions.ts` treats `delivery: null` as not delivered, so under the fake harness
+  `sendIntoTurn` returns false for a message the turn took, and `src/plugins/forms/main/review.ts` sends the hand-off a
+  second time (task 12 live check, step 8).
+- **Self-test steps wait forever on a frozen page** — *agent-ready*: `markLog` (`page-driver.ts`) has no timeout, so
+  a page that stops painting (a sleeping machine) hangs a self-test step with no failure.
+- **The fake harness reuses session ids after a restart** — *agent-ready*: the fake numbers its sessions from 1 on
+  each app run (`src/shared/fake-agent-harness.ts`), so after a drive `restart` a new `chat.start` collides with a
+  kept session and hangs.
+- **`forms.openRound` returns an earlier round's answers for the same questions** — *needs a look call*: a round
+  opened with the same questions as an earlier submitted one returns the old answers at once
+  (`src/shared/agent-forms/form-service.ts`), which blocks repeating a drive check. Decide whether a fresh `round`
+  id should always open a new form.
+- **The demo's manager title is cut at the default width** — *needs a look call*: the managers demo step shows "Agent
+  Docs Audit" as "A…" at the drive's default window width.
 - **A risky command's Allow prompt loses the user's answers to an open form** — *agent-ready*, loses the user's
   answers: Software Factory had a five-question form open (two answered, a draft) and ran a risky command in the same
   session. After the user's Allow, `collect_last_round` returned only the Allow answer, twice, and the form's answers
@@ -733,11 +755,13 @@ Duplication and drift with no user-visible defect.
   unity-pool and session-stash (grep `editableTitle(`). Managers keeps a closed row's last title in its own map
   because `SessionsMainExports.titles()` returns null once the row is gone; a helper that keeps it would let that map
   go.
-- **Owed link notes keyed on the turn start, not the process** — *needs a look call*: link notes
-  (`src/plugins/managers/main/link-notes.ts`) split a worker into running and resting by process liveness (`running`),
-  but a resting worker's owed note or release line is delivered on `turnStarted`. The two signals disagree between a
-  process start and its first turn, a window two review fixes have patched (Harness 3992, 2026-12-02). Keying owed
-  delivery on `turnStarted` alone would drop the split and the window with it.
+- **An owed link note leads the turn's first message** — *needs a feature plan*: a worker with no turn running is owed
+  its link note or release line until its next turn starts (`src/plugins/managers/main/link-notes.ts`), and the note
+  then goes in through `sendIntoTurn`. A resumed real-Claude worker queues it behind the user's message, so it answers
+  its first reply under the old rules and takes the note in after (task 12 live check, step 21, 2026-12-02). Pending
+  chatroom line posts to a resting session show the same timing (`src/plugins/chatroom/main/delivery.ts`). Wanted: a
+  chat send seam that puts owed text at the start of the next message sent into a session. Three fixes stacked on
+  this mechanism (Harness 3992, 4131).
 - **A managers state module out of the managers main part** — *agent-ready*: `start()` in
   `src/plugins/managers/main/start.ts` is one long closure over the real, demo and published states, the change chain,
   the route, link notes, the rules tool, the exemptions, controls, stop reports and the demo. Eight tasks edited it, and
