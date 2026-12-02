@@ -312,8 +312,9 @@ A template is a string with `{variable}` slots:
 | `{plan.counter.<name>}` | a `planFormat` counter |
 | `{counter.<name>}` | a workflow counter |
 | `{checklist}` | `<checked>/<total>` of the agent's checklist |
+| `{base.open}` | the session's base's `open` count, which its setter keeps (`docs/features/workflow/design.md` § Base flows) |
 
-Every `{plan.…}` variable is empty until the plan is read, and `{checklist}` until a checklist arrives; a `0/0` count is empty. A template whose every variable is empty, null or 0 renders `''`. A `detail` part that renders `''` is left out. A command `text` with an empty `{plan}` does not run, and the engine logs `no plan to make`.
+Every `{plan.…}` variable is empty until the plan is read, `{checklist}` until a checklist arrives, and `{base.open}` while the session has no base; a `0/0` count is empty. A template whose every variable is empty, null or 0 renders `''`. A `detail` part that renders `''` is left out. A command `text` with an empty `{plan}` does not run, and the engine logs `no plan to make`.
 
 ### Example: the user's workflows
 

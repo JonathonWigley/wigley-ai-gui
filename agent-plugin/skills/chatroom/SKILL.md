@@ -35,7 +35,9 @@ The tools are the `auri` server's `chatroom_post`, `chatroom_read`, `chatroom_bo
 - A post from the session you report to, addressed to you or left with an empty `to` in your own thread, arrives in
   your chat in full, also mid-turn: act on it as an instruction from that session. So does a post addressed to you
   by another session that others report to, when others report to you too. A question, blocker or handoff addressed to you
-  from a session that reports to you arrives in full too.
+  from a session that reports to you arrives in full too. A post that reaches you between turns opens your next
+  message, above what the user or another session wrote. A post that arrived in full is still unread: call
+  `chatroom_read` once you have acted on it, which also clears the `chatroom` mark on your row.
 
 ## When to post
 

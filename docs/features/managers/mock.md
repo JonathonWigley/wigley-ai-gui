@@ -1,21 +1,22 @@
 # Approved side bar mock: Managers section (option 1)
 
-Worker rows revised on 2026-12-01 after the first render (Harness 3588): slim rows.
+Worker rows revised on 2026-12-01 after the first render (Harness 3588): slim rows. Revised on 2026-12-02 (managers-gaps):
+the manager card is high level, and a worker's line drops its project and gains its workflow chip.
 
-Approved by the user on 2026-12-01. Sample data; counts and states are illustrative. The mock is html in the app's theme variables; a text form follows it.
+Approved by the user on 2026-12-01 and 2026-12-02. Sample data; counts and states are illustrative. The mock is html in the app's theme variables; a text form follows it.
 
 ```
 MANAGERS
-▾ Auri Build Master                 [Manager]
-  3 workers · 1 needs you
-  │ ● Auri 1.1 Remove TUI
-  │   12m 04s · 126k · ai · Opus · High
-  │ ● Auri 1.6 Transport             [Needs you]
-  │   idle · 84k · ai · Opus · High
-  │ ○ ACP Adapter
-  │   idle · 40k · wigley-ai-gui · Sonnet · Medium
-▸ Agent Docs Audit                  [Manager]
-  4 workers · 2 working
+▾ Auri Build Master   [Mg Managing · 3 open]  [Needs you]
+  279k
+  │ ● Auri 1.1 Remove TUI                 L Make 4/9
+  │   12m 04s · 126k · Opus · High
+  │ ● Auri 1.6 Transport       S Review  [Needs you]
+  │   idle · 84k · Opus · High
+  │ ○ ACP Adapter                         M Interview
+  │   idle · 40k · Sonnet · Medium
+▸ Agent Docs Audit    [Mg Managing · 2 open]
+  96k
 RECENT
 Wigley AI Dev 1
   Factory Tab Make Run
@@ -23,15 +24,21 @@ Wigley AI Dev 1
 ```
 
 - The Managers section sits above Favorites and Recent, with the same section label style.
-- A manager row is a normal session card with a fold chevron before the title, an outlined accent "Manager" tag at the right, and a foot line with the worker count and a roll-up of worker states (needs you first).
-- Workers draw slim, indented under the manager behind a vertical rule: no card, a status dot in the worker's state, its title in regular weight and a solid Needs you Tag only when it applies, over one faint line with its running time or idle, context tokens, project, model and effort. No state edge, chips or tool calls.
-- A folded manager shows only its own row; the foot line still carries the count and roll-up.
+- A manager row is a high-level card: a fold chevron before the title, its Manager flow chip (`Mg Managing · N open`), a
+  solid Needs you Tag only when one applies, and its context line. Nothing else: no run time, profile, chatroom badge,
+  worker counts, `Manager` tag, initiatives, or tag for a size run the manager runs. Its initiatives and updates show in
+  the manager session's own side pane (design.md § The manager's side pane).
+- Workers draw slim, indented under the manager behind a vertical rule, newest first: no card, a status dot in the
+  worker's state, its title in regular weight, its compact workflow chip (size badge and stage) and a solid Needs you
+  Tag only when it applies, over one faint line with its running time or idle, context tokens, model and effort. No
+  state edge or tool calls, and no labels between workers.
+- A folded manager shows only its own card.
 - A worker row leaves its project group in Recent; a session with no manager stays where it is today.
 
 ```html
 <!doctype html><html><head><style>
 body{margin:0;background:transparent;color:var(--wg-fg);font-family:var(--wg-font-ui);font-size:var(--wg-text-13)}
-.bar{width:260px;border:1px solid var(--wg-border-default);border-radius:var(--wg-radius-md);background:var(--wg-transcript-background);padding:8px}
+.bar{width:280px;border:1px solid var(--wg-border-default);border-radius:var(--wg-radius-md);background:var(--wg-transcript-background);padding:8px}
 .sec{font-size:.85em;font-weight:var(--wg-weight-semibold);color:var(--wg-fg-secondary);border-bottom:1px solid var(--wg-border-subtle);padding:2px 4px;margin:8px 0 5px}
 .sec:first-child{margin-top:0}
 .grp{font-size:.88em;color:var(--wg-fg-secondary);padding:2px 6px;margin-top:4px}.grp b{color:var(--wg-fg)}
@@ -41,24 +48,47 @@ body{margin:0;background:transparent;color:var(--wg-fg);font-family:var(--wg-fon
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:middle}
 .dot.run{background:var(--wg-status-running)}.dot.att{background:var(--wg-status-attention)}.dot.idle{border:1px solid var(--wg-fg-tertiary)}
 .wline{font-size:.82em;color:var(--wg-fg-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-.l1{display:flex;justify-content:space-between;gap:6px;align-items:center}.t{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.foot{font-size:.82em;color:var(--wg-fg-tertiary);margin-top:2px}
+.l1{display:flex;gap:6px;align-items:center}.t{flex:1;min-width:0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.foot{font-size:.82em;color:var(--wg-fg-secondary);margin-top:2px}
 .tag{font-size:.78em;border-radius:999px;padding:1px 7px;white-space:nowrap}
-.mgr{border:1px solid var(--wg-accent);color:var(--wg-accent)}
 .tag.n{background:var(--wg-status-attention);color:var(--wg-fg-on-accent)}
+.chip{font-size:.78em;line-height:1.3;background:var(--wg-accent-tint);color:var(--wg-fg-secondary);border-radius:var(--wg-radius-sm);padding:0 5px;white-space:nowrap}
+.badge{font-weight:var(--wg-weight-semibold)}
 .kids{margin-left:12px;border-left:1px solid var(--wg-border-strong);padding-left:7px}
 .chev{color:var(--wg-fg-tertiary);margin-right:4px}
 </style></head><body><div class="bar">
 <div class="sec">Managers</div>
-<div class="row"><div class="l1"><span class="t"><span class="chev">▾</span>Auri Build Master</span><span class="tag mgr">Manager</span></div><div class="foot">3 workers · 1 needs you</div></div>
+<div class="row"><div class="l1"><span class="t"><span class="chev">▾</span>Auri Build Master</span><span class="chip"><span class="badge">Mg</span> Managing · 3 open</span><span class="tag n">Needs you</span></div><div class="foot">279k</div></div>
 <div class="kids">
-<div class="wrow"><div class="l1"><span class="t"><span class="dot run"></span>Auri 1.1 Remove TUI</span></div><div class="wline">12m 04s · 126k · ai · Opus · High</div></div>
-<div class="wrow"><div class="l1"><span class="t"><span class="dot att"></span>Auri 1.6 Transport</span><span class="tag n">Needs you</span></div><div class="wline">idle · 84k · ai · Opus · High</div></div>
-<div class="wrow"><div class="l1"><span class="t"><span class="dot idle"></span>ACP Adapter</span></div><div class="wline">idle · 40k · wigley-ai-gui · Sonnet · Medium</div></div>
+<div class="wrow"><div class="l1"><span class="t"><span class="dot run"></span>Auri 1.1 Remove TUI</span><span class="chip"><span class="badge">L</span> Make 4/9</span></div><div class="wline">12m 04s · 126k · Opus · High</div></div>
+<div class="wrow"><div class="l1"><span class="t"><span class="dot att"></span>Auri 1.6 Transport</span><span class="chip"><span class="badge">S</span> Review</span><span class="tag n">Needs you</span></div><div class="wline">idle · 84k · Opus · High</div></div>
+<div class="wrow"><div class="l1"><span class="t"><span class="dot idle"></span>ACP Adapter</span><span class="chip"><span class="badge">M</span> Interview</span></div><div class="wline">idle · 40k · Sonnet · Medium</div></div>
 </div>
-<div class="row"><div class="l1"><span class="t"><span class="chev">▸</span>Agent Docs Audit</span><span class="tag mgr">Manager</span></div><div class="foot">4 workers · 2 working</div></div>
+<div class="row"><div class="l1"><span class="t"><span class="chev">▸</span>Agent Docs Audit</span><span class="chip"><span class="badge">Mg</span> Managing · 2 open</span></div><div class="foot">96k</div></div>
 <div class="sec">Recent</div>
 <div class="grp"><b>Wigley AI Dev</b> 1</div>
 <div class="row"><div class="l1"><span class="t">Factory Tab Make Run</span></div><div class="foot">idle</div></div>
 </div></body></html>
 ```
+
+## Initiatives section
+
+The manager session's hub (design.md § The manager's side pane). Approved on 2026-12-02 (round 2, style 2). Every value is an app theme variable; the section frame, its `▾` chevron and its summary are chat's hub section, so these rules draw only the body.
+
+- Body: a column, gap 3px, padding `6px 0 2px 16px`, font size 12px.
+- `.lbl` (an open initiative's label): 10.5px, letter spacing `.05em`, upper case, colour `var(--wg-fg-tertiary)`, margin-top 6px (2px on the first), one line cut with an ellipsis.
+- `.ir` (a worker line under a label): a row, gap 6px, padding `1px 0`, items centred. Its title takes the rest of the width (`flex: 1`, min width 0, one line, ellipsis). Order: status dot, title, size badge, stage chip. The dot is 7px round in the worker's activity tone (`--wg-status-running` while running, `--wg-status-success` when idle). The badge is 10.5px semibold in `var(--wg-fg-secondary)`; the chip is 11px, line height 1.3, background `var(--wg-accent-tint)`, colour `var(--wg-fg-secondary)`, radius `var(--wg-radius-sm)`, padding `0 5px`. Both come from the workflow row part's `slimBuild`, not from managers.
+- `.ir.dim` (an initiative with no worker): the same row with only the text `not started`, colour `var(--wg-fg-tertiary)`.
+- `.fl` (a fold row, `▸` closed or `▾` open, then `Parked · <n>` or `Done · <n>`): a row, gap 6px, margin-top 6px, colour `var(--wg-fg-tertiary)`. An open fold lists its initiatives' text beneath it in the same dim colour, one line each, ellipsis.
+- The empty body (a manager with no initiatives): one dim line `No initiatives`.
+
+## Updates section (held)
+
+Held with task 21 until the user chooses the look. The section sits after Initiatives, in the same frame. The summary is `1 not taken in`, drawn in `var(--wg-accent)` while any item is not taken in.
+
+- `.up` (a line): a row, gap 6px, padding `1px 0`, items centred. Order: mark, kind word, text, age.
+- Mark: 10px wide, centred, 10px font. `◦` in `var(--wg-accent)` while the manager has not taken the item in; `✓` in `var(--wg-fg-tertiary)` once it has.
+- Kind word: 10.5px, fixed 50px wide, colour `var(--wg-fg-tertiary)`; `question` and `blocker` use `var(--wg-status-warning)`.
+- Text: `<from>: <summary>`, `flex: 1`, min width 0, one line, ellipsis; colour `var(--wg-fg-secondary)`, and `var(--wg-fg)` while not taken in.
+- Age: 10.5px, `var(--wg-fg-tertiary)`, no shrink.
+- `7 more` link: 11px, colour `var(--wg-fg-link)`.

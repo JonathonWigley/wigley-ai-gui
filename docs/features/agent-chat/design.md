@@ -356,6 +356,63 @@ interview on 2026-10-23; this file is the record of both.
     the turn of <session>: no turn takes it in` for the first three): chat never writes it late. A line the CLI
     already holds can still fold into the turn after the caller's timeout, or run as a turn of its own after an
     interrupt; cancelling it would take the interrupt's cancel-queued request, not used here.
+  - **For review**: a fourth route, `sendForReview`, is the one forms' review hold sends its hand-offs by. While a
+    turn takes messages in, as `sendIntoTurn` reads it, main writes the message into that turn as `sendIntoTurn`
+    does; otherwise it sends as `send` does: queued while the row waits, written at idle, starting a resting row's
+    process. The call resolves with the number of the turn that took the message in (**Turn numbers**, below), read when the
+    message's entry arrives with a delivery. When the row shows `idle` at that moment, or the entry comes with no
+    delivery (a CLI with no lifecycle gives it at the write), it resolves with the number of the next turn that
+    starts. It resolves null when the agent drops the message, its process ends before the message is taken in, the
+    row closes, or its queued row leaves the queue unsent (returned to the box or removed). A message the CLI takes
+    in at a turn's tail and runs as a turn of its own keeps the same number: the row shows working while any message
+    it wrote is still open (claude-stream.md § Message lifecycle), so no `idle` crossing comes between the two.
+  - **Send prefix**: a plugin that owes a row text which should lead the row's next turn, not start a turn of its
+    own, registers a reader through `addSendPrefix` (managers' link notes, the chatroom's owed posts). At each write
+    that starts a turn — an idle `send` once its gates let it through, the next queued message at a turn's end, a
+    held row's release after a compaction — chat asks every reader for the row's `SendPrefix`, in registration order,
+    and writes their texts joined by a blank line, then a blank line, then the message's text. A message from another
+    session's agent keeps its frame line first, and the texts follow that line. Slash text takes no prefix, and the
+    texts stay owed for the next write. Writes into a running turn (send now, `sendIntoTurn`) and a launch's first
+    message ask no reader. Once the write returns, chat calls each text's `delivered`; a write that throws calls none.
+    Chat keeps the message as sent without the prefix: the first-message title comes from it, and a return to the box
+    (an interrupt, a process end, a clear, a drop) puts it back without the prefix and calls each text's `returned`. A
+    drop that a re-attach's replay finds has no record of its prefix and returns as written. A reader that throws
+    counts as null; it, and a `delivered` or `returned` that throws, is logged. The transcript draws the prefix as part
+    of the user's message, except a text that carries a notice on a row that hides notices (Notices, below).
+    A turn that starts with no write — Claude's own turn after a background task ends, with no write since the row
+    last went idle — asks the readers at its `turnStarted` and writes their texts by `sendIntoTurn` alone, never by
+    `send`: `delivered` runs only when it resolves true, and the texts stay owed otherwise. While that write is
+    unsettled chat asks no reader for the row. A `turnStarted` raised while a compaction runs asks no reader.
+  - **Notices**: a message another plugin sends the agent on the app's behalf — a chatroom wake or post, a worker's
+    stop report or `chat.sendTo`, a forms hand-off or answer copy — can carry a notice (`UserMessage.notice`, a
+    `MessageNotice`: `id`, `from`, `kind`, `summary`). `kind` is one of `question`, `blocker`, `handoff`, `result`,
+    `stopped` or `note`. The sender picks the id, unique for the row in the app run, so a message it sends again (a
+    `sendIntoTurn` that resolved false, then `send`) keeps one notice. A send prefix carries its texts with notices as
+    `SendPrefix.noticed`, and a sender that owes a row text with a notice tells chat at once (`oweNotice`).
+    - **The notice is framed in the text** (`notice-frame.ts`, beside `agent-frame.ts`): chat writes the noticed text
+      between `[Notice from "<from>": <kind> — sent by the app, not typed by the user]` and `[End of notice]`, each
+      on a line of its own (`frameNotice`), and the page reads each block back (`readNotices`). A framed agent
+      message keeps its frame line first inside the block. Prefix texts go before a noticed message's block. So the
+      agent knows the app sent it, and a transcript that a history read rebuilds at the next app start still knows
+      every notice: a manager's chat stays clean across a restart. The id, the summary and `notice` itself never
+      reach the harness.
+    - **A row that hides notices** draws each user entry with its notice blocks taken out, with its images; an entry
+      left with no text and no images draws nothing, and neither does a pending row whose message carries a notice.
+      Every other row draws each block's body in its place (`unwrapNotices`), so it reads as it did before notices,
+      an agent frame's "from" tag included. The agent's reply in a turn a notice started draws as every reply does,
+      and its steps fold as every turn's do. `Received` goes on the latest drawn user message. Chat knows no reason
+      to hide: another plugin decides through `addNoticeHiding`, a reader asked per row, and chat publishes the
+      answer as `ChatSessionInfo.hidesNotices`, true when any reader says so. Chat asks again at the row's open, at a
+      registration or its disposal, and at a handle's `changed()`.
+    - **Sent and taken in.** Chat emits `noticeSent` once per row and notice id in the app run: at the `send`,
+      `sendIntoTurn` or `sendForReview` call whose message carries it, or at `oweNotice`. It emits `noticeTakenIn`
+      once per row and notice id, when the agent took it in: a write that starts a turn returned, a write into a
+      running turn was confirmed (the moment `sendIntoTurn` resolves true), a send prefix holding it was delivered
+      (its `delivered`), or the sender reported that the agent read its content some other way (`takeInNotice`, the
+      chatroom's read of an owed post). A message chat queues takes in its notice only when chat writes it. The saved
+      queue keeps a message's notice across a restart.
+    - **A returned message with a notice** goes back to the front of the row's queue, never to the box: it is the
+      app's text, not the user's. Chat writes it with the row's next write.
   - **Returned messages**: every return (a pull-back, an interrupt, a clear, a process end, a drop) stays with the row
     until the page puts it in the box, since no page or tab may be there to take it, as during a re-attach's replay
     at startup. Main holds each message in the `chat.returned` slot, keyed by session (each with an id of its own),
@@ -448,12 +505,14 @@ interview on 2026-10-23; this file is the record of both.
   `/clear` and a Clear & make, with the row's id and `startedBy`, the launching row during a launch's first start (the
   link a launcher makes on `sessionOpened` lands after that start), else null. A reader returns the row's text or null;
   one that throws is logged and counts as null. The managers plugin reads a worker's note and its manager's rules this
-  way. A worker whose link or rules change while it rests gets the change as a message at its next turn start, since a
-  resume keeps the old system prompt. A `launch` or `resume` request's own `instructions` follow the global ones at every start of that session's
+  way. A worker whose link or rules change while it rests gets the change at the start of its next turn's first message
+  (Send prefix), since a resume keeps the old system prompt. A `launch` or `resume` request's own `instructions` follow the global ones at every start of that session's
   process, saved with the session, so they hold across `/clear` and a relaunch, and across a resume only when the
   request carries them again or chat still holds the row.
   A session whose process exits while the app runs rests the same way, a notice in its chat giving the exit and its
-  reason. A restored session whose turn was running when its process was lost (a reboot or a host crash, since quit
+  reason. `ChatSessionInfo.userStopped` is true from the exit of a process the user stopped (`chat.stopAll`) until the
+  row's next process start, and false for every other rest, a row restored at app start and not started since
+  included; it is not saved. The chatroom reads it to leave a stopped manager resting. A restored session whose turn was running when its process was lost (a reboot or a host crash, since quit
   ends none) gets a notice that the app quit during that turn; one whose
   profile its harness no longer declares gets a notice naming both, and a send there toasts that the message was not sent
   because the profile is missing, instead of starting. A message main refuses goes back into the box, above anything
@@ -551,6 +610,12 @@ interview on 2026-10-23; this file is the record of both.
 - **Status**: a row's activity reads what the chat is doing — `working`, or a needs-you word while it waits for a
   permission — and shows `done` or `error` for a finished turn the user has not viewed; it is empty while idle and
   seen.
+- **Turn numbers**: chat main numbers each row's turns. The number starts at 0 when chat first holds the row in an
+  app run, is not saved, and rises by one each time the row's shown activity leaves `idle`, a crossing in a replay
+  included. The `turnStarted` and `turnFinished` events carry it as `turn`: `turnStarted` the new turn's number, and
+  `turnFinished` the number of the turn that ended, `rested` included. A numbered turn is chat's working stretch, so
+  queued messages chat writes as a harness turn ends, with no `idle` shown between, run in the same numbered turn.
+  A listener that needs no turn identity ignores `turn`.
 - **Turn finished**: when the window is not focused or the session is not on screen, the row is marked, with no
   system notification. A row launched `unattended` is not marked: nobody waits on it.
 - **Slash completion**: typing `/` at the start of the box offers the app slash commands and the session's commands

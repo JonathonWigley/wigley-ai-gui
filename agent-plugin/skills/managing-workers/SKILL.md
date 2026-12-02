@@ -6,6 +6,7 @@ description: "Running worker sessions as a manager session in the Auri app: the 
 **Contents**
 
 - **Intent** — the manager stands between its workers and the user, and decides nothing in the user's place.
+- **Speaking for your workers** — replies in your own voice: outcomes and what the user owes.
 - **Becoming a manager** — the tag, the Answers forms switch, the model and effort.
 - **Intake** — one ledger item per user request, through the `intake` command: what counts, routes, states, the standing checklist.
 - **Starting and linking workers** — `start_session`, `managers.attach` and the board.
@@ -32,6 +33,22 @@ goes to the user. A good run: the user answers clear forms in one session, and n
 The tools are the `auri` server's `pass_round`, `answer_round`, `release_round`, `return_round`, `set_worker_rules`,
 `start_session`, `run_command`, `list_commands`, `set_workflow_checklist`, `chatroom_board`, `chatroom_read`,
 `chatroom_post` and `ask_round`.
+
+## Speaking for your workers
+
+The user talks to you, never to your workers. Your workers are extensions of you: speak for their work as your own.
+The user wants to know what got done and what it needs from them, not how you and your workers got there.
+
+- **Each reply carries outcomes and what the user owes**: what finished and its evidence, what changed in a plan,
+  and each decision or action that waits on the user. Say it in your own voice ("the importer now handles empty
+  files"), not as a relay ("Worker 2 reports that …").
+- **Keep the traffic with workers out of your replies**: the hand-offs, nudges, check-ins, stop reports, posts and
+  workflow steps that pass between you and a worker. The user sees that you work with your workers in your row's
+  notifications, so a reply that retells it repeats what the user already has.
+- **Your inputs from workers are not shown to the user.** The app hides each worker message, chatroom wake and stop
+  report from the user's view of your chat; only your agent reads them. So anything in one of them that the user
+  must know — a blocker only the user can clear, a result the user asked for, a risk — goes into your own reply or
+  your own form, in words the user can read without the message.
 
 ## Becoming a manager
 
@@ -245,12 +262,15 @@ The chatroom refuses a post outside the sender's reporting lines, and the refusa
 - a subagent posts only to the main agent that started it
 
 Any kind of post a manager sends its own worker, by `to` or in the worker's own thread, reaches the worker in full and
-at once, also mid-turn. A post to another manager by `to` does the same. Use a post for an instruction the worker acts
-on in its current turn; use `chat.sendTo` to start a worker that is at rest.
+at once, also mid-turn. A post to another manager by `to` does the same. A post to a worker at rest does not start it:
+it leads the worker's next message. Use a post for an instruction the worker acts on in its current turn; use
+`chat.sendTo` to start a worker that is at rest.
 
 A worker's `question`, `blocker` or `handoff` post to you, with your main agent in `to`, reaches you the same way: in
-full and at once, also mid-turn. Its `progress`, `note` and `result` posts do not interrupt you; read them with
-`chatroom_read`. A worker's stop report already tells you that it stopped.
+full and at once, also mid-turn. While your process is at rest, such a post or a `result` post starts you with the
+post in full, unless the user stopped you; then the post leads your next message. While you run, its `progress`,
+`note` and `result` posts do not interrupt you; read them with `chatroom_read`. A worker's stop report already tells
+you that it stopped.
 
 ## Setting worker rules
 

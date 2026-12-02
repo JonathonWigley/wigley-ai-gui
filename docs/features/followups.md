@@ -525,13 +525,11 @@ User-facing features, those other work builds on first.
   peer session or the user), so the text need not say it. Settled by the user on 2026-12-01: the mark replaces the
   sender wording. Open: how the mark reaches the agent (the harness gets text only, so the agent may still need a
   short prefix the chat view hides), and how the chat layout draws it.
-- **App support for manager intake** — *needs a feature plan*: a manager session keeps an intake ledger, one row per
-  user request with a route and a state (`auri:managing-workers` § Intake); today the manager writes it by hand. Add
-  an intake panel that shows the ledger's rows and states, and a hook that captures each user message to a manager
-  into its ledger, so a busy manager cannot skip the write. Settled by the user on 2026-12-01: the rule and the skill
-  come first, and the app part waits a few weeks of use. The ledger is the `intake.md` file in the manager's decisions
-  domain, beside its decisions. Open: whether the hook writes rows or only reminds the manager when a turn added none,
-  and whether the panel is a session tab or part of the manager's row.
+- **Capture each user message to a manager into its intake ledger** — *needs a feature plan*: the manager writes
+  its `intake.jsonl` ledger through the `intake` command (`auri:managing-workers` § Intake), and a busy manager can
+  still skip the write. A hook that captures each user message to a manager, or reminds the manager when a turn added
+  no item. The app reads the ledger as the manager pane's Initiatives section (plan-managers-gaps). Open: whether the
+  hook writes items or only reminds.
 - **A row mark for a waiting chatroom message** — *needs a feature plan*: a question, blocker or handoff addressed to a
   session that it has not read shows nowhere but the chatroom. Mark the session's side bar row while one waits, and
   clear it on `chatroom_read`. From the user's "things that can't be missed" (Harness 3850, 3876, 2026-12-01); a
