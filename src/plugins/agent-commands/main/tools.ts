@@ -1,7 +1,9 @@
+import { MAIN_AGENT_ID } from '../../../contracts/agent';
 import type {
   CommandOutcome,
   CommandSessions,
 } from '../../../contracts/commands';
+import type { PluginLog } from '../../../contracts/log';
 import type { CommandInfo } from '../../../contracts/plugin';
 import type { SlotSnapshot } from '../../../contracts/state';
 import { errorText } from '../../../shared/error-text';
@@ -16,6 +18,7 @@ import {
   type ToolResult,
   type ToolSession,
 } from '../../sessions/contract';
+import type { RiskyExemption, RiskyRun } from '../contract';
 
 const LIST_COMMANDS = 'list_commands';
 const RUN_COMMAND = 'run_command';
@@ -23,8 +26,9 @@ const READ_STATE = 'read_state';
 
 // What the tools read and run, each a plain function over the app: the
 // command catalog and a reporting run, the app ids of `sessions.rows`, chat's
-// name and flags of a session, forms' Allow or Deny round in a session, and
-// any slot by id.
+// name and flags of a session, forms' Allow or Deny round in a session, any
+// slot by id, chat's agent of a tool call, the risky exemptions other plugins
+// added, in the order added, and the plugin's log.
 export interface AgentCommandToolDeps {
   list(): readonly CommandInfo[];
   runFor(
@@ -44,6 +48,9 @@ export interface AgentCommandToolDeps {
   ): Promise<boolean>;
   readAny(id: string): SlotSnapshot | undefined;
   slotIds(): readonly string[];
+  toolCaller(sessionId: string, toolUseId: string): Promise<string | null>;
+  riskyExemptions(): readonly RiskyExemption[];
+  log: PluginLog;
 }
 
 const LIST_COMMANDS_DESCRIPTION =
@@ -63,6 +70,8 @@ const RUN_COMMAND_DESCRIPTION =
   'chat.sendTo with arg { sessionId, text }. A risky command first asks the ' +
   "user Allow or Deny in this session's form and runs only on Allow; from a " +
   'session with no user watching (headless or unattended) it is refused. ' +
+  'A risky run that another plugin exempts runs with no Allow, and the reply ' +
+  'says why. ' +
   "'Ran <id>.' means the command's handler finished without an error; it " +
   'does not prove the effect, so read the state with read_state to check ' +
   "it. 'Skipped' means an intercept did not run the handler. A refusal or " +
@@ -251,7 +260,27 @@ async function runCommand(
   if (refusal !== null) {
     return errorResult(refusal);
   }
+  const sessions: CommandSessions =
+    session === undefined
+      ? { callerSessionId: callerId }
+      : { targetSessionId: session, callerSessionId: callerId };
   if (info.risky === true) {
+    const reason = await exemptionReason(
+      deps,
+      callerId,
+      info,
+      session,
+      arg,
+      context,
+    );
+    if (reason !== null) {
+      deps.log(exemptRunLine(deps, callerId, info.id, session, reason));
+      return runAndReport(deps, info.id, arg, sessions, reason);
+    }
+    const unwatched = unwatchedRefusal(deps, callerId, info.id);
+    if (unwatched !== null) {
+      return errorResult(unwatched);
+    }
     const denial = await confirmRun(
       deps,
       confirms,
@@ -264,16 +293,12 @@ async function runCommand(
       return denial;
     }
   }
-  const sessions: CommandSessions =
-    session === undefined
-      ? { callerSessionId: callerId }
-      : { targetSessionId: session, callerSessionId: callerId };
-  return runAndReport(deps, info.id, arg, sessions);
+  return runAndReport(deps, info.id, arg, sessions, null);
 }
 
-// Why the run is refused before any confirm, or null: a session on a command
-// that takes none, a session that names no row, a forms command while a
-// confirm waits, or a risky command from a session with no user watching.
+// Why the run is refused before any exemption or confirm, or null: a session
+// on a command that takes none, a session that names no row, or a forms
+// command while a confirm waits.
 function runRefusal(
   deps: AgentCommandToolDeps,
   confirms: ConfirmCount,
@@ -296,12 +321,85 @@ function runRefusal(
   if (isFormsCommand && confirms.waiting > 0) {
     return 'forms commands wait until the open Allow or Deny is answered.';
   }
+  return null;
+}
+
+// Why a risky run no exemption answered is refused, or null: nobody answers
+// an Allow in a session with no user watching.
+function unwatchedRefusal(
+  deps: AgentCommandToolDeps,
+  callerId: string,
+  id: string,
+): string | null {
   const hasNoUserWatching =
     deps.isHeadless(callerId) || deps.isUnattended(callerId);
-  if (info.risky === true && hasNoUserWatching) {
-    return `${info.id} is risky and needs the user's Allow, but this session runs with no user watching.`;
+  return hasNoUserWatching
+    ? `${id} is risky and needs the user's Allow, but this session runs with no user watching.`
+    : null;
+}
+
+// The first reason an exemption gives for the run, asked in the order added,
+// or null. With none added it asks chat nothing. The caller counts as the
+// main agent only when chat names MAIN_AGENT_ID for the call's tool-use id;
+// an exemption that throws is logged and counts as null.
+async function exemptionReason(
+  deps: AgentCommandToolDeps,
+  callerId: string,
+  info: CommandInfo,
+  session: string | undefined,
+  arg: unknown,
+  context: ToolCallContext,
+): Promise<string | null> {
+  const exemptions = deps.riskyExemptions();
+  if (exemptions.length === 0) {
+    return null;
+  }
+  const { toolUseId } = context;
+  const callerIsMainAgent =
+    toolUseId !== null &&
+    (await deps.toolCaller(callerId, toolUseId)) === MAIN_AGENT_ID;
+  const run: RiskyRun = {
+    command: info.id,
+    plugin: info.plugin,
+    callerSessionId: callerId,
+    callerIsMainAgent,
+    targetSessionId: session ?? null,
+    arg,
+  };
+  for (const exemption of exemptions) {
+    const reason = exemptionAnswer(deps.log, exemption, run);
+    if (reason !== null) {
+      return reason;
+    }
   }
   return null;
+}
+
+// One exemption's answer for `run`; null, logged, when it throws.
+function exemptionAnswer(
+  log: PluginLog,
+  exemption: RiskyExemption,
+  run: RiskyRun,
+): string | null {
+  try {
+    return exemption(run);
+  } catch (error) {
+    log(`risky exemption failed: ${errorText(error)}`);
+    return null;
+  }
+}
+
+// The log line of a risky run an exemption let skip the Allow.
+function exemptRunLine(
+  deps: Pick<AgentCommandToolDeps, 'senderName'>,
+  callerId: string,
+  id: string,
+  session: string | undefined,
+  reason: string,
+): string {
+  const onTarget =
+    session === undefined ? '' : ` on "${deps.senderName(session)}"`;
+  return `${id} ran with no Allow for "${deps.senderName(callerId)}"${onTarget}: ${reason}`;
 }
 
 // The session ids a run names: its `session`, and chat.sendTo's string
@@ -383,18 +481,24 @@ async function confirmRun(
   return null;
 }
 
+// Runs the command and replies with its outcome; a run that ran with an
+// exemption's `exemptReason` says it had no Allow, and why.
 async function runAndReport(
   deps: AgentCommandToolDeps,
   id: string,
   arg: unknown,
   sessions: CommandSessions,
+  exemptReason: string | null,
 ): Promise<ToolResult> {
   try {
     const outcome = await deps.runFor(id, arg, sessions);
+    if (outcome !== 'ran') {
+      return textResult(`Skipped ${id}: an intercept did not run it.`);
+    }
     return textResult(
-      outcome === 'ran'
+      exemptReason === null
         ? `Ran ${id}.`
-        : `Skipped ${id}: an intercept did not run it.`,
+        : `Ran ${id} with no Allow: ${exemptReason}.`,
     );
   } catch (error) {
     return errorResult(errorText(error));

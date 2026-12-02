@@ -44,7 +44,7 @@ feature primer's two ([The feature primer](#the-feature-primer)) and the audio p
 (`open_audio_picker` and `collect_last_audio_picker`; their arguments and payload are in
 the app's `docs/features/audio-picker/design.md` § Tool contract). The app's tool list also holds
 tools that open no form. Among them are `list_commands`, `run_command` and `read_state`, which let an agent run any
-app command and read any app state; a command marked risky asks the user Allow or Deny first
+app command and read any app state; a command marked risky asks the user Allow or Deny first, unless a plugin exempts the run
 (the app's `docs/features/agent-commands/design.md`). Each host prefixes their names its
 own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
 `mcp__auri__<tool>` — so the skills name them by server and bare tool name.

@@ -36,7 +36,7 @@ reaches only sessions started after the app update.
 | Tool | Arguments | Reply |
 |---|---|---|
 | `list_commands` | `filter?: string` | JSON array of `{ id, label, group, runsIn, arg?, risky?, targets? }`, sorted by id: every command the main and page catalogs and the served config hold, one entry per id; a stale runtime entry of an old page is left out. `filter` keeps the entries whose id, label or group holds it, case ignored |
-| `run_command` | `command: string`, `arg?: any JSON`, `session?: string` | `Ran <id>.` when the handler finished without an error; `Skipped <id>: an intercept did not run it.` when an intercept kept the handler from running; an error result with the failure or refusal text otherwise |
+| `run_command` | `command: string`, `arg?: any JSON`, `session?: string` | `Ran <id>.` when the handler finished without an error, `Ran <id> with no Allow: <reason>.` for a risky run an exemption let skip the Allow (§ Risky commands); `Skipped <id>: an intercept did not run it.` when an intercept kept the handler from running; an error result with the failure or refusal text otherwise |
 | `read_state` | `slot?: string`, `key?: string` | no `slot`: JSON array of every slot id, sorted. `slot`: the value of a value slot (`null` when unset), an object of `key: value` for a keyed slot, an array of `[key, items]` pairs in first-set order for a list slot. `key`: that one entry, or for a list slot that key's items. An unknown slot or entry is an error result |
 
 `session` is the app's session id of a row (`SessionRow.sessionId` in `sessions.rows`), the session the command acts
@@ -131,6 +131,30 @@ the user. The round is saved with the session's other rounds.
 A risky command from a headless or unattended session is refused at once, with a reason the agent reads, and no
 round opens: nobody answers that session.
 
+**Exemptions.** Another plugin may let a narrow kind of risky run skip the Allow through the main export
+`addRiskyExemption(exemption)` (`src/plugins/agent-commands/contract.ts`). An exemption reads a `RiskyRun` — the
+command id and its plugin, the calling session, whether the session's own agent made the call (`callerIsMainAgent`),
+the target session or null, and the argument — and answers a reason in words, or null. The registration is filed with
+the adding plugin, so its stop removes it. agent-commands names no plugin: the plugin that owns the rule answers it.
+For a risky command, `run_command` checks in this order:
+
+1. The refusals that do not depend on risk: a target on a command without `targets`, a session that names no row, a
+   `forms.*` command while a confirm waits.
+2. With no exemption added, straight to step 5.
+3. `callerIsMainAgent`: true only when the call has a tool-use id and chat's `toolCaller` names `MAIN_AGENT_ID` for
+   it. A subagent's call, a call chat cannot place and a call with no tool-use id all count as not the main agent, so
+   the gate fails closed.
+4. Each exemption in the order added; the first non-null reason wins. One that throws is logged as
+   `risky exemption failed: <error>` and counts as null. With a reason, the run skips both the headless or unattended
+   refusal and the confirm, since it needs no Allow, logs
+   `<command> ran with no Allow for "<caller name>" on "<target name>": <reason>` (the ` on "<target name>"` part
+   left out with no target; names as chat's `senderName` gives them), runs, and replies
+   `Ran <command> with no Allow: <reason>.`; a failure or a skip replies as any run does.
+5. With no reason: the headless or unattended refusal, then the confirm, as above.
+
+The managers plugin adds the one exemption today: a manager's main agent runs, on its own linked worker, the action
+that worker's current workflow stage declares as `auto` (`docs/features/managers/design.md`).
+
 ## Sending to another session
 
 `chat.sendTo { sessionId: 'string', text: 'string' }` runs in main and sends `text` to the session through chat's
@@ -172,6 +196,7 @@ slots too. `agent-commands` is the one built-in that declares it.
   when its declaration says so.
 - **Confirm the risky few.** Every other command runs at once; a flag on the declaration keeps the set beside the
   command it marks.
+- **Exemptions are a seam, not a list.** agent-commands names no plugin; the plugin that owns the rule answers it.
 - **Framed text, not a side field.** The tag is drawn from the message's first line, so it outlives the live entry;
   a side map keyed by entry id breaks when a resume rebuilds the ids.
 - **Reporting is opt-in.** Keys and clicks keep log-and-resolve, so no key path learns a new failure.

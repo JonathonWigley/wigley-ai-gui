@@ -390,7 +390,8 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
   agent-commands/ manifest.ts (declares `readsEverySlot`), main/ and a page part that draws nothing and registers its demo step (the `list_commands`, `run_command` and
                  `read_state` tools through sessions' `contributeTools`, for every session, subagents included; a
                  risky command asks the user through forms' `confirm` and is refused for a headless or unattended
-                 caller; its drive actions call a tool as a session; `confirmRequest` builds that confirm, which the demo step shows through forms' `confirmSample`); `docs/features/agent-commands/design.md`
+                 caller; main exports `addRiskyExemption`, which lets a plugin exempt a narrow kind of risky run from
+                 the confirm; its drive actions call a tool as a session; `confirmRequest` builds that confirm, which the demo step shows through forms' `confirmSample`); `docs/features/agent-commands/design.md`
   permission-review/ manifest.ts, contract.ts (the `permission-review.reviews` slot), main/ (watches `chat.entries` and
                  `forms.confirms`, runs each review through the session harness's `ask`, logs outcomes, registers its demo
                  step, hands its self-test script), page/ (the verdict part, through chat's `addEntryPart` and forms'
@@ -814,8 +815,8 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   `'skipped'` (an intercept kept the handler from running); a plugin's plain `api.commands.run` resolves no value.
   `commands.runFor(id, arg, sessions)` is a reporting run, which rejects with the failure where `run` logs and resolves,
   a page handler's failure coming back to main with the done message; `commands.list()` gives every live command the
-  process knows. A declaration's `risky: true` marks a command an agent runs only on the user's Allow
-  (`docs/features/agent-commands/design.md`).
+  process knows. A declaration's `risky: true` marks a command an agent runs only on the user's Allow, unless a
+  plugin's exemption answers the run (`docs/features/agent-commands/design.md` § Risky commands).
 - **An event** is published with `api.events.emit` under the publishing plugin's id (`closed` in plugin
   `sessions` is `sessions.closed`) and heard with `api.events.on` by any plugin; its payload type lives in
   the publisher's `contract.ts`, and the core has no events of its own: a part that needs

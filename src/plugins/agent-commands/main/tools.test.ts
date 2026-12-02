@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { MAIN_AGENT_ID } from '../../../contracts/agent';
 import type {
   CommandOutcome,
   CommandSessions,
@@ -11,6 +12,7 @@ import {
   textResult,
   type ToolResult,
 } from '../../sessions/contract';
+import type { RiskyExemption, RiskyRun } from '../contract';
 import {
   AGENT_COMMAND_TOOLS,
   type AgentCommandToolDeps,
@@ -106,8 +108,9 @@ const context = (signal = new AbortController().signal) => ({
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 // The tools over plain fakes: COMMANDS, rows c1, s2 and c3, NAMES, SLOTS, a
-// caller with a user watching, a confirm that allows and a run that ran,
-// each replaced by `overrides`.
+// caller with a user watching, a confirm that allows, a run that ran, a tool
+// call the main agent made, no exemption and a log that records each line in
+// `lines`, each replaced by `overrides`.
 function startTools(overrides: Partial<AgentCommandToolDeps> = {}) {
   const runFor = vi.fn<AgentCommandToolDeps['runFor']>(
     overrides.runFor ?? (() => Promise.resolve<CommandOutcome>('ran')),
@@ -115,6 +118,10 @@ function startTools(overrides: Partial<AgentCommandToolDeps> = {}) {
   const confirm = vi.fn<AgentCommandToolDeps['confirm']>(
     overrides.confirm ?? (() => Promise.resolve(true)),
   );
+  const toolCaller = vi.fn<AgentCommandToolDeps['toolCaller']>(
+    overrides.toolCaller ?? (() => Promise.resolve(MAIN_AGENT_ID)),
+  );
+  const lines: string[] = [];
   const toolsFor = createAgentCommandTools({
     list: () => COMMANDS,
     rowIds: () => [CALLER, TARGET, OTHER_CALLER],
@@ -128,12 +135,15 @@ function startTools(overrides: Partial<AgentCommandToolDeps> = {}) {
       'chat.unset',
       'sessions.rows',
     ],
+    riskyExemptions: () => [],
+    log: (line) => lines.push(line),
     ...overrides,
     runFor,
     confirm,
+    toolCaller,
   });
   const caller = toolsFor(CALLER);
-  return { toolsFor, caller, runFor, confirm };
+  return { toolsFor, caller, runFor, confirm, toolCaller, lines };
 }
 
 describe('createAgentCommandTools', () => {
@@ -398,6 +408,195 @@ describe('createAgentCommandTools', () => {
       );
     },
   );
+
+  // Breaks if a run with no reason skips the confirm or the headless refusal, a run with a reason still asks or is
+  // refused, a throwing exemption fails open, or the reply or log line loses the reason.
+  it.each<{
+    given: string;
+    args: unknown;
+    // Left out: no exemption added.
+    exemption?: RiskyExemption;
+    headless?: true;
+    confirmed: boolean;
+    ran: boolean;
+    result: ToolResult;
+    log: string[];
+  }>([
+    {
+      given: 'no exemption',
+      args: { command: 'docs.trash' },
+      confirmed: true,
+      ran: true,
+      result: textResult('Ran docs.trash.'),
+      log: [],
+    },
+    {
+      given: 'a reason for the main agent',
+      args: { command: 'docs.trash' },
+      exemption: () => 'r1',
+      confirmed: false,
+      ran: true,
+      result: textResult('Ran docs.trash with no Allow: r1.'),
+      log: ['docs.trash ran with no Allow for "gamma 1": r1'],
+    },
+    {
+      given: 'a reason for a run on another session',
+      args: {
+        command: 'sessions.closeSession',
+        arg: { keep: 'log' },
+        session: TARGET,
+      },
+      exemption: () => 'r1',
+      confirmed: false,
+      ran: true,
+      result: textResult('Ran sessions.closeSession with no Allow: r1.'),
+      log: [
+        'sessions.closeSession ran with no Allow for "gamma 1" on "gamma 2": r1',
+      ],
+    },
+    {
+      given: 'a reason for a headless caller',
+      args: { command: 'docs.trash' },
+      exemption: () => 'r1',
+      headless: true,
+      confirmed: false,
+      ran: true,
+      result: textResult('Ran docs.trash with no Allow: r1.'),
+      log: ['docs.trash ran with no Allow for "gamma 1": r1'],
+    },
+    {
+      given: 'no reason for a headless caller',
+      args: { command: 'docs.trash' },
+      exemption: () => null,
+      headless: true,
+      confirmed: false,
+      ran: false,
+      result: errorResult(
+        "docs.trash is risky and needs the user's Allow, but this session runs with no user watching.",
+      ),
+      log: [],
+    },
+    {
+      given: 'an exemption that throws',
+      args: { command: 'docs.trash' },
+      exemption: () => {
+        throw new Error('bad');
+      },
+      confirmed: true,
+      ran: true,
+      result: textResult('Ran docs.trash.'),
+      log: ['risky exemption failed: bad'],
+    },
+  ])(
+    'runCommand_RiskyExemption: $given',
+    async ({ args, exemption, headless, confirmed, ran, result, log }) => {
+      const tools = startTools({
+        riskyExemptions: () => (exemption === undefined ? [] : [exemption]),
+        isHeadless: (sessionId) => headless === true && sessionId === CALLER,
+      });
+
+      const answer = await tools.caller.call('run_command', args, context());
+
+      expect({
+        answer,
+        confirmed: tools.confirm.mock.calls.length > 0,
+        ran: tools.runFor.mock.calls.length > 0,
+        log: tools.lines,
+      }).toEqual({ answer: result, confirmed, ran, log });
+    },
+  );
+
+  // Breaks if a subagent's call, a call chat cannot place, or a call with no tool-use id reads as the main agent's,
+  // or if the run an exemption reads drops a field.
+  it.each<{
+    given: string;
+    toolUseId: string | null;
+    resolves?: string | null;
+    callerIsMainAgent: boolean;
+    asked: [string, string][];
+  }>([
+    {
+      given: 'the main agent',
+      toolUseId: 'tu-1',
+      resolves: MAIN_AGENT_ID,
+      callerIsMainAgent: true,
+      asked: [[CALLER, 'tu-1']],
+    },
+    {
+      given: 'a subagent',
+      toolUseId: 'tu-1',
+      resolves: 'agent-7',
+      callerIsMainAgent: false,
+      asked: [[CALLER, 'tu-1']],
+    },
+    {
+      given: 'a call chat cannot place',
+      toolUseId: 'tu-1',
+      resolves: null,
+      callerIsMainAgent: false,
+      asked: [[CALLER, 'tu-1']],
+    },
+    {
+      given: 'no tool-use id',
+      toolUseId: null,
+      callerIsMainAgent: false,
+      asked: [],
+    },
+  ])(
+    'runCommand_ExemptionSeesTheCaller: $given',
+    async ({ toolUseId, resolves, callerIsMainAgent, asked }) => {
+      const runs: RiskyRun[] = [];
+      const tools = startTools({
+        toolCaller: () => Promise.resolve(resolves ?? null),
+        riskyExemptions: () => [
+          (run) => {
+            runs.push(run);
+            return null;
+          },
+        ],
+      });
+
+      await tools.caller.call(
+        'run_command',
+        {
+          command: 'sessions.closeSession',
+          arg: { keep: 'log' },
+          session: TARGET,
+        },
+        { toolUseId, signal: new AbortController().signal },
+      );
+
+      expect({ runs, asked: tools.toolCaller.mock.calls }).toEqual({
+        runs: [
+          {
+            command: 'sessions.closeSession',
+            plugin: 'sessions',
+            callerSessionId: CALLER,
+            callerIsMainAgent,
+            targetSessionId: TARGET,
+            arg: { keep: 'log' },
+          },
+        ],
+        asked,
+      });
+    },
+  );
+
+  // Breaks if a command that is not risky looks up its caller or asks an exemption.
+  it('runCommand_PlainCommand_AsksNoExemption', async () => {
+    const exemption = vi.fn<RiskyExemption>(() => 'r1');
+    const tools = startTools({ riskyExemptions: () => [exemption] });
+
+    const answer = await tools.caller.call(
+      'run_command',
+      { command: 'window.summon' },
+      context(),
+    );
+
+    expect(answer).toEqual(textResult('Ran window.summon.'));
+    expect(tools.toolCaller).not.toHaveBeenCalled();
+    expect(exemption).not.toHaveBeenCalled();
+  });
 
   it.each<{ given: string; args: unknown; result: ToolResult }>([
     {

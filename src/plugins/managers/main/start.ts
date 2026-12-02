@@ -5,6 +5,7 @@ import type {
 } from '../../../contracts/plugin';
 import { errorText } from '../../../shared/error-text';
 import { createSerialQueue } from '../../../shared/serial-queue';
+import { agentCommandsMainKey } from '../../agent-commands/contract';
 import {
   type ChatMainEvents,
   chatControlsSlot,
@@ -20,7 +21,10 @@ import {
   sessionsMainKey,
   sessionsRowsSlot,
 } from '../../sessions/contract';
-import { workflowFlowsSlot } from '../../workflow/contract';
+import {
+  workflowDeclaredSlot,
+  workflowFlowsSlot,
+} from '../../workflow/contract';
 import {
   EMPTY_MANAGERS_STATE,
   type ManagersChannel,
@@ -33,6 +37,7 @@ import layoutTypes from '../layouts/layout.d.ts?raw';
 import { managersManifest } from '../manifest';
 import { registerDemoSteps } from './demo-steps';
 import { createManagerHooks } from './hooks';
+import { makeExemption } from './make-exemption';
 import { createManagerControls } from './manager-controls';
 import {
   attach,
@@ -76,8 +81,9 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 // each change them, one at a time after the file's load, so no change lands on the empty state and is lost to the
 // load. Once chat's restore ends it drops the links of rows gone since the last run. Registers the presenter route
 // that sends a worker's forms to its manager. Sends a running manager a report each time one of its workers stops, read
-// from the real state at once. Sets a row's model and effort from the `model` and `effort` settings when the page's tag
-// makes it a manager, and at no other change. A file it cannot read is never written in that run. Registers the
+// from the real state at once. Adds the risky exemption that lets a manager's main agent run its own worker's stage
+// `auto` action with no Allow, read from the real state. Sets a row's model and effort from the `model` and `effort`
+// settings when the page's tag makes it a manager, and at no other change. A file it cannot read is never written in that run. Registers the
 // layouts and hands the self-test its tag, attach, fold and answers script. The demo step's managers and links join the slot and the
 // route over the real ones, never the file: a close, the prune or a stop report acts on the real state only, and a
 // page call naming a demo row is refused.
@@ -92,6 +98,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const rows = api.state.read(sessionsRowsSlot);
     const chatSessions = api.state.read(chatSessionSlot);
     const chatControls = api.state.read(chatControlsSlot);
+    const flows = api.state.read(workflowFlowsSlot);
     const stateSlot = api.state.publish(managersStateSlot);
     const store = createManagersStore(api.data);
     // Every change, in arrival order; the load is its first step.
@@ -131,6 +138,15 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       titles.set(rowId, title);
       return title;
     };
+
+    api.dependency(agentCommandsMainKey).addRiskyExemption(
+      makeExemption({
+        state: () => real,
+        flows,
+        declared: api.state.read(workflowDeclaredSlot),
+        title: titleOf,
+      }),
+    );
 
     const managerControls = createManagerControls({
       settings: () => api.settings(),
@@ -348,7 +364,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       chatSessions,
       entries: api.state.read(chatEntriesSlot),
       held: api.state.read(formsHeldSlot),
-      flows: api.state.read(workflowFlowsSlot),
+      flows,
       sessions,
       title: titleOf,
       log,

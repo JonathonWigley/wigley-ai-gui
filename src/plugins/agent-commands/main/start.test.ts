@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { MAIN_AGENT_ID } from '../../../contracts/agent';
+import type { Disposable } from '../../../contracts/disposable';
+import type { MainPart } from '../../../contracts/plugin';
 import {
   fakeDependency,
+  providerManifest,
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
 import { type ChatMainExports, chatMainKey } from '../../chat/contract';
@@ -13,7 +17,24 @@ import {
   type ToolDefinition,
   type ToolSession,
 } from '../../sessions/contract';
+import type { AgentCommandsMainExports } from '../contract';
 import { agentCommandsMainPart } from './start';
+
+// A plugin `docs` whose one command, `docs.trash`, is risky and runs in the page.
+const docsPart: MainPart = {
+  manifest: {
+    ...providerManifest('docs'),
+    commands: {
+      trash: {
+        label: 'move the doc to the Trash',
+        group: 'doc',
+        runsIn: 'page',
+        risky: true,
+      },
+    },
+  },
+  start: () => ({ commands: {} }),
+};
 
 describe('agentCommandsMainPart', () => {
   it('contributes the three tools to every agent, subagents included, and adds the drive actions', async () => {
@@ -73,5 +94,98 @@ describe('agentCommandsMainPart', () => {
       'call',
       'result',
     ]);
+  });
+
+  // Breaks if `addRiskyExemption` is not wired to the tool, the registration is not filed with the consumer, or the
+  // caller is looked up while no exemption is added.
+  it('addRiskyExemption_TrackedAndAsked', async () => {
+    const toolCaller = vi.fn<ChatMainExports['toolCaller']>(() =>
+      Promise.resolve(MAIN_AGENT_ID),
+    );
+    const confirm = vi.fn<FormsMainExports['confirm']>(() =>
+      Promise.resolve(true),
+    );
+    let startTools: ((session: AgentSession) => ToolSession) | null = null;
+    const harness = startMainPart(agentCommandsMainPart, {
+      parts: [docsPart],
+      dependencies: [
+        fakeDependency(
+          chatMainKey,
+          () =>
+            ({
+              toolCaller,
+              senderName: (sessionId: string) => `name ${sessionId}`,
+              isHeadless: () => false,
+              isUnattended: () => false,
+            }) as unknown as ChatMainExports,
+        ),
+        fakeDependency(
+          formsMainKey,
+          () => ({ confirm }) as unknown as FormsMainExports,
+        ),
+        fakeDependency(
+          sessionsMainKey,
+          (consumer) =>
+            ({
+              contributeTools: (
+                _tools: ToolDefinition[],
+                start: (session: AgentSession) => ToolSession,
+              ) => {
+                startTools = start;
+                return consumer.track({ dispose() {} });
+              },
+            }) as unknown as SessionsMainExports,
+        ),
+      ],
+    });
+    const filed: Disposable[] = [];
+    const consumer = {
+      track: <T extends Disposable>(handle: T): T => {
+        filed.push(handle);
+        return handle;
+      },
+    };
+    const exports = harness.started().exports?.(
+      consumer,
+    ) as AgentCommandsMainExports;
+    const toolSession = (
+      startTools as ((session: AgentSession) => ToolSession) | null
+    )?.({
+      id: 'c1',
+      info: {
+        sessionId: 'host-1',
+        projectDir: '/home/Game',
+        harness: 'claude',
+        rowId: null,
+      },
+    });
+    const trash = async () => {
+      const confirmsBefore = confirm.mock.calls.length;
+      const result = await toolSession?.call(
+        'run_command',
+        { command: 'docs.trash' },
+        { toolUseId: 'tu-1', signal: new AbortController().signal },
+      );
+      return {
+        text: result?.content[0]?.text,
+        confirmed: confirm.mock.calls.length > confirmsBefore,
+      };
+    };
+
+    const noneAdded = await trash();
+    const callersWithNone = toolCaller.mock.calls.length;
+    exports.addRiskyExemption(() => 'r1');
+    const added = await trash();
+    for (const handle of filed) {
+      handle.dispose();
+    }
+    const disposed = await trash();
+
+    expect({ noneAdded, callersWithNone, added, disposed }).toEqual({
+      noneAdded: { text: 'Ran docs.trash.', confirmed: true },
+      callersWithNone: 0,
+      added: { text: 'Ran docs.trash with no Allow: r1.', confirmed: false },
+      disposed: { text: 'Ran docs.trash.', confirmed: true },
+    });
   });
 });

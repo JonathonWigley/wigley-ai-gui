@@ -14,6 +14,10 @@ changes for the user.
 - A session's forms can go to another session for review first: that session's agent shows each one to the user with `pass_round`, or answers the items it is sure of with `answer_round`; a choice that approves an action always goes to the user.
 - Tagging a session a manager sets its model and effort from the `managers.model` and `managers.effort` settings (`fable` and `medium` by default); the normal pickers change them per manager after that.
 
+### Changed
+
+- A manager runs clear-and-make on its own worker at plan ready without the user's Allow; every other risky command still asks.
+
 ## 1.21.1 — 2026-12-01
 
 ### Fixed

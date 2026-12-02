@@ -11,10 +11,10 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // runs the commands. It names `sessions` for the rows, their
 // section, tags, close, close guards, projects and the presenter route, and `chat` for the launch, close and turn-end
 // events, the end of chat's restore, a worker's replies, a manager's running and the report's send, and a manager's
-// controls and their pick. Main reads `forms`
-// and `workflow` for a worker's held rounds and its stage; the page reads `forms` for the rounds held for a manager's
-// review, `chat` for a worker's clock and controls, and `usage` for its context and spend, which a missing `usage`
-// leaves out.
+// controls and their pick. It names `agent-commands` for the exemption that lets a manager run its worker's stage
+// action with no Allow. Main reads `forms` and `workflow` for a worker's held rounds, its stage and its workflow's
+// declared stages; the page reads `forms` for the rounds held for a manager's review, `chat` for a worker's clock and
+// controls, and `usage` for its context and spend, which a missing `usage` leaves out.
 // Each command acts on its run's target, else its caller's session, else the row in focus. `attach` always takes a
 // string, since a `'string'` argument cannot be left out: `''` opens the manager picker, `'none'` detaches the row,
 // any other value is the manager's row id.
@@ -23,7 +23,10 @@ export const managersManifest = definePlugin({
   label: 'Managers',
   description:
     "Manager sessions: each holds worker sessions, and a worker's forms go to its manager first.",
-  dependsOn: { main: ['sessions', 'chat'], page: ['sessions'] },
+  dependsOn: {
+    main: ['sessions', 'chat', 'agent-commands'],
+    page: ['sessions'],
+  },
   reads: { main: ['forms', 'workflow'], page: ['forms', 'chat', 'usage'] },
   commands: {
     toggleManager: {

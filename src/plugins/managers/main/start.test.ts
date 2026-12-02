@@ -13,6 +13,13 @@ import {
 import { hookLines } from '../../../shared/presenter-hooks';
 import { createSlotStore } from '../../../shared/state/slot-store';
 import { MAIN_AGENT_ID, type SessionControl } from '../../../contracts/agent';
+import type { WorkflowDecl } from '../../../contracts/contributions';
+import {
+  agentCommandsMainKey,
+  type AgentCommandsMainExports,
+  type RiskyExemption,
+  type RiskyRun,
+} from '../../agent-commands/contract';
 import {
   type ChatMainExports,
   type ChatSessionInfo,
@@ -28,6 +35,11 @@ import {
   sessionsMainKey,
   sessionsRowsSlot,
 } from '../../sessions/contract';
+import {
+  type SessionFlow,
+  workflowDeclaredSlot,
+  workflowFlowsSlot,
+} from '../../workflow/contract';
 import {
   EMPTY_MANAGERS_STATE,
   type ManagersState,
@@ -144,7 +156,9 @@ interface PartOptions {
 
 // The part on the harness over a fake sessions that records each presenter route, counts each `changed()` and answers
 // `presenterOf` from the last route, and a fake chat whose `restored()` settles at `restored.resolve()`, whose
-// `sendIntoTurn` records each message and joins the turn, and whose `pickControl` records each call in `picks`. The
+// `sendIntoTurn` records each message and joins the turn, and whose `pickControl` records each call in `picks`, and a
+// fake agent-commands that records each `addRiskyExemption` call in `exemptions`, marked disposed at its registration's
+// dispose. `riskyReason` asks the exemptions not disposed, in the order added, the first reason winning. The
 // `changed()` count starts at 0 after a restart. `enterDemo` enters the live `managers.section` step, its launches
 // handing out `d1`, `d2`, ….
 async function startPart(options: PartOptions = {}) {
@@ -157,6 +171,7 @@ async function startPart(options: PartOptions = {}) {
   // Each `sendIntoTurn` call, as [session id, text].
   const intoTurn: [string, string][] = [];
   const picks: PickCall[] = [];
+  const exemptions: { exemption: RiskyExemption; disposed: boolean }[] = [];
   let changes = 0;
   const restored = deferred<void>();
   const heldRead = deferred<void>();
@@ -200,6 +215,20 @@ async function startPart(options: PartOptions = {}) {
             },
           }) as unknown as ChatMainExports,
       ),
+      fakeDependency(
+        agentCommandsMainKey,
+        (consumer): AgentCommandsMainExports => ({
+          addRiskyExemption(exemption) {
+            const entry = { exemption, disposed: false };
+            exemptions.push(entry);
+            return consumer.track({
+              dispose: () => {
+                entry.disposed = true;
+              },
+            });
+          },
+        }),
+      ),
     ],
   });
   await flush();
@@ -225,6 +254,16 @@ async function startPart(options: PartOptions = {}) {
     restored,
     intoTurn,
     picks,
+    exemptions,
+    riskyReason: (run: RiskyRun): string | null => {
+      for (const { exemption, disposed } of exemptions) {
+        const reason = disposed ? null : exemption(run);
+        if (reason !== null) {
+          return reason;
+        }
+      }
+      return null;
+    },
     heldRead,
     route: (ownerSessionId: string) => {
       const latest = routes.at(-1);
@@ -639,6 +678,55 @@ describe('managersMainPart', () => {
     expect(part.intoTurn).toEqual([
       ['m', expect.stringMatching(/^Worker "[\s\S]*\n> Done\.\n/)],
     ]);
+  });
+
+  // Breaks if the exemption is not added, reads the demo step's links, or outlives the stop.
+  it('makeExemption_Registered', async () => {
+    const part = await startPart({
+      rows: [...ROWS, ...DEMO_ROWS],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    const flows = part.state.publish(workflowFlowsSlot);
+    for (const workerId of ['w', 'd2']) {
+      flows.set(workerId, {
+        workflow: 'p:large',
+        stage: 'planReady',
+      } as SessionFlow);
+    }
+    part.state.publish(workflowDeclaredSlot).set('p:large', {
+      id: 'p:large',
+      pluginName: 'p',
+      planFormat: null,
+      decl: {
+        stages: [{ id: 'planReady', auto: 'clearAndMake' }],
+      } as unknown as WorkflowDecl,
+    });
+    const run: RiskyRun = {
+      command: 'workflow.p-large-clearAndMake',
+      plugin: 'workflow',
+      callerSessionId: 'm',
+      callerIsMainAgent: true,
+      targetSessionId: 'w',
+      arg: undefined,
+    };
+
+    const linked = part.riskyReason(run);
+    const stage = await part.enterDemo();
+    const demo = part.riskyReason({
+      ...run,
+      callerSessionId: 'd1',
+      targetSessionId: 'd2',
+    });
+    stage.dispose();
+    await part.harness.stop();
+    const stopped = part.riskyReason(run);
+
+    expect({ linked, demo, stopped }).toEqual({
+      linked: expect.stringMatching(/^manager "Docs" runs the clearAndMake action of its worker "Fix login"/),
+      demo: null,
+      stopped: null,
+    });
   });
 
   // Breaks if a change other than the tag, a restore above all, puts the settings back over the user's later pick,
