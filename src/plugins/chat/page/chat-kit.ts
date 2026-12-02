@@ -13,6 +13,7 @@ import {
   createCollapsibleCard,
 } from '../../../shared/page/ui/card';
 import { disposeAnchors } from '../../../shared/page/ui/key-anchors';
+import { createStepLine } from '../../../shared/page/ui/step-line';
 import { createToolRow } from '../../../shared/page/ui/tool-row';
 import type { ChatEntryPart } from '../contract';
 import { type ChatCommandName, chatCommand, chatScope } from '../ids';
@@ -130,6 +131,14 @@ export function createEntryKit(
       });
       parent.append(toolRow.element);
       return toolRow;
+    },
+    // The step line's call rows are the entry's expanders too.
+    stepLine(parent, input, options = {}) {
+      const line = createStepLine(input, options, {
+        toolRow: (rows, call) => kit.toolRow(rows, call),
+      });
+      parent.append(line.element);
+      return line;
     },
     edgeCard: (parent, edge) => appended(parent, card(edge)),
     permissionActions(parent) {

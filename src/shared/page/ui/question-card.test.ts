@@ -226,6 +226,52 @@ describe('questionCard', () => {
       ],
     },
     {
+      case: 'a finding with choices that have no action',
+      input: card({
+        choices: [
+          choice('Fix the guard', { action: 'fix_now' }),
+          choice('Ask later'),
+        ],
+      }),
+      lines: [
+        'div.ui-card.ui-question-card',
+        ...HEAD,
+        '  section.ui-question-card-group[data-action=fix_now]',
+        '    h3.ui-section-header',
+        '      span.ui-section-header-text: Fix now',
+        '    ol.ui-question-card-choices',
+        ...choiceLines(1, 'Fix the guard').map((line) => `  ${line}`),
+        '  section.ui-question-card-group',
+        '    ol.ui-question-card-choices',
+        ...choiceLines(2, 'Ask later').map((line) => `  ${line}`),
+      ],
+    },
+    {
+      case: 'a whitespace-only reason',
+      input: card({
+        rationale: '  ',
+        choices: [choice('Main', { reason: ' \n' }), choice('Game')],
+      }),
+      lines: [
+        'div.ui-card.ui-question-card',
+        ...HEAD,
+        '  ol.ui-question-card-choices',
+        ...choiceLines(1, 'Main'),
+        ...choiceLines(2, 'Game'),
+      ],
+    },
+    {
+      case: 'an empty headline',
+      input: card({ headline: '', choices: [choice('Main')] }),
+      lines: [
+        'div.ui-card.ui-question-card',
+        '  header.ui-question-card-head',
+        '    span.ui-tag.ui-tag--neutral: Question',
+        '  ol.ui-question-card-choices',
+        ...choiceLines(1, 'Main'),
+      ],
+    },
+    {
       case: 'notices with and without context',
       input: card({
         choices: [choice('Main')],

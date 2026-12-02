@@ -368,6 +368,25 @@ describe('createEntryKit', () => {
     expect(findAll(asFake(row.element), 'ui-tool-row-body')).toHaveLength(1);
   });
 
+  it('stepLine_OpenedWithCalls_RegistersEachRowWithExpanders', () => {
+    const { entryKit } = kitOf();
+    const parent = asHtml(new FakeElement('div'));
+    const call = {
+      name: 'Bash',
+      summary: 'ls',
+      status: 'success' as const,
+      input: { command: 'ls' },
+      result: 'a.ts',
+    };
+    entryKit.kit.stepLine(
+      parent,
+      { steps: [{ name: 'Bash', status: 'success' }], durationMs: null },
+      { calls: [call, call], open: true },
+    );
+
+    expect(entryKit.expanders.count()).toBe(2);
+  });
+
   it('collapsibleRow_HeadClick_RunsExpanderClickedAndOpensNothing', () => {
     const { entryKit, expanderClicks } = kitOf();
     const parent = asHtml(new FakeElement('div'));

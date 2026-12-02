@@ -7,7 +7,7 @@ import type { OsName } from '../../../contracts/platform';
 import type { ShownLayouts } from '../../../contracts/plugin';
 import type { UiState } from '../../../contracts/ui-state';
 import { capitalised } from '../../../shared/capitalised';
-import { element } from '../../../shared/page/dom';
+import { appended, element } from '../../../shared/page/dom';
 import {
   createBaseKit,
   ownerBaseKitDeps,
@@ -105,8 +105,8 @@ interface KeptDragReorder {
 // new one, so the caller reads it again after. `dispose` disposes the head's,
 // each section's and the Dialog sample frame's last draws, the HScroller
 // samples' scrollers and observers, the question card samples' markdown, and
-// the split and drag samples the last
-// draw made; a second `dispose` does nothing.
+// the split and drag samples the last draw made; a second `dispose` does
+// nothing.
 export interface GalleryView {
   element: HTMLElement;
   sheet: HTMLElement;
@@ -1127,7 +1127,7 @@ function stepLineCells(): SampleCell[][] {
 // finding's Fix now and Follow-up groups, each in its own frame.
 function questionCardSample(kit: BaseKit): HTMLElement {
   const cards = element('div', 'gallery-finding-cards');
-  const frame = () => cards.appendChild(element('div', 'gallery-finding-card'));
+  const frame = () => appended(cards, element('div', 'gallery-finding-card'));
   kit.questionCard(frame(), {
     headline: 'Where should the **step line** live?',
     context: 'Chat draws it today; Labels needs the same line.',
