@@ -666,10 +666,13 @@ export type HistoryLoad =
 // idle outside a replay, once per crossing. Hear these for "the row's work began
 // or ended": they cover a compaction with no harness turn, a stopped turn, and an
 // exit with no `turnEnded` (`how: 'rested'`). They do not pair, since a crossing
-// in a replay fires none: `chatSessionSlot` holds the state. `agentEvent`'s
-// `turnStarted` and `turnEnded` report the harness stream instead, replays
-// included. A listener reading `chatSessionSlot` finds the new `activity` and a
-// current `activeTime`.
+// in a replay fires none: `chatSessionSlot` holds the state. `turn` numbers the
+// row's turns in this app run from 1, a replayed crossing counted, and
+// `turnFinished` carries the number of the turn it ends; a working stretch with
+// no idle between harness turns is one turn. `agentEvent`'s `turnStarted` and
+// `turnEnded` report the harness stream instead, replays included. A listener
+// reading `chatSessionSlot` finds the new `activity` and a current
+// `activeTime`.
 export interface ChatMainEvents extends EventShape {
   agentEvent: ChatAgentEvent;
   planUsage: { profileDir: string | null; update: PlanRowUpdate };
@@ -714,8 +717,8 @@ export interface ChatMainEvents extends EventShape {
   };
   sessionArchived: { hostSessionId: string; archived: boolean };
   messageSent: { sessionId: string; entryId: string };
-  turnStarted: { sessionId: string };
-  turnFinished: { sessionId: string; how: 'idle' | 'rested' };
+  turnStarted: { sessionId: string; turn: number };
+  turnFinished: { sessionId: string; how: 'idle' | 'rested'; turn: number };
 }
 
 // The main part's exports.
@@ -827,6 +830,18 @@ export interface ChatMainExports {
   // as a turn of its own after an interrupt. Rejects for a session chat does
   // not hold.
   sendIntoTurn(sessionId: string, message: UserMessage): Promise<boolean>;
+  // Writes `message` into the session's turn as `sendIntoTurn` does when one
+  // takes it in, and otherwise sends it as `send` does. Resolves with the
+  // `turn` of the `turnStarted` that took it in: the running turn's when its
+  // entry arrives with a delivery, else the next turn to start. Resolves null
+  // when the agent drops it or never sends it to the model, its process ends
+  // first, it leaves the queue unsent, its row closes or clears, or its write
+  // into the turn fails. `send`'s refusals reject, and so does a session chat
+  // does not hold.
+  sendForReview(
+    sessionId: string,
+    message: UserMessage,
+  ): Promise<number | null>;
   // Sets a control of a session chat holds as the user's pick in the chat picker does. A row whose process runs:
   // as the channel's setControl, its throws included, and the pick is the user's once a controls report holds it.
   // A row with no running process: sets the control's value in chat.controls and keeps the value as a confirmed

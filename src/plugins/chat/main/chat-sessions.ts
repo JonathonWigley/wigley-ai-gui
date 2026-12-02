@@ -362,6 +362,19 @@ export interface ChatSessions {
   // written may still fold into the turn after the caller gave up on it, or run
   // as a turn of its own after an interrupt.
   sendIntoTurn(sessionId: string, message: UserMessage): Promise<boolean>;
+  // As `sendIntoTurn` while the turn takes messages, writing the same queued
+  // row; otherwise as `send`. Resolves once, with the turn number of the
+  // `turnStarted` that took the message in: the shown turn at its entry with
+  // `sent` or `received` while the row is not idle, else the next turn to
+  // start, as for an entry with no delivery. Resolves null, logging `review
+  // message to <id> not taken in`, when the agent drops it, its entry arrives
+  // `notReceived`, the process ends or the row clears first, its queued row
+  // leaves the queue unsent, the row closes, the write into the turn throws,
+  // and for a session chat does not hold. Rejects where `send` throws.
+  sendForReview(
+    sessionId: string,
+    message: UserMessage,
+  ): Promise<number | null>;
   // Adds an app notice to the session's entries, as harness entries travel.
   notice(sessionId: string, text: string, tone: 'info' | 'error'): void;
   // Returns every queued message not sent now, then interrupts the process;
@@ -569,6 +582,14 @@ interface WrittenMessage {
   prefixes: readonly SendPrefix[];
 }
 
+// One `sendForReview` call: `settle` resolves it with the turn that took its
+// message in, or null; `isFollowed` once a queued row or a written entry
+// carries it.
+interface ReviewCall {
+  settle(turn: number | null): void;
+  isFollowed: boolean;
+}
+
 // `process` is null whenever the session rests, and while the harness's
 // `start` or `attach` runs.
 interface HeldSession {
@@ -631,6 +652,15 @@ interface HeldSession {
   intoTurnWaiters: Map<string, (isQueued: boolean) => void>;
   // Ids of the queued rows `sendIntoTurn` wrote; none returns to the box.
   intoTurnRowIds: Set<string>;
+  // Each `sendForReview` call waiting on its message, by the queued row's id
+  // until chat writes that row, then by the harness entry id.
+  reviewWaiters: Map<string, ReviewCall>;
+  // The `sendForReview` calls whose message the agent took in with no turn to
+  // name; the next turn to start settles them.
+  reviewsAwaitingTurn: ReviewCall[];
+  // Crossings of the row's shown activity from idle in this app run, replayed
+  // ones included: the number of the row's latest turn.
+  turnCount: number;
   // Processes started in this row, the one running included.
   processStarts: number;
   // Control id → the value the user picked in this row that a report confirmed,
@@ -1376,7 +1406,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // row is still to go out, the end of a stretch that ran only an app
   // compaction, or any turn of an unattended row or a row with an owner. A
   // live turn that starts with no write since idle and no compaction takes the
-  // owed send prefix texts.
+  // owed send prefix texts. Each crossing from idle, a replayed one included,
+  // numbers the row's next turn.
   function updateActivity(session: HeldSession, isReplayed = false) {
     const previous = session.slots.info().activity;
     const activity = shownActivity(session);
@@ -1395,8 +1426,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.isOnlyAppCompaction = false;
       session.wroteSinceIdle = false;
     }
+    if (turnStarted) {
+      session.turnCount += 1;
+    }
     if (turnStarted && !isReplayed) {
-      deps.emit('turnStarted', { sessionId });
+      deps.emit('turnStarted', { sessionId, turn: session.turnCount });
+      settleReviewsAwaitingTurn(session);
       const isAgentsOwnTurn =
         !session.wroteSinceIdle &&
         session.slots.info().compaction === null &&
@@ -1406,7 +1441,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       }
     }
     if (turnFinished && !isReplayed) {
-      deps.emit('turnFinished', { sessionId, how: 'idle' });
+      deps.emit('turnFinished', {
+        sessionId,
+        how: 'idle',
+        turn: session.turnCount,
+      });
     }
     const userIsElsewhere =
       !deps.window.isFocused() || deps.selectedSessionId() !== sessionId;
@@ -1443,6 +1482,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       deps.emit('turnFinished', {
         sessionId: session.sessionId,
         how: 'rested',
+        turn: session.turnCount,
       });
     }
   }
@@ -1481,7 +1521,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // Empties the queue and the written messages, and returns every message they
   // held to the box in the order written, rows sent now or not, each written
   // one without its send prefix texts, which go back to their owners; writes
-  // nothing when both are empty.
+  // nothing when both are empty. The `sendForReview` calls following them
+  // settle null.
   function returnAllHeld(session: HeldSession) {
     const queued = session.slots.queued();
     const written = [...session.writtenMessages.values()];
@@ -1498,11 +1539,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const messages = held
       .sort((a, b) => a.order - b.order)
       .map((written) => written.message);
+    for (const entryId of session.writtenMessages.keys()) {
+      settleReviewNotTakenIn(session, entryId);
+    }
     session.writtenMessages.clear();
     if (queued.length > 0) {
       for (const row of queued) {
         session.rowOrders.delete(row.id);
         session.intoTurnRowIds.delete(row.id);
+        settleReviewNotTakenIn(session, row.sentEntryId ?? row.id);
       }
       session.slots.setQueued([]);
       save();
@@ -1525,6 +1570,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     for (const row of unsent) {
       session.rowOrders.delete(row.id);
+      settleReviewNotTakenIn(session, row.id);
     }
     session.slots.setQueued(queued.filter((row) => !isUnsent(row)));
     save();
@@ -1547,8 +1593,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const next = queued[index];
     session.slots.setQueued(queued.filter((row) => row.id !== next.id));
     save();
+    let entryId: string;
     try {
-      deliverStartingTurn(
+      entryId = deliverStartingTurn(
         session,
         userMessageOf(next),
         rowOrderOf(session, next),
@@ -1562,6 +1609,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return false;
     }
     session.rowOrders.delete(next.id);
+    rekeyReview(session, next.id, entryId);
     return true;
   }
 
@@ -1607,6 +1655,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         .queued()
         .map((queued) => (queued.id === row.id ? sentRow : queued)),
     );
+    rekeyReview(session, row.id, sentEntryId);
     return true;
   }
 
@@ -1734,11 +1783,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // leaves the queue, and a written message is held no longer. A `sendIntoTurn`
   // call waiting on it settles true only for `entry` carrying a delivery: a
   // harness reporting no lifecycle gives the entry at the write, which confirms
-  // nothing.
+  // nothing. A `sendForReview` call following it settles as `takeInReview`
+  // says.
   function takeIn(session: HeldSession, entry: ChatEntry) {
     session.writtenMessages.delete(entry.id);
     const isConfirmed = entry.kind === 'user' && entry.delivery !== null;
     settleIntoTurn(session, entry.id, isConfirmed);
+    takeInReview(session, entry);
     dropSentRow(session, entry.id);
   }
 
@@ -1762,6 +1813,82 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     for (const settle of settles) {
       settle(false);
     }
+  }
+
+  // `review` follows the queued row or the written entry under `key`.
+  function followReview(
+    session: HeldSession,
+    key: string,
+    review: ReviewCall | null,
+  ) {
+    if (review === null) {
+      return;
+    }
+    review.isFollowed = true;
+    session.reviewWaiters.set(key, review);
+  }
+
+  // The `sendForReview` call following the queued row `rowId`, if any, follows
+  // the entry `entryId` its write returned.
+  function rekeyReview(session: HeldSession, rowId: string, entryId: string) {
+    const review = session.reviewWaiters.get(rowId);
+    if (review !== undefined) {
+      session.reviewWaiters.delete(rowId);
+      session.reviewWaiters.set(entryId, review);
+    }
+  }
+
+  // The `sendForReview` call following `key`, if any, settles null.
+  function settleReviewNotTakenIn(session: HeldSession, key: string) {
+    const review = session.reviewWaiters.get(key);
+    if (review !== undefined) {
+      session.reviewWaiters.delete(key);
+      review.settle(null);
+    }
+  }
+
+  // Every `sendForReview` call of the row still waiting settles null.
+  function settleEveryReview(session: HeldSession) {
+    const reviews = [
+      ...session.reviewWaiters.values(),
+      ...session.reviewsAwaitingTurn,
+    ];
+    session.reviewWaiters.clear();
+    session.reviewsAwaitingTurn = [];
+    for (const review of reviews) {
+      review.settle(null);
+    }
+  }
+
+  // The `sendForReview` calls waiting on a turn settle with the one starting.
+  function settleReviewsAwaitingTurn(session: HeldSession) {
+    const reviews = session.reviewsAwaitingTurn;
+    session.reviewsAwaitingTurn = [];
+    for (const review of reviews) {
+      review.settle(session.turnCount);
+    }
+  }
+
+  // The `sendForReview` call following `entry`, if any: a message the shown
+  // turn took in settles with that turn, one with no delivery or taken in at
+  // idle waits for the next turn, and one the model never got settles null.
+  function takeInReview(session: HeldSession, entry: ChatEntry) {
+    const review = session.reviewWaiters.get(entry.id);
+    if (review === undefined || entry.kind !== 'user') {
+      return;
+    }
+    session.reviewWaiters.delete(entry.id);
+    if (entry.delivery === 'notReceived') {
+      review.settle(null);
+      return;
+    }
+    const isTakenInByTheShownTurn =
+      entry.delivery !== null && session.slots.info().activity !== 'idle';
+    if (isTakenInByTheShownTurn) {
+      review.settle(session.turnCount);
+      return;
+    }
+    session.reviewsAwaitingTurn.push(review);
   }
 
   function isIntoTurnRow(session: HeldSession, row: QueuedMessage): boolean {
@@ -1797,6 +1924,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         (row) => row.sentEntryId === entryId && isIntoTurnRow(session, row),
       );
     settleIntoTurn(session, entryId, false);
+    settleReviewNotTakenIn(session, entryId);
     if (intoTurnRow !== undefined) {
       session.intoTurnRowIds.delete(intoTurnRow.id);
       dropSentRow(session, entryId);
@@ -1825,6 +1953,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     historyMayBeReadable();
     session.pending.clear();
     settleEveryIntoTurn(session);
+    settleEveryReview(session);
     rejectHostIdWaiters(
       session,
       `session ${session.sessionId} closed before its harness reported a session id`,
@@ -2069,6 +2198,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         session.slots.setInfo({ running: false, pid: null });
         session.process = null;
         settleEveryIntoTurn(session);
+        settleEveryReview(session);
         forgetCompaction(session);
         // The process sent each waiting card's cancelled entry before `ended`.
         session.pending.clear();
@@ -2248,6 +2378,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       sentNowIds: new Set(),
       intoTurnWaiters: new Map(),
       intoTurnRowIds: new Set(),
+      reviewWaiters: new Map(),
+      reviewsAwaitingTurn: [],
+      turnCount: 0,
       processStarts: 0,
       confirmedPicks: new Map(Object.entries(opening.confirmedPicks)),
       pendingPicks: new Map(),
@@ -3465,12 +3598,25 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   async function sendMessage(sessionId: string, message: UserMessage) {
+    await sendFollowed(sessionId, message, null);
+  }
+
+  // `send`, with `review` following the message once it queues or is written.
+  async function sendFollowed(
+    sessionId: string,
+    message: UserMessage,
+    review: ReviewCall | null,
+  ) {
     await afterAttach(held.get(sessionId), () =>
-      sendSettled(sessionId, message),
+      sendSettled(sessionId, message, review),
     );
   }
 
-  async function sendSettled(sessionId: string, message: UserMessage) {
+  async function sendSettled(
+    sessionId: string,
+    message: UserMessage,
+    review: ReviewCall | null,
+  ) {
     const session = held.get(sessionId);
     if (session === undefined) {
       log(`send for unknown session ${sessionId} ignored`);
@@ -3478,10 +3624,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     refuseWhileWaiting(session);
     if (waits(session)) {
-      queue(session, message);
+      followReview(session, queue(session, message).id, review);
       return;
     }
-    await writeAtIdle(session, message, () => sendMessage(sessionId, message));
+    await writeAtIdle(
+      session,
+      message,
+      () => sendFollowed(sessionId, message, review),
+      review,
+    );
   }
 
   // Writes `message` to a session that waits on nothing, starting a resting
@@ -3490,10 +3641,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // send prefix readers are asked after them, at the write. A send
   // that came to wait during the history read queues. An unheld row runs the
   // guard first, then `sendAgain`, since the guard may have attached a process.
+  // `review` follows the message once it queues or is written.
   async function writeAtIdle(
     session: HeldSession,
     message: UserMessage,
     sendAgain: () => Promise<void>,
+    review: ReviewCall | null = null,
   ) {
     const { sessionId } = session;
     if (!session.slots.info().running) {
@@ -3537,22 +3690,24 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       }
     }
     if (waits(session)) {
-      queue(session, message);
+      followReview(session, queue(session, message).id, review);
       return;
     }
     const holdReason = askSendGates(session, message);
-    if (
-      holdReason !== null &&
-      holdForCompaction(session, message, holdReason)
-    ) {
+    const heldRow =
+      holdReason === null
+        ? null
+        : holdForCompaction(session, message, holdReason);
+    if (heldRow !== null) {
+      followReview(session, heldRow.id, review);
       return;
     }
     if (session.slots.queued().some(isUnsent)) {
-      queue(session, message);
+      followReview(session, queue(session, message).id, review);
       writeNextQueued(session);
       return;
     }
-    deliverStartingTurn(session, message);
+    followReview(session, deliverStartingTurn(session, message), review);
   }
 
   // The first verdict's reason, in registration order; null with no running
@@ -3584,13 +3739,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return null;
   }
 
-  // Queues `message` as the held row and starts the compaction; false when
-  // `compact` throws, which takes the row back out.
+  // Queues `message` as the held row and starts the compaction, returning the
+  // row; null when `compact` throws, which takes the row back out.
   function holdForCompaction(
     session: HeldSession,
     message: UserMessage,
     reason: string,
-  ): boolean {
+  ): QueuedMessage | null {
     const { sessionId } = session;
     const row = appendQueued(session, message, reason);
     save();
@@ -3601,9 +3756,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         session.slots.queued().filter((queued) => queued.id !== row.id),
       );
       save();
-      return false;
+      return null;
     }
-    return true;
+    return row;
   }
 
   // Asks the process for a compaction under `reason`; false, logged, when
@@ -3736,16 +3891,38 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return Promise.resolve(false);
     }
     refuseWhileWaiting(session);
-    const isTurnTakingMessages =
-      isTurnRunning(session) &&
-      session.slots.info().compaction === null &&
-      !isHoldUp(session);
-    if (!isTurnTakingMessages) {
+    if (!takesMessagesIntoTurn(session)) {
       log(
         `message not sent into the turn of ${sessionId}: no turn takes it in`,
       );
       return Promise.resolve(false);
     }
+    const entryId = writeIntoTurn(session, message);
+    if (entryId === null) {
+      return Promise.resolve(false);
+    }
+    return new Promise((resolve) => {
+      session.intoTurnWaiters.set(entryId, resolve);
+    });
+  }
+
+  // The harness reports the turn running, with no compaction running and no
+  // hold up.
+  function takesMessagesIntoTurn(session: HeldSession): boolean {
+    return (
+      isTurnRunning(session) &&
+      session.slots.info().compaction === null &&
+      !isHoldUp(session)
+    );
+  }
+
+  // Writes `message` plainly into the running turn as a queued row that never
+  // returns to the box, and returns the entry id the row is marked with; null
+  // when the write throws, which leaves no row.
+  function writeIntoTurn(
+    session: HeldSession,
+    message: UserMessage,
+  ): string | null {
     const row = appendQueued(session, message);
     session.intoTurnRowIds.add(row.id);
     const entryId = writeRowNow(session, row, false)
@@ -3757,13 +3934,55 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.slots.setQueued(
         session.slots.queued().filter((queued) => queued.id !== row.id),
       );
-      save();
-      return Promise.resolve(false);
     }
     save();
-    return new Promise((resolve) => {
-      session.intoTurnWaiters.set(entryId, resolve);
-    });
+    return entryId;
+  }
+
+  // A call no queued row or written entry carries once the send returns
+  // settles null.
+  async function sendForReview(
+    sessionId: string,
+    message: UserMessage,
+  ): Promise<number | null> {
+    const taken = Promise.withResolvers<number | null>();
+    const review: ReviewCall = {
+      settle: (turn) => {
+        if (turn === null) {
+          log(`review message to ${sessionId} not taken in`);
+        }
+        taken.resolve(turn);
+      },
+      isFollowed: false,
+    };
+    await afterAttach(held.get(sessionId), () =>
+      sendForReviewSettled(sessionId, message, review),
+    );
+    if (!review.isFollowed) {
+      review.settle(null);
+    }
+    return taken.promise;
+  }
+
+  async function sendForReviewSettled(
+    sessionId: string,
+    message: UserMessage,
+    review: ReviewCall,
+  ) {
+    const session = held.get(sessionId);
+    if (session === undefined) {
+      log(`sendForReview for unknown session ${sessionId} ignored`);
+      return;
+    }
+    refuseWhileWaiting(session);
+    if (!takesMessagesIntoTurn(session)) {
+      await sendSettled(sessionId, message, review);
+      return;
+    }
+    const entryId = writeIntoTurn(session, message);
+    if (entryId !== null) {
+      followReview(session, entryId, review);
+    }
   }
 
   function sentEntryIdOf(session: HeldSession, rowId: string): string | null {
@@ -3771,10 +3990,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return row?.sentEntryId ?? null;
   }
 
-  function queue(session: HeldSession, message: UserMessage) {
-    appendQueued(session, message);
+  function queue(session: HeldSession, message: UserMessage): QueuedMessage {
+    const row = appendQueued(session, message);
     save();
     log(`queued a message in session ${session.sessionId}`);
+    return row;
   }
 
   function appendQueued(
@@ -3836,30 +4056,33 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Delivers a message that has no queued row, led by the `prefixes` texts,
   // holding it without them until its entry arrives under `order`, a new stamp
-  // when none is given.
+  // when none is given; returns the entry id.
   function deliverWritten(
     session: HeldSession,
     message: UserMessage,
     order = nextHeldOrder(session),
     prefixes: readonly SendPrefix[] = [],
-  ) {
+  ): string {
     const texts = prefixes.map((prefix) => prefix.text);
     const written = withSendPrefix(message, texts);
     const entryId = deliver(session, message, false, written);
     session.writtenMessages.set(entryId, { message, order, prefixes });
+    return entryId;
   }
 
   // Delivers a message that starts a turn as `deliverWritten` does, led by the
   // send prefix texts the readers owe the row; slash text takes none. Each
   // kept prefix is delivered once the write returns, none when it throws.
+  // Returns the entry id.
   function deliverStartingTurn(
     session: HeldSession,
     message: UserMessage,
     order = nextHeldOrder(session),
-  ) {
+  ): string {
     const prefixes = isSlashText(message.text) ? [] : readSendPrefixes(session);
-    deliverWritten(session, message, order, prefixes);
+    const entryId = deliverWritten(session, message, order, prefixes);
     tellPrefixes(prefixes, 'delivered', log);
+    return entryId;
   }
 
   // The non-null prefix of each reader, in registration order; none while the
@@ -4847,6 +5070,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     clearCompaction(session, profileDirOf(profile));
     session.pending.clear();
     returnAllHeld(session);
+    settleEveryReview(session);
     // A clear already pending keeps the `sent` from before it. A row with no
     // host id has nothing reported to clear.
     if (session.hostId !== null && session.pendingClear === null) {
@@ -5041,6 +5265,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     resume,
     send: sendMessage,
     sendIntoTurn,
+    sendForReview,
     notice(sessionId, text, tone) {
       const session = held.get(sessionId);
       if (session === undefined) {
@@ -5083,6 +5308,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         return;
       }
       session.rowOrders.delete(pulled.id);
+      settleReviewNotTakenIn(session, pulled.id);
       session.slots.setQueued(queued.filter((row) => row.id !== pulled.id));
       save();
       returnToBox(session, [pulled]);

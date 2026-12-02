@@ -711,6 +711,10 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         requireHeld(sessionId);
         return chat.sendIntoTurn(sessionId, message);
       },
+      sendForReview: async (sessionId, message) => {
+        requireHeld(sessionId);
+        return chat.sendForReview(sessionId, message);
+      },
       pickControl: (sessionId, controlId, value) =>
         chat.pickControl(sessionId, controlId, value),
       clear: async (sessionId) => {

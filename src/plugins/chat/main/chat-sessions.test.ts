@@ -8700,6 +8700,185 @@ describe('createChatSessions send gate and hold', () => {
     },
   );
 
+  const REVIEW: UserMessage = { text: 'review', images: [] };
+  const runTurnOne = (_: Silent, events: AgentProcessEvents) =>
+    events.activity('working');
+  const endTurnOne = (_: Silent, events: AgentProcessEvents) => {
+    events.activity('working');
+    events.activity('idle');
+  };
+  // Turn 1 runs with a compaction, so the call queues `queued-1`.
+  const compactTurnOne = (_: Silent, events: AgentProcessEvents) => {
+    events.activity('working');
+    events.agentEvent(compactionStartedEvent('harness'));
+  };
+  const reviewEntry = (delivery: UserDelivery | null) =>
+    userEntry('user-1', 'review', delivery);
+
+  // Breaks if the call resolves at the write or at `messageQueued` rather than
+  // at the take-in, names the turn before the one that took the message in, or
+  // never settles once the message cannot be taken in.
+  it.each<{
+    given: string;
+    before: (test: Silent, events: AgentProcessEvents) => void;
+    after: (test: Silent, events: AgentProcessEvents) => void;
+    sessionId?: string;
+    queues: boolean;
+    turn: number | null;
+    finished?: number[];
+  }>([
+    {
+      given: 'the running turn takes it in',
+      before: runTurnOne,
+      after: (_, events) => events.entry(reviewEntry('sent')),
+      queues: false,
+      turn: 1,
+    },
+    {
+      given: 'the turn takes it in, then goes idle',
+      before: runTurnOne,
+      after: (_, events) => {
+        events.entry(reviewEntry('received'));
+        events.activity('idle');
+      },
+      queues: false,
+      turn: 1,
+      finished: [1],
+    },
+    {
+      given: 'an idle row: the write starts the next turn',
+      before: endTurnOne,
+      after: (_, events) => {
+        events.activity('working');
+        events.entry(reviewEntry('sent'));
+      },
+      queues: false,
+      turn: 2,
+    },
+    {
+      given: 'a compaction runs: it queues and goes out in that turn',
+      before: compactTurnOne,
+      after: (_, events) => {
+        events.agentEvent(compactionEndedEvent('done', 'harness'));
+        events.activity('idle');
+        events.entry(reviewEntry('sent'));
+      },
+      queues: true,
+      turn: 1,
+    },
+    {
+      given: 'its entry has no delivery while the row is idle',
+      before: endTurnOne,
+      after: (_, events) => {
+        events.entry(reviewEntry(null));
+        events.activity('working');
+      },
+      queues: false,
+      turn: 2,
+    },
+    {
+      given: 'the agent drops it',
+      before: runTurnOne,
+      after: (_, events) => events.messageDropped('user-1', REVIEW),
+      queues: false,
+      turn: null,
+    },
+    {
+      given: 'the process ends first',
+      before: runTurnOne,
+      after: (_, events) => events.ended({ code: 0, error: null }),
+      queues: false,
+      turn: null,
+    },
+    {
+      given: 'its queued row returns to the box',
+      before: compactTurnOne,
+      after: (test) => test.chat.interrupt(ROW_ID),
+      queues: true,
+      turn: null,
+    },
+    {
+      given: 'its queued row is removed by the user',
+      before: compactTurnOne,
+      after: (test) => test.chat.pullBack(ROW_ID, 'queued-1'),
+      queues: true,
+      turn: null,
+    },
+    {
+      given: 'the row closes while it is queued',
+      before: compactTurnOne,
+      after: (test) => test.chat.closed(ROW_ID, 'user'),
+      queues: true,
+      turn: null,
+    },
+    {
+      given: 'the process ends while it waits for the next turn',
+      before: endTurnOne,
+      after: (_, events) => {
+        events.entry(reviewEntry(null));
+        events.ended({ code: 0, error: null });
+      },
+      queues: false,
+      turn: null,
+    },
+    {
+      given: 'the write throws',
+      before: (test, events) => {
+        events.activity('working');
+        test.refuseWrites(true);
+      },
+      after: () => undefined,
+      queues: false,
+      turn: null,
+    },
+    {
+      given: 'an unknown session',
+      before: () => undefined,
+      after: () => undefined,
+      sessionId: 'row-9',
+      queues: false,
+      turn: null,
+    },
+    {
+      given: 'the agent queues it, then its entry arrives as not received',
+      before: runTurnOne,
+      after: (_, events) => {
+        events.messageQueued('user-1');
+        events.entry(reviewEntry('notReceived'));
+      },
+      queues: false,
+      turn: null,
+    },
+  ])(
+    'sendForReview_ResolvesWithTheTurnThatTookItIn: $given',
+    async ({ before, after, sessionId = ROW_ID, queues, turn, finished }) => {
+      const test = await startedSilent();
+      const [process] = test.processes;
+      before(test, process.events);
+
+      const taken = test.chat.sendForReview(sessionId, REVIEW);
+      await flush();
+      const { queued } = test.chat.sessions()[0];
+      const isQueued = queued.some(
+        (row) => row.text === 'review' && row.sentEntryId === null,
+      );
+      after(test, process.events);
+
+      expect(isQueued).toBe(queues);
+      expect(await taken).toBe(turn);
+      expect(
+        test.logged.filter(
+          (line) => line === `review message to ${sessionId} not taken in`,
+        ),
+      ).toHaveLength(turn === null ? 1 : 0);
+      if (finished !== undefined) {
+        expect(
+          emittedOf(test, 'turnFinished').map((event) => event.turn),
+        ).toEqual(finished);
+      }
+    },
+  );
+
   it('sendIntoTurn_WriteThrows_QueuesNothingAndResolvesFalse', async () => {
     const test = await startedRefusing();
     test.activity('working');
@@ -10168,15 +10347,19 @@ describe('createChatSessions message and turn events', () => {
     return heard;
   }
 
-  const startedHeard = (since: number) => ({
+  const startedHeard = (turn: number, activeTime: ActiveTime) => ({
     event: 'turnStarted',
-    data: { sessionId: ROW_ID },
+    data: { sessionId: ROW_ID, turn },
     activity: 'working',
-    activeTime: { totalMs: 0, since },
+    activeTime,
   });
-  const finishedHeard = (how: 'idle' | 'rested', activeTime: ActiveTime) => ({
+  const finishedHeard = (
+    how: 'idle' | 'rested',
+    turn: number,
+    activeTime: ActiveTime,
+  ) => ({
     event: 'turnFinished',
-    data: { sessionId: ROW_ID, how },
+    data: { sessionId: ROW_ID, how, turn },
     activity: 'idle',
     activeTime,
   });
@@ -10185,7 +10368,7 @@ describe('createChatSessions message and turn events', () => {
     {
       case: 'start and idle',
       act: (test) => test.activity('idle'),
-      rest: [finishedHeard('idle', { totalMs: 3000, since: null })],
+      rest: [finishedHeard('idle', 1, { totalMs: 3000, since: null })],
     },
     {
       case: 'waiting then idle',
@@ -10193,12 +10376,12 @@ describe('createChatSessions message and turn events', () => {
         test.activity('waiting');
         test.activity('idle');
       },
-      rest: [finishedHeard('idle', { totalMs: 3000, since: null })],
+      rest: [finishedHeard('idle', 1, { totalMs: 3000, since: null })],
     },
     {
       case: 'rest, the process exiting mid-turn',
       act: (test) => test.process.events.ended({ code: 1, error: 'gone' }),
-      rest: [finishedHeard('rested', { totalMs: 3000, since: null })],
+      rest: [finishedHeard('rested', 1, { totalMs: 3000, since: null })],
     },
     {
       case: 'stop all, then the exit',
@@ -10207,12 +10390,38 @@ describe('createChatSessions message and turn events', () => {
         test.activity('idle');
         test.process.events.ended({ code: 0, error: null });
       },
-      rest: [finishedHeard('idle', { totalMs: 3000, since: null })],
+      rest: [finishedHeard('idle', 1, { totalMs: 3000, since: null })],
     },
     {
       case: '/clear mid-turn',
       act: (test) => test.chat.clear(ROW_ID),
-      rest: [finishedHeard('rested', { totalMs: 3000, since: null })],
+      rest: [finishedHeard('rested', 1, { totalMs: 3000, since: null })],
+    },
+    {
+      case: 'two turns',
+      act: (test) => {
+        test.activity('idle');
+        test.activity('working');
+        test.activity('idle');
+      },
+      rest: [
+        finishedHeard('idle', 1, { totalMs: 3000, since: null }),
+        startedHeard(2, { totalMs: 3000, since: 5000 }),
+        finishedHeard('idle', 2, { totalMs: 3000, since: null }),
+      ],
+    },
+    {
+      case: 'rested',
+      act: (test) => {
+        test.activity('idle');
+        test.activity('working');
+        test.process.events.ended({ code: 1, error: 'gone' });
+      },
+      rest: [
+        finishedHeard('idle', 1, { totalMs: 3000, since: null }),
+        startedHeard(2, { totalMs: 3000, since: 5000 }),
+        finishedHeard('rested', 2, { totalMs: 3000, since: null }),
+      ],
     },
     {
       case: 'idle with background work running',
@@ -10227,7 +10436,7 @@ describe('createChatSessions message and turn events', () => {
         });
         test.activity('idle');
       },
-      rest: [finishedHeard('idle', { totalMs: 0, since: 2000 })],
+      rest: [finishedHeard('idle', 1, { totalMs: 0, since: 2000 })],
     },
     {
       case: 'the user looking at the row',
@@ -10236,7 +10445,7 @@ describe('createChatSessions message and turn events', () => {
         test.setSelected(ROW_ID);
         test.activity('idle');
       },
-      rest: [finishedHeard('idle', { totalMs: 3000, since: null })],
+      rest: [finishedHeard('idle', 1, { totalMs: 3000, since: null })],
     },
   ])(
     'turnEvents_ActivityCrossesIdle_FireOncePerCrossing ($case)',
@@ -10250,7 +10459,10 @@ describe('createChatSessions message and turn events', () => {
       act(test);
       await flush();
 
-      expect(heard).toEqual([startedHeard(2000), ...rest]);
+      expect(heard).toEqual([
+        startedHeard(1, { totalMs: 0, since: 2000 }),
+        ...rest,
+      ]);
     },
   );
 
@@ -10307,7 +10519,27 @@ describe('createChatSessions message and turn events', () => {
     test.harness.processes[0].events.activity('idle');
 
     expect(emittedOf(test, 'turnFinished')).toEqual([
-      { sessionId: test.chat.sessions()[0].sessionId, how: 'idle' },
+      { sessionId: test.chat.sessions()[0].sessionId, how: 'idle', turn: 1 },
+    ]);
+  });
+
+  // Breaks if a replayed crossing does not count toward the turn number.
+  it('turnEvents_ReplayedTurn_CountsBeforeTheFirstLiveTurn', async () => {
+    const test = setUp();
+    test.harness.scriptAttach('p1', {
+      outcome: 'process',
+      replay: (events) => {
+        events.activity('working');
+        events.activity('idle');
+      },
+    });
+    restoreOne(test, hostedRecord(), [hostedP1()]);
+    await flush();
+
+    test.harness.processes[0].events.activity('working');
+
+    expect(emittedOf(test, 'turnStarted')).toEqual([
+      { sessionId: test.chat.sessions()[0].sessionId, turn: 2 },
     ]);
   });
 });

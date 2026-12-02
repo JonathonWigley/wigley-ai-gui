@@ -1,6 +1,6 @@
 # 01 — Chat numbers each row's turns and reports the turn that took a review message in
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses chat's message lifecycle and turn events, async settles keyed on harness entries
 Wave: 2 · Depends on: 05 (both list `src/plugins/chat/main/chat-sessions.ts`, `src/plugins/chat/contract.ts` and `src/plugins/chat/main/start.ts`)
