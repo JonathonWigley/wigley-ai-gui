@@ -274,6 +274,9 @@ async function runCommand(
       context,
     );
     if (reason !== null) {
+      if (context.signal.aborted) {
+        return errorResult(`The call to ${info.id} was aborted.`);
+      }
       deps.log(exemptRunLine(deps, callerId, info.id, session, reason));
       return runAndReport(deps, info.id, arg, sessions, reason);
     }

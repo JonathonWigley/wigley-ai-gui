@@ -105,7 +105,7 @@ describe('agentCommandsMainPart', () => {
     const confirm = vi.fn<FormsMainExports['confirm']>(() =>
       Promise.resolve(true),
     );
-    let startTools: ((session: AgentSession) => ToolSession) | null = null;
+    const startedTools: ((session: AgentSession) => ToolSession)[] = [];
     const harness = startMainPart(agentCommandsMainPart, {
       parts: [docsPart],
       dependencies: [
@@ -131,7 +131,7 @@ describe('agentCommandsMainPart', () => {
                 _tools: ToolDefinition[],
                 start: (session: AgentSession) => ToolSession,
               ) => {
-                startTools = start;
+                startedTools.push(start);
                 return consumer.track({ dispose() {} });
               },
             }) as unknown as SessionsMainExports,
@@ -148,9 +148,7 @@ describe('agentCommandsMainPart', () => {
     const exports = harness.started().exports?.(
       consumer,
     ) as AgentCommandsMainExports;
-    const toolSession = (
-      startTools as ((session: AgentSession) => ToolSession) | null
-    )?.({
+    const toolSession = startedTools[0]?.({
       id: 'c1',
       info: {
         sessionId: 'host-1',

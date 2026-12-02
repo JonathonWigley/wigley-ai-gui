@@ -410,13 +410,16 @@ describe('createAgentCommandTools', () => {
   );
 
   // Breaks if a run with no reason skips the confirm or the headless refusal, a run with a reason still asks or is
-  // refused, a throwing exemption fails open, or the reply or log line loses the reason.
+  // refused, a throwing exemption fails open, an aborted call still runs on a reason, or the reply or log line loses
+  // the reason.
   it.each<{
     given: string;
     args: unknown;
     // Left out: no exemption added.
     exemption?: RiskyExemption;
     headless?: true;
+    // Left out: the call is not aborted.
+    aborted?: true;
     confirmed: boolean;
     ran: boolean;
     result: ToolResult;
@@ -477,6 +480,16 @@ describe('createAgentCommandTools', () => {
       log: [],
     },
     {
+      given: 'a reason for a call aborted while the exemption was read',
+      args: { command: 'docs.trash' },
+      exemption: () => 'r1',
+      aborted: true,
+      confirmed: false,
+      ran: false,
+      result: errorResult('The call to docs.trash was aborted.'),
+      log: [],
+    },
+    {
       given: 'an exemption that throws',
       args: { command: 'docs.trash' },
       exemption: () => {
@@ -489,13 +502,30 @@ describe('createAgentCommandTools', () => {
     },
   ])(
     'runCommand_RiskyExemption: $given',
-    async ({ args, exemption, headless, confirmed, ran, result, log }) => {
+    async ({
+      args,
+      exemption,
+      headless,
+      aborted,
+      confirmed,
+      ran,
+      result,
+      log,
+    }) => {
       const tools = startTools({
         riskyExemptions: () => (exemption === undefined ? [] : [exemption]),
         isHeadless: (sessionId) => headless === true && sessionId === CALLER,
       });
+      const controller = new AbortController();
+      if (aborted === true) {
+        controller.abort();
+      }
 
-      const answer = await tools.caller.call('run_command', args, context());
+      const answer = await tools.caller.call(
+        'run_command',
+        args,
+        context(controller.signal),
+      );
 
       expect({
         answer,
