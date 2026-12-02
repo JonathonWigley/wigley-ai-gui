@@ -349,7 +349,7 @@ Critical path: 03 → 06 → 07 → 13 → 14 → 10 → 11 → 12 (02 → 05 �
 
 ### Wave 7
 - [ ] [First render sign-off](09-render-signoff.md) — after 04, 07, 15 (second render: slim worker rows)
-- [ ] [Clear and make exemption](18-clear-and-make-exemption.md) — after 13, 16
+- [x] [Clear and make exemption](18-clear-and-make-exemption.md) — after 13, 16
 - [x] [Answers held: the service](17-answers-held-service.md) — after 16
 
 ### Wave 8
@@ -386,11 +386,13 @@ Review base: ded611a0
 - 16 · deep · 67248ad1 · diff read: PresenterRoute {presentIn, reviews, hooks}, hookLines, createManagerHooks, stop report via turn-end hooks; wave 6 typecheck clean; golden regenerated; forms, managers, sessions, primer, audio-picker tests pass · concerns: PresenterHook.line takes PresenterHookEvent & {stop: P}, since Extract over the two-point form stop gives never; hookLines calls each hook through one cast; the answers-switch-off answer_round row dropped as a duplicate; managers design.md lines 8 and 84 stale (task 11)
 - 15 · hard · 3b6405e8 · diff read: SidebarSection.nestedLine, slim rows, workerLine in managers page; wave 6 typecheck clean; sessions and managers page tests pass (1048), two stale sessions-view tests fixed · concerns: tokenCount copied from the agent box layout (layouts import nothing); workerLineFacts and PREVIEW_NESTED_LINE exported for tests; slim row keeps the session-row-edge tone class with the edge hidden; sidebar-view.test.ts edited outside Files for the new line argument; long lines left for lint:fix
 - 17 · deep · 00dd2e55 · diff read against Produces; typecheck clean; agent-forms and forms review tests 290 pass · concerns: relay README saved-file fields lack answered_by and sent_back (task 21); owner cancel or end while answers held closes the form with no routing callback, task 21 reads not-held as gone; returned draft keeps the old form's shape if the reviewer changes items; lint:fix at the gate
+- 18 · deep · 8af264fd · diff read against Produces; typecheck clean; agent-commands and managers main tests 186 pass; boundary, layer, changelog, plugin-type and readme rules 386 pass · concerns: agent-commands start.test drives a real docs page command; a test reads a closure variable through a cast; a rejecting toolCaller is not caught (the contract resolves null); lint:fix at the gate
 ### Contract changes
 - 13: stopReportText gains a required flow: Pick<SessionFlow,'workflow'|'stage'> | null field for the workflow line; no other task calls it.
 - 15: sessions seam grows SidebarSection.nestedLine?: SessionPart, SessionRowInput.slim, RowKit.slimLine and a line argument to SessionsParts.row (as planned; a contract change to the sessions seam other plugins can use) · consumers: 09, 11
 - 16: PresenterHook.line(event: PresenterHookEvent & { stop: P }) in place of Extract<PresenterHookEvent, { stop: P }> · why: Extract gives never for the two-point form stop · consumers: 17, 18, 21
 - 17: AgentFormRouting and presenterRouting gain a Body type argument (default unknown); forms review.ts passes FormBody. Store gains sentBack and SavedAgentForm.sent_back; form-store exports sentBackEntry.
+- 18: AgentCommandToolDeps takes riskyExemptions(): readonly RiskyExemption[] in place of riskyExemption(run); steps 1-3 run in tools.ts. agent-commands design.md's run_command reply cell lists the exempt reply.
 ### Rulings
 - 01: prepareLaunch test adopts prepared.adopt rather than adoptRun(), so a starter leaking from prepareLaunch would show · group 01
 - 02: RowFolds has no fold(); every path toggles · group 02
@@ -415,5 +417,6 @@ Review base: ded611a0
 - 15: two sessions-view tests stale since an earlier wave were fixed in this group (parentOf guard logs once per draw; tag order uses a non-Tag activity) · group 15
 - Harness 3734 (user): Q1 task 18 exempts the target stage's declared auto action (choice 1; the user knows a workflow file edit widens it). Q2 task 20: an idle worker closes with no Allow, a busy one only with the Allow; the skill says close only an idle worker with its work pushed. Held answers release unchanged in the three Decided cases (no comment).
 - OpenForm.heldSubmit {presentIn, body} replaces answersHeldFor and heldBody; releaseAnswers and returnAnswers refuse after detach, heldAnswers does not · group 17
+- AgentCommandToolDeps.riskyExemption(run) became riskyExemptions(): the list in order, so tools.ts can skip toolCaller when none is added · group 18
 ### Review rounds
 ### Test gate

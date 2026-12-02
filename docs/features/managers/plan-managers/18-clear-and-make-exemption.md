@@ -1,6 +1,6 @@
 # 18 — Clear-and-make with no Allow on a manager's own worker
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · it opens a hole in the risky-command gate across agent-commands, managers and the workflow slots, through
 an async caller lookup, and a wrong check lets an agent skip the user's Allow
@@ -197,3 +197,5 @@ pass, and `scripts/readme-coverage.test.mts` passes under `npm test` (no tool, s
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 8af264fd · proof: diff read against Produces; typecheck clean; agent-commands and managers main tests 186 pass; boundary, layer, changelog, plugin-type and readme rules 386 pass · concerns: agent-commands start.test drives a real docs page command; a test reads a closure variable through a cast; a rejecting toolCaller is not caught (the contract resolves null); lint:fix at the gate
