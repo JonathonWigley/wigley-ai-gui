@@ -75,6 +75,8 @@ interface TagRow {
   settings?: { model: string; effort: string };
   // Control id → the text `pickControl` throws on its first call for it.
   refuseOnce?: Record<string, string>;
+  // The control id whose pick starts a turn: chat marks the row working, and a pick while it works throws.
+  pickStartsTurn?: string;
   // What happens after the tag.
   after?: (fake: Fake) => void;
   calls: Call[];
@@ -113,6 +115,12 @@ function runTag(row: TagRow): { calls: Call[]; log: string[] } {
     chat: {
       pickControl: (sessionId, controlId, value) => {
         calls.push([sessionId, controlId, value]);
+        if (sessions.get('row-m')?.activity === 'working') {
+          throw new Error('The agent is working; change it when the turn ends');
+        }
+        if (controlId === row.pickStartsTurn) {
+          setSession('working');
+        }
         const refusal = refusals.get(controlId);
         if (refusal !== undefined) {
           refusals.delete(controlId);
@@ -374,6 +382,42 @@ describe('createManagerControls', () => {
       },
       calls: TWO_CALLS,
       log: [WAIT_TURN, ...TWO_LINES],
+    },
+    {
+      given: 'the model pick starts a turn',
+      session: 'idle',
+      controls: BOTH,
+      pickStartsTurn: 'model',
+      after: (fake) => {
+        fake.setSession('idle');
+        fake.finished('idle');
+      },
+      calls: TWO_CALLS,
+      log: [SET_MODEL, WAIT_TURN, SET_EFFORT],
+    },
+    {
+      given: 'the effort pick is refused as working while activity reads idle',
+      session: 'idle',
+      controls: BOTH,
+      refuseOnce: {
+        effort: 'The agent is working; change Effort when the turn ends',
+      },
+      after: (fake) => fake.finished('idle'),
+      calls: [MODEL_CALL, EFFORT_CALL, EFFORT_CALL],
+      log: [SET_MODEL, WAIT_TURN, SET_EFFORT],
+    },
+    {
+      given: 'the model pick starts a turn and a next turn ends first',
+      session: 'idle',
+      controls: BOTH,
+      pickStartsTurn: 'model',
+      after: (fake) => {
+        fake.finished('idle');
+        fake.setSession('idle');
+        fake.finished('idle');
+      },
+      calls: TWO_CALLS,
+      log: [SET_MODEL, WAIT_TURN, SET_EFFORT],
     },
   ])('tagged_WorkingWaitsForTheTurn: $given', (row) => {
     expect(runTag(row)).toEqual({ calls: row.calls, log: row.log });
