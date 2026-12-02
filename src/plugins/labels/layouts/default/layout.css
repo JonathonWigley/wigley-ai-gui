@@ -287,6 +287,12 @@
   text-decoration: none;
 }
 
+/* A changed run reads removed then added with no space between them, so the
+   added words keep a gap from the struck ones. */
+.labels-diff-removed + .labels-diff-added {
+  margin-left: var(--wg-space-1);
+}
+
 /* The conversation, in Chat's look: each entry its own block, a focus entry
    edged in the accent, an entry the judge does not read dimmed. */
 .labels-conversation {

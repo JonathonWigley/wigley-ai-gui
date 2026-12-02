@@ -254,6 +254,12 @@ function lookPanel(compare, kit, word, tone, lines) {
  */
 function whereToLook(block, kit, input) {
   const { moment } = input;
+  const { lookAt } = input.criterion;
+  const hasLookAt = lookAt !== null && lookAt !== '';
+  // With no moment, no `Look at:` line and no pin, the head would stand alone.
+  if (moment.count === 0 && !hasLookAt && input.pins.length === 0) {
+    return null;
+  }
   const where = kit.el(block, 'div', 'labels-grading-where');
   const head = kit.el(where, 'div', 'labels-grading-where-head');
   kit.el(head, 'span', 'labels-grading-where-title', 'Where to look');
@@ -269,8 +275,8 @@ function whereToLook(block, kit, input) {
       .edge(head, 'labels.nextMoment', { side: 'end', chevron: '›' })
       .classList.add('labels-moment-edge');
   }
-  if (input.criterion.lookAt !== null && input.criterion.lookAt !== '') {
-    kit.el(where, 'p', 'labels-grading-look-at', input.criterion.lookAt);
+  if (lookAt !== null && lookAt !== '') {
+    kit.el(where, 'p', 'labels-grading-look-at', lookAt);
   }
   if (input.pins.length === 0) {
     return where;
