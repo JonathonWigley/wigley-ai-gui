@@ -1,6 +1,6 @@
 # 14 — Manager model and effort
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · it sets another plugin's per-session controls across a running, a working and a resting process, and
 adds a chat path that writes a saved pick to a resting row
@@ -264,3 +264,5 @@ GIVEN `managers.model` set to `''` WHEN a row is tagged THEN only effort is set,
   before the publish → no call.
 
 ## Proof
+
+Commit 6be57eff · proof: diff read: pickControl in chat contract, chat-sessions and start; createManagerControls wired to the tag, turnFinished and chat.controls; typecheck clean; managers and chat tests 2849 pass · concerns: AGENTS.md chat exports line lacks pickControl (task 10); long lines for lint:fix; flush timing assumptions in pickControl and restart tests; finished applies without re-checking activity (decision 12 as written); also fixed task 01's saved-session test that skipped restore

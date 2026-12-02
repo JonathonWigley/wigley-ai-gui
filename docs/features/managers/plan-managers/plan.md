@@ -341,7 +341,7 @@ Critical path: 03 → 06 → 07 → 13 → 14 → 10 → 11 → 12 (02 → 05 �
 - [x] [Worker stop reports](13-worker-stop-reports.md) — after 05, 06, 07
 
 ### Wave 5
-- [ ] [Manager model and effort](14-manager-model-effort.md) — after 07, 13 (each edits `manifest.ts` and `main/start.ts`)
+- [x] [Manager model and effort](14-manager-model-effort.md) — after 07, 13 (each edits `manifest.ts` and `main/start.ts`)
 
 ### Wave 6
 - [ ] [README, changelog, AGENTS.md and skill](10-readme-skill.md) — after 04, 06, 07, 08, 13, 14
@@ -366,6 +366,7 @@ Review base: ded611a0
 - 07 · deep · c7e4f370 · diff read: managers page part, foot, layouts, three commands and binds, picker scope, demo steps, self-test; worker fixed 2 test row types; wave 3 typecheck clean; worker ran src/plugins/managers tests (103 pass) · concerns: managers.layout README row has no description; rowParts positive rows depend on the base kit under the fake DOM; long lines hand-wrapped (lint:fix may reformat); docs/features/managers/design.md line 22 still says not built yet (task 10/11)
 - 08 · standard · dbd239bd, 77195c19 · diff read: BoardRow.manager, BoardInputs.managers, managerNames from managers.state, refreshEveryRoom; worker fixed 1 test row type; wave 3 typecheck clean; worker ran src/plugins/chatroom tests (455 pass) · concerns: managersStateSlot published in the test harness without the owning plugin declared — passed
 - 13 · deep · 9e9c853a · diff read via report and targeted tests: stop-reports.ts, closeRefusal, turnFinished wiring, reads.main forms+workflow; typecheck clean; managers, session-list and forms main tests pass (851) · concerns: titleOf returns an empty label rather than the row id; cutToCodePoints moved to src/shared (forms import lines changed); test rows m/w not m1/w1
+- 14 · deep · 6be57eff · diff read: pickControl in chat contract, chat-sessions and start; createManagerControls wired to the tag, turnFinished and chat.controls; typecheck clean; managers and chat tests 2849 pass · concerns: AGENTS.md chat exports line lacks pickControl (task 10); long lines for lint:fix; flush timing assumptions in pickControl and restart tests; finished applies without re-checking activity (decision 12 as written); also fixed task 01's saved-session test that skipped restore
 ### Contract changes
 - 13: stopReportText gains a required flow: Pick<SessionFlow,'workflow'|'stage'> | null field for the workflow line; no other task calls it.
 ### Rulings
