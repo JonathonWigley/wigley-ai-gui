@@ -1273,16 +1273,25 @@ describe('routing', () => {
     expect(presenter.closed).toEqual([id]);
   });
 
-  // Breaks if present shows the reviewer's copy without saving the review.
-  it('present_WritesTheReview', async () => {
+  // Breaks if present shows the reviewer's copy without saving the review, or
+  // a turn-end release saves an empty review the retro reads as the manager's.
+  it.each([
+    { case: 'a review', review: REVIEW, saved: SAVED_REVIEW },
+    {
+      case: 'a null review',
+      review: null,
+      saved: { reviewed_by: null, review: null },
+    },
+  ])('present_WritesTheReview: $case', async ({ review, saved }) => {
     const { service, id } = openHeld();
 
-    service.present(id, REVIEWED, null, REVIEW);
+    expect(service.present(id, REVIEWED, null, review)).toBe('shown');
 
+    expect(presenter.shown.map(({ form }) => form)).toEqual([REVIEWED]);
     expect(await savedFile(id)).toMatchObject({
       outcome: 'open',
       answered_by: 'user',
-      ...SAVED_REVIEW,
+      ...saved,
     });
   });
 

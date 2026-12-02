@@ -1,6 +1,6 @@
 # 03 — A turn end releases only the held forms whose hand-off that turn took in
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · async release keyed on chat's turn identity, across the review hold and the agent-forms holds
 Wave: 3 · Depends on: 04 (both list `src/shared/agent-forms/form-service.ts` and its test), 01, 02 (both list `src/plugins/forms/main/start.ts`, `src/plugins/forms/main/start.test.ts` and `src/contracts/agent-forms.ts`)

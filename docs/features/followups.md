@@ -810,10 +810,6 @@ because the earlier items rewrite many of these tests anyway.
   code ends at 455px`, in the gallery group. It fails the same on base 6159400d (auri 1.24.0). Make the finding card's
   diff block wrap or scroll inside the card at the minimum width.
 
-- **A turn end releases every held form in the session** — *agent-ready*: `onTurnFinished` in
-  `src/plugins/forms/main/review.ts` releases every hold presented in the session once any armed hold exists, so a
-  hold whose hand-off fell back to `send` (its turn not yet started) shows to the user unreviewed while the hand-off
-  waits. It needs `sendIntoTurn` to decline while a turn is finishing. Release per form, not per session.
 - **Nested card rows draw their edge past the rounded corners** — *needs a look call*: `.session-row--nested {
   overflow: visible }` (`src/plugins/sessions/layouts/default/layout.css`) lifts the card's clip so the rail can draw,
   and a nested card row (a section with no `nestedLine`) with an emphasis edge then draws the square `::before` past

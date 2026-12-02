@@ -189,12 +189,11 @@ function createForms(
     chat,
     chatSessions: api.state.read(chatSessionSlot),
     held,
-    onTurnStarted: (listener) =>
-      api.events.on('chat.turnStarted', ({ sessionId }) => listener(sessionId)),
     onTurnFinished: (listener) =>
-      api.events.on('chat.turnFinished', ({ sessionId }) =>
-        listener(sessionId),
+      api.events.on('chat.turnFinished', ({ sessionId, turn }) =>
+        listener(sessionId, turn),
       ),
+    holds: () => agentsService,
     kinds,
     savedPath: (roundId) =>
       services.paths.join(

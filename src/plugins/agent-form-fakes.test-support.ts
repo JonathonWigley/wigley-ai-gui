@@ -20,13 +20,18 @@ import {
 } from './sessions/contract';
 
 // What a fake chat's sends record and answer: `sent` gains each message `send`
-// sends, `into` false, and each `sendIntoTurn` tries, `into` true, whether or
-// not it joins the turn; `sendIntoTurn` resolves `intoTurn`, false by default,
-// as a declined send does; `profileOf` answers each session's profile, none
-// by default.
+// sends, `into` false, and each `sendIntoTurn` or `sendForReview` tries, `into`
+// true, whether or not a turn takes it in; `sendIntoTurn` resolves `intoTurn`,
+// false by default, as a declined send does; `sendForReview` settles as
+// `reviewTurn` does, by default resolving turn 1; `profileOf` answers each
+// session's profile, none by default.
 export interface FakeChatSends {
   sent?: { sessionId: string; text: string; into: boolean }[];
   intoTurn?: boolean;
+  reviewTurn?: (
+    sessionId: string,
+    message: UserMessage,
+  ) => Promise<number | null>;
   profileOf?: (sessionId: string) => string | null;
 }
 
@@ -51,6 +56,12 @@ export function fakeChat(
           sent.push({ sessionId, text: message.text, into: true });
           return Promise.resolve(sends.intoTurn ?? false);
         },
+        sendForReview: (sessionId: string, message: UserMessage) => {
+          sent.push({ sessionId, text: message.text, into: true });
+          return sends.reviewTurn === undefined
+            ? Promise.resolve(1)
+            : sends.reviewTurn(sessionId, message);
+        },
       }) as unknown as ChatMainExports,
   );
 }
@@ -73,6 +84,7 @@ export function chatRow(sessionId: string, running: boolean): ChatSessionInfo {
     worktrees: [],
     headless: false,
     userStopped: false,
+    hidesNotices: false,
   };
 }
 

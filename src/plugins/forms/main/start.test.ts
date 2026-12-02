@@ -976,6 +976,7 @@ describe('forms main part', () => {
 });
 
 const WORKER = 'row-w';
+const WORKER_2 = 'row-w2';
 const PRESENTER = 'row-mgr';
 
 const HOOK_LINE = 'Read the review guide first.';
@@ -1045,28 +1046,36 @@ const FINDING_ROUND_ARGS = {
 };
 
 interface RoutedSetup {
-  // The worker's route over ROUTE; null for none.
+  // The workers' route over ROUTE; null for none.
   route?: Partial<PresenterRoute> | null;
   running?: boolean;
-  intoTurn?: boolean;
+  // The turn each review hand-off resolves with, in send order; 1 once they
+  // run out.
+  reviewTurns?: readonly (number | null | Promise<number | null>)[];
   profileOf?: (sessionId: string) => string | null;
 }
 
-// Forms over `toolSessionsFake` with the worker `row-w` routed to `row-mgr`,
-// whose chat row runs, and a chat that answers a profile for every `row-mgr…`
-// row; `sent` records chat's sends, `held` reads forms' held slot.
+// Forms over `toolSessionsFake` with the workers `row-w` and `row-w2` routed
+// to `row-mgr`, whose chat row runs, and a chat that answers a profile for
+// every `row-mgr…` row; `sent` records chat's sends, `held` reads forms' held
+// slot.
 function startRouted(setup: RoutedSetup = {}) {
   const routes = new Map<string, PresenterRoute>();
   if (setup.route !== null) {
     routes.set(WORKER, { ...ROUTE, ...setup.route });
+    routes.set(WORKER_2, { ...ROUTE, ...setup.route });
   }
   const sessions = toolSessionsFake(routes);
   const sent: { sessionId: string; text: string; into: boolean }[] = [];
+  const reviewTurns = [...(setup.reviewTurns ?? [])];
   const harness = startMainPart(formsMainPart, {
     dependencies: [
       fakeChat(undefined, {
         sent,
-        intoTurn: setup.intoTurn ?? false,
+        reviewTurn: () => {
+          const [turn = 1] = reviewTurns.splice(0, 1);
+          return Promise.resolve(turn);
+        },
         profileOf:
           setup.profileOf ?? ((id) => (id.startsWith(PRESENTER) ? 'p' : null)),
       }),
@@ -1087,8 +1096,29 @@ function startRouted(setup: RoutedSetup = {}) {
     chatRows,
     held: harness.state.read(formsHeldSlot, 'test'),
     worker: sessions.connect(WORKER),
+    worker2: sessions.connect(WORKER_2),
     presenter: sessions.connect(PRESENTER),
   };
+}
+
+// A review hand-off's turn that the test settles: with a turn, null, or a
+// rejection with an Error.
+function lateTurn() {
+  let settle: (outcome: number | null | Error) => void = () => undefined;
+  const turn = new Promise<number | null>((resolve, reject) => {
+    settle = (outcome) =>
+      outcome instanceof Error ? reject(outcome) : resolve(outcome);
+  });
+  return { turn, settle };
+}
+
+// Chat's turn end of `sessionId`'s turn `turn`.
+function endTurn(
+  routed: ReturnType<typeof startRouted>,
+  turn: number,
+  sessionId: string = PRESENTER,
+): void {
+  routed.harness.emit('chat.turnFinished', { sessionId, how: 'idle', turn });
 }
 
 // The worker's ask_round call, with whether it has settled.
@@ -1119,9 +1149,12 @@ function payloadOf(result: ToolResult): Record<string, unknown> {
   return JSON.parse(result.content[0]?.text ?? '{}') as Record<string, unknown>;
 }
 
-// The id of the worker's one held round; '' when none is held.
-function heldRoundId(routed: ReturnType<typeof startRouted>): string {
-  return routed.held.get(WORKER)?.[0]?.roundId ?? '';
+// The id of the owner's one held round; '' when none is held.
+function heldRoundId(
+  routed: ReturnType<typeof startRouted>,
+  owner: string = WORKER,
+): string {
+  return routed.held.get(owner)?.[0]?.roundId ?? '';
 }
 
 // The saved file of round `roundId` once its queued writes have landed.
@@ -1145,17 +1178,19 @@ function shownIn(routed: ReturnType<typeof startRouted>): string[] {
   return shownRounds(routed.harness.sent).map((round) => round.sessionId);
 }
 
-// The worker asks `args`, the presenter passes it, and the user submits it
-// with DENY_BODY in the presenter's popup; `sentBefore` counts chat's sends
-// ahead of the submit.
+// The worker `owner` asks `args`, the presenter passes it, and the user
+// submits it with DENY_BODY in the presenter's popup; `sentBefore` counts
+// chat's sends ahead of the submit.
 async function submitHeldAnswers(
   routed: ReturnType<typeof startRouted>,
   args: unknown = FIRST_ROUND_ARGS,
   signal?: AbortSignal,
+  owner: string = WORKER,
 ) {
-  const asked = callAskRound(routed.worker, args, signal);
+  const worker = owner === WORKER_2 ? routed.worker2 : routed.worker;
+  const asked = callAskRound(worker, args, signal);
   await flush();
-  const roundId = heldRoundId(routed);
+  const roundId = heldRoundId(routed, owner);
   await callTool(routed.presenter, 'pass_round', { round_id: roundId });
   await flush();
   const sentBefore = routed.sent.length;
@@ -1188,12 +1223,8 @@ describe('presenter route', () => {
       { roundId, presentIn: PRESENTER, stop: 'before-user' },
     ]);
     expect(routed.sent.map(({ sessionId, into }) => [sessionId, into])).toEqual(
-      [
-        [PRESENTER, true],
-        [PRESENTER, false],
-      ],
+      [[PRESENTER, true]],
     );
-    expect(routed.sent[1]?.text).toBe(routed.sent[0]?.text);
     expect(routed.sent[0]?.text).toContain(`round ${roundId}`);
     expect(routed.sent[0]?.text).toContain(
       `${HOOK_LINE}\nNext: call pass_round with round_id ${roundId}`,
@@ -1430,9 +1461,8 @@ describe('presenter route', () => {
       expect(routed.held.get(WORKER)).toEqual([
         { roundId, presentIn: PRESENTER, stop: 'after-user' },
       ]);
-      expect(handOffs.map(({ sessionId }) => sessionId)).toEqual([
-        PRESENTER,
-        PRESENTER,
+      expect(handOffs.map(({ sessionId, into }) => [sessionId, into])).toEqual([
+        [PRESENTER, true],
       ]);
       expect(handOffs[0]?.text).toContain(
         `${AFTER_USER_LINE}\nNext: call release_round with round_id ${roundId}`,
@@ -1548,16 +1578,20 @@ describe('presenter route', () => {
     await routed.harness.stop();
   });
 
-  // Breaks if the presenting turn that got the after-user hand-off ends and
-  // the owner's call still waits on answers nobody looks at.
+  // Breaks if the presenting turn that took the after-user hand-off in ends
+  // and the owner's call still waits on answers nobody looks at, or another
+  // turn's end sends them on.
   it('answersHeld_TurnEndReleases', async () => {
-    const routed = startRouted({ intoTurn: true });
+    const routed = startRouted({ reviewTurns: [2, 4] });
     const { asked } = await submitHeldAnswers(routed);
 
-    routed.harness.emit('chat.turnFinished', {
-      sessionId: PRESENTER,
-      how: 'idle',
-    });
+    endTurn(routed, 3);
+    await flush();
+
+    expect(asked.settled()).toBe(false);
+    expect(routed.held.get(WORKER)).toHaveLength(1);
+
+    endTurn(routed, 4);
     await flush();
 
     expect(payloadOf(await asked.result)).toMatchObject({
@@ -2021,48 +2055,159 @@ describe('presenter route', () => {
     await routed.harness.stop();
   });
 
-  // Breaks if a presenting session that ends the turn the hand-off reached
-  // leaves the round held, or an earlier turn's end releases it.
+  // Breaks if a turn end releases a hold it did not carry, or another
+  // worker's hold: the session-wide release.
   it.each([
     {
-      case: 'a hand-off into the turn, then the turn ends',
-      intoTurn: true,
-      events: ['chat.turnFinished'],
-      shownSessions: [PRESENTER],
+      case: 'its turn ends',
+      reviewTurns: [3],
+      second: 'none' as const,
+      endsIn: PRESENTER,
+      shownOwners: [WORKER],
+      heldOwners: [] as string[],
     },
     {
-      case: 'a hand-off by send, then an earlier turn ends',
-      intoTurn: false,
-      events: ['chat.turnFinished'],
-      shownSessions: [],
+      case: 'an earlier turn ends',
+      reviewTurns: [4],
+      second: 'none' as const,
+      endsIn: PRESENTER,
+      shownOwners: [] as string[],
+      heldOwners: [WORKER],
     },
     {
-      case: 'a hand-off by send, then its turn starts and ends',
-      intoTurn: false,
-      events: ['chat.turnStarted', 'chat.turnFinished'],
-      shownSessions: [PRESENTER],
+      case: 'two rounds on two turns',
+      reviewTurns: [3, 4],
+      second: 'round' as const,
+      endsIn: PRESENTER,
+      shownOwners: [WORKER],
+      heldOwners: [WORKER_2],
+    },
+    {
+      case: "another worker's held answers",
+      reviewTurns: [3, 2, 4],
+      second: 'answers' as const,
+      endsIn: PRESENTER,
+      shownOwners: [WORKER],
+      heldOwners: [WORKER_2],
+    },
+    {
+      case: "another session's turn ends",
+      reviewTurns: [3],
+      second: 'none' as const,
+      endsIn: 'row-other',
+      shownOwners: [] as string[],
+      heldOwners: [WORKER],
     },
   ])(
-    'heldRound_TurnEnds_ $case',
-    async ({ intoTurn, events, shownSessions }) => {
-      const routed = startRouted({ intoTurn });
+    'heldRound_TurnEnds_ReleasesOnlyItsOwnHolds: $case',
+    async ({ reviewTurns, second, endsIn, shownOwners, heldOwners }) => {
+      const routed = startRouted({ reviewTurns });
       callAskRound(routed.worker);
       await flush();
-
-      for (const event of events) {
-        routed.harness.emit(
-          event,
-          event === 'chat.turnFinished'
-            ? { sessionId: PRESENTER, how: 'idle' }
-            : { sessionId: PRESENTER },
-        );
+      let secondCall: ReturnType<typeof callAskRound> | null = null;
+      if (second === 'round') {
+        secondCall = callAskRound(routed.worker2);
+        await flush();
+      } else if (second === 'answers') {
+        ({ asked: secondCall } = await submitHeldAnswers(
+          routed,
+          FIRST_ROUND_ARGS,
+          undefined,
+          WORKER_2,
+        ));
       }
+      const shownBefore = shownRounds(routed.harness.sent).length;
+
+      endTurn(routed, 3, endsIn);
       await flush();
 
-      expect(shownIn(routed)).toEqual(shownSessions);
-      expect(routed.held.get(WORKER)?.length ?? 0).toBe(
-        shownSessions.length === 0 ? 1 : 0,
+      expect(
+        shownRounds(routed.harness.sent)
+          .slice(shownBefore)
+          .map(({ sessionId, ownerSessionId }) => [sessionId, ownerSessionId]),
+      ).toEqual(shownOwners.map((owner) => [PRESENTER, owner]));
+      expect(
+        [WORKER, WORKER_2].filter(
+          (owner) => routed.held.get(owner) !== undefined,
+        ),
+      ).toEqual(heldOwners);
+      expect(secondCall?.settled() ?? false).toBe(false);
+      await routed.harness.stop();
+    },
+  );
+
+  // Breaks if a hold whose turn already ended, or whose hand-off chat dropped,
+  // waits with no way out, or a hand-off that settles after its form moved on
+  // releases the hold that replaced it.
+  it.each([
+    {
+      case: 'resolved after its turn finished',
+      movesOnFirst: false,
+      settlesWith: 3,
+      shownSessions: [PRESENTER],
+      heldStops: [] as string[],
+      logged: (): string | null => null,
+    },
+    {
+      case: 'dropped',
+      movesOnFirst: false,
+      settlesWith: null,
+      shownSessions: [PRESENTER],
+      heldStops: [] as string[],
+      logged: (roundId: string): string | null =>
+        `review hand-off to ${PRESENTER} not taken in: ${roundId} released`,
+    },
+    {
+      case: 'rejected',
+      movesOnFirst: false,
+      settlesWith: new Error('chat gone'),
+      shownSessions: [PRESENTER],
+      heldStops: [] as string[],
+      logged: (): string | null =>
+        `review hand-off not sent to ${PRESENTER}: chat gone`,
+    },
+    {
+      case: 'form shown before the hand-off settles',
+      movesOnFirst: true,
+      settlesWith: 3,
+      shownSessions: [] as string[],
+      heldStops: ['after-user'],
+      logged: (): string | null => null,
+    },
+  ])(
+    'heldRound_HandOffSettlesLate_ReleasesAtOnce: $case',
+    async ({ movesOnFirst, settlesWith, shownSessions, heldStops, logged }) => {
+      const handOff = lateTurn();
+      const routed = startRouted({ reviewTurns: [handOff.turn, 5] });
+      let roundId: string;
+      if (movesOnFirst) {
+        ({ roundId } = await submitHeldAnswers(routed));
+      } else {
+        callAskRound(routed.worker);
+        await flush();
+        roundId = heldRoundId(routed);
+      }
+      endTurn(routed, 3);
+      await flush();
+      const shownBefore = shownRounds(routed.harness.sent).length;
+
+      handOff.settle(settlesWith);
+      await flush();
+
+      expect(
+        shownRounds(routed.harness.sent)
+          .slice(shownBefore)
+          .map(({ sessionId }) => sessionId),
+      ).toEqual(shownSessions);
+      expect(routed.held.get(WORKER)?.map(({ stop }) => stop) ?? []).toEqual(
+        heldStops,
       );
+      const expectedLog = logged(roundId);
+      expect(
+        routed.harness.logs
+          .map(({ message }) => message)
+          .filter((message) => message.startsWith('review hand-off')),
+      ).toEqual(expectedLog === null ? [] : [expectedLog]);
       await routed.harness.stop();
     },
   );
@@ -2136,7 +2281,7 @@ describe('presenter route', () => {
       routed.sent
         .filter(({ sessionId }) => sessionId === 'row-mgr2')
         .map(({ into }) => into),
-    ).toEqual([true, false]);
+    ).toEqual([true]);
     expect(shownIn(routed)).toEqual([]);
     await routed.harness.stop();
   });

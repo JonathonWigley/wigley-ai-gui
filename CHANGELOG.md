@@ -22,6 +22,7 @@ changes for the user.
 - A risky command's Allow prompt no longer hides an open form or loses its answers: it shows first in the popup beside the form, a linked worker's Allow shows in its manager's popup for the user alone, and the form's answers still reach the agent.
 - A resting or idle worker told of a new manager link or rules now reads the note at the start of its next message, so its first reply already follows them; a note never wakes a worker.
 - A chatroom post a session read before it was delivered no longer arrives once more.
+- A manager's turn end releases only the held forms whose hand-off that turn took in; another worker's held form or answers, and a hand-off that a later turn takes in, stay held for review.
 
 ## 1.26.0 — 2026-12-02
 

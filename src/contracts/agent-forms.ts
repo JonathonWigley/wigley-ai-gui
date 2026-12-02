@@ -131,14 +131,14 @@ export interface AgentFormReview {
 export interface AgentFormHolds<Form, Body> {
   // The held form with this id while it is open and its session live, else null.
   heldForm(formId: string): HeldAgentForm<Form> | null;
-  // Saves `review` in the held form's file, then shows the held form as `form`
-  // where its route says now, or in its owner with no route, with `draft`, or
-  // the draft it opened with when that is null.
+  // Saves `review`, unless null, in the held form's file, then shows the held
+  // form as `form` where its route says now, or in its owner with no route,
+  // with `draft`, or the draft it opened with when that is null.
   present(
     formId: string,
     form: Form,
     draft: Body | null,
-    review: AgentFormReview,
+    review: AgentFormReview | null,
   ): 'shown' | 'not-held';
   // Saves `review` in the held form's file, then ends the held form submitted
   // with `body`, answered by the reviewer.
