@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.23.0 — 2026-12-01
+
 ### Added
 
 - The factory view accepts the hill-climb track factories' reports.
