@@ -8,6 +8,7 @@ changes for the user.
 
 ### Added
 
+- The factory view accepts the hill-climb track factories' reports.
 - ask_round questions take an optional kind, choice_reasons (one line per choice) and settle_audit, which the app reads for its decision probes.
 - Forms may show an eligible question blind (your pick before the agent's) or with reasons under every choice, at the rates the new forms probe settings set, and record each probe in the saved form.
 - A blind question hides the agent's pick until you choose, then shows it with Keep and Switch (only while your first pick differs from the agent's, and never after Keep); a settle-audit question says the agent would have settled it.
@@ -15,6 +16,32 @@ changes for the user.
 - Forms probe only in a session where your earlier submitted forms carry your notes or notice comments on at least two items (a form note counts once per form); cancelled, open and auto-answered forms count for nothing.
 - Forms occasionally ask the agent for a settle audit after a form with Decided notices, and now and then repeat a past blind question, choices shuffled and unrecommended, to check your picks stay consistent.
 - A form the agent sends again after you submitted it no longer repeats its past blind question; one you cancelled still does, and a headless session never gets the settle-audit request.
+
+## 1.21.1 — 2026-12-01
+
+### Fixed
+
+- Factory mode keeps labels and the Review button on one line at narrow widths (the task table scrolls sideways), sets its text to the 13px size, scrolls a long diff line inside the card, and shows the saved reason again after Esc in the reason box.
+
+## 1.21.0 — 2026-12-01
+
+### Added
+
+- Chat replies and forms draw the four explanation blocks the `auri:explain` skill describes, `explain-lens`, `explain-compare`, `explain-walk` and `explain-tour`, as a decision lens, a proposal compare, a mechanism walkthrough and a change tour.
+- A change tour reads its code from git at the commit it names, shows the diff's size, and warns when its branch has moved past that commit.
+
+## 1.20.0 — 2026-12-01
+
+### Added
+
+- A toast can carry an action button, such as Open, that runs a command and closes the toast.
+- Factory tab (`Space k f`): this week's scheduled agent runs, the changes they propose, a one-at-a-time review of each, and Apply, which carries out your decisions in one session.
+
+## 1.19.0 — 2026-12-01
+
+### Added
+
+- Labels mode (`Space k l`) labels doc-trial grader examples: each criterion's progress, its examples filtered by home and state, the judge's text, and the keys y, n, a, s, i, x and u; a plugin binds it with the `labels` key in `auri.json`.
 
 ## 1.18.0 — 2026-12-01
 

@@ -502,7 +502,15 @@ describe('createUserFolderSource', () => {
       loads: string[];
     }>([
       { events: ['notes'], loads: [] },
-      { events: ['notes', 'notes/main.js'], loads: ['notes'] },
+      {
+        events: ['notes', 'notes/main.js'],
+        arrange: async () => {
+          await vi.advanceTimersByTimeAsync(1);
+          await plugins.write('notes/main.js', '// saved');
+        },
+        loads: ['notes'],
+      },
+      { events: ['notes', 'notes/main.js'], loads: [] },
       {
         events: ['fresh'],
         arrange: () => writePlugin('fresh'),
@@ -514,8 +522,9 @@ describe('createUserFolderSource', () => {
         loads: ['gone'],
       },
     ])(
-      'loads on a folder event only when the folder came or went: $events',
+      'loads on an event only when the folder came or went or a file changed: $events',
       async ({ events, arrange, loads: expected }) => {
+        plugins = createMemoryFiles({ now: () => Date.now() });
         await writePlugin('notes');
         let report: (path: string) => void = () => {};
         const reported: Files = {

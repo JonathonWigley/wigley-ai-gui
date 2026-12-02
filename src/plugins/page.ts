@@ -19,9 +19,12 @@ import { chatroomPagePart } from './chatroom/page/start';
 import { demoPagePart } from './demo/page/start';
 import { docsPagePart } from './docs/page/start';
 import { docsSessionTabPagePart } from './docs-session-tab/page/start';
+import { explainPagePart } from './explain/page/start';
+import { factoryPagePart } from './factory/page/start';
 import { formsPagePart } from './forms/page/start';
 import { galleryPagePart } from './gallery/page/start';
 import { keysPagePart } from './keys/page/start';
+import { labelsPagePart } from './labels/page/start';
 import { markdownBlocksPagePart } from './markdown-blocks/page/start';
 import { notesPagePart } from './notes/page/start';
 import { practicePagePart } from './practice/page/start';
@@ -43,13 +46,13 @@ import { workBoardPagePart } from './work-board/page/start';
 import { workInboxPagePart } from './work-inbox/page/start';
 import { workflowPagePart } from './workflow/page/start';
 
-// Every built-in plugin's page part, in start order where no dependency says
-// otherwise. `keys` starts first, so its Keys button contributes to the title
-// bar's end ahead of every other plugin's; `markdown-blocks` next, so its
-// blocks are registered before any markdown owner draws.
+// Every built-in plugin's page part, looked up by id. The page does not start
+// them in this order: it starts them in `dependencyOrder` over the served
+// manifests (`pagePartIds`), which follow `builtInManifests`.
 export const pageParts: readonly PagePart[] = [
   keysPagePart,
   markdownBlocksPagePart,
+  explainPagePart,
   sessionsPagePart,
   contributionsPagePart,
   sessionStashPagePart,
@@ -78,6 +81,8 @@ export const pageParts: readonly PagePart[] = [
   settingsPagePart,
   scopedAgentsPagePart,
   backlogPagePart,
+  factoryPagePart,
+  labelsPagePart,
   workPagePart,
   workInboxPagePart,
   workBoardPagePart,

@@ -154,3 +154,8 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* The action Button keeps its width while the text wraps. */
+.toast-action {
+  flex: none;
+}

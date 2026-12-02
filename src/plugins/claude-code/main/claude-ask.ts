@@ -9,7 +9,7 @@ import type {
   SpawnedProcess,
   SpawnExit,
 } from '../../../contracts/processes';
-import { errorText } from '../../../shared/error-text';
+import { errorText, lastNonEmptyLine } from '../../../shared/error-text';
 import { isJsonObject } from '../../../shared/json';
 import { programNotFoundMessage } from '../../../shared/program-lookup';
 import {
@@ -80,12 +80,6 @@ function throwIfStopped(signal: AbortSignal): void {
   }
 }
 
-// The last line of `stdout` holding more than whitespace, '' when none does.
-function lastLine(stdout: string): string {
-  const lines = stdout.split(/\r?\n/).filter((line) => line.trim() !== '');
-  return lines.at(-1)?.trim() ?? '';
-}
-
 // The reply a closed ask run gives: the `result` of the JSON object on its
 // last non-empty stdout line. Throws the start error, then `is_error`'s
 // reason, then the exit, then a missing result, each with stderr (trimmed)
@@ -99,7 +93,7 @@ function askReply(
   if (exit.startError !== null) {
     throw new Error(cliSpawnError(exit.startError, command));
   }
-  const line = parsed(lastLine(stdout));
+  const line = parsed(lastNonEmptyLine(stdout) ?? '');
   const reply = line.ok && isJsonObject(line.value) ? line.value : null;
   if (reply?.is_error === true) {
     const result = typeof reply.result === 'string' ? reply.result : '';

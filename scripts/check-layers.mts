@@ -132,6 +132,17 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
       },
     },
   },
+  // Its skill-examples test reads `agent-plugin/skills/explain/SKILL.md` with `node:fs`.
+  explain: {
+    sublayers: {
+      'src/plugins/explain/page/model/skill-examples.test.ts': {
+        layers: ['src/plugins/explain/page'],
+        packages: ['node:'],
+      },
+    },
+  },
+  // Its schedule join reads each task's occurrences through scheduling's `schedule.ts`.
+  factory: { main: { layers: ['src/plugins/scheduling/schedule.ts'] } },
   forms: {
     // Its contract imports NUMBER_KEY_COUNT from `./manifest`.
     contract: { layers: ['src/plugins/forms'] },
@@ -190,6 +201,24 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
           'src/plugins/sessions/page',
         ],
         packages: [],
+      },
+    },
+  },
+  labels: {
+    sublayers: {
+      // Runs the fixture's fake doc-trial with the machine's Python through the real process and file adapters.
+      'src/plugins/labels/main/selftest-fixture.test.ts': {
+        layers: [
+          'src/contracts',
+          'src/shared',
+          'src/shared/paths',
+          'src/plugins/labels/contract.ts',
+          'src/plugins/labels/main',
+          'src/main/processes',
+          'src/main/processes/node-processes.test-support.ts',
+          'src/main/files',
+        ],
+        packages: ['node:'],
       },
     },
   },
@@ -288,6 +317,19 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
           'src/main/files',
         ],
         packages: ['node:'],
+      },
+    },
+  },
+  scheduling: {
+    root: { layers: ['src/plugins/scheduling/schedule.ts'] },
+    main: { layers: ['src/plugins/scheduling/schedule.ts'] },
+    page: { layers: ['src/plugins/scheduling/schedule.ts'] },
+    sublayers: {
+      // Its own layer, so Factory's main reads the schedule rules and no
+      // other Scheduling file.
+      'src/plugins/scheduling/schedule.ts': {
+        layers: ['src/shared', 'src/plugins/scheduling/contract.ts'],
+        packages: [],
       },
     },
   },

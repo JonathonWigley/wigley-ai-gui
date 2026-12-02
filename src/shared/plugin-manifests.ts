@@ -39,21 +39,22 @@ import {
   requireWellFormedChords,
   startsWith,
 } from './keymap-checks';
+import { membersOf } from './members-of';
 import { themeVariable } from './theme-variables';
 
 const THEME_TOKEN_NAME = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
 
 // Each `where` a bind may name, and each editor mode.
-export const BIND_WHERES = Object.keys({
+export const BIND_WHERES = membersOf({
   page: true,
   box: true,
   both: true,
-} satisfies Record<BindWhere, true>) as readonly BindWhere[];
+} satisfies Record<BindWhere, true>);
 
-export const EDITOR_MODES = Object.keys({
+export const EDITOR_MODES = membersOf({
   normal: true,
   insert: true,
-} satisfies Record<EditorMode, true>) as readonly EditorMode[];
+} satisfies Record<EditorMode, true>);
 
 // `<pluginId>.<short>`: a plugin's command or scope under its qualified name.
 export function qualify(pluginId: string, short: string): string {

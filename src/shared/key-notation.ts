@@ -12,7 +12,8 @@ const CHORD_BY_VIM_NAME: Partial<Record<string, string>> = {
 };
 
 // The page key of each other named vim key the page can bind, by its
-// lowercase spelling.
+// lowercase spelling. A plain arrow is a page key; with C-, A- or D- it is a
+// chord.
 const PAGE_KEY_BY_VIM_NAME: Partial<Record<string, string>> = {
   space: ' ',
   cr: 'Enter',
@@ -20,6 +21,10 @@ const PAGE_KEY_BY_VIM_NAME: Partial<Record<string, string>> = {
   return: 'Enter',
   esc: 'Escape',
   bs: 'Backspace',
+  up: 'ArrowUp',
+  down: 'ArrowDown',
+  left: 'ArrowLeft',
+  right: 'ArrowRight',
   lt: '<',
   bar: '|',
   bslash: '\\',
@@ -30,6 +35,10 @@ const VIM_TOKEN_BY_PAGE_KEY: Partial<Record<string, string>> = {
   Enter: '<CR>',
   Escape: '<Esc>',
   Backspace: '<BS>',
+  ArrowUp: '<Up>',
+  ArrowDown: '<Down>',
+  ArrowLeft: '<Left>',
+  ArrowRight: '<Right>',
   '<': '<lt>',
   '\\': '<Bslash>',
 };

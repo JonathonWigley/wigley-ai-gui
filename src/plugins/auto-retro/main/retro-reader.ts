@@ -1,28 +1,12 @@
 import type { RetroContribution } from '../../../contracts/contributions';
 import { isJsonObject, isNonEmptyString } from '../../../shared/json';
+import { placeholderReasons } from '../../../shared/placeholder-reasons';
 import type { FeatureReader } from '../../contributions/contract';
 import { SESSIONS_PLACEHOLDER } from './retro-queue';
 
 type RetroTrigger = RetroContribution['on'][number];
 
 const TRIGGERS: readonly RetroTrigger[] = ['close', 'clear'];
-
-function commandReasons(command: unknown): string[] {
-  if (!isNonEmptyString(command)) {
-    return ['command: not a non-empty string'];
-  }
-  const parts = command.split(SESSIONS_PLACEHOLDER);
-  const placeholderCount = parts.length - 1;
-  const reasons =
-    placeholderCount === 1
-      ? []
-      : [`command: holds {sessions} ${placeholderCount} times, not once`];
-  const hasTextBefore = parts[0].trim() !== '';
-  if (placeholderCount > 0 && !hasTextBefore) {
-    reasons.push('command: has no text before {sessions}');
-  }
-  return reasons;
-}
 
 function isTriggerList(on: unknown): on is RetroTrigger[] {
   return (
@@ -41,7 +25,11 @@ export const retroReader: FeatureReader<RetroContribution> = {
       return { ok: false, reasons: ['"retro" is not an object'] };
     }
     const { label, command, folder, on } = section;
-    const reasons = commandReasons(command);
+    const reasons = placeholderReasons(
+      'command',
+      command,
+      SESSIONS_PLACEHOLDER,
+    );
     if (!isNonEmptyString(folder)) {
       reasons.push('folder: not a non-empty string');
     }

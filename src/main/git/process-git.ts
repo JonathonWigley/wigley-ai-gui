@@ -1,5 +1,6 @@
 import type { Files } from '../../contracts/files';
 import type {
+  DiffStat,
   Git,
   GitBranch,
   GitCommit,
@@ -22,10 +23,49 @@ interface ProcessGitDeps {
   paths: Paths;
 }
 
-// `Git` over the `git` on the PATH, one run per call (two for `fileAtHead`, up
-// to two for `currentBranch`), each as `git -C <root> …`.
+// `Git` over the `git` on the PATH, one run per call (two for `fileAt`, up to
+// two for `currentBranch`, up to three for `countCommits` and `diffStat`), each
+// as `git -C <root> …`.
 export function createProcessGit(deps: ProcessGitDeps): Git {
   const { processes } = deps;
+  const resolveCommit = async (
+    root: string,
+    ref: string,
+  ): Promise<string | null> => {
+    const result = await processes.run('git', [
+      '-C',
+      root,
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      `${ref}^{commit}`,
+    ]);
+    // With `--quiet`, a ref that names no commit exits 1; above 1 is a
+    // broken or missing clone, which must not read as "no such ref".
+    if (result.code === 0) {
+      return result.stdout.trim();
+    }
+    if (result.code === 1) {
+      return null;
+    }
+    throw new Error(
+      `git rev-parse exited ${String(result.code)}: ${result.stderr.trim()}`,
+    );
+  };
+  // Both refs' commit shas, `from` resolved first; null at the first that
+  // names no commit, with nothing more run.
+  const resolveRange = async (
+    root: string,
+    from: string,
+    to: string,
+  ): Promise<{ fromSha: string; toSha: string } | null> => {
+    const fromSha = await resolveCommit(root, from);
+    if (fromSha === null) {
+      return null;
+    }
+    const toSha = await resolveCommit(root, to);
+    return toSha === null ? null : { fromSha, toSha };
+  };
   return {
     topLevel: async (folder) => {
       const result = await processes.run('git', [
@@ -166,27 +206,7 @@ export function createProcessGit(deps: ProcessGitDeps): Git {
         return true;
       }
     },
-    resolveCommit: async (root, ref) => {
-      const result = await processes.run('git', [
-        '-C',
-        root,
-        'rev-parse',
-        '--verify',
-        '--quiet',
-        `${ref}^{commit}`,
-      ]);
-      // With `--quiet`, a ref that names no commit exits 1; above 1 is a
-      // broken or missing clone, which must not read as "no such ref".
-      if (result.code === 0) {
-        return result.stdout.trim();
-      }
-      if (result.code === 1) {
-        return null;
-      }
-      throw new Error(
-        `git rev-parse exited ${String(result.code)}: ${result.stderr.trim()}`,
-      );
-    },
+    resolveCommit,
     isAncestor: async (root, ancestor, descendant) => {
       // Exits 0 for an ancestor, 1 for none, and above 1 on an error.
       const result = await processes.run('git', [
@@ -205,7 +225,7 @@ export function createProcessGit(deps: ProcessGitDeps): Git {
       );
     },
     lastFetch: (root) => lastFetch(root, deps),
-    fileAtHead: async (root, path) => {
+    fileAt: async (root, ref, path) => {
       // `--literal-pathspecs` keeps a `*`, `?`, `[` or leading `:` in `path`
       // from matching other files.
       const tree = await gitOutput(processes, 'ls-tree', [
@@ -214,7 +234,7 @@ export function createProcessGit(deps: ProcessGitDeps): Git {
         '--literal-pathspecs',
         'ls-tree',
         '-z',
-        'HEAD',
+        ref,
         '--',
         path,
       ]);
@@ -229,6 +249,39 @@ export function createProcessGit(deps: ProcessGitDeps): Git {
         'blob',
         sha,
       ]);
+    },
+    countCommits: async (root, from, to) => {
+      const range = await resolveRange(root, from, to);
+      if (range === null) {
+        return null;
+      }
+      const output = await gitOutput(processes, 'rev-list', [
+        '-C',
+        root,
+        'rev-list',
+        '--count',
+        `${range.fromSha}..${range.toSha}`,
+      ]);
+      return Number.parseInt(output.trim(), 10);
+    },
+    diffStat: async (root, from, to) => {
+      const range = await resolveRange(root, from, to);
+      if (range === null) {
+        return null;
+      }
+      // `--find-renames` keeps rename detection off the user's `diff.renames`.
+      return numstatTotals(
+        await gitOutput(processes, 'diff', [
+          '-C',
+          root,
+          'diff',
+          '--numstat',
+          '-z',
+          '--find-renames',
+          range.fromSha,
+          range.toSha,
+        ]),
+      );
     },
     log: async (root, paths, limit) => {
       if (paths.length === 0) {
@@ -440,6 +493,25 @@ function treeBlobs(output: string): Map<string, string> {
     }
   }
   return blobs;
+}
+
+// The file count and line sums of a `diff --numstat -z` run. Each record is
+// `<added>\t<removed>\t<path>\0`; a rename leaves `<path>` empty and is
+// followed by its old and new paths, each ending at a NUL; a binary file
+// prints `-` for both counts.
+function numstatTotals(output: string): DiffStat {
+  const fields = output.split('\0');
+  const totals: DiffStat = { files: 0, added: 0, removed: 0 };
+  let index = 0;
+  while (index < fields.length && fields[index] !== '') {
+    const [added, removed, path] = fields[index].split('\t');
+    totals.files += 1;
+    totals.added += added === '-' ? 0 : Number.parseInt(added, 10);
+    totals.removed += removed === '-' ? 0 : Number.parseInt(removed, 10);
+    const isRename = path === '';
+    index += isRename ? 3 : 1;
+  }
+  return totals;
 }
 
 // The commits of a `log` run, whose NUL-split fields are an empty field, then

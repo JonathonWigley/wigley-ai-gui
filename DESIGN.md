@@ -610,6 +610,69 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   neutral Tag, the item count, an accent `headless` Tag while on, and a `running` StatusDot with `started` while
   started; the last card reads `New chunk`. An empty table shows one empty-state line saying why, and `Space v b` when
   nothing is left to show.
+- **Factory** (`docs/features/factory/design.md`): no side bar. The activity item's count is the factory runs that
+  finished while the mode was not showing. The sheet shows one of three views, each with the bottom bar at its foot:
+  the bar's left text in `fg-tertiary` (`No decisions yet. Open a proposal to decide on it.`, `<N> decided, not
+  applied yet` or `Applying <N> decisions…`) and at its end the `primary` Button `Apply <N> decisions` with its `⌘↩`
+  control hint, disabled with no decision. The views:
+  - **Overview:** plain prose at `text-13` in a sheet padded `space-4` by `space-6`. The `Factory` heading, one
+    sentence on what the tab is, and `R refresh` as a box hint. Then a `Needs your attention` Card with the
+    `attention` edge, drawn only when it holds an item: main's error, the undecided count in semibold, each blocker, each paused
+    task and each missed run. Then four counts (scheduled, ran, paused, missed) in tabular numerals, and one line in
+    `text-12` `fg-tertiary` on late or twice-started runs. Then one table of every scheduled task due this week:
+    Task, Scheduled, Result (a StatusDot and its text, `warning` when the run left a note), To decide (semibold
+    `status-warning` above 0, else `–` in `fg-tertiary`) and a `Review ›` Button on a task with findings, else a
+    `Session ›` Button on a task whose run has a session. The cursor row takes the focus ring, and its cursor prompt
+    holds `o report` while its factory has a report and `gs session` while its newest run has a session. No stage dots, funnel or jargon.
+    Each empty state is one empty-state line: `Running the factory report…` in `fg-tertiary` in place of the counts
+    and the table until the first report comes, `No scheduled tasks this week.` with the `Space k t schedule one in
+    Scheduling` hint in place of a table with no row, and with no pick the pick problem under the heading.
+  - **Walk:** a header (`‹ Factory` in `fg-link`, `/`, the task name in semibold, and the edge prompt `⌃H ‹ <n> of <m>
+    › ⌃L`) over a Split: the findings mini-list at the start (`240px` at first, `160px` least) and the card at the end.
+    A mini-list item is a mark then the title, the kind under it in `text-12` `fg-tertiary`; the marks are `●` for the
+    cursor item (its title semibold), `✓` approved in `status-success`, `✕` rejected and `↶` reverted in
+    `status-error`, `↻` kept watching in `fg-secondary`, `✓` seen in `fg-tertiary`, `!` a failed apply in
+    `status-error`, and `○` undecided in `fg-tertiary`. The card holds the title (`text-14` semibold), `<kind> · from
+    <N> sessions` in `fg-tertiary`, then six sections, each headed in `text-12` semibold `fg-secondary`: What was
+    found, Where it came from, Proposed change, Evidence, How we'll know it worked, If you approve. A proposed change
+    is the path in `font-mono` `fg-tertiary` over the markdown `diff` fence, with a `warning` `stale draft` Tag on a
+    stale draft. Trial evidence is a `met` or `not met` Tag, the decision line and the cost, then per model a
+    `text-12` semibold line over a grid of cases, each with a current-text and a proposed-text bar on the
+    `block-background` track filled to k/n (`fg-tertiary` and `status-success`), `<k> of <n>` after it in tabular
+    numerals. A watch item's grade is a Tag (`Measured` in `success`, `Abstract` and `Practice, no number` neutral).
+    An untested item is a box with a dashed `border-strong` edge reading `Not tested yet: <reason>`. A failed apply
+    draws an `error` Card above the decision area. The decision area sits over a `border-default` rule: `Your
+    decision`, the Buttons `Approve`, `Reject` and `Keep watching` with their `a`, `x` and `w` control hints (the held
+    decision `primary`, the rest `secondary`), the reason box in an InputFrame with its `i` box hint, and `Deciding
+    opens the next finding` in `fg-tertiary`. A notice draws a `danger` `Revert this change` Button and a `secondary`
+    `Leave it applied` Button in their place (`Seen` alone on a notice with nothing to revert).
+  - **Summary:** the walk header with `<n> of <n> decided`, one line counting each decision, and a `secondary`
+    `Next task ›` Button with its Enter hint.
+
+  Apply moves through three sheets in turn: the confirm sheet (`Apply <N> decisions?`, one group per effect, each
+  listing `<factory> · <title>` and the reason in `fg-tertiary`, then `Keep editing` and `Apply <N> decisions`), the
+  running sheet (`Applying <N> decisions`, a row per decision with a StatusDot, its decision as a neutral Tag and its
+  detail in `fg-tertiary`, a failed detail in `status-error`, and a `ghost` `Open session` Button), and the done sheet
+  (`Applied <d> of <N> decisions`, the same rows, and a `primary` `Done` Button).
+
+- **Labels** (`docs/features/grader-labels/design.md`): no side bar. The sheet holds two nested Splits, three panes side
+  by side: criteria (`320px` at first), examples (`420px` at first) and the judge view taking the rest; in a narrow
+  window they stack. The criteria pane is a header (its box hints and the edge prompt to the examples), the status line,
+  then one `row-list` row per criterion: the id, two Meters in the `normal` tone for the test half (`yes <n>/<need>`,
+  `no <n>/<need>`), `n/a · stale · dropped` counts as `fg-tertiary` detail, a `success` `calibrated` Tag when
+  calibrated, a `warning` `pool short <n>` Tag while the pool is short, and `<n> to go` (or `ready`) at the row's end.
+  The examples pane is a header (box hints, edge prompts), the filter bar, the filter box and the rows. The filter bar
+  holds two chip groups, home (All, Private, Public) and state (To label, Labelled, Stale, Dropped, All), each a Button
+  per value, `primary` while on and `ghost` while off, with its key as a control hint on the group's label. An example
+  row is `row-list`: a `lock` Icon while private (an empty cell of its width otherwise), the id in `font-mono`, the
+  split as a neutral Tag, the answer as a Tag (`yes` `success`, `no` `error`, `n/a` neutral, the old answer beside a
+  `warning` `stale` Tag, `dropped` neutral, `—` in `fg-tertiary` for none), the task's first line clipped in
+  `fg-secondary`, and the cursor prompt on the cursor row. The judge view scrolls under a sticky head (the id, the
+  `lock` Icon and a neutral `private` Tag while private, the split and answer Tags): a collapsible `Criterion <id>`
+  section over its body as prose, a `Task` and a `Record` section header each over preformatted `font-mono` text that
+  wraps (never markdown, since it is what the judge reads), `Dropped: <reason>` in `status-warning` on a dropped
+  example, the note line (`fg-tertiary` for `No note.`) and the key row of KeyPrompts. The note and drop-reason boxes
+  open at the top of the judge pane, under its header and above the item, in an InputFrame with their box hints. Each empty pane shows one empty-state line.
 - **Inbox** (`docs/features/work-inbox/design.md`): the section nav is the side bar, under an `Inbox` SectionHeader and
   the `sweep` key hint: a `row-list` row per section with its unseen open count at the end, in `fg-tertiary`, under two
   group headings in `text-11` semibold capitals in `fg-tertiary`: Threads (Needs you, You promised, Waiting on others,
@@ -702,7 +765,9 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   and key hints right-aligned in `fg-tertiary`; which-key is a full-width glass shelf on the window's bottom edge, its
   entries not `row-list` rows; dialogs, chat's full-size image viewer and the full-size visual
   overlay sit over the `scrim`. A `/` completion row's description is `fg-tertiary`, one line, in the UI font inside
-  the mono list.
+  the mono list. A toast is a glass panel of its tone's dot and its text; a toast with an action ends in a `secondary`
+  Button with the action's label and its command's key hint, and a click on it runs the command and closes the
+  toast. A toast shows for 4 s, or 10 s with an action.
 - **Empty states:** one line saying what to do, and the key or action that does it. No
   illustrations.
 - **Splits** resize by drag and by `Alt+Shift+h`/`Alt+Shift+l` (`docs/keymap.md`), the side bar too, and
@@ -714,8 +779,9 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
 - **Codicons**, one family, `icon-size`, `fg-secondary` at rest and `fg` on hover or when active.
 - **Copy is sentence case with plain verbs.** A button says what happens ("Run agent", "Save
   file"); the toast echoes it ("Agent started", "Saved"). An error says what happened and what to
-  do next, without apology. A button label stands alone, with no trailing arrow, except two: a button that saves a
-  file to disk ends in `↓` ("Log ↓"), and one that opens a page outside the app ends in `↗` ("TeamCity ↗").
+  do next, without apology. A button label stands alone, with no trailing arrow, except three: a button that saves a
+  file to disk ends in `↓` ("Log ↓"), one that opens a page outside the app ends in `↗` ("TeamCity ↗"), and Factory's
+  `Review ›`, `Session ›` and `Next task ›` end in `›`, since each steps into a nested view, as a breadcrumb does.
 
 ## Checks
 

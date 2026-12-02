@@ -135,6 +135,7 @@ does.
 | `audio-picker` | `audio-picker.layout` | the head, moment, candidate, None of these and notes parts; the cancel prompt's frame (`dialogFrame`) and body (`confirmBody`) |
 | `docs` | `docs.layout` | the tree, its rows and its Wiki and All pages switch; the rendered doc, its page frame and right column, header, disk banner, section edit control and editor frame; Recent changes and the missing Main page's empty state; the list pages and their rows; the box and confirm dialogs, the create dialog's completion and picker rows |
 | `backlog` | `backlog.layout` | the table and its filters, rows and empty text, the review pane with its item and commits, the chunk strip with its chunk and New chunk cards, and the picker rows |
+| `factory` | `factory.layout` | Factory mode: the overview (`overview`, its `header`, `attention` box, `stats`, the table's `columns`, a `taskRow` per task and the `empty` line), the task walk (`walk`, its `walkHeader`, a `findingItem` per finding, the `card` with its `evidence` and its `decision` area, which places the reason box), the `summary`, the `bottomBar`, the apply confirm sheet (`confirmSheet`) and the running and done sheet (`applySheet`) |
 | `work-inbox` | `work-inbox.layout` | the side bar (its pane and a row per section, `sideBar` and `sectionRow`), the main pane's head (`main`), the job status line and its problem line (`status`, `problem`), the ticket filter chip (`filter`), the cards (`card`), the empty text (`empty`), and the detail pane with its draft box slot (`detail`) and its no-selection text (`detailEmpty`) |
 | `work-board` | `work-board.layout` | the board's head and status line (`board`, `status`), the columns (`column`), the Jira and local cards with their suggestion, moving and posting lines (`card`), the empty text (`empty`), and the detail pane with its comment or reply box slot (`detail`) and its no-selection text (`detailEmpty`) |
 | `practice` | `practice.layout` | the problem list (its pane, header, rows and empty state) in the side bar; the problem column's three stacked panes (problem, editor, console) and the no-problem state; the problem pane's tabs (description, submissions with their rows and a submission's code, notes, solution), the console's Testcase and Result tabs, a case's result, the Solution confirm body (`confirmBody`), the import dialog's body (`importBox`), and the frame of both dialogs (`dialogFrame`) |
@@ -161,6 +162,7 @@ does.
 | `keys` | `keys.layout` | the help overlay, the which-key shelf, the leader search's rows, the title bar's Keys button |
 | `workflow` | `workflow.layout` | one layout every declared workflow draws with: the status chip under each session row (the level's badge and the stage), the strip above the Chat composer (the stepper's trail and the main action), the side pane beside the transcript (a plan workflow's status, plan checklist by wave and actions; any other's status, count and flat checklist) |
 | `visual` | `visual.layout` | the "drawing visual…" card of an open html block, each closed block's visual around its frame with its widen and expand controls, and the full-size overlay |
+| `explain` | `explain.layout` | the drawing card and error view of each explain block, the lens, compare, walk and tour parts, their shared text, diagram, image and sources parts, and the preview sheet |
 
 Each owner's `layout.d.ts` names its parts exactly.
 
@@ -179,6 +181,7 @@ can be iterated in place. The sample sends nothing and raises no notification or
 | `Space z l w` | workflow: Large's sample session in every stage, the plan-ready countdown included |
 | `Space z l m` | audio picker: a sample picker of three moments, every play format, and a file that will not decode |
 | `Space z l r` | chatroom: a sample room in Chatroom mode, its board of two sessions and a claim, and a thread holding a message of every post and entry kind, one question to the user still open; the composer posts nothing |
+| `Space z l e` | explain: one sample of each format — a lens with every option kind, a compare, a two-scenario walkthrough and a change tour of the app's own clone (unreachable when the app has no clone) — over the window; Esc closes it |
 
 ## The primer's columns
 

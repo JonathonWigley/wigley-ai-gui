@@ -1,0 +1,9 @@
+/* The explain preview's backdrop: the sheet the layout draws fills it inside
+   the scrim's padding. */
+.ui-scrim.explain-preview {
+  place-items: stretch;
+}
+
+.ui-scrim.explain-preview[hidden] {
+  display: none;
+}

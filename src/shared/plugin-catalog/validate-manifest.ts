@@ -10,6 +10,7 @@ import { pluginIdProblem } from '../define-plugin';
 import { errorText } from '../error-text';
 import { isJsonObject, isStringArray, type JsonObject } from '../json';
 import { readEditorRemap } from '../keymap-entries';
+import { membersOf } from '../members-of';
 import {
   BIND_WHERES,
   EDITOR_MODES,
@@ -31,11 +32,6 @@ const SHORT_ID = new RegExp(SHORT_ID_PATTERN);
 
 // The scope a bind names to act in every scope.
 const ANY_SCOPE = 'any';
-
-// The keys of `members`, which names each member of a union once.
-function membersOf<K extends string>(members: Record<K, true>): readonly K[] {
-  return Object.keys(members) as K[];
-}
 
 export const TOKEN_KINDS = membersOf({
   color: true,

@@ -213,9 +213,21 @@ Defects seen in a drive run, a transcript or the user's own use.
   placeholder and editor in one grid cell, with `pointer-events: none` on the placeholder. Source session: Claude Code
   8fcdd4ae-9a57-46be-b14f-8983301cd442 in /Users/jonathonwigley/Documents/ai.
 
+- **Factory tab shows a twice-started watch as one run** — *agent-ready*: on Mon 30 Nov 2026 six watches
+  (agent-eval, agent-learning, best-practices, context-memory, harness, planning-execution) each ran as two
+  concurrent Claude sessions started at about 17:17Z with the same prompt (for example the harness-watch sessions
+  174188e5 and 1e247359), and each wrote a measures row. The scheduler's run record holds one run per task (row
+  18b5d0cf maps to 174188e5), so the tab's row reads `ran-late`, not `ran-twice`, and `week.notes` has no "started
+  twice" line; the report's runs list does show both. Where the second session came from is unknown: it is not in
+  the scheduler's run record. Find what launched the twin (a second scheduler instance such as the dev app, or a
+  relaunch path), then either stop the double start or have the join count measures runs. Code:
+  `src/plugins/factory/main/schedule-join.ts`. Source session: Claude Code 07006900-6fe0-4781-aa13-c0a21c0846a4 in
+  wigley-ai-gui.
+
 ## Harness seams
 
-What a second harness — Codex, wigley-harness — and the agent settings and plugin features need.
+What a second harness — Auri (the user's own, `wigley-harness`), Codex, any ACP agent — and the agent settings and
+plugin features need.
 
 - **Agent settings through an adapter** — *needs a feature plan*: Settings mode edits only the app's own
   `settings.json`, so changing an agent's config (Claude's model, effort, permissions, hooks, env, per profile and per
@@ -317,13 +329,14 @@ What a second harness — Codex, wigley-harness — and the agent settings and p
   (forms, workflow, chatroom, `run_command`, `read_state`, scheduling) through the `auri` MCP server, relayed to the
   session host. Move that surface to a command-line tool the agent runs through its shell, as Orca's agents use the
   `orca` CLI (https://orca.dev/docs/cli/overview). The gains to weigh: no tool schemas held in every session's
-  context; any harness with a shell reaches the tools with no MCP client, which helps the Codex adapter and
-  wigley-harness; the user can run the same commands in a terminal or a script; and output pipes into other
+  context; any harness with a shell reaches the tools with no MCP client, which helps an agent driven through
+  the ACP harness adapter; the user can run the same commands in a terminal or a script; and output pipes into other
   commands. The costs: a tool call becomes a shell call, so the permission rules, the `mainAgentOnly` guard
   (`src/plugins/chat/main/tool-callers.ts`) and the hooks that read MCP tool names must see the calling session in
   another way, such as an environment variable the session host sets. Open: whether the CLI replaces the MCP server or
   sits beside it; how a blocking call (`ask_round`) waits; and how a plugin's tools reach the CLI, since plugins add
-  MCP tools today. Source session: Claude Code 54f5371c-c3cb-4a34-bee8-bf218fc06e72 in ~/Documents/ai.
+  MCP tools today. The command needs a name other than `auri`: the user's harness takes that command name
+  (`wigley-harness/docs/direction.md` in the `ai` repo). Source session: Claude Code 54f5371c-c3cb-4a34-bee8-bf218fc06e72 in ~/Documents/ai.
 
 ## Platform and packaging
 
@@ -379,6 +392,12 @@ What Windows support and installers need.
 
 Closed lists that become registrations, so a plugin adds what is hardcoded today.
 
+- **Fence plugins leave chat's and forms' start order** — *needs a feature plan*: the markdown service's fence
+  registry (`addFence`) gives owners no change signal, so a fence plugin is drawn in a restored transcript only if its
+  page part starts before chat's and forms'. `markdown-blocks` holds that order through chat's and forms'
+  `dependsOn.page`, which locks it on while either runs and makes every new fence plugin edit both manifests; `explain`
+  could not (its main part needs chat, which made a cycle). A change event owners redraw on would drop the dependency
+  for every fence plugin.
 - **View and interaction behaviours as switchable plugins** — *needs a feature plan*: behaviours such as
   `chat.completionDescriptions` and `keys.showHints` could ship as plugins the user switches on and off, rather than as
   settings inside the plugin they change. The live enable switch exists, so the split costs only the plugin boundary.
@@ -428,12 +447,31 @@ User-facing features, those other work builds on first.
   `Space f s` (search text), all ranked by the `FuzzyMatcher` page service (Foundations; `docs/keymap.md` reserves
   the keys). Builds on the runtime command API (command labels) and the core picker service (`services.picker`), both landed. Deferred from the docs
   browser (`docs-browser/design.md`).
-- **Codex harness adapter** — *needs a feature plan*: a Codex adapter behind `AgentHarness`, declaring Codex's own
-  session controls (`agent-chat/design.md`). With it: a Codex process started from a shell Claude Code spawned
-  inherits `CLAUDECODE=1`, so its row reads `Claude`; and Codex last-loaded times in the docs index (docs-browser
-  plan D, `docs_index.py` README § Last loaded) — Codex sessions (`~/.codex/sessions/`) record no list of loaded
-  files; older ones carry a `# AGENTS.md instructions for <cwd>` message, and skills show only as `exec_command` calls
-  running `cat …/SKILL.md`, so a reader would match those commands by pattern. Builds on Harness seams.
+- **ACP harness adapter** — *needs a feature plan*: one adapter behind `AgentHarness` that drives any agent speaking
+  the Agent Client Protocol (ACP: JSON-RPC, one message per line, over stdio; https://agentclientprotocol.com). It
+  replaces the separate Codex and wigley-harness adapter items. Settled with the user on 2026-12-01:
+  - The user's own harness, Auri (`~/Documents/ai/wigley-harness`, direction in its `docs/direction.md`), is the first
+    agent it drives. Auri has no screen of its own, so the app is its main front end. Auri's ACP server is planned in
+    its stage 1, not built yet.
+  - Codex (through its ACP bridge), opencode, Grok Build and other ACP agents come through the same adapter, each
+    declaring its own session controls (`agent-chat/design.md`).
+  - Every new session chooses its agent: the start prompt offers Auri or Claude Code per session, so a problem in one
+    never blocks work. This settles "The start prompt opens nothing for a default harness that is missing or has no
+    profiles" (Harness seams) towards showing each harness.
+  - What ACP lacks reaches the app as Auri's namespaced extension messages: steering mid-turn, compaction and its
+    events, usage and context numbers, subagent and delegated-work events. An agent that sends none of them still
+    gets a chat; the views built on those events stay empty for it.
+  - The app's own tools reach an ACP agent as they reach Claude Code: the `auri` MCP server from `agent-plugin/`. The
+    hooks in `agent-plugin/hooks/hooks.json` are Claude Code's; Auri runs them through its Claude Code format plugin.
+
+  Open for the plan: the session host's idle rule for ACP lines; how `attach` replays an ACP pipe log; where
+  permission requests arrive (ACP's own request, not the `permission_prompt` MCP tool); history and session listing
+  through ACP's session list and load; `ask`, `planUsage` and sign-in for an agent with no such call. Carried from the
+  Codex item: a Codex process started from a shell Claude Code spawned inherits `CLAUDECODE=1`, so its row reads
+  `Claude`; and Codex last-loaded times in the docs index (docs-browser plan D, `docs_index.py` README § Last loaded)
+  — Codex sessions (`~/.codex/sessions/`) record no list of loaded files; older ones carry a `# AGENTS.md
+  instructions for <cwd>` message, and skills show only as `exec_command` calls running `cat …/SKILL.md`, so a reader
+  would match those commands by pattern. Builds on Harness seams.
 - **See which skills a session has loaded** — *needs a feature plan*: at any moment the user sees, at a glance, which
   skills a session has loaded. The docs browser's per-session load states hold the data
   (`docs/features/docs-browser/`).
@@ -443,8 +481,6 @@ User-facing features, those other work builds on first.
   ~/Documents/ai-dev.
 - **Read-only Chat tab for terminal sessions** — *needs a feature plan*: a Chat tab for sessions started in a
   terminal, following the session's transcript file.
-- **wigley-harness adapter** — *needs a feature plan*: an adapter behind `AgentHarness`, so the app drives the C#
-  harness as it drives Claude Code. Builds on Harness seams.
 - **"Always allow" on a chat permission card** — *needs a feature plan*: writes the rule to the project's local Claude
   settings; Claude's permission-prompt tool path for it is undocumented, so it starts with a spike.
 - **Ctrl+j/k cursor keys in the remaining list views** — *needs a feature plan*: `<C-j>`/`<C-k>` are bound for primer, chat,
@@ -626,11 +662,22 @@ User-facing features, those other work builds on first.
   section showing the driven window; and the guard, since a click can reach any app. Any third-party library for it
   needs the user's approval per package. Source session: Claude Code 54f5371c-c3cb-4a34-bee8-bf218fc06e72 in
   ~/Documents/ai.
+- **Labels' unbound screen says it twice** — *agent-ready*: with no plugin binding Labels, the mode shows its layout's
+  empty line (`No plugin binds Labels: add a "labels" section to a plugin's auri.json.`,
+  `src/plugins/labels/layouts/default/layout.js:7`) and below it the contributions problem line (`No installed plugin
+  binds Labels.`, `src/plugins/contributions/contract.ts:126`). Show one: the layout's line, which says what to do,
+  with the problem line left out while unbound. Seen in the grader-labels live check.
 
 ## Code cleanup
 
 Duplication and drift with no user-visible defect.
 
+- **One hidden rule for `.ui-scrim`** — *agent-ready*: `.ui-scrim` sets `display: grid`, which beats the `[hidden]`
+  attribute, so `visual.css`, `chat.css` and explain's `preview.css` each add their own `[hidden] { display: none }`
+  override. One rule in `dialog.css` beside `.ui-scrim` would serve all three.
+- **The explain preview's keys anchored in its scope** — *agent-ready*: the explain preview's kit does not anchor its
+  keys in the `explain.preview` scope the way visual's overlay kit does; anchor them so the preview's layout keys stay
+  inside the preview.
 - **One clamped cursor move for every list view** — *agent-ready*: `movedKey`
   (`src/plugins/builds/page/builds-view-model.ts`) is the eighth copy of the same rule — find the cursor's key, step
   by the delta, clamp to both ends, fall back to the first row when the key is gone. Move it to one shared page helper
@@ -681,6 +728,15 @@ Duplication and drift with no user-visible defect.
 Defects with no path to the user today, checks waiting on a live window, and test cleanup. Test cleanup goes last
 because the earlier items rewrite many of these tests anyway.
 
+- **`npm run drive -- quit --run <name>` leaves the run's session host alive** — *agent-ready*: `quit` and the
+  documented start-then-quit both refused with "session host still runs" until the `session-host.js` process under
+  `.drive/<run>` was sent SIGTERM by hand. Seen in the factory-tab plan's final drive run. Have `quit` stop the run's
+  own session host. Code: the drive tool (`.agents/skills/drive/SKILL.md` names its script). Source session: Claude
+  Code 07006900-6fe0-4781-aa13-c0a21c0846a4 in wigley-ai-gui.
+- **Explain walk: a self-step label and a hold label on one lane overlap** — *agent-ready*: when a self step and a
+  hold opened at the same step fall on one lane, the self-step label (at the step's `y`, right of its loop) and a
+  depth-0 hold label (at `y + 8`) draw over each other (`layouts/default/layout.js` walk drawing, `geometry/lanes.ts`
+  `placeHoldLabels`). Geometry should place one clear of the other.
 - **A restored retro row's history readability needs one design** — *needs a feature plan*: whether a chat row
   restored at app start can read its session's history has been patched four times in the factory-loop run (D14, O7,
   6c19cc55, then 8fe6b7f7 and 75ed3c06), each fix in `loadHistoryWhenReadable` and its wakes in

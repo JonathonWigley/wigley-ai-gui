@@ -20,7 +20,7 @@ app shows in place from its absolute path, and a **video** is a recorded clip on
 visual or image shows at a glance what prose would take a paragraph to say, and reads as part of the app.
 
 A decision lens, proposal compare, mechanism walkthrough or change tour is an `explain-*` block the app draws from
-data (`explain` skill), not an html visual. Planned in `explain-formats`, not built yet: until then, draw it here.
+data (`explain` skill), not an html visual.
 
 ## What the app does
 

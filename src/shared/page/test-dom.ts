@@ -170,6 +170,9 @@ export class FakeElement {
 
   setAttribute(name: string, value: string) {
     this.attributes.set(name, value);
+    if (name === 'class') {
+      this.className = value;
+    }
   }
 
   removeAttribute(name: string) {

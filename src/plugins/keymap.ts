@@ -290,6 +290,13 @@ export const defaultKeymap = {
         'builds.list',
         'builds.graph',
         'builds.offer',
+        'factory.overview',
+        'factory.walk',
+        'factory.summary',
+        'factory.sheet',
+        'labels.criteria',
+        'labels.examples',
+        'labels.judge',
       ] as const
     ).map((scope) => ({
       keys: '<C-n>',
@@ -307,6 +314,8 @@ export const defaultKeymap = {
     { keys: '<Leader>kt', scope: 'any', command: 'scheduling.showMode' },
     { keys: '<Leader>kc', scope: 'any', command: 'chatroom.showMode' },
     { keys: '<Leader>km', scope: 'any', command: 'builds.showMode' },
+    { keys: '<Leader>kf', scope: 'any', command: 'factory.open' },
+    { keys: '<Leader>kl', scope: 'any', command: 'labels.showMode' },
     { keys: '<Leader>mq', scope: 'any', command: 'builds.pickQueue' },
     { keys: '<Leader>mm', scope: 'any', command: 'builds.queueOffer' },
     { keys: '<Leader>mx', scope: 'any', command: 'builds.dismissOffer' },
@@ -935,6 +944,100 @@ export const defaultKeymap = {
     { keys: '<CR>', scope: 'backlog.box', command: 'backlog.boxAccept' },
     { keys: '<Esc>', scope: 'backlog.box', command: 'backlog.boxCancel' },
 
+    // ── Factory ────────────────────────────────────────────────────────────
+    // The list keys, `j`/`k` or the arrows, move the overview cursor, and in
+    // the walk the finding or the card's scroll, by the walk's focus.
+    ...(['factory.overview', 'factory.walk'] as const).flatMap((scope) => [
+      { keys: 'j', scope, command: 'factory.down' as const },
+      { keys: '<Down>', scope, command: 'factory.down' as const },
+      { keys: 'k', scope, command: 'factory.up' as const },
+      { keys: '<Up>', scope, command: 'factory.up' as const },
+      { keys: 'gg', scope, command: 'factory.top' as const },
+      { keys: 'G', scope, command: 'factory.bottom' as const },
+    ]),
+    { keys: '<CR>', scope: 'factory.overview', command: 'factory.review' },
+    { keys: 'R', scope: 'factory.overview', command: 'factory.rescan' },
+    { keys: 'o', scope: 'factory.overview', command: 'factory.showReport' },
+    ...(['factory.overview', 'factory.sheet'] as const).map((scope) => ({
+      keys: 'gs',
+      scope,
+      command: 'factory.showSession' as const,
+    })),
+    { keys: '<C-l>', scope: 'factory.walk', command: 'factory.nextFinding' },
+    { keys: '<C-h>', scope: 'factory.walk', command: 'factory.prevFinding' },
+    { keys: '<C-h>', scope: 'factory.summary', command: 'factory.prevFinding' },
+    { keys: 'h', scope: 'factory.walk', command: 'factory.focusList' },
+    { keys: 'l', scope: 'factory.walk', command: 'factory.focusCard' },
+    { keys: 'a', scope: 'factory.walk', command: 'factory.approve' },
+    { keys: 'x', scope: 'factory.walk', command: 'factory.reject' },
+    { keys: 'w', scope: 'factory.walk', command: 'factory.keep' },
+    { keys: 'i', scope: 'factory.walk', command: 'factory.reason' },
+    // The scroll keys scroll the walk's card and the running and done sheet.
+    ...(['factory.walk', 'factory.sheet'] as const).flatMap((scope) => [
+      { keys: '<C-j>', scope, command: 'factory.lineDown' as const },
+      { keys: '<C-k>', scope, command: 'factory.lineUp' as const },
+      { keys: '<C-S-j>', scope, command: 'factory.halfPageDown' as const },
+      { keys: '<C-S-k>', scope, command: 'factory.halfPageUp' as const },
+    ]),
+    { keys: '<CR>', scope: 'factory.summary', command: 'factory.nextTask' },
+    { keys: '<CR>', scope: 'factory.sheet', command: 'factory.back' },
+    ...(['factory.walk', 'factory.summary', 'factory.sheet'] as const).map(
+      (scope) => ({ keys: '<Esc>', scope, command: 'factory.back' as const }),
+    ),
+    ...(
+      [
+        'factory.overview',
+        'factory.walk',
+        'factory.summary',
+        'factory.confirm',
+      ] as const
+    ).map((scope) => ({
+      keys: '<D-Enter>',
+      scope,
+      command: 'factory.confirmApply' as const,
+    })),
+    { keys: 'y', scope: 'factory.confirm', command: 'factory.confirmApply' },
+    { keys: 'n', scope: 'factory.confirm', command: 'factory.back' },
+    { keys: '<Esc>', scope: 'factory.confirm', command: 'factory.back' },
+    { keys: '<CR>', scope: 'factory.box', command: 'factory.boxAccept' },
+    { keys: '<Esc>', scope: 'factory.box', command: 'factory.boxCancel' },
+    // ── Labels ─────────────────────────────────────────────────────────────
+    ...(['labels.criteria', 'labels.examples'] as const).flatMap((scope) => [
+      { keys: 'j', scope, command: 'labels.listDown' as const },
+      { keys: 'k', scope, command: 'labels.listUp' as const },
+      { keys: 'gg', scope, command: 'labels.listTop' as const },
+      { keys: 'G', scope, command: 'labels.listBottom' as const },
+      { keys: '<CR>', scope, command: 'labels.activate' as const },
+      { keys: 'R', scope, command: 'labels.rescan' as const },
+    ]),
+    ...(['labels.criteria', 'labels.examples', 'labels.judge'] as const).map(
+      (scope) => ({ keys: 'u', scope, command: 'labels.undo' as const }),
+    ),
+    { keys: 'f', scope: 'labels.examples', command: 'labels.cycleHome' },
+    { keys: 't', scope: 'labels.examples', command: 'labels.cycleState' },
+    { keys: '/', scope: 'labels.examples', command: 'labels.filter' },
+    // The answer keys act on the cursor example from its list and from the
+    // judge's view of it; the scroll keys scroll the judge from either.
+    ...(['labels.examples', 'labels.judge'] as const).flatMap((scope) => [
+      { keys: 'y', scope, command: 'labels.answerYes' as const },
+      { keys: 'n', scope, command: 'labels.answerNo' as const },
+      { keys: 'a', scope, command: 'labels.answerNa' as const },
+      { keys: 's', scope, command: 'labels.skip' as const },
+      { keys: 'i', scope, command: 'labels.note' as const },
+      { keys: 'x', scope, command: 'labels.drop' as const },
+      { keys: '<C-j>', scope, command: 'labels.lineDown' as const },
+      { keys: '<C-k>', scope, command: 'labels.lineUp' as const },
+      { keys: '<C-S-j>', scope, command: 'labels.halfPageDown' as const },
+      { keys: '<C-S-k>', scope, command: 'labels.halfPageUp' as const },
+    ]),
+    { keys: 'za', scope: 'labels.judge', command: 'labels.toggleBody' },
+    { keys: 'j', scope: 'labels.judge', command: 'labels.lineDown' },
+    { keys: 'k', scope: 'labels.judge', command: 'labels.lineUp' },
+    { keys: 'gg', scope: 'labels.judge', command: 'labels.scrollTop' },
+    { keys: 'G', scope: 'labels.judge', command: 'labels.scrollEnd' },
+    { keys: '<CR>', scope: 'labels.box', command: 'labels.boxAccept' },
+    { keys: '<Esc>', scope: 'labels.box', command: 'labels.boxCancel' },
+
     // ── Inbox and Board ────────────────────────────────────────────────────
     {
       keys: 'j',
@@ -1549,6 +1652,17 @@ export const defaultKeymap = {
       scope: 'any',
       command: 'chatroom.preview',
       where: 'page',
+    },
+    {
+      keys: '<Leader>zle',
+      scope: 'any',
+      command: 'explain.preview',
+      where: 'page',
+    },
+    {
+      keys: '<Esc>',
+      scope: 'explain.preview',
+      command: 'explain.closePreview',
     },
     {
       keys: '<Leader>zg',

@@ -1,0 +1,85 @@
+/* The sheet stacks the overview, the walk and the summary in one cell, one
+   shown at a time, with the apply sheets over them. The sheet is the main
+   cell's direct child: its margins lie outside the box, so it takes the
+   cell's height less its two gutters. */
+.factory-sheet {
+  display: grid;
+  font-size: var(--wg-text-13);
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.shell-main > .factory-sheet {
+  height: calc(100% - var(--wg-sheet-gutter) * 2);
+}
+
+.factory-overview-host,
+.factory-walk-host,
+.factory-summary-host,
+.factory-overlay {
+  display: grid;
+  grid-area: 1 / 1;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-height: 0;
+  outline: none;
+}
+
+.factory-overview-host[hidden],
+.factory-walk-host[hidden],
+.factory-summary-host[hidden],
+.factory-overlay[hidden] {
+  display: none;
+}
+
+/* The apply sheets cover the screen under them and scroll. */
+.factory-overlay {
+  align-content: start;
+  background: var(--wg-sheet-background);
+  overflow-y: auto;
+  z-index: 1;
+}
+
+.factory-summary-host {
+  align-content: start;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+}
+
+.factory-walk-split {
+  height: 100%;
+  min-height: 0;
+}
+
+.factory-task-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* The layout pads the mini-list. */
+.factory-findings {
+  list-style: none;
+  margin: 0;
+}
+
+/* The mini-list and the card each scroll in their own split pane. */
+.factory-findings,
+.factory-card-pane {
+  height: 100%;
+  min-height: 0;
+  outline: none;
+  overflow-y: auto;
+}
+
+/* The slot `evidence` draws into adds no box of its own. */
+.factory-evidence-slot {
+  display: contents;
+}
+
+.factory-reason {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.factory-reason-input {
+  width: 100%;
+}
