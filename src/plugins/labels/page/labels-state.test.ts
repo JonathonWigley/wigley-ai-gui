@@ -356,16 +356,19 @@ describe('labels page state helpers', () => {
     {
       name: 'the queue failed',
       state: () =>
-        reduce(readNear(), { type: 'selectRead' }, {
-          type: 'queueFailed',
-          problem: 'unreadable',
-        }),
+        reduce(
+          readNear(),
+          { type: 'selectRead' },
+          {
+            type: 'queueFailed',
+            problem: 'unreadable',
+          },
+        ),
       reason: 'queueFailed',
     },
     {
       name: 'the queue empty',
-      state: () =>
-        reduce(readNear(), { type: 'selectRead' }, queueRead([])),
+      state: () => reduce(readNear(), { type: 'selectRead' }, queueRead([])),
       reason: 'queueEmpty',
     },
     { name: 'rows showing', state: reading, reason: null },

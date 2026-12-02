@@ -99,9 +99,7 @@ export function toolCounts(names: readonly string[]): [string, number][] {
 function fillSummary(summary: HTMLElement, input: StepLineInput) {
   const names = toolCounts(
     input.steps.flatMap((step) => (step.name === null ? [] : [step.name])),
-  ).map(([name, count]) =>
-    count === 1 ? name : `${name} ${count}`,
-  );
+  ).map(([name, count]) => (count === 1 ? name : `${name} ${count}`));
   summary.replaceChildren(
     element(
       'span',
