@@ -1,6 +1,6 @@
 # 04 — Form popups queue per session
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · changes the shared page form lifecycle three plugins use, and the audio picker's read key
 Wave: 3 · Depends on: 03, 06 (06 also edits `src/plugins/forms/contract.ts`; this task builds on its version)

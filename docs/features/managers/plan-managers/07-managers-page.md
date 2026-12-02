@@ -1,6 +1,6 @@
 # 07 — Managers page: section, tags, commands
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · lifecycle: section re-add, tag and activity cleanup on stop, and page and main async via the channel (a
 demo state main publishes to the page, a rejected invoke through a toast and a rethrow) (ruling C13)

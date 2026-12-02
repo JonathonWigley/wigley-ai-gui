@@ -1,6 +1,6 @@
 # 08 — Board names the manager
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · one new board field fed from a slot exactly as `unity-pool.snapshot` feeds `clone`; no lifecycle
 Wave: 3 · Depends on: 05

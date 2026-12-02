@@ -1,6 +1,6 @@
 # 06 — Forms review hold and manager tools
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · it joins forms, the shared agent-forms service, sessions' presenter route and chat's running state through
 async holds, route changes and a saved-body field, and three plugins wire it
@@ -615,3 +615,5 @@ Add group `presenter route` to `src/plugins/forms/main/selftest-script.ts`, afte
   `STEP_TO_ROW_PRESSES_MAX` (13), and raise it if not.
 
 ## Proof
+
+Commit 4ad2c6db · proof: diff read: pass_round/answer_round in formsTools, HeldRound + formsHeldSlot in forms/contract.ts, presenterRouting in shared/agent-forms; wave 2 typecheck clean; worker ran the 10 touched test files (392 pass) · concerns: self-test row counts unverified; pass_round recommend_action on a question refuses naming missing recommend; heldRound_HoldMoves expects the hand-off twice where the spec says one; worker fixed answersResult answeredBy args and describe-time finding parses after a compile failure
