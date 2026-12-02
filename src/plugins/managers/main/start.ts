@@ -32,6 +32,7 @@ import {
   type ManagersReleased,
   type ManagersState,
   type ManagersWorkerClosed,
+  managersInitiativesSlot,
   managersStateSlot,
 } from '../contract';
 import layoutTypes from '../layouts/layout.d.ts?raw';
@@ -39,6 +40,12 @@ import { managersManifest } from '../manifest';
 import { closeExemption } from './close-exemption';
 import { registerDemoSteps } from './demo-steps';
 import { createManagerHooks } from './hooks';
+import {
+  createInitiativesWatch,
+  type InitiativesSnapshot,
+  initiativesByRow,
+  writeInitiatives,
+} from './initiatives-watch';
 import { createLinkNotes } from './link-notes';
 import { makeExemption } from './make-exemption';
 import { createManagerControls } from './manager-controls';
@@ -217,10 +224,32 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
     };
 
+    const initiativesSlot = api.state.publish(managersInitiativesSlot);
+    let initiatives: InitiativesSnapshot = { ledgers: [] };
+    const publishInitiatives = (): void => {
+      writeInitiatives(
+        initiativesSlot,
+        initiativesByRow(initiatives, published, [...rows.all().values()]),
+      );
+    };
+    const initiativesWatch = createInitiativesWatch({
+      processes: services.processes,
+      files: services.files,
+      paths: services.paths,
+      timers: services.timers,
+      log,
+      changed: (snapshot) => {
+        initiatives = snapshot;
+        publishInitiatives();
+      },
+    });
+    rows.on(publishInitiatives);
+
     const publish = (): void => {
       published = publishedState(real, demo);
       stateSlot.set(published);
       rememberTitles();
+      publishInitiatives();
     };
 
     const commit = (state: ManagersState): void => {
@@ -541,6 +570,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       commands: {},
       async dispose() {
         isStopped = true;
+        initiativesWatch.dispose();
         controlsHeard.dispose();
         rowInstructions.dispose();
         linkNotes.dispose();

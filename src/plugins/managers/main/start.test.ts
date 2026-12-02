@@ -48,6 +48,7 @@ import {
 import {
   EMPTY_MANAGERS_STATE,
   type ManagersState,
+  managersInitiativesSlot,
   managersStateSlot,
 } from '../contract';
 import { MANAGERS_FILE } from './managers-store';
@@ -180,6 +181,7 @@ interface PartOptions {
 // `pickControl` records each call in `picks`, whose row readers `rowNote` asks, and a fake
 // agent-commands that holds each exemption added until its registration's dispose. `riskyReason` asks them in the order added, the first reason winning. The `changed()` count starts at 0 after a restart.
 // `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, ….
+// `lines` leaves out the initiatives watch's `intake` lines, which a start with no `intake` run scripted logs.
 async function startPart(options: PartOptions = {}) {
   const state = createSlotStore(() => undefined);
   const rows = state.publish(sessionsRowsSlot);
@@ -363,7 +365,8 @@ async function startPart(options: PartOptions = {}) {
     lines: () =>
       harness.logs
         .filter(({ source }) => source !== 'plugin-host')
-        .map(({ message }) => message),
+        .map(({ message }) => message)
+        .filter((message) => !message.startsWith('intake ')),
     released: () => ({
       events: dataEmitted(harness, 'managers.released'),
       messages: harness.sent
@@ -1268,6 +1271,77 @@ describe('managersMainPart', () => {
     expect({ atOnce, sent: part.intoTurn }).toEqual({
       atOnce: [],
       sent: [['p', workerNote({ title: 'Docs', rowId: 'm', rules: '' })]],
+    });
+  });
+
+  // Breaks if the slot misses a tagged manager's ledger, or keeps its key after the untag.
+  it('initiatives_TaggedManagerGetsItsLedgerUntilUntagged', async () => {
+    const part = await startPart({ rows: ROWS });
+    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    const { processes } = part.harness;
+    processes.script('intake', ['ledgers', '--json'], {
+      code: 0,
+      stdout: JSON.stringify({
+        version: 1,
+        ledgers: [
+          {
+            ledger: 'docs',
+            kind: 'domain',
+            manager_session: 'Docs',
+            path: '/domains/docs/intake.jsonl',
+          },
+        ],
+      }),
+      stderr: '',
+      timedOut: false,
+    });
+    processes.script('intake', ['show', 'docs', '--json'], {
+      code: 0,
+      stdout: JSON.stringify({
+        version: 1,
+        ledger: 'docs',
+        manager_session: 'Docs',
+        items: [
+          {
+            id: 'I1',
+            request: 'Write the guide',
+            owner: 'Fix login',
+            state: 'in progress',
+            updated: '2026-12-02T10:00:00Z',
+          },
+        ],
+      }),
+      stderr: '',
+      timedOut: false,
+    });
+    // The start found no `intake` run scripted and tries again a minute later.
+    part.harness.advance(60_000);
+    await flush();
+    const initiatives = part.harness.state.read(
+      managersInitiativesSlot,
+      'test',
+    );
+
+    await part.call('toggleManager', 'm');
+    const tagged = [...initiatives.all()];
+    await part.call('toggleManager', 'm');
+
+    expect({ tagged, untagged: [...initiatives.all()] }).toEqual({
+      tagged: [
+        [
+          'm',
+          [
+            {
+              id: 'I1',
+              text: 'Write the guide',
+              state: 'in progress',
+              owner: 'Fix login',
+              updated: '2026-12-02T10:00:00Z',
+            },
+          ],
+        ],
+      ],
+      untagged: [],
     });
   });
 });

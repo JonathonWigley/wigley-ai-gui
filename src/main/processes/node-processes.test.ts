@@ -426,7 +426,7 @@ describe('resolveProgram', () => {
       const runner = hostNodeProcesses({
         paths: posixPaths,
         homeDir: '/h',
-        programs: { python, claude: [], unity: [], shell: [] },
+        programs: { python, claude: [], unity: [], intake: [], shell: [] },
         programSetting: (name) => (name === 'python' ? setting : ''),
       });
 

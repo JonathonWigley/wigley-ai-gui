@@ -28,6 +28,7 @@ export interface PlatformPrograms {
   readonly python: readonly ProgramCandidate[];
   readonly claude: readonly ProgramCandidate[];
   readonly unity: readonly ProgramCandidate[];
+  readonly intake: readonly ProgramCandidate[];
   readonly shell: readonly ProgramCandidate[];
 }
 

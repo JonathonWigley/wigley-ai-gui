@@ -9,6 +9,7 @@ changes for the user.
 ### Added
 
 - A session row shows "chatroom <n>" while its agent has unread chatroom questions, blockers or handoffs addressed to it, and clears once the agent reads them.
+- The app reads each manager's initiatives from the `intake` tool's ledger, read only, and keeps them current as the ledger changes.
 
 ### Fixed
 

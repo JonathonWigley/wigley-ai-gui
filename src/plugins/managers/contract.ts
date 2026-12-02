@@ -1,5 +1,5 @@
 import type { ChannelShape, EventShape } from '../../contracts/plugin';
-import type { SlotKey } from '../../contracts/state';
+import type { KeyedSlotKey, SlotKey } from '../../contracts/state';
 
 // Every manager and every link, by app row id. `managers` holds each manager row with its answers switch and the
 // rules its workers carry at each process start (`''` for none); `workers` maps a worker row to its manager's row. A
@@ -19,6 +19,37 @@ export const managersStateSlot: SlotKey<ManagersState, 'main', 'managers'> = {
   id: 'managers.state',
   process: 'main',
   kind: 'value',
+};
+
+// One ask a manager took on from the user: an item of the intake tool's ledger, `text` being the item's request and
+// `owner` the session title of who has it, null when no one does. `updated` is the tool's ISO time.
+export interface Initiative {
+  id: string;
+  text: string;
+  state: 'new' | 'routed' | 'in progress' | 'done' | 'parked' | 'dropped';
+  owner: string | null;
+  updated: string;
+}
+
+export function isOpenInitiative(initiative: Initiative): boolean {
+  return (
+    initiative.state === 'new' ||
+    initiative.state === 'routed' ||
+    initiative.state === 'in progress'
+  );
+}
+
+// Each tagged manager row's initiatives, in its ledger's order: the `domain` ledger whose manager session is the row's
+// title, taken by the first manager row in row order that has the title; `[]` when none matches. A row that is no
+// manager has no key. Main republishes a row's key only when its value changed.
+export const managersInitiativesSlot: KeyedSlotKey<
+  readonly Initiative[],
+  'main',
+  'managers'
+> = {
+  id: 'managers.initiatives',
+  process: 'main',
+  kind: 'keyed',
 };
 
 // A manager that ended, by the user's untag or the close of its row, with the title its row last had and how many

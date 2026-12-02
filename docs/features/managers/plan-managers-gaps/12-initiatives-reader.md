@@ -1,6 +1,6 @@
 # 12 — Managers main reads each manager's initiatives from the intake tool's ledger, read only
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · a watch over a CLI's output with rescans, stale reads, retries and version checks, keyed to rows by title
 Wave: 1 · Depends on: none
