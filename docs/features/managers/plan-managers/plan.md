@@ -350,14 +350,21 @@ Critical path: 03 → 06 → 07 → 13 → 14 → 10 → 11 → 12 (02 → 05 �
 ### Wave 7
 - [ ] [First render sign-off](09-render-signoff.md) — after 04, 07, 15 (second render: slim worker rows)
 - [ ] [Clear and make exemption](18-clear-and-make-exemption.md) — after 13, 16
+- [ ] [Answers held: the service](17-answers-held-service.md) — after 16
 
 ### Wave 8
-- [ ] [README, changelog, AGENTS.md and skill](10-readme-skill.md) — after every build task
+- [ ] [Answers held: the stop forms and callout](21-answers-stop-forms.md) — after 17
 
 ### Wave 9
-- [ ] [Doc re-read](11-doc-reread.md) — after 09, 10, 13, 14, 15, 16, 18, 19
+- [ ] [README, changelog, AGENTS.md and skill](10-readme-skill.md) — after every build task but 20
 
 ### Wave 10
+- [ ] [A manager closes its worker](20-manager-closes-worker.md) — after 18, 10 (10 creates the skill this task edits)
+
+### Wave 11
+- [ ] [Doc re-read](11-doc-reread.md) — after every build task, 09 and 10
+
+### Wave 12
 - [ ] [Final verification](12-final-verification.md) — after every other task
 
 ## Run log

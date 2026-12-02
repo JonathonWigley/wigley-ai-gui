@@ -3,7 +3,7 @@
 Status: not started
 Type: Task
 Rung: standard · doc-only, prose checked against committed code
-Wave: 9 · Depends on: 15, 16, 17a, 17b, 18, 19, 20, and 09 (the look the user signed off), 10 (the README, AGENTS.md and skill it checks the docs
+Wave: 11 · Depends on: 15, 16, 17, 21, 18, 19, 20, and 09 (the look the user signed off), 10 (the README, AGENTS.md and skill it checks the docs
       against), 13 (the stop report the design doc gains), 14 (the model and effort the design doc states)
 Plan: [plan.md](plan.md)
 

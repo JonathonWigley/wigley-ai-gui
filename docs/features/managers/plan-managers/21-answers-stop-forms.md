@@ -1,15 +1,15 @@
-# 17b — The after-user stop in forms: hand-off, release, return, callouts
+# 21 — The after-user stop in forms: hand-off, release, return, callouts
 
 Status: not started
 Type: Task
 Rung: deep · it joins the service's held answers, chat's turn events and the presenter route's hooks through forms'
 review hold, adds two MCP tools, and draws a new item part on the forms page
-Wave: 8 · Depends on: 17a
+Wave: 8 · Depends on: 17
 Plan: [plan.md](plan.md)
 
 Pattern: the before-user review hold in `src/plugins/forms/main/review.ts` (`createReviewHold`: the `Hold` record,
 `heldRound`, `handOff`, the turn-end release through `released`, `withAnswerCopy`), and `passRound` in
-`src/plugins/forms/main/review-tools.ts`. Read both files, and the 17a members below in `src/contracts/agent-forms.ts`,
+`src/plugins/forms/main/review-tools.ts`. Read both files, and the 17 members below in `src/contracts/agent-forms.ts`,
 before you start.
 
 Files:     modify `src/plugins/forms/contract.ts` ·
@@ -23,17 +23,17 @@ Files:     modify `src/plugins/forms/contract.ts` ·
            test `src/plugins/managers/page/start.test.ts` · test `src/plugins/managers/main/stop-reports.test.ts` ·
            modify `README.md` · modify `CHANGELOG.md` · modify `scripts/readme-coverage.test.mts` ·
            modify `agent-plugin/scripts/relay/README.md`
-Consumes:  ← 17a (`src/contracts/agent-forms.ts`):
+Consumes:  ← 17 (`src/contracts/agent-forms.ts`):
            - `AgentFormRoute.holdAnswers: boolean`
            - `interface HeldAgentAnswers<Form, Body> extends HeldAgentForm<Form> { body: Body }`
            - `AgentFormRouting<Form, Body = unknown>.answersHeld(answers: HeldAgentAnswers<Form, Body>): void`
            - `AgentFormHolds<Form, Body>.heldAnswers(formId: string): HeldAgentAnswers<Form, Body> | null`,
              `.releaseAnswers(formId: string): 'released' | 'not-held'`,
              `.returnAnswers(formId: string, form: Form, callouts: unknown): 'shown' | 'not-held'`
-           ← 17a (`src/shared/agent-forms/presenter-routing.ts`): `presenterRouting<Form, Body = unknown>(deps)`, whose
+           ← 17 (`src/shared/agent-forms/presenter-routing.ts`): `presenterRouting<Form, Body = unknown>(deps)`, whose
            deps take `holdAnswers?(route: PresenterRoute): boolean` and
            `answersHeld?(answers: HeldAgentAnswers<Form, Body>): void`
-           ← 17a behaviour: a held submit closes the form's popup (`presenter.close`) before `answersHeld` runs, and
+           ← 17 behaviour: a held submit closes the form's popup (`presenter.close`) before `answersHeld` runs, and
            `followRoute` releases held answers unchanged when the route's `holdAnswers` turns false
            ← 16 (`src/contracts/presenter-route.ts`, `src/shared/presenter-hooks.ts`): `PresenterRoute.hooks`,
            `PresenterFormStop`, `hookLines(hooks: readonly PresenterHook[], event: PresenterHookEvent, log:
@@ -56,7 +56,7 @@ Produces:  in `src/plugins/forms/contract.ts`:
            the pinned tool texts below (task 10's skill reads them)
 Decisions:
 - **The flow** (the user's form flow, Ruling 3517 Q1, rule 10): a worker's form reaches the manager (before-user stop,
-  tasks 06 and 16), then the user. The user's submit then stops at the manager (the after-user stop; 17a holds the
+  tasks 06 and 16), then the user. The user's submit then stops at the manager (the after-user stop; 17 holds the
   answers in the service). The manager calls `release_round`, and the worker's waiting call gets the user's answers
   unchanged (`answered_by: 'user'`). Or the manager calls `return_round` with one callout per questioned item; the
   same form opens again for the user in the manager's popup, the user's picks and notes as its draft, each callout
@@ -122,7 +122,7 @@ Decisions:
      callout.`
   Success: build the shown round: the held form with `callouts` set to the call's callouts, text trimmed. A later
   `return_round` replaces the list; it does not add to it. Call `service.returnAnswers(roundId, shown, callouts)` with
-  the trimmed callouts list (17a saves it in `sent_back`). Result: `Round <round_id> is back with the user in this
+  the trimmed callouts list (17 saves it in `sent_back`). Result: `Round <round_id> is back with the user in this
   session with your <n> callouts; the user's new answers come back to you for review.`
 - **Tool descriptions** (pinned):
   - `release_round`: `Send the user's answers to a form you reviewed on to the asking agent's waiting call, unchanged. The app sends you a message with the user's answers when the user submits a form held for your review; name its round in round_id. Call it once the answers hold no contradiction with the user's earlier decisions or the form's notes, and leave nothing undefined for the asking agent.`
