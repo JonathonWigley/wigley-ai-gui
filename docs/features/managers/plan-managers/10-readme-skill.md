@@ -3,7 +3,7 @@
 Status: not started
 Type: Batch
 Rung: hard · writes the skill a manager agent follows, which steers how forms reach the user
-Wave: 6 · Depends on: 04 (the popup queue the changelog and AGENTS.md describe), 06 (the tools the skill teaches),
+Wave: 8 · Depends on: 15, 16, 17a, 17b, 18, 19, 20 (the new tasks; see the Run log rulings from Harness 3538–3653), and 04 (the popup queue the changelog and AGENTS.md describe), 06 (the tools the skill teaches),
       07 (the commands and keys the README and skill name), 08 (the board field the skill names), 13 (the stop report
       the skill's "When a worker stops" section reads), 14 (the model and effort settings the skill names; 14 also
       edits `README.md` and `CHANGELOG.md`)

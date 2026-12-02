@@ -3,7 +3,7 @@
 Status: not started
 Type: Task
 Run by: the main agent, in its own session (Ruling R10): it drives the app and reads every capture itself
-Wave: 8 · Depends on: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 13, 14
+Wave: 10 · Depends on: every other task
 Plan: [plan.md](plan.md)
 
 Files:     none (a defect a step finds is fixed in the task that owns the file, then this task runs again from step 1)

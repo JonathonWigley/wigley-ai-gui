@@ -3,7 +3,7 @@
 Status: in progress
 Type: Task
 Rung: hard · judges a look against the approved mock and edits layout CSS on the user's feedback
-Wave: 4 · Depends on: 04 (its popup status shows in the stills), 07
+Wave: 7 · Depends on: 04 (its popup status shows in the stills), 07, 15 (the second render shows the slim worker rows the user asked for in Harness 3588)
 Plan: [plan.md](plan.md)
 
 The main agent runs this task in its own session, not in a subagent: it waits on the user's answer, which comes

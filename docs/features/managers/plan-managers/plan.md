@@ -337,19 +337,27 @@ Critical path: 03 → 06 → 07 → 13 → 14 → 10 → 11 → 12 (02 → 05 �
 - [x] [Board names the manager](08-board-manager.md) — after 05
 
 ### Wave 4
-- [ ] [First render sign-off](09-render-signoff.md) — after 04, 07
 - [x] [Worker stop reports](13-worker-stop-reports.md) — after 05, 06, 07
 
 ### Wave 5
 - [x] [Manager model and effort](14-manager-model-effort.md) — after 07, 13 (each edits `manifest.ts` and `main/start.ts`)
 
 ### Wave 6
-- [ ] [README, changelog, AGENTS.md and skill](10-readme-skill.md) — after 04, 06, 07, 08, 13, 14
+- [ ] [Slim worker rows](15-slim-worker-rows.md) — after 07, 14
+- [ ] [Manager hook points](16-manager-hook-points.md) — after 13, 14
+- [ ] [Chatroom reporting lines](19-chatroom-hierarchy.md) — after 08
 
 ### Wave 7
-- [ ] [Doc re-read](11-doc-reread.md) — after 09, 10, 13, 14
+- [ ] [First render sign-off](09-render-signoff.md) — after 04, 07, 15 (second render: slim worker rows)
+- [ ] [Clear and make exemption](18-clear-and-make-exemption.md) — after 13, 16
 
 ### Wave 8
+- [ ] [README, changelog, AGENTS.md and skill](10-readme-skill.md) — after every build task
+
+### Wave 9
+- [ ] [Doc re-read](11-doc-reread.md) — after 09, 10, 13, 14, 15, 16, 18, 19
+
+### Wave 10
 - [ ] [Final verification](12-final-verification.md) — after every other task
 
 ## Run log
