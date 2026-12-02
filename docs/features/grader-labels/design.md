@@ -123,7 +123,7 @@ the private home; the app runs it and reads its JSON. A decision here stands unl
   do in forms, the primer, a doc and Factory's walk.
 - Every non-vim key gets its anchor where it acts (`AGENTS.md` § Key hints):
   - `R` and `u` in the criteria header;
-  - `/` and `R` in the examples header, `R` in the queue header;
+  - `/` and `R` in the examples header (the queue's header is the same pane header);
   - `f` and `t` on their chip groups;
   - the answer keys in the cursor prompt of the example cursor row, and on each answer row;
   - `Ctrl+h` and `Ctrl+l` as edge prompts on the Where to look line;
@@ -300,7 +300,7 @@ criterion shown and writes free notes, which doc-trial later groups into failure
   cursor puts both back. The queue is read once the Read row rests and again after each change main reports; the
   read view once the queue cursor rests.
 - **The queue** takes the examples pane, titled `Queue`, and lists `read queue`'s examples in doc-trial's order (round-robin across the pools, stable). Its header
-  (`queueHeader`) holds the `R` hint and three neutral Tags: `<read> of <target>`, `<count> kinds` (`1 kind`;
+  (`queueHeader`) holds three neutral Tags: `<read> of <target>`, `<count> kinds` (`1 kind`;
   `no kinds yet` before the first grouping) and, once grouped, `<n> added in the last 10`.
   - A row (`queueRow`) shows the id, `wrong` (`error` Tag), `fine` (`success` Tag) or `—` for an example not read
     yet, and the first line of its task. A private row shows the lock Icon and a neutral `private` Tag, and draws

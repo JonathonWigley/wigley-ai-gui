@@ -338,7 +338,7 @@ export interface RowKit extends LabelsKit {}
 // five judge parts `labels.judge`. In Read mode the `examples` pane, `queueHeader`, `queueRow` and `empty` take
 // `labels.queue`, and the `judge` pane, `judgeHead`, `conversation` and `readAnswers` take `labels.read`. A user
 // layout draws the hints of its keys that are not vim keys itself: `rescan` and `undo` in the criteria pane;
-// `filter`, `rescan`, `cycleHome` and `cycleState` in the examples pane; `rescan` in `queueHeader`; the moment edge
+// `filter`, `rescan`, `cycleHome` and `cycleState` in the examples pane, queue header included; the moment edge
 // prompts (`prevMoment`, `nextMoment`) in `gradingBlock`; in `answers` each row's answer key (`answerYes`,
 // `answerNo`, `answerNa`, `answerBad`), `keep` on the selected row while it waits to be re-confirmed, and the prompt's
 // actions; in `readAnswers` each row's key (`readWrong`, `readFine`) and the prompt's actions; `toggleJudgeText` in

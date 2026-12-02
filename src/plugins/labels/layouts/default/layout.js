@@ -746,7 +746,6 @@ const layout = {
   },
   queueHeader(parent, input, kit) {
     const header = kit.el(parent, 'div', 'labels-filters labels-queue-header');
-    hint(header, kit, 'rescan', 'rescan');
     kit.tag(header, `${input.read} of ${input.target}`, 'neutral');
     const kinds =
       input.kinds === 0
