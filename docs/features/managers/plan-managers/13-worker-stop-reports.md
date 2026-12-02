@@ -89,6 +89,7 @@ Decisions:
 
   ```
   Worker "<worker title>" (row <worker id>, project <project>) <how>.
+  Its workflow is <workflow id> at stage <stage id>.
   Its last reply ends:
   > <line 1>
   …
@@ -96,7 +97,11 @@ Decisions:
   <MANAGER_REVIEW_NOTE> Then nudge the worker with run_command chat.sendTo, arg { sessionId: "<worker id>", text }, or ask the user with your own form.
   ```
 
-  With no lines, the second line is `Its last reply holds no text.` and no `> ` line follows. `MANAGER_REVIEW_NOTE`
+  The workflow line (a scope addition from Harness, message 3429: the manager moves a worker from plan to make, so
+  it must see the worker reach its plan-ready stage) reads the worker's `SessionFlow` from `workflowFlowsSlot`
+  (`src/plugins/workflow/contract.ts`): `<workflow id>` is its `workflow`, `<stage id>` its `stage`, both as stored.
+  With no flow for the worker, the line is left out. With no lines, the reply line is `Its last reply holds no text.`
+  and no `> ` line follows. `MANAGER_REVIEW_NOTE`
   is 05's constant, `Load auri:managing-workers first.`, so the last line reads `Load auri:managing-workers first.
   Then nudge the worker with run_command chat.sendTo, arg { sessionId: "<worker id>", text }, or ask the user with
   your own form.` `<worker id>` is the worker's row id, as on the first line; `text` stays as written.
@@ -120,6 +125,7 @@ Decisions:
     chatSessions: KeyedSlotReader<ChatSessionInfo>;
     entries: ListSlotReader<ChatEntry>;
     held: KeyedSlotReader<readonly HeldRound[]>;
+    flows: KeyedSlotReader<SessionFlow>; // workflowFlowsSlot
     sessions: Pick<SessionsMainExports, 'closeRefusal' | 'project'>;
     title(rowId: string): string;
     log: PluginLog;
@@ -127,7 +133,7 @@ Decisions:
   ```
 
 - **Manifest** (AGENTS.md "A slot": a plugin that only reads a slot lists its owner in `reads`): `reads.main` gains
-  `'forms'` beside what 07 left (`chat` is already in `dependsOn.main`, so `chat.entries` and `chat.session` need no
+  `'forms'` and `'workflow'` beside what 07 left (`chat` is already in `dependsOn.main`, so `chat.entries` and `chat.session` need no
   entry). Forms never depends on managers (plan boundary rule).
 - **Changelog**: this task adds no line; task 10 adds the stop report's line (Ruling R3).
 
@@ -138,6 +144,7 @@ GIVEN worker W whose close is refused by a guard WHEN W's turn finishes THEN not
 GIVEN worker W of running M, W's last reply has 8 non-empty lines WHEN W's turn finishes (`how: 'idle'`) THEN M gets one message by `sendIntoTurn` whose text is the pinned text with W's last 6 lines and `finished its turn`
 GIVEN `sendIntoTurn` resolves false WHEN a report is sent THEN the same text goes by `send`
 GIVEN W's process ended (`how: 'rested'`) and W wrote no reply WHEN the event lands THEN the text holds `its process ended.` and `Its last reply holds no text.`
+GIVEN W's flow is `{ workflow: 'p:large', stage: 'planReady' }` WHEN a report is sent THEN its second line is `Its workflow is p:large at stage planReady.`; with no flow for W the text has no workflow line
 GIVEN `send` rejects WHEN a report is sent THEN the log holds `stop report not sent to <M title>: <reason>` and nothing throws
 GIVEN `sendIntoTurn` rejects WHEN a report is sent THEN `send` is not called, the log holds `stop report not sent to <M title>: <reason>`, and nothing throws
 GIVEN a guard refusing session S WHEN `closeRefusal(S)` runs THEN it returns the reason and S's row stays

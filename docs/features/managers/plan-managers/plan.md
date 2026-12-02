@@ -328,7 +328,7 @@ Critical path: 03 → 06 → 07 → 13 → 14 → 10 → 11 → 12 (02 → 05 �
 - [x] [Agent-forms routing and owning session](03-agent-forms-routing.md)
 
 ### Wave 2
-- [ ] [Managers main: roles, links, route](05-managers-main.md) — after 01, 02
+- [x] [Managers main: roles, links, route](05-managers-main.md) — after 01, 02
 - [ ] [Forms review hold and manager tools](06-forms-review.md) — after 02, 03
 
 ### Wave 3
@@ -360,6 +360,7 @@ Review base: ded611a0
 - 01 · hard · 709a6d7c · diff read: LaunchRequest.startedBy and sessionOpened.startedBy present; wave 1 typecheck passes · concerns: saved-session test assumes save without restore; origin table now toStrictEqual
 - 02 · hard · ceb1bbcf · diff read: every Produces item present (contract, layout.d.ts, DrawnRow.foldToggle, TagTone accent-outline, listFold za, foldRowAt, fold log lines); wave 1 typecheck passes · concerns: formatting needs lint:fix; sidebar-view.test.ts edited outside Files (compile only); preview test expectations moved for the new top-section sample; self-test steps 1 and 4 unverified; two != null checks
 - 03 · deep · 9ff4cc52 · diff read: every Produces item present (PresentedAgentForm owner fields, AgentFormRoute/Routing/HeldAgentForm, AgentFormHolds, answeredBy, answered_by); wave 1 typecheck passes · concerns: eight caller test files outside Files gained 'user' and owner fields; formatting needs lint:fix; it.each rows with expects in closures; a moved form re-shows at its last saved draft until 04
+- 05 · deep · df162397 · diff read: contract (ManagersState, slot, ManagersReleased, events, channel with released), manifest, main part, MANAGER_REVIEW_NOTE present; registered in main.ts and manifests.ts; compile with wave 2 · concerns: manifest gains settingInfo {} (definePlugin needs it); start tests seed managers.json through harness.restart; released fires with workers 0 (07 toasts only when >0); no demo step until 07; title map duplicates sessions' titles()
 ### Contract changes
 ### Rulings
 - 01: prepareLaunch test adopts prepared.adopt rather than adoptRun(), so a starter leaking from prepareLaunch would show · group 01
@@ -370,5 +371,7 @@ Review base: ded611a0
 - 03: a held form that becomes shown opens with its opening draft · group 03
 - 03: openForm sets session.open itself so a held callback finds the form · group 03
 - 03: isUserSubmitted covers reviewer answers · group 03
+- Scope addition (Harness 3429): task 13's stop report gains a workflow line (workflow id and stage from workflow.flows), so a manager sees a worker reach plan ready; task 10's skill gains the plan-to-make section. The approvals default (3427) and a risky-command exemption for clear-and-make wait on the user's answers (question 3438 to Harness).
+- 05: released fires also with 0 workers; the page toasts only when workers > 0 · group 05
 ### Review rounds
 ### Test gate

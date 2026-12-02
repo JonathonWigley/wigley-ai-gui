@@ -1,6 +1,6 @@
 # 05 — Managers main: roles, links, route
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · a new plugin's main part with a save file, a load that races chat's events, restore pruning and the
 presenter route other plugins read
@@ -253,3 +253,5 @@ GIVEN a non-manager WHEN `toggleAnswers` THEN the call rejects with `<title> is 
     rejects with that text and the log holds `<method> refused: <text>`.
 
 ## Proof
+
+Commit df162397 · proof: diff read: contract (ManagersState, slot, ManagersReleased, events, channel with released), manifest, main part, MANAGER_REVIEW_NOTE present; registered in main.ts and manifests.ts; compile with wave 2 · concerns: manifest gains settingInfo {} (definePlugin needs it); start tests seed managers.json through harness.restart; released fires with workers 0 (07 toasts only when >0); no demo step until 07; title map duplicates sessions' titles()

@@ -79,6 +79,15 @@ Items:
    - model and effort: a manager runs on the `managers.model` and `managers.effort` settings, set when it is tagged
      (task 14; a session tagged mid-turn takes them when that turn ends, and a session with no controls yet takes
      them when its process first reports them and its turn ends); the user changes them with the normal pickers
+   - moving a worker from plan to make (Harness, message 3429; the user's rule): when a stop report's workflow line
+     names a Large workflow at its plan-ready stage, the manager runs that workflow's clear-and-make action on the
+     worker: `run_command` with the command `workflow.<actionCommandShortId(workflow id, 'clearAndMake')>` and
+     `session` the worker's row id. The text of this section, and of the approvals rule (Harness, message 3427), follows
+     the user's answers to the two questions sent to Harness (message 3438), recorded in the Run log's Rulings before
+     this task starts.
+   - the decisions ledger (session "Decisions Store", chatroom message 69): when its `decision` command list is final
+     before this task starts, the section "Decisions the user made" holds recall steps 1–4 of that message against
+     the posted commands, in place of its one placeholder line.
    Run the README coverage test again after the skill exists.
 
 Tests:     `scripts/readme-coverage.test.mts` passes; `npm run lint` (boundary and changelog checks) passes
