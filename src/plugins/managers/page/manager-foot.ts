@@ -12,9 +12,9 @@ interface StateGroup {
   rank: number;
 }
 
-// The activity the worker's row shows: the highest rank, the later source winning a tie, as the slot holds them in
-// last-set order; null with no source.
-function topActivity(
+// The activity a row shows: the highest rank, the later source winning a tie, as the slot holds them in last-set
+// order; null with no source.
+export function topActivity(
   sources: readonly RowActivitySource[],
 ): RowActivity | null {
   let top: RowActivity | null = null;

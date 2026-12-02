@@ -13,10 +13,13 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // notice chat reports sent to a manager, and when its agent took it in, in the `managers.notifications` keyed slot,
 // the newest 50 per manager saved in `managers.json`; a row that stops being a manager loses its list. Main also reads
 // each tagged manager's initiatives from the intake tool's ledgers (`intake ledgers` and `intake show`, read only)
-// into the `managers.initiatives` keyed slot, and offers a drive run the `managers.seed` and `managers.setRules`
-// fixtures. Its page part draws the Managers section at the
+// into the `managers.initiatives` keyed slot, puts each manager row on workflow's Manager flow, its stage Waiting on
+// you while the page reports the row showing Needs you, else Reviewing while it holds a worker's form, else Managing,
+// with its open initiatives counted, and offers a drive run the `managers.seed` and `managers.setRules` fixtures. Its
+// page part draws the Managers section at the
 // top of the side bar, each worker nested under its manager, with the row tags, a manager's foot line and a worker's
-// slim line (its running time or idle, context, model and effort), and runs the commands. It names `sessions` for the
+// slim line (its running time or idle, context, model and effort), tells main whether each manager row shows Needs
+// you, and runs the commands. It names `sessions` for the
 // rows, their section, tags, close, end, close guards, projects, the presenter route, the `set_worker_rules` tool and
 // the seed's connected sessions, and
 // `chat` for the launch, close, clear and turn-end events, the end of chat's restore, a worker's replies, a manager's
@@ -24,10 +27,11 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // the send prefix that carries a worker's owed link note, the agent that called `set_worker_rules`, the notice hiding
 // on manager rows, and the `noticeSent` and `noticeTakenIn` events the notifications record. It names
 // `agent-commands` for the exemptions that let a manager run its worker's stage action, and close its idle worker,
-// with no Allow. Main reads `forms` and `workflow` for a worker's held rounds, its stage and its workflow's declared
-// stages; the page names `workflow` for the demo step's sample flows on the workers, and reads `forms` for the rounds
-// held for a manager's review, `chat` for a worker's clock and controls, and `usage` for its context and spend, which a
-// missing `usage` leaves out.
+// with no Allow. Main names `workflow` for a manager's Manager flow base and a worker's stage and its workflow's
+// declared stages, and reads `forms` for the held rounds of a worker and of a manager's review; the page names
+// `workflow` for the demo step's sample flows on the workers, and reads `forms` for the rounds held for a manager's
+// review, `chat` for a worker's clock and controls, and `usage` for its context and spend, which a missing `usage`
+// leaves out.
 // Each command acts on its run's target, else its caller's session, else the row in focus. `attach` always takes a
 // string, since a `'string'` argument cannot be left out: `''` opens the manager picker, `'none'` detaches the row,
 // any other value is the manager's row id.
@@ -37,10 +41,10 @@ export const managersManifest = definePlugin({
   description:
     "Manager sessions: each holds worker sessions, and a worker's forms go to its manager first.",
   dependsOn: {
-    main: ['sessions', 'chat', 'agent-commands'],
+    main: ['sessions', 'chat', 'agent-commands', 'workflow'],
     page: ['sessions', 'workflow'],
   },
-  reads: { main: ['forms', 'workflow'], page: ['forms', 'chat', 'usage'] },
+  reads: { main: ['forms'], page: ['forms', 'chat', 'usage'] },
   commands: {
     toggleManager: {
       label: 'tag or untag a manager',

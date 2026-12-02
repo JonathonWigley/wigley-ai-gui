@@ -14,11 +14,13 @@ import { chatRow } from '../../agent-form-fakes.test-support';
 import { chatControlsSlot, chatSessionSlot } from '../../chat/contract';
 import { formsHeldSlot } from '../../forms/contract';
 import {
+  NEEDS_YOU_ACTIVITY,
   type RowActivity,
   type RowTag,
   type SessionPart,
   type SessionsPageExports,
   type SidebarSection,
+  sessionsActivitySlot,
   sessionsPageKey,
   sessionsRowsSlot,
 } from '../../sessions/contract';
@@ -615,7 +617,7 @@ describe('managersPagePart', () => {
 
     const request = part.opened.at(-1);
     expect({
-      invoked: part.invoked,
+      invoked: part.invoked.filter(([method]) => method !== 'waiting'),
       picker:
         request === undefined
           ? null
@@ -630,6 +632,35 @@ describe('managersPagePart', () => {
       picker: test.picker,
       toasted: test.toasted,
     });
+  });
+
+  // Breaks if a worker's Needs you moves the manager's stage, a manager is not told when its Needs you ends, or a
+  // page start leaves a manager untold, so a reload keeps a stale `waiting` in main.
+  it('waiting_ManagerRowsNeedsYouToldToMain', () => {
+    const test = startOnHarness();
+    const activities = test.harness.state.publish(sessionsActivitySlot);
+    const needsYou = [{ sourceId: 'chat', activity: NEEDS_YOU_ACTIVITY }];
+    test.setRows(['m1', 'm2', 'w1']);
+    activities.set('m1', needsYou);
+    activities.set('w1', needsYou);
+
+    test.setState({
+      managers: {
+        m1: { answersForms: false, workerRules: '' },
+        m2: { answersForms: false, workerRules: '' },
+      },
+      workers: { w1: 'm1' },
+    });
+    activities.delete('m1');
+    activities.set('m2', needsYou);
+    activities.delete('w1');
+
+    expect(test.invoked).toEqual([
+      ['waiting', 'm1', true],
+      ['waiting', 'm2', false],
+      ['waiting', 'm1', false],
+      ['waiting', 'm2', true],
+    ]);
   });
 
   it('refusal_ToastsAndRejects', async () => {

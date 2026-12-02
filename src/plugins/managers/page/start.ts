@@ -22,6 +22,7 @@ import { chatControlsSlot, chatSessionSlot } from '../../chat/contract';
 import { formsHeldSlot, type HeldRound } from '../../forms/contract';
 import {
   editableTitle,
+  NEEDS_YOU_ACTIVITY,
   type RowActivity,
   type RowTag,
   type SessionPart,
@@ -45,7 +46,7 @@ import type { CompleteLayout, Layout, ManagersPart } from '../layouts/layout';
 import { managersManifest } from '../manifest';
 import { registerDemoSteps } from './demo-steps';
 import { readManagersLayout } from './layout/read-managers-layout';
-import { managerFoot, workersText } from './manager-foot';
+import { managerFoot, topActivity, workersText } from './manager-foot';
 import { workerLineFacts, workerLineText } from './worker-line';
 
 type ManagersApi = PageApi<typeof managersManifest, ManagersChannel>;
@@ -140,7 +141,9 @@ function tagsText(state: ManagersState, rowId: string): string {
 // line (its model and effort from `chat.controls`, context and spend from `usage.snapshot`, and running time
 // from `chat.session`, ticking each second while it runs), through the `managers.layout` layout. The commands act on
 // the run's target, else its caller's session, else the row in focus, through main, toasting a refusal and rejecting
-// with it; `attach` with `''` opens the manager picker first. Toasts a manager's end when it released any worker. Logs
+// with it; `attach` with `''` opens the manager picker first. Tells main whether each manager row's top activity in
+// `sessions.activity` is Needs you, for its Manager flow stage: every manager at start, a newly tagged one, and each
+// change. Toasts a manager's end when it released any worker. Logs
 // the section's counts, each row's tags, each `at manager` mark, each foot line and each worker line when they change,
 // the tick's draws aside. Registers the demo step, whose managers main shows and whose workers show workflow's
 // sample flows. Stop clears every tag and activity it set.
@@ -190,6 +193,8 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     const loggedFeet = new Map<string, string>();
     // Each worker's line text last logged.
     const loggedLines = new Map<string, string>();
+    // Each manager row's Needs you, as last told to main.
+    const reportedWaiting = new Map<string, boolean>();
     let isDisposed = false;
 
     const titleOf = (rowId: string): string => {
@@ -401,6 +406,30 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       }
     };
 
+    // Tells main each manager row's Needs you that differs from the last report, and forgets a row that is no manager,
+    // so a re-tag reports again.
+    const followWaiting = () => {
+      const current = state();
+      for (const rowId of [...reportedWaiting.keys()]) {
+        if (!Object.hasOwn(current.managers, rowId)) {
+          reportedWaiting.delete(rowId);
+        }
+      }
+      for (const rowId of Object.keys(current.managers)) {
+        const top = topActivity(activities.get(rowId) ?? []);
+        const isWaiting = top?.word === NEEDS_YOU_ACTIVITY.word;
+        if (reportedWaiting.get(rowId) === isWaiting) {
+          continue;
+        }
+        reportedWaiting.set(rowId, isWaiting);
+        api.channel
+          .invoke('waiting', rowId, isWaiting)
+          .catch((error: unknown) => {
+            log(`waiting not told for ${titleOf(rowId)}: ${errorText(error)}`);
+          });
+      }
+    };
+
     // The workers of the manager whose rows `sessions.rows` holds: the rows the section nests under it.
     const presentWorkersOf = (managerId: string): string[] =>
       Object.entries(state().workers)
@@ -475,6 +504,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     addRowPart('managers.foot', feet, drawFoot);
 
     followTags();
+    followWaiting();
     for (const [ownerId, rounds] of heldRounds.all()) {
       followHeld(ownerId, rounds);
     }
@@ -482,13 +512,17 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     stateSlot.on(() => {
       followShape();
       followTags();
+      followWaiting();
       redrawParts();
     });
     rows.on(() => {
       followShape();
       redrawParts();
     });
-    activities.on(() => redrawFeet());
+    activities.on(() => {
+      followWaiting();
+      redrawFeet();
+    });
     chatSessions.on((sessionId) => redrawLines([sessionId]));
     controls.on((sessionId) => redrawLines([sessionId]));
     usage.on(() => redrawLines([...lines.keys()]));

@@ -5,6 +5,7 @@ import type {
   QualifiedEvents,
 } from '../../../contracts/plugin';
 import { errorText } from '../../../shared/error-text';
+import { isSameJson } from '../../../shared/json';
 import { createSerialQueue } from '../../../shared/serial-queue';
 import { agentCommandsMainKey } from '../../agent-commands/contract';
 import {
@@ -23,11 +24,14 @@ import {
   sessionsRowsSlot,
 } from '../../sessions/contract';
 import {
+  type FlowBase,
   workflowDeclaredSlot,
   workflowFlowsSlot,
+  workflowMainKey,
 } from '../../workflow/contract';
 import {
   EMPTY_MANAGERS_STATE,
+  type Initiative,
   type ManagersChannel,
   type ManagersMainEvents,
   type ManagersReleased,
@@ -53,6 +57,7 @@ import {
 import { createLinkNotes } from './link-notes';
 import { makeExemption } from './make-exemption';
 import { createManagerControls } from './manager-controls';
+import { managerBase } from './manager-flow';
 import {
   attach,
   keepRows,
@@ -105,11 +110,13 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 
 // Keeps the managers and their workers' links, and each manager's notifications, in `managers.json`, `managers.state`
 // and `managers.notifications`; the manifest names what the part does. Its invariants: every change, a notification's
-// included, runs one at a time after the file's load, so none lands on the empty state and is lost to the load, and a
-// file it cannot read is never written in that run. The demo step's managers and links replace the real ones in the
-// slot and the presenter route until the step ends, never in the file: a close, the prune, a stop report, a link
-// note, the exemptions, notice hiding and notifications act on the real state only, and a page call naming a demo row
-// is refused. A worker's note
+// and a waiting report's included, runs one at a time after the file's load, so none lands on the empty state and is
+// lost to the load, and a file it cannot read is never written in that run. The demo step's managers and links
+// replace the real ones in the slot and the presenter route until the step ends, never in the file: a close, the
+// prune, a stop report, a link note, the exemptions, notice hiding, notifications and waiting reports act on the real
+// state only, and a page call naming a demo row is refused, its waiting report ignored. Each real manager and each
+// demo manager is on the Manager flow base, a demo manager's with no initiatives, set only when it changed and taken
+// off when the row stops being a manager or the part stops. A worker's note
 // at its process start reads the published state, the launching manager's before the launch link lands. Model and
 // effort are set at the page's tag alone, never at a restore or any other change.
 export const managersMainPart: MainPart<typeof managersManifest> = {
@@ -120,6 +127,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     api.layouts.register({ layoutTypes });
     const chat = api.dependency(chatMainKey);
     const sessions = api.dependency(sessionsMainKey);
+    const workflow = api.dependency(workflowMainKey);
     const rows = api.state.read(sessionsRowsSlot);
     const chatSessions = api.state.read(chatSessionSlot);
     const chatControls = api.state.read(chatControlsSlot);
@@ -141,6 +149,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     let isStopped = false;
     // Row id → the title its row last had, so a row that left `sessions.rows` keeps its name.
     const titles = new Map<string, string>();
+    // Each real manager whose row the page last reported showing Needs you.
+    const waitingRows = new Set<string>();
+    // Each manager row's Manager flow base, as last set.
+    const bases = new Map<string, FlowBase>();
 
     stateSlot.set(EMPTY_MANAGERS_STATE);
 
@@ -250,6 +262,63 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         initiativesByRow(initiatives, published, [...rows.all().values()]),
       );
     };
+
+    // Whether `forms.held` holds a round the row reviews, at either stop.
+    const reviews = (rowId: string): boolean =>
+      [...held.all().values()].some((rounds) =>
+        rounds.some((round) => round.presentIn === rowId),
+      );
+
+    // Each real manager's base, its initiatives read over the real state so a demo leaves them be, then each demo
+    // manager's, which has no ledger.
+    const wantedBases = (): Map<string, FlowBase> => {
+      const realInitiatives = initiativesByRow(initiatives, real, [
+        ...rows.all().values(),
+      ]);
+      const wanted = new Map<string, FlowBase>();
+      const add = (
+        rowId: string,
+        managerInitiatives: readonly Initiative[],
+      ): void => {
+        wanted.set(
+          rowId,
+          managerBase({
+            initiatives: managerInitiatives,
+            reviewing: reviews(rowId),
+            waiting: waitingRows.has(rowId),
+          }),
+        );
+      };
+      for (const rowId of Object.keys(real.managers)) {
+        add(rowId, realInitiatives[rowId] ?? []);
+      }
+      for (const rowId of Object.keys(demo?.managers ?? {})) {
+        add(rowId, []);
+      }
+      return wanted;
+    };
+
+    // Sets each manager row's base that changed, and takes it off each row that is no manager now.
+    const setBases = (): void => {
+      if (isStopped) {
+        return;
+      }
+      const wanted = wantedBases();
+      for (const rowId of [...bases.keys()]) {
+        if (!wanted.has(rowId)) {
+          bases.delete(rowId);
+          workflow.setBase(rowId, null);
+        }
+      }
+      for (const [rowId, base] of wanted) {
+        const last = bases.get(rowId);
+        if (last === undefined || !isSameJson(last, base)) {
+          bases.set(rowId, base);
+          workflow.setBase(rowId, base);
+        }
+      }
+    };
+
     const initiativesWatch = createInitiativesWatch({
       processes: services.processes,
       files: services.files,
@@ -259,15 +328,21 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       changed: (snapshot) => {
         initiatives = snapshot;
         publishInitiatives();
+        setBases();
       },
     });
-    rows.on(publishInitiatives);
+    rows.on(() => {
+      publishInitiatives();
+      setBases();
+    });
+    held.on(setBases);
 
     const publish = (): void => {
       published = publishedState(real, demo);
       stateSlot.set(published);
       rememberTitles();
       publishInitiatives();
+      setBases();
       noticeHiding.changed();
     };
 
@@ -298,9 +373,18 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
     };
 
+    const dropFormerManagersWaiting = (): void => {
+      for (const rowId of [...waitingRows]) {
+        if (!Object.hasOwn(real.managers, rowId)) {
+          waitingRows.delete(rowId);
+        }
+      }
+    };
+
     const commit = (state: ManagersState): void => {
       real = state;
       dropFormerManagersNotifications();
+      dropFormerManagersWaiting();
       publish();
       route.changed();
       saveFile();
@@ -458,6 +542,22 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     api.channel.handle('toggleManager', pageToggleManager);
     api.channel.handle('attach', pageAttach);
+
+    // A report for a demo row, or any row that is no real manager now, changes nothing.
+    api.channel.handle('waiting', (rowId, isWaiting) =>
+      queued(() => {
+        const isRealManager = Object.hasOwn(real.managers, rowId);
+        if (!isRealManager || waitingRows.has(rowId) === isWaiting) {
+          return;
+        }
+        if (isWaiting) {
+          waitingRows.add(rowId);
+        } else {
+          waitingRows.delete(rowId);
+        }
+        setBases();
+      }),
+    );
 
     api.channel.handle('toggleAnswers', (rowId) =>
       invoked(
@@ -717,6 +817,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       commands: {},
       async dispose() {
         isStopped = true;
+        for (const rowId of bases.keys()) {
+          workflow.setBase(rowId, null);
+        }
+        bases.clear();
         driveActions?.dispose();
         initiativesWatch.dispose();
         controlsHeard.dispose();

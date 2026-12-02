@@ -33,6 +33,7 @@ import {
   chatMainKey,
   chatSessionSlot,
 } from '../../chat/contract';
+import { formsHeldSlot } from '../../forms/contract';
 import {
   type AgentSession,
   type PresenterRoute,
@@ -45,9 +46,13 @@ import {
   type ToolSession,
 } from '../../sessions/contract';
 import {
+  type FlowBase,
+  MANAGER_WORKFLOW_ID,
   type SessionFlow,
+  type WorkflowMainExports,
   workflowDeclaredSlot,
   workflowFlowsSlot,
+  workflowMainKey,
 } from '../../workflow/contract';
 import {
   EMPTY_MANAGERS_STATE,
@@ -103,6 +108,17 @@ const NOTICE: MessageNotice = {
 };
 const NOTICE_TO_M = { sessionId: 'm', notice: NOTICE };
 const SENT_ITEM: ManagerNotification = { ...NOTICE, at: 0, takenIn: false };
+
+const MANAGING: FlowBase = {
+  workflow: MANAGER_WORKFLOW_ID,
+  stage: 'managing',
+  open: 0,
+};
+const REVIEWING: FlowBase = { ...MANAGING, stage: 'reviewing' };
+const WAITING: FlowBase = { ...MANAGING, stage: 'waiting' };
+
+// A `setBase` call, as [session id, base].
+type BaseCall = [string, FlowBase | null];
 
 type RowReader = Parameters<ChatMainExports['addRowInstructions']>[0];
 
@@ -200,7 +216,8 @@ interface PartOptions {
 // `restored()` settles at `restored.resolve()`, whose `sendIntoTurn` records each message and joins the turn, whose
 // `pickControl` records each call in `picks`, whose row readers `rowNote` asks, whose send prefix readers
 // `sendPrefix` asks, whose notice hiding readers `hides` asks, counting each `changed()` in `hidingChanges`, and a fake
-// agent-commands that holds each exemption added until its registration's dispose. `riskyReason` asks them in the order added, the first reason winning. Both `changed()` counts start at 0 after a restart.
+// agent-commands that holds each exemption added until its registration's dispose, and a fake workflow that records
+// each `setBase` call in `baseCalls`. `riskyReason` asks them in the order added, the first reason winning. Both `changed()` counts start at 0 after a restart.
 // `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, ….
 // `lines` leaves out the initiatives watch's `intake` lines, which a start with no `intake` run scripted logs.
 async function startPart(options: PartOptions = {}) {
@@ -223,6 +240,7 @@ async function startPart(options: PartOptions = {}) {
     start: (session: AgentSession) => ToolSession;
   }[] = [];
   let changes = 0;
+  const baseCalls: BaseCall[] = [];
   const restored = deferred<void>();
   const heldRead = deferred<void>();
   const demoSteps = createDemoStepRegistry<DemoMainStep>();
@@ -319,6 +337,15 @@ async function startPart(options: PartOptions = {}) {
           },
         }),
       ),
+      fakeDependency(
+        workflowMainKey,
+        () =>
+          ({
+            setBase(sessionId: string, base: FlowBase | null) {
+              baseCalls.push([sessionId, base]);
+            },
+          }) as unknown as WorkflowMainExports,
+      ),
     ],
   });
   await flush();
@@ -368,6 +395,7 @@ async function startPart(options: PartOptions = {}) {
       return latest(ownerSessionId);
     },
     changes: () => changes,
+    baseCalls: () => baseCalls,
     slot: () => slot.get(),
     notifications: () => Object.fromEntries(notificationsSlot.all()),
     // Whether some live hiding reader hides the row's notices.
@@ -457,6 +485,55 @@ function publishChat(part: Part, controlsOf: Record<string, SessionControl[]>) {
     } as ChatSessionInfo);
   }
   return controls;
+}
+
+// Scripts `intake` to list the `docs` ledger, whose manager session is `Docs` (row `m`'s title), holding `items`,
+// then runs the minute's rescan a start with no `intake` run scripted waits for.
+async function scriptDocsLedger(
+  part: Part,
+  items: readonly Record<string, unknown>[],
+) {
+  const { processes } = part.harness;
+  processes.script('intake', ['ledgers', '--json'], {
+    code: 0,
+    stdout: JSON.stringify({
+      version: 1,
+      ledgers: [
+        {
+          ledger: 'docs',
+          kind: 'domain',
+          manager_session: 'Docs',
+          path: '/domains/docs/intake.jsonl',
+        },
+      ],
+    }),
+    stderr: '',
+    timedOut: false,
+  });
+  processes.script('intake', ['show', 'docs', '--json'], {
+    code: 0,
+    stdout: JSON.stringify({
+      version: 1,
+      ledger: 'docs',
+      manager_session: 'Docs',
+      items,
+    }),
+    stderr: '',
+    timedOut: false,
+  });
+  part.harness.advance(60_000);
+  await flush();
+}
+
+// One ledger item owned by `Fix login`, in `state`.
+function ledgerItem(id: string, state: string) {
+  return {
+    id,
+    request: 'Write the guide',
+    owner: 'Fix login',
+    state,
+    updated: '2026-12-02T10:00:00Z',
+  };
 }
 
 // The managers and links a saved `managers.json` holds, its notifications left out.
@@ -1529,45 +1606,7 @@ describe('managersMainPart', () => {
   it('initiatives_TaggedManagerGetsItsLedgerUntilUntagged', async () => {
     const part = await startPart({ rows: ROWS });
     part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
-    const { processes } = part.harness;
-    processes.script('intake', ['ledgers', '--json'], {
-      code: 0,
-      stdout: JSON.stringify({
-        version: 1,
-        ledgers: [
-          {
-            ledger: 'docs',
-            kind: 'domain',
-            manager_session: 'Docs',
-            path: '/domains/docs/intake.jsonl',
-          },
-        ],
-      }),
-      stderr: '',
-      timedOut: false,
-    });
-    processes.script('intake', ['show', 'docs', '--json'], {
-      code: 0,
-      stdout: JSON.stringify({
-        version: 1,
-        ledger: 'docs',
-        manager_session: 'Docs',
-        items: [
-          {
-            id: 'I1',
-            request: 'Write the guide',
-            owner: 'Fix login',
-            state: 'in progress',
-            updated: '2026-12-02T10:00:00Z',
-          },
-        ],
-      }),
-      stderr: '',
-      timedOut: false,
-    });
-    // The start found no `intake` run scripted and tries again a minute later.
-    part.harness.advance(60_000);
-    await flush();
+    await scriptDocsLedger(part, [ledgerItem('I1', 'in progress')]);
     const initiatives = part.harness.state.read(
       managersInitiativesSlot,
       'test',
@@ -1594,5 +1633,190 @@ describe('managersMainPart', () => {
       ],
       untagged: [],
     });
+  });
+
+  // Breaks if a manager loses its base after a restart, an untagged row keeps it, a worker gets one, a round another
+  // row reviews moves it, an unchanged base is set again, or the demo's managers keep theirs after the demo.
+  it.each<{
+    given: string;
+    rows?: readonly string[];
+    file?: ManagersState;
+    run: (part: Part) => Promise<unknown> | void;
+    calls: BaseCall[];
+  }>([
+    {
+      given: 'managers.json read sets it on every manager',
+      file: {
+        managers: {
+          m: { answersForms: false, workerRules: '' },
+          n: { answersForms: false, workerRules: '' },
+        },
+        workers: { w: 'm' },
+      },
+      run: () => undefined,
+      calls: [
+        ['m', MANAGING],
+        ['n', MANAGING],
+      ],
+    },
+    {
+      given: 'tag sets the base',
+      run: (part) => part.call('toggleManager', 'n'),
+      calls: [
+        ['m', MANAGING],
+        ['n', MANAGING],
+      ],
+    },
+    {
+      given: 'untag clears it',
+      run: (part) => part.call('toggleManager', 'm'),
+      calls: [
+        ['m', MANAGING],
+        ['m', null],
+      ],
+    },
+    {
+      given: 'an initiatives change resets it',
+      run: (part) =>
+        scriptDocsLedger(part, [
+          ledgerItem('I1', 'in progress'),
+          ledgerItem('I2', 'done'),
+        ]),
+      calls: [
+        ['m', MANAGING],
+        ['m', { ...MANAGING, open: 1 }],
+      ],
+    },
+    {
+      given: 'a round it reviews moves it to reviewing',
+      run: (part) =>
+        part.state
+          .publish(formsHeldSlot)
+          .set('w', [{ roundId: 'r1', presentIn: 'm', stop: 'after-user' }]),
+      calls: [
+        ['m', MANAGING],
+        ['m', REVIEWING],
+      ],
+    },
+    {
+      given: 'a held round for another row does not move it',
+      run: (part) =>
+        part.state
+          .publish(formsHeldSlot)
+          .set('p', [{ roundId: 'r1', presentIn: 'n', stop: 'before-user' }]),
+      calls: [['m', MANAGING]],
+    },
+    {
+      given: 'an unchanged base is not set again',
+      run: (part) => {
+        part.rows.set('w', sessionRow('w', 'Renamed'));
+        part.rows.set('m', sessionRow('m', 'Docs'));
+      },
+      calls: [['m', MANAGING]],
+    },
+    {
+      given: 'a worker row gets none',
+      run: (part) => part.call('attach', 'p', 'm'),
+      calls: [['m', MANAGING]],
+    },
+    {
+      given: 'a demo manager gets one and loses it with the demo state',
+      rows: [...ROWS, ...DEMO_ROWS],
+      run: async (part) => {
+        const stage = await part.enterDemo();
+        stage.dispose();
+      },
+      calls: [
+        ['m', MANAGING],
+        ['d1', MANAGING],
+        ['d5', MANAGING],
+        ['d1', null],
+        ['d5', null],
+      ],
+    },
+  ])('managerBase_SetOnItsChanges: $given', async (test) => {
+    const part = await startPart({
+      rows: test.rows ?? ROWS,
+      file: JSON.stringify(test.file ?? LINKED),
+    });
+    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    await flush();
+
+    await test.run(part);
+
+    expect(part.baseCalls()).toEqual(test.calls);
+  });
+
+  // Breaks if a report of no Needs you leaves the row waiting, so a page reload, which reports every manager again from
+  // no activity, leaves a stale `Waiting on you`.
+  it('waiting_PageReload_ReportsAgainAndClearsTheStaleEntry', async () => {
+    const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
+    await flush();
+
+    await part.call('waiting', 'm', true);
+    await part.call('waiting', 'm', false);
+
+    expect(part.baseCalls()).toEqual([
+      ['m', MANAGING],
+      ['m', WAITING],
+      ['m', MANAGING],
+    ]);
+  });
+
+  // Breaks if a re-tagged or reopened row starts on `waiting`, or a report for a row that is no manager is kept.
+  it.each<{
+    given: string;
+    run: (part: Part) => Promise<unknown>;
+    calls: BaseCall[];
+  }>([
+    {
+      given: 'untag drops the waiting entry (a re-tag starts on managing)',
+      run: async (part) => {
+        await part.call('waiting', 'm', true);
+        await part.call('toggleManager', 'm');
+        await part.call('toggleManager', 'm');
+      },
+      calls: [
+        ['m', MANAGING],
+        ['m', WAITING],
+        ['m', null],
+        ['m', MANAGING],
+      ],
+    },
+    {
+      given: 'a closed row drops the waiting entry',
+      run: async (part) => {
+        await part.call('waiting', 'm', true);
+        part.rows.delete('m');
+        await part.emit('sessions.closed', { sessionId: 'm' });
+        part.rows.set('m', sessionRow('m', 'Docs'));
+        await part.call('toggleManager', 'm');
+      },
+      calls: [
+        ['m', MANAGING],
+        ['m', WAITING],
+        ['m', null],
+        ['m', MANAGING],
+      ],
+    },
+    {
+      given: 'a report for a row that is no manager is ignored',
+      run: async (part) => {
+        await part.call('waiting', 'p', true);
+        await part.call('toggleManager', 'p');
+      },
+      calls: [
+        ['m', MANAGING],
+        ['p', MANAGING],
+      ],
+    },
+  ])('waiting_EntryEndsWithTheManager: $given', async (test) => {
+    const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
+    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    await flush();
+
+    await test.run(part);
+
+    expect(part.baseCalls()).toEqual(test.calls);
   });
 });
