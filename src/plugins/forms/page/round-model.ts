@@ -64,6 +64,9 @@ export interface RoundState extends SessionForm {
   // The blind questions' first picks, in pick order; the body's
   // PROBE_PICKS_BODY_KEY entries.
   probePicks: readonly ProbePick[];
+  // The 0-based blind questions whose pick the user kept, in Keep order; page
+  // state only, never saved.
+  keptPicks: readonly number[];
   // A position in railItems(round).
   focus: number;
   // A position in answerableItems(round).

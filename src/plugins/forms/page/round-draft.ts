@@ -130,6 +130,7 @@ export function restoreRound(
     noticeLine: noticeTotal > 0 ? 1 : 0,
     note: draft?.note ?? '',
     probePicks: normalizeProbePicks(round, draft?.[PROBE_PICKS_BODY_KEY]),
+    keptPicks: [],
     focus: 0,
     reviewRow: 0,
     revision: 0,

@@ -10,7 +10,7 @@ import type {
 import { blindProbeOf } from '../contract';
 import { isResponded } from '../item-response';
 import { drawnActionWord } from './kinds/finding/verdict';
-import { isRevealed } from './kinds/question/blind-reveal';
+import { isKeepOffered, isRevealed } from './kinds/question/blind-reveal';
 import {
   type AnswerableItem,
   answerableItems,
@@ -47,7 +47,10 @@ export type AnswerAction =
   // reveal, or on the repeat question, which shows no recommendation.
   | { type: 'acceptRecommendation' }
   | { type: 'toggleNotApplicable' }
-  | { type: 'toggleDontAsk' };
+  | { type: 'toggleDontAsk' }
+  // Keeps the focused blind question's pick (`keptPicks`); nothing unless its
+  // Keep is offered: revealed, picked, and the pick is not the agent's.
+  | { type: 'keepPick' };
 
 // The item's answer as its kind holds it. Throws when the round has no such
 // item of a registered kind.
@@ -225,6 +228,8 @@ export function applyAnswerAction(
       return updateFocusedPick(round, (pick, item, answer) =>
         pick.recommended(item, answer),
       );
+    case 'keepPick':
+      return keepFocusedPick(round);
     case 'toggleNotApplicable':
       return updateFocusedAnswer(round, (answer) => ({
         ...answer,
@@ -281,6 +286,17 @@ function hidesFocusedRecommendation(round: RoundState): boolean {
   const isHiddenBlind =
     blindProbeOf(round.round, index) !== null && !isRevealed(round, index);
   return isRepeat || isHiddenBlind;
+}
+
+// `round` with the focused blind question's pick kept when its Keep is
+// offered (`isKeepOffered`); `round` itself otherwise. Not an edit: leaves
+// `revision` as it is, so nothing is saved.
+function keepFocusedPick(round: RoundState): RoundState {
+  const index = focusedBlindQuestion(round);
+  if (index === null || !isKeepOffered(round, index)) {
+    return round;
+  }
+  return { ...round, keptPicks: [...round.keptPicks, index] };
 }
 
 // `next`, `round` after a choose on its focused item, with that item's first

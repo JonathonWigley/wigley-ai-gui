@@ -73,6 +73,7 @@ function formsBoxBinds(scope: 'forms.forms' | 'forms.review') {
       arg: Number(digit),
     })),
     { keys: '<Leader>ac', command: 'forms.clearChoice' as const },
+    { keys: '<Leader>ak', command: 'forms.keepPick' as const },
     { keys: '<Leader>ax', command: 'forms.toggleNotApplicable' as const },
   ].map((bind) => ({ ...bind, scope, where: answerWhere }));
   return [
@@ -462,6 +463,7 @@ export const defaultKeymap = {
       command: 'forms.acceptRecommendation',
     },
     { keys: 'c', scope: 'forms.forms', command: 'forms.clearChoice' },
+    { keys: 'K', scope: 'forms.forms', command: 'forms.keepPick' },
     { keys: '<A-n>', scope: 'forms.forms', command: 'forms.nextUnanswered' },
     { keys: '<A-p>', scope: 'forms.forms', command: 'forms.prevUnanswered' },
     {

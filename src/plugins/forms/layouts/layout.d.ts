@@ -120,7 +120,7 @@ export interface FormsBaseKit extends BaseKit {
 
 export interface Kit extends FormsBaseKit {
   // This card's item's rail position, the `arg` of `forms.focusItem`, `forms.clearChoiceAt`,
-  // `forms.acceptRecommendationAt`, `forms.toggleNotApplicableAt` and `forms.toggleDontAskAt`, and the `item` of
+  // `forms.acceptRecommendationAt`, `forms.keepPickAt`, `forms.toggleNotApplicableAt` and `forms.toggleDontAskAt`, and the `item` of
   // `forms.chooseAt`. A click acts on this item through them, whatever box holds focus: `kit.command(id, arg)` checks
   // its command while the card builds, so obtain each runner then. `forms.chooseAt`'s `number` is 1-based, a
   // question's choice or a finding's entry (`FindingCardEntry.number`); picking the held number again clears the pick.
@@ -154,7 +154,7 @@ export interface QuestionKit extends AnswerKit {
   // takes its place ('reasons_recommended' draws as 'recommended'; 'reasons_all' draws each choice's `choiceReasons`
   // line under it, the recommended choice's line before the rationale), and a blind card draws no Recommended tag and
   // no reason until the first pick, then reveals the agent's pick with its rationale (a settle audit: its rule under
-  // `Rule` and the chip `The agent would have settled this`) and, while the pick differs from it, Keep and Switch in
+  // `Rule` and the chip `The agent would have settled this`) and, while the pick differs from it, Keep (key `K`) and Switch in
   // `div.blind-reveal` under the choices. A repeat card draws no Recommended tag, no reason and no buttons, before
   // or after a pick.
   choiceList(

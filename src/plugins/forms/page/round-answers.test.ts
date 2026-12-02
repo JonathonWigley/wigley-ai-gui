@@ -352,6 +352,65 @@ describe('acceptRecommendation', () => {
   });
 });
 
+// Q1 recommends choice 2, the agent's pick on a blind question.
+describe('keepPick', () => {
+  it.each<{
+    case: string;
+    draw: ProbeDraw | 'repeat' | null;
+    before: FormsAction[];
+    isKept: boolean;
+  }>([
+    {
+      case: 'keeps a revealed pick that differs from the agent',
+      draw: BLIND,
+      before: [{ type: 'choose', number: 1 }],
+      isKept: true,
+    },
+    {
+      case: 'does nothing before the reveal',
+      draw: BLIND,
+      before: [],
+      isKept: false,
+    },
+    {
+      case: 'does nothing when the pick is the agent',
+      draw: BLIND,
+      before: [{ type: 'choose', number: 2 }],
+      isKept: false,
+    },
+    {
+      case: 'does nothing after the pick is cleared',
+      draw: BLIND,
+      before: [{ type: 'choose', number: 1 }, { type: 'clearChoice' }],
+      isKept: false,
+    },
+    {
+      case: 'does nothing on an unprobed question',
+      draw: null,
+      before: [{ type: 'choose', number: 1 }],
+      isKept: false,
+    },
+  ])('$case', ({ draw, before, isKept }) => {
+    const state = run(probedRound(draw), ...before);
+
+    const kept = apply(state, { type: 'keepPick' });
+
+    expect(active(kept).keptPicks).toEqual(isKept ? [0] : []);
+    expect(active(kept).revision).toBe(active(state).revision);
+    expect(kept === state).toBe(!isKept);
+  });
+
+  it('does nothing a second time', () => {
+    const kept = run(
+      probedRound(BLIND),
+      { type: 'choose', number: 1 },
+      { type: 'keepPick' },
+    );
+
+    expect(apply(kept, { type: 'keepPick' })).toBe(kept);
+  });
+});
+
 describe('answerStatus', () => {
   const f1 = { kind: 'finding', index: 1 } as const;
   const onF1 = apply(findingRound(), { type: 'focusItem', item: 0 });

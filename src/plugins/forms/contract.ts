@@ -147,6 +147,10 @@ export const formsAcceptRecommendationAtCommand: CommandKey<
   'forms.acceptRecommendationAt'
 > = { id: 'forms.acceptRecommendationAt' };
 
+export const formsKeepPickAtCommand: CommandKey<number, 'forms.keepPickAt'> = {
+  id: 'forms.keepPickAt',
+};
+
 export const formsToggleNotApplicableAtCommand: CommandKey<
   number,
   'forms.toggleNotApplicableAt'

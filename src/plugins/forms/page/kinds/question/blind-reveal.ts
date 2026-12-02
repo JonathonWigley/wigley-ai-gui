@@ -2,7 +2,8 @@ import { element } from '../../../../../shared/page/dom';
 import { textButton } from '../../../../../shared/page/ui/button';
 import { tag } from '../../../../../shared/page/ui/tag';
 import type { Question, SavedProbe } from '../../../contract';
-import type { RoundState } from '../../round-model';
+import { pickNumber } from '../../round-answers';
+import { kindItems, QUESTION_KIND, type RoundState } from '../../round-model';
 import {
   appendChoiceReason,
   appendRecommendedTag,
@@ -24,12 +25,30 @@ export function isRevealed(round: RoundState, index: number): boolean {
   return round.probePicks.some((pick) => pick.index === index);
 }
 
+// Whether blind question `index` (0-based) offers Keep and Switch: revealed,
+// picked with a choice other than the agent's, and not yet kept. The Keep
+// key acts only while this holds.
+export function isKeepOffered(round: RoundState, index: number): boolean {
+  const question = kindItems(round.round, QUESTION_KIND)[index] as
+    | Question
+    | undefined;
+  if (question === undefined || round.keptPicks.includes(index)) {
+    return false;
+  }
+  const pick = pickNumber(round, { kind: QUESTION_KIND, index: index + 1 });
+  return (
+    isRevealed(round, index) && pick >= 1 && pick !== agentPickOf(question)
+  );
+}
+
 // What the reveal draws its reasons through, the Switch button's run of
-// `forms.chooseAt` on the agent's pick, obtained while the card builds, and
-// the card item's current pick, 1-based, 0 for none.
+// `forms.chooseAt` on the agent's pick and the Keep button's run of
+// `forms.keepPickAt`, both obtained while the card builds, `showKeepKeys`,
+// which appends the Keep key's hint to the Keep button.
 export interface RevealDeps extends ReasonDeps {
   switchToAgentPick: () => void;
-  pickOf(round: RoundState): number;
+  keepPick: () => void;
+  showKeepKeys: (keep: HTMLElement) => void;
 }
 
 // The reveal of the blind question `probe` names, built hidden over its drawn
@@ -60,14 +79,9 @@ export function buildRevealPart(
     row.append(chip);
   }
   const buttons = element('div', 'blind-reveal-buttons');
-  let isKept = false;
-  let shown: RoundState | null = null;
   const update = (round: RoundState) => {
-    shown = round;
     const revealed = isRevealed(round, probe.index);
-    const pick = deps.pickOf(round);
-    const isSwitchOffered =
-      revealed && !isKept && pick >= 1 && pick !== agentPick;
+    const isSwitchOffered = isKeepOffered(round, probe.index);
     entry.classList.toggle('is-recommended', revealed);
     recommendedTag.hidden = !revealed;
     if (reason !== null) {
@@ -76,16 +90,8 @@ export function buildRevealPart(
     buttons.hidden = !isSwitchOffered;
     row.hidden = !revealed || (chip === null && !isSwitchOffered);
   };
-  const keep = textButton(
-    'Keep',
-    () => {
-      isKept = true;
-      if (shown !== null) {
-        update(shown);
-      }
-    },
-    { variant: 'secondary' },
-  );
+  const keep = textButton('Keep', deps.keepPick, { variant: 'secondary' });
+  deps.showKeepKeys(keep);
   const switchPick = textButton('Switch', deps.switchToAgentPick, {
     variant: 'secondary',
   });

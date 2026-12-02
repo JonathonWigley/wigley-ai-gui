@@ -651,7 +651,9 @@ function buildQuestionKit(
           buildRevealPart(answerArea, choiceList, question, blind, {
             ...reasonDeps,
             switchToAgentPick: chooseRunner(card, kit, agentPickOf(question)),
-            pickOf: (current) => pickNumber(current, item),
+            keepPick: itemRunner(card, kit, 'keepPickAt'),
+            showKeepKeys: (keep) =>
+              appendCardKeys(card, keep, formsCommand('keepPick')),
           }),
         );
       }

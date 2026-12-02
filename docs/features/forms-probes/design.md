@@ -87,7 +87,7 @@ of their own.
 - **Blind first pick.** The card draws the summary, the context and the choices, with no Recommended tag, no
   rationale and no choice reasons, so Accept has nothing to take. Once the user picks, the card reveals the agent's
   pick and its rationale and offers Keep and Switch, shown only while the first pick differs from the agent's and
-  never after Keep. The first pick and the reveal time are saved; the final pick is the answer as on any card.
+  never after Keep. Keep has the key `K` on the form's page (`<Leader>ak` in a box); Switch is the number key of the agent's pick. The first pick and the reveal time are saved; the final pick is the answer as on any card.
 - **Format A/B.** The card draws normally in one of two arms: `reasons_recommended`, the rationale under the
   recommended choice only (today's card), or `reasons_all`, each choice's line from `choice_reasons` under it and the
   rationale under the recommended one. The user never sees both. The arm is scored offline by outcome, never by

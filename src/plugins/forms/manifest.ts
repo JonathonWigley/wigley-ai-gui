@@ -63,6 +63,11 @@ export const formsManifest = definePlugin({
       group: 'choices',
       runsIn: 'page',
     },
+    keepPick: {
+      label: "keep the pick on a blind question's reveal",
+      group: 'choices',
+      runsIn: 'page',
+    },
     toggleNotApplicable: {
       label: 'not applicable',
       group: 'answer',
@@ -89,6 +94,12 @@ export const formsManifest = definePlugin({
     },
     acceptRecommendationAt: {
       label: 'accept the recommendation on the item',
+      group: 'choices',
+      runsIn: 'page',
+      arg: 'number',
+    },
+    keepPickAt: {
+      label: 'keep the pick on the item',
       group: 'choices',
       runsIn: 'page',
       arg: 'number',

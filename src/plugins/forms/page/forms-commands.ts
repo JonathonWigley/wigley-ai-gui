@@ -175,6 +175,10 @@ export function formsCommandHandlers(
         DESCRIBE_ACCEPT,
       );
     },
+    keepPick: (context) => {
+      focusBoxItem(store, boxIn(deps, context));
+      keepFocusedPick(deps);
+    },
     toggleNotApplicable: (context) => {
       changeAnswer(
         deps,
@@ -211,6 +215,11 @@ export function formsCommandHandlers(
     acceptRecommendationAt: ({ arg }) => {
       if (focusNamedItem(deps, arg)) {
         applyAnswer(deps, { type: 'acceptRecommendation' }, DESCRIBE_ACCEPT);
+      }
+    },
+    keepPickAt: ({ arg }) => {
+      if (focusNamedItem(deps, arg)) {
+        keepFocusedPick(deps);
       }
     },
     toggleNotApplicableAt: ({ arg }) => {
@@ -371,6 +380,18 @@ function applyAnswer(
   }
   deps.log(describe(after.answer, after.item));
   return after.answer;
+}
+
+// Keeps the focused blind question's pick and logs it; a Keep changes no
+// answer, so applyAnswer's answer comparison cannot see it, and the log line
+// follows the round state changing instead.
+function keepFocusedPick(deps: FormsCommandDeps) {
+  const before = deps.store.get();
+  deps.store.dispatch({ type: 'keepPick' });
+  const kept = focusedAnswer(deps.store.get());
+  if (deps.store.get() !== before && kept !== null) {
+    deps.log(`kept the pick on ${itemName(kept.item)}`);
+  }
 }
 
 // Focuses Don't ask's reason box when `answer`, the toggled one, turned it on.

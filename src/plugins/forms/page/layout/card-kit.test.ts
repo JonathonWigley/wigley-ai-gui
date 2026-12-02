@@ -844,7 +844,7 @@ describe('card kit', () => {
     },
     {
       button: 'Keep',
-      ran: [],
+      ran: [['forms.keepPickAt', 0]],
       choiceAfterClick: 1,
       buttonsAfterLaterPick: [],
     },
@@ -864,8 +864,13 @@ describe('card kit', () => {
 
       clickButton(asHtml(answer), button);
       // What forms.chooseAt does on the card's own item, already focused.
-      for (const [, arg] of ranCommands.mock.calls) {
-        current = run(current, { type: 'choose', number: arg.number });
+      for (const [id, arg] of ranCommands.mock.calls) {
+        current = run(
+          current,
+          id === 'forms.keepPickAt'
+            ? { type: 'keepPick' }
+            : { type: 'choose', number: arg.number },
+        );
       }
       card.update(active(current));
       const afterClick = {

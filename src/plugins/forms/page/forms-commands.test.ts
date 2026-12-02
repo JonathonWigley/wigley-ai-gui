@@ -1103,6 +1103,7 @@ describe('formsCommandHandlers', () => {
   const POSITION_COMMANDS: FormsCommand[] = [
     'clearChoiceAt',
     'acceptRecommendationAt',
+    'keepPickAt',
     'toggleNotApplicableAt',
     'toggleDontAskAt',
     'focusItem',
