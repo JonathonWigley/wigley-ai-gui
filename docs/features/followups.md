@@ -60,6 +60,15 @@ Core seams that most items below assume.
 
 Defects seen in a drive run, a transcript or the user's own use.
 
+- **A risky command's Allow prompt loses the user's answers to an open form** — *agent-ready*, loses the user's
+  answers: Software Factory had a five-question form open (two answered, a draft) and ran a risky command in the same
+  session. After the user's Allow, `collect_last_round` returned only the Allow answer, twice, and the form's answers
+  were gone (Harness 3925, 2026-12-02). Likely cause, read from the code and not reproduced: `askConfirm`
+  (`src/plugins/forms/main/confirm.ts`) opens its Allow round in the same forms session, and the call queues behind
+  the open form. When that form finishes, the queued call takes its answers as a hand-back (`unreturnedFinishedPayload`
+  in `src/shared/agent-forms/form-service.ts` marks them returned). `askConfirm` drops every hand-back and opens again,
+  so no later `collect_last_round` returns them. Wanted: the Allow prompt queues beside the open form, and the form's
+  answers stay collectable. A manager hits this on every risky command it runs while its form is open.
 - **Inbox detail pane stacks under the cards at common window widths** — *needs a look call*: the Inbox split's least
   widths (cards 320px, pane 480px, `PANE_SPLIT` in `src/plugins/work-inbox/page/inbox-view.ts`) need a middle area of
   about 810px. With the section list and the system-stats bar open that takes a window about 1410px wide: a drive run at
@@ -392,6 +401,11 @@ What Windows support and installers need.
 
 Closed lists that become registrations, so a plugin adds what is hardcoded today.
 
+- **A layout part for the review callout** — *needs a feature plan*: the app draws the review callout
+  (`div.item-callout`) and places it itself after the card's direct-child head and verdict
+  (`insertCallout` in `src/plugins/forms/page/layout/layout-cards.ts`), so a layout can restyle it but not move it or
+  draw it. A `kit.itemCallout(parent)` part a layout may place, with today's insertion as the fallback, follows the
+  text-box pattern. It changes the forms layout contract the user signed off (Harness 3850, 3860).
 - **Fence plugins leave chat's and forms' start order** — *needs a feature plan*: the markdown service's fence
   registry (`addFence`) gives owners no change signal, so a fence plugin is drawn in a restored transcript only if its
   page part starts before chat's and forms'. `markdown-blocks` holds that order through chat's and forms'
@@ -500,10 +514,24 @@ User-facing features, those other work builds on first.
   session that it has not read shows nowhere but the chatroom. Mark the session's side bar row while one waits, and
   clear it on `chatroom_read`. From the user's "things that can't be missed" (Harness 3850, 3876, 2026-12-01); a
   worker's ask to its manager already reaches a running manager in full (`src/plugins/chatroom/main/delivery.ts`).
+- **A manager's forms as a queue, not a block** — *needs a feature plan*: the user wants a manager's own form to be a
+  queue, not a block: `ask_round` and `collect_last_round` hold the manager's turn until the user answers, while its
+  workers' hand-offs and stop reports wait. Wanted (Harness 3901, 2026-12-02): a form send that returns at once, and
+  several forms open at once in the manager's popup. Then the managing-workers skill can say a manager never waits in
+  `collect_last_round`: it keeps managing and collects between rounds of work. That line cannot go in first: the relay
+  README's draft rule says to call `collect_last_round` again after every draft, and ending the turn instead releases
+  the worker forms handed off into it to the user unreviewed (`src/plugins/forms/main/review.ts` turn-end release).
+- **A `managers.seed` drive action** — *agent-ready*: no drive action sets up a manager, a worker and a held round, so
+  a live check of managers fakes its fixture by hand (task 09's render held a round with a fake cold start and
+  `chat.holdCompactions`). AGENTS.md § Running and testing says a plugin offers its fixtures through `api.drive`. One
+  `managers.seed` action (tag a manager, attach a worker, hold a round) would make the managers live checks repeatable.
 - **Wake a resting manager on its worker's ask** — *needs a feature plan*: a worker's question, blocker or handoff to a
   manager whose process is not running waits for the manager's next turn; nothing starts it. Open: whether the app
   resumes the manager's process for it, and how that meets the user's cost and the resting rule in
-  `docs/features/chatroom/design.md` § Delivery. Source: Harness 3876, 2026-12-01.
+  `docs/features/chatroom/design.md` § Delivery. Source: Harness 3876, 2026-12-01. The forms answer copy
+  (`withAnswerCopy` in `src/plugins/forms/main/review.ts`) wakes a resting manager today through `chat.send`, by the
+  user's choice (Harness 3933, 2026-12-02: a manager misses nothing): a queue that holds messages for a resting
+  manager's next wake replaces that wake.
 - **Read-only Chat tab for terminal sessions** — *needs a feature plan*: a Chat tab for sessions started in a
   terminal, following the session's transcript file.
 - **"Always allow" on a chat permission card** — *needs a feature plan*: writes the rule to the project's local Claude
@@ -700,6 +728,20 @@ Duplication and drift with no user-visible defect.
 - **One owner-title helper in sessions main** — *agent-ready*: forms, primer and the audio picker each write the
   owner-title rule `editableTitle(titles) || label || id` for the `Form from <owner>` label (forms' `ownerTitle` in
   `src/plugins/forms/main/review.ts` is one copy). A `SessionsMainExports.title(id)` helper would hold it once.
+  Other copies: `ownerTitle` in `src/plugins/primer/main/start.ts` and `src/plugins/audio-picker/main/start.ts`,
+  managers' `src/plugins/managers/main/start.ts` and `src/plugins/managers/page/start.ts`, and system-stats,
+  unity-pool and session-stash (grep `editableTitle(`). Managers keeps a closed row's last title in its own map
+  because `SessionsMainExports.titles()` returns null once the row is gone; a helper that keeps it would let that map
+  go.
+- **A managers state module out of the managers main part** — *agent-ready*: `start()` in
+  `src/plugins/managers/main/start.ts` is one long closure over the real, demo and published states, the change chain,
+  the route, link notes, the rules tool, the exemptions, controls, stop reports and the demo. Eight tasks edited it, and
+  its chain is testable only through the whole-part harness. Extract the state (`load`, `queued`, `commit`, `applied`,
+  `publish`, prune, `titleOf`) into `main/managers-model.ts`, and let `start.ts` compose collaborators over it.
+- **One token-count formatter for layouts** — *agent-ready*: `tokenCount` in
+  `src/plugins/managers/page/worker-line.ts` copies the agent box layout's formatter
+  (`src/plugins/agent-strip/layouts/default/layout.js`). A `kit.tokenCount(tokens)` beside `BaseKit.duration` in
+  `src/shared/page/layout-host/kit.d.ts` would serve both; it adds to the shared kit contract.
 - **One hidden rule for `.ui-scrim`** — *agent-ready*: `.ui-scrim` sets `display: grid`, which beats the `[hidden]`
   attribute, so `visual.css`, `chat.css` and explain's `preview.css` each add their own `[hidden] { display: none }`
   override. One rule in `dialog.css` beside `.ui-scrim` would serve all three.
@@ -756,6 +798,18 @@ Duplication and drift with no user-visible defect.
 Defects with no path to the user today, checks waiting on a live window, and test cleanup. Test cleanup goes last
 because the earlier items rewrite many of these tests anyway.
 
+- **A turn end releases every held form in the session** — *agent-ready*: `onTurnFinished` in
+  `src/plugins/forms/main/review.ts` releases every hold presented in the session once any armed hold exists, so a
+  hold whose hand-off fell back to `send` (its turn not yet started) shows to the user unreviewed while the hand-off
+  waits. It needs `sendIntoTurn` to decline while a turn is finishing. Release per form, not per session.
+- **A line post read before delivery arrives once more** — *agent-ready*: an empty-`to` line post in a worker's own
+  thread skips the unread check (`tracksUnread` in `src/plugins/chatroom/main/delivery.ts`), so a post the worker reads
+  with `chatroom_read` before its next turn start still arrives in full once (ruling 22 accepted this). A read-only
+  `RoomService.isUnread(reader, room, id)` against the agent cursor would close it and drop `tracksUnread`.
+- **Nested card rows draw their edge past the rounded corners** — *needs a look call*: `.session-row--nested {
+  overflow: visible }` (`src/plugins/sessions/layouts/default/layout.css`) lifts the card's clip so the rail can draw,
+  and a nested card row (a section with no `nestedLine`) with an emphasis edge then draws the square `::before` past
+  its rounded start corners. No section nests card rows today.
 - **`npm run drive -- quit --run <name>` leaves the run's session host alive** — *agent-ready*: `quit` and the
   documented start-then-quit both refused with "session host still runs" until the `session-host.js` process under
   `.drive/<run>` was sent SIGTERM by hand. Seen in the factory-tab plan's final drive run. Have `quit` stop the run's
