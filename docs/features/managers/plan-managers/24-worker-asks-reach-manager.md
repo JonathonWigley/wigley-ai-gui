@@ -1,6 +1,6 @@
 # 24 — A worker's question, blocker or handoff reaches its manager in full and at once
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · one more case in task 22's line-post rule, with table rows; the delivery timing is task 22's, unchanged
 Wave: 10 · Depends on: 22 (`isLinePost` and the line delivery in `delivery.ts`, which this task extends)
@@ -55,3 +55,5 @@ Done when: compiles (`npm run typecheck`), `npm test -- src/plugins/chatroom/` p
 Commit:    one commit for the group
 
 ## Proof
+
+Commit afc937a2 · proof: Diff read: isLinePost gains the worker-ask case (reportsTo(sender) === row, addressed, WAKING_KINDS); npm test -- delivery.test.ts 36 passed; typecheck clean (vitest typecheck). · concerns: none beyond: delivery.test linePost_ByState gained an isWorkerAsk field on every row
