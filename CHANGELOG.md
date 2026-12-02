@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.24.0 — 2026-12-02
+
 ### Added
 
 - The Sessions side bar can show a plugin's section above Favorites, with rows nested under a parent row that `za` in the Sessions list or the row's chevron folds and unfolds, and plugins can put tags on a row.
