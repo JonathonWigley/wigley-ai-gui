@@ -62,7 +62,8 @@ hjkl is the direction in every layer; the modifier picks the verb.
   `y`/`n` confirm (in chat `y` copies with a range open, else allows the waiting permission under the cursor, else the oldest waiting one, else copies; `n` denies the same one), `i`/`a` enter the box (in forms `o` too), `za` opens or closes a forms notice line, as vim's fold toggle, `e` edits the doc's section at the top of sight. `gh` opens Docs mode's Main page, from any docs view. On a docs list page `j`/`k` move the row and `l`/`Enter` open it. Letters are mnemonic verbs.
 - **Shift or uppercase** is a variant or a bigger step of the lowercase key: `G` beside `gg`, `A`
   create by path beside `a`, `J`/`K` by message beside `j`/`k` by block, `R` rescan. Chat's `V` is vim's line select
-  instead, since `v` opens visuals.
+  instead, since `v` opens visuals, and on a blind question card in forms `K` (also `<Leader>ak`) is Keep, holding the
+  user's own pick while Keep is offered, rather than a bigger step of `k`; with Keep not offered it does nothing.
 - **Ctrl+hjkl** moves inside the content. `Ctrl+j`/`Ctrl+k` are the app's scroll keys, and every view that scrolls its
   content takes them: they scroll one line of the text the view shows (its prose's line height, the editor's own line in
   the editor), key repeat supplying the speed, and `Ctrl+Shift+j`/`Ctrl+Shift+k` scroll half a page, Shift being the
