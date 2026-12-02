@@ -1016,8 +1016,9 @@ function shownIn(routed: ReturnType<typeof startRouted>): string[] {
 async function submitHeldAnswers(
   routed: ReturnType<typeof startRouted>,
   args: unknown = FIRST_ROUND_ARGS,
+  signal?: AbortSignal,
 ) {
-  const asked = callAskRound(routed.worker, args);
+  const asked = callAskRound(routed.worker, args, signal);
   await flush();
   const roundId = heldRoundId(routed);
   await callTool(routed.presenter, 'pass_round', { round_id: roundId });
@@ -1126,6 +1127,19 @@ describe('presenter route', () => {
       expected: () =>
         errorResult(
           'pass_round takes round_id (string), and optional items (list) and note (string).',
+        ),
+      recommend: null,
+    },
+    {
+      case: 'a recommend_action on a question',
+      caller: PRESENTER,
+      args: (roundId: string) => ({
+        round_id: roundId,
+        items: [{ kind: 'question', index: 1, recommend_action: 'fix_now' }],
+      }),
+      expected: () =>
+        errorResult(
+          'Question 1: unknown field(s) recommend_action. The form draws the not-applicable control and the Notes box itself; do not describe them.',
         ),
       recommend: null,
     },
@@ -1319,7 +1333,7 @@ describe('presenter route', () => {
     } else {
       expect(result).toEqual(
         textResult(
-          `Round ${roundId} is back with the user in this session with your 1 callouts; the user's new answers come back to you for review.`,
+          `Round ${roundId} is back with the user in this session with your 1 callout; the user's new answers come back to you for review.`,
         ),
       );
       expect(shownAgain).toEqual([
@@ -1390,7 +1404,7 @@ describe('presenter route', () => {
       args: TWO_QUESTIONS_ARGS,
       expected: (roundId: string) =>
         textResult(
-          `Round ${roundId} is shown to the user in this session with your 1 answers filled in; 1 items wait on the user.`,
+          `Round ${roundId} is shown to the user in this session with your 1 answer filled in; 1 item waiting on the user.`,
         ),
       finishes: false,
       shownChoices: [2, 0],
@@ -1535,7 +1549,7 @@ describe('presenter route', () => {
 
     expect(result).toEqual(
       textResult(
-        `Round ${roundId} is shown to the user in this session with your 1 answers filled in; 2 items wait on the user.`,
+        `Round ${roundId} is shown to the user in this session with your 1 answer filled in; 2 items waiting on the user.`,
       ),
     );
     await routed.harness.stop();
@@ -1656,6 +1670,34 @@ describe('presenter route', () => {
 
     expect(routed.held.get(WORKER)).toBeUndefined();
     expect(shownIn(routed)).toEqual([]);
+    await routed.harness.stop();
+  });
+
+  // Breaks if an owner's abort while its answers are held leaves the slot
+  // set, or lets release_round send answers to a call no longer waiting.
+  it('answersHeld_OwnerCancels_ClearsTheSlotAndRefusesRelease', async () => {
+    const routed = startRouted();
+    const abort = new AbortController();
+    const { asked, roundId } = await submitHeldAnswers(
+      routed,
+      FIRST_ROUND_ARGS,
+      abort.signal,
+    );
+    expect(routed.held.get(WORKER)).toHaveLength(1);
+
+    abort.abort();
+    await Promise.allSettled([asked.result]);
+    await flush();
+    const result = await callTool(routed.presenter, 'release_round', {
+      round_id: roundId,
+    });
+
+    expect(routed.held.get(WORKER)).toBeUndefined();
+    expect(result).toEqual(
+      errorResult(
+        `Round ${roundId} holds no answers for review: they were released, sent back, or the round ended.`,
+      ),
+    );
     await routed.harness.stop();
   });
 

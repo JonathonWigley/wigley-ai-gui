@@ -46,6 +46,8 @@ export type PrimerRow =
 
 // `formId` is the primer's id.
 export interface OpenPrimer extends SessionForm {
+  // The label the owner's own popup shows the primer under.
+  ownerLabel: string;
   // As the agent sent it.
   primer: Primer;
   // As the user edited it: the sent tasks in sent order, then the extra tasks
@@ -511,13 +513,15 @@ function entryOf(primer: OpenPrimer, entryId: string): PrimerEntry | null {
 }
 
 function restorePrimer(presented: PresentedPrimer): OpenPrimer {
-  const { formId, sessionId, ownerSessionId, label, form, draft } = presented;
+  const { formId, sessionId, ownerSessionId, label, ownerLabel, form, draft } =
+    presented;
   const edited = draft ?? form;
   return {
     formId,
     sessionId,
     ownerSessionId,
     label,
+    ownerLabel,
     primer: form,
     feature: edited.feature,
     entries: edited.entries,

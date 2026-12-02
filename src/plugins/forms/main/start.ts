@@ -122,8 +122,8 @@ const PREVIEW_SAVED_ROUNDS = 20;
 // id, after the call, until `signal` aborts. Only the agents' service routes
 // its rounds through `hold`, the review hold over sessions' presenter routes,
 // which writes the rounds and the answers it holds into `held`; `agents` is
-// that service
-// before the load wait and the layout check wrap it, for the review tools.
+// that service before the load wait and the layout check wrap it, for the
+// review tools.
 function createForms(
   api: FormsApi,
   sessions: SessionsMainExports,
@@ -347,13 +347,13 @@ export function addDriveActions(
 // Registers the built-in finding origins and item kinds and serves its round
 // and review tools, their schema following the registered origins and kinds
 // and each with its offline answer but collect_last_round, to every agent
-// session; shows each
-// session's rounds on the page, wakes a round's chat session when the round
-// finishes with no call waiting, registers its layouts and opens the layout
-// preview on the page's ask, registers the `forms.round` demo step over the
-// preview's sample service, and refuses a switch-off while an agent's round
-// is open; in the self-test it writes the fixture layouts and hands the driver
-// its script, and in a drive run it adds the drive actions. Its exports
+// session; shows each session's rounds on the page, wakes a round's chat
+// session when the round finishes with no call waiting, registers its layouts
+// and opens the layout preview on the page's ask, registers the `forms.round`
+// demo step over the preview's sample service, and refuses a switch-off while
+// an agent's round is open; in the self-test it writes the fixture layouts and
+// hands the driver its script, and in a drive run it adds the drive actions.
+// Its exports
 // register a dependent's item kinds and finding origins, and hand each
 // dependent `confirm`, an Allow or Deny round in a session's own forms
 // session that `forms.confirms` holds while it is open when it has a subject,

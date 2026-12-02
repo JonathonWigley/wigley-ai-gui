@@ -33,6 +33,8 @@ export type CandidateLoad = {
 // `formId` is the picker's id. `loads[moment][candidate]` is 0-based; `playing`
 // is the candidate whose sound plays now, null when none does.
 export interface OpenPicker extends SessionForm {
+  // The label the owner's own popup shows the picker under.
+  ownerLabel: string;
   // As the agent sent it.
   picker: AudioPickerForm;
   // One per moment, as the user chose.
@@ -288,7 +290,8 @@ export function isRowOf(
 // Each moment opens on the draft's answer when its choice is one of the
 // moment's rows, else on the agent's recommendation with no note.
 function restorePicker(presented: PresentedAudioPicker): OpenPicker {
-  const { formId, sessionId, ownerSessionId, label, form, draft } = presented;
+  const { formId, sessionId, ownerSessionId, label, ownerLabel, form, draft } =
+    presented;
   const answers = form.moments.map((moment, i) =>
     restoredAnswer(moment, draft?.answers[i]),
   );
@@ -297,6 +300,7 @@ function restorePicker(presented: PresentedAudioPicker): OpenPicker {
     sessionId,
     ownerSessionId,
     label,
+    ownerLabel,
     picker: form,
     answers,
     cursor: { moment: 0, row: rowOfChoice(form.moments[0], answers[0].choice) },

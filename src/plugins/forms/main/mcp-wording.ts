@@ -76,7 +76,7 @@ export function roundErrorText(
   return `${errorPrefix(kinds, error.path)}${text}`;
 }
 
-function countOf(n: number, noun: string): string {
+export function countOf(n: number, noun: string): string {
   return `${n} ${noun}${n !== 1 ? 's' : ''}`;
 }
 

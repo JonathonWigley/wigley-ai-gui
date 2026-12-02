@@ -440,7 +440,8 @@ export function itemsNamed<Entry extends ItemRef>(
 // The item `reviewed` names, parsed again by its kind from its fingerprint
 // content and layout with the reviewed fields over them; a
 // `recommend_action` sent without `recommend` drops the item's own
-// `recommend` first. Throws the kind's RoundError for a field it refuses.
+// `recommend` first, only when the item's own content holds a
+// `recommend_action`. Throws the kind's RoundError for a field it refuses.
 function reviewedItem(
   named: NamedItem<ReviewedItem>,
   overrides: Readonly<Record<string, unknown>>,
@@ -452,6 +453,7 @@ function reviewedItem(
     ...(layout !== null ? { layout } : {}),
   };
   const dropsRecommend =
+    Object.hasOwn(args, 'recommend_action') &&
     Object.hasOwn(overrides, 'recommend_action') &&
     !Object.hasOwn(overrides, 'recommend');
   if (dropsRecommend) {

@@ -20,6 +20,7 @@ import {
   roundErrorOf,
 } from '../contract';
 import {
+  countOf,
   ROUND_ANSWER_TOOL,
   ROUND_PASS_TOOL,
   ROUND_RELEASE_TOOL,
@@ -436,8 +437,8 @@ export function createReviewTools(deps: {
     }
     return textResult(
       `Round ${roundId} is shown to the user in this session with your ` +
-        `${answers.length} answers filled in; ` +
-        `${answerable - answers.length} items wait on the user.`,
+        `${countOf(answers.length, 'answer')} filled in; ` +
+        `${countOf(answerable - answers.length, 'item')} waiting on the user.`,
     );
   };
 
@@ -484,7 +485,7 @@ export function createReviewTools(deps: {
     }
     return textResult(
       `Round ${roundId} is back with the user in this session with your ` +
-        `${trimmed.length} callouts; the user's new answers come back to you ` +
+        `${countOf(trimmed.length, 'callout')}; the user's new answers come back to you ` +
         'for review.',
     );
   };

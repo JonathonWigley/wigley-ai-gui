@@ -88,7 +88,7 @@ export function presentedOf(primer: OpenPrimer): PresentedPrimer {
     sessionId: primer.sessionId,
     ownerSessionId: primer.ownerSessionId,
     label: primer.label,
-    ownerLabel: primer.label,
+    ownerLabel: primer.ownerLabel,
     form: primer.primer,
     draft: buildBody(primer),
   };

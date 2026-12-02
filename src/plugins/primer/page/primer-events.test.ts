@@ -124,6 +124,18 @@ describe('presentedOf', () => {
     expect(shown.form).toEqual(presented.form);
     expect(shown.draft?.entries[0].need).toBe('yes');
   });
+
+  it('presentedOf_RoutedPrimer_KeepsTheOwnersLabel', () => {
+    const routed = apply(noPrimers(), {
+      type: 'formShown',
+      form: { ...presented, label: 'routed · p1' },
+    });
+
+    const shown = presentedOf(routed.forms[0]);
+
+    expect(shown.label).toBe('routed · p1');
+    expect(shown.ownerLabel).toBe(presented.ownerLabel);
+  });
 });
 
 describe('startPrimerEvents', () => {

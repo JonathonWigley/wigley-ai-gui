@@ -116,7 +116,8 @@ export interface Kit extends FormsBaseKit {
   // A card that leaves it out still gets `data-status` on its element.
   // When a reviewing session attached a callout to the item, the app draws `div.item-callout` (a label and the text)
   // in the card's element after the card's whole head: the `header.item-head` and, on a finding, the `section.verdict`
-  // that `verdict` draws; as the first child when the card draws neither. A layout does not place it.
+  // that `verdict` draws, each only when it is a direct child of the card's element; as the first child when the card
+  // has no such direct-child head or verdict. A layout does not place it.
   itemHead(parent: HTMLElement, kind: string): HTMLElement;
   // Places the item's text box for `field`: `notes`, `dontAskReason` and `comment` on the built-in kinds, a plugin
   // kind's own fields on its card. Each box places once per card. Any box the card leaves out, the app appends
