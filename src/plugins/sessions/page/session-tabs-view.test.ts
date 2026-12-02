@@ -4,7 +4,9 @@ import {
   PANE_RESIZE_COMMANDS,
   type PaneDirection,
 } from '../../../contracts/panes';
+import type { Timers } from '../../../contracts/ambient';
 import type { UiState } from '../../../contracts/ui-state';
+import { fakeTimers } from '../../../shared/fake-timers.test-support';
 import { withUser } from '../../../shared/page/layout-host/test-layouts';
 import { installMarkdownDom } from '../../../shared/page/markdown-mount.test-support';
 import {
@@ -132,13 +134,15 @@ beforeEach(() => {
   ({ moves } = installMarkdownDom(vi.stubGlobal));
 });
 
-// A view showing session `s` in its one pane, counting each `tabsChanged`.
-function popupSetup() {
+// A view showing session `s` in its one pane, counting each `tabsChanged`,
+// over `timers` when handed in.
+function popupSetup(timers?: Timers) {
   let changes = 0;
   const setup = sessionsViewSetup(undefined, undefined, undefined, {
     tabsChanged: () => {
       changes++;
     },
+    timers,
   });
   setup.view.render(stateOf(['s'], 's'));
   setup.view.panes.load(setup.view.panes.focusedPaneId(), 's');
@@ -845,29 +849,105 @@ describe('session popups', () => {
     expect(popupsShown(area).open).toEqual([]);
   });
 
+  // Breaks: a popup that takes focus from a text box the user types in, so
+  // the rest of the typing lands in the popup.
   it.each([
     {
-      case: 'a box in the tabs loses focus',
+      case: 'a focused control in the tabs loses focus to the open popup',
+      tag: 'div',
       isInTabs: true,
+      typing: 'key',
       keepsFocus: false,
+      open: ['title a'],
+      bar: [],
     },
-    { case: 'a box elsewhere keeps it', isInTabs: false, keepsFocus: true },
-  ])('sessionPopups_PopupOpens_TakesFocusFromTheTabs ($case)', (test) => {
+    {
+      case: 'a text box the user types in keeps it, the popup waiting hidden',
+      tag: 'textarea',
+      isInTabs: true,
+      typing: 'key',
+      keepsFocus: true,
+      open: [],
+      bar: ['title a'],
+    },
+    {
+      case: 'a focused text box with no key loses it to the open popup',
+      tag: 'textarea',
+      isInTabs: true,
+      typing: 'none',
+      keepsFocus: false,
+      open: ['title a'],
+      bar: [],
+    },
+    {
+      case: 'a text box whose typing paused loses it to the open popup',
+      tag: 'textarea',
+      isInTabs: true,
+      typing: 'paused',
+      keepsFocus: false,
+      open: ['title a'],
+      bar: [],
+    },
+    {
+      case: 'a text box elsewhere keeps it, the popup open',
+      tag: 'textarea',
+      isInTabs: false,
+      typing: 'key',
+      keepsFocus: true,
+      open: ['title a'],
+      bar: [],
+    },
+  ])('sessionPopups_PopupAdded_FocusAndOpenState ($case)', (test) => {
     const doc = installFocusFakeDom((name, value) =>
       vi.stubGlobal(name, value),
     );
-    const { view } = popupSetup();
+    const clock = fakeTimers();
+    const { view, area } = popupSetup(clock.timers);
     const chat = tabView('chat');
     view.tabs.add('s', chat);
-    const box = new FocusFakeElement('textarea');
+    const focused = new FocusFakeElement(test.tag);
     if (test.isInTabs) {
-      asFake(chat.element).append(box);
+      asFake(chat.element).append(focused);
     }
-    box.focus();
+    focused.focus();
+    if (test.typing !== 'none') {
+      focused.bubble('keydown');
+    }
+    if (test.typing === 'paused') {
+      clock.fireAll();
+    }
 
     view.tabs.addPopup('s', popupView('a'));
 
-    expect(doc.activeElement === box).toBe(test.keepsFocus);
+    expect({
+      keepsFocus: doc.activeElement === focused,
+      open: popupsShown(area).open,
+      bar: popupsShown(area).bar,
+    }).toEqual({ keepsFocus: test.keepsFocus, open: test.open, bar: test.bar });
+  });
+
+  // Breaks: a plugin's `open` that raises a hidden popup over the text box the
+  // user types in.
+  it('sessionPopups_OpenWhileTypingInTheTabs_StaysHidden', () => {
+    const doc = installFocusFakeDom((name, value) =>
+      vi.stubGlobal(name, value),
+    );
+    const { view, area } = popupSetup();
+    const chat = tabView('chat');
+    view.tabs.add('s', chat);
+    const popup = view.tabs.addPopup('s', popupView('a'));
+    popup.hide();
+    const box = new FocusFakeElement('textarea');
+    asFake(chat.element).append(box);
+    box.focus();
+    box.bubble('keydown');
+
+    popup.open();
+
+    expect({
+      keepsFocus: doc.activeElement === box,
+      open: popupsShown(area).open,
+    }).toEqual({ keepsFocus: true, open: [] });
   });
 
   it('sessionPopups_LayoutRedraw_MovesTheElementConnectedAndKeepsItOpen', () => {

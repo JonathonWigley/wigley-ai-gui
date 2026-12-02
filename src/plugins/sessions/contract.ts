@@ -594,7 +594,9 @@ export interface SessionPopupView {
 }
 
 // `setStatus` sets its entry's text in the session's hidden bar. `open` makes
-// it the session's top open popup, and does nothing while it already is; `hide`
+// it the session's top open popup, and does nothing while it already is or
+// while the user types in a text box in the session's tabs (a key there in
+// the last 2 s, the box still focused); `hide`
 // hides it, the bar listing it. `isVisible` reads, at the moment of the call,
 // whether this popup is the visible surface. `dispose` removes it. Each call
 // on a popup already dropped does nothing.
@@ -723,7 +725,9 @@ export const NEEDS_YOU_ACTIVITY: RowActivity = {
 // becomes the session's top open popup, over whichever popups were open or
 // hidden. A `restored` popup, one whose content the last page showed, comes
 // back hidden instead when the last page's place (`sessionsPlaceSlot`) had it
-// hidden. It throws on a popup id the session already holds. A popup added
+// hidden, and any popup comes in hidden, listed in the bar, while the user
+// types in a text box in the session's tabs, as `open` reads it. It throws
+// on a popup id the session already holds. A popup added
 // before its session's row waits for the row, and a session's popups drop with
 // its row, as its tabs do.
 // `addRowPart` adds a part under every session

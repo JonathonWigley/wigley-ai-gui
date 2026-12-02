@@ -75,6 +75,11 @@ away while the form waits.
   focus, so typing never lands in a hidden chat box; a press on the pane while a popup is open focuses no chat box. A popup that becomes the top open one, by add or
   by `open()`, blurs the focused element first when it sits in that session's tabs, in whichever pane shows the
   session, so the popup's `shown` can take focus.
+- **Typing keeps the focus.** While the user types in a text box in the session's tabs (a key went to it in the last
+  2 seconds and it still holds focus), a popup a plugin adds or opens comes in hidden, listed in the hidden bar, and
+  the focus stays in the box, so a form arriving mid-sentence never takes the rest of the typing. The user opens it
+  from the bar or with `<Leader>bp`. A box that only holds focus, with no key for 2 seconds, lets the popup open and
+  take focus as before.
 - **Tab keys still step tabs.** `Alt+o` / `Alt+i` change the selected tab under an open popup; the popup stays in front.
 
 ## Look

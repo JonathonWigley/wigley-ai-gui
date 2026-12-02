@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- A form, primer or audio picker that arrives while the user types in a session's chat box waits hidden in the popup bar instead of taking the focus and the rest of the typing.
+
 ## 1.28.0 — 2026-12-02
 
 ### Changed

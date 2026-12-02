@@ -65,13 +65,6 @@ Defects seen in a drive run, a transcript or the user's own use.
   the user's learning ledger. A drive run should turn auto-retro off in its settings, or run the plugin under the run's
   own temp home like the rest of the run.
 
-- **The forms popup takes focus while the user types in the composer** — *agent-ready*, splits the user's text: a
-  form shown while the user types in a session's composer takes focus on `roundShown`, so the rest of the typing lands
-  in the form's notes. Managers make it common: a worker's form pops into the manager's popup while the user types
-  there (task 12 live check, Harness 4131, 2026-12-02). Wanted: a form shown while the composer has focus leaves the
-  focus where it is.
-- **A cancelled round's note pre-fills a later question of the same title** — *agent-ready*: in the task 12 live
-  check, a note typed into a round that was then cancelled showed up in a later round's question with the same title.
 - **The fake harness reports a delivered message as not delivered** — *agent-ready*: `takeIn` in
   `src/plugins/chat/main/chat-sessions.ts` treats `delivery: null` as not delivered, so under the fake harness
   `sendIntoTurn` returns false for a message the turn took, and `src/plugins/forms/main/review.ts` sends the hand-off a
@@ -84,7 +77,11 @@ Defects seen in a drive run, a transcript or the user's own use.
 - **`forms.openRound` returns an earlier round's answers for the same questions** — *needs a look call*: a round
   opened with the same questions as an earlier submitted one returns the old answers at once
   (`src/shared/agent-forms/form-service.ts`), which blocks repeating a drive check. Decide whether a fresh `round`
-  id should always open a new form.
+  id should always open a new form. The same seam pre-fills a cancelled round's notes into a later round: in the task
+  12 live check a note typed into a round that was then cancelled showed up in a later round's question of the same
+  title. Not reproduced; `openNewForm` pre-fills a new form from the newest save with the same whole-round fingerprint,
+  cancelled saves included (`prefillDraft`), and nothing on the page keys a note by title, so the later round was
+  most likely the same round sent again. The decision above settles both.
 - **The demo's manager title is cut at the default width** — *needs a look call*: the managers demo step shows "Agent
   Docs Audit" as "A…" at the drive's default window width.
 - **A risky command's Allow prompt loses the user's answers to an open form** — *agent-ready*, loses the user's
@@ -501,8 +498,11 @@ Closed lists that become registrations, so a plugin adds what is hardcoded today
 
 User-facing features, those other work builds on first.
 
-- **A manager control panel** — *needs a feature plan*: one place in a manager's session to see and steer its
-  workers (state, forms waiting, rules), beyond the side bar rows.
+- **A manager control panel** — *needs a feature plan*: the manager side pane already shows Initiatives and a Worker
+  chat (plan-managers-gaps). What remains: steering the workers from that one place (their state, forms waiting,
+  rules), and showing the manager's own chat when a manager is selected (the user: "+ the chat when we select a
+  manager"). Plan it once the side pane is live and the mailbox plan (decision D36,
+  `harness.agents.communication`) has landed.
 - **Chat holds a scrolled-up position and shows a "new messages" bubble** — *needs a feature plan*: the transcript
   jumps to the bottom only while the user is already there. Scrolled up, the user's position holds through every
   new entry, streaming text and resize, and a "new messages" bubble floats at the bottom of the transcript, above
