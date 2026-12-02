@@ -1480,9 +1480,13 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     undo: whileShown('undo', undo),
     toggleJudgeText: whileShown('toggleJudgeText', () => {
       dispatch({ type: 'toggleJudgeText' });
-      deps.log(
-        store.get().isJudgeTextShown ? 'judge text shown' : 'judge text hidden',
-      );
+      const isShown = store.get().isJudgeTextShown;
+      if (isShown) {
+        holders.judgeText.drawn?.built.element.scrollIntoView({
+          block: 'nearest',
+        });
+      }
+      deps.log(isShown ? 'judge text shown' : 'judge text hidden');
     }),
     nextMoment: whileShown('nextMoment', () => {
       dispatch({ type: 'stepMoment', by: 1 });

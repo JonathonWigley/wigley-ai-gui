@@ -155,6 +155,15 @@ describe('conversationEntries', () => {
       shapes: ['message@1*~', 'call@2'],
     },
     {
+      name: 'the opening task is judged in its own slot, later prompts not',
+      evidence: [
+        item(1, 'user', { focus: true, judged: false }),
+        item(2, 'user', { turn: 2, judged: false }),
+      ],
+      mode: 'grade',
+      shapes: ['user@1*', 'user@2~'],
+    },
+    {
       name: 'read mode judges every item and focuses none',
       evidence: [
         item(1, 'message', { focus: true, judged: false }),
@@ -251,6 +260,46 @@ describe('momentPins', () => {
       });
     },
   );
+
+  // Each row's moments all in focus; a repeated label is numbered from 2.
+  it.each([
+    {
+      name: 'two forms in one turn',
+      moments: [item(1, 'question'), item(2, 'question')],
+      labels: ['the form it sent · turn 1', 'form 2 · turn 1'],
+    },
+    {
+      name: 'three prompts in one turn',
+      moments: [item(1, 'user'), item(2, 'user'), item(3, 'user')],
+      labels: [
+        'your prompt · turn 1',
+        'prompt 2 · turn 1',
+        'prompt 3 · turn 1',
+      ],
+    },
+    {
+      name: 'one call summary twice',
+      moments: [
+        item(1, 'call', { summary: 'src/a.ts' }),
+        item(2, 'call', { summary: 'src/a.ts' }),
+      ],
+      labels: ['src/a.ts · turn 1', 'src/a.ts 2 · turn 1'],
+    },
+    {
+      name: 'the same kind in another turn',
+      moments: [item(1, 'question'), item(2, 'question', { turn: 2 })],
+      labels: ['the form it sent · turn 1', 'the form it sent · turn 2'],
+    },
+    {
+      name: 'two final messages',
+      moments: [item(1, 'final'), item(2, 'final', { turn: 2 })],
+      labels: ['final message', 'final message 2'],
+    },
+  ])('momentPins_NumbersARepeatedLabel_$name', ({ moments, labels }) => {
+    const evidence = moments.map((moment) => ({ ...moment, focus: true }));
+
+    expect(momentPins(evidence).pins.map((pin) => pin.label)).toEqual(labels);
+  });
 
   it('momentPins_LabelsEachKindAndCountsPastEight_tenMoments', () => {
     const evidence = Array.from({ length: 10 }, (_, index) =>

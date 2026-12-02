@@ -29,7 +29,7 @@ Work marked "planned in `labels-view`, not built yet" is settled and not yet in 
 - Labels lists the criteria doc-trial reports, the examples cut for each criterion, and one example at a time drawn
   from doc-trial's evidence list, the same list the judge's text is drawn from.
 - The user answers yes, no, not applicable or bad example, keeps a re-confirmed answer, skips, adds a note, drops or
-  undrops an example, and undoes answers. Bad example and keep are planned in `labels-view`, not built yet.
+  undrops an example, and undoes answers.
 - The user reads examples in the Read queue with no criterion shown, and marks each one "something went wrong" or
   "fine" with a free note. Planned in `labels-view`, not built yet.
 - Labels edits no criterion file itself. A draft criterion is approved, reworded or parked through doc-trial's
@@ -50,14 +50,13 @@ Work marked "planned in `labels-view`, not built yet" is settled and not yet in 
 - `src/plugins/labels/main/doc-trial-cli.ts` is the only place the app runs doc-trial. It runs the commands below
   through `services.processes` and checks the `schema` string of each JSON reply. doc-trial's README holds the shapes.
   - `labels criteria --json` (`doc-trial.labels.criteria/2`), `labels examples <criterion> --json`
-    (`doc-trial.labels.examples/2`), `labels show <criterion> <example> --json` (`doc-trial.labels.show/2`). The
-    `/2` shapes are planned in `labels-view`, not built yet; the code reads `/1` today.
+    (`doc-trial.labels.examples/2`), `labels show <criterion> <example> --json` (`doc-trial.labels.show/2`)
   - `label <criterion> <example> yes|no|na [--note=<text>] --json`, `label <criterion> <example> --undo --json`
   - `label <criterion> <example> bad --reason=<code> [--note=<text>] --json` and
-    `label <criterion> <example> --keep --json` — planned in `labels-view`, not built yet
+    `label <criterion> <example> --keep --json`
   - `example drop <example> --reason <text>`, `example undrop <example>`
   - `read queue --json`, `read show <example> --json`, `read note <example> wrong|fine [--note=<text>] --json` and
-    `read undo --json` — planned in `labels-view`, not built yet
+    `read undo --json`
 - Exit 4 is a refusal: its last non-empty stderr line is the problem. Any other non-zero exit reads
   `doc-trial <verb> exited <code>`, and a timeout `doc-trial <verb> timed out`, where `<verb>` is the command's name:
   `label`, `labels criteria`, `labels examples`, `labels show`, `example drop`, `example undrop`, `read queue`,
@@ -84,13 +83,12 @@ Work marked "planned in `labels-view`, not built yet" is settled and not yet in 
   - `judge`, `judgeHead`, `gradingBlock`, `conversation`, `answers`, `judgeText` (`labels.judge`); `readAnswers`
     (`labels.read`)
 
-  `readRow`, `queueHeader`, `queueRow`, `judgeHead`, `gradingBlock`, `conversation`, `answers`, `readAnswers` and
-  `judgeText` are planned in `labels-view`, not built yet; today's single `judgeItem` part goes with them.
+  `readRow`, `queueHeader`, `queueRow` and `readAnswers` are planned in `labels-view`, not built yet.
 - Scopes: `labels.criteria`, `labels.examples`, `labels.judge`, `labels.box` (the text filter, the note box, the
   drop-reason box or the bad-example note box, pushed while open; one at a time), `labels.badReason` (the bad-example
   reason pick, pushed while open), and, in Read mode, `labels.queue` (the examples pane) and `labels.read` (the judge
-  pane). A base scope change closes the open box or pick. `labels.badReason`, `labels.queue` and `labels.read` are
-  planned in `labels-view`, not built yet.
+  pane). A base scope change closes the open box or pick. `labels.queue` and `labels.read` are planned in
+  `labels-view`, not built yet.
 - Settings: `strategy` (the binding plugin) and `layout` (the layout's name).
 - The title bar shows `Labels` with the cursor criterion's id, `Read` on the Read row, or `No criterion`.
 - Keys, all checked against `docs/keymap.md` and `src/plugins/keymap.ts`. The rows marked † are planned in
@@ -104,9 +102,9 @@ Work marked "planned in `labels-view`, not built yet" is settled and not yet in 
   | `Enter` | criteria | focus the examples, or the queue on the Read row† |
   | `Enter` | examples, queue† | focus the judge view |
   | `y` / `n` / `a` | examples, judge | answer yes / no / not applicable, then move to the next example to label |
-  | `b` † | examples, judge | bad example: open the reason pick |
-  | `1` `2` `3` `4` † | badReason | pick the reason (instruction, no-moment, cut, other) and open the optional note box |
-  | `K` † | examples, judge | keep the re-confirmed answer under the current wording, then move to the next |
+  | `b` | examples, judge | bad example: open the reason pick |
+  | `1` `2` `3` `4` | badReason | pick the reason (instruction, no-moment, cut, other) and open the optional note box |
+  | `K` | examples, judge | keep the re-confirmed answer under the current wording, then move to the next |
   | `w` / `f` † | queue, read | read: something went wrong / fine, then move to the next unread example |
   | `s` | examples, judge, queue†, read† | skip: write nothing and move to the next example to label or read |
   | `i` | examples, judge, queue†, read† | open the note box (`Enter` keeps the note, `Esc` cancels) |
@@ -115,15 +113,15 @@ Work marked "planned in `labels-view`, not built yet" is settled and not yet in 
   | `f` | examples | cycle the home filter: all, private, public |
   | `t` | examples | cycle the state filter: to label, labelled, stale, dropped, all |
   | `/` | examples | filter by id: `Enter` keeps it, `Esc` clears it |
-  | `za` † | judge | open or close What the judge reads (it opened and closed the criterion body before) |
-  | `Ctrl+l` / `Ctrl+h` † | examples, judge | the next / previous Where to look moment |
+  | `za` | judge | open or close What the judge reads (it opened and closed the criterion body before) |
+  | `Ctrl+l` / `Ctrl+h` | examples, judge | the next / previous Where to look moment |
   | `R` | criteria, examples, queue† | rescan the labels |
   | `Ctrl+j` / `Ctrl+k` | examples, judge, queue†, read† | scroll the judge view a line (with `Shift`, half a page) |
   | `Ctrl+n` | criteria, examples, judge, queue†, read† | new session |
   | `Alt+h` / `Alt+l` | core | criteria ↔ examples ↔ judge |
   | `Alt+j` / `Alt+k` | core | between stacked panes: criteria ↕ examples ↕ judge |
   | `Enter` / `Esc` | box | accept / cancel the open box |
-  | `Esc` † | badReason | cancel the pick |
+  | `Esc` | badReason | cancel the pick |
 
   `a` answers not applicable here rather than entering a box, and `i` is the one key that opens a box for typing.
   `f` cycles the home filter in the examples pane and marks a read fine in the queue and read panes: each pane in
@@ -134,15 +132,15 @@ Work marked "planned in `labels-view`, not built yet" is settled and not yet in 
   - `R` and `u` in the criteria header;
   - `/` and `R` in the examples header, `R` in the queue header†;
   - `f` and `t` on their chip groups;
-  - the answer keys in the cursor prompt of the example cursor row, and on each answer row†;
-  - `Ctrl+h` and `Ctrl+l` as edge prompts on the Where to look line†;
-  - `za` on the What the judge reads header†;
+  - the answer keys in the cursor prompt of the example cursor row, and on each answer row;
+  - `Ctrl+h` and `Ctrl+l` as edge prompts on the Where to look line;
+  - `za` on the What the judge reads header;
   - the read keys on the queue's cursor row and on each read answer row†.
 
   The cursor prompt shows only what applies:
   - a dropped example shows `x undrop` and `u undo`;
-  - an example waiting to be re-confirmed† shows `K keep` first, then the rest;
-  - any other shows `y yes`, `n no`, `a n/a`, `b bad`†, `s skip`, `i note`, `x drop` and `u undo`;
+  - an example waiting to be re-confirmed shows `K keep` first, then the rest;
+  - any other shows `y yes`, `n no`, `a n/a`, `b bad`, `s skip`, `i note`, `x drop` and `u undo`;
   - a queue row† shows `w wrong`, `f fine`, `s skip`, `i note` and `u undo`.
 
 ## Criteria
@@ -174,8 +172,7 @@ Work marked "planned in `labels-view`, not built yet" is settled and not yet in 
 - The examples pane lists the cursor criterion's examples in doc-trial's order: every example cut for it or for no
   criterion, dropped ones included. doc-trial sorts an example whose task overrides the criterion last.
 - A row shows a lock Icon when the example is private, its id, its split (`test` or `dev`), its answer (`yes`,
-  `no`, `n/a`, the old answer with `stale`, `dropped`, or `—` for none) and the first line of its task. Planned in
-  `labels-view`, not built yet:
+  `no`, `n/a`, the old answer with `stale`, `dropped`, or `—` for none) and the first line of its task. Besides:
   - a `bad` answer draws as an `attention` Tag;
   - an answer waiting to be re-confirmed draws its old answer beside a `warning` `re-confirm` Tag;
   - a `warning` `override` Tag when the task holds an instruction that overrides the criterion, and a neutral
@@ -184,8 +181,8 @@ Work marked "planned in `labels-view`, not built yet" is settled and not yet in 
   - home (`f`, or a chip): all, private, public
   - state (`t`, or a chip): to label (default), labelled, stale, dropped, all. To label holds every example that is
     not dropped and has no answer, a stale one or one waiting to be re-confirmed. Labelled holds the current answers
-    that are not stale and not waiting. Stale holds the stale answers and, planned in `labels-view`, not built yet,
-    the answers waiting to be re-confirmed.
+    that are not stale and not waiting. Stale holds the stale answers and the answers waiting to be
+    re-confirmed.
   - `/`: a case-insensitive substring of the id
 - A filter change or a read keeps the cursor on its example while that example still shows, else moves it to the
   row now at its place.
@@ -195,8 +192,7 @@ Work marked "planned in `labels-view`, not built yet" is settled and not yet in 
 
 ## The judge view
 
-Planned in `labels-view`, not built yet: this whole section replaces today's criterion body, `Task` and `Record`
-sections. The view shows the cursor example as doc-trial's `labels show` returns it. The app draws five parts into
+The view shows the cursor example as doc-trial's `labels show` returns it. The app draws five parts into
 the judge body, in this order, and draws a part again only when its own input changed, so opening the judge text
 never draws a long conversation again.
 
@@ -215,10 +211,11 @@ never draws a long conversation again.
    - **Where to look**: the criterion's `Look at:` line in `fg-secondary` when it has one, then one pin per focus
      item in the example (a pill with an `accent` border and text), at most 8, then `+<k> more`. A pin reads
      `your prompt · turn <t>`, `message · turn <t>`, `<call summary> · turn <t>` (the summary cut to 40 characters
-     with `…`, the tool name when it has none), `the form it sent · turn <t>`, or `final message`. A click on a pin
-     goes to that moment. The line's edge prompts read `⌃H ‹ <i> of <m> › ⌃L`;
-   - with no focus item: a neutral `no moment` Tag and `Nothing in this example matches where this criterion
-     looks.`;
+     with `…`, the tool name when it has none), `the form it sent · turn <t>`, or `final message`. A label given
+     twice is numbered from 2 after its kind word: two forms in turn 1 read `the form it sent · turn 1`, then
+     `form 2 · turn 1`. A click on a pin goes to that moment. The line's edge prompts read `⌃H ‹ <i> of <m> › ⌃L`;
+   - with no focus item: a neutral `no moment` Tag and `No call or form in this example matches where this
+     criterion looks.`;
    - when the task holds an instruction that overrides the criterion: a `warning` `override` Tag, and
      `The task told the agent: “<quote>”` when the screen stored a quote;
    - while the answer waits to be re-confirmed: the head `Wording changed`, then the old body against the new as one
@@ -239,6 +236,7 @@ never draws a long conversation again.
    A focus item carries the `accent` left edge (an inset box shadow at `indicator-width`) and an `accent`
    `look here` Tag. An item the judge does not read (its kind is not in the criterion's `shows`) draws in
    `fg-tertiary` with a neutral `judge doesn't read` Tag; a step line holds judged or unjudged calls, never both.
+   The opening task, turn 1's prompt, is never dimmed or tagged so: the judge reads it in its own task slot.
    The moment `Ctrl+l`/`Ctrl+h` or a pin went to carries the cursor ring while the judge view holds the keys.
 4. **The answers** (`answers`): the forms' choice rows under the head `Your answer`, each a key, a label and its
    one-line meaning:
@@ -255,7 +253,7 @@ never draws a long conversation again.
    (each in its InputFrame, shown while open), a dropped example's `Dropped: <reason>` in `status-warning`, the note
    line, and the key row (`s skip`, `i note`, `x drop`, `u undo`). Opening a box scrolls the answers into view.
 5. **What the judge reads** (`judgeText`): a fold, closed at first, its header the chevron, `What the judge reads`
-   and the `za` hint. Open, it shows the judge's `text` exactly, as preformatted `font-mono` text that wraps, never
+   and the `za` hint. Opening it scrolls it into view. Open, it shows the judge's `text` exactly, as preformatted `font-mono` text that wraps, never
    as markdown: the user can check what the judge reads character for character. The fold's state holds across
    examples until `za` changes it.
 
@@ -266,7 +264,6 @@ never draws a long conversation again.
 
 - `y`, `n` and `a` each write one row through doc-trial. Calibration and the queue skip a not-applicable answer.
 - `b` opens the bad-example reason pick under the Bad example row: four numbered rows, each a code and its meaning.
-  Planned in `labels-view`, not built yet.
   - `1` `instruction`: the task told the agent otherwise.
   - `2` `no-moment`: nothing in the example where this could happen.
   - `3` `cut`: the cut leaves out what deciding needs.
@@ -277,7 +274,7 @@ never draws a long conversation again.
   the cursor moves on, and `u` undoes it. Calibration skips it as it skips not applicable.
 - `K` keeps an answer that waits to be re-confirmed: doc-trial re-stamps it under the current criterion and evidence,
   and the cursor moves on as after an answer. On an example with no re-confirm waiting, `K` writes nothing and logs
-  it. A new answer (`y`, `n`, `a` or `b`) replaces the old one instead. Planned in `labels-view`, not built yet.
+  it. A new answer (`y`, `n`, `a` or `b`) replaces the old one instead.
 - After an answer, the cursor moves to the next example in the filtered list, after the answered one, that needs a
   label (no answer, a stale one or one waiting to be re-confirmed, not dropped), wrapping to the list's start. With
   none, it stays.
@@ -344,7 +341,7 @@ The criteria pane's status line and each pane's empty line, verbatim. The rows m
 | no example picked | judge, read† | `Pick an example.` |
 | example being read | judge, read† | `Reading the example…` |
 | example read failed | judge, read† | `<problem>` |
-| no moment† | grading block | `Nothing in this example matches where this criterion looks.` |
+| no moment | grading block | `No call or form in this example matches where this criterion looks.` |
 
 ## Privacy
 
@@ -372,12 +369,11 @@ The criteria pane's status line and each pane's empty line, verbatim. The rows m
 - The channel (`LabelsChannel` in `contract.ts`): `examples`, `show`, `answer` (yes, no or n/a), `answerBad` (a reason
   code and a note), `keep`, `undo`, `drop`, `undrop`, `readQueue`, `readShow`, `readNote` and `undoRead` from the
   page; `changed` from main after each read of the criteria that succeeds and after each write, when the page reads
-  again. `answerBad`, `keep` and the four read calls are planned in `labels-view`, not built yet.
+  again.
 - The `labels.state` slot carries the criteria to the page, already in order: main sorts them by
   `distanceToCalibrate` in `contract.ts`, the one home of the order rule. The page's state rules
   (`page/labels-state.ts`) are pure: filters, cursor moves, the next example to label or read, the waiting note, the
-  moment cursor and the undo return. The judge view's inputs (`page/judge-model.ts`, planned in `labels-view`, not
-  built yet) are pure too: the conversation entries from the evidence, the Where to look moments and pins, the
+  moment cursor and the undo return. The judge view's inputs (`page/judge-model.ts`) are pure too: the conversation entries from the evidence, the Where to look moments and pins, the
   answer rows' meanings and the word diff of a reworded body.
 - Outside a live run (the self-test and a drive run) the binding is a fixture: a stand-in `doc-trial` Python script
   and its `suite/state.json`, written at start into the run's home under `dev/labels-fixture/` when it holds none, so

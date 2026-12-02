@@ -13,7 +13,7 @@ import {
 import { NO_FENCES } from '../../../shared/page/markdown-mount.test-support';
 import {
   asFake,
-  type FakeElement,
+  FakeElement,
   type FocusFakeDocument,
   type FocusFakeElement,
   findAll,
@@ -1242,22 +1242,45 @@ describe('labels view judge', () => {
     expect(findAll(setup.sheet, 'labels-conversation')[0]).toBe(before);
   });
 
-  it('judge_UnjudgedEntry_DimmedAndTagged', async () => {
+  it('judgeText_OpenScrollsItIntoView_CloseDoesNot', async () => {
+    const setup = await labelsSetup({
+      answers: { show: showing({ evidence: TWO_MOMENTS }) },
+    });
+    const scrolled = vi.spyOn(FakeElement.prototype, 'scrollIntoView');
+    const foldScrolls = () =>
+      scrolled.mock.contexts.filter((element) =>
+        (element as FakeElement).classList.contains('labels-judge-fold'),
+      ).length;
+
+    setup.commands.toggleJudgeText();
+    const opened = foldScrolls();
+    setup.commands.toggleJudgeText();
+    const closed = foldScrolls();
+    scrolled.mockRestore();
+
+    expect([opened, closed]).toEqual([1, 1]);
+  });
+
+  it('judge_UnjudgedEntry_DimmedAndTagged_ButNotTheOpeningTask', async () => {
     const setup = await labelsSetup({
       answers: {
         show: showing({
-          evidence: [evidence(1), evidence(2, { judged: false })],
+          evidence: [
+            evidence(1, { kind: 'user', judged: false, focus: true }),
+            evidence(2),
+            evidence(3, { judged: false }),
+          ],
         }),
       },
     });
 
-    const [judged, unjudged] = [entryOf(setup, 1), entryOf(setup, 2)];
+    const entries = [1, 2, 3].map((n) => entryOf(setup, n));
 
-    expect([
-      judged?.classList.contains('is-unjudged'),
-      unjudged?.classList.contains('is-unjudged'),
-    ]).toEqual([false, true]);
-    expect([tagsOf(judged), tagsOf(unjudged)]).toEqual([
+    expect(
+      entries.map((entry) => entry?.classList.contains('is-unjudged')),
+    ).toEqual([false, false, true]);
+    expect(entries.map((entry) => tagsOf(entry))).toEqual([
+      ['look here'],
       [],
       ["judge doesn't read"],
     ]);
@@ -1441,7 +1464,7 @@ describe('labels view judge', () => {
       ],
       shown: [
         ['Yes', 'No', 'no moment'],
-        'Nothing in this example matches where this criterion looks.',
+        'No call or form in this example matches where this criterion looks.',
       ],
     },
     {

@@ -39,19 +39,24 @@ const FALLBACK_MEANINGS: Record<'yes' | 'no' | 'na', string> = {
 // The conversation drawn from `evidence`, in `n` order. Calls that are not
 // focus calls run together into one `steps` entry while they share whether
 // the judge reads them; a focus call is a `call` entry of its own; a final
-// message follows a `divider` counting its turn's calls and forms. `read`
-// mode judges every item, focuses none and makes no `call` entry.
+// message follows a `divider` counting its turn's calls and forms. The
+// opening task, turn 1's prompt, counts as judged: the judge reads it in its
+// own task slot. `read` mode judges every item, focuses none and makes no
+// `call` entry.
 export function conversationEntries(
   evidence: readonly EvidenceItem[],
   mode: 'grade' | 'read',
 ): ConversationEntry[] {
   const isRead = mode === 'read';
   const items = inOrder(evidence);
+  const openingTask = items.find(
+    (item) => item.kind === 'user' && item.turn === 1,
+  );
   const entries: ConversationEntry[] = [];
   let openCalls: KitToolCall[] | null = null;
   let isOpenJudged = false;
   for (const item of items) {
-    const isJudged = isRead || item.judged;
+    const isJudged = isRead || item.judged || item === openingTask;
     const isFocus = !isRead && item.focus;
     if (item.kind === 'call' && !isFocus) {
       const call = toolCall(callOf(item), false);
@@ -82,17 +87,22 @@ export function moments(evidence: readonly EvidenceItem[]): EvidenceItem[] {
 }
 
 // A pin for each of the first `MAX_PINS` moments, and how many more there are.
+// A label already given is numbered from 2 after its kind word:
+// `the form it sent · turn 1`, then `form 2 · turn 1`.
 export function momentPins(evidence: readonly EvidenceItem[]): {
   pins: MomentPin[];
   more: number;
 } {
   const all = moments(evidence);
-  return {
-    pins: all
-      .slice(0, MAX_PINS)
-      .map((item, index) => ({ label: pinLabel(item), index })),
-    more: Math.max(0, all.length - MAX_PINS),
-  };
+  const counts = new Map<string, number>();
+  const pins = all.slice(0, MAX_PINS).map((item, index) => {
+    const { first, word, at } = pinParts(item);
+    const count = (counts.get(first + at) ?? 0) + 1;
+    counts.set(first + at, count);
+    const label = count === 1 ? `${first}${at}` : `${word} ${count}${at}`;
+    return { label, index };
+  });
+  return { pins, more: Math.max(0, all.length - MAX_PINS) };
 }
 
 // Each answer row's one-line meaning: the criterion's `YES when` and `NO when`
@@ -228,19 +238,28 @@ function formInput(items: readonly EvidenceFormItem[]): FormInput {
   return { questions, notices };
 }
 
-function pinLabel(item: EvidenceItem): string {
-  const turn = `turn ${item.turn}`;
+// A pin label's parts: `first`, its text before ` · turn <t>` the first time
+// it is given; `word`, the kind word a repeat numbers; `at`, the
+// ` · turn <t>` tail, empty for the final message.
+function pinParts(item: EvidenceItem): {
+  first: string;
+  word: string;
+  at: string;
+} {
+  const at = ` · turn ${item.turn}`;
   switch (item.kind) {
     case 'user':
-      return `your prompt · ${turn}`;
+      return { first: 'your prompt', word: 'prompt', at };
     case 'message':
-      return `message · ${turn}`;
-    case 'call':
-      return `${callPinText(callOf(item))} · ${turn}`;
+      return { first: 'message', word: 'message', at };
+    case 'call': {
+      const text = callPinText(callOf(item));
+      return { first: text, word: text, at };
+    }
     case 'question':
-      return `the form it sent · ${turn}`;
+      return { first: 'the form it sent', word: 'form', at };
     case 'final':
-      return 'final message';
+      return { first: 'final message', word: 'final message', at: '' };
   }
 }
 
