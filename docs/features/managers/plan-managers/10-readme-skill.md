@@ -1,6 +1,6 @@
 # 10 — README, changelog, AGENTS.md and skill
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: hard · writes the skill a manager agent follows, which steers how forms reach the user
 Wave: 9 · Depends on: 15, 16, 17, 21, 18, 19, 22, 23 (the new tasks; task 20 runs after this task and adds its own skill section and CHANGELOG line; see the Run log rulings from Harness 3538–3653), and 04 (the popup queue the changelog and AGENTS.md describe), 06 (the tools the skill teaches),
