@@ -444,4 +444,13 @@ Review base: ded611a0
 - Harness 3850 items 1 and 5 (c49eddc7): the manager checklist exception and an Intake section in managing-workers. Ledger with no decisions domain: the standing checklist is the ledger (worker's ruling, kept). Items 2 and 4 written as follow-ups. Callout after the card's whole head (35bb6395, user sign-off via Harness 3860).
 - Harness 3876 (user's item 3): task 24 added in wave 10 — a worker's question, blocker or handoff addressed to its manager is a line post. Row mark and waking a resting manager become follow-ups.
 ### Review rounds
+- Fix range 61a3c26e (forms, primer, picker): Low — local guards and label carry, each pinned by a row; closes on commit and the test gate.
+- Fix range 4d9ccc9d (docs): None — prose only.
+- Fix range 0436d6e6 (shared forms, contracts, chat): Medium — presenter re-mark, closeForm and returnSubmit change shared form plumbing; correctness re-review over the fix commits.
+- Fix range 9383bd19 (sessions, managers page): Low — one activation dropped, one CSS selector, test rows; closes on commit and the test gate. The managers self-test's fold step still expects the boss activated: fixed with the A2 managers half.
+- Fix range 081cb2c0 (agent-commands): Low — one abort guard with its row, a test-only cleanup; closes on commit and the test gate.
+- Fix range 43163758 (managers main): Medium — link-note state reworked, three helpers extracted across stop reports, exemptions and link notes; correctness re-review over the fix commits with 0436d6e6.
+- Fix range 8a7617dd (managers rules tool): Low — a guard moved onto the project mechanism, a self-test expectation dropped; closes on commit and the test gate.
+- Fix range ae36a319 (form autosave, A1): Medium — shared autosave rewritten past AutosaveDeps for per-instance results and a kept-draft flush; correctness re-review over the fix commits.
+- Fix range 9c88b507 (forms holds and review tools, A2/A5/A6): Medium — the review tools moved to their own contribution and the shared fake reworked; correctness re-review over the fix commits.
 ### Test gate
