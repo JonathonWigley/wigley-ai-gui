@@ -555,6 +555,7 @@ function readEvidenceItem(value: unknown, at: string): EvidenceItem {
     kind: requireWord(item.kind, `${at}.kind`, EVIDENCE_KINDS),
     judged: requireBoolean(item.judged, `${at}.judged`),
     focus: requireBoolean(item.focus, `${at}.focus`),
+    task: requireBoolean(item.task, `${at}.task`),
     text: nullableString(item.text, `${at}.text`),
     call: readEvidenceCall(item.call, `${at}.call`),
     form: readEvidenceForm(item.form, `${at}.form`),

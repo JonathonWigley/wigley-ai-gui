@@ -286,17 +286,22 @@ describe.skipIf(!python3OnPath)(
       const view = await cli().show(SETTLES, 'ex-101');
 
       expect(
-        view.evidence.map(({ kind, judged, focus }) => [kind, judged, focus]),
+        view.evidence.map(({ kind, judged, focus, task }) => [
+          kind,
+          judged,
+          focus,
+          task,
+        ]),
       ).toEqual([
-        ['user', true, false],
-        ['call', true, false],
-        ['call', true, false],
-        ['question', true, true],
-        ['message', true, false],
-        ['call', true, false],
-        ['call', true, false],
-        ['call', true, true],
-        ['final', true, true],
+        ['user', true, false, true],
+        ['call', true, false, false],
+        ['call', true, false, false],
+        ['question', true, true, false],
+        ['message', true, false, false],
+        ['call', true, false, false],
+        ['call', true, false, false],
+        ['call', true, true, false],
+        ['final', true, true, false],
       ]);
       expect(view.evidence[5].call?.edit?.old).toBeNull();
       expect(view.evidence[3].form).toMatchObject({

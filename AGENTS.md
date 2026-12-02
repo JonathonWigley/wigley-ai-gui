@@ -509,7 +509,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  `risky`, so an agent runs them through `run_command` only on the user's Allow), main/
                  (`labels-reader.ts`, the reader of the `labels` section of `auri.json`; `doc-trial-cli.ts`, the only
                  place the app spawns `doc-trial`: it runs the picked strategy's `script` with Python through
-                 `services.processes`, calls `labels`, `label`, `example drop` and `read queue`, `show`, `note` and `undo`, and checks each JSON reply's `schema` and fields; `labels-main.ts`, which reads
+                 `services.processes`, calls `labels`, `label`, `example drop`, `example undrop` and `read queue`, `show`, `note` and `undo`, and checks each JSON reply's `schema` and fields; `labels-main.ts`, which reads
                  `labels criteria` at each pick, on `labels.refresh`, after a write only while the folder watch is not
                  whole (the watch's 2 s debounced read covers it otherwise) and 2 s after a change under a folder the
                  reply's `watch` names, drops a read a newer pick overtook, runs the writes one at a time and keeps this

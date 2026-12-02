@@ -117,6 +117,8 @@ export interface EvidenceItem {
   kind: EvidenceKind;
   judged: boolean;
   focus: boolean;
+  // True only for the item the judge reads as the task: the first user item.
+  task: boolean;
   text: string | null;
   call: EvidenceCall | null;
   form: { items: EvidenceFormItem[] } | null;

@@ -40,8 +40,8 @@ const FALLBACK_MEANINGS: Record<'yes' | 'no' | 'na', string> = {
 // focus calls run together into one `steps` entry while they share whether
 // the judge reads them; a focus call is a `call` entry of its own; a final
 // message follows a `divider` counting its turn's calls and forms. The
-// opening task, turn 1's prompt, counts as judged: the judge reads it in its
-// own task slot. `read` mode judges every item, focuses none and makes no
+// opening task, the item doc-trial marks `task`, counts as judged: the judge
+// reads it in its own task slot. `read` mode judges every item, focuses none and makes no
 // `call` entry.
 export function conversationEntries(
   evidence: readonly EvidenceItem[],
@@ -49,14 +49,11 @@ export function conversationEntries(
 ): ConversationEntry[] {
   const isRead = mode === 'read';
   const items = inOrder(evidence);
-  const openingTask = items.find(
-    (item) => item.kind === 'user' && item.turn === 1,
-  );
   const entries: ConversationEntry[] = [];
   let openCalls: KitToolCall[] | null = null;
   let isOpenJudged = false;
   for (const item of items) {
-    const isJudged = isRead || item.judged || item === openingTask;
+    const isJudged = isRead || item.judged || item.task;
     const isFocus = !isRead && item.focus;
     if (item.kind === 'call' && !isFocus) {
       const call = toolCall(callOf(item), false);

@@ -69,6 +69,7 @@ interface LabelsSampleItem {
   turn: number;
   kind: EvidenceKind;
   focus: boolean;
+  task: boolean;
   text: string | null;
   call: EvidenceCall | null;
   form: { items: LabelsSampleFormItem[] } | null;
@@ -197,7 +198,7 @@ function sampleRow(
   };
 }
 
-type SampleItemParts = Omit<LabelsSampleItem, 'n' | 'turn'>;
+type SampleItemParts = Omit<LabelsSampleItem, 'n' | 'turn' | 'task'>;
 
 const textItem = (
   kind: 'user' | 'message' | 'final',
@@ -216,9 +217,16 @@ const callItem = (
   form: null,
 });
 
-// Numbers the items from 1, every one in the task's turn.
+// Numbers the items from 1, every one in the task's turn, and marks the
+// first user item as the task, as doc-trial does.
 function sampleItems(items: SampleItemParts[]): LabelsSampleItem[] {
-  return items.map((item, index) => ({ n: index + 1, turn: 1, ...item }));
+  const taskIndex = items.findIndex((item) => item.kind === 'user');
+  return items.map((item, index) => ({
+    n: index + 1,
+    turn: 1,
+    task: index === taskIndex,
+    ...item,
+  }));
 }
 
 // The task as the user turn, and the answer as the focus final message.

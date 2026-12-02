@@ -14,6 +14,7 @@ import type {
 } from '../contract';
 import {
   initialLabelsPageState,
+  isCursorSettled,
   type LabelsAction,
   type LabelsPageState,
   labelsReducer,
@@ -22,6 +23,7 @@ import {
   noteFor,
   placeOf,
   poolShortfall,
+  queueEmptyReason,
   readNoteFor,
   scopeOf,
   visibleExamples,
@@ -120,6 +122,7 @@ function said(n: number, focus: boolean): EvidenceItem {
     kind: 'message',
     judged: true,
     focus,
+    task: false,
     text: `message ${n}`,
     call: null,
     form: null,
@@ -342,6 +345,67 @@ describe('labels page state helpers', () => {
     },
   ])('nextToLabel_$name', ({ rows, from, next }) => {
     expect(nextToLabel(rows, from)).toBe(next);
+  });
+
+  it.each([
+    {
+      name: 'the queue not read',
+      state: () => reduce(readNear(), { type: 'selectRead' }),
+      reason: 'queueReading',
+    },
+    {
+      name: 'the queue failed',
+      state: () =>
+        reduce(readNear(), { type: 'selectRead' }, {
+          type: 'queueFailed',
+          problem: 'unreadable',
+        }),
+      reason: 'queueFailed',
+    },
+    {
+      name: 'the queue empty',
+      state: () =>
+        reduce(readNear(), { type: 'selectRead' }, queueRead([])),
+      reason: 'queueEmpty',
+    },
+    { name: 'rows showing', state: reading, reason: null },
+  ] as const)('queueEmptyReason_$name', ({ state, reason }) => {
+    expect(queueEmptyReason(state())).toBe(reason);
+  });
+
+  it.each([
+    {
+      name: 'the queue not read',
+      state: () => reduce(readNear(), { type: 'selectRead' }),
+      isSettled: false,
+    },
+    {
+      name: 'the queue read, the cursor view not',
+      state: reading,
+      isSettled: false,
+    },
+    {
+      name: 'the cursor view read',
+      state: () =>
+        reduce(reading(), {
+          type: 'readViewRead',
+          example: 'q1',
+          view: readView('q1'),
+        }),
+      isSettled: true,
+    },
+    {
+      name: 'the cursor view failed',
+      state: () =>
+        reduce(reading(), {
+          type: 'readViewFailed',
+          example: 'q1',
+          problem: 'unreadable',
+        }),
+      isSettled: true,
+    },
+  ])('isCursorSettled_InReadMode_$name', ({ state, isSettled }) => {
+    expect(isCursorSettled(state())).toBe(isSettled);
   });
 
   it('placeOf_HoldsOnlyTheIdsAndFilters', () => {
@@ -671,6 +735,30 @@ describe('labelsReducer', () => {
         hasUserMoved: true,
       }),
     ).toBe(before);
+  });
+
+  it('undone_InReadMode_LeavesReadMode', () => {
+    const state = reduce(reading(), {
+      type: 'undone',
+      criterion: 'a-near',
+      example: 'e1',
+      hasUserMoved: false,
+    });
+
+    expect([state.isReading, state.criterion, state.pendingExample]).toEqual([
+      false,
+      'a-near',
+      'e1',
+    ]);
+  });
+
+  it('queueFailed_InReadMode_ClearsTheQueueAndKeepsTheProblem', () => {
+    const state = reduce(reading(), {
+      type: 'queueFailed',
+      problem: 'unreadable',
+    });
+
+    expect([state.queue, state.queueProblem]).toEqual([null, 'unreadable']);
   });
 
   it('writeStartedThenEnded_SetsThenClearsIsWriting', () => {
@@ -1047,6 +1135,18 @@ describe('labelsReducer', () => {
     });
 
     expect([state.readExample, state.readRestore]).toEqual([cursor, restore]);
+  });
+
+  it('readUndone_WithUserMoved_LeavesTheState', () => {
+    const before = reading();
+
+    expect(
+      labelsReducer(before, {
+        type: 'readUndone',
+        example: 'q3',
+        hasUserMoved: true,
+      }),
+    ).toBe(before);
   });
 
   it('toggleJudgeText_StartsClosedThenFlips', () => {

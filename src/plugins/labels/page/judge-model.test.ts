@@ -17,6 +17,7 @@ interface ItemOptions {
   turn?: number;
   judged?: boolean;
   focus?: boolean;
+  task?: boolean;
   name?: string;
   summary?: string;
   form?: EvidenceFormItem[];
@@ -34,6 +35,7 @@ function item(
     kind,
     judged: options.judged ?? true,
     focus: options.focus ?? false,
+    task: options.task ?? false,
     text: hasCall ? null : `${kind} ${n}`,
     call: hasCall
       ? {
@@ -157,11 +159,17 @@ describe('conversationEntries', () => {
     {
       name: 'the opening task is judged in its own slot, later prompts not',
       evidence: [
-        item(1, 'user', { focus: true, judged: false }),
+        item(1, 'user', { focus: true, judged: false, task: true }),
         item(2, 'user', { turn: 2, judged: false }),
       ],
       mode: 'grade',
       shapes: ['user@1*', 'user@2~'],
+    },
+    {
+      name: 'a turn 1 user item the judge does not mark task stays unjudged',
+      evidence: [item(1, 'user', { judged: false })],
+      mode: 'grade',
+      shapes: ['user@1~'],
     },
     {
       name: 'read mode judges every item and focuses none',
@@ -373,6 +381,9 @@ describe('wordDiff', () => {
   // 1,001 words, 2,001 tokens each.
   const TOO_MANY_BEFORE = words(1001, () => 'a');
   const TOO_MANY_AFTER = words(1001, () => 'b');
+  // 1,000 words and a trailing space, 2,000 tokens each: 4,000,000 cells.
+  const AT_CAP_BEFORE = `${words(1000, () => 'a')} `;
+  const AT_CAP_AFTER = `${words(1000, () => 'b')} `;
 
   it.each([
     {
@@ -436,5 +447,15 @@ describe('wordDiff', () => {
     },
   ] as const)('wordDiff_MarksWords_$name', ({ before, after, segments }) => {
     expect(wordDiff(before, after)).toEqual(segments);
+  });
+
+  it('wordDiff_AtTheTableCap_StillDiffsWordByWord', () => {
+    const segments = wordDiff(AT_CAP_BEFORE, AT_CAP_AFTER);
+
+    expect(segments).not.toEqual([
+      { kind: 'removed', text: AT_CAP_BEFORE },
+      { kind: 'added', text: AT_CAP_AFTER },
+    ]);
+    expect(segments.some((segment) => segment.kind === 'same')).toBe(true);
   });
 });
