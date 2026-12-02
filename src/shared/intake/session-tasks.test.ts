@@ -38,9 +38,7 @@ function withItem(fields: Record<string, unknown>): string {
 
 function withoutField(field: string): string {
   return showJson([
-    Object.fromEntries(
-      Object.entries(SECOND).filter(([key]) => key !== field),
-    ),
+    Object.fromEntries(Object.entries(SECOND).filter(([key]) => key !== field)),
   ]);
 }
 
@@ -82,7 +80,7 @@ describe('parseSessionTasks', () => {
       field: 'kind',
     },
     {
-      name: 'another row\'s ledger',
+      name: "another row's ledger",
       json: showJson([], { ledger: 'row-8' }),
       field: 'ledger',
     },

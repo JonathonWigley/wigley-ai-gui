@@ -2086,6 +2086,7 @@ describe('workflowMainPart › declared workflows', () => {
     async ({ claim, step }) => {
       const workflow = startWorkflowPart({ selfTest: true });
       addDeclared(workflow, sampleDeclared('large'));
+      workflow.scriptTasks([]);
       await workflow.openS1();
       if (claim !== null) {
         await workflow.agentEvent(skill(claim, ''));

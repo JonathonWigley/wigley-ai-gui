@@ -373,10 +373,9 @@ describe('checklistHookHandler', () => {
       tasksReadable: () => readable,
     });
 
-    const reply = await handler(
-      { id: 's1' } as Parameters<typeof handler>[0],
-      { mode: 'edit' },
-    );
+    const reply = await handler({ id: 's1' } as Parameters<typeof handler>[0], {
+      mode: 'edit',
+    });
 
     expect(reply).toMatchObject({ reported: false, tracked: false });
   });

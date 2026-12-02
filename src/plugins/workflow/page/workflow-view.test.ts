@@ -666,7 +666,7 @@ describe('workflow view over several workflows', () => {
           title: 'Tasks',
           items: [
             { text: 'a', state: 'done' },
-            { text: 'b', state: 'pending' },
+            { text: 'b', state: 'paused' },
           ],
         },
       },
