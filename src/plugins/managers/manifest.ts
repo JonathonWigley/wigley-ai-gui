@@ -4,16 +4,18 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // Manager sessions: a row tagged as a manager holds worker rows, linked when the manager starts them with
 // `start_session` or attached by hand, and a worker's forms go to its manager first through sessions' presenter
 // route. Its main part keeps the roles and links in `managers.json` and the `managers.state` slot, ends a link at the
-// close of either row, sends a running manager a report each time one of its workers stops, gives each worker a note
+// close of either row or the end of a connected session, sends a running manager a report each time one of its workers stops, gives each worker a note
 // naming its manager, with the rules the manager set with its `set_worker_rules` tool, at each of the worker's process
 // starts, and tells a worker once when its link or its manager's rules change: at once while it runs, else the worker
 // is owed the note, which leads its next turn-starting message through chat's send prefix, never as a message of its
 // own, and a clear of the worker drops. A tag sets the session's model and effort from the `model` and `effort`
 // settings. Main also reads each tagged manager's initiatives from the intake tool's ledgers (`intake ledgers` and
-// `intake show`, read only) into the `managers.initiatives` keyed slot. Its page part draws the Managers section at the
+// `intake show`, read only) into the `managers.initiatives` keyed slot, and offers a drive run the `managers.seed` and
+// `managers.setRules` fixtures. Its page part draws the Managers section at the
 // top of the side bar, each worker nested under its manager, with the row tags, a manager's foot line and a worker's
 // slim line (its running time or idle, context, model and effort), and runs the commands. It names `sessions` for the
-// rows, their section, tags, close, close guards, projects, the presenter route and the `set_worker_rules` tool, and
+// rows, their section, tags, close, end, close guards, projects, the presenter route, the `set_worker_rules` tool and
+// the seed's connected sessions, and
 // `chat` for the launch, close, clear and turn-end events, the end of chat's restore, a worker's replies, a manager's
 // running and the report's send, a manager's controls and their pick, the row instructions that carry a worker's note,
 // the send prefix that carries a worker's owed link note, and the agent that called `set_worker_rules`. It names

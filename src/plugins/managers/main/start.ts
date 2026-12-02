@@ -1,3 +1,4 @@
+import type { Disposable } from '../../../contracts/disposable';
 import type {
   MainApi,
   MainPart,
@@ -39,6 +40,7 @@ import layoutTypes from '../layouts/layout.d.ts?raw';
 import { managersManifest } from '../manifest';
 import { closeExemption } from './close-exemption';
 import { registerDemoSteps } from './demo-steps';
+import { addDriveActions } from './drive-actions';
 import { createManagerHooks } from './hooks';
 import {
   createInitiativesWatch,
@@ -78,6 +80,9 @@ type ManagersApi = MainApi<
 >;
 
 type ManagersMethod = keyof ManagersChannel['invoke'] & string;
+
+// How long `managers.seed` waits for a row's host session id.
+const HOST_SESSION_ID_WAIT_MS = 10_000;
 
 type ChangedOutcome = Extract<ManagersOutcome, { kind: 'changed' }>;
 
@@ -347,7 +352,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         }
       });
 
-    api.channel.handle('toggleManager', (rowId) =>
+    // The page's calls, which the drive's `managers.seed` runs too.
+    const pageToggleManager = (rowId: string): Promise<void> =>
       invoked(
         'toggleManager',
         rowId,
@@ -369,10 +375,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
             managerControls.tagged(rowId);
           }
         },
-      ),
-    );
+      );
 
-    api.channel.handle('attach', (rowId, managerId) =>
+    const pageAttach = (
+      rowId: string,
+      managerId: string | null,
+    ): Promise<void> =>
       invoked(
         'attach',
         rowId,
@@ -383,8 +391,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
             ? `worker detached: ${titleOf(rowId)}`
             : `worker attached: ${titleOf(rowId)} → ${titleOf(managerId)}`,
         ],
-      ),
-    );
+      );
+
+    api.channel.handle('toggleManager', pageToggleManager);
+    api.channel.handle('attach', pageAttach);
 
     api.channel.handle('toggleAnswers', (rowId) =>
       invoked(
@@ -448,7 +458,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       });
     });
 
-    // A user close, a connected row's included, and chat's own closes; the second event of one close finds nothing.
+    // A user close, a connected row's included, chat's own closes and a session's end, which is how a connected
+    // session's row goes; the second event of one close finds nothing.
     // The closed row hears no link note and is owed none. A worker's close is told before its link is dropped, so a
     // listener reading `managers.state` still finds the link.
     const closed = ({ sessionId }: { sessionId: string }): void => {
@@ -478,6 +489,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       });
     };
     api.events.on('sessions.closed', closed);
+    api.events.on('sessions.ended', closed);
     api.events.on('chat.sessionClosed', closed);
 
     // A cleared worker's fresh process carried the current note in its row instructions, so it is owed none.
@@ -567,10 +579,64 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }),
     );
 
+    // Resolves to the row's host session id once `sessions.rows` holds one.
+    const hostSessionIdOf = (rowId: string): Promise<string> =>
+      new Promise((resolve, reject) => {
+        let timer: number | null = null;
+        let heard: Disposable | null = null;
+        const settled = (): boolean => {
+          const hostSessionId = rows.get(rowId)?.hostSessionId ?? null;
+          if (hostSessionId === null) {
+            return false;
+          }
+          if (timer !== null) {
+            services.timers.clear(timer);
+          }
+          heard?.dispose();
+          resolve(hostSessionId);
+          return true;
+        };
+        if (settled()) {
+          return;
+        }
+        heard = rows.on((changedRowId) => {
+          if (changedRowId === rowId) {
+            settled();
+          }
+        });
+        timer = services.timers.set(() => {
+          heard?.dispose();
+          reject(new Error(`row ${rowId} has no host session id`));
+        }, HOST_SESSION_ID_WAIT_MS);
+      });
+
+    let driveActions: Disposable | null = null;
+    if (api.drive !== null) {
+      driveActions = addDriveActions(api.drive, {
+        homeDir: services.homeDir,
+        paths: services.paths,
+        files: services.files,
+        launch: (projectDir, title) =>
+          chat.launch({
+            projectDir,
+            profile: 'work',
+            message: { text: title, images: [] },
+          }),
+        closeSessionsIn: (projectDir) => chat.closeSessionsIn(projectDir),
+        connect: (info) => sessions.connect(info),
+        activate: (rowId) => sessions.activate(rowId),
+        hostSessionIdOf,
+        setRules: rulesSet,
+        tagManager: pageToggleManager,
+        attach: pageAttach,
+      });
+    }
+
     return {
       commands: {},
       async dispose() {
         isStopped = true;
+        driveActions?.dispose();
         initiativesWatch.dispose();
         controlsHeard.dispose();
         rowInstructions.dispose();

@@ -1,6 +1,6 @@
 # 14 — A managers.seed drive action and a connected-row attach check
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: deep · lifecycle and async across chat, sessions and managers state: connected-session handles, awaited row waits with a 10 s timeout, and a new `sessions.ended` listener that edits the saved links
 Wave: 3 · Depends on: 06 (both list `src/plugins/managers/main/start.ts`)

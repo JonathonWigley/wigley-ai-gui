@@ -478,6 +478,18 @@ describe('managersMainPart', () => {
       ],
     },
     {
+      given: "a connected worker's session ended loses its link",
+      run: async (part: Part) => {
+        part.rows.delete('w');
+        await part.emit('sessions.ended', { sessionId: 'w' });
+      },
+      state: { ...LINKED, workers: {} },
+      released: [],
+      workerClosed: [
+        { workerRowId: 'w', managerRowId: 'm', managerTitle: 'Docs' },
+      ],
+    },
+    {
       given: 'a worker closed by the user, then by chat, emits once',
       run: async (part: Part) => {
         part.rows.delete('w');
@@ -772,13 +784,32 @@ describe('managersMainPart', () => {
     expect(part.lines()).toEqual(test.lines);
   });
 
-  it('restore_DropsGoneRows', async () => {
-    const part = await startPart({
+  it.each([
+    {
+      given: 'a manager, its row gone',
       rows: ['r1'],
-      file: JSON.stringify({
+      file: {
         managers: { gone: { answersForms: false, workerRules: '' } },
         workers: {},
-      }),
+      },
+      state: EMPTY_MANAGERS_STATE,
+    },
+    {
+      given: "a connected worker's link, its row gone",
+      rows: ['m'],
+      file: {
+        managers: { m: { answersForms: false, workerRules: '' } },
+        workers: { c: 'm' },
+      },
+      state: {
+        managers: { m: { answersForms: false, workerRules: '' } },
+        workers: {},
+      },
+    },
+  ])('restore_DropsGoneRows: $given', async (test) => {
+    const part = await startPart({
+      rows: test.rows,
+      file: JSON.stringify(test.file),
     });
     await flush();
 
@@ -786,10 +817,10 @@ describe('managersMainPart', () => {
     await flush();
 
     expect({ slot: part.slot(), lines: part.lines() }).toEqual({
-      slot: EMPTY_MANAGERS_STATE,
+      slot: test.state,
       lines: ['dropped 1 links of rows gone since the last run'],
     });
-    expect(parsed(await part.fileAfterStop())).toEqual(EMPTY_MANAGERS_STATE);
+    expect(parsed(await part.fileAfterStop())).toEqual(test.state);
   });
 
   // Breaks if the demo's links reach the file, the demo shows a real manager, a page call changes a demo row, a demo

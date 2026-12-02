@@ -528,10 +528,6 @@ User-facing features, those other work builds on first.
   `collect_last_round`: it keeps managing and collects between rounds of work. That line cannot go in first: the relay
   README's draft rule says to call `collect_last_round` again after every draft, and ending the turn instead releases
   the worker forms handed off into it to the user unreviewed (`src/plugins/forms/main/review.ts` turn-end release).
-- **A `managers.seed` drive action** — *agent-ready*: no drive action sets up a manager, a worker and a held round, so
-  a live check of managers fakes its fixture by hand (task 09's render held a round with a fake cold start and
-  `chat.holdCompactions`). AGENTS.md § Running and testing says a plugin offers its fixtures through `api.drive`. One
-  `managers.seed` action (tag a manager, attach a worker, hold a round) would make the managers live checks repeatable.
 - **Read-only Chat tab for terminal sessions** — *needs a feature plan*: a Chat tab for sessions started in a
   terminal, following the session's transcript file.
 - **"Always allow" on a chat permission card** — *needs a feature plan*: writes the rule to the project's local Claude
