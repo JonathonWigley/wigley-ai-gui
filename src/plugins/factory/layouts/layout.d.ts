@@ -1,8 +1,8 @@
 import type {
   BaseKit,
   DotStatus,
+  FindingCardInput,
   PromptActionInput,
-  TagTone,
 } from '../../../shared/page/layout-host/kit';
 
 // The contract of a Factory layout. Each part appends its root element to `parent` and returns it; the app sets
@@ -24,7 +24,6 @@ import type {
 //     each render.
 //   - `div.factory-card-pane` in the end pane, the pane that scrolls; the app draws `card`, then `decision`, into it
 //     when the finding or its data changes.
-// - `evidence` → `div.factory-evidence-slot`; the app draws `evidence` into it.
 // - `reasonBox` places the app's reason frame (`factory-reason`) and returns it; the app keeps the one frame and its
 //   input across every redraw.
 // Each slot places once per draw: a slot called twice throws `<slot> placed twice`, which fails the part, so it draws
@@ -105,69 +104,24 @@ export interface FindingItemInput {
   markTone: MarkTone;
   isCursor: boolean;
 }
-// One edit of a proposal: `path` with the home folder as `~`; `diff` is a `diff` fence, drawn with
-// `kit.markdown(parent, diff, 'factory-diff', { liveFences: false })`.
-export interface EditInput {
-  path: string;
-  diff: string;
-}
-export type ProposalInput =
-  | { kind: 'edits'; edits: readonly EditInput[]; isStale: boolean }
-  | { kind: 'text'; text: string }
-  | null;
-// One session a finding came from: the id's first 8 characters, the date as `Nov 26`, and its note.
-export interface SessionInput {
-  id: string;
-  date: string;
-  note: string;
-}
-// The finding's card. `kindLine`: `<kind> · from <N> sessions`. Every markdown text is drawn with
-// `{ liveFences: false }`.
+// The finding's card: its title, `kindLine` `<kind> · from <N> sessions`, and `card`, drawn with
+// `kit.findingCard(parent, card)`.
 export interface CardInput {
   title: string;
   kindLine: string;
-  finding: string;
-  sessions: readonly SessionInput[];
-  proposal: ProposalInput;
-  signal: string | null;
-  onApprove: string;
+  card: FindingCardInput;
 }
-// One trial arm: `percent` the bar's fill (0–100), `text` `<k> of <n>`.
-export interface BarInput {
-  percent: number;
-  text: string;
-}
-// One trial cell; a null arm draws `no result` and no bar.
-export interface TrialCellInput {
-  case: string;
-  isHold: boolean;
-  control: BarInput | null;
-  treatment: BarInput | null;
-}
-// A trial's cells of one model, in the order the cells name each model first.
-export interface TrialModelInput {
-  model: string;
-  cells: readonly TrialCellInput[];
-}
-export type EvidenceInput =
-  | {
-      kind: 'trial';
-      met: boolean;
-      line: string;
-      cost: string;
-      models: readonly TrialModelInput[];
-    }
-  | { kind: 'grade'; label: string; tone: TagTone; source: string }
-  | { kind: 'untested'; reason: string }
-  | { kind: 'notice'; reason: string };
 // The decision area. `queue`: a card draws Approve, Reject and Keep watching; a notice draws Revert this change and
 // Leave it applied. `held`: the saved decision, whose Button is `primary`. `canRevert`: false for a notice whose status
 // is `rejected`, which draws no Revert and reads `Seen`. `failure`: the last apply's error, drawn as an error Card.
+// `noticeReason`: why a notice was committed without review, drawn as the muted line
+// `Committed without review: <noticeReason>` above the buttons; null on a card.
 export interface DecisionInput {
   queue: 'card' | 'notice';
   held: 'approve' | 'reject' | 'keep' | 'revert' | null;
   canRevert: boolean;
   failure: string | null;
+  noticeReason: string | null;
 }
 // The summary's line, and whether a later task has a finding to decide.
 export interface SummaryInput {
@@ -222,9 +176,6 @@ export interface WalkKit extends FactoryKit {
   split(parent: HTMLElement): HTMLElement;
   bottom(parent: HTMLElement): HTMLElement;
 }
-export interface CardKit extends FactoryKit {
-  evidence(parent: HTMLElement): HTMLElement;
-}
 export interface DecisionKit extends FactoryKit {
   reasonBox(parent: HTMLElement): HTMLElement;
 }
@@ -233,7 +184,7 @@ export interface DecisionKit extends FactoryKit {
 // drawn into app-owned containers once per layout set; every other part on each render that shows it. Kit scopes:
 // `overview`, `header`, `empty`, `attention`, `stats`, `columns`, `taskRow` and the overview's `bottomBar`
 // `factory.overview`; `walk`,
-// `walkHeader`, `findingItem`, `card`, `evidence`, `decision` and the walk's `bottomBar` `factory.walk`; the summary's
+// `walkHeader`, `findingItem`, `card`, `decision` and the walk's `bottomBar` `factory.walk`; the summary's
 // `walkHeader`, `summary` and `bottomBar` `factory.summary`; `confirmSheet` `factory.confirm`; `applySheet`
 // `factory.sheet`. Every input is plain data: no part reads the `factory.state` slot.
 export interface FactoryLayout {
@@ -268,12 +219,7 @@ export interface FactoryLayout {
     input: FindingItemInput,
     kit: FactoryKit,
   ): HTMLElement;
-  card?(parent: HTMLElement, input: CardInput, kit: CardKit): HTMLElement;
-  evidence?(
-    parent: HTMLElement,
-    input: EvidenceInput,
-    kit: FactoryKit,
-  ): HTMLElement;
+  card?(parent: HTMLElement, input: CardInput, kit: FactoryKit): HTMLElement;
   decision?(
     parent: HTMLElement,
     input: DecisionInput,

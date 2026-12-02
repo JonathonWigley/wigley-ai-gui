@@ -15,6 +15,7 @@ import {
   type FactoryTaskResult,
   type FactoryTaskRow,
 } from '../contract';
+import { untestedCard } from '../factory-card.test-support';
 import { joinSchedule, LATE_MS, weekStartOf } from './schedule-join';
 
 // Every instant is built from UTC ISO strings and fixed offsets, so none comes from the local `Date` code under
@@ -113,14 +114,11 @@ function candidate(
     severity: null,
     status: queue === 'card' ? 'carded' : 'committed',
     queue,
-    finding: `${slug} finding`,
     sessions: [],
-    proposal: null,
     draft: 'fresh',
-    evidence: { kind: 'untested', reason: 'no trial' },
-    signal: null,
-    on_approve: 'Commits the edit.',
     commit: null,
+    notice_reason: queue === 'notice' ? 'a fact fix' : null,
+    card: untestedCard(`${slug} finding`),
   };
 }
 

@@ -10,6 +10,10 @@ changes for the user.
 
 - The findings card: a shared primitive every layout draws with `kit.findingCard`, showing a factory or hill-climb finding's change, why, performance, confidence, risk and folded sources. The gallery shows its three kinds.
 
+### Changed
+
+- The Factory walk shows each finding as the findings card: what changes, why, performance beside confidence, risk, and sources folded shut. The app reads report schema `factory.report/2`; a layout's `evidence` part is gone, and its `card` part draws the finding with `kit.findingCard`.
+
 ## 1.21.1 — 2026-12-01
 
 ### Fixed

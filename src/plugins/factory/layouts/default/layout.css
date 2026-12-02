@@ -318,11 +318,6 @@
   min-width: 0;
 }
 
-.factory-card .md-diff {
-  max-width: 100%;
-  overflow-x: auto;
-}
-
 .factory-card-title {
   font-size: var(--wg-text-14);
   font-weight: var(--wg-weight-semibold);
@@ -334,117 +329,11 @@
   margin: var(--wg-space-0_5) 0 0;
 }
 
-.factory-section {
-  margin-top: var(--wg-space-4);
-}
-
 .factory-section-head {
   color: var(--wg-fg-secondary);
   font-size: var(--wg-text-12);
   font-weight: var(--wg-weight-semibold);
   margin: 0 0 var(--wg-space-1);
-}
-
-.factory-section p {
-  margin: 0 0 var(--wg-space-1);
-}
-
-.factory-session {
-  display: flex;
-  gap: var(--wg-space-2);
-}
-
-.factory-session-id,
-.factory-path {
-  font-family: var(--wg-font-mono);
-}
-
-.factory-path {
-  color: var(--wg-fg-tertiary);
-  font-size: var(--wg-text-12);
-}
-
-.factory-edit-path {
-  align-items: center;
-  display: flex;
-  gap: var(--wg-space-2);
-}
-
-/* Evidence: a trial's grid of bars, a grade, an untested box. */
-.factory-trial-head {
-  align-items: center;
-  display: flex;
-  gap: var(--wg-space-2);
-}
-
-.factory-trial-head .factory-muted {
-  flex: none;
-  white-space: nowrap;
-}
-
-.factory-trial-model {
-  color: var(--wg-fg-secondary);
-  font-size: var(--wg-text-12);
-  font-weight: var(--wg-weight-semibold);
-}
-
-.factory-trial {
-  align-items: center;
-  column-gap: var(--wg-space-3);
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
-  row-gap: var(--wg-space-1);
-}
-
-.factory-trial-head-cell {
-  color: var(--wg-fg-tertiary);
-  font-size: var(--wg-text-12);
-}
-
-.factory-trial-case {
-  align-items: center;
-  display: flex;
-  gap: var(--wg-space-1);
-}
-
-.factory-trial-arm {
-  align-items: center;
-  display: flex;
-  font-variant-numeric: tabular-nums;
-  gap: var(--wg-space-2);
-}
-
-.factory-bar {
-  background: var(--wg-block-background);
-  border-radius: var(--wg-radius-sm);
-  display: block;
-  flex: 1 1 auto;
-  height: var(--wg-space-1_5);
-  overflow: hidden;
-}
-
-.factory-bar-fill {
-  display: block;
-  height: 100%;
-  width: calc(var(--factory-bar-share) * 100%);
-}
-
-.factory-bar-fill--control {
-  background: var(--wg-fg-tertiary);
-}
-
-.factory-bar-fill--treatment {
-  background: var(--wg-status-success);
-}
-
-.factory-bar-text {
-  font-size: var(--wg-text-12);
-}
-
-.factory-untested {
-  border: 1px dashed var(--wg-border-strong);
-  border-radius: var(--wg-radius-md);
-  padding: var(--wg-space-2) var(--wg-space-3);
 }
 
 /* The decision area, over a rule. */

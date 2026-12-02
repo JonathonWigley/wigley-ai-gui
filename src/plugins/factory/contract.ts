@@ -9,7 +9,7 @@ import type { CommandKey } from '../../contracts/commands';
 import type { ChannelShape } from '../../contracts/plugin';
 import type { SlotKey } from '../../contracts/state';
 
-export const FACTORY_REPORT_SCHEMA = 'factory.report/1';
+export const FACTORY_REPORT_SCHEMA = 'factory.report/2';
 export const FACTORY_DECISIONS_SCHEMA = 'factory.decisions/1';
 
 // Contract A: `report.py report`'s stdout. `week_start`: the Monday on or
@@ -47,7 +47,8 @@ export interface FactoryRun {
 }
 
 // One queued finding: a card, or a notice of an item committed without the
-// user. `on_approve`: one sentence on what approving does.
+// user. `notice_reason`: why a notice was committed without review, null on a
+// card. `card`: the findings card the report assembled.
 export interface FactoryCandidate {
   slug: string;
   title: string;
@@ -55,14 +56,11 @@ export interface FactoryCandidate {
   severity: 'high' | 'medium' | 'low' | null;
   status: 'carded' | 'committed' | 'promoted' | 'rejected';
   queue: 'card' | 'notice';
-  finding: string;
   sessions: FactorySession[];
-  proposal: FactoryProposal | null;
   draft: 'fresh' | 'stale' | 'missing';
-  evidence: FactoryEvidence;
-  signal: string | null;
-  on_approve: string;
   commit: string | null;
+  notice_reason: string | null;
+  card: FactoryCard;
 }
 
 // A session a finding came from; `note` is its occurrence line.
@@ -72,39 +70,54 @@ export interface FactorySession {
   note: string;
 }
 
-// `edits`: exact-text edits, each `old` occurring once in `path`. `text`: a
-// watch report item's text.
-export type FactoryProposal =
-  | {
-      type: 'edits';
-      target: string;
-      edits: { path: string; old: string; new: string }[];
-    }
-  | { type: 'text'; text: string };
+export interface FactoryCard {
+  headline: string;
+  changes: { today: string[]; after: { text: string; new: boolean }[] };
+  why: { problem: string; seen: string };
+  performance: FactoryCardPerformance;
+  confidence: { level: 'low' | 'medium' | 'high'; why: string } | null;
+  risk: string | null;
+  sources: FactoryCardSources;
+}
 
-export type FactoryEvidence =
+export type FactoryCardPerformance =
   | {
       kind: 'trial';
-      met: boolean;
-      line: string;
-      cost_usd: number;
-      cells: FactoryTrialCell[];
+      stale: boolean;
+      rows: FactoryCardTrialRow[];
+      would_show: null;
     }
   | {
-      kind: 'grade';
-      grade: 'measured' | 'abstract' | 'practice';
-      source: string;
+      kind: 'untested';
+      stale: boolean;
+      line: string;
+      would_show: string | null;
     }
-  | { kind: 'untested'; reason: string }
-  | { kind: 'notice'; reason: string };
+  | {
+      kind: 'pairwise';
+      stale: boolean;
+      line: string;
+      rows: { case: string; wins: number; ties: number; n: number }[];
+    };
 
-// One trial cell; `control` and `treatment` are `[k, n]`: k passes of n runs.
-export interface FactoryTrialCell {
-  model: string;
+// One trial case; `before` and `after` are `[k, n]`: k passes of n runs.
+export interface FactoryCardTrialRow {
   case: string;
-  role: 'improve' | 'hold' | null;
-  control: [number, number] | null;
-  treatment: [number, number] | null;
+  model: string | null;
+  role: 'improve' | 'hold';
+  before: [number, number] | null;
+  after: [number, number] | null;
+}
+
+// `edits[].path` holds the home folder as `~`.
+export interface FactoryCardSources {
+  decision: string | null;
+  edits: { path: string; old: string; new: string }[];
+  draft_text: string | null;
+  occurrences: { date: string; note: string; new: boolean }[];
+  not_checked: string[];
+  disprove: string | null;
+  counts: string[];
 }
 
 // One line shared by the week's run notes and untested reasons, with the
