@@ -301,6 +301,11 @@ plugin features need.
   alias of `/clear` for every row. So one harness's alias clears the rows of other harnesses and shadows a native
   command of another harness with the same name. Task 12 of lane H chose this global slash-command pattern on purpose.
   Decide per-row scoping (an alias that applies only to rows of its harness) when a second harness lands.
+- **Chat's worktree note reads only Claude's `Bash` tool** — *needs a decision*: `noteBashCommand`
+  (`src/plugins/chat/main/chat-sessions.ts`, about line 2350) notes a worktree only from a tool entry named `Bash`, and
+  `worktree-name.ts` matches only `.claude/worktrees/<name>/`. An ACP agent's shell tool has its own name (ACP kind
+  `execute`), so its sessions note no worktree. To decide: a harness-declared shell tool name and worktree folder, or
+  the ACP kind. Source: the ACP adapter plan (`docs/features/acp-adapter/design.md`).
 - **The docs write guard and a `--harness claude` drive run** — *needs a decision*: in a drive run with
   `--harness claude` the guard (`guardFolders`, `src/plugins/docs/main/doc-files.ts:447-468`) admits the user's real
   `~/.claude*`, because the adapter resolves `configDir` against the agent home, and refuses a create in the run

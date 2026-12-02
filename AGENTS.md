@@ -72,8 +72,8 @@ goals; a change that closes one off is redesigned, and an existing gap found whi
   composition root, so adding one is a new adapter and features carry no `process.platform` checks. Login start
   (`LoginStart`, the session host starting at login for scheduled tasks) is one such seam, with a no-op adapter on
   Windows until its follow-up lands.
-- **Any agent harness and model, eventually.** Claude Code is the first adapter behind `AgentHarness`; Codex,
-  wigley-harness and other models follow. Only the seams are built now, and no knowledge of one harness — its CLI,
+- **Any agent harness and model.** Claude Code and the ACP adapter (Auri, `wigley-harness`, and any other agent that
+  speaks ACP) sit behind `AgentHarness`, and no knowledge of one harness — its CLI,
   events, session controls, environment variables, model names — lives outside its adapter, so a new harness or
   model is a new adapter folder.
 - **One user, no backwards compatibility.** The user is the app's only user and updates the app and
@@ -136,6 +136,10 @@ src/shared/      implementation both processes use (CommandRegistry, the plugin 
                  preview draw
   file-url.ts    what `layout-url.ts` and `data-url.ts` share: per-segment encoding, scheme and revision checks,
                  and per-segment decoding that refuses an encoded `/`
+  hosted-agent/  what every harness adapter over the session host shares: the pending pipe, the pipe forwarder, the
+                 hosted-session shell with its permission waiting map, the attach skeleton, the fold effect types and
+                 replay assembler, and the busy-refusal text manager controls match → main-side only, no electron
+                 import; `docs/features/acp-adapter/design.md` § Shared hosted-session parts
   agent-forms/   the agent form lifecycle every agent form type shares (forms' rounds, the primer, the audio
                  picker): the service with
                  its per-session open form, deadline, re-attach and hand-back, its optional auto-answer
@@ -431,6 +435,11 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  Claude's `permission_prompt` MCP tool, routed to the session's process; an empty `command` looks
                  `claude` up on PATH, then in `~/.local/bin`) → the only place the app spawns `claude`;
                  `docs/features/agent-harnesses/design.md`
+  acp/           manifest.ts (the `agents` setting: one entry per ACP agent, Auri built in), main/ (one `AgentHarness`
+                 per entry, registered through `services.agentHarnesses`: the JSON-RPC framing and ACP types against
+                 one pinned schema (`wire/`), the decoder and fold of session updates, Auri's `_auri/` dialect, the
+                 permission answers on the pipe, `auri --prompt` and `auri auth` for Auri) → the only place the app
+                 spawns an ACP agent; `docs/features/acp-adapter/design.md`
   forms/         manifest.ts, contract.ts, main/ (the round form type, its MCP tools, the preview round; the
                  review hold (`review.ts`): a round whose presenter route reviews is held, published in the
                  `forms.held` slot, and its presenting session gets a hand-off message by `sendIntoTurn`, else `send`,
@@ -1157,7 +1166,7 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   Recommended in the accent, and Accept (Enter) takes it: the user ruled out folding the alternatives away, since
   it biased answers toward the recommendation. A deferral action shows its `action_reasons` entry under its header;
   the tool asks for the entry of the recommended action, and accepts one for any deferral action the origin offers.
-- **An agent harness** — Claude Code today, Codex and wigley-harness next — is an adapter behind `AgentHarness` in
+- **An agent harness** — Claude Code, and Auri and any ACP agent through the `acp` plugin — is an adapter behind `AgentHarness` in
   `src/contracts/agent.ts`, which a harness plugin registers through the main service `services.agentHarnesses`
   (the `claude-code` plugin registers Claude's); the registry publishes each harness's label and declarations in
   `core.agentHarnesses`, and no code outside a harness's plugin names its CLI, files, environment or ids

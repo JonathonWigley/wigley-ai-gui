@@ -73,6 +73,14 @@ and no MCP: every harness fact a queued run needs arrives in its spawn.
   (`command_lifecycle` in an end state) and the turn end's list of the messages it took in (`user_message_uuids`), and
   the line that lists background work (`system/background_tasks_changed`) with the kinds that count (`local_agent`).
   A part whose fields are null is off.
+- A rule's key may be a dotted path (`params.activity`), read from the line's root one object at a time; a plain key
+  is the one-segment case. The ACP adapter's Auri rule reads `_auri/activity`'s nested `params.activity` this way
+  (`docs/features/acp-adapter/design.md` § Turns and the session host).
+- **The response part** (since protocol 7) closes a message on a request's answer: a stdin line whose `requestKey`
+  (`method`) is one of its values opens a message under the line's `idKey` (`id`, a string), and a stdout line with no
+  `requestKey` whose `idKey` names an open message closes it, a result and an error alike. A stdout line that carries
+  the `requestKey` never closes one, since the agent's own requests have their own id space. A plain ACP agent's rule
+  opens on `session/prompt` and closes on its response.
 - The adapter also hands it **dropped keys**: JSON key paths from a stdout line's root (for Claude, the settings copies
   in one control reply, which hold the profile's `env` values). The host drops them from the line before it logs or
   delivers it, so a replay reads what a live subscriber read. It reads them from the one parse each stdout line gets
@@ -235,6 +243,7 @@ any older one fired.
 - `setPending`, `listRuns`, `forgetRuns`, and the pushed `runStarted` — the pending queue (§ Pending runs), since
   protocol 4. The client sends its pending list again on each connect.
 - `needsClient` on a pending entry, and its drop rule (§ Pending runs) — since protocol 5.
+- The idle rule's dotted-path keys and its response part (§ The host) — since protocol 7.
 
 Each hosted process's OS pid reaches the app: `subscribe`'s reply carries `pid` (null when it has none), and the host
 sends the connection that spawned a process `{ type: 'spawned', id, pid }` once the OS reports it (both since

@@ -68,8 +68,9 @@ interview on 2026-10-23; this file is the record of both.
 ```
  Space b n ─► start prompt (overlay): project (each project in settings, then Other folder… for the folder step:
                  │                     the app's recent folders and every folder the harness has sessions in, newest
-                 │                     first, or the folder dialog), then profile
-                 │                     (skipped when the project fixes one, or with one profile), then sign-in when that
+                 │                     first, or the folder dialog), then profile, grouped under each agent
+                 │                     (skipped with one profile in all; a project's pinned profile is its agent's only
+                 │                     row, the cursor on it), then sign-in when that
                  │                     profile is signed out, then a new session or one of the project's or folder's
                  │                     saved sessions to resume; a registered resume section sits at the top of the
                  │                     project and session steps (`docs/features/session-log/design.md`,
@@ -104,8 +105,9 @@ interview on 2026-10-23; this file is the record of both.
 ## Agent harness seam
 
 - `src/contracts/agent.ts` holds `AgentHarness`, `AgentProcess`, `ChatEntry` and `SessionControl`, replacing the
-  one-shot `AgentClient`. The ACP adapter (`src/main/acp/`), the mock agent (`src/mock-agent/`, its Forge entry) and
-  `@agentclientprotocol/sdk` are removed; ACP comes back as an adapter of this contract if a later harness needs it.
+  one-shot `AgentClient`. The first ACP adapter (`src/main/acp/`), the mock agent (`src/mock-agent/`, its Forge entry) and
+  `@agentclientprotocol/sdk` were removed; ACP is back as the `acp` plugin's adapter of this contract, with no SDK
+  (`docs/features/acp-adapter/design.md`).
 - The Claude adapter is `src/plugins/claude-code/main/`, the only place the app builds the `claude` command; the session host
   (`docs/features/session-host/design.md`) spawns it. It runs the installed CLI,
   one long-lived process per session, in stream-json mode, with the user's own login, plugins, skills and hooks. It

@@ -5,7 +5,7 @@
 - **Intent** — what the harness seams are for.
 - **Registry** — how a harness reaches the app, and how plugins and pages see it.
 - **The claude-code plugin** — Claude Code as one plugin among harnesses, and the services it needs.
-- **Profiles and the default harness** — who owns profiles, and how a new session picks its harness.
+- **Profiles and the agent of a session** — who owns profiles, and how a new session picks its agent.
 - **Joining an app-started session** — the row id in the relay's hello.
 - **Permission prompts** — the adapter owns the MCP route and the reply.
 - **One-shot asks** — `AgentHarness.ask`, a prompt with no tools and no session, and Claude Code's isolated run of it.
@@ -15,7 +15,8 @@
 
 ## Intent
 
-Claude Code is the first harness; Codex and wigley-harness follow. A new harness is a new plugin folder that
+Claude Code is the first harness. Auri (`wigley-harness`), Codex and any other agent that speaks ACP follow through
+one adapter (`docs/features/acp-adapter/design.md`). A new harness is a new plugin folder that
 registers an adapter, and no code outside that folder names a harness's CLI, files, environment variables, control ids
 or output format. Every decision below serves that.
 
@@ -49,24 +50,35 @@ or output format. Every decision below serves that.
 - In a run whose harness is the fake (the self-test, a drive run on the fake), the composition root registers the fake
   under its own id `fake` and leaves `claude-code` out of the built-in plugins, so no run spawns a real `claude`.
 
-## Profiles and the default harness
+## Profiles and the agent of a session
 
 - Each harness plugin owns its profiles (name and config folder) as its own setting. A profile carries its harness by
   where it lives. Chat, usage and docs read every harness's profiles from the registry.
 - Profile names are unique across harnesses, so a project's pinned profile, recent folders and saved sessions keep
   naming a profile by name alone. When two harnesses declare one name, the first registered keeps it and the
   registry logs the clash.
-- Chat's `defaultHarness` setting (default `claude`) picks the harness of a new session; the start prompt's profile
-  step lists that harness's profiles. A project that pins a profile runs on that profile's harness. A resumed or
-  re-attached session runs on the harness it was saved with. More start-prompt choices wait until a second harness
-  exists.
+- Every new session picks its agent, so a problem in one agent never blocks work. The start prompt's Profile step
+  lists every listed harness's profiles, grouped under each harness's label (a `pickerHeading` per harness), and the
+  picked profile names the harness. A harness with no profiles shows no group; the prompt reports only when no
+  harness has any. The step is skipped when exactly one profile exists across every harness.
+- The cursor starts on the profile last used in that folder, else on the first profile of chat's `defaultHarness`
+  setting (default `claude`), else on the first row. `defaultHarness` places the cursor and gives
+  `chat.defaultProfile` its harness; it never hides another harness, and a missing or profile-less default harness no
+  longer stops the prompt.
+- A project that pins a profile pins it within that profile's harness: the step still shows the other harnesses'
+  profiles, the pinned profile is the only row under its own harness, and the cursor starts on it.
+- A resumed or re-attached session runs on the harness it was saved with.
+- The start prompt's steps and rows stay open to more kinds: a further step (such as a choice between starting a
+  manager and a worker) goes between the Profile step and sign-in, through `openProfileStep`'s continuation, and a
+  further row kind is a new member of `PickerItemInput` that the chat layout's `pickerRow` draws.
 - Every adapter reports its session id after start (`events.sessionId`); `AgentStart.sessionId` is null for a new
   session. Claude's adapter mints the uuid itself, because Claude takes it on the command line and Codex mints its own.
 
 ## Joining an app-started session
 
 - The relay's hello carries the row id (`row_id`), which every adapter puts in its process's environment as
-  `WIGLEY_SESSION_ROW`. Sessions joins an owned row by it, so `open` needs no host session id, and the host id is set
+  `WIGLEY_SESSION_ROW`, and the harness id, which every adapter puts there as `WIGLEY_AGENT_HARNESS` and the relay
+  reads before its own Claude and Codex checks. Sessions joins an owned row by it, so `open` needs no host session id, and the host id is set
   when the adapter reports it.
 - The row id holds across `/clear`, which changes the host id, so the newer relay of a cleared session joins the same
   row.
@@ -100,6 +112,8 @@ or output format. Every decision below serves that.
   its own inside the OS temp folder, made per ask with a random name and holding only the instructions file it passes
   with `--system-prompt-file`, so no project file is near it. The folder is removed once the ask settles and its
   child, if one started, has closed.
+- The ACP adapter answers `ask` for Auri with `auri --prompt` and no tools, and rejects it for a plain ACP agent
+  (`docs/features/acp-adapter/design.md` § Outside a session).
 - The fake harness answers `ask` with a scripted reply, `setAskReply(text)`, and fails the next one with
   `failNextAsk(message)`, so no test or demo spawns a model.
 
@@ -122,8 +136,10 @@ chat's leave handling ends that kind of process through them, and on a torn-down
 
 ## Rejected
 
-- **A harness step in the start prompt.** With one harness it never shows, and the user wants a default harness
-  setting until a second harness makes start choices worth designing.
+- **A separate Agent step before the Profile step.** Profile names already name their harness, and every other place
+  that starts a session picks by profile, so grouping the Profile step by harness gives the choice with no new step
+  (chosen by the user on 2026-12-02).
+- **A pinned profile that hides the other harnesses.** A project would be blocked whenever its pinned harness is.
 - **Joining by a harness-minted id reported after start.** A relay can connect before the id is reported, so the join
   would need a wait and a timeout; the row id is in the environment before the process starts.
 - **Moving `claudeConfigDirs` out of the docs index file.** Terminal runs of `docs_index.py` would lose the list.
