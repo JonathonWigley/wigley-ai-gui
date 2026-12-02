@@ -102,8 +102,9 @@ export function deliveredText(
 
 // Whether `message` is a main agent's post along a reporting line to row
 // `rowId`: from the session the row reports to, addressed to the row or with
-// an empty `to` in the row's own thread; or from a session others report to,
-// addressed to another session others report to.
+// an empty `to` in the row's own thread; from a session others report to,
+// addressed to another session others report to; or a question, blocker or
+// handoff from a session that reports to the row, addressed to the row.
 function isLinePost(
   message: RoomMessage,
   rowId: string,
@@ -122,9 +123,14 @@ function isLinePost(
   const isFromReportsTo = lines.reportsTo(rowId) === senderRow;
   const isBetweenReportedTo =
     lines.isReportedTo(senderRow) && lines.isReportedTo(rowId);
+  const isWorkerAsk =
+    lines.reportsTo(senderRow) === rowId &&
+    isAddressed &&
+    WAKING_KINDS.includes(message.kind as PostKind);
   return (
     (isFromReportsTo && (isAddressed || isInRowThread)) ||
-    (isBetweenReportedTo && isAddressed)
+    (isBetweenReportedTo && isAddressed) ||
+    isWorkerAsk
   );
 }
 
@@ -132,7 +138,8 @@ function isLinePost(
 // blocker or handoff in any room names it, or the user's word reaches it: at
 // once when the session is idle with its process running, else at its next
 // idle turn end if still unread. A post along a reporting line (from the
-// session it reports to, or between sessions others report to; any kind)
+// session it reports to, or between sessions others report to, of any kind; or
+// a question, blocker or handoff from a session that reports to it)
 // carries the whole message instead, and reaches a running turn at once; one a
 // running turn did not take, or one for a resting session, goes out at the
 // session's next turn start, else at its next idle turn end. A resting session

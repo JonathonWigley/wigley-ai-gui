@@ -174,16 +174,18 @@ from any room:
   `~/wigley-agents/AGENTS.md` tell them when. An app-run session also carries the app's standing note (chat's
   `addInstructions`).
 
-**Posts along a reporting line.** A post by a session's main agent (not a subagent) reaches a row whole, of any kind,
-when either holds:
+**Posts along a reporting line.** A post by a session's main agent (not a subagent) reaches a row whole when one of these holds:
 
 1. The row reports to the sender, and the post addresses the row's main agent or has an empty `to` in the row's own
    thread `session:<row>`.
 2. The sender and the row are both sessions others report to, they are different rows, and the post addresses the
    row's main agent.
+3. The sender reports to the row, the post addresses the row's main agent, and its kind is `question`, `blocker` or
+   `handoff`. An empty `to` does not count.
 
-A worker's post to its manager is not one: the manager already gets the worker's stop report, and a worker's
-`progress` would break into the manager's turn at every phase. The text carries the message:
+Cases 1 and 2 take any kind. Of a worker's posts to its manager only the waking kinds are line posts: the manager
+already gets the worker's stop report, and a worker's `progress` (or `note`, `result`) would break into the manager's
+turn at every phase. The text carries the message:
 
 ```
 Chatroom: <sender> sent you a <kind> (#<id>, <where>):

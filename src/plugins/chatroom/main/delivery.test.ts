@@ -418,6 +418,38 @@ describe('startDelivery', () => {
       expected: [],
     },
     {
+      case: "worker's question to its manager by to",
+      act: () =>
+        post('rW', { kind: 'question', to: ['Boss'], body: 'Which branch?' }),
+      expected: [
+        [
+          'rM',
+          'Chatroom: Worker sent you a question (#1, thread plan-x):\n\nWhich branch?\n\nReply with chatroom_post to "Worker".',
+        ],
+      ],
+    },
+    {
+      case: "worker's blocker to its manager by to",
+      act: () =>
+        post('rW', { kind: 'blocker', to: ['Boss'], body: 'Build is red.' }),
+      expected: [
+        [
+          'rM',
+          'Chatroom: Worker sent you a blocker (#1, thread plan-x):\n\nBuild is red.\n\nReply with chatroom_post to "Worker".',
+        ],
+      ],
+    },
+    {
+      case: "worker's progress to its manager",
+      act: () => post('rW', { kind: 'progress', to: ['Boss'] }),
+      expected: [],
+    },
+    {
+      case: "worker's question with empty to in its own thread",
+      act: () => post('rW', { kind: 'question', thread: 'session:rW' }),
+      expected: [],
+    },
+    {
       case: "peer's question to a worker keeps the pointer",
       act: () => post('rB', { kind: 'question', to: ['Worker'] }),
       expected: [
@@ -439,6 +471,7 @@ describe('startDelivery', () => {
 
   it.each<{
     case: string;
+    isWorkerAsk: boolean;
     state: ChatState;
     takes: boolean;
     thread: string | null;
@@ -448,6 +481,7 @@ describe('startDelivery', () => {
   }>([
     {
       case: 'idle',
+      isWorkerAsk: false,
       state: { activity: 'idle', running: true },
       takes: true,
       thread: null,
@@ -457,6 +491,7 @@ describe('startDelivery', () => {
     },
     {
       case: 'working',
+      isWorkerAsk: false,
       state: { activity: 'working', running: true },
       takes: true,
       thread: null,
@@ -466,6 +501,7 @@ describe('startDelivery', () => {
     },
     {
       case: 'working, the turn does not take it',
+      isWorkerAsk: false,
       state: { activity: 'working', running: true },
       takes: false,
       thread: null,
@@ -478,6 +514,7 @@ describe('startDelivery', () => {
     },
     {
       case: 'resting, then its turn starts',
+      isWorkerAsk: false,
       state: { activity: 'idle', running: false },
       takes: true,
       thread: null,
@@ -489,7 +526,18 @@ describe('startDelivery', () => {
       expectedAfter: [['intoTurn', 'rW']],
     },
     {
+      case: "working manager, the worker's question",
+      isWorkerAsk: true,
+      state: { activity: 'working', running: true },
+      takes: true,
+      thread: null,
+      then: null,
+      expectedNow: [['intoTurn', 'rM']],
+      expectedAfter: [['intoTurn', 'rM']],
+    },
+    {
       case: 'resting, empty to in its thread, then its turn starts',
+      isWorkerAsk: false,
       state: { activity: 'idle', running: false },
       takes: true,
       thread: 'session:rW',
@@ -502,20 +550,36 @@ describe('startDelivery', () => {
     },
   ])(
     'linePost_ByState: $case',
-    async ({ state, takes, thread, then, expectedNow, expectedAfter }) => {
-      chatStates.set('rW', state);
+    async ({
+      isWorkerAsk,
+      state,
+      takes,
+      thread,
+      then,
+      expectedNow,
+      expectedAfter,
+    }) => {
+      chatStates.set(isWorkerAsk ? 'rM' : 'rW', state);
       takesIntoTurn = takes;
       const delivered = (): [string, string][] => [
         ...intoTurn.map(([rowId]): [string, string] => ['intoTurn', rowId]),
         ...sends.map(([rowId]): [string, string] => ['send', rowId]),
       ];
 
-      await post(
-        'rM',
-        thread === null
-          ? { to: ['Worker'], body: 'Rebase first.' }
-          : { thread, body: 'Rebase first.' },
-      );
+      if (isWorkerAsk) {
+        await post('rW', {
+          kind: 'question',
+          to: ['Boss'],
+          body: 'Rebase first.',
+        });
+      } else {
+        await post(
+          'rM',
+          thread === null
+            ? { to: ['Worker'], body: 'Rebase first.' }
+            : { thread, body: 'Rebase first.' },
+        );
+      }
       await settle();
       expect(delivered()).toEqual(expectedNow);
 

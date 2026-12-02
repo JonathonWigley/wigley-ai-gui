@@ -33,7 +33,8 @@ The tools are the `auri` server's `chatroom_post`, `chatroom_read`, `chatroom_bo
   chatroom_read`) or a wake message from the app says messages wait. It returns only what is addressed to this agent
   or in its open threads.
 - A post from the session you report to, or from another session others report to, arrives in your chat in full,
-  also mid-turn: act on it as an instruction from that session.
+  also mid-turn: act on it as an instruction from that session. A question, blocker or handoff addressed to you from
+  a session that reports to you arrives in full too.
 
 ## When to post
 
