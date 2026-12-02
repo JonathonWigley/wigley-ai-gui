@@ -8,6 +8,7 @@ import {
   type LabelsState,
   type StateFilter,
 } from '../contract';
+import { moments } from './judge-model';
 
 // Where the page's keys act: the criteria list, the example list, or the
 // judge view.
@@ -40,7 +41,11 @@ export interface LabelsPageState {
   state: StateFilter;
   filter: string;
   pendingNote: PendingNote | null;
-  isBodyShown: boolean;
+  // Whether What the judge reads is open; it holds across examples.
+  isJudgeTextShown: boolean;
+  // The moment the cursor is on, an index into the view's moments; null
+  // before a step, and again for each example and each view read.
+  moment: number | null;
   // An example to put under the cursor once a read shows it: the undo's
   // target, or a `selectExample` id not shown yet.
   pendingExample: string | null;
@@ -113,7 +118,9 @@ export type LabelsAction =
   // The view showed an unshown undo's outcome: clears `undoHidden` and
   // `undoNotCut`.
   | { type: 'undoOutcomeShown' }
-  | { type: 'toggleBody' };
+  | { type: 'toggleJudgeText' }
+  | { type: 'stepMoment'; by: 1 | -1 }
+  | { type: 'goToMoment'; index: number };
 
 // The page's state before the first `labels.state` value arrives.
 export const NO_LABELS_STATE: LabelsState = {
@@ -156,7 +163,8 @@ export function initialLabelsPageState(
     state: place?.state ?? 'toLabel',
     filter: place?.filter ?? '',
     pendingNote: null,
-    isBodyShown: true,
+    isJudgeTextShown: false,
+    moment: null,
     pendingExample: null,
     isPendingUndo: false,
     restore:
@@ -181,10 +189,12 @@ export function poolShortfall(
   return Math.max(0, distanceToCalibrate(criterion, need) - unlabelledTest);
 }
 
-// Whether `row` waits for an answer: kept, with no current label or a stale
-// one.
+// Whether `row` waits for an answer: kept, with no current label, a stale
+// one or one waiting to be re-confirmed.
 export function needsLabel(row: LabelsExampleRow): boolean {
-  return row.dropped === null && (row.label === null || row.stale);
+  return (
+    row.dropped === null && (row.label === null || row.stale || row.reconfirm)
+  );
 }
 
 // The cursor criterion's examples the three filters show, in doc-trial's
@@ -323,7 +333,7 @@ export function labelsReducer(
         : state;
     case 'viewRead':
       return isCursorPair(state, action.criterion, action.example)
-        ? { ...state, view: action.view, viewProblem: null }
+        ? { ...state, view: action.view, viewProblem: null, moment: null }
         : state;
     case 'viewFailed':
       return isCursorPair(state, action.criterion, action.example)
@@ -370,9 +380,33 @@ export function labelsReducer(
       return action.hasUserMoved ? state : undone(state, action);
     case 'undoOutcomeShown':
       return { ...state, undoHidden: null, undoNotCut: null };
-    case 'toggleBody':
-      return { ...state, isBodyShown: !state.isBodyShown };
+    case 'toggleJudgeText':
+      return { ...state, isJudgeTextShown: !state.isJudgeTextShown };
+    case 'stepMoment':
+      return { ...state, moment: steppedMoment(state, action.by) };
+    case 'goToMoment':
+      return action.index >= 0 && action.index < momentCount(state)
+        ? { ...state, moment: action.index }
+        : state;
   }
+}
+
+// How many moments the cursor example's view holds; none while it is read.
+export function momentCount(state: LabelsPageState): number {
+  return state.view === null ? 0 : moments(state.view.evidence).length;
+}
+
+// The moment a step `by` reaches: from none, the first or the last; else
+// one along, clamped at both ends; none while the view holds no moment.
+function steppedMoment(state: LabelsPageState, by: 1 | -1): number | null {
+  const count = momentCount(state);
+  if (count === 0) {
+    return null;
+  }
+  if (state.moment === null) {
+    return by === 1 ? 0 : count - 1;
+  }
+  return clampIndex(state.moment + by, count);
 }
 
 function isHomeShown(row: LabelsExampleRow, home: HomeFilter): boolean {
@@ -392,9 +426,9 @@ function isStateShown(row: LabelsExampleRow, filter: StateFilter): boolean {
     case 'toLabel':
       return needsLabel(row);
     case 'labelled':
-      return isKept && row.label !== null && !row.stale;
+      return isKept && row.label !== null && !row.stale && !row.reconfirm;
     case 'stale':
-      return isKept && row.stale;
+      return isKept && (row.stale || row.reconfirm);
     case 'dropped':
       return !isKept;
     case 'all':
@@ -426,19 +460,20 @@ function isNoteFor(
   return note?.criterion === criterion && note.example === example;
 }
 
-// The example cursor on `example`, its view cleared when it moved.
+// The example cursor on `example`, its view and moment cleared when it moved.
 function withExample(
   state: LabelsPageState,
   example: string | null,
-): Pick<LabelsPageState, 'example' | 'view' | 'viewProblem'> {
+): Pick<LabelsPageState, 'example' | 'view' | 'viewProblem' | 'moment'> {
   if (example === state.example) {
     return {
       example: state.example,
       view: state.view,
       viewProblem: state.viewProblem,
+      moment: state.moment,
     };
   }
-  return { example, view: null, viewProblem: null };
+  return { example, view: null, viewProblem: null, moment: null };
 }
 
 // The criterion cursor on `criterion`; a move clears its examples and the
@@ -458,6 +493,7 @@ function withCriterion(
     example: null,
     view: null,
     viewProblem: null,
+    moment: null,
     pendingExample: null,
     isPendingUndo: false,
     undoHidden: null,

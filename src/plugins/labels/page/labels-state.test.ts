@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type {
+  EvidenceItem,
   LabelCounts,
   LabelsCriterion,
   LabelsExampleRow,
@@ -102,7 +103,24 @@ function readNear(): LabelsPageState {
   return reduce(started(), read(ROWS));
 }
 
-function view(example: string): LabelsExampleView {
+// A user message, item `n`, a moment when `focus` is set.
+function said(n: number, focus: boolean): EvidenceItem {
+  return {
+    n,
+    turn: 1,
+    kind: 'message',
+    judged: true,
+    focus,
+    text: `message ${n}`,
+    call: null,
+    form: null,
+  };
+}
+
+function view(
+  example: string,
+  evidence: EvidenceItem[] = [],
+): LabelsExampleView {
   return {
     criterion: {
       id: 'a-near',
@@ -123,7 +141,7 @@ function view(example: string): LabelsExampleView {
       dropped: null,
       task: 'task',
     },
-    evidence: [],
+    evidence,
     flags: { noMoment: false, override: null },
     text: 'text',
     textSha: '',
@@ -166,23 +184,32 @@ describe('labels page state helpers', () => {
   });
 
   // e1 public unlabelled, e2 private yes, e3 public stale, e4 private dropped
-  // with an old label, Ab-5 private unlabelled.
+  // with an old label, Ab-5 private unlabelled, e6 public yes waiting to be
+  // re-confirmed, e7 public bad.
   const FILTER_ROWS = [
     row('e1'),
     row('e2', { private: true, label: 'yes' }),
     row('e3', { label: 'no', stale: true }),
     row('e4', { private: true, label: 'yes', dropped: 'broken' }),
     row('Ab-5', { private: true }),
+    row('e6', { label: 'yes', reconfirm: true }),
+    row('e7', { label: 'bad' }),
   ];
 
   it.each([
-    { filters: { state: 'toLabel' }, ids: ['e1', 'e3', 'Ab-5'] },
-    { filters: { state: 'labelled' }, ids: ['e2'] },
-    { filters: { state: 'stale' }, ids: ['e3'] },
+    { filters: { state: 'toLabel' }, ids: ['e1', 'e3', 'Ab-5', 'e6'] },
+    { filters: { state: 'labelled' }, ids: ['e2', 'e7'] },
+    { filters: { state: 'stale' }, ids: ['e3', 'e6'] },
     { filters: { state: 'dropped' }, ids: ['e4'] },
-    { filters: { state: 'all' }, ids: ['e1', 'e2', 'e3', 'e4', 'Ab-5'] },
+    {
+      filters: { state: 'all' },
+      ids: ['e1', 'e2', 'e3', 'e4', 'Ab-5', 'e6', 'e7'],
+    },
     { filters: { state: 'all', home: 'private' }, ids: ['e2', 'e4', 'Ab-5'] },
-    { filters: { state: 'all', home: 'public' }, ids: ['e1', 'e3'] },
+    {
+      filters: { state: 'all', home: 'public' },
+      ids: ['e1', 'e3', 'e6', 'e7'],
+    },
     { filters: { state: 'all', filter: ' aB ' }, ids: ['Ab-5'] },
     {
       filters: { state: 'toLabel', home: 'public', filter: '3' },
@@ -224,6 +251,16 @@ describe('labels page state helpers', () => {
       rows: [row('e1', { label: 'yes' }), row('e2', { label: 'no' })],
       from: 'e2',
       next: null,
+    },
+    {
+      name: 're-confirm waiting',
+      rows: [
+        row('e1', { label: 'yes' }),
+        row('e2', { label: 'bad' }),
+        row('e3', { label: 'no', reconfirm: true }),
+      ],
+      from: 'e1',
+      next: 'e3',
     },
   ])('nextToLabel_$name', ({ rows, from, next }) => {
     expect(nextToLabel(rows, from)).toBe(next);
@@ -583,5 +620,119 @@ describe('labelsReducer', () => {
     });
 
     expect(seen).toEqual(values);
+  });
+
+  // e1's view landed with moments at items 2, 4 and 5 of five.
+  const MOMENTS = [
+    said(1, false),
+    said(2, true),
+    said(3, false),
+    said(4, true),
+    said(5, true),
+  ];
+
+  function landed(evidence: EvidenceItem[] = MOMENTS): LabelsPageState {
+    return reduce(readNear(), {
+      type: 'viewRead',
+      criterion: 'a-near',
+      example: 'e1',
+      view: view('e1', evidence),
+    });
+  }
+
+  it.each([
+    {
+      name: 'null by 1 is the first',
+      state: () => landed(),
+      actions: [{ type: 'stepMoment', by: 1 }],
+      moment: 0,
+    },
+    {
+      name: 'null by -1 is the last',
+      state: () => landed(),
+      actions: [{ type: 'stepMoment', by: -1 }],
+      moment: 2,
+    },
+    {
+      name: 'the last by 1 stays',
+      state: () => landed(),
+      actions: [
+        { type: 'goToMoment', index: 2 },
+        { type: 'stepMoment', by: 1 },
+      ],
+      moment: 2,
+    },
+    {
+      name: 'the first by -1 stays',
+      state: () => landed(),
+      actions: [
+        { type: 'stepMoment', by: 1 },
+        { type: 'stepMoment', by: -1 },
+      ],
+      moment: 0,
+    },
+    {
+      name: 'no moments stays null',
+      state: () => landed([said(1, false)]),
+      actions: [{ type: 'stepMoment', by: 1 }],
+      moment: null,
+    },
+    {
+      name: 'no view stays null',
+      state: () => readNear(),
+      actions: [{ type: 'stepMoment', by: 1 }],
+      moment: null,
+    },
+    {
+      name: 'goToMoment outside the range is ignored',
+      state: () => landed(),
+      actions: [
+        { type: 'goToMoment', index: 1 },
+        { type: 'goToMoment', index: 3 },
+      ],
+      moment: 1,
+    },
+    {
+      name: 'selectExample of another example sets null',
+      state: () => landed(),
+      actions: [
+        { type: 'stepMoment', by: 1 },
+        { type: 'selectExample', id: 'e2' },
+      ],
+      moment: null,
+    },
+    {
+      name: 'a new view sets null',
+      state: () => landed(),
+      actions: [
+        { type: 'stepMoment', by: 1 },
+        {
+          type: 'viewRead',
+          criterion: 'a-near',
+          example: 'e1',
+          view: view('e1', MOMENTS),
+        },
+      ],
+      moment: null,
+    },
+  ] satisfies {
+    name: string;
+    state: () => LabelsPageState;
+    actions: LabelsAction[];
+    moment: number | null;
+  }[])('stepMoment_StepsAndClamps_$name', ({ state, actions, moment }) => {
+    expect(reduce(state(), ...actions).moment).toBe(moment);
+  });
+
+  it('toggleJudgeText_StartsClosedThenFlips', () => {
+    const closed = landed();
+    const opened = reduce(closed, { type: 'toggleJudgeText' });
+    const moved = reduce(opened, { type: 'selectExample', id: 'e2' });
+
+    expect([
+      closed.isJudgeTextShown,
+      opened.isJudgeTextShown,
+      moved.isJudgeTextShown,
+    ]).toEqual([false, true, true]);
   });
 });

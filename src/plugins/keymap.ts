@@ -1032,18 +1032,30 @@ export const defaultKeymap = {
       { keys: 's', scope, command: 'labels.skip' as const },
       { keys: 'i', scope, command: 'labels.note' as const },
       { keys: 'x', scope, command: 'labels.drop' as const },
+      { keys: 'b', scope, command: 'labels.answerBad' as const },
+      { keys: 'K', scope, command: 'labels.keep' as const },
+      { keys: '<C-l>', scope, command: 'labels.nextMoment' as const },
+      { keys: '<C-h>', scope, command: 'labels.prevMoment' as const },
       { keys: '<C-j>', scope, command: 'labels.lineDown' as const },
       { keys: '<C-k>', scope, command: 'labels.lineUp' as const },
       { keys: '<C-S-j>', scope, command: 'labels.halfPageDown' as const },
       { keys: '<C-S-k>', scope, command: 'labels.halfPageUp' as const },
     ]),
-    { keys: 'za', scope: 'labels.judge', command: 'labels.toggleBody' },
+    { keys: 'za', scope: 'labels.judge', command: 'labels.toggleJudgeText' },
     { keys: 'j', scope: 'labels.judge', command: 'labels.lineDown' },
     { keys: 'k', scope: 'labels.judge', command: 'labels.lineUp' },
     { keys: 'gg', scope: 'labels.judge', command: 'labels.scrollTop' },
     { keys: 'G', scope: 'labels.judge', command: 'labels.scrollEnd' },
     { keys: '<CR>', scope: 'labels.box', command: 'labels.boxAccept' },
     { keys: '<Esc>', scope: 'labels.box', command: 'labels.boxCancel' },
+    // The bad-example reason pick's four reasons, in `BAD_REASONS` order.
+    ...DIGITS.slice(0, 4).map((digit) => ({
+      keys: digit,
+      scope: 'labels.badReason' as const,
+      command: 'labels.pickBadReason' as const,
+      arg: Number(digit),
+    })),
+    { keys: '<Esc>', scope: 'labels.badReason', command: 'labels.boxCancel' },
 
     // ── Inbox and Board ────────────────────────────────────────────────────
     {

@@ -1,5 +1,5 @@
 /* The default layout's criteria, examples and judge panes, their rows and the
-   judge item. */
+   five judge parts. */
 
 /* The criteria and examples panes' tracks: the header, then the status line or
    the filter bar and filter box, then the rows, which take the rest. The rows
@@ -166,17 +166,13 @@
   grid-column: 1 / -1;
 }
 
-/* The judge pane scrolls; its item's head stays at the top as it does. */
-.labels-judge > .labels-pane {
+/* The judge pane scrolls; its head stays at the top as it does. The body's
+   part holders add no box, so the five parts are the body's flex items. */
+.labels-judge > .labels-pane,
+.labels-judge-body {
   display: flex;
   flex-direction: column;
-  gap: var(--wg-space-2);
-}
-
-.labels-judge-item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--wg-space-2);
+  gap: var(--wg-space-3);
 }
 
 .labels-judge-head {
@@ -192,8 +188,231 @@
   font-weight: var(--wg-weight-semibold);
 }
 
-.labels-judge-criterion-head {
+/* The grading block: the FindingCard's block, its head, the criterion's
+   question, the Yes and No panels, Where to look, the flags and the
+   rewording. */
+.labels-grading-id {
+  color: var(--wg-fg-tertiary);
+  font-family: var(--wg-font-mono);
+  font-weight: var(--wg-weight-regular);
+}
+
+.labels-grading-question {
+  color: var(--wg-fg);
+  font-size: var(--wg-text-16);
+  font-weight: var(--wg-weight-semibold);
+}
+
+.labels-grading-panel-head {
+  align-items: center;
+  display: flex;
+  gap: var(--wg-space-1);
+}
+
+.labels-grading-looks {
+  color: var(--wg-fg-secondary);
+  font-weight: var(--wg-weight-regular);
+}
+
+.labels-grading-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-1);
+  padding-left: var(--wg-space-4);
+}
+
+.labels-grading-where {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-1);
+}
+
+.labels-grading-where-head {
   align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wg-space-2);
+}
+
+.labels-grading-where-title {
+  color: var(--wg-fg-secondary);
+  font-size: var(--wg-text-12);
+  font-weight: var(--wg-weight-semibold);
+}
+
+.labels-grading-look-at {
+  color: var(--wg-fg-secondary);
+}
+
+.labels-grading-pins {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wg-space-1);
+}
+
+.ui-button.labels-pin {
+  border: 1px solid var(--wg-accent);
+  border-radius: var(--wg-radius-xl);
+  color: var(--wg-accent);
+}
+
+.labels-grading-more {
+  color: var(--wg-fg-tertiary);
+  font-size: var(--wg-text-12);
+}
+
+.labels-grading-flag {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wg-space-2);
+}
+
+.labels-grading-flag-text {
+  color: var(--wg-fg-secondary);
+}
+
+.labels-grading-diff {
+  white-space: pre-wrap;
+}
+
+.labels-diff-removed {
+  color: var(--wg-status-error);
+  text-decoration: line-through;
+}
+
+.labels-diff-added {
+  color: var(--wg-status-success);
+  text-decoration: none;
+}
+
+/* The conversation, in Chat's look: each entry its own block, a focus entry
+   edged in the accent, an entry the judge does not read dimmed. */
+.labels-conversation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-3);
+}
+
+.labels-entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-1);
+  min-width: 0;
+  padding-left: var(--wg-space-2);
+}
+
+.labels-entry.is-focus {
+  box-shadow: inset var(--wg-indicator-width) 0 0 var(--wg-accent);
+}
+
+.labels-entry.is-unjudged {
+  color: var(--wg-fg-tertiary);
+}
+
+.labels-entry.is-cursor {
+  border-radius: var(--wg-radius-md);
+  outline: 1px solid var(--wg-accent);
+  outline-offset: var(--wg-space-1);
+}
+
+.labels-entry-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wg-space-1);
+}
+
+.labels-user-head {
+  color: var(--wg-fg-secondary);
+  font-size: var(--wg-text-12);
+  font-weight: var(--wg-weight-semibold);
+}
+
+.labels-turn-divider {
+  border-top: 1px solid var(--wg-border-default);
+  color: var(--wg-fg-tertiary);
+  font-size: var(--wg-text-12);
+  padding-top: var(--wg-space-1);
+}
+
+/* The answer rows, in the forms' choice-row look: rows split by hairlines,
+   the key in a circle, the label over its meaning, the current answer in
+   the selected look. */
+.labels-answers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-2);
+}
+
+.labels-answer-rows,
+.labels-bad-pick {
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.labels-bad-pick {
+  margin-left: calc(var(--wg-icon-button-sm) + var(--wg-space-2) * 2);
+}
+
+.labels-answer {
+  align-items: baseline;
+  border-bottom: 1px solid var(--wg-border-default);
+  border-radius: var(--wg-radius-md);
+  display: flex;
+  gap: var(--wg-space-2);
+  padding: var(--wg-space-1_5) var(--wg-space-2);
+}
+
+.labels-answer.is-selected {
+  background: var(--wg-list-active-background);
+}
+
+.labels-answer-key .ui-kbd,
+.labels-answer-number {
+  flex: none;
+}
+
+.labels-answer-number {
+  border: 1px solid var(--wg-border-default);
+  border-radius: 50%;
+  display: inline-grid;
+  font-family: var(--wg-font-mono);
+  font-size: var(--wg-text-12);
+  height: var(--wg-icon-button-sm);
+  place-items: center;
+  width: var(--wg-icon-button-sm);
+}
+
+.labels-answer-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.labels-answer-label {
+  color: var(--wg-fg);
+  font-weight: var(--wg-weight-semibold);
+}
+
+.labels-answer-meaning {
+  color: var(--wg-fg-secondary);
+}
+
+/* What the judge reads: a fold, its header a click target. */
+.labels-judge-fold {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-2);
+}
+
+.labels-judge-fold-head {
+  align-items: center;
+  cursor: pointer;
   display: flex;
   gap: var(--wg-space-2);
 }

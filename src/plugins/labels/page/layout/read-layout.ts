@@ -12,7 +12,11 @@ const LAYOUT_PARTS: Record<keyof LabelsLayout, true> = {
   exampleRow: true,
   empty: true,
   judge: true,
-  judgeItem: true,
+  judgeHead: true,
+  gradingBlock: true,
+  conversation: true,
+  answers: true,
+  judgeText: true,
 };
 
 // The Labels layout a user's `layout.js` module exports as its default. A

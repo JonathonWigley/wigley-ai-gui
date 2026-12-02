@@ -46,8 +46,14 @@
 }
 
 .labels-note,
-.labels-drop {
+.labels-drop,
+.labels-bad {
   flex: none;
+}
+
+/* The holder each judge part draws into adds no box of its own. */
+.labels-judge-part {
+  display: contents;
 }
 
 /* The judge view scrolls the cursor example as the judge reads it. */

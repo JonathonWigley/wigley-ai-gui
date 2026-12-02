@@ -51,6 +51,8 @@ import { createSplit } from '../../../shared/page/ui/split';
 import { qualify } from '../../../shared/plugin-manifests';
 import {
   type AnswerValue,
+  BAD_REASONS,
+  type BadReason,
   distanceToCalibrate,
   type LabelsChannel,
   type LabelsCriterion,
@@ -58,18 +60,33 @@ import {
   type LabelsExampleView,
   type LabelsPlace,
   type LabelsState,
+  type LabelsWriteResult,
   labelsSelectCriterionCommand,
   labelsSelectExampleCommand,
 } from '../contract';
 import defaultLayout from '../layouts/default/layout.js';
 import type {
+  AnswersInput,
   CompleteLabelsLayout,
+  ConversationEntry,
   CriterionRowInput,
+  DiffSegment,
   ExampleRowInput,
-  JudgeItemInput,
+  GradingBlockInput,
+  JudgeHeadInput,
+  JudgeTextInput,
   LabelsLayout,
+  LabelValue,
+  MomentPin,
 } from '../layouts/layout';
 import type { labelsManifest } from '../manifest';
+import {
+  answerMeanings,
+  conversationEntries,
+  momentPins,
+  moments,
+  wordDiff,
+} from './judge-model';
 import {
   type CursorPair,
   cursorPair,
@@ -81,6 +98,7 @@ import {
   type LabelsFocus,
   type LabelsPageState,
   labelsReducer,
+  momentCount,
   nextToLabel,
   noteFor,
   placeOf,
@@ -107,26 +125,43 @@ const EXAMPLES_SPLIT = { initial: 420, min: 300, endMin: 280 };
 
 const NO_CRITERION = 'No criterion';
 
-// The cursor prompt of an example that is kept, and of one dropped.
+// The cursor prompt of an example that is kept, of one waiting to be
+// re-confirmed, and of one dropped.
 const KEPT_PROMPT: readonly [LabelsCommand, string][] = [
   ['answerYes', 'yes'],
   ['answerNo', 'no'],
   ['answerNa', 'n/a'],
+  ['answerBad', 'bad'],
   ['skip', 'skip'],
   ['note', 'note'],
   ['drop', 'drop'],
   ['undo', 'undo'],
 ];
+const RECONFIRM_PROMPT: readonly [LabelsCommand, string][] = [
+  ['keep', 'keep'],
+  ...KEPT_PROMPT,
+];
 const DROPPED_PROMPT: readonly [LabelsCommand, string][] = [
   ['drop', 'undrop'],
   ['undo', 'undo'],
 ];
+// The answers' key row under a kept example's answer rows, which carry the
+// answer keys themselves.
+const ANSWERS_PROMPT: readonly [LabelsCommand, string][] = [
+  ['skip', 'skip'],
+  ['note', 'note'],
+  ['drop', 'drop'],
+  ['undo', 'undo'],
+];
+
+const ANSWER_VALUES: readonly LabelValue[] = ['yes', 'no', 'na', 'bad'];
 
 // A drawn part whose root the view keeps, and the dispose of its anchors.
 type DrawnRoot = DrawnPart<{ element: HTMLElement }>;
 
 // Every page command but `showMode`, which the page part runs itself, and
-// the four clicks, which take an arg.
+// the six that take an arg: the four clicks, a bad reason's number and a
+// moment's index.
 export type LabelsCommand = Exclude<
   CommandsRunIn<typeof labelsManifest, 'page'>,
   | 'showMode'
@@ -134,13 +169,63 @@ export type LabelsCommand = Exclude<
   | 'selectExample'
   | 'setHomeFilter'
   | 'setStateFilter'
+  | 'pickBadReason'
+  | 'goToMoment'
 >;
 
-// The one box open over the base scope: the id filter, or the note or drop
-// box with the criterion and example it opened on.
-type OpenBox =
+// A box with a text input: the id filter, the note or drop box, or the bad
+// note box with the reason picked, each but the filter with the criterion
+// and example it opened on.
+type TextBox =
   | { kind: 'filter'; scope: PushedScope }
-  | { kind: 'note' | 'drop'; scope: PushedScope; pair: CursorPair };
+  | { kind: 'note' | 'drop'; scope: PushedScope; pair: CursorPair }
+  | { kind: 'bad'; scope: PushedScope; pair: CursorPair; reason: BadReason };
+
+// The one box open over the base scope: a text box, or the bad-example
+// reason pick.
+type OpenBox =
+  | TextBox
+  | { kind: 'badReason'; scope: PushedScope; pair: CursorPair };
+
+// The five judge parts, in the order they draw into the judge body.
+const JUDGE_PARTS = [
+  'judgeHead',
+  'gradingBlock',
+  'conversation',
+  'answers',
+  'judgeText',
+] as const;
+type JudgePart = (typeof JUDGE_PARTS)[number];
+
+// The judge model of one landed view, computed once per view object.
+interface JudgeModel {
+  view: LabelsExampleView;
+  entries: ConversationEntry[];
+  // Each moment's evidence `n`, by moment index.
+  momentNs: number[];
+  pins: MomentPin[];
+  morePins: number;
+  meanings: Record<LabelValue, string>;
+  reworded: DiffSegment[] | null;
+}
+
+// Each judge part's input for one render; null for a part that draws
+// nothing.
+interface JudgeInputs {
+  judgeHead: JudgeHeadInput;
+  gradingBlock: GradingBlockInput | null;
+  conversation: { entries: readonly ConversationEntry[] } | null;
+  answers: AnswersInput | null;
+  judgeText: JudgeTextInput | null;
+}
+
+// A judge part's holder in the judge body: its draw key (`undefined` before
+// any draw, null while it draws nothing) and its draw.
+interface JudgeHolder {
+  element: HTMLElement;
+  key: unknown;
+  drawn: DrawnRoot | null;
+}
 
 export interface LabelsViewDeps {
   channel: PageChannel<LabelsChannel>;
@@ -162,7 +247,7 @@ export interface LabelsViewDeps {
   setResizeTarget(target: ResizeTarget | null): void;
   // Sets the panes the focus keys move between, after each `setScope`.
   setFocusTarget(target: FocusTarget | null): void;
-  pushScope(scope: 'box'): PushedScope;
+  pushScope(scope: 'box' | 'badReason'): PushedScope;
   run(command: CommandId): void;
   // Runs the command `key` with `arg`, as a click does: a criterion row's
   // click runs `labels.selectCriterion` and an example row's
@@ -213,6 +298,13 @@ export interface LabelsView {
   // `no home <value>` or `no state <value>`.
   setHomeFilter(value: string): void;
   setStateFilter(value: string): void;
+  // Picks the bad reason numbered `index`, 1 to 4, while the pick is open,
+  // and opens the bad note box; another number logs `no reason <index>` and
+  // keeps the pick open.
+  pickBadReason(index: number): void;
+  // Puts the moment cursor on moment `index`; an index the view holds no
+  // moment at logs `no moment <index>`.
+  goToMoment(index: number): void;
 }
 
 export function createLabelsView(deps: LabelsViewDeps): LabelsView {
@@ -305,6 +397,23 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
   const dropBox = textBoxInput('labels-drop-input');
   dropBox.placeholder = 'Why drop this example';
   dropFrame.append(dropBox);
+  const badFrame = inputFrame();
+  badFrame.classList.add('labels-bad');
+  badFrame.hidden = true;
+  const badBox = textBoxInput('labels-bad-input');
+  badBox.placeholder = 'Optional note on why';
+  badFrame.append(badBox);
+  // Each judge part draws into its own holder, which adds no box, so one
+  // part draws again without the others.
+  const holders = {} as Record<JudgePart, JudgeHolder>;
+  for (const part of JUDGE_PARTS) {
+    holders[part] = {
+      element: element('div', 'labels-judge-part'),
+      key: undefined,
+      drawn: null,
+    };
+    judgeBody.append(holders[part].element);
+  }
   const paneElements: Record<LabelsFocus, HTMLElement> = {
     criteria: criteriaPane,
     examples: examplesPane,
@@ -349,7 +458,7 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
 
   // ── View state ─────────────────────────────────────────────────────────
   let openBox: OpenBox | null = null;
-  const openBoxInput = (box: OpenBox): HTMLInputElement => {
+  const textBoxOf = (box: TextBox): HTMLInputElement => {
     switch (box.kind) {
       case 'filter':
         return filterBox;
@@ -357,8 +466,13 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
         return noteBox;
       case 'drop':
         return dropBox;
+      case 'bad':
+        return badBox;
     }
   };
+  // The open box's input; null for the reason pick, which has none.
+  const openBoxInput = (box: OpenBox): HTMLInputElement | null =>
+    box.kind === 'badReason' ? null : textBoxOf(box);
   let isDisposed = false;
   let shownFocus: LabelsFocus | null = null;
   let shownCriterion: string | null = null;
@@ -366,13 +480,17 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
   // True while a click's `focusin` hands a pane the keys: the click already
   // put the DOM focus where it belongs, so `syncFocus` leaves it there.
   let isFocusFromClick = false;
-  // The status and judge item inputs drawn last, as JSON; null to draw again.
+  // The status input drawn last, as JSON; null to draw again.
   let statusDrawKey: string | null = null;
-  let judgeDrawKey: string | null = null;
+  // The example the judge parts last drew, whose scroll a redraw keeps.
   let judgeExample: string | null = null;
+  // The judge model of the last landed view.
+  let judgeModel: JudgeModel | null = null;
+  // The moment cursor the judge last showed, and the entry it marks.
+  let shownMoment: number | null = null;
+  let momentEntry: HTMLElement | null = null;
   let criterionDraws: DrawnRoot[] = [];
   let exampleDraws: DrawnRoot[] = [];
-  let judgeDraws: DrawnRoot[] = [];
   // The user's cursor moves, keys and clicks, which a write compares across
   // its call.
   let userMoves = 0;
@@ -381,7 +499,9 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
   // Draws the three panes again, then every part in them.
   const drawPanes = () => {
     statusDrawKey = null;
-    judgeDrawKey = null;
+    for (const part of JUDGE_PARTS) {
+      holders[part].key = undefined;
+    }
     parts.redraw('criteria', criteriaPane, (criteria, into, rollback) => {
       const slots = [
         appSlot(statusSlot, 'status', rollback),
@@ -417,21 +537,12 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       return pane;
     });
     parts.redraw('judge', judgePane, (judge, into, rollback) => {
-      const slots = [
-        appSlot(noteFrame, 'noteBox', rollback),
-        appSlot(dropFrame, 'dropBox', rollback),
-        appSlot(judgeBody, 'body', rollback),
-      ] as const;
-      const [note, drop, body] = slots;
+      const body = appSlot(judgeBody, 'body', rollback);
       const pane = judge(into, {
         ...kitFor('judge', rollback),
-        noteBox: note.place,
-        dropBox: drop.place,
         body: body.place,
       });
-      for (const slot of slots) {
-        slot.placeIfLeftOut(pane.element);
-      }
+      body.placeIfLeftOut(pane.element);
       return pane;
     });
   };
@@ -514,7 +625,7 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
         (exampleRow, into, rollback) => ({
           element: exampleRow(
             into,
-            exampleRowInput(row, isSelected ? cursorPrompt(row.dropped) : []),
+            exampleRowInput(row, isSelected ? cursorPrompt(row) : []),
             kitFor('examples', rollback),
           ),
         }),
@@ -558,31 +669,236 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       ?.scrollIntoView({ block: 'nearest' });
   };
 
-  // Draws the cursor example's judge item when its input changed: at the top
-  // for another example, at the kept scroll for the same one. Nothing draws
-  // while no criterion exists.
+  // The judge model of `view`, computed once per landed view.
+  const modelOf = (view: LabelsExampleView): JudgeModel => {
+    if (judgeModel?.view !== view) {
+      judgeModel = judgeModelOf(view);
+    }
+    return judgeModel;
+  };
+
+  // Each judge part's input now; every part but the head null while the
+  // head shows no example, and all null while no criterion exists.
+  const judgeInputs = (state: LabelsPageState): JudgeInputs | null => {
+    if (state.criteria.length === 0) {
+      return null;
+    }
+    const head = judgeHeadInput(state);
+    const { view } = state;
+    const pair = cursorPair(state);
+    if (head.kind !== 'shown' || view === null || pair === null) {
+      return {
+        judgeHead: head,
+        gradingBlock: null,
+        conversation: null,
+        answers: null,
+        judgeText: null,
+      };
+    }
+    const model = modelOf(view);
+    const dropped = cursorRow(state)?.dropped ?? view.example.dropped;
+    return {
+      judgeHead: head,
+      gradingBlock: gradingBlockInput(view, model, state.moment),
+      conversation: { entries: model.entries },
+      answers: answersInput(view, model, {
+        isBadPickOpen: openBox?.kind === 'badReason',
+        dropped,
+        pendingNote: noteFor(state, pair),
+      }),
+      judgeText: { text: view.text, isShown: state.isJudgeTextShown },
+    };
+  };
+
+  // Each judge part's draw key: the small inputs as JSON, the conversation
+  // by its landed view and the judge text by its sha, never its text.
+  const judgeKeys = (
+    state: LabelsPageState,
+    inputs: JudgeInputs | null,
+  ): Record<JudgePart, unknown> => {
+    const json = (input: object | null) =>
+      input === null ? null : JSON.stringify(input);
+    const judgeText = inputs?.judgeText ?? null;
+    return {
+      judgeHead: json(inputs?.judgeHead ?? null),
+      gradingBlock: json(inputs?.gradingBlock ?? null),
+      conversation: (inputs?.conversation ?? null) === null ? null : state.view,
+      answers: json(inputs?.answers ?? null),
+      judgeText:
+        judgeText === null || state.view === null
+          ? null
+          : `${state.view.textSha}:${judgeText.isShown}`,
+    };
+  };
+
+  // Draws `holder`'s part again with `draw`, or empties it for a null draw.
+  const redrawHolder = (
+    holder: JudgeHolder,
+    key: unknown,
+    draw: ((into: HTMLElement) => DrawnRoot) | null,
+  ) => {
+    holder.key = key;
+    const held = holder.drawn;
+    holder.drawn = null;
+    try {
+      held?.dispose();
+    } finally {
+      holder.element.replaceChildren();
+    }
+    if (draw !== null) {
+      holder.drawn = draw(holder.element);
+    }
+  };
+
+  // The draw of judge part `part` with its input, null for no input.
+  const judgePartDraw = (
+    part: JudgePart,
+    inputs: JudgeInputs | null,
+  ): ((into: HTMLElement) => DrawnRoot) | null => {
+    switch (part) {
+      case 'judgeHead': {
+        const input = inputs?.judgeHead;
+        return input === undefined
+          ? null
+          : (into) =>
+              parts.draw('judgeHead', into, (judgeHead, at, rollback) => ({
+                element: judgeHead(at, input, kitFor('judge', rollback)),
+              }));
+      }
+      case 'gradingBlock': {
+        const input = inputs?.gradingBlock ?? null;
+        return input === null
+          ? null
+          : (into) =>
+              parts.draw('gradingBlock', into, (grading, at, rollback) => ({
+                element: grading(at, input, kitFor('judge', rollback)),
+              }));
+      }
+      case 'conversation': {
+        const input = inputs?.conversation ?? null;
+        return input === null
+          ? null
+          : (into) =>
+              parts.draw(
+                'conversation',
+                into,
+                (conversation, at, rollback) => ({
+                  element: conversation(at, input, kitFor('judge', rollback)),
+                }),
+              );
+      }
+      case 'answers': {
+        const input = inputs?.answers ?? null;
+        return input === null
+          ? null
+          : (into) =>
+              parts.draw('answers', into, (answers, at, rollback) => {
+                const slots = [
+                  appSlot(noteFrame, 'noteBox', rollback),
+                  appSlot(dropFrame, 'dropBox', rollback),
+                  appSlot(badFrame, 'badBox', rollback),
+                ] as const;
+                const [note, drop, bad] = slots;
+                const root = answers(at, input, {
+                  ...kitFor('judge', rollback),
+                  noteBox: note.place,
+                  dropBox: drop.place,
+                  badBox: bad.place,
+                });
+                for (const slot of slots) {
+                  slot.placeIfLeftOut(root);
+                }
+                return { element: root };
+              });
+      }
+      case 'judgeText': {
+        const input = inputs?.judgeText ?? null;
+        return input === null
+          ? null
+          : (into) =>
+              parts.draw('judgeText', into, (judgeText, at, rollback) => ({
+                element: judgeText(at, input, kitFor('judge', rollback)),
+              }));
+      }
+    }
+  };
+
+  // Draws each judge part whose key changed: at the top for another example,
+  // at the kept scroll for the same one. Then scrolls to the moment cursor
+  // when it changed, and marks its entry while the judge holds the keys.
   const drawJudge = (state: LabelsPageState) => {
     judgePane.classList.toggle('is-pane-inactive', state.focus !== 'judge');
-    const input = state.criteria.length === 0 ? null : judgeItemInput(state);
-    const drawKey = JSON.stringify(input);
-    if (drawKey === judgeDrawKey) {
+    const inputs = judgeInputs(state);
+    const keys = judgeKeys(state, inputs);
+    const changed = JUDGE_PARTS.filter(
+      (part) => holders[part].key !== keys[part],
+    );
+    if (changed.length > 0) {
+      const scrollTop =
+        state.example === judgeExample ? judgePane.scrollTop : 0;
+      judgeExample = state.example;
+      const typing = typedBox();
+      for (const part of changed) {
+        redrawHolder(holders[part], keys[part], judgePartDraw(part, inputs));
+      }
+      if (holders.answers.drawn === null) {
+        judgeBody.append(noteFrame, dropFrame, badFrame);
+      }
+      if (changed.includes('answers')) {
+        refocusTyping(typing);
+      }
+      judgePane.scrollTop = scrollTop;
+    }
+    syncMoment(state, changed.includes('conversation'));
+  };
+
+  // The open answers box's input with its caret, which a draw of `answers`
+  // moves; null while no such box is open.
+  const typedBox = () => {
+    const box = openBox;
+    if (box === null || box.kind === 'filter' || box.kind === 'badReason') {
+      return null;
+    }
+    const input = textBoxOf(box);
+    return { input, start: input.selectionStart, end: input.selectionEnd };
+  };
+
+  const refocusTyping = (typing: ReturnType<typeof typedBox>) => {
+    if (typing === null) {
       return;
     }
-    const scrollTop = state.example === judgeExample ? judgePane.scrollTop : 0;
-    judgeDrawKey = drawKey;
-    judgeExample = state.example;
-    const heldDraws = judgeDraws;
-    judgeDraws = [];
-    disposeDraws(heldDraws);
-    judgeBody.replaceChildren();
-    if (input !== null) {
-      judgeDraws.push(
-        parts.draw('judgeItem', judgeBody, (judgeItem, into, rollback) => ({
-          element: judgeItem(into, input, kitFor('judge', rollback)),
-        })),
-      );
+    typing.input.focus();
+    typing.input.selectionStart = typing.start;
+    typing.input.selectionEnd = typing.end;
+  };
+
+  // Scrolls the moment cursor's entry into view when the cursor moved, and
+  // marks it while the judge holds the keys.
+  const syncMoment = (state: LabelsPageState, isRedrawn: boolean) => {
+    const isMoved = state.moment !== shownMoment;
+    shownMoment = state.moment;
+    if (isMoved || isRedrawn) {
+      momentEntry?.classList.remove('is-cursor');
+      momentEntry = momentEntryOf(state);
+      if (isMoved) {
+        momentEntry?.scrollIntoView({ block: 'center' });
+      }
     }
-    judgePane.scrollTop = scrollTop;
+    momentEntry?.classList.toggle('is-cursor', state.focus === 'judge');
+  };
+
+  // The drawn conversation entry of the moment cursor; null for none.
+  const momentEntryOf = (state: LabelsPageState): HTMLElement | null => {
+    if (state.view === null || state.moment === null) {
+      return null;
+    }
+    const n = String(modelOf(state.view).momentNs[state.moment]);
+    for (const entry of judgeBody.querySelectorAll<HTMLElement>('[data-n]')) {
+      if (entry.dataset.n === n) {
+        return entry;
+      }
+    }
+    return null;
   };
 
   // ── Reads ──────────────────────────────────────────────────────────────
@@ -778,30 +1094,91 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     deps.log(`${name} failed: ${problem}`);
   };
 
-  const answer = (value: AnswerValue) => {
+  // Runs `call` as a write that answers `pair`'s example: once it lands, the
+  // cursor moves on as after any answer and `done` is logged.
+  const writeAnswer = (
+    name: string,
+    pair: CursorPair,
+    call: () => Promise<LabelsWriteResult>,
+    done: string,
+  ) => {
+    const { criterion, example } = pair;
+    const next = nextToLabel(visibleExamples(store.get()), example);
+    write(name, call, (result, hasUserMoved) => {
+      if (!result.ok) {
+        writeFailed(name, result.problem);
+        return;
+      }
+      dispatch({ type: 'answered', criterion, example, next, hasUserMoved });
+      deps.log(done);
+    });
+  };
+
+  // The cursor pair an answer key acts on; null, toasted, on a dropped
+  // example.
+  const answerTarget = (): CursorPair | null => {
     const target = writeTarget();
     if (target === null) {
-      return;
+      return null;
     }
-    const { criterion, example } = target;
     if (target.isDropped) {
-      toastDropped(example);
+      toastDropped(target.example);
+      return null;
+    }
+    return { criterion: target.criterion, example: target.example };
+  };
+
+  const answer = (value: AnswerValue) => {
+    const pair = answerTarget();
+    if (pair === null) {
       return;
     }
-    const state = store.get();
-    const next = nextToLabel(visibleExamples(state), example);
-    const note = noteFor(state, target) ?? '';
-    write(
+    const { criterion, example } = pair;
+    const note = noteFor(store.get(), pair) ?? '';
+    writeAnswer(
       'answer',
+      pair,
       () => channel.invoke('answer', criterion, example, value, note),
-      (result, hasUserMoved) => {
-        if (!result.ok) {
-          writeFailed('answer', result.problem);
-          return;
-        }
-        dispatch({ type: 'answered', criterion, example, next, hasUserMoved });
-        deps.log(`answered ${example} ${value}`);
-      },
+      `answered ${example} ${value}`,
+    );
+  };
+
+  // Sends the bad answer with `reason` for the pair the pick opened on: the
+  // bad note box's trimmed text, else the pending note.
+  const acceptBad = (pair: CursorPair, reason: BadReason) => {
+    if (store.get().isWriting) {
+      deps.log('busy');
+      return;
+    }
+    const text = badBox.value.trim();
+    closeBox();
+    const { criterion, example } = pair;
+    const note = text === '' ? (noteFor(store.get(), pair) ?? '') : text;
+    writeAnswer(
+      'answerBad',
+      pair,
+      () => channel.invoke('answerBad', criterion, example, reason, note),
+      `answered ${example} bad ${reason}`,
+    );
+  };
+
+  // Keeps the answer of a row waiting to be re-confirmed. The row's flag
+  // decides, since the view is null for the read rest after a cursor move.
+  const keep = () => {
+    const pair = answerTarget();
+    if (pair === null) {
+      return;
+    }
+    const { criterion, example } = pair;
+    if (cursorRow(store.get())?.reconfirm !== true) {
+      deps.log(`keep ignored: ${example} waits for no re-confirm`);
+      return;
+    }
+    writeAnswer(
+      'keep',
+      pair,
+      () => channel.invoke('keep', criterion, example),
+      `kept ${example}`,
     );
   };
 
@@ -829,19 +1206,12 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       return;
     }
     closeBox();
-    const { criterion, example } = pair;
-    const next = nextToLabel(visibleExamples(store.get()), example);
-    write(
+    const { example } = pair;
+    writeAnswer(
       'drop',
+      pair,
       () => channel.invoke('drop', example, reason),
-      (result, hasUserMoved) => {
-        if (!result.ok) {
-          writeFailed('drop', result.problem);
-          return;
-        }
-        dispatch({ type: 'answered', criterion, example, next, hasUserMoved });
-        deps.log(`dropped ${example}`);
-      },
+      `dropped ${example}`,
     );
   };
 
@@ -906,32 +1276,59 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       case 'drop':
         dropFrame.hidden = true;
         break;
+      case 'bad':
+        badFrame.hidden = true;
+        break;
+      case 'badReason':
+        break;
     }
     render(true);
   };
 
-  // Pushes the box scope, closing the box when the base scope changes under
-  // it.
-  const pushBox = (): PushedScope => {
-    const scope = deps.pushScope('box');
-    scope.onBaseChanged(() => {
-      if (openBox?.scope === scope) {
+  // Pushes `scope`, the box scope unless named, closing the box when the base
+  // scope changes under it.
+  const pushBox = (scope: 'box' | 'badReason' = 'box'): PushedScope => {
+    const pushed = deps.pushScope(scope);
+    pushed.onBaseChanged(() => {
+      if (openBox?.scope === pushed) {
         closeBox();
       }
     });
-    return scope;
+    return pushed;
   };
 
   // Opens `box`, its input filled with `text`, and puts the typing focus in
-  // it.
-  const openTextBox = (box: OpenBox, frame: HTMLElement, text: string) => {
+  // it; a box in the answers scrolls into view.
+  const openTextBox = (box: TextBox, frame: HTMLElement, text: string) => {
     openBox = box;
-    const input = openBoxInput(box);
+    const input = textBoxOf(box);
     frame.hidden = false;
     input.value = text;
     render();
     input.focus();
     input.select();
+    if (box.kind !== 'filter') {
+      frame.scrollIntoView({ block: 'nearest' });
+    }
+  };
+
+  // Opens the bad-example reason pick for `pair` and scrolls the answers
+  // into view.
+  const openBadPick = (pair: CursorPair) => {
+    openBox = { kind: 'badReason', scope: pushBox('badReason'), pair };
+    render();
+    holders.answers.drawn?.built.element.scrollIntoView({ block: 'nearest' });
+    deps.log('bad box open');
+  };
+
+  const logMoment = () => {
+    const state = store.get();
+    const count = momentCount(state);
+    deps.log(
+      state.moment === null
+        ? 'no moments'
+        : `moment ${state.moment + 1} of ${count}`,
+    );
   };
 
   filterBox.addEventListener('input', () => {
@@ -1028,6 +1425,16 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
     answerYes: whileShown('answerYes', () => answer('yes')),
     answerNo: whileShown('answerNo', () => answer('no')),
     answerNa: whileShown('answerNa', () => answer('na')),
+    answerBad: whileShown('answerBad', () => {
+      if (openBox !== null) {
+        return;
+      }
+      const pair = answerTarget();
+      if (pair !== null) {
+        openBadPick(pair);
+      }
+    }),
+    keep: whileShown('keep', keep),
     skip: whileShown('skip', () => {
       const target = writeTarget();
       if (target === null) {
@@ -1071,9 +1478,19 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       deps.log('drop box open');
     }),
     undo: whileShown('undo', undo),
-    toggleBody: whileShown('toggleBody', () => {
-      dispatch({ type: 'toggleBody' });
-      deps.log(store.get().isBodyShown ? 'body shown' : 'body hidden');
+    toggleJudgeText: whileShown('toggleJudgeText', () => {
+      dispatch({ type: 'toggleJudgeText' });
+      deps.log(
+        store.get().isJudgeTextShown ? 'judge text shown' : 'judge text hidden',
+      );
+    }),
+    nextMoment: whileShown('nextMoment', () => {
+      dispatch({ type: 'stepMoment', by: 1 });
+      logMoment();
+    }),
+    prevMoment: whileShown('prevMoment', () => {
+      dispatch({ type: 'stepMoment', by: -1 });
+      logMoment();
     }),
     lineDown: whileShown('lineDown', () => scrollJudge('line', 1)),
     lineUp: whileShown('lineUp', () => scrollJudge('line', -1)),
@@ -1092,6 +1509,10 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
         case 'drop':
           acceptDrop(openBox.pair);
           return;
+        case 'bad':
+          acceptBad(openBox.pair, openBox.reason);
+          return;
+        case 'badReason':
         case undefined:
           return;
       }
@@ -1127,17 +1548,21 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       drawPanes();
       render(true);
       if (openBox !== null) {
-        openBoxInput(openBox).focus();
+        openBoxInput(openBox)?.focus();
       }
     },
     dispose() {
       isDisposed = true;
       examplesReader.dispose();
       showReader.dispose();
+      const judgeDraws = JUDGE_PARTS.flatMap((part) => {
+        const { drawn } = holders[part];
+        holders[part].drawn = null;
+        return drawn === null ? [] : [drawn];
+      });
       const draws = [...criterionDraws, ...exampleDraws, ...judgeDraws];
       criterionDraws = [];
       exampleDraws = [];
-      judgeDraws = [];
       callEach<{ dispose(): void }>(
         [...draws, parts, criteriaSplit, examplesSplit],
         (each) => each.dispose(),
@@ -1174,6 +1599,38 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
       dispatch({ type: 'setState', state });
       logState();
     },
+    pickBadReason(index) {
+      const box = openBox;
+      if (box?.kind !== 'badReason') {
+        deps.log('no bad reason pick');
+        return;
+      }
+      if (!Number.isInteger(index) || index < 1 || index > BAD_REASONS.length) {
+        deps.log(`no reason ${index}`);
+        return;
+      }
+      const reason = BAD_REASONS[index - 1];
+      closeBox();
+      deps.log(`bad reason ${reason}`);
+      openTextBox(
+        { kind: 'bad', scope: pushBox(), pair: box.pair, reason },
+        badFrame,
+        '',
+      );
+    },
+    goToMoment(index) {
+      const state = store.get();
+      if (
+        !Number.isInteger(index) ||
+        index < 0 ||
+        index >= momentCount(state)
+      ) {
+        deps.log(`no moment ${index}`);
+        return;
+      }
+      dispatch({ type: 'goToMoment', index });
+      logMoment();
+    },
   };
 }
 
@@ -1182,11 +1639,22 @@ function pairKey(pair: CursorPair): string {
 }
 
 // The actions that act on the cursor example, in prompt order: a dropped
-// example only undrops or undoes.
-function cursorPrompt(dropped: string | null): PromptActionInput[] {
-  return (dropped === null ? KEPT_PROMPT : DROPPED_PROMPT).map(
-    ([command, label]) => ({ command: qualify(PLUGIN_ID, command), label }),
-  );
+// example only undrops or undoes, and one waiting to be re-confirmed keeps
+// first.
+function cursorPrompt(row: LabelsExampleRow): PromptActionInput[] {
+  if (row.dropped !== null) {
+    return promptOf(DROPPED_PROMPT);
+  }
+  return promptOf(row.reconfirm ? RECONFIRM_PROMPT : KEPT_PROMPT);
+}
+
+function promptOf(
+  actions: readonly [LabelsCommand, string][],
+): PromptActionInput[] {
+  return actions.map(([command, label]) => ({
+    command: qualify(PLUGIN_ID, command),
+    label,
+  }));
 }
 
 function criterionRowInput(
@@ -1218,63 +1686,114 @@ function exampleRowInput(
     split: row.split,
     label: row.label,
     isStale: row.stale,
+    isReconfirm: row.reconfirm,
+    isOverride: row.flags.override,
+    isNoMoment: row.flags.noMoment,
     dropped: row.dropped,
     task: row.task,
     prompt,
   };
 }
 
-// The judge item of the cursor example: none without one, reading until its
-// view lands, failed when the read failed, else shown.
-function judgeItemInput(state: LabelsPageState): JudgeItemInput {
-  const pair = cursorPair(state);
-  const none: JudgeItemInput = {
+// The judge head of the cursor example: none without one, failed when the
+// read failed, reading until its view lands, else shown.
+function judgeHeadInput(state: LabelsPageState): JudgeHeadInput {
+  const none: JudgeHeadInput = {
     kind: 'none',
     problem: null,
-    criterion: null,
     example: null,
-    text: '',
     label: null,
-    pendingNote: null,
-    isBodyShown: state.isBodyShown,
-    prompt: [],
   };
-  if (pair === null) {
+  const { view } = state;
+  if (cursorPair(state) === null) {
     return none;
   }
-  const { view } = state;
-  const dropped = cursorRow(state)?.dropped ?? view?.example.dropped ?? null;
-  const prompt = cursorPrompt(dropped);
   if (state.viewProblem !== null) {
-    return { ...none, kind: 'failed', problem: state.viewProblem, prompt };
+    return { ...none, kind: 'failed', problem: state.viewProblem };
   }
   if (view === null) {
-    return { ...none, kind: 'reading', prompt };
+    return { ...none, kind: 'reading' };
   }
   return {
     kind: 'shown',
     problem: null,
-    criterion: view.criterion,
     example: {
       id: view.example.id,
       isPrivate: view.example.private,
       split: view.example.split,
       dropped: view.example.dropped,
-      task: view.example.task,
     },
-    text: view.text,
     label:
       view.label === null
         ? null
         : {
             value: view.label.value,
-            note: view.label.note,
-            at: view.label.at,
             isStale: view.label.stale,
+            isReconfirm: view.label.reconfirm,
           },
-    pendingNote: noteFor(state, pair),
-    isBodyShown: state.isBodyShown,
-    prompt,
+  };
+}
+
+// The judge model of `view`: its conversation, its moments with their pins,
+// the answer rows' meanings, and the old body against the new while its
+// answer waits to be re-confirmed.
+function judgeModelOf(view: LabelsExampleView): JudgeModel {
+  const { pins, more } = momentPins(view.evidence);
+  const { previousBody, body } = view.criterion;
+  const isReworded = view.label?.reconfirm === true && previousBody !== null;
+  return {
+    view,
+    entries: conversationEntries(view.evidence, 'grade'),
+    momentNs: moments(view.evidence).map((item) => item.n),
+    pins,
+    morePins: more,
+    meanings: answerMeanings(view.criterion),
+    reworded: isReworded ? wordDiff(previousBody, body) : null,
+  };
+}
+
+function gradingBlockInput(
+  view: LabelsExampleView,
+  model: JudgeModel,
+  moment: number | null,
+): GradingBlockInput {
+  const { id, question, yesWhen, noWhen, lookAt } = view.criterion;
+  return {
+    criterion: { id, question, yesWhen, noWhen, lookAt },
+    pins: model.pins,
+    morePins: model.morePins,
+    moment: { index: moment, count: model.momentNs.length },
+    isNoMoment: view.flags.noMoment,
+    override: view.flags.override,
+    reworded: model.reworded,
+  };
+}
+
+// The answer rows, the current answer's row selected, and what sits under
+// them.
+function answersInput(
+  view: LabelsExampleView,
+  model: JudgeModel,
+  under: {
+    isBadPickOpen: boolean;
+    dropped: string | null;
+    pendingNote: string | null;
+  },
+): AnswersInput {
+  const { label } = view;
+  return {
+    rows: ANSWER_VALUES.map((value) => ({
+      value,
+      meaning: model.meanings[value],
+      isSelected: label?.value === value,
+    })),
+    badReason: label?.value === 'bad' ? label.reason : null,
+    isReconfirm: label?.reconfirm === true,
+    isBadPickOpen: under.isBadPickOpen,
+    dropped: under.dropped,
+    pendingNote: under.pendingNote,
+    note: label?.note ?? '',
+    prompt: promptOf(under.dropped === null ? ANSWERS_PROMPT : DROPPED_PROMPT),
   };
 }
 

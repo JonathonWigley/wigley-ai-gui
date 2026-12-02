@@ -14,12 +14,16 @@ import { NO_FENCES } from '../../../shared/page/markdown-mount.test-support';
 import {
   asFake,
   type FakeElement,
+  type FocusFakeDocument,
   type FocusFakeElement,
   findAll,
   installFocusFakeDom,
+  ShrinkingScrollerFakeElement,
 } from '../../../shared/page/test-dom';
 import { deferred } from '../../../shared/plugin-part-harness.test-support';
 import type {
+  EvidenceItem,
+  EvidenceKind,
   LabelCounts,
   LabelsChannel,
   LabelsCriterion,
@@ -102,10 +106,19 @@ const DROPPED_ROWS = [
   row('e1'),
 ];
 
+// What a test changes in an example's view.
+interface ViewOptions {
+  evidence?: EvidenceItem[];
+  flags?: LabelsExampleView['flags'];
+  label?: LabelsExampleView['label'];
+  criterion?: Partial<LabelsExampleView['criterion']>;
+}
+
 function exampleView(
   criterionId: string,
   example: string,
   text = `${example} record`,
+  options: ViewOptions = {},
 ): LabelsExampleView {
   return {
     criterion: {
@@ -119,6 +132,7 @@ function exampleView(
       focus: [],
       status: 'active',
       previousBody: null,
+      ...options.criterion,
     },
     example: {
       id: example,
@@ -127,11 +141,61 @@ function exampleView(
       dropped: null,
       task: `${example} task`,
     },
-    evidence: [],
-    flags: { noMoment: false, override: null },
+    evidence: options.evidence ?? [],
+    flags: options.flags ?? { noMoment: false, override: null },
     text,
-    textSha: '',
-    label: null,
+    textSha: text,
+    label: options.label ?? null,
+  };
+}
+
+// Evidence item `n`, a judged message unless given; `focus` makes it a
+// moment.
+function evidence(
+  n: number,
+  options: { kind?: EvidenceKind; focus?: boolean; judged?: boolean } = {},
+): EvidenceItem {
+  const kind = options.kind ?? 'message';
+  return {
+    n,
+    turn: 1,
+    kind,
+    judged: options.judged ?? true,
+    focus: options.focus ?? false,
+    text: kind === 'call' ? null : `said ${n}`,
+    call:
+      kind === 'call'
+        ? {
+            name: 'Read',
+            summary: `file ${n}`,
+            ok: true,
+            result: null,
+            edit: null,
+          }
+        : null,
+    form: null,
+  };
+}
+
+// A `show` answer that gives every example the view `options` describe.
+function showing(options: ViewOptions, text?: string): Answer {
+  return async (criterionId, example) =>
+    exampleView(String(criterionId), String(example), text, options);
+}
+
+function label(
+  value: 'yes' | 'no' | 'na' | 'bad',
+  overrides: Partial<NonNullable<LabelsExampleView['label']>> = {},
+): NonNullable<LabelsExampleView['label']> {
+  return {
+    value,
+    reason: null,
+    note: '',
+    at: 'then',
+    stale: false,
+    staleReason: null,
+    reconfirm: false,
+    ...overrides,
   };
 }
 
@@ -180,6 +244,8 @@ async function labelsSetup(options: SetupOptions = {}) {
     show: async (criterionId, example) =>
       exampleView(String(criterionId), String(example)),
     answer: async () => ({ ok: true }),
+    answerBad: async () => ({ ok: true }),
+    keep: async () => ({ ok: true }),
     drop: async () => ({ ok: true }),
     undrop: async () => ({ ok: true }),
     undo: async () => ({
@@ -212,10 +278,17 @@ async function labelsSetup(options: SetupOptions = {}) {
     keys,
     platform: 'macos',
     state: noLayoutState,
-    commands: fakeKitCommandsOf(labelsManifest, () => undefined, [
-      'panes.focusLeft',
-      'panes.focusRight',
-    ]),
+    // A part's click runs its command as start.ts routes it.
+    commands: fakeKitCommandsOf(
+      labelsManifest,
+      (id, arg) => {
+        runs.push(`${id} ${String(arg)}`);
+        if (id === 'labels.goToMoment') {
+          view.goToMoment(Number(arg));
+        }
+      },
+      ['panes.focusLeft', 'panes.focusRight'],
+    ),
     setScope: (scope) => scopes.push(scope),
     setResizeTarget: () => undefined,
     setFocusTarget: (target) => {
@@ -304,8 +377,12 @@ function typeInto(setup: Setup, className: string, text: string) {
   input.fire('input');
 }
 
+let fakeDocument: FocusFakeDocument;
+
 beforeEach(() => {
-  installFocusFakeDom((name, value) => vi.stubGlobal(name, value));
+  fakeDocument = installFocusFakeDom((name, value) =>
+    vi.stubGlobal(name, value),
+  );
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -689,9 +766,12 @@ describe('labels view filters and reads', () => {
     },
     {
       method: 'show',
-      reply: (text: string): unknown => exampleView('a-near', 'e1', text),
+      reply: (text: string): unknown =>
+        exampleView('a-near', 'e1', undefined, {
+          criterion: { question: text },
+        }),
       drawn: (setup: Setup): unknown =>
-        textOf(findAll(setup.sheet, 'labels-judge-text')[1]),
+        textOf(findAll(setup.sheet, 'labels-grading-question')[0]),
       stands: 'second',
     },
   ])(
@@ -897,12 +977,17 @@ describe('labels view drawing', () => {
     ]);
   });
 
+  // Each tag as `<text> <tone>`, and `—` for no answer.
   it.each([
-    { id: 'd', shown: ['test', 'dropped'] },
-    { id: 's', shown: ['test', 'no', 'stale'] },
-    { id: 'l', shown: ['test', 'yes'] },
-    { id: 'n', shown: ['test', '—'] },
-  ])('exampleRow_AnswerTags_$id', async ({ id, shown }) => {
+    { id: 'd', shown: ['test neutral', 'dropped neutral'] },
+    { id: 's', shown: ['test neutral', 'no error', 'stale warning'] },
+    { id: 'l', shown: ['test neutral', 'yes success'] },
+    { id: 'n', shown: ['test neutral', '—'] },
+    { id: 'b', shown: ['test neutral', 'bad attention'] },
+    { id: 'r', shown: ['test neutral', 'no error', 're-confirm warning'] },
+    { id: 'o', shown: ['test neutral', '—', 'override warning'] },
+    { id: 'm', shown: ['test neutral', '—', 'no moment neutral'] },
+  ])('exampleRow_Tags_$id', async ({ id, shown }) => {
     const setup = await labelsSetup({
       rows: {
         'a-near': [
@@ -910,6 +995,10 @@ describe('labels view drawing', () => {
           row('s', { label: 'no', stale: true }),
           row('l', { label: 'yes' }),
           row('n'),
+          row('b', { label: 'bad' }),
+          row('r', { label: 'no', reconfirm: true }),
+          row('o', { flags: { noMoment: false, override: true } }),
+          row('m', { flags: { noMoment: true, override: false } }),
         ],
       },
     });
@@ -920,10 +1009,14 @@ describe('labels view drawing', () => {
     ];
 
     expect(
-      [
-        ...findAll(facts, 'ui-tag'),
-        ...findAll(facts, 'labels-answer-none'),
-      ].map(textOf),
+      facts.childNodes.map((each) => {
+        const tone = each.className
+          .split(' ')
+          .find((name) => name.startsWith('ui-tag--'));
+        return tone === undefined
+          ? textOf(each)
+          : `${textOf(each)} ${tone.slice('ui-tag--'.length)}`;
+      }),
     ).toEqual(shown);
   });
 
@@ -1026,7 +1119,11 @@ describe('labels view drawing', () => {
     );
     expect(findAll(setup.sheet, 'labels-example-row')).toEqual([]);
     expect(findAll(setup.sheet, 'ui-empty')).toEqual([]);
-    expect(findAll(setup.sheet, 'labels-judge-item')).toEqual([]);
+    expect(
+      findAll(setup.sheet, 'labels-judge-part').flatMap(
+        (holder) => holder.childNodes,
+      ),
+    ).toEqual([]);
   });
 
   it('beforeTheFirstSlotValue_StatusReadsLoading', async () => {
@@ -1037,19 +1134,19 @@ describe('labels view drawing', () => {
     );
   });
 
-  it('judge_TextDrawnPreformatted_TaskExcerptInItsLine', async () => {
+  it('judgeText_ClosedUntilToggled_ThenOnePreHoldingTheTextExactly', async () => {
     const record = '**bold** and <b>tag</b>\n  indented';
-    const setup = await labelsSetup({
-      answers: {
-        show: async (criterionId, example) =>
-          exampleView(String(criterionId), String(example), record),
-      },
-    });
+    const setup = await labelsSetup({ answers: { show: showing({}, record) } });
+    const closed = findAll(setup.sheet, 'labels-judge-text');
 
+    setup.commands.toggleJudgeText();
     const texts = findAll(setup.sheet, 'labels-judge-text');
 
-    expect(texts.map((each) => each.tagName)).toEqual(['PRE', 'PRE']);
-    expect(textOf(texts[1])).toBe(record);
+    expect(closed).toEqual([]);
+    expect(texts.map((each) => [each.tagName, textOf(each)])).toEqual([
+      ['PRE', record],
+    ]);
+    expect(setup.logs).toContain('judge text shown');
     expect(textOf(findAll(setup.sheet, 'labels-example-task')[0])).toBe(
       'e1 task',
     );
@@ -1074,17 +1171,469 @@ describe('labels view drawing', () => {
       USER_LAYOUT,
       USER_LAYOUT,
     ]);
-    const [item] = findAll(setup.sheet, 'labels-judge-item');
-    expect(item.dataset.layout).toBe('default');
+    const [grading] = findAll(setup.sheet, 'labels-grading');
+    expect(grading.dataset.layout).toBe('default');
     expect(drawn[0].prompt.map((action) => action.label)).toEqual([
       'yes',
       'no',
       'n/a',
+      'bad',
       'skip',
       'note',
       'drop',
       'undo',
     ]);
     expect(drawn.slice(1).map((input) => input.prompt)).toEqual([[], []]);
+  });
+});
+
+// Items 1 to 4, moments at 2 and 4.
+const TWO_MOMENTS = [
+  evidence(1),
+  evidence(2, { focus: true }),
+  evidence(3),
+  evidence(4, { focus: true }),
+];
+
+// The drawn conversation entry of evidence item `n`.
+function entryOf(setup: Setup, n: number) {
+  return findAll(setup.sheet, 'labels-entry').find(
+    (entry) => entry.dataset.n === String(n),
+  );
+}
+
+function tagsOf(node: FakeElement | undefined) {
+  return node === undefined ? [] : findAll(node, 'ui-tag').map(textOf);
+}
+
+describe('labels view judge', () => {
+  const PART_CLASSES = [
+    'labels-judge-head',
+    'labels-grading',
+    'labels-conversation',
+    'labels-answers',
+    'labels-judge-fold',
+  ];
+
+  it('judge_DrawsTheFivePartsInOrder', async () => {
+    const setup = await labelsSetup({
+      answers: { show: showing({ evidence: TWO_MOMENTS }) },
+    });
+
+    const roots = findAll(setup.sheet, 'labels-judge-part').map(
+      (holder) => holder.childNodes[0],
+    );
+
+    expect(
+      roots.map((root) =>
+        PART_CLASSES.find((name) => root?.classList.contains(name)),
+      ),
+    ).toEqual(PART_CLASSES);
+  });
+
+  it('judge_ToggleJudgeText_KeepsTheConversationElement', async () => {
+    const setup = await labelsSetup({
+      answers: { show: showing({ evidence: TWO_MOMENTS }) },
+    });
+    const [before] = findAll(setup.sheet, 'labels-conversation');
+
+    setup.commands.toggleJudgeText();
+
+    expect(findAll(setup.sheet, 'labels-conversation')[0]).toBe(before);
+  });
+
+  it('judge_UnjudgedEntry_DimmedAndTagged', async () => {
+    const setup = await labelsSetup({
+      answers: {
+        show: showing({
+          evidence: [evidence(1), evidence(2, { judged: false })],
+        }),
+      },
+    });
+
+    const [judged, unjudged] = [entryOf(setup, 1), entryOf(setup, 2)];
+
+    expect([
+      judged?.classList.contains('is-unjudged'),
+      unjudged?.classList.contains('is-unjudged'),
+    ]).toEqual([false, true]);
+    expect([tagsOf(judged), tagsOf(unjudged)]).toEqual([
+      [],
+      ["judge doesn't read"],
+    ]);
+  });
+
+  it('judge_FocusEntry_EdgedAndTagged', async () => {
+    const setup = await labelsSetup({
+      answers: {
+        show: showing({
+          evidence: [
+            evidence(1),
+            evidence(2, { focus: true }),
+            evidence(3, { kind: 'call', focus: true }),
+          ],
+        }),
+      },
+    });
+
+    const entries = [1, 2, 3].map((n) => entryOf(setup, n));
+
+    expect(
+      entries.map((entry) => entry?.classList.contains('is-focus')),
+    ).toEqual([false, true, true]);
+    expect(entries.map((entry) => tagsOf(entry))).toEqual([
+      [],
+      ['look here'],
+      ['look here'],
+    ]);
+  });
+
+  it.each([
+    { name: 'the typed note', typed: ' x ', pending: null, note: 'x' },
+    { name: 'the pending note', typed: '', pending: 'why', note: 'why' },
+  ])(
+    'bad_PickThenAccept_SendsBadWithReasonAndNote_$name',
+    async ({ typed, pending, note }) => {
+      const setup = await labelsSetup();
+      if (pending !== null) {
+        setup.commands.note();
+        typeInto(setup, 'labels-note-input', pending);
+        setup.commands.boxAccept();
+      }
+
+      setup.commands.answerBad();
+      const isPickShown = findAll(setup.sheet, 'labels-bad-pick').length === 1;
+      setup.view.pickBadReason(2);
+      typeInto(setup, 'labels-bad-input', typed);
+      setup.commands.boxAccept();
+      await settle();
+
+      expect(isPickShown).toBe(true);
+      expect(setup.events.slice(-4)).toEqual([
+        'push badReason',
+        'pop badReason',
+        'push box',
+        'pop box',
+      ]);
+      expect(invokesOf(setup, 'answerBad')).toEqual([
+        ['a-near', 'e1', 'no-moment', note],
+      ]);
+      expect(setup.logs).toContain('bad reason no-moment');
+      expect(setup.logs).toContain('answered e1 bad no-moment');
+      expect(cursor(setup)).toBe('e2');
+    },
+  );
+
+  it('bad_EscInThePick_WritesNothing', async () => {
+    const setup = await labelsSetup();
+    setup.commands.answerBad();
+
+    setup.commands.boxCancel();
+    await settle();
+
+    expect(setup.events).toEqual(['push badReason', 'pop badReason']);
+    expect(findAll(setup.sheet, 'labels-bad-pick')).toEqual([]);
+    expect(invokesOf(setup, 'answerBad')).toEqual([]);
+  });
+
+  it('bad_EscInTheNoteBox_WritesNothing', async () => {
+    const setup = await labelsSetup();
+    setup.commands.answerBad();
+    setup.view.pickBadReason(1);
+    typeInto(setup, 'labels-bad-input', 'why');
+
+    setup.commands.boxCancel();
+    await settle();
+
+    expect(findAll(setup.sheet, 'labels-bad')[0].hidden).toBe(true);
+    expect(invokesOf(setup, 'answerBad')).toEqual([]);
+  });
+
+  it('bad_DroppedExample_ToastsAndOpensNothing', async () => {
+    const setup = await labelsSetup({ rows: { 'a-near': DROPPED_ROWS } });
+    setup.view.setStateFilter('dropped');
+
+    setup.commands.answerBad();
+
+    expect(setup.events).toEqual([]);
+    expect(setup.toasts).toEqual([['d1 is dropped: x undrops it', 'error']]);
+  });
+
+  it('bad_PickOutsideOneToFour_LogsNoReason', async () => {
+    const setup = await labelsSetup();
+    setup.commands.answerBad();
+
+    setup.view.pickBadReason(5);
+
+    expect(setup.logs).toContain('no reason 5');
+    expect(setup.events).toEqual(['push badReason']);
+    expect(findAll(setup.sheet, 'labels-bad-pick')).toHaveLength(1);
+  });
+
+  // e1 waits to be re-confirmed, e2 unlabelled.
+  const RECONFIRM_ROWS = [
+    row('e1', { label: 'yes', reconfirm: true }),
+    row('e2'),
+  ];
+
+  it('keep_Reconfirm_SendsKeepAndMoves', async () => {
+    const setup = await labelsSetup({ rows: { 'a-near': RECONFIRM_ROWS } });
+
+    setup.commands.keep();
+    await settle();
+
+    expect(invokesOf(setup, 'keep')).toEqual([['a-near', 'e1']]);
+    expect(setup.logs).toContain('kept e1');
+    expect(cursor(setup)).toBe('e2');
+  });
+
+  it('keep_NoReconfirm_LogsAndSendsNothing', async () => {
+    const setup = await labelsSetup();
+
+    setup.commands.keep();
+    await settle();
+
+    expect(invokesOf(setup, 'keep')).toEqual([]);
+    expect(setup.logs).toContain('keep ignored: e1 waits for no re-confirm');
+  });
+
+  it('keep_DroppedExample_Toasts', async () => {
+    const setup = await labelsSetup({ rows: { 'a-near': DROPPED_ROWS } });
+    setup.view.setStateFilter('dropped');
+
+    setup.commands.keep();
+    await settle();
+
+    expect(invokesOf(setup, 'keep')).toEqual([]);
+    expect(setup.toasts).toEqual([['d1 is dropped: x undrops it', 'error']]);
+  });
+
+  it('keep_DuringTheReadRest_UsesTheRowFlag', async () => {
+    const setup = await labelsSetup({
+      rows: {
+        'a-near': [row('e1'), row('e2', { label: 'no', reconfirm: true })],
+      },
+    });
+    setup.commands.activate();
+    setup.commands.listDown();
+
+    setup.commands.keep();
+    await settle();
+
+    expect(invokesOf(setup, 'keep')).toEqual([['a-near', 'e2']]);
+  });
+
+  const TEN_MOMENTS = Array.from({ length: 10 }, (_, index) =>
+    evidence(index + 1, { focus: true }),
+  );
+  const THREE_MOMENTS = TEN_MOMENTS.slice(0, 3);
+
+  // Each row reads one thing from the grading block after `steps` next
+  // moments.
+  it.each([
+    {
+      name: 'no moment',
+      view: { flags: { noMoment: true, override: null } },
+      steps: 0,
+      read: (grading: FakeElement) => [
+        tagsOf(grading),
+        textOf(findAll(grading, 'labels-grading-flag-text')[0]),
+      ],
+      shown: [
+        ['Yes', 'No', 'no moment'],
+        'Nothing in this example matches where this criterion looks.',
+      ],
+    },
+    {
+      name: 'override with a quote',
+      view: { flags: { noMoment: false, override: { quote: 'Use tabs' } } },
+      steps: 0,
+      read: (grading: FakeElement) => [
+        tagsOf(grading),
+        textOf(findAll(grading, 'labels-grading-flag-text')[0]),
+      ],
+      shown: [['Yes', 'No', 'override'], 'The task told the agent: “Use tabs”'],
+    },
+    {
+      name: 'override with no quote',
+      view: { flags: { noMoment: false, override: { quote: null } } },
+      steps: 0,
+      read: (grading: FakeElement) => [
+        tagsOf(grading),
+        findAll(grading, 'labels-grading-flag-text').length,
+      ],
+      shown: [['Yes', 'No', 'override'], 0],
+    },
+    {
+      name: 'ten moments',
+      view: { evidence: TEN_MOMENTS },
+      steps: 0,
+      read: (grading: FakeElement) => [
+        findAll(grading, 'labels-pin').length,
+        textOf(findAll(grading, 'labels-grading-more')[0]),
+      ],
+      shown: [8, '+2 more'],
+    },
+    {
+      name: 'edge before a step',
+      view: { evidence: THREE_MOMENTS },
+      steps: 0,
+      read: (grading: FakeElement) =>
+        textOf(findAll(grading, 'labels-moment-edge')[0]),
+      shown: '‹ – of 3',
+    },
+    {
+      name: 'edge after two steps',
+      view: { evidence: THREE_MOMENTS },
+      steps: 2,
+      read: (grading: FakeElement) =>
+        textOf(findAll(grading, 'labels-moment-edge')[0]),
+      shown: '‹ 2 of 3',
+    },
+  ] satisfies {
+    name: string;
+    view: ViewOptions;
+    steps: number;
+    read: (grading: FakeElement) => unknown;
+    shown: unknown;
+  }[])(
+    'gradingBlock_FlagStates_$name',
+    async ({ view, steps, read, shown }) => {
+      const setup = await labelsSetup({ answers: { show: showing(view) } });
+      for (let step = 0; step < steps; step += 1) {
+        setup.commands.nextMoment();
+      }
+
+      const [grading] = findAll(setup.sheet, 'labels-grading');
+
+      expect(read(grading)).toEqual(shown);
+    },
+  );
+
+  it('judge_Scroll_TopOnAnotherExample_KeptOnASameExampleRedraw', async () => {
+    installFocusFakeDom(
+      (name, value) => vi.stubGlobal(name, value),
+      ShrinkingScrollerFakeElement,
+    );
+    const setup = await labelsSetup({
+      answers: { show: showing({ evidence: TWO_MOMENTS }) },
+    });
+    setup.commands.activate();
+    const [pane] = findAll(setup.sheet, 'labels-judge');
+    pane.scrollTop = 120;
+
+    setup.commands.toggleJudgeText();
+    const sameExample = pane.scrollTop;
+    setup.commands.listDown();
+    await setup.rest();
+
+    expect([sameExample, pane.scrollTop]).toEqual([120, 0]);
+  });
+
+  it('judge_AnswersRedrawWithANoteBoxOpen_KeepsTheInputFocused', async () => {
+    let shown: LabelsExampleView['label'] = null;
+    const setup = await labelsSetup({
+      answers: {
+        show: async (criterionId, example) =>
+          exampleView(String(criterionId), String(example), undefined, {
+            label: shown,
+          }),
+      },
+    });
+    setup.commands.note();
+    typeInto(setup, 'labels-note-input', 'why not');
+    const [input] = findAll(
+      setup.sheet,
+      'labels-note-input',
+    ) as FocusFakeElement[];
+    input.selectionStart = 2;
+    input.selectionEnd = 5;
+    const [answersBefore] = findAll(setup.sheet, 'labels-answers');
+
+    shown = label('yes');
+    setup.view.changed();
+    await settle();
+
+    expect(findAll(setup.sheet, 'labels-answers')[0]).not.toBe(answersBefore);
+    expect(fakeDocument.activeElement).toBe(input);
+    expect([input.value, input.selectionStart, input.selectionEnd]).toEqual([
+      'why not',
+      2,
+      5,
+    ]);
+  });
+
+  it('judge_NewViewOfTheSameExample_DrawsTheConversationAgain_ToggleAndMomentDoNot', async () => {
+    const setup = await labelsSetup({
+      answers: { show: showing({ evidence: TWO_MOMENTS }) },
+    });
+    const [first] = findAll(setup.sheet, 'labels-conversation');
+
+    setup.commands.toggleJudgeText();
+    setup.commands.nextMoment();
+    const [afterKeys] = findAll(setup.sheet, 'labels-conversation');
+    setup.view.changed();
+    await settle();
+
+    expect(afterKeys).toBe(first);
+    expect(findAll(setup.sheet, 'labels-conversation')[0]).not.toBe(first);
+  });
+
+  it('moment_NextScrollsToAndMarksTheEntry', async () => {
+    const setup = await labelsSetup({
+      answers: { show: showing({ evidence: TWO_MOMENTS }) },
+    });
+    setup.commands.activate();
+    setup.commands.activate();
+    const target = entryOf(setup, 2);
+    const scrolled = vi.spyOn(target as FakeElement, 'scrollIntoView');
+
+    setup.commands.nextMoment();
+
+    expect(setup.logs).toContain('moment 1 of 2');
+    expect(scrolled).toHaveBeenCalledWith({ block: 'center' });
+    expect(
+      [2, 4].map((n) => entryOf(setup, n)?.classList.contains('is-cursor')),
+    ).toEqual([true, false]);
+  });
+
+  it('pin_Click_GoesToThatMoment', async () => {
+    const setup = await labelsSetup({
+      answers: { show: showing({ evidence: TWO_MOMENTS }) },
+    });
+
+    findAll(setup.sheet, 'labels-pin')[1].click();
+
+    expect(setup.runs).toContain('labels.goToMoment 1');
+    expect(setup.logs).toContain('moment 2 of 2');
+  });
+
+  it('reconfirm_GradingBlockShowsTheDiffAndSelectsTheOldAnswer', async () => {
+    const setup = await labelsSetup({
+      answers: {
+        show: showing({
+          criterion: { body: 'It asks twice.', previousBody: 'It asks once.' },
+          label: label('no', { reconfirm: true }),
+        }),
+      },
+    });
+
+    const selected = findAll(setup.sheet, 'labels-answer').filter((each) =>
+      each.classList.contains('is-selected'),
+    );
+
+    expect([
+      findAll(setup.sheet, 'labels-diff-removed').map(textOf),
+      findAll(setup.sheet, 'labels-diff-added').map(textOf),
+    ]).toEqual([['once.'], ['twice.']]);
+    expect(
+      selected.map((each) => [
+        textOf(findAll(each, 'labels-answer-label')[0]),
+        findAll(each, 'labels-hint').length,
+      ]),
+    ).toEqual([['No', 1]]);
+    expect(tagsOf(findAll(setup.sheet, 'labels-judge-head')[0])).toContain(
+      're-confirm',
+    );
   });
 });

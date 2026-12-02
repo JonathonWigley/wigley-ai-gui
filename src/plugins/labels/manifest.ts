@@ -7,11 +7,13 @@ import { strategyControlKind } from '../contributions/contract';
 // the only one installed; `layout` names the layout Labels draws with.
 // `refresh` reads the criteria again and writes nothing; the writes are channel
 // calls only the page makes. The page commands that lead to one (the three
-// answers, `drop`, `undo` and `boxAccept`) are risky, so a session's
-// `run_command` of one runs only on the user's Allow.
-// The page commands act on the cursor and take no argument, but the four
+// answers, `keep`, `drop`, `undo` and `boxAccept`, which sends a bad answer)
+// are risky, so a session's `run_command` of one runs only on the user's
+// Allow. The page commands act on the cursor and take no argument, but the
 // clicks: `selectCriterion` and `selectExample` name a row, `setHomeFilter`
-// and `setStateFilter` a filter's value, so none of them has a key.
+// and `setStateFilter` a filter's value, so none of them has a key;
+// `pickBadReason` takes a reason's number (1 to 4) and `goToMoment` a
+// moment's index.
 export const labelsManifest = definePlugin({
   id: 'labels',
   label: 'Labels',
@@ -61,6 +63,23 @@ export const labelsManifest = definePlugin({
       runsIn: 'page',
       risky: true,
     },
+    answerBad: {
+      label: 'answer bad example: pick its reason',
+      group: 'answer',
+      runsIn: 'page',
+    },
+    pickBadReason: {
+      label: 'pick this bad-example reason',
+      group: 'answer',
+      runsIn: 'page',
+      arg: 'number',
+    },
+    keep: {
+      label: 'keep the re-confirmed answer',
+      group: 'answer',
+      runsIn: 'page',
+      risky: true,
+    },
     skip: {
       label: 'skip to the next to label',
       group: 'answer',
@@ -83,10 +102,26 @@ export const labelsManifest = definePlugin({
       runsIn: 'page',
       risky: true,
     },
-    toggleBody: {
-      label: 'show or hide the criterion body',
+    toggleJudgeText: {
+      label: 'show or hide what the judge reads',
       group: 'judge',
       runsIn: 'page',
+    },
+    nextMoment: {
+      label: 'next moment to look at',
+      group: 'judge',
+      runsIn: 'page',
+    },
+    prevMoment: {
+      label: 'previous moment to look at',
+      group: 'judge',
+      runsIn: 'page',
+    },
+    goToMoment: {
+      label: 'go to this moment',
+      group: 'judge',
+      runsIn: 'page',
+      arg: 'number',
     },
     lineDown: { label: 'scroll a line down', group: 'judge', runsIn: 'page' },
     lineUp: { label: 'scroll a line up', group: 'judge', runsIn: 'page' },
@@ -134,6 +169,7 @@ export const labelsManifest = definePlugin({
     examples: 'In the labels example list',
     judge: 'In the labels judge view',
     box: 'In a labels box',
+    badReason: 'In the labels bad-example reason pick',
   },
   settings: { strategy: '', layout: 'default' },
   settingControls: {

@@ -92,10 +92,10 @@ function labelsGroups(): SelfTestGroup[] {
       keys: ['Enter'],
       expect: line('judge focused'),
       screenshot: 'judge',
-      why: 'The screenshot shows the criterion body, the task and the record drawn as typed.',
+      why: "The screenshot shows the grading block over the criterion's Yes and No panels and the conversation in Chat's look, its moments edged.",
     },
-    { keys: ['z', 'a'], expect: line('body hidden') },
-    { keys: ['z', 'a'], expect: line('body shown') },
+    { keys: ['z', 'a'], expect: line('judge text shown') },
+    { keys: ['z', 'a'], expect: line('judge text hidden') },
   ];
   const answer: SelfTestStep[] = [
     { keys: ['i', ...'sample note', 'Enter'], expect: line('note set ex-101') },
@@ -223,7 +223,7 @@ function labelsGroups(): SelfTestGroup[] {
     },
     {
       name: 'judge',
-      why: 'The judge view shows the criterion, the task and the record as the judge reads it.',
+      why: 'The judge view shows the grading block, the conversation and the answer rows, and za opens what the judge reads.',
       steps: judge,
     },
     {
@@ -268,8 +268,8 @@ export function labelsSelfTestScript(deps: LabelsSelfTestDeps): SelfTestScript {
   return {
     pageBinds: [],
     settings: {},
-    // An example row's task excerpt clips, and the judge's task and record
-    // scroll, in their own box.
+    // An example row's task excerpt clips, and what the judge reads scrolls,
+    // in its own box.
     scrollsItself: ['.labels-example-task', '.labels-judge-text'],
     open() {
       const fixture = written

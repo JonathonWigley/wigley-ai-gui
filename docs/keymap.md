@@ -64,6 +64,8 @@ hjkl is the direction in every layer; the modifier picks the verb.
   create by path beside `a`, `J`/`K` by message beside `j`/`k` by block, `R` rescan. Chat's `V` is vim's line select
   instead, since `v` opens visuals, and on a blind question card in forms `K` (also `<Leader>ak`) is Keep, holding the
   user's own pick while Keep is offered, rather than a bigger step of `k`; with Keep not offered it does nothing.
+  Labels' `K` is the same exception: it keeps an answer waiting to be re-confirmed, and logs and writes nothing on any
+  other example.
 - **Ctrl+hjkl** moves inside the content. `Ctrl+j`/`Ctrl+k` are the app's scroll keys, and every view that scrolls its
   content takes them: they scroll one line of the text the view shows (its prose's line height, the editor's own line in
   the editor), key repeat supplying the speed, and `Ctrl+Shift+j`/`Ctrl+Shift+k` scroll half a page, Shift being the
@@ -77,7 +79,7 @@ hjkl is the direction in every layer; the modifier picks the verb.
   with the cursor. Other list views with a cursor (settings, the pickers, the chat session list) move with `j`/`k` and
   bind neither pair yet. `Ctrl+h`/`Ctrl+l` move to the previous and next unit (forms items, the rows of the focused
   primer column, on the primer card the rows of the column the card came from, the audio picker's moments, a doc's
-  sections, and the findings of a Factory task's walk). A chord bind takes the key from vim inside a box too, in every vim mode: in a form box, the chat box and
+  sections, the findings of a Factory task's walk, and the Labels judge view's moments to look at). A chord bind takes the key from vim inside a box too, in every vim mode: in a form box, the chat box and
   the doc editor, vim's `Ctrl+j` and `Ctrl+k` (insert-mode digraph) do not reach vim, by design. `Ctrl+o`/`Ctrl+i` go
   back and forward through the docs view's places, as vim's jump list does, while the doc pane has focus.
 - **Tab / Shift+Tab** move to the next and previous text box, from the page or inside a box in every vim mode (forms'

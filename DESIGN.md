@@ -723,14 +723,29 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   holds two chip groups, home (All, Private, Public) and state (To label, Labelled, Stale, Dropped, All), each a Button
   per value, `primary` while on and `ghost` while off, with its key as a control hint on the group's label. An example
   row is `row-list`: a `lock` Icon while private (an empty cell of its width otherwise), the id in `font-mono`, the
-  split as a neutral Tag, the answer as a Tag (`yes` `success`, `no` `error`, `n/a` neutral, the old answer beside a
-  `warning` `stale` Tag, `dropped` neutral, `—` in `fg-tertiary` for none), the task's first line clipped in
-  `fg-secondary`, and the cursor prompt on the cursor row. The judge view scrolls under a sticky head (the id, the
-  `lock` Icon and a neutral `private` Tag while private, the split and answer Tags): a collapsible `Criterion <id>`
-  section over its body as prose, a `Task` and a `Record` section header each over preformatted `font-mono` text that
-  wraps (never markdown, since it is what the judge reads), `Dropped: <reason>` in `status-warning` on a dropped
-  example, the note line (`fg-tertiary` for `No note.`) and the key row of KeyPrompts. The note and drop-reason boxes
-  open at the top of the judge pane, under its header and above the item, in an InputFrame with their box hints. Each empty pane shows one empty-state line.
+  split as a neutral Tag, the answer as a Tag (`yes` `success`, `no` `error`, `n/a` neutral, `bad` `attention`, the
+  old answer beside a `warning` `stale` or `re-confirm` Tag, `dropped` neutral, `—` in `fg-tertiary` for none), a
+  `warning` `override` Tag and a neutral `no moment` Tag when flagged, the task's first line clipped in
+  `fg-secondary`, and the cursor prompt on the cursor row. The judge view scrolls five parts, each drawn again only
+  when its own input changed. A sticky head: the id, the `lock` Icon and a neutral `private` Tag while private, the
+  split and answer Tags. The grading block, in the FindingCard's own block look and classes (`card-background`,
+  `radius-md`, an `accent` left edge): `What you're grading` with the criterion id in `font-mono` `fg-tertiary`, the
+  criterion's question in `text-16` semibold, Yes and No looks like panels side by side (stacking under `480px`),
+  Where to look (the `Look at:` line in `fg-secondary`, up to 8 `accent` pins and `+<k> more`, and the moment edge
+  prompts `‹ <i> of <m>` and `›`), the `no moment` and `override` flag lines, and while re-confirm waits, `Wording
+  changed` over the old body against the new, removed words struck in `status-error` and added ones in
+  `status-success`. The conversation in Chat's look, through the kit's step line, tool row and question card: a user
+  item as a Card headed `You · turn <t>`, messages as prose, each run of other calls as one step line, a focus call as
+  its own tool row, a form as read-only question cards, and `Turn ended · <S> steps` before the final message; a
+  moment carries the `accent` inset edge and an `accent` `look here` Tag, an item the judge does not read draws in
+  `fg-tertiary` with a neutral `judge doesn't read` Tag, and the moment `Ctrl+h`/`Ctrl+l` or a pin went to carries the
+  cursor ring. The answers, in the forms' choice-row look under `Your answer`: Yes, No, Doesn't apply and Bad example,
+  each its key, its label and its one-line meaning, the current answer selected (`Bad example · <reason>` on a bad
+  answer, the `keep` hint while it waits to be re-confirmed); under them the bad-example reason pick (four numbered
+  rows), the note, drop-reason and bad-note boxes in their InputFrames, `Dropped: <reason>` in `status-warning`, the
+  note line (`fg-tertiary` for `No note.`) and the key row of KeyPrompts. Last, What the judge reads: a fold, closed at
+  first, its header the chevron, the section header and the `za` hint, open showing the judge's text as preformatted
+  `font-mono` text that wraps (never markdown). Each empty pane shows one empty-state line.
 - **Inbox** (`docs/features/work-inbox/design.md`): the section nav is the side bar, under an `Inbox` SectionHeader and
   the `sweep` key hint: a `row-list` row per section with its unseen open count at the end, in `fg-tertiary`, under two
   group headings in `text-11` semibold capitals in `fg-tertiary`: Threads (Needs you, You promised, Waiting on others,

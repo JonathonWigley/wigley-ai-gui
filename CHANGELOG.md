@@ -13,6 +13,7 @@ changes for the user.
 ### Changed
 
 - Labels reads doc-trial's version 2 labels JSON and its Read pass JSON, and the `labels.state` slot counts each criterion's bad answers by reason, its re-confirms and its status.
+- The Labels judge view shows the grading block, the conversation in Chat's look and the answer rows, with bad example (`b`, then a reason `1`–`4`), keep for a re-confirm (`K`), the moments to look at (`Ctrl+h`/`Ctrl+l` or a pin), and what the judge reads folded on `za`.
 
 ## 1.26.0 — 2026-12-02
 

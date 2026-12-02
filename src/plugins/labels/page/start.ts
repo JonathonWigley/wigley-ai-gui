@@ -126,6 +126,8 @@ export const labelsPagePart: PagePart<typeof labelsManifest> = {
         selectExample: ({ arg }) => view.selectExample(arg),
         setHomeFilter: ({ arg }) => view.setHomeFilter(arg),
         setStateFilter: ({ arg }) => view.setStateFilter(arg),
+        pickBadReason: ({ arg }) => view.pickBadReason(arg),
+        goToMoment: ({ arg }) => view.goToMoment(arg),
       },
       dispose() {
         stateListener.dispose();
