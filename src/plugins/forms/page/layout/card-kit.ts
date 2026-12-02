@@ -63,10 +63,7 @@ import {
   type ReasonDeps,
   statusLabel,
 } from '../kinds/card-parts';
-import {
-  agentPickOf,
-  buildRevealPart,
-} from '../kinds/question/blind-reveal';
+import { agentPickOf, buildRevealPart } from '../kinds/question/blind-reveal';
 import type {
   BuiltInCard,
   CardDeps,
@@ -653,11 +650,7 @@ function buildQuestionKit(
         card.updaters.push(
           buildRevealPart(answerArea, choiceList, question, blind, {
             ...reasonDeps,
-            switchToAgentPick: chooseRunner(
-              card,
-              kit,
-              agentPickOf(question),
-            ),
+            switchToAgentPick: chooseRunner(card, kit, agentPickOf(question)),
             pickOf: (current) => pickNumber(current, item),
           }),
         );

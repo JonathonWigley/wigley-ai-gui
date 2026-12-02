@@ -215,21 +215,49 @@ function answeredQuestions(round: Round, draft: FormBody | null): boolean[] {
   );
 }
 
+// Whether the file a re-send copies was submitted: the newest by `updated` of
+// the host's files with `formFingerprint`, auto-answered ones aside.
+function isResentSubmitted(
+  saved: readonly Readonly<Record<string, unknown>>[],
+  sessionId: string | null,
+  formFingerprint: string,
+): boolean {
+  let newest: Readonly<Record<string, unknown>> | null = null;
+  let newestUpdated = 0;
+  for (const file of saved) {
+    const updated = typeof file.updated === 'number' ? file.updated : 0;
+    const isCopied =
+      sessionId !== null &&
+      file.session_id === sessionId &&
+      file.fingerprint === formFingerprint &&
+      file.auto_answered !== true;
+    if (isCopied && (newest === null || updated > newestUpdated)) {
+      newest = file;
+      newestUpdated = updated;
+    }
+  }
+  return newest?.outcome === 'submitted';
+}
+
 // A new round file's probe fields: a re-send's draw kept from its `resent`
-// copy with only `settle_audit_due` read again, else a fresh draw.
+// copy with only `settle_audit_due` read again, its repeat card dropped once
+// the copied file was submitted; else a fresh draw. Nothing in the app reads
+// `settle_audit_due`: it is kept for retro's readers of the saved file.
 function openProbeFields(
   round: Round,
+  formFingerprint: string,
   context: AgentFormOpenContext<FormBody>,
   deps: ProbeTypeDeps,
 ): Readonly<Record<string, unknown>> {
   const { owner, saved, resent } = context;
   const now = deps.clock.now();
   if (resent !== null && Array.isArray(resent.probes)) {
+    const keepsRepeat =
+      Array.isArray(resent.repeat_probes) &&
+      !isResentSubmitted(saved, owner.sessionId, formFingerprint);
     return {
       probes: resent.probes,
-      repeat_probes: Array.isArray(resent.repeat_probes)
-        ? resent.repeat_probes
-        : [],
+      repeat_probes: keepsRepeat ? resent.repeat_probes : [],
       settle_audit_due: isSettleAuditDue(owner.sessionId, saved, now),
     };
   }
@@ -435,14 +463,15 @@ function decidedNoticeCount(round: Round): number {
 }
 
 // `type` drawing probes on every round it opens: each new round's file starts
-// with `probes`, `repeat_probes` and `settle_audit_due` (drawProbes), the
+// with `probes`, `repeat_probes` and `settle_audit_due` (openProbeFields), the
 // round shows with its probes and its repeat question after the sent ones,
 // each save lifts the page's blind first picks into `probes` and the repeat's
 // pick into `repeat_probes`, and a pre-fill never carries a repeat answer. A
 // submit's message adds the settle-audit line after the approval lines when
-// drawSettleAuditLine draws it under the host's id, and the file gains
-// `settle_audit_posted` once the agent queued that message. For the agents'
-// service only, so preview and sample rounds never draw (withFixedProbes).
+// drawSettleAuditLine draws it under the host's id, never in a headless
+// session, and the file gains `settle_audit_posted` once the agent queued that
+// message. For the agents' service only, so preview and sample rounds never
+// draw (withFixedProbes).
 export function withProbes(
   type: AgentFormType<Round, FormBody, AnswersPayload>,
   deps: ProbeTypeDeps,
@@ -461,6 +490,7 @@ export function withProbes(
         now: deps.clock.now(),
         decidedNotices: decidedNoticeCount(round),
         sessionId: context.owner.sessionId,
+        headless: deps.isHeadless(context.sessionId),
         saved: context.saved,
       });
       const lines = approvals === null ? [] : [approvals];
@@ -472,7 +502,8 @@ export function withProbes(
     },
     submitMessageSent: (_round, body, queued, nowSeconds) =>
       queued && drewLine.has(body) ? { settle_audit_posted: nowSeconds } : null,
-    openFields: (round, context) => openProbeFields(round, context, deps),
+    openFields: (round, context) =>
+      openProbeFields(round, type.fingerprint(round), context, deps),
     shownForm: (round, fields) =>
       withRepeatQuestion(shownRound(round, fields), fields, deps.savedById),
     fieldsAfterSave: (round, body, fields, nowSeconds) =>

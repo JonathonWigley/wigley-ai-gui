@@ -578,6 +578,20 @@ describe('the repeat draw', () => {
       expected: null,
     },
     {
+      case: 'skips a re-sent copy of a source already repeated',
+      saved: [
+        repeatSource('src-1', 30),
+        repeatSource('src-1-copy', 20, { fingerprint: 'fp-src-1' }),
+        savedFile({
+          id: 'repeater',
+          created: seconds(NOW - 3 * DAY_MS),
+          repeat_probes: [repeatOf('src-1', [2, 1, 3])],
+        }),
+      ],
+      random: [],
+      expected: null,
+    },
+    {
       case: 'skips a cancelled source',
       saved: [repeatSource('src-1', 20, { outcome: 'cancelled' })],
       random: [],
@@ -736,6 +750,7 @@ describe('drawSettleAuditLine', () => {
     settings?: Partial<ProbeSettings>;
     decidedNotices?: number;
     sessionId?: string | null;
+    headless?: boolean;
     random: number[];
     expected: boolean;
   }>([
@@ -754,6 +769,12 @@ describe('drawSettleAuditLine', () => {
     {
       case: 'the session is null',
       sessionId: null,
+      random: [],
+      expected: false,
+    },
+    {
+      case: 'the session is headless',
+      headless: true,
       random: [],
       expected: false,
     },
@@ -807,6 +828,7 @@ describe('drawSettleAuditLine', () => {
       now: NOW,
       decidedNotices: row.decidedNotices ?? 2,
       sessionId: row.sessionId === undefined ? HOST : row.sessionId,
+      headless: row.headless ?? false,
       saved: row.saved ?? [ENGAGING],
     });
 

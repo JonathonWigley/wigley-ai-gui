@@ -267,7 +267,8 @@ export const formsManifest = definePlugin({
     },
     probeSettleAuditMaxPerDay: {
       label: 'Settle audits a day',
-      description: 'The most settle audits asked for in a day.',
+      description:
+        'The most settle audits asked for in a day, across every session.',
     },
     probeRepeatEnabled: {
       label: 'Repeat probes',

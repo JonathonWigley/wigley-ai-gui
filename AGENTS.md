@@ -146,10 +146,18 @@ src/shared/      implementation both processes use (CommandRegistry, the plugin 
                  gets those answers again), the wake (a form the user finishes
                  while no call waits on it sends its session a message naming the collect tool, through the
                  `AgentFormWake` the service is handed: chat's `send` for a session chat owns, nothing for any
-                 other), the submit message (a type's `submitMessage`, forms' `Approved in form:` lines, sent
-                 through the wake's `sendBeforeAnswers`, chat's `sendIntoTurn`, into the running turn while a call
-                 waits; the calls return once the agent queued it or after `MESSAGE_QUEUE_TIMEOUT_MS`, and the
-                 payload says whether it was posted; with no call waiting nothing is sent), the detach at an app quit (forms' and primer's `quit` stop: no waiting call is
+                 other), the submit message (a type's `submitMessage`, given an `AgentFormSubmitContext` with the
+                 session's ids and every other saved form, made only while a call waits: forms' `Approved in form:`
+                 lines and its settle-audit line, sent
+                 through the wake's `sendBeforeAnswers`, chat's `sendIntoTurn`, into the running turn; the calls
+                 return once the agent queued it or after `MESSAGE_QUEUE_TIMEOUT_MS`, and the
+                 payload says whether it was posted; with no call waiting nothing is sent; the type's
+                 `submitMessageSent` then gives fields to merge into the file, forms' `settle_audit_posted` once
+                 the agent queued its line), a type's own fields (`openFields` as a new form opens,
+                 `shownForm` to show the form from them, `fieldsAfterSave` on each save; `SavedAgentForm.fields`,
+                 kept at the saved file's top level by `savedFormJson`), the service's `log` and `clock` deps
+                 (`log` required when the type has any hook, `clock` when it has `fieldsAfterSave` or
+                 `submitMessageSent`), the detach at an app quit (forms' and primer's `quit` stop: no waiting call is
                  answered and no form closes, so the relay holds each call and sends it to the next app run,
                  where a re-sent collect reopens the session's newest form an earlier connection left open and no
                  live session holds),
@@ -405,7 +413,9 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  `claude` up on PATH, then in `~/.local/bin`) → the only place the app spawns `claude`;
                  `docs/features/agent-harnesses/design.md`
   forms/         manifest.ts, contract.ts, main/ (the round form type, its MCP tools, the preview round; the
-                 agents' service auto-answers a headless chat session's rounds with every item's recommendation,
+                 agents' service draws probes over the round type (`withProbes`: probes and a repeat card on a new
+                 round, the settle-audit line on submit) and the preview's shows fixed probes (`previewRoundType`);
+                 the agents' service auto-answers a headless chat session's rounds with every item's recommendation,
                  outcome `auto_answered`, and the preview's never does), page/ (the round popup), layouts/ (the
                  Layout contract and the built-in `default` layout); main exports `confirm` (an Allow or Deny round
                  in the calling session's own forms session, a fresh round each call; its request carries a required `subject` (a `ConfirmSubject`, or null for none), published in the `forms.confirms` slot while the round is open) and `confirmSample` (the same round as a sample that saves nothing and wakes no session, for a demo step) to agent-commands
@@ -1079,7 +1089,8 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   controls are reachable before they get a key.
 - **An agent form type** — a kind of form an agent opens and waits on, forms' round, the feature primer and the audio
   picker — is an `AgentFormType` (`src/contracts/agent-forms.ts`): how to parse the agent's args, fingerprint them, read
-  the page's body back and build each reply payload. Its plugin hands the type to the shared service in
+  the page's body back and build each reply payload, and optionally its submit message (`submitMessage`,
+  `submitMessageSent`) and its own saved fields (`openFields`, `shownForm`, `fieldsAfterSave`). Its plugin hands the type to the shared service in
   `src/shared/agent-forms/`, which owns the one open form per session, the deadline, re-attach, hand-back and the
   saved-form files, and adds only its own MCP tools and page.
 - **An agent form source** — MCP today, the wigley harness next — is an adapter that calls the form type's

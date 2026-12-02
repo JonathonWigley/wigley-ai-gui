@@ -248,18 +248,20 @@ function settleAuditLinesOn(
 }
 
 // Whether a submit holding `decidedNotices` Decided notices posts the
-// settle-audit line: never with the probe off, in a session not engaged
-// (isEngaged), one already owing an audit (isSettleAuditDue), or once today's
-// lines across every session reach `probeSettleAuditMaxPerDay`; otherwise
-// `random` is drawn once per Decided notice, in order, until one falls under
-// `probeSettleAuditRate`. `sessionId` is the host's id, `now` epoch ms and
-// `saved` every saved form file but the one being submitted, as plain JSON.
+// settle-audit line: never with the probe off, in a headless session, in a
+// session not engaged (isEngaged), one already owing an audit
+// (isSettleAuditDue), or once today's lines across every session reach
+// `probeSettleAuditMaxPerDay`; otherwise `random` is drawn once per Decided
+// notice, in order, until one falls under `probeSettleAuditRate`. `sessionId`
+// is the host's id, `now` epoch ms and `saved` every saved form file but the
+// one being submitted, as plain JSON.
 export function drawSettleAuditLine(input: {
   settings: ProbeSettings;
   random: () => number;
   now: number;
   decidedNotices: number;
   sessionId: string | null;
+  headless: boolean;
   saved: readonly Readonly<Record<string, unknown>>[];
 }): boolean {
   const { random, now, sessionId } = input;
@@ -269,6 +271,7 @@ export function drawSettleAuditLine(input: {
     settleAuditLinesOn(rounds, now) < settings.probeSettleAuditMaxPerDay;
   const mayDraw =
     settings.probeSettleAuditEnabled &&
+    !input.headless &&
     isEngagedOver(sessionId, rounds) &&
     !isSettleAuditDueOver(sessionId, rounds, now) &&
     isUnderDailyCap;
@@ -503,7 +506,8 @@ function repeatSourcesOf(
   return sources;
 }
 
-// The oldest saved blind first pick due a repeat, or null.
+// The oldest saved blind first pick due a repeat, or null; a re-sent copy
+// holds none of its own.
 function oldestRepeatSource(
   rounds: readonly SavedRound[],
   now: number,
@@ -514,7 +518,10 @@ function oldestRepeatSource(
   for (const round of rounds) {
     const id = round.id;
     const mayHoldSource =
-      id !== null && round.isUserSubmitted && isRepeatAge(round, now);
+      id !== null &&
+      round.isUserSubmitted &&
+      isRepeatAge(round, now) &&
+      !isResentCopy(round, rounds);
     if (!mayHoldSource) {
       continue;
     }

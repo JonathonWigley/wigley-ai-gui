@@ -98,10 +98,10 @@ const PREVIEW_SAVED_ROUNDS = 20;
 // Both services and the preview read `kinds` for the registered item kinds
 // and `layoutNames` for the layouts a round may name; both services share
 // `roundType`, which the agents' service draws probes over (withProbes, which
-// reads a repeat question's past round from the folder store); a
-// preview or sample round never draws, and the preview's service shows the
-// built-in sample with its fixed probes (previewRoundType), so the sample
-// shows every probe card. `samples` is the preview's service with the layout check, which
+// reads a repeat question's past round from the folder store); a preview or
+// sample round never draws, and the preview's service shows the built-in
+// sample with its fixed probes (previewRoundType), so the sample shows every
+// probe card. `samples` is the preview's service with the layout check, which
 // the demo step and `confirmSample` ask through too. Only the agents' service
 // shows its rounds through `tracker`, so a sample confirm publishes nothing.
 // `flushed` settles once every saved-round write queued before it has. `shown`

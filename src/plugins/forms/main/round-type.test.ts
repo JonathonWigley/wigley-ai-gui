@@ -951,6 +951,54 @@ describe('withProbes', () => {
     expect(fields).toEqual(expected);
   });
 
+  it.each<{ case: string; outcome: string | null; keepsRepeat: boolean }>([
+    {
+      case: 'keeps the repeat of a cancelled form',
+      outcome: 'cancelled',
+      keepsRepeat: true,
+    },
+    {
+      case: 'keeps the repeat of a form left open',
+      outcome: null,
+      keepsRepeat: true,
+    },
+    {
+      case: 'drops the repeat of a submitted form',
+      outcome: 'submitted',
+      keepsRepeat: false,
+    },
+  ])('openFields of a re-send $case', ({ outcome, keepsRepeat }) => {
+    const round = roundWith([question()]);
+    const repeat = {
+      source_round: 'src-1',
+      source_index: 0,
+      order: [3, 1, 2],
+      pick: null,
+    };
+    const copied = {
+      id: 'copied',
+      session_id: 'host-1',
+      fingerprint: roundType.fingerprint(round),
+      created: (NOW - 60 * 60 * 1000) / 1000,
+      updated: (NOW - 60 * 60 * 1000) / 1000,
+      outcome,
+      args: { questions: [question()] },
+      body: {},
+      probes: [],
+      repeat_probes: [repeat],
+    };
+
+    const fields = probeHooks().openFields(round, {
+      sessionId: 'app-1',
+      owner: HOST,
+      saved: [ENGAGING, copied],
+      resent: { probes: [], repeat_probes: [repeat], settle_audit_due: false },
+      draft: null,
+    });
+
+    expect(fields.repeat_probes).toEqual(keepsRepeat ? [repeat] : []);
+  });
+
   // A past round of another session whose one question, recommending choice
   // 2 and approving a push on choice 1, the repeat asks again.
   const SOURCE = {
@@ -1118,6 +1166,7 @@ describe('withProbes', () => {
     notices: Record<string, unknown>[];
     first: Partial<AnswerEntry>;
     random: number[];
+    appSessionId?: string;
     expected: string | null;
   }>([
     {
@@ -1148,13 +1197,21 @@ describe('withProbes', () => {
       random: [0.5, 0.5],
       expected: null,
     },
+    {
+      case: 'the approval alone in a headless session',
+      notices: [DECIDED, DECIDED],
+      first: { choice: 1 },
+      random: [],
+      appSessionId: 'app-headless',
+      expected: `Approved in form: ${PUSH_ACTION}`,
+    },
   ])(
     "submitMessage gives $case, read under the host's id",
-    ({ notices, first, random, expected }) => {
+    ({ notices, first, random, appSessionId, expected }) => {
       const message = probeHooks(random).submitMessage(
         approvalRoundWith(notices),
         twoAnswers(first),
-        { sessionId: 'app-1', owner: HOST, saved: [ENGAGING] },
+        { sessionId: appSessionId ?? 'app-1', owner: HOST, saved: [ENGAGING] },
       );
 
       expect(message).toBe(expected);
