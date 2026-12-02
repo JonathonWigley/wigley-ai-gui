@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.21.2 — 2026-12-01
+
 ### Fixed
 
 - A session started from an Inbox thread that names a Jira ticket now opens on that thread as the ask, with the tickets it names and their other threads after it, rather than as work on the ticket with the thread buried in a list.
