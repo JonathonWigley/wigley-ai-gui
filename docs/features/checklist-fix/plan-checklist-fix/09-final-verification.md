@@ -13,7 +13,12 @@ hook and pane, so a filtered live run of the workflow plugin is due (`AGENTS.md`
 Checks:
 1. `npm run selftest -- --plugin workflow` passes. *Expected path: the pane, strip and hook wiring in the running
    app.*
-2. A drive run (`npm run drive`, the app's `drive` skill) on a dev app session:
+2. A drive run (the app's `drive` skill) under the real Claude CLI: `npm run drive -- start --harness claude
+   --terminals live`, started from a shell whose `PATH` begins with the `ai` worktree's `wigley-agents/tools/intake/`
+   and whose `INTAKE_SESSIONS_ROOT` is a folder in the run's scratchpad. The fake harness cannot run `intake`, sets no
+   `appTool` and runs no `hook.py`. First confirm in a session's shell that `command -v intake` is the worktree's, and
+   read in `claude-launch.ts` which `agent-plugin` copy the dev app hands Claude; a bullet that needs a piece the run
+   cannot load (the worktree's `hook.py`, the worktree's `intake`) goes to the `Not checked:` line, named. Then:
    - write a list with `intake task batch` in the session's shell and see the side pane show it, the started item
      running while the turn runs and paused after. *Low-confidence: the file watch and CLI run have no test against
      the real `intake`.*
@@ -22,8 +27,8 @@ Checks:
    - `/clear` the session and see the same reset. *Low-confidence: the `sessionCleared` / rekey order.*
    - end a turn that only called `chatroom_read`: no reminder. End a turn with an Edit and no list change: the
      reminder names the running item. *Expected path.*
-3. Read a plan in a Large-run session (the `sample-large` selftest fixture) and see the hook's compaction text list
-   the plan's tasks. *Low-confidence: A5 path; covered by 04's unit test, live only to see the wiring.*
+3. In the same claude-harness run, read a plan in a Large-run session (the `sample-large` selftest fixture) and see
+   the hook's compaction text list the plan's tasks. *Low-confidence: A5 path; covered by 04's unit test, live only to see the wiring.*
 
 Dropped: the running-state drawing rows (01's `workflow-view.test.ts` table covers them).
 

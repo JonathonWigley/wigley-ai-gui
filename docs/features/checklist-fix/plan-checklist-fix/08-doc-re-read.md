@@ -36,9 +36,9 @@ Decisions:
   removed — needs a decision on when a session's ledger goes.
 - `intake/README.md`: check 03's "Session ledgers" section against the committed `intake` and its tests.
 
-Done when: `git grep -n "planned in \`checklist-fix\`"` returns nothing in either repo; `git grep -n runsTasks` returns
-nothing in either repo outside the plan folder; `git grep -n set_workflow_checklist -- docs agent-plugin README.md`
-returns only the CHANGELOG and the plan folder.
+Done when: `git grep -n "planned in \`checklist-fix\`"` returns nothing in either repo; `git grep -n runsTasks --
+. ':!CHANGELOG.md' ':!docs/features/checklist-fix'` returns nothing in either repo; `git grep -n
+set_workflow_checklist -- docs agent-plugin README.md ':!docs/features/checklist-fix'` returns nothing.
 
 Commit: one commit per repo.
 

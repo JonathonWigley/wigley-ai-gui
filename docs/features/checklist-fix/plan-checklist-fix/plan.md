@@ -54,7 +54,7 @@ Re-run each by `wigley:make` before the first subagent starts.
 
 ## Docs written ahead
 
-Committed on `checklist-fix` in the commit "Docs ahead of checklist-fix plan". Each marks what is not built yet as
+Committed on `checklist-fix` in 180db8ee ("Docs ahead of checklist-fix plan"). Each marks what is not built yet as
 "planned in `checklist-fix`, not built yet":
 
 - `docs/features/workflow/design.md` — the conversation-cleared signal, a claim clearing `checklistReported`, the
@@ -118,19 +118,27 @@ Settled with Harness (form 1, #4402) and as Decided notices:
 3. **`/clear` starts a new list** (A4): a new signal `conversationCleared`, from `chat.sessionCleared`, sets
    `checklist` to null and `checklistReported` to false. `cleared` (from `sessions.hostSessionChanged`) stays as it
    is, since it also fires on other host id moves.
-4. **One list in a plan run** (A5, Q1): once a plan is read (`flow.plan?.reported === true` with progress), the
-   hook's items are the plan's tasks, and a `set_workflow_checklist` call answers that the plan is the list and folds
-   nothing.
+4. **One list in a plan run** (A5, Q1): once a plan is read (`planIsList(flow)`: plan progress present, the check the
+   pane already draws by), the pane, the hook and the tool all take the plan's tasks as the list. A
+   `set_workflow_checklist` call answers that the plan is the list and folds nothing; a plan read that ticks a box or
+   moves the running task touches the turn's list.
 5. **Reminder only after a working turn that left the list untouched.** `remind` is true when the hook answers
    `stop` and the main agent's turn ran at least one tool call whose role is `work`, the turn changed no list, the
-   last role-bearing main tool call was not `waitsOnUser`, the list is tracked and has open items. A reply with no
+   turn does not end waiting on the user (a `waitsOnUser` call not followed by a `work` call; `reports` calls leave it),
+   the list is tracked and has open items. A reply with no
    tool call is no work here (unlike `TurnWork.worked`, which still drives `unclaimedWork`).
 6. **Tool roles come from the contributor.** `ContributeToolsOptions.turnRoles` maps a tool name to `reports` or
    `waitsOnUser`; left out is `work`. The Claude adapter adds `appTool` (the bare name) to `toolStarted` when the
    tool is one of the app's own MCP tools (`claudePluginToolName`'s prefix). Host tools (Bash, Edit, Agent, …) are
    always `work`.
 7. **The reminder names the item in progress**: `item <n> "<text>" is in progress` when one is running, else the
-   open count.
+   open count; a plan run gets texts that send the agent to the plan file. A ledger item is running only once
+   `intake task start` set it in progress.
+12. **The hook reads the ledger fresh.** The file watch lags a write, so the hook refreshes the session's ledger read
+    before answering `stop`, and `edit` while the list is unreported (07).
+13. **The marketplace `auri.json` change ships first.** The new schema rejects `runsTasks` and the app reads the
+    installed wigley plugin, so 01 pushes that one `ai` commit at once through `wigley-push` (today's app treats
+    the field as optional). The rest of the `ai` work (03, 06) is pushed at the close.
 8. **The manager seam** (Managers Gaps Plan, #347): the workflow that decides tracking is the claimed run's
    (`flow.workflow` when it is not the Checklist flow), else `flow.base?.workflow`, else the Checklist flow.
    `MainWorkflow.tracksChecklist?: false` turns off the gate, the reminder and the re-show. Whichever plan lands
@@ -165,7 +173,8 @@ Settled with Harness (form 1, #4402) and as Decided notices:
 | `busyStatus(flow)` (exists) | workflow page | — | 01 |
 | `MainWorkflow.tracksChecklist?: false` | `src/plugins/workflow/contract.ts` | 04 | 04 |
 | `WorkflowSignal { type: 'conversationCleared' }` | same | 04 | 04, 07 |
-| `ChecklistHookReply` gains `tracked: boolean`, `remind: boolean`, `running: { number: number; text: string } \| null` | `declared/checklist-hook.ts` | 04 | 04, 07 |
+| `ChecklistHookReply` gains `tracked: boolean`, `remind: boolean`, `plan: boolean`, `running: { number: number; text: string } \| null` | `declared/checklist-hook.ts` | 04 | 04, 07 |
+| `runningItems` (moved), `planIsList(flow)`, `planItems(flow, format)` | `src/plugins/workflow/running-items.ts` | 04 | 04, 07 |
 | `ChecklistItem` gains `id?: string`, `note?: string` | `src/plugins/workflow/contract.ts` | 07 | 07 |
 | `intake task show --json` → `{"version":1,"ledger":<row>,"kind":"session","items":[{"id","text","state","note","updated"}]}` | `ai`: `wigley-agents/tools/intake/intake` | 03 | 05, 07 |
 | `intake task path --session <row>` → the ledger's absolute path | same | 03 | 05, 07 |
@@ -174,11 +183,13 @@ Settled with Harness (form 1, #4402) and as Decided notices:
 | `WorkflowSignal { type: 'tasksChanged'; items: readonly ChecklistItem[]; live: boolean }` (replaces `checklistReported`) | `src/plugins/workflow/contract.ts` | 07 | 07 |
 | `SessionFlow.taskLedger: readonly ChecklistItem[] \| null`, `SessionFlow.settledTaskIds: readonly string[]` | same | 07 | 07 |
 | `ChecklistHookReply.running` gains `id: string \| null` | `declared/checklist-hook.ts` | 07 | 07 |
+| `createTaskLedgerWatch(deps): { watch(sessionId), refresh(sessionId) }` | `src/plugins/workflow/main/task-ledger-watch.ts` | 07 | 07 |
+| `WorkflowHooks.foldTasks(sessionId, items)` (replaces `callChecklistTool`) | `src/plugins/workflow/contract.ts` | 07 | 07 |
 
 ### Boundary rules
 
-- `src/shared/intake` is a new shared layer: task 05 adds it to `check-layers.mts` beside `src/shared/paths` and
-  `src/shared/followups`, allowed in every plugin root, `main/` and `page/`.
+- `src/shared/intake` is a new shared layer: task 05 adds its rule line to `check-layers.mts` and allows it in the
+  workflow plugin's `main/` (and managers' `main/` when 05 lifts managers' reader).
 - workflow main reads tool roles only through sessions' exported `turnRoleOf`; no plugin imports another's tool
   list.
 

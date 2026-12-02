@@ -13,6 +13,7 @@ Files (wigley-ai-gui):
 - modify `src/shared/platform.ts`
 - test `src/shared/platform.test.ts`
 - modify `src/shared/program-lookup.ts`
+- modify `src/shared/fake-processes.ts` (seed `intake` so fakes resolve it)
 - modify `src/main/main.ts` (only if the program switch there needs the new name)
 - modify `scripts/check-layers.mts`
 - modify `src/plugins/managers/main/intake-state.ts` and `src/plugins/managers/main/initiatives-watch.ts` only when
@@ -28,18 +29,23 @@ Produces:
   other than `session`, or a malformed item, naming the field
 - `export async function readSessionTasks(run: IntakeRun, rowId: string): Promise<SessionTask[]>` — runs
   `task show --session <rowId> --json`; a missing ledger is `[]` (03's `show` prints an empty `items` list for it)
-- `export async function sessionLedgerPath(run: IntakeRun, rowId: string): Promise<string>` — runs `task path`
+- `export async function sessionLedgerPath(run: IntakeRun, rowId: string): Promise<string>` — runs `task path`, returns
+  its stdout trimmed, rejects on an empty result naming `task path`
+- `readSessionTasks` and `sessionLedgerPath` reject on a non-zero exit with `stderr.trim()`, or `intake exited <code>`
+  when stderr is empty
 - `PlatformPrograms.intake: readonly ProgramCandidate[]` in `src/contracts/platform.ts`, with its candidates in
-  `src/shared/platform.ts` (the bare command `intake`, found on `PATH` the way the other programs are)
+  `src/shared/platform.ts`: posix `intake` then `~/.local/bin/intake` (as `claude` has), Windows `intake`
 
 Decisions:
 - The module is pure apart from the injected `run`: the caller (workflow main in 07) builds `run` from the platform's
   process runner with `PlatformPrograms.intake`. Follow how `python` is looked up and run: its candidates in
   `src/shared/platform.ts` (~lines 22 and 52), its not-found text in `src/shared/program-lookup.ts` (~line 33, add
-  `intake: 'intake was not found on PATH'`), and its resolution in `src/main/main.ts` (~line 508; `intake` takes no
+  `intake: 'intake was not found on PATH or in ~/.local/bin'`), and its resolution in `src/main/main.ts` (~line 508; `intake` takes no
   setting).
-- `check-layers.mts`: `src/shared/intake` is allowed in every plugin root, `main/` and `page/`, written beside the
-  `src/shared/paths` and `src/shared/followups` entries.
+- `check-layers.mts`: a rule line `'src/shared/intake': { layers: ['src/shared'], packages: [] }` (in the file's own
+  form), and `src/shared/intake` added only to the workflow plugin's `main/` entry (07's consumer), plus the managers
+  `main/` entry when the lift below happens.
+- `fake-processes.ts` seeds `['intake', { command: 'intake', args: [] }]`, so 07's tests start from a found `intake`.
 - **Managers Gaps Plan's reader.** If `src/plugins/managers/main/intake-state.ts` exists on the branch when this task
   runs, lift its runner and its `readLedgers` / `readLedgerShow` parsers into `src/shared/intake/` (a second file,
   `ledgers.ts`, unchanged in behaviour), point managers at them, and drop managers' `PlatformPrograms.intake` if it
@@ -51,10 +57,11 @@ GIVEN the JSON 03 prints for two items WHEN parsed THEN two `SessionTask`s in or
 GIVEN `"kind": "domain"` THEN `parseSessionTasks` throws naming `kind`.
 GIVEN `run` exits 2 THEN `readSessionTasks` rejects with the stderr text.
 
-Tests (`session-tasks.test.ts`): one table for `parseSessionTasks` (good, empty, wrong version, wrong kind, item
-missing `state`, unknown state); `readSessionTasks` and `sessionLedgerPath` against a fake `run` built in the test
-(the argument list, a non-zero exit). `platform.test.ts`: a row for the `intake` candidate if the file tables the
-programs.
+Tests (`session-tasks.test.ts`): one table for `parseSessionTasks` (good, empty, wrong version, wrong kind, non-JSON,
+`items` not an array, item missing `state`, unknown state, `note` of a wrong type, `updated` missing, empty id), each
+failure throwing with the field name; `readSessionTasks` and `sessionLedgerPath` against a fake `run` built in the
+test (the argument list, a non-zero exit with and without stderr, `path` output with a trailing newline, empty
+`path` output). `platform.test.ts`: the `intake` candidates in its per-OS `programs` rows.
 
 Done when: `npm test` passes the files above; `npm run lint` passes.
 

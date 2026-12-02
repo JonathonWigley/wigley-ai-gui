@@ -2,7 +2,8 @@
 
 Status: not started
 Type: Batch
-Rung: standard · follows the existing `busyStatus` and `partitionedGroups` pattern; adds no seam another task consumes
+Rung: standard · follows the existing `busyStatus` and `partitionedGroups` pattern in `page/workflow-view.ts`; adds no
+seam another task consumes
 Wave: 1 · Depends on: none
 Plan: [plan.md](plan.md)
 
@@ -20,6 +21,9 @@ Files (wigley-ai-gui):
 
 Files (ai):
 - modify `wigley-ai-marketplace/plugins/wigley/auri.json`
+- modify `wigley-ai-marketplace/plugins/wigley/.claude-plugin/plugin.json` and
+  `wigley-ai-marketplace/plugins/wigley/.codex-plugin/plugin.json` (a PATCH bump in the same commit, per the
+  marketplace AGENTS.md § Changing a plugin; its pre-push hook refuses without it)
 
 Consumes: `busyStatus(flow: SessionFlow): StageStatus` in `src/plugins/workflow/contract.ts` (exists)
 Produces: nothing another task consumes.
@@ -27,18 +31,22 @@ Produces: nothing another task consumes.
 Decisions:
 - `sidePaneInput` (workflow-view.ts): `openItemState` becomes `busyStatus(flow)` on every stage. Today it is
   `stage.runsTasks ? (stage.status(flow) ?? PENDING) : PENDING` (defect A1).
-- `partitionedGroups`: every group, the finished and later waves included, passes `openItemState` to its items, not
-  only the current group (A2). Which item in a group takes the state stays as it is: the open item marked
+- `partitionedGroups`: the later groups pass `openItemState` to their items as the current group does (A2); finished
+  groups keep `PENDING`, since a group is finished only when every item is done. Which item in a group takes the state stays as it is: the open item marked
   `running: true`, else the first open item not marked `running: false`; the rest pending. For plan tasks (the plan
   pane's groups), `plan/plan-pane.ts` line ~48 already marks `running` from the plan format's `taskDocs.running`
-  status, and `runningItems` already picks across every group; the only change is that `laterGroups` (and
-  `finishedGroups`, harmless since they hold no open item) are drawn with `openItemState` in `partitionedGroups`.
+  status, and `runningItems` already picks across every group; the only change is that `laterGroups` are drawn with
+  `openItemState` in `partitionedGroups`.
 - `runsTasks` is removed everywhere it is read: `PageStage.runsTasks` and its comment (`contract.ts` ~line 427),
   `build-page.ts` line ~131, the boolean list in `workflows-reader.ts` (~line 367), `StageDecl.runsTasks`
   (`src/contracts/contributions.ts` ~105), `contributions-schema.ts` (~87), the four stages in
-  `fixtures/sample-auri.json`, and the four in the marketplace `auri.json`. A stage that still carries the key: read
-  how the schema treats an unknown key; if it is rejected, the marketplace edit is what keeps the user's plugin
-  valid, so make it in the same run (the `ai` worktree per `WigleyRepos.md`).
+  `fixtures/sample-auri.json`, and the four in the marketplace `auri.json`.
+- The schema's `record()` sets `additionalProperties: false`, so the new app rejects a stage that still carries
+  `runsTasks`, and the app reads the installed wigley plugin's `auri.json`. Today's app treats `runsTasks` as optional,
+  so dropping it from the marketplace file is safe for the stable app at once. Make the marketplace edit first, in an
+  `ai` worktree of its own holding only that commit, and push it at once with `wigley-push <that worktree>` (the
+  wigley route's standing approval; it also updates the installed plugin), so every later task's dev app and 09's
+  live checks load a valid wigley plugin. 03 and 06 use their own `ai` worktree, pushed at the close.
 - No backwards compatibility.
 
 GIVEN a stage with no `runsTasks` and a turn running WHEN the side pane draws an open item marked running THEN it
@@ -52,16 +60,16 @@ Tests (`workflow-view.test.ts`, the table around line 713–740 that today sets 
 - current group, item marked running, turn running → running
 - current group, no turn, no subagent → paused
 - later group, item marked running, subagent running → running
-- finished group holding an open in-progress item, turn running → running
 - an item marked `running: false` with others open → pending, and the next open item takes the state
 `build-page.test.ts` line ~122: drop the `runsTasks` assertion.
 
 Done when: `npm test` passes for the two test files above; `npm run lint` passes; `git grep runsTasks -- src
-agent-plugin` returns only the two docs written ahead (their planned mark stays until task 08). The CHANGELOG gets a
+agent-plugin` returns only `agent-plugin/skills/writing-auri-json/SKILL.md` (its planned mark, and the
+`feature-contributions` design doc's, stay until task 08). The CHANGELOG gets a
 `### Fixed` line ("The task list shows the item in progress as running on every step and in every wave") and a
 `### Removed` line (the `runsTasks` stage field).
 
-Commit: one commit in `wigley-ai-gui`; one commit in `ai` for `auri.json` (made in the `ai` worktree, pushed only at
-the run's close by `wigley-push`).
+Commit: one commit in `wigley-ai-gui`; one commit in `ai` for `auri.json`, in its own `ai` worktree, pushed at once by
+`wigley-push` (above). Record the push in the Run log.
 
 ## Proof
