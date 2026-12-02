@@ -159,7 +159,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const linkNotes = createLinkNotes({
       chat,
       state: () => real,
-      running: (rowId) => chatSessions.get(rowId)?.running === true,
+      turnRuns: (rowId) => {
+        const session = chatSessions.get(rowId);
+        return session?.running === true && session.activity !== 'idle';
+      },
       title: titleOf,
       onTurnStarted: (listener) =>
         api.events.on('chat.turnStarted', ({ sessionId }) =>

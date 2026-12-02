@@ -9,8 +9,8 @@ export interface LinkNotesDeps {
   chat: Pick<ChatMainExports, 'send' | 'sendIntoTurn'>;
   // The real state, read at a resting worker's turn start.
   state(): ManagersState;
-  // Whether the row's process runs now.
-  running(rowId: string): boolean;
+  // Whether a turn runs on the row now: false for a resting worker and for an idle one whose process runs.
+  turnRuns(rowId: string): boolean;
   // The row's title, asked before the change commits, so a manager that ends keeps its name.
   title(rowId: string): string;
   // Calls `listener` with the row of each turn that starts, until the handle is disposed.
@@ -30,11 +30,12 @@ function managerOf(state: ManagersState, rowId: string): string | null {
 }
 
 // Tells each worker of a change to its link once: the new manager's note on a new link or a move, the old manager's
-// release line on a dropped link, and the note again when its manager's rules changed. A running worker gets it at
-// once, worked out from what it was last told: the state before the change, or what a resting spell left it owed
-// against when its process started before its turn did. A resting one gets it at its next turn start, since a resume
-// keeps the system prompt of the conversation's first request, worked out from what it was last told against the
-// state then, so a worker whose link went back to what it was told hears nothing. Sends by `sendIntoTurn`, else
+// release line on a dropped link, and the note again when its manager's rules changed. A worker whose turn runs gets
+// it into that turn at once, worked out from what it was last told: the state before the change, or what a spell
+// without a turn left it owed against. A worker with no turn running, resting or idle with its process up, gets it at
+// its next turn start, never as a new message that would wake it and send its stop report to the manager; a resume
+// keeps the system prompt of the conversation's first request. It is worked out from what it was last told against
+// the state then, so a worker whose link went back to what it was told hears nothing. Sends by `sendIntoTurn`, else
 // `send`. The row `quietRowId` hears nothing of the change: a launch's row, whose start carried the note, or a closed
 // row. `forget` drops what a closed row is owed. `dispose` stops hearing turn starts.
 export function createLinkNotes(deps: LinkNotesDeps): {
@@ -47,7 +48,7 @@ export function createLinkNotes(deps: LinkNotesDeps): {
   dispose(): void;
 } {
   const { chat, log } = deps;
-  // Row id → what a resting worker was last told, null for no link, while it is owed a message at its next turn
+  // Row id → what a worker with no turn was last told, null for no link, while it is owed a message at its next turn
   // start.
   const pending = new Map<string, Told | null>();
 
@@ -103,7 +104,7 @@ export function createLinkNotes(deps: LinkNotesDeps): {
       ? (pending.get(workerId) ?? null)
       : toldOf(before, workerId);
 
-  // Keeps what a resting worker was last told while the change leaves it owed a message, and drops it once not.
+  // Keeps what a worker with no turn was last told while the change leaves it owed a message, and drops it once not.
   const owe = (
     before: ManagersState,
     after: ManagersState,
@@ -139,7 +140,7 @@ export function createLinkNotes(deps: LinkNotesDeps): {
         workerIds.delete(quietRowId);
       }
       for (const workerId of workerIds) {
-        if (!deps.running(workerId)) {
+        if (!deps.turnRuns(workerId)) {
           owe(before, after, workerId);
           continue;
         }

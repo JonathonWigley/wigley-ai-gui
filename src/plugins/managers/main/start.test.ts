@@ -1163,4 +1163,25 @@ describe('managersMainPart', () => {
       ],
     });
   });
+
+  // Breaks if an idle worker whose process runs is sent the note as a message that wakes it, instead of owed it for
+  // its next turn start.
+  it('linkNotes_IdleWorkerWithProcessUpHearsAtItsNextTurn', async () => {
+    const part = await startPart({ rows: ROWS });
+    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    part.state
+      .publish(chatSessionSlot)
+      .set('p', { running: true, activity: 'idle' } as ChatSessionInfo);
+
+    await part.call('toggleManager', 'm');
+    await part.call('attach', 'p', 'm');
+    await flush();
+    const atOnce = [...part.intoTurn];
+    await part.emit('chat.turnStarted', { sessionId: 'p' });
+
+    expect({ atOnce, sent: part.intoTurn }).toEqual({
+      atOnce: [],
+      sent: [['p', workerNote({ title: 'Docs', rowId: 'm', rules: '' })]],
+    });
+  });
 });

@@ -35,7 +35,8 @@ type Sent = [string, string, 'into' | 'send'];
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 describe('createLinkNotes', () => {
-  // Breaks if a running worker hears a change late or not at all, a resting worker hears it before its next turn,
+  // Breaks if a worker with a turn running hears a change late or not at all, a worker with no turn (resting, or idle
+  // with its process up) hears it before its next turn or as a message that wakes it,
   // more than once, or a message worked out from other than what it was last told, or the launch link sends the note
   // its start carried.
   it.each<{
@@ -44,8 +45,9 @@ describe('createLinkNotes', () => {
     after: ManagersState;
     // A second change, from `after`.
     then?: ManagersState;
+    // The rows with a turn running.
     running?: readonly string[];
-    // The rows running for the second change, when they differ.
+    // The rows with a turn running for the second change, when they differ.
     runningThen?: readonly string[];
     quietRowId?: string;
     joins?: boolean;
@@ -116,6 +118,15 @@ describe('createLinkNotes', () => {
       atTurn: [['w', DOCS_NOTE, 'into']],
     },
     {
+      // The seam sees only "no turn runs"; start.ts maps an idle process to it.
+      given: 'an idle worker with its process up attached',
+      before: UNLINKED,
+      after: ATTACHED,
+      running: [],
+      atOnce: [],
+      atTurn: [['w', DOCS_NOTE, 'into']],
+    },
+    {
       given: 'a resting worker attached, then moved',
       before: UNLINKED,
       after: ATTACHED,
@@ -178,7 +189,7 @@ describe('createLinkNotes', () => {
         },
       },
       state: () => state,
-      running: (rowId) => running.includes(rowId),
+      turnRuns: (rowId) => running.includes(rowId),
       title: (rowId) => TITLES[rowId],
       onTurnStarted: (listener) => {
         turnListeners.push(listener);

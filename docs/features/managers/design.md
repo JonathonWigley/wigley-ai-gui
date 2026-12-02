@@ -157,9 +157,11 @@ close: it ends the link and queues the worker's retro. The skill's § Closing a 
   and compaction. The manager's own rules follow it, set with the `set_worker_rules` tool (the manager's main agent
   only, 6000 characters at most; an empty string clears them). The rules are kept with the manager in
   `managers.json`.
-- **A change reaches a worker once**: a new link or a changed rule sends the note at once to a worker whose process
-  runs, and at its next turn start to a worker at rest; a dropped link sends a release line. A worker at rest is
-  told against what it was last told, so one whose link went back to that hears nothing at its next turn start. The
+- **A change reaches a worker once**: a new link or a changed rule sends the note at once, into the turn, to a worker
+  whose turn runs, and at its next turn start to a worker with no turn running, whether it rests or is idle with its
+  process up (a new message would wake it, and its stop report would wake the manager); a dropped link sends a release
+  line. A worker with no turn is told against what it was last told, so one whose link went back to that hears nothing
+  at its next turn start. The
   worker that a launch just linked gets nothing extra, since its start carried the note, and a closed worker hears no
   link note.
 - **Posts along a reporting line** reach their reader whole and at once: a manager's post to its worker, or to
