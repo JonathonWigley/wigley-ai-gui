@@ -6,6 +6,15 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- A manager session's compaction queues a background retro of the stretch since its last retro, when the retro strategy's `on` lists `managerCompaction`; a later stretch of a manager still in the queue moves that item's end rather than adding a second item.
+- `auto-retro.retroNow` with `{ note }` queues a retro of the calling session from its last retro up to now (the `asked` trigger, when the strategy's `on` lists it), and the `auri:managing-workers` skill tells a manager to run it when the user corrects it or tells it how to work from now on.
+- Each retro launch whose strategy command holds `{request}` writes a request file, naming each session's trigger, end time (none for a close or a clear), note, its manager when it was a worker, and the chatroom messages its row sent or received.
+- The chatroom's main export `messagesOf(rowId, untilMs)` lists the messages a row sent or received.
+- The managers plugin emits `managers.workerClosed` with the worker's and its manager's rows when a linked worker's row closes, before the link is dropped.
+- Saved agent forms record the reviewing session in `reviewed_by` and its changed recommendations and note in `review` when it runs `pass_round` or `answer_round`.
+
 ## 1.24.0 — 2026-12-02
 
 ### Added

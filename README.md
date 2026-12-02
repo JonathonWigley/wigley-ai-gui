@@ -133,16 +133,16 @@ The relay, endpoint and start scripts and their full contract are in `agent-plug
 
 Any installed agent plugin may hold an `auri.json` at its root. It binds these features:
 
-| Key          | Feature                                                   | How it runs                                      |
-| ------------ | --------------------------------------------------------- | ------------------------------------------------ |
-| `workflows`  | declared workflows: stages, steps, actions, side pane     | each one on unless switched off (`workflow.off`) |
-| `planFormat` | how a workflow's plan file is read                        | per workflow, from its own plugin                |
-| `retro`      | a background retro after each ended conversation          | one plugin at a time (`auto-retro.strategy`)     |
-| `backlog`    | where follow-up files live                                | one plugin at a time (`backlog.strategy`)        |
-| `factory`    | the factory report script, apply command and folder       | one plugin at a time (`factory.strategy`)        |
-| `labels`     | grader examples to label, through doc-trial               | one plugin at a time (`labels.strategy`)         |
-| `docs`       | the docs index's global folders, wiki page, skill links   | every plugin merged                              |
-| `liveView`   | commands that open and close the Live view, and its probe | every plugin merged                              |
+| Key          | Feature                                                                                      | How it runs                                      |
+| ------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `workflows`  | declared workflows: stages, steps, actions, side pane                                        | each one on unless switched off (`workflow.off`) |
+| `planFormat` | how a workflow's plan file is read                                                           | per workflow, from its own plugin                |
+| `retro`      | a background retro after each ended conversation, a manager's compaction, or a manager's ask | one plugin at a time (`auto-retro.strategy`)     |
+| `backlog`    | where follow-up files live                                                                   | one plugin at a time (`backlog.strategy`)        |
+| `factory`    | the factory report script, apply command and folder                                          | one plugin at a time (`factory.strategy`)        |
+| `labels`     | grader examples to label, through doc-trial                                                  | one plugin at a time (`labels.strategy`)         |
+| `docs`       | the docs index's global folders, wiki page, skill links                                      | every plugin merged                              |
+| `liveView`   | commands that open and close the Live view, and its probe                                    | every plugin merged                              |
 
 With no plugin binding a feature, it shows its empty state. A bad file shows a config problem in the title bar,
 naming the plugin. The `auri` plugin's `writing-auri-json` skill is the guide for writing one, and
@@ -249,7 +249,7 @@ Every feature is a plugin in `src/plugins/<id>/`. Settings mode's Plugins sectio
 | `auto-compact`      | Compacts an idle session with a cold prompt cache before the next message, when its context is large.                                                                                                                                               |
 | `session-stash`     | Stashes a session with a note, and offers it again in the start prompt.                                                                                                                                                                             |
 | `session-log`       | Records each session's start and end, and offers closed sessions again.                                                                                                                                                                             |
-| `auto-retro`        | Runs the picked retro strategy's command in the background after each conversation the user ends.                                                                                                                                                   |
+| `auto-retro`        | Runs the picked retro strategy's command in the background after each conversation the user ends, each manager's compaction and each `auto-retro.retroNow` ask.                                                                                     |
 | `agents`            | Tracks the subagents, tasks and skills each session runs.                                                                                                                                                                                           |
 | `agent-lines`       | Shows a working line under each session row while its agents run.                                                                                                                                                                                   |
 | `agent-strip`       | Shows a box for each subagent and task above the composer.                                                                                                                                                                                          |
