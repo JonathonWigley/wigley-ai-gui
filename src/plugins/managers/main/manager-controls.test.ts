@@ -361,7 +361,7 @@ describe('createManagerControls', () => {
         fake.finished('idle');
       },
       calls: TWO_CALLS,
-      log: [WAIT_TURN, WAIT_TURN, ...TWO_LINES],
+      log: [WAIT_TURN, ...TWO_LINES],
     },
     {
       given: 'a second turn end',

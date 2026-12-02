@@ -105,12 +105,15 @@ export function createManagerControls(deps: ManagerControlsDeps): {
   };
 
   // A row whose turn runs waits for it to end; any other row takes the settings now.
-  const applyOnceIdle = (rowId: string): void => {
+  // The wait is logged only when the row starts waiting, not on a re-wait after a turn end.
+  const applyOnceIdle = (rowId: string, wasWaiting = false): void => {
     const session = deps.chatSessions.get(rowId);
     const isWorking = session?.running === true && session.activity !== 'idle';
     if (isWorking) {
       waitingForTurn.add(rowId);
-      log(`model and effort wait for the turn to end on ${deps.title(rowId)}`);
+      if (!wasWaiting) {
+        log(`model and effort wait for the turn to end on ${deps.title(rowId)}`);
+      }
       return;
     }
     apply(rowId);
@@ -123,7 +126,7 @@ export function createManagerControls(deps: ManagerControlsDeps): {
     },
     finished({ sessionId }) {
       if (waitingForTurn.delete(sessionId) && deps.isManager(sessionId)) {
-        applyOnceIdle(sessionId);
+        applyOnceIdle(sessionId, true);
       }
     },
     controlsChanged(rowId) {

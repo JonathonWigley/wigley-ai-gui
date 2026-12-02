@@ -185,7 +185,19 @@ export function toolSessionsFake(
           for (const { session, started } of connected) {
             started.set(contributed, contributed(session));
           }
-          return consumer.track({ dispose() {} });
+          return consumer.track({
+            dispose() {
+              for (const tool of tools) {
+                if (startsByTool.get(tool.name) === contributed) {
+                  startsByTool.delete(tool.name);
+                }
+              }
+              for (const { started } of connected) {
+                started.get(contributed)?.end();
+                started.delete(contributed);
+              }
+            },
+          });
         },
         addCloseGuard: () => consumer.track({ dispose() {} }),
         mark() {},
@@ -229,7 +241,8 @@ export function toolSessionsFake(
           (start): [Start, ToolSession] => [start, start(session)],
         ),
       );
-      connected.push({ session, started });
+      const entry = { session, started };
+      connected.push(entry);
       return {
         call: (name, args, context) => {
           const start = startsByTool.get(name);
@@ -241,6 +254,7 @@ export function toolSessionsFake(
           return toolSession.call(name, args, context);
         },
         end: () => {
+          connected.splice(connected.indexOf(entry), 1);
           for (const toolSession of started.values()) {
             toolSession.end();
           }

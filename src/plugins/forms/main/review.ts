@@ -208,15 +208,14 @@ interface Hold {
 // Forms' review hold: the agents' service's routing over sessions' presenter
 // routes, holding an owner's round, and the user's submit of it, while its
 // route reviews and the presenting session has a chat profile and its process
-// runs; each held round or
-// held answers go into `held` under its owner with their stop, and the
-// presenting session gets that stop's hand-off message. A presenting session
-// whose process stops, or whose turn that had a hand-off ends, releases its
-// held rounds to its popup and its held answers to the owner's waiting call
-// unchanged. `presenter` wraps the service's presenter: a round leaves `held`
-// when it shows or closes, and a routed round the user submits whose answers
-// are not held sends the presenting session the answer copy. `held` starts
-// empty.
+// runs; each held round or held answers go into `held` under its owner with
+// their stop, and the presenting session gets that stop's hand-off message. A
+// presenting session whose process stops, or whose turn that had a hand-off
+// ends, releases its held rounds to its popup and its held answers to the
+// owner's waiting call unchanged. `presenter` wraps the service's presenter: a
+// round leaves `held` when it shows or closes, and a routed round the user
+// submits whose answers are not held sends the presenting session the answer
+// copy. `held` starts empty.
 export function createReviewHold(deps: {
   sessions: Pick<
     SessionsMainExports,
