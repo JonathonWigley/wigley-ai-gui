@@ -1,6 +1,6 @@
 # 11 — Each tagged manager row runs on the Manager flow, its stage and open count set by the managers plugin
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · joins three live sources (initiatives, held forms, the page's Needs you) into one base per manager row, with a waiting state that must stay true across page reloads, untag and row close
 Wave: 5 · Depends on: 09, 12, 14, 18 (12, 14 and 18 list `src/plugins/managers/main/start.ts`)
@@ -75,3 +75,5 @@ Done when: compiles; `npm run typecheck` and `npm run lint` pass; the test gate 
 Commit: one commit for the group.
 
 ## Proof
+
+Commit 2f718785 · proof: diff read: managerBase, setBases on load/commit/demo/initiatives/rows/held/waiting, bases off at untag and stop, page waiting reports; wave 5 typecheck clean · concerns: a main-only restart loses the waiting set until the page's next activity change; no log line for a stage change or a waiting report; topActivity exported from manager-foot.ts outside Files; oxfmt not run

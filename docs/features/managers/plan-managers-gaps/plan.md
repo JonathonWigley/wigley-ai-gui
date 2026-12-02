@@ -206,7 +206,7 @@ groups may edit in one wave.
 - [x] [Manager notifications](18-manager-notifications.md) — after 03, 07, 14, 17
 
 ### Wave 5
-- [ ] [Managers enter the Manager flow](11-managers-enter-manager-flow.md) — after 09, 12, 14, 18
+- [x] [Managers enter the Manager flow](11-managers-enter-manager-flow.md) — after 09, 12, 14, 18
 
 ### Wave 6
 - [ ] [Manager hub sections: Initiatives](13-manager-hub-sections.md) — after 10, 11, 12
@@ -240,6 +240,7 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - 14 · deep · 8388ea52 · diff read: addDriveActions seed and setRules, lifted page handlers, hostSessionIdOf, sessions.ended drops links; wave 3 typecheck clean · concerns: design.md The link ends lacks sessions.ended; AGENTS.md drive-actions entry lacks setRules; sessions.ended on any other owned end() path would drop links; pending host-id wait leaves a rows listener after stop; self-test group 3 keys unrun
 - 17 · deep (compile fix on the same rung) · 69f81780 e215f898 · diff read: notice frame, MessageNotice, noticeSent/noticeTakenIn, addNoticeHiding, saved notices; wave 3 typecheck clean after a test-typing fix · concerns: timing-sensitive test rows (notices_ReturnedToQueue, notices_WrittenText, noticeHiding_ReadersAndChanged); a re-attach replay drop goes to the box framed; a clear requeues owed notices into the new conversation; oxfmt not run
 - 18 · deep · 1bc6b3ee · diff read: notifications slot and store, withNotice/withTakenIn, noticeHiding on real managers, senders carry notices; wave 4 typecheck clean · concerns: design.md stop notice id lacks the :<n> counter; design.md implies demo managers hide notices; frameSenderName has no production caller; oxfmt not run
+- 11 · deep · 2f718785 · diff read: managerBase, setBases on load/commit/demo/initiatives/rows/held/waiting, bases off at untag and stop, page waiting reports; wave 5 typecheck clean · concerns: a main-only restart loses the waiting set until the page's next activity change; no log line for a stage change or a waiting report; topActivity exported from manager-foot.ts outside Files; oxfmt not run
 ### Contract changes
 - 08: WAKING_KINDS exported from chatroom contract.ts (07 switches delivery.ts to it)
 - 09: ChipInput.nested.status typed StageStatus | null, not string (consumers 10, 20); WorkflowPageDemoDeps = SampleDemoDeps
@@ -279,5 +280,7 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - 18: firstLine moved to src/shared/first-line.ts for chatroom delivery, room-service and chat sendTo · group 18
 - 18: a notification's at is read when chat.noticeSent arrives · group 18
 - 21: user sign-off (Harness #400): the section is Worker chat, drawn as a chat (oldest top, newest bottom), folded shut by default with the not-taken-in count, inbound only; the manager's outbound messages come with the mailbox plan (D36). Task 21 rewritten: workerChatModel, clockText (no age timer), ChatSidePart.startsCollapsed with an expanded-sections list, mock.md section
+- 11: a demo manager's base has no initiatives, and a waiting report for a demo row is ignored · group 11
+- 11: real managers' open counts come from initiativesByRow over the real state, not the slot · group 11
 ### Review rounds
 ### Test gate
