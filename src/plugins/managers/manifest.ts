@@ -14,10 +14,10 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // presenter route and the `set_worker_rules` tool, and `chat` for the launch, close, turn-start and turn-end events,
 // the end of chat's restore, a worker's replies, a manager's running and the report's send, a manager's controls and
 // their pick, the row instructions that carry a worker's note, a worker's link notes, and the agent that called
-// `set_worker_rules`. It names `agent-commands` for the exemption that lets a manager run its worker's stage action
-// with no Allow. Main reads `forms` and `workflow` for a worker's held rounds, its stage and its workflow's
-// declared stages; the page reads `forms` for the rounds held for a manager's review, `chat` for a worker's clock and
-// controls, and `usage` for its context and spend, which a missing `usage` leaves out.
+// `set_worker_rules`. It names `agent-commands` for the exemptions that let a manager run its worker's stage action,
+// and close its idle worker, with no Allow. Main reads `forms` and `workflow` for a worker's held rounds, its stage
+// and its workflow's declared stages; the page reads `forms` for the rounds held for a manager's review, `chat` for a
+// worker's clock and controls, and `usage` for its context and spend, which a missing `usage` leaves out.
 // Each command acts on its run's target, else its caller's session, else the row in focus. `attach` always takes a
 // string, since a `'string'` argument cannot be left out: `''` opens the manager picker, `'none'` detaches the row,
 // any other value is the manager's row id.

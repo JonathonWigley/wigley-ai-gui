@@ -26,6 +26,7 @@ changes for the user.
 - A session's popup holds several forms and shows them one at a time, oldest first; its status reads `<n> more` while others wait.
 - The chatroom refuses an agent's post outside its reporting lines and names whom to address instead: a worker posts to its manager and the manager's other workers, and a subagent only to the session that started it.
 - A manager runs clear-and-make on its own worker at plan ready without the user's Allow; every other risky command still asks.
+- A manager closes its own idle worker without the user's Allow; the close queues the worker's retro as the user's close does.
 - A manager's chatroom post reaches its worker, or another manager, at once and in full: any kind, also inside a running turn; a worker's question, blocker or handoff to its manager arrives the same way.
 
 ## 1.21.1 — 2026-12-01

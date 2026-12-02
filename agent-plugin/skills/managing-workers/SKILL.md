@@ -1,6 +1,6 @@
 ---
 name: managing-workers
-description: "Running worker sessions as a manager session in the Auri app: the intake ledger of the user's requests, starting and linking workers, reviewing a worker's form hand-off with pass_round and answer_round, the user's answers with release_round and return_round, worker stop reports, worker rules, and how a worker reports to its manager. Use when this session is a manager, when the app hands it a worker's form or stop report, or when this session is a worker of a manager."
+description: "Running worker sessions as a manager session in the Auri app: the intake ledger of the user's requests, starting and linking workers, reviewing a worker's form hand-off with pass_round and answer_round, the user's answers with release_round and return_round, worker stop reports, closing a finished worker, worker rules, and how a worker reports to its manager. Use when this session is a manager, when the app hands it a worker's form or stop report, or when this session is a worker of a manager."
 ---
 
 **Contents**
@@ -14,6 +14,7 @@ description: "Running worker sessions as a manager session in the Auri app: the 
 - **The user's answers** — `release_round`, `return_round`, the answer copy and `answered_by`.
 - **When a worker stops** — the stop report, a nudge with `chat.sendTo`, or a form to the user.
 - **Moving a worker from plan to make** — the stage action a manager runs on its own worker.
+- **Closing a worker** — `sessions.closeSession` on a finished worker, which queues its retro.
 - **Follow-ups** — the next work, suggested to the user after each result.
 - **Posts and reporting lines** — who may post to whom, and how a manager's posts arrive.
 - **Setting worker rules** — `set_worker_rules`.
@@ -95,7 +96,8 @@ With no domain, the standing checklist (step 5) is the ledger.
   row id and `session` the other session's row id. `arg` `none` detaches the row. A manager is never a worker.
 - `chatroom_board` shows each worker's state, folder, branch, claims and the manager it reports to. Read the board
   before you ask a worker for its state.
-- A link ends when the user closes either row, or untags the manager.
+- A link ends when either row closes, by the user or by the manager (Closing a worker), or when the user untags the
+  manager.
 
 ## A form hand-off
 
@@ -176,6 +178,17 @@ worker's row id. `list_commands` shows the exact id.
 
 The command runs with no Allow when this manager's main agent runs its own worker's stage action. The reply reads
 `Ran <id> with no Allow: <reason>.` Every other risky command still asks the user.
+
+## Closing a worker
+
+- Close a finished worker with `run_command`, command `sessions.closeSession`, `session` the worker's row id. The close
+  is the user's own close: it queues the worker's retro, ends the link, and the row leaves your group.
+- Before you close, read the worker's row on `chatroom_board`. Close only when the row lists no uncommitted and no
+  unpushed files. Else nudge the worker with `chat.sendTo` to commit and push, and close after its next stop report.
+- A close of your own idle worker with no open form needs no Allow, and the reply names the reason. A worker that is
+  working, runs a subagent or background task, compacts, or owns an open form gets the user's Allow first.
+- The reply says that the command ran, not that the row closed. A close guard keeps a worker that shows a form, and the
+  user sees the reason as a toast. Read the board again to confirm the row is gone.
 
 ## Follow-ups
 

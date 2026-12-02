@@ -35,6 +35,7 @@ import {
 } from '../contract';
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import { managersManifest } from '../manifest';
+import { closeExemption } from './close-exemption';
 import { registerDemoSteps } from './demo-steps';
 import { createManagerHooks } from './hooks';
 import { createLinkNotes } from './link-notes';
@@ -87,14 +88,15 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 // each change them, one at a time after the file's load, so no change lands on the empty state and is lost to the
 // load. Once chat's restore ends it drops the links of rows gone since the last run. Registers the presenter route
 // that sends a worker's forms to its manager. Sends a running manager a report each time one of its workers stops, read
-// from the real state at once. Adds the risky exemption that lets a manager's main agent run its own worker's stage
-// `auto` action with no Allow, read from the real state. Gives each worker, at each of its process starts, a note
-// naming its manager with the rules the manager set through `set_worker_rules`, read from the published state, the
-// launching manager's before the launch link lands; sends a worker the note, or a release line, once when its link or
-// its manager's rules change, at once while its process runs, else at its next turn start, but not for the launch link. Sets a row's model and effort from the `model` and `effort`
-// settings when the page's tag makes it a manager, and at no other change. A file it cannot read is never written in that run. Registers the
-// layouts and hands the self-test its tag, attach, fold and answers script. The demo step's managers and links join the slot and the
-// route over the real ones, never the file: a close, the prune or a stop report acts on the real state only, and a
+// from the real state at once. Adds the risky exemptions that let a manager's main agent run its own worker's stage
+// `auto` action, and close its own idle worker that owns no open form, with no Allow, read from the real state. Gives
+// each worker, at each of its process starts, a note naming its manager with the rules the manager set through
+// `set_worker_rules`, read from the published state, the launching manager's before the launch link lands; sends a
+// worker the note, or a release line, once when its link or its manager's rules change, at once while its process
+// runs, else at its next turn start, but not for the launch link. Sets a row's model and effort from the `model` and
+// `effort` settings when the page's tag makes it a manager, and at no other change. A file it cannot read is never
+// written in that run. Registers the layouts and hands the self-test its tag, attach, fold and answers script. The demo
+// step's managers and links join the slot and the route over the real ones, never the file: a close, the prune or a stop report acts on the real state only, and a
 // page call naming a demo row is refused.
 export const managersMainPart: MainPart<typeof managersManifest> = {
   manifest: managersManifest,
@@ -108,6 +110,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const chatSessions = api.state.read(chatSessionSlot);
     const chatControls = api.state.read(chatControlsSlot);
     const flows = api.state.read(workflowFlowsSlot);
+    const held = api.state.read(formsHeldSlot);
     const stateSlot = api.state.publish(managersStateSlot);
     const store = createManagersStore(api.data);
     // Every change, in arrival order; the load is its first step.
@@ -172,11 +175,21 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
     });
 
-    api.dependency(agentCommandsMainKey).addRiskyExemption(
+    const agentCommands = api.dependency(agentCommandsMainKey);
+    agentCommands.addRiskyExemption(
       makeExemption({
         state: () => real,
         flows,
         declared: api.state.read(workflowDeclaredSlot),
+        title: titleOf,
+      }),
+    );
+    agentCommands.addRiskyExemption(
+      closeExemption({
+        state: () => real,
+        chatSessions,
+        held,
+        sessions,
         title: titleOf,
       }),
     );
@@ -437,7 +450,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       chat,
       chatSessions,
       entries: api.state.read(chatEntriesSlot),
-      held: api.state.read(formsHeldSlot),
+      held,
       flows,
       sessions,
       title: titleOf,

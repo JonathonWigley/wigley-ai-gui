@@ -788,6 +788,62 @@ describe('managersMainPart', () => {
     });
   });
 
+  // Breaks if the close exemption is not added, reads the demo step's links, or outlives the stop.
+  it('closeExemption_Registered', async () => {
+    const part = await startPart({
+      rows: [...ROWS, ...DEMO_ROWS],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    const chatSessions = part.state.publish(chatSessionSlot);
+    for (const workerId of ['w', 'd2']) {
+      chatSessions.set(workerId, {
+        running: true,
+        activity: 'idle',
+        background: 0,
+        compaction: null,
+      } as ChatSessionInfo);
+    }
+    const run: RiskyRun = {
+      command: 'sessions.closeSession',
+      plugin: 'sessions',
+      callerSessionId: 'm',
+      callerIsMainAgent: true,
+      targetSessionId: 'w',
+      arg: undefined,
+    };
+
+    // The restart in `startPart` leaves the first start's exemptions disposed in `exemptions`.
+    const live = part.exemptions.filter(({ disposed }) => !disposed);
+    const answering = live.filter(
+      ({ exemption }) => exemption(run) !== null,
+    ).length;
+    const linked = part.riskyReason(run);
+    const stage = await part.enterDemo();
+    const demo = part.riskyReason({
+      ...run,
+      callerSessionId: 'd1',
+      targetSessionId: 'd2',
+    });
+    stage.dispose();
+    await part.harness.stop();
+    const stopped = part.riskyReason(run);
+
+    expect({
+      added: live.length,
+      answering,
+      linked,
+      demo,
+      stopped,
+    }).toEqual({
+      added: 2,
+      answering: 1,
+      linked: 'manager "Docs" closes its idle worker "Fix login"',
+      demo: null,
+      stopped: null,
+    });
+  });
+
   // Breaks if a change other than the tag, a restore above all, puts the settings back over the user's later pick,
   // or if `chat.controls` is not heard, or still heard after the stop.
   it.each<{
