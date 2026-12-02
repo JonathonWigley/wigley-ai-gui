@@ -1,6 +1,6 @@
 # 20 — A manager closes its own worker, and the retro queues
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · it adds a second exemption to the risky-command gate, read from chat's session state, forms' held slot
 and the sessions close guards; a wrong check lets an agent close a working session with no Allow
