@@ -158,7 +158,8 @@ start a plain real Claude session `m3`, send it `Say hello.`, and leave it untag
     action on a row that is not its worker: the Allow prompt shows. Deny it.
 24. Reporting lines (19). Start a second manager `boss2` with a worker `v`. Tell `w` to post a `note` to `v`: the
     post is refused and names `boss` as who to send it to. Tell `boss` to post a `note` to `boss2`: it lands, and
-    `boss2`'s chat shows it whole (22).
+    `boss2`'s chat shows it whole (22). While `boss` runs a turn, tell `w` to post a `question` to `boss`: `boss`'s
+    chat shows it whole inside that turn (24). Tell `w` to post a `progress` to `boss`: no chat line appears.
 25. `npm run drive -- quit`.
 
 Done when: steps 1 to 4 pass, and every step of B and C showed what it must show, with each capture read. The one

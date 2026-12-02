@@ -3,7 +3,7 @@
 Status: not started
 Type: Task
 Rung: standard · doc-only, prose checked against committed code
-Wave: 11 · Depends on: 15, 16, 17, 21, 18, 19, 20, 22, 23, and 09 (the look the user signed off), 10 (the README, AGENTS.md and skill it checks the docs
+Wave: 11 · Depends on: 15, 16, 17, 21, 18, 19, 20, 22, 23, 24, and 09 (the look the user signed off), 10 (the README, AGENTS.md and skill it checks the docs
       against), 13 (the stop report the design doc gains), 14 (the model and effort the design doc states)
 Plan: [plan.md](plan.md)
 
@@ -42,7 +42,9 @@ Steps:
    - A section "Closing a worker" (task 20), as task 20 built it.
    - A section "Worker rules and manager posts" (tasks 22, 23): the worker note and `set_worker_rules`, carried at
      every process start, a change sent to a running worker at once and to a resting one at its next turn start; a
-     manager's post reaching its worker, or another manager, whole and at once. Point to
+     manager's post reaching its worker, or another manager, whole and at once; a worker's question, blocker or
+     handoff to its manager arriving the same way (task 24). In `agent-plugin/skills/managing-workers/SKILL.md`
+     § Posts and reporting lines and § Working for a manager, add that line too (task 24 left that file to task 20). Point to
      `docs/features/chatroom/design.md` and `docs/features/agent-chat/design.md` for the mechanics rather than
      repeat them.
 5. `docs/features/followups.md` (Ruling R6): add one item to § Code cleanup, in the file's item format (a bold title,

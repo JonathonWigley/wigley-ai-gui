@@ -362,6 +362,7 @@ Critical path: 03 → 06 → 07 → 13 → 14 → 10 → 11 → 12 (02 → 05 �
 
 ### Wave 10
 - [ ] [A manager closes its worker](20-manager-closes-worker.md) — after 18, 10 (10 creates the skill this task edits)
+- [ ] [A worker's question, blocker or handoff reaches its manager](24-worker-asks-reach-manager.md) — after 22
 
 ### Wave 11
 - [ ] [Doc re-read](11-doc-reread.md) — after every build task, 09 and 10
@@ -437,5 +438,6 @@ Review base: ded611a0
 - 10: the Decisions section runs the decision recall steps only when the decision command is on PATH and returns a domain for the session; else it reads the user's answers from the conversation (the app works for anyone). · group 10
 - 10: the manager control panel follow-up and the keymap planned marks moved to task 11 (outside 10's Files). · group 10
 - Harness 3850 items 1 and 5 (c49eddc7): the manager checklist exception and an Intake section in managing-workers. Ledger with no decisions domain: the standing checklist is the ledger (worker's ruling, kept). Items 2 and 4 written as follow-ups. Callout after the card's whole head (35bb6395, user sign-off via Harness 3860).
+- Harness 3876 (user's item 3): task 24 added in wave 10 — a worker's question, blocker or handoff addressed to its manager is a line post. Row mark and waking a resting manager become follow-ups.
 ### Review rounds
 ### Test gate
