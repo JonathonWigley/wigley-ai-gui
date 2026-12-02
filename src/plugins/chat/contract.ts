@@ -93,8 +93,8 @@ export type StartRequest = StartTarget & { harness: string; profile: string };
 // `headless`: true opens the row headless; a caller launching from a session
 // passes that session's flag.
 // `instructions`: text this session alone carries to its harness, after the
-// global `addInstructions` texts. Kept with the row across a clear and a
-// relaunch.
+// global `addInstructions` texts and the `addRowInstructions` texts. Kept with
+// the row across a clear and a relaunch.
 // `owner`: the plugin the row belongs to (sessions' `OpenOptions.owner`). Kept
 // with the row across a clear and a relaunch.
 // `startedBy`: the app row id of the session that asked for the launch
@@ -711,8 +711,8 @@ export interface ChatMainExports {
   // permission prompt at once and raises no `Turn finished` mark. With
   // `permissions: 'auto'` each of the row's process starts runs in its
   // harness's most permissive mode.
-  // `instructions` follow the global `addInstructions` texts at each of the
-  // row's process starts; `owner` names the plugin the row belongs to, and
+  // `instructions` follow the global `addInstructions` texts and the
+  // `addRowInstructions` texts at each of the row's process starts; `owner` names the plugin the row belongs to, and
   // such a row raises no `Turn finished` mark. Resolves to the new row's
   // sessionId; rejects, opening nothing, on an image chat refuses (with the
   // refusal text), a profile no registered harness declares, an unknown
@@ -839,12 +839,22 @@ export interface ChatMainExports {
   close(sessionId: string, reason: SessionCloseReason): Promise<void>;
   // Text every session chat starts from now on carries to its harness, after
   // the texts registered before it; a running session keeps what it started
-  // with. Disposing it leaves later starts without it. A session's own
-  // `instructions` follow these texts.
+  // with. Disposing it leaves later starts without it. The
+  // `addRowInstructions` texts, then a session's own `instructions`, follow
+  // these texts.
   addInstructions(text: string): Disposable;
-  // Hears each `addInstructions` registration and each disposal of one, so a
-  // prepared run can be prepared again with the texts a live start would get.
-  // A listener that throws is logged and breaks no registration.
+  // Asked at each of a row's process starts — a launch, a resume or relaunch, a `/clear` and a Clear & make
+  // included — for text that row carries to its harness, after the global `addInstructions` texts and before
+  // the row's own. `startedBy` is the launching row during a launch's first start, else null. A reader that
+  // throws is logged and counts as null. A running process keeps what it started with. Disposing it leaves
+  // later starts without it.
+  addRowInstructions(
+    read: (row: { rowId: string; startedBy: string | null }) => string | null,
+  ): Disposable;
+  // Hears each `addInstructions` and `addRowInstructions` registration and
+  // each disposal of one, so a prepared run can be prepared again with the
+  // texts a live start would get. A listener that throws is logged and breaks
+  // no registration.
   onInstructionsChanged(listener: () => void): Disposable;
   // Gates are asked in registration order before a write to an idle session; the
   // first non-null verdict holds the send, and no later gate is asked. A gate

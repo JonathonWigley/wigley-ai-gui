@@ -443,7 +443,13 @@ interview on 2026-10-23; this file is the record of both.
   registration order, as one `--append-system-prompt` value joined with a blank line; no flag when none are
   registered. On a resume the Claude CLI sends the system prompt it recorded on the conversation's first request until
   compaction (`--system-prompt-snapshot`, on by default), so a resumed conversation keeps the instructions of its
-  first launch. A `launch` or `resume` request's own `instructions` follow the global ones at every start of that session's
+  first launch. Between the global texts and a row's own come the row readers' texts (`addRowInstructions`), in
+  registration order: chat asks each reader at every start of a row's process, a launch, a relaunch, a resume, a
+  `/clear` and a Clear & make, with the row's id and `startedBy`, the launching row during a launch's first start (the
+  link a launcher makes on `sessionOpened` lands after that start), else null. A reader returns the row's text or null;
+  one that throws is logged and counts as null. The managers plugin reads a worker's note and its manager's rules this
+  way. A worker whose link or rules change while it rests gets the change as a message at its next turn start, since a
+  resume keeps the old system prompt. A `launch` or `resume` request's own `instructions` follow the global ones at every start of that session's
   process, saved with the session, so they hold across `/clear` and a relaunch, and across a resume only when the
   request carries them again or chat still holds the row.
   A session whose process exits while the app runs rests the same way, a notice in its chat giving the exit and its

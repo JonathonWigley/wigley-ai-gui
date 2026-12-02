@@ -7,7 +7,8 @@ export const MANAGERS_FILE = 'managers.json';
 
 export interface ManagersStore {
   // The saved state; the empty state when the file is missing. Rejects, naming the file, when it holds anything but a
-  // managers state. Drops, without error, each link to a row that is no manager and each link of a manager row.
+  // managers state. Drops, without error, each link to a row that is no manager and each link of a manager row. A
+  // manager saved before worker rules reads `''`.
   load(): Promise<ManagersState>;
   // Writes `state` whole, after every earlier write has settled.
   save(state: ManagersState): Promise<void>;
@@ -15,11 +16,27 @@ export interface ManagersStore {
   settled(): Promise<void>;
 }
 
-function isManagerEntry(value: unknown): boolean {
-  return isJsonObject(value) && typeof value.answersForms === 'boolean';
+// A manager as saved: a file written before worker rules has none.
+interface SavedManager {
+  answersForms: boolean;
+  workerRules?: string;
 }
 
-function isSavedState(value: unknown): value is ManagersState {
+interface SavedState {
+  managers: Record<string, SavedManager>;
+  workers: Record<string, string>;
+}
+
+function isManagerEntry(value: unknown): boolean {
+  if (!isJsonObject(value)) {
+    return false;
+  }
+  const hasRulesOrNone =
+    value.workerRules === undefined || typeof value.workerRules === 'string';
+  return typeof value.answersForms === 'boolean' && hasRulesOrNone;
+}
+
+function isSavedState(value: unknown): value is SavedState {
   if (!isJsonObject(value)) {
     return false;
   }
@@ -32,13 +49,16 @@ function isSavedState(value: unknown): value is ManagersState {
   return hasManagers && hasWorkers;
 }
 
-// The saved state with only `answersForms` on each manager and only links from a non-manager row to a manager.
-function withValidLinks(saved: ManagersState): ManagersState {
+// The saved state with only `answersForms` and `workerRules` on each manager, `''` for rules it lacks, and only links
+// from a non-manager row to a manager.
+function withValidLinks(saved: SavedState): ManagersState {
   const managers = Object.fromEntries(
-    Object.entries(saved.managers).map(([managerId, { answersForms }]) => [
-      managerId,
-      { answersForms },
-    ]),
+    Object.entries(saved.managers).map(
+      ([managerId, { answersForms, workerRules = '' }]) => [
+        managerId,
+        { answersForms, workerRules },
+      ],
+    ),
   );
   const workers = Object.fromEntries(
     Object.entries(saved.workers).filter(

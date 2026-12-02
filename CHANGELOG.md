@@ -14,6 +14,7 @@ changes for the user.
 - A session's forms can go to another session for review first: that session's agent shows each one to the user with `pass_round`, or answers the items it is sure of with `answer_round`; a choice that approves an action always goes to the user.
 - The user's answers to a form another session reviewed go back to that session first: its agent sends them on unchanged with `release_round`, or sends the form back to the user with a callout on each item it questions with `return_round`.
 - Tagging a session a manager sets its model and effort from the `managers.model` and `managers.effort` settings (`fable` and `medium` by default); the normal pickers change them per manager after that.
+- A worker carries a note naming its manager, and the rules its manager set with `set_worker_rules`, at every process start: launch, resume, `/clear` and Clear & make.
 
 ### Changed
 

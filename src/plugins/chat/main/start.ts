@@ -745,6 +745,8 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         await ended;
       },
       addInstructions: (text) => consumer.track(chat.addInstructions(text)),
+      addRowInstructions: (read) =>
+        consumer.track(chat.addRowInstructions(read)),
       onInstructionsChanged: (listener) =>
         consumer.track(chat.onInstructionsChanged(listener)),
       addSendGate: (gate) => consumer.track(chat.addSendGate(gate)),

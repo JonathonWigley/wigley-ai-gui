@@ -6,14 +6,26 @@ import {
   launched,
   mergedState,
   rowClosed,
+  setWorkerRules,
   toggleAnswers,
   toggleManager,
 } from './managers-state';
 
 // Manager `m` (switch off) with workers `w1` and `w2`, manager `n` (switch on) with no workers, and `p` a plain row.
 const STATE: ManagersState = {
-  managers: { m: { answersForms: false }, n: { answersForms: true } },
+  managers: { m: { answersForms: false, workerRules: '' }, n: { answersForms: true, workerRules: '' } },
   workers: { w1: 'm', w2: 'm' },
+};
+
+const RULES = 'Post to Docs first.';
+
+// `STATE` with rules `m` set for its workers.
+const WITH_RULES: ManagersState = {
+  ...STATE,
+  managers: {
+    ...STATE.managers,
+    m: { answersForms: false, workerRules: RULES },
+  },
 };
 
 describe('managers state', () => {
@@ -24,7 +36,7 @@ describe('managers state', () => {
       expected: {
         kind: 'changed',
         state: {
-          managers: { ...STATE.managers, p: { answersForms: false } },
+          managers: { ...STATE.managers, p: { answersForms: false, workerRules: '' } },
           workers: STATE.workers,
         },
         released: null,
@@ -36,7 +48,7 @@ describe('managers state', () => {
       expected: {
         kind: 'changed',
         state: {
-          managers: { ...STATE.managers, w1: { answersForms: false } },
+          managers: { ...STATE.managers, w1: { answersForms: false, workerRules: '' } },
           workers: { w2: 'm' },
         },
         released: null,
@@ -47,7 +59,7 @@ describe('managers state', () => {
       rowId: 'n',
       expected: {
         kind: 'changed',
-        state: { managers: { m: { answersForms: false } }, workers: STATE.workers },
+        state: { managers: { m: { answersForms: false, workerRules: '' } }, workers: STATE.workers },
         released: { managerId: 'n', workers: 0 },
       },
     },
@@ -56,7 +68,7 @@ describe('managers state', () => {
       rowId: 'm',
       expected: {
         kind: 'changed',
-        state: { managers: { n: { answersForms: true } }, workers: {} },
+        state: { managers: { n: { answersForms: true, workerRules: '' } }, workers: {} },
         released: { managerId: 'm', workers: 2 },
       },
     },
@@ -166,7 +178,7 @@ describe('managers state', () => {
     {
       given: 'a manager with one worker releases it',
       state: {
-        managers: { m: { answersForms: false } },
+        managers: { m: { answersForms: false, workerRules: '' } },
         workers: { w1: 'm' },
       },
       rowId: 'm',
@@ -199,7 +211,7 @@ describe('managers state', () => {
   it.each([
     {
       given: 'a gone manager takes its live worker link with it',
-      state: { managers: { m: { answersForms: false } }, workers: { w1: 'm' } },
+      state: { managers: { m: { answersForms: false, workerRules: '' } }, workers: { w1: 'm' } },
       live: ['w1'],
       expected: { state: EMPTY_MANAGERS_STATE, dropped: 2 },
     },
@@ -226,7 +238,7 @@ describe('managers state', () => {
       expected: {
         kind: 'changed',
         state: {
-          managers: { m: { answersForms: true }, n: { answersForms: true } },
+          managers: { m: { answersForms: true, workerRules: '' }, n: { answersForms: true, workerRules: '' } },
           workers: STATE.workers,
         },
         released: null,
@@ -238,7 +250,7 @@ describe('managers state', () => {
       expected: {
         kind: 'changed',
         state: {
-          managers: { m: { answersForms: false }, n: { answersForms: false } },
+          managers: { m: { answersForms: false, workerRules: '' }, n: { answersForms: false, workerRules: '' } },
           workers: STATE.workers,
         },
         released: null,
@@ -253,9 +265,55 @@ describe('managers state', () => {
     expect(toggleAnswers(STATE, rowId)).toEqual(expected);
   });
 
+  // Breaks if the flip drops the manager's worker rules.
+  it('toggleAnswers_KeepsTheRules', () => {
+    const outcome = toggleAnswers(WITH_RULES, 'm');
+
+    expect(outcome.kind === 'changed' && outcome.state.managers.m).toEqual({
+      answersForms: true,
+      workerRules: RULES,
+    });
+  });
+
+  it.each([
+    {
+      given: 'a manager sets its rules',
+      state: STATE,
+      managerId: 'm',
+      rules: RULES,
+      expected: { kind: 'changed', state: WITH_RULES, released: null },
+    },
+    {
+      given: 'a manager clears its rules',
+      state: WITH_RULES,
+      managerId: 'm',
+      rules: '',
+      expected: { kind: 'changed', state: STATE, released: null },
+    },
+    {
+      given: 'the same rules again',
+      state: WITH_RULES,
+      managerId: 'm',
+      rules: RULES,
+      expected: { kind: 'same' },
+    },
+    {
+      given: 'a worker is refused',
+      state: STATE,
+      managerId: 'w1',
+      rules: RULES,
+      expected: { kind: 'refused', refusal: 'not-a-manager' },
+    },
+  ])(
+    'setWorkerRules_SetsClearsOrRefuses: $given',
+    ({ state, managerId, rules, expected }) => {
+      expect(setWorkerRules(state, managerId, rules)).toEqual(expected);
+    },
+  );
+
   it('mergedState_DemoOverReal', () => {
     const demo: ManagersState = {
-      managers: { n: { answersForms: false }, d: { answersForms: true } },
+      managers: { n: { answersForms: false, workerRules: '' }, d: { answersForms: true, workerRules: '' } },
       workers: { w1: 'd', dw: 'd' },
     };
 
@@ -266,9 +324,9 @@ describe('managers state', () => {
       none: STATE,
       demo: {
         managers: {
-          m: { answersForms: false },
-          n: { answersForms: false },
-          d: { answersForms: true },
+          m: { answersForms: false, workerRules: '' },
+          n: { answersForms: false, workerRules: '' },
+          d: { answersForms: true, workerRules: '' },
         },
         workers: { w1: 'd', w2: 'm', dw: 'd' },
       },
@@ -283,6 +341,7 @@ describe('managers state', () => {
     attach(STATE, 'p', 'm');
     attach(STATE, 'w1', null);
     toggleAnswers(STATE, 'm');
+    setWorkerRules(STATE, 'm', RULES);
     launched(STATE, 'new', 'm');
     rowClosed(STATE, 'm');
     keepRows(STATE, () => false);

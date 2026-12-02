@@ -1091,6 +1091,60 @@ describe('createChatSessions', () => {
     ]);
   });
 
+  // Breaks if a start skips the readers, puts their text out of order, keeps
+  // the launcher past the launch's first start, or a reader that throws stops
+  // the start.
+  it('addRowInstructions_EachStartAsksTheReaders', async () => {
+    const test = setUp();
+    test.chat.addInstructions('global note');
+    const asked: { rowId: string; startedBy: string | null }[] = [];
+    test.chat.addRowInstructions((row) => {
+      asked.push(row);
+      return `note of ${row.rowId}`;
+    });
+    test.chat.addRowInstructions(() => {
+      throw new Error('state gone');
+    });
+    test.chat.addRowInstructions(() => null);
+
+    const launchedId = test.chat.launch({
+      projectDir: PROJECT_DIR,
+      profile: 'personal',
+      message: { text: 'go', images: [] },
+      instructions: ['own note'],
+      startedBy: 'row-starter',
+    });
+    await flush();
+    test.harness.processes[0].events.ended({ code: 0, error: null });
+    test.chat.send(launchedId, { text: 'again', images: [] });
+    await flush();
+    test.chat.clear(launchedId);
+    await flush();
+
+    const rowNote = `note of ${launchedId}`;
+    expect({
+      asked,
+      instructions: test.harness.processes.map(
+        (process) => process.request.instructions,
+      ),
+      failures: test.logged.filter(
+        (line) => line === 'row instructions failed: state gone',
+      ).length,
+    }).toEqual({
+      asked: [
+        { rowId: launchedId, startedBy: 'row-starter' },
+        { rowId: launchedId, startedBy: null },
+        { rowId: launchedId, startedBy: null },
+      ],
+      instructions: [
+        ['global note', rowNote, 'own note'],
+        ['global note', rowNote, 'own note'],
+        ['global note', rowNote, 'own note'],
+      ],
+      failures: 3,
+    });
+  });
+
   it('launch_InstructionsFollowTheGlobalOnesAndSurviveAClear', async () => {
     const test = setUp();
     test.chat.addInstructions('global note');
@@ -11639,13 +11693,16 @@ describe('createChatSessions prepare and adopt', () => {
       first.dispose();
       registration.dispose();
       registration.dispose();
+      const reader = test.chat.addRowInstructions(() => null);
+      reader.dispose();
+      reader.dispose();
 
-      expect(calls).toEqual(['first', 'second', 'second']);
+      expect(calls).toEqual(['first', 'second', 'second', 'second', 'second']);
       expect(
         test.logged.filter(
           (line) => line === 'instructions listener threw: re-plan failed',
         ),
-      ).toHaveLength(throws ? 2 : 0);
+      ).toHaveLength(throws ? 4 : 0);
     },
   );
 

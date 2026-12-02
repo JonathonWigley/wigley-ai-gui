@@ -83,7 +83,8 @@ function linked(
   });
 }
 
-// Tags the row as a manager with its switch off, detaching it from its own manager first, or untags a manager.
+// Tags the row as a manager with its switch off and no worker rules, detaching it from its own manager first, or
+// untags a manager.
 export function toggleManager(
   state: ManagersState,
   rowId: string,
@@ -93,7 +94,10 @@ export function toggleManager(
   }
   const detached = unlinked(state, rowId);
   return changed({
-    managers: { ...detached.managers, [rowId]: { answersForms: false } },
+    managers: {
+      ...detached.managers,
+      [rowId]: { answersForms: false, workerRules: '' },
+    },
     workers: detached.workers,
   });
 }
@@ -126,11 +130,49 @@ export function toggleAnswers(
   if (!isManager(state, rowId)) {
     return refused('not-a-manager');
   }
-  const { answersForms } = state.managers[rowId];
+  const manager = state.managers[rowId];
   return changed({
-    managers: { ...state.managers, [rowId]: { answersForms: !answersForms } },
+    managers: {
+      ...state.managers,
+      [rowId]: { ...manager, answersForms: !manager.answersForms },
+    },
     workers: state.workers,
   });
+}
+
+// Sets the rules the manager's workers carry at each process start; `''` clears them.
+export function setWorkerRules(
+  state: ManagersState,
+  managerId: string,
+  rules: string,
+): ManagersOutcome {
+  if (!isManager(state, managerId)) {
+    return refused('not-a-manager');
+  }
+  const manager = state.managers[managerId];
+  if (manager.workerRules === rules) {
+    return SAME;
+  }
+  return changed({
+    managers: { ...state.managers, [managerId]: { ...manager, workerRules: rules } },
+    workers: state.workers,
+  });
+}
+
+// How many workers the manager holds.
+export function workerCount(state: ManagersState, managerId: string): number {
+  return Object.values(state.workers).filter(
+    (linkedTo) => linkedTo === managerId,
+  ).length;
+}
+
+// Whether a launch links the row to its starter: the starter is a manager and the row is not one.
+function isLinkableLaunch(
+  state: ManagersState,
+  rowId: string,
+  startedBy: string,
+): boolean {
+  return isManager(state, startedBy) && !isManager(state, rowId);
 }
 
 // A row a session started: linked to its starter when the starter is a manager and the row is not one.
@@ -139,8 +181,24 @@ export function launched(
   rowId: string,
   startedBy: string,
 ): ManagersOutcome {
-  const isLinkable = isManager(state, startedBy) && !isManager(state, rowId);
-  return isLinkable ? linked(state, rowId, startedBy) : SAME;
+  return isLinkableLaunch(state, rowId, startedBy)
+    ? linked(state, rowId, startedBy)
+    : SAME;
+}
+
+// The manager a row reports to at a process start: its linked manager, else the starter `launched` would link it to,
+// for a launch's first start before that link lands, else null.
+export function managerAtStart(
+  state: ManagersState,
+  rowId: string,
+  startedBy: string | null,
+): string | null {
+  if (isWorker(state, rowId)) {
+    return state.workers[rowId];
+  }
+  const isUnlinkedLaunch =
+    startedBy !== null && isLinkableLaunch(state, rowId, startedBy);
+  return isUnlinkedLaunch ? startedBy : null;
 }
 
 // A closed row: a manager ends as at its untag, a worker loses its link.

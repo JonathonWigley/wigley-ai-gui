@@ -47,7 +47,7 @@ function titledRow(sessionId: string) {
 
 // Manager `m1` with worker `w1`.
 const LINKED: ManagersState = {
-  managers: { m1: { answersForms: false } },
+  managers: { m1: { answersForms: false, workerRules: '' } },
   workers: { w1: 'm1' },
 };
 
@@ -177,7 +177,7 @@ describe('managersPagePart', () => {
   it('stop_LeavesNoLiveRegistration', async () => {
     const test = startOnHarness();
     test.setRows(['m1', 'w1']);
-    test.setState({ ...LINKED, managers: { m1: { answersForms: true } } });
+    test.setState({ ...LINKED, managers: { m1: { answersForms: true, workerRules: '' } } });
     test.held.set('w1', [
       { roundId: 'r1', presentIn: 'm1', stop: 'before-user' },
     ]);
@@ -337,7 +337,7 @@ describe('managersPagePart', () => {
     const test = startOnHarness();
     test.setRows(['m1', 'w1', 'w2', 'p1']);
     test.setState({
-      managers: { m1: { answersForms: false }, gone: { answersForms: false } },
+      managers: { m1: { answersForms: false, workerRules: '' }, gone: { answersForms: false, workerRules: '' } },
       workers: { w1: 'm1', w2: 'gone' },
     });
     const section = test.lastSection();
@@ -360,7 +360,7 @@ describe('managersPagePart', () => {
     {
       given: 'an answers switch flip',
       change: (test: Test) =>
-        test.setState({ ...LINKED, managers: { m1: { answersForms: true } } }),
+        test.setState({ ...LINKED, managers: { m1: { answersForms: true, workerRules: '' } } }),
       adds: 0,
       workerClaimed: true,
     },
@@ -417,14 +417,14 @@ describe('managersPagePart', () => {
     },
     {
       given: 'switch on',
-      states: [LINKED, { ...LINKED, managers: { m1: { answersForms: true } } }],
+      states: [LINKED, { ...LINKED, managers: { m1: { answersForms: true, workerRules: '' } } }],
       manager: MANAGER_TAG,
       answers: ANSWERS_TAG,
     },
     {
       given: 'untagged',
       states: [
-        { ...LINKED, managers: { m1: { answersForms: true } } },
+        { ...LINKED, managers: { m1: { answersForms: true, workerRules: '' } } },
         { managers: {}, workers: {} },
       ],
       manager: null,
@@ -553,11 +553,11 @@ describe('managersPagePart', () => {
     part.setRows(['m1', 'm2', 'w1']);
     part.setState(
       test.onlyManager === true
-        ? { managers: { m2: { answersForms: false } }, workers: {} }
+        ? { managers: { m2: { answersForms: false, workerRules: '' } }, workers: {} }
         : {
             managers: {
-              m1: { answersForms: false },
-              m2: { answersForms: false },
+              m1: { answersForms: false, workerRules: '' },
+              m2: { answersForms: false, workerRules: '' },
             },
             workers: { w1: 'm1' },
           },

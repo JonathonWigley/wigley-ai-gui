@@ -276,7 +276,7 @@ describe('createStopReports', () => {
     };
     const reports = createStopReports({
       state: () => ({
-        managers: { 'row-m': { answersForms: false } },
+        managers: { 'row-m': { answersForms: false, workerRules: '' } },
         workers: { 'row-w': 'row-m' },
       }),
       chat: {

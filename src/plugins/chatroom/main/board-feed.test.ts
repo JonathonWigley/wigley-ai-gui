@@ -182,7 +182,7 @@ describe('createBoardFeed', () => {
           },
         ],
       },
-      managers: { managers: { rA: { answersForms: false } }, workers: { rB: 'rA' } },
+      managers: { managers: { rA: { answersForms: false, workerRules: '' } }, workers: { rB: 'rA' } },
     });
     feed.noteTouched('rA', 'main', ['/r/c2/src/a.ts']);
     feed.noteTouched('rC', 'main', ['/r/c2/src/c.ts']);

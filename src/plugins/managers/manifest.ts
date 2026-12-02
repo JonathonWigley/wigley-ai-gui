@@ -4,15 +4,18 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // Manager sessions: a row tagged as a manager holds worker rows, linked when the manager starts them with
 // `start_session` or attached by hand, and a worker's forms go to its manager first through sessions' presenter
 // route. Its main part keeps the roles and links in `managers.json` and the `managers.state` slot, ends a link at the
-// close of either row, and sends a running manager a report each time one of its workers stops. A tag sets the
-// session's model and effort from the `model` and `effort` settings. Its page part draws
+// close of either row, sends a running manager a report each time one of its workers stops, gives each worker a note
+// naming its manager, with the rules the manager set with its `set_worker_rules` tool, at each of the worker's process
+// starts, and tells a worker once when its link or its manager's rules change, at once while it runs, else at its next
+// turn start. A tag sets the session's model and effort from the `model` and `effort` settings. Its page part draws
 // the Managers section at the top of the side bar, each worker nested under its manager, with the row tags, a
 // manager's foot line and a worker's slim line (its project, model, effort, context, running time and spend), and
-// runs the commands. It names `sessions` for the rows, their
-// section, tags, close, close guards, projects and the presenter route, and `chat` for the launch, close and turn-end
-// events, the end of chat's restore, a worker's replies, a manager's running and the report's send, and a manager's
-// controls and their pick. It names `agent-commands` for the exemption that lets a manager run its worker's stage
-// action with no Allow. Main reads `forms` and `workflow` for a worker's held rounds, its stage and its workflow's
+// runs the commands. It names `sessions` for the rows, their section, tags, close, close guards, projects, the
+// presenter route and the `set_worker_rules` tool, and `chat` for the launch, close, turn-start and turn-end events,
+// the end of chat's restore, a worker's replies, a manager's running and the report's send, a manager's controls and
+// their pick, the row instructions that carry a worker's note, a worker's link notes, and the agent that called
+// `set_worker_rules`. It names `agent-commands` for the exemption that lets a manager run its worker's stage action
+// with no Allow. Main reads `forms` and `workflow` for a worker's held rounds, its stage and its workflow's
 // declared stages; the page reads `forms` for the rounds held for a manager's review, `chat` for a worker's clock and
 // controls, and `usage` for its context and spend, which a missing `usage` leaves out.
 // Each command acts on its run's target, else its caller's session, else the row in focus. `attach` always takes a

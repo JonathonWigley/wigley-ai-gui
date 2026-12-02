@@ -9,8 +9,8 @@ import { makeExemption } from './make-exemption';
 // Manager `row-m` with worker `row-w`, manager `row-m2` with worker `row-w2`.
 const STATE: ManagersState = {
   managers: {
-    'row-m': { answersForms: false },
-    'row-m2': { answersForms: false },
+    'row-m': { answersForms: false, workerRules: '' },
+    'row-m2': { answersForms: false, workerRules: '' },
   },
   workers: { 'row-w': 'row-m', 'row-w2': 'row-m2' },
 };

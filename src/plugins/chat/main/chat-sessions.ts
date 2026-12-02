@@ -154,6 +154,14 @@ export interface ChatSessionsDeps {
   sessionHost: Pick<SessionHost, 'list' | 'onConnected'>;
 }
 
+// The row a process start asks each `addRowInstructions` reader about.
+export interface InstructionsRow {
+  rowId: string;
+  startedBy: string | null;
+}
+
+export type RowInstructionsReader = (row: InstructionsRow) => string | null;
+
 export interface ChatSessions {
   sessions(): ChatSessionState[];
   // The held session's current host id, which a `clear` replaces once the
@@ -465,9 +473,17 @@ export interface ChatSessions {
   // order; a running process keeps what it started with. Disposing the
   // registration drops it from later starts; a second dispose does nothing.
   addInstructions(text: string): Disposable;
-  // Calls `listener` after each `addInstructions` registration and after each
-  // disposal that drops one, until the returned handle is disposed. A listener
-  // that throws is logged, and the other listeners and the registration go on.
+  // Registers `read`, asked at every process start from now on for the
+  // starting row's text, in registration order after the `addInstructions`
+  // texts and before the row's own; `startedBy` is the launching row while the
+  // launch's first start has not yet opened. A reader that throws is logged
+  // and counts as null. Disposing the registration drops it from later starts;
+  // a second dispose does nothing.
+  addRowInstructions(read: RowInstructionsReader): Disposable;
+  // Calls `listener` after each `addInstructions` or `addRowInstructions`
+  // registration and after each disposal that drops one, until the returned
+  // handle is disposed. A listener that throws is logged, and the other
+  // listeners and the registration go on.
   onInstructionsChanged(listener: () => void): Disposable;
   // Adds `gate` at the end of the gates an idle send asks, in order: the first
   // non-null verdict holds the send and no later gate is asked, and a gate that
@@ -1109,6 +1125,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   deps.slots.dropKept();
   // One object per `addInstructions` call, in registration order.
   const instructionRegistrations = new Set<{ text: string }>();
+  // One object per `addRowInstructions` call, in registration order.
+  const rowInstructionReaders = new Set<{ read: RowInstructionsReader }>();
   const instructionListeners = createListeners<void>();
   // One object per `addSendGate` call, in registration order.
   const sendGateRegistrations = new Set<{ gate: SendGate }>();
@@ -2542,20 +2560,50 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
   }
 
-  // The global texts in registration order, then `own`, then the headless
-  // note when `headless`.
-  function instructionsOf(own: readonly string[], headless: boolean): string[] {
+  // The global texts in registration order, then each row reader's non-null
+  // text for `row` in registration order, then `own`, then the headless note
+  // when `headless`.
+  function instructionsOf(
+    row: InstructionsRow,
+    own: readonly string[],
+    headless: boolean,
+  ): string[] {
     const texts = [
       ...[...instructionRegistrations].map((registration) => registration.text),
+      ...[...rowInstructionReaders].flatMap(({ read }) => {
+        const text = readRowInstructions(read, row);
+        return text === null ? [] : [text];
+      }),
       ...own,
     ];
     return headless ? [...texts, HEADLESS_NOTE] : texts;
   }
 
-  // The session's own texts after the global ones, then the headless note
-  // while the row is headless.
+  // The reader's text for `row`, or null after logging its throw.
+  function readRowInstructions(
+    read: RowInstructionsReader,
+    row: InstructionsRow,
+  ): string | null {
+    try {
+      return read(row);
+    } catch (error) {
+      log(`row instructions failed: ${errorText(error)}`);
+      return null;
+    }
+  }
+
+  // The global texts, the row readers' texts and the session's own texts, then
+  // the headless note while the row is headless. `startedBy` is the launcher
+  // until the launch's first start reports its host id.
   function currentInstructions(session: HeldSession): string[] {
-    return instructionsOf(session.instructions, session.headless);
+    return instructionsOf(
+      {
+        rowId: session.sessionId,
+        startedBy: session.pendingOpened?.startedBy ?? null,
+      },
+      session.instructions,
+      session.headless,
+    );
   }
 
   // The newest reader's value, or null with no reader or after logging its throw.
@@ -3809,7 +3857,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       projectDir,
       profileDir: profileDirOf(profile),
       controls,
-      instructions: instructionsOf(instructions, headless),
+      instructions: instructionsOf(
+        { rowId, startedBy: null },
+        instructions,
+        headless,
+      ),
       idleCompactMinTokens: currentIdleCompactMinTokens(rowId),
       rowId,
       permissions: 'default',
@@ -5020,6 +5072,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return {
         dispose() {
           if (instructionRegistrations.delete(registration)) {
+            instructionListeners.tell();
+          }
+        },
+      };
+    },
+    addRowInstructions(read) {
+      const registration = { read };
+      rowInstructionReaders.add(registration);
+      instructionListeners.tell();
+      return {
+        dispose() {
+          if (rowInstructionReaders.delete(registration)) {
             instructionListeners.tell();
           }
         },

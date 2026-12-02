@@ -1,11 +1,11 @@
 import type { ChannelShape, EventShape } from '../../contracts/plugin';
 import type { SlotKey } from '../../contracts/state';
 
-// Every manager and every link, by app row id. `managers` holds each manager row with its answers switch; `workers`
-// maps a worker row to its manager's row. A manager is never a worker, and every `workers` value is a key of
-// `managers`.
+// Every manager and every link, by app row id. `managers` holds each manager row with its answers switch and the
+// rules its workers carry at each process start (`''` for none); `workers` maps a worker row to its manager's row. A
+// manager is never a worker, and every `workers` value is a key of `managers`.
 export interface ManagersState {
-  managers: Record<string, { answersForms: boolean }>;
+  managers: Record<string, { answersForms: boolean; workerRules: string }>;
   workers: Record<string, string>;
 }
 

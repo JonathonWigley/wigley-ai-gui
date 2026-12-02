@@ -37,6 +37,7 @@ import layoutTypes from '../layouts/layout.d.ts?raw';
 import { managersManifest } from '../manifest';
 import { registerDemoSteps } from './demo-steps';
 import { createManagerHooks } from './hooks';
+import { createLinkNotes } from './link-notes';
 import { makeExemption } from './make-exemption';
 import { createManagerControls } from './manager-controls';
 import {
@@ -45,14 +46,19 @@ import {
   launched,
   type ManagersOutcome,
   type ManagersRefusal,
+  managerAtStart,
   mergedState,
   rowClosed,
+  setWorkerRules,
   toggleAnswers,
   toggleManager,
+  workerCount,
 } from './managers-state';
 import { createManagersStore } from './managers-store';
+import { createRulesTool, RULES_TOOLS } from './rules-tool';
 import { managersSelfTestScript } from './selftest-script';
 import { createStopReports } from './stop-reports';
+import { workerNote } from './worker-note';
 
 type ManagersApi = MainApi<
   typeof managersManifest,
@@ -82,7 +88,10 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 // load. Once chat's restore ends it drops the links of rows gone since the last run. Registers the presenter route
 // that sends a worker's forms to its manager. Sends a running manager a report each time one of its workers stops, read
 // from the real state at once. Adds the risky exemption that lets a manager's main agent run its own worker's stage
-// `auto` action with no Allow, read from the real state. Sets a row's model and effort from the `model` and `effort`
+// `auto` action with no Allow, read from the real state. Gives each worker, at each of its process starts, a note
+// naming its manager with the rules the manager set through `set_worker_rules`, read from the published state, the
+// launching manager's before the launch link lands; sends a worker the note, or a release line, once when its link or
+// its manager's rules change, at once while its process runs, else at its next turn start, but not for the launch link. Sets a row's model and effort from the `model` and `effort`
 // settings when the page's tag makes it a manager, and at no other change. A file it cannot read is never written in that run. Registers the
 // layouts and hands the self-test its tag, attach, fold and answers script. The demo step's managers and links join the slot and the
 // route over the real ones, never the file: a close, the prune or a stop report acts on the real state only, and a
@@ -139,6 +148,30 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       return title;
     };
 
+    // Read from the published state: a demo worker shows the note in a demo, and the note grants nothing.
+    const rowInstructions = chat.addRowInstructions(({ rowId, startedBy }) => {
+      const managerId = managerAtStart(published, rowId, startedBy);
+      if (managerId === null) {
+        return null;
+      }
+      return workerNote({
+        title: titleOf(managerId),
+        rowId: managerId,
+        rules: published.managers[managerId].workerRules,
+      });
+    });
+
+    const linkNotes = createLinkNotes({
+      chat,
+      running: (rowId) => chatSessions.get(rowId)?.running === true,
+      title: titleOf,
+      onTurnStarted: (listener) =>
+        api.events.on('chat.turnStarted', ({ sessionId }) =>
+          listener(sessionId),
+        ),
+      log,
+    });
+
     api.dependency(agentCommandsMainKey).addRiskyExemption(
       makeExemption({
         state: () => real,
@@ -192,10 +225,16 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     };
 
     // Commits a changed outcome and writes its lines; tells every reader of a manager that ended, by the title its
-    // row had before the change.
-    const applied = (outcome: ChangedOutcome, lines: readonly string[]): void => {
+    // row had before the change, and each running worker whose link or manager's rules changed, but the row
+    // `launchedRowId` a launch just linked, whose start carried its note.
+    const applied = (
+      outcome: ChangedOutcome,
+      lines: readonly string[],
+      launchedRowId: string | null = null,
+    ): void => {
       const managerTitle =
         outcome.released === null ? '' : titleOf(outcome.released.managerId);
+      linkNotes.changed(real, outcome.state, launchedRowId);
       commit(outcome.state);
       for (const line of lines) {
         log(line);
@@ -325,6 +364,37 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       ),
     );
 
+    // Sets a manager's worker rules on the chain; resolves to its worker count once they are set, or null when the
+    // row is no manager by then.
+    const rulesSet = async (
+      managerId: string,
+      rules: string,
+    ): Promise<number | null> => {
+      let workers: number | null = null;
+      await queued(() => {
+        const outcome = setWorkerRules(real, managerId, rules);
+        if (outcome.kind === 'refused') {
+          return;
+        }
+        if (outcome.kind === 'changed') {
+          const verb = rules === '' ? 'cleared' : 'set';
+          applied(outcome, [`worker rules ${verb}: ${titleOf(managerId)}`]);
+        }
+        workers = workerCount(real, managerId);
+      });
+      return workers;
+    };
+
+    sessions.contributeTools(
+      RULES_TOOLS,
+      createRulesTool({
+        isManager: (rowId) => Object.hasOwn(real.managers, rowId),
+        toolCaller: (sessionId, toolUseId) =>
+          chat.toolCaller(sessionId, toolUseId),
+        setRules: rulesSet,
+      }),
+    );
+
     api.events.on('chat.sessionOpened', (opened) => {
       const { sessionId, startedBy } = opened;
       if (startedBy === undefined || opened.ephemeral !== undefined) {
@@ -333,9 +403,13 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       void queued(() => {
         const outcome = launched(real, sessionId, startedBy);
         if (outcome.kind === 'changed') {
-          applied(outcome, [
-            `worker linked at launch: ${titleOf(sessionId)} → ${titleOf(startedBy)}`,
-          ]);
+          applied(
+            outcome,
+            [
+              `worker linked at launch: ${titleOf(sessionId)} → ${titleOf(startedBy)}`,
+            ],
+            sessionId,
+          );
         }
       });
     });
@@ -445,6 +519,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       async dispose() {
         isStopped = true;
         controlsHeard.dispose();
+        rowInstructions.dispose();
+        linkNotes.dispose();
         await changes.settled();
         await store.settled();
       },

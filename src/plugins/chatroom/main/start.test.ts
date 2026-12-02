@@ -567,7 +567,7 @@ describe('chatroomMainPart', () => {
       source: 'the managers slot',
       act: ({ harness }) =>
         harness.state.publish(managersStateSlot).set({
-          managers: { rB: { answersForms: false } },
+          managers: { rB: { answersForms: false, workerRules: '' } },
           workers: { rA: 'rB' },
         }),
       read: (row) => row.manager,
@@ -637,7 +637,7 @@ describe('chatroomMainPart', () => {
   it('board_ManagerRenamed_RefreshesItsWorkersRooms', async () => {
     const chatroom = startChatroom();
     chatroom.harness.state.publish(managersStateSlot).set({
-      managers: { rB: { answersForms: false } },
+      managers: { rB: { answersForms: false, workerRules: '' } },
       workers: { rA: 'rB' },
     });
     chatroom.harness.emit('sessions.connected', {
@@ -668,13 +668,13 @@ describe('chatroomMainPart', () => {
     const managers = harness.state.publish(managersStateSlot);
     await callTool('rC', 'chatroom_post', { kind: 'note', body: 'here' });
     managers.set({
-      managers: { rB: { answersForms: false } },
+      managers: { rB: { answersForms: false, workerRules: '' } },
       workers: { rA: 'rB' },
     });
     const toQuiet = { kind: 'note', body: 'for Quiet', to: ['Quiet'] };
 
     const linked = await callTool('rA', 'chatroom_post', toQuiet);
-    managers.set({ managers: { rB: { answersForms: false } }, workers: {} });
+    managers.set({ managers: { rB: { answersForms: false, workerRules: '' } }, workers: {} });
     const unlinked = await callTool('rA', 'chatroom_post', toQuiet);
 
     expect(linked.isError).toBe(true);

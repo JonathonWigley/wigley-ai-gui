@@ -4,7 +4,7 @@ import { type Participant, USER_PARTICIPANT } from '../contract';
 import { type ReportingLines, reportingRefusal } from './reporting-lines';
 
 const STATE: ManagersState = {
-  managers: { m1: { answersForms: false }, m2: { answersForms: true } },
+  managers: { m1: { answersForms: false, workerRules: '' }, m2: { answersForms: true, workerRules: '' } },
   workers: { w1a: 'm1', w1b: 'm1', w2: 'm2' },
 };
 

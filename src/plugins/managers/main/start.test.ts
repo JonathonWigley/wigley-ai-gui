@@ -29,11 +29,15 @@ import {
   chatSessionSlot,
 } from '../../chat/contract';
 import {
+  type AgentSession,
   type PresenterRoute,
+  type SessionInfo,
   type SessionRow,
   type SessionsMainExports,
   sessionsMainKey,
   sessionsRowsSlot,
+  type ToolDefinition,
+  type ToolSession,
 } from '../../sessions/contract';
 import {
   type SessionFlow,
@@ -47,6 +51,7 @@ import {
 } from '../contract';
 import { MANAGERS_FILE } from './managers-store';
 import { managersMainPart } from './start';
+import { workerNote } from './worker-note';
 
 const MANAGERS_PATH = `/data/managers/${MANAGERS_FILE}`;
 
@@ -69,9 +74,19 @@ const ROWS = ['m', 'w', 'n', 'p'];
 
 // Manager `m` with worker `w`.
 const LINKED: ManagersState = {
-  managers: { m: { answersForms: false } },
+  managers: { m: { answersForms: false, workerRules: '' } },
   workers: { w: 'm' },
 };
+
+const RULES = 'Post to Docs first.';
+
+// `LINKED` with rules `m` set for its workers.
+const LINKED_WITH_RULES: ManagersState = {
+  ...LINKED,
+  managers: { m: { answersForms: false, workerRules: RULES } },
+};
+
+type RowReader = Parameters<ChatMainExports['addRowInstructions']>[0];
 
 const flush = () => new Promise<void>((settle) => setImmediate(settle));
 
@@ -154,9 +169,11 @@ interface PartOptions {
   holdsRead?: boolean;
 }
 
-// The part on the harness over a fake sessions that records each presenter route, counts each `changed()` and answers
-// `presenterOf` from the last route, and a fake chat whose `restored()` settles at `restored.resolve()`, whose
-// `sendIntoTurn` records each message and joins the turn, and whose `pickControl` records each call in `picks`, and a
+// The part on the harness over a fake sessions that records each presenter route, counts each `changed()`, answers
+// `presenterOf` from the last route and records each tool contribution for `callTool`, and a fake chat whose
+// `restored()` settles at `restored.resolve()`, whose `sendIntoTurn` records each message and joins the turn, whose
+// `pickControl` records each call in `picks`, whose row readers `rowNote` asks and whose `toolCaller` names the main
+// agent, and a
 // fake agent-commands that records each `addRiskyExemption` call in `exemptions`, marked disposed at its registration's
 // dispose. `riskyReason` asks the exemptions not disposed, in the order added, the first reason winning. The
 // `changed()` count starts at 0 after a restart. `enterDemo` enters the live `managers.section` step, its launches
@@ -172,6 +189,11 @@ async function startPart(options: PartOptions = {}) {
   const intoTurn: [string, string][] = [];
   const picks: PickCall[] = [];
   const exemptions: { exemption: RiskyExemption; disposed: boolean }[] = [];
+  const readers: RowReader[] = [];
+  const contributed: {
+    tools: ToolDefinition[];
+    start: (session: AgentSession) => ToolSession;
+  }[] = [];
   let changes = 0;
   const restored = deferred<void>();
   const heldRead = deferred<void>();
@@ -195,6 +217,13 @@ async function startPart(options: PartOptions = {}) {
                 dispose: () => undefined,
               });
             },
+            contributeTools(
+              tools: ToolDefinition[],
+              start: (session: AgentSession) => ToolSession,
+            ) {
+              contributed.push({ tools, start });
+              return consumer.track({ dispose: () => undefined });
+            },
             closeRefusal: () => null,
             project: () => 'app',
             presenterOf: (ownerSessionId: string) =>
@@ -203,9 +232,18 @@ async function startPart(options: PartOptions = {}) {
       ),
       fakeDependency(
         chatMainKey,
-        () =>
+        (consumer) =>
           ({
             restored: () => restored.promise,
+            addRowInstructions(read: RowReader) {
+              readers.push(read);
+              return consumer.track({
+                dispose: () => {
+                  readers.splice(readers.indexOf(read), 1);
+                },
+              });
+            },
+            toolCaller: async () => MAIN_AGENT_ID,
             sendIntoTurn: async (sessionId: string, message: { text: string }) => {
               intoTurn.push([sessionId, message.text]);
               return true;
@@ -274,6 +312,27 @@ async function startPart(options: PartOptions = {}) {
     },
     changes: () => changes,
     slot: () => slot.get(),
+    rowNote: (row: { rowId: string; startedBy: string | null }) => {
+      const read = readers.at(-1);
+      if (read === undefined) {
+        throw new Error('managers added no row instructions');
+      }
+      return read(row);
+    },
+    callTool: (rowId: string, name: string, args: unknown) => {
+      const contribution = contributed.findLast(({ tools }) =>
+        tools.some((tool) => tool.name === name),
+      );
+      if (contribution === undefined) {
+        throw new Error(`managers contributed no ${name}`);
+      }
+      return contribution
+        .start({ id: rowId, info: {} as SessionInfo })
+        .call(name, args, {
+          toolUseId: 'tool-use-1',
+          signal: new AbortController().signal,
+        });
+    },
     enterDemo: () => {
       const step = demoSteps
         .list()
@@ -470,7 +529,7 @@ describe('managersMainPart', () => {
     await flush();
 
     const both = {
-      managers: { r1: { answersForms: false }, r2: { answersForms: false } },
+      managers: { r1: { answersForms: false, workerRules: '' }, r2: { answersForms: false, workerRules: '' } },
       workers: {},
     };
     expect({
@@ -593,7 +652,7 @@ describe('managersMainPart', () => {
     const part = await startPart({
       rows: ['r1'],
       file: JSON.stringify({
-        managers: { gone: { answersForms: false } },
+        managers: { gone: { answersForms: false, workerRules: '' } },
         workers: {},
       }),
     });
@@ -633,9 +692,9 @@ describe('managersMainPart', () => {
 
     const demoLinked: ManagersState = {
       managers: {
-        m: { answersForms: false },
-        d1: { answersForms: false },
-        d5: { answersForms: true },
+        m: { answersForms: false, workerRules: '' },
+        d1: { answersForms: false, workerRules: '' },
+        d5: { answersForms: true, workerRules: '' },
       },
       workers: { w: 'm', d2: 'd1', d3: 'd1', d4: 'd1', d6: 'd5' },
     };
@@ -938,6 +997,92 @@ describe('managersMainPart', () => {
     expect({ slot: part.slot(), lastLine: part.lines().at(-1) }).toEqual({
       slot: LINKED,
       lastLine: `${method} refused: ${text}`,
+    });
+  });
+
+  // Breaks if the reader misses a linked worker or its manager's rules, misses a launch before its link lands, or
+  // gives a manager or an unlinked row a note.
+  it.each([
+    { given: 'a linked worker', rowId: 'w', startedBy: null, noted: true },
+    {
+      given: 'a row a manager launched, before its link lands',
+      rowId: 'n',
+      startedBy: 'm',
+      noted: true,
+    },
+    {
+      given: 'a row a plain row launched',
+      rowId: 'n',
+      startedBy: 'p',
+      noted: false,
+    },
+    { given: 'a manager', rowId: 'm', startedBy: null, noted: false },
+    { given: 'an unlinked row', rowId: 'p', startedBy: null, noted: false },
+  ])(
+    'rowInstructions_WorkerNote: $given',
+    async ({ rowId, startedBy, noted }) => {
+      const part = await startPart({
+        rows: ROWS,
+        file: JSON.stringify(LINKED_WITH_RULES),
+      });
+      await flush();
+
+      expect(part.rowNote({ rowId, startedBy })).toBe(
+        noted ? workerNote({ title: 'Docs', rowId: 'm', rules: RULES }) : null,
+      );
+    },
+  );
+
+  // Breaks if the tool is not contributed, its rules miss the slot or the file, or its count reads the wrong state.
+  it('setWorkerRules_CommitsAndCountsWorkers', async () => {
+    const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
+    await flush();
+
+    const result = await part.callTool('m', 'set_worker_rules', {
+      rules: RULES,
+    });
+
+    expect({
+      result,
+      slot: part.slot(),
+      lastLine: part.lines().at(-1),
+    }).toEqual({
+      result: {
+        content: [{ type: 'text', text: 'Set the rules for 1 workers.' }],
+      },
+      slot: LINKED_WITH_RULES,
+      lastLine: 'worker rules set: Docs',
+    });
+    expect(parsed(await part.fileAfterStop())).toEqual(LINKED_WITH_RULES);
+  });
+
+  // Breaks if a change does not reach the link notes, the launch link sends the note its start already carried, or a
+  // resting worker's note waits for a turn start that is not heard.
+  it('linkNotes_WorkersHearAttachAndRulesNotTheLaunchLink', async () => {
+    const part = await startPart({ rows: ROWS });
+    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    const chatSessions = part.state.publish(chatSessionSlot);
+    for (const rowId of ['w', 'n']) {
+      chatSessions.set(rowId, { running: true } as ChatSessionInfo);
+    }
+
+    await part.call('toggleManager', 'm');
+    await part.emit('chat.sessionOpened', openedEvent('n', { startedBy: 'm' }));
+    await part.call('attach', 'w', 'm');
+    await part.callTool('m', 'set_worker_rules', { rules: RULES });
+    await part.call('attach', 'p', 'm');
+    await flush();
+    const beforeTurn = part.intoTurn.length;
+    await part.emit('chat.turnStarted', { sessionId: 'p' });
+
+    expect({ beforeTurn, sent: part.intoTurn }).toEqual({
+      beforeTurn: 3,
+      sent: [
+        ['w', workerNote({ title: 'Docs', rowId: 'm', rules: '' })],
+        ['n', workerNote({ title: 'Docs', rowId: 'm', rules: RULES })],
+        ['w', workerNote({ title: 'Docs', rowId: 'm', rules: RULES })],
+        ['p', workerNote({ title: 'Docs', rowId: 'm', rules: RULES })],
+      ],
     });
   });
 });

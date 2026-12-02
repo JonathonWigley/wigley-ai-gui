@@ -5,7 +5,10 @@ import { EMPTY_MANAGERS_STATE, type ManagersState } from '../contract';
 import { createManagersStore, MANAGERS_FILE } from './managers-store';
 
 const STATE: ManagersState = {
-  managers: { m: { answersForms: true }, n: { answersForms: false } },
+  managers: {
+    m: { answersForms: true, workerRules: 'Post to Docs first.' },
+    n: { answersForms: false, workerRules: '' },
+  },
   workers: { w: 'm' },
 };
 
@@ -25,6 +28,14 @@ describe('createManagersStore', () => {
       given: 'a valid state',
       text: JSON.stringify(STATE),
       expected: STATE,
+    },
+    {
+      given: 'a manager saved before worker rules',
+      text: '{"managers":{"m":{"answersForms":true}},"workers":{"w":"m"}}',
+      expected: {
+        managers: { m: { answersForms: true, workerRules: '' } },
+        workers: { w: 'm' },
+      },
     },
     {
       given: 'a worker naming no manager and a worker that is a manager',
@@ -50,6 +61,10 @@ describe('createManagersStore', () => {
     {
       given: 'a manager with no answers switch',
       text: '{"managers":{"m":{}},"workers":{}}',
+    },
+    {
+      given: 'worker rules that are no string',
+      text: '{"managers":{"m":{"answersForms":false,"workerRules":1}},"workers":{}}',
     },
     {
       given: 'a link that is no string',
