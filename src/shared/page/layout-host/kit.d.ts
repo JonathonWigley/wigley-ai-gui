@@ -351,7 +351,7 @@ export interface BaseKit {
     options?: KitStepLineOptions,
   ): KitStepLine;
   // `div.ui-tool-row`: one call's dot, `<name> · <summary>` and time, opening to its Input and Result; flat, with no
-  // chevron, while the call has nothing to open. A flat row (no input) that becomes openable on `update` registers its
+  // chevron, while the call has nothing to open. A flat row (nothing to open) that becomes openable on `update` registers its
   // collapsible then, so its place among Chat's expanders follows update order, not DOM order.
   toolRow(parent: HTMLElement, call: KitToolCall): KitToolRow;
   // Each tool's name with its count, most used first, ties in order of first use: `names` is one entry per call, in call

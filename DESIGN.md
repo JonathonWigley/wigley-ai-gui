@@ -716,8 +716,8 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
 
 - **Labels** (`docs/features/grader-labels/design.md`): no side bar. The sheet holds two nested Splits, three panes side
   by side: criteria (`320px` at first), examples (`420px` at first) and the judge view taking the rest; in a narrow
-  window they stack. The criteria pane is a header (its box hints and the edge prompt to the examples), the status line,
-  the Read row (`Read`, then `<read> of <target>` as `fg-tertiary` detail once the queue was read), then one
+  window they stack. The criteria pane is a header (its box hints and the edge prompt to the examples), the Read row
+  (`Read`, then `<read> of <target>` as `fg-tertiary` detail once the queue was read), the status line, then one
   `row-list` row per criterion: the id, an `accent` `draft` or a neutral `parked` Tag from its status, two Meters in
   the `normal` tone for the test half (`yes <n>/<need>`, `no <n>/<need>`), the `n/a · bad · re-confirm · stale ·
   dropped` counts above 0 as `fg-tertiary` detail, a second `fg-tertiary` line `bad <total>: <code> <n>, …` while bad
