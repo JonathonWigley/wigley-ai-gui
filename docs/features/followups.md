@@ -827,6 +827,17 @@ Duplication and drift with no user-visible defect.
 Defects with no path to the user today, checks waiting on a live window, and test cleanup. Test cleanup goes last
 because the earlier items rewrite many of these tests anyway.
 
+- **Auto-retro's queue emptied on a drive restart with kept sessions** — *agent-ready*: in a drive run under the fake
+  harness, a `restart` that kept sessions emptied `plugin-data/auto-retro/queue.json` about 3 s into the start, with no
+  log line and no launched row, for items in both the old and the new shape; `core.restartPlugin` on the same file
+  loaded and launched them. Unproven theory: the fake harness numbers host ids from `fake-session-1` again on each
+  start, so they collide with the kept sessions' ids. Reproduce, and either prove the collision (fake-only) or find the
+  path that drops queued items. Main-process log lines from before the page connects are lost too, which hid it.
+- **A retro row closed by hand during its settle wait logs "closed before done"** — *agent-ready*: closing a retro row
+  that already read done, while `auto-retro.settleSeconds` held it, logs `retro <id> closed before done; … not
+  analyzed` every time (`isSettling` in `src/plugins/auto-retro/main/start.ts`); the request file is still removed.
+  A row that reached done should close as finished.
+
 - **A turn end releases every held form in the session** — *agent-ready*: `onTurnFinished` in
   `src/plugins/forms/main/review.ts` releases every hold presented in the session once any armed hold exists, so a
   hold whose hand-off fell back to `send` (its turn not yet started) shows to the user unreviewed while the hand-off
