@@ -109,7 +109,12 @@ const layout = {
         kit.el(item, 'div', 'managers-worker-chat-bubble', message.text);
       }
       if (message.id === input.lastTakenIn) {
-        kit.el(element, 'div', 'managers-worker-chat-seen', '✓ seen by manager');
+        kit.el(
+          element,
+          'div',
+          'managers-worker-chat-seen',
+          '✓ seen by manager',
+        );
       }
     }
     return { element };

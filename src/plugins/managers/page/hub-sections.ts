@@ -108,10 +108,7 @@ const FOLDS: readonly { id: HubFoldId; title: string }[] = [
   { id: 'done', title: 'Done' },
 ];
 const TOGGLE_HUB_FOLD = qualify(managersManifest.id, 'toggleHubFold');
-const SHOW_ALL_WORKER_CHAT = qualify(
-  managersManifest.id,
-  'showAllWorkerChat',
-);
+const SHOW_ALL_WORKER_CHAT = qualify(managersManifest.id, 'showAllWorkerChat');
 
 // The Initiatives summary: `<n> open`, null at 0.
 function initiativesSummary(input: InitiativesInput): string | null {
@@ -240,20 +237,17 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
         summary: notTakenIn === 0 ? null : `${notTakenIn} not taken in`,
         logText: `${list.length} held, ${notTakenIn} not taken in`,
         draw: (parent) =>
-          deps.layoutParts.draw(
-            'workerChat',
-            parent,
-            (part, slot, rollback) =>
-              part(slot, input, {
-                ...hubKitFor(rollback),
-                showAll(element) {
-                  element.addEventListener('click', () =>
-                    run(SHOW_ALL_WORKER_CHAT, undefined, {
-                      targetSessionId: managerId,
-                    }),
-                  );
-                },
-              }),
+          deps.layoutParts.draw('workerChat', parent, (part, slot, rollback) =>
+            part(slot, input, {
+              ...hubKitFor(rollback),
+              showAll(element) {
+                element.addEventListener('click', () =>
+                  run(SHOW_ALL_WORKER_CHAT, undefined, {
+                    targetSessionId: managerId,
+                  }),
+                );
+              },
+            }),
           ),
       };
     },

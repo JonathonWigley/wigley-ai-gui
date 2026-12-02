@@ -224,7 +224,12 @@ describe('default managers layout', () => {
 
     const { element } = layout.workerChat(
       parent,
-      { messages: [message], earlier: 0, firstNotTakenIn: null, lastTakenIn: null },
+      {
+        messages: [message],
+        earlier: 0,
+        firstNotTakenIn: null,
+        lastTakenIn: null,
+      },
       fakeChatKit,
     );
 

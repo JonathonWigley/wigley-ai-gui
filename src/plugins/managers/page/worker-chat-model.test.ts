@@ -105,7 +105,9 @@ describe('workerChatModel', () => {
     },
     {
       case: 'question and blocker warn',
-      list: (['question', 'blocker', 'handoff', 'result', 'stopped', 'note'] as const)
+      list: (
+        ['question', 'blocker', 'handoff', 'result', 'stopped', 'note'] as const
+      )
         .map((kind, index) =>
           note(`k${index}`, localAt(12, 2, 9, index), { kind }),
         )
@@ -178,15 +180,16 @@ describe('workerChatModel', () => {
     },
     {
       case: 'from matches no worker',
-      list: [
-        note('a', localAt(12, 2, 9), { from: 'Other manager worker' }),
-      ],
+      list: [note('a', localAt(12, 2, 9), { from: 'Other manager worker' })],
       select: (input) => input.messages.map(({ workerRowId }) => workerRowId),
       expected: [null],
     },
-  ])('workerChatModel ($case)', ({ list, showAll = false, select, expected }) => {
-    const input = workerChatModel(list, WORKERS, showAll, NOW);
+  ])(
+    'workerChatModel ($case)',
+    ({ list, showAll = false, select, expected }) => {
+      const input = workerChatModel(list, WORKERS, showAll, NOW);
 
-    expect(select(input)).toEqual(expected);
-  });
+      expect(select(input)).toEqual(expected);
+    },
+  );
 });

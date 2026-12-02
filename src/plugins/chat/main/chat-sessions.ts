@@ -1658,7 +1658,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Puts messages at the front of the queue, in order, for the row's next
   // write.
-  function requeueFirst(session: HeldSession, messages: readonly UserMessage[]) {
+  function requeueFirst(
+    session: HeldSession,
+    messages: readonly UserMessage[],
+  ) {
     if (messages.length === 0) {
       return;
     }
@@ -2203,8 +2206,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const sentRow = session.slots
       .queued()
       .find((row) => row.sentEntryId === entryId);
-    const isIntoTurn =
-      sentRow !== undefined && isIntoTurnRow(session, sentRow);
+    const isIntoTurn = sentRow !== undefined && isIntoTurnRow(session, sentRow);
     settleIntoTurn(session, entryId, false);
     const isReviewed = settleReviewNotTakenIn(session, entryId);
     if (isIntoTurn) {

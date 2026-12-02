@@ -13,11 +13,7 @@ import { isSameJson } from '../../../shared/json';
 import { programNotFoundMessage } from '../../../shared/program-lookup';
 import { editableTitle, type SessionRow } from '../../sessions/contract';
 import type { Initiative, ManagersState } from '../contract';
-import {
-  type IntakeLedger,
-  readLedgerShow,
-  readLedgers,
-} from './intake-state';
+import { type IntakeLedger, readLedgerShow, readLedgers } from './intake-state';
 
 // The kind of ledger a manager session keeps; the watch shows no other kind.
 const DOMAIN_LEDGER = 'domain';

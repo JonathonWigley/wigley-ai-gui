@@ -42,21 +42,18 @@ export function workerChatModel(
 ): WorkerChatInput {
   const oldestFirst = [...list].reverse();
   const shown = showAll ? oldestFirst : oldestFirst.slice(-WORKER_CHAT_SHOWN);
-  const messages = shown.map(
-    (notification): WorkerChatMessage => ({
-      id: notification.id,
-      takenIn: notification.takenIn,
-      kind: notification.kind,
-      warn: WARNING_KINDS.has(notification.kind),
-      from: notification.from,
-      text: notification.summary,
-      time: clockTime(notification.at),
-      day: dayText(notification.at, now),
-      workerRowId:
-        workers.find(({ title }) => title === notification.from)?.rowId ??
-        null,
-    }),
-  );
+  const messages = shown.map((notification): WorkerChatMessage => ({
+    id: notification.id,
+    takenIn: notification.takenIn,
+    kind: notification.kind,
+    warn: WARNING_KINDS.has(notification.kind),
+    from: notification.from,
+    text: notification.summary,
+    time: clockTime(notification.at),
+    day: dayText(notification.at, now),
+    workerRowId:
+      workers.find(({ title }) => title === notification.from)?.rowId ?? null,
+  }));
   const dividerIndex = messages.findIndex(({ takenIn }) => !takenIn);
   const seenIndex = messages.findLastIndex(({ takenIn }) => takenIn);
   const isSeenAboveDivider =

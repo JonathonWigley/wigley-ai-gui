@@ -100,6 +100,7 @@ ledger.
    Settle the route yourself and show it as a Decided notice. Ask the user only when the route is a decision the user
    owns, such as scope or a new rule for all managers, or when you cannot restate the request in one sentence without
    a guess.
+
 3. **States**: `new`, `routed`, `in progress`, then `done`, `parked` or `dropped`. A worker that has an item is its
    `owner`, named by the worker's session title exactly: the app shows an item under a worker's entry by matching
    `owner` to that title. Each change is its own call when it happens: `intake update` for the state, owner, route or a line of evidence, `intake close --evidence` for done,

@@ -206,9 +206,7 @@ describe('createLinkNotes', () => {
       },
       running: ['w', 'v'],
       intoTurn: ['refusesLate'],
-      atOnce: [
-        ['v', workerNote({ title: 'Docs', rowId: 'm', rules: RULES })],
-      ],
+      atOnce: [['v', workerNote({ title: 'Docs', rowId: 'm', rules: RULES })]],
       owed: [['w', workerNote({ title: 'Docs', rowId: 'm', rules: RULES })]],
     },
     {

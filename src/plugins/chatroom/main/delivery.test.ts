@@ -342,11 +342,7 @@ describe('startDelivery', () => {
         await postAsUser({ thread: 'plan-y' });
       },
       expected: [
-        [
-          'rA',
-          USER_WAKE('plan-y'),
-          notice(ROOM, 2, 'you', 'note', 'you 1'),
-        ],
+        ['rA', USER_WAKE('plan-y'), notice(ROOM, 2, 'you', 'note', 'you 1')],
       ],
     },
     {
@@ -1149,7 +1145,10 @@ describe('noticeOf', () => {
       userWord: userWord ?? false,
     };
 
-    expect(noticeOf(message)).toEqual({ id: `chatroom:${ROOM}#7`, ...expected });
+    expect(noticeOf(message)).toEqual({
+      id: `chatroom:${ROOM}#7`,
+      ...expected,
+    });
   });
 });
 

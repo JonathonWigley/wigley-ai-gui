@@ -86,9 +86,7 @@ const GROUPS: SelfTestGroup[] = [
         keys: [' ', 'b', 'f'],
         expect: `[managers] answers forms on: ${BOSS_TITLE}`,
         alsoExpect: [
-          new RegExp(
-            `^\\[managers\\] tags ${BOSS_TITLE}: Answers forms$`,
-          ),
+          new RegExp(`^\\[managers\\] tags ${BOSS_TITLE}: Answers forms$`),
         ],
         screenshot: 'answers-tag',
       },

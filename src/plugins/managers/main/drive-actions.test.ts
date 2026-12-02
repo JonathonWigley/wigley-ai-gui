@@ -74,7 +74,10 @@ function driveOver(options: { failsHostIdOf?: string } = {}) {
 
 // The calls before the run's first folder is made: what it closed of the last seed.
 function closesBeforeTheSeed(calls: unknown[][]): unknown[][] {
-  return calls.slice(0, calls.findIndex(([name]) => name === 'makeFolder'));
+  return calls.slice(
+    0,
+    calls.findIndex(([name]) => name === 'makeFolder'),
+  );
 }
 
 describe('managers drive actions', () => {
@@ -176,9 +179,9 @@ describe('managers drive actions', () => {
   // Breaks if a handle is recorded only after the whole run, so a failed run leaks rows or a joined session.
   it('seed_FailsMidway_NextRunClosesWhatWasMade', async () => {
     const { drive, calls } = driveOver({ failsHostIdOf: 'row-3' });
-    await expect(
-      drive.run('seed', { owned: 2, connected: 1 }),
-    ).rejects.toThrow('row row-3 has no host session id');
+    await expect(drive.run('seed', { owned: 2, connected: 1 })).rejects.toThrow(
+      'row row-3 has no host session id',
+    );
     calls.length = 0;
 
     await drive.run('seed', {});

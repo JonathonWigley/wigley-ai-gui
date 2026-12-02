@@ -10322,33 +10322,36 @@ describe('createChatSessions notices', () => {
       },
       writes: false,
     },
-  ])('notices_QueuedThroughAnInterrupt_WaitForTheNextSendOrIdle: $route', async (row) => {
-    const test = await startedSilent();
-    const [process] = test.processes;
-    process.events.activity('working');
-    await test.chat.send(ROW_ID, noticed('tell'));
-    test.chat.interrupt(ROW_ID);
-    process.events.activity('idle');
-    const [{ queued }] = test.chat.sessions();
-    test.chat.pullBack(ROW_ID, queued[0].id);
-    const writtenAtTheIdle = test.written.length;
+  ])(
+    'notices_QueuedThroughAnInterrupt_WaitForTheNextSendOrIdle: $route',
+    async (row) => {
+      const test = await startedSilent();
+      const [process] = test.processes;
+      process.events.activity('working');
+      await test.chat.send(ROW_ID, noticed('tell'));
+      test.chat.interrupt(ROW_ID);
+      process.events.activity('idle');
+      const [{ queued }] = test.chat.sessions();
+      test.chat.pullBack(ROW_ID, queued[0].id);
+      const writtenAtTheIdle = test.written.length;
 
-    await row.next(test);
-    await flush();
+      await row.next(test);
+      await flush();
 
-    expect({
-      writtenAtTheIdle,
-      queued: queued.map(({ text }) => text),
-      first: test.written[0],
-    }).toStrictEqual({
-      writtenAtTheIdle: 0,
-      queued: ['tell'],
-      first: row.writes ? { text: framed('tell'), images: [] } : undefined,
-    });
-    expect(test.logged).toContain(
-      `queued message ${queued[0].id} carries a notice; not pulled back`,
-    );
-  });
+      expect({
+        writtenAtTheIdle,
+        queued: queued.map(({ text }) => text),
+        first: test.written[0],
+      }).toStrictEqual({
+        writtenAtTheIdle: 0,
+        queued: ['tell'],
+        first: row.writes ? { text: framed('tell'), images: [] } : undefined,
+      });
+      expect(test.logged).toContain(
+        `queued message ${queued[0].id} carries a notice; not pulled back`,
+      );
+    },
+  );
 });
 
 describe('createChatSessions compact', () => {

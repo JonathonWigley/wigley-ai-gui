@@ -106,7 +106,7 @@ The manager session's hub (design.md § The manager's side pane), after Initiati
   ┏ The relay builds and its self-test passes ┓
 ```
 
-- Sizes: 12px is `--wg-text-12`, 11px `--wg-text-11`, 10.5px `calc(var(--wg-text-11) - 0.5px)` and 10px `calc(var(--wg-text-11) - 1px)`.
+- Sizes: 12px is `--wg-text-12`, 11px `--wg-text-11`, 10.5px `calc(var(--wg-text-11) * 21 / 22)` and 10px `calc(var(--wg-text-11) - 1px)`.
 - Summary: `<n> not taken in`, `n` the items the manager has not taken in, in `var(--wg-accent)`; none at 0. It shows on the folded head too.
 - Body: a column, gap 8px (`--wg-space-2`), padding `8px 0 2px 4px`, font size 12px, every message on the left.
 - Earlier link (`Show <n> earlier`, only while more are held): 11px, `var(--wg-fg-link)`, centred.

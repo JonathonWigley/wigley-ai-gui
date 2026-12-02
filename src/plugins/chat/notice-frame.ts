@@ -98,9 +98,7 @@ function noticeBlocksOf(text: string): NoticeBlock[] {
     const closeIndex =
       open === null
         ? -1
-        : lines.findIndex(
-            (line, at) => at > index && line.text === CLOSE_LINE,
-          );
+        : lines.findIndex((line, at) => at > index && line.text === CLOSE_LINE);
     if (open === null || closeIndex === -1) {
       index += 1;
       continue;

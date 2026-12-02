@@ -15,7 +15,8 @@
 }
 
 /* An open initiative's label: small caps on one line. */
-[data-layout-owner='managers'][data-layout='default'] .managers-initiative-label {
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiative-label {
   margin-top: var(--wg-space-1_5);
   font-size: var(--wg-text-11);
   letter-spacing: calc(var(--wg-text-11) * 0.05);
@@ -26,12 +27,14 @@
   text-overflow: ellipsis;
 }
 
-[data-layout-owner='managers'][data-layout='default'] .managers-initiative-label:first-child {
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiative-label:first-child {
   margin-top: var(--wg-space-0_5);
 }
 
 /* A worker line under a label: its dot, its title taking the rest, then its chip. */
-[data-layout-owner='managers'][data-layout='default'] .managers-initiative-worker {
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiative-worker {
   display: flex;
   align-items: center;
   gap: var(--wg-space-1_5);
@@ -39,12 +42,15 @@
   cursor: pointer;
 }
 
-[data-layout-owner='managers'][data-layout='default'] .managers-initiative-worker .ui-dot {
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiative-worker
+  .ui-dot {
   width: calc(var(--wg-space-2) - 1px);
   height: calc(var(--wg-space-2) - 1px);
 }
 
-[data-layout-owner='managers'][data-layout='default'] .managers-initiative-worker-title {
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiative-worker-title {
   flex: 1;
   min-width: 0;
   white-space: nowrap;
@@ -52,13 +58,15 @@
   text-overflow: ellipsis;
 }
 
-[data-layout-owner='managers'][data-layout='default'] .managers-initiative-worker.is-dim {
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiative-worker.is-dim {
   color: var(--wg-fg-tertiary);
   cursor: default;
 }
 
 /* The Parked and Done folds: a dim row with its chevron, and the texts an open fold lists. */
-[data-layout-owner='managers'][data-layout='default'] .managers-initiative-fold {
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiative-fold {
   display: flex;
   align-items: center;
   gap: var(--wg-space-1_5);
@@ -67,8 +75,10 @@
   cursor: pointer;
 }
 
-[data-layout-owner='managers'][data-layout='default'] .managers-initiative-folded,
-[data-layout-owner='managers'][data-layout='default'] .managers-initiatives-empty {
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiative-folded,
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiatives-empty {
   color: var(--wg-fg-tertiary);
   white-space: nowrap;
   overflow: hidden;
@@ -85,37 +95,43 @@
   font-size: var(--wg-text-12);
 }
 
-[data-layout-owner='managers'][data-layout='default'] .managers-worker-chat-earlier {
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-earlier {
   align-self: center;
   font-size: var(--wg-text-11);
   color: var(--wg-fg-link);
   cursor: pointer;
 }
 
-[data-layout-owner='managers'][data-layout='default'] .managers-worker-chat-day {
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-day {
   align-self: center;
-  font-size: calc(var(--wg-text-11) - 0.5px);
+  font-size: calc(var(--wg-text-11) * 21 / 22);
   color: var(--wg-fg-tertiary);
 }
 
 /* The `not taken in` divider: its words between two accent rules. */
-[data-layout-owner='managers'][data-layout='default'] .managers-worker-chat-divider {
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-divider {
   display: flex;
   align-self: stretch;
   align-items: center;
   gap: var(--wg-space-1_5);
-  font-size: calc(var(--wg-text-11) - 0.5px);
+  font-size: calc(var(--wg-text-11) * 21 / 22);
   color: var(--wg-accent);
 }
 
-[data-layout-owner='managers'][data-layout='default'] .managers-worker-chat-divider::before,
-[data-layout-owner='managers'][data-layout='default'] .managers-worker-chat-divider::after {
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-divider::before,
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-divider::after {
   content: '';
   flex: 1;
   border-top: 1px solid var(--wg-accent);
 }
 
-[data-layout-owner='managers'][data-layout='default'] .managers-worker-chat-message {
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-message {
   display: flex;
   flex-direction: column;
   gap: var(--wg-space-0_5);
@@ -125,7 +141,8 @@
 }
 
 /* A message's head: the sender, its kind, and the time at its end. */
-[data-layout-owner='managers'][data-layout='default'] .managers-worker-chat-head {
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-head {
   display: flex;
   align-self: stretch;
   align-items: baseline;
@@ -133,7 +150,8 @@
   font-size: var(--wg-text-11);
 }
 
-[data-layout-owner='managers'][data-layout='default'] .managers-worker-chat-from {
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-from {
   min-width: 0;
   font-weight: var(--wg-weight-semibold);
   color: var(--wg-fg-secondary);
@@ -142,28 +160,33 @@
   text-overflow: ellipsis;
 }
 
-[data-layout-owner='managers'][data-layout='default'] .managers-worker-chat-from.is-link {
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-from.is-link {
   cursor: pointer;
 }
 
-[data-layout-owner='managers'][data-layout='default'] .managers-worker-chat-kind {
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-kind {
   font-size: calc(var(--wg-text-11) - 1px);
   color: var(--wg-fg-tertiary);
 }
 
-[data-layout-owner='managers'][data-layout='default'] .managers-worker-chat-kind.is-warn {
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-kind.is-warn {
   color: var(--wg-status-warning);
 }
 
-[data-layout-owner='managers'][data-layout='default'] .managers-worker-chat-time {
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-time {
   margin-left: auto;
-  font-size: calc(var(--wg-text-11) - 0.5px);
+  font-size: calc(var(--wg-text-11) * 21 / 22);
   color: var(--wg-fg-tertiary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-[data-layout-owner='managers'][data-layout='default'] .managers-worker-chat-bubble {
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-bubble {
   max-width: 88%;
   padding: calc(var(--wg-space-1) + 1px) var(--wg-space-2);
   border: 1px solid var(--wg-card-border);
@@ -176,12 +199,15 @@
 }
 
 /* A message the manager has not taken in: its text in full colour, an accent border. */
-[data-layout-owner='managers'][data-layout='default'] .managers-worker-chat-message.is-new .managers-worker-chat-bubble {
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-message.is-new
+  .managers-worker-chat-bubble {
   border-color: var(--wg-accent);
   color: var(--wg-fg);
 }
 
-[data-layout-owner='managers'][data-layout='default'] .managers-worker-chat-seen {
-  font-size: calc(var(--wg-text-11) - 0.5px);
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-seen {
+  font-size: calc(var(--wg-text-11) * 21 / 22);
   color: var(--wg-fg-tertiary);
 }

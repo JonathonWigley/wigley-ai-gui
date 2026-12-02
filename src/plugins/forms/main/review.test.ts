@@ -420,7 +420,9 @@ describe('reviewNotice', () => {
       summary: `form "${'😀'.repeat(199)}…" waits for review`,
     },
   ])('reviewNotice_Fields: $given', ({ sent, heading, id, summary }) => {
-    expect(reviewNotice('round-1', sent, 'run1-3', 'Worker title', heading)).toEqual({
+    expect(
+      reviewNotice('round-1', sent, 'run1-3', 'Worker title', heading),
+    ).toEqual({
       id,
       from: 'Worker title',
       kind: 'handoff',
@@ -442,8 +444,7 @@ function reviewHoldOf(
   const held = new Map<string, readonly HeldRound[]>();
   const notices: string[] = [];
   const logs: string[] = [];
-  let turnFinished: (sessionId: string, turn: number) => void = () =>
-    undefined;
+  let turnFinished: (sessionId: string, turn: number) => void = () => undefined;
   const route: PresenterRoute = {
     presentIn: PRESENT_IN,
     reviews: true,

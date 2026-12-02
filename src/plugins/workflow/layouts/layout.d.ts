@@ -163,7 +163,12 @@ export interface WorkflowKit extends BaseKit {
   stepper(parent: HTMLElement, steps: readonly StepInput[]): HTMLElement;
   // `span.workflow-badge` reading `letter`, titled `label`, in `color` (a CSS colour) when given, else in the drawing
   // plugin's badge colour.
-  badge(parent: HTMLElement, letter: string, label: string, color?: string): HTMLElement;
+  badge(
+    parent: HTMLElement,
+    letter: string,
+    label: string,
+    color?: string,
+  ): HTMLElement;
   // `span.ui-tag.workflow-stage-tag` reading `label`, carrying `status` as `data-state`: in `status-running` and
   // pulsing while running, `success` opening on a check when done, neutral while paused, ready or with no status. A
   // redraw of a showing tag never jumps the pulse.

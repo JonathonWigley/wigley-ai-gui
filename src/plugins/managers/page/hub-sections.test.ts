@@ -84,8 +84,7 @@ function setUp(
     log,
     isManager: (sessionId) => world.managers.has(sessionId),
     initiativesOf: (managerId) => world.initiatives.get(managerId) ?? [],
-    notificationsOf: (managerId) =>
-      world.notifications?.get(managerId) ?? [],
+    notificationsOf: (managerId) => world.notifications?.get(managerId) ?? [],
     workersOf: (managerId) => world.workers.get(managerId) ?? [],
     toneOf: (rowId) => world.tones.get(rowId) ?? 'idle',
     titleOf: (rowId) => rowId,
@@ -513,7 +512,9 @@ describe('createHubSections', () => {
       case: 'a no-manager session draws nothing',
       world: worldOf({
         managers: new Set(),
-        notifications: new Map([['m1', [chatNote('a', 8, { takenIn: false })]]]),
+        notifications: new Map([
+          ['m1', [chatNote('a', 8, { takenIn: false })]],
+        ]),
       }),
       steps: [],
       expected: [{ sections: { m1: { summary: null, body: [] } } }],
@@ -537,10 +538,16 @@ describe('createHubSections', () => {
         {
           sections: {
             m1: { body: ['day Today', ...sevenLines(1)] },
-            m2: { body: ['earlier Show 2 earlier', 'day Today', ...sevenLines(3)] },
+            m2: {
+              body: ['earlier Show 2 earlier', 'day Today', ...sevenLines(3)],
+            },
           },
           runs: [
-            ['managers.showAllWorkerChat', undefined, { targetSessionId: 'm1' }],
+            [
+              'managers.showAllWorkerChat',
+              undefined,
+              { targetSessionId: 'm1' },
+            ],
           ],
         },
       ],
@@ -559,9 +566,7 @@ describe('createHubSections', () => {
         ]),
         notifications: new Map([['m1', [chatNote('a', 8)]]]),
       }),
-      steps: [
-        (hub) => first(hub, 'm1', 'managers-worker-chat-from').click(),
-      ],
+      steps: [(hub) => first(hub, 'm1', 'managers-worker-chat-from').click()],
       expected: [{}, { runs: [['sessions.selectRow', 'w1', {}]] }],
     },
     {
@@ -571,9 +576,7 @@ describe('createHubSections', () => {
           ['m1', [chatNote('a', 8, { from: 'chatroom' })]],
         ]),
       }),
-      steps: [
-        (hub) => first(hub, 'm1', 'managers-worker-chat-from').click(),
-      ],
+      steps: [(hub) => first(hub, 'm1', 'managers-worker-chat-from').click()],
       expected: [{}, { runs: [] }],
     },
   ])(

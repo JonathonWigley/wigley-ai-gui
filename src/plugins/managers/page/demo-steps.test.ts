@@ -13,9 +13,7 @@ import { registerDemoSteps } from './demo-steps';
 // `NOW`.
 const NOW = Date.UTC(2026, 11, 2, 15, 0);
 
-function startManagersStep(
-  workers: Readonly<Record<string, string[]>> = {},
-) {
+function startManagersStep(workers: Readonly<Record<string, string[]>> = {}) {
   const registry = createDemoStepRegistry<DemoStep>();
   const holds: string[] = [];
   const hubHolds: string[] = [];

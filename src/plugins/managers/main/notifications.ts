@@ -23,9 +23,7 @@ export function withTakenIn(
   list: readonly ManagerNotification[],
   noticeId: string,
 ): readonly ManagerNotification[] {
-  const index = list.findIndex(
-    (item) => item.id === noticeId && !item.takenIn,
-  );
+  const index = list.findIndex((item) => item.id === noticeId && !item.takenIn);
   if (index === -1) {
     return list;
   }
