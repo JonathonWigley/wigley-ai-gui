@@ -16,6 +16,7 @@ import type {
 import { presenterRouting } from '../../../shared/agent-forms/presenter-routing';
 import { errorText } from '../../../shared/error-text';
 import { isJsonObject } from '../../../shared/json';
+import { hookLines } from '../../../shared/presenter-hooks';
 import type { ChatMainExports, ChatSessionInfo } from '../../chat/contract';
 import {
   editableTitle,
@@ -40,9 +41,10 @@ export function ownerTitle(
   return title || sessions.label(sessionId) || sessionId;
 }
 
-// The message a reviewing session gets when the owner's round is held for it:
-// the round, its items through each kind's `reviewText`, the answers switch,
-// the route's note and the tool to call next.
+// The message a reviewing session gets when the owner's round is held for it,
+// the `before-user` hand-off: the round, its items through each kind's
+// `reviewText`, the route's `before-user` hook lines and the tools to call
+// next.
 export function handOffText(
   kinds: readonly MainItemKind[],
   hand: {
@@ -50,8 +52,7 @@ export function handOffText(
     ownerId: string;
     roundId: string;
     round: Round;
-    answers: boolean;
-    reviewNote: string;
+    hookLines: readonly string[];
     savedPath: string;
   },
 ): string {
@@ -63,19 +64,15 @@ export function handOffText(
       return text === undefined ? prefix : `${prefix}: ${text}`;
     }),
   );
-  const answerClause = hand.answers
-    ? `, or ${ROUND_ANSWER_TOOL} for the items you are sure of, since the ` +
-      'answers switch is on'
-    : '';
   const write = (items: readonly string[]) =>
     [
       `A form from "${hand.ownerTitle}" (row ${hand.ownerId}) waits for your ` +
         `review: round ${hand.roundId}, "${round.heading}".`,
       ...(round.overview === '' ? [] : [round.overview]),
       ...items,
-      `Answers switch: ${hand.answers ? 'on' : 'off'}.`,
-      ...(hand.reviewNote === '' ? [] : [hand.reviewNote]),
-      `Next: call ${ROUND_PASS_TOOL} with round_id ${hand.roundId}${answerClause}.`,
+      ...hand.hookLines,
+      `Next: call ${ROUND_PASS_TOOL} with round_id ${hand.roundId}, or ` +
+        `${ROUND_ANSWER_TOOL} for the items you are sure of.`,
     ].join('\n');
   const full = write(['Items:', ...itemLines]);
   if (Array.from(full).length <= HAND_OFF_MAX_POINTS) {
@@ -255,8 +252,17 @@ export function createReviewHold(deps: {
       ownerId: owner,
       roundId: form.formId,
       round: form.form,
-      answers: route.answers,
-      reviewNote: route.reviewNote,
+      hookLines: hookLines(
+        route.hooks,
+        {
+          stop: 'before-user',
+          ownerSessionId: owner,
+          presentIn: route.presentIn,
+          formId: form.formId,
+          heading: form.form.heading,
+        },
+        log,
+      ),
       savedPath: deps.savedPath(form.formId),
     });
     handOff(hold, { text, images: [] });

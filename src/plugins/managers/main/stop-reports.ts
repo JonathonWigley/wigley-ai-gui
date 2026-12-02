@@ -7,12 +7,12 @@ import type { PluginLog } from '../../../contracts/log';
 import type { KeyedSlotReader, ListSlotReader } from '../../../contracts/state';
 import { cutToCodePoints } from '../../../shared/cut-to-code-points';
 import { errorText } from '../../../shared/error-text';
+import { hookLines } from '../../../shared/presenter-hooks';
 import type { ChatMainExports, ChatSessionInfo } from '../../chat/contract';
 import type { HeldRound } from '../../forms/contract';
 import type { SessionsMainExports } from '../../sessions/contract';
 import type { SessionFlow } from '../../workflow/contract';
 import type { ManagersState } from '../contract';
-import { MANAGER_REVIEW_NOTE } from './review-note';
 
 // The most lines of a worker's last reply a stop report quotes.
 export const STOP_REPORT_LINES = 6;
@@ -43,7 +43,8 @@ export function lastReplyLines(
     .map((line) => cutToCodePoints(line, STOP_REPORT_LINE_MAX));
 }
 
-// The message a manager gets when its worker stops; the managing-workers skill reads its wording.
+// The message a manager gets when its worker stops, the `turn-end` hand-off: the worker, its workflow, its last reply
+// and the `turn-end` hooks' lines; the managing-workers skill reads its wording.
 export function stopReportText(report: {
   workerTitle: string;
   workerId: string;
@@ -51,6 +52,7 @@ export function stopReportText(report: {
   how: 'idle' | 'rested';
   flow: Pick<SessionFlow, 'workflow' | 'stage'> | null;
   lines: readonly string[];
+  hookLines: readonly string[];
 }): string {
   const how = report.how === 'idle' ? 'finished its turn' : 'its process ended';
   const flowLines =
@@ -67,7 +69,7 @@ export function stopReportText(report: {
     `Worker "${report.workerTitle}" (row ${report.workerId}, project ${report.project}) ${how}.`,
     ...flowLines,
     ...replyLines,
-    `${MANAGER_REVIEW_NOTE} Then nudge the worker with run_command chat.sendTo, arg { sessionId: "${report.workerId}", text }, or ask the user with your own form.`,
+    ...report.hookLines,
   ].join('\n');
 }
 
@@ -79,13 +81,17 @@ export interface StopReportsDeps {
   entries: ListSlotReader<ChatEntry>;
   held: KeyedSlotReader<readonly HeldRound[]>;
   flows: KeyedSlotReader<SessionFlow>;
-  sessions: Pick<SessionsMainExports, 'closeRefusal' | 'project'>;
+  sessions: Pick<
+    SessionsMainExports,
+    'closeRefusal' | 'project' | 'presenterOf'
+  >;
   title(rowId: string): string;
   log: PluginLog;
 }
 
 // Sends a worker's manager a report each time the worker's turn finishes or its process ends, by `sendIntoTurn`,
-// else `send`; skips a manager that is not running and a worker that owns an open form, held or shown.
+// else `send`, with the `turn-end` lines of the worker's presenter route; skips a manager that is not running and a
+// worker that owns an open form, held or shown.
 export function createStopReports(deps: StopReportsDeps): {
   finished(event: { sessionId: string; how: 'idle' | 'rested' }): void;
 } {
@@ -128,6 +134,7 @@ export function createStopReports(deps: StopReportsDeps): {
         return;
       }
       const flow = deps.flows.get(workerId) ?? null;
+      const route = deps.sessions.presenterOf(workerId);
       const text = stopReportText({
         workerTitle,
         workerId,
@@ -135,6 +142,16 @@ export function createStopReports(deps: StopReportsDeps): {
         how,
         flow,
         lines: lastReplyLines(deps.entries.get(workerId), STOP_REPORT_LINES),
+        hookLines: hookLines(
+          route?.hooks ?? [],
+          {
+            stop: 'turn-end',
+            ownerSessionId: workerId,
+            presentIn: managerId,
+            how,
+          },
+          log,
+        ),
       });
       log(`stop report: ${workerTitle} → ${managerTitle}`);
       sendReport(managerId, text);

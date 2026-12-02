@@ -5,8 +5,7 @@ import { presenterRouting } from './presenter-routing';
 const ROUTE: PresenterRoute = {
   presentIn: 'mgr',
   reviews: true,
-  answers: false,
-  reviewNote: '',
+  hooks: [],
 };
 
 // Routes whose `presenterOf` answers `route` for every owner, and whose

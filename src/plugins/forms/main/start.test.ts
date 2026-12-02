@@ -862,11 +862,12 @@ describe('forms main part', () => {
 const WORKER = 'row-w';
 const PRESENTER = 'row-mgr';
 
+const HOOK_LINE = 'Read the review guide first.';
+
 const ROUTE: PresenterRoute = {
   presentIn: PRESENTER,
   reviews: true,
-  answers: false,
-  reviewNote: 'Read the review guide first.',
+  hooks: [{ stop: 'before-user', line: () => HOOK_LINE }],
 };
 
 // A round of two questions, so one answer leaves one for the user.
@@ -1029,6 +1030,9 @@ describe('presenter route', () => {
     );
     expect(routed.sent[1]?.text).toBe(routed.sent[0]?.text);
     expect(routed.sent[0]?.text).toContain(`round ${roundId}`);
+    expect(routed.sent[0]?.text).toContain(
+      `${HOOK_LINE}\nNext: call pass_round with round_id ${roundId}`,
+    );
     await routed.harness.stop();
   });
 
@@ -1155,23 +1159,12 @@ describe('presenter route', () => {
     await routed.harness.stop();
   });
 
-  // Breaks if answer_round ignores the answers switch or an approving
-  // choice, finishes a round with items left, or shows one it finished.
+  // Breaks if answer_round refuses a question it may answer, ignores an
+  // approving choice, finishes a round with items left, or shows one it
+  // finished.
   it.each([
     {
-      case: 'the answers switch off',
-      answersSwitch: false,
-      args: FIRST_ROUND_ARGS,
-      expected: (roundId: string) =>
-        errorResult(
-          `The answers switch is off for this session, so you may not answer round ${roundId}. Pass it to the user with pass_round.`,
-        ),
-      finishes: false,
-      shownChoices: null,
-    },
-    {
       case: 'a question whose choice approves an action',
-      answersSwitch: true,
       args: APPROVES_ARGS,
       expected: () =>
         errorResult(
@@ -1182,7 +1175,6 @@ describe('presenter route', () => {
     },
     {
       case: 'every item answered',
-      answersSwitch: true,
       args: FIRST_ROUND_ARGS,
       expected: (roundId: string) =>
         textResult(
@@ -1193,7 +1185,6 @@ describe('presenter route', () => {
     },
     {
       case: 'one of two questions answered',
-      answersSwitch: true,
       args: TWO_QUESTIONS_ARGS,
       expected: (roundId: string) =>
         textResult(
@@ -1204,8 +1195,8 @@ describe('presenter route', () => {
     },
   ])(
     'answerRound_ $case',
-    async ({ answersSwitch, args, expected, finishes, shownChoices }) => {
-      const routed = startRouted({ route: { answers: answersSwitch } });
+    async ({ args, expected, finishes, shownChoices }) => {
+      const routed = startRouted();
       const asked = callAskRound(routed.worker, args);
       await flush();
       const roundId = heldRoundId(routed);
@@ -1307,7 +1298,7 @@ describe('presenter route', () => {
       text: 'The round has nothing to answer: pass it with pass_round.',
     },
   ])('answerRound_Refuses: $case', async ({ args, call, text }) => {
-    const routed = startRouted({ route: { answers: true } });
+    const routed = startRouted();
     const asked = callAskRound(routed.worker, args);
     await flush();
 
@@ -1327,7 +1318,7 @@ describe('presenter route', () => {
 
   // Breaks if the count of items left leaves out a kind.
   it('answerRound_SomeAnswered_CountsWhatIsLeft', async () => {
-    const routed = startRouted({ route: { answers: true } });
+    const routed = startRouted();
     callAskRound(routed.worker, {
       ...TWO_QUESTIONS_ARGS,
       findings: [FINDING_ARGS],
@@ -1350,7 +1341,7 @@ describe('presenter route', () => {
 
   // Breaks if the reviewer's entry carries the user's own Don't-ask signal.
   it('answerRound_DropsDontAsk', async () => {
-    const routed = startRouted({ route: { answers: true } });
+    const routed = startRouted();
     const asked = callAskRound(routed.worker);
     await flush();
 

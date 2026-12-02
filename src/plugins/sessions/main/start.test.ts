@@ -561,8 +561,7 @@ describe('sessions main part', () => {
     dependentView.addPresenterRoute(() => ({
       presentIn: 'presenter',
       reviews: true,
-      answers: false,
-      reviewNote: '',
+      hooks: [],
     }));
     const presenterListener = vi.fn();
     dependentView.onPresenterChanged(presenterListener);

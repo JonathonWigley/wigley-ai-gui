@@ -1,12 +1,40 @@
+// A named moment a form or a turn passes the presenting session: `before-user` when a form reaches it for review,
+// `after-user` when the user's answers reach it, `turn-end` when the owning session's turn ends.
+export type PresenterHookPoint = 'before-user' | 'after-user' | 'turn-end';
+
+// A form passing the presenting session, before or after the user answers it.
+export interface PresenterFormStop {
+  stop: 'before-user' | 'after-user';
+  ownerSessionId: string;
+  presentIn: string;
+  formId: string;
+  heading: string;
+}
+
+// The owning session's turn ended: `idle` when its turn finished, `rested` when its process ended.
+export interface PresenterTurnEnd {
+  stop: 'turn-end';
+  ownerSessionId: string;
+  presentIn: string;
+  how: 'idle' | 'rested';
+}
+
+export type PresenterHookEvent = PresenterFormStop | PresenterTurnEnd;
+
+// A behaviour registered for one hook point: the line it adds to that point's hand-off message, or null for none.
+export type PresenterHook = {
+  [P in PresenterHookPoint]: {
+    stop: P;
+    line(event: PresenterHookEvent & { stop: P }): string | null;
+  };
+}[PresenterHookPoint];
+
 // Which session presents an owning session's forms, as a presenter route answers it.
 export interface PresenterRoute {
   // The app row id of the session whose popup presents the owner's forms.
   presentIn: string;
   // Whether the presenting session's agent reviews a form before the user sees it.
   reviews: boolean;
-  // Whether the presenting session's agent may answer a form itself.
-  answers: boolean;
-  // A line the presenting session's agent reads first in a review hand-off, such as a pointer to the guide it
-  // follows; '' for none.
-  reviewNote: string;
+  // The behaviours that add lines to the hand-off message at each hook point, in order.
+  hooks: readonly PresenterHook[];
 }

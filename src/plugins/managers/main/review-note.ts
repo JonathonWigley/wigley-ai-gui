@@ -1,2 +1,2 @@
-// The line a manager's agent reads first in a worker's form hand-off: the presenter route's `reviewNote`.
+// The line that points a manager's agent to its skill; the review, answer review and nudge hooks start with it.
 export const MANAGER_REVIEW_NOTE = 'Load auri:managing-workers first.';

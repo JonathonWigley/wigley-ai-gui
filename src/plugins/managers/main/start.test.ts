@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DemoMainContext, DemoMainStep } from '../../../contracts/demo';
 import { readIfPresent } from '../../../contracts/files';
+import type { PresenterHookEvent } from '../../../contracts/presenter-route';
 import { createDemoStepRegistry } from '../../../shared/demo-step-registry';
 import {
   dataEmitted,
@@ -9,6 +10,7 @@ import {
   noCounts,
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
+import { hookLines } from '../../../shared/presenter-hooks';
 import { createSlotStore } from '../../../shared/state/slot-store';
 import { MAIN_AGENT_ID, type SessionControl } from '../../../contracts/agent';
 import {
@@ -32,7 +34,6 @@ import {
   managersStateSlot,
 } from '../contract';
 import { MANAGERS_FILE } from './managers-store';
-import { MANAGER_REVIEW_NOTE } from './review-note';
 import { managersMainPart } from './start';
 
 const MANAGERS_PATH = `/data/managers/${MANAGERS_FILE}`;
@@ -141,10 +142,11 @@ interface PartOptions {
   holdsRead?: boolean;
 }
 
-// The part on the harness over a fake sessions that records each presenter route and counts each `changed()`, and a
-// fake chat whose `restored()` settles at `restored.resolve()`, whose `sendIntoTurn` records each message and
-// joins the turn, and whose `pickControl` records each call in `picks`. The `changed()` count starts at 0 after a restart. `enterDemo` enters the live `managers.section`
-// step, its launches handing out `d1`, `d2`, ….
+// The part on the harness over a fake sessions that records each presenter route, counts each `changed()` and answers
+// `presenterOf` from the last route, and a fake chat whose `restored()` settles at `restored.resolve()`, whose
+// `sendIntoTurn` records each message and joins the turn, and whose `pickControl` records each call in `picks`. The
+// `changed()` count starts at 0 after a restart. `enterDemo` enters the live `managers.section` step, its launches
+// handing out `d1`, `d2`, ….
 async function startPart(options: PartOptions = {}) {
   const state = createSlotStore(() => undefined);
   const rows = state.publish(sessionsRowsSlot);
@@ -180,6 +182,8 @@ async function startPart(options: PartOptions = {}) {
             },
             closeRefusal: () => null,
             project: () => 'app',
+            presenterOf: (ownerSessionId: string) =>
+              routes.at(-1)?.(ownerSessionId) ?? null,
           }) as unknown as SessionsMainExports,
       ),
       fakeDependency(
@@ -754,35 +758,52 @@ describe('managersMainPart', () => {
     );
   });
 
+  // Breaks if the switch line reads a stale switch, or the route stops carrying the hooks.
   it('route_PresentsAWorkerInItsManager', async () => {
     const part = await startPart({ rows: ROWS });
     const before = part.changes();
     const raised: number[] = [];
+    // The worker's first `before-user` line after each call, as a hand-off reads it then.
+    const switchLines: (string | null)[] = [];
+    const beforeUser: PresenterHookEvent = {
+      stop: 'before-user',
+      ownerSessionId: 'w',
+      presentIn: 'm',
+      formId: 'r-1',
+      heading: 'Pick one',
+    };
+    const noLog = () => undefined;
 
     for (const [method, ...args] of [
       ['toggleManager', 'm'],
+      ['attach', 'w', 'm'],
+      ['attach', 'w', 'm'],
       ['toggleAnswers', 'm'],
-      ['attach', 'w', 'm'],
-      ['attach', 'w', 'm'],
     ] as const) {
       await part.call(method, ...args);
       raised.push(part.changes() - before);
+      const route = part.route('w');
+      const lines =
+        route === null ? [] : hookLines(route.hooks, beforeUser, noLog);
+      switchLines.push(lines[0] ?? null);
     }
 
     expect({
       raised,
+      switchLines,
       worker: part.route('w'),
       manager: part.route('m'),
       plain: part.route('p'),
     }).toEqual({
       // The second attach is the same link again and changes nothing.
-      raised: [1, 2, 3, 3],
-      worker: {
-        presentIn: 'm',
-        reviews: true,
-        answers: true,
-        reviewNote: MANAGER_REVIEW_NOTE,
-      },
+      raised: [1, 2, 2, 3],
+      switchLines: [
+        null,
+        expect.stringMatching(/^Answers forms switch: off\./),
+        expect.stringMatching(/^Answers forms switch: off\./),
+        expect.stringMatching(/^Answers forms switch: on\./),
+      ],
+      worker: { presentIn: 'm', reviews: true, hooks: expect.any(Array) },
       manager: null,
       plain: null,
     });

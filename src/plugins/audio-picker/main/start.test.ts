@@ -450,8 +450,7 @@ describe('audio-picker main part', () => {
           {
             presentIn: 'row-mgr',
             reviews: true,
-            answers: false,
-            reviewNote: '',
+            hooks: [],
           },
         ],
       ]),

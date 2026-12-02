@@ -184,10 +184,9 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
 
 - **`answer_round`** — takes `round_id`, `answers` (per item `kind`, `index` and `entry`,
   the answer as the saved body holds it) and the same optional `items` and `note`. It
-  fails while the reviewing session's answers switch is off, and for an item with a choice
-  that approves an action. When every question and finding is answered, the asking call
-  returns the answers at once with `answered_by: "reviewer"`; otherwise the form shows
-  with the answers filled in.
+  fails for an item with a choice that approves an action. When every question and
+  finding is answered, the asking call returns the answers at once with
+  `answered_by: "reviewer"`; otherwise the form shows with the answers filled in.
 
 One form is open per session at a time. While the user is still answering a form, an
 `ask_round` for a different form — queued behind another call, a re-send, or a fresh

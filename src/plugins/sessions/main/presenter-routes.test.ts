@@ -5,7 +5,7 @@ import { createPresenterRoutes } from './presenter-routes';
 const OWNER = 'owner';
 
 function routeTo(presentIn: string): PresenterRoute {
-  return { presentIn, reviews: true, answers: false, reviewNote: '' };
+  return { presentIn, reviews: true, hooks: [] };
 }
 
 type Answer = PresenterRoute | null | 'throws';

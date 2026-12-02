@@ -140,18 +140,17 @@ const PASS_ROUND_DESCRIPTION =
   'one-line copy. Only the session the round is held for may pass it.';
 
 const ANSWER_ROUND_DESCRIPTION =
-  'Answer a form held for your review yourself, while the user has turned ' +
-  "on this session's Answers forms switch. In answers, send one entry per " +
-  'item you are sure of: kind and index (1-based within that kind) name the ' +
-  "item, and entry is its answer as the form's saved body holds it — a " +
+  'Answer a form held for your review yourself. In answers, send one entry ' +
+  'per item you are sure of: kind and index (1-based within that kind) name ' +
+  "the item, and entry is its answer as the form's saved body holds it — a " +
   'question {choice, notes?}, a finding {choice, action, notes?} with choice ' +
   '0 for an action picked alone, or {not_applicable: true}. An item with a ' +
   "choice that approves an action is the user's alone: leave it out. items " +
   'and note change what the user sees, as in pass_round. When every question ' +
   "and finding has an answer, the asking agent's call returns your answers " +
   'at once, marked answered_by: reviewer; otherwise the form shows to the ' +
-  'user in this session with your answers filled in. With the switch off ' +
-  'the call fails: pass the round with pass_round.';
+  'user in this session with your answers filled in. The review message ' +
+  'says which questions you may answer.';
 
 const REVIEW_ROUND_ID_SCHEMA = {
   type: 'string',

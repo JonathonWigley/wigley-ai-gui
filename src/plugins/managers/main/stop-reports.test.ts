@@ -4,6 +4,7 @@ import type { KeyedSlotReader, ListSlotReader } from '../../../contracts/state';
 import type { ChatSessionInfo } from '../../chat/contract';
 import type { HeldRound } from '../../forms/contract';
 import type { SessionFlow } from '../../workflow/contract';
+import { createManagerHooks } from './hooks';
 import {
   createStopReports,
   lastReplyLines,
@@ -126,6 +127,7 @@ describe('stopReportText', () => {
         how,
         flow,
         lines,
+        hookLines: [NOTE_LINE],
       }),
     ).toBe(text);
   });
@@ -139,6 +141,8 @@ interface FinishedRow {
   managerRunning?: boolean;
   held?: readonly HeldRound[];
   refusal?: string;
+  // The worker's presenter route is gone.
+  noRoute?: true;
   flow?: Pick<SessionFlow, 'workflow' | 'stage'>;
   intoTurn?: 'joined' | 'not joined' | 'rejects';
   sendRejects?: boolean;
@@ -153,6 +157,17 @@ const REPORT = stopReportText({
   how: 'idle',
   flow: null,
   lines: ['Done.'],
+  hookLines: [NOTE_LINE],
+});
+
+const UNROUTED_REPORT = stopReportText({
+  workerTitle: 'Docs audit',
+  workerId: 'row-w',
+  project: 'wigley-agents',
+  how: 'idle',
+  flow: null,
+  lines: ['Done.'],
+  hookLines: [],
 });
 
 const FLOW_REPORT = stopReportText({
@@ -162,6 +177,7 @@ const FLOW_REPORT = stopReportText({
   how: 'idle',
   flow: { workflow: 'p:large', stage: 'planReady' },
   lines: ['Done.'],
+  hookLines: [NOTE_LINE],
 });
 
 const WORKER_IDLE = { sessionId: 'row-w', how: 'idle' } as const;
@@ -242,6 +258,13 @@ describe('createStopReports', () => {
       sends: [['row-m', FLOW_REPORT, 'into']],
       log: ['stop report: Docs audit → Boss'],
     },
+    {
+      given: 'no presenter route',
+      event: WORKER_IDLE,
+      noRoute: true,
+      sends: [['row-m', UNROUTED_REPORT, 'into']],
+      log: ['stop report: Docs audit → Boss'],
+    },
   ])('finished_SkipsOrSends: $given', async (row) => {
     const sends: SendCall[] = [];
     const log: string[] = [];
@@ -281,6 +304,14 @@ describe('createStopReports', () => {
         closeRefusal: (sessionId) =>
           sessionId === 'row-w' ? (row.refusal ?? null) : null,
         project: () => 'wigley-agents',
+        presenterOf: () =>
+          row.noRoute === true
+            ? null
+            : {
+                presentIn: 'row-m',
+                reviews: true,
+                hooks: createManagerHooks({ answersForms: () => false }),
+              },
       },
       title: (rowId) => titles[rowId] ?? rowId,
       log: (line) => log.push(line),

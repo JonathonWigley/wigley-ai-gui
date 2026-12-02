@@ -1430,8 +1430,7 @@ export function formsSelfTestScript(
             ? {
                 presentIn: presenting.session.id,
                 reviews: true,
-                answers: false,
-                reviewNote: '',
+                hooks: [],
               }
             : null,
         );

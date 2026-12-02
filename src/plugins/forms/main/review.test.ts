@@ -47,18 +47,22 @@ function roundOf(args: Record<string, unknown>): Round {
   return parseRound(BUILT_IN_KINDS, { heading: 'Pick', ...args });
 }
 
+const HOOK_LINE = 'Read the review guide first.';
+
+const NEXT_LINE =
+  'Next: call pass_round with round_id r-1, or answer_round for the items you are sure of.';
+
 // The hand-off of `round` from `Worker title`'s row `row-w` as round `r-1`.
 function handOff(
   round: Round,
-  hand: { answers?: boolean; reviewNote?: string } = {},
+  hookLines: readonly string[] = [HOOK_LINE],
 ): string {
   return handOffText(BUILT_IN_KINDS, {
     ownerTitle: 'Worker title',
     ownerId: 'row-w',
     roundId: 'r-1',
     round,
-    answers: hand.answers ?? false,
-    reviewNote: hand.reviewNote ?? 'Read the review guide first.',
+    hookLines,
     savedPath: '/home/user/.agents/wigley-forms/rounds/r-1.json',
   });
 }
@@ -82,37 +86,23 @@ describe('handOffText', () => {
     notices: [{ title: 'Renamed', context: 'Done.', badge: 'Decided' }],
     });
 
-  // Breaks if a line is dropped or reordered, the answers clause shows with
-  // the switch off, or an empty review note leaves a blank line.
+  // Breaks if a line is dropped or reordered, a hook line lands outside the
+  // items and the Next line, or no hook line leaves a blank line.
   it.each([
     {
-      case: 'the answers switch off',
-      hand: {},
-      tail: [
-        'Answers switch: off.',
-        'Read the review guide first.',
-        'Next: call pass_round with round_id r-1.',
-      ],
+      case: 'a hook line',
+      hookLines: [HOOK_LINE],
+      tail: [HOOK_LINE, NEXT_LINE],
     },
     {
-      case: 'the answers switch on',
-      hand: { answers: true },
-      tail: [
-        'Answers switch: on.',
-        'Read the review guide first.',
-        'Next: call pass_round with round_id r-1, or answer_round for the items you are sure of, since the answers switch is on.',
-      ],
+      case: 'no hook lines',
+      hookLines: [],
+      tail: [NEXT_LINE],
     },
-    {
-      case: 'no review note',
-      hand: { reviewNote: '' },
-      tail: [
-        'Answers switch: off.',
-        'Next: call pass_round with round_id r-1.',
-      ],
-    },
-  ])('handOffText_Round_WritesEachItem: $case', ({ hand, tail }) => {
-    expect(handOff(round(), hand)).toBe([...HAND_OFF_HEAD, ...tail].join('\n'));
+  ])('handOffText_Round_WritesEachItem: $case', ({ hookLines, tail }) => {
+    expect(handOff(round(), hookLines)).toBe(
+      [...HAND_OFF_HEAD, ...tail].join('\n'),
+    );
   });
 
   // Breaks if a cut counts UTF-16 units or drops the `…`.
@@ -155,7 +145,8 @@ describe('handOffText', () => {
     },
   );
 
-  // Breaks if a long hand-off still writes its items, or points nowhere.
+  // Breaks if a long hand-off still writes its items, points nowhere, or
+  // drops its hook lines.
   it('handOffText_Over4000_PointsToTheSavedRound', () => {
     const many = roundOf({
       questions: Array.from({ length: 60 }, (_, i) =>
@@ -172,6 +163,7 @@ describe('handOffText', () => {
       'Items: 60 items; read them in the saved round /home/user/.agents/wigley-forms/rounds/r-1.json.',
     );
     expect(lines.filter((line) => line.startsWith('- '))).toEqual([]);
+    expect(lines.slice(-2)).toEqual([HOOK_LINE, NEXT_LINE]);
   });
 });
 

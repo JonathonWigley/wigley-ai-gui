@@ -2,7 +2,6 @@ import type {
   AgentFormHolds,
   HeldAgentForm,
 } from '../../../contracts/agent-forms';
-import type { PresenterRoute } from '../../../contracts/presenter-route';
 import { isJsonObject, type JsonObject } from '../../../shared/json';
 import {
   errorResult,
@@ -250,14 +249,11 @@ export function createReviewTools(deps: {
 } {
   const { service, sessions } = deps;
 
-  // The held round and its route when the round is held for `callerId`,
-  // else the refusal.
+  // The held round when it is held for `callerId`, else the refusal.
   const reach = (
     callerId: string,
     roundId: string,
-  ):
-    | { held: HeldAgentForm<Round>; route: PresenterRoute }
-    | { refusal: ToolResult } => {
+  ): { held: HeldAgentForm<Round> } | { refusal: ToolResult } => {
     const held = service.heldForm(roundId);
     if (held === null) {
       return { refusal: errorResult(notHeldText(roundId)) };
@@ -270,7 +266,7 @@ export function createReviewTools(deps: {
         ),
       };
     }
-    return { held, route };
+    return { held };
   };
 
   const passRound = (callerId: string, args: unknown): ToolResult => {
@@ -310,12 +306,6 @@ export function createReviewTools(deps: {
     const reached = reach(callerId, roundId);
     if ('refusal' in reached) {
       return reached.refusal;
-    }
-    if (!reached.route.answers) {
-      return errorResult(
-        `The answers switch is off for this session, so you may not answer ` +
-          `round ${roundId}. Pass it to the user with ${ROUND_PASS_TOOL}.`,
-      );
     }
     const kinds = deps.kinds();
     const round = reached.held.form;

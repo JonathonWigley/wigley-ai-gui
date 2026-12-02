@@ -32,6 +32,7 @@ import {
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import { managersManifest } from '../manifest';
 import { registerDemoSteps } from './demo-steps';
+import { createManagerHooks } from './hooks';
 import { createManagerControls } from './manager-controls';
 import {
   attach,
@@ -45,7 +46,6 @@ import {
   toggleManager,
 } from './managers-state';
 import { createManagersStore } from './managers-store';
-import { MANAGER_REVIEW_NOTE } from './review-note';
 import { managersSelfTestScript } from './selftest-script';
 import { createStopReports } from './stop-reports';
 
@@ -108,17 +108,17 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     stateSlot.set(EMPTY_MANAGERS_STATE);
 
+    // The Answers forms switch line reads the published state when a hand-off is written.
+    const hooks = createManagerHooks({
+      answersForms: (managerId) =>
+        published.managers[managerId]?.answersForms ?? false,
+    });
     const route = sessions.addPresenterRoute((ownerSessionId) => {
       if (!Object.hasOwn(published.workers, ownerSessionId)) {
         return null;
       }
       const managerId = published.workers[ownerSessionId];
-      return {
-        presentIn: managerId,
-        reviews: true,
-        answers: published.managers[managerId]?.answersForms ?? false,
-        reviewNote: MANAGER_REVIEW_NOTE,
-      };
+      return { presentIn: managerId, reviews: true, hooks };
     });
 
     // The row's title now, else the last one read, else its id.
