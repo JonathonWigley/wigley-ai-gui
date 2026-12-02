@@ -44,7 +44,7 @@ review tools). The skill is `agent-plugin/skills/managing-workers/SKILL.md`.
   chat's `LaunchRequest.startedBy` carries the caller's row id to the `sessionOpened` event, and the `managers` plugin
   links the new row when the starter is a manager. A row action attaches any other row to a manager, or detaches it.
   A manager cannot be a worker, and a worker has one manager.
-- **The link ends** at the close of either row (sessions' `closed` event and chat's `sessionClosed`; the second event
+- **The link ends** at the close of either row (sessions' `closed` and `ended` events, `ended` being how a connected session's row goes, and chat's `sessionClosed`; the second event
   of one close finds nothing), and at the manager's untag. A worker whose link ends goes back to its project group,
   and its forms show in its own session again. A manager that ends toasts
   `Manager "<title>" ended: <n> workers back in their projects`.
@@ -115,8 +115,8 @@ A tagged manager row sits on the workflow plugin's built-in Manager flow, a base
 (`docs/features/workflow/design.md` § Base flows): the `managers` plugin sets it with the workflow's `setBase` at the
 tag and at each start once `managers.json` is read, and takes it off at the untag.
 
-- **Stage**: `Waiting on you` while the manager's row shows Needs you (the managers page tells main when that
-  changes), else `Reviewing` while `forms.held` holds a round this manager reviews, at either stop, else `Managing`.
+- **Stage**: `Waiting on you` while the manager's row shows Needs you (main reads the row's top activity in
+  `sessions.activity`, so a main restart reads it again with no page report), else `Reviewing` while `forms.held` holds a round this manager reviews, at either stop, else `Managing`.
 - **Open count**: the base's `open` is the count of the manager's open initiatives, so the tag reads
   `Managing · 4 open`. The flow draws no pane of its own; the initiatives draw in the managers plugin's hub section.
 - **A size run nests**: a size skill the manager loads for its own edits draws as a second, smaller tag after the
@@ -139,7 +139,7 @@ other. They sit right after the workflow pane (order 21 and 22), before Skills a
   initiative with no matching worker shows a dim `not started` line. Then a dim `Parked · <n>` fold and a dim
   `Done · <n>` fold, each left out at 0, folded at first, opened by a click (`managers.toggleHubFold`) and kept open
   per session for the app run; opened, each lists its initiatives' text. Dropped ones are not shown.
-- **Worker chat** (`managers.workerChat`, summary `<n> not taken in` in the accent, empty at 0): the manager's
+- **Worker chat** (`managers.workerChat`, summary `<n> not taken in` set with `setSummary(text, 'accent')`, so chat draws it in the accent, empty at 0): the manager's
   notifications (`managers.notifications`, The manager's chat and notifications) as a running conversation, oldest at
   the top and newest at the bottom. It starts folded (chat's `ChatSidePart.startsCollapsed`), so the folded head shows
   only the count; the user's open or fold is kept as every hub section's is. It draws nothing for a manager no notice
@@ -236,7 +236,7 @@ the user in a form of its own, so its row shows `needs you`.
 
 A stop report carries a notice (`docs/features/agent-chat/design.md` § Notices): `from` the worker's session title,
 kind `stopped`, and as its summary how it stopped, `finished its turn` or `its process ended`. Its id is
-`stop:<worker row id>:<epoch ms>`, the same for the `send` that follows a `sendIntoTurn` that resolved false.
+`stop:<worker row id>:<epoch ms>:<n>`, `n` counting the reports sent in the app run, the same for the `send` that follows a `sendIntoTurn` that resolved false.
 
 ## The manager's chat and notifications
 
@@ -247,8 +247,8 @@ the manager's agent as before, but is not drawn there. The user still sees that 
 through the manager's notifications, and never has to act on a worker directly. The manager's skill holds the other
 half: its replies carry outcomes and what the user owes (`auri:managing-workers` § Speaking for your workers).
 
-- **Hiding**: the `managers` plugin tells chat, through `addNoticeHiding`, that every manager row hides notices. A
-  row tagged a manager hides them from the tag on, the demo step's managers included, and an untagged row draws them
+- **Hiding**: the `managers` plugin tells chat, through `addNoticeHiding`, that every real manager row hides notices (the demo step's managers hide none). A
+  row tagged a manager hides them from the tag on, and an untagged row draws them
   again. The senders fill a notice on every message they send any row, so a worker's chat draws them as before.
 - **Notifications**: main keeps a `ManagerNotification` (`id`, `at`, `from`, `kind`, `summary`, `takenIn`) for each
   notice chat reports sent to a manager row (chat's `noticeSent`), with `takenIn` false, and sets `takenIn` once chat

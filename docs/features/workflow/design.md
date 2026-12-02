@@ -355,7 +355,7 @@ plugin, or a user's override in `layouts/workflow/<name>/`, set by the plugin's 
   turn and its subagents; those tasks' Working outranks it while they run.
 - **Paused run** — sets nothing of its own. Needs you comes only from what blocks on the user: an open round or primer,
   and a permission prompt.
-- **Row chip** — a row part (sessions' `addRowPart`): the built-in layouts draw the workflow's badge (one letter, such as S, M or L,
+- **Row chip** — a row part (sessions' `addRowPart`): the built-in layouts draw the workflow's badge (a short code, such as S, M, L or Mg,
   in the workflow's `badgeColor`, default `accent`, with the full word in its tooltip), then the stage's label and
   the progress its stage gives the chip (`chipProgress`: make's build count, `Make 3/8`) as one tag toned by its status (`running`, pulsing, while running; `success` with a check when done; neutral while
   paused or ready), unless the row label says it, and the countdown. The row's own label shows no Working: this tag
@@ -367,7 +367,7 @@ plugin, or a user's override in `layouts/workflow/<name>/`, set by the plugin's 
   working, which counts background tasks too, or builds' building while a linked build runs), the chip ends on a
   running tag reading the highest-ranked running activity's word (`Working`, `Building`), pulsing, unless its stage tag
   is already running: so a busy session with no stage, or at a done or ready stage, still says what it does.
-  A session with a base draws the base's badge and stage tag first, then the claimed run's badge and stage tag as a
+  A session with a base draws the base's badge and stage tag first, then the claimed run's badge, in that run's own workflow's `badgeColor`, and stage tag as a
   second, smaller tag while that run draws a stage (`Mg Managing · 4 open  S Make 2/5`), then the running and
   Headless tags.
 - **Slim row chip** — on a row a section draws slim (a manager's worker), the chip part draws on the title line, after
@@ -380,7 +380,7 @@ plugin, or a user's override in `layouts/workflow/<name>/`, set by the plugin's 
 - **Composer strip** — a part above the Chat composer (chat's `addComposerPart`): the trail, the countdown, the main
   action and last the Headless chip, a toggle Tag reading `Headless` (accent while on, muted while off) that runs
   `workflow.toggleHeadless` (`Space w h`) on its session. While the session is headless its row's chip ends on an accent
-  `Headless` tag in every stage, idle and no workflow included. A stage outside the stepper keeps the status mark and line, since the trail does not show it. A session with a base draws its claimed run's strip while that run draws a stage, and otherwise the base's status mark and line (`Managing · 4 open`). Once a plan is
+  `Headless` tag in every stage, idle and no workflow included. A stage outside the stepper keeps the status mark and line, since the trail does not show it. A session with a base draws its claimed run's strip while that run draws a stage, and otherwise the base's status mark and line (`Managing · 4 open`), with no stepper. Once a plan is
   read the side pane holds the detail and the other actions, so a hidden pane leaves the trail, the main action and the
   `Space w` keys. Idle draws nothing.
 - **Side pane** — one section of the session hub beside the Chat tab's transcript (chat's `addSidePart`,

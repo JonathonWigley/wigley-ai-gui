@@ -217,7 +217,7 @@ everything it is owed.
 **Waking a resting manager.** A worker's `question`, `blocker`, `handoff` or `result` addressed to its manager, while
 the manager rests, starts the manager through `send` with the post's whole text, any other text owed to it leading. A
 manager whose process the user stopped in this app run (chat's `ChatSessionInfo.userStopped`) stays resting and is
-owed the post instead. A row restored at app start and not started since counts as not stopped, so it wakes. A
+owed the post instead. A start whose send rejects owes the post too while the manager's session lives, and owes nothing once that session ended. A row restored at app start and not started since counts as not stopped, so it wakes. A
 `result` reaches a manager only this way: a running manager gets the worker's stop report instead
 (`docs/features/managers/design.md` § Worker stop reports). No other post wakes a resting row: a resting worker is
 never woken, and what is held for it leads its next message. The forms answer copy wakes a resting manager on its own

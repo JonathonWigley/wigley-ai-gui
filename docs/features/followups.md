@@ -738,7 +738,45 @@ Duplication and drift with no user-visible defect.
   `src/plugins/managers/main/start.ts` is one long closure over the real, demo and published states, the change chain,
   the route, link notes, the rules tool, the exemptions, controls, stop reports and the demo. Eight tasks edited it, and
   its chain is testable only through the whole-part harness. Extract the state (`load`, `queued`, `commit`, `applied`,
-  `publish`, prune, `titleOf`) into `main/managers-model.ts`, and let `start.ts` compose collaborators over it.
+  `publish`, prune, `titleOf`) into `main/managers-model.ts`, and let `start.ts` compose collaborators over it. It grew
+  about 330 lines in the managers-gaps plan, so also lift the bases (`wantedBases`, `setBases` and the `sessions.activity`
+  read behind the Waiting on you stage) into `main/manager-bases.ts` and the notification recording (`noticeSent` and
+  `noticeTakenIn` into `managers.notifications`) into a notifications recorder.
+- **Chat write-shaping as a pure module** — *agent-ready*: `withSendPrefix`, `writtenMessageOf`, `sendPrefixTextOf`
+  and `tellPrefixes` in `src/plugins/chat/main/chat-sessions.ts` shape what a write carries and read no session state.
+  A pure module beside `notice-frame.ts` with a table test would hold them, and shrink the 5,800-line file.
+- **A restored noticed row never fires its notice events** — *needs a feature plan*: a row with a notice restored from
+  the saved queue after a relaunch writes later, but chat's once-per-row-and-id bookkeeping starts empty and the row's
+  `noticeSent` and `noticeTakenIn` do not fire for it, so a manager's notification for it stays not taken in. Decide
+  whether the restore reports the notice sent, or the write does.
+- **Windows candidates for the `intake` program** — *agent-ready*: `INTAKE_CANDIDATES` in `src/shared/platform.ts`
+  lists the same two names on every OS and no `.exe` or `.cmd` candidate. Check that Windows finds an installed
+  `intake` through the PATH × PATHEXT lookup (unchecked), else a manager's Initiatives show none there; add candidates
+  as the other Windows programs' lists do.
+- **Claude adapter idle compaction against owed send prefixes** — *needs a feature plan*: unchecked theory. An idle
+  harness compaction opens no turn, so a send prefix owed to the row may be asked for and written in a different order
+  than the compaction's end releases the held rows. Measure the order under the app's flags
+  (`docs/features/agent-chat/claude-stream.md` § Idle compaction) before changing it.
+- **Work-inbox and factory on the shared clock text** — *agent-ready*: `MONTHS` and the clock helpers in
+  `src/plugins/work-inbox/page/inbox-state.ts` and `src/plugins/factory/page/factory-model.ts` copy
+  `src/shared/clock-text.ts` (`clockTime`, `monthDayText`), which managers and the chatroom now use.
+- **Export the initiatives watch's run helper** — *agent-ready*: task 12 of the managers-gaps plan says the parse and
+  run helpers of `src/plugins/managers/main/initiatives-watch.ts` stay exported for the Checklist Fix plan's `session`
+  ledgers, but the `run` over `intake` is a closure inside `createInitiativesWatch`. The Checklist Fix plan exports it
+  when it needs it.
+- **Page pull-back routes match main's refusals** — *agent-ready*: a sent row still pulls back by click and Enter on
+  the page though main refuses it with a log, and the `chat.pullBackMessage` named command is not guarded by
+  `canPullBack`; `<Leader>cp` already skips sent rows. Align the routes with `pullsBack`.
+- **A failed first attach counts the replay once** — *agent-ready*: chat counts a replayed turn only when the row's
+  `processStarts` is 0 at its attach (`countsReplayedTurns`). A row first restored with a failed attach and attached
+  again later counts the first replay only, so its turn numbers can lag.
+- **An unhandled rejection in the forms start test** — *agent-ready*: `src/plugins/forms/main/start.test.ts` ends
+  `confirmsSlot_OpenConfirmAcrossARestart_StartClearsItsKey` with an unhandled `The session ended before the form was
+  answered…` from form-service `presentOpen`. Unchecked whether it predates the managers-gaps plan; handle the
+  rejection in the test's fake.
+- **Managers layout font nudges** — *agent-ready*: besides the worker chat's signed-off sizes, `layout.css` in
+  `src/plugins/managers/layouts/default/` keeps other `± 1px` size and spacing nudges (about lines 12, 21,
+  43-44, 173). Check each against the signed-off look in `docs/features/managers/mock.md`.
 - **One token-count formatter for layouts** — *agent-ready*: `tokenCount` in
   `src/plugins/managers/page/worker-line.ts` copies the agent box layout's formatter
   (`src/plugins/agent-strip/layouts/default/layout.js`). A `kit.tokenCount(tokens)` beside `BaseKit.duration` in

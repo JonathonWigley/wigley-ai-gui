@@ -405,7 +405,7 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   narrow for it), and while a config file is broken an error-tone Tag badge naming it; in the dev
   app, a neutral Dev tag at the start. The OS window buttons stay native.
 - **Activity bar:** L1, icons in groups split by a `border-default` hairline, the last group against the bar's bottom; the shown mode carries a 2px accent mark on its window-side edge, and a mode with a count above zero an `accent` dot on its icon. Resting the pointer for `activitybar-peek-delay` peeks the bar out over the content at `activitybar-expanded-width` with the floating shadow, each item then showing its title, its count as an accent pill and its key, and the Pin button at the bar's end; pinned, the bar keeps that width beside the content (`docs/features/activity-bar/design.md`).
-- **Side bar:** L1 dense glass. Sessions mode's rows sit first under each section a plugin registers at the top, as plain cards, then in project groups under Favorites and Recent sections, then flat under each other section a plugin registers (Retro), whose rows draw muted with a dashed accent edge. A plugin section's row may nest under a parent row of its section: the nested row is indented behind a `border-strong` vertical rule, and the parent's title line opens with a fold chevron (`chevron-down` open, `chevron-right` folded) that folds its nested rows away. A section may draw its nested rows slim: no card, a status dot, the title in regular weight and a Needs you Tag on the first line, and one `text-12` `fg-tertiary` line under it, ellipsized (the Managers section's workers). Rows are `row-tree` or `row-list`; hover fills with
+- **Side bar:** L1 dense glass. Sessions mode's rows sit first under each section a plugin registers at the top, as plain cards, then in project groups under Favorites and Recent sections, then flat under each other section a plugin registers (Retro), whose rows draw muted with a dashed accent edge. A plugin section's row may nest under a parent row of its section: the nested row is indented behind a `border-strong` vertical rule, and the parent's title line opens with a fold chevron (`chevron-down` open, `chevron-right` folded) that folds its nested rows away. A section may draw its nested rows slim: no card, a status dot, the title in regular weight, the row's Tags, other plugins' slim parts (the workflow chip, compact) and a Needs you Tag on the first line, and one `text-12` `fg-tertiary` line under it, ellipsized (the Managers section's workers). A section may draw its top rows brief: a card whose first line holds the title, the slim parts, the row's Tags and a Needs you Tag, with the status edge only beside that Tag, over a foot holding only the row parts' brief builds, the usage context line (the Managers section's managers). Rows are `row-tree` or `row-list`; hover fills with
   `list-hover-background`; the selected row takes `list-active-background` and `fg`; the keyboard
   cursor adds the focus ring. In a split whose panes each keep a selection (Settings mode, the docs
   tree, the primer popup's tasks and items columns), the pane without focus marks itself `is-pane-inactive` and its selected
@@ -560,11 +560,11 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   turn dividers and pending rows only: the agent's steps (tool calls, thinking, raw events) show in the **session
   hub**'s **activity dock**. The hub is a `264px` column beside the transcript, on `block-background` with a left `border-default` line, hidden in a Chat tab
   under `640px` and by `Space b h`. It stacks titled sections: each a `text-12` semibold `fg-tertiary` title with a
-  chevron and a tabular-numeral summary at its end, over its content; a click on the title collapses it, and a
+  chevron and a tabular-numeral summary at its end (`fg-tertiary`, or `accent` when its part sets the accent tone, as Worker chat's count does), over its content; a click on the title collapses it, and a
   `border-subtle` line parts the sections. The hub opens on the Session header, which has no title or chevron: the
   repo in `text-14` semibold with the branch beside it (a `git-branch` icon, the name in `text-11` mono, `fg-secondary`),
   the folder under them in `text-11` mono `fg-tertiary`, then Tags for each worktree (`accent`), the harness and the
-  model · effort (neutral), each ellipsized at the hub's width. Main agent holds the dock, Live the Game View the agent streams (its video at the hub's width, shrinking last, with a `text-12` `fg-secondary` line above it when something needs saying), Plan the workflow side pane,
+  model · effort (neutral), then the Tags other plugins set (the manager's `Answers forms`), each ellipsized at the hub's width. Main agent holds the dock, Live the Game View the agent streams (its video at the hub's width, shrinking last, with a `text-12` `fg-secondary` line above it when something needs saying), Plan the workflow side pane,
   Skills a chip per skill (the name in `text-11` mono on `card-background` under a `border-subtle` hairline, `radius-sm`)
   grouped under each namespace in `text-11` `fg-tertiary`, and Context the breakdown, its rows the largest five until
   its `fg-link` `+ 3 more` line shows them all. While the hub is not visible, the composer's **activity line** shows the dock's header on one line,
@@ -764,9 +764,9 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   `fg-tertiary`.
 - **Workflow:** three parts, each drawn by the `workflow` plugin's `default` layout for every workflow: the built-in Checklist flow
   and each workflow an agent plugin's `auri.json` declares (`docs/features/workflow/design.md`). The chip is one line under a session row: the
-  workflow's badge, one letter (`C` on the Checklist flow) in the workflow's `badgeColor`, a CSS colour or theme token (default `accent`), then the stage's word as a Tag in its status's tone (`running`, pulsing at
+  workflow's badge, a short code (`C` on the Checklist flow, `Mg` on the Manager flow) in the workflow's `badgeColor`, a CSS colour or theme token (default `accent`), then the stage's word as a Tag in its status's tone (`running`, pulsing at
   `duration-pulse`, while running; `success`, opening on a check, when done; neutral while paused or ready), unless the
-  row's label says it, and the countdown; an idle session draws no stage, and on a row too narrow for the chip the row's usage bar shrinks away first, then the chip's tag ellipsizes (on a footer narrow enough that the bar moves to the line below, the tag ellipsizes alone); a session that finished a turn with no
+  row's label says it, and the countdown; an idle session draws no stage, and on a row too narrow for the chip the row's usage bar shrinks away first, then the chip's tag ellipsizes (on a footer narrow enough that the bar moves to the line below, the tag ellipsizes alone); a session on a base flow draws the base's badge and stage tag, then the claimed run's badge, in that run's own workflow's `badgeColor`, and stage tag as a second tag one step smaller (`text-11`, regular weight); a session that finished a turn with no
   workflow started draws one error Tag, `No workflow`, in `status-error`, and while the session's row holds a running
   activity (chat's working: a turn, subagent or background task running) the chip ends on a running `Working` Tag,
   pulsing, unless its stage tag is already running; while the session is headless the chip ends on an `accent` `Headless`
@@ -776,7 +776,7 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   trail of step words with no marks, a `›` in `border-strong` between them, wrapping on a narrow pane: pending in
   `fg-tertiary`, done in `fg-secondary`, running in `accent` semibold with its word pulsing at `duration-pulse` (still
   under reduced motion), paused in `fg` semibold, ready in `accent` semibold. A stage outside the stepper draws its status
-  mark and line instead. Every stage's strip keeps the height of a line
+  mark and line instead, and so does a base with no claimed stage, which draws no stepper. Every stage's strip keeps the height of a line
   holding the action and starts on the composer's left edge; an idle session draws no strip. The side
   pane sits beside the transcript from the first read of a plan (a plan pane) or the agent's first checklist: the status mark and line (pending in `fg-tertiary`,
   running in `status-running`, ready in `accent`, paused in `status-warning`, done in `status-success`), the stage's

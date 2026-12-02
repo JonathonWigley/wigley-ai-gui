@@ -672,18 +672,18 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  goes by `send` at its idle turn end; a worker's question, blocker, handoff or result starts its resting manager
                  unless `ChatSessionInfo.userStopped`; every wake and post fills chat's `MessageNotice`, id `chatroom:<room>#<id>`), the per-row counts of unread asks to each main agent in each room's view
                  (`RoomView.rowAsks`, rewritten after a read that moved a cursor, `RoomService.onRead`), the dispatch
-                 and hand-back entries from `chat.agentEvent`, the main exports `addMirror` and `messagesOf` (`row-messages.ts`: every room's messages a row sent or received, or posted to no one in its session thread, up to a time), its self-test script and the `seed` drive action, `demo-rooms.ts`: the memory room a demo step holds),
+                 and hand-back entries from `chat.agentEvent`, the main exports `addMirror` and `messagesOf` (`row-messages.ts`: every room's messages a row sent or received, or posted to no one in its session thread, up to a time), its self-test script and the `seed`, `post` and `read` drive actions (`post` and `read` post and read as a given row's main agent), `demo-rooms.ts`: the memory room a demo step holds),
                  page/ (Chatroom mode, the row badge through sessions' `addRowPart`, the row activity: `asks you`, else
                  `chatroom <n>` for unread asks to the row's main agent, the layout preview),
                  layouts/ (its Layout contract and `default` layout); `docs/features/chatroom/design.md`
   managers/      manifest.ts (the `managers.toggleManager`, `managers.attach` and `managers.toggleAnswers` commands,
-                 keys `<Leader>bm`, `<Leader>ba` and `<Leader>bf`, and the `layout`, `model` and `effort` settings),
+                 keys `<Leader>bm`, `<Leader>ba` and `<Leader>bf`, the page commands `managers.toggleHubFold` (the parked or done initiatives fold) and `managers.showAllWorkerChat` (every held message of the Worker chat), which act on their run's target, else the focused pane's session, and the `layout`, `model` and `effort` settings),
                  contract.ts (`ManagersState`: each manager with its Answers forms switch and worker rules, each
                  worker's manager; the `managers.state` slot; `Initiative` and the `managers.initiatives` slot; `ManagerNotification` and the `managers.notifications` slot; the
                  `released` event and `ManagersChannel`), main/ (the initiatives reader (`intake-state.ts`: the pure parse of
                  `intake ledgers --json` and `intake show --json`; `initiatives-watch.ts`: runs them and watches the ledgers,
                  read only, as unity-pool's pool watch; the ledger keyed to the manager row by session title), the
-                 Manager flow set on each manager row through workflow's `setBase` (`manager-flow.ts`: its stage and open count), the
+                 Manager flow set on each manager row through workflow's `setBase` (`manager-flow.ts`: its stage and open count; main reads each manager row's top activity from `sessions.activity` for the stage's Waiting on you), the
                  roles and links in `managers.json` (`managers-state.ts`, `managers-store.ts`), a launch's
                  `startedBy` linking the new row as its starter's worker, the end of a link at the close of either
                  row, the presenter route that sends a worker's forms to its running manager for review, with its
@@ -691,7 +691,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  review at `after-user`, the nudge at `turn-end`, a worker's turn end); the worker stop report
                  (`stop-reports.ts`: a running manager hears each worker turn end that owns no open form, each report carrying a `stopped` notice);
                  the manager's notifications (`notifications.ts`: each notice chat's `noticeSent` reports to a manager row, taken in at
-                 `noticeTakenIn`, the newest 50 per manager saved in `managers.json`; every manager row hides notices through chat's `addNoticeHiding`);
+                 `noticeTakenIn`, the newest 50 per manager saved in `managers.json`; every real manager row hides notices through chat's `addNoticeHiding`);
                  the manager controls (`manager-controls.ts`: the tag sets the row's model and effort from
                  `managers.model` and `managers.effort` through chat's `pickControl`); the clear-and-make and close exemptions
                  (`make-exemption.ts` and `close-exemption.ts`, through agent-commands' `addRiskyExemption`: a manager's
@@ -706,7 +706,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  (`briefTopRows`: a high-level card), a manager session's hub sections through chat's `addSidePart`
                  (`hub-sections.ts`: Initiatives, each open ask with its workers from `initiatives-model.ts`, and
                  Worker chat, the manager's notifications as a running conversation from `worker-chat-model.ts`, folded
-                 by default), the manager's Needs you told to main for its Manager flow stage, the `Answers forms` tag in the hub header through chat's `setHeaderTag`, the `at manager` row activity, the
+                 by default), the `Answers forms` tag in the hub header through chat's `setHeaderTag`, the `at manager` row activity, the
                  commands and the manager picker, the toast of a manager's end, the demo step), layouts/ (its Layout
                  contract and `default` layout); `docs/features/managers/design.md`
   builds/        manifest.ts, contract.ts (the `BuildBackend` seam, `BackendKind`,
@@ -990,7 +990,7 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   its own key scope until it hands the cursor back.
 - **A side part** is what a plugin draws in the session hub beside the Chat tab's transcript, through the `chat` page
   export `addSidePart`: a composer part's shape plus a `title` and an `order`, and `build` also gets a handle that sets
-  the section's summary. Chat draws each part's section frame, keeps its collapse and sizes the hub by a drag on its start edge or by Alt+Shift+h/l while the hub has the keys. The workflow plugin's side pane (one section per workflow, a plan pane or a checklist as the workflow's `sidePane` declares),
+  the section's summary. Chat draws each part's section frame, with the summary the part sets (`setSummary(text, 'accent')` draws it in the accent), keeps its collapse (a part marked `startsCollapsed` starts folded, and `uiState`'s `expanded-sections` keeps the part ids the user opened) and sizes the hub by a drag on its start edge or by Alt+Shift+h/l while the hub has the keys. The workflow plugin's side pane (one section per workflow, a plan pane or a checklist as the workflow's `sidePane` declares),
   the agent-skills plugin's list, the context-sources plugin's breakdown and the live-view plugin's stream are four. A part marked `shrinksLast` keeps its height while the others give theirs up, and one marked `keepsHeight` (the workflow's side pane) keeps its height ahead of every other, a `shrinksLast` one included. A side part takes no key scope and no stop: the hub is a pane of chat's
   own (Alt+l from the transcript or the box), whose cursor walks the section heads chat draws, `Enter` or `l`
   folding one.

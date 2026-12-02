@@ -60,6 +60,7 @@ Settings mode: every setting, grouped by plugin, each with its description.
 - Python 3 with the standard library only: the MCP relay, the hooks and the docs index run on it. The
   `programs.python` setting names it when the default lookup does not find it.
 - git.
+- The `intake` command on `PATH` or in `~/.local/bin`, for a manager session's Initiatives; without it they show none.
 - The GitHub CLI (`gh`), logged in, for the Board's suggested moves from pull requests; without it those suggestions
   are skipped.
 
