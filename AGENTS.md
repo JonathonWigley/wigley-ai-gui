@@ -663,7 +663,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  thread, from a session others report to, addressed to another such session, or a question, blocker or handoff from a
                  session that reports to the row, addressed to the row — reaches its target
                  whole and at once, any kind, by `sendIntoTurn` into a running turn, else `send`), the dispatch
-                 and hand-back entries from `chat.agentEvent`, the main exports `addMirror` and `messagesOf` (`row-messages.ts`: every room's messages a row sent or received up to a time), its self-test script and the `seed` drive action, `demo-rooms.ts`: the memory room a demo step holds),
+                 and hand-back entries from `chat.agentEvent`, the main exports `addMirror` and `messagesOf` (`row-messages.ts`: every room's messages a row sent or received, or posted to no one in its session thread, up to a time), its self-test script and the `seed` drive action, `demo-rooms.ts`: the memory room a demo step holds),
                  page/ (Chatroom mode, the row badge through sessions' `addRowPart`, the row activity, the layout preview),
                  layouts/ (its Layout contract and `default` layout); `docs/features/chatroom/design.md`
   managers/      manifest.ts (the `managers.toggleManager`, `managers.attach` and `managers.toggleAnswers` commands,

@@ -243,8 +243,8 @@ message except its own human posts. The first adapter named is Telegram (forum t
 minute per group, bots largely blind to each other's posts) and then Discord (a webhook per room with a per-message
 username, 2,000-character messages, a gateway bot to read); neither is built, and no mirror ships.
 
-A second main export, `messagesOf(rowId, untilMs)`, lists every room's messages the row sent or received at or before
-`untilMs`, oldest first; auto-retro reads it to write a retro's request file.
+A second main export, `messagesOf(rowId, untilMs)`, lists every room's messages at or before `untilMs` that the row
+sent, that name it in `to`, or that a non-system participant posted to no one in the row's session thread, oldest first; auto-retro reads it to write a retro's request file.
 
 ## Store
 

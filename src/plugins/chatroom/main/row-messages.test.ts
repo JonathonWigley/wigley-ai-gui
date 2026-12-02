@@ -4,6 +4,7 @@ import {
   type RoomMessage,
   SYSTEM_PARTICIPANT,
   sessionThread,
+  USER_PARTICIPANT,
 } from '../contract';
 import { rowMessages } from './row-messages';
 
@@ -89,7 +90,7 @@ describe('rowMessages', () => {
       expected: ['game 3'],
     },
     {
-      case: "another row's post to the whole thread",
+      case: "another row's untargeted post in the row's session thread",
       byRoom: {
         game: [
           message('game', 1, {
@@ -99,6 +100,50 @@ describe('rowMessages', () => {
           }),
         ],
       },
+      rowId: 'rA',
+      untilMs: 200,
+      expected: ['game 1'],
+    },
+    {
+      case: "the user's untargeted word in the row's session thread",
+      byRoom: {
+        game: [
+          message('game', 1, {
+            from: USER_PARTICIPANT,
+            thread: sessionThread('rA'),
+            userWord: true,
+            at: 110,
+          }),
+        ],
+      },
+      rowId: 'rA',
+      untilMs: 200,
+      expected: ['game 1'],
+    },
+    {
+      case: "an untargeted post in another row's session thread",
+      byRoom: {
+        game: [
+          message('game', 1, {
+            from: USER_PARTICIPANT,
+            thread: sessionThread('rB'),
+            userWord: true,
+            at: 110,
+          }),
+          message('game', 2, {
+            from: quiet,
+            thread: sessionThread('rB'),
+            at: 120,
+          }),
+        ],
+      },
+      rowId: 'rA',
+      untilMs: 200,
+      expected: [],
+    },
+    {
+      case: 'an untargeted post in a shared thread',
+      byRoom: { game: [message('game', 1, { from: peer, at: 110 })] },
       rowId: 'rA',
       untilMs: 200,
       expected: [],

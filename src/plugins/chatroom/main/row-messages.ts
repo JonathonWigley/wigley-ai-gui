@@ -1,9 +1,10 @@
 import { compareText } from '../../../shared/key-hints';
-import type { RoomMessage } from '../contract';
+import { type RoomMessage, sessionThread } from '../contract';
 import type { RoomService } from './room-service';
 
-// Every room's messages the row sent or received at or before `untilMs`,
-// ordered by `at`, then room name, then id. Rejects when a room read rejects.
+// Every room's messages at or before `untilMs` that the row sent, that name it
+// in `to`, or that a participant other than the system posted to no one in the
+// row's session thread, ordered by `at`, then room name, then id. Rejects when a room read rejects.
 export async function rowMessages(
   source: Pick<RoomService, 'rooms' | 'messages'>,
   rowId: string,
@@ -20,8 +21,11 @@ export async function rowMessages(
 }
 
 function isRowMessage(message: RoomMessage, rowId: string): boolean {
-  return (
-    message.from.rowId === rowId ||
-    message.to.some((participant) => participant.rowId === rowId)
-  );
+  const isFromRow = message.from.rowId === rowId;
+  const isToRow = message.to.some((participant) => participant.rowId === rowId);
+  const isUntargetedInRowThread =
+    message.from.kind !== 'system' &&
+    message.to.length === 0 &&
+    message.thread === sessionThread(rowId);
+  return isFromRow || isToRow || isUntargetedInRowThread;
 }
