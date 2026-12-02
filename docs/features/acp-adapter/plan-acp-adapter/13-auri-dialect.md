@@ -34,7 +34,8 @@ Consumes:
 - `AcpClient.extension(method: string, params: unknown): Promise<unknown>`, `sessionNewParams`, `promptParams`,
   `initializeParams`, `requestLine` ← 08 (`wire/acp-client.ts`, `wire/json-rpc.ts`)
 - `InitializeResult`, `Meta`, `ACP_METHOD` ← 08 (`wire/acp-schema.ts`); `acpControls` ← 08 (`main/acp-controls.ts`)
-- `ControlsStore.record(harnessId, profileDir, controls)` ← 11 (`main/controls-store.ts`)
+- `ControlsStore.record(harnessId, configDir, controls)` ← 11 (`main/controls-store.ts`); `configDir` is 11's
+  `configFolder(profileDir)`
 - `AURI_ENTRY` ← 08 (`src/plugins/acp/contract.ts`)
 - tree: `AgentStart`, `UserMessage`, `HostedSpawn` contracts as task 12 reads them; `MAIN_AGENT_ID`
   (`src/contracts/agent.ts`)
@@ -154,7 +155,7 @@ Decisions:
   `end_turn` and 10 ends its turn as any other.
 - **Controls** (design § Controls). `auriInitializeControls(result)` = `acpControls(meta.auri.controls.modes,
   meta.auri.controls.configOptions)` from `result.agentCapabilities._meta`, null when absent. On a live `initialize`
-  result in an active session the harness calls `controlsStore.record(entry.id, profileDir, controls)` with it (design:
+  result in an active session the harness calls `controlsStore.record(entry.id, configFolder(profileDir), controls)` with it (design:
   "keeps the last ones per profile, and refreshes them on each start"); the `session/new` result's controls follow
   through 10 and 12 as for any agent. Auri answers `session/set_mode` and `session/set_config_option` with -32602 until
   its entry 2.5; 10 logs the refusal and the control keeps its value. The mode's role comes from `category` and the

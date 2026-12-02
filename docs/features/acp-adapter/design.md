@@ -134,7 +134,7 @@ The adapter has its own decoder and fold, beside the Claude ones and sharing the
 |---|---|
 | `agent_message_chunk` / `agent_thought_chunk` | One assistant or thinking entry per `messageId`, which is Auri's stream id, else one per turn. `_auri/stream_discarded {messageId}` removes it. Auri's `_auri/message_completed {messageId, text}` makes it final with the full text. A plain agent's entry is final when the next `messageId` starts or when the turn ends. |
 | `tool_call` / `tool_call_update` | A tool entry keyed by `toolCallId`. The name comes from the standard `name` field, or from `title` when that is absent, and the agent comes from `_meta.auri.agentId`. Kind, status, input and result follow, and `edit` locations become file-written events. |
-| `plan` | The plan / todo agent event. |
+| `plan` | A plan entry of kind `<harness id>:plan`. The contract has no plan agent event, so none is sent. |
 | `available_commands_update` | `commands` |
 | `usage_update` | Usage of the main agent: context tokens and window. Cost is added to the turn result. |
 | notice, compaction and subagent updates | Notice entries, compaction entries and agent events |
@@ -204,7 +204,8 @@ A line the fold doesn't know becomes a `raw` entry, so nothing on the wire is si
     quotes.
   - Exit 0 is the answer; exit 1 (a turn not completed) and 2 (a failure) reject with stderr's last lines.
   - Instructions longer than a command line go through `--system-file`, written to a temp file the adapter removes.
-  - A line that starts with `/` would run as a command, so the adapter rejects such a prompt rather than send it.
+  - Auri reads a command token wherever a `/<name>` starts the line or follows whitespace
+    (`commands.md` § How a line reads), so the adapter rejects a prompt holding such a token rather than send it.
   - A plain ACP agent rejects with a reason that names the agent.
 - `planUsage`: none.
 - `configRoots`, `installedPlugins` and `projectConfigFolder` come from the dialect: Auri's `.auri` and its

@@ -151,8 +151,8 @@ Decisions:
   deps.dialect?.dialect ?? null }`. 11's interim `logIn` stands; this task builds no terminal route.
 - **toolUseIdOf.** Reads `meta[dialect.toolUseIdKey]` when it is a string; null for a plain entry (design: the key
   comes from the dialect).
-- **startControls and capControls.** `startControls()` = the controls store's list for `entry.id` and the entry's
-  first profile's `configDir`, each `value` set to null; `[]` when none is stored. `capControls(controls, cap)` =
+- **startControls and capControls.** `startControls()` = the controls store's list for `entry.id` and 11's
+  `configFolder(null)` (the entry's first profile's folder, expanded), each `value` set to null; `[]` when none is stored. `capControls(controls, cap)` =
   `capPermission(controls, cap, { controlId: ACP_MODE_CONTROL_ID, order, launchDefault })` where `order` is the stored
   mode control's choices in the agent's listed order, read as least to most permissive, and `launchDefault` is that
   control's stored value, else its first choice; with no stored mode control, `controls` is returned as a copy. ACP
@@ -208,7 +208,7 @@ Decisions:
   logged (the fold's `<method> refused: <message>`; design § Controls). `request.permissions === 'auto'` on a plain
   agent sends `setMode(sessionId, 'auto')` when the reported modes list an `auto` mode, and logs `acp: <label> has no
   auto mode; the session starts in <current mode>` otherwise; a mode named in `request.controls` wins over it. Each
-  `controls` effect a running process reports is also `controlsStore.record(entry.id, profileDir, controls)`.
+  `controls` effect a running process reports is also `controlsStore.record(entry.id, configFolder(profileDir), controls)` (11's `configFolder`).
 - **send.** `requireRunning()`. The returned id is `user-<peer.nextRequestId()>`, the id the fold gives the prompt's
   user entry (10), read before the request is made. The prompt is `promptParams(state.sessionId, message, {
   instructions: <first prompt only, see above>, meta: null })` through `client.prompt`; its response is read by the

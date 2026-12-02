@@ -2,7 +2,7 @@
 
 Status: not started
 Type: Task
-Rung: hard · many calls over short-lived agent processes, each with its own capability gate, timeout and failure text, plus a persisted store
+Rung: deep · short-lived agent processes with kill timers that race their close, each call with its own capability gate and failure text, plus a persisted store with ordered writes (lifecycle and save data)
 Wave: 2 · Depends on: 07, 08
 Plan: [plan.md](plan.md)
 
@@ -62,12 +62,12 @@ Produces:
     Promise<CommandRun>`
   - `export interface AcpConnection { client: AcpClient; initialized: InitializeResult; lines: readonly PipeLine[] }`
   - `export function withAcpConnection<T>(deps: AgentRunDeps, entry: AcpAgentEntry, profileDir: string | null, cwd:
-    string, use: (connection: AcpConnection) => Promise<T>): Promise<T>`
+    string, signal: AbortSignal | null, use: (connection: AcpConnection) => Promise<T>): Promise<T>`
 - in `src/plugins/acp/main/controls-store.ts`:
   - `export const CONTROLS_FILE = 'controls.json';`
-  - `export interface ControlsStore { controls(harnessId: string, profileDir: string | null): SessionControl[];
-    record(harnessId: string, profileDir: string | null, controls: readonly SessionControl[]): void; flushed():
-    Promise<void> }`
+  - `export interface ControlsStore { controls(harnessId: string, configDir: string): SessionControl[];
+    record(harnessId: string, configDir: string, controls: readonly SessionControl[]): void; flushed():
+    Promise<void> }` — `configDir` is the profile's expanded config folder, `configFolder(profileDir)`
   - `export function loadControlsStore(deps: { data: Pick<Files, 'read' | 'write' | 'stat'>; log: PluginLog }):
     Promise<ControlsStore>`
 - in `src/plugins/acp/main/acp-outside.ts`:
@@ -98,36 +98,49 @@ Decisions:
 - **`withAcpConnection`** (every outside call that speaks ACP) spawns `entry.command`'s found program with its leading
   args and `entry.args`, in `cwd`, under `agentEnv`. One `createJsonRpcPeer({ write, firstRequestNumber: 1,
   onRequest, onNotification })` speaks over it: `write` sends the line plus `\n` and records it in `lines` as
-  `{ seq, dir: 'in', at: clock.now(), text }`; each stdout line (split on `\n`, a trailing `\r` dropped, empty lines
-  skipped) is recorded as `dir: 'out'` and passed to `peer.receive`. `seq` counts from 1 over both. An agent
-  request goes to `routeAgentRequest`, and a permission request is answered `permissionResult(null)` (cancelled):
-  nobody is there to answer it. It calls `client.initialize()`, then `use`, then ends stdin and waits for `closed`
-  up to `KILL_GRACE_MS`, then `kill('SIGKILL')`. The whole call is bounded by `OUTSIDE_TIMEOUT_MS`: past it the
-  process is killed (`SIGTERM`), the peer closed, and the call rejects `<label> did not answer within 15 s`. A
-  `closed` before the call is done closes the peer with `<label> exited (<code or signal>): <last non-empty stderr
-  line>` (just `<label> exited (<code or signal>)` with no stderr), which rejects every pending request with that
-  text. The result of `use` is returned, or its rejection passed on, after the process is gone.
+  `{ seq, dir: 'in', at: clock.now(), text }`. stdout chunks are joined into lines: the text after the last `\n` of a
+  chunk is carried to the next chunk, and a carried tail is taken as a last line when the process closes. Each line
+  has a trailing `\r` dropped; an empty line is skipped; every other line is recorded as `dir: 'out'` and passed to
+  `peer.receive`. `seq` counts from 1 over both. An agent request goes to `routeAgentRequest`, and a permission
+  request is answered `permissionResult(null)` (cancelled): nobody is there to answer it.
+  - **Order.** It calls `client.initialize()`, then `use`. The `OUTSIDE_TIMEOUT_MS` timer runs from the spawn until
+    `use` settles, and is cleared then. Past it the call rejects `<label> did not answer within 15 s`, and the process
+    gets `kill('SIGTERM')` at once.
+  - **Stop.** `signal` aborted (at the call or later) rejects `the connection was stopped` and the process gets
+    `kill('SIGTERM')` at once; a signal already aborted at the call spawns nothing. Only `logIn` passes a
+    signal; every other call passes null.
+  - **Early close.** A `closed` before `use` settles closes the peer with `<label> exited (<code or signal>): <last
+    non-empty stderr line>` (just `<label> exited (<code or signal>)` with no stderr), which rejects every pending
+    request with that text.
+  - **Tail.** Every way out runs the same tail: `use` resolving, `initialize` rejecting (a version other than 1, an
+    error answer, a malformed result), `use` rejecting, the timeout, the stop and the early close. The tail closes the
+    peer, ends stdin, waits for `closed` up to `KILL_GRACE_MS`, then sends `kill('SIGKILL')`, and clears every timer.
+    The result of `use` is returned, or the first rejection passed on, once the tail has ended.
 - **Capability gates** (design: "Without them, each returns nothing"). `list` = `initialized.agentCapabilities
   ?.sessionCapabilities?.list` non-null; `load` = `initialized.agentCapabilities?.loadSession === true`.
 - **`listSessions(projectDir, profileDir)`**: without `list`, `[]`. Else pages `session/list { cwd: projectDir,
   cursor }` while `nextCursor` is a non-empty string, at most 50 pages; keeps the sessions whose `cwd`
   `paths.samePath`s `projectDir`, the first of a repeated `sessionId` only, each as `{ sessionId, title:
   titleOf(info.title), modified }`, `modified` = `Date.parse(updatedAt)` when that is a finite number, else 0;
-  sorted newest `modified` first (stable). `titleOf` collapses each whitespace run to one space, trims, cuts to 80
-  characters, and gives `Untitled session` for null, missing or empty. Any failure (program not found, a run
+  sorted newest `modified` first (stable). `titleOf` collapses each whitespace run to one space, trims, keeps a title
+  of up to 80 characters as it is, cuts a longer one to its first 79 characters and `…` (the `PastSession`
+  contract), and gives `Untitled session` for null, missing or empty. Any failure (program not found, a run
   error, a timeout, an error response) is logged as `log('acp', '<label>: listing sessions failed: <message>')` and
   answers `[]`: a list call that rejects would flood chat's project list for an agent not installed.
 - **`listProjects(profileDir)`**: without `list`, `[]`. Else pages `session/list {}` (no `cwd`) the same way, groups
   sessions by `cwd` (paths that `samePath` each other are one group, under the first spelling seen), each group's
   `modified` its newest session's, newest first. The connection runs in `homeDir`. Failure: logged, `[]`.
 - **`sessionName(sessionId, projectDir, profileDir)`**: without `list`, null. Else lists as `listSessions` does
-  (without the title fallback) and answers the matching session's collapsed `title`, or null when it has none; no
-  matching session rejects `<label> has no saved session <sessionId> in <projectDir>`.
+  (without the title fallback, and not cut: the name is the agent's whole title, whitespace collapsed) and answers
+  the matching session's title, or null when it has none; no matching session rejects `<label> has no saved session
+  <sessionId> in <projectDir>`. The listing here does not swallow a failure: a program not found, a run error, a
+  timeout or an error response rejects with its own message, so the user reads the real cause.
 - **`history(sessionId, projectDir, profileDir, before)`**: `before` non-null answers `[]` without a run. Chat passes
   `before` only on attach, and a hosted ACP process's own log already holds the `session/load` replay that the
   attach replays, so every entry before it is already shown. Without `load`, `[]`. Else `session/load { sessionId,
-  cwd: projectDir, mcpServers: [] }`, then `historyEntries(lines)` over every recorded line from the `session/load`
-  request line on, its response included. A `-32002` error rejects `<label> has no saved session <sessionId> in
+  cwd: projectDir, mcpServers: [] }`, then `historyEntries(lines)` over every recorded line of the connection, from
+  the `initialize` request through the `session/load` response: the `initialize` result turns on the entry's
+  dialect in the fold (task 10 § History). A `-32002` error rejects `<label> has no saved session <sessionId> in
   <projectDir>`; any other failure rejects with its message.
 - **`lastUsage(sessionId, projectDir, profileDir)`**: without `load`, null. Else the same `session/load`, then a scan of
   the recorded `out` lines: the last `session/update` whose `update.sessionUpdate` is `usage_update`, after the last
@@ -143,27 +156,34 @@ Decisions:
 - **`accountStatus(profileDir)`**, Auri: `runAgentCommand(['auth', 'status', '--json'], { cwd: homeDir, signal:
   null, timeoutMs: OUTSIDE_TIMEOUT_MS })` on every call, nothing cached (`method` can change between calls). Exit 0
   with a JSON object whose `signedIn` is a boolean answers `{ signedIn, account }`, `account` = `API key` for
-  `method: 'api_key'`, `OAuth` for `o_auth`, null for anything else or when signed out. Any other outcome rejects
-  `Auri auth status failed: <last non-empty stderr line, else "exit <code>">`. Plain: `{ signedIn: true, account:
+  `method: 'api_key'`, `OAuth` for `o_auth`, null for anything else or when signed out. A rejection from
+  `resolveAgentProgram` or `runAgentCommand` (not found, a start error, a timeout) passes on unchanged: it already
+  names the agent. Another exit code, or stdout that is not such an object, rejects `Auri auth status failed: <last
+  non-empty stderr line, else "exit <code>">`. Plain: `{ signedIn: true, account:
   null }` with no run (design: a plain ACP agent reports no account; signed out would block every start).
-- **`logIn(profileDir, events)`**. Provisional, the user's answer pending (plan.md § Decisions, choice 1 of the
-  sign-in question): `AgentHarness.logIn` gets only `LogInEvents` (`link`, `ended`), so the sign-in names the command
-  for the user to run in any terminal. This task ships: Auri ends at once (a later microtask) with `{ status: null, error: 'Sign
+- **`logIn(profileDir, events)`** (plan.md § Decisions, Sign-in): `AgentHarness.logIn` gets only `LogInEvents`
+  (`link`, `ended`), so the sign-in names the command for the user to run in any terminal. This task ships: Auri ends at once (a later microtask) with `{ status: null, error: 'Sign
   in from a terminal: <command line>' }`, the command line being `auri auth add anthropic`, prefixed `AURI_HOME=<dir>
   ` when `profileDir` is non-null. Plain: `withAcpConnection` in `homeDir`, then the first `authMethods` entry: a
   `terminal` method ends `{ status: null, error: 'Sign in from a terminal: <command> <args joined by spaces>' }`; an
   agent method (no `type`, or `agent`) calls `authenticate(id)` and ends `{ status: { signedIn: true, account: null
   }, error: null }`, or `{ status: null, error: <message> }` on a rejection; no methods ends `{ status: null, error:
-  '<label> offers no sign-in' }`. `cancel` kills the run and ends `{ status: null, error: 'Sign-in cancelled' }`;
-  `sendCode` does nothing. `ended` fires once.
+  '<label> offers no sign-in' }`. The plain route holds an `AbortController` and passes its `signal` to
+  `withAcpConnection`; `cancel` aborts it, which kills the run (`SIGTERM`), and ends `{ status: null, error: 'Sign-in
+  cancelled' }`; `cancel` after `ended` does nothing. `sendCode` does nothing. `ended` fires once.
 - **`logOut(profileDir)`**: Auri rejects `Auri has no sign-out: remove the credential with auri auth remove <id>`.
   Plain: `withAcpConnection`; `agentCapabilities.auth.logout` non-null calls `client.logout()`, else rejects
   `<label> offers no sign-out`.
 - **`planUsage`** rejects `<label> reports no plan usage` (design: none).
 - **`ask(request)`**, Auri (design § Outside a session):
-  - A prompt whose first non-whitespace character is `/` rejects `An ask cannot start with "/": Auri would run it
-    as a command`. Line breaks (`\r\n`, `\n`, `\r`) in the prompt become one space each: `--prompt` takes one line,
-    and a `.cmd` launch on Windows cannot pass a line break.
+  - Line breaks (`\r\n`, `\n`, `\r`) in the prompt become one space each: `--prompt` takes one line, and a `.cmd`
+    launch on Windows cannot pass a line break.
+  - Auri reads a command token wherever `/` starts the line or follows whitespace, and runs it when the word after
+    it is a command name, built-in or from the profile's `Commands` config (`commands.md` § How a line reads). A
+    command name is letters, digits, `-` and `_`, starting with a letter or digit, matched ignoring case. The adapter
+    cannot know the profile's config commands, so the folded prompt rejects when any whitespace-separated token
+    matches `/^\/[A-Za-z0-9][A-Za-z0-9_-]*$/`: `An ask cannot hold "<token>": Auri would run it as a command`, naming
+    the first such token. A path such as `/etc/hosts` is no such token, since `/` is not a name character.
   - No temp folder rejects `no temp folder to run the ask in`. The run's folder is
     `<tempFolders[0]>/auri-ask-<randomUuid()>`, made first and removed once the process has closed; a failed removal
     is logged and changes nothing.
@@ -176,15 +196,16 @@ Decisions:
     failed (exit <code>): <the last 3 non-empty stderr lines joined by " / ">`, or `Auri's ask failed (exit <code>)`
     when stderr is empty.
   - Plain: rejects `<label> has no one-shot ask outside a session` without a run.
-- **`controls(profileDir)`** answers `controlsStore.controls(entry.id, profileDir)`: [] when the agent never reported
-  any on that profile (design § Controls).
+- **`controls(profileDir)`** answers `controlsStore.controls(entry.id, configFolder(profileDir))`: [] when the agent
+  never reported any on that profile's folder (design § Controls).
 - **`probeControls(profileDir)`**, Auri only (plain resolves at once): `withAcpConnection` in `homeDir`, reads
-  `initialized._meta.auri.controls` (`{ modes, configOptions }`), maps it with `acpControls`, and records a non-empty
-  result with `controlsStore.record`. Never rejects: a failure is logged `<label>: reading controls failed:
+  `initialized.agentCapabilities?._meta?.auri?.controls` (`{ modes, configOptions }`, acp.md § Session), maps it with
+  `acpControls`, and records a non-empty result with `controlsStore.record(entry.id, configFolder(profileDir), …)`. Never rejects: a failure is logged `<label>: reading controls failed:
   <message>`. Task 12 calls it once per profile at plugin start and at each start of a session, and calls `record`
   itself with the controls a running process reports.
 - **Controls store** (`controls-store.ts`, in the plugin's data folder, `controls.json`): `{ version: 1, harnesses: {
-  [harnessId]: { [profileDir ?? '']: SessionControl[] } } }`. `loadControlsStore` reads the file once: `stat` null →
+  [harnessId]: { [configDir]: SessionControl[] } } }`. The key is the expanded config folder, not the profile
+  setting as written: `null`, `~/.auri` and `/home/u/.auri` are one folder for Auri, so they share one list. `loadControlsStore` reads the file once: `stat` null →
   empty, no log; unparsable JSON, another `version`, or a non-object `harnesses` → empty, logged `controls.json is
   unreadable; starting empty`. A control is kept only when `id` and `label` are strings, `choices` is an array of `{
   value: string, label: string }`, `value` is a string or null and `role` is absent or a string; any other control is
@@ -224,34 +245,51 @@ tree's POSIX paths; `clock.now()` scripted to count up by 10 from 1000):
     ms → stdin ended, no kill; the process stays open past 2000 ms → `kills` `['SIGKILL']`; no answer to `initialize`
     for 15 000 ms → `kills` `['SIGTERM']`, rejects `Auri did not answer within 15 s`; the process closes with code 2
     and stderr `boom\n` before answering → rejects `Auri exited (2): boom`; a `session/request_permission` request
-    `7` from the agent → the line `{"jsonrpc":"2.0","id":7,"result":{"outcome":{"outcome":"cancelled"}}}` written.
+    `7` from the agent → the line `{"jsonrpc":"2.0","id":7,"result":{"outcome":{"outcome":"cancelled"}}}` written;
+    `initialize` answered `{ protocolVersion: 2 }` → rejects `the agent speaks ACP version 2; the app speaks 1`, `use`
+    never called, stdin ended; `use` rejecting `nope` → rejects `nope` after stdin ended; `use` resolving at 14 500
+    ms and the process closing at 15 500 ms → resolves (the timer was cleared when `use` settled); the signal aborted
+    before `initialize` is answered → `kills` `['SIGTERM']`, rejects `the connection was stopped`; a signal aborted
+    before the call → no spawn, rejects `the connection was stopped`.
+  - `withAcpConnection_Stdout_JoinsChunksIntoLines: $label` — rows: the `initialize` result line split across two
+    `stdout` calls → one `out` line, `initialize` resolves; two lines in one chunk → two `out` lines; a last line with
+    no `\n` before `closed` → recorded as a line; a line ending `\r\n` → recorded without the `\r`.
 - `acp-outside.test.ts` (Auri rows use `AURI_ENTRY`; plain rows an entry `{ id: 'fake-acp', label: 'Fake ACP',
   command: 'fake-acp', args: [], profileEnv: 'FAKE_HOME', profiles: [], dialect: null }`):
   - `listSessions_Answers_FiltersSortsAndTitles: $label` — rows: no `sessionCapabilities.list` → `[]`, only
     `initialize` written; two pages (`nextCursor: 'c2'` then none) with sessions in `/p` (`updatedAt`
     `2026-01-02T00:00:00Z`, title `  Fix\n the   bug `), `/p/` (`2026-01-03T00:00:00Z`, title null), `/q` → two
     sessions, newest first, titles `Untitled session` and `Fix the bug`, `modified` `Date.parse` of each; a repeated
-    `sessionId` on page two → kept once; `updatedAt` `soon` → `modified` 0; a title of 100 `x` → 80 `x`; the second
-    request's params `{ cwd: '/p', cursor: 'c2' }`; the program not found → `[]` and one log line `Auri: listing
-    sessions failed: Auri's command "auri" was not found on PATH (acp.agents entry "auri")`.
+    `sessionId` on page two → kept once; `updatedAt` `soon` → `modified` 0; a title of 80 `x` → 80 `x`; a title of
+    100 `x` → 79 `x` and `…`; the second request's params `{ cwd: '/p', cursor: 'c2' }`; the program not found → `[]`
+    and one log line `Auri: listing sessions failed: Auri's command "auri" was not found on PATH (acp.agents entry
+    "auri")`; `session/list` answered error -32603 `boom` → `[]` and one log line `Auri: listing sessions failed:
+    boom`; no answer for 15 000 ms → `[]` and one log line `Auri: listing sessions failed: Auri did not answer within
+    15 s`.
   - `listProjects_Sessions_GroupsByFolder` — sessions in `/p` (modified 1 and 3), `/p/` (2) and `/q` (5) → `[{
-    projectDir: '/q', modified: 5 }, { projectDir: '/p', modified: 3 }]`; the request carries no `cwd`.
+    projectDir: '/q', modified: 5 }, { projectDir: '/p', modified: 3 }]`; the request carries no `cwd`; the program
+    not found → `[]` and one log line.
   - `sessionName_Lookups_AnswerTheTitle: $label` — listed with title `Name` → `Name`; listed with no title → null;
-    not listed → rejects `Auri has no saved session s9 in /p`; no list capability → null.
+    not listed → rejects `Auri has no saved session s9 in /p`; no list capability → null; listed with a title of 100
+    `x` → all 100 `x`; the program not found → rejects `Auri's command "auri" was not found on PATH (acp.agents entry
+    "auri")`.
   - `history_Load_FoldsTheReplayedLines` — `loadSession: true`; `session/load` answered after two `session/update`
-    notifications; the `historyEntries` double receives exactly the load request line, the two notifications and the
-    result line (`dir`s `in, out, out, out`) and its answer is returned; the load's params are `{ sessionId: 's1', cwd:
+    notifications; the `historyEntries` double receives exactly the `initialize` request and result lines, the load
+    request line, the two notifications and the load's result line (`dir`s `in, out, in, out, out, out`) and its
+    answer is returned; the load's params are `{ sessionId: 's1', cwd:
     '/p', mcpServers: [] }`.
   - `history_Gates_AnswerWithoutLoading: $label` — `before: 5` → `[]`, no spawn; `loadSession` false → `[]`, only
-    `initialize` written; load answered `-32002` → rejects `Auri has no saved session s1 in /p`.
+    `initialize` written; load answered `-32002` → rejects `Auri has no saved session s1 in /p`; `initialize`
+    answered error -32603 `boom` → rejects `boom`.
   - `lastUsage_Replays_PicksTheLastUsageAfterCompaction: $label` — rows: usage 100, usage 200 → `contextTokens: 200`,
     `at` of that line, every other field as Decisions; usage 900, `compaction_update completed`, usage 300 → 300;
     usage 900, `compaction_update completed` → null; `compaction_update in_progress`, usage 400 → 400; no
-    `loadSession` → null.
+    `loadSession` → null; load answered `-32002` → rejects `Auri has no saved session s1 in /p`.
   - `accountStatus_Auri_ReadsEachCall: $label` — stdout `{"signedIn":true,"method":"o_auth","providers":[]}` →
     `{ signedIn: true, account: 'OAuth' }`; `api_key` → `API key`; `{"signedIn":false,"providers":[]}` → `{ signedIn:
     false, account: null }`; `method: 'other'` signed in → `account: null`; exit 1 with stderr `no home\n` → rejects
-    `Auri auth status failed: no home`; stdout `nope` exit 0 → rejects `Auri auth status failed: exit 0`. Two calls in
+    `Auri auth status failed: no home`; stdout `nope` exit 0 → rejects `Auri auth status failed: exit 0`; the program
+    not found → rejects `Auri's command "auri" was not found on PATH (acp.agents entry "auri")`, unwrapped. Two calls in
     a row make two spawns, each args `['auth', 'status', '--json']`, env `AURI_HOME` the profile.
   - `accountStatus_Plain_IsSignedInWithNoAccount` — `{ signedIn: true, account: null }`, no spawn.
   - `logIn_Routes_EndOnce: $label` — Auri, profile null → `ended` once, `{ status: null, error: 'Sign in from a
@@ -263,8 +301,9 @@ tree's POSIX paths; `clock.now()` scripted to count up by 10 from 1000):
     before `initialize` is answered → `kills` holds `SIGTERM`, ended `{ status: null, error: 'Sign-in cancelled' }`
     and no second `ended` once the process closes.
   - `logOut_Routes_SignOutOrReject: $label` — Auri rejects `Auri has no sign-out: remove the credential with auri
-    auth remove <id>`; plain with `auth: { logout: {} }` → a `logout` request written, resolves; plain without →
-    rejects `Fake ACP offers no sign-out`.
+    auth remove <id>`; plain with `auth: { logout: {} }` → a `logout` request written, resolves; plain with
+    `auth: { logout: {} }` and `logout` answered error -32603 `boom` → rejects `boom`; plain without → rejects `Fake
+    ACP offers no sign-out`.
   - `planUsage_Always_Rejects` — rejects `Auri reports no plan usage`.
   - `ask_Args_RouteInstructionsAndOutput: $label` — `randomUuid` `u1`, temp folder `/tmp`; rows: instructions `Be
     brief` → args after the found program `['--prompt', 'hi', '--system', 'Be brief', '--no-tools',
@@ -272,27 +311,32 @@ tree's POSIX paths; `clock.now()` scripted to count up by 10 from 1000):
     '--PromptOutput:Retries=Stderr', '--PromptOutput:Persistence=Stderr', '--PromptOutput:Notices=Stderr',
     '--PromptOutput:Usage=Stderr', '--PromptOutput:Status=Stderr', '--PromptOutput:Reply=Stdout']`, cwd
     `/tmp/auri-ask-u1`; instructions `a\nb` → `--system-file /tmp/auri-ask-u1/instructions.md`, that file written
-    `a\nb`; 8001 characters on one line → `--system-file`; empty instructions → no `--system` arg; prompt `one\ntwo` →
-    `--prompt 'one two'`.
+    `a\nb`; 8000 characters on one line → `--system`; 8001 characters on one line → `--system-file`; empty
+    instructions → no `--system` arg; prompt `one\ntwo` → `--prompt 'one two'`; prompt `see /etc/hosts` → runs, the
+    prompt as given.
   - `ask_Outcomes_ReplyOrReject: $label` — exit 0, stdout `Done\n` → `Done`; stdout `a\n\n` → `a\n`; exit 1, stderr
     `x\n\ny\nz\nw\n` → rejects `Auri's ask failed (exit 1): y / z / w`; exit 2, no stderr → `Auri's ask failed (exit
-    2)`; prompt ` /status` → rejects `An ask cannot start with "/": Auri would run it as a command`, no spawn; signal
+    2)`; prompt ` /status` → rejects `An ask cannot hold "/status": Auri would run it as a command`, no spawn; prompt
+    `fix this /quit` → rejects naming `/quit`, no spawn; prompt `a\n/clear` → rejects naming `/clear`, no spawn; a
+    failed `removeFolder` after exit 0 → resolves the reply and logs one line; signal
     aborted mid-run → rejects `the ask was stopped`, the folder removed after `close`; no temp folders → rejects `no
     temp folder to run the ask in`; plain entry → rejects `Fake ACP has no one-shot ask outside a session`, no spawn.
     Every row that made the folder removes it.
   - `configFolder_Profiles_ResolveTheFolder: $label` — Auri, null → `/home/u/.auri`; Auri, `~/.auri-work` →
     `/home/u/.auri-work`; plain, null, no profiles → `/home/u`. `configRoots(null)` for Auri → `{ configDir:
     '/home/u/.auri', pluginCacheDirs: [], installedPluginsFile: null }`; `projectConfigFolder` `.auri` and `''`.
-  - `probeControls_Auri_RecordsTheInitializeControls` — `initialize` answered with `_meta.auri.controls` holding the
-    fake's Auri modes and config options (09's Controls decision) → the store holds, for `auri` and the profile, the
-    three controls `acpControls` maps them to, and `controls(profileDir)` answers them; a run that fails → one log
-    line, the store unchanged; plain → no spawn.
+  - `probeControls_Auri_RecordsTheInitializeControls` — `initialize` answered with `agentCapabilities._meta.auri
+    .controls` holding the fake's Auri modes and config options (09's Controls decision) → the store holds, for `auri`
+    and the profile's expanded folder, the three controls `acpControls` maps them to, and `controls(profileDir)`
+    answers them; the same controls under the result's top-level `_meta` instead → nothing recorded; probed under
+    `~/.auri` → `controls(null)` answers them (one folder); a run that fails → one log line, the store unchanged;
+    plain → no spawn.
 - `controls-store.test.ts` (an in-memory `Files` double holding the data folder):
   - `loadControlsStore_Files_ReadsOrStartsEmpty: $label` — no file → empty, no log; `{` → empty, one log line;
     `version: 2` → empty, logged; a file with one valid and one invalid control (`choices: 'x'`) → the valid one only,
     no log.
   - `record_Changes_WriteOnlyWhatChanged: $label` — a first record → one write, the file `{ version: 1, harnesses: {
-    auri: { '/h/.auri': [<the control>] } } }`; the same controls again → no write; profile null → key `''`; two
+    auri: { '/h/.auri': [<the control>] } } }`; the same controls again → no write; two
     records in a row → two writes in call order, the file after `flushed()` holds the second; a failed write →
     logged, the next record writes.
   - `controls_Unknown_AnswersEmpty` — an unknown harness or profile → `[]`; the returned list is a copy (pushing to

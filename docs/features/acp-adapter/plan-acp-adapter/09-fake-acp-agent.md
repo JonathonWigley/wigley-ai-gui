@@ -2,7 +2,7 @@
 
 Status: not started
 Type: Task
-Rung: hard · a new wire peer with its own turn queue, cancel and pipelined start, which tasks 12 and 14 run as the agent
+Rung: deep · a new wire peer with a timed turn queue, a cancel that races the running turn and a held compaction, permission waits, a stdin end that drains stdout, and a persisted store, which tasks 12 and 14 run as the agent (concurrency and lifecycle)
 Wave: 1 · Depends on: none
 Plan: [plan.md](plan.md)
 
@@ -61,7 +61,7 @@ Decisions:
   | `loadSession` | true with `--store`, else false | the same |
   | `promptCapabilities` | `{ image: false, audio: false, embeddedContext: false }` | `{ image: true, audio: false, embeddedContext: false }` |
   | `sessionCapabilities` | `{ systemPrompt: {} }`, plus `list: {}` with `--store` | `{}`, plus `list: {}` with `--store` |
-  | `_meta` | `{ auri: { extensions: 1, controls: { modes, configOptions } } }` (Auri's below) | none |
+  | `agentCapabilities._meta` | `{ auri: { extensions: 1, controls: { modes, configOptions } } }` (Auri's below; acp.md § Session puts both under `agentCapabilities._meta.auri`, and tasks 11 and 13 read them there) | none |
   | `authMethods` | `[{ type: 'terminal', id: 'auri-auth-add-anthropic', name: 'Sign in', args: ['auth', 'add', 'anthropic'] }]` when the client's `clientCapabilities.auth.terminal` is true, else `[{ id: 'auri-auth-add-anthropic', name: 'Sign in', description: 'Run auri auth add anthropic' }]` | `[{ id: 'fake-login', name: 'Fake login', description: 'Signs in to the fake agent' }]` |
 
 - **Controls.** Auri: `modes = { currentModeId: 'auto', availableModes: [{ id: 'auto', name: 'Auto' }], _meta: { auri:
@@ -85,7 +85,12 @@ Decisions:
   'help', description: 'Shows help', input: null }, { name: 'compact', description: 'Compacts the session', input:
   null }]`. Every later notification names the active session's id.
 - **session/prompt** for a session id that is not the active one answers -32002 `Unknown session` with `data: {
-  sessionId }`. The prompt's text is its text blocks joined with `\n`; a resource_link adds its `uri`. In Auri mode
+  sessionId }`. In Auri mode the prompt's text is its text blocks joined with `\n`, a resource_link adding its `uri`
+  (acp.md § A turn). In plain mode the prompt's text is its last text block's text only: a plain agent has no
+  `systemPrompt`, so the adapter puts its instructions in a text block before the user's text (08's
+  `promptParams`), and the fake must still match the user's command after it. The fake does not read the
+  instructions marker. Every use below of "the prompt's text" (the command match, the reply, the store's title and
+  recorded chunk) is this text. In Auri mode
   the line id is `_meta.auri.lineId`, else `line-<n>`; an empty joined text, or a `lineId` already pending (queued or
   running), answers -32602.
 - **Turn frame (Auri mode only).** A turn opens with `_auri/line {sessionId, lineId, state: 'taken'}`, then right
@@ -100,8 +105,10 @@ Decisions:
   `agent_message_chunk`s, `Fake reply: ` then `<text>`. Auri mode gives both chunks `messageId: m<n>` (one counter per
   process) and then sends `_auri/message_completed {sessionId, messageId, text: 'Fake reply: <text>'}`; plain mode
   sends no `messageId`, so the adapter's per-turn grouping is what a plain test exercises. Then `usage_update {used:
-  1200, size: 200000, cost: {amount: 0.01 × <turns so far>, currency: 'USD'}}` (amount rounded to two places), then
-  the response `{stopReason: 'end_turn'}`.
+  1200, size: 200000, cost: {amount, currency: 'USD'}}`, then the response `{stopReason: 'end_turn'}`. `amount` is
+  `n / 100` (so 3 Replies give `0.03`, not `0.030000000000000002`), where `n` is the number of Replies this process
+  has sent, this one included: a turn that sends no Reply (`/clear`, `fake: fail`, `fake: hold`, a cancelled turn) does
+  not count, and a steered `turnStarted` turn that sends a Reply counts.
 - **Commands** (`<k>` counts per process; "reply" is the Reply above; `[A]` lines go out in Auri mode only):
 
   | Text | Updates between the turn frame's open and the response |
@@ -195,7 +202,23 @@ ends stdin and awaits exit; each line the helper reads is asserted to parse as J
   'nope'}`; `session/prompt` with text `   ` → -32602; `session/prompt` with `_meta.auri.lineId: 'L1'` while a
   `fake: hold` prompt with that line id runs → -32602; `_auri/steer` with text `` → -32602; `_auri/steer` with mode
   `shout` → -32602; `_auri/steer` with `lineId: 'L1'` while `L1` runs → -32602; `session/new` before `initialize` →
-  -32600; `foo/bar` → -32601.
+  -32600; `foo/bar` → -32601; `session/set_mode` → -32602; `session/new` with `cwd` `rel/path` → -32602; `session/new`
+  with `systemPrompt.mode: 'override'` → -32602; `authenticate` with `methodId: 'auri-auth-add-anthropic'` → `{}`;
+  `authenticate` with another id → -32602; `logout` → -32601; the line `not json` → the -32700 error with `id: null`;
+  an empty line → no answer (the next request's answer is the next stdout line).
+- `fakeAcpAgent_PlainRequests_AnswerTheirCodes: $label` — plain mode rows: `session/set_mode {modeId: 'auto'}` → `{}`;
+  `session/set_mode {modeId: 'nope'}` → -32602; `session/set_config_option {configId: 'model', value: 'fake-large'}`
+  → `{ configOptions }` whose model option reads `currentValue: 'fake-large'`; `session/set_config_option` with value
+  `nope` → -32602; `authenticate {methodId: 'fake-login'}` → `{}`; `authenticate` with another id → -32602; `logout`
+  → -32601; `_auri/steer` → -32601; a second `session/new` → a new `fake-` id, and a later `session/prompt` naming the
+  first id → -32002 `Unknown session`; `session/new` with `cwd` `rel/path` → -32602.
+- `fakeAcpAgent_PlainInstructions_MatchesTheLastTextBlock` — plain mode, a first prompt whose blocks are a text block
+  `Rules` (with `_meta: {'auri-app/instructions': true}`) and a text block `fake: tool`: the `fake: tool` updates go
+  out, and the reply reads `Fake reply: fake: tool`.
+- `fakeAcpAgent_End_ExitsAnsweringNothing: $mode` — both modes, prompt `fake: end`: the process exits 0 with stdin
+  still open, and no stdout line answers the prompt's id.
+- `fakeAcpAgent_Flags_CombineInAnyOrder: $args` — rows `['--plain', '--store', <file>]` and `['--store', <file>,
+  '--plain']`: `initialize` reads `agentInfo.name: 'fake-acp'` and `loadSession: true`.
 - `fakeAcpAgent_Steer_QueuedOrTurnStarted: $label` — rows "steer during a turn" (`fake: hold` runs; `{sessionId,
   lineId: 'S1', text: 'more', mode: 'steer'}` → `{delivery: 'queued'}`, then `_auri/line {lineId: 'S1', state:
   'taken'}` and `user_message_chunk` `more`), "no mode or line id during a turn" (`{sessionId, text: 'more'}` →

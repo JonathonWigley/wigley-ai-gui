@@ -31,6 +31,7 @@ Consumes:
   `SessionUpdate`, `SessionUpdateNotification`, `ToolCallFields`, `ToolCallContent`, `ContentBlock`, `PlanEntry`,
   `SessionModeState`, `SessionConfigOption`, `RequestPermissionParams` ← 08 (`wire/acp-schema.ts`)
 - `acpControls`, `ACP_MODE_CONTROL_ID` ← 08 (`acp-controls.ts`)
+- `isRequestPermissionParams(params: unknown): params is RequestPermissionParams` ← 08 (`wire/acp-client.ts`)
 - tree: `PipeLine` (`src/contracts/session-host.ts`); `ChatEntry`, `AgentEvent`, `UsageAgentEvent`,
   `CompactionTrigger`, `ProcessActivity`, `SessionControl`, `AgentCommand`, `MAIN_AGENT_ID`, `HarnessEntryKind`
   (`src/contracts/agent.ts`); `toolSummary`, `TOOL_SUMMARY_LENGTH` (`src/shared/tool-summary.ts`); `isJsonObject`,
@@ -109,7 +110,7 @@ Decisions:
   - `session/prompt` request: a user entry `{ kind: 'user', id: 'user-<id>', text, images, delivery: 'sent', raw:
     [message] }`. `text` is the prompt's text blocks joined with `\n`, leaving out every block whose `_meta` holds
     `APP_INSTRUCTIONS_META_KEY`; `images` are its image blocks as `{ mediaType: mimeType, data }`. Effects in order:
-    the entry; `userMessage`; `turnStarted` when no prompt was open; `skillStarted { agentId: main, skill, args }` when
+    the entry; `userMessage`; `turnStarted` when no prompt that is not abandoned was open; `skillStarted { agentId: main, skill, args }` when
     `text` starts with `/` (skill = the first word without `/`, args = the rest trimmed). The prompt joins
     `openPrompts`.
   - `session/cancel` notification: when a prompt is open and no grace is pending, `graceDeadline = at +
@@ -123,15 +124,17 @@ Decisions:
     `isDialectActive = dialect.isAdvertised(result)`; when false, a `log` effect `agent did not advertise the <id>
     dialect; running plain ACP` (design § The wire).
   - `result` answering `session/new`: `sessionId`, `modes`, `configOptions`, then a `controls` effect. `session/load`
-    the same but the id. `session/set_config_option`: `configOptions` from the result, then `controls`. A
+    the same but the id; a `session/load` result or error also makes every open message final, since the history it
+    replayed has no live stream. `session/set_config_option`: `configOptions` from the result, then `controls`. A
     `session/set_mode` result: `modes.currentModeId` becomes the remembered `modeId`, then `controls`. `controls` is
     `acpControls(modes, configOptions)`; it is emitted only when it differs from `state.controls` (`isSameJson`).
   - `result` or `error` answering `session/prompt`: see Turns.
   - `error` answering `session/set_mode` or `session/set_config_option`: a `log` effect `<method> refused: <message>`
     only, and the control keeps its reported value (design § Controls). `error` answering `initialize`, `session/new`
     or `session/load`: a notice entry, tone `error`, `<method> failed: <message>`.
-  - `request` `session/request_permission` with a valid params object (the `routeAgentRequest` check of 08): it joins
-    `openPermissions`. Any other `out` request: no effect (the harness answers it -32601).
+  - `request` `session/request_permission` whose params pass 08's `isRequestPermissionParams` (the check
+    `routeAgentRequest` answers by): it joins `openPermissions`. One that fails it is not tracked (the harness answers
+    it -32602). Any other `out` request: no effect (the harness answers it -32601).
   - notification `session/update` with params `{ sessionId, update }` where `update.sessionUpdate` is a string: see
     Updates. Any other notification: a raw entry.
   - `unparsed` and an `out` `result` or `error` that `answers` null: a raw entry.
@@ -143,12 +146,14 @@ Decisions:
 - **Turns.** A prompt's `result` ends it: when its user entry's delivery is still `sent`, it is sent again with
   `notReceived` if `stopReason` is `cancelled`, else left as it is; the turn's open messages are made final; a result
   entry `{ kind: 'result', id: 'result-<id>', stopReason, costUsd, durationMs: at − prompt.at, raw: [message] }`;
-  then `turnEnded` when no other prompt is open. `costUsd` is `dialect.turnCostOf(result._meta)` when that is not
+  then `turnEnded` when no other prompt that is not abandoned is open. `costUsd` is `dialect.turnCostOf(result._meta)` when that is not
   null, else `spendUsd − spendAtLastResult` (with `spendAtLastResult` null read as 0) when `spendUsd` is not null,
   else null; `spendAtLastResult` then takes `spendUsd`. A prompt's `error` ends it the same way with `stopReason:
   'failed'` and `costUsd: null`, and a notice entry, tone `error`, `Turn failed: <message>`, with ` (<exitReason>)`
   added when `error.data.exitReason` is a string (design: -32603 with `exitReason` is a failed turn). The response
-  of an abandoned prompt (below) makes only a `log` effect `late response to <id> after the interrupt grace`.
+  of an abandoned prompt (below) makes only a `log` effect `late response to <id> after the interrupt grace`, and
+  removes that prompt from `openPrompts`. An abandoned prompt never counts as open for `turnStarted`, `turnEnded` or
+  the activity, so each turn after a grace has its own `turnStarted` and `turnEnded` pair.
 - **Delivery.** A prompt's user entry is `sent` when written (design § Turns: a plain line is sent when its turn
   starts, which is when it is written). The first `agent_message_chunk`, `agent_thought_chunk` or `tool_call` while
   the prompt is open sends the entry again with `received`. `foldAcpProcessClosed` sends every still-`sent` open
@@ -166,7 +171,9 @@ Decisions:
   - `user_message_chunk`: while a prompt is open it adds nothing (the prompt's own entry stands; Auri echoes the
     line). Outside a prompt (a `session/load` replay): a chunk whose `messageId` differs from the last user chunk's,
     or that follows any other update, starts a new user entry `user-h<n>` (`historyTurn` up by one) with `delivery:
-    null`; later chunks of it append their text.
+    null`; later chunks of it append their text. A chunk whose block's `_meta` holds `APP_INSTRUCTIONS_META_KEY` adds
+    nothing, as for the app's own `session/prompt` line, so an agent that echoes the first prompt's blocks shows no
+    instructions.
   - `tool_call`: a tool entry `{ id: 'tool-<toolCallId>', agentId, toolUseId: toolCallId, name, input: rawInput ??
     null, summary, result: null, raw: [message] }` and `toolStarted { agentId, toolUseId, tool: name, summary }`
     (no `appTool`: ACP names no app tool yet). `name` is the `name` field, else `title`, else `'tool'` (design: the
@@ -184,7 +191,7 @@ Decisions:
   - `plan`: an entry of kind `` `${harnessId}:plan` `` (a `HarnessEntryKind`), id `plan`, `raw: [message]`, sent
     again on each `plan` line. `plan_update`: the same kind, id `plan-<planId>`, `raw: [message]`. `plan_removed` for a
     known id: that entry sent again with the line appended to `raw`; unknown id: nothing (R23 finding 15). No plan
-    agent event exists in `src/contracts/agent.ts`, so the fold does not add one (see the drafter's report).
+    agent event exists in `src/contracts/agent.ts`, so the fold adds none.
   - `available_commands_update`: `commands` `[{ name, description, argumentHint: input?.hint ?? '', aliases: [] }]`,
     emitted when it differs from the last.
   - `current_mode_update`: `modes.currentModeId` set, then `controls` as above. `config_option_update`:
@@ -226,12 +233,13 @@ Decisions:
   (design § Permissions).
 - **History.** `historyEntries(lines, seed)` folds `lines` into a fresh state and returns every entry once, at its
   first place, carrying its last version (the dedupe `replayPipeLog` does about line 1525). Task 11's
-  `session/load` reader calls it through task 12's wiring.
+  `session/load` reader calls it through task 12's wiring, with the connection's lines from `initialize` on, so the
+  `initialize` result sets `isDialectActive` as in a live fold.
 - **Raw.** A message entry keeps only its first and last chunk lines; every other entry keeps each line that made or
   changed it, oldest first (contract: an adapter may leave out streaming events the kept events already hold).
 - **check-layers.** The entry lets the plugin's main layer import `src/shared/hosted-agent` (02 adds that folder to
-  `CORE_LAYERS`). It takes effect once task 12 writes `src/plugins/acp/manifest.ts`; until then check-layers stops at
-  `src/plugins/acp: no manifest.ts` (task 08's Done when).
+  `CORE_LAYERS`). Task 08 writes the bare `src/plugins/acp/manifest.ts`, so check-layers scans this plugin from this
+  task on, and this task's `npm run lint` checks `acp-fold.ts`'s imports.
 
 GIVEN a plain fold WHEN it reads `in` `session/prompt` `a3` with text `hi`, `out` two `agent_message_chunk`s with no
 `messageId`, then `out` `{"jsonrpc":"2.0","id":"a3","result":{"stopReason":"end_turn"}}` THEN the effects are, in
@@ -266,7 +274,11 @@ Tests (`acp-fold.test.ts` builds lines with helpers `inLine(seq, at, message)`, 
     | a failed turn | prompt; error `{code:-32603,message:'boom',data:{exitReason:'Failed'}}` | notice `Turn failed: boom (Failed)` tone `error`; result `stopReason: 'failed'`, `costUsd: null` |
     | usage gives the cost | prompt `a3`; `usage_update {used:900,size:1000,cost:{amount:0.5,currency:'USD'}}`; result; prompt `a5`; usage amount 0.75; result | `usage` event `contextTokens: 900, contextWindow: 1000, spendUsd: 0.5`; `result-a3.costUsd` 0.5; `result-a5.costUsd` 0.25 |
     | a non-USD cost | usage `cost: {amount: 3, currency: 'EUR'}`; result | `spendUsd: null`; `costUsd: null` |
-  - `foldAcpLine_Tools_TracksEachCall: $label` — rows: `tool_call {toolCallId:'c1', name:'Bash', title:'Run ls', kind:'execute', status:'in_progress', rawInput:{command:'ls -la\npwd'}}` → entry `tool-c1` name `Bash`, summary `ls -la`, `toolStarted`; then `tool_call_update {toolCallId:'c1', status:'completed', content:[{type:'content',content:{type:'text',text:'a'}}]}` → result `{ text: 'a', isError: false }`, `toolFinished ok: true`; a call with no `name`, title `Read file` → name `Read file`; no `rawInput` and no name → summary is the title; a `failed` update → `isError: true`, `ok: false`; an `edit` call with locations `/p/a.ts` and `/p/a.ts` completed → one `fileWritten /p/a.ts`; an `edit` call with no locations and a diff on `/p/b.ts` → `fileWritten /p/b.ts`; an `edit` call that fails → no `fileWritten`; an update for unknown `c9` → entry `tool-c9`; empty content and `rawOutput: {n:1}` → text `{"n":1}`.
+    | two prompts open | prompt `a3`; prompt `a4`; result `a3`; result `a4` | one `turnStarted`, after `a3`'s `userMessage`; one `turnEnded`, after `result-a4` |
+    | a thought with a messageId | prompt; thought chunk `t1` `x`; result | entry `thinking-t1` |
+    | a resource link | prompt; message chunk with block `{type:'resource_link',uri:'file:///p/a.ts',name:'a.ts'}` after a text chunk `See` | `assistant-a3` text `See\nfile:///p/a.ts` |
+    | a load result ends open messages | `in` `session/load a2`; `out` agent chunk (no id); `out` result `a2 {}` | the assistant entry final at the result |
+  - `foldAcpLine_Tools_TracksEachCall: $label` — rows: `tool_call {toolCallId:'c1', name:'Bash', title:'Run ls', kind:'execute', status:'in_progress', rawInput:{command:'ls -la\npwd'}}` → entry `tool-c1` name `Bash`, summary `ls -la`, `toolStarted`; then `tool_call_update {toolCallId:'c1', status:'completed', content:[{type:'content',content:{type:'text',text:'a'}}]}` → result `{ text: 'a', isError: false }`, `toolFinished ok: true`; a call with no `name`, title `Read file` → name `Read file`; no `rawInput` and no name → summary is the title; a `failed` update → `isError: true`, `ok: false`; an `edit` call with locations `/p/a.ts` and `/p/a.ts` completed → one `fileWritten /p/a.ts`; an `edit` call with no locations and a diff on `/p/b.ts` → `fileWritten /p/b.ts`; an `edit` call that fails → no `fileWritten`; an update for unknown `c9` → entry `tool-c9`; empty content and `rawOutput: {n:1}` → text `{"n":1}`; a `tool_call` that carries `status: 'completed'` itself → `toolStarted`, then the result and `toolFinished ok: true` from that one line; `completed`, then a `failed` update → `result.isError` stays false and one `toolFinished` only.
   - `foldAcpLine_Updates_MapToEffects: $label` — rows: `plan` → entry kind `fake-acp:plan` id `plan` (seed `harnessId:
     'fake-acp'`); `plan_update` items `p1` then `plan_removed p1` → entry `plan-p1` twice, the second with two raw
     lines; `available_commands_update [{name:'help',description:'Help',input:{hint:'topic'}}]` → `commands [{ name:
@@ -274,13 +286,16 @@ Tests (`acp-fold.test.ts` builds lines with helpers `inLine(seq, at, message)`, 
     {severity:'error',title:'Disk full',description:'Free space'}` → notice `Disk full — Free space` tone `error`;
     `notice {severity:'warning',title:'Careful'}` → tone `info`; `session_info_update` → raw entry; a `session/update`
     whose `update` has no `sessionUpdate` → raw entry; `out` notification `_x/unknown` → raw entry; `out` `oops` →
-    raw entry; `err` `trace` → `log` `trace`.
+    raw entry; `err` `trace` → `log` `trace`; `plan_removed` for unknown `p9` → no effect; `out` request
+    `fs/read_text_file` → no effect.
   - `foldAcpLine_Controls_FollowTheAgent: $label` — rows: `initialize` request `a1`, result; `session/new` `a2` result
     with the Auri controls of 08's test → `controls` with three controls and `state.sessionId`; `current_mode_update`
     to a listed mode → `controls` with the new value; `in` `session/set_mode a4 {modeId:'auto'}` then result `a4 {}` →
     the mode control's value `auto`; `session/set_config_option` error -32602 → one `log` `session/set_config_option
     refused: <message>` and no `controls`; `session/new` error -32000 `Authentication required` → notice
-    `session/new failed: Authentication required` tone `error`.
+    `session/new failed: Authentication required` tone `error`; `initialize` error `boom` → notice `initialize failed:
+    boom` tone `error`; `session/load` error -32002 `Unknown session` → notice `session/load failed: Unknown session`;
+    `config_option_update` with the model option's `currentValue` changed → `controls` with the new value.
   - `foldAcpLine_Compaction_PairsStartAndEnd: $label` — rows: `in_progress` then `completed` (lines 2 000 ms apart,
     `contextTokens` 50 000 from an earlier usage) → `compactionStarted harness`, `compactionEnded done beforeTokens
     50000 durationMs 2000`, entry `compaction-c1` `afterTokens: null`; then `usage_update used 8000` → the entry again
@@ -295,7 +310,8 @@ Tests (`acp-fold.test.ts` builds lines with helpers `inLine(seq, at, message)`, 
     tracked.
   - `foldAcpLine_UserChunks_OnlyOutsideAPrompt: $label` — during a prompt a `user_message_chunk` adds no entry;
     outside a prompt, chunks `u1` `Hi`, `u1` ` there`, an agent chunk, then a chunk with no id → entries `user-h1` text
-    `Hi there` delivery null, `assistant-h1`, `user-h2`.
+    `Hi there` delivery null, `assistant-h1`, `user-h2`; outside a prompt, a chunk whose block carries
+    `_meta: {'auri-app/instructions': true}` → no entry.
   - `foldAcpLine_Dialect_RunsOnlyWhenAdvertised: $label` — seed with `TEST_DIALECT`: before `initialize`'s result a
     `_test/ping` is a raw entry; after a result advertising `_meta.test` it is the `log` `ping` and no raw entry; a
     result without it → `log` `agent did not advertise the test dialect; running plain ACP` and pings stay raw;
@@ -305,7 +321,9 @@ Tests (`acp-fold.test.ts` builds lines with helpers `inLine(seq, at, message)`, 
     7 000; `advanceAcpFold(6 999)` → no effects; `advanceAcpFold(7 000)` → `turnEnded`, notice `The agent did not stop
     within 5 s; showing the session idle.` at 7 000, activity `idle`; a later result for the prompt → only `log`
     `late response to a3 after the interrupt grace`; a result before 7 000 → the normal end and `nextAcpFoldDeadline`
-    null.
+    null; `session/cancel` with no open prompt → `nextAcpFoldDeadline` null; a second `session/cancel` at 3 000 →
+    the deadline stays 7 000; after the grace, prompt `a5` at 8 000 → `turnStarted` and activity `working` again, then
+    `a3`'s late result → only the `log`, then `a5`'s result → `turnEnded`, activity `idle`.
   - `foldAcpProcessClosed_OpenWork_Ends` — an open prompt with one chunk and an open compaction: assistant final,
     `user-a3` `notReceived`, `compactionEnded failed`, activity `idle`, `openPermissions` empty.
   - `replayAcpLog_Log_MatchesTheLiveFold` — the "a plain reply", "tools" and "compaction" lines folded live (collecting

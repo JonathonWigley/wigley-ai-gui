@@ -89,6 +89,7 @@ Produces:
     Promise<SetConfigOptionResult>; authenticate(methodId: string): Promise<void>; logout(): Promise<void>;
     extension(method: string, params: unknown): Promise<unknown> }`
   - `export function createAcpClient(peer: JsonRpcPeer): AcpClient`
+  - `export function isRequestPermissionParams(params: unknown): params is RequestPermissionParams`
   - `export function routeAgentRequest(peer: JsonRpcPeer, request: IncomingRequest, onPermission: (id: JsonRpcId,
     params: RequestPermissionParams) => void): void`
   - `export function permissionResult(optionId: string | null): RequestPermissionResult`
@@ -202,7 +203,14 @@ Decisions:
   answered an unexpected result\`)` when it is wrong: `initialize` a number `protocolVersion`; `session/new` a
   string `sessionId`; `session/list` a `sessions` array; `session/prompt` a string `stopReason`;
   `session/set_config_option` a `configOptions` array. `session/load`, `session/set_mode`, `authenticate` and `logout`
-  accept any object result. `extension` returns the result unchecked.
+  accept any plain object result, `{}` included; a non-object result, `null` included, rejects the same way (the
+  schema gives each of these responses an object). `extension` returns the result unchecked.
+- **Params of each call.** `initialize()` writes `initializeParams()`. `newSession`, `loadSession`, `listSessions` and
+  `prompt` write the params object they get, as it is: a key the caller leaves out stays absent, so
+  `listSessions({})` writes params `{}`. `setMode(s, m)` writes `{ sessionId: s, modeId: m }`.
+  `setConfigOption(s, c, v)` writes `{ sessionId: s, configId: c, value: v }`. `authenticate(m)` writes
+  `{ methodId: m }`. `logout()` writes params `{}` (R23 finding 4). `extension(method, params)` writes that method and
+  those params.
 - **`sessionNewParams`** puts `systemPrompt: { mode: 'append', content: [{ type: 'text', text }] }` only when
   `systemPrompt` is not null, and `_meta` only when `meta` is not null. The caller decides whether the agent
   advertised `sessionCapabilities.systemPrompt` (task 12).
@@ -212,9 +220,11 @@ Decisions:
   `message.text` when it is not `''`. The marker lets the fold (task 10) leave the instructions out of the user entry.
   `_meta` is set only when `meta` is not null.
 - **`cancel(sessionId)`** sends the notification `session/cancel` with `{ sessionId }`.
-- **`routeAgentRequest`** calls `onPermission(id, params)` for `session/request_permission` when `params` is a plain
-  object with a string `sessionId`, an object `toolCall` and an `options` array; such a request with other params is
-  answered `respondError(id, { code: -32602, message: 'Invalid params' })`. Every other method is answered
+- **`isRequestPermissionParams(params)`** is true when `params` is a plain object with a string `sessionId`, a plain
+  object `toolCall` and an `options` array. It is the one check: `routeAgentRequest` answers by it, and the fold
+  (task 10) tracks an open permission by it, so the answer and the tracking always agree.
+- **`routeAgentRequest`** calls `onPermission(id, params)` for `session/request_permission` when
+  `isRequestPermissionParams(params)` is true; such a request with other params is answered `respondError(id, { code: -32602, message: 'Invalid params' })`. Every other method is answered
   `respondError(id, { code: -32601, message: \`Method not found: ${method}\` })` (R22 § 5: an unknown request gets
   -32601).
 - **`permissionResult(optionId)`** is `{ outcome: { outcome: 'selected', optionId } }`, or `{ outcome: { outcome:
@@ -281,14 +291,20 @@ Tests:
     auth: { terminal: true }, session: { notices: {}, compaction: {} }, plan: {}, subagents: {} } }`, and holds no
     `fs`, `terminal`, `elicitation` or `clientInfo` key.
   - `client_Calls_WriteTheirMethodAndParams: $method` — `it.each` over every `AcpClient` method; each row asserts the
-    written line's `method` and `params` (`cancel('s1')` writes a notification with no `id`; `setConfigOption('s1',
-    'model', 'opus')` writes params `{ sessionId: 's1', configId: 'model', value: 'opus' }`; `extension('_auri/steer',
-    { a: 1 })` writes that method and params).
+    written line's `method` and `params` as Decisions › Params of each call gives them: `initialize()` →
+    `initializeParams()`; `listSessions({})` → `{}`; `listSessions({ cwd: '/p', cursor: 'c2' })` → that object;
+    `setMode('s1', 'auto')` → `{ sessionId: 's1', modeId: 'auto' }`; `setConfigOption('s1', 'model', 'opus')` →
+    `{ sessionId: 's1', configId: 'model', value: 'opus' }`; `authenticate('m1')` → `{ methodId: 'm1' }`; `logout()` →
+    `{}`; `cancel('s1')` → a notification with no `id`, params `{ sessionId: 's1' }`; `extension('_auri/steer',
+    { a: 1 })` → that method and params; `newSession`, `loadSession` and `prompt` → the params object given.
+  - `client_Results_ResolveOnTheExpectedShape` — `initialize` answered `{ protocolVersion: 1, agentCapabilities: {
+    loadSession: true } }` resolves with that object.
   - `client_Results_RejectsAnUnexpectedShape: $method` — rows: `initialize` answered `{ protocolVersion: 2 }` rejects
     `the agent speaks ACP version 2; the app speaks 1`; `initialize` answered `{}` rejects `initialize answered an
     unexpected result`; `session/new` answered `{}`, `session/list` answered `{ sessions: 3 }`, `session/prompt`
     answered `{}`, `session/set_config_option` answered `{}` each reject `<method> answered an unexpected result`;
-    `session/load` answered `{}` resolves.
+    `session/load` answered `{}` resolves; `session/set_mode` answered `null` and `logout` answered `3` each reject
+    `<method> answered an unexpected result`.
   - `sessionNewParams_Options_SetsOnlyWhatIsGiven: $label` — no system prompt and no meta → `{ cwd: '/p', mcpServers:
     [] }` exactly; with `systemPrompt: 'Be brief'` → adds `systemPrompt: { mode: 'append', content: [{ type: 'text',
     text: 'Be brief' }] }`; with `meta: { auri: { sessionId: 'u1' } }` → adds `_meta` with that object.
@@ -300,6 +316,8 @@ Tests:
   - `routeAgentRequest_Methods_HandsOnlyPermissions: $label` — a well-formed `session/request_permission` (id 9) →
     `onPermission(9, params)`, no line written; one with `options` missing → line `{"jsonrpc":"2.0","id":9,"error":{"code":-32602,"message":"Invalid params"}}`;
     `fs/read_text_file` (id `'x1'`) → `{"jsonrpc":"2.0","id":"x1","error":{"code":-32601,"message":"Method not found: fs/read_text_file"}}`.
+  - `isRequestPermissionParams_Params_ChecksTheShape: $label` — `{ sessionId: 's', toolCall: {}, options: [] }` → true;
+    `options` missing → false; `sessionId: 3` → false; `toolCall: null` → false; `null` → false; `[]` → false.
   - `optionForDecision_Options_PicksByKind: $label` — options `[reject_always 'ra', allow_always 'aa', reject_once
     'ro', allow_once 'ao']`: allowed → `'ao'`, denied → `'ro'`; options `[allow_always 'aa', reject_always 'ra']`:
     allowed → `'aa'`, denied → `'ra'`; options `[allow_once 'ao']`: denied → null.
