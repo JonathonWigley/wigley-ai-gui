@@ -58,6 +58,14 @@ COMPACT_STEP_FOOTER = (
     "Report the step that matches the work in hand with set_workflow_step, and change the task list with intake task, "
     "in the same message as the next call."
 )
+COMPACT_PLAN_FOOTER = (
+    "The plan's tasks are the list: set the Status and tick the box of each finished task in the plan, and write no "
+    "session items."
+)
+COMPACT_PLAN_STEP_FOOTER = (
+    "Report the step that matches the work in hand with set_workflow_step, and tick each finished task in the plan, "
+    "in the same message as the next call."
+)
 COMPACT_LIST_CUT = "…"
 COMPACT_NONE = "auri: this session has written no task list yet. Write it with intake task before your first edit."
 
@@ -115,7 +123,11 @@ def compact_text(reply: dict) -> str:
     if not reply["reported"]:
         footer = [] if step is None else [COMPACT_STEP_FOOTER]
         return "\n".join([*opening, COMPACT_NONE, *footer])
-    return compact_list(reply["items"], opening, COMPACT_LIST_FOOTER if step is None else COMPACT_STEP_FOOTER)
+    if reply.get("plan"):
+        footer = COMPACT_PLAN_FOOTER if step is None else COMPACT_PLAN_STEP_FOOTER
+    else:
+        footer = COMPACT_LIST_FOOTER if step is None else COMPACT_STEP_FOOTER
+    return compact_list(reply["items"], opening, footer)
 
 
 def compact_list(items: list[dict], opening: list[str], footer: str) -> str:

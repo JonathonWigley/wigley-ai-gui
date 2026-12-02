@@ -147,6 +147,13 @@ class DecideTests(unittest.TestCase):
         self.assertTrue(text.startswith(list_start))
         self.assertEqual(text.splitlines()[-2:], ["…", STEP_FOOTER])
 
+    def test_compact_plan_footer_names_no_intake_task(self):
+        for step in (None, "cold_read"):
+            with self.subTest(step):
+                text = hook.compact_text({**PLAN_REPORTED, "step": step})
+                self.assertNotIn("intake task", text)
+                self.assertIn("plan", text.splitlines()[-1])
+
 
 class MainTests(unittest.TestCase):
     def setUp(self):

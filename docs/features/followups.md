@@ -60,6 +60,11 @@ Core seams that most items below assume.
 
 Defects seen in a drive run, a transcript or the user's own use.
 
+- **A drive run's `/clear` starts a real auto-retro session** — *agent-ready*: a drive run's `/clear` sets off the
+  auto-retro plugin, which launches a real `wigley:retro auto` session under the user's real HOME and takes the lock on
+  the user's learning ledger. A drive run should turn auto-retro off in its settings, or run the plugin under the run's
+  own temp home like the rest of the run.
+
 - **The forms popup takes focus while the user types in the composer** — *agent-ready*, splits the user's text: a
   form shown while the user types in a session's composer takes focus on `roundShown`, so the rest of the typing lands
   in the form's notes. Managers make it common: a worker's form pops into the manager's popup while the user types

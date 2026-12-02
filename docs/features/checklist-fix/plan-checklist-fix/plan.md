@@ -215,7 +215,7 @@ Critical path: 02 → 04 → 07 → 08
 
 ### Wave 4
 - [x] [Doc re-read](08-doc-re-read.md) — after 01, 03, 07
-- [ ] [Final verification](09-final-verification.md)
+- [x] [Final verification](09-final-verification.md)
 
 ## Run log
 
@@ -230,6 +230,7 @@ Review base: 6351c1e4
 - 06 · standard · 4efe08f31 (ai) · diff read: five skills name no set_workflow_checklist (git grep empty over marketplace and wigley-agents/tools), gate fixture changed, manifests 3.15.0; gate test parses · concerns: none
 - 07 · deep · bc3207b5, d0d0d2f8 · diff read; wave 3 typecheck passed after the test-row type fix (d0d0d2f8) · concerns: plan-watch had no timer debounce to copy; WorkflowHooks does not exist, so foldTasks went on WorkflowSelfTestHooks; turn-work.test.ts and AGENTS.md edited outside the file list; README does not say the app needs intake on PATH
 - 08 · standard · 32c02475 (app), 4452505e6 (ai) · diff read; the three Done-when greps are empty in both repos; doc-only, so the wave has nothing to compile · concerns: README.md (app) Requirements gained an intake bullet outside the file list; feature-contributions design.md ~818 SessionFlow sketch still lists only checklistReported; workflow/design.md role lists summarized from turnRoles sites; scheduled-tasks offline row removed without reading offline code
+- 09 · wigley:opus-medium · pending (this commit) · Live drive run live09 on the real Claude CLI, worktree intake on PATH, worktree agent-plugin loaded: list in pane running→paused, claim keeps open item and gates the Write naming it, /clear resets the same way, chatroom_read-only turn no reminder, Edit turn reminder names the running item, sample-large plan's tasks in the compaction text (hook.py compact by hand). Defect found: plan list compaction footer named intake task; fixed with a test row. · concerns: Drive /clear set off a real auto-retro under the user's HOME and left a stale learning-ledger lock (asked through Harness); follow-up added. Not checked: a real Claude Code compaction.
 ### Contract changes
 - 04 planIsList(flow): boolean → type predicate 'flow is PlanListFlow' (PlanListFlow exported) · why: the pane reads flow.plan.progress without a cast · consumers: 07
 - 04 planItems as planned, plus exported planItemGroups(progress, format): PlanItemGroup[] (the pane's groups() mapping) that planItems flattens · why: the pane needs group numbers · consumers: 04 pane, 07
@@ -268,3 +269,5 @@ Review base: 6351c1e4
 - Round 2 · re-review of fix range 1 (correctness) · NEEDS FIXES · every fixed finding closed; 1 Important (WigleyRepos research exemption), 5 Minor incl. 2 repeats (R1#6 watch-throw row, R1#9 comment length) sent to Harness; fix cycle 2 dispatched · report scratchpad/review-lane-rr1.md
 - Fix range 2 (re-review findings 1-6 incl. repeats R1/R2 per Harness #4612) · risk Low: comments, docs, a per-kind logged-once key and one test row · typecheck passed, oxfmt applied to the touched files · closed on commit and compile; last cycle
 ### Test gate
+- Full npm test: first run 3 failed (stale hook-test harness lacking a readable ledger; side-pane row expecting pending where task 01 draws paused) + 4 oxfmt files; fixed on the test side in 03114736; rerun 951 files / 22000 tests passed, lint clean
+- Python: checklist hook 4 OK (run from agent-plugin/scripts/checklist), intake 27 OK, workflow-gate 23 OK · selftest --plugin workflow exit 0

@@ -1,6 +1,6 @@
 # 09 — Final verification
 
-Status: not started
+Status: done
 Type: Task
 Wave: 4 · Depends on: 08 (it runs last, after the test gate)
 Plan: [plan.md](plan.md)
@@ -35,3 +35,5 @@ Dropped: the running-state drawing rows (01's `workflow-view.test.ts` table cove
 Not checked (for the wrap-up): a real Claude Code compaction in the stable app after install.
 
 ## Proof
+
+Commit pending (this commit) · proof: Live drive run live09 on the real Claude CLI, worktree intake on PATH, worktree agent-plugin loaded: list in pane running→paused, claim keeps open item and gates the Write naming it, /clear resets the same way, chatroom_read-only turn no reminder, Edit turn reminder names the running item, sample-large plan's tasks in the compaction text (hook.py compact by hand). Defect found: plan list compaction footer named intake task; fixed with a test row. · concerns: Drive /clear set off a real auto-retro under the user's HOME and left a stale learning-ledger lock (asked through Harness); follow-up added. Not checked: a real Claude Code compaction.
