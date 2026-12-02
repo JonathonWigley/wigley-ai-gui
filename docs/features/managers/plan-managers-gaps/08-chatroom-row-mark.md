@@ -1,6 +1,6 @@
 # 08 — Chatroom row mark for unread asks
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · adds room-service reads and an event that 07 consumes, and a field to the `chatroom.rooms` view
 Wave: 1 · Depends on: none

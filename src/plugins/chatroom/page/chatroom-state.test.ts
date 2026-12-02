@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import type { RowActivity } from '../../sessions/contract';
 import type {
   BoardRow,
   Participant,
   RoomMessage,
   RoomView,
+  RowAsks,
   ThreadView,
 } from '../contract';
 import { USER_PARTICIPANT } from '../contract';
@@ -90,6 +92,7 @@ function room(name: string, overrides: Partial<RoomView> = {}): RoomView {
     claims: [],
     rowUnread: [],
     userAsks: [],
+    rowAsks: [],
     ...overrides,
   };
 }
@@ -105,7 +108,13 @@ describe('badgeText', () => {
 });
 
 describe('rowActivities', () => {
-  it.each([
+  it.each<{
+    name: string;
+    asks: RoomMessage[];
+    shopAsks?: RowAsks[];
+    otherAsks?: RowAsks[];
+    r1: RowActivity | null;
+  }>([
     {
       name: 'question to you',
       asks: [message(4, agent('r1', null, 'A'), 'question')],
@@ -122,8 +131,49 @@ describe('rowActivities', () => {
       r1: null,
     },
     { name: 'no asks', asks: [], r1: null },
-  ])('rowActivities_$name', ({ asks, r1 }) => {
-    const rooms = [room('other'), room('shop', { userAsks: asks })];
+    {
+      name: 'unread asks in one room',
+      asks: [],
+      shopAsks: [
+        { rowId: 'r1', count: 2 },
+        { rowId: 'r2', count: 5 },
+      ],
+      r1: {
+        word: 'chatroom 2',
+        tone: 'warning',
+        rank: 28,
+        emphasis: 'raised',
+      },
+    },
+    {
+      name: 'unread asks summed over two rooms',
+      asks: [],
+      shopAsks: [{ rowId: 'r1', count: 2 }],
+      otherAsks: [{ rowId: 'r1', count: 1 }],
+      r1: {
+        word: 'chatroom 3',
+        tone: 'warning',
+        rank: 28,
+        emphasis: 'raised',
+      },
+    },
+    {
+      name: 'asks you and unread asks together',
+      asks: [message(4, agent('r1', null, 'A'), 'question')],
+      shopAsks: [{ rowId: 'r1', count: 2 }],
+      r1: ASKS_YOU_ACTIVITY,
+    },
+    {
+      name: 'unread asks of another row only',
+      asks: [],
+      otherAsks: [{ rowId: 'r2', count: 1 }],
+      r1: null,
+    },
+  ])('rowActivities_$name', ({ asks, shopAsks = [], otherAsks = [], r1 }) => {
+    const rooms = [
+      room('other', { rowAsks: otherAsks }),
+      room('shop', { userAsks: asks, rowAsks: shopAsks }),
+    ];
 
     expect(rowActivities(rooms, ['r1']).get('r1')).toEqual(r1);
   });

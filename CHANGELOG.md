@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- A session row shows "chatroom <n>" while its agent has unread chatroom questions, blockers or handoffs addressed to it, and clears once the agent reads them.
+
 ## 1.26.0 — 2026-12-02
 
 ### Changed

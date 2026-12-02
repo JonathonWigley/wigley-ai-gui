@@ -122,6 +122,7 @@ describe('buildRoomView', () => {
       board: rows,
       claims: [claim],
       userUnread: [blocker, leadNote, leadMention, peerNote],
+      rowAsks: [{ rowId: 'rB', count: 2 }],
       messages: [question, answer, blocker, leadNote, leadMention, peerNote],
     });
 
@@ -158,6 +159,7 @@ describe('buildRoomView', () => {
         { rowId: 'rC', unread: 0, mentions: 0, newestThread: null },
       ],
       userAsks: [blocker],
+      rowAsks: [{ rowId: 'rB', count: 2 }],
     });
   });
 });

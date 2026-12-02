@@ -530,10 +530,6 @@ User-facing features, those other work builds on first.
   still skip the write. A hook that captures each user message to a manager, or reminds the manager when a turn added
   no item. The app reads the ledger as the manager pane's Initiatives section (plan-managers-gaps). Open: whether the
   hook writes items or only reminds.
-- **A row mark for a waiting chatroom message** — *needs a feature plan*: a question, blocker or handoff addressed to a
-  session that it has not read shows nowhere but the chatroom. Mark the session's side bar row while one waits, and
-  clear it on `chatroom_read`. From the user's "things that can't be missed" (Harness 3850, 3876, 2026-12-01); a
-  worker's ask to its manager already reaches a running manager in full (`src/plugins/chatroom/main/delivery.ts`).
 - **A manager's forms as a queue, not a block** — *needs a feature plan*: the user wants a manager's own form to be a
   queue, not a block: `ask_round` and `collect_last_round` hold the manager's turn until the user answers, while its
   workers' hand-offs and stop reports wait. Wanted (Harness 3901, 2026-12-02): a form send that returns at once, and

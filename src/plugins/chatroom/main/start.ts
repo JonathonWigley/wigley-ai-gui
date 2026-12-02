@@ -81,10 +81,11 @@ export const STANDING_NOTE =
 // line whole, into a running turn too; writes a session's `joined` and `left`
 // entries and its subagents' `dispatch` and `hand-back` entries; and writes
 // each room's view and board to `chatroom.rooms`, rebuilt one at a time per
-// room. Hands the self-test its script and offers a drive run the `seed`
-// fixture. A demo step's room is a memory room service while it is held: the
-// room's view and the page's channel calls go to it, while the tools, hooks,
-// delivery and agent entries keep the room in plugin data.
+// room, and again after an agent's unread read moves its cursor there. Hands
+// the self-test its script and offers a drive run the `seed` fixture. A demo
+// step's room is a memory room service while it is held: the room's view and
+// the page's channel calls go to it, while the tools, hooks, delivery and
+// agent entries keep the room in plugin data.
 export const chatroomMainPart: MainPart<typeof chatroomManifest> = {
   manifest: chatroomManifest,
   start(api: ChatroomApi) {
@@ -197,12 +198,14 @@ export const chatroomMainPart: MainPart<typeof chatroomManifest> = {
     const writeRoomView = async (roomName: string): Promise<void> => {
       const held = demoRooms.serviceFor(roomName);
       const source = held ?? room;
-      const [threads, claims, userUnread, messages] = await Promise.all([
-        source.threads(roomName),
-        source.claims(roomName),
-        source.userUnread(roomName),
-        source.messages(roomName, 0),
-      ]);
+      const [threads, claims, userUnread, rowAsks, messages] =
+        await Promise.all([
+          source.threads(roomName),
+          source.claims(roomName),
+          source.userUnread(roomName),
+          source.unreadAsks(roomName),
+          source.messages(roomName, 0),
+        ]);
       if (isStopped) {
         return;
       }
@@ -222,6 +225,7 @@ export const chatroomMainPart: MainPart<typeof chatroomManifest> = {
           board,
           claims,
           userUnread,
+          rowAsks,
           messages,
         }),
       );
@@ -382,6 +386,7 @@ export const chatroomMainPart: MainPart<typeof chatroomManifest> = {
     const entries = createAgentEntries({ room, roster, touches: tracker, log });
 
     room.onMessage((message) => rewriteRoom(message.room));
+    room.onRead((_reader, roomNames) => roomNames.forEach(rewriteRoom));
     boardFeed.onChanged(rewriteRoom);
 
     // A first `connected` refreshes through `track`; a repeat for a row

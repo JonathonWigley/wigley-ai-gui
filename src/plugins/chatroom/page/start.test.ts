@@ -109,6 +109,7 @@ function shopRoom(
     claims: [],
     rowUnread: [{ rowId: ROW, mentions: 0, ...unread }],
     userAsks: [],
+    rowAsks: [],
   };
 }
 

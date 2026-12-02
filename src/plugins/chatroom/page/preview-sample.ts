@@ -204,4 +204,5 @@ export const PREVIEW_ROOM_VIEW: RoomView = {
     { rowId: PEER_ROW, unread: 0, mentions: 0, newestThread: null },
   ],
   userAsks: [PREVIEW_MESSAGES[4]],
+  rowAsks: [],
 };

@@ -10,6 +10,7 @@ import {
   type Claim,
   type ClaimTarget,
   type MessageRef,
+  type NewMessage,
   type Participant,
   type PostKind,
   type RoomMessage,
@@ -24,6 +25,7 @@ import {
   type HumanPostRequest,
   type PostRequest,
   type PostResult,
+  type ReadQuery,
   type RoomService,
   type RoomMember,
   type RoomServiceDeps,
@@ -138,6 +140,22 @@ function questionToShopRevamp(body: string): PostRequest {
     thread: 'plan-q',
     body,
   });
+}
+
+// A Docs Fix post of `kind` to Shop Revamp in ROOM, written straight to the
+// store.
+function askOf(
+  kind: RoomMessage['kind'],
+  fields: Partial<NewMessage> = {},
+): NewMessage {
+  return {
+    ...newMessage(ROOM, `a ${kind}`),
+    from: docsFix,
+    to: [shopRevamp],
+    kind,
+    thread: 'plan-q',
+    ...fields,
+  };
 }
 
 // The id and thread of an accepted post; fails the test on a refusal.
@@ -1181,6 +1199,184 @@ describe('createRoomService', () => {
     }
     expect(await unreadIds(shopRevamp)).toEqual([1]);
   });
+
+  it.each<{
+    given: string;
+    posts: NewMessage[];
+    readFirst?: boolean;
+    asks: { rowId: string; count: number }[];
+  }>([
+    {
+      given: 'a question, a blocker and a handoff to M',
+      posts: [askOf('question'), askOf('blocker'), askOf('handoff')],
+      asks: [{ rowId: 'rA', count: 3 }],
+    },
+    {
+      given: 'a note, an answer and a result to M',
+      posts: [askOf('note'), askOf('answer'), askOf('result')],
+      asks: [],
+    },
+    {
+      given: "the same asks after M's unread read",
+      posts: [askOf('question'), askOf('blocker'), askOf('handoff')],
+      readFirst: true,
+      asks: [],
+    },
+    {
+      given: 'a question from M to itself',
+      posts: [askOf('question', { from: shopRevamp })],
+      asks: [],
+    },
+    {
+      given: 'two agents addressed in one post',
+      posts: [
+        askOf('question', { from: otherDocsFix, to: [docsFix, shopRevamp] }),
+      ],
+      asks: [
+        { rowId: 'rA', count: 1 },
+        { rowId: 'rB', count: 1 },
+      ],
+    },
+    {
+      given: 'a question in another room',
+      posts: [askOf('question'), askOf('question', { room: 'ai' })],
+      asks: [{ rowId: 'rA', count: 1 }],
+    },
+  ])(
+    'unreadAsks_CountsUnreadAsksPerMainAgent: $given',
+    async ({ posts, readFirst, asks }) => {
+      for (const post of posts) {
+        await store.append(post);
+      }
+      if (readFirst) {
+        await service.read(ROOM, shopRevamp, { kind: 'unread' });
+      }
+
+      expect(await service.unreadAsks(ROOM)).toEqual(asks);
+    },
+  );
+
+  it.each<{
+    given: string;
+    rooms: string[];
+    reads: ReadQuery[];
+    throws?: boolean;
+    fired: [string, string[]][];
+  }>([
+    {
+      given: 'an unread read over new posts',
+      rooms: [ROOM],
+      reads: [{ kind: 'unread' }],
+      fired: [['Shop Revamp', [ROOM]]],
+    },
+    {
+      given: 'a second unread read',
+      rooms: [ROOM],
+      reads: [{ kind: 'unread' }, { kind: 'unread' }],
+      fired: [['Shop Revamp', [ROOM]]],
+    },
+    {
+      given: 'a thread read',
+      rooms: [ROOM],
+      reads: [{ kind: 'thread', thread: 'shop-revamp' }],
+      fired: [],
+    },
+    {
+      given: 'an id read',
+      rooms: [ROOM],
+      reads: [{ kind: 'message', id: 1 }],
+      fired: [],
+    },
+    {
+      given: 'an unread read that moves cursors in two rooms',
+      rooms: [ROOM, 'ai'],
+      reads: [{ kind: 'unread' }],
+      fired: [['Shop Revamp', [ROOM, 'ai']]],
+    },
+    {
+      given: 'a throwing listener',
+      rooms: [ROOM],
+      reads: [{ kind: 'unread' }],
+      throws: true,
+      fired: [['Shop Revamp', [ROOM]]],
+    },
+  ])(
+    'onRead_FiresOnlyWhenACursorMoved: $given',
+    async ({ rooms, reads, throws, fired }) => {
+      for (const room of rooms) {
+        await store.append(newMessage(room, 'news'));
+      }
+      if (throws) {
+        service.onRead(() => {
+          throw new Error('broken');
+        });
+      }
+      const heard: [string, string[]][] = [];
+      service.onRead((reader, movedRooms) =>
+        heard.push([reader.name, [...movedRooms]]),
+      );
+
+      const results = [];
+      for (const query of reads) {
+        results.push(await service.read(ROOM, shopRevamp, query));
+      }
+
+      expect(heard).toEqual(fired);
+      expect(results.every((result) => result.ok)).toBe(true);
+      expect(logged).toEqual(throws ? ['read listener threw: broken'] : []);
+    },
+  );
+
+  it.each<{
+    given: string;
+    reader: Participant | null;
+    postsAfterRead: number;
+    id: number;
+    unread: boolean;
+  }>([
+    {
+      given: 'no cursor',
+      reader: null,
+      postsAfterRead: 0,
+      id: 2,
+      unread: true,
+    },
+    {
+      given: 'id above the cursor',
+      reader: shopRevamp,
+      postsAfterRead: 1,
+      id: 3,
+      unread: true,
+    },
+    {
+      given: 'id at the cursor',
+      reader: shopRevamp,
+      postsAfterRead: 0,
+      id: 2,
+      unread: false,
+    },
+    {
+      given: "another reader's cursor moved",
+      reader: docsFix,
+      postsAfterRead: 0,
+      id: 2,
+      unread: true,
+    },
+  ])(
+    'isUnread_AgainstTheAgentCursor: $given',
+    async ({ reader, postsAfterRead, id, unread }) => {
+      await store.append(newMessage(ROOM, 'one'));
+      await store.append(newMessage(ROOM, 'two'));
+      if (reader !== null) {
+        await service.read(ROOM, reader, { kind: 'unread' });
+      }
+      for (let count = 0; count < postsAfterRead; count++) {
+        await store.append(newMessage(ROOM, 'later'));
+      }
+
+      expect(await service.isUnread(shopRevamp, ROOM, id)).toBe(unread);
+    },
+  );
 
   it('unreadAddressed_CountsOnlyNamed', async () => {
     const steps: (() => Promise<unknown>)[] = [

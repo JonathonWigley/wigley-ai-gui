@@ -4,6 +4,7 @@ import {
   ENTRY_KINDS,
   type RoomMessage,
   type RoomView,
+  type RowAsks,
   type RowUnread,
   sessionThreadRowId,
   type UserPost,
@@ -17,6 +18,19 @@ export const ASKS_YOU_ACTIVITY: RowActivity = {
   rank: 35,
   emphasis: 'raised',
 };
+
+export const CHATROOM_ACTIVITY_RANK = 28;
+
+// What a row shows while its main agent has unread asks addressed to it:
+// over working (20) and at manager (25), under error (30) and asks you (35).
+export function chatroomActivity(count: number): RowActivity {
+  return {
+    word: `chatroom ${count}`,
+    tone: 'warning',
+    rank: CHATROOM_ACTIVITY_RANK,
+    emphasis: 'raised',
+  };
+}
 
 function boardNameOf(
   board: readonly BoardRow[],
@@ -50,7 +64,8 @@ export function rowUnreadOf(
 }
 
 // Each row's activity: `asks you` while any room's `userAsks` holds a post by
-// one of the row's agents, else null.
+// one of the row's agents, else `chatroom <n>` while its main agent has `n`
+// unread asks summed over every room's `rowAsks`, else null.
 export function rowActivities(
   rooms: readonly RoomView[],
   rowIds: readonly string[],
@@ -58,12 +73,24 @@ export function rowActivities(
   const askingRows = new Set(
     rooms.flatMap((view) => view.userAsks.map((ask) => ask.from.rowId)),
   );
+  const askedCounts = summedAsks(rooms.flatMap((view) => view.rowAsks));
   return new Map(
-    rowIds.map((rowId) => [
-      rowId,
-      askingRows.has(rowId) ? ASKS_YOU_ACTIVITY : null,
-    ]),
+    rowIds.map((rowId): [string, RowActivity | null] => {
+      const asked = askedCounts.get(rowId) ?? 0;
+      if (askingRows.has(rowId)) {
+        return [rowId, ASKS_YOU_ACTIVITY];
+      }
+      return [rowId, asked > 0 ? chatroomActivity(asked) : null];
+    }),
   );
+}
+
+function summedAsks(asks: readonly RowAsks[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const { rowId, count } of asks) {
+    counts.set(rowId, (counts.get(rowId) ?? 0) + count);
+  }
+  return counts;
 }
 
 // A thread as the side bar lists it: `label` is a `session:<row id>`

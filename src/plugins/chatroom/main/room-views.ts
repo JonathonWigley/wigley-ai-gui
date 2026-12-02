@@ -4,6 +4,7 @@ import {
   participantKey,
   type RoomMessage,
   type RoomView,
+  type RowAsks,
   type RowUnread,
   type ThreadView,
   USER_PARTICIPANT,
@@ -11,13 +12,15 @@ import {
 import type { ThreadSummary } from './room-service';
 
 // What one room's view is built from: the room service's threads, claims,
-// the user's unread posts and every message, and the board's rows.
+// the user's unread posts, the main agents' unread asks and every message,
+// and the board's rows.
 export interface RoomViewInput {
   readonly room: string;
   readonly threads: readonly ThreadSummary[];
   readonly board: readonly BoardRow[];
   readonly claims: readonly Claim[];
   readonly userUnread: readonly RoomMessage[];
+  readonly rowAsks: readonly RowAsks[];
   readonly messages: readonly RoomMessage[];
 }
 
@@ -89,5 +92,6 @@ export function buildRoomView(input: RoomViewInput): RoomView {
     claims: input.claims,
     rowUnread: input.board.map((row) => rowUnread(row, input.userUnread)),
     userAsks: openUserAsks(input.messages),
+    rowAsks: input.rowAsks,
   };
 }

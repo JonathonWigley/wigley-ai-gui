@@ -27,8 +27,10 @@ import {
   type PostKind,
   type RoomMessage,
   type RoomStore,
+  type RowAsks,
   sessionThread,
   USER_PARTICIPANT,
+  WAKING_KINDS,
 } from '../contract';
 import { claimPathsOverlap, normalizeClaimPath } from './claim-paths';
 import { type ReportingLines, reportingRefusal } from './reporting-lines';
@@ -195,6 +197,17 @@ export interface RoomService {
     reader: Participant,
     onlyRoom?: string | null,
   ): Promise<RoomMessage[]>;
+  // One item per main agent that a `question`, `blocker` or `handoff` in
+  // `room` names, counting those of its `unreadAddressed` in `room`; items
+  // counting 0 left out, by row id; moves no cursor.
+  unreadAsks(room: string): Promise<RowAsks[]>;
+  // Whether `id` is above the reader's cursor in `room`; reads no message.
+  isUnread(reader: Participant, room: string, id: number): Promise<boolean>;
+  // Hears each unread read that moved the reader's cursor, once per read,
+  // with the rooms whose cursor moved.
+  onRead(
+    listener: (reader: Participant, rooms: readonly string[]) => void,
+  ): Disposable;
   // Posts above the user's cursor of their thread, the user's own left out:
   // those from `USER_PARTICIPANT` and from a mirror.
   userUnread(room: string): Promise<RoomMessage[]>;
@@ -284,6 +297,14 @@ function nameKey(name: string): string {
 
 function names(message: RoomMessage, key: string): boolean {
   return message.to.some((target) => participantKey(target) === key);
+}
+
+function isWaking(message: RoomMessage): boolean {
+  return (WAKING_KINDS as readonly string[]).includes(message.kind);
+}
+
+function isMainAgent(participant: Participant): boolean {
+  return participant.kind === 'agent' && participant.agentId === null;
 }
 
 function readItem(message: RoomMessage, text: string): ReadItem {
@@ -593,8 +614,7 @@ function threadsTakenPartIn(
 ): Set<string> {
   const readerKey = participantKey(reader);
   const threads = new Set<string>();
-  const isMainAgent = reader.kind === 'agent' && reader.agentId === null;
-  if (isMainAgent && reader.rowId !== null) {
+  if (isMainAgent(reader) && reader.rowId !== null) {
     threads.add(sessionThread(reader.rowId));
   }
   for (const message of messages) {
@@ -946,6 +966,10 @@ function createSavedState<T>(
 export function createRoomService(deps: RoomServiceDeps): RoomService {
   const roomQueues = new Map<string, SerialQueue>();
   const messageListeners = createListeners<RoomMessage>();
+  const readListeners = createListeners<{
+    readonly reader: Participant;
+    readonly rooms: readonly string[];
+  }>();
   const mirrors = new Set<{ readonly mirror: ChatroomMirror }>();
   const publishing = new Set<Promise<void>>();
   // Counts every queued piece of work and publish, so `settled` sees work
@@ -1235,7 +1259,7 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
         // The reader's own room takes its turn before anything is awaited.
         const own = await inRoomTurn(room, () => unreadInTurn(room, reader));
         const items = [...own.items];
-        let moved = own.moved;
+        const movedRooms = own.moved ? [room] : [];
         // The own room's items are marked read: a failure elsewhere is logged
         // so they still reach the reader.
         try {
@@ -1248,7 +1272,9 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
                 unreadInTurn(other, reader),
               );
               items.push(...read.items);
-              moved ||= read.moved;
+              if (read.moved) {
+                movedRooms.push(other);
+              }
             } catch (error) {
               deps.log(
                 `unread read of room ${other} failed: ${errorText(error)}`,
@@ -1258,8 +1284,9 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
         } catch (error) {
           deps.log(`unread read could not list the rooms: ${errorText(error)}`);
         }
-        if (moved) {
+        if (movedRooms.length > 0) {
           agentCursors.save(await agentCursors.value());
+          readListeners.tell({ reader, rooms: movedRooms });
         }
         return { ok: true, items };
       }
@@ -1292,6 +1319,45 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
       }
       return addressed;
     },
+    async unreadAsks(room) {
+      const messages = await deps.store.read(room, 0);
+      const cursors = (await agentCursors.value()).get(room);
+      const resolved = await resolvedIn(room);
+      const asked = new Map<string, Participant>();
+      for (const message of messages.filter(isWaking)) {
+        for (const target of message.to.filter(isMainAgent)) {
+          asked.set(participantKey(target), target);
+        }
+      }
+      const asks: RowAsks[] = [];
+      for (const [key, agent] of asked) {
+        const view = readerView(
+          messages,
+          agent,
+          cursors?.get(key) ?? 0,
+          resolved,
+        );
+        const count = addressedOf(view).filter(
+          (message) => isWaking(message) && names(message, key),
+        ).length;
+        if (count > 0 && agent.rowId !== null) {
+          asks.push({ rowId: agent.rowId, count });
+        }
+      }
+      return asks.sort((a, b) => compareText(a.rowId, b.rowId));
+    },
+    async isUnread(reader, room, id) {
+      const cursors = await agentCursors.value();
+      return id > (cursors.get(room)?.get(participantKey(reader)) ?? 0);
+    },
+    onRead: (listener) =>
+      readListeners.add(({ reader, rooms }) => {
+        try {
+          listener(reader, rooms);
+        } catch (error) {
+          deps.log(`read listener threw: ${errorText(error)}`);
+        }
+      }),
     async userUnread(room) {
       const messages = await deps.store.read(room, 0);
       const cursors = (await userCursors.value()).get(room);

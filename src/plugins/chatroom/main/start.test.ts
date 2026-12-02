@@ -764,6 +764,28 @@ describe('chatroomMainPart', () => {
     expect(leadThread()?.userUnread).toBe(0);
   });
 
+  it('roomView_RowAsksClearOnRead', async () => {
+    const { harness, callTool, roomView } = startChatroom();
+    harness.state.publish(managersStateSlot).set({
+      managers: { rB: { answersForms: false, workerRules: '' } },
+      workers: { rA: 'rB' },
+    });
+    await callTool('rB', 'chatroom_read', {});
+    await callTool('rA', 'chatroom_post', {
+      kind: 'question',
+      body: 'Which branch?',
+      to: ['Peer'],
+    });
+    await settle();
+    const asked = roomView('game')?.rowAsks;
+
+    await callTool('rB', 'chatroom_read', {});
+    await settle();
+
+    expect(asked).toEqual([{ rowId: 'rB', count: 1 }]);
+    expect(roomView('game')?.rowAsks).toEqual([]);
+  });
+
   it('dispose_StopsTimers', async () => {
     const { harness, git } = startChatroom();
     harness.emit('sessions.connected', { ...agentSession('rA'), owned: true });
