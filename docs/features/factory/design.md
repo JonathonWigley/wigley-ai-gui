@@ -152,11 +152,10 @@ empty, and is never overwritten.
   text as a diff, the occurrences, the claims not checked, the disprove pass and the counts. Performance is a table of
   each case's runs passed Before and After, a model column only when the rows name more than one model, or the
   untested line and what would show it working, or a pairwise track's wins. A null confidence or risk reads `not
-  assessed yet`. The app derives none of it: every section is the report's. (planned in `findings-card`, not built
-  yet)
+  assessed yet`. The app derives none of it: every section is the report's.
 - Approve, Reject and Keep watching save the decision and open the next finding; an optional reason goes with it.
 - A notice — an item committed without the user — opens the same card with **Revert this change** in place of the
-  three decisions. Moving past a notice without reverting it saves `keep` on it: seen, leave it applied, so Apply
+  three decisions, and the line `Committed without review: <reason>` (the report's `notice_reason`) above them. Moving past a notice without reverting it saves `keep` on it: seen, leave it applied, so Apply
   clears it. A notice the user never opened has no decision and stays out of the decisions file. A notice whose status
   is `rejected` shows no Revert.
 - After the last finding, a summary with **Next task ›** and **Apply**.

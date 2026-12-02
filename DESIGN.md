@@ -333,7 +333,7 @@ The primitives, each a builder in `src/shared/page/ui/`:
 - **Card** (`card`, with an `attention` or `error` edge) and the collapsible card
   (`createCollapsibleCard`), whose `plain` variant is a one-line row with no card chrome that opens
   its body in place under it.
-- **FindingCard** (`findingCard`, `kit.findingCard` in every layout; planned in `findings-card`, not built yet): one
+- **FindingCard** (`findingCard`, `kit.findingCard` in every layout): one
   finding a factory or hill-climb track offers the user, in the shape `wigley:factory` `card.md` § Card settles, so a
   finding reads the same in every view. It opens on the headline in `text-13` `fg`, then stacks blocks `space-3`
   apart, each a `card-background` box with `radius-md` and `space-3` padding under a `text-12` semibold `fg-secondary`
@@ -355,10 +355,11 @@ The primitives, each a builder in `src/shared/page/ui/`:
     decision line, each edit's path in `font-mono` `fg-tertiary` over its old lines as `-` and new lines as `+` in a
     `pre.md-diff` (the markdown diff colours) on `block-background` with `radius-md`, scrolling sideways, then the
     occurrences as `YYYY-MM-DD: note` (`YYYY-MM-DD (new): note` for one since the last review), the claims not
-    checked, the disprove pass and the counts. The summary never takes focus.
+    checked, the disprove pass and the counts; with no edits, the draft's text in place of the diff. The summary never
+    takes focus.
 
   A missing confidence or risk reads `not assessed yet` in `fg-tertiary`. In a container narrower than `480px` the
-  Today and After panels stack, the arrow turning to `↓`, and Confidence drops under Performance.
+  Today and After panels stack, the arrow turning down, and Confidence drops under Performance.
 
 - **FloatingPanel** (`floatingPanel`, opened with `openFloatingPanel`): the L3 glass panel.
 - **Dialog** (`createDialog`): a modal over the `scrim`, its panel, title and actions row drawn by the opener's
@@ -661,8 +662,7 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
     cursor item (its title semibold), `✓` approved in `status-success`, `✕` rejected and `↶` reverted in
     `status-error`, `↻` kept watching in `fg-secondary`, `✓` seen in `fg-tertiary`, `!` a failed apply in
     `status-error`, and `○` undecided in `fg-tertiary`. The card holds the title (`text-14` semibold), `<kind> · from
-    <N> sessions` in `fg-tertiary`, then the FindingCard primitive (Primitives, above) drawing the finding's `card`
-    (planned in `findings-card`, not built yet). A failed apply
+    <N> sessions` in `fg-tertiary`, then the FindingCard primitive (Primitives, above) drawing the finding's `card`. A failed apply
     draws an `error` Card above the decision area. The decision area sits over a `border-default` rule: `Your
     decision`, the Buttons `Approve`, `Reject` and `Keep watching` with their `a`, `x` and `w` control hints (the held
     decision `primary`, the rest `secondary`), the reason box in an InputFrame with its `i` box hint, and `Deciding
