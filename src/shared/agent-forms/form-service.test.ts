@@ -1584,6 +1584,27 @@ describe('routing', () => {
     });
   });
 
+  // Breaks if the held answers' save failure is swallowed again.
+  it('answersHold_SaveFails_LogsTheLoss', async () => {
+    const logLines: string[] = [];
+    const routed = startRouted(ANSWERS_ROUTE, {
+      log: (line) => logLines.push(line),
+    });
+    void routed.session.open(NAMING_ARGS, null, live());
+    const id = presenter.latest().formId;
+    vi.spyOn(store, 'saveBody').mockRejectedValue(
+      new Error('could not save form r: EACCES'),
+    );
+
+    presenter.submit(id, body('user pick'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(logLines).toContain(
+      'form held answers not saved: could not save form r: EACCES',
+    );
+    expect(routed.service.heldAnswers(id)).toEqual(naming('user pick'));
+  });
+
   // Breaks if a submit the route does not hold, or a cancel, waits.
   it.each<{
     case: string;

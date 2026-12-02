@@ -1,6 +1,6 @@
 # 04 — A failed save of held answers is logged
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · follows the service's existing hook-failure log (`${session.type.noun} ${hook} failed…` in `src/shared/agent-forms/form-service.ts`); "touches no lifecycle, async or save data" is read as changes none of their ordering or outcome: the save stays fire-and-forget and only its failure is logged
 Wave: 1 · Depends on: none

@@ -929,8 +929,13 @@ function holdSubmit<Form, Body, Payload>(
   open.latestBody = body;
   open.heldSubmit = { presentIn, body };
   open.shownIn = null;
-  // The release's finish writes the same body again and logs its own failure.
-  void session.store.saveBody(open.record, body).catch(() => undefined);
+  // Answers never released (an app quit, or the session ending, while they are
+  // held) would otherwise be lost with no trace.
+  void session.store.saveBody(open.record, body).catch((error: unknown) => {
+    session.log(
+      `${session.type.noun} held answers not saved: ${errorText(error)}`,
+    );
+  });
   session.presenter.close(open.record.id);
   session.routing?.answersHeld(heldAnswersOf(session, open, body));
 }
