@@ -1,0 +1,566 @@
+import { describe, expect, it, vi } from 'vitest';
+import { readIfPresent } from '../../../contracts/files';
+import {
+  dataEmitted,
+  deferred,
+  fakeDependency,
+  noCounts,
+  startMainPart,
+} from '../../../shared/plugin-part-harness.test-support';
+import { createSlotStore } from '../../../shared/state/slot-store';
+import { type ChatMainExports, chatMainKey } from '../../chat/contract';
+import {
+  type PresenterRoute,
+  type SessionRow,
+  type SessionsMainExports,
+  sessionsMainKey,
+  sessionsRowsSlot,
+} from '../../sessions/contract';
+import {
+  EMPTY_MANAGERS_STATE,
+  type ManagersState,
+  managersStateSlot,
+} from '../contract';
+import { MANAGERS_FILE } from './managers-store';
+import { MANAGER_REVIEW_NOTE } from './review-note';
+import { managersMainPart } from './start';
+
+const MANAGERS_PATH = `/data/managers/${MANAGERS_FILE}`;
+
+// Each row's user title; a row named nowhere here has none and goes by its label.
+const TITLES: Record<string, string> = {
+  m: 'Docs',
+  w: 'Fix login',
+  n: 'New work',
+  p: 'Plain',
+  r1: 'One',
+  r2: 'Two',
+};
+
+const ROWS = ['m', 'w', 'n', 'p'];
+
+// Manager `m` with worker `w`.
+const LINKED: ManagersState = {
+  managers: { m: { answersForms: false } },
+  workers: { w: 'm' },
+};
+
+const flush = () => new Promise<void>((settle) => setImmediate(settle));
+
+function sessionRow(sessionId: string, title: string | null): SessionRow {
+  return {
+    sessionId,
+    label: `label ${sessionId}`,
+    project: 'app',
+    harness: null,
+    marked: false,
+    markToast: null,
+    projectDir: null,
+    hostSessionId: null,
+    titles: { user: title, agent: null, firstMessage: null },
+    profileDir: null,
+    owner: null,
+  };
+}
+
+function openedEvent(
+  sessionId: string,
+  extra: { startedBy?: string; ephemeral?: true },
+) {
+  return {
+    sessionId,
+    profileDir: '/profile',
+    hostSessionId: `host-${sessionId}`,
+    projectDir: `/projects/${sessionId}`,
+    profile: 'work',
+    origin: 'launched',
+    ...extra,
+  };
+}
+
+function closedEvent(sessionId: string) {
+  return {
+    sessionId,
+    hostSessionId: `host-${sessionId}`,
+    projectDir: `/projects/${sessionId}`,
+    profile: 'work',
+    titles: { user: TITLES[sessionId] ?? null, agent: null, firstMessage: null },
+    sent: true,
+    headless: false,
+    reason: 'user',
+  };
+}
+
+interface PartOptions {
+  // The rows `sessions.rows` holds at the start.
+  rows?: readonly string[];
+  // `managers.json`'s text: written once the first start's load found no file, then read by a restart.
+  file?: string;
+  // Holds the restart's read of `managers.json` until `heldRead.resolve()`.
+  holdsRead?: boolean;
+}
+
+// The part on the harness over a fake sessions that records each presenter route and counts each `changed()`, and a
+// fake chat whose `restored()` settles at `restored.resolve()`. The `changed()` count starts at 0 after a restart.
+async function startPart(options: PartOptions = {}) {
+  const state = createSlotStore(() => undefined);
+  const rows = state.publish(sessionsRowsSlot);
+  for (const rowId of options.rows ?? []) {
+    rows.set(rowId, sessionRow(rowId, TITLES[rowId] ?? null));
+  }
+  const routes: ((ownerSessionId: string) => PresenterRoute | null)[] = [];
+  let changes = 0;
+  const restored = deferred<void>();
+  const heldRead = deferred<void>();
+  const harness = startMainPart(managersMainPart, {
+    state,
+    dependencies: [
+      fakeDependency(
+        sessionsMainKey,
+        (consumer) =>
+          ({
+            addPresenterRoute(
+              route: (ownerSessionId: string) => PresenterRoute | null,
+            ) {
+              routes.push(route);
+              return consumer.track({
+                changed: () => {
+                  changes++;
+                },
+                dispose: () => undefined,
+              });
+            },
+          }) as unknown as SessionsMainExports,
+      ),
+      fakeDependency(
+        chatMainKey,
+        () => ({ restored: () => restored.promise }) as unknown as ChatMainExports,
+      ),
+    ],
+  });
+  await flush();
+  if (options.file !== undefined) {
+    await harness.files.write(MANAGERS_PATH, options.file);
+    if (options.holdsRead === true) {
+      const realRead = harness.files.read.bind(harness.files);
+      vi.spyOn(harness.files, 'read').mockImplementation(async (path) => {
+        if (path === MANAGERS_PATH) {
+          await heldRead.promise;
+        }
+        return realRead(path);
+      });
+    }
+    await harness.restart();
+    changes = 0;
+  }
+  const slot = harness.state.read(managersStateSlot, 'test');
+  return {
+    harness,
+    rows,
+    restored,
+    heldRead,
+    route: (ownerSessionId: string) => {
+      const latest = routes.at(-1);
+      if (latest === undefined) {
+        throw new Error('managers registered no presenter route');
+      }
+      return latest(ownerSessionId);
+    },
+    changes: () => changes,
+    slot: () => slot.get(),
+    call: (method: string, ...args: unknown[]) =>
+      harness.invoke(method, ...args) as Promise<void>,
+    emit: async (event: string, data: unknown) => {
+      harness.emit(event, data);
+      await flush();
+    },
+    lines: () =>
+      harness.logs
+        .filter(({ source }) => source !== 'plugin-host')
+        .map(({ message }) => message),
+    released: () => ({
+      events: dataEmitted(harness, 'managers.released'),
+      messages: harness.sent
+        .filter(({ message }) => message === 'released')
+        .map(({ data }) => data),
+    }),
+    // Stopping waits for the last write.
+    fileAfterStop: async () => {
+      await harness.stop();
+      return readIfPresent(harness.files, MANAGERS_PATH);
+    },
+  };
+}
+
+type Part = Awaited<ReturnType<typeof startPart>>;
+
+function parsed(text: string | null): unknown {
+  return text === null ? null : (JSON.parse(text) as unknown);
+}
+
+describe('managersMainPart', () => {
+  it('stop_LeavesNoLiveRegistration', async () => {
+    const part = await startPart();
+
+    await part.harness.stop();
+
+    expect(part.harness.counts()).toEqual(noCounts);
+  });
+
+  it.each([
+    {
+      given: 'a launch by a manager links the new row',
+      run: (part: Part) =>
+        part.emit('chat.sessionOpened', openedEvent('n', { startedBy: 'm' })),
+      state: { ...LINKED, workers: { w: 'm', n: 'm' } },
+      released: [],
+    },
+    {
+      given: 'an ephemeral launch links nothing',
+      run: (part: Part) =>
+        part.emit(
+          'chat.sessionOpened',
+          openedEvent('n', { startedBy: 'm', ephemeral: true }),
+        ),
+      state: LINKED,
+      released: [],
+    },
+    {
+      given:
+        'a manager closed by the user, then by chat, releases once by its last title',
+      run: async (part: Part) => {
+        part.rows.set('m', sessionRow('m', 'Docs renamed'));
+        part.rows.delete('m');
+        await part.emit('sessions.closed', { sessionId: 'm' });
+        await part.emit('chat.sessionClosed', closedEvent('m'));
+      },
+      state: EMPTY_MANAGERS_STATE,
+      released: [{ managerId: 'm', managerTitle: 'Docs renamed', workers: 1 }],
+    },
+    {
+      given: 'a worker closed loses its link and releases nothing',
+      run: async (part: Part) => {
+        part.rows.delete('w');
+        await part.emit('sessions.closed', { sessionId: 'w' });
+      },
+      state: { ...LINKED, workers: {} },
+      released: [],
+    },
+  ])('links_EventOutcome: $given', async (test) => {
+    const part = await startPart({
+      rows: ROWS,
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+
+    await test.run(part);
+
+    const slot = part.slot();
+    const released = part.released();
+    const file = parsed(await part.fileAfterStop());
+    expect({ slot, released, file }).toEqual({
+      slot: test.state,
+      released: { events: test.released, messages: test.released },
+      file: test.state,
+    });
+  });
+
+  // Breaks if the load publishes nothing until an unrelated change, or saves or emits on its own.
+  it('load_PublishesAndRoutes', async () => {
+    const text = JSON.stringify(LINKED);
+    const part = await startPart({ rows: ['m', 'w'], file: text });
+
+    await flush();
+
+    expect({
+      slot: part.slot(),
+      changes: part.changes(),
+      released: part.released(),
+    }).toEqual({
+      slot: LINKED,
+      changes: 1,
+      released: { events: [], messages: [] },
+    });
+    expect(await part.fileAfterStop()).toBe(text);
+  });
+
+  // Breaks if a change lands on the empty state before the load and is lost to it.
+  it('load_RaceWithEvents', async () => {
+    const part = await startPart({
+      rows: ['m', 'n'],
+      file: JSON.stringify({ managers: LINKED.managers, workers: {} }),
+      holdsRead: true,
+    });
+
+    await part.emit('chat.sessionOpened', openedEvent('n', { startedBy: 'm' }));
+    part.heldRead.resolve();
+    await flush();
+
+    const expected = { managers: LINKED.managers, workers: { n: 'm' } };
+    expect(part.slot()).toEqual(expected);
+    expect(parsed(await part.fileAfterStop())).toEqual(expected);
+  });
+
+  // Breaks if a step queued before the stop runs after the teardown.
+  it('stop_DropsPendingSteps', async () => {
+    const text = JSON.stringify(EMPTY_MANAGERS_STATE);
+    const part = await startPart({ rows: ['r1'], file: text, holdsRead: true });
+    const toggled = part.call('toggleManager', 'r1');
+
+    const stopping = part.harness.stop();
+    part.heldRead.resolve();
+    await stopping;
+
+    await expect(toggled).resolves.toBeUndefined();
+    expect({
+      file: await readIfPresent(part.harness.files, MANAGERS_PATH),
+      slot: part.slot(),
+      changes: part.changes(),
+      released: part.released(),
+    }).toEqual({
+      file: text,
+      slot: EMPTY_MANAGERS_STATE,
+      changes: 0,
+      released: { events: [], messages: [] },
+    });
+  });
+
+  // Breaks if a failed write stops the part or goes untold.
+  it('save_FailureLogged', async () => {
+    const part = await startPart({ rows: ['r1', 'r2'] });
+    vi.spyOn(part.harness.files, 'write').mockRejectedValueOnce(
+      new Error('disk full'),
+    );
+
+    await part.call('toggleManager', 'r1');
+    await part.call('toggleManager', 'r2');
+    await flush();
+
+    const both = {
+      managers: { r1: { answersForms: false }, r2: { answersForms: false } },
+      workers: {},
+    };
+    expect({
+      failures: part
+        .lines()
+        .filter((line) => line === 'managers.json not written: disk full')
+        .length,
+      slot: part.slot(),
+    }).toEqual({ failures: 1, slot: both });
+    expect(parsed(await part.fileAfterStop())).toEqual(both);
+  });
+
+  it.each([
+    {
+      given: 'a plain row tagged',
+      run: (part: Part) => part.call('toggleManager', 'p'),
+      lines: ['manager tagged: Plain'],
+    },
+    {
+      given: 'a manager with one worker untagged',
+      run: async (part: Part) => {
+        await part.call('toggleManager', 'm');
+        await part.call('attach', 'w', 'm');
+        await part.call('toggleManager', 'm');
+      },
+      lines: [
+        'manager tagged: Docs',
+        'worker attached: Fix login → Docs',
+        'manager untagged: Docs, released 1',
+      ],
+    },
+    {
+      given: 'a worker detached',
+      run: async (part: Part) => {
+        await part.call('toggleManager', 'm');
+        await part.call('attach', 'w', 'm');
+        await part.call('attach', 'w', null);
+      },
+      lines: [
+        'manager tagged: Docs',
+        'worker attached: Fix login → Docs',
+        'worker detached: Fix login',
+      ],
+    },
+    {
+      given: 'the answers switch flipped twice',
+      run: async (part: Part) => {
+        await part.call('toggleManager', 'm');
+        await part.call('toggleAnswers', 'm');
+        await part.call('toggleAnswers', 'm');
+      },
+      lines: [
+        'manager tagged: Docs',
+        'answers forms on: Docs',
+        'answers forms off: Docs',
+      ],
+    },
+    {
+      given: 'a launch by a manager',
+      run: async (part: Part) => {
+        await part.call('toggleManager', 'm');
+        await part.emit(
+          'chat.sessionOpened',
+          openedEvent('n', { startedBy: 'm' }),
+        );
+      },
+      lines: ['manager tagged: Docs', 'worker linked at launch: New work → Docs'],
+    },
+    {
+      given: 'a manager with one worker closed',
+      run: async (part: Part) => {
+        await part.call('toggleManager', 'm');
+        await part.call('attach', 'w', 'm');
+        await part.emit('sessions.closed', { sessionId: 'm' });
+      },
+      lines: [
+        'manager tagged: Docs',
+        'worker attached: Fix login → Docs',
+        'manager closed: Docs, released 1',
+      ],
+    },
+    {
+      given: 'a worker closed',
+      run: async (part: Part) => {
+        await part.call('toggleManager', 'm');
+        await part.call('attach', 'w', 'm');
+        await part.emit('sessions.closed', { sessionId: 'w' });
+      },
+      lines: [
+        'manager tagged: Docs',
+        'worker attached: Fix login → Docs',
+        'worker closed: Fix login',
+      ],
+    },
+    {
+      given: 'a worker tagged as a manager',
+      run: async (part: Part) => {
+        await part.call('toggleManager', 'm');
+        await part.call('attach', 'w', 'm');
+        await part.call('toggleManager', 'w');
+      },
+      lines: [
+        'manager tagged: Docs',
+        'worker attached: Fix login → Docs',
+        'worker detached: Fix login',
+        'manager tagged: Fix login',
+      ],
+    },
+  ])('channel_Success: $given', async (test) => {
+    const part = await startPart({ rows: ROWS });
+
+    await test.run(part);
+
+    expect(part.lines()).toEqual(test.lines);
+  });
+
+  it('restore_DropsGoneRows', async () => {
+    const part = await startPart({
+      rows: ['r1'],
+      file: JSON.stringify({
+        managers: { gone: { answersForms: false } },
+        workers: {},
+      }),
+    });
+    await flush();
+
+    part.restored.resolve();
+    await flush();
+
+    expect({ slot: part.slot(), lines: part.lines() }).toEqual({
+      slot: EMPTY_MANAGERS_STATE,
+      lines: ['dropped 1 links of rows gone since the last run'],
+    });
+    expect(parsed(await part.fileAfterStop())).toEqual(EMPTY_MANAGERS_STATE);
+  });
+
+  it('unreadableFile_NeverOverwritten', async () => {
+    const part = await startPart({ rows: ['r1'], file: 'not json' });
+    await flush();
+
+    await part.call('toggleManager', 'r1');
+
+    expect(await part.fileAfterStop()).toBe('not json');
+    expect(part.lines()).toContain(
+      `managers.json not read: ${MANAGERS_FILE} is not a managers state; this run saves no change`,
+    );
+  });
+
+  it('route_PresentsAWorkerInItsManager', async () => {
+    const part = await startPart({ rows: ROWS });
+    const before = part.changes();
+    const raised: number[] = [];
+
+    for (const [method, ...args] of [
+      ['toggleManager', 'm'],
+      ['toggleAnswers', 'm'],
+      ['attach', 'w', 'm'],
+      ['attach', 'w', 'm'],
+    ] as const) {
+      await part.call(method, ...args);
+      raised.push(part.changes() - before);
+    }
+
+    expect({
+      raised,
+      worker: part.route('w'),
+      manager: part.route('m'),
+      plain: part.route('p'),
+    }).toEqual({
+      // The second attach is the same link again and changes nothing.
+      raised: [1, 2, 3, 3],
+      worker: {
+        presentIn: 'm',
+        reviews: true,
+        answers: true,
+        reviewNote: MANAGER_REVIEW_NOTE,
+      },
+      manager: null,
+      plain: null,
+    });
+  });
+
+  it.each([
+    {
+      given: 'a row sessions does not hold',
+      method: 'toggleManager',
+      args: ['x'],
+      text: 'no session row x',
+    },
+    {
+      given: 'a manager naming itself',
+      method: 'attach',
+      args: ['m', 'm'],
+      text: 'Docs cannot be its own manager',
+    },
+    {
+      given: 'a manager attached as a worker',
+      method: 'attach',
+      args: ['m', 'n'],
+      text: 'Docs is a manager, and a manager cannot be a worker',
+    },
+    {
+      given: 'a worker named as the manager',
+      method: 'attach',
+      args: ['p', 'w'],
+      text: 'Fix login is not a manager',
+    },
+    {
+      given: 'the answers switch of a plain row',
+      method: 'toggleAnswers',
+      args: ['p'],
+      text: 'Plain is not a manager',
+    },
+  ])('channel_Refusals: $given', async ({ method, args, text }) => {
+    const part = await startPart({ rows: ROWS });
+    await part.call('toggleManager', 'm');
+    await part.call('attach', 'w', 'm');
+
+    await expect(part.call(method, ...args)).rejects.toThrow(text);
+
+    expect({ slot: part.slot(), lastLine: part.lines().at(-1) }).toEqual({
+      slot: LINKED,
+      lastLine: `${method} refused: ${text}`,
+    });
+  });
+});

@@ -1,0 +1,194 @@
+import type { ManagersState } from '../contract';
+
+// Why a change was refused: the row names itself as its manager, the row is a manager and so cannot be a worker, or
+// the named manager is not one.
+export type ManagersRefusal = 'self' | 'is-a-manager' | 'not-a-manager';
+
+// `released` names a manager that ended in the change, with how many workers it let go.
+export type ManagersOutcome =
+  | {
+      kind: 'changed';
+      state: ManagersState;
+      released: { managerId: string; workers: number } | null;
+    }
+  | { kind: 'same' }
+  | { kind: 'refused'; refusal: ManagersRefusal };
+
+const SAME: ManagersOutcome = { kind: 'same' };
+
+function isManager(state: ManagersState, rowId: string): boolean {
+  return Object.hasOwn(state.managers, rowId);
+}
+
+function isWorker(state: ManagersState, rowId: string): boolean {
+  return Object.hasOwn(state.workers, rowId);
+}
+
+function withoutEntries<V>(
+  record: Record<string, V>,
+  drops: (key: string, value: V) => boolean,
+): Record<string, V> {
+  return Object.fromEntries(
+    Object.entries(record).filter(([key, value]) => !drops(key, value)),
+  );
+}
+
+function changed(
+  state: ManagersState,
+  released: { managerId: string; workers: number } | null = null,
+): ManagersOutcome {
+  return { kind: 'changed', state, released };
+}
+
+function refused(refusal: ManagersRefusal): ManagersOutcome {
+  return { kind: 'refused', refusal };
+}
+
+// The state without the worker row's link.
+function unlinked(state: ManagersState, rowId: string): ManagersState {
+  return {
+    managers: state.managers,
+    workers: withoutEntries(state.workers, (workerId) => workerId === rowId),
+  };
+}
+
+// The manager gone with every link to it, released with the count of those links.
+function untagged(state: ManagersState, managerId: string): ManagersOutcome {
+  const workers = withoutEntries(
+    state.workers,
+    (_workerId, linkedTo) => linkedTo === managerId,
+  );
+  const managers = withoutEntries(state.managers, (id) => id === managerId);
+  const releasedCount =
+    Object.keys(state.workers).length - Object.keys(workers).length;
+  return changed(
+    { managers, workers },
+    { managerId, workers: releasedCount },
+  );
+}
+
+function linked(
+  state: ManagersState,
+  rowId: string,
+  managerId: string,
+): ManagersOutcome {
+  const isLinkedAlready =
+    isWorker(state, rowId) && state.workers[rowId] === managerId;
+  if (isLinkedAlready) {
+    return SAME;
+  }
+  return changed({
+    managers: state.managers,
+    workers: { ...state.workers, [rowId]: managerId },
+  });
+}
+
+// Tags the row as a manager with its switch off, detaching it from its own manager first, or untags a manager.
+export function toggleManager(
+  state: ManagersState,
+  rowId: string,
+): ManagersOutcome {
+  if (isManager(state, rowId)) {
+    return untagged(state, rowId);
+  }
+  const detached = unlinked(state, rowId);
+  return changed({
+    managers: { ...detached.managers, [rowId]: { answersForms: false } },
+    workers: detached.workers,
+  });
+}
+
+// Links the row to `managerId`, or detaches it for null.
+export function attach(
+  state: ManagersState,
+  rowId: string,
+  managerId: string | null,
+): ManagersOutcome {
+  if (rowId === managerId) {
+    return refused('self');
+  }
+  if (isManager(state, rowId)) {
+    return refused('is-a-manager');
+  }
+  if (managerId === null) {
+    return isWorker(state, rowId) ? changed(unlinked(state, rowId)) : SAME;
+  }
+  if (!isManager(state, managerId)) {
+    return refused('not-a-manager');
+  }
+  return linked(state, rowId, managerId);
+}
+
+export function toggleAnswers(
+  state: ManagersState,
+  rowId: string,
+): ManagersOutcome {
+  if (!isManager(state, rowId)) {
+    return refused('not-a-manager');
+  }
+  const { answersForms } = state.managers[rowId];
+  return changed({
+    managers: { ...state.managers, [rowId]: { answersForms: !answersForms } },
+    workers: state.workers,
+  });
+}
+
+// A row a session started: linked to its starter when the starter is a manager and the row is not one.
+export function launched(
+  state: ManagersState,
+  rowId: string,
+  startedBy: string,
+): ManagersOutcome {
+  const isLinkable = isManager(state, startedBy) && !isManager(state, rowId);
+  return isLinkable ? linked(state, rowId, startedBy) : SAME;
+}
+
+// A closed row: a manager ends as at its untag, a worker loses its link.
+export function rowClosed(
+  state: ManagersState,
+  rowId: string,
+): ManagersOutcome {
+  if (isManager(state, rowId)) {
+    return untagged(state, rowId);
+  }
+  return isWorker(state, rowId) ? changed(unlinked(state, rowId)) : SAME;
+}
+
+// Drops each manager whose row is gone, with its links, and each link whose worker row is gone; `dropped` counts the
+// managers and links removed.
+export function keepRows(
+  state: ManagersState,
+  isLive: (rowId: string) => boolean,
+): { state: ManagersState; dropped: number } {
+  const managers = withoutEntries(
+    state.managers,
+    (managerId) => !isLive(managerId),
+  );
+  const workers = withoutEntries(
+    state.workers,
+    (workerId, managerId) =>
+      !isLive(workerId) || !Object.hasOwn(managers, managerId),
+  );
+  const droppedManagers =
+    Object.keys(state.managers).length - Object.keys(managers).length;
+  const droppedLinks =
+    Object.keys(state.workers).length - Object.keys(workers).length;
+  return {
+    state: { managers, workers },
+    dropped: droppedManagers + droppedLinks,
+  };
+}
+
+// The state to publish: the demo's managers and links over the real ones, while a demo holds any.
+export function mergedState(
+  real: ManagersState,
+  demo: ManagersState | null,
+): ManagersState {
+  if (demo === null) {
+    return real;
+  }
+  return {
+    managers: { ...real.managers, ...demo.managers },
+    workers: { ...real.workers, ...demo.workers },
+  };
+}

@@ -1,0 +1,293 @@
+import { describe, expect, it } from 'vitest';
+import { EMPTY_MANAGERS_STATE, type ManagersState } from '../contract';
+import {
+  attach,
+  keepRows,
+  launched,
+  mergedState,
+  rowClosed,
+  toggleAnswers,
+  toggleManager,
+} from './managers-state';
+
+// Manager `m` (switch off) with workers `w1` and `w2`, manager `n` (switch on) with no workers, and `p` a plain row.
+const STATE: ManagersState = {
+  managers: { m: { answersForms: false }, n: { answersForms: true } },
+  workers: { w1: 'm', w2: 'm' },
+};
+
+describe('managers state', () => {
+  it.each([
+    {
+      given: 'a plain row is tagged with its switch off',
+      rowId: 'p',
+      expected: {
+        kind: 'changed',
+        state: {
+          managers: { ...STATE.managers, p: { answersForms: false } },
+          workers: STATE.workers,
+        },
+        released: null,
+      },
+    },
+    {
+      given: 'a worker is detached first, then tagged',
+      rowId: 'w1',
+      expected: {
+        kind: 'changed',
+        state: {
+          managers: { ...STATE.managers, w1: { answersForms: false } },
+          workers: { w2: 'm' },
+        },
+        released: null,
+      },
+    },
+    {
+      given: 'a manager with no workers is untagged and releases 0',
+      rowId: 'n',
+      expected: {
+        kind: 'changed',
+        state: { managers: { m: { answersForms: false } }, workers: STATE.workers },
+        released: { managerId: 'n', workers: 0 },
+      },
+    },
+    {
+      given: 'a manager with two workers is untagged with both links',
+      rowId: 'm',
+      expected: {
+        kind: 'changed',
+        state: { managers: { n: { answersForms: true } }, workers: {} },
+        released: { managerId: 'm', workers: 2 },
+      },
+    },
+  ])('toggleManager_TagsUntagsOrDetachesFirst: $given', ({ rowId, expected }) => {
+    expect(toggleManager(STATE, rowId)).toEqual(expected);
+  });
+
+  it.each([
+    {
+      given: 'a manager naming itself is refused as self before is-a-manager',
+      rowId: 'm',
+      managerId: 'm',
+      expected: { kind: 'refused', refusal: 'self' },
+    },
+    {
+      given: 'a manager cannot become a worker',
+      rowId: 'n',
+      managerId: 'm',
+      expected: { kind: 'refused', refusal: 'is-a-manager' },
+    },
+    {
+      given: 'a row that is no manager cannot take workers',
+      rowId: 'p',
+      managerId: 'w1',
+      expected: { kind: 'refused', refusal: 'not-a-manager' },
+    },
+    {
+      given: 'a plain row links',
+      rowId: 'p',
+      managerId: 'n',
+      expected: {
+        kind: 'changed',
+        state: { ...STATE, workers: { ...STATE.workers, p: 'n' } },
+        released: null,
+      },
+    },
+    {
+      given: 'a worker moves to another manager',
+      rowId: 'w1',
+      managerId: 'n',
+      expected: {
+        kind: 'changed',
+        state: { ...STATE, workers: { w1: 'n', w2: 'm' } },
+        released: null,
+      },
+    },
+    {
+      given: 'a worker attached to its own manager again',
+      rowId: 'w1',
+      managerId: 'm',
+      expected: { kind: 'same' },
+    },
+    {
+      given: 'a worker detaches',
+      rowId: 'w1',
+      managerId: null,
+      expected: {
+        kind: 'changed',
+        state: { ...STATE, workers: { w2: 'm' } },
+        released: null,
+      },
+    },
+    {
+      given: 'a row with no link detaches',
+      rowId: 'p',
+      managerId: null,
+      expected: { kind: 'same' },
+    },
+  ])('attach_RefusesOrLinks: $given', ({ rowId, managerId, expected }) => {
+    expect(attach(STATE, rowId, managerId)).toEqual(expected);
+  });
+
+  it.each([
+    {
+      given: 'a manager starter links the new row',
+      rowId: 'new',
+      startedBy: 'n',
+      expected: {
+        kind: 'changed',
+        state: { ...STATE, workers: { ...STATE.workers, new: 'n' } },
+        released: null,
+      },
+    },
+    {
+      given: 'a worker starter links nothing',
+      rowId: 'new',
+      startedBy: 'w1',
+      expected: { kind: 'same' },
+    },
+    {
+      given: 'an unknown starter links nothing',
+      rowId: 'new',
+      startedBy: 'p',
+      expected: { kind: 'same' },
+    },
+    {
+      given: 'a new row that is already a manager stays one',
+      rowId: 'n',
+      startedBy: 'm',
+      expected: { kind: 'same' },
+    },
+  ])('launched_LinksOnlyUnderAManager: $given', ({ rowId, startedBy, expected }) => {
+    expect(launched(STATE, rowId, startedBy)).toEqual(expected);
+  });
+
+  it.each([
+    {
+      given: 'a manager with one worker releases it',
+      state: {
+        managers: { m: { answersForms: false } },
+        workers: { w1: 'm' },
+      },
+      rowId: 'm',
+      expected: {
+        kind: 'changed',
+        state: EMPTY_MANAGERS_STATE,
+        released: { managerId: 'm', workers: 1 },
+      },
+    },
+    {
+      given: 'a worker loses its link and releases nothing',
+      state: STATE,
+      rowId: 'w2',
+      expected: {
+        kind: 'changed',
+        state: { ...STATE, workers: { w1: 'm' } },
+        released: null,
+      },
+    },
+    {
+      given: 'an unknown row changes nothing',
+      state: STATE,
+      rowId: 'p',
+      expected: { kind: 'same' },
+    },
+  ])('rowClosed_ReleasesOrUnlinks: $given', ({ state, rowId, expected }) => {
+    expect(rowClosed(state, rowId)).toEqual(expected);
+  });
+
+  it.each([
+    {
+      given: 'a gone manager takes its live worker link with it',
+      state: { managers: { m: { answersForms: false } }, workers: { w1: 'm' } },
+      live: ['w1'],
+      expected: { state: EMPTY_MANAGERS_STATE, dropped: 2 },
+    },
+    {
+      given: 'a gone worker loses its link',
+      state: STATE,
+      live: ['m', 'n', 'w2'],
+      expected: { state: { ...STATE, workers: { w2: 'm' } }, dropped: 1 },
+    },
+    {
+      given: 'all rows live keep the state',
+      state: STATE,
+      live: ['m', 'n', 'w1', 'w2'],
+      expected: { state: STATE, dropped: 0 },
+    },
+  ])('keepRows_DropsGoneRows: $given', ({ state, live, expected }) => {
+    expect(keepRows(state, (rowId) => live.includes(rowId))).toEqual(expected);
+  });
+
+  it.each([
+    {
+      given: 'a manager with the switch off turns it on',
+      rowId: 'm',
+      expected: {
+        kind: 'changed',
+        state: {
+          managers: { m: { answersForms: true }, n: { answersForms: true } },
+          workers: STATE.workers,
+        },
+        released: null,
+      },
+    },
+    {
+      given: 'a manager with the switch on turns it off',
+      rowId: 'n',
+      expected: {
+        kind: 'changed',
+        state: {
+          managers: { m: { answersForms: false }, n: { answersForms: false } },
+          workers: STATE.workers,
+        },
+        released: null,
+      },
+    },
+    {
+      given: 'a worker is refused',
+      rowId: 'w1',
+      expected: { kind: 'refused', refusal: 'not-a-manager' },
+    },
+  ])('toggleAnswers_FlipsOrRefuses: $given', ({ rowId, expected }) => {
+    expect(toggleAnswers(STATE, rowId)).toEqual(expected);
+  });
+
+  it('mergedState_DemoOverReal', () => {
+    const demo: ManagersState = {
+      managers: { n: { answersForms: false }, d: { answersForms: true } },
+      workers: { w1: 'd', dw: 'd' },
+    };
+
+    expect({
+      none: mergedState(STATE, null),
+      demo: mergedState(STATE, demo),
+    }).toEqual({
+      none: STATE,
+      demo: {
+        managers: {
+          m: { answersForms: false },
+          n: { answersForms: false },
+          d: { answersForms: true },
+        },
+        workers: { w1: 'd', w2: 'm', dw: 'd' },
+      },
+    });
+  });
+
+  it('every function leaves its input unchanged', () => {
+    const before = structuredClone(STATE);
+
+    toggleManager(STATE, 'm');
+    toggleManager(STATE, 'w1');
+    attach(STATE, 'p', 'm');
+    attach(STATE, 'w1', null);
+    toggleAnswers(STATE, 'm');
+    launched(STATE, 'new', 'm');
+    rowClosed(STATE, 'm');
+    keepRows(STATE, () => false);
+    mergedState(STATE, STATE);
+
+    expect(STATE).toEqual(before);
+  });
+});

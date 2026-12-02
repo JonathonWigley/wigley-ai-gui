@@ -26,6 +26,7 @@ import { galleryMainPart } from './gallery/main/start';
 import { keysMainPart } from './keys/main/start';
 import { labelsMainPart } from './labels/main/start';
 import { liveViewMainPart } from './live-view/main/start';
+import { managersMainPart } from './managers/main/start';
 import { notesMainPart } from './notes/main/start';
 import { permissionReviewMainPart } from './permission-review/main/start';
 import { practiceMainPart } from './practice/main/start';
@@ -89,6 +90,7 @@ export const mainParts: readonly MainPart[] = [
   usageTabLineMainPart,
   workflowMainPart,
   unityPoolMainPart,
+  managersMainPart,
   buildsMainPart,
   buildsTeamcityMainPart,
   buildsLocalMainPart,

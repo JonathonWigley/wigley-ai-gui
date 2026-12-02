@@ -27,6 +27,7 @@ import { galleryManifest } from './gallery/manifest';
 import { keysManifest } from './keys/manifest';
 import { labelsManifest } from './labels/manifest';
 import { liveViewManifest } from './live-view/manifest';
+import { managersManifest } from './managers/manifest';
 import { markdownBlocksManifest } from './markdown-blocks/manifest';
 import { notesManifest } from './notes/manifest';
 import { permissionReviewManifest } from './permission-review/manifest';
@@ -97,6 +98,7 @@ export const builtInManifests = [
   usageTabLineManifest,
   workflowManifest,
   unityPoolManifest,
+  managersManifest,
   buildsManifest,
   buildsTeamcityManifest,
   buildsLocalManifest,
