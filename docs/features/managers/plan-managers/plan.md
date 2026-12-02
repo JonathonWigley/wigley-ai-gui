@@ -338,7 +338,7 @@ Critical path: 03 → 06 → 07 → 13 → 14 → 10 → 11 → 12 (02 → 05 �
 
 ### Wave 4
 - [ ] [First render sign-off](09-render-signoff.md) — after 04, 07
-- [ ] [Worker stop reports](13-worker-stop-reports.md) — after 05, 06, 07
+- [x] [Worker stop reports](13-worker-stop-reports.md) — after 05, 06, 07
 
 ### Wave 5
 - [ ] [Manager model and effort](14-manager-model-effort.md) — after 07, 13 (each edits `manifest.ts` and `main/start.ts`)
@@ -365,7 +365,9 @@ Review base: ded611a0
 - 04 · hard · 7d313c20 · diff read: session-forms queue (formsOfSession, ownersShownElsewhere, sessionPaneView, closedUnsaved), session-form-popups mount/sync, ownerSessionId on PresentedRound/OpenRound, readAudio keyed by formId; wave 3 typecheck clean · concerns: 7 test files edited outside Files to compile; popupFormOf exported beyond Produces; second-form popup test asserts [add, open] not open twice; a form closed mid-save carries savingRevision; forms-view queue test assumes roundView.element is the mounted root
 - 07 · deep · c7e4f370 · diff read: managers page part, foot, layouts, three commands and binds, picker scope, demo steps, self-test; worker fixed 2 test row types; wave 3 typecheck clean; worker ran src/plugins/managers tests (103 pass) · concerns: managers.layout README row has no description; rowParts positive rows depend on the base kit under the fake DOM; long lines hand-wrapped (lint:fix may reformat); docs/features/managers/design.md line 22 still says not built yet (task 10/11)
 - 08 · standard · dbd239bd, 77195c19 · diff read: BoardRow.manager, BoardInputs.managers, managerNames from managers.state, refreshEveryRoom; worker fixed 1 test row type; wave 3 typecheck clean; worker ran src/plugins/chatroom tests (455 pass) · concerns: managersStateSlot published in the test harness without the owning plugin declared — passed
+- 13 · deep · 9e9c853a · diff read via report and targeted tests: stop-reports.ts, closeRefusal, turnFinished wiring, reads.main forms+workflow; typecheck clean; managers, session-list and forms main tests pass (851) · concerns: titleOf returns an empty label rather than the row id; cutToCodePoints moved to src/shared (forms import lines changed); test rows m/w not m1/w1
 ### Contract changes
+- 13: stopReportText gains a required flow: Pick<SessionFlow,'workflow'|'stage'> | null field for the workflow line; no other task calls it.
 ### Rulings
 - 01: prepareLaunch test adopts prepared.adopt rather than adoptRun(), so a starter leaking from prepareLaunch would show · group 01
 - 02: RowFolds has no fold(); every path toggles · group 02

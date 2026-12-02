@@ -1,6 +1,6 @@
 # 13 — Worker stop reports
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · it joins chat's turn events, chat's entries, forms' held slot and the sessions close guards through an
 async send into another session's running turn
@@ -182,3 +182,5 @@ Done when: compiles (`npm run typecheck`), `npm run lint` passes, the tests abov
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 9e9c853a · proof: diff read via report and targeted tests: stop-reports.ts, closeRefusal, turnFinished wiring, reads.main forms+workflow; typecheck clean; managers, session-list and forms main tests pass (851) · concerns: titleOf returns an empty label rather than the row id; cutToCodePoints moved to src/shared (forms import lines changed); test rows m/w not m1/w1
