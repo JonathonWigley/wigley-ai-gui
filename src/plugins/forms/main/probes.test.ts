@@ -161,8 +161,13 @@ describe('drawProbes', () => {
     {
       case: 'a session not engaged',
       questions: [DESIGN],
+      // ENGAGING is HOST's, so another session with one note is not engaged.
+      sessionId: 'host-2',
       saved: [
-        savedFile({ body: { answers: [{ index: 1, notes: 'only one' }] } }),
+        savedFile({
+          session_id: 'host-2',
+          body: { answers: [{ index: 1, notes: 'only one' }] },
+        }),
       ],
       random: [],
       expected: [],
