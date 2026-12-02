@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ProbePick } from '../contract';
 import { useBuiltInFindingOrigins } from '../finding-origins.test-support';
 import type { FormsAction, FormsState } from './form-state';
 import {
@@ -17,10 +18,13 @@ import { answerStatus, progress, unansweredItem } from './round-answers';
 import { focusedItem, railPosition } from './round-model';
 import {
   apply,
+  BLIND,
   finding,
   findingAnswers,
   initialState,
   noticeComments,
+  probedRound,
+  type ProbeDraw,
   questionAnswers,
 } from './test-rounds';
 
@@ -42,6 +46,8 @@ function twoFixRound(): FormsState {
     { type: 'focusItem', item: 0 },
   );
 }
+
+const FORMAT: ProbeDraw = { probe: 'format', arm: 'reasons_all' };
 
 // Focuses the round's notices stop.
 function onNotices(state: FormsState): FormsState {
@@ -123,6 +129,70 @@ describe('choose', () => {
     const state = apply(onQ1, { type: 'toggleNotApplicable' });
     expect(apply(state, { type: 'choose', number: 1 })).toBe(state);
   });
+
+  it.each<{
+    case: string;
+    draw: ProbeDraw | 'repeat' | null;
+    actions: FormsAction[];
+    picks: ProbePick[];
+  }>([
+    {
+      case: 'on the first choose',
+      draw: BLIND,
+      actions: [{ type: 'choose', number: 1 }],
+      picks: [{ index: 0, first_pick: 1 }],
+    },
+    {
+      case: 'unchanged by a second choose',
+      draw: BLIND,
+      actions: [
+        { type: 'choose', number: 1 },
+        { type: 'choose', number: 3 },
+      ],
+      picks: [{ index: 0, first_pick: 1 }],
+    },
+    {
+      case: 'kept through a clear and a new choose',
+      draw: BLIND,
+      actions: [
+        { type: 'choose', number: 1 },
+        { type: 'clearChoice' },
+        { type: 'choose', number: 3 },
+      ],
+      picks: [{ index: 0, first_pick: 1 }],
+    },
+    {
+      case: 'never while not applicable',
+      draw: BLIND,
+      actions: [{ type: 'toggleNotApplicable' }, { type: 'choose', number: 1 }],
+      picks: [],
+    },
+    {
+      case: 'never on a format-probed question',
+      draw: FORMAT,
+      actions: [{ type: 'choose', number: 1 }],
+      picks: [],
+    },
+    {
+      case: 'never on an unprobed question',
+      draw: null,
+      actions: [{ type: 'choose', number: 1 }],
+      picks: [],
+    },
+    {
+      case: 'never on the repeat question',
+      draw: 'repeat',
+      actions: [{ type: 'choose', number: 1 }],
+      picks: [],
+    },
+  ])(
+    "records a blind question's first pick $case",
+    ({ draw, actions, picks }) => {
+      const state = run(probedRound(draw), ...actions);
+
+      expect(active(state).probePicks).toEqual(picks);
+    },
+  );
 
   it('does nothing for a number outside the choices', () => {
     expect(apply(onQ1, { type: 'choose', number: 0 })).toBe(onQ1);
@@ -211,6 +281,101 @@ describe('acceptRecommendation', () => {
   it('does nothing while not applicable', () => {
     const state = apply(mixedRound(), { type: 'toggleNotApplicable' });
     expect(apply(state, { type: 'acceptRecommendation' })).toBe(state);
+  });
+
+  // Q1 recommends choice 2; picking 1 reveals it on a blind question.
+  it.each<{
+    case: string;
+    draw: ProbeDraw | 'repeat';
+    before: FormsAction[];
+    expected: { isUnchanged: boolean; choice: number };
+  }>([
+    {
+      case: 'leaves an unrevealed blind question unchanged',
+      draw: BLIND,
+      before: [],
+      expected: { isUnchanged: true, choice: 0 },
+    },
+    {
+      case: 'picks the recommendation once the blind question is revealed',
+      draw: BLIND,
+      before: [{ type: 'choose', number: 1 }],
+      expected: { isUnchanged: false, choice: 2 },
+    },
+    {
+      case: 'leaves the repeat question unchanged after a pick',
+      draw: 'repeat',
+      before: [{ type: 'choose', number: 1 }],
+      expected: { isUnchanged: true, choice: 1 },
+    },
+  ])('accept $case', ({ draw, before, expected }) => {
+    const state = run(probedRound(draw), ...before);
+
+    const accepted = apply(state, { type: 'acceptRecommendation' });
+
+    expect({
+      isUnchanged: accepted === state,
+      choice: questionAnswers(active(accepted))[0].choice,
+    }).toEqual(expected);
+  });
+});
+
+// Q1 recommends choice 2, the agent's pick on a blind question.
+describe('keepPick', () => {
+  it.each<{
+    case: string;
+    draw: ProbeDraw | 'repeat' | null;
+    before: FormsAction[];
+    isKept: boolean;
+  }>([
+    {
+      case: 'keeps a revealed pick that differs from the agent',
+      draw: BLIND,
+      before: [{ type: 'choose', number: 1 }],
+      isKept: true,
+    },
+    {
+      case: 'does nothing before the reveal',
+      draw: BLIND,
+      before: [],
+      isKept: false,
+    },
+    {
+      case: 'does nothing when the pick is the agent',
+      draw: BLIND,
+      before: [{ type: 'choose', number: 2 }],
+      isKept: false,
+    },
+    {
+      case: 'does nothing after the pick is cleared',
+      draw: BLIND,
+      before: [{ type: 'choose', number: 1 }, { type: 'clearChoice' }],
+      isKept: false,
+    },
+    {
+      case: 'does nothing on an unprobed question',
+      draw: null,
+      before: [{ type: 'choose', number: 1 }],
+      isKept: false,
+    },
+  ])('$case', ({ draw, before, isKept }) => {
+    const state = run(probedRound(draw), ...before);
+
+    const kept = apply(state, { type: 'keepPick' });
+
+    expect(active(kept).keptPicks).toEqual(isKept ? [0] : []);
+    expect(active(kept).revision).toBe(active(state).revision);
+    expect(kept === state).toBe(!isKept);
+  });
+
+  it('does nothing a second time', () => {
+    const kept = run(
+      probedRound(BLIND),
+      { type: 'choose', number: 1 },
+      { type: 'keepPick' },
+    );
+
+    expect(apply(kept, { type: 'keepPick' })).toBe(kept);
   });
 });
 

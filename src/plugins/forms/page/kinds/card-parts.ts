@@ -56,13 +56,19 @@ export function buildItemHead(
   return { header, status };
 }
 
+// What a choice's reason draws its markdown through.
+export interface ReasonDeps {
+  markdown: MarkdownRenderer;
+  mount: MarkdownMount;
+}
+
 // The reason under a choice: why one would pick it, or why it is recommended,
 // its text drawn through `deps.mount`. A null `label` draws no label element,
 // only the body.
-export function buildChoiceReason(
+function buildChoiceReason(
   label: string | null,
   text: string,
-  deps: { markdown: MarkdownRenderer; mount: MarkdownMount },
+  deps: ReasonDeps,
 ): HTMLElement {
   const reason = element('div', 'choice-reason');
   const body = element('div', 'choice-reason-body md');
@@ -71,6 +77,22 @@ export function buildChoiceReason(
   }
   reason.append(body);
   deps.mount.draw(body, deps.markdown.block(text));
+  return reason;
+}
+
+// Appends the reason to a choice's row, under `label` when one is given, and
+// returns it; blank text draws nothing and returns null.
+export function appendChoiceReason(
+  entry: HTMLElement,
+  label: string | null,
+  text: string,
+  deps: ReasonDeps,
+): HTMLElement | null {
+  if (text.trim() === '') {
+    return null;
+  }
+  const reason = buildChoiceReason(label, text, deps);
+  entry.append(reason);
   return reason;
 }
 
@@ -111,9 +133,18 @@ export function appendBoxKeys(field: Field, anchor: PartAnchor) {
   anchor(next, formsCommand('nextBox'));
 }
 
-// The choice list's entries in the order of the choices drawn.
+// The choice list's entries in the order of the choices drawn, and each
+// entry's pick button, in the same order.
 export interface ChoiceList {
   entries: HTMLLIElement[];
+  picks: HTMLButtonElement[];
+}
+
+// Puts the Recommended tag in choice `pick`, before its keys, and returns it.
+export function appendRecommendedTag(pick: HTMLElement): HTMLElement {
+  const recommended = tag('Recommended', 'accent');
+  pick.insertBefore(recommended, pick.querySelector('.choice-keys'));
+  return recommended;
 }
 
 // Appends one choice per entry of `choices` to `list`, each inline markdown
@@ -130,7 +161,9 @@ export function buildChoiceList(
     anchor: PartAnchor;
   },
 ): ChoiceList {
-  const entries = choices.map(({ text, number }) => {
+  const entries: HTMLLIElement[] = [];
+  const picks: HTMLButtonElement[] = [];
+  for (const { text, number } of choices) {
     const entry = element('li', 'choice');
     const choicePick = button('choice-pick', '', () => pick(number));
     const choiceText = element('span', 'choice-text');
@@ -142,13 +175,14 @@ export function buildChoiceList(
     entry.append(choicePick);
     if (number === recommended) {
       entry.classList.add('is-recommended');
-      choicePick.append(tag('Recommended', 'accent'));
+      appendRecommendedTag(choicePick);
     }
     appendPickKeys(choicePick, number, deps.anchor);
     list.append(entry);
-    return entry;
-  });
-  return { entries };
+    entries.push(entry);
+    picks.push(choicePick);
+  }
+  return { entries, picks };
 }
 
 // Appends `span.choice-keys` to `pick`, the anchor for the bind picking entry

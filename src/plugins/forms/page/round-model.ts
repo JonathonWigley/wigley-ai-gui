@@ -3,6 +3,7 @@ import type {
   ItemAnswer,
   ItemKind,
   PageKind,
+  ProbePick,
   Round,
 } from '../contract';
 import type { SessionForm } from '../../../shared/page/session-forms';
@@ -60,6 +61,12 @@ export interface RoundState extends SessionForm {
   // has no notices.
   noticeLine: number;
   note: string;
+  // The blind questions' first picks, in pick order; the body's
+  // PROBE_PICKS_BODY_KEY entries.
+  probePicks: readonly ProbePick[];
+  // The 0-based blind questions whose pick the user kept, in Keep order; page
+  // state only, never saved.
+  keptPicks: readonly number[];
   // A position in railItems(round).
   focus: number;
   // A position in answerableItems(round).
@@ -70,6 +77,8 @@ export interface RoundState extends SessionForm {
 export type TextTarget = { field: 'note' } | { field: string; item: RoundItem };
 
 export const NOTICE_KIND: ItemKind = 'notice';
+
+export const QUESTION_KIND: ItemKind = 'question';
 
 // The item's registered kind; throws for a kind `kinds` lacks.
 export function requireKind(kinds: PageKindTable, item: RoundItem): PageKind {

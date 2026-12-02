@@ -1,12 +1,33 @@
-import type { AgentFormType } from '../../../contracts/agent-forms';
+import type {
+  AgentFormOpenContext,
+  AgentFormType,
+} from '../../../contracts/agent-forms';
+import type { Clock } from '../../../contracts/ambient';
+import { isJsonObject, type JsonObject } from '../../../shared/json';
 import {
   type AnswersPayload,
   type FormBody,
   type FormsService,
   type MainItemKind,
+  normalizeProbePicks,
+  type Notice,
+  PROBE_PICKS_BODY_KEY,
+  type ProbeArm,
+  type ProbeKind,
+  type Question,
   type Round,
   roundErrorOf,
+  type RoundRepeat,
+  type SavedProbe,
 } from '../contract';
+import { questionKind } from './kinds/question/question-format';
+import {
+  drawProbes,
+  drawSettleAuditLine,
+  isSettleAuditDue,
+  type ProbeSettings,
+  SETTLE_AUDIT_LINE,
+} from './probes';
 import {
   ROUND_COLLECT_TOOL,
   ROUND_OPEN_TOOL,
@@ -113,6 +134,409 @@ export function autoAnsweredPayload(
     kinds,
     answersResult(kinds, round, 'auto_answered', body, false, 'user'),
   );
+}
+
+export interface ProbeTypeDeps {
+  // The forms settings, read at each form's draw.
+  settings(): ProbeSettings;
+  // Uniform in [0, 1).
+  random(): number;
+  clock: Clock;
+  // Takes the app's id for the session.
+  isHeadless(sessionId: string): boolean;
+  // The saved round file with this `id`, as plain JSON; null when none is.
+  savedById(id: string): Readonly<Record<string, unknown>> | null;
+}
+
+const PROBE_KINDS: readonly ProbeKind[] = ['blind', 'format', 'settle_audit'];
+const PROBE_ARMS: readonly ProbeArm[] = [
+  'blind',
+  'reasons_recommended',
+  'reasons_all',
+];
+
+function questionsOf(round: Round): readonly Question[] {
+  return (round.items.question ?? []) as readonly Question[];
+}
+
+function isNumberOrNull(value: unknown): value is number | null {
+  return (
+    value === null || (typeof value === 'number' && Number.isFinite(value))
+  );
+}
+
+// `raw` as a probe of one of `questionCount` questions, or null when any field
+// is missing or of the wrong shape.
+function savedProbeOf(raw: unknown, questionCount: number): SavedProbe | null {
+  if (!isJsonObject(raw)) {
+    return null;
+  }
+  const { index, probe, arm, propensity } = raw;
+  const { first_pick: firstPick, revealed_at: revealedAt } = raw;
+  const isWellFormed =
+    typeof index === 'number' &&
+    Number.isInteger(index) &&
+    index >= 0 &&
+    index < questionCount &&
+    PROBE_KINDS.includes(probe as ProbeKind) &&
+    PROBE_ARMS.includes(arm as ProbeArm) &&
+    typeof propensity === 'number' &&
+    Number.isFinite(propensity) &&
+    isNumberOrNull(firstPick) &&
+    isNumberOrNull(revealedAt);
+  if (!isWellFormed) {
+    return null;
+  }
+  return {
+    index,
+    probe: probe as ProbeKind,
+    arm: arm as ProbeArm,
+    propensity,
+    first_pick: firstPick,
+    revealed_at: revealedAt,
+  };
+}
+
+// The round as shown: with the well-formed probes of `fields.probes` attached,
+// or `round` itself when it holds none.
+function shownRound(
+  round: Round,
+  fields: Readonly<Record<string, unknown>>,
+): Round {
+  const raw = fields.probes;
+  if (!Array.isArray(raw)) {
+    return round;
+  }
+  const questionCount = questionsOf(round).length;
+  const probes = raw
+    .map((entry) => savedProbeOf(entry, questionCount))
+    .filter((probe) => probe !== null);
+  return probes.length === 0 ? round : { ...round, probes };
+}
+
+// Whether the draft holds a choice for each of the round's questions.
+function answeredQuestions(round: Round, draft: FormBody | null): boolean[] {
+  const answers = draft?.answers ?? [];
+  return questionsOf(round).map((_, i) =>
+    answers.some((entry) => entry.index === i + 1 && entry.choice > 0),
+  );
+}
+
+// Whether the file a re-send copies was submitted: the newest by `updated` of
+// the host's files with `formFingerprint`, auto-answered ones aside.
+function isResentSubmitted(
+  saved: readonly Readonly<Record<string, unknown>>[],
+  sessionId: string | null,
+  formFingerprint: string,
+): boolean {
+  let newest: Readonly<Record<string, unknown>> | null = null;
+  let newestUpdated = 0;
+  for (const file of saved) {
+    const updated = typeof file.updated === 'number' ? file.updated : 0;
+    const isCopied =
+      sessionId !== null &&
+      file.session_id === sessionId &&
+      file.fingerprint === formFingerprint &&
+      file.auto_answered !== true;
+    if (isCopied && (newest === null || updated > newestUpdated)) {
+      newest = file;
+      newestUpdated = updated;
+    }
+  }
+  return newest?.outcome === 'submitted';
+}
+
+// A new round file's probe fields: a re-send's draw kept from its `resent`
+// copy with only `settle_audit_due` read again, its repeat card dropped once
+// the copied file was submitted; else a fresh draw. Nothing reads
+// `settle_audit_due` yet: it is written for a future reader of the saved file.
+function openProbeFields(
+  round: Round,
+  formFingerprint: string,
+  context: AgentFormOpenContext<FormBody>,
+  deps: ProbeTypeDeps,
+): Readonly<Record<string, unknown>> {
+  const { owner, saved, resent } = context;
+  const now = deps.clock.now();
+  if (resent !== null && Array.isArray(resent.probes)) {
+    const keepsRepeat =
+      Array.isArray(resent.repeat_probes) &&
+      !isResentSubmitted(saved, owner.sessionId, formFingerprint);
+    return {
+      probes: resent.probes,
+      repeat_probes: keepsRepeat ? resent.repeat_probes : [],
+      settle_audit_due: isSettleAuditDue(owner.sessionId, saved, now),
+    };
+  }
+  const draw = drawProbes({
+    settings: deps.settings(),
+    random: () => deps.random(),
+    now,
+    questions: questionsOf(round),
+    answered: answeredQuestions(round, context.draft),
+    sessionId: owner.sessionId,
+    headless: deps.isHeadless(context.sessionId),
+    saved,
+  });
+  return {
+    probes: draw.probes,
+    repeat_probes: draw.repeat === null ? [] : [draw.repeat],
+    settle_audit_due: draw.settleAuditDue,
+  };
+}
+
+// `fields` with each blind first pick `body` records copied into its probe
+// whose `first_pick` is still null, stamped `revealed_at` `nowSeconds`; a set
+// first pick never changes.
+function fieldsWithFirstPicks(
+  round: Round,
+  body: FormBody,
+  fields: Readonly<Record<string, unknown>>,
+  nowSeconds: number,
+): Readonly<Record<string, unknown>> {
+  const probes = fields.probes;
+  const picks = normalizeProbePicks(round, body[PROBE_PICKS_BODY_KEY]);
+  if (!Array.isArray(probes) || picks.length === 0) {
+    return fields;
+  }
+  let isChanged = false;
+  const picked = probes.map((probe: unknown) => {
+    if (!isJsonObject(probe) || probe.first_pick !== null) {
+      return probe;
+    }
+    const pick = picks.find((entry) => entry.index === probe.index);
+    if (pick === undefined) {
+      return probe;
+    }
+    isChanged = true;
+    return { ...probe, first_pick: pick.first_pick, revealed_at: nowSeconds };
+  });
+  return isChanged ? { ...fields, probes: picked } : fields;
+}
+
+// The source round, index and order of `fields.repeat_probes[0]`, or null
+// when it is missing or malformed.
+function repeatEntryOf(
+  fields: Readonly<Record<string, unknown>>,
+): Omit<RoundRepeat, 'index'> | null {
+  const raw = fields.repeat_probes;
+  const entry: unknown = Array.isArray(raw) ? raw[0] : undefined;
+  if (!isJsonObject(entry)) {
+    return null;
+  }
+  const { source_round: sourceRound, source_index: sourceIndex } = entry;
+  const { order } = entry;
+  const isWellFormed =
+    typeof sourceRound === 'string' &&
+    typeof sourceIndex === 'number' &&
+    Number.isInteger(sourceIndex) &&
+    sourceIndex >= 0 &&
+    Array.isArray(order) &&
+    order.every((choice) => Number.isInteger(choice));
+  if (!isWellFormed) {
+    return null;
+  }
+  return {
+    source_round: sourceRound,
+    source_index: sourceIndex,
+    order: order as number[],
+  };
+}
+
+// The question `entry` repeats, parsed as its saved round sent it; null when
+// that round or question is gone or no longer parses.
+function sourceQuestionOf(
+  entry: Omit<RoundRepeat, 'index'>,
+  savedById: ProbeTypeDeps['savedById'],
+): Question | null {
+  const saved = savedById(entry.source_round);
+  const args: JsonObject =
+    saved !== null && isJsonObject(saved.args) ? saved.args : {};
+  const questions = Array.isArray(args.questions) ? args.questions : [];
+  if (entry.source_index >= questions.length) {
+    return null;
+  }
+  try {
+    return questionKind.parse(questions[entry.source_index], {
+      at: 'item',
+      kind: questionKind.spec.id,
+      number: entry.source_index + 1,
+    });
+  } catch (error) {
+    if (roundErrorOf(error) === null) {
+      throw error;
+    }
+    return null;
+  }
+}
+
+// Whether `order` names each of choices 1..`count` once.
+function isOrderOf(order: readonly number[], count: number): boolean {
+  const sorted = order.toSorted((a, b) => a - b);
+  return (
+    sorted.length === count && sorted.every((choice, i) => choice === i + 1)
+  );
+}
+
+// `source` asked again: its title, summary and context, its choices in
+// `order`, and no recommendation, rationale, approvals or layout.
+function repeatQuestionOf(
+  source: Question,
+  order: readonly number[],
+): Question {
+  return {
+    title: source.title,
+    summary: source.summary,
+    context: source.context,
+    choices: order.map((choice) => source.choices[choice - 1]),
+    recommend: 0,
+    rationale: '',
+    approves: [],
+    layout: null,
+  };
+}
+
+// `round` with the question `fields.repeat_probes` repeats appended after its
+// questions and placed by `repeat`; `round` itself when it names none, or its
+// source is gone, no longer parses or does not fit its order.
+function withRepeatQuestion(
+  round: Round,
+  fields: Readonly<Record<string, unknown>>,
+  savedById: ProbeTypeDeps['savedById'],
+): Round {
+  const entry = repeatEntryOf(fields);
+  const source = entry === null ? null : sourceQuestionOf(entry, savedById);
+  if (entry === null || source === null) {
+    return round;
+  }
+  if (!isOrderOf(entry.order, source.choices.length)) {
+    return round;
+  }
+  const questions = questionsOf(round);
+  return {
+    ...round,
+    items: {
+      ...round.items,
+      question: [...questions, repeatQuestionOf(source, entry.order)],
+    },
+    repeat: { index: questions.length, ...entry },
+  };
+}
+
+// `fields` with `repeat_probes[0].pick` set from the body's answer to the
+// round's repeat question: the source choice its pick shows, through the
+// repeat's order, or null for no pick or a not-applicable answer. `fields`
+// itself when the round shows no repeat or the pick is unchanged.
+function fieldsWithRepeatPick(
+  round: Round,
+  body: FormBody,
+  fields: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+  const { repeat } = round;
+  const raw = fields.repeat_probes;
+  const entry: unknown = Array.isArray(raw) ? raw[0] : undefined;
+  if (repeat === undefined || !Array.isArray(raw) || !isJsonObject(entry)) {
+    return fields;
+  }
+  const answer = body.answers.find((each) => each.index === repeat.index + 1);
+  const isPicked =
+    answer !== undefined && answer.choice >= 1 && !answer.not_applicable;
+  const pick = isPicked ? (repeat.order[answer.choice - 1] ?? null) : null;
+  if (entry.pick === pick) {
+    return fields;
+  }
+  return {
+    ...fields,
+    repeat_probes: [{ ...entry, pick }, ...raw.slice(1)],
+  };
+}
+
+// `saved` without its answer to the round's repeat question, so a repeat
+// answer never pre-fills another form.
+function withoutRepeatAnswer(round: Round, saved: FormBody): FormBody {
+  const { repeat } = round;
+  if (repeat === undefined) {
+    return saved;
+  }
+  return {
+    ...saved,
+    answers: saved.answers.filter((entry) => entry.index <= repeat.index),
+  };
+}
+
+function decidedNoticeCount(round: Round): number {
+  const notices = (round.items.notice ?? []) as readonly Notice[];
+  return notices.filter((notice) => notice.badge === 'Decided').length;
+}
+
+// `type` drawing probes on every round it opens: each new round's file starts
+// with `probes`, `repeat_probes` and `settle_audit_due` (openProbeFields), the
+// round shows with its probes and its repeat question after the sent ones,
+// each save lifts the page's blind first picks into `probes` and the repeat's
+// pick into `repeat_probes`, and a pre-fill never carries a repeat answer. A
+// submit's message adds the settle-audit line after the approval lines when
+// drawSettleAuditLine draws it under the host's id, never in a headless
+// session, and the file gains `settle_audit_posted` once the agent queued that
+// message. For the agents' service only, so preview and sample rounds never
+// draw (withFixedProbes).
+export function withProbes(
+  type: AgentFormType<Round, FormBody, AnswersPayload>,
+  deps: ProbeTypeDeps,
+): AgentFormType<Round, FormBody, AnswersPayload> {
+  // The submitted bodies whose message drew the settle-audit line.
+  const drewLine = new WeakSet<FormBody>();
+  return {
+    ...type,
+    prefill: (round, saved, finished) =>
+      type.prefill(round, withoutRepeatAnswer(round, saved), finished),
+    submitMessage: (round, body, context) => {
+      const approvals = type.submitMessage?.(round, body, context) ?? null;
+      const drawsLine = drawSettleAuditLine({
+        settings: deps.settings(),
+        random: () => deps.random(),
+        now: deps.clock.now(),
+        decidedNotices: decidedNoticeCount(round),
+        sessionId: context.owner.sessionId,
+        headless: deps.isHeadless(context.sessionId),
+        saved: context.saved,
+      });
+      const lines = approvals === null ? [] : [approvals];
+      if (drawsLine) {
+        drewLine.add(body);
+        lines.push(SETTLE_AUDIT_LINE);
+      }
+      return lines.length === 0 ? null : lines.join('\n');
+    },
+    submitMessageSent: (_round, body, queued, nowSeconds) =>
+      queued && drewLine.has(body) ? { settle_audit_posted: nowSeconds } : null,
+    openFields: (round, context) =>
+      openProbeFields(round, type.fingerprint(round), context, deps),
+    shownForm: (round, fields) =>
+      withRepeatQuestion(shownRound(round, fields), fields, deps.savedById),
+    fieldsAfterSave: (round, body, fields, nowSeconds) =>
+      fieldsWithRepeatPick(
+        round,
+        body,
+        fieldsWithFirstPicks(round, body, fields, nowSeconds),
+      ),
+  };
+}
+
+// `type` showing every round it opens with the probes `probesFor(round)`
+// fixes, drawing none, and lifting the page's blind first picks into them on
+// each save as withProbes does; it shows no repeat question and posts no
+// settle-audit line. For the preview's service, whose sample shows every
+// probe card.
+export function withFixedProbes(
+  type: AgentFormType<Round, FormBody, AnswersPayload>,
+  probesFor: (round: Round) => readonly SavedProbe[],
+): AgentFormType<Round, FormBody, AnswersPayload> {
+  return {
+    ...type,
+    openFields: (round) => ({ probes: probesFor(round) }),
+    shownForm: shownRound,
+    fieldsAfterSave: fieldsWithFirstPicks,
+  };
 }
 
 // Rejects, before the service sees the call, an open whose round names a

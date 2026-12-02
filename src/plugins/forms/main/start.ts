@@ -24,7 +24,10 @@ import {
   afterLoad,
   createAgentFormService,
 } from '../../../shared/agent-forms/form-service';
-import { createFolderFormStore } from '../../../shared/agent-forms/form-store';
+import {
+  createFolderFormStore,
+  savedFormJson,
+} from '../../../shared/agent-forms/form-store';
 import { createMemoryFormStore } from '../../../shared/agent-forms/memory-form-store';
 import { errorText } from '../../../shared/error-text';
 import {
@@ -72,7 +75,10 @@ import {
   ROUND_RELEASE_TOOL,
   ROUND_RETURN_TOOL,
 } from './mcp-wording';
-import { createLayoutPreview } from './preview/layout-preview';
+import {
+  createLayoutPreview,
+  previewRoundType,
+} from './preview/layout-preview';
 import { PREVIEW_ROUND_ARGS } from './preview/preview-round';
 import { createReviewHold } from './review';
 import { createReviewTools } from './review-tools';
@@ -81,6 +87,7 @@ import {
   autoAnsweredPayload,
   createRoundType,
   withKnownLayouts,
+  withProbes,
 } from './round-type';
 import {
   FORMS_LAYOUTS_FOLDER,
@@ -115,7 +122,11 @@ const PREVIEW_SAVED_ROUNDS = 20;
 // with their recommendations; the preview's wakes nothing and answers none.
 // Both services and the preview read `kinds` for the registered item kinds
 // and `layoutNames` for the layouts a round may name; both services share
-// `roundType`. `samples` is the preview's service with the layout check, which
+// `roundType`, which the agents' service draws probes over (withProbes, which
+// reads a repeat question's past round from the folder store); a preview or
+// sample round never draws, and the preview's service shows the built-in
+// sample with its fixed probes (previewRoundType), so the sample shows every
+// probe card. `samples` is the preview's service with the layout check, which
 // the demo step and `confirmSample` ask through too. Only the agents' service
 // shows its rounds through `tracker`, so a sample confirm publishes nothing.
 // `flushed` settles once every saved-round write queued before it has. `shown`
@@ -188,13 +199,24 @@ function createForms(
   });
   const agentsShows = withShownWaits(tracker.presenter(presenter));
   const agentsService = createAgentFormService({
-    type: roundType,
+    type: withProbes(roundType, {
+      settings: () => api.settings(),
+      random: Math.random,
+      clock: services.clock,
+      isHeadless: (sessionId) => chat.isHeadless(sessionId),
+      savedById: (id) => {
+        const record = store.all().find((saved) => saved.id === id);
+        return record === undefined ? null : savedFormJson(record);
+      },
+    }),
     presenter: hold.presenter(agentsShows.presenter),
     routing: hold.routing,
     store,
     wake: createChatFormWake(chat, services.log),
     defaultDeadlineSeconds,
     timers: services.timers,
+    clock: services.clock,
+    log: services.log,
     autoAnswer: {
       isOn: (sessionId) => chat.isHeadless(sessionId),
       body: (round: Round) => recommendedBody(kinds(), round),
@@ -203,7 +225,7 @@ function createForms(
     },
   });
   const previewService = createAgentFormService({
-    type: roundType,
+    type: previewRoundType(roundType),
     presenter: presenter.quiet,
     store: createMemoryFormStore(
       services.clock,
@@ -213,6 +235,8 @@ function createForms(
     wake: NO_FORM_WAKE,
     defaultDeadlineSeconds,
     timers: services.timers,
+    clock: services.clock,
+    log: services.log,
   });
   const samples = withKnownLayouts(previewService, kinds, layoutNames);
   const preview = createLayoutPreview({

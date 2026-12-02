@@ -5,6 +5,8 @@ import {
   type MainItemKind,
   type Question,
   type QuestionApproval,
+  type QuestionKind,
+  QUESTION_KINDS,
   RoundError,
   type RoundItemPath,
 } from '../../../contract';
@@ -22,6 +24,7 @@ import {
   MIN_CHOICES,
   parseLayoutField,
   parseRecommend,
+  quotedList,
   requireText,
 } from '../fields';
 import type { AnswerSubject } from '../item-format';
@@ -41,11 +44,18 @@ const QUESTION_FIELDS = [
 const LEGACY_SUMMARY_FIELD = 'question';
 const APPROVES_FIELD = 'approves';
 const APPROVAL_FIELDS = ['choice', 'action'];
+const KIND_FIELD = 'kind';
+const CHOICE_REASONS_FIELD = 'choice_reasons';
+const SETTLE_AUDIT_FIELD = 'settle_audit';
+const SETTLE_AUDIT_FIELDS = ['would_pick', 'rule'];
 const QUESTION_KNOWN_FIELDS = [
   ...QUESTION_FIELDS,
   LEGACY_SUMMARY_FIELD,
   APPROVES_FIELD,
   'layout',
+  KIND_FIELD,
+  CHOICE_REASONS_FIELD,
+  SETTLE_AUDIT_FIELD,
 ];
 
 const QUESTIONS_DESCRIPTION =
@@ -90,6 +100,22 @@ const APPROVES_DESCRIPTION =
   'pick with approval_posted. True: that message is the yes, so ask for no ' +
   'separate chat yes. False: nothing was posted, so ask for the yes in a ' +
   'one-line chat message before the gated call. One line per action.';
+
+const KIND_DESCRIPTION =
+  'Optional. What kind of decision this is: design, architecture, scope, ' +
+  'triage, approval, factual, unblock or other. The app uses it to pick ' +
+  'which questions it may probe. Tagging: the auri:forms skill.';
+
+const CHOICE_REASONS_DESCRIPTION =
+  "Optional. One line per choice, in the choices' order and the same " +
+  'count: why a user would pick that choice. The card may draw a line ' +
+  'under every choice. Writing them: the auri:forms skill.';
+
+const SETTLE_AUDIT_DESCRIPTION =
+  'Optional. Send it only when the app posted "Settle audit due": the ' +
+  'Decided notice you would have sent, asked as a question. The card ' +
+  'hides your pick until the user picks. The auri:forms skill § Settle ' +
+  'audit.';
 
 function parseApproval(
   raw: unknown,
@@ -157,6 +183,92 @@ function parseApproves(
   return raw.map((approval, i) =>
     parseApproval(approval, i + 1, choiceCount, at),
   );
+}
+
+function parseKind(raw: unknown, at: RoundItemPath): QuestionKind {
+  const kind = QUESTION_KINDS.find((known) => known === raw);
+  if (kind === undefined) {
+    throw new RoundError({
+      path: at,
+      problem:
+        `${KIND_FIELD} must be one of ${quotedList(QUESTION_KINDS)}; it ` +
+        `was ${JSON.stringify(raw)}.`,
+      detail: `Send one of the ${QUESTION_KINDS.length} kinds, or leave ${KIND_FIELD} out.`,
+    });
+  }
+  return kind;
+}
+
+function parseChoiceReasons(
+  raw: unknown,
+  choiceCount: number,
+  at: RoundItemPath,
+): string[] {
+  if (!Array.isArray(raw)) {
+    throw new RoundError({
+      path: at,
+      problem: `${CHOICE_REASONS_FIELD} must be a list of strings, one per choice.`,
+    });
+  }
+  if (raw.length !== choiceCount) {
+    throw new RoundError({
+      path: at,
+      problem:
+        `${CHOICE_REASONS_FIELD} has ${raw.length} lines; the question has ` +
+        `${choiceCount} choices.`,
+      detail: "Send one line per choice, in the choices' order.",
+    });
+  }
+  return raw.map((reason, i) =>
+    requireText(reason, `${CHOICE_REASONS_FIELD}[${i + 1}]`, at),
+  );
+}
+
+function parseSettleAudit(
+  raw: unknown,
+  choiceCount: number,
+  recommend: number,
+  at: RoundItemPath,
+): NonNullable<Question['settle_audit']> {
+  if (!isJsonObject(raw)) {
+    throw new RoundError({
+      path: at,
+      problem: `${SETTLE_AUDIT_FIELD} must be an object with would_pick and rule.`,
+    });
+  }
+  const missing = fieldsMissing(raw, SETTLE_AUDIT_FIELDS);
+  const extra = fieldsOutside(raw, SETTLE_AUDIT_FIELDS);
+  if (missing.length > 0 || extra.length > 0) {
+    throw new RoundError({
+      path: at,
+      problem: `${SETTLE_AUDIT_FIELD} takes exactly would_pick and rule.`,
+    });
+  }
+  const name = `${SETTLE_AUDIT_FIELD}.would_pick`;
+  const wouldPick = raw.would_pick;
+  const isChoiceNumber =
+    typeof wouldPick === 'number' &&
+    Number.isInteger(wouldPick) &&
+    wouldPick >= 1 &&
+    wouldPick <= choiceCount;
+  if (!isChoiceNumber) {
+    throw new RoundError({
+      path: at,
+      problem:
+        `${name} must be the 1-based number of a choice; the question has ` +
+        `${choiceCount} choices, and it was ${JSON.stringify(wouldPick)}.`,
+      detail: `Use a number from 1 to ${choiceCount}.`,
+    });
+  }
+  const rule = requireText(raw.rule, `${SETTLE_AUDIT_FIELD}.rule`, at);
+  if (wouldPick !== recommend) {
+    throw new RoundError({
+      path: at,
+      problem: `${name} is ${wouldPick} but recommend is ${recommend}; they must match.`,
+      detail: 'Recommend the choice you would have settled on alone.',
+    });
+  }
+  return { would_pick: wouldPick, rule };
 }
 
 function parseChoices(raw: unknown, at: RoundItemPath): string[] {
@@ -243,7 +355,7 @@ function parseQuestion(item: unknown, at: RoundItemPath): Question {
   );
   const approves = parseApproves(item, choices.length, at);
   const layout = parseLayoutField(item, at);
-  return {
+  const question: Question = {
     title,
     summary,
     context,
@@ -253,6 +365,27 @@ function parseQuestion(item: unknown, at: RoundItemPath): Question {
     approves,
     layout,
   };
+  // Each optional field is set only when sent, so a question without them
+  // parses as it did before they existed.
+  if (Object.hasOwn(item, KIND_FIELD)) {
+    question.kind = parseKind(item[KIND_FIELD], at);
+  }
+  if (Object.hasOwn(item, CHOICE_REASONS_FIELD)) {
+    question.choice_reasons = parseChoiceReasons(
+      item[CHOICE_REASONS_FIELD],
+      choices.length,
+      at,
+    );
+  }
+  if (Object.hasOwn(item, SETTLE_AUDIT_FIELD)) {
+    question.settle_audit = parseSettleAudit(
+      item[SETTLE_AUDIT_FIELD],
+      choices.length,
+      recommend,
+      at,
+    );
+  }
+  return question;
 }
 
 // The actions the question's tagged choice approves, when the entry answers
@@ -365,6 +498,37 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
           },
           description: APPROVES_DESCRIPTION,
         },
+        kind: {
+          type: 'string',
+          enum: [...QUESTION_KINDS],
+          description: KIND_DESCRIPTION,
+        },
+        choice_reasons: {
+          type: 'array',
+          items: { type: 'string' },
+          minItems: MIN_CHOICES,
+          maxItems: MAX_ENTRIES,
+          description: CHOICE_REASONS_DESCRIPTION,
+        },
+        settle_audit: {
+          type: 'object',
+          additionalProperties: false,
+          required: [...SETTLE_AUDIT_FIELDS],
+          properties: {
+            would_pick: {
+              type: 'integer',
+              minimum: 1,
+              description:
+                'The 1-based choice you would have settled on alone.',
+            },
+            rule: {
+              type: 'string',
+              description:
+                'The decisions.md rule that would have let you settle it.',
+            },
+          },
+          description: SETTLE_AUDIT_DESCRIPTION,
+        },
         layout: ITEM_LAYOUT_SCHEMA,
       },
     },
@@ -372,8 +536,9 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
   }),
   parse: parseQuestion,
   layout: (question) => question.layout,
-  // `approves` joins only when sent, so a question without it hashes as it
-  // did before the field existed.
+  // `approves`, `kind`, `choice_reasons` and `settle_audit` each join only
+  // when sent, so a question without them hashes as it did before they
+  // existed.
   fingerprintContent: (question) => ({
     title: question.title,
     summary: question.summary,
@@ -388,6 +553,18 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
             choice: approval.choice,
             action: approval.action,
           })),
+        }),
+    ...(question.kind === undefined ? {} : { kind: question.kind }),
+    ...(question.choice_reasons === undefined
+      ? {}
+      : { choice_reasons: question.choice_reasons }),
+    ...(question.settle_audit === undefined
+      ? {}
+      : {
+          settle_audit: {
+            would_pick: question.settle_audit.would_pick,
+            rule: question.settle_audit.rule,
+          },
         }),
   }),
   readEntry: readAnswerEntry,

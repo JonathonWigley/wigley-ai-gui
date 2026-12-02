@@ -213,6 +213,167 @@ describe('questionKind.parse', () => {
   ])('refuses approves with $case, naming the entry', ({ approves, names }) => {
     expect(parseError(question({ approves }))).toContain(names);
   });
+
+  it.each([
+    { case: 'kind', sent: { kind: 'scope' }, read: { kind: 'scope' } },
+    {
+      case: 'choice_reasons',
+      sent: { choice_reasons: ['a', 'b'] },
+      read: { choice_reasons: ['a', 'b'] },
+    },
+    {
+      case: 'settle_audit',
+      sent: {
+        recommend: 2,
+        settle_audit: { would_pick: 2, rule: 'Scope › brake' },
+      },
+      read: { settle_audit: { would_pick: 2, rule: 'Scope › brake' } },
+    },
+    { case: 'none of the three', sent: {}, read: {} },
+  ])(
+    'reads each optional field as sent, and leaves it off when not sent: $case',
+    ({ sent, read }) => {
+      const parsed = questionKind.parse(question(sent), QUESTION_1);
+      const optional = Object.fromEntries(
+        (['kind', 'choice_reasons', 'settle_audit'] as const)
+          .filter((field) => Object.hasOwn(parsed, field))
+          .map((field) => [field, parsed[field]]),
+      );
+
+      expect(optional).toStrictEqual(read);
+    },
+  );
+
+  it.each([
+    {
+      field: 'kind',
+      case: 'an unknown kind',
+      sent: { kind: 'review' },
+      names: /^Question 1: kind\b.*review/,
+    },
+    {
+      field: 'kind',
+      case: 'null',
+      sent: { kind: null },
+      names: /^Question 1: kind\b.*null/,
+    },
+    {
+      field: 'choice_reasons',
+      case: 'one line short',
+      sent: { choice_reasons: ['x', 'y'] },
+      names: /^Question 1: choice_reasons\b.*\b2\b.*\b3\b/,
+    },
+    {
+      field: 'choice_reasons',
+      case: 'one line long',
+      sent: { choice_reasons: ['w', 'x', 'y', 'z'] },
+      names: /^Question 1: choice_reasons\b.*\b4\b.*\b3\b/,
+    },
+    {
+      field: 'choice_reasons',
+      case: 'a blank line',
+      sent: { choice_reasons: ['x', '  ', 'z'] },
+      names: /^Question 1: choice_reasons\[2\]/,
+    },
+    {
+      field: 'choice_reasons',
+      case: 'a number line',
+      sent: { choice_reasons: ['x', 2, 'z'] },
+      names: /^Question 1: choice_reasons\[2\]/,
+    },
+    {
+      field: 'choice_reasons',
+      case: 'null',
+      sent: { choice_reasons: null },
+      names: /^Question 1: choice_reasons\b/,
+    },
+    {
+      field: 'choice_reasons',
+      case: 'a string',
+      sent: { choice_reasons: 'x' },
+      names: /^Question 1: choice_reasons\b/,
+    },
+    {
+      field: 'choice_reasons',
+      case: 'an object',
+      sent: { choice_reasons: { first: 'x' } },
+      names: /^Question 1: choice_reasons\b/,
+    },
+    {
+      field: 'settle_audit',
+      case: 'would_pick 0',
+      sent: { settle_audit: { would_pick: 0, rule: 'r' } },
+      names: /^Question 1: settle_audit\.would_pick\b/,
+    },
+    {
+      field: 'settle_audit',
+      case: 'would_pick past the last choice',
+      sent: { settle_audit: { would_pick: 4, rule: 'r' } },
+      names: /^Question 1: settle_audit\.would_pick\b/,
+    },
+    {
+      field: 'settle_audit',
+      case: 'a fractional would_pick',
+      sent: { settle_audit: { would_pick: 1.5, rule: 'r' } },
+      names: /^Question 1: settle_audit\.would_pick\b/,
+    },
+    {
+      field: 'settle_audit',
+      case: 'a string would_pick',
+      sent: { settle_audit: { would_pick: '2', rule: 'r' } },
+      names: /^Question 1: settle_audit\.would_pick\b/,
+    },
+    {
+      field: 'settle_audit',
+      case: 'a boolean would_pick',
+      sent: { settle_audit: { would_pick: true, rule: 'r' } },
+      names: /^Question 1: settle_audit\.would_pick\b/,
+    },
+    {
+      field: 'settle_audit',
+      case: 'a would_pick other than recommend',
+      sent: { recommend: 3, settle_audit: { would_pick: 2, rule: 'r' } },
+      names: /^Question 1: settle_audit\.would_pick\b.*\b2\b.*\b3\b/,
+    },
+    {
+      field: 'settle_audit',
+      case: 'a missing rule',
+      sent: { settle_audit: { would_pick: 2 } },
+      names: /^Question 1: settle_audit\b/,
+    },
+    {
+      field: 'settle_audit',
+      case: 'a blank rule',
+      sent: { settle_audit: { would_pick: 2, rule: ' ' } },
+      names: /^Question 1: settle_audit\.rule\b/,
+    },
+    {
+      field: 'settle_audit',
+      case: 'an extra field',
+      sent: { settle_audit: { would_pick: 2, rule: 'r', note: 'n' } },
+      names: /^Question 1: settle_audit\b/,
+    },
+    {
+      field: 'settle_audit',
+      case: 'a string',
+      sent: { settle_audit: 'r' },
+      names: /^Question 1: settle_audit\b/,
+    },
+    {
+      field: 'settle_audit',
+      case: 'null',
+      sent: { settle_audit: null },
+      names: /^Question 1: settle_audit\b/,
+    },
+  ])('refuses $field with $case, naming it', ({ sent, names }) => {
+    const threeChoices = question({
+      choices: ['a', 'b', 'c'],
+      recommend: 2,
+      ...sent,
+    });
+
+    expect(parseError(threeChoices)).toMatch(names);
+  });
 });
 
 describe('questionKind.approvedActions', () => {

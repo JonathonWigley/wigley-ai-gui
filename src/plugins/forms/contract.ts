@@ -55,7 +55,36 @@ export interface Question {
   approves: QuestionApproval[];
   // The layout that draws this item's card, over the round's; null for none.
   layout: string | null;
+  // The three below are left off the object when the agent did not send them.
+  kind?: QuestionKind;
+  // One line per choice, in the choices' order.
+  choice_reasons?: string[];
+  // `would_pick` is 1-based and always equals `recommend`.
+  settle_audit?: { would_pick: number; rule: string };
 }
+
+// What kind of decision a question asks; the app picks the questions it may
+// probe by it.
+export type QuestionKind =
+  | 'design'
+  | 'architecture'
+  | 'scope'
+  | 'triage'
+  | 'approval'
+  | 'factual'
+  | 'unblock'
+  | 'other';
+
+export const QUESTION_KINDS: readonly QuestionKind[] = [
+  'design',
+  'architecture',
+  'scope',
+  'triage',
+  'approval',
+  'factual',
+  'unblock',
+  'other',
+];
 
 export interface Notice {
   title: string;
@@ -117,6 +146,10 @@ export const formsAcceptRecommendationAtCommand: CommandKey<
   number,
   'forms.acceptRecommendationAt'
 > = { id: 'forms.acceptRecommendationAt' };
+
+export const formsKeepPickAtCommand: CommandKey<number, 'forms.keepPickAt'> = {
+  id: 'forms.keepPickAt',
+};
 
 export const formsToggleNotApplicableAtCommand: CommandKey<
   number,
@@ -243,6 +276,13 @@ export interface Round {
   // the user's answers back; each draws on its item's card. Outside the
   // fingerprint and the body.
   callouts?: readonly RoundCallout[];
+  // The shown round's probe draw, the probed questions only, in question
+  // order; absent means none. Outside the fingerprint.
+  probes?: readonly SavedProbe[];
+  // The past blind question the shown round asks again, appended after the
+  // sent questions; absent means none. Outside the fingerprint, the payload
+  // and the approvals.
+  repeat?: RoundRepeat;
 }
 
 // One item a reviewing session questions in the user's answers: `index` is
@@ -251,6 +291,108 @@ export interface RoundCallout {
   kind: ItemKind;
   index: number;
   text: string;
+}
+
+// The repeat question of a shown round, as its `repeat_probes` entry places
+// it.
+export interface RoundRepeat {
+  // 0-based in the shown round's questions: the count of questions sent.
+  index: number;
+  // The `id` of the saved round that held the question.
+  source_round: string;
+  // 0-based in that round's questions.
+  source_index: number;
+  // The shuffled choice order shown, as 1-based source choice numbers: shown
+  // choice k is source choice order[k - 1].
+  order: number[];
+}
+
+export type ProbeKind = 'blind' | 'format' | 'settle_audit';
+
+export type ProbeArm = 'blind' | 'reasons_recommended' | 'reasons_all';
+
+// One question's probe draw.
+export interface ProbeAssignment {
+  // 0-based in the sent questions.
+  index: number;
+  probe: ProbeKind;
+  arm: ProbeArm;
+  // The probability the drawn arm had.
+  propensity: number;
+}
+
+// A `probes` entry of the saved round file; field names are the file format
+// retro's picks reader reads.
+export interface SavedProbe extends ProbeAssignment {
+  // 1-based; the choice made before the reveal, null until then and on a
+  // format probe.
+  first_pick: number | null;
+  // Epoch seconds of the reveal; null before it.
+  revealed_at: number | null;
+}
+
+// A `repeat_probes` entry of the saved round file: one past blind question
+// asked again.
+export interface RepeatProbe {
+  // The `id` of the saved round that held the question.
+  source_round: string;
+  // 0-based in that round's questions.
+  source_index: number;
+  // The shuffled choice order shown, as 1-based source choice numbers.
+  order: number[];
+  // 1-based source choice; null until picked.
+  pick: number | null;
+}
+
+// One first pick the page records under `PROBE_PICKS_BODY_KEY`.
+export interface ProbePick {
+  // 0-based in the sent questions.
+  index: number;
+  // 1-based.
+  first_pick: number;
+}
+
+// The body key where the page records blind first picks, which main lifts
+// into the saved round's `probes`.
+export const PROBE_PICKS_BODY_KEY = 'probe_picks';
+
+// The round's probe on question `index` (0-based) when it draws blind, a
+// blind or settle-audit probe; null for a format probe or none.
+export function blindProbeOf(round: Round, index: number): SavedProbe | null {
+  return (
+    round.probes?.find(
+      (probe) => probe.index === index && probe.arm === 'blind',
+    ) ?? null
+  );
+}
+
+// The first picks of `raw` that name a question `round.probes` draws with the
+// `blind` arm and one of its choices, one per question, the first kept;
+// [] for anything but a list. Never throws.
+export function normalizeProbePicks(round: Round, raw: unknown): ProbePick[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const questions = (round.items.question ?? []) as readonly Question[];
+  const picks: ProbePick[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== 'object' || entry === null) {
+      continue;
+    }
+    const { index, first_pick: firstPick } = entry as Record<string, unknown>;
+    if (typeof index !== 'number' || typeof firstPick !== 'number') {
+      continue;
+    }
+    const choiceCount = questions[index]?.choices.length ?? 0;
+    const namesBlindQuestion = blindProbeOf(round, index) !== null;
+    const namesChoice =
+      Number.isInteger(firstPick) && firstPick >= 1 && firstPick <= choiceCount;
+    const isFirstForIndex = !picks.some((pick) => pick.index === index);
+    if (namesBlindQuestion && namesChoice && isFirstForIndex) {
+      picks.push({ index, first_pick: firstPick });
+    }
+  }
+  return picks;
 }
 
 // One question's or finding's answer as last saved; field names are the
@@ -288,7 +430,8 @@ export interface FormBody {
   answers: AnswerEntry[];
   finding_answers: FindingAnswerEntry[];
   notice_comments: NoticeComment[];
-  // A registered kind's entries sit at its bodyKey.
+  // A registered kind's entries sit at its bodyKey, and the blind first picks
+  // at PROBE_PICKS_BODY_KEY when there are any.
   readonly [bodyKey: string]: unknown;
 }
 
@@ -308,6 +451,11 @@ export interface AnswerResult {
   choice: number;
   choice_text: string;
   took_recommendation: boolean;
+  // Both only on a question the app drew blind or as a settle audit: its
+  // probe, and the 1-based choice picked before the agent's pick showed, null
+  // when none was. `choice` stays the final pick.
+  probe?: 'blind' | 'settle_audit';
+  first_pick?: number | null;
   notes?: string;
   dont_ask?: true;
   dont_ask_reason?: string;

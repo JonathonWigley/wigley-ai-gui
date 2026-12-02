@@ -4,6 +4,7 @@ import {
   type ItemAnswer,
   type PageKind,
   type Question,
+  type Round,
 } from '../../../contract';
 import { BUILT_IN_KIND_SPECS } from '../../../item-kinds';
 import { labelFor, roundInfo } from '../card-parts';
@@ -19,6 +20,20 @@ import {
 import type { CardInputs } from '../item-format';
 
 const RAIL_PREFIX = '';
+
+// The card's probe marker for question `index` (0-based): the repeat
+// question's, drawn as a blind card that never reveals, else its probe draw's,
+// else null.
+function cardProbeOf(
+  round: Round,
+  index: number,
+): CardInputs['question']['probe'] {
+  if (round.repeat?.index === index) {
+    return { probe: 'repeat', arm: 'blind' };
+  }
+  const probe = round.probes?.find((each) => each.index === index);
+  return probe === undefined ? null : { probe: probe.probe, arm: probe.arm };
+}
 
 // A question's pick is its choice; the same choice again clears it.
 export const questionPageKind: PageKind<
@@ -82,6 +97,11 @@ export const questionPageKind: PageKind<
           choice,
           line: approvalLine(action),
         })),
+        choiceReasons:
+          question.choice_reasons === undefined
+            ? null
+            : [...question.choice_reasons],
+        probe: cardProbeOf(round, index - 1),
         round: roundInfo(round),
       };
     },

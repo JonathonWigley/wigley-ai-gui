@@ -13,6 +13,7 @@ import {
   createFolderFormStore,
   type SavedAgentForm,
   type SavedOutcome,
+  savedFormJson,
 } from '../../../shared/agent-forms/form-store';
 import { globalTimers } from '../../../shared/agent-forms/global-timers.test-support';
 import { ScriptedFormPresenter } from '../../../shared/agent-forms/scripted-presenter';
@@ -26,12 +27,20 @@ import {
   type AnswersPayload,
   type FormBody,
   type FormsSession,
+  PROBE_PICKS_BODY_KEY,
   type Round,
   RoundError,
+  type SavedProbe,
 } from '../contract';
 import { BUILT_IN_KINDS } from './kinds/formats';
+import { type ProbeSettings, SETTLE_AUDIT_LINE } from './probes';
 import { fingerprint, parseRound } from './round';
-import { createRoundType, withKnownLayouts } from './round-type';
+import {
+  createRoundType,
+  type ProbeTypeDeps,
+  withKnownLayouts,
+  withProbes,
+} from './round-type';
 import { useBuiltInFindingOrigins } from '../finding-origins.test-support';
 
 useBuiltInFindingOrigins();
@@ -141,6 +150,8 @@ function startSession(
       wake,
       defaultDeadlineSeconds: () => DEFAULT_DEADLINE_SECONDS,
       timers: globalTimers,
+      clock: { now: () => nowMs },
+      log: () => {},
     }),
     () => BUILT_IN_KINDS,
     () => layoutNames,
@@ -738,4 +749,673 @@ describe('pre-fill', () => {
 
     expect(presenter.latest().draft).toEqual(kept);
   });
+});
+
+describe('withProbes', () => {
+  // Local noon, so an hour before stays on the same local day.
+  const NOW = new Date(2026, 5, 15, 12).getTime();
+  const HOST: AgentFormOwnerInfo = { sessionId: 'host-1', projectDir: '/p' };
+
+  const SETTINGS: ProbeSettings = {
+    probeBlindEnabled: true,
+    probeBlindRate: 0.1,
+    probeBlindMaxPerDay: 3,
+    probeFormatEnabled: true,
+    probeFormatRate: 0.5,
+    probeSettleAuditEnabled: true,
+    probeSettleAuditRate: 0.05,
+    probeSettleAuditMaxPerDay: 1,
+    probeRepeatEnabled: true,
+    probeRepeatShare: 0.05,
+    probeRepeatMaxPerDay: 1,
+  };
+
+  // A long-past submitted file of HOST holding two answer notes.
+  const ENGAGING = {
+    id: 'engaging',
+    session_id: 'host-1',
+    fingerprint: 'fp-engaging',
+    created: (NOW - 100 * 24 * 60 * 60 * 1000) / 1000,
+    outcome: 'submitted',
+    args: { questions: [question(), question()] },
+    body: {
+      answers: [
+        { index: 1, notes: 'one' },
+        { index: 2, notes: 'two' },
+      ],
+    },
+  };
+
+  // A file of HOST that asked the agent for a settle audit an hour ago.
+  const POSTED_MARKER = {
+    id: 'marker',
+    session_id: 'host-1',
+    fingerprint: 'fp-marker',
+    created: (NOW - 60 * 60 * 1000) / 1000,
+    outcome: 'submitted',
+    args: { questions: [question()] },
+    body: {},
+    settle_audit_posted: (NOW - 60 * 60 * 1000) / 1000,
+  };
+
+  function blind(index: number, picked: Partial<SavedProbe> = {}): SavedProbe {
+    return {
+      index,
+      probe: 'blind',
+      arm: 'blind',
+      propensity: 0.1,
+      first_pick: null,
+      revealed_at: null,
+      ...picked,
+    };
+  }
+
+  // `withProbes`'s hooks, each required: a missing one fails here.
+  function probeHooks(
+    random: number[] = [],
+    savedById: ProbeTypeDeps['savedById'] = () => null,
+  ) {
+    const {
+      openFields,
+      shownForm,
+      fieldsAfterSave,
+      submitMessage,
+      submitMessageSent,
+    } = probedType(random, savedById);
+    if (
+      openFields === undefined ||
+      shownForm === undefined ||
+      fieldsAfterSave === undefined ||
+      submitMessage === undefined ||
+      submitMessageSent === undefined
+    ) {
+      throw new Error('withProbes left a hook off');
+    }
+    return {
+      openFields,
+      shownForm,
+      fieldsAfterSave,
+      submitMessage,
+      submitMessageSent,
+    };
+  }
+
+  function probedType(
+    random: number[],
+    savedById: ProbeTypeDeps['savedById'] = () => null,
+  ) {
+    const queue = [...random];
+    return withProbes(roundType, {
+      settings: () => SETTINGS,
+      random: () => {
+        const next = queue.shift();
+        if (next === undefined) {
+          throw new Error('random drawn past the script');
+        }
+        return next;
+      },
+      clock: { now: () => NOW },
+      // Headless under any id but the app's, so passing the host id shows.
+      isHeadless: (sessionId) => sessionId !== 'app-1',
+      savedById,
+    });
+  }
+
+  // `savedById` over `files`.
+  function byId(files: Record<string, unknown>[]): ProbeTypeDeps['savedById'] {
+    return (id) => files.find((file) => file.id === id) ?? null;
+  }
+
+  function roundWith(questions: Record<string, unknown>[]): Round {
+    return parseRound(BUILT_IN_KINDS, { heading: 'H', questions });
+  }
+
+  const THREE_CHOICES = question({ choices: ['a', 'b', 'c'] });
+
+  it('shownForm attaches well-formed probes and drops malformed ones', () => {
+    const round = roundWith([THREE_CHOICES, THREE_CHOICES]);
+    const format: SavedProbe = {
+      index: 1,
+      probe: 'format',
+      arm: 'reasons_all',
+      propensity: 0.5,
+      first_pick: null,
+      revealed_at: null,
+    };
+    const shown = probeHooks().shownForm;
+
+    const attached = shown(round, {
+      probes: [
+        blind(0),
+        null,
+        { ...blind(0), index: 2 },
+        { ...blind(0), probe: 'guess' },
+        { ...blind(0), first_pick: '2' },
+        format,
+      ],
+    });
+
+    expect(attached.probes).toEqual([blind(0), format]);
+    expect(shown(round, {})).toBe(round);
+    expect(shown(round, { probes: [null, 'x'] })).toBe(round);
+  });
+
+  it('fieldsAfterSave sets a first pick and its time once', () => {
+    const round = { ...roundWith([THREE_CHOICES]), probes: [blind(0)] };
+    const fields = {
+      probes: [blind(0)],
+      repeat_probes: [],
+      settle_audit_due: false,
+    };
+    const withPick = (firstPick: number): FormBody => ({
+      ...oneAnswer({}),
+      [PROBE_PICKS_BODY_KEY]: [{ index: 0, first_pick: firstPick }],
+    });
+    const afterSave = probeHooks().fieldsAfterSave;
+
+    const picked = afterSave(round, withPick(2), fields, 1_700_000_000);
+    const later = afterSave(round, withPick(3), picked, 1_700_000_500);
+
+    expect(picked).toEqual({
+      ...fields,
+      probes: [blind(0, { first_pick: 2, revealed_at: 1_700_000_000 })],
+    });
+    expect(later).toEqual(picked);
+    expect(afterSave(round, oneAnswer({}), fields, 1_700_000_000)).toBe(fields);
+  });
+
+  it.each<{
+    case: string;
+    questions: Record<string, unknown>[];
+    resent: Record<string, unknown> | null;
+    saved: Record<string, unknown>[];
+    random: number[];
+    expected: Record<string, unknown>;
+  }>([
+    {
+      case: 'gives empty probes for a form with nothing to probe',
+      questions: [question()],
+      resent: null,
+      saved: [ENGAGING],
+      random: [],
+      expected: { probes: [], repeat_probes: [], settle_audit_due: false },
+    },
+    {
+      case: "draws the probed questions only, in order, read under the host's id",
+      questions: [
+        question(),
+        question({ kind: 'design' }),
+        question({ kind: 'design' }),
+      ],
+      resent: null,
+      saved: [ENGAGING],
+      random: [0.05],
+      expected: {
+        probes: [blind(1)],
+        repeat_probes: [],
+        settle_audit_due: false,
+      },
+    },
+    {
+      case: "keeps a re-send's probes, reading settle_audit_due again",
+      questions: [question({ kind: 'design' })],
+      resent: {
+        probes: [blind(0)],
+        repeat_probes: [],
+        settle_audit_due: false,
+      },
+      saved: [ENGAGING, POSTED_MARKER],
+      random: [],
+      expected: {
+        probes: [blind(0)],
+        repeat_probes: [],
+        settle_audit_due: true,
+      },
+    },
+    {
+      case: "keeps a re-send's first pick",
+      questions: [question({ kind: 'design' })],
+      resent: {
+        probes: [blind(0, { first_pick: 2, revealed_at: 1_700_000_000 })],
+        repeat_probes: [],
+        settle_audit_due: false,
+      },
+      saved: [ENGAGING],
+      random: [],
+      expected: {
+        probes: [blind(0, { first_pick: 2, revealed_at: 1_700_000_000 })],
+        repeat_probes: [],
+        settle_audit_due: false,
+      },
+    },
+  ])('openFields $case', ({ questions, resent, saved, random, expected }) => {
+    const round = roundWith(questions);
+
+    const fields = probeHooks(random).openFields(round, {
+      sessionId: 'app-1',
+      owner: HOST,
+      saved,
+      resent,
+      draft: null,
+    });
+
+    expect(fields).toEqual(expected);
+  });
+
+  it.each<{ case: string; outcome: string | null; keepsRepeat: boolean }>([
+    {
+      case: 'keeps the repeat of a cancelled form',
+      outcome: 'cancelled',
+      keepsRepeat: true,
+    },
+    {
+      case: 'keeps the repeat of a form left open',
+      outcome: null,
+      keepsRepeat: true,
+    },
+    {
+      case: 'drops the repeat of a submitted form',
+      outcome: 'submitted',
+      keepsRepeat: false,
+    },
+  ])('openFields of a re-send $case', ({ outcome, keepsRepeat }) => {
+    const round = roundWith([question()]);
+    const repeat = {
+      source_round: 'src-1',
+      source_index: 0,
+      order: [3, 1, 2],
+      pick: null,
+    };
+    const copied = {
+      id: 'copied',
+      session_id: 'host-1',
+      fingerprint: roundType.fingerprint(round),
+      created: (NOW - 60 * 60 * 1000) / 1000,
+      updated: (NOW - 60 * 60 * 1000) / 1000,
+      outcome,
+      args: { questions: [question()] },
+      body: {},
+      probes: [],
+      repeat_probes: [repeat],
+    };
+
+    const fields = probeHooks().openFields(round, {
+      sessionId: 'app-1',
+      owner: HOST,
+      saved: [ENGAGING, copied],
+      resent: { probes: [], repeat_probes: [repeat], settle_audit_due: false },
+      draft: null,
+    });
+
+    expect(fields.repeat_probes).toEqual(keepsRepeat ? [repeat] : []);
+  });
+
+  // A past round of another session whose one question, recommending choice
+  // 2 and approving a push on choice 1, the repeat asks again.
+  const SOURCE = {
+    id: 'src-1',
+    session_id: 'host-old',
+    fingerprint: 'fp-src',
+    created: (NOW - 20 * 24 * 60 * 60 * 1000) / 1000,
+    outcome: 'submitted',
+    args: {
+      heading: 'Old',
+      questions: [
+        question({
+          choices: ['a', 'b', 'c'],
+          recommend: 2,
+          approves: [{ choice: 1, action: PUSH_ACTION }],
+        }),
+      ],
+    },
+    body: {},
+  };
+
+  function repeatFields(
+    entry: Record<string, unknown> = {},
+  ): Record<string, unknown> {
+    return {
+      probes: [],
+      repeat_probes: [
+        {
+          source_round: 'src-1',
+          source_index: 0,
+          order: [3, 1, 2],
+          pick: null,
+          ...entry,
+        },
+      ],
+      settle_audit_due: false,
+    };
+  }
+
+  it('shownForm appends the repeat question with its choices in order and no recommendation', () => {
+    const round = roundWith([question()]);
+    const shown = probeHooks([], byId([SOURCE])).shownForm;
+
+    const repeated = shown(round, repeatFields());
+
+    expect(repeated.items.question).toEqual([
+      round.items.question[0],
+      {
+        title: 'Naming',
+        summary: 'Which name should win?',
+        context: 'Two modules do the same thing under different names.',
+        choices: ['c', 'a', 'b'],
+        recommend: 0,
+        rationale: '',
+        approves: [],
+        layout: null,
+      },
+    ]);
+    expect(repeated.repeat).toEqual({
+      index: 1,
+      source_round: 'src-1',
+      source_index: 0,
+      order: [3, 1, 2],
+    });
+  });
+
+  it.each<{
+    case: string;
+    saved: Record<string, unknown>[];
+    fields: Record<string, unknown>;
+  }>([
+    { case: 'its source round is gone', saved: [], fields: repeatFields() },
+    {
+      case: 'its source index is past the source questions',
+      saved: [SOURCE],
+      fields: repeatFields({ source_index: 1 }),
+    },
+    {
+      case: 'its source question no longer parses',
+      saved: [{ ...SOURCE, args: { questions: [{ title: '' }] } }],
+      fields: repeatFields(),
+    },
+    {
+      case: 'its order does not fit the source choices',
+      saved: [SOURCE],
+      fields: repeatFields({ order: [2, 1] }),
+    },
+    {
+      case: 'its entry is malformed',
+      saved: [SOURCE],
+      fields: repeatFields({ source_round: 7 }),
+    },
+  ])('shownForm shows no repeat when $case', ({ saved, fields }) => {
+    const round = roundWith([question()]);
+
+    expect(probeHooks([], byId(saved)).shownForm(round, fields)).toBe(round);
+  });
+
+  // The repeat shows source choices [3, 1, 2], so shown choice k is source
+  // choice order[k - 1].
+  it.each<{
+    case: string;
+    fromPick: number | null;
+    entry: Partial<AnswerEntry>;
+    expected: number | null;
+  }>([
+    {
+      case: 'the first shown choice to source choice 3',
+      fromPick: null,
+      entry: { choice: 1 },
+      expected: 3,
+    },
+    {
+      case: 'the last shown choice to source choice 2',
+      fromPick: null,
+      entry: { choice: 3 },
+      expected: 2,
+    },
+    {
+      case: 'a cleared pick to null',
+      fromPick: 3,
+      entry: { choice: 0 },
+      expected: null,
+    },
+    {
+      case: 'a not-applicable answer to null',
+      fromPick: 3,
+      entry: { choice: 1, not_applicable: true },
+      expected: null,
+    },
+  ])('fieldsAfterSave maps $case', ({ fromPick, entry, expected }) => {
+    const hooks = probeHooks([], byId([SOURCE]));
+    const fields = repeatFields({ pick: fromPick });
+    const repeated = hooks.shownForm(roundWith([question()]), fields);
+    const saved: FormBody = {
+      ...oneAnswer({ choice: 2 }),
+      answers: [answer({ choice: 2 }), answer({ index: 2, ...entry })],
+    };
+
+    const after = hooks.fieldsAfterSave(repeated, saved, fields, 1000);
+
+    expect(after.repeat_probes).toEqual([
+      {
+        source_round: 'src-1',
+        source_index: 0,
+        order: [3, 1, 2],
+        pick: expected,
+      },
+    ]);
+  });
+
+  const DECIDED = {
+    title: 'Kept the name',
+    context: 'It matches.',
+    badge: 'Decided',
+  };
+
+  // A round of the approval question and the tag question with `notices`.
+  function approvalRoundWith(notices: Record<string, unknown>[]): Round {
+    return parseRound(BUILT_IN_KINDS, { ...APPROVAL_ARGS, notices });
+  }
+
+  it.each<{
+    case: string;
+    notices: Record<string, unknown>[];
+    first: Partial<AnswerEntry>;
+    random: number[];
+    appSessionId?: string;
+    expected: string | null;
+  }>([
+    {
+      case: 'the approval alone with no Decided notice',
+      notices: [{ ...DECIDED, badge: 'Applied' }],
+      first: { choice: 1 },
+      random: [],
+      expected: `Approved in form: ${PUSH_ACTION}`,
+    },
+    {
+      case: 'the line alone, drawn on the second Decided notice',
+      notices: [DECIDED, DECIDED],
+      first: { choice: 2 },
+      random: [0.5, 0.01],
+      expected: SETTLE_AUDIT_LINE,
+    },
+    {
+      case: 'the approval, then the line',
+      notices: [DECIDED, DECIDED],
+      first: { choice: 1 },
+      random: [0.01],
+      expected: `Approved in form: ${PUSH_ACTION}\n${SETTLE_AUDIT_LINE}`,
+    },
+    {
+      case: 'null when neither is drawn',
+      notices: [DECIDED, DECIDED],
+      first: { choice: 2 },
+      random: [0.5, 0.5],
+      expected: null,
+    },
+    {
+      case: 'the approval alone in a headless session',
+      notices: [DECIDED, DECIDED],
+      first: { choice: 1 },
+      random: [],
+      appSessionId: 'app-headless',
+      expected: `Approved in form: ${PUSH_ACTION}`,
+    },
+  ])(
+    "submitMessage gives $case, read under the host's id",
+    ({ notices, first, random, appSessionId, expected }) => {
+      const message = probeHooks(random).submitMessage(
+        approvalRoundWith(notices),
+        twoAnswers(first),
+        { sessionId: appSessionId ?? 'app-1', owner: HOST, saved: [ENGAGING] },
+      );
+
+      expect(message).toBe(expected);
+    },
+  );
+
+  it.each<{
+    case: string;
+    random: number[];
+    queued: boolean;
+    expected: Record<string, unknown> | null;
+  }>([
+    {
+      case: 'the marker once a drawn line was queued',
+      random: [0.01],
+      queued: true,
+      expected: { settle_audit_posted: 1234 },
+    },
+    {
+      case: 'null when a drawn line was not queued',
+      random: [0.01],
+      queued: false,
+      expected: null,
+    },
+    {
+      case: 'null when no line was drawn',
+      random: [0.5],
+      queued: true,
+      expected: null,
+    },
+  ])('submitMessageSent gives $case', ({ random, queued, expected }) => {
+    const hooks = probeHooks(random);
+    const round = approvalRoundWith([DECIDED]);
+    const submitted = twoAnswers({ choice: 2 });
+    hooks.submitMessage(round, submitted, {
+      sessionId: 'app-1',
+      owner: HOST,
+      saved: [ENGAGING],
+    });
+
+    expect(hooks.submitMessageSent(round, submitted, queued, 1234)).toEqual(
+      expected,
+    );
+  });
+
+  // A session of the agents' service over `withProbes`, reading a repeat's
+  // source from the store as the app does.
+  function probedSession(
+    random: number[],
+    wake: AgentFormWake = NO_FORM_WAKE,
+  ): FormsSession {
+    return createAgentFormService({
+      type: probedType(random, (id) => {
+        const record = store.all().find((saved) => saved.id === id);
+        return record === undefined ? null : savedFormJson(record);
+      }),
+      presenter,
+      store,
+      wake,
+      defaultDeadlineSeconds: () => DEFAULT_DEADLINE_SECONDS,
+      timers: globalTimers,
+      clock: { now: () => nowMs },
+      log: () => {},
+    }).startSession({ id: 'app-1', info: SESSION });
+  }
+
+  const TWO_QUESTION_ARGS = {
+    heading: 'Two',
+    overview: 'Tidying modules. This round: two names.',
+    questions: [question(), question({ title: 'Tag' })],
+  };
+
+  it('a re-send shows the repeat after the questions, saves its pick through the order, and leaves it out of the answers and the next pre-fill', async () => {
+    const source = store.create(
+      { sessionId: 'host-old', projectDir: '/p' },
+      'fp-src',
+      SOURCE.args,
+      null,
+      null,
+    );
+    store.finish(source, 'submitted', oneAnswer({ choice: 1 }));
+    const earlier = store.create(
+      SESSION,
+      fingerprint(
+        BUILT_IN_KINDS,
+        parseRound(BUILT_IN_KINDS, TWO_QUESTION_ARGS),
+      ),
+      TWO_QUESTION_ARGS,
+      null,
+      null,
+      repeatFields({ source_round: source.id }),
+    );
+    store.finish(earlier, 'cancelled', oneAnswer({}));
+    store.markReturned(earlier);
+    const session = probedSession([]);
+
+    const pending = session.open(TWO_QUESTION_ARGS, null, live());
+    const shown = presenter.latest();
+    presenter.submit(shown.formId, {
+      ...oneAnswer({}),
+      answers: [
+        answer({ choice: 1 }),
+        answer({ index: 2, choice: 2 }),
+        answer({ index: 3, choice: 1 }),
+      ],
+    });
+    const payload = await pending;
+    const saved = await savedFile(shown.formId);
+    void session.open(TWO_QUESTION_ARGS, null, live());
+
+    expect(shown.form.repeat).toMatchObject({ index: 2, order: [3, 1, 2] });
+    expect(payload.answers.map((each) => each.index)).toEqual([1, 2]);
+    expect(saved.repeat_probes).toEqual([
+      {
+        source_round: source.id,
+        source_index: 0,
+        order: [3, 1, 2],
+        pick: 3,
+      },
+    ]);
+    expect(latestDraft().answers.map((each) => each.index)).toEqual([1, 2]);
+  });
+
+  it.each([
+    { isQueued: true, posted: 1000 },
+    { isQueued: false, posted: undefined },
+  ])(
+    'posts the settle-audit line on submit and marks the file only once queued: $isQueued',
+    async ({ isQueued, posted }) => {
+      store.markReturned(
+        saveEarlier(APPROVAL_ARGS, 'submitted', {
+          ...oneAnswer({}),
+          answers: [
+            answer({ notes: 'one' }),
+            answer({ index: 2, notes: 'two' }),
+          ],
+        }),
+      );
+      const recorded = recordingWake();
+      const pending = probedSession([0.5, 0.01], recorded.wake).open(
+        { ...NAMING_ARGS, notices: [DECIDED, DECIDED] },
+        null,
+        live(),
+      );
+      const { formId } = presenter.latest();
+
+      presenter.submit(formId, oneAnswer({ choice: 1 }));
+      await vi.advanceTimersByTimeAsync(0);
+      recorded.release(isQueued);
+      await pending;
+
+      expect(recorded.sentAhead).toEqual([['app-1', SETTLE_AUDIT_LINE]]);
+      expect((await savedFile(formId)).settle_audit_posted).toBe(posted);
+    },
+  );
 });

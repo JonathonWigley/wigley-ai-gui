@@ -7,12 +7,16 @@ import type {
   ItemKind,
   KindBox,
   PageKind,
+  Question,
+  SavedProbe,
 } from '../../contract';
 import {
   createFormsContributions,
   type FormsContributions,
 } from '../contributions';
 import type { RoundState } from '../round-model';
+import type { FormsState } from '../form-state';
+import { active, run } from '../form-state.test-support';
 import { findingPageKind } from '../kinds/finding/finding-card';
 import { questionPageKind } from '../kinds/question/question-card';
 import type { CardDeps } from '../kinds/item-format';
@@ -27,6 +31,7 @@ import {
   notice,
   presentedRound,
   question,
+  questionAnswers,
 } from '../test-rounds';
 import {
   baseKitDepsFor,
@@ -268,6 +273,92 @@ function questionKit(
   }).forms[0];
   const input = cardInputOf(questionPageKind, round.round, 1);
   return createCardKit('question', 1, input, round, 1, deps);
+}
+
+type ProbeDraw = Pick<SavedProbe, 'probe' | 'arm'>;
+
+// The kit of a round's one question, Alpha, at rail position 0: choices
+// first, second and third, recommending choice 2, with `overrides`, drawn as
+// `draw` says, the round's repeat question for 'repeat', or unprobed for
+// null; and the open round it was built over.
+function probedQuestionKit(
+  deps: CardDeps,
+  draw: ProbeDraw | 'repeat' | null,
+  overrides: Partial<Question> = {},
+) {
+  const presented = presentedRound('r1', {
+    questions: [question('Alpha', overrides)],
+  });
+  const repeat =
+    draw === 'repeat'
+      ? { index: 0, source_round: 'src', source_index: 0, order: [3, 1, 2] }
+      : undefined;
+  const probes: SavedProbe[] =
+    draw === null || draw === 'repeat'
+      ? []
+      : [
+          {
+            index: 0,
+            ...draw,
+            propensity: 0.1,
+            first_pick: null,
+            revealed_at: null,
+          },
+        ];
+  const state = apply(initialState([], presented.sessionId), {
+    type: 'formShown',
+    form: { ...presented, round: { ...presented.round, probes, repeat } },
+  });
+  const round = active(state);
+  const input = cardInputOf(questionPageKind, round.round, 1);
+  return { card: createCardKit('question', 1, input, round, 0, deps), state };
+}
+
+// Whether `node` and every element above it up to `root` show.
+function isShownIn(node: FakeElement, root: FakeElement): boolean {
+  for (let at: FakeElement | null = node; at !== null && at !== root;) {
+    if (at.hidden) {
+      return false;
+    }
+    at = at.parentNode;
+  }
+  return true;
+}
+
+// What a question card's answer area shows, by 1-based choice number: the
+// choices marked `is-recommended`, the choices whose Recommended tag shows,
+// each shown reason as [choice, label or null, text], and the reveal row's
+// shown chips and buttons.
+function shownReveal(answer: FakeElement) {
+  const entries = findAll(answer, 'choice');
+  const numbersWhere = (isMarked: (entry: FakeElement) => boolean) =>
+    entries.flatMap((entry, i) => (isMarked(entry) ? [i + 1] : []));
+  const shownUnder = (parent: FakeElement, className: string) =>
+    findAll(parent, className).filter((node) => isShownIn(node, answer));
+  const rows = findAll(answer, 'blind-reveal');
+  return {
+    recommended: numbersWhere((entry) =>
+      entry.classList.contains('is-recommended'),
+    ),
+    tagged: numbersWhere((entry) =>
+      shownUnder(entry, 'ui-tag').some(
+        (node) => node.textContent === 'Recommended',
+      ),
+    ),
+    reasons: entries.flatMap((entry, i) =>
+      shownUnder(entry, 'choice-reason').map((reason) => [
+        i + 1,
+        findAll(reason, 'choice-reason-label')[0]?.textContent ?? null,
+        findAll(reason, 'choice-reason-body')[0].innerHTML,
+      ]),
+    ),
+    chips: rows.flatMap((row) =>
+      shownUnder(row, 'ui-tag').map((node) => node.textContent),
+    ),
+    buttons: rows.flatMap((row) =>
+      shownUnder(row, 'ui-button').map((node) => node.textContent),
+    ),
+  };
 }
 
 // A part that records what each build received.
@@ -671,6 +762,170 @@ describe('card kit', () => {
         child.classList.contains('ui-section-header'),
       ),
     ).toHaveLength(headers);
+  });
+
+  // The agent's pick is 2 on the blind card (its recommendation) and 3 on
+  // the settle audit (its would-be pick), so a reveal reading the wrong one
+  // tags the wrong choice. The repeat card keeps the question's
+  // recommendation and rationale, so drawing either shows.
+  it.each([
+    {
+      probe: 'blind',
+      draw: { probe: 'blind', arm: 'blind' },
+      overrides: {},
+      agentPick: 2,
+      revealed: {
+        recommended: [2],
+        tagged: [2],
+        reasons: [[2, null, 'Alpha rationale']],
+        chips: [],
+      },
+      offered: ['Keep', 'Switch'],
+    },
+    {
+      probe: 'settle_audit',
+      draw: { probe: 'settle_audit', arm: 'blind' },
+      overrides: {
+        settle_audit: { would_pick: 2, rule: 'Settle internals alone' },
+      },
+      agentPick: 2,
+      revealed: {
+        recommended: [2],
+        tagged: [2],
+        reasons: [[2, 'Rule', 'Settle internals alone']],
+        chips: ['The agent would have settled this'],
+      },
+      offered: ['Keep', 'Switch'],
+    },
+    {
+      probe: 'repeat',
+      draw: 'repeat',
+      overrides: {},
+      agentPick: 2,
+      revealed: { recommended: [], tagged: [], reasons: [], chips: [] },
+      offered: [],
+    },
+  ] as const)(
+    'a $probe card before and after the first pick',
+    ({ draw, overrides, agentPick, revealed, offered }) => {
+      const { deps } = fakeCardDeps(createFormsContributions());
+      const { card, state } = probedQuestionKit(deps, draw, overrides);
+      const answer = asFake(card.kit.choiceList(div(), 'all'));
+      const shownAfter = (current: FormsState) => {
+        card.update(active(current));
+        return shownReveal(answer);
+      };
+
+      const before = shownAfter(state);
+      const otherPick = run(state, { type: 'choose', number: 1 });
+      const agentsPick = run(otherPick, { type: 'choose', number: agentPick });
+      const cleared = run(agentsPick, { type: 'clearChoice' });
+
+      expect(before).toEqual({
+        recommended: [],
+        tagged: [],
+        reasons: [],
+        chips: [],
+        buttons: [],
+      });
+      expect(shownAfter(otherPick)).toEqual({ ...revealed, buttons: offered });
+      expect(shownAfter(agentsPick)).toEqual({ ...revealed, buttons: [] });
+      expect(shownAfter(cleared)).toEqual({ ...revealed, buttons: [] });
+    },
+  );
+
+  // Picking 1 reveals the agent's pick, 2; a later pick of 3 differs again.
+  it.each([
+    {
+      button: 'Switch',
+      ran: [['forms.chooseAt', { item: 0, number: 2 }]],
+      choiceAfterClick: 2,
+      buttonsAfterLaterPick: ['Keep', 'Switch'],
+    },
+    {
+      button: 'Keep',
+      ran: [['forms.keepPickAt', 0]],
+      choiceAfterClick: 1,
+      buttonsAfterLaterPick: [],
+    },
+  ])(
+    '$button on a revealed card',
+    ({ button, ran, choiceAfterClick, buttonsAfterLaterPick }) => {
+      const { deps, run: ranCommands } = fakeCardDeps(
+        createFormsContributions(),
+      );
+      const { card, state } = probedQuestionKit(deps, {
+        probe: 'blind',
+        arm: 'blind',
+      });
+      const answer = asFake(card.kit.choiceList(div(), 'recommended'));
+      let current = run(state, { type: 'choose', number: 1 });
+      card.update(active(current));
+
+      clickButton(asHtml(answer), button);
+      // What forms.chooseAt does on the card's own item, already focused.
+      for (const [id, arg] of ranCommands.mock.calls) {
+        current = run(
+          current,
+          id === 'forms.keepPickAt'
+            ? { type: 'keepPick' }
+            : { type: 'choose', number: arg.number },
+        );
+      }
+      card.update(active(current));
+      const afterClick = {
+        choice: questionAnswers(active(current))[0],
+        buttons: shownReveal(answer).buttons,
+      };
+      current = run(current, { type: 'choose', number: 3 });
+      card.update(active(current));
+
+      expect(ranCommands.mock.calls).toEqual(ran);
+      expect(afterClick).toMatchObject({
+        choice: { choice: choiceAfterClick },
+        buttons: [],
+      });
+      expect(shownReveal(answer).buttons).toEqual(buttonsAfterLaterPick);
+      expect(active(current).probePicks).toEqual([{ index: 0, first_pick: 1 }]);
+    },
+  );
+
+  it.each([
+    {
+      arm: 'reasons_recommended',
+      reasons: [[2, null, 'Alpha rationale']],
+    },
+    {
+      arm: 'reasons_all',
+      reasons: [
+        [1, null, 'why first'],
+        [2, null, 'why second'],
+        [2, null, 'Alpha rationale'],
+        [3, null, 'why third'],
+      ],
+    },
+  ] as const)('draws reasons for arm $arm', ({ arm, reasons }) => {
+    const { deps } = fakeCardDeps(createFormsContributions());
+    const { card } = probedQuestionKit(
+      deps,
+      { probe: 'format', arm },
+      { choice_reasons: ['why first', 'why second', 'why third'] },
+    );
+
+    const answer = asFake(card.kit.choiceList(div(), 'none'));
+
+    expect(shownReveal(answer).reasons).toEqual(reasons);
+  });
+
+  it("the layout's 'all' mode draws no choice_reasons on an unprobed question", () => {
+    const { deps } = fakeCardDeps(createFormsContributions());
+    const { card } = probedQuestionKit(deps, null, {
+      choice_reasons: ['why first', 'why second', 'why third'],
+    });
+
+    const answer = asFake(card.kit.choiceList(div(), 'all'));
+
+    expect(shownReveal(answer).reasons).toEqual([[2, null, 'Alpha rationale']]);
   });
 
   it('choiceList_CardBuilds_ObtainsEachRunnerBeforeAnyClick', () => {

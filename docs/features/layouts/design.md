@@ -47,7 +47,8 @@ app and shown in the stable app with no copy.
   rolling back a part that throws and drawing it with `default`, the command runner and the head kit's generic half —
   is one module, `src/shared/page/layout-host/`. An owner adds only its contract, its `default` layout, its reader
   and its kit parts. Every owner's kit extends the host's `BaseKit` (`kit.d.ts`), whose
-  members every layout can use.
+  members every layout can use, the findings card (`findingCard`) among them, so any owner's view draws a factory or
+  hill-climb finding in the one shared shape.
 - **The owner's contract** is its `layouts/layout.d.ts`; its built-in `default` is `layouts/default/layout.js`,
   plain JS under `// @ts-check`, with its look in `layouts/default/layout.css`. A user layout defines only the parts
   it changes.
@@ -135,7 +136,7 @@ does.
 | `audio-picker` | `audio-picker.layout` | the head, moment, candidate, None of these and notes parts; the cancel prompt's frame (`dialogFrame`) and body (`confirmBody`) |
 | `docs` | `docs.layout` | the tree, its rows and its Wiki and All pages switch; the rendered doc, its page frame and right column, header, disk banner, section edit control and editor frame; Recent changes and the missing Main page's empty state; the list pages and their rows; the box and confirm dialogs, the create dialog's completion and picker rows |
 | `backlog` | `backlog.layout` | the table and its filters, rows and empty text, the review pane with its item and commits, the chunk strip with its chunk and New chunk cards, and the picker rows |
-| `factory` | `factory.layout` | Factory mode: the overview (`overview`, its `header`, `attention` box, `stats`, the table's `columns`, a `taskRow` per task and the `empty` line), the task walk (`walk`, its `walkHeader`, a `findingItem` per finding, the `card` with its `evidence` and its `decision` area, which places the reason box), the `summary`, the `bottomBar`, the apply confirm sheet (`confirmSheet`) and the running and done sheet (`applySheet`) |
+| `factory` | `factory.layout` | Factory mode: the overview (`overview`, its `header`, `attention` box, `stats`, the table's `columns`, a `taskRow` per task and the `empty` line), the task walk (`walk`, its `walkHeader`, a `findingItem` per finding, the `card`, a `div.factory-card` that draws the finding through `kit.findingCard`, and its `decision` area, which places the reason box), the `summary`, the `bottomBar`, the apply confirm sheet (`confirmSheet`) and the running and done sheet (`applySheet`) |
 | `work-inbox` | `work-inbox.layout` | the side bar (its pane and a row per section, `sideBar` and `sectionRow`), the main pane's head (`main`), the job status line and its problem line (`status`, `problem`), the ticket filter chip (`filter`), the cards (`card`), the empty text (`empty`), and the detail pane with its draft box slot (`detail`) and its no-selection text (`detailEmpty`) |
 | `work-board` | `work-board.layout` | the board's head and status line (`board`, `status`), the columns (`column`), the Jira and local cards with their suggestion, moving and posting lines (`card`), the empty text (`empty`), and the detail pane with its comment or reply box slot (`detail`) and its no-selection text (`detailEmpty`) |
 | `practice` | `practice.layout` | the problem list (its pane, header, rows and empty state) in the side bar; the problem column's three stacked panes (problem, editor, console) and the no-problem state; the problem pane's tabs (description, submissions with their rows and a submission's code, notes, solution), the console's Testcase and Result tabs, a case's result, the Solution confirm body (`confirmBody`), the import dialog's body (`importBox`), and the frame of both dialogs (`dialogFrame`) |

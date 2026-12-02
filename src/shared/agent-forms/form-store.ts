@@ -8,7 +8,7 @@ import { type Files, readIfPresent } from '../../contracts/files';
 import type { PluginLog } from '../../contracts/log';
 import type { Paths } from '../../contracts/paths';
 import { errorText } from '../error-text';
-import { isJsonObject } from '../json';
+import { isJsonObject, type JsonObject } from '../json';
 import { createSerialQueue } from '../serial-queue';
 
 // retro's backfill reaches back 90 days (scripts/factory/ledger.py STALE_DAYS).
@@ -32,7 +32,8 @@ export interface SentBackAnswers {
 }
 
 // One form's file, for every agent form type. The field names are the saved
-// form format retro reads.
+// form format retro reads: the shared fields below, then `fields` at the
+// file's top level.
 export interface SavedAgentForm {
   id: string;
   fingerprint: string;
@@ -59,6 +60,33 @@ export interface SavedAgentForm {
   // Epoch seconds.
   created: number;
   updated: number;
+  // The form type's own fields, each written as a top-level key of the file
+  // after the shared ones; a key named like a shared field is never written.
+  // A file read back holds here every top-level key outside the shared ones.
+  fields: Readonly<Record<string, unknown>>;
+}
+
+// The shared fields of a saved form file, in the order a file writes them:
+// Python's dataclass order, so a file reads the same.
+const SHARED_FIELDS = [
+  'id',
+  'fingerprint',
+  'args',
+  'body',
+  'outcome',
+  'returned',
+  'auto_answered',
+  'answered_by',
+  'sent_back',
+  'session_id',
+  'project_dir',
+  'tool_use_id',
+  'created',
+  'updated',
+] as const satisfies readonly (keyof SavedAgentForm)[];
+
+function isSharedField(key: string): boolean {
+  return (SHARED_FIELDS as readonly string[]).includes(key);
 }
 
 export type FinishedSavedAgentForm = SavedAgentForm & {
@@ -76,21 +104,25 @@ export interface AgentFormStore {
   // past retention, settling once the read and the prune have. Never rejects:
   // a failure is logged. A second call returns the first call's promise.
   load(): Promise<void>;
+  // `fields` defaults to `{}`.
   create(
     owner: AgentFormOwnerRef,
     fingerprint: string,
     args: unknown,
     body: unknown,
     toolUseId: string | null,
+    fields?: Readonly<Record<string, unknown>>,
   ): SavedAgentForm;
   // A form the service answered itself, saved whole: submitted with `body`,
   // returned and auto-answered. A failed write is logged, never thrown.
+  // `fields` defaults to `{}`.
   createAutoAnswered(
     owner: AgentFormOwnerRef,
     fingerprint: string,
     args: unknown,
     body: unknown,
     toolUseId: string | null,
+    fields?: Readonly<Record<string, unknown>>,
   ): SavedAgentForm;
   // A finished form keeps the body it finished with: a late draft is dropped
   // and the promise resolves. Rejects with an Error naming the form and the
@@ -107,9 +139,23 @@ export interface AgentFormStore {
   // Adds a return of the held answers `body` with `callouts` to `sent_back`,
   // stamped now. A failed write is logged, never thrown.
   sentBack(record: SavedAgentForm, body: unknown, callouts: unknown): void;
+  // Merges `fields` over a finished form's fields and writes its file again.
+  // A failed write is logged, never thrown.
+  saveFields(
+    record: SavedAgentForm,
+    fields: Readonly<Record<string, unknown>>,
+  ): void;
   // The newest by `updated` with this fingerprint, from any owner and in any
   // state but auto-answered: what a re-sent form is pre-filled from.
   newestFor(fingerprint: string): SavedAgentForm | null;
+  // The same, among this owner's forms only: what a re-sent form keeps its
+  // fields from.
+  newestOwnedFor(
+    owner: AgentFormOwnerRef,
+    fingerprint: string,
+  ): SavedAgentForm | null;
+  // Every form the store holds, in any state.
+  all(): readonly SavedAgentForm[];
   // The newest finished form of this owner that no tool reply has carried,
   // passing over the forms whose ids are in `excluding`.
   newestUnreturnedFinished(
@@ -191,38 +237,61 @@ export function sentBackEntry(
   return { at: clock.now() / 1000, body, callouts };
 }
 
-// Reads the fields this version knows, so a field a newer version added never
-// hides a file from this one.
+// The top-level keys of `data` outside the shared fields.
+function ownFieldsOf(data: JsonObject): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(data).filter(([key]) => !isSharedField(key)),
+  );
+}
+
+// Reads the shared fields this version knows and keeps every other top-level
+// key as `fields`, so a field a newer version added never hides a file from
+// this one and survives this one's rewrite.
 function savedFormFrom(data: unknown): SavedAgentForm | null {
   if (!isJsonObject(data)) {
     return null;
   }
-  const fields = data;
-  const outcome = fields.outcome ?? 'open';
+  const outcome = data.outcome ?? 'open';
   const hasIdentity =
-    typeof fields.id === 'string' &&
-    typeof fields.fingerprint === 'string' &&
-    Object.hasOwn(fields, 'args') &&
-    Object.hasOwn(fields, 'body');
+    typeof data.id === 'string' &&
+    typeof data.fingerprint === 'string' &&
+    Object.hasOwn(data, 'args') &&
+    Object.hasOwn(data, 'body');
   if (!hasIdentity || !isSavedOutcome(outcome)) {
     return null;
   }
   return {
-    id: fields.id as string,
-    fingerprint: fields.fingerprint as string,
-    args: fields.args,
-    body: fields.body,
+    id: data.id as string,
+    fingerprint: data.fingerprint as string,
+    args: data.args,
+    body: data.body,
     outcome,
-    returned: fields.returned === true,
-    auto_answered: fields.auto_answered === true,
-    answered_by: fields.answered_by === 'reviewer' ? 'reviewer' : 'user',
-    sent_back: sentBackFrom(fields.sent_back),
-    session_id: stringOrNull(fields.session_id),
-    project_dir: stringOrNull(fields.project_dir),
-    tool_use_id: stringOrNull(fields.tool_use_id),
-    created: numberOrZero(fields.created),
-    updated: numberOrZero(fields.updated),
+    returned: data.returned === true,
+    auto_answered: data.auto_answered === true,
+    answered_by: data.answered_by === 'reviewer' ? 'reviewer' : 'user',
+    sent_back: sentBackFrom(data.sent_back),
+    session_id: stringOrNull(data.session_id),
+    project_dir: stringOrNull(data.project_dir),
+    tool_use_id: stringOrNull(data.tool_use_id),
+    created: numberOrZero(data.created),
+    updated: numberOrZero(data.updated),
+    fields: ownFieldsOf(data),
   };
+}
+
+// The record as its file's JSON: the shared fields in their file order, then
+// each of `fields` whose key is not a shared field's.
+export function savedFormJson(record: SavedAgentForm): Record<string, unknown> {
+  const json: Record<string, unknown> = {};
+  for (const key of SHARED_FIELDS) {
+    json[key] = record[key];
+  }
+  for (const [key, value] of Object.entries(record.fields)) {
+    if (!isSharedField(key)) {
+      json[key] = value;
+    }
+  }
+  return json;
 }
 
 // Whether `name`, an entry of the folder, is a form file: `<id>.json`, never a
@@ -275,16 +344,29 @@ export function formQueries(
   paths: Paths,
 ): Pick<
   AgentFormStore,
-  'newestFor' | 'newestUnreturnedFinished' | 'newestOwned' | 'recentArgs'
+  | 'newestFor'
+  | 'newestOwnedFor'
+  | 'all'
+  | 'newestUnreturnedFinished'
+  | 'newestOwned'
+  | 'recentArgs'
 > {
+  const isPrefillSource = (record: SavedAgentForm, fingerprint: string) =>
+    record.fingerprint === fingerprint && !record.auto_answered;
   return {
     newestFor: (fingerprint) =>
       newestUpdated(
+        readAll().filter((record) => isPrefillSource(record, fingerprint)),
+      ),
+    newestOwnedFor: (owner, fingerprint) =>
+      newestUpdated(
         readAll().filter(
           (record) =>
-            record.fingerprint === fingerprint && !record.auto_answered,
+            isPrefillSource(record, fingerprint) &&
+            isOwnedBy(record, owner, paths),
         ),
       ),
+    all: () => [...readAll()],
     newestUnreturnedFinished: (owner, excluding) =>
       newestUpdated(
         readAll().filter(
@@ -310,11 +392,11 @@ export function openRecord(
   args: unknown,
   body: unknown,
   toolUseId: string | null,
+  fields: Readonly<Record<string, unknown>>,
   clock: Clock,
   randomHex: RandomHex,
 ): SavedAgentForm {
   const now = clock.now() / 1000;
-  // Field order is Python's dataclass order, so a file reads the same.
   return {
     id: `${Math.floor(now)}-${randomHex()}`,
     fingerprint,
@@ -330,6 +412,7 @@ export function openRecord(
     tool_use_id: toolUseId,
     created: now,
     updated: now,
+    fields,
   };
 }
 
@@ -387,7 +470,7 @@ export function createFolderFormStore(deps: {
     record.updated = clock.now() / 1000;
     index.set(record.id, record);
     const { id } = record;
-    const text = JSON.stringify(record);
+    const text = JSON.stringify(savedFormJson(record));
     queuedWrites.set(id, (queuedWrites.get(id) ?? 0) + 1);
     return queue.run(async () => {
       try {
@@ -525,22 +608,39 @@ export function createFolderFormStore(deps: {
       loading ??= startLoad();
       return loading;
     },
-    create: (owner, fingerprint, args, body, toolUseId) => {
+    create: (owner, fingerprint, args, body, toolUseId, fields = {}) => {
       const record = openRecord(
         owner,
         fingerprint,
         args,
         body,
         toolUseId,
+        fields,
         clock,
         randomHex,
       );
       saveOrLog(record);
       return record;
     },
-    createAutoAnswered: (owner, fingerprint, args, body, toolUseId) => {
+    createAutoAnswered: (
+      owner,
+      fingerprint,
+      args,
+      body,
+      toolUseId,
+      fields = {},
+    ) => {
       const record = autoAnsweredRecord(
-        openRecord(owner, fingerprint, args, body, toolUseId, clock, randomHex),
+        openRecord(
+          owner,
+          fingerprint,
+          args,
+          body,
+          toolUseId,
+          fields,
+          clock,
+          randomHex,
+        ),
       );
       saveOrLog(record);
       return record;
@@ -564,6 +664,10 @@ export function createFolderFormStore(deps: {
     },
     sentBack: (record, body, callouts) => {
       record.sent_back.push(sentBackEntry(body, callouts, clock));
+      saveOrLog(record);
+    },
+    saveFields: (record, fields) => {
+      record.fields = { ...record.fields, ...fields };
       saveOrLog(record);
     },
     ...formQueries(() => [...index.values()], paths),

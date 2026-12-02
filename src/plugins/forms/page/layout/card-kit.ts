@@ -13,7 +13,14 @@ import {
 } from '../../../../shared/page/markdown-mount';
 import { sectionHeader } from '../../../../shared/page/ui/section-header';
 import { tag as tagPart } from '../../../../shared/page/ui/tag';
-import type { ItemKind, KindBox, PageKind } from '../../contract';
+import {
+  blindProbeOf,
+  type ItemKind,
+  type KindBox,
+  type PageKind,
+  type Question,
+  type Round,
+} from '../../contract';
 import {
   type FormsCommandName,
   formsCommand,
@@ -28,6 +35,7 @@ import type {
   FormsBaseKit,
   KindKit,
   Kit,
+  QuestionCard,
   QuestionKit,
 } from '../../layouts/layout';
 import {
@@ -38,6 +46,7 @@ import {
 } from '../round-answers';
 import {
   type AnswerableItem,
+  kindItems,
   requireKind,
   type RoundItem,
   type RoundState,
@@ -45,13 +54,17 @@ import {
 } from '../round-model';
 import {
   appendBoxKeys,
+  appendChoiceReason,
   appendPickKeys,
+  appendRecommendedTag,
   buildChoiceList,
-  buildChoiceReason,
   buildField,
   buildItemHead,
+  type ReasonDeps,
   statusLabel,
 } from '../kinds/card-parts';
+import { agentPickOf } from '../blind-probe';
+import { buildRevealPart } from '../kinds/question/blind-reveal';
 import type {
   BuiltInCard,
   CardDeps,
@@ -61,6 +74,11 @@ import type {
 import type { KeyHints } from '../../../../contracts/plugin';
 
 type ReasonsMode = Parameters<FindingKit['choiceGroups']>[1];
+
+// What a question's choice list draws under its choices: 'recommended' the
+// rationale under the recommended choice, 'everyChoice' each choice's
+// `choiceReasons` line too, 'none' nothing.
+type QuestionReasons = 'none' | 'recommended' | 'everyChoice';
 
 // One of the item's text boxes: its caption, the target it edits, and the
 // text it opens on.
@@ -77,6 +95,7 @@ interface ItemTextBox {
 // placed, null before.
 interface CardContext {
   roundId: string;
+  round: Round;
   item: RoundItem;
   kind: PageKind;
   position: number;
@@ -313,6 +332,7 @@ function cardContext(
   deps.recordMount(mount);
   return {
     roundId: round.formId,
+    round: round.round,
     item,
     kind: pageKind,
     position,
@@ -581,13 +601,21 @@ function buildAnswerKit(card: CardContext): AnswerKit {
   };
 }
 
-// `choiceList` for question `item`, whose card `input` describes.
+// `choiceList` for question `item`, whose card `input` describes. A blind
+// question draws no recommendation until its reveal (`buildRevealPart`),
+// whatever the layout's `reasons`; the repeat question, marked by its `probe`
+// input, draws none ever; a format probe's arm takes the place of `reasons`
+// (`questionReasonsOf`).
 function buildQuestionKit(
   card: CardContext,
   item: AnswerableItem,
   kit: AnswerKit,
   input: CardInputs['question'],
 ): QuestionKit {
+  const question = kindItems(card.round, item.kind)[item.index - 1] as Question;
+  const blind = blindProbeOf(card.round, item.index - 1);
+  const isRepeat = input.probe?.probe === 'repeat';
+  const hidesRecommendation = blind !== null || isRepeat;
   return {
     ...kit,
     choiceList(parent, reasons) {
@@ -595,10 +623,10 @@ function buildQuestionKit(
       const list = element('ol', 'choices');
       answerArea.append(list);
       const choices = input.choices.map((text, i) => ({ text, number: i + 1 }));
-      const { entries } = buildChoiceList(
+      const choiceList = buildChoiceList(
         list,
         choices,
-        input.recommend,
+        hidesRecommendation ? null : input.recommend,
         choosePick(
           card,
           kit,
@@ -610,9 +638,25 @@ function buildQuestionKit(
           anchor: card.anchor,
         },
       );
-      const recommended = entries[input.recommend - 1];
-      if (reasons !== 'none' && recommended !== undefined) {
-        appendChoiceReason(recommended, null, input.rationale, card);
+      const { entries } = choiceList;
+      const reasonDeps = reasonDepsOf(card);
+      if (!hidesRecommendation) {
+        appendQuestionReasons(
+          entries,
+          input,
+          questionReasonsOf(input.probe, reasons),
+          reasonDeps,
+        );
+      } else if (blind !== null) {
+        card.updaters.push(
+          buildRevealPart(answerArea, choiceList, question, blind, {
+            ...reasonDeps,
+            switchToAgentPick: chooseRunner(card, kit, agentPickOf(question)),
+            keepPick: itemRunner(card, kit, 'keepPickAt'),
+            showKeepKeys: (keep) =>
+              appendCardKeys(card, keep, formsCommand('keepPick')),
+          }),
+        );
       }
       for (const { choice, line } of input.approvals) {
         entries[choice - 1]?.append(
@@ -678,21 +722,44 @@ function appendAnswerArea(
   return answerArea;
 }
 
-// Appends the reason to a choice's row, under `label` when one is given; blank
-// text draws nothing.
-function appendChoiceReason(
-  entry: HTMLElement,
-  label: string | null,
-  text: string,
-  card: CardContext,
+// What the card's choice reasons draw through.
+function reasonDepsOf(card: CardContext): ReasonDeps {
+  return { markdown: card.deps.markdown, mount: card.mount };
+}
+
+// The reasons an unblinded question draws: its format probe's arm when it
+// has one, else the layout's `reasons`, whose 'all' draws as 'recommended'.
+function questionReasonsOf(
+  probe: QuestionCard['probe'],
+  reasons: ReasonsMode,
+): QuestionReasons {
+  if (probe?.arm === 'reasons_all') {
+    return 'everyChoice';
+  }
+  if (probe?.arm === 'reasons_recommended' || reasons !== 'none') {
+    return 'recommended';
+  }
+  return 'none';
+}
+
+// Appends the reasons `mode` draws to a question's choice `entries`, each
+// with no label: on 'everyChoice' each choice's `choiceReasons` line, then on
+// 'everyChoice' and 'recommended' the rationale under the recommended choice,
+// after its own line.
+function appendQuestionReasons(
+  entries: readonly HTMLElement[],
+  input: CardInputs['question'],
+  mode: QuestionReasons,
+  deps: ReasonDeps,
 ) {
-  if (text.trim() !== '') {
-    entry.append(
-      buildChoiceReason(label, text, {
-        markdown: card.deps.markdown,
-        mount: card.mount,
-      }),
+  if (mode === 'everyChoice') {
+    entries.forEach((entry, i) =>
+      appendChoiceReason(entry, null, input.choiceReasons?.[i] ?? '', deps),
     );
+  }
+  const recommended = entries[input.recommend - 1];
+  if (mode !== 'none' && recommended !== undefined) {
+    appendChoiceReason(recommended, null, input.rationale, deps);
   }
 }
 
@@ -785,7 +852,7 @@ function appendGroupChoices(
     const isReasonShown =
       reasons === 'all' || (reasons === 'recommended' && choice.isRecommended);
     if (isReasonShown) {
-      appendChoiceReason(entries[i], 'Why', choice.reason, card);
+      appendChoiceReason(entries[i], 'Why', choice.reason, reasonDepsOf(card));
     }
     return { number: choice.number, element: entries[i] };
   });
@@ -814,7 +881,7 @@ function appendGroupPick(
   );
   if (group.isRecommended) {
     head.classList.add('is-recommended');
-    pick.append(tagPart('Recommended', 'accent'));
+    appendRecommendedTag(pick);
   }
   appendPickKeys(pick, number, card.anchor);
   head.append(pick);

@@ -23,22 +23,39 @@ export function createMemoryFormStore(
   };
   return {
     load: () => Promise.resolve(),
-    create: (owner, fingerprint, args, body, toolUseId) => {
+    create: (owner, fingerprint, args, body, toolUseId, fields = {}) => {
       const record = openRecord(
         owner,
         fingerprint,
         args,
         body,
         toolUseId,
+        fields,
         clock,
         randomHex,
       );
       records.push(record);
       return record;
     },
-    createAutoAnswered: (owner, fingerprint, args, body, toolUseId) => {
+    createAutoAnswered: (
+      owner,
+      fingerprint,
+      args,
+      body,
+      toolUseId,
+      fields = {},
+    ) => {
       const record = autoAnsweredRecord(
-        openRecord(owner, fingerprint, args, body, toolUseId, clock, randomHex),
+        openRecord(
+          owner,
+          fingerprint,
+          args,
+          body,
+          toolUseId,
+          fields,
+          clock,
+          randomHex,
+        ),
       );
       records.push(record);
       return record;
@@ -62,6 +79,10 @@ export function createMemoryFormStore(
     },
     sentBack: (record, body, callouts) => {
       record.sent_back.push(sentBackEntry(body, callouts, clock));
+      stamp(record);
+    },
+    saveFields: (record, fields) => {
+      record.fields = { ...record.fields, ...fields };
       stamp(record);
     },
     ...formQueries(() => records, paths),

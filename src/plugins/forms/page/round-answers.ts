@@ -7,7 +7,9 @@ import type {
   KindPick,
   PageKind,
 } from '../contract';
+import { blindProbeOf } from '../contract';
 import { isResponded } from '../item-response';
+import { isKeepOffered, isRevealed } from './blind-probe';
 import { drawnActionWord } from './kinds/finding/verdict';
 import {
   type AnswerableItem,
@@ -17,6 +19,7 @@ import {
   isAnswerable,
   isNoticesStop,
   kindItems,
+  QUESTION_KIND,
   requireKind,
   type RoundItem,
   type RoundState,
@@ -35,14 +38,20 @@ export interface Progress {
 // The item actions that change the focused item's answer through its kind.
 export type AnswerAction =
   // `number` is 1-based down the card: the kind's `pick.choose`. A number
-  // past the last changes nothing.
+  // past the last changes nothing. The first choice picked on a blind
+  // question is its first pick (`probePicks`).
   | { type: 'choose'; number: number }
   // The kind's `pick.clear`.
   | { type: 'clearChoice' }
-  // The kind's `pick.recommended`.
+  // The kind's `pick.recommended`; nothing on a blind question before its
+  // reveal, or on the repeat question, which shows no recommendation.
   | { type: 'acceptRecommendation' }
   | { type: 'toggleNotApplicable' }
-  | { type: 'toggleDontAsk' };
+  | { type: 'toggleDontAsk' }
+  // Keeps the focused blind question's pick (`keptPicks`); nothing unless its
+  // Keep is offered: revealed, picked, the pick not the agent's, and not yet
+  // kept.
+  | { type: 'keepPick' };
 
 // The item's answer as its kind holds it. Throws when the round has no such
 // item of a registered kind.
@@ -203,17 +212,25 @@ export function applyAnswerAction(
 ): RoundState {
   switch (action.type) {
     case 'choose':
-      return updateFocusedPick(round, (pick, item, answer) =>
-        pick.choose(item, answer, action.number),
+      return withFirstPick(
+        round,
+        updateFocusedPick(round, (pick, item, answer) =>
+          pick.choose(item, answer, action.number),
+        ),
       );
     case 'clearChoice':
       return updateFocusedPick(round, (pick, item, answer) =>
         pick.clear(item, answer),
       );
     case 'acceptRecommendation':
+      if (hidesFocusedRecommendation(round)) {
+        return round;
+      }
       return updateFocusedPick(round, (pick, item, answer) =>
         pick.recommended(item, answer),
       );
+    case 'keepPick':
+      return keepFocusedPick(round);
     case 'toggleNotApplicable':
       return updateFocusedAnswer(round, (answer) => ({
         ...answer,
@@ -237,6 +254,72 @@ function focusedAnswerable(round: RoundState): AnswerableItem | null {
   return isAnswerable(round, focused)
     ? { kind: focused.kind, index: focused.index }
     : null;
+}
+
+// The focused stop's 0-based question index when it is a question; null
+// otherwise.
+function focusedQuestion(round: RoundState): number | null {
+  const focused = focusedAnswerable(round);
+  if (focused === null || focused.kind !== QUESTION_KIND) {
+    return null;
+  }
+  return focused.index - 1;
+}
+
+// The focused stop's 0-based question index when it is a question the round
+// draws blind; null otherwise.
+function focusedBlindQuestion(round: RoundState): number | null {
+  const index = focusedQuestion(round);
+  if (index === null) {
+    return null;
+  }
+  return blindProbeOf(round.round, index) === null ? null : index;
+}
+
+// Whether the focused question shows no recommendation to accept: a blind
+// question before its reveal, or the repeat question, which never shows one.
+function hidesFocusedRecommendation(round: RoundState): boolean {
+  const index = focusedQuestion(round);
+  if (index === null) {
+    return false;
+  }
+  const isRepeat = index === round.round.repeat?.index;
+  const isHiddenBlind =
+    blindProbeOf(round.round, index) !== null && !isRevealed(round, index);
+  return isRepeat || isHiddenBlind;
+}
+
+// `round` with the focused blind question's pick kept when its Keep is
+// offered (`isKeepOffered`); `round` itself otherwise. Not an edit: leaves
+// `revision` as it is, so nothing is saved.
+function keepFocusedPick(round: RoundState): RoundState {
+  const index = focusedBlindQuestion(round);
+  if (index === null) {
+    return round;
+  }
+  const pick = pickNumber(round, { kind: QUESTION_KIND, index: index + 1 });
+  if (!isKeepOffered(round, index, pick)) {
+    return round;
+  }
+  return { ...round, keptPicks: [...round.keptPicks, index] };
+}
+
+// `next`, `round` after a choose on its focused item, with that item's first
+// pick recorded when it is a blind question not yet revealed and `next` picks
+// one of its choices.
+function withFirstPick(round: RoundState, next: RoundState): RoundState {
+  const blind = focusedBlindQuestion(next);
+  if (next === round || blind === null || isRevealed(next, blind)) {
+    return next;
+  }
+  const firstPick = pickNumber(next, { kind: QUESTION_KIND, index: blind + 1 });
+  if (firstPick < 1) {
+    return next;
+  }
+  return {
+    ...next,
+    probePicks: [...next.probePicks, { index: blind, first_pick: firstPick }],
+  };
 }
 
 // Applies `change` through the focused kind's pick rules while its answer

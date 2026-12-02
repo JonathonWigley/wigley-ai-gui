@@ -137,11 +137,11 @@ describe('forms demo steps', () => {
   });
 
   // The page's focusItem positions rest on these counts.
-  it('DEMO_ROUND_ARGS keeps 3 findings, 2 questions and notices', () => {
+  it('DEMO_ROUND_ARGS keeps 3 findings, 6 questions and notices', () => {
     const lengthOf = (field: string) =>
       (DEMO_ROUND_ARGS[field] as unknown[]).length;
 
-    expect([lengthOf('findings'), lengthOf('questions')]).toEqual([3, 2]);
+    expect([lengthOf('findings'), lengthOf('questions')]).toEqual([3, 6]);
     expect(lengthOf('notices')).toBeGreaterThan(0);
   });
 

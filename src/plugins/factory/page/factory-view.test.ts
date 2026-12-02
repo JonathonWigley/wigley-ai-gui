@@ -6,7 +6,6 @@ import type {
   ToastTone,
 } from '../../../contracts/plugin';
 import { uiStateOver } from '../../../shared/fake-ui-state.test-support';
-import { posixPaths } from '../../../shared/paths/posix-paths';
 import { noLayoutState } from '../../../shared/page/layout-host/fake-layout-state.test-support';
 import { recordingAnchors } from '../../../shared/page/layout-host/test-layouts';
 import { NO_FENCES } from '../../../shared/page/markdown-mount.test-support';
@@ -21,6 +20,7 @@ import {
   type FactoryState,
   type FactoryToast,
 } from '../contract';
+import { untestedCard } from '../factory-card.test-support';
 import { factoryManifest } from '../manifest';
 import { createFactoryView } from './factory-view';
 
@@ -35,14 +35,11 @@ function candidate(
     severity: null,
     status: 'carded',
     queue: 'card',
-    finding: '',
     sessions: [],
-    proposal: null,
     draft: 'fresh',
-    evidence: { kind: 'untested', reason: 'not yet' },
-    signal: null,
-    on_approve: '',
     commit: null,
+    notice_reason: null,
+    card: untestedCard(''),
     ...overrides,
   };
 }
@@ -72,7 +69,7 @@ function factoryState(decisions: FactoryState['decisions'] = {}): FactoryState {
       },
     ],
     report: {
-      schema: 'factory.report/1',
+      schema: 'factory.report/2',
       generated: '',
       week_start: '2026-11-30',
       watch: [],
@@ -85,7 +82,12 @@ function factoryState(decisions: FactoryState['decisions'] = {}): FactoryState {
           report: null,
           runs: [],
           candidates: [
-            candidate('n1', { queue: 'notice', status: 'committed' }),
+            candidate('n1', {
+              queue: 'notice',
+              status: 'committed',
+              notice_reason:
+                'a docs change, which this factory makes without review',
+            }),
             candidate('c1'),
             candidate('r1', { queue: 'notice', status: 'rejected' }),
           ],
@@ -135,8 +137,6 @@ function factorySetup(
       document: async (text) => text,
       ...NO_FENCES,
     },
-    paths: posixPaths,
-    homeDir: '/home/me',
     clock: { now: () => new Date('2026-11-30T12:00:00').getTime() },
     uiState: uiStateOver(new Map()),
     timers: { set: () => 0, clear: () => undefined },
@@ -365,6 +365,53 @@ describe('factory view decisions', () => {
       ],
     ]);
     expect(setup.logs).toContain('finding 2 of 3 c1 title');
+  });
+});
+
+describe('factory view card', () => {
+  it('the walk draws the findings card in the card pane and no evidence slot', () => {
+    const setup = factorySetup({ decisions: { 'retro/n1': KEPT } });
+
+    setup.walkTo('retro/c1');
+
+    const { sheet } = setup.view;
+    const pane = sheet.querySelector('.factory-card-pane');
+    expect(
+      [...(pane?.querySelectorAll('.ui-finding-card') ?? [])].map(
+        (card) => card.tagName,
+      ),
+    ).toEqual(['ARTICLE']);
+    expect(sheet.querySelectorAll('.factory-evidence-slot')).toHaveLength(0);
+  });
+
+  it.each([
+    {
+      case: "a notice draws its reason above the decision's buttons",
+      at: 'retro/n1',
+      reasons: ['a docs change, which this factory makes without review'],
+    },
+    { case: 'a card draws no reason line', at: 'retro/c1', reasons: [] },
+  ])('$case', ({ at, reasons }) => {
+    const setup = factorySetup({ decisions: { 'retro/n1': KEPT } });
+
+    setup.walkTo(at);
+
+    const area = setup.view.sheet.querySelector('.factory-decision');
+    expect(area).not.toBeNull();
+    expect(
+      area?.querySelector('.factory-decision-buttons')?.childNodes.length,
+    ).toBeGreaterThan(0);
+    const children = [...(area?.childNodes ?? [])];
+    const buttons = area?.querySelector('.factory-decision-buttons');
+    const reasonLines = [...(area?.querySelectorAll('.factory-muted') ?? [])]
+      .filter((line) => line.textContent?.includes('without review') === true)
+      .filter(
+        (line) =>
+          buttons !== null &&
+          buttons !== undefined &&
+          children.indexOf(line) < children.indexOf(buttons),
+      );
+    expect(reasonLines.map((line) => line.textContent)).toEqual(reasons);
   });
 });
 

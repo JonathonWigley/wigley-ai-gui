@@ -214,6 +214,34 @@ const PREVIEW_ROUND_STEPS: SelfTestStep[] = [
     keys: ['j'],
     expect: '[page] j ran forms.nextLine',
     checksFit: true,
+    screenshot: 'preview-blind',
+    why: "The blind probe card draws its choices with no Recommended tag and no rationale until the user's first pick.",
+  },
+  {
+    keys: ['j'],
+    expect: '[page] j ran forms.nextLine',
+    checksFit: true,
+    screenshot: 'preview-settle-audit',
+    why: "The settle-audit probe card hides the agent's pick until the user's first pick, as the blind card does.",
+  },
+  {
+    keys: ['j'],
+    expect: '[page] j ran forms.nextLine',
+    checksFit: true,
+    screenshot: 'preview-reasons-recommended',
+    why: 'The reasons_recommended format card draws the rationale under the recommended choice alone.',
+  },
+  {
+    keys: ['j'],
+    expect: '[page] j ran forms.nextLine',
+    checksFit: true,
+    screenshot: 'preview-reasons-all',
+    why: "The reasons_all format card draws each choice's reason under it, the recommended choice's own line before the rationale.",
+  },
+  {
+    keys: ['j'],
+    expect: '[page] j ran forms.nextLine',
+    checksFit: true,
     screenshot: 'preview-notices',
     why: 'The notices stop is last: one line per notice, badged Applied, Dispatched and Decided, each closed.',
   },
@@ -1502,7 +1530,7 @@ export function formsSelfTestScript(
     groups: [
       {
         name: 'preview round',
-        why: "The preview's sample form opens in a session of its own after the other four and selects its row; its Defect card groups a deferral choice under Follow-up, its Decision card shows its follow-up reason, its Nit recommends a bare Leave it header with its reason, its question card draws no section labels, and its notices page, the last stop, opens a line with Enter.",
+        why: "The preview's sample form opens in a session of its own after the other four and selects its row; its Defect card groups a deferral choice under Follow-up, its Decision card shows its follow-up reason, its Nit recommends a bare Leave it header with its reason, its question card draws no section labels, its blind and settle-audit cards hide the agent's pick, its two format cards draw reasons by arm, and its notices page, the last stop, opens a line with Enter.",
         steps: PREVIEW_ROUND_STEPS,
       },
       {

@@ -12,6 +12,11 @@ describe('readFactoryLayout', () => {
       throws: 'rows is not a layout part',
     },
     {
+      case: 'the old contract evidence part',
+      module: { default: { evidence: taskRow } },
+      throws: 'evidence is not a layout part',
+    },
+    {
       case: 'a part that is not a function',
       module: { default: { taskRow: 1 } },
       throws: 'taskRow is not a function',

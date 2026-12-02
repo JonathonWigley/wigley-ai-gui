@@ -1,28 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { posixPaths } from '../../../shared/paths/posix-paths';
 import type {
   FactoryCandidate,
+  FactoryCard,
+  FactoryCardTrialRow,
   FactoryReportFactory,
   FactoryState,
   FactoryTaskRow,
-  FactoryTrialCell,
 } from '../contract';
-import type { AttentionItemInput, EmptyInput } from '../layouts/layout';
+import { untestedCard } from '../factory-card.test-support';
+import type {
+  AttentionItemInput,
+  CardInput,
+  EmptyInput,
+} from '../layouts/layout';
 import {
   applyLabel,
   attentionItems,
-  barOf,
   bottomBarOf,
   cardOf,
   confirmSheetOf,
-  diffFence,
+  decisionOf,
   kindInWords,
   markOf,
   overviewBodyOf,
   resultOf,
   scheduledText,
   summaryLine,
-  trialModels,
   weekSentence,
 } from './factory-model';
 import type { FactoryFinding } from './factory-state';
@@ -38,14 +41,11 @@ function candidate(
     severity: null,
     status: 'carded',
     queue: 'card',
-    finding: '',
     sessions: [],
-    proposal: null,
     draft: 'fresh',
-    evidence: { kind: 'untested', reason: 'not yet' },
-    signal: null,
-    on_approve: '',
     commit: null,
+    notice_reason: null,
+    card: untestedCard(''),
     ...overrides,
   };
 }
@@ -179,7 +179,7 @@ describe('attentionItems', () => {
       case: 'a blocker',
       data: {
         report: {
-          schema: 'factory.report/1',
+          schema: 'factory.report/2',
           generated: '',
           week_start: '2026-11-30',
           watch: [],
@@ -222,7 +222,7 @@ describe('overviewBodyOf', () => {
     },
   };
   const report: FactoryState['report'] = {
-    schema: 'factory.report/1',
+    schema: 'factory.report/2',
     generated: '',
     week_start: '2026-11-30',
     watch: [],
@@ -398,7 +398,7 @@ describe('confirmSheetOf', () => {
   it('groups the decisions in order, each in report order, with reasons', () => {
     const data = factoryState({
       report: {
-        schema: 'factory.report/1',
+        schema: 'factory.report/2',
         generated: '',
         week_start: '2026-11-30',
         watch: [],
@@ -440,68 +440,6 @@ describe('confirmSheetOf', () => {
         items: [{ name: 'retro · s title', reason: null }],
       },
     ]);
-  });
-});
-
-describe('trialModels', () => {
-  it('groups cells by model in first-seen order', () => {
-    const cells: FactoryTrialCell[] = [
-      {
-        model: 'sonnet',
-        case: 'one',
-        role: 'improve',
-        control: [1, 4],
-        treatment: [3, 4],
-      },
-      {
-        model: 'opus',
-        case: 'two',
-        role: null,
-        control: null,
-        treatment: [2, 2],
-      },
-      {
-        model: 'sonnet',
-        case: 'three',
-        role: 'hold',
-        control: [4, 4],
-        treatment: null,
-      },
-    ];
-    expect(trialModels(cells)).toEqual([
-      {
-        model: 'sonnet',
-        cells: [
-          {
-            case: 'one',
-            isHold: false,
-            control: { percent: 25, text: '1 of 4' },
-            treatment: { percent: 75, text: '3 of 4' },
-          },
-          {
-            case: 'three',
-            isHold: true,
-            control: { percent: 100, text: '4 of 4' },
-            treatment: null,
-          },
-        ],
-      },
-      {
-        model: 'opus',
-        cells: [
-          {
-            case: 'two',
-            isHold: false,
-            control: null,
-            treatment: { percent: 100, text: '2 of 2' },
-          },
-        ],
-      },
-    ]);
-  });
-
-  it('fills nothing for an arm of no runs', () => {
-    expect(barOf([3, 0])).toEqual({ percent: 0, text: '0 of 0' });
   });
 });
 
@@ -561,59 +499,159 @@ describe('bottomBarOf', () => {
   });
 });
 
-describe('diffFence', () => {
-  it.each([
-    {
-      case: 'multi-line old and new',
-      old: 'one\ntwo',
-      new: 'uno\ndos',
-      fence: '```diff\n-one\n-two\n+uno\n+dos\n```',
-    },
-    {
-      case: 'an empty old',
-      old: '',
-      new: 'added',
-      fence: '```diff\n+added\n```',
-    },
-    {
-      case: 'a text holding a fence',
-      old: 'see\n```js\nx\n```',
-      new: 'gone',
-      fence: '````diff\n-see\n-```js\n-x\n-```\n+gone\n````',
-    },
-    {
-      case: 'a trailing newline',
-      old: 'line\n',
-      new: 'next\n',
-      fence: '```diff\n-line\n+next\n```',
-    },
-  ])('$case', ({ old, new: next, fence }) => {
-    expect(diffFence(old, next)).toBe(fence);
+describe('cardOf', () => {
+  const card = (overrides: Partial<FactoryCard>): FactoryCard => ({
+    ...untestedCard('h'),
+    ...overrides,
   });
-
-  it('draws one fence per edit of a card', () => {
-    const card = cardOf(
-      candidate('c', {
-        proposal: {
-          type: 'edits',
-          target: 'skill',
-          edits: [
-            { path: '/home/me/a.md', old: 'a', new: 'b' },
-            { path: '/elsewhere/b.md', old: 'c', new: '' },
-          ],
+  const sources = (
+    overrides: Partial<FactoryCard['sources']>,
+  ): FactoryCard['sources'] => ({
+    ...untestedCard('h').sources,
+    ...overrides,
+  });
+  const trialRows: FactoryCardTrialRow[] = [
+    {
+      case: 'asks',
+      model: 'sonnet',
+      role: 'improve',
+      before: [1, 8],
+      after: [8, 8],
+    },
+    { case: 'asks', model: 'opus', role: 'hold', before: [3, 4], after: null },
+  ];
+  it.each<{
+    case: string;
+    card: FactoryCard;
+    read: (input: CardInput) => unknown;
+    expected: unknown;
+  }>([
+    {
+      case: 'a stale trial keeps its rows and drops would_show',
+      card: card({
+        performance: {
+          kind: 'trial',
+          stale: true,
+          rows: trialRows,
+          would_show: null,
         },
       }),
-      posixPaths,
-      '/home/me',
-    );
-    expect(card.proposal).toEqual({
-      kind: 'edits',
-      isStale: false,
-      edits: [
-        { path: '~/a.md', diff: '```diff\n-a\n+b\n```' },
-        { path: '/elsewhere/b.md', diff: '```diff\n-c\n```' },
+      read: (input) => input.card.performance,
+      expected: { kind: 'trial', stale: true, rows: trialRows },
+    },
+    {
+      case: "an untested card's would_show reads as wouldShow",
+      card: card({
+        performance: {
+          kind: 'untested',
+          stale: false,
+          line: 'untested',
+          would_show: 'W',
+        },
+      }),
+      read: (input) => input.card.performance,
+      expected: {
+        kind: 'untested',
+        stale: false,
+        line: 'untested',
+        wouldShow: 'W',
+      },
+    },
+    {
+      case: 'a pairwise card keeps its line and rows',
+      card: card({
+        performance: {
+          kind: 'pairwise',
+          stale: false,
+          line: 'pairwise · 1 case',
+          rows: [{ case: 'c', wins: 3, ties: 1, n: 4 }],
+        },
+      }),
+      read: (input) => input.card.performance,
+      expected: {
+        kind: 'pairwise',
+        stale: false,
+        line: 'pairwise · 1 case',
+        rows: [{ case: 'c', wins: 3, ties: 1, n: 4 }],
+      },
+    },
+    {
+      case: 'an edit path in ~ form passes unchanged',
+      card: card({
+        sources: sources({
+          edits: [{ path: '~/x/AGENTS.md', old: 'a', new: 'b' }],
+        }),
+      }),
+      read: (input) => input.card.sources.edits,
+      expected: [{ path: '~/x/AGENTS.md', old: 'a', new: 'b' }],
+    },
+    {
+      case: 'each `new` reads as isNew',
+      card: card({
+        changes: { today: ['t'], after: [{ text: 'a', new: true }] },
+        sources: sources({
+          occurrences: [{ date: '2026-11-26', note: 'n', new: true }],
+        }),
+      }),
+      read: (input) => [
+        input.card.changes.after,
+        input.card.sources.occurrences,
       ],
-    });
+      expected: [
+        [{ text: 'a', isNew: true }],
+        [{ date: '2026-11-26', note: 'n', isNew: true }],
+      ],
+    },
+    {
+      case: 'draft_text and not_checked read as draftText and notChecked',
+      card: card({
+        sources: sources({ draft_text: 'D', not_checked: ['N'] }),
+      }),
+      read: (input) => [
+        input.card.sources.draftText,
+        input.card.sources.notChecked,
+      ],
+      expected: ['D', ['N']],
+    },
+  ])('$case', ({ card: reportCard, read, expected }) => {
+    expect(read(cardOf(candidate('c', { card: reportCard })))).toStrictEqual(
+      expected,
+    );
+  });
+
+  it('reads the kind line from the kind and the session count', () => {
+    const input = cardOf(
+      candidate('c', {
+        kind: 'skill-fix',
+        sessions: [
+          { id: '0123456789abcdef', date: '2026-11-26', note: 'asked twice' },
+          { id: 'fedcba9876543210', date: '2026-11-27', note: 'again' },
+        ],
+      }),
+    );
+    expect(input.kindLine).toBe('Skill fix · from 2 sessions');
+  });
+});
+
+describe('decisionOf', () => {
+  it.each([
+    {
+      case: 'a notice carries its reason',
+      overrides: { queue: 'notice', notice_reason: 'R' } as const,
+      noticeReason: 'R',
+    },
+    {
+      case: 'a card carries none',
+      overrides: { queue: 'card', notice_reason: null } as const,
+      noticeReason: null,
+    },
+  ])('$case', ({ overrides, noticeReason }) => {
+    const notice: FactoryFinding = {
+      key: 'retro/n',
+      factory: 'retro',
+      candidate: candidate('n', overrides),
+    };
+    expect(decisionOf(notice, null).noticeReason).toBe(noticeReason);
   });
 });
 
@@ -631,26 +669,6 @@ describe('dates and words', () => {
     expect(scheduledText(due, new Date('2026-12-01T12:00:00').getTime())).toBe(
       text,
     );
-  });
-
-  it("reads a card's sessions and kind", () => {
-    const card = cardOf(
-      candidate('c', {
-        kind: 'skill-fix',
-        sessions: [
-          { id: '0123456789abcdef', date: '2026-11-26', note: 'asked twice' },
-          { id: 'fedcba9876543210', date: '2026-11-27', note: 'again' },
-        ],
-      }),
-      posixPaths,
-      '/home/me',
-    );
-    expect(card.kindLine).toBe('Skill fix · from 2 sessions');
-    expect(card.sessions[0]).toEqual({
-      id: '01234567',
-      date: 'Nov 26',
-      note: 'asked twice',
-    });
   });
 
   it.each([

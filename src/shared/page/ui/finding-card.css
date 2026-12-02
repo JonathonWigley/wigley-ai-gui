@@ -1,0 +1,182 @@
+/* One finding: the headline over its blocks, Performance beside Confidence,
+   stacking in a narrow container. */
+.ui-finding-card {
+  container-type: inline-size;
+  container-name: finding-card;
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-3);
+}
+
+.ui-finding-card p,
+.ui-finding-card ul {
+  margin: 0;
+}
+
+.ui-finding-card-headline {
+  font-size: var(--wg-text-13);
+  color: var(--wg-fg);
+}
+
+.ui-finding-card-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-2);
+  min-width: 0;
+  padding: var(--wg-space-3);
+  border-radius: var(--wg-radius-md);
+  background: var(--wg-card-background);
+}
+
+.ui-finding-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--wg-space-2);
+  margin: 0;
+  font-size: var(--wg-text-12);
+  font-weight: var(--wg-weight-semibold);
+  color: var(--wg-fg-secondary);
+}
+
+.ui-finding-card-block--changes {
+  border-left: var(--wg-indicator-width) solid var(--wg-accent);
+}
+
+.ui-finding-card-block--why {
+  border-left: var(--wg-indicator-width) solid var(--wg-status-info);
+}
+
+.ui-finding-card-compare {
+  display: flex;
+  gap: var(--wg-space-3);
+}
+
+.ui-finding-card-panel {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.ui-finding-card-panel-head {
+  margin: 0 0 var(--wg-space-1);
+  font-size: var(--wg-text-12);
+  font-weight: var(--wg-weight-semibold);
+  color: var(--wg-fg-secondary);
+}
+
+.ui-finding-card-lines {
+  padding: 0;
+  list-style: none;
+}
+
+.ui-finding-card-new {
+  margin-right: var(--wg-space-1);
+  color: var(--wg-status-success);
+}
+
+.ui-finding-card-arrow {
+  align-self: center;
+  color: var(--wg-fg-tertiary);
+}
+
+.ui-finding-card-none,
+.ui-finding-card-seen,
+.ui-finding-card-would-show {
+  color: var(--wg-fg-secondary);
+}
+
+.ui-finding-card-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--wg-space-3);
+}
+
+.ui-finding-card-block--confidence {
+  align-items: flex-start;
+}
+
+.ui-finding-card-table {
+  border-collapse: collapse;
+  font-size: var(--wg-text-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-finding-card-table th,
+.ui-finding-card-table td {
+  padding: var(--wg-space-1) var(--wg-space-3) var(--wg-space-1) 0;
+  text-align: left;
+}
+
+.ui-finding-card-table th {
+  font-weight: var(--wg-weight-semibold);
+  color: var(--wg-fg-secondary);
+}
+
+.ui-finding-card-table td > .ui-tag {
+  margin-left: var(--wg-space-2);
+}
+
+.ui-finding-card-after.is-rise {
+  color: var(--wg-status-success);
+}
+
+.ui-finding-card-after.is-drop {
+  color: var(--wg-status-error);
+}
+
+.ui-finding-card-missing,
+.ui-finding-card-unassessed,
+.ui-finding-card-sources-none {
+  color: var(--wg-fg-tertiary);
+}
+
+.ui-finding-card-sources-head {
+  font-size: var(--wg-text-12);
+  color: var(--wg-fg-secondary);
+  cursor: pointer;
+}
+
+.ui-finding-card .ui-finding-card-source-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-2);
+  margin-top: var(--wg-space-2);
+  padding-left: var(--wg-space-4);
+}
+
+.ui-finding-card-path {
+  font-family: var(--wg-font-mono);
+  color: var(--wg-fg-tertiary);
+}
+
+.ui-finding-card-diff {
+  margin: 0;
+  padding: var(--wg-space-2);
+  overflow-x: auto;
+  border-radius: var(--wg-radius-md);
+  background: var(--wg-block-background);
+  font-family: var(--wg-font-mono);
+}
+
+.ui-finding-card-draft {
+  margin: 0;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+
+@container finding-card (width < 480px) {
+  .ui-finding-card-compare {
+    flex-direction: column;
+  }
+
+  .ui-finding-card-panel {
+    flex: none;
+  }
+
+  .ui-finding-card-arrow {
+    transform: rotate(90deg);
+  }
+
+  .ui-finding-card-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

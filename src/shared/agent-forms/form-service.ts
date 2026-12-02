@@ -5,6 +5,7 @@ import {
   type AgentFormEndKind,
   type AgentFormHolds,
   type AgentFormListener,
+  type AgentFormOpenContext,
   type AgentFormOwner,
   type AgentFormOwnerInfo,
   type AgentFormPresenter,
@@ -12,18 +13,25 @@ import {
   type AgentFormRouting,
   type AgentFormService,
   type AgentFormSession,
+  type AgentFormSubmitContext,
   type AgentFormType,
   type AgentFormWake,
   type HeldAgentAnswers,
   type HeldAgentForm,
   HOST_DEADLINE_FIELD,
 } from '../../contracts/agent-forms';
-import type { Timers } from '../../contracts/ambient';
+import type { Clock, Timers } from '../../contracts/ambient';
+import type { PluginLog } from '../../contracts/log';
+import { errorText } from '../error-text';
 import {
   type AgentFormStore,
   isFinished,
   type SavedAgentForm,
+  savedFormJson,
 } from './form-store';
+
+// A saved form as its file's JSON, which a type's `openFields` reads.
+export { savedFormJson };
 
 export interface AgentFormServiceDeps<Form, Body, Payload> {
   type: AgentFormType<Form, Body, Payload>;
@@ -42,6 +50,14 @@ export interface AgentFormServiceDeps<Form, Body, Payload> {
   // Shows an owner's forms in another session's popup, or holds them or the
   // user's answers for review; none shows every form in its owner's own popup.
   routing?: AgentFormRouting<Form, Body>;
+  // Stamps the `nowSeconds` the type's `fieldsAfterSave` and
+  // `submitMessageSent` get; required when the type has either, read only
+  // then.
+  clock?: Clock;
+  // Takes the line of a type hook that threw; required when the type has
+  // `openFields`, `shownForm`, `fieldsAfterSave`, `submitMessage` or
+  // `submitMessageSent`.
+  log?: PluginLog;
 }
 
 // Who ended a form: the user in a popup, the closing session's cancel, or the
@@ -130,6 +146,10 @@ interface SessionContext<Form, Body, Payload> {
   timers: Timers;
   autoAnswer: AgentFormAutoAnswer<Form, Body, Payload> | null;
   routing: AgentFormRouting<Form, Body> | null;
+  // Null when the deps carry none, which only a type with no
+  // `fieldsAfterSave` or `submitMessageSent` may.
+  clock: Clock | null;
+  log: PluginLog;
   open: OpenForm<Form, Body> | null;
   lastFinished: FinishedForm<Form, Body> | null;
   // Settles once every open call already made has returned; null when none
@@ -178,6 +198,91 @@ function formLabel(projectDir: string | null, heading: string): string {
   return projectDir === null
     ? heading
     : `${path.basename(projectDir)} · ${heading}`;
+}
+
+// What a type hook returns, or `fallback` once the hook throws, logged.
+function hookOrFallback<Form, Body, Payload, Result>(
+  session: SessionContext<Form, Body, Payload>,
+  hook: string,
+  run: () => Result,
+  fallback: Result,
+): Result {
+  try {
+    return run();
+  } catch (error) {
+    session.log(
+      `${session.type.noun} ${hook} failed, so it was skipped: ${errorText(error)}`,
+    );
+    return fallback;
+  }
+}
+
+// The form as the type shows it given its file's `fields`: `form` itself when
+// the type shows every form as parsed, or when its `shownForm` throws.
+function shownFormOf<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  form: Form,
+  fields: Readonly<Record<string, unknown>>,
+): Form {
+  const { shownForm } = session.type;
+  if (shownForm === undefined) {
+    return form;
+  }
+  return hookOrFallback(
+    session,
+    'shownForm',
+    () => shownForm(form, fields),
+    form,
+  );
+}
+
+// The fields a new form's file starts with: `{}` when the type has no
+// `openFields`, or when it throws.
+function openFieldsOf<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  form: Form,
+  resent: Readonly<Record<string, unknown>> | null,
+  draft: Body | null,
+): Readonly<Record<string, unknown>> {
+  const { openFields } = session.type;
+  if (openFields === undefined) {
+    return {};
+  }
+  const openContext = (): AgentFormOpenContext<Body> => ({
+    sessionId: session.sessionId,
+    owner: session.info,
+    saved: session.store.all().map(savedFormJson),
+    resent,
+    draft,
+  });
+  return hookOrFallback(
+    session,
+    'openFields',
+    () => openFields(form, openContext()),
+    {},
+  );
+}
+
+// Sets the record's fields to what the type's `fieldsAfterSave` makes of
+// `body`, ahead of the store saving it; leaves them when the type has no such
+// hook or it throws.
+function updateFieldsForSave<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  open: OpenForm<Form, Body>,
+  body: Body,
+): void {
+  const { fieldsAfterSave } = session.type;
+  const { clock } = session;
+  if (fieldsAfterSave === undefined || clock === null) {
+    return;
+  }
+  const { record } = open;
+  record.fields = hookOrFallback(
+    session,
+    'fieldsAfterSave',
+    () => fieldsAfterSave(open.form, body, record.fields, clock.now() / 1000),
+    record.fields,
+  );
 }
 
 // A new form's draft from the newest save with its fingerprint, which the
@@ -459,7 +564,11 @@ function takeUnreturnedFinished<Form, Body, Payload>(
   if (record === null) {
     return null;
   }
-  const form = formFromRecord(session, record);
+  const form = shownFormOf(
+    session,
+    formFromRecord(session, record),
+    record.fields,
+  );
   const finished: FinishedForm<Form, Body> = {
     form,
     outcome: record.outcome,
@@ -522,18 +631,61 @@ function formAnsweredUnheardText<Form, Body, Payload>(
   return `Your ${type.noun} "${type.heading(form)}" was answered in the forms app. Call ${type.collectTool} for its answers.`;
 }
 
-// The type's message for the user's submit, or null for a cancel, a closing
-// session's cancel, the reviewer's finish, or a submit the type sends nothing
-// for.
+// The type's message for the user's submit of the open form, or null for a
+// cancel, a closing session's cancel, the reviewer's finish, a submit the type
+// sends nothing for, or a `submitMessage` that throws, logged. Its context's
+// saved forms leave the open form's own file out.
 function submitMessageOf<Form, Body, Payload>(
-  type: AgentFormType<Form, Body, Payload>,
-  form: Form,
+  session: SessionContext<Form, Body, Payload>,
+  open: OpenForm<Form, Body>,
   kind: AgentFormEndKind,
   body: Body,
   endedBy: FormEndedBy,
 ): string | null {
+  const { submitMessage } = session.type;
   const isUserSubmit = endedBy === 'user' && kind === 'submitted';
-  return isUserSubmit ? (type.submitMessage?.(form, body) ?? null) : null;
+  if (submitMessage === undefined || !isUserSubmit) {
+    return null;
+  }
+  const submitContext = (): AgentFormSubmitContext => ({
+    sessionId: session.sessionId,
+    owner: session.info,
+    saved: session.store
+      .all()
+      .filter((record) => record.id !== open.record.id)
+      .map(savedFormJson),
+  });
+  return hookOrFallback(
+    session,
+    'submitMessage',
+    () => submitMessage(open.form, body, submitContext()),
+    null,
+  );
+}
+
+// Merges into the open form's file the fields the type's `submitMessageSent`
+// gives once its submit message was sent or given up on; saves nothing when
+// the type has no such hook, it gives null, or it throws, logged.
+function saveSubmitMessageFields<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  open: OpenForm<Form, Body>,
+  body: Body,
+  isQueued: boolean,
+): void {
+  const { submitMessageSent } = session.type;
+  const { clock } = session;
+  if (submitMessageSent === undefined || clock === null) {
+    return;
+  }
+  const fields = hookOrFallback(
+    session,
+    'submitMessageSent',
+    () => submitMessageSent(open.form, body, isQueued, clock.now() / 1000),
+    null,
+  );
+  if (fields !== null) {
+    session.store.saveFields(open.record, fields);
+  }
 }
 
 // Measured from write to `queued` in well under a second
@@ -581,10 +733,13 @@ function holdAnswersUntil<Form, Body, Payload>(
 // closing session's cancel wakes none. With a
 // call waiting, the type's submit message is sent into the session's running
 // turn first, and the waiting calls wake, and every call returns, only once
-// the agent queued it or the send gave up; the answers say which. With no call
-// waiting it is not sent: a wake runs as a turn of its own, too late to
-// approve anything. The store logs a failed finish write rather than
-// throwing, so the answers still reach the waiting calls.
+// the agent queued it or the send gave up; the answers say which, and the
+// type's `submitMessageSent` fields are merged into the file before the calls
+// wake. With no call waiting the message is neither made nor sent: a wake
+// runs as a turn of its own, too late to approve anything. The store logs a
+// failed finish write rather than throwing, so the answers still reach the
+// waiting calls. The type's `fieldsAfterSave` updates the file's fields
+// first.
 function endForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   open: OpenForm<Form, Body>,
@@ -602,16 +757,20 @@ function endForm<Form, Body, Payload>(
   };
   open.end = end;
   open.latestBody = body;
+  updateFieldsForSave(session, open, body);
   session.store.finish(open.record, kind, body, answeredBy);
   closeInWindow(open, session.presenter);
   const noCallWaits = open.callers === 0 && session.askTurn === null;
   const madeUnderCurrentHost = session.formsHostId === session.info.sessionId;
-  const message = submitMessageOf(session.type, open.form, kind, body, endedBy);
-  if (message !== null && !noCallWaits) {
+  const message = noCallWaits
+    ? null
+    : submitMessageOf(session, open, kind, body, endedBy);
+  if (message !== null) {
     holdAnswersUntil(
       session,
       sendAheadOfAnswers(session, message).then((isQueued) => {
         end.messagePosted = isQueued;
+        saveSubmitMessageFields(session, open, body, isQueued);
         wakeWaiters(open);
       }),
     );
@@ -638,6 +797,7 @@ function formListener<Form, Body, Payload>(
         return Promise.resolve();
       }
       open.latestBody = session.type.readBody(open.form, body);
+      updateFieldsForSave(session, open, open.latestBody);
       // Rejects when the disk write fails, so the page shows the draft
       // unsaved; the reply still carries it.
       return session.store.saveBody(open.record, open.latestBody);
@@ -872,6 +1032,10 @@ function followRoute<Form, Body, Payload>(
   }
 }
 
+// Saves and shows a new form: its draft pre-filled from the newest save with
+// its fingerprint, read as the form this owner's newest copy showed, and its
+// file's fields from the type's `openFields`, which only this path runs. The
+// window and every payload get the form as those fields show it.
 function openNewForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   form: Form,
@@ -879,19 +1043,26 @@ function openNewForm<Form, Body, Payload>(
   args: unknown,
   toolUseId: string | null,
 ): OpenForm<Form, Body> {
+  const { store } = session;
+  const resent =
+    store.newestOwnedFor(session.info, formFingerprint)?.fields ?? null;
+  const resentForm =
+    resent === null ? form : shownFormOf(session, form, resent);
   const draft = prefillDraft(
     session.type,
-    form,
-    session.store.newestFor(formFingerprint),
+    resentForm,
+    store.newestFor(formFingerprint),
   );
-  const record = session.store.create(
+  const fields = openFieldsOf(session, form, resent, draft);
+  const record = store.create(
     session.info,
     formFingerprint,
     args,
     draft,
     toolUseId,
+    fields,
   );
-  return openForm(session, form, record, draft);
+  return openForm(session, shownFormOf(session, form, fields), record, draft);
 }
 
 function isOpenInLiveSession<Form, Body, Payload>(
@@ -920,7 +1091,11 @@ function reopenFormLeftOpen<Form, Body, Payload>(
   if (!isLeftOpenEarlier) {
     return null;
   }
-  const form = formFromRecord(session, record);
+  const form = shownFormOf(
+    session,
+    formFromRecord(session, record),
+    record.fields,
+  );
   return openForm(
     session,
     form,
@@ -1410,6 +1585,10 @@ function startSession<Form, Body, Payload>(
     timers: deps.timers,
     autoAnswer: deps.autoAnswer ?? null,
     routing: deps.routing ?? null,
+    clock: deps.clock ?? null,
+    // Only a hook's failure logs, and requireHookDeps refuses such hooks
+    // without a log, so the no-op is never reached.
+    log: deps.log ?? (() => {}),
     open: null,
     lastFinished: null,
     askTurn: null,
@@ -1560,16 +1739,44 @@ function followRoutes<Form, Body, Payload>(
   }
 }
 
+function requireHookDeps<Form, Body, Payload>(
+  deps: AgentFormServiceDeps<Form, Body, Payload>,
+): void {
+  const { type } = deps;
+  const hasLoggedHook =
+    type.openFields !== undefined ||
+    type.shownForm !== undefined ||
+    type.fieldsAfterSave !== undefined ||
+    type.submitMessage !== undefined ||
+    type.submitMessageSent !== undefined;
+  const hasTimedHook =
+    type.fieldsAfterSave !== undefined || type.submitMessageSent !== undefined;
+  if (hasLoggedHook && deps.log === undefined) {
+    throw new Error(
+      `The ${type.noun} type has hooks whose throws are logged, so its service needs a log.`,
+    );
+  }
+  if (hasTimedHook && deps.clock === undefined) {
+    throw new Error(
+      `The ${type.noun} type has fieldsAfterSave or submitMessageSent, so its service needs a clock.`,
+    );
+  }
+}
+
 // Form logic every form source reaches, for one form type: validation,
-// re-send, replay, hand-back, pre-fill, the soft deadline, the saved forms,
-// the wake for a form no call will return, the type's submit message sent
-// ahead of the answers, the optional auto-answer, the optional routing that
-// shows a form in another session or holds it, or the user's submit of it,
-// for review, and the detach at an app quit. The routing's owner drops the
-// route-change listener at its own stop.
+// re-send, replay, hand-back, pre-fill, the soft deadline, the saved forms
+// with the type's own fields, the wake for a form no call will return, the
+// type's submit message sent ahead of the answers, the optional auto-answer,
+// the optional routing that shows a form in another session or holds it, or
+// the user's submit of it, for review, and the detach at an app quit. The
+// routing's owner drops the route-change listener at its own stop. Throws
+// when the type has a hook and `deps` lacks what it needs: a log for any hook
+// the service logs a throw from, a clock for `fieldsAfterSave` and
+// `submitMessageSent`.
 export function createAgentFormService<Form, Body, Payload>(
   deps: AgentFormServiceDeps<Form, Body, Payload>,
 ): AgentFormService<Payload> & AgentFormHolds<Form, Body> {
+  requireHookDeps(deps);
   const detach: DetachState = { detached: false };
   const liveSessions = new Set<SessionContext<Form, Body, Payload>>();
   deps.routing?.onChanged(() => followRoutes(liveSessions, detach));

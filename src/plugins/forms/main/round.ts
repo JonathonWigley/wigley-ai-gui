@@ -2,16 +2,21 @@ import { createHash } from 'node:crypto';
 import type { AgentFormAnsweredBy } from '../../../contracts/agent-forms';
 import {
   approvalLine,
+  blindProbeOf,
   type FormBody,
   MAX_ENTRIES,
   type MainItemKind,
+  normalizeProbePicks,
   type Outcome,
+  PROBE_PICKS_BODY_KEY,
+  type ProbePick,
   type PythonJsonValue,
   type Round,
   RoundError,
   type RoundEnd,
   type RoundErrorPath,
 } from '../contract';
+import { BUILT_IN_KIND_SPECS } from '../item-kinds';
 import {
   fieldsOutside,
   parseLayoutField,
@@ -225,23 +230,31 @@ function bodyOf(
 // Any body — from the window or from a file another version wrote — as one
 // entry per item of each registered kind, in order, each read against its
 // item (a finding entry's action labels come from the pick, never the saved
-// body). Never throws: a field of the wrong type reads as its empty value.
+// body), then the round's valid blind first picks at PROBE_PICKS_BODY_KEY
+// when it holds any. Never throws: a field of the wrong type reads as its
+// empty value.
 export function readFormBody(
   kinds: readonly MainItemKind[],
   round: Round,
   raw: unknown,
 ): FormBody {
   const body = isJsonObject(raw) ? raw : {};
-  return bodyOf(kinds, textOrEmpty(body.note), (kind) => {
+  const read = bodyOf(kinds, textOrEmpty(body.note), (kind) => {
     const saved = entriesByIndex(body[kind.spec.bodyKey]);
     return itemsOf(round, kind).map((item, i) =>
       kind.readEntry(i + 1, saved.get(i + 1) ?? {}, item),
     );
   });
+  const probePicks = normalizeProbePicks(round, body[PROBE_PICKS_BODY_KEY]);
+  return probePicks.length === 0
+    ? read
+    : { ...read, [PROBE_PICKS_BODY_KEY]: probePicks };
 }
 
 // The result for a round that ran, its reason read from `outcome`;
-// `answeredBy` is who gave `body`.
+// `answeredBy` is who gave `body`. A question the round draws blind carries
+// its probe and first pick (withBlindProbe). The repeat question gets no
+// result, so `answers` stays index-parallel with the questions the agent sent.
 export function answersResult(
   kinds: readonly MainItemKind[],
   round: Round,
@@ -251,12 +264,18 @@ export function answersResult(
   answeredBy: AgentFormAnsweredBy,
 ): RoundResult {
   const read = readFormBody(kinds, round, body);
+  const picks = normalizeProbePicks(round, read[PROBE_PICKS_BODY_KEY]);
   const results: Record<string, unknown[]> = {};
   for (const kind of kinds) {
     const entries = bodyEntries(read, kind);
-    results[kind.spec.id] = itemsOf(round, kind).map((item, i) =>
-      withApprovalPosted(kind, item, entries[i], approvalPosted),
-    );
+    const isQuestion = kind.spec.id === BUILT_IN_KIND_SPECS.question.id;
+    const items = isQuestion
+      ? itemsOf(round, kind).slice(0, round.repeat?.index)
+      : itemsOf(round, kind);
+    results[kind.spec.id] = items.map((item, i) => {
+      const result = withApprovalPosted(kind, item, entries[i], approvalPosted);
+      return isQuestion ? withBlindProbe(result, round, i, picks) : result;
+    });
   }
   return {
     outcome,
@@ -265,6 +284,32 @@ export function answersResult(
     note: read.note,
     answeredBy,
   };
+}
+
+// Question `index`'s (0-based) result with `probe` and `first_pick` placed
+// after `took_recommendation` when the round draws it blind, `first_pick`
+// null while `picks` holds none for it; the result itself otherwise.
+function withBlindProbe(
+  result: unknown,
+  round: Round,
+  index: number,
+  picks: readonly ProbePick[],
+): unknown {
+  const probe = blindProbeOf(round, index);
+  if (probe === null || !isJsonObject(result)) {
+    return result;
+  }
+  const firstPick =
+    picks.find((pick) => pick.index === index)?.first_pick ?? null;
+  const placed: JsonObject = {};
+  for (const [key, value] of Object.entries(result)) {
+    placed[key] = value;
+    if (key === 'took_recommendation') {
+      placed.probe = probe.probe;
+      placed.first_pick = firstPick;
+    }
+  }
+  return placed;
 }
 
 // The item's result, with `approval_posted` when its pick approves an action:

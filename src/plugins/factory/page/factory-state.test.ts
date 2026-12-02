@@ -5,6 +5,7 @@ import type {
   FactoryState,
   FactoryTaskRow,
 } from '../contract';
+import { untestedCard } from '../factory-card.test-support';
 import {
   type FactoryPageAction,
   type FactoryPageState,
@@ -24,14 +25,11 @@ function candidate(
     severity: null,
     status: queue === 'notice' ? 'committed' : 'carded',
     queue,
-    finding: `${slug} finding`,
     sessions: [],
-    proposal: null,
     draft: 'missing',
-    evidence: { kind: 'untested', reason: 'not yet' },
-    signal: null,
-    on_approve: 'It is applied.',
     commit: null,
+    notice_reason: queue === 'notice' ? 'a fact fix' : null,
+    card: untestedCard(`${slug} finding`),
   };
 }
 
@@ -89,7 +87,7 @@ function factoryState(overrides: Partial<FactoryState> = {}): FactoryState {
     },
     tasks: TASKS,
     report: {
-      schema: 'factory.report/1',
+      schema: 'factory.report/2',
       generated: '2026-11-30T12:00:00Z',
       week_start: '2026-11-30',
       watch: [],

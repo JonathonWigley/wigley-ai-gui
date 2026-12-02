@@ -7,6 +7,8 @@ import {
   type FormBody,
   type MainItemKind,
   type Notice,
+  normalizeProbePicks,
+  PROBE_PICKS_BODY_KEY,
   type Question,
   type Round,
   RoundError,
@@ -747,6 +749,109 @@ describe('readFormBody', () => {
       JSON.stringify(readFormBody(BUILT_IN_KINDS, round, JSON.parse(text))),
     ).toBe(text);
   });
+
+  it('writes probe_picks only when a pick survives', () => {
+    const round = probedRound();
+
+    const dropped = readFormBody(BUILT_IN_KINDS, round, {
+      [PROBE_PICKS_BODY_KEY]: [{ index: 1, first_pick: 1 }],
+    });
+    const kept = readFormBody(BUILT_IN_KINDS, round, {
+      [PROBE_PICKS_BODY_KEY]: [{ index: 0, first_pick: 2 }],
+    });
+
+    expect(dropped).not.toHaveProperty(PROBE_PICKS_BODY_KEY);
+    expect(kept[PROBE_PICKS_BODY_KEY]).toEqual([{ index: 0, first_pick: 2 }]);
+  });
+});
+
+// Three two-choice questions: 0 probed blind, 1 format-probed, 2 a settle
+// audit, which draws blind too.
+function probedRound(): Round {
+  return {
+    ...roundOf(3),
+    probes: [
+      {
+        index: 0,
+        probe: 'blind',
+        arm: 'blind',
+        propensity: 0.1,
+        first_pick: null,
+        revealed_at: null,
+      },
+      {
+        index: 1,
+        probe: 'format',
+        arm: 'reasons_all',
+        propensity: 0.5,
+        first_pick: null,
+        revealed_at: null,
+      },
+      {
+        index: 2,
+        probe: 'settle_audit',
+        arm: 'blind',
+        propensity: 1,
+        first_pick: null,
+        revealed_at: null,
+      },
+    ],
+  };
+}
+
+describe('normalizeProbePicks', () => {
+  it.each<{ case: string; raw: unknown; expected: unknown[] }>([
+    {
+      case: 'keeps a pick on a blind question',
+      raw: [{ index: 0, first_pick: 2 }],
+      expected: [{ index: 0, first_pick: 2 }],
+    },
+    {
+      case: 'keeps a pick on a settle audit',
+      raw: [{ index: 2, first_pick: 1 }],
+      expected: [{ index: 2, first_pick: 1 }],
+    },
+    {
+      case: 'drops a pick on a question not drawn blind',
+      raw: [{ index: 1, first_pick: 1 }],
+      expected: [],
+    },
+    {
+      case: 'drops a first pick of 0',
+      raw: [{ index: 0, first_pick: 0 }],
+      expected: [],
+    },
+    {
+      case: 'drops a first pick past the last choice',
+      raw: [{ index: 0, first_pick: 3 }],
+      expected: [],
+    },
+    {
+      case: 'keeps the first of two picks on one question',
+      raw: [
+        { index: 0, first_pick: 1 },
+        { index: 0, first_pick: 2 },
+      ],
+      expected: [{ index: 0, first_pick: 1 }],
+    },
+    {
+      case: 'drops malformed entries beside a valid one',
+      raw: [
+        null,
+        'x',
+        { index: '0', first_pick: 2 },
+        { index: 0, first_pick: 2 },
+      ],
+      expected: [{ index: 0, first_pick: 2 }],
+    },
+    {
+      case: 'gives [] for a value that is not a list',
+      raw: { index: 0, first_pick: 2 },
+      expected: [],
+    },
+  ])('normalizeProbePicks $case', ({ raw, expected }) => {
+    expect(normalizeProbePicks(probedRound(), raw)).toEqual(expected);
+  });
 });
 
 describe('roundType.payload', () => {
@@ -811,6 +916,38 @@ describe('roundType.payload', () => {
       findings: [],
       notices: [],
     });
+  });
+
+  it('leaves the repeat question out of the answers and the summary', () => {
+    const round = roundOf(2);
+    const repeated: Round = {
+      ...round,
+      items: {
+        ...round.items,
+        question: [...round.items.question, round.items.question[0]],
+      },
+      repeat: {
+        index: 2,
+        source_round: 'src',
+        source_index: 0,
+        order: [2, 1],
+      },
+    };
+
+    const payload = roundType.payload(
+      repeated,
+      'submitted',
+      body([
+        answer({ index: 1, choice: 1 }),
+        answer({ index: 2, choice: 2 }),
+        answer({ index: 3, choice: 1 }),
+      ]),
+      false,
+      'user',
+    );
+
+    expect(payload.answers.map((each) => each.index)).toEqual([1, 2]);
+    expect(payload.summary).toContain('2 questions');
   });
 
   it('stays index-parallel with the questions when the body holds fewer answers', () => {
@@ -895,6 +1032,125 @@ describe('roundType.payload', () => {
       false,
     ]);
   });
+
+  // probedRound draws Q1 blind, Q2 by format and Q3 as a settle audit; each
+  // question offers module_a and module_b, recommending module_a. Entries
+  // compare in order, so a key placed anywhere but after
+  // took_recommendation turns the row red.
+  it.each<{
+    case: string;
+    round: () => Round;
+    picks: unknown;
+    at: number;
+    expected: Record<string, unknown>;
+  }>([
+    {
+      case: 'on a blind question with its first pick',
+      round: probedRound,
+      picks: [{ index: 0, first_pick: 1 }],
+      at: 0,
+      expected: {
+        index: 1,
+        title: 'Naming',
+        status: 'answered',
+        choice: 2,
+        choice_text: 'module_b',
+        took_recommendation: false,
+        probe: 'blind',
+        first_pick: 1,
+        notes: 'Switched to b',
+      },
+    },
+    {
+      case: 'on a blind question with no first pick, as null',
+      round: probedRound,
+      picks: undefined,
+      at: 0,
+      expected: {
+        index: 1,
+        title: 'Naming',
+        status: 'answered',
+        choice: 2,
+        choice_text: 'module_b',
+        took_recommendation: false,
+        probe: 'blind',
+        first_pick: null,
+        notes: 'Switched to b',
+      },
+    },
+    {
+      case: 'on a settle audit',
+      round: probedRound,
+      picks: [{ index: 2, first_pick: 2 }],
+      at: 2,
+      expected: {
+        index: 3,
+        title: 'Naming',
+        status: 'answered',
+        choice: 1,
+        choice_text: 'module_a',
+        took_recommendation: true,
+        probe: 'settle_audit',
+        first_pick: 2,
+        notes: 'Third note',
+      },
+    },
+    {
+      case: 'never on a format-probed question',
+      round: probedRound,
+      picks: [{ index: 0, first_pick: 1 }],
+      at: 1,
+      expected: {
+        index: 2,
+        title: 'Naming',
+        status: 'answered',
+        choice: 1,
+        choice_text: 'module_a',
+        took_recommendation: true,
+        notes: 'Second note',
+      },
+    },
+    {
+      case: 'never on an unprobed round',
+      round: () => roundOf(3),
+      picks: [{ index: 0, first_pick: 1 }],
+      at: 0,
+      expected: {
+        index: 1,
+        title: 'Naming',
+        status: 'answered',
+        choice: 2,
+        choice_text: 'module_b',
+        took_recommendation: false,
+        notes: 'Switched to b',
+      },
+    },
+  ])(
+    'a question result carries probe and first_pick $case',
+    ({ round, picks, at, expected }) => {
+      const extra =
+        picks === undefined ? {} : { [PROBE_PICKS_BODY_KEY]: picks };
+
+      const payload = roundType.payload(
+        round(),
+        'submitted',
+        body(
+          [
+            answer({ index: 1, choice: 2, notes: 'Switched to b' }),
+            answer({ index: 2, choice: 1, notes: 'Second note' }),
+            answer({ index: 3, choice: 1, notes: 'Third note' }),
+          ],
+          extra,
+        ),
+        false,
+        'user',
+      );
+
+      expect(Object.entries(payload.answers[at])).toEqual(
+        Object.entries(expected),
+      );
+    },
+  );
 
   it('tells a draft caller to keep waiting', () => {
     const payload = roundType.payload(
@@ -1494,6 +1750,54 @@ describe('fingerprint', () => {
     expect(hash(tagged('push main'))).not.toBe(hash(args()));
     expect(hash(tagged('push main'))).not.toBe(hash(tagged('push develop')));
   });
+
+  it.each([
+    {
+      field: 'kind',
+      against: 'another kind',
+      one: { kind: 'scope' },
+      other: { kind: 'triage' },
+    },
+    { field: 'kind', against: 'none', one: { kind: 'scope' }, other: {} },
+    {
+      field: 'choice_reasons',
+      against: 'other lines',
+      one: { choice_reasons: ['x', 'y'] },
+      other: { choice_reasons: ['x', 'z'] },
+    },
+    {
+      field: 'choice_reasons',
+      against: 'none',
+      one: { choice_reasons: ['x', 'y'] },
+      other: {},
+    },
+    {
+      field: 'settle_audit',
+      against: 'another rule',
+      one: { settle_audit: { would_pick: 1, rule: 'Scope › brake' } },
+      other: { settle_audit: { would_pick: 1, rule: 'Asking › facts' } },
+    },
+    {
+      field: 'settle_audit',
+      against: 'none',
+      one: { settle_audit: { would_pick: 1, rule: 'Scope › brake' } },
+      other: {},
+    },
+  ])(
+    "changes with the question's $field, against $against",
+    ({ one, other }) => {
+      const hash = (fields: Record<string, unknown>) =>
+        fingerprint(
+          BUILT_IN_KINDS,
+          parseRound(
+            BUILT_IN_KINDS,
+            args({ questions: [question({ ...BASE_QUESTION, ...fields })] }),
+          ),
+        );
+
+      expect(hash(one)).not.toBe(hash(other));
+    },
+  );
 
   it("hashes a legacy question's `question` as its summary twin", () => {
     const { summary, ...rest } = question(BASE_QUESTION);
