@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- The retro strategy docs (`writing-auri-json`, auto-retro and feature-contributions designs) now name every path that deletes a request file: the run closing, a failed launch, a dropped item and the sweep at start.
+
 ## 1.25.0 — 2026-12-02
 
 ### Added
