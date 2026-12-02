@@ -28,7 +28,8 @@ type OpenBox = 'filter' | 'note' | 'drop';
 // A `run` that applies the Labels commands the step sends to a place, as the
 // view does, from `openBox` open: the two filter setters, `/` opening the id
 // filter only while no box is open, Esc closing the open box and clearing the
-// id filter's text, and a click on an example row.
+// id filter's text, a click on a criterion row, which leaves Read mode, a click
+// on the Read row, and a click on an example row.
 function placeCommands(
   place: LabelsPlace,
   openBox: OpenBox | null,
@@ -53,6 +54,14 @@ function placeCommands(
           place.filter = '';
         }
         shownBox = null;
+        return;
+      case 'labels.selectCriterion':
+        place.criterion = arg as string;
+        place.read = false;
+        return;
+      case 'labels.selectRead':
+        place.criterion = null;
+        place.read = true;
         return;
       case 'labels.selectExample':
         place.example = arg as string;
@@ -116,6 +125,32 @@ describe('labels demo step', () => {
         home: 'all',
         state: 'toLabel',
         filter: '',
+        read: false,
+      });
+    },
+  );
+
+  it.each([
+    { beat: 'criteria', example: 'ex-104' },
+    { beat: 'example', example: 'ex-101' },
+  ])(
+    'beat_SavedPlaceInReadMode_LeavesReadModeOnTheSampleCriterion_$beat',
+    async ({ beat, example }) => {
+      const shown: LabelsPlace = { ...SAVED, criterion: null, read: true };
+      const step = registeredStep((services) =>
+        registerDemoSteps(services, {
+          commands: placeCommands(shown, null),
+          holdPlace: () => ({ dispose: () => undefined }),
+          readsSettled: async () => undefined,
+        }),
+      );
+      const stage = await step.enter({ scratchDir: '/scratch', sessions: {} });
+
+      await stage.beats.find((shownBeat) => shownBeat.name === beat)?.show();
+
+      expect(shown).toMatchObject({
+        criterion: 'settles-or-asks',
+        example,
         read: false,
       });
     },

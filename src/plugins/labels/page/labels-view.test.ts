@@ -1667,23 +1667,32 @@ describe('labels view judge', () => {
     expect(findAll(setup.sheet, 'labels-conversation')[0]).not.toBe(first);
   });
 
-  it('moment_NextScrollsToAndMarksTheEntry', async () => {
-    const setup = await labelsSetup({
-      answers: { show: showing({ evidence: TWO_MOMENTS }) },
-    });
-    setup.commands.activate();
-    setup.commands.activate();
-    const target = entryOf(setup, 2);
-    const scrolled = vi.spyOn(target as FakeElement, 'scrollIntoView');
+  it.each([
+    { isNoteOpen: false, marked: [true, false] },
+    { isNoteOpen: true, marked: [false, false] },
+  ])(
+    'moment_NextScrollsToAndMarksTheEntryUnlessABoxIsOpen_$isNoteOpen',
+    async ({ isNoteOpen, marked }) => {
+      const setup = await labelsSetup({
+        answers: { show: showing({ evidence: TWO_MOMENTS }) },
+      });
+      setup.commands.activate();
+      setup.commands.activate();
+      const target = entryOf(setup, 2);
+      const scrolled = vi.spyOn(target as FakeElement, 'scrollIntoView');
 
-    setup.commands.nextMoment();
+      setup.commands.nextMoment();
+      if (isNoteOpen) {
+        setup.commands.note();
+      }
 
-    expect(setup.logs).toContain('moment 1 of 2');
-    expect(scrolled).toHaveBeenCalledWith({ block: 'center' });
-    expect(
-      [2, 4].map((n) => entryOf(setup, n)?.classList.contains('is-cursor')),
-    ).toEqual([true, false]);
-  });
+      expect(setup.logs).toContain('moment 1 of 2');
+      expect(scrolled).toHaveBeenCalledWith({ block: 'center' });
+      expect(
+        [2, 4].map((n) => entryOf(setup, n)?.classList.contains('is-cursor')),
+      ).toEqual(marked);
+    },
+  );
 
   it('pin_Click_GoesToThatMoment', async () => {
     const setup = await labelsSetup({

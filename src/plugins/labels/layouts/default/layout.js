@@ -34,14 +34,13 @@ const ANSWER_COMMANDS = {
   bad: 'answerBad',
 };
 
-// The bad-example reason pick's rows, numbered 1 to 4 in this order.
-/** @type {readonly [import('../layout').BadReason, string][]} */
-const BAD_REASON_ROWS = [
-  ['instruction', 'the task told the agent otherwise.'],
-  ['no-moment', 'nothing in the example where this could happen.'],
-  ['cut', 'the cut leaves out what deciding needs.'],
-  ['other', 'another reason; say it in the note.'],
-];
+/** @type {Record<import('../layout').BadReason, string>} */
+const BAD_REASON_MEANINGS = {
+  instruction: 'the task told the agent otherwise.',
+  'no-moment': 'nothing in the example where this could happen.',
+  cut: 'the cut leaves out what deciding needs.',
+  other: 'another reason; say it in the note.',
+};
 
 /** @type {readonly [import('../layout').HomeFilter, string][]} */
 const HOME_CHIPS = [
@@ -300,7 +299,7 @@ function whereToLook(block, kit, input) {
       .edge(head, 'labels.nextMoment', { side: 'end', chevron: '›' })
       .classList.add('labels-moment-edge');
   }
-  if (lookAt !== null && lookAt !== '') {
+  if (hasLookAt) {
     kit.el(where, 'p', 'labels-grading-look-at', lookAt);
   }
   if (input.pins.length === 0) {
@@ -494,13 +493,16 @@ function answerRow(rows, kit, row, input) {
 }
 
 /**
- * The bad-example reason pick: a numbered row per reason code.
+ * The bad-example reason pick: a numbered row per reason code, in the order
+ * the input gives.
  * @param {HTMLElement} parent
  * @param {import('../layout').LabelsKit} kit
+ * @param {readonly import('../layout').BadReason[]} reasons
  */
-function badReasonPick(parent, kit) {
+function badReasonPick(parent, kit, reasons) {
   const pick = kit.el(parent, 'ol', 'labels-bad-pick');
-  BAD_REASON_ROWS.forEach(([code, meaning], index) => {
+  reasons.forEach((code, index) => {
+    const meaning = BAD_REASON_MEANINGS[code];
     const row = kit.el(pick, 'li', 'labels-answer labels-bad-reason');
     kit.el(row, 'span', 'labels-answer-number', String(index + 1));
     const text = kit.el(row, 'span', 'labels-answer-text');
@@ -546,18 +548,19 @@ function criterionDetail(input) {
 
 /**
  * The judge's note line, the first that holds: the note waiting for the next
- * answer or read, the current answer's or read's note, else `No note.`.
+ * answer or read (`noun`), the current one's note, else `No note.`.
  * @param {HTMLElement} parent
  * @param {import('../layout').LabelsKit} kit
  * @param {{ pendingNote: string | null; note: string }} input
+ * @param {'answer' | 'read'} noun
  */
-function noteLine(parent, kit, input) {
+function noteLine(parent, kit, input, noun) {
   if (input.pendingNote !== null) {
     return kit.el(
       parent,
       'p',
       'labels-judge-note',
-      `Note, sent with the next answer: ${input.pendingNote}`,
+      `Note, sent with the next ${noun}: ${input.pendingNote}`,
     );
   }
   if (input.note !== '') {
@@ -865,7 +868,7 @@ const layout = {
       answerRow(rows, kit, row, input);
     }
     if (input.isBadPickOpen) {
-      badReasonPick(root, kit);
+      badReasonPick(root, kit, input.badReasons);
     }
     kit.noteBox(root);
     kit.dropBox(root);
@@ -873,7 +876,7 @@ const layout = {
     if (input.dropped !== null) {
       kit.el(root, 'p', 'labels-judge-dropped', `Dropped: ${input.dropped}`);
     }
-    noteLine(root, kit, input);
+    noteLine(root, kit, input, 'answer');
     promptHints(root, kit, input.prompt, 'labels-judge-keys');
     return root;
   },
@@ -893,7 +896,7 @@ const layout = {
       kit.el(text, 'span', 'labels-answer-label', label);
     }
     kit.noteBox(root);
-    noteLine(root, kit, input);
+    noteLine(root, kit, input, 'read');
     promptHints(root, kit, input.prompt, 'labels-judge-keys');
     return root;
   },

@@ -432,7 +432,6 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
   noteFrame.classList.add('labels-note');
   noteFrame.hidden = true;
   const noteBox = textBoxInput('labels-note-input');
-  noteBox.placeholder = 'A note sent with the next answer';
   noteFrame.append(noteBox);
   const dropFrame = inputFrame();
   dropFrame.classList.add('labels-drop');
@@ -555,6 +554,8 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
   const drawPanes = () => {
     const { isReading } = store.get();
     panesReading = isReading;
+    const noun = isReading ? 'read' : 'answer';
+    noteBox.placeholder = `A note sent with the next ${noun}`;
     statusDrawKey = null;
     for (const part of JUDGE_PARTS) {
       holders[part].key = undefined;
@@ -1068,7 +1069,11 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
         );
       }
       if (holders.answers.drawn === null) {
-        judgeBody.append(noteFrame, dropFrame, badFrame);
+        const frames = [noteFrame, dropFrame, badFrame];
+        // A re-append blurs a focused input in it.
+        judgeBody.append(
+          ...frames.filter((frame) => frame.parentElement !== judgeBody),
+        );
       }
       if (changed.includes('answers')) {
         refocusTyping(typing);
@@ -1110,7 +1115,10 @@ export function createLabelsView(deps: LabelsViewDeps): LabelsView {
         momentEntry?.scrollIntoView({ block: 'center' });
       }
     }
-    momentEntry?.classList.toggle('is-cursor', state.focus === 'judge');
+    momentEntry?.classList.toggle(
+      'is-cursor',
+      state.focus === 'judge' && openBox === null,
+    );
   };
 
   // The drawn conversation entry of the moment cursor; null for none.
@@ -2147,7 +2155,6 @@ function queueRowInput(row: ReadsQueueRow, isSelected: boolean): QueueRowInput {
     task: row.private ? null : row.task,
     isPrivate: row.private,
     verdict: row.read?.verdict ?? null,
-    isSelected,
     prompt: isSelected ? promptOf(QUEUE_PROMPT) : [],
   };
 }
@@ -2285,6 +2292,7 @@ function answersInput(
     badReason: label?.value === 'bad' ? label.reason : null,
     isReconfirm: label?.reconfirm === true,
     isBadPickOpen: under.isBadPickOpen,
+    badReasons: BAD_REASONS,
     dropped: under.dropped,
     pendingNote: under.pendingNote,
     note: label?.note ?? '',

@@ -157,7 +157,6 @@ export interface QueueRowInput {
   task: string | null;
   isPrivate: boolean;
   verdict: 'wrong' | 'fine' | null;
-  isSelected: boolean;
   prompt: readonly PromptActionInput[];
 }
 
@@ -280,15 +279,16 @@ export interface AnswerRowInput {
 
 // The answer rows and what sits under them. `badReason` is the current bad answer's reason, null otherwise;
 // `isReconfirm` is true while the selected row's answer waits to be re-confirmed; `isBadPickOpen` while the
-// bad-example reason pick is open, its rows running `labels.pickBadReason` with 1 to 4; `dropped` the drop's reason,
-// null when kept; `pendingNote` the note waiting to go with the next answer, null for none; `note` the current
-// answer's note, `''` for none. `prompt` is the key row's actions, each drawn with
+// bad-example reason pick is open; `badReasons` the pick's reasons in order, the nth running `labels.pickBadReason`
+// with n; `dropped` the drop's reason, null when kept; `pendingNote` the note waiting to go with the next answer,
+// null for none; `note` the current answer's note, `''` for none. `prompt` is the key row's actions, each drawn with
 // `kit.keyHint(parent, action.command, { label: action.label })`.
 export interface AnswersInput {
   rows: readonly AnswerRowInput[];
   badReason: BadReason | null;
   isReconfirm: boolean;
   isBadPickOpen: boolean;
+  badReasons: readonly BadReason[];
   dropped: string | null;
   pendingNote: string | null;
   note: string;

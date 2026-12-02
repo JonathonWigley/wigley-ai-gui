@@ -61,7 +61,8 @@ export function registerDemoSteps(
 function labelsStage(deps: LabelsDemoPageDeps): DemoStage {
   const { commands } = deps;
   const placeHold = deps.holdPlace();
-  // Labels mode with every example to label in view.
+  // Labels mode with every example to label in view, the sample's first
+  // criterion under the cursor, out of Read mode.
   const showCriteria = async () => {
     await commands.run(MODES_SHOW, 'labels.main');
     await commands.run(SET_HOME_FILTER, 'all');
@@ -69,11 +70,11 @@ function labelsStage(deps: LabelsDemoPageDeps): DemoStage {
     await commands.run(CANCEL_BOX);
     await commands.run(OPEN_FILTER);
     await commands.run(CANCEL_BOX);
+    await commands.run(labelsSelectCriterionCommand, SAMPLE_CRITERION);
   };
-  // The sample's first example to label under the cursor, out of Read mode.
+  // The sample's first example to label under the cursor.
   const showExample = async () => {
     await showCriteria();
-    await commands.run(labelsSelectCriterionCommand, SAMPLE_CRITERION);
     await commands.run(labelsSelectExampleCommand, SAMPLE_EXAMPLE);
   };
   return {
