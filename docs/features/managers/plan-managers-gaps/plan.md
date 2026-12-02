@@ -300,4 +300,5 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - clockText(at) takes no now; the day line uses a private dayText(at, now) · group 21
 - Edited beyond Files: AGENTS.md managers page entry, chat-bar design.md hub diagram and orders, layouts design.md managers row (stale foot and project field) · group 21
 ### Review rounds
+- Cycle 1 fix range f5bd739f..5fb48ce1 (0d15ac8f, eea69ca7, 55ab2eb7, 5fb48ce1): High: changes chat send/queue/interrupt and attach replay behaviour, chatroom delivery and the managers activity source; re-review correctness ×2 against the four fix commits.
 ### Test gate
