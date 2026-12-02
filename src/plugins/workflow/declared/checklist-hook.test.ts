@@ -242,7 +242,7 @@ describe('checklistHookHandler', () => {
     name: string;
     mode: string;
     before: SessionFlow | null;
-    tracksChecklist?: boolean;
+    tracksChecklist?: false;
     refreshes: boolean;
     open: number;
   }>([
