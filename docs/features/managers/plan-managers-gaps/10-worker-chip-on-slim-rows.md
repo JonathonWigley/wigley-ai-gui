@@ -1,6 +1,6 @@
 # 10 — A worker's two-line entry drops its project and shows its compact workflow chip
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · a new sessions seam through the contract, the layout kit and the default layout, used by workflow's chip
 Wave: 2 · Depends on: 09 (both list `src/plugins/workflow/page/workflow-view.ts` and the workflow layout files)
@@ -98,3 +98,5 @@ Done when: compiles; `npm run typecheck` and `npm run lint` pass; the test gate 
 Commit: one commit for the group.
 
 ## Proof
+
+Commit 0f27ec8c · proof: diff read: SessionPart.slimBuild, kit.slimParts, workflow slim chip, worker line without project, demo samples; wave 2 typecheck clean · concerns: demo reads worker ids from managers.state in the beat's show and may race main's reply; empty slimParts holder in custom layouts; AGENTS.md managers/sessions entries unchecked for slimParts and the workflow dependency

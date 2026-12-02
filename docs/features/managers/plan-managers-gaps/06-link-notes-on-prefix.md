@@ -1,6 +1,6 @@
 # 06 — Link notes ride the send prefix
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · owed state across returns, clear and a late sendIntoTurn settle
 Wave: 2 · Depends on: 05
@@ -93,3 +93,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit df85749c · proof: diff read: send-prefix link notes, forget on clear; wave 2 typecheck clean · concerns: manifest header comment stale (fixed in 10); delivered() deletes entry outright (async into-turn race window); generation maps unbounded per app run

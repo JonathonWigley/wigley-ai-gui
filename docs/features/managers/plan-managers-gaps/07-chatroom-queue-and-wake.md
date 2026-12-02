@@ -1,6 +1,6 @@
 # 07 — Chatroom owed text and the wake of a resting manager
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses chatroom delivery and chat's write and turn lifecycle, with async unread checks against owed state
 Wave: 2 · Depends on: 05, 08
@@ -146,3 +146,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit 527f443b · proof: diff read: owed map via addSendPrefix, isUnread/onRead, startResting, drive post/read; wave 2 typecheck clean · concerns: AGENTS.md chatroom entry names only the seed drive action; startResting owes on a rejected send after the row ended; start.test chat fake needed addSendPrefix

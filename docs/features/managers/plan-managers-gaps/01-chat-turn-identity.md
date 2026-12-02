@@ -1,6 +1,6 @@
 # 01 — Chat numbers each row's turns and reports the turn that took a review message in
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses chat's message lifecycle and turn events, async settles keyed on harness entries
 Wave: 2 · Depends on: 05 (both list `src/plugins/chat/main/chat-sessions.ts`, `src/plugins/chat/contract.ts` and `src/plugins/chat/main/start.ts`)
@@ -151,3 +151,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit 4d0cb829 · proof: diff read: turnCount on turn events, sendForReview behind requireHeld; wave 2 typecheck clean · concerns: agent-chat/design.md For review lacks the notReceived-null and clear cases; harnessLeft re-attach gap (replayed entry may settle a waiter)

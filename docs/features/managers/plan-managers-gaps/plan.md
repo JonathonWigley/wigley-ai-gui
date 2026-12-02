@@ -190,10 +190,10 @@ groups may edit in one wave.
 - [x] [Initiatives reader](12-initiatives-reader.md)
 
 ### Wave 2
-- [ ] [Chat turn identity](01-chat-turn-identity.md) — after 05
-- [ ] [Link notes on the prefix](06-link-notes-on-prefix.md) — after 05
-- [ ] [Chatroom queue and wake](07-chatroom-queue-and-wake.md) — after 05, 08
-- [ ] [Worker chip on slim rows](10-worker-chip-on-slim-rows.md) — after 09
+- [x] [Chat turn identity](01-chat-turn-identity.md) — after 05
+- [x] [Link notes on the prefix](06-link-notes-on-prefix.md) — after 05
+- [x] [Chatroom queue and wake](07-chatroom-queue-and-wake.md) — after 05, 08
+- [x] [Worker chip on slim rows](10-worker-chip-on-slim-rows.md) — after 09
 
 ### Wave 3
 - [ ] [Per-form release](03-per-form-release.md) — after 01, 02, 04
@@ -230,11 +230,16 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - 05 · deep · a7bd0ff3 · diff read: Produces present; wave 1 typecheck passed · concerns: demo/unity-pool page literals named by the task do not exist, chat-preview.ts got the field; fallback via sendIntoTurn can make owed text a title candidate on an untitled row; test rows assume fake compact() idles and a stopAll kill emits ended
 - 12 · deep · b0f213a7 · diff read: Produces present; wave 1 typecheck passed · concerns: oxfmt not run; managers/manifest.ts comment and README prerequisites do not name intake; start.test lines() filters intake lines
 - 09 · deep · 0524124e · diff read: Produces present; wave 1 typecheck passed · concerns: DESIGN.md lacks the nested chip; base-only strip draws an all-pending stepper (look); nested badge uses the base workflow's draw options; addDemoHalf extracted in sample-demo-steps.ts outside Files
+- 06 · deep · df85749c · diff read: send-prefix link notes, forget on clear; wave 2 typecheck clean · concerns: manifest header comment stale (fixed in 10); delivered() deletes entry outright (async into-turn race window); generation maps unbounded per app run
+- 07 · deep · 527f443b · diff read: owed map via addSendPrefix, isUnread/onRead, startResting, drive post/read; wave 2 typecheck clean · concerns: AGENTS.md chatroom entry names only the seed drive action; startResting owes on a rejected send after the row ended; start.test chat fake needed addSendPrefix
+- 01 · deep · 4d0cb829 · diff read: turnCount on turn events, sendForReview behind requireHeld; wave 2 typecheck clean · concerns: agent-chat/design.md For review lacks the notReceived-null and clear cases; harnessLeft re-attach gap (replayed entry may settle a waiter)
+- 10 · hard · 0f27ec8c · diff read: SessionPart.slimBuild, kit.slimParts, workflow slim chip, worker line without project, demo samples; wave 2 typecheck clean · concerns: demo reads worker ids from managers.state in the beat's show and may race main's reply; empty slimParts holder in custom layouts; AGENTS.md managers/sessions entries unchecked for slimParts and the workflow dependency
 ### Contract changes
 - 08: WAKING_KINDS exported from chatroom contract.ts (07 switches delivery.ts to it)
 - 09: ChipInput.nested.status typed StageStatus | null, not string (consumers 10, 20); WorkflowPageDemoDeps = SampleDemoDeps
 - 12: LedgerShowRead ok carries skipped: string[]; extra exports IntakeLedger, IntakeUnread, InitiativesSnapshot, LedgerInitiatives, writeInitiatives
 - 02: ConfirmRequest docs and FormsMainExports.confirm now on a confirm service of its own (behaviour as planned)
+- 10: the managers page reaches workflow through dependsOn.page, not reads.page, since showSample is an export
 ### Rulings
 - 08: unreadAsks excludes the user's thread word · group 08
 - 02: onEnd fires only for the id's live tool session · group 02
@@ -246,5 +251,15 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - 12: two ledgers naming one manager: the first in ledgers order wins · group 12
 - 09: base applied in openFlow from the bases map; a saved flow opens with base null · group 09
 - 09: running tag draws beside the base tag when the claimed run draws no stage · group 09
+- 06: noteGenerations raised only by a change giving that worker a note and by forget · group 06
+- 06: sessionCleared calls forget directly, not via the queued chain · group 06
+- 07: returned() owes texts ahead of those owed since (oldest first) · group 07
+- 07: a result to a user-stopped resting manager is owed, not a start · group 07
+- 07: drive post/read need a known row with a project room, join first · group 07
+- 01: an idle-path direct write that throws rejects; other failures settle null · group 01
+- 01: the user's pull is pullBack (task said setQueued) · group 01
+- 01: a clear settles every review call null; waiters re-key row id to entry id at the write · group 01
+- 10: the slim chip keeps onRowLabel as the full chip computes it · group 10
+- 10: the demo workers show sample Checklist flows, read from the managers.state slot · group 10
 ### Review rounds
 ### Test gate
