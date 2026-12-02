@@ -13,6 +13,7 @@ import {
   answersHandOffText,
   handOffText,
   ownerTitle,
+  reviewNotice,
 } from './review';
 import { parseRound } from './round';
 
@@ -371,5 +372,53 @@ describe('answerCopyText', () => {
     expect(answerCopyText(BUILT_IN_KINDS, 'Worker title', round(), body)).toBe(
       text,
     );
+  });
+});
+
+describe('reviewNotice', () => {
+  // Breaks if a stop takes the other's summary or id, or a long heading is
+  // quoted whole.
+  it.each<{
+    given: string;
+    sent: 'before-user' | 'after-user' | 'copy';
+    heading: string;
+    id: string;
+    summary: string;
+  }>([
+    {
+      given: 'a held round',
+      sent: 'before-user',
+      heading: 'Pick',
+      id: 'form:round-1:before-user',
+      summary: 'form "Pick" waits for review',
+    },
+    {
+      given: 'held answers',
+      sent: 'after-user',
+      heading: 'Pick',
+      id: 'form:round-1:after-user',
+      summary: 'the user answered "Pick"',
+    },
+    {
+      given: 'the answer copy',
+      sent: 'copy',
+      heading: 'Pick',
+      id: 'form:round-1:copy',
+      summary: 'the user answered "Pick"',
+    },
+    {
+      given: 'a heading of 250 code points',
+      sent: 'before-user',
+      heading: '😀'.repeat(250),
+      id: 'form:round-1:before-user',
+      summary: `form "${'😀'.repeat(199)}…" waits for review`,
+    },
+  ])('reviewNotice_Fields: $given', ({ sent, heading, id, summary }) => {
+    expect(reviewNotice('round-1', sent, 'Worker title', heading)).toEqual({
+      id,
+      from: 'Worker title',
+      kind: 'handoff',
+      summary,
+    });
   });
 });

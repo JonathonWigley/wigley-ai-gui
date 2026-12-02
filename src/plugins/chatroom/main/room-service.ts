@@ -4,6 +4,7 @@ import { type Files, readIfPresent } from '../../../contracts/files';
 import type { PluginLog } from '../../../contracts/log';
 import { cutToCodePoints } from '../../../shared/cut-to-code-points';
 import { errorText } from '../../../shared/error-text';
+import { firstLine } from '../../../shared/first-line';
 import { isJsonObject, isStringArray } from '../../../shared/json';
 import { compareText } from '../../../shared/key-hints';
 import { createListeners } from '../../../shared/listeners';
@@ -284,11 +285,6 @@ function isTalk(message: RoomMessage): boolean {
 
 function characterCount(text: string): number {
   return Array.from(text).length;
-}
-
-function firstLine(body: string): string {
-  const line = body.split(/\r?\n/).find((each) => each.trim() !== '') ?? '';
-  return cutToCodePoints(line.trim(), READ_LINE_LENGTH);
 }
 
 function nameKey(name: string): string {
@@ -1181,7 +1177,7 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     const cursor = roomCursors.get(readerKey) ?? 0;
     const view = readerView(messages, reader, cursor, await resolvedIn(room));
     const items = unreadOf(view).map((message) =>
-      readItem(message, firstLine(message.body)),
+      readItem(message, firstLine(message.body, READ_LINE_LENGTH)),
     );
     const highest = messages.at(-1)?.id ?? 0;
     if (highest > cursor) {

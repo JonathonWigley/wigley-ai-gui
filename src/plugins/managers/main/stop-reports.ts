@@ -1,4 +1,8 @@
-import { type ChatEntry, MAIN_AGENT_ID } from '../../../contracts/agent';
+import {
+  type ChatEntry,
+  MAIN_AGENT_ID,
+  type MessageNotice,
+} from '../../../contracts/agent';
 import type { PluginLog } from '../../../contracts/log';
 import type { KeyedSlotReader, ListSlotReader } from '../../../contracts/state';
 import { cutToCodePoints } from '../../../shared/cut-to-code-points';
@@ -40,6 +44,11 @@ export function lastReplyLines(
     .map((line) => cutToCodePoints(line, STOP_REPORT_LINE_MAX));
 }
 
+// How a worker stopped, in the words its report and the report's notice use.
+function stopWords(how: 'idle' | 'rested'): string {
+  return how === 'idle' ? 'finished its turn' : 'its process ended';
+}
+
 // The message a manager gets when its worker stops, the `turn-end` hand-off: the worker, its workflow, its last reply
 // and the `turn-end` hooks' lines; the managing-workers skill reads its wording.
 export function stopReportText(report: {
@@ -51,7 +60,7 @@ export function stopReportText(report: {
   lines: readonly string[];
   hookLines: readonly string[];
 }): string {
-  const how = report.how === 'idle' ? 'finished its turn' : 'its process ended';
+  const how = stopWords(report.how);
   const flowLines =
     report.flow === null
       ? []
@@ -83,16 +92,20 @@ export interface StopReportsDeps {
     'closeRefusal' | 'project' | 'presenterOf'
   >;
   title(rowId: string): string;
+  // The clock's epoch ms, read into each report's notice id.
+  now(): number;
   log: PluginLog;
 }
 
 // Sends a worker's manager a report each time the worker's turn finishes or its process ends, by `sendIntoTurn`,
-// else `send`, with the `turn-end` lines of the worker's presenter route; skips a manager that is not running and a
-// worker that owns an open form, held or shown.
+// else `send`, with the `turn-end` lines of the worker's presenter route and a `stopped` notice, one per report;
+// skips a manager that is not running and a worker that owns an open form, held or shown.
 export function createStopReports(deps: StopReportsDeps): {
   finished(event: { sessionId: string; how: 'idle' | 'rested' }): void;
 } {
   const { chat, log } = deps;
+  // Reports made so far, so two in one millisecond keep two notice ids.
+  let reportCount = 0;
 
   return {
     finished({ sessionId: workerId, how }) {
@@ -131,9 +144,19 @@ export function createStopReports(deps: StopReportsDeps): {
           log,
         ),
       });
+      const notice: MessageNotice = {
+        id: `stop:${workerId}:${deps.now()}:${reportCount++}`,
+        from: workerTitle,
+        kind: 'stopped',
+        summary: stopWords(how),
+      };
       log(`stop report: ${workerTitle} → ${managerTitle}`);
-      sendIntoTurnOrSend(chat, managerId, text, (reason) =>
-        log(`stop report not sent to ${managerTitle}: ${reason}`),
+      sendIntoTurnOrSend(
+        chat,
+        managerId,
+        text,
+        (reason) => log(`stop report not sent to ${managerTitle}: ${reason}`),
+        notice,
       );
     },
   };

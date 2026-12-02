@@ -1,6 +1,6 @@
 # 18 — Manager notifications: senders fill the notice, manager rows hide it, managers keeps the list
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses chatroom delivery, chat's notice events and managers' saved state, with async owed text
 Wave: 4 · Depends on: 03, 07, 17, 14 (both list `src/plugins/managers/main/start.ts`)

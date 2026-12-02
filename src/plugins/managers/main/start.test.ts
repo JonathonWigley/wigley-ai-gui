@@ -13,7 +13,11 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import { hookLines } from '../../../shared/presenter-hooks';
 import { createSlotStore } from '../../../shared/state/slot-store';
-import { MAIN_AGENT_ID, type SessionControl } from '../../../contracts/agent';
+import {
+  MAIN_AGENT_ID,
+  type MessageNotice,
+  type SessionControl,
+} from '../../../contracts/agent';
 import type { WorkflowDecl } from '../../../contracts/contributions';
 import {
   agentCommandsMainKey,
@@ -47,8 +51,10 @@ import {
 } from '../../workflow/contract';
 import {
   EMPTY_MANAGERS_STATE,
+  type ManagerNotification,
   type ManagersState,
   managersInitiativesSlot,
+  managersNotificationsSlot,
   managersStateSlot,
 } from '../contract';
 import { MANAGERS_FILE } from './managers-store';
@@ -88,9 +94,21 @@ const LINKED_WITH_RULES: ManagersState = {
   managers: { m: { answersForms: false, workerRules: RULES } },
 };
 
+// A worker's question to manager `m`, and the item it records.
+const NOTICE: MessageNotice = {
+  id: 'chatroom:app#1',
+  from: 'Fix login',
+  kind: 'question',
+  summary: 'Which branch?',
+};
+const NOTICE_TO_M = { sessionId: 'm', notice: NOTICE };
+const SENT_ITEM: ManagerNotification = { ...NOTICE, at: 0, takenIn: false };
+
 type RowReader = Parameters<ChatMainExports['addRowInstructions']>[0];
 
 type PrefixReader = Parameters<ChatMainExports['addSendPrefix']>[0];
+
+type HidingReader = Parameters<ChatMainExports['addNoticeHiding']>[0];
 
 const flush = () => new Promise<void>((settle) => setImmediate(settle));
 
@@ -181,8 +199,8 @@ interface PartOptions {
 // `presenterOf` from the last route and records each tool contribution for `callTool`, and a fake chat whose
 // `restored()` settles at `restored.resolve()`, whose `sendIntoTurn` records each message and joins the turn, whose
 // `pickControl` records each call in `picks`, whose row readers `rowNote` asks, whose send prefix readers
-// `sendPrefix` asks, and a fake
-// agent-commands that holds each exemption added until its registration's dispose. `riskyReason` asks them in the order added, the first reason winning. The `changed()` count starts at 0 after a restart.
+// `sendPrefix` asks, whose notice hiding readers `hides` asks, counting each `changed()` in `hidingChanges`, and a fake
+// agent-commands that holds each exemption added until its registration's dispose. `riskyReason` asks them in the order added, the first reason winning. Both `changed()` counts start at 0 after a restart.
 // `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, ….
 // `lines` leaves out the initiatives watch's `intake` lines, which a start with no `intake` run scripted logs.
 async function startPart(options: PartOptions = {}) {
@@ -198,6 +216,8 @@ async function startPart(options: PartOptions = {}) {
   const exemptions: RiskyExemption[] = [];
   const readers: RowReader[] = [];
   const prefixReaders: PrefixReader[] = [];
+  const hidingReaders: HidingReader[] = [];
+  let hidingChanges = 0;
   const contributed: {
     tools: ToolDefinition[];
     start: (session: AgentSession) => ToolSession;
@@ -266,6 +286,17 @@ async function startPart(options: PartOptions = {}) {
                 },
               });
             },
+            addNoticeHiding(read: HidingReader) {
+              hidingReaders.push(read);
+              return consumer.track({
+                changed: () => {
+                  hidingChanges++;
+                },
+                dispose: () => {
+                  hidingReaders.splice(hidingReaders.indexOf(read), 1);
+                },
+              });
+            },
             pickControl: (
               sessionId: string,
               controlId: string,
@@ -304,8 +335,13 @@ async function startPart(options: PartOptions = {}) {
     }
     await harness.restart();
     changes = 0;
+    hidingChanges = 0;
   }
   const slot = harness.state.read(managersStateSlot, 'test');
+  const notificationsSlot = harness.state.read(
+    managersNotificationsSlot,
+    'test',
+  );
   return {
     harness,
     state,
@@ -333,6 +369,10 @@ async function startPart(options: PartOptions = {}) {
     },
     changes: () => changes,
     slot: () => slot.get(),
+    notifications: () => Object.fromEntries(notificationsSlot.all()),
+    // Whether some live hiding reader hides the row's notices.
+    hides: (rowId: string) => hidingReaders.some((read) => read({ rowId })),
+    hidingChanges: () => hidingChanges,
     rowNote: (row: { rowId: string; startedBy: string | null }) => {
       const read = readers.at(-1);
       if (read === undefined) {
@@ -419,8 +459,22 @@ function publishChat(part: Part, controlsOf: Record<string, SessionControl[]>) {
   return controls;
 }
 
-function parsed(text: string | null): unknown {
-  return text === null ? null : (JSON.parse(text) as unknown);
+// The managers and links a saved `managers.json` holds, its notifications left out.
+function savedState(text: string | null): unknown {
+  if (text === null) {
+    return null;
+  }
+  const saved = JSON.parse(text) as Record<string, unknown>;
+  return Object.fromEntries(
+    Object.entries(saved).filter(([key]) => key !== 'notifications'),
+  );
+}
+
+// The notifications a saved `managers.json` holds; undefined for a file written before notifications.
+function savedNotifications(text: string | null): unknown {
+  return text === null
+    ? null
+    : (JSON.parse(text) as { notifications?: unknown }).notifications;
 }
 
 describe('managersMainPart', () => {
@@ -542,7 +596,7 @@ describe('managersMainPart', () => {
     const slot = part.slot();
     const released = part.released();
     const workerClosed = dataEmitted(part.harness, 'managers.workerClosed');
-    const file = parsed(await part.fileAfterStop());
+    const file = savedState(await part.fileAfterStop());
     expect({ slot, released, workerClosed, file }).toEqual({
       slot: test.state,
       released: { events: test.released, messages: test.released },
@@ -620,7 +674,7 @@ describe('managersMainPart', () => {
 
     const expected = { managers: LINKED.managers, workers: { n: 'm' } };
     expect(part.slot()).toEqual(expected);
-    expect(parsed(await part.fileAfterStop())).toEqual(expected);
+    expect(savedState(await part.fileAfterStop())).toEqual(expected);
   });
 
   // Breaks if a step queued before the stop runs after the teardown.
@@ -672,7 +726,7 @@ describe('managersMainPart', () => {
         .length,
       slot: part.slot(),
     }).toEqual({ failures: 1, slot: both });
-    expect(parsed(await part.fileAfterStop())).toEqual(both);
+    expect(savedState(await part.fileAfterStop())).toEqual(both);
   });
 
   it.each([
@@ -820,7 +874,7 @@ describe('managersMainPart', () => {
       slot: test.state,
       lines: ['dropped 1 links of rows gone since the last run'],
     });
-    expect(parsed(await part.fileAfterStop())).toEqual(test.state);
+    expect(savedState(await part.fileAfterStop())).toEqual(test.state);
   });
 
   // Breaks if the demo's links reach the file, the demo shows a real manager, a page call changes a demo row, a demo
@@ -866,7 +920,7 @@ describe('managersMainPart', () => {
       },
       afterDispose: LINKED,
     });
-    expect(parsed(await part.fileAfterStop())).toEqual(LINKED);
+    expect(savedState(await part.fileAfterStop())).toEqual(LINKED);
   });
 
   // Breaks if `chat.turnFinished` is not wired to the stop report.
@@ -894,6 +948,131 @@ describe('managersMainPart', () => {
     expect(part.intoTurn).toEqual([
       ['m', expect.stringMatching(/^Worker "[\s\S]*\n> Done\.\n/)],
     ]);
+  });
+
+  // Manager `m` with worker `w`, as `LINKED` saved with `savedList` as m's list; `saved` is the notifications the file
+  // holds after the stop, `unwritten` when nothing rewrote the file. The harness clock reads 0.
+  it.each<{
+    given: string;
+    savedList?: ManagerNotification[];
+    run: (part: Part) => Promise<unknown>;
+    slot: Record<string, ManagerNotification[]>;
+    saved: Record<string, ManagerNotification[]> | 'unwritten';
+  }>([
+    {
+      given: 'a notice to a manager',
+      run: (part) => part.emit('chat.noticeSent', NOTICE_TO_M),
+      slot: { m: [SENT_ITEM] },
+      saved: { m: [SENT_ITEM] },
+    },
+    {
+      given: 'a notice to a worker',
+      run: (part) =>
+        part.emit('chat.noticeSent', { ...NOTICE_TO_M, sessionId: 'w' }),
+      slot: {},
+      saved: 'unwritten',
+    },
+    {
+      given: 'a notice taken in',
+      run: async (part) => {
+        await part.emit('chat.noticeSent', NOTICE_TO_M);
+        await part.emit('chat.noticeTakenIn', {
+          sessionId: 'm',
+          noticeId: NOTICE.id,
+        });
+      },
+      slot: { m: [{ ...SENT_ITEM, takenIn: true }] },
+      saved: { m: [{ ...SENT_ITEM, takenIn: true }] },
+    },
+    {
+      given: 'a take-in of a notice the list lacks',
+      savedList: [SENT_ITEM],
+      run: (part) =>
+        part.emit('chat.noticeTakenIn', { sessionId: 'm', noticeId: 'other' }),
+      slot: { m: [SENT_ITEM] },
+      saved: 'unwritten',
+    },
+    {
+      given: 'a notice to a demo manager',
+      run: async (part) => {
+        await part.enterDemo();
+        await part.emit('chat.noticeSent', { ...NOTICE_TO_M, sessionId: 'd1' });
+      },
+      slot: {},
+      saved: 'unwritten',
+    },
+    {
+      given: 'the manager untagged',
+      run: async (part) => {
+        await part.emit('chat.noticeSent', NOTICE_TO_M);
+        await part.call('toggleManager', 'm');
+      },
+      slot: {},
+      saved: {},
+    },
+    {
+      given: 'a load with a saved list',
+      savedList: [SENT_ITEM],
+      run: async () => undefined,
+      slot: { m: [SENT_ITEM] },
+      saved: 'unwritten',
+    },
+  ])('notifications_RecordedForManagerRows: $given', async (row) => {
+    const fileText = JSON.stringify(
+      row.savedList === undefined
+        ? LINKED
+        : { ...LINKED, notifications: { m: row.savedList } },
+    );
+    const part = await startPart({
+      rows: [...ROWS, ...DEMO_ROWS],
+      file: fileText,
+    });
+    await flush();
+
+    await row.run(part);
+
+    const slot = part.notifications();
+    const text = await part.fileAfterStop();
+    expect({
+      slot,
+      saved: text === fileText ? 'unwritten' : savedNotifications(text),
+    }).toEqual({ slot: row.slot, saved: row.saved });
+  });
+
+  // Breaks if a manager's chat shows notices, a worker's or a demo manager's hides them, an untag keeps hiding, or a
+  // publish leaves chat's answers stale.
+  it('noticeHiding_FollowsTheManagers', async () => {
+    const part = await startPart({
+      rows: [...ROWS, ...DEMO_ROWS],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    const loaded = {
+      m: part.hides('m'),
+      w: part.hides('w'),
+      changed: part.hidingChanges() > 0,
+    };
+
+    let changes = part.hidingChanges();
+    const stage = await part.enterDemo();
+    const inDemo = {
+      d1: part.hides('d1'),
+      changed: part.hidingChanges() > changes,
+    };
+    stage.dispose();
+
+    changes = part.hidingChanges();
+    await part.call('toggleManager', 'm');
+    const untagged = {
+      m: part.hides('m'),
+      changed: part.hidingChanges() > changes,
+    };
+
+    expect({ loaded, inDemo, untagged }).toEqual({
+      loaded: { m: true, w: false, changed: true },
+      inDemo: { d1: false, changed: true },
+      untagged: { m: false, changed: true },
+    });
   });
 
   // Breaks if the exemption is not added, reads the demo step's links, or outlives the stop.
@@ -1267,7 +1446,7 @@ describe('managersMainPart', () => {
       slot: LINKED_WITH_RULES,
       lastLine: 'worker rules set: Docs',
     });
-    expect(parsed(await part.fileAfterStop())).toEqual(LINKED_WITH_RULES);
+    expect(savedState(await part.fileAfterStop())).toEqual(LINKED_WITH_RULES);
   });
 
   // Breaks if a change does not reach the link notes, the launch link sends the note its start already carried, a

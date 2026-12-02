@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { MessageNotice } from '../../../contracts/agent';
 import type {
   AgentFormListener,
   AgentFormPresenter,
@@ -1057,8 +1058,8 @@ interface RoutedSetup {
 
 // Forms over `toolSessionsFake` with the workers `row-w` and `row-w2` routed
 // to `row-mgr`, whose chat row runs, and a chat that answers a profile for
-// every `row-mgr…` row; `sent` records chat's sends, `held` reads forms' held
-// slot.
+// every `row-mgr…` row; `sent` records chat's sends and `notices` their
+// notices, `held` reads forms' held slot.
 function startRouted(setup: RoutedSetup = {}) {
   const routes = new Map<string, PresenterRoute>();
   if (setup.route !== null) {
@@ -1067,11 +1068,14 @@ function startRouted(setup: RoutedSetup = {}) {
   }
   const sessions = toolSessionsFake(routes);
   const sent: { sessionId: string; text: string; into: boolean }[] = [];
+  const notices: { sessionId: string; notice: MessageNotice | undefined }[] =
+    [];
   const reviewTurns = [...(setup.reviewTurns ?? [])];
   const harness = startMainPart(formsMainPart, {
     dependencies: [
       fakeChat(undefined, {
         sent,
+        notices,
         reviewTurn: () => {
           const [turn = 1] = reviewTurns.splice(0, 1);
           return Promise.resolve(turn);
@@ -1093,6 +1097,7 @@ function startRouted(setup: RoutedSetup = {}) {
     harness,
     sessions,
     sent,
+    notices,
     chatRows,
     held: harness.state.read(formsHeldSlot, 'test'),
     worker: sessions.connect(WORKER),
@@ -1210,6 +1215,23 @@ const ANSWER_COPY = {
   into: false,
 };
 
+// The notice of forms' send about round `roundId` of the worker's round
+// FIRST_ROUND_ARGS.
+function formNotice(
+  roundId: string,
+  sent: 'before-user' | 'after-user' | 'copy',
+): MessageNotice {
+  return {
+    id: `form:${roundId}:${sent}`,
+    from: 'row-w title',
+    kind: 'handoff',
+    summary:
+      sent === 'before-user'
+        ? 'form "Pick a name" waits for review'
+        : 'the user answered "Pick a name"',
+  };
+}
+
 describe('presenter route', () => {
   it('heldRound_RunningPresenter_SendsHandOffAndShowsNothing', async () => {
     const routed = startRouted();
@@ -1229,6 +1251,9 @@ describe('presenter route', () => {
     expect(routed.sent[0]?.text).toContain(
       `${HOOK_LINE}\nNext: call pass_round with round_id ${roundId}`,
     );
+    expect(routed.notices).toEqual([
+      { sessionId: PRESENTER, notice: formNotice(roundId, 'before-user') },
+    ]);
     await routed.harness.stop();
   });
 
@@ -1467,6 +1492,9 @@ describe('presenter route', () => {
       expect(handOffs[0]?.text).toContain(
         `${AFTER_USER_LINE}\nNext: call release_round with round_id ${roundId}`,
       );
+      expect(routed.notices.slice(sentBefore)).toEqual([
+        { sessionId: PRESENTER, notice: formNotice(roundId, 'after-user') },
+      ]);
       expect(
         handOffs.filter(({ text }) => text.startsWith('The user answered "')),
       ).toEqual([]);
@@ -1963,15 +1991,18 @@ describe('presenter route', () => {
     const asked = callAskRound(routed.worker);
     await flush();
     const sentBefore = routed.sent.length;
+    const formId = shownRounds(routed.harness.sent)[0]?.formId ?? '';
 
-    routed.harness.invoke(
-      'finish',
-      shownRounds(routed.harness.sent)[0]?.formId,
-      { kind, body: DENY_BODY },
-    );
+    routed.harness.invoke('finish', formId, { kind, body: DENY_BODY });
     await asked.result;
 
     expect(routed.sent.slice(sentBefore)).toEqual(copies);
+    expect(routed.notices.slice(sentBefore)).toEqual(
+      copies.map(() => ({
+        sessionId: PRESENTER,
+        notice: formNotice(formId, 'copy'),
+      })),
+    );
     await routed.harness.stop();
   });
 

@@ -814,8 +814,8 @@ export interface ChatMainExports {
   // true); false for any other session id.
   isUnattended(sessionId: string): boolean;
   // The name a frame line from this session's agent gives it, by
-  // `frameSenderName`: its title as a rename starts from, else its side-bar
-  // label, else its id.
+  // `senderDisplayName`, escaped: its title as a rename starts from, else its
+  // side-bar label, else its id.
   senderName(sessionId: string): string;
   // Whether the harness process of a session chat owns started with the
   // headless note, which is the flag at its last process start (a `/clear`

@@ -1,4 +1,4 @@
-import type { UserMessage } from '../../../contracts/agent';
+import type { MessageNotice, UserMessage } from '../../../contracts/agent';
 import type {
   AgentFormHolds,
   AgentFormListener,
@@ -16,6 +16,7 @@ import type {
   KeyedSlotWriter,
 } from '../../../contracts/state';
 import { presenterRouting } from '../../../shared/agent-forms/presenter-routing';
+import { cutToCodePoints } from '../../../shared/cut-to-code-points';
 import { errorText } from '../../../shared/error-text';
 import { isJsonObject } from '../../../shared/json';
 import { hookLines } from '../../../shared/presenter-hooks';
@@ -36,6 +37,9 @@ import { bodyEntries, itemsOf, readFormBody } from './round';
 // The most code points a hand-off message writes with its item lines; a
 // longer one points to the saved round instead.
 const HAND_OFF_MAX_POINTS = 4000;
+
+// The most code points of the round's heading a review notice's summary quotes.
+const NOTICE_HEADING_MAX = 200;
 
 // The session's title as main reads it: its editable title, else its row
 // label, else its id.
@@ -194,6 +198,26 @@ export function answersHandOffText(
 // answered it.
 type HoldStop = HeldRound['stop'];
 
+// The `handoff` notice of a message forms sends a presenting session about the
+// owner's round: a hand-off at its stop, or the answer copy.
+export function reviewNotice(
+  formId: string,
+  sent: HoldStop | 'copy',
+  ownerTitle: string,
+  heading: string,
+): MessageNotice {
+  const quoted = `"${cutToCodePoints(heading, NOTICE_HEADING_MAX)}"`;
+  return {
+    id: `form:${formId}:${sent}`,
+    from: ownerTitle,
+    kind: 'handoff',
+    summary:
+      sent === 'before-user'
+        ? `form ${quoted} waits for review`
+        : `the user answered ${quoted}`,
+  };
+}
+
 // One held round or held answers: its owner, the session it is held for, its
 // stop, and the turn of that session that took its hand-off in, null until
 // the hand-off settles.
@@ -209,7 +233,7 @@ interface Hold {
 // route reviews and the presenting session has a chat profile and its process
 // runs; each held round or held answers go into `held` under its owner with
 // their stop, and the presenting session gets that stop's hand-off message
-// by `sendForReview`. A presenting session whose process stops releases every
+// by `sendForReview`, with its `reviewNotice`. A presenting session whose process stops releases every
 // hold it presents; a turn end of it releases each hold whose hand-off that
 // turn took in, and a hand-off that no turn took in, or whose turn already
 // ended, releases its hold at once. A released round shows in the presenting
@@ -217,7 +241,7 @@ interface Hold {
 // the owner's waiting call unchanged. `presenter` wraps the service's
 // presenter: a round leaves `held` when it shows or closes, and a routed round
 // the user submits whose answers are not held sends the presenting session the
-// answer copy. `held` starts empty; `holds` is read only when a hand-off
+// answer copy, with its notice. `held` starts empty; `holds` is read only when a hand-off
 // settles or a turn ends.
 export function createReviewHold(deps: {
   sessions: Pick<
@@ -361,8 +385,9 @@ export function createReviewHold(deps: {
       turn: null,
     };
     holds.set(form.formId, hold);
+    const title = ownerTitle(sessions, owner);
     const text = write({
-      ownerTitle: ownerTitle(sessions, owner),
+      ownerTitle: title,
       ownerId: owner,
       roundId: form.formId,
       round: form.form,
@@ -379,7 +404,11 @@ export function createReviewHold(deps: {
       ),
       savedPath: deps.savedPath(form.formId),
     });
-    handOff(form.formId, hold, { text, images: [] });
+    handOff(form.formId, hold, {
+      text,
+      images: [],
+      notice: reviewNotice(form.formId, stop, title, form.form.heading),
+    });
   };
 
   const heldRound = (form: HeldAgentForm<Round>) =>
@@ -418,14 +447,16 @@ export function createReviewHold(deps: {
       if (hasNoCopy) {
         return;
       }
-      const text = answerCopyText(
-        deps.kinds(),
-        ownerTitle(sessions, form.ownerSessionId),
-        form.form,
-        end.body,
+      const title = ownerTitle(sessions, form.ownerSessionId);
+      const text = answerCopyText(deps.kinds(), title, form.form, end.body);
+      const notice = reviewNotice(
+        form.formId,
+        'copy',
+        title,
+        form.form.heading,
       );
       chat
-        .send(form.sessionId, { text, images: [] })
+        .send(form.sessionId, { text, images: [], notice })
         .catch((error: unknown) =>
           log(`answer copy not sent to ${form.sessionId}: ${errorText(error)}`),
         );

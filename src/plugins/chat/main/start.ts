@@ -26,6 +26,7 @@ import {
   createFakeAgentHarness,
   isFakeAgentHarness,
 } from '../../../shared/fake-agent-harness';
+import { firstLine } from '../../../shared/first-line';
 import {
   listedHarnesses,
   registeredProfiles,
@@ -38,7 +39,11 @@ import {
   sessionsMainKey,
   sessionsSelectionSlot,
 } from '../../sessions/contract';
-import { frameAgentMessage, frameSenderName } from '../agent-frame';
+import {
+  escapedSenderName,
+  frameAgentMessage,
+  senderDisplayName,
+} from '../agent-frame';
 import {
   type ChatChannel,
   chatCommandsSlot,
@@ -98,6 +103,10 @@ const SESSION_TITLE_INSTRUCTION =
 // Under the relay's hold on connects, so a relay hello never opens an unowned
 // row while chat waits on the host.
 const SESSION_HOST_LIST_WAIT_MS = 3_000;
+
+// The most code points of an agent's `chat.sendTo` text its notice's summary
+// quotes.
+const SEND_TO_SUMMARY_MAX = 200;
 
 // The host's processes, or null after logging when the list rejects or outlasts
 // its wait.
@@ -334,7 +343,8 @@ export function createHarnessFollower(
 // sign-in when the page loads again or the part is disposed), registers its
 // chat layouts, opens the layout preview's sample session (held apart from
 // chat's sessions, with no process), offers a drive run its fixtures, runs
-// `chat.sendTo`, which sends to a session it holds, framed when an agent asks,
+// `chat.sendTo`, which sends to a session it holds, framed and with a notice
+// when an agent asks,
 // and exports to other plugins a background launch, a send, clear, active time,
 // headless, unattended and sender-name reads on the sessions it holds, the agent
 // that made a tool call in one of them, a close of every session in a folder or
@@ -668,14 +678,19 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         throw new Error(`chat is stopped; ${call} refused`);
       }
     };
-    const senderName = (sessionId: string) => {
+    const senderDisplayNameOf = (sessionId: string) => {
       const titles = sessions.titles(sessionId);
-      return frameSenderName(
+      return senderDisplayName(
         titles === null ? null : editableTitle(titles),
         sessions.label(sessionId),
         sessionId,
       );
     };
+    const senderName = (sessionId: string) =>
+      escapedSenderName(senderDisplayNameOf(sessionId));
+    // An agent's `chat.sendTo` runs so far, so two in one millisecond keep two
+    // notice ids.
+    let callerSendCount = 0;
     const exports = (consumer: Registrations): ChatMainExports => ({
       launch: async (request) => chat.launch(request),
       prepareLaunch: (request, env) => chat.prepareLaunch(request, env),
@@ -790,7 +805,8 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       commands: {
         // Sends as chat's own send does, so it queues behind a running turn;
         // an agent's run opens the text with the frame line naming its
-        // session. It never runs an app slash command.
+        // session and carries a `note` notice from it. It never runs an app
+        // slash command.
         sendTo: async ({ arg, callerSessionId }) => {
           const { sessionId, text } = arg;
           if (text.trim() === '') {
@@ -802,11 +818,21 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
           if (!holds(sessionId)) {
             throw new Error(`chat.sendTo: no chat session ${sessionId}`);
           }
-          const sent =
-            callerSessionId === undefined
-              ? text
-              : frameAgentMessage(senderName(callerSessionId), text);
-          await chat.send(sessionId, { text: sent, images: [] });
+          if (callerSessionId === undefined) {
+            await chat.send(sessionId, { text, images: [] });
+            return;
+          }
+          const from = senderDisplayNameOf(callerSessionId);
+          await chat.send(sessionId, {
+            text: frameAgentMessage(escapedSenderName(from), text),
+            images: [],
+            notice: {
+              id: `sendTo:${callerSessionId}:${services.clock.now()}:${callerSendCount++}`,
+              from,
+              kind: 'note',
+              summary: firstLine(text, SEND_TO_SUMMARY_MAX),
+            },
+          });
         },
       },
       exports,

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { type ChatEntry, MAIN_AGENT_ID } from '../../../contracts/agent';
+import {
+  type ChatEntry,
+  MAIN_AGENT_ID,
+  type MessageNotice,
+} from '../../../contracts/agent';
 import type { KeyedSlotReader, ListSlotReader } from '../../../contracts/state';
 import type { ChatSessionInfo } from '../../chat/contract';
 import type { HeldRound } from '../../forms/contract';
@@ -133,7 +137,23 @@ describe('stopReportText', () => {
   });
 });
 
-type SendCall = [string, string, 'into' | 'send'];
+// A send, as [row id, text, the call that took it, its notice].
+type SendCall = [string, string, 'into' | 'send', MessageNotice | undefined];
+
+// The fake clock's reading.
+const NOW = 1_700_000_000_000;
+
+// The notice of the stop report's first send, made at `NOW`.
+function stopNotice(summary: string): MessageNotice {
+  return {
+    id: `stop:row-w:${NOW}:0`,
+    from: 'Docs audit',
+    kind: 'stopped',
+    summary,
+  };
+}
+
+const IDLE_NOTICE = stopNotice('finished its turn');
 
 interface FinishedRow {
   given: string;
@@ -179,6 +199,16 @@ const FLOW_REPORT = stopReportText({
   hookLines: [NOTE_LINE],
 });
 
+const RESTED_REPORT = stopReportText({
+  workerTitle: 'Docs audit',
+  workerId: 'row-w',
+  project: 'wigley-agents',
+  how: 'rested',
+  flow: null,
+  lines: ['Done.'],
+  hookLines: [NOTE_LINE],
+});
+
 const WORKER_IDLE = { sessionId: 'row-w', how: 'idle' } as const;
 
 describe('createStopReports', () => {
@@ -212,7 +242,7 @@ describe('createStopReports', () => {
     {
       given: 'the turn joined',
       event: WORKER_IDLE,
-      sends: [['row-m', REPORT, 'into']],
+      sends: [['row-m', REPORT, 'into', IDLE_NOTICE]],
       log: ['stop report: Docs audit → Boss'],
     },
     {
@@ -221,8 +251,8 @@ describe('createStopReports', () => {
       intoTurn: 'not joined',
       sendRejects: true,
       sends: [
-        ['row-m', REPORT, 'into'],
-        ['row-m', REPORT, 'send'],
+        ['row-m', REPORT, 'into', IDLE_NOTICE],
+        ['row-m', REPORT, 'send', IDLE_NOTICE],
       ],
       log: [
         'stop report: Docs audit → Boss',
@@ -230,17 +260,25 @@ describe('createStopReports', () => {
       ],
     },
     {
+      given: 'an ended process',
+      event: { sessionId: 'row-w', how: 'rested' },
+      sends: [
+        ['row-m', RESTED_REPORT, 'into', stopNotice('its process ended')],
+      ],
+      log: ['stop report: Docs audit → Boss'],
+    },
+    {
       given: 'a worker with a flow',
       event: WORKER_IDLE,
       flow: { workflow: 'p:large', stage: 'planReady' },
-      sends: [['row-m', FLOW_REPORT, 'into']],
+      sends: [['row-m', FLOW_REPORT, 'into', IDLE_NOTICE]],
       log: ['stop report: Docs audit → Boss'],
     },
     {
       given: 'no presenter route',
       event: WORKER_IDLE,
       noRoute: true,
-      sends: [['row-m', UNROUTED_REPORT, 'into']],
+      sends: [['row-m', UNROUTED_REPORT, 'into', IDLE_NOTICE]],
       log: ['stop report: Docs audit → Boss'],
     },
   ])('finished_SkipsOrSends: $given', async (row) => {
@@ -257,11 +295,11 @@ describe('createStopReports', () => {
       }),
       chat: {
         sendIntoTurn: async (sessionId, message) => {
-          sends.push([sessionId, message.text, 'into']);
+          sends.push([sessionId, message.text, 'into', message.notice]);
           return row.intoTurn !== 'not joined';
         },
         send: async (sessionId, message) => {
-          sends.push([sessionId, message.text, 'send']);
+          sends.push([sessionId, message.text, 'send', message.notice]);
           if (row.sendRejects === true) {
             throw new Error('gone');
           }
@@ -288,6 +326,7 @@ describe('createStopReports', () => {
               },
       },
       title: (rowId) => titles[rowId] ?? rowId,
+      now: () => NOW,
       log: (line) => log.push(line),
     });
 
@@ -295,5 +334,43 @@ describe('createStopReports', () => {
     await flush();
 
     expect({ sends, log }).toEqual({ sends: row.sends, log: row.log });
+  });
+
+  // Breaks if two reports in one millisecond share a notice id.
+  it('finished_TwoInOneMillisecond_KeepTwoIds', async () => {
+    const ids: string[] = [];
+    const reports = createStopReports({
+      state: () => ({
+        managers: { 'row-m': { answersForms: false, workerRules: '' } },
+        workers: { 'row-w': 'row-m' },
+      }),
+      chat: {
+        sendIntoTurn: async (_sessionId, message) => {
+          ids.push(message.notice?.id ?? '');
+          return true;
+        },
+        send: async () => undefined,
+      },
+      chatSessions: keyedReader({
+        'row-m': { running: true } as ChatSessionInfo,
+      }),
+      entries: listReader<ChatEntry>({}),
+      held: keyedReader<readonly HeldRound[]>({}),
+      flows: keyedReader<SessionFlow>({}),
+      sessions: {
+        closeRefusal: () => null,
+        project: () => 'wigley-agents',
+        presenterOf: () => null,
+      },
+      title: (rowId) => rowId,
+      now: () => NOW,
+      log: () => undefined,
+    });
+
+    reports.finished(WORKER_IDLE);
+    reports.finished(WORKER_IDLE);
+    await flush();
+
+    expect(ids).toEqual([`stop:row-w:${NOW}:0`, `stop:row-w:${NOW}:1`]);
   });
 });

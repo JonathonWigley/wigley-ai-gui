@@ -32,8 +32,10 @@ import {
   type ManagersMainEvents,
   type ManagersReleased,
   type ManagersState,
+  type ManagerNotification,
   type ManagersWorkerClosed,
   managersInitiativesSlot,
+  managersNotificationsSlot,
   managersStateSlot,
 } from '../contract';
 import layoutTypes from '../layouts/layout.d.ts?raw';
@@ -65,7 +67,12 @@ import {
   toggleManager,
   workerCount,
 } from './managers-state';
-import { createManagersStore } from './managers-store';
+import {
+  createManagersStore,
+  type ManagerNotifications,
+  type ManagersFile,
+} from './managers-store';
+import { withNotice, withTakenIn } from './notifications';
 import { createRulesTool, RULES_TOOLS } from './rules-tool';
 import { managersSelfTestScript } from './selftest-script';
 import { createStopReports } from './stop-reports';
@@ -96,11 +103,13 @@ function isHeld(state: ManagersState, rowId: string): boolean {
   );
 }
 
-// Keeps the managers and their workers' links in `managers.json` and `managers.state`; the manifest names what the
-// part does. Its invariants: every change runs one at a time after the file's load, so none lands on the empty state
-// and is lost to the load, and a file it cannot read is never written in that run. The demo step's managers and links
-// replace the real ones in the slot and the presenter route until the step ends, never in the file: a close, the prune, a stop report, a link
-// note and the exemptions act on the real state only, and a page call naming a demo row is refused. A worker's note
+// Keeps the managers and their workers' links, and each manager's notifications, in `managers.json`, `managers.state`
+// and `managers.notifications`; the manifest names what the part does. Its invariants: every change, a notification's
+// included, runs one at a time after the file's load, so none lands on the empty state and is lost to the load, and a
+// file it cannot read is never written in that run. The demo step's managers and links replace the real ones in the
+// slot and the presenter route until the step ends, never in the file: a close, the prune, a stop report, a link
+// note, the exemptions, notice hiding and notifications act on the real state only, and a page call naming a demo row
+// is refused. A worker's note
 // at its process start reads the published state, the launching manager's before the launch link lands. Model and
 // effort are set at the page's tag alone, never at a restore or any other change.
 export const managersMainPart: MainPart<typeof managersManifest> = {
@@ -124,6 +133,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // The demo step's managers and links, published in place of the real ones, which return when it ends, and never saved.
     let demo: ManagersState | null = null;
     let published: ManagersState = EMPTY_MANAGERS_STATE;
+    // Each real manager's notifications, newest first; a row no longer a manager loses its list.
+    let notifications: ManagerNotifications = {};
+    const notificationsSlot = api.state.publish(managersNotificationsSlot);
     // Set by a load that failed: the file is the user's state, so this run writes none.
     let savesNothing = false;
     let isStopped = false;
@@ -168,6 +180,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         rules: published.managers[managerId].workerRules,
       });
     });
+
+    // Every real manager's chat draws no notice; `publish` re-asks each row.
+    const noticeHiding = chat.addNoticeHiding(({ rowId }) =>
+      Object.hasOwn(real.managers, rowId),
+    );
 
     const linkNotes = createLinkNotes({
       chat,
@@ -251,17 +268,63 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       stateSlot.set(published);
       rememberTitles();
       publishInitiatives();
+      noticeHiding.changed();
+    };
+
+    const saveFile = (): void => {
+      if (savesNothing) {
+        return;
+      }
+      store.save({ state: real, notifications }).catch((error: unknown) => {
+        log(`managers.json not written: ${errorText(error)}`);
+      });
+    };
+
+    // Drops the list of each row the real state no longer holds as a manager, with its slot key.
+    const dropFormerManagersNotifications = (): void => {
+      const isManager = (rowId: string): boolean =>
+        Object.hasOwn(real.managers, rowId);
+      const formerIds = Object.keys(notifications).filter(
+        (rowId) => !isManager(rowId),
+      );
+      if (formerIds.length === 0) {
+        return;
+      }
+      notifications = Object.fromEntries(
+        Object.entries(notifications).filter(([rowId]) => isManager(rowId)),
+      );
+      for (const rowId of formerIds) {
+        notificationsSlot.delete(rowId);
+      }
     };
 
     const commit = (state: ManagersState): void => {
       real = state;
+      dropFormerManagersNotifications();
       publish();
       route.changed();
-      if (!savesNothing) {
-        store.save(real).catch((error: unknown) => {
-          log(`managers.json not written: ${errorText(error)}`);
-        });
+      saveFile();
+    };
+
+    // Sets a real manager's notifications to what `change` makes of them, then publishes and saves them; a row that is
+    // no real manager, or a list `change` returns unchanged, changes nothing.
+    const changeNotifications = (
+      rowId: string,
+      change: (
+        list: readonly ManagerNotification[],
+      ) => readonly ManagerNotification[],
+    ): void => {
+      if (!Object.hasOwn(real.managers, rowId)) {
+        return;
       }
+      const list = notifications[rowId] ?? [];
+      const changed = change(list);
+      if (changed === list) {
+        return;
+      }
+      notifications = { ...notifications, [rowId]: changed };
+      notificationsSlot.set(rowId, changed);
+      saveFile();
     };
 
     // Commits a changed outcome and writes its lines; tells every reader of a manager that ended, by the title its
@@ -497,6 +560,19 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       linkNotes.forget(sessionId),
     );
 
+    // Recorded on the chain, so a notice heard before the load lands on the loaded lists.
+    api.events.on('chat.noticeSent', ({ sessionId, notice }) => {
+      const at = services.clock.now();
+      void queued(() =>
+        changeNotifications(sessionId, (list) => withNotice(list, notice, at)),
+      );
+    });
+    api.events.on('chat.noticeTakenIn', ({ sessionId, noticeId }) => {
+      void queued(() =>
+        changeNotifications(sessionId, (list) => withTakenIn(list, noticeId)),
+      );
+    });
+
     const reports = createStopReports({
       state: () => real,
       chat,
@@ -506,6 +582,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       flows,
       sessions,
       title: titleOf,
+      now: () => services.clock.now(),
       log,
     });
     api.events.on('chat.turnFinished', (event) => {
@@ -526,9 +603,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       if (isStopped) {
         return;
       }
-      let state: ManagersState;
+      let file: ManagersFile;
       try {
-        state = await store.load();
+        file = await store.load();
       } catch (error) {
         if (!isStopped) {
           savesNothing = true;
@@ -541,7 +618,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       if (isStopped) {
         return;
       }
-      real = state;
+      real = file.state;
+      notifications = file.notifications;
+      for (const [rowId, list] of Object.entries(notifications)) {
+        notificationsSlot.set(rowId, list);
+      }
       publish();
       route.changed();
     });
@@ -640,6 +721,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         initiativesWatch.dispose();
         controlsHeard.dispose();
         rowInstructions.dispose();
+        noticeHiding.dispose();
         linkNotes.dispose();
         await changes.settled();
         await store.settled();

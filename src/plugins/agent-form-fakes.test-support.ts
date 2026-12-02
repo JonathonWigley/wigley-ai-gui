@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { UserMessage } from '../contracts/agent';
+import type { MessageNotice, UserMessage } from '../contracts/agent';
 import type { PresenterRoute } from '../contracts/presenter-route';
 import { fakeDependency } from '../shared/plugin-part-harness.test-support';
 import {
@@ -24,9 +24,11 @@ import {
 // true, whether or not a turn takes it in; `sendIntoTurn` resolves `intoTurn`,
 // false by default, as a declined send does; `sendForReview` settles as
 // `reviewTurn` does, by default resolving turn 1; `profileOf` answers each
-// session's profile, none by default.
+// session's profile, none by default; `notices` gains each of those sends'
+// notice, in `sent` order.
 export interface FakeChatSends {
   sent?: { sessionId: string; text: string; into: boolean }[];
+  notices?: { sessionId: string; notice: MessageNotice | undefined }[];
   intoTurn?: boolean;
   reviewTurn?: (
     sessionId: string,
@@ -42,6 +44,10 @@ export function fakeChat(
   sends: FakeChatSends = {},
 ) {
   const sent = sends.sent ?? [];
+  const record = (sessionId: string, message: UserMessage, into: boolean) => {
+    sent.push({ sessionId, text: message.text, into });
+    sends.notices?.push({ sessionId, notice: message.notice });
+  };
   return fakeDependency(
     chatMainKey,
     () =>
@@ -49,15 +55,15 @@ export function fakeChat(
         profileOf: sends.profileOf ?? (() => null),
         isHeadless,
         send: (sessionId: string, message: UserMessage) => {
-          sent.push({ sessionId, text: message.text, into: false });
+          record(sessionId, message, false);
           return Promise.resolve();
         },
         sendIntoTurn: (sessionId: string, message: UserMessage) => {
-          sent.push({ sessionId, text: message.text, into: true });
+          record(sessionId, message, true);
           return Promise.resolve(sends.intoTurn ?? false);
         },
         sendForReview: (sessionId: string, message: UserMessage) => {
-          sent.push({ sessionId, text: message.text, into: true });
+          record(sessionId, message, true);
           return sends.reviewTurn === undefined
             ? Promise.resolve(1)
             : sends.reviewTurn(sessionId, message);

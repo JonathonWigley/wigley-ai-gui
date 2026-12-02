@@ -1,12 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { UserMessage } from '../../../contracts/agent';
+import type {
+  MessageNotice,
+  NoticeKind,
+  UserMessage,
+} from '../../../contracts/agent';
 import type { Disposable } from '../../../contracts/disposable';
 import { createListeners, type Listeners } from '../../../shared/listeners';
 import { createMemoryFiles } from '../../../shared/memory-files';
-import type { ChatSessionInfo, SendPrefix } from '../../chat/contract';
+import type {
+  ChatSessionInfo,
+  NoticedText,
+  SendPrefix,
+} from '../../chat/contract';
 import type { AgentSession } from '../../sessions/contract';
-import type { Participant, PostKind, RoomMessage } from '../contract';
-import { deliveredText, startDelivery } from './delivery';
+import {
+  type Participant,
+  type PostKind,
+  type RoomMessage,
+  USER_PARTICIPANT,
+} from '../contract';
+import { deliveredText, noticeOf, startDelivery } from './delivery';
 import { createMemoryRoomStore } from './memory-room-store';
 import {
   createRoomService,
@@ -47,6 +60,11 @@ let takesIntoTurn: boolean;
 let intoTurnFake: (() => Promise<boolean>) | null;
 // When set, `send` records the call and rejects with this error.
 let sendError: Error | null;
+// Each `oweNotice` call, and each `takeInNotice` call as [row id, notice id].
+let owedNotices: [string, MessageNotice][];
+let takenIn: [string, string][];
+// False keeps the room's reads from reaching delivery's `onRead`.
+let hearsReads: boolean;
 let logged: string[];
 type ChatState = Pick<ChatSessionInfo, 'activity' | 'running' | 'userStopped'>;
 type PrefixReader = (row: { rowId: string }) => SendPrefix | null;
@@ -146,7 +164,26 @@ function prefixOf(rowId: string): SendPrefix | null {
 }
 
 function owedText(rowId: string): string | null {
-  return prefixOf(rowId)?.text ?? null;
+  const noticed = prefixOf(rowId)?.noticed;
+  return noticed === undefined
+    ? null
+    : noticed.map(({ text }) => text).join('\n\n');
+}
+
+// The notice of message `#id` in `roomName`.
+function notice(
+  roomName: string,
+  id: number,
+  from: string,
+  kind: NoticeKind,
+  summary: string,
+): MessageNotice {
+  return { id: `chatroom:${roomName}#${id}`, from, kind, summary };
+}
+
+// Each send as [row id, text].
+function sentTexts(): [string, string][] {
+  return sends.map(([rowId, message]) => [rowId, message.text]);
 }
 
 const USER_WAKE = (thread: string) =>
@@ -189,6 +226,9 @@ beforeEach(() => {
   takesIntoTurn = true;
   intoTurnFake = null;
   sendError = null;
+  owedNotices = [];
+  takenIn = [];
+  hearsReads = true;
   logged = [];
   bodyCount = 0;
   chatStates = new Map(ROWS.map((id): [string, ChatState] => [id, IDLE]));
@@ -196,9 +236,26 @@ beforeEach(() => {
   turnsFinished = createListeners();
   sessionsEnded = createListeners();
   delivery = startDelivery({
-    room,
+    room: {
+      onMessage: (listener) => room.onMessage(listener),
+      unreadAddressed: (reader, roomName) =>
+        room.unreadAddressed(reader, roomName),
+      isUnread: (reader, roomName, id) => room.isUnread(reader, roomName, id),
+      onRead: (listener) =>
+        room.onRead((reader, rooms) => {
+          if (hearsReads) {
+            listener(reader, rooms);
+          }
+        }),
+    },
     roster,
     chat: {
+      oweNotice: (rowId, owedNotice) => {
+        owedNotices.push([rowId, owedNotice]);
+      },
+      takeInNotice: (rowId, noticeId) => {
+        takenIn.push([rowId, noticeId]);
+      },
       profileOf: (rowId) => PROFILES[rowId] ?? null,
       send: vi.fn(async (rowId: string, message: UserMessage) => {
         sends.push([rowId, message]);
@@ -228,10 +285,11 @@ beforeEach(() => {
 });
 
 describe('startDelivery', () => {
+  // `expected` holds each send as [row id, text, its notice].
   it.each<{
     case: string;
     act: () => Promise<unknown>;
-    expected: [string, string][];
+    expected: [string, string, MessageNotice][];
   }>([
     {
       case: 'addressed question to an idle app-run row',
@@ -240,6 +298,7 @@ describe('startDelivery', () => {
         [
           'rA',
           'Chatroom: Peer sent you a question in thread plan-x. Call chatroom_read to read it.',
+          notice(ROOM, 1, 'Peer', 'question', 'rB 0'),
         ],
       ],
     },
@@ -253,6 +312,7 @@ describe('startDelivery', () => {
         [
           'rA',
           'Chatroom: Peer sent you a question in thread plan-x of room ai. Call chatroom_read to read it.',
+          notice('ai', 2, 'Peer', 'question', 'rB 1'),
         ],
       ],
     },
@@ -277,24 +337,41 @@ describe('startDelivery', () => {
         await post('rA', { thread: 'plan-y' });
         await postAsUser({ thread: 'plan-y' });
       },
-      expected: [['rA', USER_WAKE('plan-y')]],
+      expected: [
+        [
+          'rA',
+          USER_WAKE('plan-y'),
+          notice(ROOM, 2, 'you', 'note', 'you 1'),
+        ],
+      ],
     },
     {
       case: 'user word in the row thread',
       act: () => postAsUser({ thread: 'session:rB' }),
-      expected: [['rB', USER_WAKE('session:rB')]],
+      expected: [
+        [
+          'rB',
+          USER_WAKE('session:rB'),
+          notice(ROOM, 1, 'you', 'note', 'you 0'),
+        ],
+      ],
     },
     {
       case: 'user-word question addressed to the row',
       act: () => postAsUser({ kind: 'question', to: ['Lead'] }),
-      expected: [['rA', USER_WAKE('plan-x')]],
+      expected: [
+        ['rA', USER_WAKE('plan-x'), notice(ROOM, 1, 'you', 'note', 'you 0')],
+      ],
     },
   ])('wake_Rules: $case', async ({ act, expected }) => {
     await act();
     await settle();
 
     expect(sends).toEqual(
-      expected.map(([rowId, text]) => [rowId, { text, images: [] }]),
+      expected.map(([rowId, text, sentNotice]) => [
+        rowId,
+        { text, images: [], notice: sentNotice },
+      ]),
     );
   });
 
@@ -366,26 +443,40 @@ describe('startDelivery', () => {
       await settle();
 
       expect(sends).toEqual([
-        ['rA', { text: USER_WAKE('session:rA'), images: [] }],
+        [
+          'rA',
+          {
+            text: USER_WAKE('session:rA'),
+            images: [],
+            notice: notice(ROOM, 1, 'you', 'note', 'you 0'),
+          },
+        ],
       ]);
     });
 
     it('owes a resting row its wake, which leads its next message', async () => {
       chatStates.set('rA', RESTING);
+      const owedNotice = notice(ROOM, 1, 'Peer', 'question', 'rB 0');
       await post('rB', { kind: 'question', to: ['Lead'] });
       await settle();
       finishTurn('rA', 'rested');
       await settle();
       expect(sends).toEqual([]);
       const prefix = prefixOf('rA');
-      expect(prefix?.text).toBe(PEER_QUESTION_WAKE);
+      expect({ owedNotices, prefix }).toEqual({
+        owedNotices: [['rA', owedNotice]],
+        prefix: expect.objectContaining({
+          text: '',
+          noticed: [{ notice: owedNotice, text: PEER_QUESTION_WAKE }],
+        }),
+      });
 
       prefix?.delivered();
       chatStates.set('rA', IDLE);
       finishTurn('rA');
       await settle();
 
-      expect(sends).toEqual([]);
+      expect({ sends, takenIn }).toEqual({ sends: [], takenIn: [] });
     });
 
     it('drops a pending wake on dispose', async () => {
@@ -518,14 +609,14 @@ describe('startDelivery', () => {
     await settle();
 
     expect(intoTurn).toEqual([]);
-    expect(sends).toEqual(
-      expected.map(([rowId, text]) => [rowId, { text, images: [] }]),
-    );
+    expect(sentTexts()).toEqual(expected);
   });
 
   // `fromWorker` null posts the manager's note to its worker rW; a kind posts
   // the worker's post of that kind to its manager rM. `owed` is what the
-  // receiving row's reader returns after `then`.
+  // receiving row's reader returns after `then`. `noticeKind` is the kind of
+  // the notice every call carries, and `owesNotice` whether chat was told it
+  // is owed.
   it.each<{
     case: string;
     fromWorker: PostKind | null;
@@ -537,6 +628,8 @@ describe('startDelivery', () => {
     expectedNow: [string, string][];
     expectedAfter: [string, string][];
     owed: string | null;
+    noticeKind: NoticeKind;
+    owesNotice: boolean;
     expectedLogged?: unknown[];
   }>([
     {
@@ -549,6 +642,8 @@ describe('startDelivery', () => {
       expectedNow: [['send', 'rW']],
       expectedAfter: [['send', 'rW']],
       owed: null,
+      noticeKind: 'note',
+      owesNotice: false,
     },
     {
       case: 'working',
@@ -560,6 +655,8 @@ describe('startDelivery', () => {
       expectedNow: [['intoTurn', 'rW']],
       expectedAfter: [['intoTurn', 'rW']],
       owed: null,
+      noticeKind: 'note',
+      owesNotice: false,
     },
     {
       case: 'working, the turn does not take it',
@@ -571,6 +668,8 @@ describe('startDelivery', () => {
       expectedNow: [['intoTurn', 'rW']],
       expectedAfter: [['intoTurn', 'rW']],
       owed: BOSS_NOTE,
+      noticeKind: 'note',
+      owesNotice: true,
     },
     {
       case: 'working, the turn does not take it and the row went idle by then',
@@ -592,6 +691,8 @@ describe('startDelivery', () => {
         ['send', 'rW'],
       ],
       owed: null,
+      noticeKind: 'note',
+      owesNotice: false,
     },
     {
       case: 'working, writing into the turn fails',
@@ -607,6 +708,8 @@ describe('startDelivery', () => {
         ['send', 'rW'],
       ],
       owed: null,
+      noticeKind: 'note',
+      owesNotice: true,
       expectedLogged: [expect.stringContaining('turn closed')],
     },
     {
@@ -619,6 +722,8 @@ describe('startDelivery', () => {
       expectedNow: [],
       expectedAfter: [],
       owed: BOSS_NOTE,
+      noticeKind: 'note',
+      owesNotice: true,
     },
     {
       case: 'resting worker, empty to in its thread',
@@ -630,6 +735,8 @@ describe('startDelivery', () => {
       expectedNow: [],
       expectedAfter: [],
       owed: BOSS_NOTE_IN_WORKER_THREAD,
+      noticeKind: 'note',
+      owesNotice: true,
     },
     {
       case: "working manager, the worker's question",
@@ -641,6 +748,8 @@ describe('startDelivery', () => {
       expectedNow: [['intoTurn', 'rM']],
       expectedAfter: [['intoTurn', 'rM']],
       owed: null,
+      noticeKind: 'question',
+      owesNotice: false,
     },
     {
       case: "resting manager, the worker's question",
@@ -652,6 +761,8 @@ describe('startDelivery', () => {
       expectedNow: [['send', 'rM']],
       expectedAfter: [['send', 'rM']],
       owed: null,
+      noticeKind: 'question',
+      owesNotice: false,
     },
     {
       case: "resting manager the user stopped, the worker's question",
@@ -663,6 +774,8 @@ describe('startDelivery', () => {
       expectedNow: [],
       expectedAfter: [],
       owed: WORKER_QUESTION,
+      noticeKind: 'question',
+      owesNotice: true,
     },
     {
       case: "resting manager, the worker's result",
@@ -674,6 +787,8 @@ describe('startDelivery', () => {
       expectedNow: [['send', 'rM']],
       expectedAfter: [['send', 'rM']],
       owed: null,
+      noticeKind: 'result',
+      owesNotice: false,
     },
     {
       case: "idle manager, the worker's result",
@@ -685,6 +800,8 @@ describe('startDelivery', () => {
       expectedNow: [],
       expectedAfter: [],
       owed: null,
+      noticeKind: 'result',
+      owesNotice: false,
     },
     {
       case: "working manager, the worker's result",
@@ -696,6 +813,8 @@ describe('startDelivery', () => {
       expectedNow: [],
       expectedAfter: [],
       owed: null,
+      noticeKind: 'result',
+      owesNotice: false,
     },
   ])(
     'linePost_ByState: $case',
@@ -709,9 +828,13 @@ describe('startDelivery', () => {
       expectedNow,
       expectedAfter,
       owed,
+      noticeKind,
+      owesNotice,
       expectedLogged = [],
     }) => {
       const receiver = fromWorker === null ? 'rW' : 'rM';
+      const sender = fromWorker === null ? 'Boss' : 'Worker';
+      const lineNotice = notice(ROOM, 1, sender, noticeKind, 'Rebase first.');
       chatStates.set(receiver, state);
       takesIntoTurn = takes;
       intoTurnFake = fake ?? null;
@@ -747,6 +870,14 @@ describe('startDelivery', () => {
           message.text.includes('\n\nRebase first.\n\n'),
         ),
       ).toBe(true);
+      const calls = [...intoTurn, ...sends];
+      expect({
+        notices: calls.map(([, message]) => message.notice),
+        owedNotices,
+      }).toEqual({
+        notices: calls.map(() => lineNotice),
+        owedNotices: owesNotice ? [[receiver, lineNotice]] : [],
+      });
     },
   );
 
@@ -760,28 +891,64 @@ describe('startDelivery', () => {
     expect(sends.map(([rowId]) => rowId)).toEqual(['rM']);
     expect(logged).toEqual([expect.stringContaining('profile missing')]);
     expect(owedText('rM')).toBe(WORKER_QUESTION);
+    expect(owedNotices).toEqual([
+      ['rM', notice(ROOM, 1, 'Worker', 'question', 'Rebase first.')],
+    ]);
   });
 
-  it.each([
-    { given: 'an addressed post', fields: { to: ['Worker'] } },
+  // Each row owes rW the manager's post #1, which its main agent then reads.
+  // `isReadHeard` false keeps the read from delivery's `onRead`, so only the
+  // idle turn end finds it read; `endsFirst` ends the row before the read.
+  it.each<{
+    given: string;
+    fields: Partial<PostRequest>;
+    isReadHeard?: false;
+    endsFirst?: true;
+    takenIn: [string, string][];
+  }>([
+    {
+      given: 'an addressed post',
+      fields: { to: ['Worker'] },
+      takenIn: [['rW', `chatroom:${ROOM}#1`]],
+    },
     {
       given: "an empty-to post in the row's thread",
       fields: { thread: 'session:rW' },
+      takenIn: [['rW', `chatroom:${ROOM}#1`]],
     },
-  ])('owed_ReadBeforeDelivery_Dropped: $given', async ({ fields }) => {
+    {
+      given: 'a read found only at the idle turn end',
+      fields: { to: ['Worker'] },
+      isReadHeard: false,
+      takenIn: [['rW', `chatroom:${ROOM}#1`]],
+    },
+    {
+      given: "the row's end before the read",
+      fields: { to: ['Worker'] },
+      endsFirst: true,
+      takenIn: [],
+    },
+  ])('owed_ReadBeforeDelivery_Dropped: $given', async (row) => {
+    hearsReads = row.isReadHeard ?? true;
     chatStates.set('rW', RESTING);
-    await post('rM', fields);
+    await post('rM', row.fields);
     await settle();
     expect(owedText('rW')).not.toBeNull();
+    if (row.endsFirst === true) {
+      sessionsEnded.tell('rW');
+    }
 
     await room.read(ROOM, mainAgent('rW'), { kind: 'unread' });
     await settle();
-    expect(owedText('rW')).toBeNull();
-
     chatStates.set('rW', IDLE);
     finishTurn('rW');
     await settle();
-    expect(sends).toEqual([]);
+
+    expect({ owed: owedText('rW'), sends, takenIn }).toEqual({
+      owed: null,
+      sends: [],
+      takenIn: row.takenIn,
+    });
   });
 
   it('owed_DeliveredReadReturned_Dropped', async () => {
@@ -799,15 +966,23 @@ describe('startDelivery', () => {
     expect(owedText('rW')).toBeNull();
   });
 
-  const BOTH_NOTES = [
-    'Chatroom: Boss sent you a note (#1, thread plan-x):\n\nFirst.\n\nReply with chatroom_post to "Boss".',
-    'Chatroom: Boss sent you a note (#2, thread plan-x):\n\nSecond.\n\nReply with chatroom_post to "Boss".',
-  ].join('\n\n');
+  const BOTH_NOTES: NoticedText[] = [
+    {
+      notice: notice(ROOM, 1, 'Boss', 'note', 'First.'),
+      text: 'Chatroom: Boss sent you a note (#1, thread plan-x):\n\nFirst.\n\nReply with chatroom_post to "Boss".',
+    },
+    {
+      notice: notice(ROOM, 2, 'Boss', 'note', 'Second.'),
+      text: 'Chatroom: Boss sent you a note (#2, thread plan-x):\n\nSecond.\n\nReply with chatroom_post to "Boss".',
+    },
+  ];
 
+  // `expected` is the prefix's noticed texts, oldest first, null for no
+  // prefix.
   it.each<{
     given: string;
     act: (prefix: SendPrefix | null) => void;
-    expected: string | null;
+    expected: NoticedText[] | null;
     isRegistered: boolean;
   }>([
     {
@@ -854,10 +1029,91 @@ describe('startDelivery', () => {
       act(prefixOf('rW'));
       await settle();
 
-      expect(owedText('rW')).toBe(expected);
+      const prefix = prefixOf('rW');
+      expect(
+        prefix === null ? null : { text: prefix.text, noticed: prefix.noticed },
+      ).toEqual(expected === null ? null : { text: '', noticed: expected });
       expect(prefixReaders.size > 0).toBe(isRegistered);
+      expect(takenIn).toEqual([]);
     },
   );
+});
+
+describe('noticeOf', () => {
+  const WORKER: Participant = {
+    kind: 'agent',
+    rowId: 'rW',
+    agentId: null,
+    mirrorId: null,
+    name: 'Worker',
+  };
+
+  // Breaks if a kind outside the four is named, the user's word keeps its
+  // post kind, the summary takes a blank first line or skips the cut.
+  it.each<{
+    given: string;
+    from?: Participant;
+    kind: RoomMessage['kind'];
+    userWord?: true;
+    body: string;
+    expected: Pick<MessageNotice, 'from' | 'kind' | 'summary'>;
+  }>([
+    {
+      given: 'a question',
+      kind: 'question',
+      body: 'Which branch?\nThe build is red.',
+      expected: { from: 'Worker', kind: 'question', summary: 'Which branch?' },
+    },
+    {
+      given: 'a progress post',
+      kind: 'progress',
+      body: 'Half done.',
+      expected: { from: 'Worker', kind: 'note', summary: 'Half done.' },
+    },
+    {
+      given: "the user's word",
+      from: USER_PARTICIPANT,
+      kind: 'question',
+      userWord: true,
+      body: 'Ship it?',
+      expected: { from: 'you', kind: 'note', summary: 'Ship it?' },
+    },
+    {
+      given: 'a body that opens on blank lines',
+      kind: 'result',
+      body: '\n   \n  Tests pass.  \nMore.',
+      expected: { from: 'Worker', kind: 'result', summary: 'Tests pass.' },
+    },
+    {
+      given: 'a line of 300 code points',
+      kind: 'blocker',
+      body: 'x'.repeat(300),
+      expected: {
+        from: 'Worker',
+        kind: 'blocker',
+        summary: `${'x'.repeat(199)}…`,
+      },
+    },
+  ])('notice_Fields: $given', ({ from, kind, userWord, body, expected }) => {
+    const message: RoomMessage = {
+      id: 7,
+      room: ROOM,
+      thread: 'plan-x',
+      from: from ?? WORKER,
+      to: [],
+      kind,
+      body,
+      refs: [],
+      replyTo: null,
+      answerBy: null,
+      onNoAnswer: null,
+      key: null,
+      at: 0,
+      userWord: userWord ?? false,
+    };
+
+    expect(noticeOf(message)).toEqual({ id: `chatroom:${ROOM}#7`, ...expected });
+  });
 });
 
 describe('deliveredText', () => {

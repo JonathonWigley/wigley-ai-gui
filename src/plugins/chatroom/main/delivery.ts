@@ -1,6 +1,8 @@
+import type { MessageNotice, NoticeKind } from '../../../contracts/agent';
 import type { Disposable } from '../../../contracts/disposable';
 import type { PluginLog } from '../../../contracts/log';
 import { errorText } from '../../../shared/error-text';
+import { firstLine } from '../../../shared/first-line';
 import type {
   ChatMainExports,
   ChatSessionInfo,
@@ -21,6 +23,17 @@ import type { Roster } from './roster';
 // The kinds of a worker's post to its manager that start the resting manager.
 const MANAGER_WAKING_KINDS: readonly PostKind[] = [...WAKING_KINDS, 'result'];
 
+// The post kinds a notice names as its own kind; every other post is a `note`.
+const POST_NOTICE_KINDS = [
+  'question',
+  'blocker',
+  'handoff',
+  'result',
+] as const satisfies readonly NoticeKind[];
+
+// The most code points of a notice's summary.
+const NOTICE_SUMMARY_MAX = 200;
+
 type Lines = Pick<ReportingLines, 'reportsTo' | 'isReportedTo'>;
 
 // `chatState` reads the row's `chat.session` value, undefined before it has
@@ -34,7 +47,12 @@ export interface DeliveryDeps {
   readonly roster: Pick<Roster, 'sessions' | 'participant' | 'roomOf'>;
   readonly chat: Pick<
     ChatMainExports,
-    'profileOf' | 'send' | 'sendIntoTurn' | 'addSendPrefix'
+    | 'profileOf'
+    | 'send'
+    | 'sendIntoTurn'
+    | 'addSendPrefix'
+    | 'oweNotice'
+    | 'takeInNotice'
   >;
   readonly reportingLines: () => Lines;
   chatState(
@@ -54,11 +72,26 @@ interface Wake {
   readonly line: boolean;
 }
 
-// A text owed to a row, for the message it came from.
+// A text for a row, sent or owed, for the message it came from, with that
+// message's notice.
 interface OwedText {
   readonly text: string;
   readonly room: string;
   readonly id: number;
+  readonly notice: MessageNotice;
+}
+
+// The notice each text a row gets for `message` carries.
+export function noticeOf(message: RoomMessage): MessageNotice {
+  const postKind = message.userWord
+    ? undefined
+    : POST_NOTICE_KINDS.find((kind) => kind === message.kind);
+  return {
+    id: `chatroom:${message.room}#${message.id}`,
+    from: message.from.name,
+    kind: postKind ?? 'note',
+    summary: firstLine(message.body, NOTICE_SUMMARY_MAX),
+  };
 }
 
 function addresses(message: RoomMessage, participant: Participant): boolean {
@@ -169,10 +202,12 @@ function isLinePost(
 // that reports to it) carries the whole message instead, and reaches a running
 // turn at once. A worker's question, blocker, handoff or result to its resting
 // manager starts the manager by `send`, unless the user stopped it. Every
-// other wake or post for a busy or resting session is owed to it: it leads the
-// next message chat writes to start a turn there (the send prefix), and what
-// is still owed and unread at the session's next idle turn end goes by `send`.
-// A read that leaves an owed message read drops its text.
+// other wake or post for a busy or resting session is owed to it: chat is told
+// its notice at once, it leads the next message chat writes to start a turn
+// there (the send prefix), and what is still owed and unread at the session's
+// next idle turn end goes by `send`. Every text carries its message's notice
+// (`noticeOf`). A read that leaves an owed message read drops its text and
+// tells chat its notice was taken in.
 export function startDelivery(deps: DeliveryDeps): Disposable {
   const { room, roster, chat } = deps;
 
@@ -194,22 +229,49 @@ export function startDelivery(deps: DeliveryDeps): Disposable {
     const texts = owed.get(rowId) ?? new Map<string, OwedText>();
     texts.set(owedKey(text), text);
     owed.set(rowId, texts);
+    chat.oweNotice(rowId, text.notice);
   };
 
-  // Removes each of `texts` the row still owes as that same entry.
-  const dropOwed = (rowId: string, texts: readonly OwedText[]): void => {
+  // Removes each of `texts` the row still owes as that same entry; returns
+  // those it removed.
+  const dropOwed = (rowId: string, texts: readonly OwedText[]): OwedText[] => {
     const rowTexts = owed.get(rowId);
     if (rowTexts === undefined) {
-      return;
+      return [];
     }
-    for (const text of texts) {
-      if (rowTexts.get(owedKey(text)) === text) {
-        rowTexts.delete(owedKey(text));
-      }
+    const dropped = texts.filter(
+      (text) => rowTexts.get(owedKey(text)) === text,
+    );
+    for (const text of dropped) {
+      rowTexts.delete(owedKey(text));
     }
     if (rowTexts.size === 0) {
       owed.delete(rowId);
     }
+    return dropped;
+  };
+
+  // The agent read each of `texts` some other way: chat hears its notice
+  // taken in.
+  const takeIn = (rowId: string, texts: readonly OwedText[]): void => {
+    if (isStopped) {
+      return;
+    }
+    for (const text of texts) {
+      chat.takeInNotice(rowId, text.notice.id);
+    }
+  };
+
+  // Each of `texts` whose message the row's main agent has read, in order.
+  const readOf = async (
+    rowId: string,
+    texts: readonly OwedText[],
+  ): Promise<OwedText[]> => {
+    const mainAgent = roster.participant(rowId, null);
+    const unread = await Promise.all(
+      texts.map((text) => room.isUnread(mainAgent, text.room, text.id)),
+    );
+    return texts.filter((_text, index) => !unread[index]);
   };
 
   // Drops each of `texts` whose message the row's main agent has read.
@@ -217,11 +279,8 @@ export function startDelivery(deps: DeliveryDeps): Disposable {
     rowId: string,
     texts: readonly OwedText[],
   ): Promise<void> => {
-    const mainAgent = roster.participant(rowId, null);
-    const unread = await Promise.all(
-      texts.map((text) => room.isUnread(mainAgent, text.room, text.id)),
-    );
-    dropOwed(rowId, texts.filter((_text, index) => !unread[index]));
+    const read = await readOf(rowId, texts);
+    takeIn(rowId, dropOwed(rowId, read));
   };
 
   // Owes `texts` again, ahead of what was owed since, then drops those read
@@ -251,19 +310,24 @@ export function startDelivery(deps: DeliveryDeps): Disposable {
       return null;
     }
     return {
-      text: texts.map(({ text }) => text).join('\n\n'),
-      delivered: () => dropOwed(rowId, texts),
+      text: '',
+      noticed: texts.map(({ notice, text }) => ({ notice, text })),
+      delivered: () => {
+        dropOwed(rowId, texts);
+      },
       returned: () => oweAgain(rowId, texts),
     };
   };
 
-  const send = (rowId: string, text: string): void => {
+  const send = (rowId: string, text: OwedText): void => {
     if (isStopped) {
       return;
     }
-    chat.send(rowId, { text, images: [] }).catch((error: unknown) => {
-      deps.log(`chatroom wake not sent to ${rowId}: ${errorText(error)}`);
-    });
+    chat
+      .send(rowId, { text: text.text, images: [], notice: text.notice })
+      .catch((error: unknown) => {
+        deps.log(`chatroom wake not sent to ${rowId}: ${errorText(error)}`);
+      });
   };
 
   // Starts a resting manager with the post; a start that fails owes it.
@@ -272,7 +336,7 @@ export function startDelivery(deps: DeliveryDeps): Disposable {
       return;
     }
     chat
-      .send(rowId, { text: text.text, images: [] })
+      .send(rowId, { text: text.text, images: [], notice: text.notice })
       .catch((error: unknown) => {
         deps.log(`chatroom wake not sent to ${rowId}: ${errorText(error)}`);
         if (!isStopped) {
@@ -295,6 +359,7 @@ export function startDelivery(deps: DeliveryDeps): Disposable {
       isTaken = await chat.sendIntoTurn(rowId, {
         text: text.text,
         images: [],
+        notice: text.notice,
       });
     } catch (error: unknown) {
       deps.log(
@@ -305,7 +370,7 @@ export function startDelivery(deps: DeliveryDeps): Disposable {
       return;
     }
     if (isIdle(rowId)) {
-      send(rowId, text.text);
+      send(rowId, text);
     } else {
       owe(rowId, text);
     }
@@ -349,6 +414,7 @@ export function startDelivery(deps: DeliveryDeps): Disposable {
 
   const heard = async (message: RoomMessage): Promise<void> => {
     const lines = deps.reportingLines();
+    const notice = noticeOf(message);
     const rows = roster
       .sessions()
       .filter(({ rowId }) => chat.profileOf(rowId) !== null);
@@ -362,13 +428,14 @@ export function startDelivery(deps: DeliveryDeps): Disposable {
         text: wake.text,
         room: message.room,
         id: message.id,
+        notice,
       };
       const wakesRestingManager =
         !isRunning(rowId) &&
         !isUserStopped(rowId) &&
         isReporterPost(message, rowId, mainAgent, lines, MANAGER_WAKING_KINDS);
       if (isIdle(rowId)) {
-        send(rowId, wake.text);
+        send(rowId, text);
       } else if (wake.line && isRunning(rowId)) {
         void deliverIntoTurn(rowId, text);
       } else if (wakesRestingManager) {
@@ -380,23 +447,21 @@ export function startDelivery(deps: DeliveryDeps): Disposable {
   };
 
   // At an idle turn end: every owed text still unread, by `send`, oldest
-  // first.
+  // first; the rest the agent read in the meantime.
   const sendOwed = async (rowId: string): Promise<void> => {
     const texts = owed.get(rowId);
     if (texts === undefined) {
       return;
     }
     owed.delete(rowId);
-    const mainAgent = roster.participant(rowId, null);
     const entries = [...texts.values()];
-    const unread = await Promise.all(
-      entries.map((text) => room.isUnread(mainAgent, text.room, text.id)),
-    );
-    entries.forEach((text, index) => {
-      if (unread[index]) {
-        send(rowId, text.text);
+    const read = await readOf(rowId, entries);
+    takeIn(rowId, read);
+    for (const text of entries) {
+      if (!read.includes(text)) {
+        send(rowId, text);
       }
-    });
+    }
   };
 
   const listeners = [
