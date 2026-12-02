@@ -293,17 +293,20 @@ describe('buildLayoutCard', () => {
   });
 });
 
-// A round of two questions whose first carries a review callout, open and
-// active.
+// A round of two questions and one finding, the first question and the
+// finding each carrying a review callout, open and active.
 function calloutRound(): RoundState {
-  const presented = presentedRound('r1');
+  const presented = presentedRound('r1', { findings: [finding('Delta')] });
   return apply(initialState([], presented.sessionId), {
     type: 'formShown',
     form: {
       ...presented,
       round: {
         ...presented.round,
-        callouts: [{ kind: 'question', index: 1, text: 'Check **this**' }],
+        callouts: [
+          { kind: 'question', index: 1, text: 'Check **this**' },
+          { kind: 'finding', index: 1, text: 'Check **this**' },
+        ],
       },
     },
   }).forms[0];
@@ -322,34 +325,45 @@ describe('buildCard callout', () => {
     vi.unstubAllGlobals();
   });
 
-  // Breaks if the callout lands on the wrong item, away from the head, or is
-  // lost on a card a layout draws with no head.
+  // Breaks if the callout lands on the wrong item, inside the head (between a
+  // finding's kind tag and its badges), or is lost on a card a layout draws
+  // with no head.
   it.each([
     {
-      case: 'a card with a head',
+      case: 'a question card with a head',
       layout: defaultLayout,
+      kind: 'question',
       index: 1,
       calloutAt: 'after the head',
     },
     {
+      case: 'a finding card with a head and badges',
+      layout: defaultLayout,
+      kind: 'finding',
+      index: 1,
+      calloutAt: 'after the badges',
+    },
+    {
       case: 'a card with no head',
       layout: HEADLESS_QUESTION_LAYOUT,
+      kind: 'question',
       index: 1,
       calloutAt: 'first',
     },
     {
       case: 'an item with no callout',
       layout: defaultLayout,
+      kind: 'question',
       index: 2,
       calloutAt: 'none',
     },
-  ])('buildCard_Callout_ $case', ({ layout, index, calloutAt }) => {
+  ])('buildCard_Callout_ $case', ({ layout, kind, index, calloutAt }) => {
     const card = asFake(
       buildLayoutCard(
         { name: 'mine', layout },
         asHtml(new FakeElement('div')),
         calloutRound(),
-        { kind: 'question', index },
+        { kind, index },
         index - 1,
         fakeCardDeps(createFormsContributions()),
       ).built.element,
@@ -362,7 +376,10 @@ describe('buildCard callout', () => {
       return;
     }
     const at = classes.indexOf('item-callout');
-    expect(at).toBe(calloutAt === 'first' ? 0 : classes.indexOf('item-head') + 1);
+    const headEnd = classes.indexOf(
+      calloutAt === 'after the badges' ? 'verdict' : 'item-head',
+    );
+    expect(at).toBe(calloutAt === 'first' ? 0 : headEnd + 1);
     expect(callouts).toHaveLength(1);
     expect(
       callouts[0].children.map((child) => [child.className, child.textContent]),

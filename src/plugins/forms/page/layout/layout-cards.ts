@@ -190,7 +190,9 @@ function buildCard(
 }
 
 // The round's callout on `item`, when it has one, drawn in `cardElement`
-// after its own `header.item-head`, else as its first child.
+// after the whole head of the card: its `header.item-head` and, on a finding,
+// the `section.verdict` with the origin and severity badges, whichever comes
+// last; as its first child when the card draws neither.
 function insertCallout(
   cardElement: HTMLElement,
   round: Round,
@@ -207,14 +209,16 @@ function insertCallout(
     element('span', 'item-callout-label', 'Review callout'),
     element('div', 'item-callout-text', callout.text),
   );
-  const head = [...cardElement.children].find(
+  const headParts = [...cardElement.children].filter(
     (child) =>
-      child.tagName === 'HEADER' && child.classList.contains('item-head'),
+      (child.tagName === 'HEADER' && child.classList.contains('item-head')) ||
+      (child.tagName === 'SECTION' && child.classList.contains('verdict')),
   );
-  if (head === undefined) {
+  const headEnd = headParts[headParts.length - 1];
+  if (headEnd === undefined) {
     cardElement.prepend(box);
   } else {
-    cardElement.insertBefore(box, head.nextElementSibling);
+    cardElement.insertBefore(box, headEnd.nextElementSibling);
   }
 }
 

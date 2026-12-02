@@ -84,7 +84,7 @@
   font-size: var(--wg-text-12);
 }
 
-/* A reviewing session's callout on the item, under its head. */
+/* A reviewing session's callout on the item, under the card's whole head. */
 :where(.form-tab) .item-callout {
   border-left: var(--wg-indicator-width) solid var(--wg-accent);
   margin-bottom: var(--wg-space-3);
