@@ -369,6 +369,12 @@ plugin features need.
   MCP tools today. The command needs a name other than `auri`: the user's harness takes that command name
   (`wigley-harness/docs/direction.md` in the `ai` repo). Source session: Claude Code 54f5371c-c3cb-4a34-bee8-bf218fc06e72 in ~/Documents/ai.
 
+- **The checklist edit gate lets Bash edits through** — *needs a feature plan*: `agent-plugin/hooks/hooks.json` gates only
+  `Edit|Write|MultiEdit|NotebookEdit`, so an edit through `sed`, a heredoc or `replace-exact` passes with no list sent.
+  The task-list study (2026-12-02, 101 app sessions) saw one never-sent list in 74 compacted sessions, and gating Bash
+  would deny reads or need a guess at which commands edit. Options: gate Bash commands that match known edit tools,
+  drop the gate, or leave it. Source: Checklist Fix Plan, Decided notice.
+
 ## Platform and packaging
 
 What Windows support and installers need.

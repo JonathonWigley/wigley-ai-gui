@@ -213,7 +213,7 @@ Every skill in `claims` appears in exactly one stage's `skill` trigger: that tri
 | `step` | string | The value `set_workflow_step` names this stage by. Left out, no report enters it. |
 | `inStepper` | boolean | Default `true`. |
 | `slot` | string | Stages that share a slot take one place in the stepper. |
-| `runsTasks` | boolean | The current group's open items draw the stage's status. |
+| `runsTasks` | boolean | The current group's open items draw the stage's status. Removed in `checklist-fix` (planned, not built yet): every stage draws a running item with the flow's state. |
 | `status` | string | `busy` (running while busy, else paused), `finishing` (running while busy, else done), `ready`, `none`. |
 | `finishes` | boolean | Entering it finishes the run and writes the run log line. |
 | `reopens` | boolean | A finishing stage only: a `planChanged` while the flow is here and busy returns the flow to the stage it entered this one from. |

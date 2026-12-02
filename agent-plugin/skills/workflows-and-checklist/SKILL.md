@@ -33,16 +33,25 @@ work's focus clearly changes.
   step of the work as concrete items. Each item is `{ text, done, running? }`.
 - Send the whole list each time: a call replaces the list before it. Add items as new steps appear, tick each as it
   finishes, and mark the item in hand `running: true`. With none marked, the app shows the first open item as running.
-- A separate ask from the user is a new task: send its own checklist in place of the last one.
+- A separate ask from the user is a new task: send its own checklist in place of the last one. Loading a workflow
+  skill (a claim) or a `/clear` also starts a new list: the edit gate asks for it again (planned in `checklist-fix`,
+  not built yet).
+- **A plan run.** Once a plan is read, the plan's tasks are the session's one list: the side pane, the turn-end
+  reminder and the compaction re-show read them, and `wigley:make` ticks them in `plan.md`. Do not send a checklist then;
+  the call changes nothing (planned in `checklist-fix`, not built yet).
 - **A manager session** is the exception while the app shows no initiatives list. It keeps one standing checklist that
   mirrors the open rows of its intake ledger, and it never replaces that list with one task's list: a replaced list
   drops the user's earlier requests.
-  The `managing-workers` skill's Intake section holds the ledger.
+  The `managing-workers` skill's Intake section holds the ledger. Once the app shows the Initiatives section, a manager
+  keeps no task list: its initiatives are its list, and the gate and reminder skip it (planned in `checklist-fix`, not
+  built yet).
 - **The edit gate.** In a session the app started, the `auri` plugin's checklist hook denies the main agent's Edit,
   Write, MultiEdit and NotebookEdit calls until the session has sent a checklist. The denial says so. Send the
   checklist, then make the edit again. A subagent's edits pass, and so does every edit when the app is not reachable.
 - **Turn end.** While the checklist holds open items, the hook reminds the agent once at the end of a turn: tick what
-  finished, or leave the list as it is when the work waits on the user or a later turn.
+  finished, or leave the list as it is when the work waits on the user or a later turn. Planned in `checklist-fix`, not
+  built yet: the reminder comes only after a turn that did work and sent no list, never after a turn that only read a
+  subagent's or worker's result or ended on a form, and it names the item in progress.
 - **After a compaction**, the hook shows the last step and checklist again: the step when the session is on a stage
   `set_workflow_step` names, and the checklist (or the plan's tasks) when one was sent. Report the step and checklist
   that match the work in hand in the same message as the next call.
