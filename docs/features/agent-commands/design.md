@@ -126,7 +126,9 @@ round; the `ConfirmRequest` carries the subject `{ toolName: app command <id>, i
 `forms.confirms` for permission-review's verdict on the card; a cancel, a host abort or any other outcome is a denial, and `run_command` answers `The user denied <id>.` A
 deadline's draft re-opens the same round. A confirm that fails (no forms session for the caller) refuses the command
 with its error text. While a confirm waits, `run_command` refuses every `forms.*` command, so no agent picks Allow for
-the user. The round is saved with the session's other rounds.
+the user. The round is saved with the session's other rounds. It opens as an aside call (`AgentFormOpenOptions.aside`):
+it queues behind the agent's open round as any call does, but a round of the agent's it meets finished stays the one
+the agent's next `collect_last_round` returns, and the Allow round itself is never replayed to a collect.
 
 A risky command from a headless or unattended session is refused at once, with a reason the agent reads, and no
 round opens: nobody answers that session.

@@ -801,6 +801,54 @@ describe('hand-back', () => {
   });
 });
 
+describe('an aside call', () => {
+  // Breaks: a risky command's Allow takes the open form's answers as a
+  // hand-back and drops them, so the agent's collect returns the Allow.
+  it('leaves a finished form it meets for the next collect, as plain answers', async () => {
+    const session = startSession();
+    const first = session.open(NAMING_ARGS, null, live());
+    const naming = presenter.latest();
+    await expireDeadline();
+    await first;
+    presenter.submit(naming.formId, body('choice 2'));
+
+    const handed = await session.open(PLACEMENT_ARGS, null, live(), {
+      aside: true,
+    });
+    const aside = session.open(PLACEMENT_ARGS, null, live(), { aside: true });
+    presenter.submit(presenter.latest().formId, body('allow'));
+    const asideAnswers = await aside;
+    const collected = await session.collect(false, live());
+
+    expect({
+      handedHeading: handed.earlier_heading,
+      asideNote: asideAnswers.note,
+      collectedNote: collected.note,
+      collectedHandedBack: 'earlier_heading' in collected,
+    }).toEqual({
+      handedHeading: 'Naming decisions',
+      asideNote: 'allow',
+      collectedNote: 'choice 2',
+      collectedHandedBack: false,
+    });
+  });
+
+  // Breaks: an aside form replacing the last finished form a collect replays.
+  it('never becomes the form a collect replays', async () => {
+    const session = startSession();
+    const naming = session.open(NAMING_ARGS, null, live());
+    presenter.submit(presenter.latest().formId, body('choice 1'));
+    await naming;
+
+    const aside = session.open(PLACEMENT_ARGS, null, live(), { aside: true });
+    presenter.submit(presenter.latest().formId, body('allow'));
+    await aside;
+    const collected = await session.collect(false, live());
+
+    expect(collected.note).toBe('choice 1');
+  });
+});
+
 describe('the wake', () => {
   const SUBMITTED_TEXT =
     'The user submitted the form "Naming decisions" in the forms app. Call collect_last_form for its answers.';

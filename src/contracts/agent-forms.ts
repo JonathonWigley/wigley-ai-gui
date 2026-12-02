@@ -223,6 +223,15 @@ export interface AgentFormChannel<Form, Body> extends ChannelShape {
   messages: AgentFormMessages<Form, Body>;
 }
 
+// `aside` marks a call the app makes beside the agent's own forms, as a risky
+// command's Allow: it queues as any call does, but its form never becomes the
+// one a collect or a re-send replays, and a finished form it meets, though
+// handed back to it, stays the session's last finished form, so the agent's
+// next collect still returns those answers.
+export interface AgentFormOpenOptions {
+  aside?: boolean;
+}
+
 // One connected session; the app keeps at most one open form of a type per
 // owning session, wherever that form shows.
 export interface AgentFormSession<Payload> {
@@ -246,6 +255,7 @@ export interface AgentFormSession<Payload> {
     args: unknown,
     toolUseId: string | null,
     signal: AbortSignal,
+    options?: AgentFormOpenOptions,
   ): Promise<Payload>;
   // With no form of its own, a collect reopens the session's newest saved form
   // when an earlier connection left it unanswered, as an app quit does, and no

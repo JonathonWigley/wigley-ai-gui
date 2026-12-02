@@ -550,14 +550,14 @@ export function withKnownLayouts(
     startSession: (owner) => {
       const session = service.startSession(owner);
       return {
-        open: (args, toolUseId, signal) => {
+        open: (args, toolUseId, signal, options) => {
           try {
             const known = kinds();
             requireKnownLayouts(known, parseRound(known, args), layoutNames());
           } catch (error) {
             return Promise.reject(error);
           }
-          return session.open(args, toolUseId, signal);
+          return session.open(args, toolUseId, signal, options);
         },
         collect: (wait, signal) => session.collect(wait, signal),
         end: () => session.end(),

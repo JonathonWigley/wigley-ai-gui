@@ -9,6 +9,7 @@ changes for the user.
 ### Fixed
 
 - A form, primer or audio picker that arrives while the user types in a session's chat box waits hidden in the popup bar instead of taking the focus and the rest of the typing.
+- A risky command's Allow prompt no longer swallows the answers to a form the user finishes while the Allow waits: the agent's next `collect_last_round` returns that form's answers, never the Allow.
 
 ## 1.28.0 — 2026-12-02
 

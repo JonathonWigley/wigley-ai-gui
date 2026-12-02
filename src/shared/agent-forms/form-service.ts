@@ -106,6 +106,9 @@ interface OpenForm<Form, Body> {
   // and re-sends of it queued behind an earlier call. A call queued for
   // another form is not one.
   callers: number;
+  // Opened by an aside call (`AgentFormOpenOptions.aside`): its finish never
+  // becomes the session's last finished form.
+  aside: boolean;
 }
 
 // The last form to finish, kept because the reply that carried its answers
@@ -427,7 +430,9 @@ function settle<Form, Body, Payload>(
     handedBack: false,
     autoAnswered: false,
   };
-  session.lastFinished = finished;
+  if (!open.aside) {
+    session.lastFinished = finished;
+  }
   session.open = null;
   session.store.markReturned(open.record);
   return finished;
@@ -976,6 +981,7 @@ function openForm<Form, Body, Payload>(
     closed: false,
     waiters: new Set(),
     callers: 0,
+    aside: false,
   };
   session.shownIds.add(record.id);
   session.open = open;
@@ -1148,10 +1154,13 @@ function requireCallerHostId<Form, Body, Payload>(
 
 // The answers of a finished form no reply has carried, which win over the
 // call's own form: as its answers when it is the call's form, or else handed
-// back so the agent sends its form again.
+// back so the agent sends its form again. An aside call's hand-back is not
+// the agent's, so the form stays the last finished one, returned to the next
+// collect as plain answers.
 function unreturnedFinishedPayload<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   formFingerprint: string,
+  aside: boolean,
 ): Payload | null {
   const handed = takeUnreturnedFinished(session);
   if (handed === null) {
@@ -1160,7 +1169,7 @@ function unreturnedFinishedPayload<Form, Body, Payload>(
   if (handed.fingerprint === formFingerprint) {
     return finishedPayload(session.type, handed);
   }
-  handed.handedBack = true;
+  handed.handedBack = !aside;
   return handedBackFinishedPayload(session.type, handed);
 }
 
@@ -1172,6 +1181,7 @@ async function openParsedForm<Form, Body, Payload>(
   formFingerprint: string,
   args: unknown,
   toolUseId: string | null,
+  aside: boolean,
   signal: AbortSignal,
   host: AbortSignal = signal,
 ): Promise<Payload> {
@@ -1197,7 +1207,7 @@ async function openParsedForm<Form, Body, Payload>(
   ) {
     return finishedPayload(session.type, last);
   }
-  const unreturned = unreturnedFinishedPayload(session, formFingerprint);
+  const unreturned = unreturnedFinishedPayload(session, formFingerprint, aside);
   if (unreturned !== null) {
     return unreturned;
   }
@@ -1206,8 +1216,11 @@ async function openParsedForm<Form, Body, Payload>(
   if (unfinished !== null) {
     return formNotShownPayload(session.type, form, unfinished.form);
   }
-  session.lastFinished = null;
+  if (!aside) {
+    session.lastFinished = null;
+  }
   const opened = openNewForm(session, form, formFingerprint, args, toolUseId);
+  opened.aside = aside;
   return presentOpen(
     session,
     opened,
@@ -1296,6 +1309,7 @@ async function openFormWhenFree<Form, Body, Payload>(
   formFingerprint: string,
   args: unknown,
   toolUseId: string | null,
+  aside: boolean,
   callerHostId: string | null,
   signal: AbortSignal,
 ): Promise<Payload> {
@@ -1332,6 +1346,7 @@ async function openFormWhenFree<Form, Body, Payload>(
       formFingerprint,
       args,
       toolUseId,
+      aside,
       callSignal,
       signal,
     );
@@ -1349,6 +1364,7 @@ async function openFormQueuedOrNow<Form, Body, Payload>(
   earlier: Promise<void> | null,
   args: unknown,
   toolUseId: string | null,
+  aside: boolean,
   signal: AbortSignal,
 ): Promise<Payload> {
   const form = session.type.parse(args);
@@ -1364,6 +1380,7 @@ async function openFormQueuedOrNow<Form, Body, Payload>(
       formFingerprint,
       args,
       toolUseId,
+      aside,
       signal,
     );
   }
@@ -1374,6 +1391,7 @@ async function openFormQueuedOrNow<Form, Body, Payload>(
     formFingerprint,
     args,
     toolUseId,
+    aside,
     callerHostId,
     signal,
   );
@@ -1408,10 +1426,18 @@ function openFormInTurn<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   args: unknown,
   toolUseId: string | null,
+  aside: boolean,
   signal: AbortSignal,
 ): Promise<Payload> {
   const earlier = session.askTurn;
-  const asking = openFormQueuedOrNow(session, earlier, args, toolUseId, signal);
+  const asking = openFormQueuedOrNow(
+    session,
+    earlier,
+    args,
+    toolUseId,
+    aside,
+    signal,
+  );
   const endTurn = () => {
     if (session.askTurn === turn) {
       session.askTurn = null;
@@ -1480,9 +1506,9 @@ async function autoAnswerForm<Form, Body, Payload>(
     open.end === null &&
     open.record.fingerprint === formFingerprint;
   if (resendsUnfinishedOpen) {
-    return openFormInTurn(session, args, toolUseId, signal);
+    return openFormInTurn(session, args, toolUseId, false, signal);
   }
-  const unreturned = unreturnedFinishedPayload(session, formFingerprint);
+  const unreturned = unreturnedFinishedPayload(session, formFingerprint, false);
   if (unreturned !== null) {
     return unreturned;
   }
@@ -1601,13 +1627,14 @@ function startSession<Form, Body, Payload>(
   };
   liveSessions.add(session);
   return {
-    open: (args, toolUseId, signal) =>
+    open: (args, toolUseId, signal, options) =>
       answerUnlessDetached(detach, () => {
         const { autoAnswer } = session;
+        const aside = options?.aside === true;
         return afterHeldAnswers(session, () =>
           autoAnswer?.isOn(session.sessionId)
             ? autoAnswerForm(session, autoAnswer, args, toolUseId, signal)
-            : openFormInTurn(session, args, toolUseId, signal),
+            : openFormInTurn(session, args, toolUseId, aside, signal),
         );
       }),
     collect: (wait, signal) =>
@@ -1853,8 +1880,8 @@ export function afterLoad<Payload>(
     startSession: (owner) => {
       const session = service.startSession(owner);
       return {
-        open: (args, toolUseId, signal) =>
-          loaded.then(() => session.open(args, toolUseId, signal)),
+        open: (args, toolUseId, signal, options) =>
+          loaded.then(() => session.open(args, toolUseId, signal, options)),
         collect: (wait, signal) =>
           loaded.then(() => session.collect(wait, signal)),
         end: () => session.end(),
