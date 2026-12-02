@@ -361,7 +361,7 @@ Critical path: 03 → 06 → 07 → 13 → 14 → 10 → 11 → 12 (02 → 05 �
 - [x] [README, changelog, AGENTS.md and skill](10-readme-skill.md) — after every build task but 20
 
 ### Wave 10
-- [ ] [A manager closes its worker](20-manager-closes-worker.md) — after 18, 10 (10 creates the skill this task edits)
+- [x] [A manager closes its worker](20-manager-closes-worker.md) — after 18, 10 (10 creates the skill this task edits)
 - [x] [A worker's question, blocker or handoff reaches its manager](24-worker-asks-reach-manager.md) — after 22
 
 ### Wave 11
@@ -396,6 +396,7 @@ Review base: ded611a0
 - 23 · opus-high · adc0223f · Diff read; npm run typecheck clean; npm test -- src/plugins/chat/ src/plugins/managers/ src/plugins/chatroom/ scripts/readme-coverage.test.mts: 88 files, 3190 passed. · concerns: A worker closed while resting keeps its queued release line (one map entry per closed worker); link-notes copies stop-reports' sendIntoTurn-else-send pattern (one helper later); formatter not run (lint:fix at the gate); resume keeps the first system prompt, so task 12 checks a resumed worker gets the note at its turn start.
 - 10 · opus-medium · a0c87d0c · Diff read: skill read whole against the tools and texts; readme coverage 240 passed; styles, changelog and boundary checks pass. · concerns: npm run lint's layer check fails on files this run added (agent-form-fakes.test-support.ts imports src/contracts; forms start.test.ts imports chat contract; managers page start.test.ts imports the fakes): fix at the gate; oxfmt may reflow AGENTS.md and README lines (lint:fix at the gate).
 - 24 · standard · afc937a2 · Diff read: isLinePost gains the worker-ask case (reportsTo(sender) === row, addressed, WAKING_KINDS); npm test -- delivery.test.ts 36 passed; typecheck clean (vitest typecheck). · concerns: none beyond: delivery.test linePost_ByState gained an isWorkerAsk field on every row
+- 20 · deep · d9f40af1 · Diff read: closeExemption checks the six conditions in order with the task's reason; wired beside makeExemption with one hoisted held reader; skill section added. typecheck clean; npm test -- src/plugins/managers/main/ 170 passed. · concerns: The resting-worker row cannot catch a dropped !info.running check (a resting idle row passes the idle clause anyway). The start.test counts only undisposed exemptions, since startPart's restart leaves disposed ones in the fake's array.
 ### Contract changes
 - 13: stopReportText gains a required flow: Pick<SessionFlow,'workflow'|'stage'> | null field for the workflow line; no other task calls it.
 - 15: sessions seam grows SidebarSection.nestedLine?: SessionPart, SessionRowInput.slim, RowKit.slimLine and a line argument to SessionsParts.row (as planned; a contract change to the sessions seam other plugins can use) · consumers: 09, 11

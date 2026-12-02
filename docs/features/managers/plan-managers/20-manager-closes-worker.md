@@ -1,6 +1,6 @@
 # 20 — A manager closes its own worker, and the retro queues
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · it adds a second exemption to the risky-command gate, read from chat's session state, forms' held slot
 and the sessions close guards; a wrong check lets an agent close a working session with no Allow
@@ -167,3 +167,5 @@ pass, and `scripts/readme-coverage.test.mts` passes under `npm test` (no tool, s
 Commit:    one commit for the group
 
 ## Proof
+
+Commit d9f40af1 · proof: Diff read: closeExemption checks the six conditions in order with the task's reason; wired beside makeExemption with one hoisted held reader; skill section added. typecheck clean; npm test -- src/plugins/managers/main/ 170 passed. · concerns: The resting-worker row cannot catch a dropped !info.running check (a resting idle row passes the idle clause anyway). The start.test counts only undisposed exemptions, since startPart's restart leaves disposed ones in the fake's array.
