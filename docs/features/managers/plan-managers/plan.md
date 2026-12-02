@@ -332,9 +332,9 @@ Critical path: 03 → 06 → 07 → 13 → 14 → 10 → 11 → 12 (02 → 05 �
 - [x] [Forms review hold and manager tools](06-forms-review.md) — after 02, 03
 
 ### Wave 3
-- [ ] [Form popups queue per session](04-popup-queue.md) — after 03, 06 (both edit `src/plugins/forms/contract.ts`)
-- [ ] [Managers page: section, tags, commands](07-managers-page.md) — after 02, 05, 06
-- [ ] [Board names the manager](08-board-manager.md) — after 05
+- [x] [Form popups queue per session](04-popup-queue.md) — after 03, 06 (both edit `src/plugins/forms/contract.ts`)
+- [x] [Managers page: section, tags, commands](07-managers-page.md) — after 02, 05, 06
+- [x] [Board names the manager](08-board-manager.md) — after 05
 
 ### Wave 4
 - [ ] [First render sign-off](09-render-signoff.md) — after 04, 07
@@ -362,6 +362,9 @@ Review base: ded611a0
 - 03 · deep · 9ff4cc52 · diff read: every Produces item present (PresentedAgentForm owner fields, AgentFormRoute/Routing/HeldAgentForm, AgentFormHolds, answeredBy, answered_by); wave 1 typecheck passes · concerns: eight caller test files outside Files gained 'user' and owner fields; formatting needs lint:fix; it.each rows with expects in closures; a moved form re-shows at its last saved draft until 04
 - 05 · deep · df162397 · diff read: contract (ManagersState, slot, ManagersReleased, events, channel with released), manifest, main part, MANAGER_REVIEW_NOTE present; registered in main.ts and manifests.ts; compile with wave 2 · concerns: manifest gains settingInfo {} (definePlugin needs it); start tests seed managers.json through harness.restart; released fires with workers 0 (07 toasts only when >0); no demo step until 07; title map duplicates sessions' titles()
 - 06 · deep · 4ad2c6db · diff read: pass_round/answer_round in formsTools, HeldRound + formsHeldSlot in forms/contract.ts, presenterRouting in shared/agent-forms; wave 2 typecheck clean; worker ran the 10 touched test files (392 pass) · concerns: self-test row counts unverified; pass_round recommend_action on a question refuses naming missing recommend; heldRound_HoldMoves expects the hand-off twice where the spec says one; worker fixed answersResult answeredBy args and describe-time finding parses after a compile failure
+- 04 · hard · 7d313c20 · diff read: session-forms queue (formsOfSession, ownersShownElsewhere, sessionPaneView, closedUnsaved), session-form-popups mount/sync, ownerSessionId on PresentedRound/OpenRound, readAudio keyed by formId; wave 3 typecheck clean · concerns: 7 test files edited outside Files to compile; popupFormOf exported beyond Produces; second-form popup test asserts [add, open] not open twice; a form closed mid-save carries savingRevision; forms-view queue test assumes roundView.element is the mounted root
+- 07 · deep · c7e4f370 · diff read: managers page part, foot, layouts, three commands and binds, picker scope, demo steps, self-test; worker fixed 2 test row types; wave 3 typecheck clean; worker ran src/plugins/managers tests (103 pass) · concerns: managers.layout README row has no description; rowParts positive rows depend on the base kit under the fake DOM; long lines hand-wrapped (lint:fix may reformat); docs/features/managers/design.md line 22 still says not built yet (task 10/11)
+- 08 · standard · dbd239bd, 77195c19 · diff read: BoardRow.manager, BoardInputs.managers, managerNames from managers.state, refreshEveryRoom; worker fixed 1 test row type; wave 3 typecheck clean; worker ran src/plugins/chatroom tests (455 pass) · concerns: managersStateSlot published in the test harness without the owning plugin declared — passed
 ### Contract changes
 ### Rulings
 - 01: prepareLaunch test adopts prepared.adopt rather than adoptRun(), so a starter leaking from prepareLaunch would show · group 01
@@ -374,5 +377,7 @@ Review base: ded611a0
 - 03: isUserSubmitted covers reviewer answers · group 03
 - Scope addition (Harness 3429): task 13's stop report gains a workflow line (workflow id and stage from workflow.flows), so a manager sees a worker reach plan ready; task 10's skill gains the plan-to-make section. The approvals default (3427) and a risky-command exemption for clear-and-make wait on the user's answers (question 3438 to Harness).
 - 05: released fires also with 0 workers; the page toasts only when workers > 0 · group 05
+- 3438 answered by the user (Harness 3464, 3466): Q1 choice 1 — a manager answers every unblock or approval with no approves tag by default and reports each; approves items reach the user pre-filled; the Answers forms switch stays, off by default, for design and scope questions only. Q2 choice 1 — the Allow is skipped only when a manager runs clear-and-make on its own linked worker at planReady; a new task builds that seam.
+- User's form flow (Harness 3464, 3467) and rule 10 (3456): the user's answers to a passed form stop at the manager for review before release to the worker; both manager stops are general hook points and the switch is one behaviour on the first. How the callout, the hook registry and the answer_round gate work is asked in 3517; the new tasks wait on that answer, and waves 3-5 go on.
 ### Review rounds
 ### Test gate

@@ -1,6 +1,6 @@
 # 13 — Worker stop reports
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · it joins chat's turn events, chat's entries, forms' held slot and the sessions close guards through an
 async send into another session's running turn

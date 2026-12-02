@@ -1,6 +1,6 @@
 # 08 — Board names the manager
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · one new board field fed from a slot exactly as `unity-pool.snapshot` feeds `clone`; no lifecycle
 Wave: 3 · Depends on: 05
@@ -92,3 +92,5 @@ Done when: compiles (`npm run typecheck`), `npm run lint` passes, the chatroom t
 Commit:    one commit for the group
 
 ## Proof
+
+Commit dbd239bd, 77195c19 · proof: diff read: BoardRow.manager, BoardInputs.managers, managerNames from managers.state, refreshEveryRoom; worker fixed 1 test row type; wave 3 typecheck clean; worker ran src/plugins/chatroom tests (455 pass) · concerns: managersStateSlot published in the test harness without the owning plugin declared — passed

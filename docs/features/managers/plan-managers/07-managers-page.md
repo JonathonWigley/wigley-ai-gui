@@ -1,6 +1,6 @@
 # 07 — Managers page: section, tags, commands
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · lifecycle: section re-add, tag and activity cleanup on stop, and page and main async via the channel (a
 demo state main publishes to the page, a rejected invoke through a toast and a rethrow) (ruling C13)
@@ -315,3 +315,5 @@ The `nested-worker` screenshot also shows the plain-row rule of decision 10: no 
 and no row but the worker draws a project chip.
 
 ## Proof
+
+Commit c7e4f370 · proof: diff read: managers page part, foot, layouts, three commands and binds, picker scope, demo steps, self-test; worker fixed 2 test row types; wave 3 typecheck clean; worker ran src/plugins/managers tests (103 pass) · concerns: managers.layout README row has no description; rowParts positive rows depend on the base kit under the fake DOM; long lines hand-wrapped (lint:fix may reformat); docs/features/managers/design.md line 22 still says not built yet (task 10/11)

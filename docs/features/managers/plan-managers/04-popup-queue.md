@@ -1,6 +1,6 @@
 # 04 — Form popups queue per session
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · changes the shared page form lifecycle three plugins use, and the audio picker's read key
 Wave: 3 · Depends on: 03, 06 (06 also edits `src/plugins/forms/contract.ts`; this task builds on its version)
@@ -203,3 +203,5 @@ Done when: compiles (`npm run typecheck`), `npm run lint` passes, the tests abov
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 7d313c20 · proof: diff read: session-forms queue (formsOfSession, ownersShownElsewhere, sessionPaneView, closedUnsaved), session-form-popups mount/sync, ownerSessionId on PresentedRound/OpenRound, readAudio keyed by formId; wave 3 typecheck clean · concerns: 7 test files edited outside Files to compile; popupFormOf exported beyond Produces; second-form popup test asserts [add, open] not open twice; a form closed mid-save carries savingRevision; forms-view queue test assumes roundView.element is the mounted root

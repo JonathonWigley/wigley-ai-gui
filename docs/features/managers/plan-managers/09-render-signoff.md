@@ -1,6 +1,6 @@
 # 09 — First render sign-off
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · judges a look against the approved mock and edits layout CSS on the user's feedback
 Wave: 4 · Depends on: 04 (its popup status shows in the stills), 07
