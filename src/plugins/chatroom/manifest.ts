@@ -5,7 +5,7 @@ import { definePlugin } from '../../shared/define-plugin';
 // an idle app-run agent a message is for, and writes each room's view and
 // board to the `chatroom.rooms` slot. It names `sessions` for the tools, hooks,
 // rows and names, `chat` for the agents' streams and wakes, and `workflow` for
-// the board's finished stages, and reads `unity-pool` for the board's clones.
+// the board's finished stages, and reads `unity-pool` for the board's clones and `managers` for each session's manager.
 // Its page adds Chatroom mode, the unread badge under each session row and the
 // row's `asks you` activity, naming `sessions` for the rows. `openThreadRow`
 // is the click on a thread row (`<room>\n<thread>`) and `openRowRoom` the
@@ -19,7 +19,7 @@ export const chatroomManifest = definePlugin({
     main: ['sessions', 'chat', 'workflow'],
     page: ['sessions'],
   },
-  reads: { main: ['unity-pool'], page: [] },
+  reads: { main: ['unity-pool', 'managers'], page: [] },
   commands: {
     showMode: {
       label: 'chatroom (again: toggle the side bar)',

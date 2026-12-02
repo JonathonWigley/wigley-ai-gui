@@ -47,6 +47,7 @@ function inputs(fields: Partial<BoardInputs> = {}): BoardInputs {
     git: new Map(),
     claims: [],
     touches: [],
+    managers: new Map(),
     ...fields,
   };
 }
@@ -416,6 +417,22 @@ describe('buildBoard', () => {
       ],
     });
     expect(onlyRow(board).claims).toEqual([own, subagent]);
+  });
+
+  it.each<{
+    name: string;
+    managers: Map<string, string>;
+    expected: string | null;
+  }>([
+    { name: 'a worker row', managers: new Map([['A', 'Boss']]), expected: 'Boss' },
+    {
+      name: 'another row is the worker',
+      managers: new Map([['B', 'Boss']]),
+      expected: null,
+    },
+    { name: 'no managers', managers: new Map(), expected: null },
+  ])('manager: $name → $expected', ({ managers, expected }) => {
+    expect(onlyRow(inputs({ managers })).manager).toBe(expected);
   });
 });
 

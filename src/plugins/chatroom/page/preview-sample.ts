@@ -60,6 +60,7 @@ const BOARD: BoardRow[] = [
     unpushedPaths: ['src/shop/model.ts'],
     unpushedMore: 0,
     claims: [CLAIM],
+    manager: null,
   },
   {
     rowId: PEER_ROW,
@@ -74,6 +75,7 @@ const BOARD: BoardRow[] = [
     unpushedPaths: null,
     unpushedMore: 0,
     claims: [],
+    manager: null,
   },
 ];
 

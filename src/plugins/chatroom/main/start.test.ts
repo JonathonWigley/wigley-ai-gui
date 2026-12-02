@@ -28,6 +28,7 @@ import {
   type ToolResult,
   type ToolSession,
 } from '../../sessions/contract';
+import { managersStateSlot } from '../../managers/contract';
 import { sessionRow } from '../../sessions/contract.test-support';
 import { unityPoolSnapshotSlot } from '../../unity-pool/contract';
 import {
@@ -563,6 +564,16 @@ describe('chatroomMainPart', () => {
       expected: 'this',
     },
     {
+      source: 'the managers slot',
+      act: ({ harness }) =>
+        harness.state.publish(managersStateSlot).set({
+          managers: { rB: { answersForms: false } },
+          workers: { rA: 'rB' },
+        }),
+      read: (row) => row.manager,
+      expected: 'Peer',
+    },
+    {
       source: 'a fileWritten agent event',
       before: ({ changedByRoot }) => {
         changedByRoot['/r/rA'] = ['a.ts'];
@@ -621,6 +632,35 @@ describe('chatroomMainPart', () => {
     const board = chatroom.roomView('game')?.board ?? [];
     expect(board.map(({ rowId }) => rowId)).toEqual(['rA']);
     expect(row.read(board[0])).toEqual(row.expected);
+  });
+
+  it('board_ManagerRenamed_RefreshesItsWorkersRooms', async () => {
+    const chatroom = startChatroom();
+    chatroom.harness.state.publish(managersStateSlot).set({
+      managers: { rB: { answersForms: false } },
+      workers: { rA: 'rB' },
+    });
+    chatroom.harness.emit('sessions.connected', {
+      ...agentSession('rA'),
+      owned: true,
+    });
+    await settle();
+    try {
+      TITLES.rB = 'Peer renamed';
+      chatroom.harness.state
+        .publish(sessionsRowsSlot)
+        .set('rB', sessionRow('rB'));
+      await settle();
+      chatroom.harness.advance(GIT_READ_WINDOW_MS);
+      await settle();
+
+      const board = chatroom.roomView('game')?.board ?? [];
+      expect(board.find(({ rowId }) => rowId === 'rA')?.manager).toBe(
+        'Peer renamed',
+      );
+    } finally {
+      TITLES.rB = 'Peer';
+    }
   });
 
   it('rebuilds_InOrder', async () => {

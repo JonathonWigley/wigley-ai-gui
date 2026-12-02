@@ -63,6 +63,7 @@ function boardRow(rowId: string, name: string): BoardRow {
     unpushedPaths: null,
     unpushedMore: 0,
     claims: [],
+    manager: null,
   };
 }
 

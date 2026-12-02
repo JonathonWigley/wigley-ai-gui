@@ -450,6 +450,7 @@ describe('chatroom_board', () => {
       unpushedPaths: null,
       unpushedMore,
       claims: [],
+      manager: null,
     });
     const rows = [
       row('rA', 'Lead', 50, 3),

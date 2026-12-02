@@ -86,7 +86,7 @@ const READ_TOOL: ToolDefinition = {
 const BOARD_TOOL: ToolDefinition = {
   name: 'chatroom_board',
   description:
-    "The board of this project's chatroom, or of another project's with `room`: each live session's state (working, idle, waiting, done, connected), folder, branch, pool clone, uncommitted files with the session that wrote each, unpushed changes and claims.",
+    "The board of this project's chatroom, or of another project's with `room`: each live session's state (working, idle, waiting, done, connected), folder, branch, pool clone, uncommitted files with the session that wrote each, unpushed changes, claims, and the manager session it reports to.",
   inputSchema: {
     type: 'object',
     properties: {

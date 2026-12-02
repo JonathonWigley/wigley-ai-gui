@@ -7,6 +7,7 @@ import {
   type RowActivitySource,
   type SessionTitles,
 } from '../../sessions/contract';
+import type { ManagersState } from '../../managers/contract';
 import type { PoolSnapshot } from '../../unity-pool/contract';
 import type { SessionFlow } from '../../workflow/contract';
 import type { BoardRow } from '../contract';
@@ -89,6 +90,7 @@ interface Inputs {
   flows?: SessionFlow[];
   activities?: Map<string, RowActivitySource[]>;
   pools?: PoolSnapshot | null;
+  managers?: ManagersState | null;
 }
 
 function feedOver(inputs: Inputs = {}): BoardFeed {
@@ -104,6 +106,7 @@ function feedOver(inputs: Inputs = {}): BoardFeed {
     stageFinishes: (candidate) => candidate.stage === FINISHING_STAGE,
     activities: () => inputs.activities ?? new Map(),
     pools: () => inputs.pools ?? null,
+    managers: () => inputs.managers ?? null,
     claims: async () => [],
     log: (line) => logs.push(line),
   });
@@ -179,6 +182,7 @@ describe('createBoardFeed', () => {
           },
         ],
       },
+      managers: { managers: { rA: { answersForms: false } }, workers: { rB: 'rA' } },
     });
     feed.noteTouched('rA', 'main', ['/r/c2/src/a.ts']);
     feed.noteTouched('rC', 'main', ['/r/c2/src/c.ts']);
@@ -202,6 +206,20 @@ describe('createBoardFeed', () => {
       number: 2,
       holder: 'other',
     });
+    expect(rowOf(rows, 'rB').manager).toBe('Alpha');
+    expect(rowOf(rows, 'rA').manager).toBeNull();
+  });
+
+  it.each([
+    { name: 'a manager in another room', workers: { rB: 'rC' }, worker: 'rB', expected: 'Gamma' },
+    { name: 'a manager the roster lacks', workers: { rA: 'rZ' }, worker: 'rA', expected: 'session rZ' },
+  ])('rows_ManagerNamedByTheRoster: $name', async ({ workers, worker, expected }) => {
+    const feed = feedOver({
+      managers: { managers: {}, workers },
+    });
+    await trackAll(feed, ['rA', 'rB', 'rC']);
+
+    expect(rowOf(feed.rows('a'), worker).manager).toBe(expected);
   });
 
   it('refresh_ThrottlesAndForgets: three refreshes inside the window read git twice', async () => {

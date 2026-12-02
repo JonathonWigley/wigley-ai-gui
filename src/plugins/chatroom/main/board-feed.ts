@@ -8,6 +8,7 @@ import { isSameJson } from '../../../shared/json';
 import { createListeners } from '../../../shared/listeners';
 import type { ChatSessionInfo } from '../../chat/contract';
 import type { RowActivitySource } from '../../sessions/contract';
+import type { ManagersState } from '../../managers/contract';
 import type { PoolSnapshot } from '../../unity-pool/contract';
 import type { SessionFlow } from '../../workflow/contract';
 import type { BoardRow, Claim } from '../contract';
@@ -26,7 +27,7 @@ import type { Roster } from './roster';
 export const GIT_READ_WINDOW_MS = 2_000;
 
 // `chat` is chat's session slot, keyed by row id; `activities` sessions'
-// activity slot, keyed by row id; `pools` unity-pool's snapshot.
+// activity slot, keyed by row id; `pools` unity-pool's snapshot; `managers` the managers plugin's state.
 export interface BoardFeedDeps {
   readonly roster: Pick<Roster, 'sessions' | 'roomOf' | 'participant'>;
   readonly tracker: TouchTracker;
@@ -49,6 +50,7 @@ export interface BoardFeedDeps {
   stageFinishes(flow: SessionFlow): boolean;
   activities(): ReadonlyMap<string, readonly RowActivitySource[]>;
   pools(): PoolSnapshot | null;
+  managers(): ManagersState | null;
   claims(room: string): Promise<readonly Claim[]>;
   readonly log: PluginLog;
 }
@@ -149,6 +151,16 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
     return sessions;
   };
 
+  const managerNames = (): Map<string, string> =>
+    new Map(
+      Object.entries(deps.managers()?.workers ?? {}).map(
+        ([workerId, managerId]) => [
+          workerId,
+          roster.participant(managerId, null).name,
+        ],
+      ),
+    );
+
   const rows = (room: string): BoardRow[] =>
     buildBoard(
       {
@@ -163,6 +175,7 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
         git: gitStates,
         claims: claimsByRoom.get(room) ?? [],
         touches: tracker.touches(),
+        managers: managerNames(),
       },
       paths,
     );

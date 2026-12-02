@@ -103,6 +103,7 @@ function shopRoom(
         unpushedPaths: null,
         unpushedMore: 0,
         claims: [],
+        manager: null,
       },
     ],
     claims: [],

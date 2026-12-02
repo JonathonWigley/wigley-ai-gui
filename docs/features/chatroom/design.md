@@ -93,6 +93,7 @@ One row per session in the room, kept by the app rather than posted, so it canno
   Claude sessions. A changed path no session touched shows as unattributed.
 - **unpushed changes** — the paths the branch's unpushed commits change, from `services.git`.
 - **claims** — below.
+- **manager** — the name of the session's manager, from `managers.state`; null for a session no manager holds.
 
 `chatroom_board` returns it in one call, so "is the other session done?" and "whose edits are these?" need no message.
 

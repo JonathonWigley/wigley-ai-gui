@@ -49,7 +49,8 @@ export interface Touch {
 // sessions of every room; `chat` and `flows` are keyed by row id, `git` by
 // `GitFolderState.root`. `stageFinishes` is true for a flow whose stage
 // finishes its workflow's run; `waitingOnUser` holds the rows with an open
-// question to the user.
+// question to the user. `managers` maps each worker's row id to its manager's
+// name.
 export interface BoardInputs {
   readonly room: string;
   readonly now: number;
@@ -62,6 +63,7 @@ export interface BoardInputs {
   readonly git: ReadonlyMap<string, GitFolderState>;
   readonly claims: readonly Claim[];
   readonly touches: readonly Touch[];
+  readonly managers: ReadonlyMap<string, string>;
 }
 
 type BoardPaths = Pick<Paths, 'samePath' | 'segmentsBelow'>;
@@ -119,6 +121,7 @@ function buildRow(
         claim.holder.rowId === session.rowId &&
         claim.expiresAt > inputs.now,
     ),
+    manager: inputs.managers.get(session.rowId) ?? null,
   };
 }
 

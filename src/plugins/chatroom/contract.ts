@@ -215,7 +215,9 @@ export interface BoardFile {
 // `codex`), never a label; null when none is known. `uncommitted` and
 // `unpushedPaths` list their first files in plain string order, and the
 // `More` counts give the files left out. `unpushedPaths` is null when the
-// clone has no upstream or the board has no git state for it.
+// clone has no upstream or the board has no git state for it. `manager` is
+// the name of the session's manager, as the board names that session; null
+// for a session no manager holds.
 export interface BoardRow {
   readonly rowId: string;
   readonly name: string;
@@ -229,6 +231,7 @@ export interface BoardRow {
   readonly unpushedPaths: readonly string[] | null;
   readonly unpushedMore: number;
   readonly claims: readonly Claim[];
+  readonly manager: string | null;
 }
 
 // Copies the room out to a cloud service and brings the user's replies back.

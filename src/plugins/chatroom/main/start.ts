@@ -22,6 +22,7 @@ import {
   sessionsMainKey,
   sessionsRowsSlot,
 } from '../../sessions/contract';
+import { managersStateSlot } from '../../managers/contract';
 import { unityPoolSnapshotSlot } from '../../unity-pool/contract';
 import { workflowFlowsSlot, workflowMainKey } from '../../workflow/contract';
 import {
@@ -92,6 +93,7 @@ export const chatroomMainPart: MainPart<typeof chatroomManifest> = {
     const activitySlot = api.state.read(sessionsActivitySlot);
     const flowsSlot = api.state.read(workflowFlowsSlot);
     const poolSlot = api.state.read(unityPoolSnapshotSlot);
+    const managersSlot = api.state.read(managersStateSlot);
     const roomsSlot = api.state.publish(chatroomRoomsSlot);
 
     const roster = createRoster({ sessions });
@@ -120,6 +122,7 @@ export const chatroomMainPart: MainPart<typeof chatroomManifest> = {
       stageFinishes: (flow) => workflow.stageFinishes(flow),
       activities: () => activitySlot.all(),
       pools: () => poolSlot.get() ?? null,
+      managers: () => managersSlot.get() ?? null,
       claims: (roomName) => serviceFor(roomName).claims(roomName),
       log,
     });
@@ -380,20 +383,25 @@ export const chatroomMainPart: MainPart<typeof chatroomManifest> = {
     api.events.on('chat.turnFinished', ({ sessionId }) =>
       refreshRowRoom(sessionId),
     );
+    const refreshEveryRoom = (): void => {
+      for (const { rowId } of roster.sessions()) {
+        refreshRowRoom(rowId);
+      }
+    };
     rowsSlot.on((rowId) => {
       if (roster.has(rowId)) {
         noteRoom(rowId);
         refreshRowRoom(rowId);
       }
+      if (managersSlot.get()?.managers[rowId] !== undefined) {
+        refreshEveryRoom();
+      }
     });
     chatSlot.on(refreshRowRoom);
     activitySlot.on(refreshRowRoom);
     flowsSlot.on(refreshRowRoom);
-    poolSlot.on(() => {
-      for (const { rowId } of roster.sessions()) {
-        refreshRowRoom(rowId);
-      }
-    });
+    poolSlot.on(refreshEveryRoom);
+    managersSlot.on(refreshEveryRoom);
 
     for (const row of rowsSlot.all().values()) {
       connect({
