@@ -214,7 +214,7 @@ Critical path: 02 → 04 → 07 → 08
 - [x] [The session list from the ledger; set_workflow_checklist removed](07-ledger-list.md) — after 03, 04, 05
 
 ### Wave 4
-- [ ] [Doc re-read](08-doc-re-read.md) — after 01, 03, 07
+- [x] [Doc re-read](08-doc-re-read.md) — after 01, 03, 07
 - [ ] [Final verification](09-final-verification.md)
 
 ## Run log
@@ -229,6 +229,7 @@ Review base: 6351c1e4
 - 05 · hard · f4f55536 · diff read: SessionTask, IntakeRun, parseSessionTasks, readSessionTasks, sessionLedgerPath, PlatformPrograms.intake with candidates present; wave 2 typecheck passed · concerns: node-processes.test.ts edited outside the file list (PlatformPrograms literal); parse does not check ledger; no CHANGELOG (internal until 07); oxfmt not run
 - 06 · standard · 4efe08f31 (ai) · diff read: five skills name no set_workflow_checklist (git grep empty over marketplace and wigley-agents/tools), gate fixture changed, manifests 3.15.0; gate test parses · concerns: none
 - 07 · deep · bc3207b5, d0d0d2f8 · diff read; wave 3 typecheck passed after the test-row type fix (d0d0d2f8) · concerns: plan-watch had no timer debounce to copy; WorkflowHooks does not exist, so foldTasks went on WorkflowSelfTestHooks; turn-work.test.ts and AGENTS.md edited outside the file list; README does not say the app needs intake on PATH
+- 08 · standard · 32c02475 (app), 4452505e6 (ai) · diff read; the three Done-when greps are empty in both repos; doc-only, so the wave has nothing to compile · concerns: README.md (app) Requirements gained an intake bullet outside the file list; feature-contributions design.md ~818 SessionFlow sketch still lists only checklistReported; workflow/design.md role lists summarized from turnRoles sites; scheduled-tasks offline row removed without reading offline code
 ### Contract changes
 - 04 planIsList(flow): boolean → type predicate 'flow is PlanListFlow' (PlanListFlow exported) · why: the pane reads flow.plan.progress without a cast · consumers: 07
 - 04 planItems as planned, plus exported planItemGroups(progress, format): PlanItemGroup[] (the pane's groups() mapping) that planItems flattens · why: the pane needs group numbers · consumers: 04 pane, 07
@@ -256,5 +257,8 @@ Review base: 6351c1e4
 - The hook refreshes only for a session with a flow · group 07
 - A running item with a null id falls back to the open count in the reminder · group 07
 - A manager keeps no list, per managing-workers · group 07
+- No follow-up removed: the headless-note follow-up reworded to name set_workflow_step/set_workflow_plan · group 08
+- workflow/design.md hook bullet says no workflow sets tracksChecklist false yet; the Managers Gaps Plan updates the line when base and the Manager flow land · group 08
+- workflows-and-checklist SKILL.md already matched (07 rewrote it), no edit · group 08
 ### Review rounds
 ### Test gate

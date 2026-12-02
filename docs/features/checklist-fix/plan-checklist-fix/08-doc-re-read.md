@@ -1,6 +1,6 @@
 # 08 — Doc re-read
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: standard · doc-only re-read against committed code
 Wave: 4 · Depends on: 01 (drops the runsTasks rows once 01 removed the field), 03, 07
@@ -43,3 +43,5 @@ set_workflow_checklist -- docs agent-plugin README.md ':!docs/features/checklist
 Commit: one commit per repo.
 
 ## Proof
+
+Commit 32c02475 (app), 4452505e6 (ai) · proof: diff read; the three Done-when greps are empty in both repos; doc-only, so the wave has nothing to compile · concerns: README.md (app) Requirements gained an intake bullet outside the file list; feature-contributions design.md ~818 SessionFlow sketch still lists only checklistReported; workflow/design.md role lists summarized from turnRoles sites; scheduled-tasks offline row removed without reading offline code
