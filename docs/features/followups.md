@@ -659,7 +659,9 @@ User-facing features, those other work builds on first.
   asynchronously (`request_user_input_async`) while working on other parts, and stops only for scope changes,
   blockers, user decisions or destructive actions. Proposed shape:
   `auri:forms` names when an agent may work between collects: work no open question can change, never an edit an
-  answer could undo. The wake already tells the session when the user submits. Test: run three Medium sessions
+  answer could undo. The wake already tells the session when the user submits. The seam it tests is `wait: false`
+  on `ask_round`, built by the forms-queue plan (`docs/features/forms-queue/`): the call returns at once with outcome
+  `open` and a `round_id`, and the wake names that `round_id` for `collect_last_round`. Test: run three Medium sessions
   whose rounds leave independent work, and compare their wall time and any work an answer undid against runs that
   wait. Adopt it when the time saved holds and nothing needs redoing. Accepted in planning-execution watch
   2026-11-24 (`~/wigley-agents/factories/planning-execution-watch/ledger/INDEX.md`).

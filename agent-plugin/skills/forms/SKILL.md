@@ -27,8 +27,15 @@ with a mock of each option when the question decides a look.
 - The `auri` server's `ask_round` tool sends a form and waits for the answers. It takes `heading` (one line naming
   what the form settles), `overview` (one or two short sentences: the work underway, then what this form focuses
   on), an optional `layout`, and the lists `questions`, `findings` and `notices`. A form holds at least one item.
-- The `auri` server's `collect_last_round` tool re-attaches to the open form, or returns the last finished form's
-  answers again. It takes an optional `wait` boolean.
+- `ask_round` also takes an optional `wait` boolean, `true` when left out. With `wait: false` the call returns at
+  once with outcome `open` and the form's `round_id`, and the form stays open in the user's popup beside the
+  session's other open forms. Every send from a manager session returns at once this way, whatever `wait` says.
+- The `auri` server's `collect_last_round` tool takes an optional `round_id` and an optional `wait` boolean. With
+  `round_id` it re-attaches to that form while it is open, or returns its answers once it is finished. Without
+  `round_id` it returns the oldest finished form not yet returned, one form per call, and its `next` names how many
+  more finished forms wait; with none waiting, it re-attaches to the oldest open form (in a session that sends at once, it never waits), or returns the last finished form's
+  answers again.
+- Every result that names a form carries its `round_id`.
 - The tool rejects a malformed item with an error that names each field at fault. Fix every field it names and send
   again.
 - The full contract — every field, limit, layout, the saved form files and the relay — is
@@ -81,7 +88,8 @@ on the card. Each field reads naturally after the one above it.
 - **`approves`** — tag each choice whose pick approves an action the harness gates (in Claude Code, an action auto
   mode blocks without the user's own approval) with that exact action in plain words, naming the target as the call will
   ("push `main` to origin past PR protection"), in one line. The card shows the line under the choice. On submit, in
-  a session the app started, the app posts it into the running turn as the user's own message. An answer whose
+  a session the app started, the app posts it as the user's own message: into the running turn when a call waits on
+  the form, else in the wake that names the form ([Outcomes](#outcomes)). An answer whose
   `approval_posted` is true needs no separate approval in chat. One whose `approval_posted` is false posted nothing:
   ask for the approval in a one-line chat message before the gated call.
 - **`kind`** — tag every question with what it decides. The app reads it to
@@ -158,16 +166,21 @@ Notices ride in a form already being sent. With no form to send, they go in the 
 | `outcome`           | The caller                                                                                                                                                                                                                                |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `submitted`         | Reads the answers.                                                                                                                                                                                                                        |
+| `open`              | The form is open and no call waits on it (`wait: false`, or a manager session). Carries on with work no answer can change. When the wake names the form's `round_id`, calls `collect_last_round` with that `round_id`.                    |
 | `draft`             | Calls `collect_last_round`, again after every `draft`, however many come back in a row: a draft is the user still writing. A `draft` whose `next` says the form was not opened has no answers: send the same form again with `ask_round`. |
 | `cancelled`         | Leaves the form closed and reports what it settled.                                                                                                                                                                                       |
 | `needs_manual_open` | Sends the same form again with `ask_round` once. On a second one, tells the user the `summary`'s reason and asks the form in the reply (Written fallback).                                                                                |
 | `auto_answered`     | Reads each pick as its own, lists each as a Decided notice in the reply, and sends no more forms while the session stays headless (Headless).                                                                                             |
 | `no_round`          | Sends the same form again with `ask_round`; the user's saved answers fill in.                                                                                                                                                             |
 
+- Only a call that waits returns `draft`, and the `draft` row above holds for each such call.
 - A result carrying `earlier_heading` holds the answers to that earlier form. Read them as that form's answers,
-  then send the current form again.
+  then send the current form again. A call that returns `open` never carries `earlier_heading`.
 - **The wake.** In a session the app started, a submit or cancel that no call waits for sends the session a message
-  naming the tool to call (`collect_last_round`). Call it.
+  naming the form's `round_id`: `The user submitted the form "<heading>" (round_id <id>) in the forms app. Call
+  collect_last_round with round_id "<id>" for its answers.` Call `collect_last_round` with that `round_id`. When the
+  user picked an `approves` choice, the `Approved in form:` line follows on the lines after it. For a form that
+  returned `open`, the wake is how its answers arrive.
 - A call that fails, or a reply that was lost, is not an absent tool: call `collect_last_round` first and read its
   outcome by the table, since the lost reply may have handed back an earlier form.
 

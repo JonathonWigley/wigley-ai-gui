@@ -9,8 +9,9 @@
 - **Initiatives** — a manager's asks, read from the intake tool's state, never written by the app.
 - **The Manager flow** — the base flow on a manager row: its stages and its tag.
 - **The manager's side pane** — the Initiatives and Worker chat sections in a manager session's own hub.
-- **Forms through a manager** — the presenter route, its hook points, the review hold, `pass_round`, the hold on the
-  user's answers and the answers switch.
+- **Forms through a manager** — the presenter route, its hook points, the open forms and popup order, the review
+  hold until reviewed and its reminder, `pass_round`, the hold on the user's answers, the answers switch, and the
+  managers plugin's seam for the send rule and the reminder.
 - **Model and effort** — what a tag sets on a manager's session.
 - **Worker stop reports** — what a manager gets when a worker stops.
 - **The manager's chat and notifications** — only the user and the manager in its chat; what reached the manager,
@@ -177,24 +178,35 @@ other. They sit right after the workflow pane (order 21 and 22), before Skills a
   the user's earlier decisions at `after-user`; the pointer and the nudge command at `turn-end`. The pointer's text
   is `MANAGER_REVIEW_NOTE` (`src/plugins/managers/main/review-note.ts`); forms and the stop report only add each
   hook's line.
-- **The agent-forms service** keeps every rule keyed on the owning session: one open form per owner, the deadline,
-  re-attach, hand-back, the wake and the `Approved in form:` line into the worker's own turn. Only the popup moves:
-  a presented form carries both `sessionId` (the popup's session) and `ownerSessionId`. A session's popup holds
-  several forms one at a time, oldest first, and moves to the next when one ends. An Allow prompt goes ahead of them
-  (below).
+- **The agent-forms service** keeps every rule keyed on the owning session: the owner's open forms, the deadline,
+  re-attach, hand-back, the wake and the `Approved in form:` line into the worker's own turn. An owner holds several
+  open forms through sends that return at once (outcome `open`); a call that waits still waits until no form of its
+  owner is open. Only the popup moves: a presented form carries both `sessionId` (the popup's session) and
+  `ownerSessionId`.
+- **Popup order**: a session's popup holds several forms, one active at a time. An Allow prompt leads (below), then
+  the forms oldest first, the manager's own forms and its workers' forms in one order. The user moves between them
+  with the tab strip in the popup's header and the next and previous form keys
+  (`docs/features/session-popups/design.md` § Look); when the active form ends, the next one in that order shows.
+  The row mark (`Form from …`, `answer`) follows the same order.
 - **The review hold**: a round from a worker whose route `reviews`, while the manager's process runs, does not show.
   Forms sends the manager a chat message — into its running turn, else queued — naming the worker, the round id,
   each item with its recommendation, the `before-user` hook lines and the tools to call next. A manager that is not
   running, or that has no chat profile, gets the form shown at once, with no message. A route change (a link ending, the manager's process
   ending) shows each held form where the new route says.
-- **Release per form**: forms sends each hand-off by chat's `sendForReview`, which resolves with the number of the
-  manager's turn that took the message in (`docs/features/agent-chat/design.md` § Chat plugin, Turn numbers). Each held round and
-  each held answers record that turn. When that turn ends and the form is still held (the manager called no
-  `pass_round`, `answer_round`, `release_round` or `return_round` for it), forms releases that one form: a held round
-  shows to the user in the manager's popup at once, as when the manager is not running, and held answers go on to
-  the worker unchanged. Every other hold stays: one whose hand-off a later turn takes in, and one from another
-  worker. A hand-off chat never delivers (the agent dropped it, or the manager's process ended first) releases its
-  form at once, so a held form never waits with no way out.
+- **Held until reviewed**: a held round stays held until the manager calls `pass_round` or `answer_round` for it,
+  and held answers until it calls `release_round` or `return_round`, or until the manager's process stops. A turn
+  end releases nothing, so a manager that sends its own form and ends its turn loses no hand-off. When the process
+  stops, a held round shows to the user in the manager's popup at once, as when the manager is not running, and held
+  answers go on to the worker unchanged. A hand-off chat never delivers (the agent dropped it, or the manager's
+  process ended first) releases its form at once, so a held form never waits with no way out.
+- **The reminder**: forms sends each hand-off by chat's `sendForReview`, which resolves with the number of the
+  manager's turn that took the message in (`docs/features/agent-chat/design.md` § Chat plugin, Turn numbers). Each
+  entry of the `forms.held` slot records it as `handedOffTurn`, null until a turn takes the hand-off in. When a
+  manager's turn ends and leaves held forms it took in unreviewed, the managers plugin sends the manager one message:
+  `Worker forms wait for your review: <list>. Review each with pass_round or answer_round (before the user) or
+  release_round or return_round (after the user). This reminder comes once per form.`, each entry of `<list>` being
+  `"<heading>" from <worker title> (round_id <id>)`, joined with `; `. A form already named in a reminder is never
+  named again; a turn end with no newly unreviewed hold sends nothing.
 - **The Allow prompt is never held**: a risky command's Allow prompt from a worker shows in the manager's popup
   first, ahead of any form already open there, and only the user answers it; the review tools cannot reach it. The
   worker's open form keeps its slot while the Allow waits (`docs/features/permission-review/design.md` § The confirm
@@ -210,8 +222,8 @@ other. They sit right after the workflow pane (order 21 and 22), before Skills a
   message with the user's picks and the form note. It calls `release_round` (round id) to send them on unchanged,
   or `return_round` (round id and one callout per item it questions) to show the form to the user again, with the
   answers as the draft and each callout on its item. The manager cannot change an answer. A manager whose process
-  stops releases all its held answers unchanged; the end of the turn that took an `after-user` hand-off in releases
-  those answers alone (release per form, above). When the answers are not held
+  stops releases all its held answers unchanged; a turn end releases none (held until reviewed, above). When the
+  answers are not held
   (the manager is not running), the manager gets a one-line copy of them. The copy goes by `chat.send`, so it wakes
   a resting manager: by design until a queue holds messages for a resting manager's next wake (a follow-up).
 - **The answers switch** (`Answers forms`, per manager): one line in the `before-user` hand-off says whether the
@@ -220,6 +232,16 @@ other. They sit right after the workflow pane (order 21 and 22), before Skills a
   action, so an approval is always the user's own. The manager's answers pre-fill the form the user sees; when every
   item is answered, the worker's call returns the manager's answers at once, marked as the reviewer's (the saved
   field `answered_by` is `'user'` or `'reviewer'`).
+- **The manager's own forms never block** (decision D32): every `ask_round` from a manager session returns at once
+  with outcome `open` and the form's `round_id`, so worker hand-offs and stop reports reach the manager while the
+  user answers. When the user finishes a form, the wake names its round id, and the manager collects it with
+  `collect_last_round` and that round id.
+- **The send rule and the reminder sit behind the managers plugin's seam**: the forms plugin knows no manager. It
+  exports `FormsMainExports.sendsAtOnce(rule)`, which makes every send of a session a rule returns true for return
+  at once, and publishes the `forms.held` slot with each hold's `handedOffTurn`. The `managers` plugin registers the
+  rule for manager rows and reads `forms.held` at each manager turn end to send the reminder. Forms and manager
+  wakes stay app features (decision D5), but because the manager-facing parts read only these two seams, a manager
+  on the harness side can take them over later without a change to forms.
 
 ## Model and effort
 

@@ -13,6 +13,8 @@ description: "Running worker sessions as a manager session in the Auri app: the 
 - **A form hand-off** — reading a worker's held form and passing it with `pass_round`.
 - **Answering a form** — which items `answer_round` may answer, and the `approves` rule.
 - **The user's answers** — `release_round`, `return_round`, the answer copy and `answered_by`.
+- **Held forms and the reminder** — a held form waits for your review, and the one reminder a turn end sends.
+- **Your own forms** — sends that return at once, and collecting each form when the wake names it.
 - **When a worker stops** — the stop report, a nudge with `chat.sendTo`, or a form to the user.
 - **Moving a worker from plan to make** — the stage action a manager runs on its own worker.
 - **Closing a worker** — `sessions.closeSession` on a finished worker, which queues its retro.
@@ -31,7 +33,8 @@ the user's goals. It answers only what the user lets it answer, and it reports e
 goes to the user. A good run: the user answers clear forms in one session, and no worker waits without a next step.
 
 The tools are the `auri` server's `pass_round`, `answer_round`, `release_round`, `return_round`, `set_worker_rules`,
-`start_session`, `run_command`, `list_commands`, `chatroom_board`, `chatroom_read`, `chatroom_post` and `ask_round`.
+`start_session`, `run_command`, `list_commands`, `chatroom_board`, `chatroom_read`, `chatroom_post`, `ask_round` and
+`collect_last_round`.
 
 ## Speaking for your workers
 
@@ -139,8 +142,8 @@ items: read that file. The worker's slim row draws no `at manager` label: its do
 4. Call `pass_round` with `round_id` and, in `items`, one entry per changed recommendation. Send no `items` when every
    recommendation stands. Use `note` for one short line the user needs about the whole form.
 
-The form then shows in this session's popup, headed `Form from <worker>`. When this session's turn ends and the form is
-still held, the app shows it to the user without the review.
+The form then shows in this session's popup, headed `Form from <worker>`. A form you have not passed or answered stays
+held for you (Held forms and the reminder).
 
 ## Answering a form
 
@@ -160,7 +163,8 @@ When `answer_round` answers every item, the worker's call returns your answers a
 
 ## The user's answers
 
-The user's answers to a form you passed stop at you before the worker gets them. They wait only while your process runs and your turn has not ended: when your turn ends or your process stops, the app sends them on to the worker unchanged. So release or return them before your turn ends. The app sends a message:
+The user's answers to a form you passed stop at you before the worker gets them. They stay held until you release or
+return them, or until your process stops (Held forms and the reminder). The app sends a message:
 `The user answered the form from "<worker>" (row <id>): round <round id>, "<heading>".`, then the answers and an
 instruction to check them.
 
@@ -179,6 +183,28 @@ on it as the user's decision for that worker.
 A saved form or a result marked `answered_by: reviewer` holds the manager's own answers, never the user's. Never
 report or record those answers as the user's decision.
 
+## Held forms and the reminder
+
+A worker's form held for your review, and the user's answers held for your review, stay held until you review them:
+`pass_round` or `answer_round` for a form, `release_round` or `return_round` for answers. A turn end releases
+nothing, so you may end a turn with a hand-off still unreviewed. When your process stops, the app shows each held
+form to the user without the review and sends each held answer on to its worker unchanged.
+
+When one of your turns ends and leaves a hand-off it took in unreviewed, the app sends you one reminder:
+`Worker forms wait for your review: <list>.`, each entry naming the form's heading, its worker and its `round_id`,
+then the review tools to call. The reminder comes once per form. Review each form it names, in this turn or a later
+one: the worker waits until you do.
+
+## Your own forms
+
+Your own `ask_round` never holds your turn. Every send from a manager session returns at once with outcome `open`
+and the form's `round_id`, so worker hand-offs and stop reports reach you while the user answers. Several of your
+forms can be open at once: the user moves between them in your popup.
+
+Never wait in `collect_last_round`. Keep managing. When the user submits or cancels a form, the app wakes this
+session with a message naming its `round_id`; call `collect_last_round` with that `round_id` and act on the answers.
+When the user picked an `approves` choice, the wake carries the `Approved in form:` line (`auri:forms` § Outcomes).
+
 ## When a worker stops
 
 When a worker finishes its turn or its process ends, the app sends the manager a stop report:
@@ -193,7 +219,7 @@ Read the lines, then do one of these:
   queues behind a running turn. A `chatroom_post` does not start a resting worker.
 - **The worker needs a decision only the user can make**, or `chat.sendTo` refuses the worker with
   `no chat session` (a connected terminal row): ask the user with your own form (`ask_round`). Your row shows
-  `needs you`.
+  `needs you`, and you keep managing until the wake names the form (Your own forms).
 - **The worker's work is done**: go on to its follow-ups (Follow-ups, below).
 
 ## Moving a worker from plan to make
