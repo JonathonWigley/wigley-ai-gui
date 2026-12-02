@@ -1,6 +1,6 @@
 # 18 — Clear-and-make with no Allow on a manager's own worker
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · it opens a hole in the risky-command gate across agent-commands, managers and the workflow slots, through
 an async caller lookup, and a wrong check lets an agent skip the user's Allow
@@ -95,14 +95,15 @@ Decisions:
   The reason: `manager "<manager title>" runs the ${stage.auto} action of its worker "<worker title>" at stage
   <flow.stage>`, titles by 05's title rule (`titleOf`). Today this answers true only for
   `workflow.wigley-large-clearAndMake` on a worker at `planReady`.
-- **OPEN QUESTION: the stage's `auto` action, or the names `planReady` and `clearAndMake`.** The user named stage
+- **Decided by the user (Harness 3734, choice 1): the stage's `auto` action, not the names `planReady` and `clearAndMake`.** The user named stage
   `planReady` and the clear-and-make action. Those ids come from one plugin's `auri.json`; no app code outside tests
   names them, and the repo's Boundary rule keeps every personal binding in `auri.json`. The plugin's `planReady`
   stage declares `"auto": "clearAndMake"`: the action the app itself runs on that stage when `workflow.autoStart`
   lists the workflow. Recommended: exempt the target's current stage's `auto` action (condition 3–4 above). It
   matches the user's route exactly with today's plugins, and names neither id. The other choice: compare
   `flow.stage === 'planReady'` and the action id `'clearAndMake'` literally, which names one plugin's ids in app
-  code. If the user picks the literals, replace conditions 3–4 with those two comparisons and keep the rest.
+  code. The user picked the `auto` action and knows that an edit to a workflow file then widens what a manager runs
+  with no Allow. Build conditions 3–4 as written.
 - **`MakeExemptionDeps`** (exported):
   ```ts
   export interface MakeExemptionDeps {

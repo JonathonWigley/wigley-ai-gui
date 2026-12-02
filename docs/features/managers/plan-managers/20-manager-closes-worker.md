@@ -71,7 +71,10 @@ Decisions:
   The reason, verbatim: `manager "<manager title>" closes its idle worker "<worker title>"`, titles by `title(rowId)`
   (`titleOf`). Agent-commands writes it into its log line and the `run_command` reply (task 18):
   `Ran sessions.closeSession with no Allow: manager "<manager title>" closes its idle worker "<worker title>".`
-- **OPEN QUESTION: when does the close ask the user's Allow?** Harness suggested: refuse or ask when the worker has a
+- **Decided by the user (Harness 3734, choice 1): the recommendation below.** The user's note, verbatim: "but i
+  wouldn't expect a manager to be trying to close a busy worker to begin with". So the skill section tells the manager
+  to close only a worker that is idle with its work pushed; the Allow on a busy worker is the backstop, not a normal
+  route. The question as it was asked: **when does the close ask the user's Allow?** Harness suggested: refuse or ask when the worker has a
   running turn or holds uncommitted or unpushed work; run with no Allow when the worker is idle and its work is
   pushed. What the app can check (from the tree):
   - Running turn, subagents, background tasks, compaction: yes, from `chat.session` (condition 5).

@@ -411,5 +411,6 @@ Review base: ded611a0
 - 19: the ReportingLines comment names no role (boundary rule) in place of naming managers.state · group 19
 - 16 contract change: PresenterHook.line(event: PresenterHookEvent & { stop: P }) in place of Extract<PresenterHookEvent, { stop: P }>, which is never for before-user and after-user; consumers 17, 18, 21 write hooks the same way · group 16
 - 15: two sessions-view tests stale since an earlier wave were fixed in this group (parentOf guard logs once per draw; tag order uses a non-Tag activity) · group 15
+- Harness 3734 (user): Q1 task 18 exempts the target stage's declared auto action (choice 1; the user knows a workflow file edit widens it). Q2 task 20: an idle worker closes with no Allow, a busy one only with the Allow; the skill says close only an idle worker with its work pushed. Held answers release unchanged in the three Decided cases (no comment).
 ### Review rounds
 ### Test gate
