@@ -54,17 +54,17 @@ import { managersManifest } from '../manifest';
 import { registerDemoSteps } from './demo-steps';
 import { createHubSections, type HubFoldId } from './hub-sections';
 import { readManagersLayout } from './layout/read-managers-layout';
-import { managerFoot, topActivity, workersText } from './manager-foot';
+import { topActivity } from './top-activity';
 import { workerLineFacts, workerLineText } from './worker-line';
 
 type ManagersApi = PageApi<typeof managersManifest, ManagersChannel>;
 
 const SECTION_ID = 'managers';
-const MANAGER_TAG_SOURCE = 'managers';
 const ANSWERS_TAG_SOURCE = 'managers.answers';
 const ACTIVITY_SOURCE = 'managers';
-const MANAGER_TAG: RowTag = { text: 'Manager', tone: 'accent-outline' };
 const ANSWERS_TAG: RowTag = { text: 'Answers forms', tone: 'accent-outline' };
+// What the page logs for a row's tags while it has none.
+const NO_TAGS_TEXT = 'none';
 // A worker whose form waits on its manager's review: over chat's `working` (20), which the worker's waiting
 // `ask_round` holds, under `error` (30) and `needs you` (40). An idle tone draws as quiet text; nothing waits on the
 // user.
@@ -73,8 +73,6 @@ const AT_MANAGER_ACTIVITY: RowActivity = {
   tone: 'idle',
   rank: 25,
 };
-// Before chat's `chat.rowProfile` (-1) on the row's foot line.
-const ROW_PART_ORDER = '-2';
 const LINE_TICK_MS = 1000;
 // The `attach` argument that detaches the row; `''` opens the picker.
 const DETACH_ARG = 'none';
@@ -97,7 +95,7 @@ interface PickerChoice {
   label: string;
 }
 
-// A wrapper sessions handed a row part or a nested line, and the part drawn into it last.
+// A wrapper sessions handed a nested line, and the part drawn into it last.
 interface HeldWrapper {
   wrapper: HTMLElement;
   drawn: DrawnPart<ManagersPart> | null;
@@ -135,32 +133,34 @@ function claimsIn(shape: SectionShape, rowId: string): boolean {
   return shape.managers.includes(rowId) || parentIn(shape, rowId) !== null;
 }
 
-// `Manager`, `Manager, Answers forms`, or `none` for a row that is no manager.
+// `Answers forms` for a manager whose switch is on, else `none`.
 function tagsText(state: ManagersState, rowId: string): string {
-  if (!Object.hasOwn(state.managers, rowId)) {
-    return 'none';
-  }
-  return state.managers[rowId].answersForms
-    ? `${MANAGER_TAG.text}, ${ANSWERS_TAG.text}`
-    : MANAGER_TAG.text;
+  const answersForms =
+    Object.hasOwn(state.managers, rowId) && state.managers[rowId].answersForms;
+  return answersForms ? ANSWERS_TAG.text : NO_TAGS_TEXT;
+}
+
+// `1 worker` or `<n> workers`.
+function workersText(count: number): string {
+  return count === 1 ? '1 worker' : `${count} workers`;
 }
 
 // Draws the Managers section at the top of the side bar: each manager, with its workers nested under it, from the
 // `managers.state` main slot and `sessions.rows`, adding the section again whenever the managers, the links or which
-// of their rows exist change. Tags each manager's row `Manager`, and `Answers forms` while its switch is on; marks a
-// worker whose round `forms.held` holds for review `at manager`; and draws a manager's foot line (its workers and their
-// states, read from `sessions.activity`) under its row, and a worker's line under its slim row as the section's nested
-// line (its model and effort from `chat.controls`, context and spend from `usage.snapshot`, and running time
-// from `chat.session`, ticking each second while it runs), through the `managers.layout` layout. The commands act on
-// the run's target, else its caller's session, else the row in focus, through main, toasting a refusal and rejecting
+// of their rows exist change; the section draws each manager's row brief (`briefTopRows`), so sessions keeps its card
+// high level. Tags a manager session's hub header `Answers forms` while its switch is on (chat's `setHeaderTag`); marks
+// a worker whose round `forms.held` holds for review `at manager`; and draws a worker's line under its slim row as the
+// section's nested line (its model and effort from `chat.controls`, context and spend from `usage.snapshot`, and
+// running time from `chat.session`, ticking each second while it runs), through the `managers.layout` layout.
+// The commands act on the run's target, else its caller's session, else the row in focus, through main, toasting a refusal and rejecting
 // with it; `attach` with `''` opens the manager picker first. Tells main whether each manager row's top activity in
 // `sessions.activity` is Needs you, for its Manager flow stage: every manager at start, a newly tagged one, and each
 // change. Toasts a manager's end when it released any worker. Adds the manager hub's Initiatives section through
 // chat's `addSidePart` (`hub-sections.ts`), redrawn on each change of the managers, `managers.initiatives`, the rows,
 // their activities and the layouts; `toggleHubFold` acts on its run's target, else the focused pane's session
 // (`sessions.active`). Logs
-// the section's counts, each row's tags, each `at manager` mark, each foot line and each worker line when they change,
-// the tick's draws aside. Registers the demo step, whose managers main shows, whose workers show workflow's
+// the section's counts, each manager's tags, each `at manager` mark and each worker line when they change, the tick's
+// draws aside. Registers the demo step, whose managers main shows, whose workers show workflow's
 // sample flows, and whose first manager's hub shows sample initiatives. Stop clears every tag and activity it set.
 export const managersPagePart: PagePart<typeof managersManifest> = {
   manifest: managersManifest,
@@ -203,14 +203,11 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     // The demo step's sample initiatives, by its manager's row, shown in place of the slot's.
     const sampleInitiatives = new Map<string, readonly Initiative[]>();
 
-    // Each row the part tagged, by the tag text last logged for it.
+    // Each manager row the part keeps header tags for, by the tags text last logged for it.
     const tagged = new Map<string, string>();
     // Each row marked `at manager`.
     const atManager = new Set<string>();
-    const feet = new Map<string, HeldWrapper>();
     const lines = new Map<string, HeldWrapper>();
-    // Each manager's foot text last logged.
-    const loggedFeet = new Map<string, string>();
     // Each worker's line text last logged.
     const loggedLines = new Map<string, string>();
     // Each manager row's Needs you, as last told to main.
@@ -234,6 +231,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         claims: (row) => claimsIn(shape, row.sessionId),
         parentOf: (row) => parentIn(shape, row.sessionId),
         nestedLine: workerLinePart,
+        briefTopRows: true,
       });
       const managerCount = shape.managers.filter((id) =>
         shape.present.includes(id),
@@ -365,28 +363,24 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       section = addSection(next);
     };
 
-    // Both tags of a manager with `manager`'s switch, or neither for null.
-    const setTags = (rowId: string, manager: ManagerEntry | null) => {
-      sessions.setRowTag(
-        rowId,
-        MANAGER_TAG_SOURCE,
-        manager === null ? null : MANAGER_TAG,
-      );
-      sessions.setRowTag(
+    // The hub header's `Answers forms` tag of a manager with `manager`'s switch on, none for null or the switch off.
+    const setAnswersTag = (rowId: string, manager: ManagerEntry | null) =>
+      chat.setHeaderTag(
         rowId,
         ANSWERS_TAG_SOURCE,
         manager?.answersForms === true ? ANSWERS_TAG : null,
       );
-    };
 
+    // A row's place in `tagged` marks it a manager, its value the text last logged, so a manager with no tag (`none`)
+    // logs nothing when it is tagged or untagged.
     const followTags = () => {
       const current = state();
       for (const [rowId, manager] of Object.entries(current.managers)) {
-        setTags(rowId, manager);
+        setAnswersTag(rowId, manager);
       }
       for (const rowId of [...tagged.keys()]) {
         if (!Object.hasOwn(current.managers, rowId)) {
-          setTags(rowId, null);
+          setAnswersTag(rowId, null);
         }
       }
       const rowIds = new Set([
@@ -395,14 +389,13 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       ]);
       for (const rowId of rowIds) {
         const text = tagsText(current, rowId);
-        if (text === (tagged.get(rowId) ?? 'none')) {
-          continue;
+        if (text !== (tagged.get(rowId) ?? NO_TAGS_TEXT)) {
+          log(`tags ${titleOf(rowId)}: ${text}`);
         }
-        log(`tags ${titleOf(rowId)}: ${text}`);
-        if (text === 'none') {
-          tagged.delete(rowId);
-        } else {
+        if (Object.hasOwn(current.managers, rowId)) {
           tagged.set(rowId, text);
+        } else {
+          tagged.delete(rowId);
         }
       }
     };
@@ -459,69 +452,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         )
         .map(([workerId]) => workerId);
 
-    const drawFoot = (sessionId: string, holder: HeldWrapper) => {
-      clearWrapper(holder);
-      if (!Object.hasOwn(state().managers, sessionId)) {
-        loggedFeet.delete(sessionId);
-        return;
-      }
-      const input = managerFoot(
-        presentWorkersOf(sessionId),
-        (rowId) => activities.get(rowId) ?? [],
-      );
-      holder.drawn = layoutParts.draw(
-        'managerFoot',
-        holder.wrapper,
-        (part, slot, rollback) => part(slot, input, kitFor(rollback)),
-      );
-      if (loggedFeet.get(sessionId) !== input.text) {
-        loggedFeet.set(sessionId, input.text);
-        log(`foot ${titleOf(sessionId)}: ${input.text}`);
-      }
-    };
-
-    const redrawFeet = () => {
-      if (!isDisposed) {
-        callEach([...feet], ([sessionId, holder]) =>
-          drawFoot(sessionId, holder),
-        );
-      }
-    };
-
-    const redrawParts = () => {
-      if (isDisposed) {
-        return;
-      }
-      callEach<() => void>(
-        [redrawFeet, () => redrawLines([...lines.keys()])],
-        (step) => step(),
-      );
-    };
-
-    const addRowPart = (
-      id: string,
-      held: Map<string, HeldWrapper>,
-      draw: (sessionId: string, holder: HeldWrapper) => void,
-    ) =>
-      sessions.addRowPart({
-        id,
-        build(wrapper, sessionId) {
-          wrapper.style.order = ROW_PART_ORDER;
-          const holder: HeldWrapper = { wrapper, drawn: null };
-          held.set(sessionId, holder);
-          draw(sessionId, holder);
-          return {
-            dispose() {
-              if (held.get(sessionId) === holder) {
-                held.delete(sessionId);
-              }
-              holder.drawn?.dispose();
-              holder.drawn = null;
-            },
-          };
-        },
-      });
-    addRowPart('managers.foot', feet, drawFoot);
+    const redrawAllLines = () => redrawLines([...lines.keys()]);
 
     // The manager's workers whose rows `sessions.rows` holds, in its order.
     const workerRowsOf = (managerId: string) => {
@@ -577,23 +508,22 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       followShape();
       followTags();
       followWaiting();
-      redrawParts();
+      redrawAllLines();
       hub.changed();
     });
     rows.on(() => {
       followShape();
-      redrawParts();
+      redrawAllLines();
       hub.changed();
     });
     activities.on(() => {
       followWaiting();
-      redrawFeet();
       hub.changed();
     });
     initiatives.on(() => hub.changed());
     chatSessions.on((sessionId) => redrawLines([sessionId]));
     controls.on((sessionId) => redrawLines([sessionId]));
-    usage.on(() => redrawLines([...lines.keys()]));
+    usage.on(redrawAllLines);
     heldRounds.on((ownerId, rounds) => followHeld(ownerId, rounds));
 
     api.layouts.show<Layout>({
@@ -603,7 +533,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       userLayout: () => api.settings().layout,
       setLayouts(shown) {
         layoutParts.setLayouts(shown);
-        redrawParts();
+        redrawAllLines();
         hub.changed();
       },
     });
@@ -734,7 +664,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         atManager.clear();
         callEach<() => void>(
           [
-            ...taggedRows.map((rowId) => () => setTags(rowId, null)),
+            ...taggedRows.map((rowId) => () => setAnswersTag(rowId, null)),
             ...markedRows.map(
               (rowId) => () =>
                 sessions.setActivity(rowId, ACTIVITY_SOURCE, null),

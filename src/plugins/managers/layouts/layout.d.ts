@@ -1,8 +1,7 @@
 // The managers layout contract: what a layout in `layouts/managers/<name>/layout.js` draws under the side bar's
-// session rows with. Under a manager's row, in the `managers.foot` row part's wrapper, the app draws one
-// `managerFoot`: its worker count and their states. Under each worker's row, as its section's nested line
-// (`SidebarSection.nestedLine`, part id `managers.workerLine`), the app draws one `workerLine`: its running time or
-// `idle`, context tokens, model and effort. Every other row's wrappers stay empty. In a tagged manager session's hub,
+// session rows with. Under each worker's row, as its section's nested line (`SidebarSection.nestedLine`, part id
+// `managers.workerLine`), the app draws one `workerLine`: its running time or `idle`, context tokens, model and effort.
+// A manager's row is a brief card sessions draws, with no managers part. In a tagged manager session's hub,
 // as the body of its Initiatives section (chat's side part `managers.initiatives`), the app draws one `initiatives`:
 // each open initiative with the workers that have it, then the Parked and Done folds. The app sets
 // `data-layout-owner="managers"` and `data-layout="<name>"` on the element each part returns, `<name>` being the
@@ -10,26 +9,16 @@
 // own parts.
 //
 // The app keeps:
-// - the foot's row part wrapper, ordered before chat's profile on the row's foot line, and the worker line's wrapper,
-//   on the slim worker row's second line;
-// - which rows get a part: a manager's row the foot, a worker's row the line; which sessions get the initiatives: a
-//   tagged manager's, every other session's section drawing nothing and so hidden;
+// - the worker line's wrapper, on the slim worker row's second line;
+// - which rows get a part: a worker's row the line; which sessions get the initiatives: a tagged manager's, every
+//   other session's section drawing nothing and so hidden;
 // - the section's frame, title and summary (`<n> open`), and each worker chip's content, which is the row parts'
 //   `slimBuild`s;
 // - every redraw: on each change of the managers and their links, of the session rows, of the layouts, and of the
-//   rows' activities (the foot and the initiatives); of a worker's chat session and controls, and of the usage
+//   rows' activities (the initiatives); of a worker's chat session and controls, and of the usage
 //   snapshot (the line); of the manager's initiatives and of a fold's toggle (the initiatives); and a one-second tick
 //   while a worker's clock runs (the line).
 import type { BaseKit, DotStatus } from '../../../shared/page/layout-host/kit';
-
-// A manager's foot line. `workers` is how many workers it holds; `states` groups them by the top activity word each
-// shows, `needs you` first, then by rank, highest first, a worker with no activity counted in none; `text` is the
-// line the default draws: `3 workers · 1 needs you · 1 at manager · 1 working`.
-export interface ManagerFootInput {
-  workers: number;
-  states: { word: string; count: number }[];
-  text: string;
-}
 
 // A worker's line, each field null while unknown: `model` and `effort` the shown choices of its controls;
 // `contextTokens` its context; `activeMs` its active time, null while the worker is not working; `spendUsd` its spend,
@@ -99,11 +88,6 @@ export interface ManagersPart {
 // that throws, returns no element appended to `parent`, or appends other nodes beside it is drawn by `default`
 // instead.
 export interface Layout {
-  managerFoot?(
-    parent: HTMLElement,
-    input: ManagerFootInput,
-    kit: ManagersKit,
-  ): ManagersPart;
   workerLine?(
     parent: HTMLElement,
     input: WorkerLineInput,

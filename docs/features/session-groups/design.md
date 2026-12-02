@@ -16,8 +16,9 @@ user keeps several clones of `new-games-prototypes`, one per Unity editor — re
 ## Status
 
 Built, in `src/plugins/sessions/` (the project name in `main/`; the order, recency and favorites modules, the side
-bar view, the layout parts, the fold store `row-folds.ts` and the row tag store `row-tags.ts` in `page/`; the
-layout contract in `layouts/`; the presenter routes in `main/presenter-routes.ts`), `src/main/git/` and
+bar view, the layout parts and the fold store `row-folds.ts` in `page/`; the
+layout contract in `layouts/`; the presenter routes in `main/presenter-routes.ts`), the row tag store
+`src/shared/page/session-tags.ts`, `src/main/git/` and
 `src/contracts/git.ts` (`originRepoName`), `src/shared/page/ui/drag-reorder.ts` and `src/plugins/keymap.ts`.
 
 ## Projects

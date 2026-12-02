@@ -384,7 +384,58 @@ function slimRowInput({
     isPrompted: false,
     prompt: [],
     slim: true,
+    brief: false,
   };
+}
+
+// A top row's input in a section that draws its top rows brief, with `activity`, `marked` and `tags`.
+function briefRowInput({
+  activity,
+  marked,
+  tags,
+}: Pick<SessionRowInput, 'activity' | 'marked' | 'tags'>): SessionRowInput {
+  return {
+    ...slimRowInput({ activity, marked }),
+    sessionId: 'm1',
+    title: 'Docs',
+    label: 'm1',
+    depth: 0,
+    fold: 'open',
+    tags,
+    slim: false,
+    brief: true,
+  };
+}
+
+// A row part whose `build` writes `full <id>`, `slimBuild` `slim <id>` and `briefBuild` `brief <id>`.
+function briefPart(id: string): SessionPart {
+  return {
+    ...slimPart(id),
+    briefBuild(parent) {
+      parent.textContent = `brief ${id}`;
+      return {};
+    },
+  };
+}
+
+// Where a brief row's slim parts holder sits: `trailing` in the title line's trailing cell, `before parts` just before
+// the child holding the row parts, `none` with no holder, else `elsewhere`.
+function briefSlimPartsPlace(row: FakeElement): string {
+  const [holder] = findAll(row, 'session-row-slim-parts');
+  if (holder === undefined) {
+    return 'none';
+  }
+  const parent = holder.parentNode;
+  if (parent?.classList.contains('ui-row-trailing')) {
+    return 'trailing';
+  }
+  const siblings = parent?.children ?? [];
+  const next = siblings[siblings.indexOf(holder) + 1];
+  const holdsParts =
+    next !== undefined &&
+    (next.classList.contains('session-row-parts') ||
+      findAll(next, 'session-row-parts').length > 0);
+  return holdsParts ? 'before parts' : 'elsewhere';
 }
 
 function fail(): never {
@@ -940,6 +991,7 @@ describe('sessions parts', () => {
           isPrompted: prompt.length > 0,
           prompt,
           slim: false,
+          brief: false,
         },
         null,
       );
@@ -1306,7 +1358,7 @@ describe('sessions parts', () => {
         fullParts: ['full a'],
         place: 'none',
         failures: [
-          'layout mine row failed: slimParts on a row that is not slim',
+          'layout mine row failed: slimParts on a row that is neither slim nor brief',
         ],
       },
     },
@@ -1355,6 +1407,196 @@ describe('sessions parts', () => {
         place: slimPartsPlace(element),
         failures: logged.filter((line) => line.includes(' failed: ')),
       }).toEqual(expected);
+    },
+  );
+
+  // Breaks if a brief row draws a part's full build, loses its slim parts or its brief builds, refuses `slimParts`,
+  // loses the chip when a layout leaves it out, or one throwing brief build drops the others.
+  it.each<{
+    case: string;
+    row?: Layout['row'];
+    rowParts: SessionPart[];
+    brief?: boolean;
+    expected: {
+      drawnBy: string;
+      slimParts: string[];
+      rowParts: string[];
+      place: string;
+      failures: string[];
+    };
+  }>([
+    {
+      case: 'default: slim parts on the title line, brief builds in the foot',
+      rowParts: [briefPart('a'), slimPart('b')],
+      expected: {
+        drawnBy: 'default',
+        slimParts: ['slim a', 'slim b'],
+        rowParts: ['brief a'],
+        place: 'trailing',
+        failures: [],
+      },
+    },
+    {
+      case: 'a part with only build draws nothing',
+      rowParts: [textPart('plain', 'full plain'), briefPart('a')],
+      expected: {
+        drawnBy: 'default',
+        slimParts: ['slim a'],
+        rowParts: ['brief a'],
+        place: 'trailing',
+        failures: [],
+      },
+    },
+    {
+      case: 'slimParts placed by a user layout',
+      row: (parent, input, kit) => {
+        const element = kit.el(parent, 'div', 'bare', input.label);
+        kit.slimParts(element);
+        kit.contributedParts(element);
+        return { element };
+      },
+      rowParts: [briefPart('a')],
+      expected: {
+        drawnBy: 'mine',
+        slimParts: ['slim a'],
+        rowParts: ['brief a'],
+        place: 'before parts',
+        failures: [],
+      },
+    },
+    {
+      case: 'both left out: the chip before the parts',
+      row: (parent, input, kit) => {
+        const element = kit.el(parent, 'div', 'bare');
+        kit.el(element, 'span', 'bare-label', input.label);
+        return { element };
+      },
+      rowParts: [briefPart('a')],
+      expected: {
+        drawnBy: 'mine',
+        slimParts: ['slim a'],
+        rowParts: ['brief a'],
+        place: 'before parts',
+        failures: [],
+      },
+    },
+    {
+      case: 'a full row still draws build',
+      rowParts: [briefPart('a')],
+      brief: false,
+      expected: {
+        drawnBy: 'default',
+        slimParts: [],
+        rowParts: ['full a'],
+        place: 'none',
+        failures: [],
+      },
+    },
+    {
+      case: 'briefBuild throws: logged, others draw',
+      rowParts: [
+        { id: 'bad', build: () => ({}), briefBuild: fail },
+        briefPart('a'),
+      ],
+      expected: {
+        drawnBy: 'default',
+        slimParts: ['slim a'],
+        rowParts: ['brief a'],
+        place: 'trailing',
+        failures: ['row part bad failed: broken part'],
+      },
+    },
+  ])(
+    'briefRow_PartsWithBriefBuild ($case)',
+    ({ row, rowParts, brief = true, expected }) => {
+      const store = createPartStore<SessionPart>();
+      for (const part of rowParts) {
+        store.add(part);
+      }
+      const { parts, logged } = sessionsPartsSetup(store);
+      if (row !== undefined) {
+        parts.setLayouts(withUser<Layout>(defaultLayout, { row }));
+      }
+      const briefInput = briefRowInput({
+        activity: null,
+        marked: false,
+        tags: [],
+      });
+
+      const drawn = parts.row(
+        document.createElement('div'),
+        brief ? briefInput : { ...briefInput, brief: false },
+        null,
+      );
+
+      const element = asFake(drawn.built.element);
+      expect({
+        drawnBy: drawn.layoutName,
+        slimParts: findAll(element, 'session-row-slim-part').map(
+          (wrapper) => wrapper.textContent,
+        ),
+        rowParts: findAll(element, 'session-row-part').map(
+          (wrapper) => wrapper.textContent,
+        ),
+        place: briefSlimPartsPlace(element),
+        failures: logged.filter((line) => line.includes(' failed: ')),
+      }).toEqual(expected);
+    },
+  );
+
+  // Breaks if a brief card loses its row tags, shows a Tag or edge for an activity that does not need the user, or
+  // loses the Needs you Tag.
+  it.each<{
+    case: string;
+    activity: SessionRowInput['activity'];
+    marked: boolean;
+    tags: string[];
+    edge: boolean;
+  }>([
+    {
+      case: 'working',
+      activity: { word: 'working', tone: 'running', emphasis: null },
+      marked: false,
+      tags: ['Review'],
+      edge: false,
+    },
+    {
+      case: 'turn finished',
+      activity: { word: 'Turn finished', tone: 'idle', emphasis: null },
+      marked: false,
+      tags: ['Review'],
+      edge: false,
+    },
+    {
+      case: 'marked with no activity',
+      activity: null,
+      marked: true,
+      tags: ['Review', 'Needs you'],
+      edge: true,
+    },
+  ])(
+    'row_BriefRow_TagOnlyWhenItNeedsYou ($case)',
+    ({ activity, marked, tags, edge }) => {
+      const { parts } = sessionsPartsSetup();
+
+      const drawn = parts.row(
+        document.createElement('div'),
+        briefRowInput({
+          activity,
+          marked,
+          tags: [{ text: 'Review', tone: 'info' }],
+        }),
+        null,
+      );
+
+      const row = asFake(drawn.built.element);
+      expect({
+        drawnBy: drawn.layoutName,
+        brief: row.classList.contains('session-row--brief'),
+        tags: findAll(row, 'ui-tag').map((each) => each.textContent),
+        edge: row.className.includes('session-row-edge--'),
+        feet: findAll(row, 'session-row-foot').length,
+      }).toEqual({ drawnBy: 'default', brief: true, tags, edge, feet: 1 });
     },
   );
 

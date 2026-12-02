@@ -340,7 +340,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  (`placement: 'top'`, above Favorites) or after Recent, with rows nested one level under a parent row
                  (`parentOf`, a section's `nestedLine` under each nested row, and a row part's `slimBuild` on a slim row's title line, or drawn elsewhere through the page export `drawSlimParts`; a section's `briefTopRows` draws its top rows as brief cards: the slim parts on the title line over only the parts' `briefBuild`s) that fold and unfold
                  (`row-folds.ts`: `za`, `sessions.listFold`, or a click on the row's chevron, `sessions.foldRowAt`;
-                 the folded rows kept in `uiState`), row tags (`row-tags.ts`: `setRowTag`), `rowInFocus` (the list
+                 the folded rows kept in `uiState`), row tags (`setRowTag`, held in the shared `src/shared/page/session-tags.ts` store), `rowInFocus` (the list
                  cursor's row while the list holds the keys, else the focused pane's session), and `showOnly`, which narrows the side bar to one such section until its handle is disposed —
                  recency order in session-recency.ts, favorite projects in project-favorites.ts, the order in
                  sidebar-order.ts, the drawing in sidebar-view.ts — the pane tree of whole sessions with its split, swap and close commands and the

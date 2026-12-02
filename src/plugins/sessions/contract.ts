@@ -645,11 +645,15 @@ export interface SessionsPlace {
 // `build`; it builds each row part's `slimBuild` instead, on its title line
 // after the tags, under `build`'s rules for a throw and the dispose, a part
 // with none drawing nothing there; `drawSlimParts` builds the same on another
-// plugin's surface.
+// plugin's surface. A brief row (`SidebarSection.briefTopRows`) builds each row
+// part's `slimBuild` on its title line, as a slim row does, and in its foot
+// each part's `briefBuild` in place of `build`, under the same rules, a part
+// with none drawing nothing there.
 export interface SessionPart {
   id: string;
   build(parent: HTMLElement, sessionId: string): { dispose?(): void };
   slimBuild?(parent: HTMLElement, sessionId: string): { dispose?(): void };
+  briefBuild?(parent: HTMLElement, sessionId: string): { dispose?(): void };
   tooltip?(sessionId: string): string | null;
 }
 
@@ -671,6 +675,12 @@ export interface SidebarSection {
   // the row; no row part's `build` draws on a slim row. Left out, nested rows
   // draw as every other row.
   nestedLine?: SessionPart;
+  // Set, the section's top rows draw brief: a card whose title line holds the
+  // row's title, each row part's `slimBuild`, its tags and a Tag for an
+  // activity that needs the user, over a foot holding only the row parts'
+  // `briefBuild`s. Left out, top rows draw as every other row; nested rows are
+  // never brief.
+  briefTopRows?: true;
 }
 
 // What a section draws at its header's end: `build` draws into `parent`, its

@@ -1902,6 +1902,7 @@ describe('default chat layout surfaces', () => {
         harness: 'claude',
         harnessLabel: 'Claude Code',
         modelEffort: 'Opus 5 · high',
+        tags: [],
       },
       shown: {
         title: ['span.chat-session-repo:app', 'span.chat-session-branch:'],
@@ -1910,6 +1911,32 @@ describe('default chat layout surfaces', () => {
           'tag:accent:app-fix',
           'tag:neutral:Claude Code',
           'tag:neutral:Opus 5 · high',
+        ],
+      },
+    },
+    {
+      case: 'HeaderTags_AfterTheModelInTheirTones',
+      input: {
+        repo: 'app',
+        branch: null,
+        folder: '~/dev/app',
+        worktrees: [],
+        harness: 'claude',
+        harnessLabel: 'Claude Code',
+        modelEffort: 'Opus 5 · high',
+        tags: [
+          { text: 'Answers forms', tone: 'accent-outline' },
+          { text: 'Review', tone: 'info' },
+        ],
+      },
+      shown: {
+        title: ['span.chat-session-repo:app'],
+        folder: '~/dev/app',
+        tags: [
+          'tag:neutral:Claude Code',
+          'tag:neutral:Opus 5 · high',
+          'tag:accent-outline:Answers forms',
+          'tag:info:Review',
         ],
       },
     },
@@ -1923,6 +1950,7 @@ describe('default chat layout surfaces', () => {
         harness: 'claude',
         harnessLabel: 'Claude Code',
         modelEffort: null,
+        tags: [],
       },
       shown: {
         title: ['span.chat-session-repo:app'],
@@ -1955,6 +1983,7 @@ describe('default chat layout surfaces', () => {
       harness: 'claude',
       harnessLabel: 'Claude Code',
       modelEffort: null,
+      tags: [],
     };
     const view = drawSurface('sessionFacts', facts, kit);
     const header = view.element;
@@ -1977,11 +2006,16 @@ describe('default chat layout surfaces', () => {
       harness: 'claude',
       harnessLabel: 'Claude Code',
       modelEffort: null,
+      tags: [{ text: 'Answers forms', tone: 'accent-outline' }],
     };
     const view = drawSurface('sessionFacts', facts, kit);
     const before = [...asFake(view.element).children];
 
-    view.update?.({ ...facts, worktrees: ['app-fix'] });
+    view.update?.({
+      ...facts,
+      worktrees: ['app-fix'],
+      tags: [{ text: 'Answers forms', tone: 'accent-outline' }],
+    });
 
     expect(
       asFake(view.element).children.map((child, i) => child === before[i]),
@@ -1998,6 +2032,7 @@ describe('default chat layout surfaces', () => {
       harness: 'claude',
       harnessLabel: 'claude',
       modelEffort: null,
+      tags: [],
     };
     const view = drawSurface('sessionFacts', facts, kit);
 

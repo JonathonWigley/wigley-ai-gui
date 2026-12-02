@@ -17,8 +17,8 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // you while the page reports the row showing Needs you, else Reviewing while it holds a worker's form, else Managing,
 // with its open initiatives counted, and offers a drive run the `managers.seed` and `managers.setRules` fixtures. Its
 // page part draws the Managers section at the
-// top of the side bar, each worker nested under its manager, with the row tags, a manager's foot line and a worker's
-// slim line (its running time or idle, context, model and effort), draws a tagged manager session's hub section
+// top of the side bar, each manager drawn as a brief card and each worker nested under its manager with its slim line
+// (its running time or idle, context, model and effort), sets `Answers forms` on a manager's hub header, draws a tagged manager session's hub section
 // Initiatives (each open ask with the workers that have it, and its Parked and Done folds), tells main whether each
 // manager row shows Needs you, and runs the commands. It names `sessions` for the
 // rows, their section, tags, close, end, close guards, projects, the presenter route, the `set_worker_rules` tool and
@@ -31,8 +31,8 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // with no Allow. Main names `workflow` for a manager's Manager flow base and a worker's stage and its workflow's
 // declared stages, and reads `forms` for the held rounds of a worker and of a manager's review; the page names
 // `sessions` too for the rows' slim parts that draw a worker's chip in the hub (`drawSlimParts`), `workflow` for the
-// demo step's sample flows on the workers, and `chat` for the hub section (`addSidePart`), the demo's hub hold, and a
-// worker's clock and controls, and reads `forms` for the rounds held for a manager's review and `usage` for a worker's
+// demo step's sample flows on the workers, and `chat` for the hub section (`addSidePart`), the demo's hub hold, the hub header's
+// `Answers forms` tag (`setHeaderTag`), and a worker's clock and controls, and reads `forms` for the rounds held for a manager's review and `usage` for a worker's
 // context and spend, which a missing `usage` leaves out.
 // Each command but `toggleHubFold` acts on its run's target, else its caller's session, else the row in focus;
 // `toggleHubFold` acts on its run's target, else the focused pane's session, flipping that manager session's `parked`
@@ -84,7 +84,7 @@ export const managersManifest = definePlugin({
     layout: {
       label: 'Layout',
       description:
-        "The managers layout the manager's foot line, a worker's slim line (its running time or idle, context, model and effort) and a manager hub's Initiatives draw in: a folder name in managers' layouts folder, or default.",
+        "The managers layout a worker's slim line (its running time or idle, context, model and effort) and a manager hub's Initiatives draw in: a folder name in managers' layouts folder, or default.",
     },
     model: {
       label: 'Manager model',

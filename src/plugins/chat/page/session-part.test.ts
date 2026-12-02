@@ -7,6 +7,7 @@ import {
 } from '../../../shared/page/test-dom';
 import { harnessInfo } from '../../../shared/agent-harness-registry.test-support';
 import { posixPaths } from '../../../shared/paths/posix-paths';
+import type { RowTag } from '../../sessions/contract';
 import defaultLayout from '../layouts/default/layout.js';
 import type {
   ChatLayout,
@@ -15,7 +16,11 @@ import type {
   SessionFactsInput,
 } from '../layouts/layout';
 import { createChatLayouts } from './chat-layouts';
-import { createSessionPart, sessionFactsOf } from './session-part';
+import {
+  createSessionPart,
+  type SessionFacts,
+  sessionFactsOf,
+} from './session-part';
 
 const HOME = '/Users/u';
 
@@ -48,7 +53,11 @@ const WITH_EFFORT: ModelEffortInput = {
   effort: control('effort', 'high'),
 };
 
-function factsWithBranch(branch: string): SessionFactsInput {
+const ANSWERS: RowTag = { text: 'Answers forms', tone: 'accent-outline' };
+const REVIEW: RowTag = { text: 'Review', tone: 'info' };
+const DRAFT: RowTag = { text: 'Draft', tone: 'neutral' };
+
+function factsWithBranch(branch: string): SessionFacts {
   return {
     repo: 'app-repo',
     branch,
@@ -63,7 +72,7 @@ function factsWithBranch(branch: string): SessionFactsInput {
 // A source the test changes: `change` sets what `input` reads and tells each
 // listener still subscribed. With `refusesUnlisten`, a listener's handle
 // throws once disposed.
-function fakeSource(shown: SessionFactsInput, refusesUnlisten = false) {
+function fakeSource(shown: SessionFacts, refusesUnlisten = false) {
   const listeners = new Set<() => void>();
   return {
     listeners,
@@ -81,7 +90,7 @@ function fakeSource(shown: SessionFactsInput, refusesUnlisten = false) {
         };
       },
     },
-    change(next: SessionFactsInput) {
+    change(next: SessionFacts) {
       shown = next;
       for (const listener of listeners) {
         listener();
@@ -93,7 +102,7 @@ function fakeSource(shown: SessionFactsInput, refusesUnlisten = false) {
 function partOver(source: ReturnType<typeof fakeSource>['source'] | null) {
   const log = () => undefined;
   const layouts = createChatLayouts(log);
-  const part = createSessionPart({
+  const { part, setHeaderTag } = createSessionPart({
     markdown: {},
     keys: { anchor: () => ({ dispose: log }), keysFor: () => null },
     commands: { exists: () => true, argShape: () => undefined, run: log },
@@ -103,8 +112,17 @@ function partOver(source: ReturnType<typeof fakeSource>['source'] | null) {
     sourceOf: () => source,
   } as unknown as Parameters<typeof createSessionPart>[0]);
   const parent = new FakeElement('div');
-  return { layouts, parent, part };
+  return { layouts, parent, part, setHeaderTag };
 }
+
+// The texts of the tags the drawn header in `parent` holds, none without one.
+function headerTagNodes(parent: FakeElement): FakeElement[] {
+  return findAll(parent, 'chat-session-tags')[0]?.children ?? [];
+}
+
+// A step of a header tags case: `build` builds the part for `row-1`, a pair
+// sets that source's tag on `row-1`.
+type HeaderStep = 'build' | [sourceId: string, tag: RowTag | null];
 
 const NO_SECTION = { setSummary: () => undefined };
 
@@ -257,6 +275,90 @@ describe('Session part', () => {
       dispose();
     }
     expect(parent.children).toEqual([]);
+  });
+
+  // Breaks if Answers forms leaves the hub header, two sources' tags swap
+  // order, an equal tag draws the header again, or a tag set before the hub
+  // is lost.
+  it.each<{
+    case: string;
+    steps: HeaderStep[];
+    expected: { tags: string[]; keepsTheDrawnTags: boolean };
+  }>([
+    {
+      case: 'set shows',
+      steps: ['build', ['managers.answers', ANSWERS]],
+      expected: {
+        tags: ['Claude Code', 'Answers forms'],
+        keepsTheDrawnTags: false,
+      },
+    },
+    {
+      case: 'null removes',
+      steps: [
+        'build',
+        ['managers.answers', ANSWERS],
+        ['managers.answers', null],
+      ],
+      expected: { tags: ['Claude Code'], keepsTheDrawnTags: false },
+    },
+    {
+      case: 'first-set order kept',
+      steps: [
+        'build',
+        ['b', DRAFT],
+        ['a', ANSWERS],
+        ['b', null],
+        ['b', REVIEW],
+      ],
+      expected: {
+        tags: ['Claude Code', 'Review', 'Answers forms'],
+        keepsTheDrawnTags: false,
+      },
+    },
+    {
+      case: 'equal tag draws nothing new',
+      steps: [
+        'build',
+        ['managers.answers', ANSWERS],
+        ['managers.answers', { ...ANSWERS }],
+      ],
+      expected: {
+        tags: ['Claude Code', 'Answers forms'],
+        keepsTheDrawnTags: true,
+      },
+    },
+    {
+      case: 'set before the hub exists shows once it does',
+      steps: [['managers.answers', ANSWERS], 'build'],
+      expected: {
+        tags: ['Claude Code', 'Answers forms'],
+        keepsTheDrawnTags: false,
+      },
+    },
+  ])('headerTags ($case)', ({ steps, expected }) => {
+    const { source } = fakeSource(factsWithBranch('main'));
+    const { parent, part, setHeaderTag } = partOver(source);
+    const run = (step: HeaderStep) => {
+      if (step === 'build') {
+        part.build(asHtml(parent), 'row-1', NO_SECTION);
+      } else {
+        setHeaderTag('row-1', ...step);
+      }
+    };
+    for (const step of steps.slice(0, -1)) {
+      run(step);
+    }
+    const before = headerTagNodes(parent);
+
+    run(steps[steps.length - 1]);
+
+    const after = headerTagNodes(parent);
+    expect({
+      tags: after.map((tag) => tag.textContent),
+      keepsTheDrawnTags:
+        before.length > 0 && before.every((node, i) => after[i] === node),
+    }).toEqual(expected);
   });
 
   it('build_NoSource_DrawsNothing', () => {

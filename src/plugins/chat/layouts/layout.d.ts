@@ -4,6 +4,7 @@ import type {
   DialogFramePart,
   DotStatus,
   PromptActionInput,
+  TagTone,
 } from '../../../shared/page/layout-host/kit';
 
 // The status dot's states and the base kit, for a layout's JSDoc to import from here.
@@ -265,7 +266,8 @@ export interface SideSectionInput {
 // The session hub's Session facts: `folder` shows the home folder as `~`; `worktrees` are the names of the worktrees
 // the agents wrote in, empty for none; `harness` is the harness's id and `harnessLabel` its label (for a harness
 // no adapter registered, the shared `harnessLabel` helper's stand-in label, else the id); `branch` is null outside
-// a git repo and `modelEffort` (`Opus 5 · high`) null when the harness declares no model control.
+// a git repo and `modelEffort` (`Opus 5 · high`) null when the harness declares no model control; `tags` are the
+// tags other plugins put on the header (chat's `setHeaderTag`), in the order each source first set one, empty for none.
 export interface SessionFactsInput {
   repo: string;
   branch: string | null;
@@ -274,6 +276,13 @@ export interface SessionFactsInput {
   harness: string;
   harnessLabel: string;
   modelEffort: string | null;
+  tags: readonly RowTag[];
+}
+
+// A tag another plugin puts on a session: its text and tone.
+export interface RowTag {
+  text: string;
+  tone: TagTone;
 }
 
 // A `/` completion row's description, never empty.
@@ -700,7 +709,7 @@ export interface ChatLayout {
     kit: SideSectionKit,
   ): PartView<SideSectionInput>;
   // The session hub's Session facts, the body of the hub's first part. The app sends the input again after each
-  // status line draw; a part with no `update` draws again.
+  // status line draw and each change of the header's tags; a part with no `update` draws again.
   sessionFacts?(
     parent: HTMLElement,
     input: SessionFactsInput,

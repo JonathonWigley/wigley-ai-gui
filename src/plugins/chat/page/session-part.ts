@@ -5,6 +5,8 @@ import type { Paths } from '../../../contracts/paths';
 import { harnessLabel } from '../../../shared/agent-harness-label';
 import { callEach } from '../../../shared/call-each';
 import type { DrawnPart } from '../../../shared/page/layout-host/draw-part';
+import { createSessionTags } from '../../../shared/page/session-tags';
+import type { RowTag } from '../../sessions/contract';
 import type { ChatSidePart } from '../contract';
 import type {
   ComposerInput,
@@ -20,10 +22,21 @@ import {
 import { modelEffortText } from './composer-input';
 import { displayPath } from './start-prompt-items';
 
+// A session's facts from chat's own state: the Session facts but the header's
+// tags, which other plugins set.
+export type SessionFacts = Omit<SessionFactsInput, 'tags'>;
+
 // A session's facts for the Session section, read live.
 export interface SessionFactsSource {
-  input(): SessionFactsInput;
+  input(): SessionFacts;
   onChanged(listener: () => void): Disposable;
+}
+
+// The Session part, and `setHeaderTag`, chat's export that puts other plugins'
+// tags on its header.
+export interface SessionPartHandle {
+  part: ChatSidePart;
+  setHeaderTag(sessionId: string, sourceId: string, tag: RowTag | null): void;
 }
 
 interface DrawnFacts {
@@ -44,7 +57,7 @@ export function sessionFactsOf(
     paths: Paths;
     harnesses: ReadonlyMap<string, AgentHarnessInfo>;
   },
-): SessionFactsInput {
+): SessionFacts {
   return {
     repo: input.repo,
     branch: input.branch,
@@ -58,18 +71,23 @@ export function sessionFactsOf(
 }
 
 // The session hub's Session part, first in the hub: the `sessionFacts` layout
-// part, updated in place on each change of its source, else drawn again; once an
-// `update` throws, the part draws with `default` until the layouts change. A
-// session with no source draws nothing.
+// part over the source's facts and the header's tags, updated in place on each
+// change of either, else drawn again; once an `update` throws, the part draws
+// with `default` until the layouts change. A session with no source draws
+// nothing. The header's tags live for the page, whether or not a hub shows
+// them.
 export function createSessionPart(
   deps: SurfaceKitDeps & {
     layouts: ChatLayouts;
     log: PluginLog;
     sourceOf(sessionId: string): SessionFactsSource | null;
   },
-): ChatSidePart {
+): SessionPartHandle {
   const draws = chatPartDraws(deps.layouts, 'sessionFacts', deps.log);
-  return {
+  const headerTags = createSessionTags();
+  // Each built header's redraw, by its session.
+  const redraws = new Map<string, Set<() => void>>();
+  const part: ChatSidePart = {
     id: 'chat.session',
     title: 'Session',
     order: 0,
@@ -78,6 +96,10 @@ export function createSessionPart(
       if (source === null) {
         return {};
       }
+      const inputOf = (): SessionFactsInput => ({
+        ...source.input(),
+        tags: headerTags.tagsOf(sessionId),
+      });
       const draw = (input: SessionFactsInput): DrawnPart<DrawnFacts> =>
         draws.draw(parent, (builder, at, rollback) => {
           const view = builder(
@@ -91,23 +113,42 @@ export function createSessionPart(
         shown.built.element.remove();
         shown.dispose();
       };
-      let drawn = draw(source.input());
-      const subscription = source.onChanged(() => {
-        const input = source.input();
+      let drawn = draw(inputOf());
+      const redraw = () => {
+        const input = inputOf();
         if (draws.update(drawn, input) !== 'ran') {
           const next = draw(input);
           clear(drawn);
           drawn = next;
         }
-      });
+      };
+      const subscription = source.onChanged(redraw);
+      const sessionRedraws = redraws.get(sessionId) ?? new Set<() => void>();
+      sessionRedraws.add(redraw);
+      redraws.set(sessionId, sessionRedraws);
       return {
         dispose() {
+          sessionRedraws.delete(redraw);
+          if (
+            sessionRedraws.size === 0 &&
+            redraws.get(sessionId) === sessionRedraws
+          ) {
+            redraws.delete(sessionId);
+          }
           callEach<() => void>(
             [() => subscription.dispose(), () => clear(drawn)],
             (step) => step(),
           );
         },
       };
+    },
+  };
+  return {
+    part,
+    setHeaderTag(sessionId, sourceId, tag) {
+      if (headerTags.set(sessionId, sourceId, tag)) {
+        callEach([...(redraws.get(sessionId) ?? [])], (redraw) => redraw());
+      }
     },
   };
 }

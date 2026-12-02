@@ -55,7 +55,6 @@ const AT_MANAGER_ACTIVITY: RowActivity = {
   tone: 'idle',
   rank: 25,
 };
-const MANAGER_TAG: RowTag = { text: 'Manager', tone: 'accent-outline' };
 const ANSWERS_TAG: RowTag = { text: 'Answers forms', tone: 'accent-outline' };
 
 // Each row's user title.
@@ -101,7 +100,7 @@ const LINKED: ManagersState = {
 
 // The part on the harness over a fake sessions that records each section added, each row tag and activity by
 // `<row>|<source>`, each row part by id, and answers `rowInFocus` with `focus`; a fake chat that records each side
-// part by id; a fake picker that records each request opened. `invoke` answers main's channel, each call recorded in
+// part by id and each header tag by `<session>|<source>`; a fake picker that records each request opened. `invoke` answers main's channel, each call recorded in
 // `invoked`.
 function startOnHarness(
   invoke: (method: string, ...args: unknown[]) => Promise<unknown> = () =>
@@ -109,6 +108,7 @@ function startOnHarness(
 ) {
   const sections: SidebarSection[] = [];
   const tags = new Map<string, RowTag | null>();
+  const headerTags = new Map<string, RowTag | null>();
   const activities = new Map<string, RowActivity | null>();
   const parts = new Map<string, SessionPart>();
   const sideParts = new Map<string, ChatSidePart>();
@@ -162,6 +162,13 @@ function startOnHarness(
               return consumer.track({ dispose() {} });
             },
             showHubForNow: () => consumer.track({ dispose() {} }),
+            setHeaderTag(
+              sessionId: string,
+              sourceId: string,
+              tag: RowTag | null,
+            ) {
+              headerTags.set(`${sessionId}|${sourceId}`, tag);
+            },
           }) as unknown as ChatPageExports,
       ),
       fakeDependency(
@@ -186,6 +193,7 @@ function startOnHarness(
     sideParts,
     initiatives,
     tags,
+    headerTags,
     activities,
     parts,
     opened,
@@ -276,8 +284,7 @@ describe('managersPagePart', () => {
     publishClock(test, { totalMs: 0, since: 0 });
     buildLine(test, 'w1');
     const before = {
-      manager: test.tags.get('m1|managers'),
-      answers: test.tags.get('m1|managers.answers'),
+      answers: test.headerTags.get('m1|managers.answers'),
       atManager: test.activities.get('w1|managers'),
     };
 
@@ -286,43 +293,25 @@ describe('managersPagePart', () => {
     expect({
       before,
       after: {
-        manager: test.tags.get('m1|managers'),
-        answers: test.tags.get('m1|managers.answers'),
+        answers: test.headerTags.get('m1|managers.answers'),
         atManager: test.activities.get('w1|managers'),
       },
       counts: test.harness.counts(),
     }).toEqual({
-      before: {
-        manager: MANAGER_TAG,
-        answers: ANSWERS_TAG,
-        atManager: AT_MANAGER_ACTIVITY,
-      },
-      after: { manager: null, answers: null, atManager: null },
+      before: { answers: ANSWERS_TAG, atManager: AT_MANAGER_ACTIVITY },
+      after: { answers: null, atManager: null },
       counts: noCounts,
     });
   });
 
-  // Breaks on a part that draws an empty box on a row it does not serve, or draws nothing on the row it does.
-  it.each([
-    { part: 'managers.foot', rowId: 'p1', children: 0 },
-    { part: 'managers.foot', rowId: 'w1', children: 0 },
-    { part: 'managers.foot', rowId: 'm1', children: 1 },
-  ])(
-    'rowParts_DeclineOtherRows: $part on $rowId',
-    ({ part, rowId, children }) => {
-      const test = startOnHarness();
-      test.setRows(['m1', 'w1', 'p1']);
-      test.setState(LINKED);
-      const wrapper = document.createElement('div');
+  // Breaks if the page adds a row part back onto a manager's brief card, which sessions keeps high level.
+  it('rowParts_NoneAdded', () => {
+    const test = startOnHarness();
+    test.setRows(['m1', 'w1']);
+    test.setState(LINKED);
 
-      test.parts.get(part)?.build(wrapper, rowId);
-
-      expect({
-        children: wrapper.children.length,
-        order: wrapper.style.order,
-      }).toEqual({ children, order: '-2' });
-    },
-  );
+    expect([...test.parts.keys()]).toEqual([]);
+  });
 
   // Breaks on the line missing, drawn on a manager or a plain row, or a slot it reads left unwired.
   it.each([
@@ -442,7 +431,8 @@ describe('managersPagePart', () => {
       claims: section.claims(row),
       parentOf: section.parentOf?.(row),
       placement: section.placement,
-    }).toEqual({ claims, parentOf, placement: 'top' });
+      briefTopRows: section.briefTopRows,
+    }).toEqual({ claims, parentOf, placement: 'top', briefTopRows: true });
   });
 
   it.each([
@@ -501,17 +491,19 @@ describe('managersPagePart', () => {
     },
   );
 
+  // Breaks if the switch misses the hub header, the tag outlives the switch or the manager, a row tag comes back on the
+  // side bar, or the log misses a change.
   it.each<{
     given: string;
     states: ManagersState[];
-    manager: RowTag | null;
     answers: RowTag | null;
+    logged: string[];
   }>([
     {
       given: 'switch off',
       states: [LINKED],
-      manager: MANAGER_TAG,
       answers: null,
+      logged: [],
     },
     {
       given: 'switch on',
@@ -522,8 +514,8 @@ describe('managersPagePart', () => {
           managers: { m1: { answersForms: true, workerRules: '' } },
         },
       ],
-      manager: MANAGER_TAG,
       answers: ANSWERS_TAG,
+      logged: ['tags Docs: Answers forms'],
     },
     {
       given: 'untagged',
@@ -534,10 +526,10 @@ describe('managersPagePart', () => {
         },
         { managers: {}, workers: {} },
       ],
-      manager: null,
       answers: null,
+      logged: ['tags Docs: Answers forms', 'tags Docs: none'],
     },
-  ])('tags_FollowTheState: $given', ({ states, manager, answers }) => {
+  ])('tags_FollowTheState: $given', ({ states, answers, logged }) => {
     const test = startOnHarness();
     test.setRows(['m1', 'w1']);
 
@@ -546,9 +538,10 @@ describe('managersPagePart', () => {
     }
 
     expect({
-      manager: test.tags.get('m1|managers'),
-      answers: test.tags.get('m1|managers.answers'),
-    }).toEqual({ manager, answers });
+      answers: test.headerTags.get('m1|managers.answers'),
+      rowTags: test.tags.size,
+      logged: test.lines().filter((line) => line.startsWith('tags ')),
+    }).toEqual({ answers, rowTags: 0, logged });
   });
 
   // Breaks if the activity misses a form held at either stop.

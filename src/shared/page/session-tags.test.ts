@@ -1,22 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import type { RowTag } from '../contract';
-import { createRowTags } from './row-tags';
+import { createSessionTags, type SessionTag } from './session-tags';
 
-const LEAD: RowTag = { text: 'Lead', tone: 'accent-outline' };
-const REVIEW: RowTag = { text: 'Review', tone: 'info' };
-const DRAFT: RowTag = { text: 'Draft', tone: 'neutral' };
+const LEAD: SessionTag = { text: 'Lead', tone: 'accent-outline' };
+const REVIEW: SessionTag = { text: 'Review', tone: 'info' };
+const DRAFT: SessionTag = { text: 'Draft', tone: 'neutral' };
 
 type Step =
-  | { set: [sessionId: string, sourceId: string, tag: RowTag | null] }
+  | { set: [sessionId: string, sourceId: string, tag: SessionTag | null] }
   | { forget: string };
 
-describe('row tags', () => {
+describe('session tags', () => {
   it.each<{
     case: string;
     steps: Step[];
     // What the last `set` returned.
     lastChanged?: boolean;
-    // Row s2's tags' texts, in order.
+    // Session s2's tags' texts, in order.
     expected: string[];
   }>([
     {
@@ -73,7 +72,7 @@ describe('row tags', () => {
       expected: ['Lead'],
     },
     {
-      case: 'forget drops the row tags only',
+      case: 'forget drops the session tags only',
       steps: [
         { set: ['s1', 'a', LEAD] },
         { set: ['s2', 'a', REVIEW] },
@@ -83,7 +82,7 @@ describe('row tags', () => {
       expected: ['Review'],
     },
     {
-      case: 'forget drops every tag of the row',
+      case: 'forget drops every tag of the session',
       steps: [
         { set: ['s2', 'a', LEAD] },
         { set: ['s2', 'b', REVIEW] },
@@ -93,9 +92,9 @@ describe('row tags', () => {
       expected: [],
     },
   ])(
-    'rowTags_OrdersBySourceAndReportsChanges: $case',
+    'sessionTags_OrdersBySourceAndReportsChanges: $case',
     ({ steps, lastChanged, expected }) => {
-      const tags = createRowTags();
+      const tags = createSessionTags();
       let changed: boolean | undefined;
       for (const step of steps) {
         if ('set' in step) {

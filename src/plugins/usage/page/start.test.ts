@@ -16,6 +16,7 @@ import {
 import { createRegistrations } from '../../../shared/registrations';
 import { type ChatPageExports, chatPageKey } from '../../chat/contract';
 import {
+  type SessionPart,
   sessionsActiveSlot,
   type SessionsPageExports,
   sessionsPageKey,
@@ -64,9 +65,10 @@ const PLAN_SNAPSHOT: UsageSnapshot = {
 
 // The part on the harness, over fakes that file each handle with
 // `consumer.track`, as the real views do; `services` replaces the named
-// services.
+// services, and `rowParts` collects each row part added.
 function startOnHarness(
   services: Partial<Pick<PageServices, 'demoSteps' | 'uiState'>> = {},
+  rowParts: SessionPart[] = [],
 ) {
   const harness = startPagePart(usagePagePart, {
     services,
@@ -83,7 +85,10 @@ function startOnHarness(
         sessionsPageKey,
         (consumer) =>
           ({
-            addRowPart: () => consumer.track({ dispose() {} }),
+            addRowPart: (part: SessionPart) => {
+              rowParts.push(part);
+              return consumer.track({ dispose() {} });
+            },
             activate: () => undefined,
           }) as unknown as SessionsPageExports,
       ),
@@ -101,6 +106,21 @@ describe('usagePagePart', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  // Breaks if the context line falls off a brief card (a manager's), or the
+  // cache mark lands on it.
+  it('rowParts_OnlyTheContextLineHasABriefBuild', () => {
+    const rowParts: SessionPart[] = [];
+
+    startOnHarness({}, rowParts);
+
+    expect(
+      rowParts.map((part) => [part.id, part.briefBuild !== undefined]),
+    ).toEqual([
+      ['usage.rowLine', true],
+      ['usage.rowCache', false],
+    ]);
   });
 
   it('stop_LeavesNoLiveRegistration', async () => {

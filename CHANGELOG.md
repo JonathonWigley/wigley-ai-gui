@@ -19,6 +19,7 @@ changes for the user.
 
 - A worker's chatroom question, blocker, handoff or result now starts its resting manager, unless the user stopped it; a chatroom post or wake held for a busy or resting session now opens that session's next message.
 - A manager session's chat now shows only the user and the manager: the chatroom posts and wakes, worker stop reports, form hand-offs and worker messages the app sends the manager still reach its agent but no longer draw in its chat, also after a restart, and the auri:managing-workers skill has the manager report outcomes and what the user owes in its own words.
+- A manager's card in the side bar is high level: its title, its Manager flow tag, Needs you and its context. Its run time, profile, chatroom badge, worker counts and Manager tag are gone, the Answers forms tag moves to its session's header, and a size run inside it shows only in its session.
 
 ### Fixed
 

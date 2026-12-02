@@ -22,7 +22,7 @@ import type {
 import type { HostedSpawn } from '../../contracts/session-host';
 import type { KeyedSlotKey, ListSlotKey, SlotKey } from '../../contracts/state';
 import { isJsonObject, isStringArray } from '../../shared/json';
-import type { SessionTitles } from '../sessions/contract';
+import type { RowTag, SessionTitles } from '../sessions/contract';
 import type { AnyEntryKind, EntryBuilder, EntryInput } from './layouts/layout';
 
 // The layout preview's row host session id; no harness holds a session by it.
@@ -1137,6 +1137,12 @@ export type CompletionRowDraw = (
 // without writing `uiState`. Holds stack: the hub stays shown while any hold
 // lives. Each dispose after the first does nothing. The last dispose shows the
 // hub and the section as `uiState` holds them then.
+// `setHeaderTag` sets the tag `sourceId` holds on the session hub's Session
+// header, null removing it, as sessions' `setRowTag` does on a row: the header
+// draws its tags after the model and effort, in the order each source first
+// set a non-null tag in this page's life; an equal tag draws nothing new. A tag
+// set before the session's hub exists shows once it does, and every page load
+// starts with none.
 // `newSessionWithDraft` opens the new-session prompt as the `startNewSession`
 // command does, and once the session it starts has its Chat tab (its
 // `chat.session` key and its `sessions.rows` row both on the page), puts `text`
@@ -1164,6 +1170,7 @@ export interface ChatPageExports {
   ): Disposable;
   addEntryPart<K extends AnyEntryKind>(part: ChatEntryPart<K>): Disposable;
   showHubForNow(sectionId: string): Disposable;
+  setHeaderTag(sessionId: string, sourceId: string, tag: RowTag | null): void;
 }
 
 // Draws entries of `kind`, a known kind or a harness's own

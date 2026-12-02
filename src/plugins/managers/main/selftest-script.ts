@@ -26,7 +26,7 @@ const STEP_TO_ROW_PRESSES_MAX = 13;
 const GROUPS: SelfTestGroup[] = [
   {
     name: 'tag and attach',
-    why: "Space b m tags the shown session a manager; Alt+Shift+o steps to the other session; Space b a picks the manager from the list, and the worker draws under it with the manager's foot line.",
+    why: "Space b m tags the shown session a manager; Alt+Shift+o steps to the other session; Space b a picks the manager from the list, and the worker draws under it.",
     steps: [
       {
         keys: [' ', 'b', 'm'],
@@ -48,11 +48,10 @@ const GROUPS: SelfTestGroup[] = [
         expect: `[managers] worker attached: ${WORKER_TITLE} → ${BOSS_TITLE}`,
         alsoExpect: [
           /^\[managers\] section: managers 1, workers 1$/,
-          new RegExp(`^\\[managers\\] foot ${BOSS_TITLE}: 1 worker`),
           new RegExp(`^\\[managers\\] line ${WORKER_TITLE}: `),
         ],
         screenshot: 'nested-worker',
-        why: 'No row but the boss draws a foot line, and the worker draws slim with its line.',
+        why: 'The worker draws slim with its line.',
       },
     ],
   },
@@ -79,11 +78,16 @@ const GROUPS: SelfTestGroup[] = [
         expect: `[sessions] unfolded ${BOSS_FOLDER}`,
       },
       {
+        keys: ['l'],
+        expect: `[sessions] activated ${BOSS_FOLDER}`,
+        why: 'The hub header carries the Answers forms tag.',
+      },
+      {
         keys: [' ', 'b', 'f'],
         expect: `[managers] answers forms on: ${BOSS_TITLE}`,
         alsoExpect: [
           new RegExp(
-            `^\\[managers\\] tags ${BOSS_TITLE}: Manager, Answers forms$`,
+            `^\\[managers\\] tags ${BOSS_TITLE}: Answers forms$`,
           ),
         ],
         screenshot: 'answers-tag',

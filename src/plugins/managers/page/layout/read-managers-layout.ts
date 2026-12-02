@@ -4,7 +4,6 @@ import type { Layout } from '../../layouts/layout';
 // Every part a managers layout may define, so a part added to the contract and
 // missed here fails to compile.
 const LAYOUT_PARTS: Record<keyof Layout, true> = {
-  managerFoot: true,
   workerLine: true,
   initiatives: true,
 };

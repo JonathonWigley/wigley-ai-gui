@@ -143,7 +143,9 @@ const SECTION_TEXT: Record<SectionKind, { label: string; dropHint: string }> = {
 // registered section holds its `row`s directly, with its header part, a nested
 // row after its parent and a folded parent's nested rows left out; a nested
 // row of a section with a `nestedLine` draws slim, with the row parts'
-// `slimBuild`s and over that line. The rows box carries
+// `slimBuild`s and over that line, and a top row of a section with
+// `briefTopRows` draws brief, with the row parts' `slimBuild`s on its title
+// line over their `briefBuild`s. The rows box carries
 // `has-favorites` while Favorites holds a group, and `is-reordering` while a
 // group header drags; it takes focus by script alone (`tabIndex` -1) while the
 // list holds the keys, drawing no outline of its own. The view keeps each row's
@@ -266,6 +268,7 @@ export function mountSidebarView(
           null,
           GROUP_ROW_NEST,
           null,
+          false,
           events,
           promptOf(cursor, session, isFavorite, null),
           harnesses,
@@ -342,6 +345,7 @@ export function mountSidebarView(
           section.id,
           nest,
           nest.depth > 0 ? (section.nestedLine ?? null) : null,
+          nest.depth === 0 && section.briefTopRows === true,
           events,
           promptOf(
             cursor,
@@ -464,6 +468,7 @@ function drawRow(
   section: string | null,
   { depth, fold }: RowNest,
   line: SessionPart | null,
+  brief: boolean,
   events: Pick<SidebarEvents, 'activate' | 'toggleFold'>,
   {
     isPrompted,
@@ -488,6 +493,7 @@ function drawRow(
       isPrompted,
       prompt,
       slim: line !== null,
+      brief,
     },
     line,
   );
