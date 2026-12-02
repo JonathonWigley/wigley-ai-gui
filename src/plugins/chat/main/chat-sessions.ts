@@ -1480,8 +1480,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Each crossing from idle of a process counts once in the app run: a live
   // one always, and a replayed one only past the crossings of that process
-  // already counted, so a relaunch's replay counts the turns run while the
-  // app was closed and a re-attach's replay recounts none.
+  // already counted.
   function countsCrossing(session: HeldSession, isReplayed: boolean): boolean {
     const processId = session.processId ?? '';
     const counted = session.crossingsCountedOf.get(processId) ?? 0;

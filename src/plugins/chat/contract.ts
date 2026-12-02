@@ -696,11 +696,8 @@ export type HistoryLoad =
 // exit with no `turnEnded` (`how: 'rested'`). They do not pair, since a crossing
 // in a replay fires none: `chatSessionSlot` holds the state. `turn` numbers the
 // row's turns in this app run from 1, each crossing of a process counted once:
-// a replay counts only the crossings of its process this app run has not
-// counted (a relaunch's replay counts the turns run while the app was closed,
-// a re-attach's replay of a process the row ran or already replayed counts
-// none of those again), and `turnFinished` carries the number of the turn it
-// ends; a working stretch with no idle between harness turns is one turn.
+// a replay counts only its crossings past those already counted for that
+// process, and `turnFinished` carries the number of the turn it ends; a working stretch with no idle between harness turns is one turn.
 // `agentEvent`'s `turnStarted` and `turnEnded` report the harness stream
 // instead, replays included. A listener reading `chatSessionSlot` finds the new
 // `activity` and a current `activeTime`.

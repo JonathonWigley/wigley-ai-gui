@@ -765,8 +765,9 @@ Duplication and drift with no user-visible defect.
   ledgers, but the `run` over `intake` is a closure inside `createInitiativesWatch`. The Checklist Fix plan exports it
   when it needs it.
 - **Page pull-back routes match main's refusals** — *agent-ready*: a sent row still pulls back by click and Enter on
-  the page though main refuses it with a log (`already sent`); `pullBackQueued` gates only a row with a notice.
-  `<Leader>cp` already skips sent rows. Align the routes with `pullsBack`.
+  the page though main refuses it with a log (`already sent`). Every route already goes through `pullBackQueued`, whose
+  gate `canPullBack` (`chat-state.ts`) tests only a row with a notice. `<Leader>cp` already skips sent rows. Refusing
+  sent rows takes `canPullBack` also testing `sentEntryId`, which also moves `pullsBack` and `is-kept` for sent rows.
 - **Managers layout font nudges** — *agent-ready*: besides the worker chat's signed-off sizes, `layout.css` in
   `src/plugins/managers/layouts/default/` keeps other `± 1px` size and spacing nudges (about lines 12, 21,
   43-44, 173). Check each against the signed-off look in `docs/features/managers/mock.md`.
