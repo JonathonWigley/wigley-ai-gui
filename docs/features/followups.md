@@ -532,13 +532,6 @@ User-facing features, those other work builds on first.
   a live check of managers fakes its fixture by hand (task 09's render held a round with a fake cold start and
   `chat.holdCompactions`). AGENTS.md § Running and testing says a plugin offers its fixtures through `api.drive`. One
   `managers.seed` action (tag a manager, attach a worker, hold a round) would make the managers live checks repeatable.
-- **Wake a resting manager on its worker's ask** — *needs a feature plan*: a worker's question, blocker or handoff to a
-  manager whose process is not running waits for the manager's next turn; nothing starts it. Open: whether the app
-  resumes the manager's process for it, and how that meets the user's cost and the resting rule in
-  `docs/features/chatroom/design.md` § Delivery. Source: Harness 3876, 2026-12-01. The forms answer copy
-  (`withAnswerCopy` in `src/plugins/forms/main/review.ts`) wakes a resting manager today through `chat.send`, by the
-  user's choice (Harness 3933, 2026-12-02: a manager misses nothing): a queue that holds messages for a resting
-  manager's next wake replaces that wake.
 - **Read-only Chat tab for terminal sessions** — *needs a feature plan*: a Chat tab for sessions started in a
   terminal, following the session's transcript file.
 - **"Always allow" on a chat permission card** — *needs a feature plan*: writes the rule to the project's local Claude
@@ -583,10 +576,11 @@ User-facing features, those other work builds on first.
   (`src/plugins/chatroom/main/room-service.ts:1147`) but nothing calls it, so a thread stays open for good. Plan the
   viewer action (key, confirm, how a resolved thread lists and whether a new post reopens it) and an agent tool if
   agents should resolve their own. Source session: Claude Code ae5bbb7a-62aa-4437-8d30-93cd8c0132e0 in ai.
-- **Chatroom: wake a restored session that has not started** — *needs a feature plan*: delivery counts a row as idle
-  only when its process runs (`src/plugins/chatroom/main/delivery.ts`), so a row restored at app start and never
-  started rests, and a message to it waits until the user starts it. Waking it means starting its process, which needs
-  chat to expose "never started since the app opened" apart from "stopped by the user" (a stopped row must stay
+- **Chatroom: wake a restored session that has not started** — *needs a feature plan*: delivery starts a resting row
+  only for a worker's question, blocker, handoff or result to its manager (`src/plugins/chatroom/main/delivery.ts`).
+  A restored row that is not a manager (a worker or a plain session), and a restored manager owed the user's word or
+  a heads-up, still rests, and its message is owed to its next message. Waking it means starting its process, which
+  needs chat to expose "never started since the app opened" apart from "stopped by the user" (a stopped row must stay
   resting). Source session: Claude Code ae5bbb7a-62aa-4437-8d30-93cd8c0132e0 in ai.
 - **Wrap-up action chips act on click** — *needs a feature plan*: the wrap-up card (`wigley:wrap-up` § Your move)
   draws standard actions — `push`, `install`, `/clear`, `restart`, `make`, `device build` — as chips, but a visual's
@@ -824,10 +818,6 @@ because the earlier items rewrite many of these tests anyway.
   `src/plugins/forms/main/review.ts` releases every hold presented in the session once any armed hold exists, so a
   hold whose hand-off fell back to `send` (its turn not yet started) shows to the user unreviewed while the hand-off
   waits. It needs `sendIntoTurn` to decline while a turn is finishing. Release per form, not per session.
-- **A line post read before delivery arrives once more** — *agent-ready*: an empty-`to` line post in a worker's own
-  thread skips the unread check (`tracksUnread` in `src/plugins/chatroom/main/delivery.ts`), so a post the worker reads
-  with `chatroom_read` before its next turn start still arrives in full once (ruling 22 accepted this). A read-only
-  `RoomService.isUnread(reader, room, id)` against the agent cursor would close it and drop `tracksUnread`.
 - **Nested card rows draw their edge past the rounded corners** — *needs a look call*: `.session-row--nested {
   overflow: visible }` (`src/plugins/sessions/layouts/default/layout.css`) lifts the card's clip so the rail can draw,
   and a nested card row (a section with no `nestedLine`) with an emphasis edge then draws the square `::before` past

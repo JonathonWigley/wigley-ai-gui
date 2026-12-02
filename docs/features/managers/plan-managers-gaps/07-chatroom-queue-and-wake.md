@@ -1,6 +1,6 @@
 # 07 — Chatroom owed text and the wake of a resting manager
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses chatroom delivery and chat's write and turn lifecycle, with async unread checks against owed state
 Wave: 2 · Depends on: 05, 08

@@ -4,7 +4,13 @@ import type {
   QualifiedEvents,
 } from '../../../contracts/plugin';
 import { callEach } from '../../../shared/call-each';
-import { argsObject, optionalString } from '../../../shared/drive-args';
+import {
+  argsObject,
+  optionalOneOf,
+  optionalString,
+  optionalStringList,
+  requiredString,
+} from '../../../shared/drive-args';
 import { errorText } from '../../../shared/error-text';
 import {
   createSerialQueue,
@@ -35,6 +41,8 @@ import {
   type EntryKind,
   HOOK_POST,
   HOOK_PRE,
+  type Participant,
+  POST_KINDS,
   SYSTEM_PARTICIPANT,
   sessionThread,
 } from '../contract';
@@ -78,11 +86,14 @@ export const STANDING_NOTE =
 // contributes the five `chatroom_*` tools to every session, subagents
 // included; answers the `chatroom.pre` and `chatroom.post` hooks; wakes an
 // idle app-run agent a message is for, and hands it a post along a reporting
-// line whole, into a running turn too; writes a session's `joined` and `left`
+// line whole, into a running turn too, owes a busy or resting agent the rest
+// as its next message's lead, and starts a resting manager on its worker's
+// ask or result; writes a session's `joined` and `left`
 // entries and its subagents' `dispatch` and `hand-back` entries; and writes
 // each room's view and board to `chatroom.rooms`, rebuilt one at a time per
 // room, and again after an agent's unread read moves its cursor there. Hands
-// the self-test its script and offers a drive run the `seed` fixture. A demo
+// the self-test its script and offers a drive run the `seed` fixture and the
+// `post` and `read` actions, which post and read as a row's main agent. A demo
 // step's room is a memory room service while it is held: the room's view and
 // the page's channel calls go to it, while the tools, hooks, delivery and
 // agent entries keep the room in plugin data.
@@ -371,10 +382,6 @@ export const chatroomMainPart: MainPart<typeof chatroomManifest> = {
       chat,
       reportingLines,
       chatState: (rowId) => chatSlot.get(rowId),
-      onTurnStarted: (listener) =>
-        api.events.on('chat.turnStarted', ({ sessionId }) =>
-          listener(sessionId),
-        ),
       onTurnFinished: (listener) =>
         api.events.on('chat.turnFinished', ({ sessionId, how }) =>
           listener(sessionId, how),
@@ -533,6 +540,65 @@ export const chatroomMainPart: MainPart<typeof chatroomManifest> = {
           optionalString(argsObject(rawArgs), 'projectDir') ??
           services.paths.join(services.homeDir, ...DRIVE_PROJECT_FOLDER);
         return seedChatroomFixture(fixtureDeps(projectDir), projectDir);
+      },
+    });
+
+    // The room and main agent of a drive action's session row, joined as a
+    // tool call joins it.
+    const driveAgent = (
+      rowId: string,
+    ): { roomName: string; agent: Participant } => {
+      const roomName = roster.has(rowId) ? roster.roomOf(rowId) : null;
+      if (roomName === null) {
+        throw new Error(`no session row ${rowId} in a project's room`);
+      }
+      join(rowId);
+      return { roomName, agent: roster.participant(rowId, null) };
+    };
+    api.drive?.add('post', {
+      description:
+        "Posts in the chatroom as the main agent of session row `from`, as its chatroom_post does: `to` names participants by session title (empty means the thread), `kind` is a post kind, `thread` defaults to the row's own thread. Delivery, the row marks and the wakes run as for the agent's own post. Throws with the room's refusal. Returns { room, id }.",
+      args: '{ from: string; to?: string[]; kind: string; body: string; thread?: string }',
+      async run(rawArgs) {
+        const args = argsObject(rawArgs);
+        const kind = optionalOneOf(args, 'kind', POST_KINDS);
+        if (kind === undefined) {
+          throw new Error('kind must be a string');
+        }
+        const { roomName, agent } = driveAgent(requiredString(args, 'from'));
+        const result = await room.post({
+          room: roomName,
+          followTargets: true,
+          from: agent,
+          kind,
+          body: requiredString(args, 'body'),
+          to: optionalStringList(args, 'to') ?? [],
+          thread: optionalString(args, 'thread') ?? null,
+          refs: [],
+          replyTo: null,
+          answerBy: null,
+          onNoAnswer: null,
+          key: null,
+        });
+        if (!result.ok) {
+          throw new Error(result.reason);
+        }
+        return { room: result.room, id: result.id };
+      },
+    });
+    api.drive?.add('read', {
+      description:
+        "Reads the chatroom as the main agent of session row `row`, as its chatroom_read with no argument does: its unread messages in every room, marked read. Returns the messages' ids.",
+      args: '{ row: string }',
+      async run(rawArgs) {
+        const { roomName, agent } = driveAgent(
+          requiredString(argsObject(rawArgs), 'row'),
+        );
+        const result = await room.read(roomName, agent, { kind: 'unread' });
+        if (!result.ok) {
+          throw new Error(result.reason);
+        }
+        return result.items.map(({ id }) => id);
       },
     });
 

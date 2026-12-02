@@ -12,10 +12,15 @@ changes for the user.
 - The app reads each manager's initiatives from the `intake` tool's ledger, read only, and keeps them current as the ledger changes.
 - A built-in Manager flow: a manager row's chip shows its Manager tag (Managing, Reviewing or Waiting on you, with its open count) and, after it, smaller, the tag of the run it is on.
 
+### Changed
+
+- A worker's chatroom question, blocker, handoff or result now starts its resting manager, unless the user stopped it; a chatroom post or wake held for a busy or resting session now opens that session's next message.
+
 ### Fixed
 
 - A risky command's Allow prompt no longer hides an open form or loses its answers: it shows first in the popup beside the form, a linked worker's Allow shows in its manager's popup for the user alone, and the form's answers still reach the agent.
 - A resting or idle worker told of a new manager link or rules now reads the note at the start of its next message, so its first reply already follows them; a note never wakes a worker.
+- A chatroom post a session read before it was delivered no longer arrives once more.
 
 ## 1.26.0 — 2026-12-02
 

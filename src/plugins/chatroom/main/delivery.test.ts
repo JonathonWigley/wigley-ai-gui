@@ -3,9 +3,9 @@ import type { UserMessage } from '../../../contracts/agent';
 import type { Disposable } from '../../../contracts/disposable';
 import { createListeners, type Listeners } from '../../../shared/listeners';
 import { createMemoryFiles } from '../../../shared/memory-files';
-import type { ChatSessionInfo } from '../../chat/contract';
+import type { ChatSessionInfo, SendPrefix } from '../../chat/contract';
 import type { AgentSession } from '../../sessions/contract';
-import type { Participant, RoomMessage } from '../contract';
+import type { Participant, PostKind, RoomMessage } from '../contract';
 import { deliveredText, startDelivery } from './delivery';
 import { createMemoryRoomStore } from './memory-room-store';
 import {
@@ -45,11 +45,31 @@ let takesIntoTurn: boolean;
 // When set, replaces `takesIntoTurn` as what `sendIntoTurn` does after
 // recording the call.
 let intoTurnFake: (() => Promise<boolean>) | null;
+// When set, `send` records the call and rejects with this error.
+let sendError: Error | null;
 let logged: string[];
-type ChatState = Pick<ChatSessionInfo, 'activity' | 'running'>;
+type ChatState = Pick<ChatSessionInfo, 'activity' | 'running' | 'userStopped'>;
+type PrefixReader = (row: { rowId: string }) => SendPrefix | null;
+
+const IDLE: ChatState = { activity: 'idle', running: true, userStopped: false };
+const WORKING: ChatState = {
+  activity: 'working',
+  running: true,
+  userStopped: false,
+};
+const RESTING: ChatState = {
+  activity: 'idle',
+  running: false,
+  userStopped: false,
+};
+const USER_STOPPED: ChatState = {
+  activity: 'idle',
+  running: false,
+  userStopped: true,
+};
 
 let chatStates: Map<string, ChatState>;
-let turnsStarted: Listeners<string>;
+let prefixReaders: Set<PrefixReader>;
 let turnsFinished: Listeners<{ sessionId: string; how: 'idle' | 'rested' }>;
 let sessionsEnded: Listeners<string>;
 let bodyCount: number;
@@ -114,8 +134,31 @@ function finishTurn(sessionId: string, how: 'idle' | 'rested' = 'idle'): void {
   turnsFinished.tell({ sessionId, how });
 }
 
+// What the registered readers owe the row's next turn-starting write.
+function prefixOf(rowId: string): SendPrefix | null {
+  for (const read of prefixReaders) {
+    const prefix = read({ rowId });
+    if (prefix !== null) {
+      return prefix;
+    }
+  }
+  return null;
+}
+
+function owedText(rowId: string): string | null {
+  return prefixOf(rowId)?.text ?? null;
+}
+
 const USER_WAKE = (thread: string) =>
   `Chatroom: the user wrote to you in thread ${thread}. Call chatroom_read to read it.`;
+const PEER_QUESTION_WAKE =
+  'Chatroom: Peer sent you a question in thread plan-x. Call chatroom_read to read it.';
+const BOSS_NOTE =
+  'Chatroom: Boss sent you a note (#1, thread plan-x):\n\nRebase first.\n\nReply with chatroom_post to "Boss".';
+const BOSS_NOTE_IN_WORKER_THREAD =
+  'Chatroom: Boss sent you a note (#1, thread session:rW):\n\nRebase first.\n\nReply with chatroom_post to "Boss".';
+const WORKER_QUESTION =
+  'Chatroom: Worker sent you a question (#1, thread plan-x):\n\nRebase first.\n\nReply with chatroom_post to "Worker".';
 
 beforeEach(() => {
   roster = createRoster({
@@ -145,15 +188,11 @@ beforeEach(() => {
   intoTurn = [];
   takesIntoTurn = true;
   intoTurnFake = null;
+  sendError = null;
   logged = [];
   bodyCount = 0;
-  chatStates = new Map(
-    ROWS.map((id): [string, ChatState] => [
-      id,
-      { activity: 'idle', running: true },
-    ]),
-  );
-  turnsStarted = createListeners();
+  chatStates = new Map(ROWS.map((id): [string, ChatState] => [id, IDLE]));
+  prefixReaders = new Set();
   turnsFinished = createListeners();
   sessionsEnded = createListeners();
   delivery = startDelivery({
@@ -163,18 +202,24 @@ beforeEach(() => {
       profileOf: (rowId) => PROFILES[rowId] ?? null,
       send: vi.fn(async (rowId: string, message: UserMessage) => {
         sends.push([rowId, message]);
+        if (sendError !== null) {
+          throw sendError;
+        }
       }),
       sendIntoTurn: vi.fn(async (rowId: string, message: UserMessage) => {
         intoTurn.push([rowId, message]);
         return intoTurnFake === null ? takesIntoTurn : intoTurnFake();
       }),
+      addSendPrefix: (read) => {
+        prefixReaders.add(read);
+        return { dispose: () => prefixReaders.delete(read) };
+      },
     },
     reportingLines: () => ({
       reportsTo: (rowId) => REPORTS_TO[rowId] ?? null,
       isReportedTo: (rowId) => REPORTED_TO.has(rowId),
     }),
     chatState: (rowId) => chatStates.get(rowId),
-    onTurnStarted: (listener) => turnsStarted.add(listener),
     onTurnFinished: (listener) =>
       turnsFinished.add(({ sessionId, how }) => listener(sessionId, how)),
     onSessionEnded: (listener) => sessionsEnded.add(listener),
@@ -255,7 +300,7 @@ describe('startDelivery', () => {
 
   describe('wake_BusyThenIdle', () => {
     beforeEach(() => {
-      chatStates.set('rA', { activity: 'working', running: true });
+      chatStates.set('rA', WORKING);
     });
 
     it('sends a busy row its wake once, at its idle turn end', async () => {
@@ -325,19 +370,22 @@ describe('startDelivery', () => {
       ]);
     });
 
-    it('keeps a resting row its wake until an idle turn end after it runs again', async () => {
-      chatStates.set('rA', { activity: 'idle', running: false });
+    it('owes a resting row its wake, which leads its next message', async () => {
+      chatStates.set('rA', RESTING);
       await post('rB', { kind: 'question', to: ['Lead'] });
       await settle();
       finishTurn('rA', 'rested');
       await settle();
       expect(sends).toEqual([]);
+      const prefix = prefixOf('rA');
+      expect(prefix?.text).toBe(PEER_QUESTION_WAKE);
 
-      chatStates.set('rA', { activity: 'idle', running: true });
+      prefix?.delivered();
+      chatStates.set('rA', IDLE);
       finishTurn('rA');
       await settle();
 
-      expect(sends.map(([rowId]) => rowId)).toEqual(['rA']);
+      expect(sends).toEqual([]);
     });
 
     it('drops a pending wake on dispose', async () => {
@@ -475,9 +523,12 @@ describe('startDelivery', () => {
     );
   });
 
+  // `fromWorker` null posts the manager's note to its worker rW; a kind posts
+  // the worker's post of that kind to its manager rM. `owed` is what the
+  // receiving row's reader returns after `then`.
   it.each<{
     case: string;
-    isAskFromReporter: boolean;
+    fromWorker: PostKind | null;
     state: ChatState;
     takes: boolean;
     thread: string | null;
@@ -485,50 +536,51 @@ describe('startDelivery', () => {
     fake?: () => Promise<boolean>;
     expectedNow: [string, string][];
     expectedAfter: [string, string][];
+    owed: string | null;
     expectedLogged?: unknown[];
   }>([
     {
       case: 'idle',
-      isAskFromReporter: false,
-      state: { activity: 'idle', running: true },
+      fromWorker: null,
+      state: IDLE,
       takes: true,
       thread: null,
       then: null,
       expectedNow: [['send', 'rW']],
       expectedAfter: [['send', 'rW']],
+      owed: null,
     },
     {
       case: 'working',
-      isAskFromReporter: false,
-      state: { activity: 'working', running: true },
+      fromWorker: null,
+      state: WORKING,
       takes: true,
       thread: null,
       then: null,
       expectedNow: [['intoTurn', 'rW']],
       expectedAfter: [['intoTurn', 'rW']],
+      owed: null,
     },
     {
       case: 'working, the turn does not take it',
-      isAskFromReporter: false,
-      state: { activity: 'working', running: true },
+      fromWorker: null,
+      state: WORKING,
       takes: false,
       thread: null,
-      then: () => finishTurn('rW'),
+      then: null,
       expectedNow: [['intoTurn', 'rW']],
-      expectedAfter: [
-        ['intoTurn', 'rW'],
-        ['send', 'rW'],
-      ],
+      expectedAfter: [['intoTurn', 'rW']],
+      owed: BOSS_NOTE,
     },
     {
       case: 'working, the turn does not take it and the row went idle by then',
-      isAskFromReporter: false,
-      state: { activity: 'working', running: true },
+      fromWorker: null,
+      state: WORKING,
       takes: false,
       thread: null,
       then: null,
       fake: async () => {
-        chatStates.set('rW', { activity: 'idle', running: true });
+        chatStates.set('rW', IDLE);
         return false;
       },
       expectedNow: [
@@ -539,11 +591,12 @@ describe('startDelivery', () => {
         ['intoTurn', 'rW'],
         ['send', 'rW'],
       ],
+      owed: null,
     },
     {
       case: 'working, writing into the turn fails',
-      isAskFromReporter: false,
-      state: { activity: 'working', running: true },
+      fromWorker: null,
+      state: WORKING,
       takes: false,
       thread: null,
       then: () => finishTurn('rW'),
@@ -553,48 +606,101 @@ describe('startDelivery', () => {
         ['intoTurn', 'rW'],
         ['send', 'rW'],
       ],
+      owed: null,
       expectedLogged: [expect.stringContaining('turn closed')],
     },
     {
-      case: 'resting, then its turn starts',
-      isAskFromReporter: false,
-      state: { activity: 'idle', running: false },
+      case: 'resting worker',
+      fromWorker: null,
+      state: RESTING,
       takes: true,
       thread: null,
-      then: () => {
-        chatStates.set('rW', { activity: 'working', running: true });
-        turnsStarted.tell('rW');
-      },
+      then: null,
       expectedNow: [],
-      expectedAfter: [['intoTurn', 'rW']],
+      expectedAfter: [],
+      owed: BOSS_NOTE,
+    },
+    {
+      case: 'resting worker, empty to in its thread',
+      fromWorker: null,
+      state: RESTING,
+      takes: true,
+      thread: 'session:rW',
+      then: null,
+      expectedNow: [],
+      expectedAfter: [],
+      owed: BOSS_NOTE_IN_WORKER_THREAD,
     },
     {
       case: "working manager, the worker's question",
-      isAskFromReporter: true,
-      state: { activity: 'working', running: true },
+      fromWorker: 'question',
+      state: WORKING,
       takes: true,
       thread: null,
       then: null,
       expectedNow: [['intoTurn', 'rM']],
       expectedAfter: [['intoTurn', 'rM']],
+      owed: null,
     },
     {
-      case: 'resting, empty to in its thread, then its turn starts',
-      isAskFromReporter: false,
-      state: { activity: 'idle', running: false },
+      case: "resting manager, the worker's question",
+      fromWorker: 'question',
+      state: RESTING,
       takes: true,
-      thread: 'session:rW',
-      then: () => {
-        chatStates.set('rW', { activity: 'working', running: true });
-        turnsStarted.tell('rW');
-      },
+      thread: null,
+      then: null,
+      expectedNow: [['send', 'rM']],
+      expectedAfter: [['send', 'rM']],
+      owed: null,
+    },
+    {
+      case: "resting manager the user stopped, the worker's question",
+      fromWorker: 'question',
+      state: USER_STOPPED,
+      takes: true,
+      thread: null,
+      then: null,
       expectedNow: [],
-      expectedAfter: [['intoTurn', 'rW']],
+      expectedAfter: [],
+      owed: WORKER_QUESTION,
+    },
+    {
+      case: "resting manager, the worker's result",
+      fromWorker: 'result',
+      state: RESTING,
+      takes: true,
+      thread: null,
+      then: null,
+      expectedNow: [['send', 'rM']],
+      expectedAfter: [['send', 'rM']],
+      owed: null,
+    },
+    {
+      case: "idle manager, the worker's result",
+      fromWorker: 'result',
+      state: IDLE,
+      takes: true,
+      thread: null,
+      then: null,
+      expectedNow: [],
+      expectedAfter: [],
+      owed: null,
+    },
+    {
+      case: "working manager, the worker's result",
+      fromWorker: 'result',
+      state: WORKING,
+      takes: true,
+      thread: null,
+      then: null,
+      expectedNow: [],
+      expectedAfter: [],
+      owed: null,
     },
   ])(
     'linePost_ByState: $case',
     async ({
-      isAskFromReporter,
+      fromWorker,
       state,
       takes,
       thread,
@@ -602,9 +708,11 @@ describe('startDelivery', () => {
       fake,
       expectedNow,
       expectedAfter,
+      owed,
       expectedLogged = [],
     }) => {
-      chatStates.set(isAskFromReporter ? 'rM' : 'rW', state);
+      const receiver = fromWorker === null ? 'rW' : 'rM';
+      chatStates.set(receiver, state);
       takesIntoTurn = takes;
       intoTurnFake = fake ?? null;
       const delivered = (): [string, string][] => [
@@ -612,9 +720,9 @@ describe('startDelivery', () => {
         ...sends.map(([rowId]): [string, string] => ['send', rowId]),
       ];
 
-      if (isAskFromReporter) {
+      if (fromWorker !== null) {
         await post('rW', {
-          kind: 'question',
+          kind: fromWorker,
           to: ['Boss'],
           body: 'Rebase first.',
         });
@@ -632,6 +740,7 @@ describe('startDelivery', () => {
       then?.();
       await settle();
       expect(delivered()).toEqual(expectedAfter);
+      expect(owedText(receiver)).toBe(owed);
       expect(logged).toEqual(expectedLogged);
       expect(
         [...intoTurn, ...sends].every(([, message]) =>
@@ -641,21 +750,114 @@ describe('startDelivery', () => {
     },
   );
 
-  it('linePost_ReadWhilePending: sends nothing at the turn start or the idle end', async () => {
-    chatStates.set('rW', { activity: 'idle', running: false });
-    await post('rM', { to: ['Worker'] });
-    await settle();
-    await room.read(ROOM, mainAgent('rW'), { kind: 'unread' });
+  it('linePost_RestingManagerSendRejects_Owed', async () => {
+    chatStates.set('rM', RESTING);
+    sendError = new Error('profile missing');
 
-    chatStates.set('rW', { activity: 'working', running: true });
-    turnsStarted.tell('rW');
+    await post('rW', { kind: 'question', to: ['Boss'], body: 'Rebase first.' });
     await settle();
+
+    expect(sends.map(([rowId]) => rowId)).toEqual(['rM']);
+    expect(logged).toEqual([expect.stringContaining('profile missing')]);
+    expect(owedText('rM')).toBe(WORKER_QUESTION);
+  });
+
+  it.each([
+    { given: 'an addressed post', fields: { to: ['Worker'] } },
+    {
+      given: "an empty-to post in the row's thread",
+      fields: { thread: 'session:rW' },
+    },
+  ])('owed_ReadBeforeDelivery_Dropped: $given', async ({ fields }) => {
+    chatStates.set('rW', RESTING);
+    await post('rM', fields);
+    await settle();
+    expect(owedText('rW')).not.toBeNull();
+
+    await room.read(ROOM, mainAgent('rW'), { kind: 'unread' });
+    await settle();
+    expect(owedText('rW')).toBeNull();
+
+    chatStates.set('rW', IDLE);
     finishTurn('rW');
     await settle();
-
-    expect(intoTurn).toEqual([]);
     expect(sends).toEqual([]);
   });
+
+  it('owed_DeliveredReadReturned_Dropped', async () => {
+    chatStates.set('rW', RESTING);
+    await post('rM', { to: ['Worker'] });
+    await settle();
+    const prefix = prefixOf('rW');
+
+    prefix?.delivered();
+    await room.read(ROOM, mainAgent('rW'), { kind: 'unread' });
+    await settle();
+    prefix?.returned?.();
+    await settle();
+
+    expect(owedText('rW')).toBeNull();
+  });
+
+  const BOTH_NOTES = [
+    'Chatroom: Boss sent you a note (#1, thread plan-x):\n\nFirst.\n\nReply with chatroom_post to "Boss".',
+    'Chatroom: Boss sent you a note (#2, thread plan-x):\n\nSecond.\n\nReply with chatroom_post to "Boss".',
+  ].join('\n\n');
+
+  it.each<{
+    given: string;
+    act: (prefix: SendPrefix | null) => void;
+    expected: string | null;
+    isRegistered: boolean;
+  }>([
+    {
+      given: 'asked',
+      act: () => undefined,
+      expected: BOTH_NOTES,
+      isRegistered: true,
+    },
+    {
+      given: 'delivered, then asked',
+      act: (prefix) => prefix?.delivered(),
+      expected: null,
+      isRegistered: true,
+    },
+    {
+      given: 'delivered and returned, then asked',
+      act: (prefix) => {
+        prefix?.delivered();
+        prefix?.returned?.();
+      },
+      expected: BOTH_NOTES,
+      isRegistered: true,
+    },
+    {
+      given: 'the session ended',
+      act: () => sessionsEnded.tell('rW'),
+      expected: null,
+      isRegistered: true,
+    },
+    {
+      given: 'disposed',
+      act: () => delivery.dispose(),
+      expected: null,
+      isRegistered: false,
+    },
+  ])(
+    'owed_PrefixLifecycle: $given',
+    async ({ act, expected, isRegistered }) => {
+      chatStates.set('rW', RESTING);
+      await post('rM', { to: ['Worker'], body: 'First.' });
+      await post('rM', { to: ['Worker'], body: 'Second.' });
+      await settle();
+
+      act(prefixOf('rW'));
+      await settle();
+
+      expect(owedText('rW')).toBe(expected);
+      expect(prefixReaders.size > 0).toBe(isRegistered);
+    },
+  );
 });
 
 describe('deliveredText', () => {
