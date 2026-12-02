@@ -2,7 +2,7 @@
 
 Status: not started
 Type: Task
-Rung: hard · changes the release rules of an async hold that races the hand-off send, and widens a shared slot type another task consumes
+Rung: deep · changes the lifecycle of an async hold that races the hand-off send, and widens a shared slot type another task consumes
 Wave: 2 · Depends on: 01 (the tab strip render gets the user's sign-off before the rest is built)
 Plan: [plan.md](plan.md)
 
@@ -14,6 +14,7 @@ Line numbers are from this tree at f5dc1d89. Re-read each line before you edit i
 
 Files:
 - modify `src/plugins/forms/main/review.ts`
+- modify `src/plugins/forms/main/start.ts` (only the `onTurnFinished` wiring at 192-195 goes)
 - modify `src/plugins/forms/contract.ts`
 - test `src/plugins/forms/main/start.test.ts` (the hold's lifecycle tests live here; `review.test.ts` tests only
   the text builders and does not change)
@@ -53,14 +54,23 @@ Decisions:
   - The null branch (log `review hand-off to ${presentIn} not taken in: ${formId} released`, then release) stays.
   - The rejection branch (log `review hand-off not sent to …`, then release) stays.
   - When the hold left before the send settled, the resolve writes nothing.
-- `deps.onTurnFinished` (review.ts:482-490):
-  - Now: sets `lastFinishedTurn` and releases every hold with `hold.presentIn === sessionId && hold.turn === turn`.
-  - After: it sets `lastFinishedTurn` only. The release loop goes.
-- `lastFinishedTurn` (review.ts:272) stays, as the task prompt says. After this task nothing in review.ts reads
-  it. Remove it if the compile or lint flags it as unused, and say so in the report.
-- The process-stop release (`chatSessions.on`, review.ts:467-481) does not change.
+- The review hold no longer listens to turn ends. Remove all of these:
+  - the `onTurnFinished` dep of `createReviewHold` (review.ts:254-257) and its subscription (review.ts:482-490,
+    which sets `lastFinishedTurn` and releases each hold whose turn ended).
+  - `lastFinishedTurn` (review.ts:270-272, with its comment) and its delete in the `chatSessions.on` listener
+    (review.ts:477-479, the `if (!isNowRunning)` block).
+  - the `onTurnFinished` entry in the `createReviewHold` call in `src/plugins/forms/main/start.ts` (192-195,
+    `api.events.on('chat.turnFinished', …)`).
+  No other code in the forms plugin reads `chat.turnFinished`. The forms manifest has no entry for it
+  (`reads: { main: [], page: [] }`, manifest.ts:19), so the manifest does not change.
+- The rest of the `chatSessions.on` listener (review.ts:467-481: the `running` map and `holdChanged()`) does not
+  change. The process-stop release does not change.
 - Rewrite the doc comment at review.ts:231-245 to the after-state: a hold ends on a review tool, on the
-  process stop of `presentIn`, or on a failed or untaken hand-off. Remove the turn-end release sentence.
+  process stop of `presentIn`, or on a failed or untaken hand-off. Remove the turn-end release sentence. The
+  last sentence ("`holds` is read only when a hand-off settles or a turn ends") becomes "`holds` is read only
+  when a hand-off settles".
+- The `Hold` doc comment (review.ts:220-222, "the turn of that session that took its hand-off in") loses that
+  part with `Hold.turn`.
 - Do not edit `AGENTS.md`. Lines 437-439 ("each hold records the turn that took its hand-off in, and that
   turn's end releases that one form") go stale. Task 08 rewrites them.
 
@@ -93,7 +103,8 @@ Tests (all in `src/plugins/forms/main/start.test.ts`):
 Done when:
 - `npm run typecheck` passes.
 - The forms and managers test files listed in Files pass.
-- No code in `src/plugins/forms/main/review.ts` releases a hold from `chat.turnFinished`.
+- No code in `src/plugins/forms/main/review.ts` or the forms `start.ts` subscribes to `chat.turnFinished`, and
+  `lastFinishedTurn` no longer exists.
 
 Changelog: A worker form held for a manager's review now stays held until the manager reviews it or the
 manager's process stops; the end of the manager's turn no longer shows it to the user.

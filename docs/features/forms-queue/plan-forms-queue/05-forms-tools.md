@@ -22,10 +22,13 @@ Files:
 - modify `src/plugins/forms/main/round-type.ts`
 - modify `src/plugins/forms/main/start.ts`
 - modify `src/plugins/forms/main/preview/preview-round.ts`
+- modify `src/plugins/forms/main/kinds/registry.ts`
 - test `src/plugins/forms/main/tool-definitions.test.ts`
 - test `src/plugins/forms/main/mcp-wording.test.ts`
 - test `src/plugins/forms/main/round.test.ts`
 - test `src/plugins/forms/main/start.test.ts`
+- test `src/plugins/forms/main/round-type.test.ts`
+- test `src/plugins/forms/main/kinds/registry.test.ts`
 - test `src/plugins/forms/main/preview/preview-round.test.ts` and `src/plugins/forms/main/preview/layout-preview.test.ts`, only if they pin the
   removed sample text
 
@@ -50,22 +53,41 @@ Produces (all in `src/plugins/forms/contract.ts` unless named):
   `sendsAtOnce(rule: (sessionId: string) => boolean): Disposable;` with a doc comment: the forms service treats
   a session as sending at once when any registered rule returns true; the consumer's stop removes its rules.
   Task 07 calls it.
-- In `round.ts`: `RoundOutcome` (40) gains `'open'`. `RoundReason` (43-49) gains `{ kind: 'open'; heading: string }`.
+- In `round.ts`: `RoundReason` (43-49) gains `{ kind: 'open'; heading: string }`, and a new
+  `openResult(kinds: readonly MainItemKind[], round: Round): RoundResult` sits beside `noRoundResult` (370).
+  `RoundOutcome` (40) does not change (Decisions, outcome `open`).
 
 Decisions:
 - Set `takesRoundIds: true` on the forms round type in `round-type.ts`. Without it, the new schema fields have no
-  effect. Confirm, preview, primer and audio types do not set it.
+  effect. Primer and audio types do not set it. Confirm and preview share the forms round type (`confirmForms`
+  passes `type: roundType`, start.ts:235; `previewRoundType(roundType)`, start.ts:254, spreads it), so they carry
+  the flag. Nothing reads it for them: they have no tool session, and they use `NO_FORM_WAKE`. Do not split the
+  type. This task adds no test for that; the `confirm` row of `sendsAtOnce_RuleNamesSession_OpenReturnsAtOnce`
+  covers the behaviour.
 - Render `context.formId` as `round_id`. Render `context.finishedWaiting > 0` as the pinned "more finished"
   sentence with `<n>` = `finishedWaiting`.
 - `round_id` placement: `roundPayload` (mcp-wording.ts:186-208) writes keys in order. Put `round_id` right after
   `outcome`.
 - `round_id` is set on these payloads: submitted, cancelled, draft, open, auto_answered and the hand-back (the earlier form's id, beside `earlier_heading`). It is not set on the not-shown
   and no-round payloads: they name no saved form.
-- Outcome `open`: `REASON_OF_OUTCOME` (round.ts:63-68) maps `open` to the new reason. `summaryOf`
-  (mcp-wording.ts:125-145) and `nextOf` (147-177) give the pinned texts below. An `open` payload carries no
-  `results`.
-- "More finished" sentence: when `finishedWaiting` is 1 or more, `nextOf` appends the pinned sentence after the
-  outcome's own `next`, with one space between. When the count is 0, nothing is appended.
+- Outcome `open`: the result is built like `noRoundResult` (round.ts:370-378). `openResult(kinds, round)` returns
+  `{ outcome: 'open', reason: { kind: 'open', heading: round.heading }, results: <each kind id → []>, note: '',
+  answeredBy: 'user' }`, whatever the form's draft holds. The forms type's `payload` (round-type.ts:103-107)
+  calls `openResult` when the outcome is `open`, and `answersResult` for every other outcome. `answersResult` and
+  `REASON_OF_OUTCOME` (round.ts:63-68) do not take `open`: its reason carries the heading, and a constant
+  table cannot. So `RoundOutcome` does not gain `'open'`. `roundPayload` then writes the result keys as empty
+  lists (`answers: [], findings: [], notices: []`, and `[]` at each registered kind's key), and no `note`.
+  `AnswersPayload` keeps its three required arrays. `summaryOf` (mcp-wording.ts:125-145) and `nextOf`
+  (147-177) give the pinned texts below.
+- "More finished" sentence: when `finishedWaiting` is 1 or more, `nextOf` adds the pinned sentence. Join only the
+  non-empty parts of `next` with one space: when the outcome's own `next` is `''` (outcome `finished`, the only
+  case with `finishedWaiting` ≥ 1 today), `next` is the sentence alone, with no leading space. When the count is
+  0, nothing is added.
+- Wire keys: `RESERVED_KEYS` (`src/plugins/forms/main/kinds/registry.ts:23-27`) guards the round's own keys
+  from a registered kind. Add `round_id` to `resultKey` and to `argsKey` (collect and the review tools take it
+  by that name), and `wait` to `argsKey`. Without this, a kind with `resultKey: 'round_id'` overwrites the id
+  in `roundPayload`, and a kind with `argsKey: 'wait'` never sees its list, since the tool session strips
+  `wait`.
 - `NEXT_ON_DRAFT` (mcp-wording.ts:27-29):
   - Now: `The user has not submitted yet. Call collect_last_round to keep waiting. Do not re-ask these questions and do not open a second form.`
   - After: `The user has not submitted yet. Call collect_last_round with this round_id to keep waiting. Do not re-ask these questions.`
@@ -94,12 +116,16 @@ Decisions:
   (103-122) and `autoAnsweredPayload` (126-136) pass `context.formId` and `context.finishedWaiting` into
   `roundPayload`. `noFormPayload` and `notShownPayload` stay without `round_id`.
 - `sendsAtOnce` in forms `start.ts`:
-  - Keep a `Set<(sessionId: string) => boolean>` of rules in the plugin's start.
+  - Keep a `Set` of entries `{ rule: (sessionId: string) => boolean }` in the plugin's start: one new entry
+    object per call. A function registered twice is two registrations, and each `Disposable` deletes only its
+    own entry.
   - `createAgentFormService` for `agentsService` (213-233) gets
-    `sendsAtOnce: (sessionId) => [...rules].some((rule) => rule(sessionId))`.
+    `sendsAtOnce: (sessionId) => [...entries].some((entry) => entry.rule(sessionId))`.
+  - A rule that throws is not caught. The throw propagates and the agent's call fails, so the bug shows at once.
   - `confirmForms` (234-252), `previewService` (253-266), the primer and the audio picker get no `sendsAtOnce`.
   - The export, in `exports` (556-597), follows `registerKind`:
-    `sendsAtOnce: (rule) => consumer.track(<a Disposable that deletes rule from the set>)`, after it adds the rule.
+    `sendsAtOnce: (rule) => consumer.track(<a Disposable that deletes its entry from the set>)`, after it adds the
+    entry.
 - `preview-round.ts` (113-125): the sample question's context says "Each session keeps at most one open form. A
   form waiting behind it opens only once the open one finishes…". That is false after this plan. Replace it
   with a sentence that is true after the plan, for example that several forms of one session show as tabs in
@@ -111,29 +137,47 @@ Pinned values (plan.md, verbatim):
 - More finished: `next` ends with `<n> more finished forms wait: call collect_last_round again.` (`<n>` ≥ 1)
 
 GIVEN `ask_round` with `wait: false`, THEN the result is `{ outcome: "open", round_id, summary, next }` with the
-pinned texts, and the saved `args` hold no `wait`.
+pinned texts and the result keys as empty lists, and the saved `args` hold no `wait`.
+GIVEN a form with a saved half-answered draft, WHEN its payload is built with outcome `open`, THEN the result
+keys are empty lists.
+GIVEN a registered kind with `resultKey` `round_id`, or `argsKey` `wait` or `round_id`, THEN the registry
+refuses it.
 GIVEN a session a registered rule names, WHEN the agent calls `ask_round` without `wait`, THEN the result is
 outcome `open`.
 GIVEN two rules, WHEN one is disposed, THEN only the other decides.
 GIVEN the confirm, preview, primer or audio service, THEN no rule changes its behaviour.
 GIVEN `collect_last_round` with `round_id`, THEN the payload is that form's, and carries that `round_id`.
-GIVEN two finished forms, WHEN collect runs without `round_id`, THEN the first payload's `next` ends with
-`1 more finished forms wait: call collect_last_round again.`
+GIVEN two finished forms, WHEN collect runs without `round_id`, THEN the first payload's `next` is
+`1 more finished forms wait: call collect_last_round again.` with no leading space.
 
 Tests:
 - `mcp-wording.test.ts` 'publishes the round tools as today' (golden file): the updated golden shows `wait` and
   `round_id` and the new descriptions. Break caught: a tool schema or description drifts.
 - `mcp-wording.test.ts` `PAYLOAD_ROWS` (687+, read by 'returns $name as today', 913): add rows `open`,
-  `submitted with round_id`, `draft with round_id`, `hand-back with round_id`, and `more finished (n = 2)`.
-  Update the existing rows' expected JSON for `round_id` and the new `NEXT_ON_DRAFT`. Break caught: a payload
-  loses `round_id`, puts it in the wrong place, or says the wrong `next`.
-- `round.test.ts`: add a row for the `open` reason to the test that owns `REASON_OF_OUTCOME`. Break caught: the
-  `open` outcome maps to the wrong reason.
+  `submitted with round_id`, `draft with round_id`, `hand-back with round_id`, `more finished (n = 1)` and
+  `more finished (n = 2)`. Update the existing rows' expected JSON for `round_id` and the new `NEXT_ON_DRAFT`.
+  - The `open` row's expected JSON, for heading `H` and form id `f1`: `{ outcome: 'open', round_id: 'f1',
+    summary: 'The form "H" is open in the user\'s popup.', next: <the pinned open next>, answers: [], findings:
+    [], notices: [] }`.
+  - The `more finished (n = 1)` row is a finished form with `finishedWaiting: 1`; its `next` is exactly
+    `1 more finished forms wait: call collect_last_round again.` The existing `submitted` rows
+    (`finishedWaiting: 0`) pin that nothing is added at 0; say so in the new rows' comment.
+  Break caught: a payload loses `round_id`, puts it in the wrong place, says the wrong `next`, or starts `next`
+  with a space.
+- `round.test.ts`, `round results` (2165): add a row `open` built by `openResult`, asserting the reason
+  `{ kind: 'open', heading: 'H' }` and empty results. Break caught: the `open` outcome gets the wrong reason.
+- `round-type.test.ts`, `describe('roundType')` (232): add a test that `roundType.payload(round, 'open', body,
+  …)` with a body that answers one question returns `answers: []`. Break caught: a saved partial draft leaks
+  into a result that claims no answers.
+- `registry.test.ts`, `refuses $case, registering nothing` (26-42): add rows `resultKey round_id`,
+  `argsKey round_id` and `argsKey wait`. Break caught: a kind takes a wire key the round owns.
 - `tool-definitions.test.ts` `formsTools ask_round schema`: add rows that `wait` and `round_id` are optional and
   typed. Break caught: a required flag or a wrong type.
 - `start.test.ts`, new test `sendsAtOnce_RuleNamesSession_OpenReturnsAtOnce`, rows: rule true → `open`; rule
-  false → waits; rule disposed → waits; `confirm` with a true rule → still waits. Break caught: the rule does not
-  reach the agents service, leaks into confirm, or outlives its consumer.
+  false → waits; rule disposed → waits; two rules, the true one disposed → waits; two rules, the false one
+  disposed → `open`; the same function registered twice, one registration disposed → `open`; the consumer
+  stopped → waits; `confirm` with a true rule → still waits. Break caught: the rule does not reach the agents
+  service, leaks into confirm, a disposal removes another registration, or the rule outlives its consumer.
 
 Done when:
 - `npm run typecheck` passes.

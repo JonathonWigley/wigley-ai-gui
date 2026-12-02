@@ -13,6 +13,9 @@ Files:
 - modify `docs/features/managers/design.md`
 - modify `docs/features/session-popups/design.md`
 - modify `docs/features/followups.md`
+- modify `docs/features/primer/design.md`
+- modify `docs/features/audio-picker/design.md`
+- modify `docs/features/layouts/design.md`
 - modify `docs/keymap.md`
 - modify `AGENTS.md`
 - modify `CHANGELOG.md`
@@ -41,14 +44,37 @@ line numbers move:
 - `AGENTS.md` (about line 966): "A popup holds several forms and shows them one at a time, oldest first … closing one
   shows the next". After task 01 the popup shows a tab per form and the user picks the active one.
 - `AGENTS.md` (about line 1221): "owns the one open form per session".
+- `AGENTS.md` (about line 1362), the forms layout parts list ("the rail's `railHead` and `railFoot` and the
+  `pager` over …"): add the popup's `tabStrip` part that task 01 adds. Use the part name the committed
+  `src/plugins/forms/layouts/layout.d.ts` gives.
+- `docs/features/layouts/design.md` (about line 133), the `forms` row of the layout table: add the `tabStrip`
+  part the same way.
+- `docs/features/primer/design.md` (about line 34) and `docs/features/audio-picker/design.md` (about line 28)
+  describe the shared form stack as "one open form per session, deadline, re-attach, hand-back". After this
+  plan, the shared service holds several open forms per session, and a waiting call queues behind them; the
+  primer and the audio picker, which only wait, still show one. Rewrite each line to say that.
+- `agent-plugin/skills/primer/SKILL.md` (line 19, "A session holds one open primer and one open form at the same
+  time") stays: the primer and picker keep waiting sends. Edit it only if the committed code makes it untrue,
+  and then add the file to the commit and name it in the Proof.
 - `docs/keymap.md`: task 01 adds the form tab keys. Check that the keys it names are the keys in
   `src/plugins/keymap.ts` after the sign-off.
 - Any other line found in the re-read that this plan made untrue. Search `AGENTS.md`, `docs/` and `agent-plugin/`
   for `one open form`, `open form per session`, `one at a time`, `turn's end releases` and `oldest first`.
 
-**`CHANGELOG.md`.** Under `## Unreleased`, add one line per user-facing change, in the section each task's
-`Changelog:` line names (`### Added`, `### Changed`, `### Fixed` or `### Removed`), in the repo's format
-(`AGENTS.md` § Changelog). Copy each `Changelog:` line from tasks 01–07. Before you copy a line, check each key name,
+**`CHANGELOG.md`.** Under `## Unreleased`, add one line per user-facing change, in the repo's format (`AGENTS.md`
+§ Changelog). Copy each `Changelog:` line from tasks 01–07, without any section word it starts with. Put each
+line in this section:
+
+| Task | Section |
+|---|---|
+| 01 | `### Added` |
+| 02 | `### Changed` |
+| 03 | `### Added` |
+| 04 | `### Changed` |
+| 05 | `### Added` |
+| 06 | `### Changed` |
+| 07 | `### Added` |
+ Before you copy a line, check each key name,
 command name and text in it against the committed code, and fix the line to match. A task whose document has no
 `Changelog:` line adds no line. Make no other edit to `CHANGELOG.md`.
 

@@ -3,7 +3,8 @@
 Status: not started
 Type: Task
 Rung: deep · changes the concurrency rules of queued calls and the reopen after an app quit in the shared service
-Wave: 2 · Depends on: 01 (the tab strip render gets the user's sign-off before the rest is built)
+Wave: 2 · Depends on: 01 (the user's sign-off on the tab strip render comes before the rest is built; no code of
+01 is consumed)
 Plan: [plan.md](plan.md)
 
 This task is a refactor that keeps behaviour. The service holds a map of open forms per session in place of
@@ -38,6 +39,11 @@ Produces:
 - In `src/shared/agent-forms/form-service.ts`: `SessionContext.openForms: Map<string, OpenForm<Form, Body>>`,
   keyed by the form's id (`record.id`), in the order the forms opened. It replaces `SessionContext.open`
   (form-service.ts:153). This is internal; no other task reads it, but task 03 builds on it.
+- In `src/shared/agent-forms/form-service.ts` (internal; task 03 calls it):
+  `function closeForm<Form, Body, Payload>(session: SessionContext<Form, Body, Payload>, open: OpenForm<Form, Body>): void`
+  — closes one form: `closeInWindow` when `open.closed` is false, deletes `open.record.id` from the map, then
+  `wakeWaiters(open)`. It does not change `lastFinished` and writes nothing to the store. It is the one-form body of
+  today's `closeOpenForm` (form-service.ts:587-599).
 
 ## Remove `aside` (plan.md Precondition 4, decision D-g)
 
@@ -77,26 +83,27 @@ Decisions:
   fingerprint.
 - The single `lastFinished` slot stays. `askTurn`, `answersHeld` and the queue functions keep their shape.
 - Each rule that reads `session.open` reads the map as the table below says. With zero or one form in the map,
-  each rule gives exactly today's result. Only a reopen after an app quit puts several forms in the map in
-  this task. Task 03 adds sends that return at once.
+  each rule gives exactly today's result: each row names the line it keeps, then states the several-form case.
+  Only a reopen after an app quit puts several forms in the map in this task. Task 03 adds sends that return at
+  once.
 
 | Member (form-service.ts at f5dc1d89) | Now | After |
 |---|---|---|
 | `SessionContext.open` :153, comment :133, init :1597 | one `OpenForm` or null | `openForms`, an empty `Map` at start. The comment says "the open forms by id, oldest first, and the last finished one". |
 | `settle` :415-434 | `session.open = null` | deletes the form's id from the map |
 | `openFormPayload` :464 | settles when `session.open === open` | settles when the map holds `open` under its id |
-| `abandonForm` :498-506 | closes `session.open` when it is `open` and unfinished | closes `open` alone, when the map holds it and it is unfinished. A new helper `closeForm(session, open)` closes one form: out of the window when not closed, out of the map, waiters woken. |
+| `abandonForm` :498-506 | closes `session.open` when it is `open` and unfinished | calls `closeForm(session, open)` when the map holds `open` under its id and it is unfinished (Produces). |
 | `closeOpenForm` :587-599 | closes the one form | rename to `closeOpenForms`: calls `closeForm` for each form in the map |
 | `leaveFormsOfPastHost` :601-614, `endSession` :1538-1546 | close the one form | call `closeOpenForms` |
-| `takeUnreturnedFinished` :553-585 | the open form when finished, else the store's newest unreturned finished | the oldest form in the map that has an `end`, settled; else the store's newest unreturned finished, as now |
+| `takeUnreturnedFinished` :553-585 | the open form when finished, else null when it is unfinished (:556-559); with no open form, the store's newest unreturned finished (:560-584) | Map empty: the store's newest unreturned finished, as :560-584. Map not empty: the oldest form in the map that has an `end`, settled; when no form in the map has an `end`, null, and the store is not read. With one form this is :556-559 exactly. |
 | `openForm` :986 | `session.open = open` | `session.openForms.set(record.id, open)` |
 | `isOpenInLiveSession` :1073-1080 | compares each live session's `open` | true when any live session's map has the id |
 | `reopenFormLeftOpen` :1086-1110 | reopens the newest owned file when it is `open` | see "Reopen after an app quit" below |
-| `openParsedForm` :1185-1213 | re-attaches to `session.open` by fingerprint; replays `lastFinished` only when `open === null`; not-shown draft when `session.open` is unfinished | re-attaches to the map's form with this fingerprint; replays `lastFinished` only when no form in the map has this fingerprint; not-shown draft names the oldest unfinished form in the map |
+| `openParsedForm` :1185-1213 | re-attaches to `session.open` by fingerprint (:1186-1194); replays `lastFinished` only when `open === null` (:1196-1203); not-shown draft when `session.open` is not null after the hand-back (:1208-1212) | re-attaches to the map's form with this fingerprint. Replays `lastFinished` only when the map is empty, as :1199: one open form of another fingerprint blocks the replay, and so do several. Not-shown draft when the map is not empty after the hand-back, naming the oldest form in the map. Every form left there is unfinished, since `unreturnedFinishedPayload` just handed back a finished one; with one form this is :1209-1212 exactly. |
 | `otherUnfinishedForm` :1226-1236 | `session.open` when unfinished and of another fingerprint | the oldest unfinished form in the map whose fingerprint differs. A waiting call for another form waits until no such form is left. |
-| `queuedDeadlinePayload` :1279-1290 | open form by fingerprint, else not-shown naming `session.open` | the map's form with this fingerprint, else not-shown naming the oldest unfinished form in the map, or none |
+| `queuedDeadlinePayload` :1279-1290 | open form by fingerprint, else not-shown naming `open?.form ?? null`, finished or not (:1289-1290) | the map's form with this fingerprint; else not-shown naming the oldest unfinished form in the map; when no form in the map is unfinished, the oldest form in the map; null when the map is empty. With one form this is :1289-1290 exactly. |
 | `openFormWhenFree` :1313-1314 | `resentOpen` from `session.open` | `resentOpen` is the map's form with this fingerprint |
-| `collectLastForm` :1436-1440 | presents `session.open` | presents the oldest form in the map; the steps after it run only when the map is empty |
+| `collectLastForm` :1436-1440 | presents `session.open`, finished or not | presents the oldest form in the map, finished or not; the steps after it run only when the map is empty. With one form this is :1436-1440 exactly. |
 | `autoAnswerForm` :1482-1486 | `resendsUnfinishedOpen` reads `session.open` | reads the map's form with this fingerprint |
 | `findOpenForm` :1639-1650, `followRoutes` :1738-1744 | iterate each live session's `open` | iterate each live session's map |
 
@@ -136,6 +143,12 @@ window and both files stay `open`
 GIVEN two reopened forms open in a session WHEN the session ends THEN both leave the window
 GIVEN form A open and a waiting call for form B WHEN A is unfinished THEN B waits as now (every existing
 waiting-call test)
+GIVEN form A open and unfinished, `lastFinished` holding B's submitted answers, and a waiting re-send of B queued
+behind A WHEN the user submits A THEN the B call gets A handed back, as now (no replay while the map holds a form)
+GIVEN files A, X and B left open, in that order, where X no longer parses WHEN a new connection collects THEN the
+collect throws X's unreadable error, and A stays open in the map
+GIVEN reopened forms A and B both unfinished WHEN a waiting call sends C THEN C waits until both A and B are
+finished
 
 Tests:
 - The whole existing suite of form-service.test.ts, confirm.test.ts, form-store.test.ts and
@@ -145,10 +158,37 @@ Tests:
     `'reopens nothing when $case'` into a new test `'reopens an older open form a newer answered form left
     behind'`. Breaks: a newer finished file hides a form the user never answered.
   - new test `'reopens every form an earlier run left open, and waits on the oldest'`: two files saved
-    `open` (NAMING_ARGS, then PLACEMENT_ARGS with a later `nowMs`); a collect with `wait` true; both show in
-    the presenter in that order; the user submits the naming form; the collect returns its answers. Breaks:
-    only the newest file reopens.
-  - new test `'reopens only the newer of two open files with one fingerprint'`. Breaks: one form shows twice.
+    `open` (NAMING_ARGS, then PLACEMENT_ARGS with a later `nowMs`); a collect with `wait` true. Assert: the
+    presenter's shown form ids equal `[naming.id, placement.id]`; the collect is still pending; the user
+    submits the naming form; the collect resolves with `outcome` `'submitted'` and the naming form's answers;
+    the placement file's `outcome` is still `'open'`. Breaks: only the newest file reopens.
+  - new test `'reopens only the newer of two open files with one fingerprint'`: two files saved `open` with
+    NAMING_ARGS, the second with a later `nowMs`; a collect. Assert: the presenter's shown form ids equal
+    `[newer.id]`; `savedFile(older.id).outcome` is `'open'`. Breaks: one form shows twice.
+  - new test `'a file that no longer parses throws, and the forms before it stay open'`: files saved `open` in
+    this order: A (NAMING_ARGS), X (unparseable args, as at :2849), B (PLACEMENT_ARGS). Assert: the first collect
+    rejects with `${X.id}.json) was left open with no answer`; the presenter's shown ids equal `[A.id]`. A second
+    collect waits on A (shown ids still `[A.id]`). The user submits A; that collect resolves with A's answers. A
+    third collect reopens B (shown ids end with `B.id`), since X is in `reportedUnreadable`. Breaks: one bad file
+    drops the forms before it, or blocks the forms after it for good.
+- form-service.test.ts `describe('a call made while another form is open')` (:1746), new tests on two reopened
+  forms A (NAMING_ARGS) and B (PLACEMENT_ARGS), both unfinished after one collect:
+  - `'a re-send of the second open form re-attaches to it once the first is finished'`: a waiting call
+    re-sends PLACEMENT_ARGS. Assert: it is pending and the shown ids stay `[A.id, B.id]`; the user submits A;
+    the call is still pending and no third form shows; the user submits B; the call resolves with `outcome`
+    `'submitted'` and B's answers. Breaks: a re-send opens a second form of one fingerprint.
+  - `'a call for a third form waits until every open form is finished'`: a waiting call sends a third
+    fingerprint C. Assert: no C form shows after the user submits A; once the user submits B, the call returns
+    (B handed back, `handedBack` payload with B's heading) and a re-send of C shows C. Breaks: C opens while
+    B is unfinished.
+  - `'hands back the finished form while an older one is unfinished'`: the user submits B only; auto-answer
+    turns on; an auto-answered call for C. Assert: it returns B handed back (B's heading), and A is still shown
+    and unfinished. Breaks: the oldest unfinished form hides a finished one behind it.
+  - `'does not replay the last finished form while another form is in the map'`: A is sent and its deadline
+    passes, so A stays open and unfinished; auto-answer turns on and B is sent (auto-answered, so `lastFinished`
+    holds B); auto-answer turns off; B is sent again with a waiting call, which waits on A; the user submits A.
+    Assert: the B call returns A handed back (`handedBack` payload with A's heading), not B's replayed answers,
+    as today's `open === null` guard (:1199) gives. Breaks: a replay that today's code never gives.
 - form-service.test.ts `describe('a session moved to a new host id')` (:2350): new test `'closes every
   reopened form, leaving each file open on disk'`. Breaks: a second open form stays in the window under the
   new host id.
