@@ -1,8 +1,8 @@
 // @ts-check
 
 // The built-in managers look: a quiet line under a manager's row with its
-// worker count and their states, and a worker's slim line with its project,
-// model, effort, context, running time and spend.
+// worker count and their states, and a worker's slim line with its running
+// time, context, project, model and effort.
 
 /** @type {import('../layout').CompleteLayout} */
 const layout = {

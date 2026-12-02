@@ -24,7 +24,7 @@ Wigley AI Dev 1
 
 - The Managers section sits above Favorites and Recent, with the same section label style.
 - A manager row is a normal session card with a fold chevron before the title, an outlined accent "Manager" tag at the right, and a foot line with the worker count and a roll-up of worker states (needs you first).
-- Workers draw slim, indented under the manager behind a vertical rule: no card, a status dot in the worker's state, its title in regular weight and a solid Needs you Tag only when it applies, over one faint line with its project, model, effort, context tokens, running time or idle, and spend. No state edge, chips or tool calls.
+- Workers draw slim, indented under the manager behind a vertical rule: no card, a status dot in the worker's state, its title in regular weight and a solid Needs you Tag only when it applies, over one faint line with its running time or idle, context tokens, project, model and effort. No state edge, chips or tool calls.
 - A folded manager shows only its own row; the foot line still carries the count and roll-up.
 - A worker row leaves its project group in Recent; a session with no manager stays where it is today.
 

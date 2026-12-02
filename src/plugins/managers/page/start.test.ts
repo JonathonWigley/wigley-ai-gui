@@ -234,7 +234,7 @@ describe('managersPagePart', () => {
 
   // Breaks on the line missing, drawn on a manager or a plain row, or a slot it reads left unwired.
   it.each([
-    { rowId: 'w1', text: 'project · Opus · High · 126k · 3s · $0.42' },
+    { rowId: 'w1', text: '3s · 126k · project · Opus · High' },
     { rowId: 'm1', text: null },
     { rowId: 'p1', text: null },
   ])('nestedLine_DrawsOnlyAWorkersLine: $rowId', ({ rowId, text }) => {
@@ -311,9 +311,9 @@ describe('managersPagePart', () => {
       afterPause: wrapper.textContent,
       timers: test.harness.counts().timers,
     }).toEqual({
-      ticked: { text: 'project · 1s', logs: 1 },
-      paused: 'project · idle',
-      afterPause: 'project · idle',
+      ticked: { text: '1s · project', logs: 1 },
+      paused: 'idle · project',
+      afterPause: 'idle · project',
       timers: 0,
     });
   });

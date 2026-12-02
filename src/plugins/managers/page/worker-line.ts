@@ -30,19 +30,18 @@ export function workerLineFacts(
   };
 }
 
-// The line the default draws: project, model, effort, context tokens, running time or `idle`, and spend, each known
-// piece joined by ` · `.
+// The line the default draws: running time or `idle`, context tokens, project, model and effort, the pieces that
+// change first, each known piece joined by ` · `. Spend is a fact for a custom layout, never in this text.
 export function workerLineText(
   facts: Omit<WorkerLineInput, 'text'>,
   duration: (ms: number) => string,
 ): string {
   const pieces = [
+    facts.activeMs === null ? 'idle' : duration(facts.activeMs),
+    facts.contextTokens === null ? null : tokenCount(facts.contextTokens),
     facts.project,
     facts.model,
     facts.effort,
-    facts.contextTokens === null ? null : tokenCount(facts.contextTokens),
-    facts.activeMs === null ? 'idle' : duration(facts.activeMs),
-    facts.spendUsd === null ? null : `$${facts.spendUsd.toFixed(2)}`,
   ];
   return pieces.filter((piece) => piece !== null).join(' · ');
 }

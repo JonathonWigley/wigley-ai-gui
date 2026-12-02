@@ -18,12 +18,12 @@ describe('workerLineText', () => {
       {
         case: 'all known',
         facts: ALL_KNOWN,
-        text: 'ai · Opus · High · 126k · 185000ms · $0.42',
+        text: '185000ms · 126k · ai · Opus · High',
       },
       {
         case: 'paused',
         facts: { ...ALL_KNOWN, activeMs: null },
-        text: 'ai · Opus · High · 126k · idle · $0.42',
+        text: 'idle · 126k · ai · Opus · High',
       },
       {
         case: 'only the project',
@@ -35,22 +35,22 @@ describe('workerLineText', () => {
           activeMs: null,
           spendUsd: null,
         },
-        text: 'ai · idle',
+        text: 'idle · ai',
       },
       {
         case: 'a million tokens and more',
         facts: { ...ALL_KNOWN, contextTokens: 1_200_000 },
-        text: 'ai · Opus · High · 1.2M · 185000ms · $0.42',
+        text: '185000ms · 1.2M · ai · Opus · High',
       },
       {
         case: 'under five hundred tokens',
         facts: { ...ALL_KNOWN, contextTokens: 499 },
-        text: 'ai · Opus · High · 0k · 185000ms · $0.42',
+        text: '185000ms · 0k · ai · Opus · High',
       },
       {
-        case: 'no spend yet',
-        facts: { ...ALL_KNOWN, spendUsd: 0 },
-        text: 'ai · Opus · High · 126k · 185000ms · $0.00',
+        case: 'spend never shown',
+        facts: { ...ALL_KNOWN, spendUsd: 12.5 },
+        text: '185000ms · 126k · ai · Opus · High',
       },
     ],
   )('workerLineText_PiecesInOrder ($case)', ({ facts, text }) => {
