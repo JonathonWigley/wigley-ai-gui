@@ -1219,7 +1219,10 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   (forms, on a kind or origin change), keeping its sessions' state. A contribution also declares each tool's answer
   while the app is closed, and whether the call replays onto its row when the app opens, through
   `contributeTools(…, { offline })`; sessions writes them to `offline.json` for the relay, and a tool left out answers
-  that it did not run (`docs/features/scheduled-tasks/design.md` § With the app closed). Stopping sessions leaves
+  that it did not run (`docs/features/scheduled-tasks/design.md` § With the app closed). A contribution names its
+  tools' turn roles through `contributeTools(…, { turnRoles })` — `reports` (bookkeeping) or `waitsOnUser` (a form
+  the user answers), every tool left out `work` — and a plugin reads them through `turnRoleOf`, never another
+  plugin's tool list. Stopping sessions leaves
   `endpoint.json` and `tools.json` in place, since the relay answers `tools/list` from `tools.json` while the app is
   away. Claude Code keeps the tool schemas a session started with, so a new tool reaches only sessions started after it
   lands. An agent reaches every app action through `agent-commands`' three tools, `list_commands`, `run_command` and

@@ -43,7 +43,14 @@ import { chatroomManifest } from '../manifest';
 import { createAgentEntries } from './agent-entries';
 import { createTouchTracker } from './board';
 import { createBoardFeed } from './board-feed';
-import { createChatroomTools } from './chatroom-tools';
+import {
+  CHATROOM_BOARD_TOOL,
+  CHATROOM_CLAIM_TOOL,
+  CHATROOM_POST_TOOL,
+  CHATROOM_READ_TOOL,
+  CHATROOM_RELEASE_TOOL,
+  createChatroomTools,
+} from './chatroom-tools';
 import { startDelivery } from './delivery';
 import { createDemoRooms } from './demo-rooms';
 import { registerDemoSteps } from './demo-steps';
@@ -344,7 +351,15 @@ export const chatroomMainPart: MainPart<typeof chatroomManifest> = {
         chat.toolCaller(sessionId, toolUseId),
       arrive,
     });
-    sessions.contributeTools([...tools.definitions], tools.startSession);
+    sessions.contributeTools([...tools.definitions], tools.startSession, {
+      turnRoles: {
+        [CHATROOM_READ_TOOL]: 'reports',
+        [CHATROOM_POST_TOOL]: 'reports',
+        [CHATROOM_BOARD_TOOL]: 'reports',
+        [CHATROOM_CLAIM_TOOL]: 'reports',
+        [CHATROOM_RELEASE_TOOL]: 'reports',
+      },
+    });
 
     const hooks = createHookHandlers({
       room,

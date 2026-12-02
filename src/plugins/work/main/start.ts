@@ -65,7 +65,12 @@ import {
   type WorkFile,
 } from './store';
 import { createSweepTimer } from './sweep-timer';
-import { startWorkTools, WORK_TOOLS } from './work-tools';
+import {
+  READ_WORK_STATE_TOOL,
+  REPORT_WORK_JOB_TOOL,
+  startWorkTools,
+  WORK_TOOLS,
+} from './work-tools';
 
 type WorkMainApi = MainApi<
   typeof workManifest,
@@ -195,6 +200,12 @@ export const workMainPart: MainPart<typeof workManifest> = {
         caps,
         clock,
       }),
+      {
+        turnRoles: {
+          [READ_WORK_STATE_TOOL.name]: 'reports',
+          [REPORT_WORK_JOB_TOOL.name]: 'reports',
+        },
+      },
     );
 
     const watch = createSignalWatch({

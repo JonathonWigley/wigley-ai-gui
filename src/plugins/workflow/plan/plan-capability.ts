@@ -196,6 +196,7 @@ export function startPlanCapability(deps: PlanCapabilityDeps): Disposable {
           {
             mainAgentOnly: true,
             offline: { [SET_WORKFLOW_PLAN_TOOL]: WORKFLOW_OFFLINE_ANSWER },
+            turnRoles: { [SET_WORKFLOW_PLAN_TOOL]: 'reports' },
           },
         ),
         createPlanReports({

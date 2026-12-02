@@ -7,6 +7,11 @@ import {
 import type { AgentDefinition } from './agent-definitions';
 import { withoutSlash } from './claude-commands';
 import type { ClaudeControlId } from './claude-controls';
+import {
+  AGENT_PLUGIN_NAME,
+  AGENT_SERVER_NAME,
+  claudePluginToolName,
+} from '../../../shared/agent-plugin';
 import type { EntryDraft, WithoutAt } from '../../../shared/entry-stamp';
 import { isJsonObject } from '../../../shared/json';
 import {
@@ -101,6 +106,12 @@ export interface StreamDecoder {
 
 type TextEntry = Extract<EntryDraft, { kind: 'assistant' | 'thinking' }>;
 type RawEntry = Extract<EntryDraft, { kind: 'raw' }>;
+
+const APP_TOOL_PREFIX = claudePluginToolName(
+  AGENT_PLUGIN_NAME,
+  AGENT_SERVER_NAME,
+  '',
+);
 
 const LOCAL_OUTPUT_OPEN = '<local-command-stdout>';
 const LOCAL_OUTPUT_CLOSE = '</local-command-stdout>';
@@ -294,6 +305,12 @@ function reportSkillCall(
     skill,
     args: asString(input.args).trim(),
   });
+}
+
+function appToolOf(name: string): { appTool?: string } {
+  return name.startsWith(APP_TOOL_PREFIX)
+    ? { appTool: name.slice(APP_TOOL_PREFIX.length) }
+    : {};
 }
 
 // One decoder reads one process's stdout: it keeps the entries it built, so a
@@ -509,6 +526,7 @@ export function createStreamDecoder(
         toolUseId: id,
         tool: name,
         summary,
+        ...appToolOf(name),
       });
       reportSkillCall(name, input, agentId, out);
       keepWritePath(id, name, input);

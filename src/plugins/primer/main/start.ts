@@ -161,8 +161,16 @@ export const primerMainPart: MainPart<typeof primerManifest> = {
       log: services.log,
     });
     api.layouts.register({ layoutTypes });
-    sessions.contributeTools(PRIMER_TOOLS, (session) =>
-      createAgentFormToolSession(primer.startSession(session), primerType),
+    sessions.contributeTools(
+      PRIMER_TOOLS,
+      (session) =>
+        createAgentFormToolSession(primer.startSession(session), primerType),
+      {
+        turnRoles: {
+          [primerType.openTool]: 'waitsOnUser',
+          [primerType.collectTool]: 'waitsOnUser',
+        },
+      },
     );
     services.selfTest?.run(primerSelfTestScript(sessions));
     if (api.drive !== null) {

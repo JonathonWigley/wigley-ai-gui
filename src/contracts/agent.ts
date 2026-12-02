@@ -382,6 +382,7 @@ export type AgentEvent =
       outcome: 'done' | 'failed';
     }
   // `summary` is the tool call's one-line description, the tool ChatEntry's `summary`.
+  // `appTool` is the bare name when the tool is one of the app's own MCP tools.
   | {
       type: 'toolStarted';
       at: number;
@@ -389,6 +390,7 @@ export type AgentEvent =
       toolUseId: string;
       tool: string;
       summary: string;
+      appTool?: string;
     }
   | {
       type: 'toolFinished';

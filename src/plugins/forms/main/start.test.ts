@@ -320,6 +320,10 @@ describe('forms main part', () => {
               replay: false,
             },
           },
+          turnRoles: {
+            ask_round: 'waitsOnUser',
+            collect_last_round: 'waitsOnUser',
+          },
         },
       },
       {

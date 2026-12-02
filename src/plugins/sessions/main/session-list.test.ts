@@ -6,6 +6,7 @@ import { createSlotStore } from '../../../shared/state/slot-store';
 import {
   type AgentSession,
   type ConnectedSession,
+  type ContributeToolsOptions,
   type GuardedToolCall,
   type MarkOptions,
   type OwnedSession,
@@ -660,22 +661,63 @@ describe('createSessionList', () => {
     expect(list.tools().map((each) => each.name)).toEqual(['x']);
   });
 
-  it('throws on an offline answer naming a tool the contribution does not list, adding none of it', async () => {
-    const { list } = setUp();
-    list.contributeTools([tool('x')], fakeContribution().start);
-    const connected = list.connect(info('/work/x'));
-    const handler = fakeContribution();
+  it.each<{
+    name: string;
+    options: ContributeToolsOptions;
+    error: string;
+  }>([
+    {
+      name: 'an offline answer',
+      options: { offline: { b: { result: RESULT, replay: false } } },
+      error: 'Offline answer names the tool "b"',
+    },
+    {
+      name: 'a turn role',
+      options: { turnRoles: { b: 'reports' } },
+      error: 'Turn role names the tool "b"',
+    },
+  ])(
+    'throws on $name naming a tool the contribution does not list, adding none of it',
+    async ({ options, error }) => {
+      const { list } = setUp();
+      list.contributeTools([tool('x')], fakeContribution().start);
+      const connected = list.connect(info('/work/x'));
+      const handler = fakeContribution();
 
-    expect(() =>
-      list.contributeTools([tool('a')], handler.start, {
-        offline: { b: { result: RESULT, replay: false } },
-      }),
-    ).toThrow('Offline answer names the tool "b"');
-    expect(list.tools().map((each) => each.name)).toEqual(['x']);
-    expect(handler.started).toEqual([]);
-    await expect(connected.call('a', {}, CONTEXT)).rejects.toThrow(
-      'Unknown tool: a',
+      expect(() =>
+        list.contributeTools([tool('a')], handler.start, options),
+      ).toThrow(error);
+      expect(list.tools().map((each) => each.name)).toEqual(['x']);
+      expect(list.turnRoleOf('b')).toBe('work');
+      expect(handler.started).toEqual([]);
+      await expect(connected.call('a', {}, CONTEXT)).rejects.toThrow(
+        'Unknown tool: a',
+      );
+    },
+  );
+
+  it("turnRoleOf reads each live contribution's roles, work for a tool none marks", () => {
+    const { list } = setUp();
+    const first = list.contributeTools(
+      [tool('a'), tool('b'), tool('c')],
+      fakeContribution().start,
+      { turnRoles: { a: 'reports', b: 'waitsOnUser' } },
     );
+    list.contributeTools([tool('d')], fakeContribution().start, {
+      turnRoles: { d: 'reports' },
+    });
+
+    expect(
+      ['a', 'b', 'c', 'd', 'unknown'].map((name) => list.turnRoleOf(name)),
+    ).toEqual(['reports', 'waitsOnUser', 'work', 'reports', 'work']);
+
+    first.dispose();
+
+    expect(['a', 'b', 'd'].map((name) => list.turnRoleOf(name))).toEqual([
+      'work',
+      'work',
+      'reports',
+    ]);
   });
 
   it("offlineTable lists each live contribution's offline answers by tool name", () => {

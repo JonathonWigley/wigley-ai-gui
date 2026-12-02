@@ -225,5 +225,6 @@ Review base: 6351c1e4
 ### Contract changes
 ### Rulings
 - Review base is the app's 6351c1e4; the ai repo's base is 1f199c7d8 (worktree ai-checklist-fix for 03/06/08, ai-checklist-fix-auri-json for 01's auri.json push) — two repos, two bases — main agent
+- 01: auri.json drop of runsTasks pushed ahead of the app (ai main a8a381e9c, wigley 3.14.2). Ruling from the worker: SidePane_RunningItems_FollowTheMarks now runs with turnRunning true, since the stage no longer sets the open-item state.
 ### Review rounds
 ### Test gate

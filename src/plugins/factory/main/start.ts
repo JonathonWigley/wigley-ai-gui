@@ -779,6 +779,7 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
             return null;
           },
         }),
+        { turnRoles: { [REPORT_FACTORY_STEP_TOOL.name]: 'reports' } },
       ),
       api.channel.handle('batchToastShown', async (day) => {
         await loading;

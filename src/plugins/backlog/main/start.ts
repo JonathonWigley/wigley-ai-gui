@@ -1104,6 +1104,7 @@ export const backlogMainPart: MainPart<typeof backlogManifest> = {
     sessions.contributeTools(
       [READ_BACKLOG_STATE_TOOL, SET_BACKLOG_CHUNKS_TOOL],
       tools,
+      { turnRoles: { [READ_BACKLOG_STATE_TOOL.name]: 'reports' } },
     );
     if (api.drive !== null) {
       addDriveActions(api.drive, {

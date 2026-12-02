@@ -27,6 +27,7 @@ export const FAKE_SESSIONS = fakeDependency(
       contributeTools: () => consumer.track({ dispose: () => undefined }),
       addHookHandler: () => consumer.track({ dispose: () => undefined }),
       label: () => null,
+      turnRoleOf: () => 'work',
     }) as unknown as SessionsMainExports,
 );
 

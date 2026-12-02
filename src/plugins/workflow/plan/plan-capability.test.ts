@@ -333,6 +333,7 @@ describe('startPlanCapability', () => {
     expect(subject.contributionOf(SET_WORKFLOW_PLAN_TOOL)?.options).toEqual({
       mainAgentOnly: true,
       offline: { [SET_WORKFLOW_PLAN_TOOL]: WORKFLOW_OFFLINE_ANSWER },
+      turnRoles: { [SET_WORKFLOW_PLAN_TOOL]: 'reports' },
     });
   });
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ActiveTime } from '../../../contracts/active-time';
 import type { AgentEvent, UsageAgentEvent } from '../../../contracts/agent';
 import type { WorkflowDecl } from '../../../contracts/contributions';
@@ -88,6 +88,21 @@ import { RUNS_FILE, type RunLogLine } from './run-log';
 import { SESSION_NOTE } from './session-note';
 import { workflowMainPart } from './start';
 import { SET_WORKFLOW_STEP_TOOL } from './step-tool';
+import type { TurnWork } from './turn-work';
+
+// Every TurnWork the part builds, newest last.
+const turnWorks = vi.hoisted(() => [] as TurnWork[]);
+vi.mock('./turn-work', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./turn-work')>();
+  return {
+    ...actual,
+    createTurnWork(...args: Parameters<typeof actual.createTurnWork>) {
+      const turnWork = actual.createTurnWork(...args);
+      turnWorks.push(turnWork);
+      return turnWork;
+    },
+  };
+});
 
 const START = 1_000_000;
 
@@ -238,8 +253,9 @@ function startWorkflowPart(
   }[] = [];
   const sessions: Pick<
     SessionsMainExports,
-    'contributeTools' | 'addHookHandler' | 'label'
+    'contributeTools' | 'addHookHandler' | 'label' | 'turnRoleOf'
   > = {
+    turnRoleOf: () => 'work',
     label: (sessionId) =>
       sessionId === 's1' ? (options.sessionLabel ?? null) : null,
     addHookHandler: (name, handler) => {
@@ -813,6 +829,27 @@ describe('workflowMainPart', () => {
     },
   );
 
+  it('ChecklistTool_Report_TouchesTheTurnsList', async () => {
+    const workflow = startSmallAndMedium();
+    await workflow.openS1();
+    await workflow.agentEvent(skill('x:small', ''));
+    await workflow.agentEvent({ type: 'turnStarted', at: 1 });
+    await workflow.agentEvent({
+      type: 'toolStarted',
+      at: 1,
+      agentId: 'main',
+      toolUseId: 'e1',
+      tool: 'Edit',
+      summary: '/r/a.ts',
+    });
+    const turnWork = turnWorks.at(-1);
+    expect(turnWork?.reminderDue('s1')).toBe(true);
+
+    await workflow.callChecklistTool('s1', [{ text: 'a', done: false }]);
+
+    expect(turnWork?.reminderDue('s1')).toBe(false);
+  });
+
   it('ChecklistTool_Report_StampsTheSave', async () => {
     const workflow = startSmallAndMedium();
     await workflow.openS1();
@@ -884,6 +921,7 @@ describe('workflowMainPart', () => {
           options: {
             mainAgentOnly: true,
             offline: { [SET_WORKFLOW_STEP_TOOL]: WORKFLOW_OFFLINE_ANSWER },
+            turnRoles: { [SET_WORKFLOW_STEP_TOOL]: 'reports' },
           },
         },
         {
@@ -891,6 +929,7 @@ describe('workflowMainPart', () => {
           options: {
             mainAgentOnly: true,
             offline: { [SET_WORKFLOW_CHECKLIST_TOOL]: WORKFLOW_OFFLINE_ANSWER },
+            turnRoles: { [SET_WORKFLOW_CHECKLIST_TOOL]: 'reports' },
           },
         },
       ]),
@@ -940,6 +979,7 @@ describe('workflowMainPart', () => {
       {
         mainAgentOnly: true,
         offline: { [SET_WORKFLOW_STEP_TOOL]: WORKFLOW_OFFLINE_ANSWER },
+        turnRoles: { [SET_WORKFLOW_STEP_TOOL]: 'reports' },
       },
     ]);
     await workflow.openS1();

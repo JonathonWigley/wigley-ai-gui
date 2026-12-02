@@ -1179,6 +1179,7 @@ describe('chat main part', () => {
           replay: false,
         },
       },
+      turnRoles: { set_headless: 'reports' },
     });
     expect(result?.isError ?? false).toBe(false);
     expect(chat.exports.isHeadless('row-1')).toBe(true);

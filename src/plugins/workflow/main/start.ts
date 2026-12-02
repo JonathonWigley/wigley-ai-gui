@@ -190,7 +190,9 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     const whenReady = <T>(work: () => T, onceStopped: T): Promise<T> =>
       ready.then(() => (isStopped ? onceStopped : work()));
     const turnEndedListeners = new Set<(sessionId: string) => void>();
-    const turnWork = createTurnWork();
+    const turnWork = createTurnWork({
+      roleOf: (appTool) => sessions.turnRoleOf(appTool),
+    });
     const runLog = createRunLog({ files: api.data, log });
     const runMeter = createRunMeter({
       activeMsOf: (sessionId) => {
@@ -351,6 +353,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
           return false;
         }
         apply(sessionId, { type: 'checklistReported', items }, 'live');
+        turnWork.touchList(sessionId);
         return true;
       }, false);
     const startChecklistToolSession = startChecklistTool({
@@ -363,6 +366,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       {
         mainAgentOnly: true,
         offline: { [SET_WORKFLOW_CHECKLIST_TOOL]: WORKFLOW_OFFLINE_ANSWER },
+        turnRoles: { [SET_WORKFLOW_CHECKLIST_TOOL]: 'reports' },
       },
     );
     if (api.drive !== null) {
@@ -385,6 +389,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
               {
                 mainAgentOnly: true,
                 offline: { [SET_WORKFLOW_STEP_TOOL]: WORKFLOW_OFFLINE_ANSWER },
+                turnRoles: { [SET_WORKFLOW_STEP_TOOL]: 'reports' },
               },
             );
     };

@@ -1694,6 +1694,35 @@ describe('createStreamDecoder', () => {
       expected: [started('main', 't1', 'Read', 'notes.txt')],
     },
     {
+      case: 'app tool',
+      lines: [
+        toolUseLine('t1', 'mcp__plugin_auri_auri__set_workflow_step', {
+          step: 'make',
+        }),
+      ],
+      expected: [
+        {
+          ...started(
+            'main',
+            't1',
+            'mcp__plugin_auri_auri__set_workflow_step',
+            'make',
+          ),
+          appTool: 'set_workflow_step',
+        },
+      ],
+    },
+    {
+      case: "another plugin's MCP tool",
+      lines: [toolUseLine('t1', 'mcp__plugin_other_x__y', { q: 'z' })],
+      expected: [started('main', 't1', 'mcp__plugin_other_x__y', 'z')],
+    },
+    {
+      case: 'Bash',
+      lines: [toolUseLine('t1', 'Bash', { command: 'ls' })],
+      expected: [started('main', 't1', 'Bash', 'ls')],
+    },
+    {
       case: 'spawn',
       lines: [agentCall('a1')],
       expected: [spawned('a1')],

@@ -57,7 +57,7 @@ import {
   workerCount,
 } from './managers-state';
 import { createManagersStore } from './managers-store';
-import { createRulesTool, RULES_TOOLS } from './rules-tool';
+import { createRulesTool, RULES_TOOLS, SET_WORKER_RULES } from './rules-tool';
 import { managersSelfTestScript } from './selftest-script';
 import { createStopReports } from './stop-reports';
 import { workerNote } from './worker-note';
@@ -401,7 +401,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         isManager: (rowId) => Object.hasOwn(real.managers, rowId),
         setRules: rulesSet,
       }),
-      { mainAgentOnly: true },
+      { mainAgentOnly: true, turnRoles: { [SET_WORKER_RULES]: 'reports' } },
     );
 
     api.events.on('chat.sessionOpened', (opened) => {

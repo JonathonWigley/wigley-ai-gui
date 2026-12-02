@@ -273,10 +273,16 @@ export interface OfflineAnswer {
   readonly replay: boolean;
 }
 
+// What a main-agent call of a tool means for its turn: `work` is the turn's own work, `reports` is bookkeeping that
+// neither works nor ends a wait, and `waitsOnUser` leaves the turn waiting on the user until a later `work` call.
+export type TurnRole = 'work' | 'reports' | 'waitsOnUser';
+
 export interface ContributeToolsOptions {
   readonly mainAgentOnly?: boolean;
   // Each listed tool's offline answer, by tool name. A tool left out answers that it did not run, and does not replay.
   readonly offline?: Readonly<Record<string, OfflineAnswer>>;
+  // Each listed tool's turn role, by tool name. A tool left out is `work`.
+  readonly turnRoles?: Readonly<Record<string, Exclude<TurnRole, 'work'>>>;
 }
 
 // A project name for a session folder, or null when the namer names none.
@@ -299,18 +305,21 @@ export interface SessionsMainExports {
   // session that connects later. The handle's `dispose` ends those tool
   // sessions and frees the tool names; a second `dispose` does nothing. Throws
   // on a tool name another contribution already holds, one this contribution
-  // lists twice, or an `offline` key naming a tool this contribution does not
-  // list. A `start` that throws for a live session ends the tool sessions
-  // already started, leaves no contribution, and rethrows. `mainAgentOnly` true
-  // marks each of the contribution's tools main-agent-only, which every
-  // tool-call guard reads from the call; absent or false marks none. `offline`
-  // joins the offline table written beside the tool list. The marks and the
-  // offline answers go with the tool names when the handle disposes.
+  // lists twice, or an `offline` or `turnRoles` key naming a tool this
+  // contribution does not list. A `start` that throws for a live session ends
+  // the tool sessions already started, leaves no contribution, and rethrows.
+  // `mainAgentOnly` true marks each of the contribution's tools
+  // main-agent-only, which every tool-call guard reads from the call; absent or
+  // false marks none. `offline` joins the offline table written beside the tool
+  // list, and `turnRoles` the roles `turnRoleOf` reads. The marks, the offline
+  // answers and the roles go with the tool names when the handle disposes.
   contributeTools(
     tools: ToolDefinition[],
     start: (session: AgentSession) => ToolSession,
     options?: ContributeToolsOptions,
   ): Disposable;
+  // The turn role a live contribution gives the tool named `appTool`; `work` for a name none marks.
+  turnRoleOf(appTool: string): TurnRole;
   // Joins an owned session, or connects the session with no row, writing
   // none; `mark` or `activate` adds a connected session's row, and `release`
   // closes it. In order: an `info.rowId` naming an owned session joins it

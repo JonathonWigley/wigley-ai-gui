@@ -10,7 +10,12 @@ import type { AgentCommandsMainExports, RiskyExemption } from '../contract';
 import { agentCommandsManifest } from '../manifest';
 import { registerDemoSteps } from './demo-steps';
 import { addDriveActions } from './drive-actions';
-import { AGENT_COMMAND_TOOLS, createAgentCommandTools } from './tools';
+import {
+  AGENT_COMMAND_TOOLS,
+  createAgentCommandTools,
+  LIST_COMMANDS,
+  READ_STATE,
+} from './tools';
 
 type AgentCommandsApi = MainApi<typeof agentCommandsManifest, ChannelShape>;
 
@@ -60,8 +65,12 @@ export const agentCommandsMainPart: MainPart<typeof agentCommandsManifest> = {
         exemptions.map((registration) => registration.exemption),
       log: api.services.log,
     });
-    sessions.contributeTools(AGENT_COMMAND_TOOLS, (session) =>
-      tools(session.id),
+    sessions.contributeTools(
+      AGENT_COMMAND_TOOLS,
+      (session) => tools(session.id),
+      {
+        turnRoles: { [READ_STATE]: 'reports', [LIST_COMMANDS]: 'reports' },
+      },
     );
     if (api.drive !== null) {
       addDriveActions(api.drive, tools);

@@ -433,6 +433,10 @@ describe('audio-picker main part', () => {
           replay: false,
         },
       },
+      turnRoles: {
+        open_audio_picker: 'waitsOnUser',
+        collect_last_audio_picker: 'waitsOnUser',
+      },
     });
     expect(contribution?.options?.offline).not.toHaveProperty(
       'collect_last_audio_picker',

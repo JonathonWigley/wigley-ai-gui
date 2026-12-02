@@ -34,8 +34,14 @@ import type {
 } from './room-service';
 import type { Roster } from './roster';
 
+export const CHATROOM_POST_TOOL = 'chatroom_post';
+export const CHATROOM_READ_TOOL = 'chatroom_read';
+export const CHATROOM_BOARD_TOOL = 'chatroom_board';
+export const CHATROOM_CLAIM_TOOL = 'chatroom_claim';
+export const CHATROOM_RELEASE_TOOL = 'chatroom_release';
+
 const POST_TOOL: ToolDefinition = {
-  name: 'chatroom_post',
+  name: CHATROOM_POST_TOOL,
   description:
     "Posts a message in this project's chatroom, where its agent sessions and the user talk, or to a session in another project. `kind` is one of question, answer, blocker, heads-up, handoff, decision, result, progress, note. `to` names participants by session title (or `you` for the user); only a main agent or the user is a target, and empty means the thread. Posts follow reporting lines: a subagent posts only to the session that started it; a session that reports to another (chatroom_board shows it) posts only to that session and to the sessions that also report to it, and with an empty to only in its own thread; a session others report to may not address a session that reports to another. A refusal names whom to address. A title no session in this project has is looked up in every other project, and the post goes to that session's room, where its reply comes back to you. `room` posts in another project's room by name: give it when a title is in several projects, and for every reply to a message in another room, since `replyTo` ids belong to one room. `thread` defaults to the thread of `replyTo`, else this session's own thread. A question may set `answerBy` (ISO 8601) and `onNoAnswer` (what you do if no answer comes). `key` makes a retry post once. Returns the message id and its room, or why the post was refused.",
   inputSchema: {
@@ -69,7 +75,7 @@ const POST_TOOL: ToolDefinition = {
 };
 
 const READ_TOOL: ToolDefinition = {
-  name: 'chatroom_read',
+  name: CHATROOM_READ_TOOL,
   description:
     "Reads the chatroom. With no argument: your unread messages, those addressed to you or in your open threads, in this project's room and every other room you were written to or posted in, one line each with the room when it is not this project's, and marks them read. `thread` reads one thread whole; `id` one message whole. Give at most one of them; `room` reads them in another project's room.",
   inputSchema: {
@@ -84,7 +90,7 @@ const READ_TOOL: ToolDefinition = {
 };
 
 const BOARD_TOOL: ToolDefinition = {
-  name: 'chatroom_board',
+  name: CHATROOM_BOARD_TOOL,
   description:
     "The board of this project's chatroom, or of another project's with `room`: each live session's state (working, idle, waiting, done, connected), folder, branch, pool clone, uncommitted files with the session that wrote each, unpushed changes, claims, and the manager session it reports to.",
   inputSchema: {
@@ -97,7 +103,7 @@ const BOARD_TOOL: ToolDefinition = {
 };
 
 const CLAIM_TOOL: ToolDefinition = {
-  name: 'chatroom_claim',
+  name: CHATROOM_CLAIM_TOOL,
   description:
     "Claims path globs (`paths`), each relative to your folder or absolute and inside your repo, a `branch` or a named `resource` (selftest, forms-app, vite-build) for `reason`, for `minutes` (the setting `claimMinutes` when left out). Give exactly one of paths, branch and resource. Claims are advisory: another session editing a claimed path is warned to ask you. Claiming the same target again renews it. Returns the claim and any other session's claim it overlaps.",
   inputSchema: {
@@ -115,7 +121,7 @@ const CLAIM_TOOL: ToolDefinition = {
 };
 
 const RELEASE_TOOL: ToolDefinition = {
-  name: 'chatroom_release',
+  name: CHATROOM_RELEASE_TOOL,
   description:
     'Ends one of your chatroom claims by `claimId`, or all of them with `all: true`.',
   inputSchema: {
