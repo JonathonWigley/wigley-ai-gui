@@ -119,15 +119,9 @@ its agent, the other agents still shown, the cursor on the pinned profile. Every
 - The clear-alias follow-up "dropped alias does not return" is fixed with per-agent aliases (task 04), since it
   rewrites the same registration.
 - Scheduling's first-harness controls follow-up is fixed (task 06): a second harness makes it wrong.
-- **Sign-in — provisional, the user's answer pending** (asked through Work Harness on 2026-12-02; apply the answer
-  at pick-up). Choice 1, built here: an ACP agent's `logIn` ends with an error naming the command to run in any
-  terminal (`AURI_HOME=<dir> auri auth add anthropic`, or a plain agent's `authMethods` terminal command), with no
-  contract change; the in-app terminal sign-in is a follow-up. Choice 2 (a `LogInEvents` member that opens a
-  terminal with the command typed, re-reading `auth status` when it closes) would change `src/contracts/agent.ts`,
-  task 11's `logIn`, chat's `src/plugins/chat/main/accounts.ts` and the start prompt's sign-in step (a new task
-  after 03 and 11), and the fake harness. Choice 3 (the adapter runs `auri auth add anthropic` and maps it onto
-  `link` and `sendCode`) waits on Auri pinning a machine-readable sign-in output, then changes task 11's `logIn`,
-  task 09's fake and task 13 only.
+- **Sign-in** (the user's choice, 2026-12-02): an ACP agent's `logIn` ends with an error naming the command to run
+  in any terminal (`AURI_HOME=<dir> auri auth add anthropic`, or a plain agent's `authMethods` terminal command),
+  with no contract change. The in-app terminal sign-in is a follow-up (`followups.md` § Harness seams).
 
 ## File Structure
 
