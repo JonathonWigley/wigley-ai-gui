@@ -582,7 +582,7 @@ function readEvidenceEdit(value: unknown, at: string): EvidenceCall['edit'] {
   const edit = requireRecord(value, at);
   return {
     path: requireString(edit.path, `${at}.path`),
-    old: requireString(edit.old, `${at}.old`),
+    old: nullableString(edit.old, `${at}.old`),
     new: requireString(edit.new, `${at}.new`),
   };
 }

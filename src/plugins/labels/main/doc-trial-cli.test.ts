@@ -173,7 +173,7 @@ const SHOWN_LABEL_JSON = {
   note: 'cut short',
   at: '2026-11-30T10:00:00Z',
   stale: false,
-  stale_reason: 'criterion',
+  stale_reason: null,
   reconfirm: true,
 };
 const SHOW_REPLY = {
@@ -356,7 +356,7 @@ const SHOW_VALUE = {
     note: 'cut short',
     at: '2026-11-30T10:00:00Z',
     stale: false,
-    staleReason: 'criterion',
+    staleReason: null,
     reconfirm: true,
   },
 };
@@ -1034,6 +1034,41 @@ describe('docTrialCli', () => {
         ),
       },
       value: SHOW_VALUE,
+    },
+    {
+      name: 'show with a Write call that has no old text',
+      call: callShow,
+      args: SHOW_ARGS,
+      reply: {
+        ...SHOW_REPLY,
+        evidence: EVIDENCE_JSON.map((item, index) =>
+          index === 1 && item.call !== null
+            ? {
+                ...item,
+                call: {
+                  ...item.call,
+                  name: 'Write',
+                  edit: { path: '/src/a.ts', old: null, new: 'retry(3)' },
+                },
+              }
+            : item,
+        ),
+      },
+      value: {
+        ...SHOW_VALUE,
+        evidence: EVIDENCE_VALUE.map((item, index) =>
+          index === 1 && item.call !== null
+            ? {
+                ...item,
+                call: {
+                  ...item.call,
+                  name: 'Write',
+                  edit: { path: '/src/a.ts', old: null, new: 'retry(3)' },
+                },
+              }
+            : item,
+        ),
+      },
     },
     {
       name: 'show with an override that has no quote',

@@ -22,9 +22,10 @@ export const BAD_REASONS: readonly BadReason[] = [
   'other',
 ];
 export type CriterionStatus = 'active' | 'draft' | 'parked';
-// Why a label is stale: the criterion's body changed (it then waits as a
-// re-confirm when the old body is on file, and `reconfirm` is true), or the
-// judge text changed.
+// Why a label is stale, set only while `stale` is true: `criterion` means the
+// criterion's body changed and its old body is not on file (with the old body
+// on file the label waits for re-confirm instead, `reconfirm` true and `stale`
+// false); `evidence` means the judge text changed.
 export type StaleReason = 'criterion' | 'evidence';
 
 // A split's current labels by value; `bad` counts apart from the answers.
@@ -70,7 +71,9 @@ export interface LabelsExampleRow {
 export type EvidenceKind = 'user' | 'message' | 'call' | 'question' | 'final';
 export interface EvidenceEdit {
   path: string;
-  old: string;
+  // Null for a Write under `diffs`, and for every Write or Edit under
+  // `files`: there is no earlier text.
+  old: string | null;
   new: string;
 }
 export interface EvidenceCall {

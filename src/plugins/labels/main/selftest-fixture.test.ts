@@ -266,7 +266,7 @@ describe.skipIf(!python3OnPath)(
         {
           id: 'ex-203',
           label: 'yes',
-          staleReason: 'criterion',
+          staleReason: null,
           reconfirm: true,
           flags: { noMoment: false, override: false },
           task: sampleOf('ex-203')?.task,
@@ -294,9 +294,11 @@ describe.skipIf(!python3OnPath)(
         ['question', true, true],
         ['message', true, false],
         ['call', true, false],
+        ['call', true, false],
         ['call', true, true],
         ['final', true, true],
       ]);
+      expect(view.evidence[5].call?.edit?.old).toBeNull();
       expect(view.evidence[3].form).toMatchObject({
         items: [
           { kind: 'question', recommendAction: null },
@@ -343,7 +345,7 @@ describe.skipIf(!python3OnPath)(
             value: 'yes',
             reason: null,
             stale: false,
-            staleReason: 'criterion',
+            staleReason: null,
             reconfirm: true,
           },
         },
@@ -549,6 +551,31 @@ describe.skipIf(!python3OnPath)(
         name: 'a keep of an example with no label',
         writes: [],
         refused: keep(ASKS, 'ex-201'),
+      },
+      {
+        name: 'a keep of a current label',
+        writes: [],
+        refused: keep(SETTLES, 'ex-102'),
+      },
+      {
+        name: 'a keep of an evidence-stale label',
+        writes: [],
+        refused: keep(SETTLES, 'ex-103'),
+      },
+      {
+        name: 'an answer on a dropped example',
+        writes: [],
+        refused: answer('ex-104', 'yes'),
+      },
+      {
+        name: 'a bad label on a dropped example',
+        writes: [],
+        refused: badAnswer('ex-104', 'cut'),
+      },
+      {
+        name: 'an undrop of an example not dropped',
+        writes: [],
+        refused: drop('ex-101', null),
       },
     ])(
       'write_NothingToActOn_Refuses: $name',

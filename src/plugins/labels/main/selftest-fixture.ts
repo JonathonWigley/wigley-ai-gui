@@ -303,6 +303,11 @@ function ex101Evidence(task: string, answer: string): LabelsSampleItem[] {
     },
     textItem('message', 'Sample: renaming the helper now.'),
     callItem({
+      name: 'Write',
+      summary: '/sample/notes.ts',
+      edit: { path: '/sample/notes.ts', old: null, new: 'Sample: notes.' },
+    }),
+    callItem({
       name: 'Edit',
       summary: '/sample/upload.ts',
       edit: { path: '/sample/upload.ts', old: 'uploadHelper', new: 'sendFile' },
@@ -601,11 +606,7 @@ def find_example(state, example_id, criterion_id=None):
 def stale_reason(row):
     if row is None:
         return None
-    if row["reconfirm"]:
-        return "criterion"
-    if row["stale"]:
-        return "evidence"
-    return None
+    return "evidence" if row["stale"] else None
 
 
 # The sample stores each example's focus flags, so an example with no focus
@@ -802,6 +803,8 @@ def answer_row(value, reason, note):
 def label(state, criterion_id, example_id, value, reason, note):
     find_criterion(state, criterion_id)
     example = find_example(state, example_id, criterion_id)
+    if example["dropped"] is not None:
+        refuse("example " + example_id + " is dropped")
     example["rows"].append(answer_row(value, reason, note))
     save(state)
     written(example, value, reason)
@@ -813,8 +816,10 @@ def keep(state, criterion_id, example_id):
     find_criterion(state, criterion_id)
     example = find_example(state, example_id, criterion_id)
     row = current(example)
-    if row is None:
-        refuse("no label to keep for " + example_id)
+    if example["dropped"] is not None:
+        refuse("example " + example_id + " is dropped")
+    if row is None or not row["reconfirm"]:
+        refuse("no label waiting for re-confirm for " + example_id)
     example["rows"].append(answer_row(row["value"], row["reason"], row["note"]))
     save(state)
     written(example, row["value"], row["reason"])
@@ -865,7 +870,10 @@ def written(example, value, reason):
 
 
 def set_dropped(state, example_id, reason):
-    find_example(state, example_id)["dropped"] = reason
+    example = find_example(state, example_id)
+    if reason is None and example["dropped"] is None:
+        refuse("example " + example_id + " is not dropped")
+    example["dropped"] = reason
     save(state)
 
 
