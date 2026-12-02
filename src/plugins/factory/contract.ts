@@ -97,8 +97,16 @@ export type FactoryCardPerformance =
       kind: 'pairwise';
       stale: boolean;
       line: string;
-      rows: { case: string; wins: number; ties: number; n: number }[];
+      rows: FactoryCardPairwiseRow[];
     };
+
+// One pairwise case: `wins` and `ties` of its `n` runs.
+export interface FactoryCardPairwiseRow {
+  case: string;
+  wins: number;
+  ties: number;
+  n: number;
+}
 
 // One trial case; `before` and `after` are `[k, n]`: k passes of n runs.
 export interface FactoryCardTrialRow {

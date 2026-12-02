@@ -155,9 +155,9 @@ empty, and is never overwritten.
   assessed yet`. The app derives none of it: every section is the report's.
 - Approve, Reject and Keep watching save the decision and open the next finding; an optional reason goes with it.
 - A notice — an item committed without the user — opens the same card with **Revert this change** in place of the
-  three decisions, and the line `Committed without review: <reason>` (the report's `notice_reason`) above them. Moving past a notice without reverting it saves `keep` on it: seen, leave it applied, so Apply
-  clears it. A notice the user never opened has no decision and stays out of the decisions file. A notice whose status
-  is `rejected` shows no Revert.
+  three decisions, and the report's `notice_reason`, a full phrase, drawn as is above them. Moving past a notice
+  without reverting it saves `keep` on it: seen, leave it applied, so Apply clears it. A notice the user never
+  opened has no decision and stays out of the decisions file. A notice whose status is `rejected` shows no Revert.
 - After the last finding, a summary with **Next task ›** and **Apply**.
 - A failed decision shows its error on its card and is undecided again.
 

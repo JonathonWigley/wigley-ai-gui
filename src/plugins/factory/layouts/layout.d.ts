@@ -114,8 +114,8 @@ export interface CardInput {
 // The decision area. `queue`: a card draws Approve, Reject and Keep watching; a notice draws Revert this change and
 // Leave it applied. `held`: the saved decision, whose Button is `primary`. `canRevert`: false for a notice whose status
 // is `rejected`, which draws no Revert and reads `Seen`. `failure`: the last apply's error, drawn as an error Card.
-// `noticeReason`: why a notice was committed without review, drawn as the muted line
-// `Committed without review: <noticeReason>` above the buttons; null on a card.
+// `noticeReason`: why a notice was committed without review, a full phrase drawn as is in a muted line above the
+// buttons; null on a card.
 export interface DecisionInput {
   queue: 'card' | 'notice';
   held: 'approve' | 'reject' | 'keep' | 'revert' | null;

@@ -236,7 +236,7 @@ const layout = {
     }
     kit.el(area, 'h3', 'factory-section-head', 'Your decision');
     if (input.noticeReason !== null) {
-      muted(area, kit, 'p', `Committed without review: ${input.noticeReason}`);
+      muted(area, kit, 'p', input.noticeReason);
     }
     const buttons = kit.el(area, 'div', 'factory-decision-buttons');
     if (input.queue === 'card') {

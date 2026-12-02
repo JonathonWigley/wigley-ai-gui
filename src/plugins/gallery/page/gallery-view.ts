@@ -820,20 +820,18 @@ function collapsibleCells(): SampleCell[][] {
   ];
 }
 
-// The findings card's three performance kinds, each in a frame named by its
-// `data-sample`.
+// The findings card's three performance kinds, each in its own frame.
 function findingCardSample(): HTMLElement {
   const cards = element('div', 'gallery-finding-cards');
-  const frame = (sample: string, card: HTMLElement) => {
+  const frame = (card: HTMLElement) => {
     const node = element('div', 'gallery-finding-card');
-    node.dataset.sample = sample;
     node.append(card);
     return node;
   };
   cards.append(
-    frame('trial', trialFindingCard()),
-    frame('untested', untestedFindingCard()),
-    frame('pairwise', pairwiseFindingCard()),
+    frame(trialFindingCard()),
+    frame(untestedFindingCard()),
+    frame(pairwiseFindingCard()),
   );
   return cards;
 }

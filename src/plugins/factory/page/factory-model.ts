@@ -505,7 +505,17 @@ function performanceOf(
         wouldShow: performance.would_show,
       };
     case 'pairwise':
-      return performance;
+      return {
+        kind: 'pairwise',
+        stale: performance.stale,
+        line: performance.line,
+        rows: performance.rows.map((row) => ({
+          case: row.case,
+          wins: row.wins,
+          ties: row.ties,
+          n: row.n,
+        })),
+      };
   }
 }
 

@@ -135,7 +135,7 @@
   cursor: pointer;
 }
 
-.ui-finding-card-source-list {
+.ui-finding-card .ui-finding-card-source-list {
   display: flex;
   flex-direction: column;
   gap: var(--wg-space-2);

@@ -194,7 +194,7 @@ function retroCandidates(): FactoryCandidate[] {
       sessions: [pointerSession],
       draft: 'fresh',
       commit: '1ca56e84e',
-      notice_reason: 'it corrects a fact',
+      notice_reason: 'a docs change, which this factory makes without review',
       card: {
         headline: pointerFinding,
         changes: fallbackChanges([RETRO_SKILL_TARGET]),

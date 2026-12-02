@@ -355,10 +355,11 @@ The primitives, each a builder in `src/shared/page/ui/`:
     decision line, each edit's path in `font-mono` `fg-tertiary` over its old lines as `-` and new lines as `+` in a
     `pre.md-diff` (the markdown diff colours) on `block-background` with `radius-md`, scrolling sideways, then the
     occurrences as `YYYY-MM-DD: note` (`YYYY-MM-DD (new): note` for one since the last review), the claims not
-    checked, the disprove pass and the counts; with no edits, the draft's text in place of the diff. The summary never
+    checked, the disprove pass and the counts; with edits set, the draft's text follows them. The summary never
     takes focus.
 
-  A missing confidence or risk reads `not assessed yet` in `fg-tertiary`. In a container narrower than `480px` the
+  A missing confidence or risk reads `not assessed yet` in `fg-tertiary`. The fixed empty-state texts are `None` (an
+  empty Today or After), `No cases ran.` (a trial or pairwise with no rows) and `No sources recorded.`. In a container narrower than `480px` the
   Today and After panels stack, the arrow turning down, and Confidence drops under Performance.
 
 - **FloatingPanel** (`floatingPanel`, opened with `openFloatingPanel`): the L3 glass panel.
@@ -662,8 +663,8 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
     cursor item (its title semibold), `✓` approved in `status-success`, `✕` rejected and `↶` reverted in
     `status-error`, `↻` kept watching in `fg-secondary`, `✓` seen in `fg-tertiary`, `!` a failed apply in
     `status-error`, and `○` undecided in `fg-tertiary`. The card holds the title (`text-14` semibold), `<kind> · from
-    <N> sessions` in `fg-tertiary`, then the FindingCard primitive (Primitives, above) drawing the finding's `card`. A failed apply
-    draws an `error` Card above the decision area. The decision area sits over a `border-default` rule: `Your
+    <N> sessions` in `fg-tertiary`, then the FindingCard primitive (Primitives, above) drawing the finding's `card`. A
+    failed apply draws an `error` Card above the decision area. The decision area sits over a `border-default` rule: `Your
     decision`, the Buttons `Approve`, `Reject` and `Keep watching` with their `a`, `x` and `w` control hints (the held
     decision `primary`, the rest `secondary`), the reason box in an InputFrame with its `i` box hint, and `Deciding
     opens the next finding` in `fg-tertiary`. A notice draws a `danger` `Revert this change` Button and a `secondary`

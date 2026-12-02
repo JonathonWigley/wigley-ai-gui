@@ -85,7 +85,8 @@ function factoryState(decisions: FactoryState['decisions'] = {}): FactoryState {
             candidate('n1', {
               queue: 'notice',
               status: 'committed',
-              notice_reason: 'it corrects a fact',
+              notice_reason:
+                'a docs change, which this factory makes without review',
             }),
             candidate('c1'),
             candidate('r1', { queue: 'notice', status: 'rejected' }),
@@ -387,7 +388,7 @@ describe('factory view card', () => {
     {
       case: "a notice draws its reason above the decision's buttons",
       at: 'retro/n1',
-      reasons: ['Committed without review: it corrects a fact'],
+      reasons: ['a docs change, which this factory makes without review'],
     },
     { case: 'a card draws no reason line', at: 'retro/c1', reasons: [] },
   ])('$case', ({ at, reasons }) => {
@@ -396,10 +397,14 @@ describe('factory view card', () => {
     setup.walkTo(at);
 
     const area = setup.view.sheet.querySelector('.factory-decision');
+    expect(area).not.toBeNull();
+    expect(
+      area?.querySelector('.factory-decision-buttons')?.childNodes.length,
+    ).toBeGreaterThan(0);
     const children = [...(area?.childNodes ?? [])];
     const buttons = area?.querySelector('.factory-decision-buttons');
     const reasonLines = [...(area?.querySelectorAll('.factory-muted') ?? [])]
-      .filter((line) => line.textContent?.startsWith('Committed') === true)
+      .filter((line) => line.textContent?.includes('without review') === true)
       .filter(
         (line) =>
           buttons !== null &&

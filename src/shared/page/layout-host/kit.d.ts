@@ -111,7 +111,7 @@ export interface PromptActionInput {
   label: string;
 }
 
-// `article.ui-finding-card`: one factory or hill-climb finding, in the shape the factory skill's `card.md` § Card
+// `article.ui-finding-card`: one factory or hill-climb finding, in the shape DESIGN.md § Primitives › FindingCard
 // settles. An empty string counts as absent in every text field; `before` and `after` are `[passed, runs]`, null for an
 // arm with no result.
 export interface FindingCardInput {
