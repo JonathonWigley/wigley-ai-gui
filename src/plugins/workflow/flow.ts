@@ -110,11 +110,15 @@ function applyBookkeeping(next: SessionFlow, signal: WorkflowSignal): void {
     next.runningSubagents = [];
     next.unclaimedWork = false;
   }
+  if (signal.type === 'conversationCleared') {
+    next.checklist = null;
+    next.checklistReported = false;
+  }
 }
 
-// Every claim empties the checklist. A claim from a stage that finishes its
-// workflow, or from the Checklist flow, starts a new run, which moved up from
-// nothing. Mid-run, another workflow's claim moved up from the current one, and
+// Every claim empties the checklist and unsets `checklistReported`. A claim
+// from a stage that finishes its workflow, or from the Checklist flow, starts
+// a new run, which moved up from nothing. Mid-run, another workflow's claim moved up from the current one, and
 // the current workflow's own claim continues the run. Another workflow's claim
 // starts it over at its first stage, with no plan, counters, entry stage or
 // countdown.
@@ -131,6 +135,7 @@ function applyClaim(
   const startsNewRun =
     stageFinishes(next, workflows) || next.workflow === CHECKLIST_WORKFLOW_ID;
   next.checklist = null;
+  next.checklistReported = false;
   if (startsNewRun) {
     next.movedUpFrom = null;
   } else if (!isOwnClaim) {

@@ -1,6 +1,6 @@
 # 06 — wigley skills and the workflow-gate test on `intake task`
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: standard · doc-only rewrite of one reporting paragraph per skill, plus one test fixture row
 Wave: 2 · Depends on: 03

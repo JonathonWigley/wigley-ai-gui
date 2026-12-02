@@ -1,15 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import { createRegistrations } from '../../../shared/registrations';
 import {
+  type PlanProgress,
   reportsStep,
   startsSkill,
   type WorkflowMainExports,
 } from '../contract';
+import {
+  samplePlan,
+  taskLine,
+} from '../declared/sample-fixtures.test-support';
 import { startEngineMainPart } from './engine-fakes.test-support';
 
 const settled = () => new Promise((settle) => setImmediate(settle));
 
-// The real engine with a drive host and a workflow `stub` holding `s1`, at `scope`.
+const ONE_OPEN_TASK: PlanProgress = {
+  title: 'Plan',
+  checked: 0,
+  total: 1,
+  wave: 1,
+  counters: {},
+  tasks: [taskLine('t1', false)],
+};
+
+// The real engine with a drive host and a workflow `stub` holding `s1`, at
+// `scope`; `stub` keeps the progress of each `planChanged` as its plan.
 async function startEngine() {
   const { engine: part } = startEngineMainPart({ drive: true });
   const engine = part
@@ -20,6 +35,10 @@ async function startEngine() {
     order: 10,
     claims: (signal) => startsSkill(signal, 'x:stub'),
     firstStage: 'scope',
+    foldFields: (flow, signal) =>
+      signal.type === 'planChanged'
+        ? { ...flow, plan: samplePlan(signal.progress) }
+        : flow,
     stages: [
       { id: 'scope', order: 10, enter: () => null },
       {
@@ -88,16 +107,24 @@ describe('workflow drive actions', () => {
     expect(engine.flowOf('s1')?.checklist).toBeNull();
   });
 
-  it('reportChecklist_SetsTheList', async () => {
+  it.each([
+    { name: 'set', sessionId: 's1', planRun: false, accepted: true },
+    { name: 'noFlow', sessionId: 's9', planRun: false, accepted: false },
+    { name: 'planRun', sessionId: 's1', planRun: true, accepted: false },
+  ])('reportChecklist_$name', async ({ sessionId, planRun, accepted }) => {
     const { engine, drive } = await startEngine();
+    if (planRun) {
+      engine.signal(
+        's1',
+        { type: 'planChanged', progress: ONE_OPEN_TASK },
+        'observed',
+      );
+    }
     const items = [{ text: 'a', done: false }];
 
-    const result = await drive.run('reportChecklist', {
-      sessionId: 's1',
-      items,
-    });
+    const result = await drive.run('reportChecklist', { sessionId, items });
 
-    expect(result).toEqual({ accepted: true });
-    expect(engine.flowOf('s1')?.checklist).toEqual(items);
+    expect(result).toEqual({ accepted });
+    expect(engine.flowOf('s1')?.checklist).toEqual(accepted ? items : null);
   });
 });

@@ -1,6 +1,6 @@
 # 02 — Tool turn roles and the reminder-due rule
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds the `TurnRole` contract and `TurnWork.reminderDue` that 04 and 07 consume
 Wave: 1 · Depends on: none
@@ -129,3 +129,5 @@ through its contract). No CHANGELOG line (no user-visible change until 04).
 Commit: one commit.
 
 ## Proof
+
+Commit cdf8cdfd · proof: diff read: TurnRole, turnRoles, turnRoleOf, toolStarted.appTool, createTurnWork({roleOf}), reminderDue, touchList present; wave 1 typecheck passed · concerns: turnRoleOf literal only in sessions start, workflow start.test and engine-fakes (others are Picks/casts the compiler does not name); turnRoles test rows in agent-commands, chatroom, chat, forms, audio-picker, workflow start (2), plan-capability; design.md still marks roles planned (task 08)

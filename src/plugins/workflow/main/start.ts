@@ -1,3 +1,4 @@
+import type { PlanFormat } from '../../../contracts/contributions';
 import { coreAgentHarnessesSlot } from '../../../contracts/core-state';
 import { DEMO_HARNESS_ID } from '../../../contracts/demo';
 import type { Disposable } from '../../../contracts/disposable';
@@ -62,9 +63,11 @@ import { workflowManifest } from '../manifest';
 import { startPlanCapability } from '../plan/plan-capability';
 import { createPlanFold } from '../plan/plan-fold';
 import { PLAN_RUNS_FOLDER } from '../plan/plan-reports';
+import { planIsList, planItems } from '../running-items';
 import { createStageList } from '../stage-list';
 import { signalOf } from './agent-signals';
 import {
+  type ChecklistReportResult,
   checklistToolDefinition,
   SET_WORKFLOW_CHECKLIST_TOOL,
   startChecklistTool,
@@ -115,7 +118,8 @@ type WorkflowApi = MainApi<
 // hands the four sample workflows' scripts, each adding its sample declaration.
 // Registers the `workflows` and `planFormat` readers with contributions, runs
 // the built-in Checklist flow and every declared workflow `workflow.off` leaves
-// on (published in `workflow.declared`), answers the `workflow.checklist`
+// on (published in `workflow.declared`), folds a `/clear` (chat's
+// `sessionCleared`) as `conversationCleared`, answers the `workflow.checklist`
 // hook, runs declared actions for the page and the auto-start countdown, and
 // logs the `autoStart` setting on each settings change. Folds each declared
 // workflow's plan through the plan capability, and once flows load runs its
@@ -342,20 +346,23 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     });
 
     // Folds a reported checklist as a live event, whatever workflow holds the
-    // flow; resolves whether the session has a flow, false once the part
-    // stopped.
+    // flow, unless the read plan is the list; `noFlow` once the part stopped.
     const reportChecklist = (
       sessionId: string,
       items: readonly ChecklistItem[],
     ) =>
-      whenReady(() => {
-        if (store.get(sessionId) === null) {
-          return false;
+      whenReady((): ChecklistReportResult => {
+        const flow = store.get(sessionId);
+        if (flow === null) {
+          return 'noFlow';
+        }
+        if (planIsList(flow)) {
+          return 'planRun';
         }
         apply(sessionId, { type: 'checklistReported', items }, 'live');
         turnWork.touchList(sessionId);
-        return true;
-      }, false);
+        return 'set';
+      }, 'noFlow');
     const startChecklistToolSession = startChecklistTool({
       reportChecklist,
       lines: headlessLines,
@@ -426,6 +433,31 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     contributions.onChanged('workflows', syncDeclared);
     contributions.onChanged('planFormat', syncDeclared);
 
+    // The plan format of the declared workflow holding `flow`, as the page's
+    // plan pane reads it.
+    const planFormatOf = (flow: SessionFlow) =>
+      enabled.workflowOf(flow)?.planFormat ?? null;
+
+    // Folds a plan capability signal; a plan read that changes the boxes or
+    // the running task changes the turn's list.
+    const applyPlanSignal = (
+      sessionId: string,
+      signal: WorkflowSignal,
+      origin: SignalOrigin,
+    ) => {
+      const before = store.get(sessionId);
+      apply(sessionId, signal, origin);
+      const after = store.get(sessionId);
+      if (
+        signal.type === 'planChanged' &&
+        before !== null &&
+        after !== null &&
+        planTasksMoved(before, after, planFormatOf(after))
+      ) {
+        turnWork.touchList(sessionId);
+      }
+    };
+
     // Replaces fields of the session's flow with no fold, keeping the save
     // time.
     const setFlowFields = (sessionId: string, patch: Partial<SessionFlow>) => {
@@ -473,7 +505,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         homeDir: services.homeDir,
         appInstance: services.appInstance,
         sessions,
-        signal: (sessionId, signal, origin) => apply(sessionId, signal, origin),
+        signal: applyPlanSignal,
         flowOf: (sessionId) => store.get(sessionId),
         flows: () => store.all(),
         observe,
@@ -497,6 +529,10 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         ready,
         flowOf: (sessionId) => store.get(sessionId),
         workflowOf: (flow) => enabled.workflowOf(flow),
+        // The claimed run's workflow, else the Checklist flow's.
+        trackingWorkflowOf: (flow) => workflowOf(flow) ?? null,
+        planFormatOf,
+        reminderDue: (sessionId) => turnWork.reminderDue(sessionId),
       }),
     );
     api.layouts.register({ layoutTypes });
@@ -570,6 +606,13 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         turnWork.forget(id);
         runMeter.cleared(id);
         apply(id, { type: 'cleared' }, 'live');
+      }, undefined);
+    });
+    // Heard after `sessions.hostSessionChanged`; `sessionId` is the flow's key.
+    events.on('chat.sessionCleared', ({ sessionId }) => {
+      void whenReady(() => {
+        turnWork.forget(sessionId);
+        apply(sessionId, { type: 'conversationCleared' }, 'live');
       }, undefined);
     });
     events.on('sessions.ended', ({ sessionId }) => {
@@ -723,3 +766,21 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     };
   },
 };
+
+// Whether the plan's tasks in `after` differ from `before`'s in number, a box
+// or the running task.
+function planTasksMoved(
+  before: SessionFlow,
+  after: SessionFlow,
+  format: PlanFormat | null,
+): boolean {
+  const was = planItems(before, format);
+  const now = planItems(after, format);
+  return (
+    was.length !== now.length ||
+    now.some(
+      (item, index) =>
+        item.done !== was[index].done || item.running !== was[index].running,
+    )
+  );
+}

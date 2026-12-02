@@ -1,6 +1,6 @@
 # 01 — Running state on every stage and group; `runsTasks` removed
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: standard · follows the existing `busyStatus` and `partitionedGroups` pattern in `page/workflow-view.ts`; adds no
 seam another task consumes
@@ -73,3 +73,5 @@ Commit: one commit in `wigley-ai-gui`; one commit in `ai` for `auri.json`, in it
 `wigley-push` (above). Record the push in the Run log.
 
 ## Proof
+
+Commit 4a9df2e0 (app) · a8a381e9c (ai, pushed) · proof: diff read: busyStatus on every stage, laterGroups draw openItemState, runsTasks gone from all 7 files + fixture + auri.json; wave 1 typecheck passed · concerns: SKILL writing-auri-json line 81 still names runsTasks (task 08's doc re-read)

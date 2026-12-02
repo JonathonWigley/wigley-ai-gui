@@ -43,6 +43,7 @@ import {
   type StripInput,
   type WorkflowId,
 } from '../contract';
+import { runningItems } from '../running-items';
 import {
   MAIN_ACTION,
   SIDE_LIST_CLASS,
@@ -846,22 +847,6 @@ function partitionedGroups(
     currentGroup: current === undefined ? null : side(current, openItemState),
     laterGroups: later.map((group) => side(group, openItemState)),
   };
-}
-
-// The open items that run: those marked `running: true`, else the first open
-// item not marked `running: false`, so an unmarked list runs one item at a time.
-function runningItems(
-  groups: readonly ChecklistGroup[],
-): ReadonlySet<ChecklistItem> {
-  const open = groups.flatMap((group) =>
-    group.items.filter((item) => !item.done),
-  );
-  const marked = open.filter((item) => item.running === true);
-  if (marked.length > 0) {
-    return new Set(marked);
-  }
-  const first = open.find((item) => item.running !== false);
-  return new Set(first === undefined ? [] : [first]);
 }
 
 function sideGroup(

@@ -201,9 +201,9 @@ Settled with Harness (form 1, #4402) and as Decided notices:
 Critical path: 02 → 04 → 07 → 08
 
 ### Wave 1
-- [ ] [Running state on every stage and group; runsTasks removed](01-running-everywhere.md)
-- [ ] [Tool turn roles and the reminder-due rule](02-turn-roles.md)
-- [ ] [intake: the session kind and `intake task`](03-intake-session-kind.md)
+- [x] [Running state on every stage and group; runsTasks removed](01-running-everywhere.md)
+- [x] [Tool turn roles and the reminder-due rule](02-turn-roles.md)
+- [x] [intake: the session kind and `intake task`](03-intake-session-kind.md)
 
 ### Wave 2
 - [ ] [One list, the claim and clear resets, and the reminder](04-one-list-and-reminder.md) — after 01, 02
@@ -222,9 +222,18 @@ Critical path: 02 → 04 → 07 → 08
 Review base: 6351c1e4
 
 ### Groups
+- 01 · standard · 4a9df2e0 (app) · a8a381e9c (ai, pushed) · diff read: busyStatus on every stage, laterGroups draw openItemState, runsTasks gone from all 7 files + fixture + auri.json; wave 1 typecheck passed · concerns: SKILL writing-auri-json line 81 still names runsTasks (task 08's doc re-read)
+- 02 · hard · cdf8cdfd · diff read: TurnRole, turnRoles, turnRoleOf, toolStarted.appTool, createTurnWork({roleOf}), reminderDue, touchList present; wave 1 typecheck passed · concerns: turnRoleOf literal only in sessions start, workflow start.test and engine-fakes (others are Picks/casts the compiler does not name); turnRoles test rows in agent-commands, chatroom, chat, forms, audio-picker, workflow start (2), plan-capability; design.md still marks roles planned (task 08)
+- 03 · deep · 6b4b9aa83 (ai) · diff read: every intake task subcommand, sessions root, <row>.lock flock, show --json shape present; both files parse · concerns: a concurrent show can see part of a batch; a crashed partial append blocks later writes until fixed by hand; lock test assumes BlockingIOError on macOS; NUL in row unguarded
 ### Contract changes
 ### Rulings
 - Review base is the app's 6351c1e4; the ai repo's base is 1f199c7d8 (worktree ai-checklist-fix for 03/06/08, ai-checklist-fix-auri-json for 01's auri.json push) — two repos, two bases — main agent
 - 01: auri.json drop of runsTasks pushed ahead of the app (ai main a8a381e9c, wigley 3.14.2). Ruling from the worker: SidePane_RunningItems_FollowTheMarks now runs with turnRunning true, since the stage no longer sets the open-item state.
+- 02: reportChecklist calls touchList after checklistReported, so a drive report touches the list too · group 02
+- 02: one requireListedTools helper checks offline and turnRoles keys · group 02
+- 03: commit_write left unchanged; session writes go through a new locked_write (commit_write's folder/message have no meaning for a session ledger). Departs from the Decisions line's wording, not its behaviour · group 03
+- 03: batch refuses an empty array, non-object ops, unknown fields, non-string fields and an add whose state is not open; empty --note/--why refused · group 03
+- Preflight: src/plugins/managers/main/intake-state.ts, SessionFlow.base and MANAGER_WORKFLOW are absent on the branch, so 04 builds only the claimed-run and Checklist branches of trackingWorkflowOf and 05 writes only the session module (Managers Gaps Plan rebases onto both)
+- ai worktree ai-checklist-fix rebased onto local main (a8a381e9c, 01's pushed 3.14.2) before 06, so 06 bumps 3.14.2 to 3.15.0
 ### Review rounds
 ### Test gate

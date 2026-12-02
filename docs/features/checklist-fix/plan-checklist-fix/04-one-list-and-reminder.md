@@ -1,6 +1,6 @@
 # 04 — One list, the claim and clear resets, and the reminder
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses the flow fold, the main wiring, the plan pane, the relay hook reply and the Python hook
 Wave: 2 · Depends on: 01, 02

@@ -850,6 +850,30 @@ describe('workflowMainPart', () => {
     expect(turnWork?.reminderDue('s1')).toBe(false);
   });
 
+  it('SessionCleared_AfterTheHostIdMoved_StartsANewList', async () => {
+    const workflow = startSmallAndMedium();
+    await workflow.openS1();
+    await workflow.agentEvent(skill('x:small', ''));
+    await workflow.callChecklistTool('s1', [{ text: 'a', done: false }]);
+
+    await workflow.emit('sessions.hostSessionChanged', session('s1', 'h2'));
+    await workflow.emit('chat.sessionCleared', {
+      sessionId: 's1',
+      oldHostSessionId: 'h1',
+      newHostSessionId: 'h2',
+      projectDir: '/r',
+      profile: 'personal',
+      titles: { user: null, agent: null, firstMessage: 'hi' },
+      sent: true,
+    });
+
+    expect(workflow.lastFlow()).toMatchObject({
+      workflow: 'small',
+      checklist: null,
+      checklistReported: false,
+    });
+  });
+
   it('ChecklistTool_Report_StampsTheSave', async () => {
     const workflow = startSmallAndMedium();
     await workflow.openS1();
@@ -1987,6 +2011,10 @@ describe('workflowMainPart › declared workflows', () => {
           { text: 'b', done: false },
         ],
         step,
+        tracked: true,
+        remind: false,
+        plan: false,
+        running: { number: 2, text: 'b' },
       });
     },
   );
@@ -2330,4 +2358,58 @@ describe('workflowMainPart › the sample Large', () => {
       workflow: LARGE_ID,
     });
   });
+
+  it.each<{
+    name: string;
+    touch: 'checklistTool' | 'tickPlan';
+    due: boolean;
+  }>([
+    {
+      name: 'a set_workflow_checklist call, which a plan run ignores',
+      touch: 'checklistTool',
+      due: true,
+    },
+    { name: 'a plan read that ticks a box', touch: 'tickPlan', due: false },
+  ])(
+    'PlanRun_AfterAnEdit_ReminderDueFollowsThePlan ($name)',
+    async ({ touch, due }) => {
+      const workflow = startWithLarge();
+      await workflow.project.write(PLAN_FILE, PLAN);
+      await workflow.openS1();
+      await workflow.agentEvent(skill('wigley:make', PLAN_DIR));
+      await workflow.agentEvent({ type: 'turnStarted', at: 1 });
+      await workflow.agentEvent({
+        type: 'toolStarted',
+        at: 1,
+        agentId: 'main',
+        toolUseId: 'e1',
+        tool: 'Edit',
+        summary: '/r/a.ts',
+      });
+      const turnWork = turnWorks.at(-1);
+      expect(turnWork?.reminderDue('s1')).toBe(true);
+
+      if (touch === 'checklistTool') {
+        const result = await workflow.callChecklistTool('s1', [
+          { text: 'a', done: false },
+        ]);
+        expect(result.content[0].text).toBe(
+          "This session runs a plan: the plan's tasks are its task list, ticked in the plan file. The checklist was not changed.",
+        );
+      } else {
+        await workflow.project.write(
+          PLAN_FILE,
+          PLAN.replace('- [ ] two', '- [x] two'),
+        );
+        await settled();
+        expect(workflow.lastFlow()?.plan?.progress?.checked).toBe(2);
+      }
+
+      expect(turnWork?.reminderDue('s1')).toBe(due);
+      expect(workflow.lastFlow()).toMatchObject({
+        checklist: null,
+        checklistReported: false,
+      });
+    },
+  );
 });

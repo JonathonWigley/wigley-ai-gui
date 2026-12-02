@@ -21,9 +21,18 @@ ROW_ENV = {"WIGLEY_SESSION_ROW": "row-7"}
 DENIAL = ("This app session has sent no task list yet. Before any edit, send it with the auri server's "
           "set_workflow_checklist tool: every step of the work in hand as concrete items, the whole list. Then make "
           "this edit again.")
-REMINDER_TWO_OPEN = ("auri: this turn is ending with 2 open items on this session's task list. If an item finished, "
-                     "send the list again with set_workflow_checklist, each finished item done. If the work waits on "
-                     "the user or a later turn, leave the list as it is and end the turn.")
+REMINDER_RUNNING = ("auri: this turn did work and left the task list as it was. Item 2 \"Write the hook\" is in "
+                    "progress: if it finished, send the list again with set_workflow_checklist, that item done. If the "
+                    "work waits on the user or a later turn, leave the list as it is.")
+REMINDER_TWO_OPEN = ("auri: this turn did work and left the task list as it was, with 2 open items. If an item "
+                     "finished, send the list again with set_workflow_checklist, each finished item done. If the work "
+                     "waits on the user or a later turn, leave the list as it is.")
+PLAN_REMINDER_RUNNING = ("auri: this turn did work and left the plan's tasks as they were. Task 2 \"Write the hook\" "
+                         "is in progress: if it finished, set its Status and tick its box in the plan. If the work "
+                         "waits on the user or a later turn, leave the plan as it is.")
+PLAN_REMINDER_TWO_OPEN = ("auri: this turn did work and left the plan's tasks as they were, with 2 open tasks. Set the "
+                          "Status and tick the box of each finished task in the plan. If the work waits on the user "
+                          "or a later turn, leave the plan as it is.")
 COMPACT_LIST = ("auri: this session's task list before the compaction:\n"
                 "- [x] Read the relay\n"
                 "- [ ] Write the hook\n"
@@ -39,11 +48,15 @@ COMPACT_STEP_LIST = STEP_LINE + COMPACT_LIST.rsplit("\n", 1)[0] + "\n" + STEP_FO
 ITEMS = [{"text": "Read the relay", "done": True}, {"text": "Write the hook", "done": False, "running": True},
          {"text": "Run the tests", "done": False}]
 REMINDER_ONE_OPEN = REMINDER_TWO_OPEN.replace("2 open items", "1 open item")
-REPORTED = {"reported": True, "open": 2, "items": ITEMS, "step": None}
+REPORTED = {"reported": True, "open": 2, "items": ITEMS, "step": None, "tracked": True, "remind": True,
+            "plan": False, "running": {"number": 2, "text": "Write the hook"}}
+REPORTED_NONE_RUNNING = {**REPORTED, "running": None}
 REPORTED_ON_STEP = {**REPORTED, "step": "cold_read"}
-REPORTED_ONE_OPEN = {"reported": True, "open": 1, "items": ITEMS[:2]}
-NOT_REPORTED = {"reported": False, "open": 0, "items": [], "step": None}
-REPORTED_ALL_DONE = {"reported": True, "open": 0, "items": [{"text": "Read the relay", "done": True}]}
+REPORTED_ONE_OPEN = {**REPORTED_NONE_RUNNING, "open": 1, "items": ITEMS[:2]}
+PLAN_REPORTED = {**REPORTED, "plan": True}
+NOT_REPORTED = {"reported": False, "open": 0, "items": [], "step": None, "tracked": True, "remind": False,
+                "plan": False, "running": None}
+UNTRACKED = {**NOT_REPORTED, "tracked": False}
 
 EDIT_INPUT = {"session_id": "session-1", "cwd": "/w", "hook_event_name": "PreToolUse", "tool_name": "Edit",
               "tool_input": {"file_path": "/w/a.ts"}}
@@ -66,10 +79,17 @@ class DecideTests(unittest.TestCase):
         rows = [
             ("edit, no list sent", "edit", EDIT_INPUT, ROW_ENV, NOT_REPORTED, deny(DENIAL)),
             ("edit, list sent", "edit", EDIT_INPUT, ROW_ENV, REPORTED, None),
-            ("stop, 2 open", "stop", STOP_INPUT, ROW_ENV, REPORTED, context("Stop", REMINDER_TWO_OPEN)),
-            ("stop, 1 open", "stop", STOP_INPUT, ROW_ENV, REPORTED_ONE_OPEN, context("Stop", REMINDER_ONE_OPEN)),
-            ("stop, all done", "stop", STOP_INPUT, ROW_ENV, REPORTED_ALL_DONE, None),
-            ("stop, no list sent", "stop", STOP_INPUT, ROW_ENV, NOT_REPORTED, None),
+            ("edit, list not tracked", "edit", EDIT_INPUT, ROW_ENV, UNTRACKED, None),
+            ("stop, list item running", "stop", STOP_INPUT, ROW_ENV, REPORTED, context("Stop", REMINDER_RUNNING)),
+            ("stop, list 2 open", "stop", STOP_INPUT, ROW_ENV, REPORTED_NONE_RUNNING,
+             context("Stop", REMINDER_TWO_OPEN)),
+            ("stop, list 1 open", "stop", STOP_INPUT, ROW_ENV, REPORTED_ONE_OPEN, context("Stop", REMINDER_ONE_OPEN)),
+            ("stop, plan task running", "stop", STOP_INPUT, ROW_ENV, PLAN_REPORTED,
+             context("Stop", PLAN_REMINDER_RUNNING)),
+            ("stop, plan 2 open", "stop", STOP_INPUT, ROW_ENV, {**PLAN_REPORTED, "running": None},
+             context("Stop", PLAN_REMINDER_TWO_OPEN)),
+            ("stop, no reminder due", "stop", STOP_INPUT, ROW_ENV, {**REPORTED, "remind": False}, None),
+            ("compact, list not tracked", "compact", COMPACT_INPUT, ROW_ENV, {**REPORTED, "tracked": False}, None),
             ("compact, list sent", "compact", COMPACT_INPUT, ROW_ENV, REPORTED, context("SessionStart", COMPACT_LIST)),
             ("compact, no list sent", "compact", COMPACT_INPUT, ROW_ENV, NOT_REPORTED,
              context("SessionStart", COMPACT_NONE)),
@@ -91,6 +111,11 @@ class DecideTests(unittest.TestCase):
             ("items not a list", "compact", COMPACT_INPUT, ROW_ENV, {**REPORTED, "items": "Read the relay"}, None),
             ("an item with no text", "compact", COMPACT_INPUT, ROW_ENV, {**REPORTED, "items": [{"done": True}]},
              None),
+            ("a reply with no remind", "stop", STOP_INPUT, ROW_ENV,
+             {key: value for key, value in REPORTED.items() if key != "remind"}, None),
+            ("a reply with no plan", "stop", STOP_INPUT, ROW_ENV,
+             {key: value for key, value in REPORTED.items() if key != "plan"}, None),
+            ("running with no number", "stop", STOP_INPUT, ROW_ENV, {**REPORTED, "running": {"text": "a"}}, None),
         ]
         for name, mode, hook_input, env, reply, expected in rows:
             with self.subTest(name):
@@ -130,7 +155,7 @@ class MainTests(unittest.TestCase):
     def test_main_against_a_fake_app(self):
         rows = [
             ("edit", NOT_REPORTED, json.dumps(deny(DENIAL)) + "\n"),
-            ("stop", REPORTED, json.dumps(context("Stop", REMINDER_TWO_OPEN)) + "\n"),
+            ("stop", REPORTED, json.dumps(context("Stop", REMINDER_RUNNING)) + "\n"),
             ("compact", REPORTED_ON_STEP, json.dumps(context("SessionStart", COMPACT_STEP_LIST)) + "\n"),
         ]
         for mode, reply, expected in rows:

@@ -6,9 +6,15 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- The turn-end task-list reminder comes only after a turn that did work and left the list unchanged, and names the item in progress.
+
 ### Fixed
 
 - The task list shows the item in progress as running on every step and in every wave.
+- The task list starts over when a workflow claims a new task and on `/clear`, so the edit gate, the turn-end reminder and the re-show after a compaction apply to the new task.
+- In a plan run the turn-end reminder and the re-show after a compaction follow the plan's tasks, and `set_workflow_checklist` answers that the plan is the list instead of changing it.
 
 ### Removed
 

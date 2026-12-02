@@ -1,15 +1,19 @@
 import type { DriveHost } from '../../../contracts/plugin';
 import { argsObject, requiredString } from '../../../shared/drive-args';
 import type { ChecklistItem } from '../contract';
-import { parseChecklistItems } from './checklist-tool';
+import {
+  type ChecklistReportResult,
+  parseChecklistItems,
+} from './checklist-tool';
 
-// The tools' own report paths: each resolves whether the flow took the report.
+// The tools' own report paths.
 export interface WorkflowDriveDeps {
+  // Resolves whether the flow took the step.
   reportStep(sessionId: string, step: string): Promise<boolean>;
   reportChecklist(
     sessionId: string,
     items: readonly ChecklistItem[],
-  ): Promise<boolean>;
+  ): Promise<ChecklistReportResult>;
 }
 
 // `workflow.reportStep` and `workflow.reportChecklist`, since a fake harness makes
@@ -33,7 +37,7 @@ export function addDriveActions(
   });
   drive.add('reportChecklist', {
     description:
-      'Reports a whole checklist for a session as set_workflow_checklist does. `accepted` is false for a session with no workflow.',
+      'Reports a whole checklist for a session as set_workflow_checklist does. `accepted` is false for a session with no workflow and for a plan run, whose list is its plan.',
     args: '{ "sessionId": string, "items": { "text": string, "done": boolean, "running"?: boolean }[] }',
     async run(rawArgs) {
       const args = argsObject(rawArgs);
@@ -42,7 +46,8 @@ export function addDriveActions(
       if (typeof items === 'string') {
         throw new Error(items);
       }
-      return { accepted: await deps.reportChecklist(sessionId, items) };
+      const result = await deps.reportChecklist(sessionId, items);
+      return { accepted: result === 'set' };
     },
   });
 }

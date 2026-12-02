@@ -63,19 +63,26 @@ export function parseChecklistItems(
   return items;
 }
 
+// What a checklist report did: `set` folded it, `noFlow` found no flow for
+// the session, and `planRun` folded nothing since the read plan is the list.
+export type ChecklistReportResult = 'set' | 'noFlow' | 'planRun';
+
+const PLAN_RUN_ANSWER =
+  "This session runs a plan: the plan's tasks are its task list, ticked in the plan file. The checklist was not changed.";
+
 export interface ChecklistToolDeps {
-  // Folds the list; resolves whether the app holds a flow for the session.
   reportChecklist(
     sessionId: string,
     items: readonly ChecklistItem[],
-  ): Promise<boolean>;
+  ): Promise<ChecklistReportResult>;
   // Shared with every workflow tool; adds the headless line to each success.
   lines: HeadlessLines;
 }
 
 // Bad items are an error. A session with no flow succeeds with text saying
-// so, since a skill's first call may come before the app knows of the flow.
-// `deps.lines` adds the headless line to each success.
+// so, since a skill's first call may come before the app knows of the flow,
+// and a plan run succeeds saying the plan is the list. `deps.lines` adds the
+// headless line to each success.
 async function setWorkflowChecklist(
   deps: ChecklistToolDeps,
   session: HeadlessLineSession,
@@ -87,13 +94,17 @@ async function setWorkflowChecklist(
   if (typeof items === 'string') {
     return errorResult(items);
   }
-  if (!(await deps.reportChecklist(session.id, items))) {
+  const result = await deps.reportChecklist(session.id, items);
+  if (result === 'noFlow') {
     return textResult(
       deps.lines.append(
         session,
         'Ignored the checklist: the app holds no flow for this session.',
       ),
     );
+  }
+  if (result === 'planRun') {
+    return textResult(deps.lines.append(session, PLAN_RUN_ANSWER));
   }
   const done = items.filter((item) => item.done).length;
   return textResult(

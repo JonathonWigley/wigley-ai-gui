@@ -99,11 +99,12 @@ const WORKFLOW_ROWS: {
     expected: UNCHANGED,
   },
   {
-    name: "the current workflow's own claim mid-run empties the list and keeps the rest",
+    name: "the current workflow's own claim mid-run empties the list, unsets checklistReported and keeps the rest",
     flow: flowWith({
       ...SMALL_AT_BUILD,
       movedUpFrom: 'medium',
       checklist: CHECKLIST,
+      checklistReported: true,
       counters: { n: 1 },
     }),
     signal: skill('wigley:small'),
@@ -113,6 +114,7 @@ const WORKFLOW_ROWS: {
       movedUpFrom: 'medium',
       counters: { n: 1 },
       checklist: null,
+      checklistReported: false,
     },
   },
   {
@@ -151,7 +153,7 @@ const WORKFLOW_ROWS: {
     expected: UNCHANGED,
   },
   {
-    name: 'a claim from the Checklist flow leaves movedUpFrom null and keeps checklistReported',
+    name: 'a claim from the Checklist flow leaves movedUpFrom null and unsets checklistReported',
     flow: flowWith({ checklistReported: true, checklist: CHECKLIST }),
     signal: skill('wigley:medium'),
     expected: {
@@ -159,14 +161,22 @@ const WORKFLOW_ROWS: {
       stage: 'interview',
       movedUpFrom: null,
       checklist: null,
-      checklistReported: true,
+      checklistReported: false,
     },
   },
   {
-    name: 'another workflow claim mid-run keeps checklistReported',
-    flow: flowWith({ ...SMALL_AT_BUILD, checklistReported: true }),
+    name: 'another workflow claim mid-run unsets checklistReported',
+    flow: flowWith({
+      ...SMALL_AT_BUILD,
+      checklist: CHECKLIST,
+      checklistReported: true,
+    }),
     signal: skill('wigley:medium'),
-    expected: { workflow: 'medium', checklistReported: true },
+    expected: {
+      workflow: 'medium',
+      checklist: null,
+      checklistReported: false,
+    },
   },
   {
     name: 'a checklist replaces the list',
@@ -219,11 +229,13 @@ const WORKFLOW_ROWS: {
     expected: { stage: 'build', checklist: CHECKLIST, checklistReported: true },
   },
   {
-    name: 'cleared clears unclaimedWork and keeps the workflow, stage and counters',
+    name: 'cleared clears unclaimedWork and keeps the workflow, stage, counters and list',
     flow: flowWith({
       ...SMALL_AT_BUILD,
       unclaimedWork: true,
       counters: { n: 1 },
+      checklist: CHECKLIST,
+      checklistReported: true,
     }),
     signal: { type: 'cleared' },
     expected: {
@@ -231,6 +243,27 @@ const WORKFLOW_ROWS: {
       stage: 'build',
       counters: { n: 1 },
       unclaimedWork: false,
+      checklist: CHECKLIST,
+      checklistReported: true,
+    },
+  },
+  {
+    name: 'conversationCleared empties the list and unsets checklistReported, keeping the rest',
+    flow: flowWith({
+      ...SMALL_AT_BUILD,
+      unclaimedWork: true,
+      counters: { n: 1 },
+      checklist: CHECKLIST,
+      checklistReported: true,
+    }),
+    signal: { type: 'conversationCleared' },
+    expected: {
+      workflow: 'small',
+      stage: 'build',
+      counters: { n: 1 },
+      unclaimedWork: true,
+      checklist: null,
+      checklistReported: false,
     },
   },
   {

@@ -164,7 +164,8 @@ export interface SessionFlow {
   stage: StageId;
   // From `checklistReported`.
   checklist: readonly ChecklistItem[] | null;
-  // True once a `checklistReported` folded; no claim resets it.
+  // True once a `checklistReported` folded; every claim and a
+  // `conversationCleared` set it false.
   checklistReported: boolean;
   // The plan capability's; null on another workflow's claim.
   plan: PlanState | null;
@@ -205,6 +206,9 @@ export type WorkflowSignal =
   | { type: 'subagentFinished'; agentId: string }
   // Resets turnRunning and runningSubagents: a fresh process runs nothing.
   | { type: 'cleared' }
+  // From chat's `sessionCleared` (a `/clear`): empties the checklist and sets
+  // checklistReported false.
+  | { type: 'conversationCleared' }
   // From the plan capability: the read plan changed, or its folder holds no
   // plan file.
   | { type: 'planChanged'; progress: PlanProgress }
@@ -251,6 +255,9 @@ export interface MainWorkflow {
   // While this workflow is registered, a live turn with agent work that ends
   // on the Checklist flow marks the flow's `unclaimedWork`. Left out: false.
   flagsUnclaimedWork?: boolean;
+  // False turns off the checklist hook's edit gate, turn-end reminder and
+  // compaction re-show for the flows it tracks. Left out: tracked.
+  tracksChecklist?: false;
 }
 
 // A demo sample's whole flow: each field `fields` leaves out takes a new flow's
@@ -488,7 +495,7 @@ export interface WorkflowSelfTestHooks {
 }
 
 // The relay hook the `auri` checklist gate asks. Any request line; the reply
-// is `{ reported, open, items }`.
+// is a `ChecklistHookReply`.
 export const CHECKLIST_HOOK = 'workflow.checklist';
 
 // The enabled declared workflows, keyed by qualified id, in workflow order:

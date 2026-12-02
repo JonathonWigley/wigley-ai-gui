@@ -1,6 +1,6 @@
 # 03 — intake: the `session` kind and `intake task`
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · adds a cross-process locked writer and the `intake task` CLI and JSON contract that 05, 06 and 07
 consume, read by the app's watcher while writes are in flight
@@ -99,3 +99,5 @@ Done when: `python3 -m unittest discover -s wigley-agents/tools/intake/tests` pa
 Commit: one commit in `ai` (made in the `ai` worktree; pushed at the run's close by `wigley-push`).
 
 ## Proof
+
+Commit 6b4b9aa83 (ai) · proof: diff read: every intake task subcommand, sessions root, <row>.lock flock, show --json shape present; both files parse · concerns: a concurrent show can see part of a batch; a crashed partial append blocks later writes until fixed by hand; lock test assumes BlockingIOError on macOS; NUL in row unguarded

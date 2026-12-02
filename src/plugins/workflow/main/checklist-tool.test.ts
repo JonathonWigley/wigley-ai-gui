@@ -3,7 +3,10 @@ import { HEADLESS_NOTE } from '../../chat/contract';
 import type { ToolCallContext } from '../../sessions/contract';
 import type { ChecklistItem } from '../contract';
 import { createHeadlessLines } from './headless-line';
-import { startChecklistTool } from './checklist-tool';
+import {
+  type ChecklistReportResult,
+  startChecklistTool,
+} from './checklist-tool';
 
 const NO_CALL_CONTEXT: ToolCallContext = {
   toolUseId: null,
@@ -12,7 +15,7 @@ const NO_CALL_CONTEXT: ToolCallContext = {
 
 // The tool for session s1, recording each report; `applies` is what each
 // resolves, and `headless` what the session's headless flag reads.
-function toolWith(applies: boolean, headless = false) {
+function toolWith(applies: ChecklistReportResult, headless = false) {
   const reports: [string, readonly ChecklistItem[]][] = [];
   const tool = startChecklistTool({
     reportChecklist: async (sessionId, items) => {
@@ -53,7 +56,7 @@ describe('set_workflow_checklist', () => {
       },
     },
   ])('call_BadItems_ReturnsErrorNamingShape ($args)', async ({ args }) => {
-    const { call, reports } = toolWith(true);
+    const { call, reports } = toolWith('set');
 
     const result = await call(args);
 
@@ -65,7 +68,7 @@ describe('set_workflow_checklist', () => {
   });
 
   it('call_ValidItems_ReportsAndSaysCount', async () => {
-    const { call, reports } = toolWith(true);
+    const { call, reports } = toolWith('set');
 
     const result = await call({
       items: [
@@ -89,26 +92,36 @@ describe('set_workflow_checklist', () => {
   });
 
   it('call_Empty_Accepted', async () => {
-    const { call } = toolWith(true);
+    const { call } = toolWith('set');
 
     const result = await call({ items: [] });
 
     expect(result.content[0].text).toBe('Checklist set: 0 of 0 done.');
   });
 
-  it('call_ReportFalse_NoFlow_SucceedsSayingIgnored', async () => {
-    const { call } = toolWith(false);
+  it.each<{ result: ChecklistReportResult; text: string }>([
+    {
+      result: 'noFlow',
+      text: 'Ignored the checklist: the app holds no flow for this session.',
+    },
+    {
+      result: 'planRun',
+      text: "This session runs a plan: the plan's tasks are its task list, ticked in the plan file. The checklist was not changed.",
+    },
+  ])(
+    'call_ReportNotSet_SucceedsSayingWhy ($result)',
+    async ({ result, text }) => {
+      const { call } = toolWith(result);
 
-    const result = await call({ items: [{ text: 'a', done: false }] });
+      const answer = await call({ items: [{ text: 'a', done: false }] });
 
-    expect(result.isError).not.toBe(true);
-    expect(result.content[0].text).toBe(
-      'Ignored the checklist: the app holds no flow for this session.',
-    );
-  });
+      expect(answer.isError).not.toBe(true);
+      expect(answer.content[0].text).toBe(text);
+    },
+  );
 
   it('call_HeadlessSession_AppendsTheHeadlessNote', async () => {
-    const { call } = toolWith(true, true);
+    const { call } = toolWith('set', true);
 
     const result = await call({
       items: [
@@ -123,7 +136,7 @@ describe('set_workflow_checklist', () => {
   });
 
   it('call_OtherToolName_Rejects', async () => {
-    const { tool } = toolWith(true);
+    const { tool } = toolWith('set');
 
     await expect(tool.call('x', {}, NO_CALL_CONTEXT)).rejects.toThrow(
       'no workflow tool "x"',

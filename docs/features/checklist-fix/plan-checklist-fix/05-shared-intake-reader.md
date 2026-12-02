@@ -1,6 +1,6 @@
 # 05 — Shared intake reader
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · adds the shared `src/shared/intake` layer and the `intake` program that 07 consumes
 Wave: 2 · Depends on: 03
