@@ -133,6 +133,67 @@ describe('contributeFormsTools', () => {
     expect(formsSessions[0].end).not.toHaveBeenCalled();
   });
 
+  // Breaks if the confirm gets a stale or missing owner, or an Allow outlives
+  // its owner's tool session or closes on a refresh.
+  it.each([
+    {
+      case: 'while its tool session lives',
+      refreshes: false,
+      disposes: false,
+      ends: false,
+      owner: agentSession('a'),
+      ended: 0,
+    },
+    {
+      case: 'across a refresh',
+      refreshes: true,
+      disposes: false,
+      ends: false,
+      owner: agentSession('a'),
+      ended: 0,
+    },
+    {
+      case: 'once its tool session ended',
+      refreshes: false,
+      disposes: false,
+      ends: true,
+      owner: undefined,
+      ended: 1,
+    },
+    {
+      case: 'once ended, the listener disposed first',
+      refreshes: false,
+      disposes: true,
+      ends: true,
+      owner: undefined,
+      ended: 0,
+    },
+  ])(
+    'owner and onEnd follow the live tool session: $case',
+    ({ refreshes, disposes, ends, owner, ended }) => {
+      const { handle, contributions } = setup();
+      let endCount = 0;
+      const subscription = handle.onEnd('a', () => {
+        endCount += 1;
+      });
+
+      if (refreshes) {
+        handle.refresh();
+      }
+      if (disposes) {
+        subscription.dispose();
+      }
+      if (ends) {
+        contributions.at(-1)?.started[0].end();
+      }
+
+      expect({ owner: handle.owner('a'), ended: endCount }).toEqual({
+        owner,
+        ended,
+      });
+    },
+  );
+
   it("ends the forms session when the agent session's tool session ends", () => {
     const { handle, contributions, formsSessions } = setup();
 

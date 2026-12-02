@@ -46,6 +46,8 @@ export interface PresentedAgentForm<Form, Body> {
   ownerLabel: string;
   form: Form;
   draft: Body | null;
+  // Set on a form that goes first in its popup, ahead of the forms open there.
+  leads?: true;
 }
 
 // Where an owner's form shows: in `presentIn`'s popup under `label`, or, with

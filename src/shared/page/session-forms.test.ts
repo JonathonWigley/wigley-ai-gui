@@ -138,13 +138,18 @@ describe('the session form queue', () => {
   const a1 = form('a1', 's');
   const a2 = form('a2', 's');
   const b1 = form('b1', 't');
+  const leadingA2 = form('a2', 's', { leads: true });
+  const leadingA3 = form('a3', 's', { leads: true });
+  const leadingB2 = form('b2', 't', { leads: true });
+  const sendingA1 = form('a1', 's', { sending: { kind: 'submitted' } });
 
-  // Breaks: a second form replacing the active one, or a close leaving a
-  // waiting form unreachable.
+  // Breaks: a second form replacing the active one, a close leaving a
+  // waiting form unreachable, a leading form waiting behind an open form, or
+  // a form without `leads` jumping the queue.
   it.each<{
     case: string;
     before: QueueState;
-    action: SessionFormsAction<TestForm>;
+    actions: SessionFormsAction<TestForm>[];
     activeFormId: string | null;
     view: QueueState['view'];
     forms: string[];
@@ -152,7 +157,7 @@ describe('the session form queue', () => {
     {
       case: 'a second form waits behind the active one',
       before: queueState([a1], 'a1', 's'),
-      action: { type: 'formShown', form: a2 },
+      actions: [{ type: 'formShown', form: a2 }],
       activeFormId: 'a1',
       view: 'edit',
       forms: ['a1', 'a2'],
@@ -160,7 +165,7 @@ describe('the session form queue', () => {
     {
       case: 'the active form closing makes the waiting one active',
       before: queueState([a1, a2], 'a1', 's'),
-      action: { type: 'formClosed', formId: 'a1' },
+      actions: [{ type: 'formClosed', formId: 'a1' }],
       activeFormId: 'a2',
       view: 'edit',
       forms: ['a2'],
@@ -168,7 +173,7 @@ describe('the session form queue', () => {
     {
       case: 'the active form closing from its review opens the next in the form view',
       before: queueState([a1, a2], 'a1', 's', 'review'),
-      action: { type: 'formClosed', formId: 'a1' },
+      actions: [{ type: 'formClosed', formId: 'a1' }],
       activeFormId: 'a2',
       view: 'edit',
       forms: ['a2'],
@@ -176,7 +181,7 @@ describe('the session form queue', () => {
     {
       case: 'the waiting form closing keeps the active one',
       before: queueState([a1, a2], 'a1', 's', 'review'),
-      action: { type: 'formClosed', formId: 'a2' },
+      actions: [{ type: 'formClosed', formId: 'a2' }],
       activeFormId: 'a1',
       view: 'review',
       forms: ['a1'],
@@ -184,7 +189,7 @@ describe('the session form queue', () => {
     {
       case: 'the last form closing leaves the state idle',
       before: queueState([a1], 'a1', 's'),
-      action: { type: 'formClosed', formId: 'a1' },
+      actions: [{ type: 'formClosed', formId: 'a1' }],
       activeFormId: null,
       view: 'idle',
       forms: [],
@@ -192,13 +197,80 @@ describe('the session form queue', () => {
     {
       case: 'activating a session makes its oldest form active',
       before: queueState([b1, a1, a2], 'b1', 't'),
-      action: { type: 'sessionActivated', sessionId: 's' },
+      actions: [{ type: 'sessionActivated', sessionId: 's' }],
       activeFormId: 'a1',
       view: 'edit',
       forms: ['b1', 'a1', 'a2'],
     },
-  ])('$case', ({ before, action, activeFormId, view, forms }) => {
-    const after = applyQueue(before, action);
+    {
+      case: 'a leading form goes first and becomes active',
+      before: queueState([a1], 'a1', 's'),
+      actions: [{ type: 'formShown', form: leadingA2 }],
+      activeFormId: 'a2',
+      view: 'edit',
+      forms: ['a2', 'a1'],
+    },
+    {
+      case: 'a leading form takes over from the review',
+      before: queueState([a1], 'a1', 's', 'review'),
+      actions: [{ type: 'formShown', form: leadingA2 }],
+      activeFormId: 'a2',
+      view: 'edit',
+      forms: ['a2', 'a1'],
+    },
+    {
+      case: 'a leading form takes over from the cancel prompt',
+      before: queueState([a1], 'a1', 's', 'confirm'),
+      actions: [{ type: 'formShown', form: leadingA2 }],
+      activeFormId: 'a2',
+      view: 'edit',
+      forms: ['a2', 'a1'],
+    },
+    {
+      case: 'a leading form takes over from a sending form',
+      before: queueState([sendingA1], 'a1', 's', 'review'),
+      actions: [{ type: 'formShown', form: leadingA2 }],
+      activeFormId: 'a2',
+      view: 'edit',
+      forms: ['a2', 'a1'],
+    },
+    {
+      case: 'a second leading form goes ahead of the first',
+      before: queueState([leadingA2, a1], 'a2', 's'),
+      actions: [{ type: 'formShown', form: leadingA3 }],
+      activeFormId: 'a3',
+      view: 'edit',
+      forms: ['a3', 'a2', 'a1'],
+    },
+    {
+      case: 'closing the second leading form makes the first active again',
+      before: queueState([leadingA2, a1], 'a2', 's'),
+      actions: [
+        { type: 'formShown', form: leadingA3 },
+        { type: 'formClosed', formId: 'a3' },
+      ],
+      activeFormId: 'a2',
+      view: 'edit',
+      forms: ['a2', 'a1'],
+    },
+    {
+      case: 'a leading form of an unfocused session goes first in its session only',
+      before: queueState([a1, b1], 'a1', 's'),
+      actions: [{ type: 'formShown', form: leadingB2 }],
+      activeFormId: 'a1',
+      view: 'edit',
+      forms: ['a1', 'b2', 'b1'],
+    },
+    {
+      case: 'closing the leading form makes the form behind it active again',
+      before: queueState([leadingA2, a1], 'a2', 's'),
+      actions: [{ type: 'formClosed', formId: 'a2' }],
+      activeFormId: 'a1',
+      view: 'edit',
+      forms: ['a1'],
+    },
+  ])('$case', ({ before, actions, activeFormId, view, forms }) => {
+    const after = actions.reduce(applyQueue, before);
 
     expect({
       activeFormId: after.activeFormId,

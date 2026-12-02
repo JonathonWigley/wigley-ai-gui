@@ -1,6 +1,6 @@
 # 02 — The Allow prompt opens on a confirm service of its own and leads its popup
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses the agent-forms service lifecycle, the routing seam and the page's form queue
 Wave: 1 · Depends on: none

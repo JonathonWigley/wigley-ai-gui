@@ -10,6 +10,10 @@ changes for the user.
 
 - A session row shows "chatroom <n>" while its agent has unread chatroom questions, blockers or handoffs addressed to it, and clears once the agent reads them.
 
+### Fixed
+
+- A risky command's Allow prompt no longer hides an open form or loses its answers: it shows first in the popup beside the form, a linked worker's Allow shows in its manager's popup for the user alone, and the form's answers still reach the agent.
+
 ## 1.26.0 — 2026-12-02
 
 ### Changed

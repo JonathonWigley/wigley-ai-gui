@@ -20,7 +20,9 @@ import type { FormsSession } from '../contract';
 // contributes the last good list once more. Outside a refresh, a newer tool
 // session of an id starts its own forms session and replaces the entry, and
 // the older one's end leaves it. `session` returns the live forms session of
-// an agent session id, or undefined once its tool session ended. `dispose`
+// an agent session id, and `owner` the agent session it started with, each
+// undefined once its tool session ended. `onEnd` runs its listener once, when
+// the live tool session of the id ends, never during a refresh. `dispose`
 // ends every forms session, and a `refresh` after it does nothing. Each call
 // goes to the form type's tool session.
 export function contributeFormsTools(deps: {
@@ -36,31 +38,38 @@ export function contributeFormsTools(deps: {
 }): {
   refresh(): void;
   session(sessionId: string): FormsSession | undefined;
+  owner(sessionId: string): AgentSession | undefined;
+  onEnd(sessionId: string, listener: () => void): Disposable;
 } & Disposable {
-  const formsSessions = new Map<string, FormsSession>();
+  const liveSessions = new Map<string, LiveFormsSession>();
+  const endListeners = new Map<string, Set<() => void>>();
   // True while a refresh swaps contributions: a tool session's end then
   // leaves its forms session open, and the new start takes it up.
   let keepsSessions = false;
   let isDisposed = false;
 
   const start = (session: AgentSession): ToolSession => {
-    let forms = keepsSessions ? formsSessions.get(session.id) : undefined;
-    if (forms === undefined) {
-      forms = deps.startSession(session);
-      formsSessions.set(session.id, forms);
+    let live = keepsSessions ? liveSessions.get(session.id) : undefined;
+    if (live === undefined) {
+      live = { owner: session, forms: deps.startSession(session) };
+      liveSessions.set(session.id, live);
     }
-    const kept = forms;
-    const toolSession = createAgentFormToolSession(kept, deps.type);
+    const kept = live;
+    const toolSession = createAgentFormToolSession(kept.forms, deps.type);
     return {
       call: (name, args, context) => toolSession.call(name, args, context),
       end: () => {
         if (keepsSessions) {
           return;
         }
-        if (formsSessions.get(session.id) === kept) {
-          formsSessions.delete(session.id);
+        const isLive = liveSessions.get(session.id) === kept;
+        if (isLive) {
+          liveSessions.delete(session.id);
         }
         toolSession.end();
+        if (isLive) {
+          runEndListeners(endListeners, session.id);
+        }
       },
     };
   };
@@ -85,7 +94,25 @@ export function contributeFormsTools(deps: {
   };
 
   return {
-    session: (sessionId) => formsSessions.get(sessionId),
+    session: (sessionId) => liveSessions.get(sessionId)?.forms,
+    owner: (sessionId) => liveSessions.get(sessionId)?.owner,
+    onEnd(sessionId, listener) {
+      const listeners = endListeners.get(sessionId) ?? new Set<() => void>();
+      endListeners.set(sessionId, listeners);
+      // Its own function, so one listener subscribed twice runs twice.
+      const subscribed = () => listener();
+      listeners.add(subscribed);
+      return {
+        dispose: () => {
+          listeners.delete(subscribed);
+          const isEmptied =
+            listeners.size === 0 && endListeners.get(sessionId) === listeners;
+          if (isEmptied) {
+            endListeners.delete(sessionId);
+          }
+        },
+      };
+    },
     refresh() {
       if (isDisposed) {
         return;
@@ -122,7 +149,27 @@ export function contributeFormsTools(deps: {
       isDisposed = true;
       contribution?.dispose();
       contribution = null;
-      formsSessions.clear();
+      liveSessions.clear();
+      endListeners.clear();
     },
   };
+}
+
+// The forms session of an agent session id and the agent session it started
+// with.
+interface LiveFormsSession {
+  owner: AgentSession;
+  forms: FormsSession;
+}
+
+// Runs and drops each end listener of `sessionId`.
+function runEndListeners(
+  endListeners: Map<string, Set<() => void>>,
+  sessionId: string,
+): void {
+  const listeners = endListeners.get(sessionId);
+  endListeners.delete(sessionId);
+  for (const listener of listeners ?? []) {
+    listener();
+  }
 }

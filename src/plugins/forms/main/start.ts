@@ -29,6 +29,7 @@ import {
   savedFormJson,
 } from '../../../shared/agent-forms/form-store';
 import { createMemoryFormStore } from '../../../shared/agent-forms/memory-form-store';
+import { presenterRouting } from '../../../shared/agent-forms/presenter-routing';
 import { errorText } from '../../../shared/error-text';
 import {
   type ChatMainEvents,
@@ -80,7 +81,7 @@ import {
   previewRoundType,
 } from './preview/layout-preview';
 import { PREVIEW_ROUND_ARGS } from './preview/preview-round';
-import { createReviewHold } from './review';
+import { createReviewHold, ownerTitle } from './review';
 import { createReviewTools } from './review-tools';
 import { recommendedBody } from './round';
 import {
@@ -127,12 +128,17 @@ const PREVIEW_SAVED_ROUNDS = 20;
 // sample round never draws, and the preview's service shows the built-in
 // sample with its fixed probes (previewRoundType), so the sample shows every
 // probe card. `samples` is the preview's service with the layout check, which
-// the demo step and `confirmSample` ask through too. Only the agents' service
-// shows its rounds through `tracker`, so a sample confirm publishes nothing.
-// `flushed` settles once every saved-round write queued before it has. `shown`
-// settles once the agents' service shows a round of the session, by its app
-// id, after the call, until `signal` aborts. Only the agents' service routes
-// its rounds through `hold`, the review hold over sessions' presenter routes,
+// the demo step and `confirmSample` ask through too. `confirmForms` is the
+// service `confirm` asks on: the plain `roundType` over a memory store of its
+// own, so its rounds draw no probe and are never saved; it wakes nothing,
+// shows each round first in the popup of the owner's presenter route, never
+// held, and answers a headless session's rounds as the agents' service does.
+// Only the agents' and the confirm services show their rounds through
+// `tracker`, so a sample confirm publishes nothing. `flushed` settles once
+// every saved-round write queued before it has. `shown` settles once the
+// agents' or the confirm service shows a round of the session, by its app id,
+// after the call, until `signal` aborts. Only the agents' service routes its
+// rounds through `hold`, the review hold over sessions' presenter routes,
 // which writes the rounds and the answers it holds into `held`; `agents` is
 // that service before the load wait and the layout check wrap it, for the
 // review tools.
@@ -150,6 +156,7 @@ function createForms(
   agents: AgentFormHolds<Round, FormBody>;
   hold: Disposable;
   samples: FormsService;
+  confirmForms: FormsService;
   preview: { open(): void } & Disposable;
   presenter: AgentFormChannelPresenter<Round, FormBody>;
   flushed(): Promise<void>;
@@ -198,6 +205,12 @@ function createForms(
     log: services.log,
   });
   const agentsShows = withShownWaits(tracker.presenter(presenter));
+  const autoAnswer = {
+    isOn: (sessionId: string) => chat.isHeadless(sessionId),
+    body: (round: Round) => recommendedBody(kinds(), round),
+    payload: (round: Round, body: FormBody) =>
+      autoAnsweredPayload(kinds(), round, body),
+  };
   const agentsService = createAgentFormService({
     type: withProbes(roundType, {
       settings: () => api.settings(),
@@ -217,12 +230,26 @@ function createForms(
     timers: services.timers,
     clock: services.clock,
     log: services.log,
-    autoAnswer: {
-      isOn: (sessionId) => chat.isHeadless(sessionId),
-      body: (round: Round) => recommendedBody(kinds(), round),
-      payload: (round: Round, body: FormBody) =>
-        autoAnsweredPayload(kinds(), round, body),
-    },
+    autoAnswer,
+  });
+  const confirmForms = createAgentFormService({
+    type: roundType,
+    presenter: leading(agentsShows.presenter),
+    routing: presenterRouting<Round, FormBody>({
+      routes: sessions,
+      label: (owner) => `Form from ${ownerTitle(sessions, owner)}`,
+    }),
+    store: createMemoryFormStore(
+      services.clock,
+      services.randomHex,
+      services.paths,
+    ),
+    wake: NO_FORM_WAKE,
+    defaultDeadlineSeconds,
+    timers: services.timers,
+    clock: services.clock,
+    log: services.log,
+    autoAnswer,
   });
   const previewService = createAgentFormService({
     type: previewRoundType(roundType),
@@ -256,10 +283,22 @@ function createForms(
     agents: agentsService,
     hold,
     samples,
+    confirmForms,
     preview,
     presenter,
     flushed: () => store.flushed(),
     shown: agentsShows.shown,
+  };
+}
+
+// `presenter` with each form it shows marked to lead its popup.
+function leading<Form, Body>(
+  presenter: AgentFormPresenter<Form, Body>,
+): AgentFormPresenter<Form, Body> {
+  return {
+    show: (form, listener) =>
+      presenter.show({ ...form, leads: true }, listener),
+    close: (formId) => presenter.close(formId),
   };
 }
 
@@ -380,9 +419,11 @@ export function addDriveActions(
 // hands the driver its script, and in a drive run it adds the drive actions.
 // Its exports
 // register a dependent's item kinds and finding origins, and hand each
-// dependent `confirm`, an Allow or Deny round in a session's own forms
-// session that `forms.confirms` holds while it is open when it has a subject,
-// and `confirmSample`, the same round as a demo sample.
+// dependent `confirm`, an Allow or Deny round on the confirm service, in a
+// form session of its own that ends with the session's forms tool session,
+// shown first in the session's route popup and never held, that
+// `forms.confirms` holds while it is open when it has a subject, and
+// `confirmSample`, the same round as a demo sample.
 export const formsMainPart: MainPart<typeof formsManifest> = {
   manifest: formsManifest,
   start(api: FormsApi) {
@@ -434,17 +475,26 @@ function startOverOrigins(
   for (const ownerId of held.all().keys()) {
     held.delete(ownerId);
   }
-  const { forms, agents, hold, samples, preview, presenter, flushed, shown } =
-    createForms(
-      api,
-      sessions,
-      chat,
-      roundType,
-      kinds,
-      layoutNames,
-      tracker,
-      held,
-    );
+  const {
+    forms,
+    agents,
+    hold,
+    samples,
+    confirmForms,
+    preview,
+    presenter,
+    flushed,
+    shown,
+  } = createForms(
+    api,
+    sessions,
+    chat,
+    roundType,
+    kinds,
+    layoutNames,
+    tracker,
+    held,
+  );
   const reviewTools = createReviewTools({ service: agents, sessions, kinds });
   api.channel.handle('openPreview', () => preview.open());
   registerDemoSteps(api.services, {
@@ -509,14 +559,27 @@ function startOverOrigins(
       registerFindingOrigin: (spec) =>
         consumer.track(findingOrigins.register(spec)),
       confirm: (sessionId, request, signal, toolUseId) => {
-        const formSession = tools.session(sessionId);
-        if (formSession === undefined) {
+        const owner = tools.owner(sessionId);
+        if (owner === undefined) {
           return Promise.reject(new Error(`no forms session for ${sessionId}`));
         }
         const nonce = api.services.randomHex();
-        return tracker.track(sessionId, request.subject, nonce, () =>
-          askConfirm(formSession, request, nonce, signal, toolUseId),
-        );
+        return tracker.track(sessionId, request.subject, nonce, async () => {
+          const formSession = confirmForms.startSession(owner);
+          const ownerEnded = tools.onEnd(sessionId, () => formSession.end());
+          try {
+            return await askConfirm(
+              formSession,
+              request,
+              nonce,
+              signal,
+              toolUseId,
+            );
+          } finally {
+            ownerEnded.dispose();
+            formSession.end();
+          }
+        });
       },
       confirmSample: async (sessionId, request, signal) => {
         const formSession = samples.startSession(sampleFormOwner(sessionId));

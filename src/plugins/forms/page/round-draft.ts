@@ -89,13 +89,14 @@ function decodeAnswers(
 // spec's when main gave none; each kind main gave a bodyKey and the page no
 // registration holds its entries; the blind first picks restore as main reads
 // them (normalizeProbePicks). A kind's decode of the wrong count is logged
-// through `log` (`decodeAnswers`).
+// through `log` (`decodeAnswers`). A leading round's state leads too.
 export function restoreRound(
   presented: PresentedRound,
   kinds: PageKindTable,
   log: PluginLog,
 ): RoundState {
-  const { roundId, sessionId, ownerSessionId, label, round, draft } = presented;
+  const { roundId, sessionId, ownerSessionId, label, round, draft, leads } =
+    presented;
   const itemAnswers: Record<ItemKind, readonly unknown[]> = {};
   for (const kind of kinds.kinds()) {
     const { id, bodyKey } = kind.spec;
@@ -120,6 +121,7 @@ export function restoreRound(
     sessionId,
     ownerSessionId,
     label,
+    ...(leads === true ? { leads } : {}),
     round,
     kinds,
     itemAnswers,

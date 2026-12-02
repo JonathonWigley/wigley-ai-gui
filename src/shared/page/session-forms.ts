@@ -32,6 +32,8 @@ export interface SessionForm extends DraftRevisions {
   // Set from the send until main's close removes the form or the send fails;
   // a form main closes on its own fails its send first.
   sending: FormSend | null;
+  // Set on a form that goes first in its popup, ahead of the forms open there.
+  leads?: true;
 }
 
 // `FormView` names the view that shows the form itself, e.g. `forms`.
@@ -48,7 +50,8 @@ export interface SessionFormsState<
   Form extends SessionForm,
   FormView extends string,
 > {
-  // In the order they were shown.
+  // Popup order: each session's leading forms first, newest first, then the
+  // rest oldest first.
   forms: Form[];
   activeFormId: string | null;
   activeSessionId: string | null;
@@ -178,8 +181,7 @@ export function activeForm<Form extends SessionForm>(
   return state.forms.find((form) => form.formId === state.activeFormId) ?? null;
 }
 
-// The session's active form: its oldest open form, since `forms` keeps show
-// order.
+// The session's active form: its first open form in popup order.
 export function formOfSession<Form extends SessionForm>(
   state: SessionFormsState<Form, string>,
   sessionId: string | null,
@@ -187,7 +189,7 @@ export function formOfSession<Form extends SessionForm>(
   return state.forms.find((form) => form.sessionId === sessionId);
 }
 
-// The session's open forms, oldest first; the first is its active form.
+// The session's open forms in popup order; the first is its active form.
 export function formsOfSession<Form extends SessionForm>(
   state: SessionFormsState<Form, string>,
   sessionId: string,
@@ -345,11 +347,14 @@ function applyLifecycle<
   }
 }
 
-// A form for the focused session becomes active when that session has no
-// other open form; any other waits in the background, behind its session's
-// active form or drawn in its own popup. A form already open stays as it is.
-// A form `closedUnsaved` holds comes back with its edits, in the session and
-// under the label it is shown with now; `closedUnsaved` then empties.
+// A leading form goes ahead of every form open in its session, and becomes
+// the active form in `formView` when its session is focused, whatever view
+// was up; the forms behind it keep their edits and sends. Any other form goes
+// last, and becomes active when its session is focused and has no other open
+// form; else it waits in the background, behind its session's active form or
+// drawn in its own popup. A form already open stays as it is. A form
+// `closedUnsaved` holds comes back with its edits, in the session and under
+// the label it is shown with now; `closedUnsaved` then empties.
 function showForm<Form extends SessionForm, FormView extends string>(
   state: SessionFormsState<Form, FormView>,
   restored: Form,
@@ -361,10 +366,14 @@ function showForm<Form extends SessionForm, FormView extends string>(
     return cleared;
   }
   const shown = keptEdits(state, restored);
-  const forms = [...state.forms, shown];
+  const isLeading = restored.leads === true;
+  const forms = isLeading
+    ? aheadOfSessionForms(state.forms, shown)
+    : [...state.forms, shown];
   const isFocusedSession = shown.sessionId === state.activeSessionId;
   const hasSessionForm = formOfSession(state, shown.sessionId) !== undefined;
-  if (!isFocusedSession || hasSessionForm) {
+  const waits = !isLeading && hasSessionForm;
+  if (!isFocusedSession || waits) {
     return { ...cleared, forms };
   }
   return {
@@ -373,6 +382,18 @@ function showForm<Form extends SessionForm, FormView extends string>(
     activeFormId: shown.formId,
     view: formView,
   };
+}
+
+// `forms` with `shown` placed ahead of the first form of its session, or last
+// when its session has none.
+function aheadOfSessionForms<Form extends SessionForm>(
+  forms: readonly Form[],
+  shown: Form,
+): Form[] {
+  const first = forms.findIndex((form) => form.sessionId === shown.sessionId);
+  return first < 0
+    ? [...forms, shown]
+    : [...forms.slice(0, first), shown, ...forms.slice(first)];
 }
 
 // The form `closedUnsaved` holds under the restored form's id, with the
@@ -476,7 +497,7 @@ export interface SessionFormCommandDeps<Form extends SessionForm> {
   log: PluginLog;
 }
 
-// The open forms the session owns, in show order, wherever they show.
+// The open forms the session owns, in popup order, wherever they show.
 function ownedForms<Form extends SessionForm>(
   state: SessionFormsState<Form, string>,
   sessionId: string,

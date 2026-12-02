@@ -82,15 +82,6 @@ Defects seen in a drive run, a transcript or the user's own use.
   id should always open a new form.
 - **The demo's manager title is cut at the default width** — *needs a look call*: the managers demo step shows "Agent
   Docs Audit" as "A…" at the drive's default window width.
-- **A risky command's Allow prompt loses the user's answers to an open form** — *agent-ready*, loses the user's
-  answers: Software Factory had a five-question form open (two answered, a draft) and ran a risky command in the same
-  session. After the user's Allow, `collect_last_round` returned only the Allow answer, twice, and the form's answers
-  were gone (Harness 3925, 2026-12-02). Likely cause, read from the code and not reproduced: `askConfirm`
-  (`src/plugins/forms/main/confirm.ts`) opens its Allow round in the same forms session, and the call queues behind
-  the open form. When that form finishes, the queued call takes its answers as a hand-back (`unreturnedFinishedPayload`
-  in `src/shared/agent-forms/form-service.ts` marks them returned). `askConfirm` drops every hand-back and opens again,
-  so no later `collect_last_round` returns them. Wanted: the Allow prompt queues beside the open form, and the form's
-  answers stay collectable. A manager hits this on every risky command it runs while its form is open.
 - **Inbox detail pane stacks under the cards at common window widths** — *needs a look call*: the Inbox split's least
   widths (cards 320px, pane 480px, `PANE_SPLIT` in `src/plugins/work-inbox/page/inbox-view.ts`) need a middle area of
   about 810px. With the section list and the system-stats bar open that takes a window about 1410px wide: a drive run at

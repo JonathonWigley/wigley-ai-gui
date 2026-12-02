@@ -741,6 +741,9 @@ export interface PresentedRound {
   label: string;
   round: Round;
   draft: FormBody | null;
+  // Set on a round that goes first in its popup, ahead of the rounds open
+  // there.
+  leads?: true;
 }
 
 export type RoundEnd = AgentFormEnd<FormBody>;
@@ -783,12 +786,16 @@ export interface ConfirmRequest {
 // same card; its `Disposable` retires the origin, so new rounds refuse it and
 // rounds already open keep reading it, and each change re-contributes the
 // tools. `confirm` asks the user Allow or Deny in a fresh round, Deny
-// recommended, in the forms session forms started for the app session
-// `sessionId`; it queues behind that session's open round. A request with a
-// subject sits in `formsConfirmsSlot` from when its round shows until the
-// confirm settles. It resolves true only on a submitted Allow of that round,
-// and false on any other answer or once `signal` aborts. It rejects with
-// `no forms session for <sessionId>` when that session has no live forms tool
+// recommended, on a confirm service of its own, in a form session it starts
+// for the app session `sessionId` and ends once the confirm settles or that
+// session's forms tool session ends. The round shows first in the popup of
+// the session's presenter route, or in its own popup without one, ahead of
+// the forms open there, which keep their answers; it is never held for
+// review, saved, or reached by the review tools. A request with a subject
+// sits in `formsConfirmsSlot` from when its round shows until the confirm
+// settles. It resolves true only on a submitted Allow of that round, and
+// false on any other answer or once `signal` aborts. It rejects with `no
+// forms session for <sessionId>` when that session has no live forms tool
 // session. `confirmSample` asks the same Allow or Deny round for a demo step,
 // as a sample owned by the app session `sessionId`: it saves no round and
 // wakes no session, publishes nothing, ends its form once answered or aborted,

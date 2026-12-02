@@ -157,11 +157,12 @@ function flush(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-// Forms over `toolSessionsFake`, with the main exports a dependent gets.
-function startWithToolSessions() {
+// Forms over `toolSessionsFake` and `chat`, with the main exports a dependent
+// gets.
+function startWithToolSessions(chat = fakeChat()) {
   const sessions = toolSessionsFake();
   const harness = startMainPart(formsMainPart, {
-    dependencies: [fakeChat(), sessions.dependency],
+    dependencies: [chat, sessions.dependency],
     services: {
       homeDir: '/home/user',
       alerts: { setOpenCount() {} },
@@ -517,6 +518,20 @@ describe('forms main part', () => {
     await harness.stop();
   });
 
+  // Breaks if the confirm service loses the auto-answer.
+  it('confirm_HeadlessSession_DeniesWithNoRound', async () => {
+    const { harness, sessions, forms } = startWithToolSessions(
+      fakeChat(() => true),
+    );
+    sessions.connect('app-a');
+
+    await expect(
+      forms.confirm('app-a', CONFIRM_REQUEST, live(), null),
+    ).resolves.toBe(false);
+    expect(shownRounds(harness.sent)).toEqual([]);
+    await harness.stop();
+  });
+
   it("puts a kind registered through its exports in the ask_round schema, and takes it out with the consumer's registrations", async () => {
     const contributed: ToolDefinition[][] = [];
     const spied: MainPart<typeof formsManifest> = {
@@ -625,7 +640,7 @@ describe('forms main part', () => {
       sessionId: 'app-a',
     },
   ])(
-    "confirm opens the round in the caller's live forms session: $case",
+    "confirm opens the round for the caller's live tool session: $case",
     async ({ connects, endsFirst, sessionId }) => {
       const { harness, sessions, forms } = startWithToolSessions();
       const [first] = connects.map((id) => sessions.connect(id));
@@ -647,6 +662,98 @@ describe('forms main part', () => {
       await harness.stop();
     },
   );
+
+  // Breaks if the confirm queues behind the open form, hands it back, or
+  // becomes the round collect_last_round returns in its place.
+  it('confirm_BesideAnOpenForm_TheFormKeepsItsAnswers', async () => {
+    const sent: { sessionId: string; text: string; into: boolean }[] = [];
+    const { harness, sessions, forms } = startWithToolSessions(
+      fakeChat(undefined, { sent, profileOf: () => 'p' }),
+    );
+    const toolSession = sessions.connect('app-a');
+    const asked = callTool(toolSession, 'ask_round', FIRST_ROUND_ARGS);
+    await flush();
+    harness.advance(formsMainPart.manifest.settings.deadlineSeconds * 1000);
+    await asked;
+
+    const allowed = forms.confirm('app-a', CONFIRM_REQUEST, live(), null);
+    await flush();
+    const shown = shownRounds(harness.sent);
+    expect(shown.map((round) => round.leads)).toEqual([undefined, true]);
+    harness.invoke('finish', shown[0]?.formId, {
+      kind: 'submitted',
+      body: DENY_BODY,
+    });
+    await flush();
+    expect(
+      sent.filter(
+        ({ sessionId, text }) =>
+          sessionId === 'app-a' && text.includes('collect_last_round'),
+      ),
+    ).toHaveLength(1);
+    const collectedBefore = await callTool(
+      toolSession,
+      'collect_last_round',
+      {},
+    );
+    harness.invoke('finish', shown[1]?.formId, {
+      kind: 'submitted',
+      body: ALLOW_BODY,
+    });
+    await expect(allowed).resolves.toBe(true);
+    const collectedAfter = await callTool(
+      toolSession,
+      'collect_last_round',
+      {},
+    );
+
+    for (const collected of [collectedBefore, collectedAfter]) {
+      expect(payloadOf(collected)).toMatchObject({
+        outcome: 'submitted',
+        answers: [expect.objectContaining({ title: 'Name', choice: 2 })],
+      });
+    }
+    await harness.stop();
+  });
+
+  // Breaks if an Allow outlives its owner's tool session.
+  it('confirm_OwnersToolSessionEnds_ClosesTheAllowUnallowed', async () => {
+    const { harness, sessions, forms } = startWithToolSessions();
+    const toolSession = sessions.connect('app-a');
+    const confirmed = forms.confirm('app-a', CONFIRM_REQUEST, live(), null);
+    await flush();
+    const formId = shownRounds(harness.sent)[0]?.formId;
+
+    toolSession.end();
+    const [outcome] = await Promise.allSettled([confirmed]);
+
+    expect(outcome).not.toEqual({ status: 'fulfilled', value: true });
+    expect(harness.sent).toContainEqual({
+      message: 'formClosed',
+      data: { formId, byFinish: false },
+    });
+    await harness.stop();
+  });
+
+  // Breaks if the confirm service gets the folder store.
+  it('confirm_SavesNoRound', async () => {
+    const { harness, sessions, forms } = startWithToolSessions();
+    sessions.connect('app-a');
+    const allowed = forms.confirm('app-a', CONFIRM_REQUEST, live(), null);
+    await flush();
+
+    harness.invoke('finish', shownRounds(harness.sent)[0]?.formId, {
+      kind: 'submitted',
+      body: ALLOW_BODY,
+    });
+    await expect(allowed).resolves.toBe(true);
+    await flush();
+
+    const roundsDir = posixPaths.join('/home/user', SAVED_ROUNDS_FOLDER);
+    const saved = await harness.files.list(roundsDir, { recursive: true });
+    expect(saved).toEqual([]);
+    await harness.stop();
+  });
 
   it.each([
     { case: 'an unknown id', sessionId: 'app-unknown', endsFirst: false },
@@ -794,9 +901,8 @@ describe('forms main part', () => {
     await harness.stop();
   });
 
-  // Breaks if the key is set when `confirm` is called rather than when its
-  // round shows, or if the tracker's presenter stops forwarding `show`.
-  it('confirmsSlot_QueuedConfirm_HoldsNoKeyUntilItShows', async () => {
+  // Breaks if the tracker keys the wrong round or stops forwarding `show`.
+  it('confirmsSlot_ConfirmBesideAnOpenForm_KeysOnlyTheConfirm', async () => {
     const { harness, sessions, forms } = startWithToolSessions();
     const toolSession = sessions.connect('app-a');
     const confirms = harness.state.read(formsConfirmsSlot, 'test');
@@ -814,13 +920,7 @@ describe('forms main part', () => {
       null,
     );
     await flush();
-    expect(confirms.all().size).toBe(0);
 
-    harness.invoke('finish', shownRounds(harness.sent)[0]?.formId, {
-      kind: 'cancelled',
-      body: {},
-    });
-    await flush();
     const shown = shownRounds(harness.sent);
     expect(shown).toHaveLength(2);
     expect([...confirms.all()]).toEqual([
@@ -1966,6 +2066,57 @@ describe('presenter route', () => {
       await routed.harness.stop();
     },
   );
+
+  // Breaks if the Allow is held for the manager or the manager can answer it.
+  it('confirm_LinkedWorker_ShowsFirstInTheManagersPopupUnheld', async () => {
+    const routed = startRouted();
+    const forms = routed.harness
+      .started()
+      .exports?.(createRegistrations()) as FormsMainExports;
+
+    const allowed = forms.confirm(WORKER, CONFIRM_REQUEST, live(), null);
+    await flush();
+
+    const [shown] = shownRounds(routed.harness.sent);
+    const formId = shown?.formId ?? '';
+    expect(shown).toMatchObject({
+      sessionId: PRESENTER,
+      ownerSessionId: WORKER,
+      label: 'Form from row-w title',
+      leads: true,
+    });
+    expect(routed.held.get(WORKER)).toBeUndefined();
+    expect(routed.sent).toEqual([]);
+    const notHeld = errorResult(
+      `Round ${formId} is not held for review: it was shown, it ended, or no such round is open.`,
+    );
+    const noAnswers = errorResult(
+      `Round ${formId} holds no answers for review: they were released, sent back, or the round ended.`,
+    );
+    expect(
+      await Promise.all([
+        callTool(routed.presenter, 'pass_round', { round_id: formId }),
+        callTool(routed.presenter, 'answer_round', {
+          round_id: formId,
+          answers: [{ kind: 'question', index: 1, entry: { choice: 1 } }],
+        }),
+        callTool(routed.presenter, 'release_round', { round_id: formId }),
+        callTool(routed.presenter, 'return_round', {
+          round_id: formId,
+          callouts: [{ kind: 'question', index: 1, text: 'Why?' }],
+        }),
+      ]),
+    ).toEqual([notHeld, notHeld, noAnswers, noAnswers]);
+
+    routed.harness.invoke('finish', formId, {
+      kind: 'submitted',
+      body: ALLOW_BODY,
+    });
+    await expect(allowed).resolves.toBe(true);
+    await flush();
+    expect(routed.sent).toEqual([]);
+    await routed.harness.stop();
+  });
 
   it('heldRound_HoldMoves_TellsTheNewPresenter', async () => {
     const routed = startRouted();
