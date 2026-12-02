@@ -190,7 +190,7 @@ A line the fold doesn't know becomes a `raw` entry, so nothing on the wire is si
     or out and the method (`api_key` or `o_auth`), with no email or plan. `method` names the kind usable at that
     moment and can change between calls when credentials of mixed kinds rotate, so the adapter reads it on each
     `accountStatus` call and keeps no copy.
-  - Sign-in (provisional, the user's answer pending): sign-in runs from the start prompt and the account view,
+  - Sign-in: sign-in runs from the start prompt and the account view,
     before any session terminal exists, and `logIn` reports only a link and takes a code. So Auri's sign-in ends
     with an error naming the command to run in any terminal, `AURI_HOME=<profile dir> auri auth add anthropic` (its
     `authMethods` terminal entry), and a plain agent's names its own `authMethods` terminal command. An in-app

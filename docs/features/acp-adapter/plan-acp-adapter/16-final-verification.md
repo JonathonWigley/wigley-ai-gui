@@ -39,7 +39,7 @@ Checks:
    | 14 | `fake-acp`: a chat turn, a permission card, an interrupt, and a line typed during a turn waiting until the turn ends | drive, `--harness acp-fake` |
    | 14 | Screenshots of the `fake-auri` chat with a tool call, a compaction row (`fake: compact`) and a subagent (`fake: agents`), checked by eye | drive, `--harness acp-fake` |
    | 11 | `auri auth status --json` and one ask through `auri --prompt` against the user's `auri` | live |
-   | 11 | An Auri sign-in from the start prompt's sign-in step shows `AURI_HOME=<dir> auri auth add anthropic` in its error (provisional, plan.md § Decisions) | live, a signed-out drive profile |
+   | 11 | An Auri sign-in from the start prompt's sign-in step shows `AURI_HOME=<dir> auri auth add anthropic` in its error (plan.md § Decisions, Sign-in) | live, a signed-out drive profile |
    | 13 | A live Auri session: a turn, steer mid-turn, `/clear`, compaction, background activity, an interrupt | live |
 
 3. Drive runs: follow the repo's drive skill for each `drive` row, `--harness claude` for 02's and
