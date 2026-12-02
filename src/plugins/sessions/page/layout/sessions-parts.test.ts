@@ -1149,6 +1149,28 @@ describe('sessions parts', () => {
     }).toEqual({ drawnBy: 'mine', last: true, text: 'the line' });
   });
 
+  // Breaks when a throwing `nestedLine` part loses the row or goes unlogged.
+  it('row_NestedLinePartThrows_DrawsTheRowAndLogsTheFailure', () => {
+    const { parts, logged } = sessionsPartsSetup();
+    parts.setLayouts(defaultLayout);
+
+    const drawn = parts.row(
+      document.createElement('div'),
+      slimRowInput({ activity: null, marked: false }),
+      { id: 'nest.line', build: fail },
+    );
+
+    expect({
+      drawnBy: drawn.layoutName,
+      hasRow: drawn.built.element !== undefined,
+      logged: logged.filter((line) => line.includes('row line nest.line')),
+    }).toEqual({
+      drawnBy: 'default',
+      hasRow: true,
+      logged: ['row line nest.line failed: broken part'],
+    });
+  });
+
   it('sessionsParts_RowDrawnByUserLayout_KeepsClickAndSelection', () => {
     const { view, sideBar, activated } = sessionsViewSetup();
     view.setLayouts(

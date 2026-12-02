@@ -1608,8 +1608,8 @@ describe('the sessions list in the page part', () => {
       const uiState = fakeUiState([['folded', []]]);
       const setup = await startWithList(['p1', 'c1', 's3'], 's3', uiState);
       setup.exports.addSection({
-        id: 'mgr',
-        label: 'Managers',
+        id: 'plugin-a',
+        label: 'Nested',
         order: 0,
         placement: 'top',
         claims: (row) => row.sessionId === 'p1' || row.sessionId === 'c1',

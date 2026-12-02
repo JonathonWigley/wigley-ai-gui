@@ -25,8 +25,14 @@ import {
 import { sessionRow } from '../../sessions/contract.test-support';
 import { usageSnapshotSlot } from '../../usage/contract';
 import { type ManagersState, managersStateSlot } from '../contract';
-import { AT_MANAGER_ACTIVITY, managersPagePart } from './start';
+import { managersPagePart } from './start';
 
+// The literal the part marks a worker with while its form waits on the manager.
+const AT_MANAGER_ACTIVITY: RowActivity = {
+  word: 'at manager',
+  tone: 'idle',
+  rank: 25,
+};
 const MANAGER_TAG: RowTag = { text: 'Manager', tone: 'accent-outline' };
 const ANSWERS_TAG: RowTag = { text: 'Answers forms', tone: 'accent-outline' };
 

@@ -58,7 +58,7 @@ const ANSWERS_TAG: RowTag = { text: 'Answers forms', tone: 'accent-outline' };
 // A worker whose form waits on its manager's review: over chat's `working` (20), which the worker's waiting
 // `ask_round` holds, under `error` (30) and `needs you` (40). An idle tone draws as quiet text; nothing waits on the
 // user.
-export const AT_MANAGER_ACTIVITY: RowActivity = {
+const AT_MANAGER_ACTIVITY: RowActivity = {
   word: 'at manager',
   tone: 'idle',
   rank: 25,

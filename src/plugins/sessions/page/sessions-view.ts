@@ -210,8 +210,8 @@ export interface SessionPanes {
 // other row; `listFold` does the same on a row with nested rows, folds a nested
 // row's parent, and logs `<label> has no nested rows` on any other row. A fold
 // logs `folded <label>` or `unfolded <label>`; one that hides the list
-// cursor's row moves the cursor to the folded row, and one that hides the
-// focused pane's session activates the folded row. While the preview shows,
+// cursor's row moves the cursor to the folded row; one that hides the focused
+// pane's session leaves the pane on it. While the preview shows,
 // each logs `fold ignored: the layout preview shows` and does nothing.
 // `showOnly` holds the side bar to one registered section, as
 // `SessionsPageExports.showOnly` says: while held, the list and `orderedRows`
@@ -523,14 +523,13 @@ export function mountSessionsView(deps: SessionsViewDeps): SessionsView {
   };
 
   // Folds or unfolds `sessionId`, a row with nested rows. A fold that hides
-  // the cursor's row moves the cursor to it, and one that hides the focused
-  // pane's session activates it.
+  // the cursor's row moves the cursor to it. One that hides the focused pane's
+  // session leaves the pane on it: the row stays in the step order.
   const toggleFold = (sessionId: string) => {
     const isFolded = deps.folds.toggle(sessionId);
     const isHiddenByThisFold = (id: string | null) =>
       isFolded && id !== null && nestOf(id)?.parentId === sessionId;
     const hidesCursor = cursor.hasKeys && isHiddenByThisFold(cursor.sessionId);
-    const hidesFocused = isHiddenByThisFold(panes.focusedSessionId());
     if (hidesCursor) {
       cursor = { sessionId, hasKeys: true };
     }
@@ -539,9 +538,6 @@ export function mountSessionsView(deps: SessionsViewDeps): SessionsView {
     deps.log(`${isFolded ? 'folded' : 'unfolded'} ${row?.label ?? sessionId}`);
     if (hidesCursor) {
       deps.cursorMoved(drawnRowOf(sessionId));
-    }
-    if (hidesFocused) {
-      deps.activate(sessionId);
     }
   };
 

@@ -83,11 +83,11 @@ function drag(setup: Setup, project: string, index: 0 | 1, clientY = -1) {
 
 const PREVIEW_IGNORED_LINE = 'projects ignored: the layout preview shows';
 
-// A top section `mgr` claiming p1 and c1, c1 nested under p1.
+// A top section `plugin-a` claiming p1 and c1, c1 nested under p1.
 function nestingSection(): SidebarSection {
   return {
-    id: 'mgr',
-    label: 'Managers',
+    id: 'plugin-a',
+    label: 'Nested',
     order: 0,
     placement: 'top',
     claims: (row) => row.sessionId === 'p1' || row.sessionId === 'c1',
@@ -989,7 +989,7 @@ describe('sessions view side bar', () => {
     ({ hasLine, child }) => {
       const setup = sessionsViewSetup();
       const nestedLine: SessionPart = {
-        id: 'mgr.line',
+        id: 'plugin-a.line',
         build(wrapper) {
           wrapper.textContent = 'the line';
           return {};
@@ -1034,7 +1034,7 @@ describe('sessions view side bar', () => {
 
     expect(
       setup.logged.filter(
-        (line) => line === 'section mgr parentOf failed: boom',
+        (line) => line === 'section plugin-a parentOf failed: boom',
       ),
     ).toHaveLength(1);
     expect(
@@ -1082,28 +1082,31 @@ describe('sessions view side bar', () => {
   it.each<{
     case: string;
     show: (setup: Setup) => void;
-    activated: string[];
+    ordered: string[];
   }>([
     {
       case: 'the focused pane shows the hidden row',
       show: (setup) => setup.view.panes.load(setup.view.panes.focusedPaneId(), 'c1'),
-      activated: ['p1'],
+      ordered: ['p1', 'c1', 'f1', 'x'],
     },
     {
       case: 'only another pane shows the hidden row',
       show: (setup) => restoreSplit(setup, 'b', 'c1', 'x'),
-      activated: [],
+      ordered: ['p1', 'f1', 'x'],
     },
   ])(
-    'sessionsView_FoldHidingTheFocusedSession_ActivatesTheParent: $case',
-    ({ show, activated }) => {
+    'sessionsView_FoldHidingTheFocusedSession_KeepsThePaneAndTheRowSteppable: $case',
+    ({ show, ordered }) => {
       const setup = nestingSetup();
       show(setup);
       setup.activated.length = 0;
 
       setup.view.toggleFold('p1');
 
-      expect(setup.activated).toEqual(activated);
+      expect({
+        activated: setup.activated,
+        ordered: setup.view.orderedRows().map((row) => row.sessionId),
+      }).toEqual({ activated: [], ordered });
     },
   );
 
@@ -1134,7 +1137,7 @@ describe('sessions view side bar', () => {
 
   it('sessionsView_SetRowTag_DrawsTagsBeforeTheActivityAndDropsWithTheRow', () => {
     const setup = nestingSetup();
-    setup.view.setRowTag('x', 'managers', {
+    setup.view.setRowTag('x', 'nest', {
       text: 'Lead',
       tone: 'accent-outline',
     });
