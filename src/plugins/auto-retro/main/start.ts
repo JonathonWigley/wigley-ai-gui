@@ -4,7 +4,6 @@ import {
   type RetroContribution,
 } from '../../../contracts/contributions';
 import { coreAgentHarnessesSlot } from '../../../contracts/core-state';
-import type { FileEntry } from '../../../contracts/files';
 import type {
   ChannelShape,
   MainApi,
@@ -50,12 +49,13 @@ import {
   type RetroRowState,
   retroRowState,
 } from './retro-done';
-import { REQUESTS_FOLDER, requestFilePath, retroRequest } from './request-file';
+import { createRequestFiles, requestFilePath } from './request-file';
 import {
   commandPrefix,
   EMPTY_QUEUE,
   type ManagerRef,
   nextQueue,
+  nextQueueStep,
   opensWithRetroCommand,
   type QueueEvent,
   REQUEST_PLACEHOLDER,
@@ -63,6 +63,7 @@ import {
   type RetroPolicy,
   type RetroQueue,
   retroCommandText,
+  stretchRefusal,
 } from './retro-queue';
 import { retroReader } from './retro-reader';
 
@@ -168,6 +169,9 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
     const entriesSlot = api.state.read(chatEntriesSlot);
     const harnessSlot = api.state.read(coreAgentHarnessesSlot);
     const file = createQueueFile(api.data);
+    const requests = createRequestFiles(api.data, log);
+    // The running launch's preparation (its request file's write), so `dispose` waits for it.
+    let preparing: Promise<unknown> = Promise.resolve();
     const chatroom = api.dependency(chatroomMainKey);
     const managersSlot = api.state.read(managersStateSlot);
     // Each worker's manager `managers.workerClosed` named, by the worker's row id, until that row's close takes it.
@@ -430,48 +434,38 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
     const apply = (event: QueueEvent) =>
       commit(nextQueue(queue, event, policyOf(retroPick())));
 
-    // Deletes the request file at `path` in the plugin data; nothing there is no error, and a failure is logged.
-    const deleteRequestFile = async (path: string) => {
-      try {
-        await api.data.deleteFile(path);
-      } catch (error) {
-        log(`retro request ${path} not deleted: ${errorText(error)}`);
-      }
-    };
-
     // Drops the running retro as a missed restore, deleting its request file first.
     const dropRunning = async () => {
       const { running } = queue;
       if (running !== null) {
-        await deleteRequestFile(requestFilePath(running.item));
+        await requests.remove(running.item);
       }
       return apply({ kind: 'restoreMissed' });
     };
 
-    // Whether `event` would queue a retro under a pick whose `on` holds every trigger.
+    // Whether `event` would queue a new retro under a pick whose `on` holds every trigger.
     const wouldQueueUnderAPick = (event: QueueEvent) =>
-      nextQueue(queue, event, {
+      nextQueueStep(queue, event, {
         prefixes: installedPrefixes(),
         on: RETRO_TRIGGERS,
-      }).queued.length > queue.queued.length;
+      }).added?.kind === 'queued';
 
     // `apply`, logging the item `event` queued or the queued item it merged into, or why a trigger that would queue
-    // one under a pick queued none. A merge leaves every other queued item as it was.
+    // one under a pick queued none.
     const applyLoggingQueued = (event: QueueEvent) => {
       const pick = retroPick();
-      const next = nextQueue(queue, event, policyOf(pick));
-      const isNewItem = next.queued.length > queue.queued.length;
-      const queuedItem = isNewItem ? next.queued.at(-1) : undefined;
-      const mergedItem = isNewItem
-        ? undefined
-        : next.queued.find((item, index) => item !== queue.queued[index]);
-      if (queuedItem !== undefined) {
+      const { queue: next, added } = nextQueueStep(
+        queue,
+        event,
+        policyOf(pick),
+      );
+      if (added?.kind === 'queued') {
         log(
-          `queued retro of ${hostIdsText(queuedItem)} (${next.queued.length} queued)`,
+          `queued retro of ${hostIdsText(added.item)} (${next.queued.length} queued)`,
         );
-      } else if (mergedItem !== undefined) {
+      } else if (added?.kind === 'merged') {
         log(
-          `merged into the queued retro of ${hostIdsText(mergedItem)}, now ${mergedItem.trigger ?? 'close'} up to ${mergedItem.until ?? 'its end'} (${next.queued.length} queued)`,
+          `merged into the queued retro of ${hostIdsText(added.item)}, now ${added.item.trigger ?? 'close'} up to ${added.item.until ?? 'its end'} (${next.queued.length} queued)`,
         );
       } else if (pick.kind !== 'picked' && wouldQueueUnderAPick(event)) {
         logNotQueued(pick);
@@ -498,27 +492,14 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
     };
 
     // Writes `item`'s request file; false, logged, when the write fails.
-    const writeRequest = async (item: RetroItem): Promise<boolean> => {
-      const messages = await requestMessages(item);
-      try {
-        await api.data.write(
-          requestFilePath(item),
-          JSON.stringify(retroRequest(item, messages), null, 2),
-        );
-        return true;
-      } catch (error) {
-        log(
-          `retro request not written for ${hostIdsText(item)}: ${errorText(error)}`,
-        );
-        return false;
-      }
-    };
+    const writeRequest = async (item: RetroItem): Promise<boolean> =>
+      requests.write(item, await requestMessages(item));
 
     const launched = async (item: RetroItem, rowId: string) => {
       const host = rowsSlot.get(rowId)?.hostSessionId ?? null;
       if (host === null) {
         log(`retro row ${rowId} gone at launch`);
-        await deleteRequestFile(requestFilePath(item));
+        await requests.remove(item);
         await apply({ kind: 'launchFailed' });
         return;
       }
@@ -533,15 +514,20 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
 
     // Launches `item` outside the serial chain. A command holding `{request}` first writes the item's request file and
     // names its full path; a write that fails drops the item as a failed launch does, and the next one launches.
+    // `dispose` waits for the write, and a launch whose write ends after it launches nothing.
     const launch = async (
       item: RetroItem,
       strategy: Strategy<RetroContribution>,
     ) => {
       const { command } = strategy.value;
       const hasRequest = command.includes(REQUEST_PLACEHOLDER);
-      if (hasRequest && !(await writeRequest(item))) {
-        serial(() => apply({ kind: 'launchFailed' }));
-        return;
+      if (hasRequest) {
+        const written = writeRequest(item);
+        preparing = written;
+        if (!(await written)) {
+          serial(() => apply({ kind: 'launchFailed' }));
+          return;
+        }
       }
       if (isDisposed) {
         return;
@@ -569,7 +555,7 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
               log(
                 `retro launch failed for ${hostIdsText(item)}: ${errorText(error)}`,
               );
-              await deleteRequestFile(requestFilePath(item));
+              await requests.remove(item);
               return apply({ kind: 'launchFailed' });
             }),
         );
@@ -593,13 +579,14 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
             `retro ${event.sessionId} closed before done; ${hostIdsText(running.item)} not analyzed`,
           );
         }
-        await deleteRequestFile(requestFilePath(running.item));
+        await requests.remove(running.item);
       }
       return applyLoggingQueued({ kind: 'closed', ...event, at, manager });
     };
 
     // The manager of row `rowId` at its close: the one `managers.workerClosed` kept, else the row's link in
-    // `managers.state`, which the managers part drops only after that event; null for a row no manager holds.
+    // `managers.state`, which the managers part drops only after that event; null for a row no manager holds. Its
+    // title is the manager row's editable title, else its label, as the managers part titles it.
     const managerAtClose = (rowId: string): ManagerRef | null => {
       const kept = workerManagers.get(rowId);
       if (kept !== undefined) {
@@ -613,26 +600,10 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       if (managerRow === undefined || hostId === null) {
         return null;
       }
-      return { hostId, title: editableTitle(managerRow.titles) };
-    };
-
-    // Deletes every request file but the running item's: one a quit or a dropped run left.
-    const sweepRequests = async () => {
-      const { running } = queue;
-      const kept = running === null ? null : requestFilePath(running.item);
-      let entries: FileEntry[];
-      try {
-        entries = await api.data.list(REQUESTS_FOLDER);
-      } catch (error) {
-        log(`retro requests not listed: ${errorText(error)}`);
-        return;
-      }
-      for (const entry of entries) {
-        const path = `${REQUESTS_FOLDER}/${entry.path}`;
-        if (entry.kind === 'file' && path !== kept) {
-          await deleteRequestFile(path);
-        }
-      }
+      return {
+        hostId,
+        title: editableTitle(managerRow.titles) || managerRow.label,
+      };
     };
 
     const watchRestore = (host: string) => {
@@ -672,7 +643,7 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
         );
       }
       // Also deletes the file of a run the start just dropped.
-      await sweepRequests();
+      await requests.sweep(queue.running?.item ?? null);
       // Claims a retro row present at start or restored before chat's restore ends — one `launched` holds, or one
       // the queue lost that opens with an installed strategy's command. A row that joins later, a resumed or
       // hand-started retro included, is left alone; a launch claims its own row in `launched`. A row chat restores
@@ -874,16 +845,15 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
           `no retro strategy is picked: ${pickProblemText(retroReader.label, pick)}`,
         );
       }
-      if (!pick.strategy.value.on.includes('asked')) {
-        throw new Error(
-          'the picked retro strategy does not queue asked retros',
-        );
-      }
-      const isRetroSession =
-        queue.launched.includes(host) ||
-        opensWithRetroCommand(row.titles, installedPrefixes());
-      if (isRetroSession) {
-        throw new Error('a retro session asks for no retro');
+      const refusal = stretchRefusal(
+        queue,
+        policyOf(pick),
+        'asked',
+        host,
+        row.titles,
+      );
+      if (refusal !== null) {
+        throw new Error(refusal);
       }
       const at = services.clock.now();
       serial(() =>
@@ -923,6 +893,7 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       async dispose() {
         await chain;
         isDisposed = true;
+        await preparing;
         strategiesWatch.dispose();
         readerRegistration.dispose();
         if (demo !== null) {

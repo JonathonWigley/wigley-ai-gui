@@ -117,6 +117,28 @@ export function nextQueue(
   event: QueueEvent,
   policy: RetroPolicy,
 ): RetroQueue {
+  return nextQueueStep(queue, event, policy).queue;
+}
+
+// The item a queue step added: `queued` last as a new item, or `merged` into the queued stretch of its host, given as
+// it reads after the merge.
+export interface QueueAddition {
+  kind: 'queued' | 'merged';
+  item: RetroItem;
+}
+
+// The queue after an event, and the item it added: null when it added none.
+export interface QueueStep {
+  queue: RetroQueue;
+  added: QueueAddition | null;
+}
+
+// `nextQueue`, with the item `event` queued or merged into.
+export function nextQueueStep(
+  queue: RetroQueue,
+  event: QueueEvent,
+  policy: RetroPolicy,
+): QueueStep {
   switch (event.kind) {
     case 'closed':
       return afterClose(queue, event, policy);
@@ -126,33 +148,57 @@ export function nextQueue(
     case 'asked':
       return afterStretch(queue, event, policy);
     case 'workerClosed':
-      return afterWorkerClosed(queue, event.sessionId, event.manager);
+      return addingNone(
+        afterWorkerClosed(queue, event.sessionId, event.manager),
+      );
     case 'launching':
-      return afterLaunching(queue);
+      return addingNone(afterLaunching(queue));
     case 'launched':
-      return afterLaunched(queue, event.hostSessionId);
+      return addingNone(afterLaunched(queue, event.hostSessionId));
     case 'launchFailed':
-      return { ...queue, running: null };
+      return addingNone({ ...queue, running: null });
     case 'started':
-      return afterStart(queue, event.profiles);
+      return addingNone(afterStart(queue, event.profiles));
     case 'restoreMissed':
-      return afterRestoreMissed(queue);
+      return addingNone(afterRestoreMissed(queue));
   }
+}
+
+function addingNone(queue: RetroQueue): QueueStep {
+  return { queue, added: null };
+}
+
+// Why a stretch of `host` by `trigger` (a compaction or an ask) queues no retro under `policy`, null when it queues
+// one: the policy's `on` lacks the trigger, or the host's row is a retro row.
+export function stretchRefusal(
+  queue: RetroQueue,
+  policy: RetroPolicy,
+  trigger: RetroTrigger,
+  host: string,
+  titles: SessionTitles,
+): string | null {
+  if (!policy.on.includes(trigger)) {
+    return `the picked retro strategy does not queue ${trigger} retros`;
+  }
+  const isRetroSession =
+    queue.launched.includes(host) ||
+    opensWithRetroCommand(titles, policy.prefixes);
+  return isRetroSession ? 'a retro session asks for no retro' : null;
 }
 
 function afterClose(
   queue: RetroQueue,
   closed: Extract<QueueEvent, { kind: 'closed' }>,
   policy: RetroPolicy,
-): RetroQueue {
+): QueueStep {
   const host = closed.hostSessionId;
   if (queue.launched.includes(host)) {
     const isRunning = queue.running?.hostSessionId === host;
-    return {
+    return addingNone({
       ...queue,
       running: isRunning ? null : queue.running,
       launched: queue.launched.filter((id) => id !== host),
-    };
+    });
   }
   const queuesRetro =
     policy.on.includes('close') &&
@@ -160,7 +206,7 @@ function afterClose(
     closed.sent &&
     !opensWithRetroCommand(closed.titles, policy.prefixes);
   if (!queuesRetro) {
-    return { ...queue };
+    return addingNone({ ...queue });
   }
   const item = rangeItem(
     host,
@@ -183,26 +229,26 @@ function afterClear(
   queue: RetroQueue,
   cleared: Extract<QueueEvent, { kind: 'cleared' }>,
   policy: RetroPolicy,
-): RetroQueue {
+): QueueStep {
   const oldHost = cleared.oldHostSessionId;
   const newHost = cleared.newHostSessionId;
   if (queue.launched.includes(oldHost)) {
     const { running } = queue;
-    return {
+    return addingNone({
       ...queue,
       running:
         running !== null && running.hostSessionId === oldHost
           ? { ...running, hostSessionId: newHost }
           : running,
       launched: queue.launched.map((id) => (id === oldHost ? newHost : id)),
-    };
+    });
   }
   const queuesRetro =
     policy.on.includes('clear') &&
     cleared.sent &&
     !opensWithRetroCommand(cleared.titles, policy.prefixes);
   if (!queuesRetro) {
-    return { ...queue };
+    return addingNone({ ...queue });
   }
   const item = rangeItem(
     oldHost,
@@ -224,16 +270,12 @@ function afterStretch(
   queue: RetroQueue,
   event: Extract<QueueEvent, { kind: 'managerCompacted' | 'asked' }>,
   policy: RetroPolicy,
-): RetroQueue {
+): QueueStep {
   const host = event.hostSessionId;
   const trigger: RetroTrigger =
     event.kind === 'asked' ? 'asked' : 'managerCompaction';
-  const queuesRetro =
-    policy.on.includes(trigger) &&
-    !queue.launched.includes(host) &&
-    !opensWithRetroCommand(event.titles, policy.prefixes);
-  if (!queuesRetro) {
-    return { ...queue };
+  if (stretchRefusal(queue, policy, trigger, host, event.titles) !== null) {
+    return addingNone({ ...queue });
   }
   const range = rangeItem(
     host,
@@ -356,19 +398,26 @@ function withRetroQueued(
   item: RetroItem,
   queue: RetroQueue,
   merge: (stretch: RetroItem) => RetroItem,
-): RetroQueue {
+): QueueStep {
   const host = item.hostIds[0];
   const stretchIndex = queue.queued.findIndex(
     (each) => each.hostIds[0] === host && isStretch(each),
   );
   if (stretchIndex === -1) {
-    return { ...queue, queued: [...queue.queued, item] };
+    return {
+      queue: { ...queue, queued: [...queue.queued, item] },
+      added: { kind: 'queued', item },
+    };
   }
+  const merged = merge(queue.queued[stretchIndex]);
   return {
-    ...queue,
-    queued: queue.queued.map((each, index) =>
-      index === stretchIndex ? merge(each) : each,
-    ),
+    queue: {
+      ...queue,
+      queued: queue.queued.map((each, index) =>
+        index === stretchIndex ? merged : each,
+      ),
+    },
+    added: { kind: 'merged', item: merged },
   };
 }
 

@@ -8,13 +8,11 @@ import { placeholderReasons } from '../../../shared/placeholder-reasons';
 import type { FeatureReader } from '../../contributions/contract';
 import { REQUEST_PLACEHOLDER, SESSIONS_PLACEHOLDER } from './retro-queue';
 
-const TRIGGERS: readonly RetroTrigger[] = RETRO_TRIGGERS;
-
 function isTriggerList(on: unknown): on is RetroTrigger[] {
   return (
     Array.isArray(on) &&
     on.length > 0 &&
-    on.every((each) => TRIGGERS.includes(each as RetroTrigger)) &&
+    on.every((each) => RETRO_TRIGGERS.includes(each as RetroTrigger)) &&
     new Set(on).size === on.length
   );
 }

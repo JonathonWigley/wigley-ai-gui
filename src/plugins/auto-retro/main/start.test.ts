@@ -1743,24 +1743,31 @@ describe('autoRetroMainPart', () => {
     managerTitle: 'Docs',
   };
 
-  // Breaks: either order of the worker's close and `managers.workerClosed` losing the manager.
+  const unlinkWorker = (part: ReturnType<typeof startPart>) =>
+    part.managers.set({
+      managers: { m: { answersForms: false, workerRules: '' } },
+      workers: {},
+    });
+
+  // Breaks: either order of the worker's close and `managers.workerClosed` losing the manager. The first order queues
+  // the worker's item behind a running retro, so only `workerClosed` joining the queued item names its manager.
   it.each([
     {
-      order: 'the close, then managers.workerClosed',
+      order: 'the unlinked close, then managers.workerClosed',
       arrive: async (part: ReturnType<typeof startPart>) => {
+        await part.close('h1');
+        unlinkWorker(part);
         await part.close('hw');
         part.harness.emit('managers.workerClosed', WORKER_CLOSED);
         await settled();
+        await part.close('retro-host-1', 'finished');
       },
     },
     {
       order: 'managers.workerClosed, the slot unlinked, then the close',
       arrive: async (part: ReturnType<typeof startPart>) => {
         part.harness.emit('managers.workerClosed', WORKER_CLOSED);
-        part.managers.set({
-          managers: { m: { answersForms: false, workerRules: '' } },
-          workers: {},
-        });
+        unlinkWorker(part);
         await part.close('hw');
       },
     },
@@ -1773,6 +1780,62 @@ describe('autoRetroMainPart', () => {
       hostId: 'hm',
       title: 'Docs',
     });
+  });
+
+  // Breaks: a manager row with no title of its own naming the worker's manager with an empty title.
+  it.each([
+    {
+      case: 'a titled manager row takes its title',
+      titles: { user: 'Docs', agent: null, firstMessage: 'plan the docs' },
+      title: 'Docs',
+    },
+    {
+      case: 'a manager row with no titles takes its label',
+      titles: { user: null, agent: null, firstMessage: null },
+      title: 'label m',
+    },
+  ])('workerClose_ManagerFromTheSlotLink: $case', async ({ titles, title }) => {
+    const part = await startWithManager();
+    part.rows.set('m', sessionRow('m', { hostSessionId: 'hm', titles }));
+
+    await part.close('hw');
+
+    expect((await part.requestFile('hw'))?.sessions[0]?.manager).toEqual({
+      hostId: 'hm',
+      title,
+    });
+  });
+
+  // Breaks: a request file written after the part is disposed.
+  it('dispose_WaitsForTheRequestWriteAndLaunchesNothing', async () => {
+    const part = await startWithManager();
+    const write = part.harness.files.write.bind(part.harness.files);
+    let releaseWrite = () => {};
+    const held = new Promise<void>((release) => {
+      releaseWrite = release;
+    });
+    vi.spyOn(part.harness.files, 'write').mockImplementation(
+      async (path, text) => {
+        if (path.endsWith('requests/h1.json')) {
+          await held;
+        }
+        return write(path, text);
+      },
+    );
+    await part.close('h1');
+    let isStopped = false;
+
+    const stopping = part.harness.stop().then(() => {
+      isStopped = true;
+    });
+    await settled();
+
+    expect(isStopped).toBe(false);
+
+    releaseWrite();
+    await stopping;
+
+    expect(part.texts()).toEqual([]);
   });
 
   // Breaks: a request file left behind by a run that closed.

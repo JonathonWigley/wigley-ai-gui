@@ -7,12 +7,15 @@ import {
   EMPTY_QUEUE,
   type ManagerRef,
   nextQueue,
+  nextQueueStep,
   parseQueue,
   type QueueEvent,
+  type QueueStep,
   type RetroItem,
   type RetroPolicy,
   type RetroQueue,
   retroCommandText,
+  stretchRefusal,
 } from './retro-queue';
 
 // The wigley strategy's policy, picked, every row's unless it names its own.
@@ -625,6 +628,104 @@ describe('nextQueue', () => {
 
       expect(result).toEqual(expected);
       expect(start).toEqual(startCopy);
+    },
+  );
+
+  // Breaks: the log naming the wrong item, or a merge read as a new item.
+  it.each<{
+    case: string;
+    start: RetroQueue;
+    event: QueueEvent;
+    expected: QueueStep['added'];
+  }>([
+    {
+      case: 'a close queues a new item',
+      start: queueOf({ queued: [A] }),
+      event: closed('h1'),
+      expected: { kind: 'queued', item: queuedItem('h1') },
+    },
+    {
+      case: 'an ask merges into the queued stretch behind another item',
+      start: queueOf({
+        queued: [A, queuedItem('m', 'managerCompaction', T1)],
+      }),
+      event: asked('m', T2, 'run the tests'),
+      expected: {
+        kind: 'merged',
+        item: {
+          ...queuedItem('m', 'asked', T2),
+          note: 'run the tests',
+        },
+      },
+    },
+    {
+      case: 'a launch adds none',
+      start: queueOf({ queued: [A] }),
+      event: { kind: 'launching' },
+      expected: null,
+    },
+    {
+      case: 'a close the policy refuses adds none',
+      start: EMPTY_QUEUE,
+      event: closed('h1', 'user', false),
+      expected: null,
+    },
+  ])(
+    'nextQueueStep_ReportsWhatItAdded: $case',
+    ({ start, event, expected }) => {
+      expect(nextQueueStep(start, event, EVERY_TRIGGER).added).toEqual(
+        expected,
+      );
+    },
+  );
+
+  // Breaks: `retroNow` and the queue disagreeing on which stretch queues.
+  it.each<{
+    case: string;
+    queue: RetroQueue;
+    policy: RetroPolicy;
+    trigger: RetroTrigger;
+    titles: SessionTitles;
+    expected: string | null;
+  }>([
+    {
+      case: 'a policy whose on holds the trigger queues it',
+      queue: EMPTY_QUEUE,
+      policy: EVERY_TRIGGER,
+      trigger: 'asked',
+      titles: TITLES,
+      expected: null,
+    },
+    {
+      case: 'a policy whose on lacks asked',
+      queue: EMPTY_QUEUE,
+      policy: WIGLEY_POLICY,
+      trigger: 'asked',
+      titles: TITLES,
+      expected: 'the picked retro strategy does not queue asked retros',
+    },
+    {
+      case: 'a launched retro host',
+      queue: queueOf({ launched: ['m'] }),
+      policy: EVERY_TRIGGER,
+      trigger: 'managerCompaction',
+      titles: TITLES,
+      expected: 'a retro session asks for no retro',
+    },
+    {
+      case: 'a row whose first message is a retro command',
+      queue: EMPTY_QUEUE,
+      policy: EVERY_TRIGGER,
+      trigger: 'asked',
+      titles: RETRO_TITLES,
+      expected: 'a retro session asks for no retro',
+    },
+  ])(
+    'stretchRefusal_ReadsWhyAStretchQueuesNone: $case',
+    ({ queue, policy, trigger, titles, expected }) => {
+      expect(stretchRefusal(queue, policy, trigger, 'm', titles)).toBe(
+        expected,
+      );
     },
   );
 });

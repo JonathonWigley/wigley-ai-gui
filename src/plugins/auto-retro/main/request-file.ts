@@ -1,4 +1,6 @@
 import type { RetroTrigger } from '../../../contracts/contributions';
+import type { FileEntry, Files } from '../../../contracts/files';
+import { errorText } from '../../../shared/error-text';
 import type { RoomMessage } from '../../chatroom/contract';
 import type { ManagerRef, RetroItem } from './retro-queue';
 
@@ -35,7 +37,64 @@ export interface RetroRequest {
 
 // The request file of `item`, relative to the plugin data folder, named by its first host id.
 export function requestFilePath(item: RetroItem): string {
-  return `${REQUESTS_FOLDER}/${item.hostIds[0]}.json`;
+  return requestsPath(`${item.hostIds[0]}.json`);
+}
+
+function requestsPath(fileName: string): string {
+  return `${REQUESTS_FOLDER}/${fileName}`;
+}
+
+// The request files in `requests/` of the plugin data `data`. `write` writes an item's request with its chatroom
+// messages, false when the write fails; `remove` deletes an item's file, nothing there no error; `sweep` deletes every
+// file but `keep`'s, a file a quit or a dropped run left. Each failure is logged through `log`, never thrown.
+export function createRequestFiles(
+  data: Files,
+  log: (line: string) => void,
+): {
+  write(item: RetroItem, messages: readonly RoomMessage[]): Promise<boolean>;
+  remove(item: RetroItem): Promise<void>;
+  sweep(keep: RetroItem | null): Promise<void>;
+} {
+  const deleteFile = async (path: string) => {
+    try {
+      await data.deleteFile(path);
+    } catch (error) {
+      log(`retro request ${path} not deleted: ${errorText(error)}`);
+    }
+  };
+  return {
+    async write(item, messages) {
+      try {
+        await data.write(
+          requestFilePath(item),
+          JSON.stringify(retroRequest(item, messages), null, 2),
+        );
+        return true;
+      } catch (error) {
+        log(
+          `retro request not written for ${item.hostIds.join(' ')}: ${errorText(error)}`,
+        );
+        return false;
+      }
+    },
+    remove: (item) => deleteFile(requestFilePath(item)),
+    async sweep(keep) {
+      const kept = keep === null ? null : requestFilePath(keep);
+      let entries: FileEntry[];
+      try {
+        entries = await data.list(REQUESTS_FOLDER);
+      } catch (error) {
+        log(`retro requests not listed: ${errorText(error)}`);
+        return;
+      }
+      for (const entry of entries) {
+        const path = requestsPath(entry.path);
+        if (entry.kind === 'file' && path !== kept) {
+          await deleteFile(path);
+        }
+      }
+    },
+  };
 }
 
 // The request of `item`, one session per host id, each with `messages`. An item an earlier build queued reads as a

@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { createMemoryFiles } from '../../../shared/memory-files';
 import type { Participant, RoomMessage } from '../../chatroom/contract';
 import {
+  createRequestFiles,
   type RetroRequest,
   requestFilePath,
   retroRequest,
@@ -248,5 +250,65 @@ describe('request-file', () => {
     expect(requestFilePath({ ...ITEM, hostIds: ['h1', 'h2'] })).toBe(
       'requests/h1.json',
     );
+  });
+});
+
+describe('createRequestFiles', () => {
+  const H1: RetroItem = { ...ITEM, hostIds: ['h1'] };
+  const H2: RetroItem = { ...ITEM, hostIds: ['h2'] };
+
+  function requestFilesOver(data = createMemoryFiles()) {
+    const lines: string[] = [];
+    const requests = createRequestFiles(data, (line) => lines.push(line));
+    const fileNames = async () =>
+      (await data.list('requests')).map((entry) => entry.path).toSorted();
+    return { data, lines, requests, fileNames };
+  }
+
+  // Breaks: a request written somewhere `requestFilePath` does not name, or without its messages.
+  it('write_WritesTheRequestAtItsPath', async () => {
+    const { data, requests } = requestFilesOver();
+
+    expect(await requests.write(H1, [FROM_MANAGER])).toBe(true);
+
+    expect(JSON.parse(await data.read('requests/h1.json'))).toEqual(
+      retroRequest(H1, [FROM_MANAGER]),
+    );
+  });
+
+  // Breaks: a failed write thrown into the launch, or not logged.
+  it('write_Fails_LogsAndReadsFalse', async () => {
+    const data = createMemoryFiles();
+    vi.spyOn(data, 'write').mockRejectedValue(new Error('disk full'));
+    const { lines, requests } = requestFilesOver(data);
+
+    expect(await requests.write(H1, [])).toBe(false);
+
+    expect(lines).toEqual(['retro request not written for h1: disk full']);
+  });
+
+  // Breaks: a closed run's file left behind.
+  it('remove_DeletesTheItemsFileOnly', async () => {
+    const { requests, fileNames } = requestFilesOver();
+    await requests.write(H1, []);
+    await requests.write(H2, []);
+
+    await requests.remove(H1);
+
+    expect(await fileNames()).toEqual(['h2.json']);
+  });
+
+  // Breaks: an orphan a quit left kept, or the kept item's file deleted.
+  it.each<{ case: string; keep: RetroItem | null; expected: string[] }>([
+    { case: 'keeps the given item', keep: H1, expected: ['h1.json'] },
+    { case: 'with none to keep, deletes every file', keep: null, expected: [] },
+  ])('sweep_DeletesEveryFileButKeeps: $case', async ({ keep, expected }) => {
+    const { data, requests, fileNames } = requestFilesOver();
+    await requests.write(H1, []);
+    await data.write('requests/h0.json', '{}');
+
+    await requests.sweep(keep);
+
+    expect(await fileNames()).toEqual(expected);
   });
 });
