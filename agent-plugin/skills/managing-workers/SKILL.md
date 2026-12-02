@@ -56,13 +56,15 @@ we do X" becomes one when your answer is yes, and the user's message that asked 
 answer, unless the user corrects the no.
 
 **The ledger.** When `decision domain` prints a domain (Decisions the user made), the domain's intake ledger holds one
-item per initiative, written only through the `intake` command (planned in `intake-command`, not built yet; `intake --help`
-lists its options). The manager is its only writer. The ledger is the one copy: write
+item per initiative, written only through the `intake` command (`intake --help` lists its options). The manager is its only writer: the
+app shows the ledger and never writes it. The ledger is the one copy: write
 each change with one `intake` call when it happens, and read the list back with `intake show <ledger>`. A list you
 keep in your head or re-send whole drifts; the ledger does not. With no domain, the standing checklist (step 5) is the
 ledger.
 
-1. **Capture first.** Before you act on a user message, add one item per request:
+1. **Triage, then capture.** Before each reply, read every user message of the turn and sort each request in it as an
+   ask, an information question or a "should we". Answer an information question and record nothing. Record each ask,
+   and each "should we" you answer yes, before you act on it, one item per request:
    `intake add <ledger> --request "<one self-contained sentence>" --route <route> [--owner <who>] [--source <message ref>]`.
    A message with two asks makes two items.
 2. **Route** each item to one of these:
@@ -82,8 +84,9 @@ ledger.
    Settle the route yourself and show it as a Decided notice. Ask the user only when the route is a decision the user
    owns, such as scope or a new rule for all managers, or when you cannot restate the request in one sentence without
    a guess.
-3. **States**: `new`, `routed`, `in progress`, then `done`, `parked` or `dropped`. Each change is its own call when it
-   happens: `intake update` for the state, owner, route or a line of evidence, `intake close --evidence` for done,
+3. **States**: `new`, `routed`, `in progress`, then `done`, `parked` or `dropped`. A worker that has an item is its
+   `owner`, named by the worker's session title exactly: the app shows an item under a worker's entry by matching
+   `owner` to that title. Each change is its own call when it happens: `intake update` for the state, owner, route or a line of evidence, `intake close --evidence` for done,
    `intake reopen --why` when the user corrects work you closed. Close only with evidence: a reply, a commit, a
    follow-up line, a rule edit or a worker's `result`. A self-report of progress is not evidence. Only the user drops
    an item: `intake drop` takes the user's words and where they said them.

@@ -34,8 +34,9 @@ work's focus clearly changes.
 - Send the whole list each time: a call replaces the list before it. Add items as new steps appear, tick each as it
   finishes, and mark the item in hand `running: true`. With none marked, the app shows the first open item as running.
 - A separate ask from the user is a new task: send its own checklist in place of the last one.
-- **A manager session** is the exception. It keeps one standing checklist that mirrors the open rows of its intake
-  ledger, and it never replaces that list with one task's list: a replaced list drops the user's earlier requests.
+- **A manager session** is the exception while the app shows no initiatives list. It keeps one standing checklist that
+  mirrors the open rows of its intake ledger, and it never replaces that list with one task's list: a replaced list
+  drops the user's earlier requests. The mirror is a stopgap until the app shows the ledger.
   The `managing-workers` skill's Intake section holds the ledger.
 - **The edit gate.** In a session the app started, the `auri` plugin's checklist hook denies the main agent's Edit,
   Write, MultiEdit and NotebookEdit calls until the session has sent a checklist. The denial says so. Send the
