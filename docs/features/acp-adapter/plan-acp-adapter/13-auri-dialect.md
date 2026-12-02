@@ -17,6 +17,8 @@ Files:
 - test `src/plugins/acp/main/acp-fold.test.ts` (the held-prompt and reported-activity cases)
 - test `src/plugins/acp/main/acp-harness.test.ts` (the Auri cases)
 - test `src/plugins/acp/main/acp-idle-rules.test.ts` (the `AURI_IDLE_RULE` cases; task 12 creates the file)
+- modify `src/plugins/chat/page/entry-list.ts` (an assistant entry that is final with empty text draws no row)
+- test `src/plugins/chat/page/entry-list.test.ts`
 
 Bookkeeping: `CHANGELOG.md` under `## Unreleased` › `### Added`: "Auri sessions take a line mid-turn, show a queued
 line until Auri takes or drops it, replace a retried reply, show background turns as working, and compact on request."
@@ -152,8 +154,9 @@ Decisions:
 - **Messages.** `_auri/message_completed { messageId, text }` → `finishMessage(state, messageId, text, at, effects)`.
   `_auri/stream_discarded { messageId }` → the message's entry is sent again with `text: ''` and `streaming: false`, and
   the message leaves `state.messages`, so the retry's chunks start a new entry. The contract has no entry removal, and
-  an empty final entry is the nearest a fold can send; whether chat hides an empty assistant entry is a task 16 check
-  (Deferred).
+  an empty final entry is the nearest a fold can send. Decided: chat's entry list draws no row for an assistant entry
+  that is final (`streaming: false`) with empty text, so the discarded stream leaves no empty bubble; a streaming
+  entry with no text yet still draws, as now.
 - **Tools and agents.** `agentIdOf(meta)` = `meta.auri.agentId` when a non-empty string, else null (10 then uses
   `MAIN_AGENT_ID`). `toolUseIdOf` reads `AURI_TOOL_USE_ID_KEY` (12's rule). The key `auri/toolCallId` is provisional:
   acp.md names no MCP `_meta` key, and Auri ignores `mcpServers` until its MCP stage (acp.md § Not served yet, "MCP
@@ -207,6 +210,8 @@ sent after `initialize` answers, `midTurnSend` sends go as prompts, and the log 
 dialect; running plain ACP`.
 
 Tests:
+- `entry-list.test.ts`: `emptyFinalAssistantEntry_DrawsNoRow` (table): final with `''` → no row; streaming with `''`
+  → a row; final with text → a row; the same id sent first with text, then again final and empty → the row goes.
 - `auri-dialect.test.ts`:
   - `isAdvertised_ByInitialize: $label` — `it.each`: `agentCapabilities._meta: { auri: { extensions: 1 } }` → true;
     `extensions: 2` → true; `extensions: 0` → false; `_meta` absent → false; `_meta.auri: 'x'` → false.
@@ -303,8 +308,8 @@ Tests:
   - `clear_Auri_SendsThePromptAndReportsTheNewId` — `send('/clear')` writes a `session/prompt`; after
     `_auri/session_started { sessionId: 's-2' }`, `sessionId('s-2')` is emitted.
 
-Deferred to 16: whether chat hides an assistant entry sent again with empty text after `_auri/stream_discarded` (drive
-on `fake-auri`, `fake: retry`); a live Auri session once `auri acp` is on the PATH (steer, `/clear`, compaction,
+Deferred to 16: after `_auri/stream_discarded`, chat shows one reply and no empty bubble (drive on `fake-auri`,
+`fake: retry`); a live Auri session once `auri acp` is on the PATH (steer, `/clear`, compaction,
 background activity).
 
 Done when: `npm run typecheck`, `npm run lint` and `npm test` pass; the test gate runs `auri-dialect.test.ts`,

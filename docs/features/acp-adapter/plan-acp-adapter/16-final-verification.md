@@ -48,7 +48,7 @@ Checks:
    | 04 | The `/` completion of a `Fake` row lists `/reset`; that of a `fake-acp` row does not | drive, `--harness acp-fake` |
    | 06 | After one `fake-acp` session has run, the Schedules editor's control rows change when the Profile row changes from a `Fake` profile to the `fake-acp` profile | drive, `--harness acp-fake` |
    | 14 | `fake-auri`: a chat turn, a permission card answered, an interrupt during `fake: hold`, `/clear`, and `fake: retry` showing one reply | drive, `--harness acp-fake` |
-   | 13 | After `_auri/stream_discarded` (`fake: retry`), what chat draws for the assistant entry sent again with empty text; screenshot it | drive, `--harness acp-fake` |
+   | 13 | After `_auri/stream_discarded` (`fake: retry`), chat shows one reply and no empty bubble; screenshot it | drive, `--harness acp-fake` |
    | 14 | `fake-acp`: a chat turn, a permission card, an interrupt, and a line typed during a turn waiting until the turn ends | drive, `--harness acp-fake` |
    | 14 | Screenshots of the `fake-auri` chat with a tool call, a compaction row (`fake: compact`) and a subagent (`fake: agents`), checked by eye | drive, `--harness acp-fake` |
    | 11 | `AURI_HOME=<scratch>/auri-home auri auth status --json` prints `signedIn: false`, and the account view of a drive on `claude` with that folder as the Auri profile reads signed out | live, the `auri` binary, the fresh folder |
