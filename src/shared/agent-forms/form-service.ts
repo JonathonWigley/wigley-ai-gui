@@ -1702,8 +1702,8 @@ function returnSubmit<Form, Body, Payload>(
 
 // The reviewer's copy of the held form shows where its route says now, also
 // under a holding route; the saved record keeps the owner's args and
-// fingerprint, so the owner's re-send still re-attaches. `present` writes no
-// file: the page's first draft saves one.
+// fingerprint, so the owner's re-send still re-attaches. It writes no file:
+// the service's `present` saved the review just before.
 function presentHeld<Form, Body, Payload>(
   held: OwnedOpenForm<Form, Body, Payload>,
   form: Form,
@@ -1793,20 +1793,22 @@ export function createAgentFormService<Form, Body, Payload>(
       const held = findHeld(liveSessions, formId);
       return held === null ? null : heldFormOf(held.session, held.open);
     },
-    present: (formId, form, draft) => {
+    present: (formId, form, draft, review) => {
       const held = heldUnlessDetached(formId);
       if (held === null) {
         return 'not-held';
       }
+      held.session.store.reviewed(held.open.record, review);
       presentHeld(held, form, draft);
       return 'shown';
     },
-    finishHeld: (formId, body) => {
+    finishHeld: (formId, body, review) => {
       const held = heldUnlessDetached(formId);
       if (held === null) {
         return 'not-held';
       }
       const { session, open } = held;
+      session.store.reviewed(open.record, review);
       endForm(
         session,
         open,

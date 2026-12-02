@@ -184,6 +184,31 @@ describe('createMemoryFormStore', () => {
     expect(record.updated).toBe(3000);
   });
 
+  // Breaks if the memory store drops the review or leaves it unstamped.
+  it('reviewed_SetsTheReviewAndStamps', () => {
+    const subject = store();
+    const record = subject.create(MINE, 'f1', {}, null, null);
+    expect(record).toMatchObject({ reviewed_by: null, review: null });
+    nowMs = 2_000_000;
+
+    subject.reviewed(record, {
+      reviewedBy: 'host-p',
+      items: [{ kind: 'finding', index: 2, rationale: 'r' }],
+      answers: [{ kind: 'finding', index: 1, entry: { choice: 1 } }],
+      note: null,
+    });
+
+    expect(record).toMatchObject({
+      reviewed_by: 'host-p',
+      review: {
+        items: [{ kind: 'finding', index: 2, rationale: 'r' }],
+        answers: [{ kind: 'finding', index: 1, entry: { choice: 1 } }],
+        note: null,
+      },
+      updated: 2000,
+    });
+  });
+
   it('markReturned_RemovesFromUnreturnedFinished', () => {
     const subject = store();
     const record = subject.create(MINE, 'f1', {}, null, null);

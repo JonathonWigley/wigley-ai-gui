@@ -355,9 +355,20 @@ which read it as plain JSON. Each file holds `id` (`<epoch>-<8 hex>`),
 `fingerprint`, `outcome` (`open`, `submitted` or `cancelled`), `returned`, `auto_answered`, `session_id`,
 `project_dir`, `tool_use_id`, `created` and `updated` (epoch seconds), `args` (the
 `ask_round` arguments as sent: `heading`, `overview`, `questions`, `notices`, and
-`findings` and `layout` when the call carried them), `body`, `answered_by` and `sent_back`.
+`findings` and `layout` when the call carried them), `body`, `answered_by`, `reviewed_by`,
+`review` and `sent_back`.
 `answered_by` is `user`, or `reviewer` on a form a reviewing session answered with
-`answer_round`; a file saved before the field existed reads `user`. `sent_back` lists each
+`answer_round`; a file saved before the field existed reads `user`. `reviewed_by` and
+`review` record the last `pass_round` or `answer_round` call the app accepted for the form,
+a later one replacing them; `release_round` and `return_round` leave them as they are.
+`reviewed_by` is the reviewing session's id, the same kind as `session_id`, or `null` when
+that session had none yet. `review` holds `items` (the call's `items`, each with `kind`,
+`index` and the `recommend`, `rationale` and `recommend_action` it set, `[]` when it sent
+none), `answers` (`null` from `pass_round`; from `answer_round`, each `kind`, `index` and
+`entry` it answered, the entry as `body` holds it, kept when the user answers the rest)
+and `note` (the call's note trimmed, `null` when it sent none or a blank one). Both are
+`null` on a form no reviewing session reviewed, and on a file saved before the fields
+existed. `sent_back` lists each
 time a reviewing session sent the user's answers back with `return_round`, oldest first:
 `at` (epoch seconds), `body` (the answers the user had submitted) and `callouts` (as the
 reviewing session sent them); the final answers stay in `body`, and a file saved before the

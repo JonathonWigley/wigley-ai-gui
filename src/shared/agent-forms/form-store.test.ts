@@ -72,6 +72,8 @@ function foreignForm(
     returned: false,
     auto_answered: false,
     answered_by: 'user',
+    reviewed_by: null,
+    review: null,
     sent_back: [],
     session_id: 's1',
     project_dir: '/p',
@@ -159,6 +161,8 @@ describe('createFolderFormStore', () => {
       returned: false,
       auto_answered: false,
       answered_by: 'user',
+      reviewed_by: null,
+      review: null,
       sent_back: [],
       session_id: 's1',
       project_dir: '/p',
@@ -237,6 +241,124 @@ describe('createFolderFormStore', () => {
 
     expect(store.newestFor('fp-older')?.sent_back).toEqual(expected);
   });
+
+  // Breaks if a review never reaches the disk or reads back changed.
+  it('reviewed_RecordsTheReviewAndReadsItBack', async () => {
+    const store = storeIn(formsDir);
+    const record = store.create(MINE, 'fp', ARGS, null, null);
+    nowMs = 2_000_000;
+    store.reviewed(record, {
+      reviewedBy: 'host-p',
+      items: [{ kind: 'question', index: 1, recommend: 2 }],
+      answers: null,
+      note: 'n',
+    });
+    await store.flushed();
+    const reloaded = storeIn(formsDir);
+
+    await reloaded.load();
+
+    const expected = {
+      reviewed_by: 'host-p',
+      review: {
+        items: [{ kind: 'question', index: 1, recommend: 2 }],
+        answers: null,
+        note: 'n',
+      },
+    };
+    expect(await savedForm(record.id)).toMatchObject({
+      ...expected,
+      updated: 2000,
+    });
+    expect(reloaded.newestFor('fp')).toMatchObject(expected);
+  });
+
+  // Breaks if a file from before the fields, or one holding a stray value,
+  // fails to load or hands a reader an entry of the wrong shape.
+  it.each([
+    { case: 'neither key', file: {}, reviewedBy: null, review: null },
+    {
+      case: 'a review that is text',
+      file: { review: 'text' },
+      reviewedBy: null,
+      review: null,
+    },
+    {
+      case: 'a review whose items are not a list',
+      file: { review: { items: 'x' } },
+      reviewedBy: null,
+      review: null,
+    },
+    {
+      case: 'a review with no answers key',
+      file: { review: { items: [], note: null } },
+      reviewedBy: null,
+      review: { items: [], answers: null, note: null },
+    },
+    {
+      case: 'a review whose answers are not a list',
+      file: { review: { items: [], answers: 'x', note: 'kept' } },
+      reviewedBy: null,
+      review: { items: [], answers: null, note: 'kept' },
+    },
+    {
+      case: 'a reviewed_by that is not a string',
+      file: { reviewed_by: 7 },
+      reviewedBy: null,
+      review: null,
+    },
+    {
+      case: 'stray item and answer entries and a note that is not a string',
+      file: {
+        reviewed_by: 'host-p',
+        review: {
+          items: [
+            { kind: 'q', index: 1 },
+            5,
+            { kind: 'q' },
+            { kind: 'q', index: 0 },
+            { kind: 'q', index: 2, recommend: 'two', rationale: 'r' },
+          ],
+          answers: [
+            { kind: 'question', index: 1, entry: { choice: 2 } },
+            { kind: 'question', index: 2, entry: 'x' },
+            7,
+          ],
+          note: 3,
+        },
+      },
+      reviewedBy: 'host-p',
+      review: {
+        items: [
+          { kind: 'q', index: 1 },
+          { kind: 'q', index: 2, rationale: 'r' },
+        ],
+        answers: [{ kind: 'question', index: 1, entry: { choice: 2 } }],
+        note: null,
+      },
+    },
+  ])(
+    'review_FileBeforeTheFieldsOrMalformed_ReadsNull: $case',
+    async ({ file, reviewedBy, review }) => {
+      const older = foreignForm('900-older', 'fp-older');
+      const {
+        reviewed_by: _reviewedBy,
+        review: _review,
+        ...withoutReview
+      } = older;
+      await files.write(
+        formPath('900-older'),
+        JSON.stringify({ ...withoutReview, ...file }),
+      );
+      const store = storeIn(formsDir);
+
+      await store.load();
+
+      const loaded = store.newestFor('fp-older');
+      expect(loaded?.reviewed_by).toBe(reviewedBy);
+      expect(loaded?.review).toEqual(review);
+    },
+  );
 
   it("writes a form's fields at the top level after the shared ones, and reads them back as fields", async () => {
     const fields = { probes: [{ index: 0 }], settle_audit_due: false };

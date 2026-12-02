@@ -3,6 +3,7 @@ import type {
   AgentFormAnsweredBy,
   AgentFormAutoAnswer,
   AgentFormOwnerInfo,
+  AgentFormReview,
   AgentFormRoute,
   AgentFormRouting,
   AgentFormSession,
@@ -918,6 +919,21 @@ describe('routing', () => {
     items: ['module_a or module_b'],
   };
   const OWN_LABEL = 'wigley · Naming decisions';
+  const REVIEW: AgentFormReview = {
+    reviewedBy: 'host-m',
+    items: [{ kind: 'question', index: 1, recommend: 2 }],
+    answers: null,
+    note: 'check',
+  };
+  // REVIEW as the saved file holds it.
+  const SAVED_REVIEW = {
+    reviewed_by: 'host-m',
+    review: {
+      items: [{ kind: 'question', index: 1, recommend: 2 }],
+      answers: null,
+      note: 'check',
+    },
+  };
 
   // A routing whose route the test sets: `change` sets it and tells every
   // listener, as the routing's owner does on a route change. Each held submit
@@ -1058,7 +1074,7 @@ describe('routing', () => {
         await expireDeadline();
         expect((await asking).outcome).toBe('draft');
         const resent = session.open(NAMING_ARGS, null, live());
-        service.finishHeld(id, body('done'));
+        service.finishHeld(id, body('done'), REVIEW);
 
         expect((await resent).note).toBe('done');
         expect(presenter.shown).toEqual([]);
@@ -1082,7 +1098,7 @@ describe('routing', () => {
         expect(placement.settled).toBe(false);
         expect(held).toHaveLength(1);
 
-        service.finishHeld(id, body('done'));
+        service.finishHeld(id, body('done'), REVIEW);
         await asking;
         await vi.advanceTimersByTimeAsync(0);
 
@@ -1109,7 +1125,9 @@ describe('routing', () => {
   it("present shows the held form with the reviewer's form and draft, and the owner's call gets its answers", async () => {
     const { service, asking, id } = openHeld();
 
-    expect(service.present(id, REVIEWED, body('reviewer pick'))).toBe('shown');
+    expect(service.present(id, REVIEWED, body('reviewer pick'), REVIEW)).toBe(
+      'shown',
+    );
     expect(presenter.latest()).toEqual({
       formId: id,
       sessionId: 'app-m',
@@ -1140,7 +1158,7 @@ describe('routing', () => {
       }
       const { service, id } = openHeld();
 
-      service.present(id, REVIEWED, null);
+      service.present(id, REVIEWED, null, REVIEW);
 
       expect(presenter.latest().draft).toEqual(draft);
     },
@@ -1154,7 +1172,7 @@ describe('routing', () => {
     {
       case: "the user's submit of the presented form",
       finish: (service, id) => {
-        service.present(id, REVIEWED, null);
+        service.present(id, REVIEWED, null, REVIEW);
         presenter.submit(id, body('ship it'));
       },
       expected: [['app-1', 'Approved in form: ship it']],
@@ -1162,7 +1180,7 @@ describe('routing', () => {
     {
       case: "the reviewer's finish",
       finish: (service, id) => {
-        service.finishHeld(id, body('ship it'));
+        service.finishHeld(id, body('ship it'), REVIEW);
       },
       expected: [],
     },
@@ -1209,7 +1227,7 @@ describe('routing', () => {
       case: 'a held form already presented',
       route: HELD_ROUTE,
       idOf: (service, heldIds) => {
-        service.present(heldIds[0], REVIEWED, null);
+        service.present(heldIds[0], REVIEWED, null, REVIEW);
         return heldIds[0];
       },
     },
@@ -1224,18 +1242,23 @@ describe('routing', () => {
       );
       const shown = [...presenter.shown];
       const closed = [...presenter.closed];
+      const reviews = store.all().map((record) => record.review);
+      const refused: AgentFormReview = { ...REVIEW, note: 'refused' };
 
-      expect(service.present(id, REVIEWED, body('x'))).toBe('not-held');
-      expect(service.finishHeld(id, body('x'))).toBe('not-held');
+      expect(service.present(id, REVIEWED, body('x'), refused)).toBe(
+        'not-held',
+      );
+      expect(service.finishHeld(id, body('x'), refused)).toBe('not-held');
       expect(presenter.shown).toEqual(shown);
       expect(presenter.closed).toEqual(closed);
+      expect(store.all().map((record) => record.review)).toEqual(reviews);
     },
   );
 
   it("finishHeld returns the reviewer's answers to the waiting call, marked as the reviewer's", async () => {
     const { service, asking, id } = openHeld();
 
-    expect(service.finishHeld(id, body('done'))).toBe('finished');
+    expect(service.finishHeld(id, body('done'), REVIEW)).toBe('finished');
 
     expect(await asking).toEqual({
       outcome: 'submitted',
@@ -1243,8 +1266,24 @@ describe('routing', () => {
       note: 'done',
       answeredBy: 'reviewer',
     });
-    expect((await savedFile(id)).answered_by).toBe('reviewer');
+    expect(await savedFile(id)).toMatchObject({
+      answered_by: 'reviewer',
+      ...SAVED_REVIEW,
+    });
     expect(presenter.closed).toEqual([id]);
+  });
+
+  // Breaks if present shows the reviewer's copy without saving the review.
+  it('present_WritesTheReview', async () => {
+    const { service, id } = openHeld();
+
+    service.present(id, REVIEWED, null, REVIEW);
+
+    expect(await savedFile(id)).toMatchObject({
+      outcome: 'open',
+      answered_by: 'user',
+      ...SAVED_REVIEW,
+    });
   });
 
   it("finishHeld after the call returned a draft wakes the owner, and a collect returns the reviewer's answers", async () => {
@@ -1252,7 +1291,7 @@ describe('routing', () => {
     await expireDeadline();
     expect((await asking).outcome).toBe('draft');
 
-    service.finishHeld(id, body('done'));
+    service.finishHeld(id, body('done'), REVIEW);
 
     expect(wakes).toEqual([
       [
@@ -1277,7 +1316,7 @@ describe('routing', () => {
       case: 'a re-send replays them',
       returnAnswers: async () => {
         const { service, session, asking, id } = openHeld();
-        service.finishHeld(id, body('done'));
+        service.finishHeld(id, body('done'), REVIEW);
         await asking;
         return session.open(NAMING_ARGS, null, live());
       },
@@ -1294,7 +1333,7 @@ describe('routing', () => {
         const { service, session, asking, id } = openHeld();
         await expireDeadline();
         await asking;
-        service.finishHeld(id, body('done'));
+        service.finishHeld(id, body('done'), REVIEW);
         return session.open(PLACEMENT_ARGS, null, live());
       },
       expected: {
@@ -1446,7 +1485,7 @@ describe('routing', () => {
       case: 'presented, its route ends',
       first: HELD_ROUTE,
       before: (service, id) => {
-        service.present(id, REVIEWED, body('reviewer pick'));
+        service.present(id, REVIEWED, body('reviewer pick'), REVIEW);
       },
       next: null,
       shown: [
@@ -1465,7 +1504,7 @@ describe('routing', () => {
       case: 'finished',
       first: HELD_ROUTE,
       before: (service, id) => {
-        service.finishHeld(id, body('done'));
+        service.finishHeld(id, body('done'), REVIEW);
       },
       next: null,
       shown: [],

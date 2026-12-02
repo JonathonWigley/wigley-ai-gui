@@ -1017,6 +1017,23 @@ function heldRoundId(routed: ReturnType<typeof startRouted>): string {
   return routed.held.get(WORKER)?.[0]?.roundId ?? '';
 }
 
+// The saved file of round `roundId` once its queued writes have landed.
+async function savedRound(
+  routed: ReturnType<typeof startRouted>,
+  roundId: string,
+): Promise<Record<string, unknown>> {
+  await flush();
+  const path = posixPaths.join(
+    '/home/user',
+    SAVED_ROUNDS_FOLDER,
+    `${roundId}.json`,
+  );
+  return JSON.parse(await routed.harness.files.read(path)) as Record<
+    string,
+    unknown
+  >;
+}
+
 function shownIn(routed: ReturnType<typeof startRouted>): string[] {
   return shownRounds(routed.harness.sent).map((round) => round.sessionId);
 }
@@ -1188,6 +1205,64 @@ describe('presenter route', () => {
     expect(shown.map((round) => round.sessionId)).toEqual(
       recommend === null ? [] : [PRESENTER],
     );
+    await routed.harness.stop();
+  });
+
+  // Breaks if pass_round drops the items or the note, saves '' for no note,
+  // or records the caller's app id in place of its host session id.
+  it.each([
+    {
+      case: 'items and a padded note',
+      args: {
+        items: [{ kind: 'question', index: 1, recommend: 2, rationale: 'r' }],
+        note: ' check  ',
+      },
+      review: {
+        items: [{ kind: 'question', index: 1, recommend: 2, rationale: 'r' }],
+        answers: null,
+        note: 'check',
+      },
+    },
+    {
+      case: 'only round_id',
+      args: {},
+      review: { items: [], answers: null, note: null },
+    },
+  ])('passRound_SavesTheReview: $case', async ({ args, review }) => {
+    const routed = startRouted();
+    callAskRound(routed.worker);
+    await flush();
+    const roundId = heldRoundId(routed);
+
+    await callTool(routed.presenter, 'pass_round', {
+      round_id: roundId,
+      ...args,
+    });
+
+    expect(await savedRound(routed, roundId)).toMatchObject({
+      reviewed_by: `host-${PRESENTER}`,
+      review,
+    });
+    await routed.harness.stop();
+  });
+
+  // Breaks if the review is saved before the tool validates the call.
+  it('passRound_Refused_SavesNoReview', async () => {
+    const routed = startRouted();
+    callAskRound(routed.worker);
+    await flush();
+    const roundId = heldRoundId(routed);
+
+    const result = await callTool(routed.presenter, 'pass_round', {
+      round_id: roundId,
+      items: [{ kind: 'question', index: 2, recommend: 1 }],
+    });
+
+    expect(result.isError).toBe(true);
+    expect(await savedRound(routed, roundId)).toMatchObject({
+      reviewed_by: null,
+      review: null,
+    });
     await routed.harness.stop();
   });
 
@@ -1590,6 +1665,84 @@ describe('presenter route', () => {
     expect(answer).toMatchObject({ choice: 2 });
     expect(answer).not.toHaveProperty('dont_ask');
     expect(answer).not.toHaveProperty('dont_ask_reason');
+    await routed.harness.stop();
+  });
+
+  // Breaks if answer_round finishes the round without saving the review.
+  it('answerRound_AllAnswered_SavesTheReviewWithTheReviewersAnswers', async () => {
+    const routed = startRouted();
+    const asked = callAskRound(routed.worker);
+    await flush();
+    const roundId = heldRoundId(routed);
+
+    await callTool(routed.presenter, 'answer_round', {
+      round_id: roundId,
+      answers: [{ kind: 'question', index: 1, entry: { choice: 2 } }],
+      note: 'sure',
+    });
+    await asked.result;
+
+    expect(await savedRound(routed, roundId)).toMatchObject({
+      outcome: 'submitted',
+      answered_by: 'reviewer',
+      reviewed_by: `host-${PRESENTER}`,
+      review: {
+        items: [],
+        answers: [
+          { kind: 'question', index: 1, entry: { index: 1, choice: 2 } },
+        ],
+        note: 'sure',
+      },
+    });
+    await routed.harness.stop();
+  });
+
+  // Breaks if the reviewer's answers on a partly answered round are lost once
+  // the user submits the rest.
+  it('answerRound_Partial_SavesTheReviewersAnswers', async () => {
+    const routed = startRouted();
+    const asked = callAskRound(routed.worker, TWO_QUESTIONS_ARGS);
+    await flush();
+    const roundId = heldRoundId(routed);
+    const review = {
+      items: [],
+      answers: [{ kind: 'question', index: 1, entry: { index: 1, choice: 2 } }],
+      note: null,
+    };
+
+    await callTool(routed.presenter, 'answer_round', {
+      round_id: roundId,
+      answers: [{ kind: 'question', index: 1, entry: { choice: 2 } }],
+    });
+
+    expect(await savedRound(routed, roundId)).toMatchObject({
+      outcome: 'open',
+      reviewed_by: `host-${PRESENTER}`,
+      review,
+    });
+    routed.harness.invoke(
+      'finish',
+      shownRounds(routed.harness.sent).at(-1)?.formId,
+      {
+        kind: 'submitted',
+        body: {
+          ...DENY_BODY,
+          answers: [
+            { ...DENY_BODY.answers[0], choice: 2 },
+            { ...DENY_BODY.answers[0], index: 2, choice: 1 },
+          ],
+        },
+      },
+    );
+    await flush();
+    await callTool(routed.presenter, 'release_round', { round_id: roundId });
+    await asked.result;
+    expect(await savedRound(routed, roundId)).toMatchObject({
+      outcome: 'submitted',
+      answered_by: 'user',
+      reviewed_by: `host-${PRESENTER}`,
+      review,
+    });
     await routed.harness.stop();
   });
 

@@ -2,6 +2,9 @@ import type {
   AgentFormAnsweredBy,
   AgentFormEndKind,
   AgentFormOwnerInfo,
+  AgentFormReview,
+  AgentFormReviewAnswer,
+  AgentFormReviewItem,
 } from '../../contracts/agent-forms';
 import type { Clock, RandomHex } from '../../contracts/ambient';
 import { type Files, readIfPresent } from '../../contracts/files';
@@ -31,6 +34,14 @@ export interface SentBackAnswers {
   callouts: unknown;
 }
 
+// The last review of a held form: the items the reviewer passed on, the
+// answers it gave itself (null for a pass) and its note.
+export interface SavedReview {
+  items: AgentFormReviewItem[];
+  answers: AgentFormReviewAnswer[] | null;
+  note: string | null;
+}
+
 // One form's file, for every agent form type. The field names are the saved
 // form format retro reads: the shared fields below, then `fields` at the
 // file's top level.
@@ -50,6 +61,11 @@ export interface SavedAgentForm {
   // Who gave the answers: `reviewer` for a form another session finished. A
   // file written before the field existed reads `user`.
   answered_by: AgentFormAnsweredBy;
+  // The host session id of the session that last reviewed the form, and that
+  // review; both null on a form no one reviewed, or a file written before the
+  // fields existed.
+  reviewed_by: string | null;
+  review: SavedReview | null;
   // Each return of the user's held answers with the reviewer's callouts,
   // oldest first; the final answers stay in `body`. A file written before the
   // field existed reads `[]`.
@@ -77,6 +93,8 @@ const SHARED_FIELDS = [
   'returned',
   'auto_answered',
   'answered_by',
+  'reviewed_by',
+  'review',
   'sent_back',
   'session_id',
   'project_dir',
@@ -139,6 +157,9 @@ export interface AgentFormStore {
   // Adds a return of the held answers `body` with `callouts` to `sent_back`,
   // stamped now. A failed write is logged, never thrown.
   sentBack(record: SavedAgentForm, body: unknown, callouts: unknown): void;
+  // Sets `reviewed_by` and `review` from `review`, replacing an earlier
+  // review. A failed write is logged, never thrown.
+  reviewed(record: SavedAgentForm, review: AgentFormReview): void;
   // Merges `fields` over a finished form's fields and writes its file again.
   // A failed write is logged, never thrown.
   saveFields(
@@ -211,6 +232,10 @@ function numberOrZero(value: unknown): number {
   return typeof value === 'number' ? value : 0;
 }
 
+function isIndex(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1;
+}
+
 function isSavedOutcome(value: unknown): value is SavedOutcome {
   return value === 'open' || value === 'submitted' || value === 'cancelled';
 }
@@ -226,6 +251,72 @@ function sentBackFrom(value: unknown): SentBackAnswers[] {
     body: entry.body,
     callouts: entry.callouts,
   }));
+}
+
+// The review items a file lists, dropping each entry that is not an object
+// with a string `kind` and an `index` of 1 or more, and each optional field of
+// the wrong type.
+function reviewItemsFrom(items: readonly unknown[]): AgentFormReviewItem[] {
+  return items.filter(isJsonObject).flatMap((entry) => {
+    const { kind, index, recommend, rationale } = entry;
+    const action = entry.recommend_action;
+    if (typeof kind !== 'string' || !isIndex(index)) {
+      return [];
+    }
+    return [
+      {
+        kind,
+        index,
+        ...(Number.isInteger(recommend)
+          ? { recommend: recommend as number }
+          : {}),
+        ...(typeof rationale === 'string' ? { rationale } : {}),
+        ...(typeof action === 'string' ? { recommend_action: action } : {}),
+      },
+    ];
+  });
+}
+
+// The reviewer's answers a file lists, dropping each entry that is not an
+// object with a string `kind`, an `index` of 1 or more and an object `entry`;
+// null when they are not a list.
+function reviewAnswersFrom(value: unknown): AgentFormReviewAnswer[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  return value
+    .filter(isJsonObject)
+    .flatMap(({ kind, index, entry }) =>
+      typeof kind === 'string' && isIndex(index) && isJsonObject(entry)
+        ? [{ kind, index, entry }]
+        : [],
+    );
+}
+
+// The review a file holds; null when it is not an object with an `items` list.
+function reviewFrom(value: unknown): SavedReview | null {
+  if (!isJsonObject(value) || !Array.isArray(value.items)) {
+    return null;
+  }
+  return {
+    items: reviewItemsFrom(value.items),
+    answers: reviewAnswersFrom(value.answers),
+    note: stringOrNull(value.note),
+  };
+}
+
+// Sets the record's `reviewed_by` and `review` from `review`, copying its
+// lists so the record owns them.
+export function setReview(
+  record: SavedAgentForm,
+  review: AgentFormReview,
+): void {
+  record.reviewed_by = review.reviewedBy;
+  record.review = {
+    items: [...review.items],
+    answers: review.answers === null ? null : [...review.answers],
+    note: review.note,
+  };
 }
 
 // A new entry for `sent_back`, stamped now by `clock`.
@@ -269,6 +360,8 @@ function savedFormFrom(data: unknown): SavedAgentForm | null {
     returned: data.returned === true,
     auto_answered: data.auto_answered === true,
     answered_by: data.answered_by === 'reviewer' ? 'reviewer' : 'user',
+    reviewed_by: stringOrNull(data.reviewed_by),
+    review: reviewFrom(data.review),
     sent_back: sentBackFrom(data.sent_back),
     session_id: stringOrNull(data.session_id),
     project_dir: stringOrNull(data.project_dir),
@@ -406,6 +499,8 @@ export function openRecord(
     returned: false,
     auto_answered: false,
     answered_by: 'user',
+    reviewed_by: null,
+    review: null,
     sent_back: [],
     session_id: owner.sessionId,
     project_dir: owner.projectDir,
@@ -664,6 +759,10 @@ export function createFolderFormStore(deps: {
     },
     sentBack: (record, body, callouts) => {
       record.sent_back.push(sentBackEntry(body, callouts, clock));
+      saveOrLog(record);
+    },
+    reviewed: (record, review) => {
+      setReview(record, review);
       saveOrLog(record);
     },
     saveFields: (record, fields) => {

@@ -1,5 +1,7 @@
 import type {
   AgentFormHolds,
+  AgentFormReview,
+  AgentFormReviewAnswer,
   HeldAgentAnswers,
   HeldAgentForm,
 } from '../../../contracts/agent-forms';
@@ -191,6 +193,31 @@ function answerEntryOf(answer: AnswerRef): Record<string, unknown> {
   return entry;
 }
 
+// The answer as the saved review records it, its entry as the body holds it.
+function reviewAnswerOf(answer: AnswerRef): AgentFormReviewAnswer {
+  return {
+    kind: answer.kind,
+    index: answer.index,
+    entry: answerEntryOf(answer),
+  };
+}
+
+// The call's review as the saved form records it: the caller's host session
+// id as it is now, the items as read, and the note trimmed, null when blank.
+function reviewOf(
+  caller: AgentSession,
+  read: ReviewArgs,
+  answers: AgentFormReviewAnswer[] | null,
+): AgentFormReview {
+  const note = read.note.trim();
+  return {
+    reviewedBy: caller.info.sessionId,
+    items: read.items,
+    answers,
+    note: note === '' ? null : note,
+  };
+}
+
 function notHeldText(roundId: string): string {
   return (
     `Round ${roundId} is not held for review: it was shown, it ended, or no ` +
@@ -363,12 +390,12 @@ export function createReviewTools(deps: {
     return { answers };
   };
 
-  const passRound = (callerId: string, args: unknown): ToolResult => {
+  const passRound = (caller: AgentSession, args: unknown): ToolResult => {
     const read = readReviewArgs(args);
     if (read === null) {
       return errorResult(PASS_ARGS_TEXT);
     }
-    const reached = reach(callerId, read.roundId);
+    const reached = reach(caller.id, read.roundId);
     if ('refusal' in reached) {
       return reached.refusal;
     }
@@ -379,7 +406,8 @@ export function createReviewTools(deps: {
     } catch (error) {
       return roundRefusal(kinds, error);
     }
-    if (service.present(read.roundId, shown, null) === 'not-held') {
+    const review = reviewOf(caller, read, null);
+    if (service.present(read.roundId, shown, null, review) === 'not-held') {
       return errorResult(notHeldText(read.roundId));
     }
     const title = ownerTitle(sessions, reached.held.ownerSessionId);
@@ -390,14 +418,14 @@ export function createReviewTools(deps: {
     );
   };
 
-  const answerRound = (callerId: string, args: unknown): ToolResult => {
+  const answerRound = (caller: AgentSession, args: unknown): ToolResult => {
     const read = readReviewArgs(args);
     const answers = readAnswers(args);
     if (read === null || answers === null) {
       return errorResult(ANSWER_ARGS_TEXT);
     }
     const { roundId } = read;
-    const reached = reach(callerId, roundId);
+    const reached = reach(caller.id, roundId);
     if ('refusal' in reached) {
       return reached.refusal;
     }
@@ -418,8 +446,9 @@ export function createReviewTools(deps: {
         `The round has nothing to answer: pass it with ${ROUND_PASS_TOOL}.`,
       );
     }
+    const review = reviewOf(caller, read, answers.map(reviewAnswerOf));
     if (answers.length === answerable) {
-      if (service.finishHeld(roundId, body) === 'not-held') {
+      if (service.finishHeld(roundId, body, review) === 'not-held') {
         return errorResult(notHeldText(roundId));
       }
       const title = ownerTitle(sessions, reached.held.ownerSessionId);
@@ -428,7 +457,7 @@ export function createReviewTools(deps: {
           'answers, marked answered_by: reviewer.',
       );
     }
-    if (service.present(roundId, shown, body) === 'not-held') {
+    if (service.present(roundId, shown, body, review) === 'not-held') {
       return errorResult(notHeldText(roundId));
     }
     return textResult(
@@ -486,16 +515,20 @@ export function createReviewTools(deps: {
     );
   };
 
-  const call = (callerId: string, name: string, args: unknown): ToolResult => {
+  const call = (
+    caller: AgentSession,
+    name: string,
+    args: unknown,
+  ): ToolResult => {
     switch (name) {
       case ROUND_PASS_TOOL:
-        return passRound(callerId, args);
+        return passRound(caller, args);
       case ROUND_ANSWER_TOOL:
-        return answerRound(callerId, args);
+        return answerRound(caller, args);
       case ROUND_RELEASE_TOOL:
-        return releaseRound(callerId, args);
+        return releaseRound(caller.id, args);
       case ROUND_RETURN_TOOL:
-        return returnRound(callerId, args);
+        return returnRound(caller.id, args);
       default:
         throw new Error(`no review tool ${name}`);
     }
@@ -504,7 +537,7 @@ export function createReviewTools(deps: {
   return {
     start: (session) => ({
       call: (name, args) =>
-        Promise.resolve().then(() => call(session.id, name, args)),
+        Promise.resolve().then(() => call(session, name, args)),
       end: () => undefined,
     }),
   };

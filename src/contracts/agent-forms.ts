@@ -90,6 +90,34 @@ export interface AgentFormRouting<Form, Body = unknown> {
 // through `finishHeld`.
 export type AgentFormAnsweredBy = 'user' | 'reviewer';
 
+// One item a reviewer passed on: its kind and 1-based index, with each
+// recommendation field the reviewer set.
+export interface AgentFormReviewItem {
+  kind: string;
+  index: number;
+  recommend?: number;
+  rationale?: string;
+  recommend_action?: string;
+}
+
+// One item the reviewer answered itself: its kind, 1-based index and the
+// answer entry the form's body holds for it.
+export interface AgentFormReviewAnswer {
+  kind: string;
+  index: number;
+  entry: Record<string, unknown>;
+}
+
+// A reviewer's pass or answer of a held form, as the saved form records it.
+// `reviewedBy` is the reviewing session's host session id; `answers` is null
+// for a pass; `note` is null when the reviewer sent none.
+export interface AgentFormReview {
+  reviewedBy: string | null;
+  items: readonly AgentFormReviewItem[];
+  answers: readonly AgentFormReviewAnswer[] | null;
+  note: string | null;
+}
+
 // The service's held forms and held answers, reached by form id. A held form
 // calls no `presenter.show`; its move to shown calls `show`, and its end calls
 // `presenter.close(formId)` as a shown form's does. A form whose answers are
@@ -99,11 +127,22 @@ export type AgentFormAnsweredBy = 'user' | 'reviewer';
 export interface AgentFormHolds<Form, Body> {
   // The held form with this id while it is open and its session live, else null.
   heldForm(formId: string): HeldAgentForm<Form> | null;
-  // Shows the held form as `form` where its route says now, or in its owner
-  // with no route, with `draft`, or the draft it opened with when that is null.
-  present(formId: string, form: Form, draft: Body | null): 'shown' | 'not-held';
-  // Ends the held form submitted with `body`, answered by the reviewer.
-  finishHeld(formId: string, body: Body): 'finished' | 'not-held';
+  // Saves `review` in the held form's file, then shows the held form as `form`
+  // where its route says now, or in its owner with no route, with `draft`, or
+  // the draft it opened with when that is null.
+  present(
+    formId: string,
+    form: Form,
+    draft: Body | null,
+    review: AgentFormReview,
+  ): 'shown' | 'not-held';
+  // Saves `review` in the held form's file, then ends the held form submitted
+  // with `body`, answered by the reviewer.
+  finishHeld(
+    formId: string,
+    body: Body,
+    review: AgentFormReview,
+  ): 'finished' | 'not-held';
   // The form whose submit waits for review, with the submitted body, while it
   // is open and its session live, else null.
   heldAnswers(formId: string): HeldAgentAnswers<Form, Body> | null;
