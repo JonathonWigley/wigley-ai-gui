@@ -1,0 +1,281 @@
+# Forms queue — plan
+
+Feature: A manager's forms as a queue, not a block (joined with "Work continues while a forms round waits") ·
+Implements: none · Ticket: none
+Target: main (wigley route) · Written: 2026-12-02
+
+REQUIRED SUB-SKILL: Use wigley:make to implement this plan
+
+**Contents**
+
+- **Goal** — what the run delivers.
+- **Architecture** — the systems touched.
+- **Preconditions** — repository state the plan rests on, with the command that checks it.
+- **Docs written ahead** — the docs committed before the run, and the commit.
+- **Mandatory Reads** — the files every worker reads first.
+- **Design Overview** — after-state flow, decisions, out of scope.
+- **File Structure** — files per task, shared names and signatures, boundary rules.
+- **Tasks** — the wave checklist.
+- **Run log** — written by wigley:make.
+
+## Goal
+
+A form that a manager session sends never blocks the manager (decision D32). The manager's `ask_round` returns
+at once with outcome `open` and a `round_id`. Several forms stay open in one session at once. The user moves
+between them with a tab strip in the popup header. The app wakes the session when the user finishes a form,
+and the agent collects that form by its `round_id`. Any other session gets the same send when it passes
+`wait: false`. A worker form that waits for the manager's review stays held until the manager reviews it or
+the manager's process stops. The manager is reminded once at the end of a turn that leaves it unreviewed.
+
+## Architecture
+
+Systems touched:
+
+- **Shared forms service** (`src/shared/agent-forms/`): one open form per session becomes a map of open forms
+  per session. A send can return at once. Collect can name a form. The wake names the form and carries the
+  approval line.
+- **Forms plugin main** (`src/plugins/forms/main/`, `src/plugins/forms/contract.ts`): the tool arguments
+  (`wait`, `round_id`), the outcome `open`, the tool wording, the `sendsAtOnce` export, and the review hold
+  without the turn-end release.
+- **Shared page forms state and popups** (`src/shared/page/session-forms.ts`, `session-form-popups.ts`) and the
+  **forms page** (`src/plugins/forms/page/`): the tab strip, the active form the user picks, and keys for the
+  next and previous form.
+- **Shared channel presenter** (`src/shared/agent-forms/channel-presenter.ts`): the row mark follows popup
+  order.
+- **Managers plugin main** (`src/plugins/managers/main/`): it registers the send rule for manager sessions and
+  sends the reminder about unreviewed holds at turn end.
+
+## Preconditions
+
+`wigley:make` runs each command before the first worker starts. `<tree>` is the run's worktree.
+
+1. The plan branch holds the managers build: `git -C <tree> merge-base --is-ancestor f5dc1d89 HEAD` exits 0.
+   The plan was written on managers-gaps tip f5dc1d89, which is not on origin yet.
+2. The managers build is on origin before this run starts:
+   `git -C <tree> fetch origin && git -C <tree> merge-base --is-ancestor f5dc1d89 origin/main` exits 0. If it
+   exits 1, the run stops and posts a `blocker` to Work Harness. Do not push managers-gaps work from this run.
+3. The plan branch is rebased onto origin/main before the first worker starts:
+   `git -C <tree> rebase origin/main` ends clean.
+4. The aside option from main fed7432d: `grep -n "AgentFormOpenOptions\|aside" <tree>/src/contracts/agent-forms.ts
+   <tree>/src/shared/agent-forms/form-service.ts <tree>/src/plugins/forms/main/confirm.ts
+   <tree>/src/plugins/forms/main/round-type.ts`. Task 02 removes every `aside` hit it prints. Task 02 keeps
+   `AgentFormOpenOptions` with the `wait` member only. Zero hits is valid: the managers build removed it.
+5. The confirm service is its own service with a memory store (managers-gaps task 02):
+   `grep -n "confirmForms\|leading(" <tree>/src/plugins/forms/main/start.ts` prints both names.
+6. The turn-end release is still in place: `grep -n "hold.turn === turn" <tree>/src/plugins/forms/main/review.ts`
+   prints one line. Task 04 removes it.
+
+## Docs written ahead
+
+The docs below are written into the plan branch and committed in one commit before any task. That commit is
+named in the Run log (commit `687e1a7d` on `plan/forms-queue`). They describe the after-state. Task 08 re-reads each one against the committed code.
+
+- `agent-plugin/skills/forms/SKILL.md` — `wait: false`, outcome `open`, `round_id`, collect by `round_id`, the
+  wake that names the form and carries the approval line.
+- `agent-plugin/skills/managing-workers/SKILL.md` — a manager never waits in `collect_last_round`. Held worker
+  forms stay until the manager reviews them. The reminder comes once.
+- `agent-plugin/scripts/relay/README.md` — the draft rule, the wake, the outcomes table, several open forms per
+  session.
+- `docs/features/managers/design.md` — open forms per owner, the popup order, the hold without the turn-end
+  release, the reminder, the send rule behind the managers plugin's seam.
+- `docs/features/session-popups/design.md` — the tab strip, the active form, the keys.
+- `docs/features/followups.md` — "Work continues while a forms round waits" names `wait: false` as its seam.
+
+## Mandatory Reads
+
+- `AGENTS.md` (the repo root), through its last line.
+- `docs/features/forms-queue/plan-forms-queue/plan.md` (this file).
+- Each doc under Docs written ahead that the task's area owns.
+
+## Design Overview
+
+### After-state flow
+
+```
+manager agent ──ask_round(args)──▶ forms tool ──▶ service.open(args, {wait})
+                                                  │ sendsAtOnce(session) or wait:false
+                                                  ▼
+                                   opens beside the session's open forms
+                                   returns { outcome: "open", round_id }   (no wait, no queue)
+manager keeps working: pass_round / answer_round / release_round / return_round, chat.sendTo, ...
+
+user ──picks a tab in the popup header──▶ answers form B before form A ──submit──▶ service.finish(B)
+service.finish(B): no call waits on B
+   └▶ wake: chat.send(session, "The user submitted the form "<heading>" (round_id <B>) ...
+                                 Call collect_last_round with round_id "<B>" ...")
+        + the "Approved in form:" line when an approves pick was made
+manager ──collect_last_round({round_id: B})──▶ B's answers (outcome "submitted", round_id B)
+
+worker ──ask_round──▶ held for the manager (review hold, before-user)
+manager turn ends with the hand-off taken in and not reviewed
+   └▶ the hold stays (no turn-end release)
+   └▶ managers plugin: one reminder to the manager naming each unreviewed round (once per round)
+manager process stops ──▶ the hold releases as today (shows unreviewed / answers go to the worker)
+```
+
+### Decisions
+
+From the user (form "Design choices for the ACP plans and the forms queue", 2026-12-02, through Work Harness):
+
+- Q1 = 1: every send from a manager session returns at once. Any other session gets it only with `wait: false`.
+- Q2 = 1: a tab strip in the popup header, one tab per open form, with keys for the next and previous form.
+  The first render goes to the user for sign-off through Work Harness before the rest is built.
+- Q3 = 1: held worker forms stay with the manager until it reviews them or its process stops. The manager gets
+  one reminder at the end of a turn that leaves them unreviewed.
+- The app and harness line (D5) holds: forms and manager wakes are app features. The manager-facing parts (the
+  send rule, the reminder, the held forms read) stay behind the managers plugin's own seam, so a manager on the
+  harness side can take them over later. The forms plugin knows nothing about managers. It exposes
+  `sendsAtOnce` and the `forms.held` slot, and the managers plugin decides.
+
+Decided notices (sent with the questions; none overridden):
+
+- D-a Answers come back by the wake. Each finished form wakes the session with its `round_id`.
+  `collect_last_round` takes an optional `round_id`. Refinement made while planning: without `round_id`,
+  collect returns one form per call, the oldest finished one not yet returned. Its `next` names how many more
+  are waiting. One payload shape stays for every reader. This replaces "a list" in the notice.
+- D-b An `approves` pick is posted in the wake when no call waits. A call that waits keeps today's posting into
+  the running turn. Once the wake is sent, the form's answers carry `approval_posted: true`: the wake is a user
+  message the harness reads. A wake that fails to send leaves it false.
+- Collect without `round_id`, with no finished form waiting: it re-attaches to the oldest open form. In a
+  session that sends at once (`sendsAtOnce` true), collect never waits, whatever its `wait` argument says: it
+  returns the open form's `open` payload at once.
+- D-c A send that returns at once opens beside the open forms. It never comes back as a hand-back
+  (`earlier_heading`). Calls that wait keep today's queue: a waiting call for a different form waits until no
+  form of the session is open.
+- D-d Popup order: the Allow prompt leads (`leads: true`), then forms oldest first. The manager's own forms and
+  its workers' forms are in one order.
+- D-e This plan builds `wait: false` and the manager's use of it. The forms-skill rule for other sessions and
+  the three-session trial stay in the follow-up "Work continues while a forms round waits".
+- D-f The skill and tool text is rewritten (Docs written ahead, task 05 for the tool text).
+- D-g `AgentFormOpenOptions.aside` is removed (task 02). The confirm service has its own service and slot.
+- D-h Base: the plan is written on managers-gaps tip f5dc1d89. It is rebased onto origin/main once that build
+  is pushed (Preconditions 2 and 3).
+- The row mark (`Form from …`, `answer`) follows popup order, not main's show order. Managers-gaps task 02's
+  proof flagged it, and several forms per session make it visible (task 06).
+- Primer and audio picker keep waiting sends. They share the service code, but no send rule applies to them
+  and their tools take no `wait` argument.
+
+### Out of scope
+
+- The forms-skill rule that tells ordinary sessions when to use `wait: false`, and its trial (follow-up
+  "Work continues while a forms round waits").
+- A manager control panel (follow-up "A manager control panel").
+- The chatroom mailbox (D36).
+
+## File Structure
+
+### Files per task
+
+| Task | Files |
+|---|---|
+| 01 | `src/shared/page/session-forms.ts`, `src/shared/page/session-forms.test.ts`, `src/shared/page/session-form-popups.ts`, `src/shared/page/session-form-popups.test.ts`, `src/plugins/forms/page/forms-commands.ts`, `src/plugins/forms/page/forms-commands.test.ts`, `src/plugins/forms/page/forms-view.ts`, `src/plugins/forms/page/forms.css`, `src/plugins/forms/page/form-state.ts`, `src/plugins/forms/manifest.ts`, `src/plugins/keymap.ts`, `src/plugins/forms/page/layout/layout-panes.ts`, `src/plugins/forms/page/layout/layout-panes.test.ts`, `src/plugins/forms/page/layout/read-layout.ts`, `src/plugins/forms/layouts/layout.d.ts`, `src/plugins/forms/layouts/default/layout.js`, `src/plugins/forms/layouts/default/layout.css`, `src/plugins/primer/page/primer-view.ts`, `src/plugins/audio-picker/page/picker-view.ts`, `src/plugins/forms/main/selftest-script.ts`, `docs/keymap.md` |
+| 02 | `src/shared/agent-forms/form-service.ts`, `src/shared/agent-forms/form-service.test.ts`, `src/shared/agent-forms/form-store.ts`, `src/shared/agent-forms/form-store.test.ts`, `src/contracts/agent-forms.ts`, `src/plugins/forms/main/confirm.ts`, `src/plugins/forms/main/confirm.test.ts`, `src/plugins/forms/main/round-type.ts`, `src/shared/agent-forms/memory-form-store.test.ts` |
+| 03 | `src/shared/agent-forms/form-service.ts`, `src/shared/agent-forms/form-service.test.ts`, `src/contracts/agent-forms.ts`, `src/shared/agent-forms/tool-session.ts`, `src/shared/agent-forms/tool-session.test.ts`, `src/shared/agent-forms/form-store.ts`, `src/shared/agent-forms/form-store.test.ts`, `src/shared/agent-forms/memory-form-store.test.ts`, `src/shared/agent-forms/chat-wake.ts`, `src/shared/agent-forms/chat-wake.test.ts`, `src/shared/agent-forms/test-form-type.ts`, `src/shared/agent-forms/agent-form-preview.ts`, `src/shared/agent-forms/agent-form-preview.test.ts`, `src/shared/agent-forms/demo-form.ts`, `src/plugins/forms/main/round-type.ts`, `src/plugins/forms/main/round-type.test.ts`, `src/plugins/forms/main/preview/layout-preview.test.ts`, `src/plugins/primer/main/preview/primer-preview.test.ts` |
+| 04 | `src/plugins/forms/main/review.ts`, `src/plugins/forms/contract.ts`, `src/plugins/forms/main/start.test.ts`, `HeldRound` literals in `src/plugins/managers/page/start.test.ts`, `src/plugins/managers/main/start.test.ts`, `src/plugins/managers/main/stop-reports.test.ts`, `src/plugins/managers/main/owns-open-form.test.ts`, `src/plugins/managers/main/close-exemption.test.ts` |
+| 05 | `src/plugins/forms/contract.ts`, `src/plugins/forms/main/tool-definitions.ts`, `src/plugins/forms/main/tool-definitions.test.ts`, `src/plugins/forms/main/forms-tools.golden.txt`, `src/plugins/forms/main/mcp-wording.ts`, `src/plugins/forms/main/mcp-wording.test.ts`, `src/plugins/forms/main/round.ts`, `src/plugins/forms/main/round.test.ts`, `src/plugins/forms/main/round-type.ts`, `src/plugins/forms/main/start.ts`, `src/plugins/forms/main/start.test.ts`, `src/plugins/forms/main/preview/preview-round.ts`, `src/plugins/forms/main/preview/preview-round.test.ts` and `src/plugins/forms/main/preview/layout-preview.test.ts` (only where they pin the removed sample text) |
+| 06 | `src/shared/agent-forms/channel-presenter.ts`, `src/shared/agent-forms/channel-presenter.test.ts` |
+| 07 | `src/plugins/managers/main/start.ts`, `src/plugins/managers/main/start.test.ts`, `src/plugins/managers/manifest.ts` (adds `forms` to `dependsOn.main`), create `src/plugins/managers/main/review-reminder.ts`, create `src/plugins/managers/main/review-reminder.test.ts` |
+| 08 | every doc under Docs written ahead, `docs/keymap.md`, `AGENTS.md`, `CHANGELOG.md` |
+| 09 | none |
+
+### Shared names and signatures
+
+Every name below is used by more than one task. Write it word for word.
+
+- `src/contracts/agent-forms.ts` (task 02 shapes, task 03 adds `wait`):
+  - `export interface AgentFormOpenOptions { wait?: boolean; }` — `wait` is true when absent.
+  - `AgentFormSession.open(args: unknown, toolUseId: string | null, signal: AbortSignal, options?: AgentFormOpenOptions): Promise<Payload>`
+  - `AgentFormSession.collect(wait: boolean, roundId: string | null, signal: AbortSignal): Promise<Payload>` (task 03)
+  - The type's payload builder receives the form's id, so every payload that carries a form carries `round_id`
+    (task 03 names the parameter).
+- More contract names from task 03 (`src/contracts/agent-forms.ts`):
+  - `AgentFormType.takesRoundIds?: true` — only a type that sets it gets `wait` stripped from ask args and
+    `round_id` read for collect in `tool-session.ts`. Task 05 sets it on the forms round type.
+  - `AgentFormPayloadOutcome = AgentFormEndKind | 'draft' | 'open'`.
+  - The payload builder's last parameter is `context: AgentFormPayloadContext` with `formId` and
+    `finishedWaiting`. `handedBackPayload` and `AgentFormAutoAnswer.payload` take the same context.
+  - `AgentFormWake.formFinishedUnheard` returns `Promise<boolean>`: whether the wake was sent.
+- Service deps (task 03): `AgentFormServiceDeps.sendsAtOnce?: (sessionId: string) => boolean`. Absent means
+  false. When it returns true for the session, `open` behaves as `wait: false`, whatever `options` says.
+- `src/plugins/forms/contract.ts`:
+  - `Outcome` gains `'open'` (task 05).
+  - `AnswersPayload` gains `round_id?: string` (task 05). It is set on every payload that names a form.
+  - `FormsMainExports.sendsAtOnce(rule: (sessionId: string) => boolean): Disposable` (task 05). The forms
+    service treats a session as sending at once when any registered rule returns true.
+  - `HeldRound` gains `handedOffTurn: number | null` (task 04): the turn of the reviewing session that took
+    the hand-off in, null until a turn takes it in.
+  - `HeldRound` gains `heading: string` (task 04): the held form's heading. Task 07's reminder names it, and
+    the managers plugin does not read the forms plugin's saved files.
+- Tool arguments (task 05):
+  - `ask_round` takes `wait` (boolean, optional, default true). It is stripped before parsing, so it is not in
+    the saved `args` and not in the fingerprint.
+  - `collect_last_round` takes `round_id` (string, optional) beside `wait`.
+- Page (task 01): `selectForm(state, formId, formView)` on the session-forms state sets the active form of its
+  session. `formView` is the plugin's form view, as `showForm` and `closeForm` take it.
+  Two forms commands move to the next and the previous form of the focused session's popup.
+
+### Pinned values
+
+- Outcome `open` summary: `The form "<heading>" is open in the user's popup.`
+- Outcome `open` next: `Carry on with work no answer can change. When the user submits or cancels, the app
+  wakes this session with the round_id; then call collect_last_round with that round_id.`
+- Wake, submit: `The user submitted the form "<heading>" (round_id <id>) in the forms app. Call
+  collect_last_round with round_id "<id>" for its answers.` Cancel uses `cancelled` in place of `submitted`.
+  The reviewer variant keeps today's first words and adds the same `(round_id <id>)` and collect sentence.
+  When the submit carries an `approves` pick, the wake adds the `Approved in form:` text that
+  `submitMessageOf` builds today, on the lines after it.
+- Collect without `round_id` with more finished forms waiting: `next` ends with
+  `<n> more finished forms wait: call collect_last_round again.` (`<n>` ≥ 1).
+- Reminder (task 07), one message per turn end that has new unreviewed holds:
+  `Worker forms wait for your review: <list>. Review each with pass_round or answer_round (before the user) or
+  release_round or return_round (after the user). This reminder comes once per form.` `<list>` is
+  `"<heading>" from <worker title> (round_id <id>)`, joined with `; `.
+
+### Boundary rules
+
+- The forms plugin and the shared service never read a managers type or slot. The managers plugin reads
+  `forms.held` and calls `FormsMainExports.sendsAtOnce`.
+- `src/shared/` code reaches plugin code only through what the plugins pass in (deps, presenters, routes).
+- Primer and audio picker pass no `sendsAtOnce` and no `wait`. Their behaviour does not change.
+- Changelog: task 08 writes every `CHANGELOG.md` line. Until task 08, `npm run lint:changelog` (part of
+  `npm run lint`) fails on each group, because the branch changes app code with no Unreleased entry. A group's
+  gate runs the other lint checks and records this one as expected. From task 08 on, the whole `npm run lint`
+  passes.
+
+## Tasks
+
+> `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
+> task document in the same change. The run is done when every box is ticked.
+
+Critical path: 01 → 02 → 03 → 05 → 07 → 08
+
+### Wave 1
+- [ ] [Popup tab strip, sign-off render](01-popup-tab-strip.md)
+
+### Wave 2
+- [ ] [Several open forms per session](02-open-forms-map.md) — after 01 (sign-off)
+- [ ] [Hold without the turn-end release](04-hold-until-reviewed.md) — after 01 (sign-off)
+- [ ] [Row mark follows popup order](06-row-mark-popup-order.md) — after 01 (sign-off)
+
+### Wave 3
+- [ ] [Sends that return at once, collect by round_id, the wake](03-send-at-once.md) — after 02
+
+### Wave 4
+- [ ] [Forms tools: wait, round_id, outcome open, sendsAtOnce](05-forms-tools.md) — after 03, 04
+
+### Wave 5
+- [ ] [Managers: send rule and review reminder](07-managers-send-rule-reminder.md) — after 04, 05
+
+### Wave 6
+- [ ] [Doc re-read](08-doc-re-read.md) — after 07
+- [ ] [Final verification](09-final-verification.md) — after 08
+
+## Run log
+
+Review base: <sha, written by wigley:make at preflight>
+
+### Groups
+### Contract changes
+### Rulings
+### Review rounds
+### Test gate
