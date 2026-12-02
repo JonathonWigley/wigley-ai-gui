@@ -1538,9 +1538,9 @@ function isQueuedChanged(
   );
 }
 
-// A pending row's slot, its row drawn, a click on it pulling the message
-// back while its input `pullsBack`; main refuses a row already sent. A row
-// that does not pull back is marked `is-kept`, which draws no pointer.
+// A pending row's slot, its row drawn, a click on it asking to pull the
+// message back (the command decides, see `pullBackQueued`). A row that does
+// not pull back is marked `is-kept`, which draws no pointer.
 function buildQueuedSlot(
   message: QueuedMessage,
   input: QueuedMessageInput,
@@ -1555,11 +1555,7 @@ function buildQueuedSlot(
     input,
     drawn: drawSlotPart(slot, input, queuedPart),
   };
-  slot.addEventListener('click', () => {
-    if (queued.input.pullsBack) {
-      queuedPart.deps.pullBack(message.id);
-    }
-  });
+  slot.addEventListener('click', () => queuedPart.deps.pullBack(message.id));
   return queued;
 }
 

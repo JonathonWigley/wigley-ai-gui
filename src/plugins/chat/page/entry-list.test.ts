@@ -1466,9 +1466,9 @@ describe('pending rows', () => {
     expect(list.focused()).toEqual(pendingStop('q1'));
   });
 
-  // Breaks if a click pulls back a row with the app's notice, which main
-  // keeps queued, or the row keeps its pointer.
-  it('pending_ClickNoticeRow_PullsNothingBackAndIsKept', () => {
+  // Breaks if a notice row keeps its pointer, or the click stops asking: the
+  // command is the one gate that decides (`pullBackQueued`).
+  it('pending_ClickNoticeRow_AsksTheCommandAndIsKept', () => {
     const { list, put, pulled } = setUpList(defaultShown());
     put(user('u1'));
     list.setQueued([
@@ -1482,7 +1482,7 @@ describe('pending rows', () => {
     row.click();
 
     expect({ pulled, kept: row.classList.contains('is-kept') }).toEqual({
-      pulled: [],
+      pulled: ['q1'],
       kept: true,
     });
   });

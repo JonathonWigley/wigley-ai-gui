@@ -287,19 +287,15 @@ export function chatCommandHandlers(
     halfPageUp: inSession((session) =>
       scrollTranscript(session, 'halfPage', -1, log),
     ),
-    // A focused pending row is pulled back, but for one with a notice, which
-    // stays; an expander in the cursor's block
-    // opens or closes alone; a focused user entry with images opens the viewer
-    // on its first image and toggles nothing; a focused activity line opens or
-    // closes, and any other focused entry toggles its expanders.
+    // A focused pending row is pulled back (a notice row stays, see
+    // `pullBackQueued`); an expander in the cursor's block opens or closes
+    // alone; a focused user entry with images opens the viewer on its first
+    // image and toggles nothing; a focused activity line opens or closes, and
+    // any other focused entry toggles its expanders.
     toggleEntry: inSession((session) => {
       const focused = session.entries.focused();
       if (focused?.kind === 'queued') {
-        if (canPullBack(focused.message)) {
-          pullBackQueued(deps, session, focused.message.id);
-        } else {
-          log(`a pending notice stays queued in ${session.name}`);
-        }
+        pullBackQueued(deps, session, focused.message.id);
         return;
       }
       const toggledBlock = session.entries.toggleFocusedBlock();
@@ -697,12 +693,20 @@ export function fillComposer(
 }
 
 // Asks main to take the queued message out of the session's queue; it
-// arrives back in `chat.returned`.
+// arrives back in `chat.returned`. The one gate of every route (a click,
+// Enter, the key and the named command): a row with the app's notice stays
+// queued and logs it. A row the state no longer holds is asked for anyway,
+// and main refuses it with a log.
 export function pullBackQueued(
   deps: Pick<ChatCommandDeps, 'channel' | 'log' | 'isStopped'>,
-  session: SessionRef,
+  session: Pick<ChatSession, 'sessionId' | 'name' | 'state'>,
   queuedId: string,
 ) {
+  const row = session.state.queued.find((queued) => queued.id === queuedId);
+  if (row !== undefined && !canPullBack(row)) {
+    deps.log(`a pending notice stays queued in ${session.name}`);
+    return;
+  }
   void deps.channel
     .invoke('pullBack', session.sessionId, queuedId)
     .catch((error: unknown) => {
