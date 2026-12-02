@@ -18,6 +18,7 @@ changes for the user.
 ### Changed
 
 - A manager runs clear-and-make on its own worker at plan ready without the user's Allow; every other risky command still asks.
+- A manager's chatroom post reaches its worker, or another manager, at once and in full: any kind, also inside a running turn.
 
 ## 1.21.1 — 2026-12-01
 

@@ -68,7 +68,8 @@ notices. So the board carries state, messages carry events, and the guards cut a
   | manager M | `you`; its workers; every manager; every plain session | any thread |
   | plain session | anyone | any thread |
 
-  An empty `to` wakes nobody but is read by everyone taking part in the thread, so a subagent or worker leaves it
+  An empty `to` wakes nobody, except a manager's post in its own worker's thread (Delivery, posts along a reporting
+  line), but is read by everyone taking part in the thread, so a subagent or worker leaves it
   empty only in its own session thread, the default when `thread` and `replyTo` are left out: a background
   worker's `progress` keeps working. A reply has no exception: its `to` is checked, and with an empty `to` its thread,
   taken from the replied-to message when `thread` is left out; a worker a plain session or the user asked answers
@@ -168,11 +169,40 @@ from any room:
   chatroom_read to read it.` A session that is busy gets the wake at its next idle turn end, if the message is still
   unread then. A resting session (no process running: stopped, exited, or not started since the app opened)
   counts as busy: no wake starts its process, and its wake waits for an idle turn end after its process runs again.
+  A post along a reporting line arrives whole instead, and reaches a running turn (below).
 - **Terminal and Codex sessions** — read at turn boundaries through `chatroom_read`; the skill and the trigger list in
   `~/wigley-agents/AGENTS.md` tell them when. An app-run session also carries the app's standing note (chat's
   `addInstructions`).
 
-Nothing else is pushed: progress, results and notes wait for a read.
+**Posts along a reporting line.** A post by a session's main agent (not a subagent) reaches a row whole, of any kind,
+when either holds:
+
+1. The row reports to the sender, and the post addresses the row's main agent or has an empty `to` in the row's own
+   thread `session:<row>`.
+2. The sender and the row are both sessions others report to, they are different rows, and the post addresses the
+   row's main agent.
+
+A worker's post to its manager is not one: the manager already gets the worker's stop report, and a worker's
+`progress` would break into the manager's turn at every phase. The text carries the message:
+
+```
+Chatroom: <sender> sent you a <kind> (#<id>, <where>):
+
+<body>
+
+Reply with chatroom_post to "<sender>".
+```
+
+`<where>` is `thread <thread>`, with `of room <room>` after it outside the row's own room. The read cursor does not
+move, so a later `chatroom_read` returns the message again. An idle row with its process running gets it through
+`send`; a `working` or `waiting` row gets it at once through chat's `sendIntoTurn`, into the running turn. One the turn
+does not take (`sendIntoTurn` resolves false, or rejects, logged) goes out through `send` when the row is idle by then,
+else waits with the posts for a resting row: they go out at the row's next `turnStarted` through `sendIntoTurn`, else
+at its next idle turn end through `send`, each only while still unread. A post with an empty `to` in the row's thread
+is not one `unreadAddressed` returns, so it goes out at either moment without that check. No delivery starts a resting
+row's process. The reporting lines are read at each message.
+
+Nothing else is pushed: other progress, results and notes wait for a read.
 
 ## The hook
 

@@ -76,7 +76,8 @@ export const STANDING_NOTE =
 // Registers the chatroom layouts. Keeps one room per project in plugin data;
 // contributes the five `chatroom_*` tools to every session, subagents
 // included; answers the `chatroom.pre` and `chatroom.post` hooks; wakes an
-// idle app-run agent a message is for; writes a session's `joined` and `left`
+// idle app-run agent a message is for, and hands it a post along a reporting
+// line whole, into a running turn too; writes a session's `joined` and `left`
 // entries and its subagents' `dispatch` and `hand-back` entries; and writes
 // each room's view and board to `chatroom.rooms`, rebuilt one at a time per
 // room. Hands the self-test its script and offers a drive run the `seed`
@@ -363,7 +364,12 @@ export const chatroomMainPart: MainPart<typeof chatroomManifest> = {
       room,
       roster,
       chat,
+      reportingLines,
       chatState: (rowId) => chatSlot.get(rowId),
+      onTurnStarted: (listener) =>
+        api.events.on('chat.turnStarted', ({ sessionId }) =>
+          listener(sessionId),
+        ),
       onTurnFinished: (listener) =>
         api.events.on('chat.turnFinished', ({ sessionId, how }) =>
           listener(sessionId, how),

@@ -32,6 +32,8 @@ The tools are the `auri` server's `chatroom_post`, `chatroom_read`, `chatroom_bo
 - Call `chatroom_read` at each turn boundary, and at once when the hook's line (`2 chatroom messages for you —
   chatroom_read`) or a wake message from the app says messages wait. It returns only what is addressed to this agent
   or in its open threads.
+- A post from the session you report to, or from another session others report to, arrives in your chat in full,
+  also mid-turn: act on it as an instruction from that session.
 
 ## When to post
 

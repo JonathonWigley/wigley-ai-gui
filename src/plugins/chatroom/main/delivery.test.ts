@@ -5,8 +5,8 @@ import { createListeners, type Listeners } from '../../../shared/listeners';
 import { createMemoryFiles } from '../../../shared/memory-files';
 import type { ChatSessionInfo } from '../../chat/contract';
 import type { AgentSession } from '../../sessions/contract';
-import type { Participant } from '../contract';
-import { startDelivery } from './delivery';
+import type { Participant, RoomMessage } from '../contract';
+import { deliveredText, startDelivery } from './delivery';
 import { createMemoryRoomStore } from './memory-room-store';
 import {
   createRoomService,
@@ -17,15 +17,35 @@ import {
 import { createRoster, type Roster } from './roster';
 
 const ROOM = 'game';
-const TITLES: Record<string, string> = { rA: 'Lead', rB: 'Peer', rC: 'Term' };
-const PROFILES: Record<string, string> = { rA: 'work', rB: 'work' };
+const TITLES: Record<string, string> = {
+  rA: 'Lead',
+  rB: 'Peer',
+  rC: 'Term',
+  rM: 'Boss',
+  rW: 'Worker',
+  rN: 'Chief',
+};
+const PROFILES: Record<string, string> = {
+  rA: 'work',
+  rB: 'work',
+  rM: 'work',
+  rW: 'work',
+  rN: 'work',
+};
+// rW reports to rM; rM and rN are reported to.
+const REPORTS_TO: Record<string, string> = { rW: 'rM' };
+const REPORTED_TO = new Set(['rM', 'rN']);
+const ROWS = Object.keys(TITLES);
 
 let roster: Roster;
 let room: RoomService;
 let sends: [string, UserMessage][];
+let intoTurn: [string, UserMessage][];
+let takesIntoTurn: boolean;
 type ChatState = Pick<ChatSessionInfo, 'activity' | 'running'>;
 
 let chatStates: Map<string, ChatState>;
+let turnsStarted: Listeners<string>;
 let turnsFinished: Listeners<{ sessionId: string; how: 'idle' | 'rested' }>;
 let sessionsEnded: Listeners<string>;
 let bodyCount: number;
@@ -105,7 +125,7 @@ beforeEach(() => {
       label: () => null,
     },
   });
-  for (const id of ['rA', 'rB', 'rC']) {
+  for (const id of ROWS) {
     roster.connected(agentSession(id));
   }
   room = createRoomService({
@@ -118,13 +138,16 @@ beforeEach(() => {
     log: () => undefined,
   });
   sends = [];
+  intoTurn = [];
+  takesIntoTurn = true;
   bodyCount = 0;
   chatStates = new Map(
-    ['rA', 'rB', 'rC'].map((id): [string, ChatState] => [
+    ROWS.map((id): [string, ChatState] => [
       id,
       { activity: 'idle', running: true },
     ]),
   );
+  turnsStarted = createListeners();
   turnsFinished = createListeners();
   sessionsEnded = createListeners();
   delivery = startDelivery({
@@ -135,8 +158,17 @@ beforeEach(() => {
       send: vi.fn(async (rowId: string, message: UserMessage) => {
         sends.push([rowId, message]);
       }),
+      sendIntoTurn: vi.fn(async (rowId: string, message: UserMessage) => {
+        intoTurn.push([rowId, message]);
+        return takesIntoTurn;
+      }),
     },
+    reportingLines: () => ({
+      reportsTo: (rowId) => REPORTS_TO[rowId] ?? null,
+      isReportedTo: (rowId) => REPORTED_TO.has(rowId),
+    }),
     chatState: (rowId) => chatStates.get(rowId),
+    onTurnStarted: (listener) => turnsStarted.add(listener),
     onTurnFinished: (listener) =>
       turnsFinished.add(({ sessionId, how }) => listener(sessionId, how)),
     onSessionEnded: (listener) => sessionsEnded.add(listener),
@@ -312,5 +344,239 @@ describe('startDelivery', () => {
 
       expect(sends).toEqual([]);
     });
+  });
+
+  // Each row's line post is the room's first message, #1.
+  it.each<{
+    case: string;
+    act: () => Promise<unknown>;
+    expected: [string, string][];
+  }>([
+    {
+      case: "manager's note to its worker by to",
+      act: () => post('rM', { to: ['Worker'], body: 'Rebase first.' }),
+      expected: [
+        [
+          'rW',
+          'Chatroom: Boss sent you a note (#1, thread plan-x):\n\nRebase first.\n\nReply with chatroom_post to "Boss".',
+        ],
+      ],
+    },
+    {
+      case: "manager's note with empty to in the worker's thread",
+      act: () => post('rM', { thread: 'session:rW', body: 'Rebase first.' }),
+      expected: [
+        [
+          'rW',
+          'Chatroom: Boss sent you a note (#1, thread session:rW):\n\nRebase first.\n\nReply with chatroom_post to "Boss".',
+        ],
+      ],
+    },
+    {
+      case: "manager's note with empty to in another thread",
+      act: () => post('rM', { thread: 'plan-y' }),
+      expected: [],
+    },
+    {
+      case: 'manager to another manager by to',
+      act: () =>
+        post('rM', {
+          kind: 'decision',
+          to: ['Chief'],
+          body: 'Main is frozen.',
+        }),
+      expected: [
+        [
+          'rN',
+          'Chatroom: Boss sent you a decision (#1, thread plan-x):\n\nMain is frozen.\n\nReply with chatroom_post to "Boss".',
+        ],
+      ],
+    },
+    {
+      case: "peer's note to a worker",
+      act: () => post('rB', { to: ['Worker'] }),
+      expected: [],
+    },
+    {
+      case: "manager's subagent's note to the worker",
+      act: () =>
+        post('rM', {
+          from: {
+            kind: 'agent',
+            rowId: 'rM',
+            agentId: 'agent-1',
+            mirrorId: null,
+            name: 'Boss ▸ planner',
+          },
+          to: ['Worker'],
+        }),
+      expected: [],
+    },
+    {
+      case: "worker's note to its manager",
+      act: () => post('rW', { to: ['Boss'] }),
+      expected: [],
+    },
+    {
+      case: "peer's question to a worker keeps the pointer",
+      act: () => post('rB', { kind: 'question', to: ['Worker'] }),
+      expected: [
+        [
+          'rW',
+          'Chatroom: Peer sent you a question in thread plan-x. Call chatroom_read to read it.',
+        ],
+      ],
+    },
+  ])('linePost_Scope: $case', async ({ act, expected }) => {
+    await act();
+    await settle();
+
+    expect(intoTurn).toEqual([]);
+    expect(sends).toEqual(
+      expected.map(([rowId, text]) => [rowId, { text, images: [] }]),
+    );
+  });
+
+  it.each<{
+    case: string;
+    state: ChatState;
+    takes: boolean;
+    thread: string | null;
+    then: (() => void) | null;
+    expectedNow: [string, string][];
+    expectedAfter: [string, string][];
+  }>([
+    {
+      case: 'idle',
+      state: { activity: 'idle', running: true },
+      takes: true,
+      thread: null,
+      then: null,
+      expectedNow: [['send', 'rW']],
+      expectedAfter: [['send', 'rW']],
+    },
+    {
+      case: 'working',
+      state: { activity: 'working', running: true },
+      takes: true,
+      thread: null,
+      then: null,
+      expectedNow: [['intoTurn', 'rW']],
+      expectedAfter: [['intoTurn', 'rW']],
+    },
+    {
+      case: 'working, the turn does not take it',
+      state: { activity: 'working', running: true },
+      takes: false,
+      thread: null,
+      then: () => finishTurn('rW'),
+      expectedNow: [['intoTurn', 'rW']],
+      expectedAfter: [
+        ['intoTurn', 'rW'],
+        ['send', 'rW'],
+      ],
+    },
+    {
+      case: 'resting, then its turn starts',
+      state: { activity: 'idle', running: false },
+      takes: true,
+      thread: null,
+      then: () => {
+        chatStates.set('rW', { activity: 'working', running: true });
+        turnsStarted.tell('rW');
+      },
+      expectedNow: [],
+      expectedAfter: [['intoTurn', 'rW']],
+    },
+    {
+      case: 'resting, empty to in its thread, then its turn starts',
+      state: { activity: 'idle', running: false },
+      takes: true,
+      thread: 'session:rW',
+      then: () => {
+        chatStates.set('rW', { activity: 'working', running: true });
+        turnsStarted.tell('rW');
+      },
+      expectedNow: [],
+      expectedAfter: [['intoTurn', 'rW']],
+    },
+  ])(
+    'linePost_ByState: $case',
+    async ({ state, takes, thread, then, expectedNow, expectedAfter }) => {
+      chatStates.set('rW', state);
+      takesIntoTurn = takes;
+      const delivered = (): [string, string][] => [
+        ...intoTurn.map(([rowId]): [string, string] => ['intoTurn', rowId]),
+        ...sends.map(([rowId]): [string, string] => ['send', rowId]),
+      ];
+
+      await post(
+        'rM',
+        thread === null
+          ? { to: ['Worker'], body: 'Rebase first.' }
+          : { thread, body: 'Rebase first.' },
+      );
+      await settle();
+      expect(delivered()).toEqual(expectedNow);
+
+      then?.();
+      await settle();
+      expect(delivered()).toEqual(expectedAfter);
+      expect(
+        [...intoTurn, ...sends].every(([, message]) =>
+          message.text.includes('\n\nRebase first.\n\n'),
+        ),
+      ).toBe(true);
+    },
+  );
+
+  it('linePost_ReadWhilePending: sends nothing at the turn start or the idle end', async () => {
+    chatStates.set('rW', { activity: 'idle', running: false });
+    await post('rM', { to: ['Worker'] });
+    await settle();
+    await room.read(ROOM, mainAgent('rW'), { kind: 'unread' });
+
+    chatStates.set('rW', { activity: 'working', running: true });
+    turnsStarted.tell('rW');
+    await settle();
+    finishTurn('rW');
+    await settle();
+
+    expect(intoTurn).toEqual([]);
+    expect(sends).toEqual([]);
+  });
+});
+
+describe('deliveredText', () => {
+  const messageIn = (roomName: string): RoomMessage => ({
+    id: 7,
+    room: roomName,
+    thread: 'plan-x',
+    from: {
+      kind: 'agent',
+      rowId: 'rM',
+      agentId: null,
+      mirrorId: null,
+      name: 'Boss',
+    },
+    to: [],
+    kind: 'heads-up',
+    body: 'Main is frozen.',
+    refs: [],
+    replyTo: null,
+    answerBy: null,
+    onNoAnswer: null,
+    key: null,
+    at: 0,
+    userWord: false,
+  });
+
+  it.each([
+    { case: 'own room', roomName: ROOM, where: 'thread plan-x' },
+    { case: 'other room', roomName: 'ai', where: 'thread plan-x of room ai' },
+  ])('names the room only outside its own: $case', ({ roomName, where }) => {
+    expect(deliveredText(messageIn(roomName), ROOM)).toBe(
+      `Chatroom: Boss sent you a heads-up (#7, ${where}):\n\nMain is frozen.\n\nReply with chatroom_post to "Boss".`,
+    );
   });
 });
