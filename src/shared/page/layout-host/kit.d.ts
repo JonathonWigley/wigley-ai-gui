@@ -111,6 +111,81 @@ export interface PromptActionInput {
   label: string;
 }
 
+// `article.ui-finding-card`: one factory or hill-climb finding, in the shape the factory skill's `card.md` § Card
+// settles. An empty string counts as absent in every text field; `before` and `after` are `[passed, runs]`, null for an
+// arm with no result.
+export interface FindingCardInput {
+  headline: string;
+  changes: FindingChanges;
+  why: FindingWhy;
+  performance: FindingPerformance;
+  confidence: FindingConfidence | null;
+  risk: string | null;
+  sources: FindingSources;
+}
+export interface FindingChanges {
+  today: readonly string[];
+  after: readonly FindingAfterLine[];
+}
+export interface FindingAfterLine {
+  text: string;
+  isNew: boolean;
+}
+export interface FindingWhy {
+  problem: string;
+  seen: string;
+}
+export type FindingPerformance =
+  | { kind: 'trial'; stale: boolean; rows: readonly FindingTrialRow[] }
+  | {
+      kind: 'untested';
+      stale: boolean;
+      line: string;
+      wouldShow: string | null;
+    }
+  | {
+      kind: 'pairwise';
+      stale: boolean;
+      line: string;
+      rows: readonly FindingPairwiseRow[];
+    };
+export interface FindingTrialRow {
+  case: string;
+  model: string | null;
+  role: 'improve' | 'hold';
+  before: readonly [number, number] | null;
+  after: readonly [number, number] | null;
+}
+export interface FindingPairwiseRow {
+  case: string;
+  wins: number;
+  ties: number;
+  n: number;
+}
+export interface FindingConfidence {
+  level: 'low' | 'medium' | 'high';
+  why: string;
+}
+export interface FindingSources {
+  decision: string | null;
+  edits: readonly FindingEdit[];
+  draftText: string | null;
+  occurrences: readonly FindingOccurrence[];
+  notChecked: readonly string[];
+  disprove: string | null;
+  counts: readonly string[];
+}
+export interface FindingEdit {
+  path: string;
+  old: string;
+  new: string;
+}
+export interface FindingOccurrence {
+  date: string;
+  note: string;
+  isNew: boolean;
+}
+
 // Every part appends itself to `parent` and returns what it appended, except where its comment says otherwise.
 export interface BaseKit {
   el(
@@ -192,6 +267,9 @@ export interface BaseKit {
     values: readonly number[],
     tone: MeterTone,
   ): HTMLElement;
+  // `article.ui-finding-card`: one finding's headline, What changes, Why, Performance beside Confidence, Risk and revert,
+  // and its Sources folded shut.
+  findingCard(parent: HTMLElement, input: FindingCardInput): HTMLElement;
   // `.ui-row`: a list or tree row. The app sets `is-selected` and `is-cursor` on the rows it keeps the cursor on.
   row(parent: HTMLElement, options: KitRowOptions): HTMLElement;
   // `p.ui-empty`: one line saying what to do, then `hint`, the key or action that does it.

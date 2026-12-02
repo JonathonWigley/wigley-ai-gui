@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- The findings card: a shared primitive every layout draws with `kit.findingCard`, showing a factory or hill-climb finding's change, why, performance, confidence, risk and folded sources. The gallery shows its three kinds.
+
 ## 1.21.1 — 2026-12-01
 
 ### Fixed
