@@ -62,9 +62,8 @@ each change with one `intake` call when it happens, and read the list back with 
 keep in your head or re-send whole drifts; the ledger does not. With no domain, the standing checklist (step 5) is the
 ledger.
 
-1. **Triage, then capture.** Before each reply, read every user message of the turn and sort each request in it as an
-   ask, an information question or a "should we". Answer an information question and record nothing. Record each ask,
-   and each "should we" you answer yes, before you act on it, one item per request:
+1. **Triage, then capture.** Before each reply, read every user message of the turn and sort each request in it by
+   What counts. Record each initiative before you act on it, one item per request:
    `intake add <ledger> --request "<one self-contained sentence>" --route <route> [--owner <who>] [--source <message ref>]`.
    A message with two asks makes two items.
 2. **Route** each item to one of these:
