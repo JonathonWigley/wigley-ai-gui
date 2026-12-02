@@ -10,7 +10,14 @@ import {
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
 import { createSlotStore } from '../../../shared/state/slot-store';
-import { type ChatMainExports, chatMainKey } from '../../chat/contract';
+import { MAIN_AGENT_ID } from '../../../contracts/agent';
+import {
+  type ChatMainExports,
+  type ChatSessionInfo,
+  chatEntriesSlot,
+  chatMainKey,
+  chatSessionSlot,
+} from '../../chat/contract';
 import {
   type PresenterRoute,
   type SessionRow,
@@ -108,8 +115,9 @@ interface PartOptions {
 }
 
 // The part on the harness over a fake sessions that records each presenter route and counts each `changed()`, and a
-// fake chat whose `restored()` settles at `restored.resolve()`. The `changed()` count starts at 0 after a restart.
-// `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, ….
+// fake chat whose `restored()` settles at `restored.resolve()` and whose `sendIntoTurn` records each message and
+// joins the turn. The `changed()` count starts at 0 after a restart. `enterDemo` enters the live `managers.section`
+// step, its launches handing out `d1`, `d2`, ….
 async function startPart(options: PartOptions = {}) {
   const state = createSlotStore(() => undefined);
   const rows = state.publish(sessionsRowsSlot);
@@ -117,6 +125,8 @@ async function startPart(options: PartOptions = {}) {
     rows.set(rowId, sessionRow(rowId, TITLES[rowId] ?? null));
   }
   const routes: ((ownerSessionId: string) => PresenterRoute | null)[] = [];
+  // Each `sendIntoTurn` call, as [session id, text].
+  const intoTurn: [string, string][] = [];
   let changes = 0;
   const restored = deferred<void>();
   const heldRead = deferred<void>();
@@ -140,11 +150,20 @@ async function startPart(options: PartOptions = {}) {
                 dispose: () => undefined,
               });
             },
+            closeRefusal: () => null,
+            project: () => 'app',
           }) as unknown as SessionsMainExports,
       ),
       fakeDependency(
         chatMainKey,
-        () => ({ restored: () => restored.promise }) as unknown as ChatMainExports,
+        () =>
+          ({
+            restored: () => restored.promise,
+            sendIntoTurn: async (sessionId: string, message: { text: string }) => {
+              intoTurn.push([sessionId, message.text]);
+              return true;
+            },
+          }) as unknown as ChatMainExports,
       ),
     ],
   });
@@ -166,8 +185,10 @@ async function startPart(options: PartOptions = {}) {
   const slot = harness.state.read(managersStateSlot, 'test');
   return {
     harness,
+    state,
     rows,
     restored,
+    intoTurn,
     heldRead,
     route: (ownerSessionId: string) => {
       const latest = routes.at(-1);
@@ -542,6 +563,33 @@ describe('managersMainPart', () => {
       },
     );
     expect(parsed(await part.fileAfterStop())).toEqual(LINKED);
+  });
+
+  // Breaks if `chat.turnFinished` is not wired to the stop report.
+  it('stopReport_TurnFinishedOfAWorker_SendsItsManager', async () => {
+    const part = await startPart({
+      rows: ['m', 'w'],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    part.state
+      .publish(chatSessionSlot)
+      .set('m', { running: true } as ChatSessionInfo);
+    part.state.publish(chatEntriesSlot).put('w', {
+      kind: 'assistant',
+      id: 'reply-1',
+      at: 0,
+      agentId: MAIN_AGENT_ID,
+      text: 'Done.',
+      streaming: false,
+      raw: [],
+    });
+
+    await part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle' });
+
+    expect(part.intoTurn).toEqual([
+      ['m', expect.stringMatching(/^Worker "[\s\S]*\n> Done\.\n/)],
+    ]);
   });
 
   it('unreadableFile_NeverOverwritten', async () => {

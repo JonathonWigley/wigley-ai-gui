@@ -1218,6 +1218,37 @@ describe('createSessionList', () => {
     expect(list.closeSession(id, false)).toBeNull();
   });
 
+  // Breaks if the query closes the row or answers past the first refusal.
+  it.each<{
+    given: string;
+    guards: ((sessionId: string) => string | null)[];
+    refusal: string | null;
+  }>([
+    { given: 'no guard', guards: [], refusal: null },
+    {
+      given: 'a guard allowing and one refusing',
+      guards: [() => null, () => 'refused'],
+      refusal: 'refused',
+    },
+  ])(
+    'closeRefusal_AsksTheGuardsAndClosesNothing: $given',
+    ({ guards, refusal }) => {
+      const { list, emitted } = setUp();
+      const id = connectWithRow(list, info('/work/x')).session.id;
+      for (const guard of guards) {
+        list.addCloseGuard(guard);
+      }
+
+      const answer = list.closeRefusal(id);
+
+      expect({
+        answer,
+        rows: list.state().rows.map((row) => row.sessionId),
+        closed: emitted.filter(([event]) => event === 'closed'),
+      }).toEqual({ answer: refusal, rows: [id], closed: [] });
+    },
+  );
+
   it('keeps a row while one registration of the same guard remains', () => {
     const { list } = setUp();
     const id = connectWithRow(list, info('/work/x')).session.id;

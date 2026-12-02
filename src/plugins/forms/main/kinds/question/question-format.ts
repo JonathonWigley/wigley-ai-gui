@@ -25,11 +25,8 @@ import {
   requireText,
 } from '../fields';
 import type { AnswerSubject } from '../item-format';
-import {
-  cutToCodePoints,
-  REVIEW_CHOICE_MAX,
-  REVIEW_RATIONALE_MAX,
-} from '../../mcp-wording';
+import { cutToCodePoints } from '../../../../../shared/cut-to-code-points';
+import { REVIEW_CHOICE_MAX, REVIEW_RATIONALE_MAX } from '../../mcp-wording';
 import { isJsonObject } from '../../../../../shared/json';
 
 const QUESTION_FIELDS = [

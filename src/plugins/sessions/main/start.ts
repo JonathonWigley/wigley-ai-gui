@@ -357,6 +357,7 @@ export const sessionsMainPart: MainPart<typeof sessionsManifest> = {
       project: (sessionId) => list.project(sessionId),
       addCloseGuard: (mayClose, cancelHold) =>
         list.addCloseGuard(mayClose, cancelHold),
+      closeRefusal: (sessionId) => list.closeRefusal(sessionId),
       addToolCallGuard: (guard) => list.addToolCallGuard(guard),
       addHookHandler: (name, handler) => routes.add(name, handler),
       setTitle: (sessionId, source, title) =>

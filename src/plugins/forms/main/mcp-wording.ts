@@ -22,15 +22,6 @@ export const ROUND_ANSWER_TOOL = 'answer_round';
 export const REVIEW_CHOICE_MAX = 80;
 export const REVIEW_RATIONALE_MAX = 200;
 
-// `text` cut to `max` code points, its last one replaced by `…`, when longer.
-export function cutToCodePoints(text: string, max: number): string {
-  const points = Array.from(text);
-  if (points.length <= max) {
-    return text;
-  }
-  return `${points.slice(0, max - 1).join('')}…`;
-}
-
 const NEXT_ON_DRAFT =
   `The user has not submitted yet. Call ${ROUND_COLLECT_TOOL} to keep ` +
   'waiting. Do not re-ask these questions and do not open a second form.';

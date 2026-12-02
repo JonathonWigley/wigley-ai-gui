@@ -25,7 +25,8 @@ import {
   isFindingAction,
 } from '../../../finding-pick';
 import { isAnswered } from '../../../item-response';
-import { cutToCodePoints, REVIEW_CHOICE_MAX } from '../../mcp-wording';
+import { cutToCodePoints } from '../../../../../shared/cut-to-code-points';
+import { REVIEW_CHOICE_MAX } from '../../mcp-wording';
 import { BUILT_IN_KIND_SPECS } from '../../../item-kinds';
 import {
   addNotesAndDontAsk,

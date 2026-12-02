@@ -368,6 +368,10 @@ export interface SessionsMainExports {
     mayClose: (sessionId: string) => string | null,
     cancelHold?: (sessionId: string) => void,
   ): Disposable;
+  // Asks every close guard about `sessionId`, in registration order, and closes nothing: the first guard's reason, or
+  // null when every guard allows a close. A plugin reads it to learn whether a session holds something open, such as
+  // a shown form.
+  closeRefusal(sessionId: string): string | null;
   // Every call of a contributed tool, from a connected session, an owned one or
   // its joined relay, asks each guard in registration order, one at a time,
   // awaiting each answer before asking the next; every guard sees every call,

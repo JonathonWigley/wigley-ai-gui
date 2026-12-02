@@ -1038,6 +1038,9 @@ export function createSessionList(deps: SessionListDeps): SessionList {
       }
       closeRow(sessionId);
     },
+    closeRefusal(sessionId) {
+      return firstRefusal(sessionId);
+    },
     addCloseGuard(mayClose, cancelHold) {
       const guard = { mayClose, cancelHold };
       closeGuards.add(guard);

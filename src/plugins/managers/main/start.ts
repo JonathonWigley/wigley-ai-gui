@@ -5,7 +5,13 @@ import type {
 } from '../../../contracts/plugin';
 import { errorText } from '../../../shared/error-text';
 import { createSerialQueue } from '../../../shared/serial-queue';
-import { type ChatMainEvents, chatMainKey } from '../../chat/contract';
+import {
+  type ChatMainEvents,
+  chatEntriesSlot,
+  chatMainKey,
+  chatSessionSlot,
+} from '../../chat/contract';
+import { formsHeldSlot } from '../../forms/contract';
 import {
   editableTitle,
   type SessionRow,
@@ -13,6 +19,7 @@ import {
   sessionsMainKey,
   sessionsRowsSlot,
 } from '../../sessions/contract';
+import { workflowFlowsSlot } from '../../workflow/contract';
 import {
   EMPTY_MANAGERS_STATE,
   type ManagersChannel,
@@ -38,6 +45,7 @@ import {
 import { createManagersStore } from './managers-store';
 import { MANAGER_REVIEW_NOTE } from './review-note';
 import { managersSelfTestScript } from './selftest-script';
+import { createStopReports } from './stop-reports';
 
 type ManagersApi = MainApi<
   typeof managersManifest,
@@ -65,9 +73,10 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 // tag, attach and answers-switch calls, a launch whose starter is a manager, and the close of either row of a link
 // each change them, one at a time after the file's load, so no change lands on the empty state and is lost to the
 // load. Once chat's restore ends it drops the links of rows gone since the last run. Registers the presenter route
-// that sends a worker's forms to its manager. A file it cannot read is never written in that run. Registers the
-// layouts and hands the self-test its tag, attach, fold and answers script. The demo step's managers and links join
-// the slot and the route over the real ones, never the file: a close or the prune acts on the real state only, and a
+// that sends a worker's forms to its manager. Sends a running manager a report each time one of its workers stops, read
+// from the real state at once. A file it cannot read is never written in that run. Registers the layouts and hands
+// the self-test its tag, attach, fold and answers script. The demo step's managers and links join the slot and the
+// route over the real ones, never the file: a close, the prune or a stop report acts on the real state only, and a
 // page call naming a demo row is refused.
 export const managersMainPart: MainPart<typeof managersManifest> = {
   manifest: managersManifest,
@@ -310,6 +319,19 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     };
     api.events.on('sessions.closed', closed);
     api.events.on('chat.sessionClosed', closed);
+
+    const reports = createStopReports({
+      state: () => real,
+      chat,
+      chatSessions: api.state.read(chatSessionSlot),
+      entries: api.state.read(chatEntriesSlot),
+      held: api.state.read(formsHeldSlot),
+      flows: api.state.read(workflowFlowsSlot),
+      sessions,
+      title: titleOf,
+      log,
+    });
+    api.events.on('chat.turnFinished', (event) => reports.finished(event));
 
     rows.on((rowId, row) => {
       if (row !== undefined && isHeld(published, rowId)) {
