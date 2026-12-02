@@ -159,6 +159,7 @@
 
 .ui-finding-card-draft {
   margin: 0;
+  overflow-x: auto;
   white-space: pre-wrap;
 }
 

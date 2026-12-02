@@ -132,8 +132,13 @@ export function demoSelfTestScript(deps: DemoSelfTestDeps): SelfTestScript {
   return {
     pageBinds: [],
     settings: { demo: { autoplaySeconds: 1 } },
-    // The status bar caption cuts its text with an ellipsis.
-    scrollsItself: ['.demo-caption-text'],
+    // The status bar caption cuts its text with an ellipsis, and the finding
+    // card's diff and draft scroll in their own box, as code blocks do.
+    scrollsItself: [
+      '.demo-caption-text',
+      '.ui-finding-card-diff',
+      '.ui-finding-card-draft',
+    ],
     open(run) {
       deps.open(run);
       return {
