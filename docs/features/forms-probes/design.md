@@ -26,7 +26,7 @@ about what the user would have chosen alone. The app therefore turns a small, ra
 would choose unprompted, a format A/B shows which card shape leads to better decisions, a settle audit checks
 decisions the agent would have taken alone, and a repeat measures how consistent the user is with themselves.
 
-A good outcome: probes cost the user a few cards a week, every probe is honest about being one, and every saved
+A good outcome: probes cost the user a few cards a week, only the settle audit says it is one, since a label on the blind, format or repeat card would change the pick it measures (a labelled repeat would void test-retest), and every saved
 probe carries enough to be read as a test later without guessing what the card showed.
 
 ## Shape
@@ -38,8 +38,8 @@ agent ── ask_round: questions{…, kind?, choice_reasons?, settle_audit?}
 forms main: question parser ── the three fields are optional; a question without them is as today
           │
           ▼
-probes.ts  draw(settings, rng, questions, recent saved rounds) ──▶ one assignment per question
-          │                                                         (+ at most one repeat card)
+probes.ts  drawProbes(settings, rng, questions, every saved form) ──▶ the probed questions
+          │                                                         (+ at most one repeat card, and the settle-audit-due flag)
           ▼
 form page: question card
    ├─ blind / settle audit  recommendation hidden ──▶ first pick ──▶ reveal ──▶ Keep / Switch
@@ -85,7 +85,7 @@ of their own.
 
 - **Blind first pick.** The card draws the summary, the context and the choices, with no Recommended tag, no
   rationale and no choice reasons, so Accept has nothing to take. Once the user picks, the card reveals the agent's
-  pick and its rationale and offers Keep and Switch. The first pick and the reveal time are saved; the final pick is
+  pick and its rationale and offers Keep and Switch, shown only while the first pick differs from the agent's and never after Keep. The first pick and the reveal time are saved; the final pick is
   the answer as on any card.
 - **Format A/B.** The card draws normally in one of two arms: `reasons_recommended`, the rationale under the
   recommended choice only (today's card), or `reasons_all`, each choice's line from `choice_reasons` under it and the

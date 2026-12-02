@@ -786,13 +786,13 @@ describe('card kit', () => {
       probe: 'settle_audit',
       draw: { probe: 'settle_audit', arm: 'blind' },
       overrides: {
-        settle_audit: { would_pick: 3, rule: 'Settle internals alone' },
+        settle_audit: { would_pick: 2, rule: 'Settle internals alone' },
       },
-      agentPick: 3,
+      agentPick: 2,
       revealed: {
-        recommended: [3],
-        tagged: [3],
-        reasons: [[3, 'Rule', 'Settle internals alone']],
+        recommended: [2],
+        tagged: [2],
+        reasons: [[2, 'Rule', 'Settle internals alone']],
         chips: ['The agent would have settled this'],
       },
       offered: ['Keep', 'Switch'],

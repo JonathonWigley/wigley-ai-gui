@@ -187,7 +187,7 @@ Notices ride in a form already being sent. With no form to send, they go in the 
 The app turns a few questions into **probes**, cards drawn another way so the user's picks can test the agent's
 skills later: a blind card that hides the recommendation until the user picks, a card with a reason under every
 choice, and now and then an old question asked again. The app alone chooses them, by chance, from its settings and
-each question's `kind`, and only in a session where the user has been writing notes on earlier forms (cancelled,
+each question's `kind`, and only in a session where the user has written notes or notice comments on at least two items of earlier forms (cancelled,
 open and auto-answered forms count for nothing). Write every form the same whether or not a probe may come;
 never ask for, steer toward or avoid one.
 

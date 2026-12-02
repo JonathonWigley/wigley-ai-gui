@@ -211,6 +211,13 @@
   display: inline;
 }
 
+/* The settle audit's chip is a nowrap `ui-tag`: it wraps inside the row
+   instead of clipping at narrow widths. */
+:where(.form-tab) .blind-reveal > .ui-tag {
+  min-width: 0;
+  white-space: normal;
+}
+
 /* A blind card's reveal row under its choices, lined up under their text as
    a reason is: the settle audit's chip, then Keep and Switch. */
 :where(.form-tab) .blind-reveal {

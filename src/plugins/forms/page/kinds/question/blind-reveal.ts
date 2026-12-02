@@ -10,17 +10,12 @@ import {
   type ReasonDeps,
 } from '../card-parts';
 
-export { blindProbeOf } from '../../../contract';
-
 const SETTLE_AUDIT_CHIP = 'The agent would have settled this';
 
-// The choice the agent would take on a blind question: a settle audit's
-// would-be pick, else its recommendation.
-export function agentPickOf(question: Question, probe: SavedProbe): number {
-  const isSettleAudit = probe.probe === 'settle_audit';
-  return isSettleAudit && question.settle_audit !== undefined
-    ? question.settle_audit.would_pick
-    : question.recommend;
+// The choice the agent would take on a blind question: its recommendation
+// (a settle audit's would-be pick always equals it).
+export function agentPickOf(question: Question): number {
+  return question.recommend;
 }
 
 // Whether blind question `index` (0-based) has its first pick recorded, so
@@ -52,7 +47,7 @@ export function buildRevealPart(
   probe: SavedProbe,
   deps: RevealDeps,
 ): (round: RoundState) => void {
-  const agentPick = agentPickOf(question, probe);
+  const agentPick = agentPickOf(question);
   const entry = choiceList.entries[agentPick - 1];
   const recommendedTag = appendRecommendedTag(choiceList.picks[agentPick - 1]);
   const isSettleAudit = probe.probe === 'settle_audit';

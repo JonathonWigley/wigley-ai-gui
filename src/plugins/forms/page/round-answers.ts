@@ -7,9 +7,10 @@ import type {
   KindPick,
   PageKind,
 } from '../contract';
+import { blindProbeOf } from '../contract';
 import { isResponded } from '../item-response';
 import { drawnActionWord } from './kinds/finding/verdict';
-import { blindProbeOf, isRevealed } from './kinds/question/blind-reveal';
+import { isRevealed } from './kinds/question/blind-reveal';
 import {
   type AnswerableItem,
   answerableItems,

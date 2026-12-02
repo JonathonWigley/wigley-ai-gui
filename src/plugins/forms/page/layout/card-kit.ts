@@ -13,12 +13,13 @@ import {
 } from '../../../../shared/page/markdown-mount';
 import { sectionHeader } from '../../../../shared/page/ui/section-header';
 import { tag as tagPart } from '../../../../shared/page/ui/tag';
-import type {
-  ItemKind,
-  KindBox,
-  PageKind,
-  Question,
-  Round,
+import {
+  blindProbeOf,
+  type ItemKind,
+  type KindBox,
+  type PageKind,
+  type Question,
+  type Round,
 } from '../../contract';
 import {
   type FormsCommandName,
@@ -64,7 +65,6 @@ import {
 } from '../kinds/card-parts';
 import {
   agentPickOf,
-  blindProbeOf,
   buildRevealPart,
 } from '../kinds/question/blind-reveal';
 import type {
@@ -656,7 +656,7 @@ function buildQuestionKit(
             switchToAgentPick: chooseRunner(
               card,
               kit,
-              agentPickOf(question, blind),
+              agentPickOf(question),
             ),
             pickOf: (current) => pickNumber(current, item),
           }),

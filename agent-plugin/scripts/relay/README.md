@@ -442,7 +442,7 @@ the settle-audit flow.
   question's `kind` and `choice_reasons`, and the session's earlier saved forms. A caller never asks for or avoids a
   probe.
 - **Blind** — kinds `design`, `architecture`, `scope` and `triage`. The card hides the recommendation and the
-  rationale until the user picks, then shows the agent's pick with Keep and Switch.
+  rationale until the user picks, then shows the agent's pick with Keep and Switch, which show only while the user's first pick differs from the agent's and never after Keep.
 - **Format** — kinds `scope` and `triage` with `choice_reasons`, on a question not drawn blind. The card draws the
   rationale under the recommended choice only (`reasons_recommended`) or a reason under every choice (`reasons_all`).
 - **Settle audit** — a question carrying `settle_audit`, always drawn blind: its reveal shows the rule the agent
