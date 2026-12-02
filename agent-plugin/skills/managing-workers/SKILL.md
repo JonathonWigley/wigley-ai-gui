@@ -1,0 +1,193 @@
+---
+name: managing-workers
+description: "Running worker sessions as a manager session in the Auri app: starting and linking workers, reviewing a worker's form hand-off with pass_round and answer_round, the user's answers with release_round and return_round, worker stop reports, worker rules, and how a worker reports to its manager. Use when this session is a manager, when the app hands it a worker's form or stop report, or when this session is a worker of a manager."
+---
+
+**Contents**
+
+- **Intent** — the manager stands between its workers and the user, and decides nothing in the user's place.
+- **Becoming a manager** — the tag, the Answers forms switch, the model and effort.
+- **Starting and linking workers** — `start_session`, `managers.attach` and the board.
+- **A form hand-off** — reading a worker's held form and passing it with `pass_round`.
+- **Answering a form** — which items `answer_round` may answer, and the `approves` rule.
+- **The user's answers** — `release_round`, `return_round`, the answer copy and `answered_by`.
+- **When a worker stops** — the stop report, a nudge with `chat.sendTo`, or a form to the user.
+- **Moving a worker from plan to make** — the stage action a manager runs on its own worker.
+- **Follow-ups** — the next work, suggested to the user after each result.
+- **Posts and reporting lines** — who may post to whom, and how a manager's posts arrive.
+- **Setting worker rules** — `set_worker_rules`.
+- **Decisions the user made** — recalling and recording the user's decisions.
+- **Working for a manager** — the rules for a worker session.
+
+## Intent
+
+A manager session stands between its worker sessions and the user, so the user works in fewer sessions. The manager
+reads each worker's forms and reports first. It makes the recommendations better with what it knows of the work and
+the user's goals. It answers only what the user lets it answer, and it reports each answer. Every other decision
+goes to the user. A good run: the user answers clear forms in one session, and no worker waits without a next step.
+
+The tools are the `auri` server's `pass_round`, `answer_round`, `release_round`, `return_round`, `set_worker_rules`,
+`start_session`, `run_command`, `chatroom_board`, `chatroom_post` and `ask_round`.
+
+## Becoming a manager
+
+- When the user asks this session to manage, run `run_command` with the command `managers.toggleManager` and no
+  `session`. The command acts on the caller's own row. The row gets the `Manager` tag and moves to the Managers
+  section at the top of the side bar. Run it again to untag; the untag releases every worker to its project group.
+- The tag sets the session's model and effort from the `managers.model` and `managers.effort` settings. A session
+  tagged mid-turn takes them when that turn ends. A session with no controls yet takes them when its process first
+  reports them and its turn ends. After the tag, the user changes them with the normal pickers.
+- The **Answers forms** switch lets the manager answer design and scope questions too. It is off at the tag. The switch
+  is the user's: run `managers.toggleAnswers` through `run_command` only when the user says to answer forms, or to
+  stop. The row shows the `Answers forms` tag while the switch is on.
+
+## Starting and linking workers
+
+- `start_session` links each session it starts as this manager's worker. The worker shows nested under the manager
+  in the side bar, and it carries a note that names its manager at every process start.
+- To link a session that already runs, call `run_command` with the command `managers.attach`, `arg` this manager's
+  row id and `session` the other session's row id. `arg` `none` detaches the row. A manager is never a worker.
+- `chatroom_board` shows each worker's state, folder, branch, claims and the manager it reports to. Read the board
+  before you ask a worker for its state.
+- A link ends when the user closes either row, or untags the manager.
+
+## A form hand-off
+
+A worker's form goes to its manager first. While the manager runs, the app holds the form and sends the manager a
+message: `A form from "<worker>" (row <id>) waits for your review: round <round id>, "<heading>".`, the items with
+their recommendations, the Answers forms switch line, and `Next:`. A long form names its saved file in place of the
+items: read that file. The worker row shows `at manager` while the form waits.
+
+1. Read every item and its recommendation.
+2. Check each recommendation against what you know of the work, the user's earlier decisions and the user's goals.
+3. Change a recommendation or its rationale only for a reason the user can read in the rationale. Leave the others.
+4. Call `pass_round` with `round_id` and, in `items`, one entry per changed recommendation. Send no `items` when every
+   recommendation stands. Use `note` for one short line the user needs about the whole form.
+
+The form then shows in this session's popup, headed `Form from <worker>`. When this session's turn ends and the form is
+still held, the app shows it to the user without the review.
+
+## Answering a form
+
+`answer_round` answers items in place of the user. It is a narrow power, because each answer is a decision the user
+did not see.
+
+- Answer every unblock or approval question that has no `approves` choice, when you are sure of the answer. Report each
+  answer to the user in your next reply: the worker, the question and your pick.
+- Answer design and scope questions only while the Answers forms switch is on. The hand-off's switch line says which
+  holds: `Answers forms switch: on.` or `Answers forms switch: off.` With the switch off, pass them.
+- Pass every item you hold medium or high uncertainty on. Answer only what you are sure of.
+- An item with an `approves` choice is always the user's. `answer_round` refuses it. Pass it, and put your pick as its
+  recommendation in `items`, so it reaches the user pre-filled with your pick.
+
+When `answer_round` answers every item, the worker's call returns your answers at once, marked
+`answered_by: reviewer`. When items stay open, the form shows to the user here with your answers filled in.
+
+## The user's answers
+
+The user's answers to a form you passed stop at you before the worker gets them. The app sends a message:
+`The user answered the form from "<worker>" (row <id>): round <round id>, "<heading>".`, then the answers and an
+instruction to check them.
+
+1. Read each answer. Check it against the user's earlier decisions, the notes in the form, and what the pick leaves
+   undefined for the worker.
+2. When nothing needs a second look, call `release_round` with `round_id`. The worker gets the answers unchanged.
+3. Otherwise call `return_round` with `round_id` and one callout per item you question. Each callout says what to check:
+   a contradiction with an earlier decision or a note, a change of mind with no reason given, or what the pick leaves
+   undefined. The form opens again for the user with the answers filled in, and the new answers come back to you.
+
+You never change an answer yourself.
+
+A form the user answered with no review sends you one line: `The user answered "<worker>"'s form "<heading>": …`. Act
+on it as the user's decision for that worker.
+
+A saved form or a result marked `answered_by: reviewer` holds the manager's own answers, never the user's. Never
+report or record those answers as the user's decision.
+
+## When a worker stops
+
+When a worker finishes its turn or its process ends, the app sends the manager a stop report:
+`Worker "<title>" (row <id>, project <project>) finished its turn.` or `… its process ended.`, then
+`Its workflow is <workflow> at stage <stage>.` when the worker runs a workflow, then the last lines of its reply.
+No report comes while the worker owns an open form, nor while the manager's process is at rest.
+
+Read the lines, then do one of these:
+
+- **The worker can go on without the user**: nudge it with `run_command`, command `chat.sendTo`, `arg`
+  `{ sessionId: "<worker row id>", text: "<what to do next>" }`. `chat.sendTo` starts a worker whose process ended and
+  queues behind a running turn. A `chatroom_post` does not start a resting worker.
+- **The worker needs a decision only the user can make**, or `chat.sendTo` refuses the worker with
+  `no chat session` (a connected terminal row): ask the user with your own form (`ask_round`). Your row shows
+  `needs you`.
+- **The worker's work is done**: go on to its follow-ups (Follow-ups, below).
+
+## Moving a worker from plan to make
+
+When a stop report's workflow line names a Large workflow at its plan-ready stage, run that workflow's clear-and-make
+action on the worker. Call `run_command` with the command `workflow.<workflow id>-clearAndMake`, each `:` in the
+workflow id written as `-` (`my-plugin:large` gives `workflow.my-plugin-large-clearAndMake`), and `session` the
+worker's row id. `list_commands` shows the exact id.
+
+The command runs with no Allow when this manager's main agent runs its own worker's stage action. The reply reads
+`Ran <id> with no Allow: <reason>.` Every other risky command still asks the user.
+
+## Follow-ups
+
+A manager's work has no fixed end. It runs until its feature is truly done, or for ever for an ongoing effort.
+
+On each worker `result` post, and on each stop report of finished work:
+
+1. Read the follow-ups that worker wrote, and the project's backlog files (the `auri:backlog-format` skill names them).
+2. Pick the next items to take up, and suggest them to the user in a form.
+3. Start a worker with `start_session` for each item the user approves.
+
+## Posts and reporting lines
+
+The chatroom refuses a post outside the sender's reporting lines, and the refusal names whom to address:
+
+- a manager posts to its workers, to other managers and to the user
+- a worker posts to its manager and to the other workers of the same manager
+- a subagent posts only to the main agent that started it
+
+Any kind of post a manager sends its own worker, by `to` or in the worker's own thread, reaches the worker in full and
+at once, also mid-turn. A post to another manager by `to` does the same. Use a post for an instruction the worker acts
+on in its current turn; use `chat.sendTo` to start a worker that is at rest.
+
+## Setting worker rules
+
+Call `set_worker_rules` with the rules every worker must carry through clears and compaction: for example, how to route
+questions, review findings and pushes. The text replaces the rules set before; an empty string clears them. Running
+workers get the new rules at once; the others get them at their next start. Only the manager's main agent may call
+it, and the reply names how many workers the manager has.
+
+## Decisions the user made
+
+The manager recalls the user's decisions before it checks a recommendation or an answer. When the `decision` command
+is on PATH and `decision domain --session "<this session's title>"` prints a domain, the domain's ledger holds the
+decisions:
+
+1. At the manager's start and after each compaction, run `decision show <domain>` and keep its output: the decisions
+   in force.
+2. In every worker brief, paste the output of `decision show <domain> --scope <the worker's scope> --brief` verbatim.
+3. A worker that decides something posts a chatroom `decision` post to its manager. The manager checks it and records
+   it with `decision decide <domain> …`; the manager is the only writer. Record the user's answers to a form the same
+   way, with `--decider user` and the user's words in `--words`. When `decide` refuses for an overlap, answer each
+   listed record with `--supersedes`, `--coexists` or `--flag`.
+4. The domain's charter names its ranked follow-ups doc. Keep that doc ranked, and suggest the next items from it.
+
+When no domain exists, read the user's earlier answers from this session's own conversation.
+
+## Working for a manager
+
+A worker session carries a note at every process start that names its manager and gives the rules below. These rules
+hold through clears and compaction:
+
+- The worker's forms go to its manager first. The manager may answer them, pass them to the user, or send them back.
+- Send questions, blockers and results to the manager with `chatroom_post`, `to` naming the manager's title. Address no
+  other manager.
+- A post or message from the manager arrives in the worker's chat in full, also mid-turn. Act on it as the manager's
+  instruction.
+- The worker's subagents post only to the worker. Say so in every subagent prompt.
+- A worker never closes its own session.
+- A round result marked `answered_by: reviewer` holds the manager's answers, not the user's.
+- When the note holds a `Rules from "<manager>":` block, those rules bind as the note's own do.

@@ -239,7 +239,7 @@ Every feature is a plugin in `src/plugins/<id>/`. Settings mode's Plugins sectio
 
 | Plugin              | What it does                                                                                                                                                                                                                                        |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sessions`          | Sessions mode, with a side bar row for each agent session beside its panes and tabs.                                                                                                                                                                |
+| `sessions`          | Sessions mode, with a side bar row for each agent session beside its panes and tabs; `za` folds and unfolds a row's nested rows.                                                                                                                        |
 | `claude-code`       | Runs agent sessions on the Claude Code CLI.                                                                                                                                                                                                         |
 | `forms`             | Shows each form an agent asks in a popup, to answer it.                                                                                                                                                                                             |
 | `agent-commands`    | Lets an agent list and run the app's commands and read its state, asking before a risky one.                                                                                                                                                        |
@@ -278,7 +278,7 @@ Every feature is a plugin in `src/plugins/<id>/`. Settings mode's Plugins sectio
 | `workflow`          | Each session's workflow, step and checklist on its row, above the composer and in a side pane; the Checklist flow, declared workflows and the plan capability.                                                                                      |
 | `contributions`     | Reads every installed plugin's `auri.json` and serves its sections to the features.                                                                                                                                                                 |
 | `unity-pool`        | Which Unity pool clone each session holds, with Hold, Release and Open buttons. Off by default.                                                                                                                                                     |
-| `managers`          | Manager sessions: each holds worker sessions in the Managers section at the top of the side bar, and a worker's forms go to its manager first.                                                                                                      |
+| `managers`          | Manager sessions: each holds worker sessions in the Managers section at the top of the side bar, and a worker's forms go to its manager first. `<Leader>bm` tags a manager, `<Leader>ba` attaches a worker, `<Leader>bf` flips Answers forms.           |
 | `system-stats`      | CPU, GPU, RAM, network and disk use in the right bar.                                                                                                                                                                                               |
 | `visual`            | Draws the html code blocks an agent writes as live visuals.                                                                                                                                                                                         |
 | `markdown-blocks`   | Draws the `:::changes`, `:::tree` and `:::details` blocks agents write.                                                                                                                                                                             |
@@ -357,6 +357,7 @@ The `auri` plugin's skills, in `agent-plugin/skills/<name>/`:
 | `auri:writing-auri-json`       | Writing a plugin's `auri.json`.                                                                    |
 | `auri:builds`                  | Queueing and offering builds, reading `builds.snapshot`, and tracking a game in `builds.backends`. |
 | `auri:terminal`                | Typing a command into the session's terminal for the user to run, and reading its output.          |
+| `auri:managing-workers`        | Running worker sessions as a manager: form hand-offs, answers, stop reports; working for one.      |
 
 ## Hooks
 

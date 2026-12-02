@@ -154,6 +154,12 @@ src/shared/      implementation both processes use (CommandRegistry, the plugin 
                  where a re-sent collect reopens the session's newest form an earlier connection left open and no
                  live session holds),
                  the saved-form folder and memory stores,
+                 the routing seam (`AgentFormRouting`: a form's owning session, `ownerSessionId` and `ownerLabel`,
+                 split from its presenting session, the popup's `sessionId`; a route shows the form in another
+                 session, or holds it there for review, and can hold the user's submit there too; `AgentFormHolds`
+                 presents or finishes a held form and releases or returns held answers; a route change moves held
+                 and shown forms to the new route), `presenter-routing.ts` (`presenterRouting`: that seam over
+                 sessions' presenter routes, shared by forms, the primer and the audio picker),
                  the channel and scripted presenters, the MCP tool session, the drive actions that open a
                  form type's forms in a drive run's sessions, and the layout preview helper
                  (`agent-form-preview.ts`: a form type's sample in a session of its own, its form asked again and a
@@ -315,9 +321,18 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  `sessions.activity` and `sessions.place` slots, the last holding each session's selected tab, selection
                  count and hidden popups, `followRows`, and the row's `owner`: the plugin a row with no place in the side bar belongs to), session-title.ts (the title rules main and page share), main/ (the
                  session list — rows, their titles and project names (a registered namer's, chat's projects, else the origin repo's), the selected session, written to the `rows` and `selection` slots, tool routing — the
-                 `set_session_title` tool, relay, the hook route (`addHookHandler`: a relay hello with a `hook` field is one request and one reply, opening no session), endpoint files, the offline table for the closed app (`offlineEnv`, the relay's offline env; `replayCalls`, the calls the relay logged while the app was closed), `holdConnects` (relay connects wait on a promise), MCP adapter → the only @modelcontextprotocol import),
+                 `set_session_title` tool, relay, the hook route (`addHookHandler`: a relay hello with a `hook` field is one request and one reply, opening no session), endpoint files, the offline table for the closed app (`offlineEnv`, the relay's offline env; `replayCalls`, the calls the relay logged while the app was closed), `holdConnects` (relay connects wait on a promise), MCP adapter → the only @modelcontextprotocol import,
+                 `presenter-routes.ts`: the presenter route (`addPresenterRoute`, `presenterOf`, `onPresenterChanged`:
+                 which session presents an owning session's forms, whether its agent reviews them, and the hooks that
+                 add lines to its hand-offs at `before-user`, `after-user` and `turn-end`), `closeRefusal` (asks every
+                 close guard and closes nothing), `selftest-nesting-script.ts`: the nested rows' self-test),
                  page/ (Sessions mode: the sidebar, whose rows sit in project groups under Favorites and Recent sections, then
-                 the sections other plugins register through `addSection`, each claiming its own rows, and `showOnly`, which narrows the side bar to one such section until its handle is disposed —
+                 the sections other plugins register through `addSection`, each claiming its own rows, at the top
+                 (`placement: 'top'`, above Favorites) or after Recent, with rows nested one level under a parent row
+                 (`parentOf`, and a section's `nestedLine` under each nested row) that fold and unfold
+                 (`row-folds.ts`: `za`, `sessions.listFold`, or a click on the row's chevron, `sessions.foldRowAt`;
+                 the folded rows kept in `uiState`), row tags (`row-tags.ts`: `setRowTag`), `rowInFocus` (the list
+                 cursor's row while the list holds the keys, else the focused pane's session), and `showOnly`, which narrows the side bar to one such section until its handle is disposed —
                  recency order in session-recency.ts, favorite projects in project-favorites.ts, the order in
                  sidebar-order.ts, the drawing in sidebar-view.ts — the pane tree of whole sessions with its split, swap and close commands and the
                  shared list picker's `picker` scope, each session's tabs, popups and drawer (`addTab`, `addPopup`, `addDrawer`, the hidden bar), the row and bar parts other plugins add,
@@ -406,6 +421,15 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  `claude` up on PATH, then in `~/.local/bin`) → the only place the app spawns `claude`;
                  `docs/features/agent-harnesses/design.md`
   forms/         manifest.ts, contract.ts, main/ (the round form type, its MCP tools, the preview round; the
+                 review hold (`review.ts`): a round whose presenter route reviews is held, published in the
+                 `forms.held` slot, and its presenting session gets a hand-off message by `sendIntoTurn`, else `send`,
+                 with the route's `before-user` hook lines; `review-tools.ts`: `pass_round` (shows the held round to
+                 the user there, with changed recommendations) and `answer_round` (answers the items the reviewer is
+                 sure of, refusing an item with an `approves` choice, its answers saved `answered_by: reviewer`); the
+                 user's submit of a reviewed round is held for the presenting session too (held answers, with the
+                 `after-user` hook lines), which sends it on unchanged with `release_round` or reopens the round with
+                 a callout on each item it questions with `return_round` (the item callout the round popup draws);
+                 a submit with no hold sends the presenting session one answer copy line; the
                  agents' service auto-answers a headless chat session's rounds with every item's recommendation,
                  outcome `auto_answered`, and the preview's never does), page/ (the round popup), layouts/ (the
                  Layout contract and the built-in `default` layout); main exports `confirm` (an Allow or Deny round
@@ -540,7 +564,8 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  the built-in `default` layout); `docs/features/demo/design.md`
   chat/          manifest.ts, contract.ts, main/ (owned sessions' agent processes and chat entries, written to the
                  `chat.session`, `chat.entries`, `chat.controls`, `chat.commands`, `chat.queued` and `chat.returned`
-                 slots through `chat-slots.ts`, the start_session and set_headless MCP tools, recent folders,
+                 slots through `chat-slots.ts`, the start_session and set_headless MCP tools (start_session records
+                 its caller as the launch's `startedBy`, which the new row's `sessionOpened` carries), recent folders,
                  archived sessions, resume, sign-in, preview/: the layout preview's sample session, held with no
                  process), page/ (the Chat tab with its attached images and image viewer, app slash commands and the
                  sign-in dialog, the start prompt with its project, folder, profile, sign-in and session steps),
@@ -550,7 +575,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  in main, and main exports `isHeadless`, `isUnattended` and `senderName` (the frame's cleaned sender
                  name) to agent-commands; main exports `launch` (a background session with a first message; `ephemeral` marks a demo session, which chat never saves to `open-sessions.json` nor records among recent folders, and the key rides on the payloads of `sessionOpened`, `sessionClosed`, `sessionCleared` and `processEnded`) and
                  `defaultProfile` to notes, `send`, `sendIntoTurn` and `profileOf` to forms, the primer and audio-picker (the form wake), `send`, `clear`, `launch`, `profileOf` and `activeTime` (a session's clock) to workflow, `isHeadless` (whether a session is headless) to forms and workflow, `launchedHeadless` (whether its process started headless) to workflow, `launch` (with `unattended`: every permission prompt denied at once), `close` (one owned session, with a reason) and `loadHistory` (a restored row's history, read once chat's restore ends; resolves only once chat has read it, through a harness wait or a missing harness or profile, or `unreadable` when this app can never read it, or `gone`) to auto-retro, `launch` (with `unattended`, `owner` and `permissions: 'auto'`, the harness's most permissive launch) and `close` to work, `addInstructions` (text every session chat starts carries to its harness, before `HEADLESS_NOTE` while the row is headless)
-                 to visual and workflow, `addSendGate`, `addIdleCompactThreshold` and `compact` (an app compaction of an idle session) to auto-compact, `addResumeSection` (a titled list of saved sessions at the top of the start prompt) to session-stash and session-log, `addPoolProvider` (a pool project's clone folders, `docs/features/projects/design.md`) to unity-pool, `launch` and `resume` (each with `instructions`, text that one session alone carries to its harness, and `owner`, the plugin whose row it is), `defaultProfile`, `profileOf`, `send` and `close` to scoped-agents, `launch` and `defaultProfile` to practice (its import session), `launch`, `defaultProfile`, `profileOf` and `restored` (settles once chat's restore of saved sessions has run) to backlog, `prepareLaunch` (a launch the session host starts later), `adopt` (opens the row of a run the host started), `projects`, `profileOf`, `defaultProfile`, `restored` and `onInstructionsChanged` (an `addInstructions` registration or disposal) to scheduling, `launch`, `close`, `closeSessionsIn` and `defaultProfile` to demo, and `launch` and `closeSessionsIn` to self-test scripts, and `launch`, `close`, `resume`, `projects`, `defaultProfile` and `restored` to work; page exports `mountChat` (a session's chat view built into another plugin's element) to scoped-agents, `showHubForNow` (the session hub shown in every Chat tab with one part expanded, until disposed) to the demo steps of live-view, context-sources and agent-skills, `addCompletionRow` (a draw for the `/` completion's rows) and `activeTime` (a session's clock), `setHeadless` (turns a session's headless flag on or off) to workflow, `newSessionWithDraft` (opens the new-session prompt, and once the started session has its Chat tab, both its `chat.session` key and its `sessions.rows` row, fills its box unsent; resolves to the session's id, or null when the draft ends: the prompt is cancelled or a chat picker list supersedes it, the start fails, or no tab exists 10 s after the start; its `PickerRequest.cancelled?()` in `chat/page/picker.ts` reports a cancel) to work; its page publishes the `chat.focus` slot (the visible Chat tab's focused session, entry and block), which visual reads; the `start_session` tool and a workflow's launch action (the sample Large's make-in-new-session) copy the asking session's headless flag into their launch; its page also draws each session's run time and profile under its row, through
+                 to visual and workflow, `send`, `sendIntoTurn`, `restored`, `toolCaller`, `pickControl` (sets a control as the user's pick in the chat picker does: a running row at once, a resting row as a saved pick its next start passes) and `addRowInstructions` (text one row carries to its harness at each of its process starts, after the `addInstructions` texts) to managers, `addSendGate`, `addIdleCompactThreshold` and `compact` (an app compaction of an idle session) to auto-compact, `addResumeSection` (a titled list of saved sessions at the top of the start prompt) to session-stash and session-log, `addPoolProvider` (a pool project's clone folders, `docs/features/projects/design.md`) to unity-pool, `launch` and `resume` (each with `instructions`, text that one session alone carries to its harness, and `owner`, the plugin whose row it is), `defaultProfile`, `profileOf`, `send` and `close` to scoped-agents, `launch` and `defaultProfile` to practice (its import session), `launch`, `defaultProfile`, `profileOf` and `restored` (settles once chat's restore of saved sessions has run) to backlog, `prepareLaunch` (a launch the session host starts later), `adopt` (opens the row of a run the host started), `projects`, `profileOf`, `defaultProfile`, `restored` and `onInstructionsChanged` (an `addInstructions` registration or disposal) to scheduling, `launch`, `close`, `closeSessionsIn` and `defaultProfile` to demo, and `launch` and `closeSessionsIn` to self-test scripts, and `launch`, `close`, `resume`, `projects`, `defaultProfile` and `restored` to work; page exports `mountChat` (a session's chat view built into another plugin's element) to scoped-agents, `showHubForNow` (the session hub shown in every Chat tab with one part expanded, until disposed) to the demo steps of live-view, context-sources and agent-skills, `addCompletionRow` (a draw for the `/` completion's rows) and `activeTime` (a session's clock), `setHeadless` (turns a session's headless flag on or off) to workflow, `newSessionWithDraft` (opens the new-session prompt, and once the started session has its Chat tab, both its `chat.session` key and its `sessions.rows` row, fills its box unsent; resolves to the session's id, or null when the draft ends: the prompt is cancelled or a chat picker list supersedes it, the start fails, or no tab exists 10 s after the start; its `PickerRequest.cancelled?()` in `chat/page/picker.ts` reports a cancel) to work; its page publishes the `chat.focus` slot (the visible Chat tab's focused session, entry and block), which visual reads; the `start_session` tool and a workflow's launch action (the sample Large's make-in-new-session) copy the asking session's headless flag into their launch; its page also draws each session's run time and profile under its row, through
                  sessions' `addRowPart` and the `rowClock` and `rowProfile` layout parts; main keeps each session's clock, `docs/features/session-clock/design.md`
   keys/          manifest.ts, contract.ts (types `KeysPageEvents`), main/ (registers the layouts only), page/ (which-key, the help overlay,
                  the leader search (`leader-search.ts`), the title bar's Keys button, and the placement check over the core's anchors), layouts/
@@ -614,10 +639,38 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
   chatroom/      manifest.ts, contract.ts (the records, the `chatroom.rooms` slot holding each room's view and board, and the
                  page's `chatroom.place` slot), main/ (the store behind `RoomStore` with its jsonl and memory adapters, the room
                  service, the board, the five `chatroom_*` tools through sessions' `contributeTools`, the `chatroom.pre` and
-                 `chatroom.post` hook handlers through sessions' `addHookHandler`, delivery through chat's `send`, the dispatch
+                 `chatroom.post` hook handlers through sessions' `addHookHandler`, the reporting lines
+                 (`reporting-lines.ts`: `reportingRefusal` refuses an agent's post outside its sender's lines and names
+                 whom to address: a subagent posts only to the session that started it, a session that reports to
+                 another only to that one and the sessions that also report to it; chatroom's start builds the lines
+                 from `managers.state`), delivery through chat's `send` (`delivery.ts`: a post along a reporting line —
+                 from the session a row reports to, addressed to the row or with an empty `to` in the row's own
+                 thread, or from a session others report to, addressed to another such session — reaches its target
+                 whole and at once, any kind, by `sendIntoTurn` into a running turn, else `send`), the dispatch
                  and hand-back entries from `chat.agentEvent`, `addMirror`, its self-test script and the `seed` drive action, `demo-rooms.ts`: the memory room a demo step holds),
                  page/ (Chatroom mode, the row badge through sessions' `addRowPart`, the row activity, the layout preview),
                  layouts/ (its Layout contract and `default` layout); `docs/features/chatroom/design.md`
+  managers/      manifest.ts (the `managers.toggleManager`, `managers.attach` and `managers.toggleAnswers` commands,
+                 keys `<Leader>bm`, `<Leader>ba` and `<Leader>bf`, and the `layout`, `model` and `effort` settings),
+                 contract.ts (`ManagersState`: each manager with its Answers forms switch and worker rules, each
+                 worker's manager; the `managers.state` slot; the `released` event and `ManagersChannel`), main/ (the
+                 roles and links in `managers.json` (`managers-state.ts`, `managers-store.ts`), a launch's
+                 `startedBy` linking the new row as its starter's worker, the end of a link at the close of either
+                 row, the presenter route that sends a worker's forms to its running manager for review, with its
+                 hooks (`hooks.ts`: the switch line and `review-note.ts`'s skill pointer at `before-user`, the answer
+                 review at `after-user`, the nudge at `turn-end`, a worker's turn end); the worker stop report
+                 (`stop-reports.ts`: a running manager hears each worker turn end that owns no open form);
+                 the manager controls (`manager-controls.ts`: the tag sets the row's model and effort from
+                 `managers.model` and `managers.effort` through chat's `pickControl`); the clear-and-make exemption
+                 (`make-exemption.ts`, through agent-commands' `addRiskyExemption`: a manager's main agent runs its
+                 own worker's stage `auto` action with no Allow); the worker note and rules (`worker-note.ts`, carried
+                 through chat's `addRowInstructions` at each worker process start; `link-notes.ts`: a worker told once
+                 of a link or rules change; `rules-tool.ts`: the `set_worker_rules` tool); its demo step's main half
+                 and its self-test script), page/ (the Managers section at the top of the side bar, each worker nested
+                 under its manager on a slim row with its worker line (`worker-line.ts`), a manager's foot line
+                 (`manager-foot.ts`), the `Manager` and `Answers forms` row tags, the `at manager` row activity, the
+                 commands and the manager picker, the toast of a manager's end, the demo step), layouts/ (its Layout
+                 contract and `default` layout); `docs/features/managers/design.md`
   builds/        manifest.ts, contract.ts (the `BuildBackend` seam, `BackendKind`,
                  `BuildRecord`, the `builds.snapshot` and `builds.sessions` slots, `buildsMainKey`), builds-model.ts (the
                  pure fold of backend records, session links, set runs and offers into the slots, and the builds that
@@ -871,7 +924,9 @@ old path for one release, a script that exits 0 and prints nothing, and the next
 - **A session popup** is a surface that slides up over a session's tabs while a plugin has something for the user,
   added through the `sessions` page export `addPopup` (`SessionPopupView` in, `SessionPopupHandle` out; one per id per
   session). Forms adds one for a session's rounds, primer for its primer and audio-picker for its pickers, through the
-  shared `src/shared/page/session-form-popups.ts`, and disposes it when the last form leaves. `<Leader>bp`
+  shared `src/shared/page/session-form-popups.ts`, and disposes it when the last form leaves. A popup holds several
+  forms and shows them one at a time, oldest first; closing one shows the next, and its status reads `<n> more` while
+  others wait. `<Leader>bp`
   (`sessions.togglePopup`, scope `any`) hides and shows it; hidden, it leaves a bar at the bottom of the session's frame.
   An open popup is the visible surface and holds the key scope, and its `beforeClose` joins the tabs' close guards.
   A page reload brings back the popup of a round, primer or audio picker the last page showed, hidden when that page
@@ -1456,7 +1511,10 @@ name and prints its file and line.
   fixture sessions through `sessions` and their rounds through `FormsService` — drives keys with
   `sendInputEvent`, checks the lines each step adds to the page's log and the result the script checks, and exits
   non-zero on a failure. A key behaviour the agent adds or fixes gets a step in its plugin's self-test script
-  (`src/plugins/forms/main/selftest-script.ts` for forms, `src/plugins/primer/main/selftest-script.ts` for the
+  (`src/plugins/forms/main/selftest-script.ts` for forms, its group `presenter route` for a round a presenter route
+  shows in another session's popup, `src/plugins/sessions/main/selftest-nesting-script.ts` for the side bar's nested
+  rows and their folding, `src/plugins/managers/main/selftest-script.ts` for tagging and attaching, folding, the
+  Answers forms switch and the untag of a manager, `src/plugins/primer/main/selftest-script.ts` for the
   primer, `src/plugins/audio-picker/main/selftest-script.ts` for the audio picker,
   `src/plugins/agent-lines/main/selftest-script.ts` for the sidebar working line, `src/plugins/agent-strip/main/selftest-script.ts` for the strip, `src/plugins/workflow/main/sample-large-selftest-script.ts` for
   the sample Large, `src/plugins/workflow/main/sample-selftest-scripts.ts` for the sample Spike, Small and Medium, `src/plugins/unity-pool/main/selftest-script.ts` for the pool badge and panel, `src/plugins/chatroom/main/selftest-script.ts` for Chatroom mode, the row badge and the composer, `src/plugins/session-log/main/selftest-script.ts` for Recently closed, `src/plugins/session-stash/main/selftest-script.ts` for Stashed, `src/plugins/context-sources/main/selftest-script.ts` for the hub's Context section, `src/plugins/permission-review/main/selftest-script.ts` for the permission card's verdict, `src/plugins/live-view/main/selftest-script.ts` for the hub's Live section, `src/plugins/app-update/main/selftest-script.ts` for the update button, `src/plugins/system-stats/main/selftest-script.ts` for the system stats panel, `src/plugins/scheduling/main/selftest-script.ts` for Schedules mode and the Scheduled runs section, `src/plugins/work/main/selftest-script.ts` for the work plugin, Inbox mode and Board mode, `src/plugins/factory/main/selftest-script.ts` for Factory mode, `src/plugins/labels/main/selftest-script.ts` for Labels mode, `src/plugins/demo/main/selftest-script.ts` for the demo's keys, its walk through every step before the Live section and its coverage check (every built-in plugin has a demo step or a `demoSkip`, and no step failed), `src/plugins/terminal/main/selftest-script.ts` for the terminal drawer, `src/plugins/explain/main/selftest-script.ts` for the explain blocks and their preview, `src/main/selftest-user-plugin.ts` for the runtime plugin loader, handed over by `main.ts` under the fixture's id `selftest-user`); a step with no keys waits for its line, and a step's `writeFile` writes a file under the self-test's temp

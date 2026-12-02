@@ -15,9 +15,15 @@ changes for the user.
 - The user's answers to a form another session reviewed go back to that session first: its agent sends them on unchanged with `release_round`, or sends the form back to the user with a callout on each item it questions with `return_round`.
 - Tagging a session a manager sets its model and effort from the `managers.model` and `managers.effort` settings (`fable` and `medium` by default); the normal pickers change them per manager after that.
 - A worker carries a note naming its manager, and the rules its manager set with `set_worker_rules`, at every process start: launch, resume, `/clear` and Clear & make.
+- Manager sessions: `<Leader>bm` tags a session a manager, which shows in a Managers section at the top of the side bar with its workers nested under it on slim rows (running time, tokens, project, model and effort). A session a manager starts with `start_session` becomes its worker, and `<Leader>ba` attaches any other session to a manager.
+- A worker's forms go to its manager first: the manager reviews them and passes them to the user in its own popup, headed `Form from <worker>`, while the worker's row shows `at manager`. The manager's Answers forms switch (`<Leader>bf`) lets it answer design and scope questions too, and the `auri:managing-workers` skill teaches the manager the whole flow.
+- The chatroom board names the manager each session reports to.
+- A manager gets a short report each time one of its workers finishes its turn or its process ends, with the worker's workflow stage and the end of its last reply, so it can nudge the worker or ask the user.
 
 ### Changed
 
+- A session's popup holds several forms and shows them one at a time, oldest first; its status reads `<n> more` while others wait.
+- The chatroom refuses an agent's post outside its reporting lines and names whom to address instead: a worker posts to its manager and the manager's other workers, and a subagent only to the session that started it.
 - A manager runs clear-and-make on its own worker at plan ready without the user's Allow; every other risky command still asks.
 - A manager's chatroom post reaches its worker, or another manager, at once and in full: any kind, also inside a running turn.
 
