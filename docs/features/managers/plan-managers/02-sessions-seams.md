@@ -1,6 +1,6 @@
 # 02 — Sessions side bar seams and presenter route
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · many parts (order, view, layout contract, kit, keys, main routes) and interfaces 05, 06 and 07 consume
 Wave: 1 · Depends on: none

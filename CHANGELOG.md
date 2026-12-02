@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- `start_session` records the session that started each new session, and the new row's `sessionOpened` event carries it as `startedBy`.
+
 ## 1.21.1 — 2026-12-01
 
 ### Fixed

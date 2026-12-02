@@ -1,6 +1,6 @@
 # 01 — Starter on launch
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · the value rides the new row's deferred `sessionOpened`, which fires on the harness's async host id report
 Wave: 1 · Depends on: none

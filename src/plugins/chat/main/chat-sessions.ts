@@ -539,8 +539,9 @@ interface HeldSession {
   // Null for a new session from its open until its harness reports an id.
   hostId: string | null;
   // The origin of the `sessionOpened` a row opened with no host id fires once
-  // its harness reports an id; null when none is pending.
-  pendingOpened: SessionOrigin | null;
+  // its harness reports an id, and the row that launched it (null for none);
+  // null when none is pending.
+  pendingOpened: { origin: SessionOrigin; startedBy: string | null } | null;
   // A clear whose fresh process has not reported its id: the row keeps its old
   // host id until then, and `sent` is the row's before the clear.
   pendingClear: { sent: boolean } | null;
@@ -692,6 +693,9 @@ interface StartFlags {
   owner: string | null;
   controls: Readonly<Record<string, string>>;
   ephemeral: boolean;
+  // The row that asked for a launch; null for none. Reaches only the row's
+  // pending `sessionOpened`, never saved.
+  startedBy: string | null;
 }
 
 // What one guard step on an unheld process leaves its caller to do: whether a
@@ -2035,6 +2039,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       returnedDrops: readonly string[];
       activeMs: number;
       origin: SessionOrigin;
+      startedBy: string | null;
       unattended: boolean;
       permissions: AgentStart['permissions'];
       headless: boolean;
@@ -2069,11 +2074,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         profileName,
         profileDir,
         opening.origin,
+        null,
         opening.ephemeral,
       );
     }
     const pendingOpened =
-      profileDir !== null && hostId === null ? opening.origin : null;
+      profileDir !== null && hostId === null
+        ? { origin: opening.origin, startedBy: opening.startedBy }
+        : null;
     // The sessions plugin writes its selection inside `open`, before the row is
     // held, so `selected` cannot record it.
     if (options.select) {
@@ -2193,14 +2201,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       processIdsOfHost.delete(oldHostId);
     }
     const { projectDir, profile } = session.slots.info();
-    const origin = session.pendingOpened;
-    if (origin !== null) {
+    const opened = session.pendingOpened;
+    if (opened !== null) {
       session.pendingOpened = null;
       emitSessionOpened(
         { sessionId, hostSessionId: id, projectDir },
         profile,
         profileDir,
-        origin,
+        opened.origin,
+        opened.startedBy,
         session.ephemeral,
       );
     }
@@ -2227,6 +2236,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     profileName: string,
     profileDir: string,
     origin: SessionOrigin,
+    startedBy: string | null,
     ephemeral: boolean,
   ) {
     deps.emit('sessionOpened', {
@@ -2234,6 +2244,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       profileDir,
       profile: profileName,
       origin,
+      ...(startedBy === null ? {} : { startedBy }),
       ...ephemeralKeyOf(ephemeral),
     });
   }
@@ -3075,6 +3086,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       entries: ChatEntry[];
       titles: SessionTitles;
       origin: SessionOrigin;
+      startedBy: string | null;
       unattended: boolean;
       permissions: AgentStart['permissions'];
       headless: boolean;
@@ -3111,6 +3123,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         returnedDrops: [],
         activeMs: 0,
         origin: opening.origin,
+        startedBy: opening.startedBy,
         unattended: opening.unattended,
         permissions: opening.permissions,
         headless: opening.headless,
@@ -3184,6 +3197,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         returnedDrops: [],
         activeMs: 0,
         origin: 'resumed',
+        startedBy: null,
         unattended: false,
         permissions: 'default',
         headless: opening.headless,
@@ -3740,6 +3754,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         owner: request.owner ?? null,
         controls: request.controls ?? {},
         ephemeral: request.ephemeral === true,
+        startedBy: request.startedBy ?? null,
       },
       request.message,
     );
@@ -3936,6 +3951,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           returnedDrops: record.returnedDrops,
           activeMs: record.activeMs,
           origin,
+          startedBy: null,
           unattended: record.unattended,
           permissions: record.permissions,
           headless: record.headless,
@@ -4535,6 +4551,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         entries,
         titles,
         origin: 'resumed',
+        startedBy: null,
         unattended: false,
         permissions: 'default',
         headless: request.headless === true,
@@ -4718,6 +4735,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           owner: null,
           controls: {},
           ephemeral: false,
+          startedBy: null,
         },
         null,
       ).sessionId,

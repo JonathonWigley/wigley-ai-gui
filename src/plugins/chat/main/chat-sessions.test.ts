@@ -4178,6 +4178,20 @@ describe('createChatSessions saved sessions', () => {
     },
   );
 
+  it('savedSession_LaunchWithStarter_SavesNoStarter', async () => {
+    const test = setUp();
+    test.chat.launch({
+      projectDir: PROJECT_DIR,
+      profile: 'personal',
+      message: { text: 'go', images: [] },
+      startedBy: 'row-starter',
+    });
+
+    await flush();
+
+    expect(test.saved.last()?.sessions[0]).not.toHaveProperty('startedBy');
+  });
+
   it('setHeadless_UnknownRow_LogsAndChangesNothing', async () => {
     const test = await started();
     test.chat.restore(NOTHING_SAVED, []);
@@ -9159,6 +9173,19 @@ describe('createChatSessions lifecycle events', () => {
       opened: [{ ...OPENED_NEW, origin: 'launched' }],
     },
     {
+      given: 'a launch with a starter',
+      list: [],
+      open: (test: ReturnType<typeof setUp>) =>
+        test.chat.launch({
+          ...START,
+          message: IDLE_SEND,
+          startedBy: 'row-starter',
+        }),
+      opened: [
+        { ...OPENED_NEW, origin: 'launched', startedBy: 'row-starter' },
+      ],
+    },
+    {
       given: 'a resume by a fresh start',
       list: [],
       open: (test: ReturnType<typeof setUp>) => test.chat.resume(RESUME),
@@ -9238,7 +9265,7 @@ describe('createChatSessions lifecycle events', () => {
       await open(test);
       await flush();
 
-      expect(emittedOf(test, 'sessionOpened')).toEqual(opened);
+      expect(emittedOf(test, 'sessionOpened')).toStrictEqual(opened);
     },
   );
 
@@ -11213,6 +11240,36 @@ describe('createChatSessions prepare and adopt', () => {
     expect(attachedOf(test)).toHaveLength(1);
     expect(startsOf(test)).toEqual([]);
     expect(originsOf(test)).toEqual(['launched']);
+  });
+
+  it('prepareLaunch_StarterOnTheRequest_AdoptedRowOpensWithNoStarter', async () => {
+    let processId = '';
+    const test = setUp({
+      sessionHost: {
+        list: () =>
+          Promise.resolve([
+            { id: processId, startedAt: 4000, running: true, current: true },
+          ]),
+      },
+    });
+    test.chat.restore(NOTHING_SAVED, []);
+    const prepared = await test.chat.prepareLaunch(
+      { ...LAUNCH, startedBy: 'row-starter' },
+      {},
+    );
+    processId = prepared.adopt.processId;
+    test.harness.scriptAttach(processId, {
+      outcome: 'process',
+      turns: 0,
+      replay() {},
+    });
+
+    await test.chat.adopt(prepared.adopt);
+
+    const opened = emittedOf(test, 'sessionOpened');
+    expect(opened).toHaveLength(1);
+    expect(opened[0].origin).toBe('launched');
+    expect(opened[0]).not.toHaveProperty('startedBy');
   });
 
   it.each([

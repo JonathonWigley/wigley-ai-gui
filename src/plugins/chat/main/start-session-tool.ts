@@ -148,7 +148,8 @@ async function chooseFolder(
 
 // Starts a session from valid args; a bad argument or a failed launch is an
 // error result, and a bad argument starts nothing. A failed launch or a rejected
-// stat also writes a log line. A call naming a project stats no folder.
+// stat also writes a log line. A call naming a project stats no folder. The
+// request names the caller's row as its `startedBy`.
 async function startSession(
   deps: StartSessionToolDeps,
   session: AgentSession,
@@ -171,6 +172,7 @@ async function startSession(
     profile: profile.value,
     message: { text: named.prompt, images: [] },
     headless: deps.isHeadless(session.id),
+    startedBy: session.id,
   };
   let request: LaunchRequest;
   let launchedText: (id: string) => string;

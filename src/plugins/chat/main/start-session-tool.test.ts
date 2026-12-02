@@ -59,6 +59,7 @@ const ROWS: Row[] = [
       profile: 'home',
       message: message('  review the diff  '),
       headless: false,
+      startedBy: 'caller',
     },
     success:
       'Launched session row-7 in /caller under profile home. A failure to start shows on its row.',
@@ -71,6 +72,7 @@ const ROWS: Row[] = [
       profile: 'home',
       message: message('go'),
       headless: false,
+      startedBy: 'caller',
     },
     success:
       'Launched session row-7 in /caller under profile home. A failure to start shows on its row.',
@@ -83,6 +85,7 @@ const ROWS: Row[] = [
       profile: 'work',
       message: message('go'),
       headless: false,
+      startedBy: 'caller',
     },
     success:
       'Launched session row-7 in /other under profile work. A failure to start shows on its row.',
@@ -96,6 +99,7 @@ const ROWS: Row[] = [
       profile: 'home',
       message: message('go'),
       headless: true,
+      startedBy: 'caller',
     },
     success:
       'Launched session row-7 in /caller under profile home. A failure to start shows on its row.',
@@ -215,6 +219,7 @@ const ROWS: Row[] = [
       profile: 'home',
       message: message('go'),
       headless: false,
+      startedBy: 'caller',
     },
     success:
       'Launched session row-7 in project AI Dev under profile home. A failure to start shows on its row.',
@@ -228,6 +233,7 @@ const ROWS: Row[] = [
       profile: 'work',
       message: message('go'),
       headless: false,
+      startedBy: 'caller',
     },
     success:
       'Launched session row-7 in project New Games under profile work. A failure to start shows on its row.',
@@ -241,6 +247,7 @@ const ROWS: Row[] = [
       profile: 'work',
       message: message('go'),
       headless: false,
+      startedBy: 'caller',
     },
     success:
       'Launched session row-7 in project AI Dev under profile work. A failure to start shows on its row.',
@@ -254,6 +261,7 @@ const ROWS: Row[] = [
       profile: 'home',
       message: message('go'),
       headless: false,
+      startedBy: 'caller',
     },
     success:
       'Launched session row-7 in project New Games under profile home. A failure to start shows on its row.',
@@ -279,6 +287,7 @@ const ROWS: Row[] = [
       profile: 'home',
       message: message('go'),
       headless: false,
+      startedBy: 'caller',
     },
     success:
       'Launched session row-7 in /caller under profile home. A failure to start shows on its row.',
