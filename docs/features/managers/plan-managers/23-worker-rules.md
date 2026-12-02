@@ -1,6 +1,6 @@
 # 23 — A worker carries its manager's rules at every process start
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · a new per-row seam inside chat's process start, a launch race, a saved field and an MCP tool in managers
 Wave: 8 · Depends on: 05, 13, 18 (the managers `main/start.ts` and the state they left)
@@ -152,3 +152,5 @@ Done when: compiles (`npm run typecheck`), the tests above pass, `npm test -- sr
 Commit:    one commit for the group
 
 ## Proof
+
+Commit adc0223f · proof: Diff read; npm run typecheck clean; npm test -- src/plugins/chat/ src/plugins/managers/ src/plugins/chatroom/ scripts/readme-coverage.test.mts: 88 files, 3190 passed. · concerns: A worker closed while resting keeps its queued release line (one map entry per closed worker); link-notes copies stop-reports' sendIntoTurn-else-send pattern (one helper later); formatter not run (lint:fix at the gate); resume keeps the first system prompt, so task 12 checks a resumed worker gets the note at its turn start.

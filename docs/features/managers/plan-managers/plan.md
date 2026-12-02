@@ -355,7 +355,7 @@ Critical path: 03 → 06 → 07 → 13 → 14 → 10 → 11 → 12 (02 → 05 �
 ### Wave 8
 - [x] [Answers held: the stop forms and callout](21-answers-stop-forms.md) — after 17
 - [x] [A manager's posts reach its workers in full and at once](22-manager-posts-wake.md) — after 19
-- [ ] [A worker carries its manager's rules at every start](23-worker-rules.md) — after 05, 13, 18
+- [x] [A worker carries its manager's rules at every start](23-worker-rules.md) — after 05, 13, 18
 
 ### Wave 9
 - [ ] [README, changelog, AGENTS.md and skill](10-readme-skill.md) — after every build task but 20
@@ -392,12 +392,14 @@ Review base: ded611a0
 - 21 · deep · 0a5373da · diff read against Produces; typecheck clean; forms, managers and readme-coverage tests 1561 pass, golden file matches · concerns: callout render sign-off pending (sent to Harness when the stills land); docs/features/managers/design.md:86 stale one-line copy (task 11); layout.d.ts does not name div.item-callout; 'not-held' reply also covers a gone form; lint:fix at the gate
 - 09 · standard · 90f6e935 · second render stills (scratchpad render-09b) approved by the user through Harness 3782 with line 2 reordered and spend dropped; managers page tests 49 pass; typecheck clean · concerns: no managers.* drive action; fake hold cannot keep At manager up (render used fake cold + chat.holdCompactions)
 - 22 · opus-medium · e83bed12 · Diff read; npm test -- src/plugins/chatroom/ 501 passed, types clean. Typecheck of the whole tree waits for task 23's edits to land. · concerns: Empty-to post in the worker's thread skips the unread check (tracksUnread), so it may repeat once after a read; a cursor peek in room-service.ts would close it.
+- 23 · opus-high · adc0223f · Diff read; npm run typecheck clean; npm test -- src/plugins/chat/ src/plugins/managers/ src/plugins/chatroom/ scripts/readme-coverage.test.mts: 88 files, 3190 passed. · concerns: A worker closed while resting keeps its queued release line (one map entry per closed worker); link-notes copies stop-reports' sendIntoTurn-else-send pattern (one helper later); formatter not run (lint:fix at the gate); resume keeps the first system prompt, so task 12 checks a resumed worker gets the note at its turn start.
 ### Contract changes
 - 13: stopReportText gains a required flow: Pick<SessionFlow,'workflow'|'stage'> | null field for the workflow line; no other task calls it.
 - 15: sessions seam grows SidebarSection.nestedLine?: SessionPart, SessionRowInput.slim, RowKit.slimLine and a line argument to SessionsParts.row (as planned; a contract change to the sessions seam other plugins can use) · consumers: 09, 11
 - 16: PresenterHook.line(event: PresenterHookEvent & { stop: P }) in place of Extract<PresenterHookEvent, { stop: P }> · why: Extract gives never for the two-point form stop · consumers: 17, 18, 21
 - 17: AgentFormRouting and presenterRouting gain a Body type argument (default unknown); forms review.ts passes FormBody. Store gains sentBack and SavedAgentForm.sent_back; form-store exports sentBackEntry.
 - 18: AgentCommandToolDeps takes riskyExemptions(): readonly RiskyExemption[] in place of riskyExemption(run); steps 1-3 run in tools.ts. agent-commands design.md's run_command reply cell lists the exempt reply.
+- 23: createLinkNotes(deps).changed(before, after, launchedRowId) — a third argument, since the launch link cannot be told from the two states; it also returns dispose(), and LinkNotesDeps gains onTurnStarted.
 ### Rulings
 - 01: prepareLaunch test adopts prepared.adopt rather than adoptRun(), so a starter leaking from prepareLaunch would show · group 01
 - 02: RowFolds has no fold(); every path toggles · group 02
@@ -428,5 +430,8 @@ Review base: ded611a0
 - Harness 3779 (decided by Harness as manager, reported to the user as Decided): a manager's post reaches a busy worker at once inside its running turn (Q1 choice 1); a worker's rules are a fixed app note plus text each manager sets with set_worker_rules, carried at every process start (Q2 choice 1); manager-to-manager posts wake the same way. Tasks 22 and 23 added in wave 8; 10 depends on them.
 - 22: a pending line post with an empty to in the row's thread is never returned by unreadAddressed, so it goes out without the unread check (tracksUnread false); a possible repeat is harmless. · group 22
 - 22: a line post sendIntoTurn did not take goes out by send at once when the row is idle by then, instead of waiting for the next idle turn end. · group 22
+- 23: docs/features/chat/design.md does not exist; the row-reader paragraph went into docs/features/agent-chat/design.md. · group 23
+- 23: a resumed Claude conversation keeps its first request's system prompt (agent-chat design, --system-prompt-snapshot), so link-notes holds the latest note or release line for a resting worker and sends it at its next turn start. · group 23
+- 23: edits outside Files only add workerRules: '' to manager literals (demo-steps, chatroom and managers tests). · group 23
 ### Review rounds
 ### Test gate
