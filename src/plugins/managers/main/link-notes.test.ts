@@ -45,6 +45,8 @@ describe('createLinkNotes', () => {
     // A second change, from `after`.
     then?: ManagersState;
     running?: readonly string[];
+    // The rows running for the second change, when they differ.
+    runningThen?: readonly string[];
     quietRowId?: string;
     joins?: boolean;
     atOnce: Sent[];
@@ -132,6 +134,24 @@ describe('createLinkNotes', () => {
       atTurn: [['w', releaseLine('Docs'), 'into']],
     },
     {
+      given: 'a resting worker attached, then detached',
+      before: UNLINKED,
+      after: ATTACHED,
+      then: UNLINKED,
+      running: [],
+      atOnce: [],
+    },
+    {
+      given: 'a worker attached while resting, then running for a change of another',
+      before: UNLINKED,
+      after: ATTACHED,
+      then: { ...ATTACHED, workers: { w: 'm', v: 'm' } },
+      running: [],
+      runningThen: ['w'],
+      atOnce: [['w', DOCS_NOTE, 'into']],
+      atTurn: [['v', DOCS_NOTE, 'into']],
+    },
+    {
       given: 'the launch link',
       before: UNLINKED,
       after: ATTACHED,
@@ -140,7 +160,7 @@ describe('createLinkNotes', () => {
     },
   ])('changed_TellsEachWorkerOnce: $given', async (row) => {
     const sent: Sent[] = [];
-    const running = row.running ?? ['w'];
+    let running = row.running ?? ['w'];
     const turnListeners: ((rowId: string) => void)[] = [];
     let state = row.before;
     const notes = createLinkNotes({
@@ -169,6 +189,7 @@ describe('createLinkNotes', () => {
     notes.changed(row.before, row.after, row.quietRowId ?? null);
     state = row.after;
     if (row.then !== undefined) {
+      running = row.runningThen ?? running;
       notes.changed(row.after, row.then, null);
       state = row.then;
     }

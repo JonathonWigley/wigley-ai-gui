@@ -31,7 +31,8 @@ function managerOf(state: ManagersState, rowId: string): string | null {
 
 // Tells each worker of a change to its link once: the new manager's note on a new link or a move, the old manager's
 // release line on a dropped link, and the note again when its manager's rules changed. A running worker gets it at
-// once, worked out from the state before the change. A resting one gets it at its next turn start, since a resume
+// once, worked out from what it was last told: the state before the change, or what a resting spell left it owed
+// against when its process started before its turn did. A resting one gets it at its next turn start, since a resume
 // keeps the system prompt of the conversation's first request, worked out from what it was last told against the
 // state then, so a worker whose link went back to what it was told hears nothing. Sends by `sendIntoTurn`, else
 // `send`. The row `quietRowId` hears nothing of the change: a launch's row, whose start carried the note, or a closed
@@ -96,15 +97,19 @@ export function createLinkNotes(deps: LinkNotesDeps): {
     );
   };
 
+  // What the worker was last told: what it is still owed against, else what `before` linked it to.
+  const lastTold = (before: ManagersState, workerId: string): Told | null =>
+    pending.has(workerId)
+      ? (pending.get(workerId) ?? null)
+      : toldOf(before, workerId);
+
   // Keeps what a resting worker was last told while the change leaves it owed a message, and drops it once not.
   const owe = (
     before: ManagersState,
     after: ManagersState,
     workerId: string,
   ): void => {
-    const told = pending.has(workerId)
-      ? (pending.get(workerId) ?? null)
-      : toldOf(before, workerId);
+    const told = lastTold(before, workerId);
     if (messageOf(told, after, workerId) === null) {
       pending.delete(workerId);
     } else {
@@ -138,8 +143,9 @@ export function createLinkNotes(deps: LinkNotesDeps): {
           owe(before, after, workerId);
           continue;
         }
+        const told = lastTold(before, workerId);
         pending.delete(workerId);
-        const text = messageOf(toldOf(before, workerId), after, workerId);
+        const text = messageOf(told, after, workerId);
         if (text !== null) {
           sendNote(workerId, text);
         }
