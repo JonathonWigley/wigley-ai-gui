@@ -7,6 +7,7 @@ import {
   dataEmitted,
   deferred,
   fakeDependency,
+  type HarnessEvent,
   noCounts,
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
@@ -413,6 +414,7 @@ describe('managersMainPart', () => {
         part.emit('chat.sessionOpened', openedEvent('n', { startedBy: 'm' })),
       state: { ...LINKED, workers: { w: 'm', n: 'm' } },
       released: [],
+      workerClosed: [],
     },
     {
       given: 'an ephemeral launch links nothing',
@@ -423,6 +425,7 @@ describe('managersMainPart', () => {
         ),
       state: LINKED,
       released: [],
+      workerClosed: [],
     },
     {
       given:
@@ -435,6 +438,7 @@ describe('managersMainPart', () => {
       },
       state: EMPTY_MANAGERS_STATE,
       released: [{ managerId: 'm', managerTitle: 'Docs renamed', workers: 1 }],
+      workerClosed: [],
     },
     {
       given: 'a worker closed loses its link and releases nothing',
@@ -444,6 +448,50 @@ describe('managersMainPart', () => {
       },
       state: { ...LINKED, workers: {} },
       released: [],
+      workerClosed: [
+        { workerRowId: 'w', managerRowId: 'm', managerTitle: 'Docs' },
+      ],
+    },
+    {
+      given: 'a worker closed by the user, then by chat, emits once',
+      run: async (part: Part) => {
+        part.rows.delete('w');
+        await part.emit('sessions.closed', { sessionId: 'w' });
+        await part.emit('chat.sessionClosed', closedEvent('w'));
+      },
+      state: { ...LINKED, workers: {} },
+      released: [],
+      workerClosed: [
+        { workerRowId: 'w', managerRowId: 'm', managerTitle: 'Docs' },
+      ],
+    },
+    {
+      given: 'a worker detached emits nothing',
+      run: (part: Part) => part.call('attach', 'w', null),
+      state: { ...LINKED, workers: {} },
+      released: [],
+      workerClosed: [],
+    },
+    {
+      given: "a worker's manager untagged emits nothing",
+      run: (part: Part) => part.call('toggleManager', 'm'),
+      state: EMPTY_MANAGERS_STATE,
+      released: [{ managerId: 'm', managerTitle: 'Docs', workers: 1 }],
+      workerClosed: [],
+    },
+    {
+      given:
+        'a worker closed after its manager was renamed carries the new title',
+      run: async (part: Part) => {
+        part.rows.set('m', sessionRow('m', 'Docs renamed'));
+        part.rows.delete('w');
+        await part.emit('sessions.closed', { sessionId: 'w' });
+      },
+      state: { ...LINKED, workers: {} },
+      released: [],
+      workerClosed: [
+        { workerRowId: 'w', managerRowId: 'm', managerTitle: 'Docs renamed' },
+      ],
     },
   ])('links_EventOutcome: $given', async (test) => {
     const part = await startPart({
@@ -456,12 +504,50 @@ describe('managersMainPart', () => {
 
     const slot = part.slot();
     const released = part.released();
+    const workerClosed = dataEmitted(part.harness, 'managers.workerClosed');
     const file = parsed(await part.fileAfterStop());
-    expect({ slot, released, file }).toEqual({
+    expect({ slot, released, workerClosed, file }).toEqual({
       slot: test.state,
       released: { events: test.released, messages: test.released },
+      workerClosed: test.workerClosed,
       file: test.state,
     });
+  });
+
+  // Breaks if the close is told after the unlink is committed, so a listener reading `managers.state` finds no link.
+  it('workerClosed_EmittedBeforeTheUnlink', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    const order: string[] = [];
+    const emitted = part.harness.emitted as HarnessEvent[];
+    const push = emitted.push.bind(emitted);
+    vi.spyOn(emitted, 'push').mockImplementation((...entries) => {
+      order.push(...entries.map(({ event }) => event));
+      return push(...entries);
+    });
+    let isUnlinked = false;
+    part.harness.state.read(managersStateSlot, 'test').on((state) => {
+      if (
+        !isUnlinked &&
+        state !== undefined &&
+        !Object.hasOwn(state.workers, 'w')
+      ) {
+        isUnlinked = true;
+        order.push('unlinked');
+      }
+    });
+
+    part.rows.delete('w');
+    await part.emit('sessions.closed', { sessionId: 'w' });
+
+    expect(
+      order.filter((step) =>
+        ['managers.workerClosed', 'unlinked'].includes(step),
+      ),
+    ).toEqual(['managers.workerClosed', 'unlinked']);
   });
 
   // Breaks if the load publishes nothing until an unrelated change, or saves or emits on its own.

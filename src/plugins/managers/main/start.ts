@@ -31,6 +31,7 @@ import {
   type ManagersMainEvents,
   type ManagersReleased,
   type ManagersState,
+  type ManagersWorkerClosed,
   managersStateSlot,
 } from '../contract';
 import layoutTypes from '../layouts/layout.d.ts?raw';
@@ -423,7 +424,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     });
 
     // A user close, a connected row's included, and chat's own closes; the second event of one close finds nothing.
-    // The closed row hears no link note and is owed none.
+    // The closed row hears no link note and is owed none. A worker's close is told before its link is dropped, so a
+    // listener reading `managers.state` still finds the link.
     const closed = ({ sessionId }: { sessionId: string }): void => {
       void queued(() => {
         linkNotes.forget(sessionId);
@@ -432,11 +434,22 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           return;
         }
         const title = titleOf(sessionId);
-        const line =
-          outcome.released === null
-            ? `worker closed: ${title}`
-            : `manager closed: ${title}, released ${outcome.released.workers}`;
-        applied(outcome, [line], sessionId);
+        if (outcome.released !== null) {
+          applied(
+            outcome,
+            [`manager closed: ${title}, released ${outcome.released.workers}`],
+            sessionId,
+          );
+          return;
+        }
+        const managerRowId = real.workers[sessionId];
+        const workerClosed: ManagersWorkerClosed = {
+          workerRowId: sessionId,
+          managerRowId,
+          managerTitle: titleOf(managerRowId),
+        };
+        api.events.emit('workerClosed', workerClosed);
+        applied(outcome, [`worker closed: ${title}`], sessionId);
       });
     };
     api.events.on('sessions.closed', closed);

@@ -29,9 +29,19 @@ export interface ManagersReleased {
   workers: number;
 }
 
+// A linked worker whose row closed, with its manager's row and the title that row has at the close.
+export interface ManagersWorkerClosed {
+  workerRowId: string;
+  managerRowId: string;
+  managerTitle: string;
+}
+
 // `released`: a manager ended, emitted once per end, also when it released no worker.
 export interface ManagersMainEvents extends EventShape {
   released: ManagersReleased;
+  // A linked worker's row closed: emitted once per close, before its link is dropped from `managers.state`; never on
+  // a detach, an untag or a manager's close.
+  workerClosed: ManagersWorkerClosed;
 }
 
 // Each invoke acts on a row in `sessions.rows` and rejects with the reason in words when it refuses. `toggleManager`
