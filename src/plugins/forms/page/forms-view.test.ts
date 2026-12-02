@@ -490,14 +490,16 @@ describe('form popups of several sessions', () => {
       form: { ...presentedRound('r2'), sessionId: 'r1-session' },
     });
 
-    const [r1Root, r2Root] = popup.childNodes;
+    const [strip, r1Root, r2Root] = popup.childNodes;
     expect({
-      roots: popup.childNodes.length,
+      children: popup.childNodes.length,
+      stripHidden: strip.hidden,
       r1Hidden: r1Root.hidden,
       r2Hidden: r2Root.hidden,
       activeFormId: store.get().activeFormId,
     }).toEqual({
-      roots: 2,
+      children: 3,
+      stripHidden: false,
       r1Hidden: false,
       r2Hidden: true,
       activeFormId: 'r1',
@@ -506,12 +508,14 @@ describe('form popups of several sessions', () => {
     store.dispatch({ type: 'formClosed', formId: 'r1' });
 
     expect({
-      roots: popup.childNodes,
+      children: popup.childNodes,
+      stripHidden: strip.hidden,
       r2Hidden: r2Root.hidden,
       activeFormId: store.get().activeFormId,
       view: store.get().view,
     }).toEqual({
-      roots: [r2Root],
+      children: [strip, r2Root],
+      stripHidden: true,
       r2Hidden: false,
       activeFormId: 'r2',
       view: 'forms',
