@@ -47,8 +47,6 @@ export const factoryPagePart: PagePart<typeof factoryManifest> = {
     let addedMode: ModeHandle | null = null;
     const view = createFactoryView({
       markdown: services.markdown,
-      paths: services.paths,
-      homeDir: services.homeDir,
       clock: services.clock,
       uiState: services.uiState,
       timers: services.timers,

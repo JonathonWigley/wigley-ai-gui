@@ -1,31 +1,30 @@
-import type { Paths } from '../../../contracts/paths';
-import type { DotStatus } from '../../../shared/page/layout-host/kit';
+import type {
+  DotStatus,
+  FindingCardInput,
+  FindingPerformance,
+} from '../../../shared/page/layout-host/kit';
 import {
   type DecisionKey,
   decisionKey,
   type FactoryCandidate,
+  type FactoryCard,
+  type FactoryCardPerformance,
   type FactoryDecision,
-  type FactoryEvidence,
   type FactoryReportFactory,
   type FactoryState,
   type FactoryTaskRow,
-  type FactoryTrialCell,
 } from '../contract';
 import type {
   ApplySheetInput,
   AttentionItemInput,
-  BarInput,
   BottomBarInput,
   CardInput,
   ConfirmGroupInput,
   ConfirmSheetInput,
   DecisionInput,
   EmptyInput,
-  EvidenceInput,
   MarkTone,
-  ProposalInput,
   StatsInput,
-  TrialModelInput,
 } from '../layouts/layout';
 import type { FactoryFinding } from './factory-state';
 
@@ -93,12 +92,6 @@ export function weekSentence(weekStart: string): string {
 export function weekDetail(weekStart: string): string {
   const day = localDay(weekStart);
   return `Week of ${String(day.getDate())} ${MONTHS[day.getMonth()]}`;
-}
-
-// A session's `YYYY-MM-DD` as `Nov 26`.
-export function sessionDate(date: string): string {
-  const day = localDay(date);
-  return `${MONTHS[day.getMonth()].slice(0, 3)} ${String(day.getDate())}`;
 }
 
 // The Scheduled column: `HH:MM` when `due` falls on `now`'s local day, else
@@ -494,147 +487,81 @@ export function applySheetOf(data: FactoryState): ApplySheetInput {
   };
 }
 
-// The longest run of backticks in `text`.
-function longestBacktickRun(text: string): number {
-  return Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+function performanceOf(
+  performance: FactoryCardPerformance,
+): FindingPerformance {
+  switch (performance.kind) {
+    case 'trial':
+      return {
+        kind: 'trial',
+        stale: performance.stale,
+        rows: performance.rows,
+      };
+    case 'untested':
+      return {
+        kind: 'untested',
+        stale: performance.stale,
+        line: performance.line,
+        wouldShow: performance.would_show,
+      };
+    case 'pairwise':
+      return {
+        kind: 'pairwise',
+        stale: performance.stale,
+        line: performance.line,
+        rows: performance.rows.map((row) => ({
+          case: row.case,
+          wins: row.wins,
+          ties: row.ties,
+          n: row.n,
+        })),
+      };
+  }
 }
 
-// `text`'s lines, each after `prefix`, its one trailing newline dropped; none
-// for an empty text.
-function prefixedLines(text: string, prefix: string): string[] {
-  if (text === '') {
-    return [];
-  }
-  const body = text.endsWith('\n') ? text.slice(0, -1) : text;
-  return body.split('\n').map((line) => `${prefix}${line}`);
-}
-
-// One edit as a `diff` fence: `old`'s lines after `-`, then `new`'s after
-// `+`, fenced by one backtick more than the longest run in either, 3 at least.
-export function diffFence(oldText: string, newText: string): string {
-  const fenceLength = Math.max(
-    3,
-    longestBacktickRun(oldText) + 1,
-    longestBacktickRun(newText) + 1,
-  );
-  const fence = '`'.repeat(fenceLength);
-  return [
-    `${fence}diff`,
-    ...prefixedLines(oldText, '-'),
-    ...prefixedLines(newText, '+'),
-    fence,
-  ].join('\n');
-}
-
-function proposalOf(
-  candidate: FactoryCandidate,
-  paths: Pick<Paths, 'tilde'>,
-  homeDir: string,
-): ProposalInput {
-  const { proposal } = candidate;
-  if (proposal === null) {
-    return null;
-  }
-  if (proposal.type === 'text') {
-    return { kind: 'text', text: proposal.text };
-  }
+// The report's card in the kit's shape: its snake-case fields camel-cased and
+// each `new` read as `isNew`; every other value passes unchanged.
+function findingCardOf(card: FactoryCard): FindingCardInput {
+  const { sources } = card;
   return {
-    kind: 'edits',
-    isStale: candidate.draft === 'stale',
-    edits: proposal.edits.map((edit) => ({
-      path: paths.tilde(edit.path, homeDir),
-      diff: diffFence(edit.old, edit.new),
-    })),
+    headline: card.headline,
+    changes: {
+      today: card.changes.today,
+      after: card.changes.after.map((line) => ({
+        text: line.text,
+        isNew: line.new,
+      })),
+    },
+    why: card.why,
+    performance: performanceOf(card.performance),
+    confidence: card.confidence,
+    risk: card.risk,
+    sources: {
+      decision: sources.decision,
+      edits: sources.edits,
+      draftText: sources.draft_text,
+      occurrences: sources.occurrences.map((occurrence) => ({
+        date: occurrence.date,
+        note: occurrence.note,
+        isNew: occurrence.new,
+      })),
+      notChecked: sources.not_checked,
+      disprove: sources.disprove,
+      counts: sources.counts,
+    },
   };
 }
 
-// The finding's card: its title, kind line, sessions and proposal.
-export function cardOf(
-  candidate: FactoryCandidate,
-  paths: Pick<Paths, 'tilde'>,
-  homeDir: string,
-): CardInput {
+// The finding's card: its title, kind line and findings card.
+export function cardOf(candidate: FactoryCandidate): CardInput {
   const sessionCount = candidate.sessions.length;
   const sessionsText =
     sessionCount === 1 ? '1 session' : `${String(sessionCount)} sessions`;
   return {
     title: candidate.title,
     kindLine: `${kindInWords(candidate.kind)} · from ${sessionsText}`,
-    finding: candidate.finding,
-    sessions: candidate.sessions.map((session) => ({
-      id: session.id.slice(0, 8),
-      date: sessionDate(session.date),
-      note: session.note,
-    })),
-    proposal: proposalOf(candidate, paths, homeDir),
-    signal: candidate.signal,
-    onApprove: candidate.on_approve,
+    card: findingCardOf(candidate.card),
   };
-}
-
-// One arm `[k, n]` as a bar filled to k/n; `[k, 0]` fills nothing.
-export function barOf(arm: [number, number] | null): BarInput | null {
-  if (arm === null) {
-    return null;
-  }
-  const [passes, runs] = arm;
-  return {
-    percent: runs === 0 ? 0 : (passes / runs) * 100,
-    text: `${String(runs === 0 ? 0 : passes)} of ${String(runs)}`,
-  };
-}
-
-// A trial's cells grouped by model, in the order each model first appears.
-export function trialModels(
-  cells: readonly FactoryTrialCell[],
-): TrialModelInput[] {
-  const models = new Map<string, TrialModelInput['cells'][number][]>();
-  for (const cell of cells) {
-    const modelCells = models.get(cell.model) ?? [];
-    modelCells.push({
-      case: cell.case,
-      isHold: cell.role === 'hold',
-      control: barOf(cell.control),
-      treatment: barOf(cell.treatment),
-    });
-    models.set(cell.model, modelCells);
-  }
-  return [...models].map(([model, modelCells]) => ({
-    model,
-    cells: modelCells,
-  }));
-}
-
-const GRADES: Record<
-  'measured' | 'abstract' | 'practice',
-  { label: string; tone: 'success' | 'neutral' }
-> = {
-  measured: { label: 'Measured', tone: 'success' },
-  abstract: { label: 'Abstract', tone: 'neutral' },
-  practice: { label: 'Practice, no number', tone: 'neutral' },
-};
-
-export function evidenceOf(evidence: FactoryEvidence): EvidenceInput {
-  switch (evidence.kind) {
-    case 'trial':
-      return {
-        kind: 'trial',
-        met: evidence.met,
-        line: evidence.line,
-        cost: `$${evidence.cost_usd.toFixed(2)}`,
-        models: trialModels(evidence.cells),
-      };
-    case 'grade':
-      return {
-        kind: 'grade',
-        ...GRADES[evidence.grade],
-        source: evidence.source,
-      };
-    case 'untested':
-      return { kind: 'untested', reason: evidence.reason };
-    case 'notice':
-      return { kind: 'notice', reason: evidence.reason };
-  }
 }
 
 // The decision area of `finding`.
@@ -647,5 +574,6 @@ export function decisionOf(
     held: heldDecision(data, finding.key),
     canRevert: finding.candidate.status !== 'rejected',
     failure: data?.failures[finding.key] ?? null,
+    noticeReason: finding.candidate.notice_reason,
   };
 }

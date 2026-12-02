@@ -58,7 +58,7 @@ function factoryGroups(): SelfTestGroup[] {
         /^\[factory\] finding 2 of 3 The chatroom carries agent traffic only$/,
       ],
       screenshot: 'walk',
-      why: "Deciding opens the next undecided finding; the screenshot shows its trial bars and the last apply's failure.",
+      why: "Deciding opens the next undecided finding; the screenshot shows its findings card: the Performance table and the last apply's failure.",
     },
     {
       keys: ['<C-h>'],

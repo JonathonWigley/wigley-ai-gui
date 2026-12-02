@@ -1,0 +1,628 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { asFake, FakeElement, findAll, installFakeDom } from '../test-dom';
+import {
+  type FindingCardInput,
+  type FindingPerformance,
+  type FindingSources,
+  type FindingTrialRow,
+  findingCard,
+} from './finding-card';
+
+const NO_SOURCES: FindingSources = {
+  decision: null,
+  edits: [],
+  draftText: null,
+  occurrences: [],
+  notChecked: [],
+  disprove: null,
+  counts: [],
+};
+
+function trialRow(overrides: Partial<FindingTrialRow> = {}): FindingTrialRow {
+  return {
+    case: 'Needs an answer from the user',
+    model: 'sonnet',
+    role: 'improve',
+    before: [2, 8],
+    after: [5, 8],
+    ...overrides,
+  };
+}
+
+function trial(
+  rows: readonly FindingTrialRow[],
+  stale = false,
+): FindingPerformance {
+  return { kind: 'trial', stale, rows };
+}
+
+function cardInput(
+  overrides: Partial<FindingCardInput> = {},
+): FindingCardInput {
+  return {
+    headline: 'Ask the user before a push.',
+    changes: {
+      today: ['push rules'],
+      after: [{ text: 'push rules, asked first', isNew: false }],
+    },
+    why: { problem: 'A push went out unasked.', seen: '2 sessions, 1 (new)' },
+    performance: trial([trialRow()]),
+    confidence: { level: 'medium', why: 'Two models agree.' },
+    risk: 'Revert the one line.',
+    sources: NO_SOURCES,
+    ...overrides,
+  };
+}
+
+function drawn(input: FindingCardInput): FakeElement {
+  return asFake(findingCard(input));
+}
+
+function only(root: FakeElement, className: string): FakeElement {
+  const found = findAll(root, className);
+  expect(found).toHaveLength(1);
+  return found[0];
+}
+
+function blockOf(root: FakeElement, kind: string): FakeElement {
+  return only(root, `ui-finding-card-block--${kind}`);
+}
+
+function headerTexts(root: FakeElement): string[] {
+  return root.querySelectorAll('th').map((cell) => cell.textContent);
+}
+
+// Each body row's cells.
+function bodyCells(root: FakeElement): FakeElement[][] {
+  return root
+    .querySelectorAll('tbody')[0]
+    .children.map((tableRow) => tableRow.children);
+}
+
+function texts(nodes: readonly FakeElement[]): string[] {
+  return nodes.map((node) => node.textContent);
+}
+
+describe('findingCard', () => {
+  beforeEach(() => installFakeDom((name, value) => vi.stubGlobal(name, value)));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    {
+      case: 'one model',
+      models: ['sonnet', 'sonnet'],
+      headers: ['Case', 'Before', 'After'],
+      modelCells: null,
+    },
+    {
+      case: 'two models',
+      models: ['sonnet', 'opus'],
+      headers: ['Case', 'Model', 'Before', 'After'],
+      modelCells: ['sonnet', 'opus'],
+    },
+    {
+      case: 'a null and a named model',
+      models: [null, 'sonnet'],
+      headers: ['Case', 'Model', 'Before', 'After'],
+      modelCells: ['', 'sonnet'],
+    },
+  ])(
+    'trialTable_ShowsTheModelColumnOnlyForMoreThanOneModel: $case',
+    ({ models, headers, modelCells }) => {
+      const root = drawn(
+        cardInput({
+          performance: trial(models.map((model) => trialRow({ model }))),
+        }),
+      );
+
+      expect(headerTexts(root)).toEqual(headers);
+      const rows = bodyCells(root);
+      expect(rows.map((cells) => cells.length)).toEqual(
+        models.map(() => headers.length),
+      );
+      if (modelCells !== null) {
+        expect(rows.map((cells) => cells[1].textContent)).toEqual(modelCells);
+      }
+    },
+  );
+
+  it.each([
+    {
+      case: 'rise',
+      before: [1, 8],
+      after: [8, 8],
+      text: '8/8',
+      mark: 'is-rise',
+    },
+    {
+      case: 'drop',
+      before: [6, 8],
+      after: [4, 8],
+      text: '4/8',
+      mark: 'is-drop',
+    },
+    {
+      case: 'equal share',
+      before: [3, 4],
+      after: [6, 8],
+      text: '6/8',
+      mark: null,
+    },
+    {
+      case: 'missing After',
+      before: [3, 4],
+      after: null,
+      text: 'no result',
+      mark: null,
+    },
+    {
+      case: 'missing Before',
+      before: null,
+      after: [2, 8],
+      text: '2/8',
+      mark: null,
+    },
+    {
+      case: 'n 0 counts as 0',
+      before: [0, 0],
+      after: [1, 8],
+      text: '1/8',
+      mark: 'is-rise',
+    },
+  ] as const)(
+    'trialTable_MarksTheAfterCellByItsChange: $case',
+    ({ before, after, text, mark }) => {
+      const root = drawn(
+        cardInput({ performance: trial([trialRow({ before, after })]) }),
+      );
+
+      const afterCell = only(root, 'ui-finding-card-after');
+      expect(afterCell.textContent).toBe(text);
+      expect(afterCell.classList.contains('is-rise')).toBe(mark === 'is-rise');
+      expect(afterCell.classList.contains('is-drop')).toBe(mark === 'is-drop');
+      expect(findAll(afterCell, 'ui-finding-card-missing')).toHaveLength(
+        after === null ? 1 : 0,
+      );
+    },
+  );
+
+  it.each([
+    {
+      case: 'confidence null',
+      confidence: null,
+      risk: 'Revert the one line.',
+      confidenceUnassessed: true,
+      riskText: 'Revert the one line.',
+    },
+    {
+      case: 'risk null',
+      confidence: { level: 'high', why: 'Seen twice.' },
+      risk: null,
+      confidenceUnassessed: false,
+      riskText: null,
+    },
+    {
+      case: 'risk empty',
+      confidence: { level: 'low', why: 'Seen once.' },
+      risk: '',
+      confidenceUnassessed: false,
+      riskText: null,
+    },
+  ] as const)(
+    'unassessedParts_ReadNotAssessedYet: $case',
+    ({ confidence, risk, confidenceUnassessed, riskText }) => {
+      const root = drawn(cardInput({ confidence, risk }));
+
+      const unassessedIn = (kind: string) =>
+        texts(findAll(blockOf(root, kind), 'ui-finding-card-unassessed'));
+      expect(unassessedIn('confidence')).toEqual(
+        confidenceUnassessed ? ['not assessed yet'] : [],
+      );
+      expect(unassessedIn('risk')).toEqual(
+        riskText === null ? ['not assessed yet'] : [],
+      );
+      expect(texts(findAll(root, 'ui-finding-card-risk'))).toEqual(
+        riskText === null ? [] : [riskText],
+      );
+    },
+  );
+
+  it.each([
+    { level: 'low', tone: 'warning' },
+    { level: 'medium', tone: 'info' },
+    { level: 'high', tone: 'success' },
+  ] as const)(
+    'confidenceTag_TakesTheToneOfItsLevel: $level',
+    ({ level, tone }) => {
+      const root = drawn(
+        cardInput({ confidence: { level, why: 'Two models agree.' } }),
+      );
+
+      const [, levelTag, reasons] = blockOf(root, 'confidence').children;
+      expect(levelTag.className).toBe(`ui-tag ui-tag--${tone}`);
+      expect(levelTag.textContent).toBe(level);
+      expect(reasons.className).toBe('ui-finding-card-confidence-why');
+      expect(reasons.textContent).toBe('Two models agree.');
+    },
+  );
+
+  it('blocks_ComeInTheirOrder', () => {
+    const root = drawn(cardInput());
+
+    expect(root.tagName).toBe('ARTICLE');
+    expect(root.children.map((child) => child.className)).toEqual([
+      'ui-finding-card-headline',
+      'ui-finding-card-block ui-finding-card-block--changes',
+      'ui-finding-card-block ui-finding-card-block--why',
+      'ui-finding-card-pair',
+      'ui-finding-card-block ui-finding-card-block--risk',
+      'ui-finding-card-sources',
+    ]);
+    expect(root.children[3].children.map((child) => child.className)).toEqual([
+      'ui-finding-card-block ui-finding-card-block--performance',
+      'ui-finding-card-block ui-finding-card-block--confidence',
+    ]);
+  });
+
+  it.each([
+    {
+      case: 'all set',
+      headline: 'Ask first.',
+      problem: 'A push went out.',
+      seen: '2 sessions',
+      drawn: [
+        ['ui-finding-card-headline', 'Ask first.'],
+        ['ui-finding-card-problem', 'A push went out.'],
+        ['ui-finding-card-seen', '2 sessions'],
+      ],
+    },
+    {
+      case: 'empty headline',
+      headline: '',
+      problem: 'A push went out.',
+      seen: '2 sessions',
+      drawn: [
+        ['ui-finding-card-problem', 'A push went out.'],
+        ['ui-finding-card-seen', '2 sessions'],
+      ],
+    },
+    {
+      case: 'empty problem',
+      headline: 'Ask first.',
+      problem: '',
+      seen: '2 sessions',
+      drawn: [
+        ['ui-finding-card-headline', 'Ask first.'],
+        ['ui-finding-card-seen', '2 sessions'],
+      ],
+    },
+    {
+      case: 'empty seen',
+      headline: 'Ask first.',
+      problem: 'A push went out.',
+      seen: '',
+      drawn: [
+        ['ui-finding-card-headline', 'Ask first.'],
+        ['ui-finding-card-problem', 'A push went out.'],
+      ],
+    },
+  ])(
+    'headlineAndWhy_DrawTheirText: $case',
+    ({ headline, problem, seen, drawn: expected }) => {
+      const root = drawn(cardInput({ headline, why: { problem, seen } }));
+
+      const classes = [
+        'ui-finding-card-headline',
+        'ui-finding-card-problem',
+        'ui-finding-card-seen',
+      ];
+      const found = classes.flatMap((className) =>
+        findAll(root, className).map((node) => [className, node.textContent]),
+      );
+      expect(found).toEqual(expected);
+    },
+  );
+
+  it.each([
+    {
+      case: 'trial',
+      performance: trial([trialRow()]),
+      body: [['ui-finding-card-table', 'Case Before After']],
+    },
+    {
+      case: 'untested with would-show',
+      performance: {
+        kind: 'untested',
+        stale: false,
+        line: 'untested · not signed in',
+        wouldShow: 'A session that pushes asks first.',
+      },
+      body: [
+        ['ui-finding-card-perf-line', 'untested · not signed in'],
+        ['ui-finding-card-would-show', 'A session that pushes asks first.'],
+      ],
+    },
+    {
+      case: 'untested, would-show null',
+      performance: {
+        kind: 'untested',
+        stale: false,
+        line: 'untested · not signed in',
+        wouldShow: null,
+      },
+      body: [['ui-finding-card-perf-line', 'untested · not signed in']],
+    },
+    {
+      case: 'untested, would-show empty',
+      performance: {
+        kind: 'untested',
+        stale: false,
+        line: 'untested · not signed in',
+        wouldShow: '',
+      },
+      body: [['ui-finding-card-perf-line', 'untested · not signed in']],
+    },
+    {
+      case: 'pairwise',
+      performance: {
+        kind: 'pairwise',
+        stale: false,
+        line: 'pairwise · 2 cases',
+        rows: [{ case: 'Asks a peer first', wins: 7, ties: 3, n: 12 }],
+      },
+      body: [
+        ['ui-finding-card-perf-line', 'pairwise · 2 cases'],
+        ['ui-finding-card-table', 'Case Won Tied Runs'],
+      ],
+    },
+    {
+      case: 'trial, no rows',
+      performance: trial([]),
+      body: [['ui-finding-card-none', 'No cases ran.']],
+    },
+    {
+      case: 'pairwise, no rows',
+      performance: {
+        kind: 'pairwise',
+        stale: false,
+        line: 'pairwise · 0 cases',
+        rows: [],
+      },
+      body: [
+        ['ui-finding-card-perf-line', 'pairwise · 0 cases'],
+        ['ui-finding-card-none', 'No cases ran.'],
+      ],
+    },
+  ] as const)('performance_DrawsEachKind: $case', ({ performance, body }) => {
+    const root = drawn(cardInput({ performance }));
+
+    const [head, ...parts] = blockOf(root, 'performance').children;
+    expect(head.textContent).toBe('Performance');
+    expect(
+      parts.map((part) => [
+        part.className,
+        part.tagName === 'TABLE'
+          ? headerTexts(part).join(' ')
+          : part.textContent,
+      ]),
+    ).toEqual(body);
+  });
+
+  it.each([
+    { kind: 'trial', stale: true },
+    { kind: 'untested', stale: true },
+    { kind: 'pairwise', stale: true },
+    { kind: 'trial', stale: false },
+    { kind: 'untested', stale: false },
+    { kind: 'pairwise', stale: false },
+  ] as const)(
+    'staleTag_SitsInThePerformanceHeadForAnyKind: $kind, stale $stale',
+    ({ kind, stale }) => {
+      const performance: FindingPerformance =
+        kind === 'trial'
+          ? trial([trialRow()], stale)
+          : kind === 'untested'
+            ? { kind, stale, line: 'untested', wouldShow: null }
+            : { kind, stale, line: 'pairwise', rows: [] };
+      const root = drawn(cardInput({ performance }));
+
+      const [head] = blockOf(root, 'performance').children;
+      const tags = head.children;
+      if (stale) {
+        expect(tags.map((child) => child.className)).toEqual([
+          'ui-tag ui-tag--warning',
+        ]);
+        expect(head.lastElementChild?.textContent).toBe('stale result');
+        expect(head.textContent).toBe('Performancestale result');
+      } else {
+        expect(tags).toEqual([]);
+        expect(head.textContent).toBe('Performance');
+      }
+    },
+  );
+
+  it.each([
+    { role: 'hold', tags: [['ui-tag ui-tag--neutral', 'hold']] },
+    { role: 'improve', tags: [] },
+  ] as const)('holdTag_FollowsAHoldRowsCase: $role', ({ role, tags }) => {
+    const root = drawn(
+      cardInput({
+        performance: trial([trialRow({ case: 'Hands work to a peer', role })]),
+      }),
+    );
+
+    const [caseCell] = bodyCells(root)[0];
+    expect(
+      caseCell.children.map((child) => [child.className, child.textContent]),
+    ).toEqual(tags);
+    expect(caseCell.textContent.startsWith('Hands work to a peer')).toBe(true);
+  });
+
+  it.each([
+    {
+      case: 'every part',
+      sources: {
+        decision: 'approved 2026-11-25',
+        edits: [
+          { path: '~/rules/push.md', old: 'push\n', new: 'ask, then push\n' },
+        ],
+        draftText: 'Watch the next push.',
+        occurrences: [
+          { date: '2026-11-20', note: 'pushed unasked', isNew: false },
+          { date: '2026-11-24', note: 'pushed again', isNew: true },
+        ],
+        notChecked: ['a Codex session'],
+        disprove: 'no push asked first',
+        counts: ['3 sessions read'],
+      },
+      items: [
+        ['', 'decision: approved 2026-11-25'],
+        ['', '~/rules/push.md-push\n+ask, then push\n'],
+        ['', 'Draft:Watch the next push.'],
+        ['', '2026-11-20: pushed unasked'],
+        ['', '2026-11-24 (new): pushed again'],
+        ['', 'Not checked: a Codex session'],
+        ['', 'Disprove: no push asked first'],
+        ['', '3 sessions read'],
+      ],
+    },
+    {
+      case: 'every part empty',
+      sources: { ...NO_SOURCES, decision: '', draftText: '', disprove: '' },
+      items: [['ui-finding-card-sources-none', 'No sources recorded.']],
+    },
+  ])(
+    'sources_ListTheirPartsInOrderAndStayClosed: $case',
+    ({ sources, items }) => {
+      const root = drawn(cardInput({ sources }));
+
+      const details = only(root, 'ui-finding-card-sources');
+      expect(details.tagName).toBe('DETAILS');
+      expect(details.getAttribute('open')).toBe(null);
+      const [summary, list] = details.children;
+      expect(summary.tagName).toBe('SUMMARY');
+      expect(summary.fire('mousedown').defaultPrevented).toBe(true);
+      expect(list.className).toBe('ui-finding-card-source-list');
+      expect(
+        list.children.map((item) => [item.className, item.textContent]),
+      ).toEqual(items);
+    },
+  );
+
+  it.each([
+    {
+      case: 'trailing newline',
+      old: 'a\nb\n',
+      new: 'c\n',
+      spans: [
+        ['md-diff-del', '-a\n'],
+        ['md-diff-del', '-b\n'],
+        ['md-diff-add', '+c\n'],
+      ],
+    },
+    {
+      case: 'no trailing newline',
+      old: 'a\nb',
+      new: 'c',
+      spans: [
+        ['md-diff-del', '-a\n'],
+        ['md-diff-del', '-b\n'],
+        ['md-diff-add', '+c\n'],
+      ],
+    },
+    {
+      case: 'empty old',
+      old: '',
+      new: 'c\n',
+      spans: [['md-diff-add', '+c\n']],
+    },
+    {
+      case: 'empty new',
+      old: 'a\n',
+      new: '',
+      spans: [['md-diff-del', '-a\n']],
+    },
+    {
+      case: 'only a newline',
+      old: '\n',
+      new: 'c\n',
+      spans: [['md-diff-add', '+c\n']],
+    },
+    {
+      case: 'a blank last line',
+      old: 'a\n\n',
+      new: '',
+      spans: [
+        ['md-diff-del', '-a\n'],
+        ['md-diff-del', '-\n'],
+      ],
+    },
+  ])(
+    'editDiff_DrawsOldLinesAsDeletionsThenNewLinesAsAdditions: $case',
+    ({ old, new: added, spans }) => {
+      const root = drawn(
+        cardInput({
+          sources: {
+            ...NO_SOURCES,
+            edits: [{ path: 'rules.md', old, new: added }],
+          },
+        }),
+      );
+
+      expect(only(root, 'ui-finding-card-path').textContent).toBe('rules.md');
+      const diff = only(root, 'ui-finding-card-diff');
+      expect(diff.tagName).toBe('PRE');
+      expect(diff.classList.contains('md-diff')).toBe(true);
+      const [code] = diff.children;
+      expect(code.tagName).toBe('CODE');
+      expect(
+        code.children.map((span) => [span.className, span.textContent]),
+      ).toEqual(spans);
+    },
+  );
+
+  it.each([
+    { isNew: true, marks: ['+'], text: '+rules, asked first' },
+    { isNew: false, marks: [], text: 'rules, asked first' },
+  ])(
+    'afterLines_MarkANewLineWithAPlus: new $isNew',
+    ({ isNew, marks, text }) => {
+      const root = drawn(
+        cardInput({
+          changes: {
+            today: ['rules'],
+            after: [{ text: 'rules, asked first', isNew }],
+          },
+        }),
+      );
+
+      const [, after] = findAll(root, 'ui-finding-card-panel');
+      const line = only(after, 'ui-finding-card-line');
+      expect(line.classList.contains('is-new')).toBe(isNew);
+      expect(texts(findAll(line, 'ui-finding-card-new'))).toEqual(marks);
+      expect(line.textContent).toBe(text);
+    },
+  );
+
+  it.each([
+    {
+      case: 'empty Today',
+      today: [],
+      after: [{ text: 'rules', isNew: true }],
+      none: [true, false],
+    },
+    { case: 'empty After', today: ['rules'], after: [], none: [false, true] },
+  ])('emptyPanel_ReadsNone: $case', ({ today, after, none }) => {
+    const root = drawn(cardInput({ changes: { today, after } }));
+
+    const panels = findAll(root, 'ui-finding-card-panel');
+    expect(
+      panels.map((panel) => texts(findAll(panel, 'ui-finding-card-none'))),
+    ).toEqual(none.map((isNone) => (isNone ? ['None'] : [])));
+    expect(
+      panels.map((panel) => findAll(panel, 'ui-finding-card-lines').length),
+    ).toEqual(none.map((isNone) => (isNone ? 0 : 1)));
+  });
+});

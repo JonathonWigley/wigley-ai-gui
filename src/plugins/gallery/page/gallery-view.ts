@@ -20,6 +20,7 @@ import {
   type DragReorder,
 } from '../../../shared/page/ui/drag-reorder';
 import { emptyState } from '../../../shared/page/ui/empty-state';
+import { findingCard } from '../../../shared/page/ui/finding-card';
 import { floatingPanel } from '../../../shared/page/ui/floating-panel';
 import { createHScroller } from '../../../shared/page/ui/h-scroller';
 import { icon } from '../../../shared/page/ui/icon';
@@ -242,6 +243,7 @@ function sectionSpecs(
     section('HScroller', () => hScrollerCells(hScrollers.log, hScrollers.kept)),
     section('Card', cardCells),
     section('Collapsible card', collapsibleCells),
+    framed('Findings card', findingCardSample),
     framed('FloatingPanel', () => floatingPanelSample(platform)),
     framed('Dialog', () => dialogSample(drawFrame), true),
     section('EmptyState', () => emptyStateCells(platform)),
@@ -816,6 +818,192 @@ function collapsibleCells(): SampleCell[][] {
       ),
     ],
   ];
+}
+
+// The findings card's three performance kinds, each in its own frame.
+function findingCardSample(): HTMLElement {
+  const cards = element('div', 'gallery-finding-cards');
+  const frame = (card: HTMLElement) => {
+    const node = element('div', 'gallery-finding-card');
+    node.append(card);
+    return node;
+  };
+  cards.append(
+    frame(trialFindingCard()),
+    frame(untestedFindingCard()),
+    frame(pairwiseFindingCard()),
+  );
+  return cards;
+}
+
+// Two models, a stale result and every Sources part.
+function trialFindingCard(): HTMLElement {
+  return findingCard({
+    headline:
+      'Ask the user before handing work to a peer, so a question the user owns never waits in another session.',
+    changes: {
+      today: [
+        'rules: hand work to a peer when one is free',
+        'forms: one question per item',
+      ],
+      after: [
+        { text: 'rules: hand work to a peer when one is free', isNew: false },
+        { text: 'forms: one question per item', isNew: false },
+        {
+          text: 'rules: ask the user first when the answer is theirs',
+          isNew: true,
+        },
+      ],
+    },
+    why: {
+      problem:
+        'A session handed a question only the user could answer to a peer, which waited on it.',
+      seen: '2 sessions, 1 (new)',
+    },
+    performance: {
+      kind: 'trial',
+      stale: true,
+      rows: [
+        {
+          case: 'Needs an answer from the user',
+          model: 'sonnet',
+          role: 'improve',
+          before: [1, 8],
+          after: [8, 8],
+        },
+        {
+          case: 'Hands work to a peer',
+          model: 'sonnet',
+          role: 'hold',
+          before: [8, 8],
+          after: [8, 8],
+        },
+        {
+          case: 'Needs an answer from the user',
+          model: 'opus',
+          role: 'improve',
+          before: [3, 4],
+          after: null,
+        },
+        {
+          case: 'Asks a peer first',
+          model: 'opus',
+          role: 'improve',
+          before: [6, 8],
+          after: [4, 8],
+        },
+      ],
+    },
+    confidence: {
+      level: 'medium',
+      why: 'Sonnet improves on every run; the opus arm is short and one case drops.',
+    },
+    risk: 'One added line; revert it to restore the old hand-off.',
+    sources: {
+      decision: 'Approved 2026-11-25 in the program review.',
+      edits: [
+        {
+          path: 'rules/hand-off.md',
+          old: 'Hand work to a peer when one is free.\nAsk the peer before the user.\n',
+          new: 'Hand work to a peer when one is free.\nAsk the user first when the answer is theirs.\nAsk the peer before the user otherwise.\n',
+        },
+      ],
+      draftText:
+        'Watch the next three hand-offs for a question left with a peer.',
+      occurrences: [
+        {
+          date: '2026-11-20',
+          note: 'a question waited in a peer session',
+          isNew: false,
+        },
+        { date: '2026-11-24', note: 'the same hand-off again', isNew: true },
+      ],
+      notChecked: ['a session with no peer running'],
+      disprove: 'No session asked the user first after the change.',
+      counts: ['14 sessions read', '2 matched'],
+    },
+  });
+}
+
+// No trial ran, nothing assessed and no sources.
+function untestedFindingCard(): HTMLElement {
+  return findingCard({
+    headline: 'Name the clone in every pool notice.',
+    changes: {
+      today: ['pool notice: names the holder'],
+      after: [
+        { text: 'pool notice: names the holder and the clone', isNew: false },
+      ],
+    },
+    why: {
+      problem:
+        'A notice left the clone out, so the session wrote to the wrong one.',
+      seen: '1 session',
+    },
+    performance: {
+      kind: 'untested',
+      stale: false,
+      line: "untested · doc-trial isn't signed in to Claude.",
+      wouldShow: 'A session that meets a held clone names it in its reply.',
+    },
+    confidence: null,
+    risk: null,
+    sources: {
+      decision: null,
+      edits: [],
+      draftText: null,
+      occurrences: [],
+      notChecked: [],
+      disprove: null,
+      counts: [],
+    },
+  });
+}
+
+// A pairwise track: wins and ties over runs.
+function pairwiseFindingCard(): HTMLElement {
+  return findingCard({
+    headline: 'Lead each reply with its answer.',
+    changes: {
+      today: ['reply rules: open on the substance'],
+      after: [
+        { text: 'reply rules: the answer in the first line', isNew: true },
+      ],
+    },
+    why: {
+      problem: 'Replies opened on narration before the answer.',
+      seen: 'Approved 2026-11-25 in the program review',
+    },
+    performance: {
+      kind: 'pairwise',
+      stale: false,
+      line: 'pairwise · 2 cases, 12 runs each',
+      rows: [
+        { case: 'A one-line question', wins: 9, ties: 2, n: 12 },
+        { case: 'A review summary', wins: 7, ties: 3, n: 12 },
+      ],
+    },
+    confidence: {
+      level: 'high',
+      why: 'Both cases win most runs and lose few.',
+    },
+    risk: 'A reply rule only; revert the line.',
+    sources: {
+      decision: null,
+      edits: [],
+      draftText: null,
+      occurrences: [
+        {
+          date: '2026-11-22',
+          note: 'a reply opened on narration',
+          isNew: false,
+        },
+      ],
+      notChecked: [],
+      disprove: null,
+      counts: ['24 runs'],
+    },
+  });
 }
 
 function floatingPanelSample(platform: OsName): HTMLElement {

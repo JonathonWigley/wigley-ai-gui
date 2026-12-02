@@ -189,7 +189,8 @@ means something.
 - **Breakpoints** (raw in `@media` and `@container`): `950px` on the `docs-doc` container hides the docs page's right
   column; `800px` tightens content padding; `680px` lays the side bar
   over the sheet instead of beside it, drawn no wider than reaches the window's edge while the
-  user's width is kept; `640px` stacks a sheet's split panes. Every split pane has a
+  user's width is kept; `640px` stacks a sheet's split panes; `480px` on a findings card's own container stacks its
+  paired blocks (FindingCard, under Primitives). Every split pane has a
   least width (the primer popup's card column `320px`, every other pane `160px` or more): a narrowing
   split gives up its start pane's width down to its least width first, then stacks at any window width.
 
@@ -332,6 +333,35 @@ The primitives, each a builder in `src/shared/page/ui/`:
 - **Card** (`card`, with an `attention` or `error` edge) and the collapsible card
   (`createCollapsibleCard`), whose `plain` variant is a one-line row with no card chrome that opens
   its body in place under it.
+- **FindingCard** (`findingCard`, `kit.findingCard` in every layout): one
+  finding a factory or hill-climb track offers the user, in the shape `wigley:factory` `card.md` § Card settles, so a
+  finding reads the same in every view. It opens on the headline in `text-13` `fg`, then stacks blocks `space-3`
+  apart, each a `card-background` box with `radius-md` and `space-3` padding under a `text-12` semibold `fg-secondary`
+  head:
+  - **What changes**, with an `accent` left border at `indicator-width`: a Today panel and an After panel side by side,
+    `space-3` apart with a `→` in `fg-tertiary` between them, each its `text-12` `fg-secondary` label over one line
+    per file or place; a new line opens on `+` in `status-success`.
+  - **Why**, with a `status-info` left border at `indicator-width`: the problem in `fg`, then where it was seen or
+    approved in `fg-secondary`.
+  - **Performance** (the wider, two thirds) beside **Confidence**, `space-3` apart. Performance is a table in
+    `text-12` tabular numerals: Case (a neutral `hold` Tag after a case that must hold), Model only when the rows
+    name more than one model, Before and After as `<k>/<n>`; an After above its Before is `status-success`, below it
+    `status-error`, and a missing arm `no result` in `fg-tertiary`. A stale result adds a `warning` `stale result`
+    Tag. An untested finding draws its line, then what would show it working in `fg-secondary`; a pairwise track
+    draws its line over Case, Won, Tied and Runs. Confidence is a Tag, `low` in `warning`, `medium` in `info`,
+    `high` in `success`, then its reasons.
+  - **Risk and revert**: its one line.
+  - **Sources**: a `<details>` folded shut, its summary `Sources` in `text-12` `fg-secondary`; open, a list of the
+    decision line, each edit's path in `font-mono` `fg-tertiary` over its old lines as `-` and new lines as `+` in a
+    `pre.md-diff` (the markdown diff colours) on `block-background` with `radius-md`, scrolling sideways, then the
+    occurrences as `YYYY-MM-DD: note` (`YYYY-MM-DD (new): note` for one since the last review), the claims not
+    checked, the disprove pass and the counts; with edits set, the draft's text follows them. The summary never
+    takes focus.
+
+  A missing confidence or risk reads `not assessed yet` in `fg-tertiary`. The fixed empty-state texts are `None` (an
+  empty Today or After), `No cases ran.` (a trial or pairwise with no rows) and `No sources recorded.`. In a container narrower than `480px` the
+  Today and After panels stack, the arrow turning down, and Confidence drops under Performance.
+
 - **FloatingPanel** (`floatingPanel`, opened with `openFloatingPanel`): the L3 glass panel.
 - **Dialog** (`createDialog`): a modal over the `scrim`, its panel, title and actions row drawn by the opener's
   layout (`drawFrame`, each owner's `dialogFrame` part); `restoreFocusAfterDialog` gives focus back to its opener on
@@ -633,15 +663,8 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
     cursor item (its title semibold), `✓` approved in `status-success`, `✕` rejected and `↶` reverted in
     `status-error`, `↻` kept watching in `fg-secondary`, `✓` seen in `fg-tertiary`, `!` a failed apply in
     `status-error`, and `○` undecided in `fg-tertiary`. The card holds the title (`text-14` semibold), `<kind> · from
-    <N> sessions` in `fg-tertiary`, then six sections, each headed in `text-12` semibold `fg-secondary`: What was
-    found, Where it came from, Proposed change, Evidence, How we'll know it worked, If you approve. A proposed change
-    is the path in `font-mono` `fg-tertiary` over the markdown `diff` fence, with a `warning` `stale draft` Tag on a
-    stale draft. Trial evidence is a `met` or `not met` Tag, the decision line and the cost, then per model a
-    `text-12` semibold line over a grid of cases, each with a current-text and a proposed-text bar on the
-    `block-background` track filled to k/n (`fg-tertiary` and `status-success`), `<k> of <n>` after it in tabular
-    numerals. A watch item's grade is a Tag (`Measured` in `success`, `Abstract` and `Practice, no number` neutral).
-    An untested item is a box with a dashed `border-strong` edge reading `Not tested yet: <reason>`. A failed apply
-    draws an `error` Card above the decision area. The decision area sits over a `border-default` rule: `Your
+    <N> sessions` in `fg-tertiary`, then the FindingCard primitive (Primitives, above) drawing the finding's `card`. A
+    failed apply draws an `error` Card above the decision area. The decision area sits over a `border-default` rule: `Your
     decision`, the Buttons `Approve`, `Reject` and `Keep watching` with their `a`, `x` and `w` control hints (the held
     decision `primary`, the rest `secondary`), the reason box in an InputFrame with its `i` box hint, and `Deciding
     opens the next finding` in `fg-tertiary`. A notice draws a `danger` `Revert this change` Button and a `secondary`

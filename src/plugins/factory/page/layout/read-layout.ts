@@ -15,7 +15,6 @@ const LAYOUT_PARTS: Record<keyof FactoryLayout, true> = {
   walkHeader: true,
   findingItem: true,
   card: true,
-  evidence: true,
   decision: true,
   summary: true,
   bottomBar: true,

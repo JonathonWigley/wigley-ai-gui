@@ -54,6 +54,7 @@ import {
   type FactoryReport,
   factoryStateSlot,
 } from '../contract';
+import { untestedCard } from '../factory-card.test-support';
 import { factoryReader } from './factory-reader';
 import { STORE_FILE } from './factory-store';
 import {
@@ -675,14 +676,11 @@ function candidate(
     severity: null,
     status: queue === 'card' ? 'carded' : 'committed',
     queue,
-    finding: `What ${slug} found.`,
     sessions: [],
-    proposal: null,
     draft: 'fresh',
-    evidence: { kind: 'notice', reason: 'a fact fix' },
-    signal: null,
-    on_approve: 'Commits the rule.',
     commit: null,
+    notice_reason: queue === 'notice' ? 'a fact fix' : null,
+    card: untestedCard(`What ${slug} found.`),
   };
 }
 

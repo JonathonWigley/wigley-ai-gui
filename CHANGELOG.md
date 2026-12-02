@@ -17,6 +17,22 @@ changes for the user.
 - Forms occasionally ask the agent for a settle audit after a form with Decided notices, and now and then repeat a past blind question, choices shuffled and unrecommended, to check your picks stay consistent.
 - A form the agent sends again after you submitted it no longer repeats its past blind question; one you cancelled still does, and a headless session never gets the settle-audit request.
 
+## 1.22.0 — 2026-12-01
+
+### Added
+
+- The findings card: a shared primitive every layout draws with `kit.findingCard`, showing a factory or hill-climb finding's change, why, performance, confidence, risk and folded sources. The gallery shows its three kinds.
+
+### Changed
+
+- The Factory walk shows each finding as the findings card: what changes, why, performance beside confidence, risk, and sources folded shut. The app reads report schema `factory.report/2`; a layout's `evidence` part is gone, and its `card` part draws the finding with `kit.findingCard`.
+
+## 1.21.2 — 2026-12-01
+
+### Fixed
+
+- A session started from an Inbox thread that names a Jira ticket now opens on that thread as the ask, with the tickets it names and their other threads after it, rather than as work on the ticket with the thread buried in a list.
+
 ## 1.21.1 — 2026-12-01
 
 ### Fixed

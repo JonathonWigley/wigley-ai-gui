@@ -69,6 +69,20 @@
   border: 1px solid var(--wg-border-subtle);
 }
 
+/* The findings cards draw at the frame's full width and their own height, so
+   the frame holding them neither fixes its height nor clips. */
+.gallery-frame:has(> .gallery-finding-cards) {
+  height: auto;
+  overflow: visible;
+}
+
+.gallery-finding-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-4);
+  padding: var(--wg-space-3);
+}
+
 .gallery-tab-content,
 .gallery-split-text,
 .gallery-card-text {

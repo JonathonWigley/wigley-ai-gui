@@ -125,7 +125,7 @@ empty, and is never overwritten.
 
 ## The overview
 
-`plan-factory-tab/mock-overview.html` is the look; where it and `DESIGN.md` differ, the token wins.
+`DESIGN.md` § Surfaces, Factory, holds the look.
 
 - One sentence on what the tab is.
 - **Needs your attention**: the undecided count, the report's blockers, paused tasks and missed runs.
@@ -139,17 +139,25 @@ empty, and is never overwritten.
 
 ## The walk
 
-`plan-factory-tab/mock-walk.html` is the look.
+`DESIGN.md` § Surfaces, Factory, holds the look.
 
 - **Review** (Enter on a row) opens the task's first undecided finding, with "N of M" and a mini-list of the findings
   on the left.
-- The card's sections, each plain prose: What was found, Where it came from, Proposed change (a diff), Evidence, How
-  we'll know it worked, If you approve. A watch item's evidence grade shows as a chip.
+- The card is the findings card, the one shape every factory and hill-climb finding takes (`wigley:factory`
+  `card.md` § Card in the wigley plugin): the finding's title and `<kind> · from <N> sessions`, then the shared
+  `kit.findingCard` drawing the candidate's `card` object, which the report assembles (contract A, schema
+  `factory.report/2`). In order: the headline; **What changes**, a Today panel and an After panel, one line per file or
+  place, a new one marked `+`; **Why**, the problem and where it was seen or approved; **Performance** beside
+  **Confidence**; **Risk and revert**; and **Sources**, folded shut, holding the decision line, the exact old and new
+  text as a diff, the occurrences, the claims not checked, the disprove pass and the counts. Performance is a table of
+  each case's runs passed Before and After, a model column only when the rows name more than one model, or the
+  untested line and what would show it working, or a pairwise track's wins. A null confidence or risk reads `not
+  assessed yet`. The app derives none of it: every section is the report's.
 - Approve, Reject and Keep watching save the decision and open the next finding; an optional reason goes with it.
 - A notice — an item committed without the user — opens the same card with **Revert this change** in place of the
-  three decisions. Moving past a notice without reverting it saves `keep` on it: seen, leave it applied, so Apply
-  clears it. A notice the user never opened has no decision and stays out of the decisions file. A notice whose status
-  is `rejected` shows no Revert.
+  three decisions, and the report's `notice_reason`, a full phrase, drawn as is above them. Moving past a notice
+  without reverting it saves `keep` on it: seen, leave it applied, so Apply clears it. A notice the user never
+  opened has no decision and stays out of the decisions file. A notice whose status is `rejected` shows no Revert.
 - After the last finding, a summary with **Next task ›** and **Apply**.
 - A failed decision shows its error on its card and is undecided again.
 

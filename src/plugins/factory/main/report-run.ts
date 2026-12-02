@@ -92,11 +92,14 @@ function missingCandidateField(candidate: unknown): string | null {
   if (!QUEUES.includes(candidate.queue)) {
     return '.queue';
   }
+  if (!isJsonObject(candidate.card)) {
+    return '.card';
+  }
   return null;
 }
 
-// `report.py report`'s stdout as a report, checking its top level, each factory's fields and each candidate's `slug`
-// and `queue`, and trusting the rest of contract A.
+// `report.py report`'s stdout as a report, checking its top level, each factory's fields and each candidate's `slug`,
+// `queue` and `card` object, and trusting the rest of contract A, the card's insides included.
 export function readReport(stdout: string): ReportOutcome {
   let parsed: unknown;
   try {

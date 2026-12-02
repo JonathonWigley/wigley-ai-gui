@@ -9,7 +9,6 @@ import type {
   PaneDirection,
   ResizeTarget,
 } from '../../../contracts/panes';
-import type { Paths } from '../../../contracts/paths';
 import type { OsName } from '../../../contracts/platform';
 import type {
   CommandsRunIn,
@@ -72,7 +71,6 @@ import {
   cardOf,
   confirmSheetOf,
   decisionOf,
-  evidenceOf,
   factoryOf,
   kindInWords,
   markOf,
@@ -130,8 +128,6 @@ const OPEN_ACTION: ToastAction = { label: 'Open', command: 'factory.open' };
 
 export interface FactoryViewDeps {
   markdown: MarkdownRenderer;
-  paths: Paths;
-  homeDir: string;
   clock: Clock;
   // Holds the split's width.
   uiState: UiState;
@@ -243,7 +239,6 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
   findingsList.tabIndex = -1;
   const cardPane = element('div', 'factory-card-pane');
   cardPane.tabIndex = -1;
-  const evidenceSlot = element('div', 'factory-evidence-slot');
   const walkBottom = element('div', 'factory-bottom');
   const reasonFrame = inputFrame();
   reasonFrame.classList.add('factory-reason');
@@ -560,14 +555,11 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
     return drawn;
   };
 
-  // Draws the cursor finding's card, evidence and decision area when any of
-  // them changed: at the top for another finding, at its scroll for the same.
+  // Draws the cursor finding's card and decision area when either changed: at
+  // the top for another finding, at its scroll for the same.
   const drawCard = (state: FactoryPageState) => {
     const finding = cursorFinding(state);
-    const card =
-      finding === null
-        ? null
-        : cardOf(finding.candidate, deps.paths, deps.homeDir);
+    const card = finding === null ? null : cardOf(finding.candidate);
     const decision = finding === null ? null : decisionOf(finding, state.data);
     const drawKey = JSON.stringify([finding?.key, card, decision]);
     if (drawKey === cardDrawKey) {
@@ -580,28 +572,12 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
     cardDraws = [];
     disposeDraws(heldDraws);
     cardPane.replaceChildren();
-    evidenceSlot.replaceChildren();
     if (finding === null || card === null || decision === null) {
       return;
     }
     cardDraws.push(
-      parts.draw('card', cardPane, (cardPart, into, rollback) => {
-        const slot = appSlot(evidenceSlot, 'evidence', rollback);
-        const root = cardPart(into, card, {
-          ...kitFor('walk', rollback),
-          evidence: slot.place,
-        });
-        slot.placeIfLeftOut(root);
-        return { element: root };
-      }),
-    );
-    cardDraws.push(
-      parts.draw('evidence', evidenceSlot, (evidence, into, rollback) => ({
-        element: evidence(
-          into,
-          evidenceOf(finding.candidate.evidence),
-          kitFor('walk', rollback),
-        ),
+      parts.draw('card', cardPane, (cardPart, into, rollback) => ({
+        element: cardPart(into, card, kitFor('walk', rollback)),
       })),
     );
     cardDraws.push(

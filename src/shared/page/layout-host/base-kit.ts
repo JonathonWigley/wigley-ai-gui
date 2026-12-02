@@ -24,6 +24,7 @@ import { createMarkdownMount, type MarkdownMount } from '../markdown-mount';
 import { textButton } from '../ui/button';
 import { card as cardPart } from '../ui/card';
 import { emptyState } from '../ui/empty-state';
+import { findingCard } from '../ui/finding-card';
 import { icon } from '../ui/icon';
 import { kbd } from '../ui/kbd';
 import { keyChevron } from '../ui/key-anchors';
@@ -298,6 +299,7 @@ export function createBaseKit(deps: BaseKitDeps): BaseKit {
     meter: (parent, percent, tone) => appended(parent, meter(percent, tone)),
     sparkline: (parent, values, tone) =>
       appended(parent, sparkline(values, tone)),
+    findingCard: (parent, input) => appended(parent, findingCard(input)),
     row: (parent, options) => appended(parent, row(options)),
     emptyState: (parent, text, hint) =>
       appended(parent, emptyState(text, hint)),

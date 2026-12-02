@@ -43,49 +43,12 @@ function muted(parent, kit, tag, text) {
 }
 
 /**
- * One titled section of the card, returning its body.
- * @param {HTMLElement} parent
- * @param {FactoryKit} kit
- * @param {string} heading
- */
-function section(parent, kit, heading) {
-  const body = kit.el(parent, 'section', 'factory-section');
-  kit.el(body, 'h3', 'factory-section-head', heading);
-  return body;
-}
-
-/**
  * A Button whose click stops at it, so the row's click does not follow.
  * @param {HTMLButtonElement} button
  */
 function ownClick(button) {
   button.addEventListener('click', (event) => event.stopPropagation());
   return button;
-}
-
-/**
- * One trial arm: a bar filled to its share with `<k> of <n>` after it, or
- * `no result`.
- * @param {HTMLElement} parent
- * @param {FactoryKit} kit
- * @param {import('../layout').BarInput | null} bar
- * @param {'control' | 'treatment'} arm
- */
-function trialBar(parent, kit, bar, arm) {
-  const cell = kit.el(parent, 'span', 'factory-trial-arm');
-  if (bar === null) {
-    muted(cell, kit, 'span', 'no result');
-    return cell;
-  }
-  const track = kit.el(cell, 'span', 'factory-bar');
-  const fill = kit.el(
-    track,
-    'span',
-    `factory-bar-fill factory-bar-fill--${arm}`,
-  );
-  fill.style.setProperty('--factory-bar-share', String(bar.percent / 100));
-  kit.el(cell, 'span', 'factory-bar-text', bar.text);
-  return cell;
 }
 
 /**
@@ -259,105 +222,11 @@ const layout = {
     return item;
   },
   card(parent, input, kit) {
-    const card = kit.el(parent, 'article', 'factory-card');
+    const card = kit.el(parent, 'div', 'factory-card');
     kit.el(card, 'h2', 'factory-card-title', input.title);
     muted(card, kit, 'p', input.kindLine);
-
-    const found = section(card, kit, 'What was found');
-    kit.markdown(found, input.finding, 'md factory-md', { liveFences: false });
-
-    const from = section(card, kit, 'Where it came from');
-    for (const session of input.sessions) {
-      const line = kit.el(from, 'p', 'factory-session');
-      kit.el(line, 'span', 'factory-session-id', session.id);
-      kit.el(line, 'span', 'factory-session-date', session.date);
-      kit.el(line, 'span', 'factory-session-note', session.note);
-    }
-
-    const change = section(card, kit, 'Proposed change');
-    const { proposal } = input;
-    if (proposal === null) {
-      muted(change, kit, 'p', 'No change drafted yet.');
-    } else if (proposal.kind === 'text') {
-      kit.markdown(change, proposal.text, 'md factory-md', {
-        liveFences: false,
-      });
-    } else {
-      proposal.edits.forEach((edit, index) => {
-        const path = kit.el(change, 'p', 'factory-edit-path');
-        kit.el(path, 'span', 'factory-path', edit.path);
-        if (proposal.isStale && index === 0) {
-          kit.tag(path, 'stale draft', 'warning');
-        }
-        kit.markdown(change, edit.diff, 'factory-diff', { liveFences: false });
-      });
-    }
-
-    kit.evidence(section(card, kit, 'Evidence'));
-
-    const signal = section(card, kit, "How we'll know it worked");
-    if (input.signal === null) {
-      muted(signal, kit, 'p', 'No signal named.');
-    } else {
-      kit.el(signal, 'p', 'factory-text', input.signal);
-    }
-
-    const approve = section(card, kit, 'If you approve');
-    kit.el(approve, 'p', 'factory-text', input.onApprove);
+    kit.findingCard(card, input.card);
     return card;
-  },
-  evidence(parent, input, kit) {
-    const evidence = kit.el(parent, 'div', 'factory-evidence');
-    switch (input.kind) {
-      case 'trial': {
-        const head = kit.el(evidence, 'p', 'factory-trial-head');
-        kit.tag(
-          head,
-          input.met ? 'met' : 'not met',
-          input.met ? 'success' : 'error',
-        );
-        kit.el(head, 'span', 'factory-text', input.line);
-        muted(head, kit, 'span', input.cost);
-        for (const model of input.models) {
-          kit.el(evidence, 'p', 'factory-trial-model', model.model);
-          const grid = kit.el(evidence, 'div', 'factory-trial');
-          for (const label of ['Case', 'Current text', 'Proposed text']) {
-            kit.el(grid, 'span', 'factory-trial-head-cell', label);
-          }
-          for (const cell of model.cells) {
-            const name = kit.el(grid, 'span', 'factory-trial-case', cell.case);
-            if (cell.isHold) {
-              kit.tag(name, 'hold', 'neutral');
-            }
-            trialBar(grid, kit, cell.control, 'control');
-            trialBar(grid, kit, cell.treatment, 'treatment');
-          }
-        }
-        break;
-      }
-      case 'grade':
-        kit.tag(evidence, input.label, input.tone);
-        muted(evidence, kit, 'p', input.source);
-        muted(
-          evidence,
-          kit,
-          'p',
-          'Watch items are tested after you approve them, when the retro drafts the change.',
-        );
-        break;
-      case 'untested':
-        kit.el(
-          evidence,
-          'div',
-          'factory-untested',
-          `Not tested yet: ${input.reason}`,
-        );
-        break;
-      case 'notice':
-        muted(evidence, kit, 'p', `Committed without review: ${input.reason}`);
-        break;
-    }
-    return evidence;
   },
   decision(parent, input, kit) {
     const area = kit.el(parent, 'div', 'factory-decision');
@@ -366,6 +235,9 @@ const layout = {
       failure.append(`Last apply failed: ${input.failure}`);
     }
     kit.el(area, 'h3', 'factory-section-head', 'Your decision');
+    if (input.noticeReason !== null) {
+      muted(area, kit, 'p', input.noticeReason);
+    }
     const buttons = kit.el(area, 'div', 'factory-decision-buttons');
     if (input.queue === 'card') {
       for (const [decision, label, command] of CARD_DECISIONS) {

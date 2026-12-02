@@ -572,6 +572,40 @@ describe('createBaseKit', () => {
     expect(line.attributes.get('points')).toBe('0,90 1,45 2,0');
   });
 
+  it('findingCard_AppendsTheCardToItsParent', () => {
+    const { kit } = kitOver(null);
+    const parent = new FakeElement('div');
+
+    const node = asFake(
+      kit.findingCard(asHtml(parent), {
+        headline: 'Ask before pushing.',
+        changes: { today: ['push rules'], after: [] },
+        why: { problem: 'A push went out unasked.', seen: '2 sessions' },
+        performance: {
+          kind: 'untested',
+          stale: false,
+          line: 'untested',
+          wouldShow: null,
+        },
+        confidence: null,
+        risk: null,
+        sources: {
+          decision: null,
+          edits: [],
+          draftText: null,
+          occurrences: [],
+          notChecked: [],
+          disprove: null,
+          counts: [],
+        },
+      }),
+    );
+
+    expect(parent.childNodes).toEqual([node]);
+    expect(node.tagName).toBe('ARTICLE');
+    expect(node.className).toBe('ui-finding-card');
+  });
+
   it('section_BlankText_DrawsNothing', () => {
     const { kit } = kitOver('docs.tree');
     const parent = new FakeElement('div');

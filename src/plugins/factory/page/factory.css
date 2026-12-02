@@ -70,11 +70,6 @@
   overflow-y: auto;
 }
 
-/* The slot `evidence` draws into adds no box of its own. */
-.factory-evidence-slot {
-  display: contents;
-}
-
 .factory-reason {
   flex: 1 1 auto;
   min-width: 0;
