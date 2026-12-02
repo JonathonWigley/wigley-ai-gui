@@ -1,6 +1,6 @@
 # 15 — The docs written ahead are re-read against the committed code
 
-Status: not started
+Status: done
 Type: Task
 Rung: standard · a doc-only pass: prose checked against settled code
 Wave: 9 · Depends on: 20 (re-reads the docs against its code), 21 (re-reads the docs against its code; every other group lands in an earlier wave)
@@ -47,3 +47,5 @@ Done when: every doc above matches the code, and every path and symbol a doc nam
 Commit: one commit for the group: `Docs re-read against plan-managers-gaps' code`.
 
 ## Proof
+
+Commit f28619b5 · proof: every listed doc read against HEAD; three lines fixed (managers design.md size-run tag, managing-workers Becoming a manager, AGENTS.md managers.setRules); Worker chat names already in place · concerns: AGENTS.md managers entry does not name toggleHubFold or showAllWorkerChat (design.md does)

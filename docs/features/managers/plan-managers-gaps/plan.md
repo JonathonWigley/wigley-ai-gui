@@ -218,7 +218,7 @@ groups may edit in one wave.
 - [x] [Manager hub: Worker chat](21-manager-hub-updates.md) — after 13, 18, 20
 
 ### Wave 9
-- [ ] [Doc re-read](15-doc-re-read.md) — after every task above
+- [x] [Doc re-read](15-doc-re-read.md) — after every task above
 - [ ] [Final verification](16-final-verification.md) — after 15
 
 ## Run log
@@ -244,6 +244,7 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - 13 · deep · f4c916f6 · diff read: initiativesModel, drawSlimParts, initiatives layout part with HubKit/InitiativesKit, createHubSections, toggleHubFold; wave 6 typecheck clean · concerns: AGENTS.md managers entry lacks toggleHubFold; oxfmt not run (long template lines in hub-sections); drawSlimParts not tracked per consumer
 - 20 · hard · 6337882e · diff read: Produces present (briefBuild, briefTopRows, brief, setHeaderTag, SessionFactsInput.tags); grep managerFoot|managers.foot in src prints nothing; npm run typecheck passes · concerns: self-test hub step uses l (listShow) since chat.toggleSideParts would hide the default-shown hub; chat never forgets a closed session's header tags; .session-row--brief CSS not checked against DESIGN.md; two new sessions-parts test assumptions unrun; design.md ~123 names a Manager tag in the hub header
 - 21 · hard · f5dc1d89 · diff read: Produces present (startsCollapsed, WORKER_CHAT_SHOWN, clockText, workerChatModel, workerChat layout part with WorkerChatMessage/Input/Kit, managers.showAllWorkerChat); npm run typecheck passes · concerns: accent summary styled from managers layout.css with a selector on chat's side-part frame (crosses owners; clean fix is a tone option on setSummary); clockText duplicates chatroom clockTime and work-inbox month list; 10px/10.5px sizes mapped to text-11 tokens; mock.md section is a text mock written from the Decisions; long lines may fail oxfmt
+- 15 · standard · f28619b5 · every listed doc read against HEAD; three lines fixed (managers design.md size-run tag, managing-workers Becoming a manager, AGENTS.md managers.setRules); Worker chat names already in place · concerns: AGENTS.md managers entry does not name toggleHubFold or showAllWorkerChat (design.md does)
 ### Contract changes
 - 08: WAKING_KINDS exported from chatroom contract.ts (07 switches delivery.ts to it)
 - 09: ChipInput.nested.status typed StageStatus | null, not string (consumers 10, 20); WorkflowPageDemoDeps = SampleDemoDeps
