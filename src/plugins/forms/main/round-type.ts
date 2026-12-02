@@ -241,8 +241,8 @@ function isResentSubmitted(
 
 // A new round file's probe fields: a re-send's draw kept from its `resent`
 // copy with only `settle_audit_due` read again, its repeat card dropped once
-// the copied file was submitted; else a fresh draw. Nothing in the app reads
-// `settle_audit_due`: it is kept for retro's readers of the saved file.
+// the copied file was submitted; else a fresh draw. Nothing reads
+// `settle_audit_due` yet: it is written for a future reader of the saved file.
 function openProbeFields(
   round: Round,
   formFingerprint: string,
