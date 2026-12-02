@@ -1,6 +1,6 @@
 # 13 — A manager session's hub shows its Initiatives section: each open ask with the worker that has it
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · a new hub section through the managers layout contract, a sessions export for the workers' chips, a
 fold command and live redraws over four sources

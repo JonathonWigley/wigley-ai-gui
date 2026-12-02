@@ -18,8 +18,9 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // with its open initiatives counted, and offers a drive run the `managers.seed` and `managers.setRules` fixtures. Its
 // page part draws the Managers section at the
 // top of the side bar, each worker nested under its manager, with the row tags, a manager's foot line and a worker's
-// slim line (its running time or idle, context, model and effort), tells main whether each manager row shows Needs
-// you, and runs the commands. It names `sessions` for the
+// slim line (its running time or idle, context, model and effort), draws a tagged manager session's hub section
+// Initiatives (each open ask with the workers that have it, and its Parked and Done folds), tells main whether each
+// manager row shows Needs you, and runs the commands. It names `sessions` for the
 // rows, their section, tags, close, end, close guards, projects, the presenter route, the `set_worker_rules` tool and
 // the seed's connected sessions, and
 // `chat` for the launch, close, clear and turn-end events, the end of chat's restore, a worker's replies, a manager's
@@ -29,12 +30,14 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // `agent-commands` for the exemptions that let a manager run its worker's stage action, and close its idle worker,
 // with no Allow. Main names `workflow` for a manager's Manager flow base and a worker's stage and its workflow's
 // declared stages, and reads `forms` for the held rounds of a worker and of a manager's review; the page names
-// `workflow` for the demo step's sample flows on the workers, and reads `forms` for the rounds held for a manager's
-// review, `chat` for a worker's clock and controls, and `usage` for its context and spend, which a missing `usage`
-// leaves out.
-// Each command acts on its run's target, else its caller's session, else the row in focus. `attach` always takes a
-// string, since a `'string'` argument cannot be left out: `''` opens the manager picker, `'none'` detaches the row,
-// any other value is the manager's row id.
+// `sessions` too for the rows' slim parts that draw a worker's chip in the hub (`drawSlimParts`), `workflow` for the
+// demo step's sample flows on the workers, and `chat` for the hub section (`addSidePart`), the demo's hub hold, and a
+// worker's clock and controls, and reads `forms` for the rounds held for a manager's review and `usage` for a worker's
+// context and spend, which a missing `usage` leaves out.
+// Each command but `toggleHubFold` acts on its run's target, else its caller's session, else the row in focus;
+// `toggleHubFold` acts on its run's target, else the focused pane's session, flipping that manager session's `parked`
+// or `done` fold for the app run. `attach` always takes a string, since a `'string'` argument cannot be left out:
+// `''` opens the manager picker, `'none'` detaches the row, any other value is the manager's row id.
 export const managersManifest = definePlugin({
   id: 'managers',
   label: 'Managers',
@@ -42,9 +45,9 @@ export const managersManifest = definePlugin({
     "Manager sessions: each holds worker sessions, and a worker's forms go to its manager first.",
   dependsOn: {
     main: ['sessions', 'chat', 'agent-commands', 'workflow'],
-    page: ['sessions', 'workflow'],
+    page: ['sessions', 'workflow', 'chat'],
   },
-  reads: { main: ['forms'], page: ['forms', 'chat', 'usage'] },
+  reads: { main: ['forms'], page: ['forms', 'usage'] },
   commands: {
     toggleManager: {
       label: 'tag or untag a manager',
@@ -65,6 +68,13 @@ export const managersManifest = definePlugin({
       runsIn: 'page',
       targets: true,
     },
+    toggleHubFold: {
+      label: 'fold parked or done initiatives',
+      group: 'sessions',
+      runsIn: 'page',
+      arg: 'string',
+      targets: true,
+    },
     ...LIST_PICKER_COMMANDS,
   },
   scopes: { picker: 'In the manager picker' },
@@ -74,7 +84,7 @@ export const managersManifest = definePlugin({
     layout: {
       label: 'Layout',
       description:
-        "The managers layout the manager's foot line and a worker's slim line (its running time or idle, context, model and effort) draw in: a folder name in managers' layouts folder, or default.",
+        "The managers layout the manager's foot line, a worker's slim line (its running time or idle, context, model and effort) and a manager hub's Initiatives draw in: a folder name in managers' layouts folder, or default.",
     },
     model: {
       label: 'Manager model',

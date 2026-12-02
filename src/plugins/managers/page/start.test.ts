@@ -4,14 +4,25 @@ import type {
   ListPicker,
   ListPickerRequest,
 } from '../../../contracts/list-picker';
-import { installFakeDom } from '../../../shared/page/test-dom';
+import {
+  asFake,
+  type FakeElement,
+  findAll,
+  installFakeDom,
+} from '../../../shared/page/test-dom';
 import {
   fakeDependency,
   noCounts,
   startPagePart,
 } from '../../../shared/plugin-part-harness.test-support';
 import { chatRow } from '../../agent-form-fakes.test-support';
-import { chatControlsSlot, chatSessionSlot } from '../../chat/contract';
+import {
+  type ChatPageExports,
+  type ChatSidePart,
+  chatControlsSlot,
+  chatPageKey,
+  chatSessionSlot,
+} from '../../chat/contract';
 import { formsHeldSlot } from '../../forms/contract';
 import {
   NEEDS_YOU_ACTIVITY,
@@ -30,7 +41,12 @@ import {
   type WorkflowPageExports,
   workflowPageKey,
 } from '../../workflow/contract';
-import { type ManagersState, managersStateSlot } from '../contract';
+import {
+  type Initiative,
+  type ManagersState,
+  managersInitiativesSlot,
+  managersStateSlot,
+} from '../contract';
 import { managersPagePart } from './start';
 
 // The literal the part marks a worker with while its form waits on the manager.
@@ -61,6 +77,22 @@ function titledRow(sessionId: string) {
   });
 }
 
+const MANAGER_ENTRY = { answersForms: false, workerRules: '' };
+
+function initiative(
+  id: string,
+  state: Initiative['state'],
+  owner: string | null = null,
+): Initiative {
+  return {
+    id,
+    text: `ask ${id}`,
+    state,
+    owner,
+    updated: '2026-12-02T10:00:00Z',
+  };
+}
+
 // Manager `m1` with worker `w1`.
 const LINKED: ManagersState = {
   managers: { m1: { answersForms: false, workerRules: '' } },
@@ -68,8 +100,9 @@ const LINKED: ManagersState = {
 };
 
 // The part on the harness over a fake sessions that records each section added, each row tag and activity by
-// `<row>|<source>`, each row part by id, and answers `rowInFocus` with `focus`; a fake picker that records each
-// request opened. `invoke` answers main's channel, each call recorded in `invoked`.
+// `<row>|<source>`, each row part by id, and answers `rowInFocus` with `focus`; a fake chat that records each side
+// part by id; a fake picker that records each request opened. `invoke` answers main's channel, each call recorded in
+// `invoked`.
 function startOnHarness(
   invoke: (method: string, ...args: unknown[]) => Promise<unknown> = () =>
     Promise.resolve(),
@@ -78,6 +111,7 @@ function startOnHarness(
   const tags = new Map<string, RowTag | null>();
   const activities = new Map<string, RowActivity | null>();
   const parts = new Map<string, SessionPart>();
+  const sideParts = new Map<string, ChatSidePart>();
   const opened: ListPickerRequest<unknown>[] = [];
   const invoked: unknown[][] = [];
   const fake = { focus: null as string | null };
@@ -116,7 +150,19 @@ function startOnHarness(
             rowInFocus: () => fake.focus,
             showOnly: () => consumer.track({ dispose() {} }),
             activate: () => undefined,
+            drawSlimParts: () => ({ dispose() {} }),
           }) as unknown as SessionsPageExports,
+      ),
+      fakeDependency(
+        chatPageKey,
+        (consumer) =>
+          ({
+            addSidePart(part: ChatSidePart) {
+              sideParts.set(part.id, part);
+              return consumer.track({ dispose() {} });
+            },
+            showHubForNow: () => consumer.track({ dispose() {} }),
+          }) as unknown as ChatPageExports,
       ),
       fakeDependency(
         workflowPageKey,
@@ -133,9 +179,12 @@ function startOnHarness(
   const chatSessions = harness.state.publish(chatSessionSlot);
   const controls = harness.state.publish(chatControlsSlot);
   const usage = harness.state.publish(usageSnapshotSlot);
+  const initiatives = harness.state.publish(managersInitiativesSlot);
   return {
     harness,
     sections,
+    sideParts,
+    initiatives,
     tags,
     activities,
     parts,
@@ -186,6 +235,23 @@ function buildLine(test: Test, rowId: string): HTMLElement {
   const wrapper = document.createElement('div');
   line.build(wrapper, rowId);
   return wrapper;
+}
+
+// The hub's Initiatives section built for `sessionId` in a fresh frame.
+function buildHub(test: Test, sessionId: string): FakeElement {
+  const part = test.sideParts.get('managers.initiatives');
+  if (part === undefined) {
+    throw new Error('managers added no Initiatives section');
+  }
+  const parent = document.createElement('div');
+  part.build(parent, sessionId, { setSummary: () => undefined });
+  return asFake(parent);
+}
+
+function foldedTexts(frame: FakeElement): string[] {
+  return findAll(frame, 'managers-initiative-folded').map(
+    (item) => item.textContent,
+  );
 }
 
 describe('managersPagePart', () => {
@@ -661,6 +727,56 @@ describe('managersPagePart', () => {
       ['waiting', 'm1', false],
       ['waiting', 'm2', true],
     ]);
+  });
+
+  // Breaks on a fold toggle that reaches another manager's session or none.
+  it('toggleHubFold_WithATarget_FlipsOnlyThatSessionsFold', () => {
+    const test = startOnHarness();
+    test.setRows(['m1', 'm2']);
+    test.setState({
+      managers: { m1: MANAGER_ENTRY, m2: MANAGER_ENTRY },
+      workers: {},
+    });
+    test.initiatives.set('m1', [initiative('d1', 'done')]);
+    test.initiatives.set('m2', [initiative('d2', 'done')]);
+    const m1 = buildHub(test, 'm1');
+    const m2 = buildHub(test, 'm2');
+
+    void test.harness
+      .started()
+      .commands.toggleHubFold({ arg: 'done', targetSessionId: 'm1' });
+
+    expect({ m1: foldedTexts(m1), m2: foldedTexts(m2) }).toEqual({
+      m1: ['ask d1'],
+      m2: [],
+    });
+  });
+
+  // Breaks on the hub matching a worker of another manager by its title, drawing on a session that is no manager, or
+  // missing a change of `managers.initiatives`.
+  it('initiativesHub_MatchesOnlyTheManagersWorkers', () => {
+    const test = startOnHarness();
+    test.setRows(['m1', 'm2', 'w1', 'w2', 'p1']);
+    test.setState({
+      managers: { m1: MANAGER_ENTRY, m2: MANAGER_ENTRY },
+      workers: { w1: 'm1', w2: 'm2' },
+    });
+    const m1 = buildHub(test, 'm1');
+    const p1 = buildHub(test, 'p1');
+
+    test.initiatives.set('m1', [
+      initiative('a', 'in progress', 'Fix login'),
+      initiative('b', 'routed', 'Gone boss work'),
+    ]);
+
+    expect({
+      m1: findAll(m1, 'managers-initiative-worker').map((line) =>
+        line.classList.contains('is-dim')
+          ? line.textContent
+          : findAll(line, 'managers-initiative-worker-title')[0].textContent,
+      ),
+      p1: p1.children.length,
+    }).toEqual({ m1: ['Fix login', 'not started'], p1: 0 });
   });
 
   it('refusal_ToastsAndRejects', async () => {

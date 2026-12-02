@@ -1,9 +1,11 @@
+import type { Disposable } from '../../../../contracts/disposable';
 import type { PluginLog } from '../../../../contracts/log';
 import {
   PANE_FOCUS_COMMANDS,
   type PaneDirection,
 } from '../../../../contracts/panes';
 import type { ShownLayouts } from '../../../../contracts/plugin';
+import { callEach } from '../../../../shared/call-each';
 import { errorText } from '../../../../shared/error-text';
 import type {
   DialogFrameInput,
@@ -653,6 +655,29 @@ function slimBuildsOf(parts: readonly SessionPart[]): ContributedPart[] {
     id: part.id,
     build: (parent, sessionId) => part.slimBuild(parent, sessionId),
   }));
+}
+
+// Each of `rowParts`' `slimBuild`s for `sessionId`, in a holder at the end of
+// `parent`, as a slim row's `slimParts` places them; the result disposes every
+// build.
+export function drawSlimParts(
+  parent: HTMLElement,
+  sessionId: string,
+  rowParts: readonly SessionPart[],
+  log: PluginLog,
+): Disposable {
+  const disposes: (() => void)[] = [];
+  placeContributedParts(
+    parent,
+    sessionId,
+    slimBuildsOf(rowParts),
+    ROW_SLIM_PARTS,
+    log,
+    { recordBox: (dispose) => disposes.push(dispose) },
+  );
+  return {
+    dispose: () => callEach(disposes.splice(0), (dispose) => dispose()),
+  };
 }
 
 function hasSlimBuild(

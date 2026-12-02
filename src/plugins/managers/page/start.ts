@@ -18,7 +18,11 @@ import type {
 import { createLayoutParts } from '../../../shared/page/layout-host/layout-parts';
 import { listPickerCommands } from '../../../shared/page/list-picker';
 import { createPendingTick } from '../../../shared/pending-tick';
-import { chatControlsSlot, chatSessionSlot } from '../../chat/contract';
+import {
+  chatControlsSlot,
+  chatPageKey,
+  chatSessionSlot,
+} from '../../chat/contract';
 import { formsHeldSlot, type HeldRound } from '../../forms/contract';
 import {
   editableTitle,
@@ -27,6 +31,7 @@ import {
   type RowTag,
   type SessionPart,
   type SessionRow,
+  sessionsActiveSlot,
   sessionsActivitySlot,
   sessionsPageKey,
   sessionsRowsSlot,
@@ -35,9 +40,11 @@ import { usageSnapshotSlot } from '../../usage/contract';
 import { workflowPageKey } from '../../workflow/contract';
 import {
   EMPTY_MANAGERS_STATE,
+  type Initiative,
   type ManagersChannel,
   type ManagersReleased,
   type ManagersState,
+  managersInitiativesSlot,
   managersStateSlot,
 } from '../contract';
 import defaultLayout from '../layouts/default/layout.js';
@@ -45,6 +52,7 @@ import defaultStylesheet from '../layouts/default/layout.css?url';
 import type { CompleteLayout, Layout, ManagersPart } from '../layouts/layout';
 import { managersManifest } from '../manifest';
 import { registerDemoSteps } from './demo-steps';
+import { createHubSections, type HubFoldId } from './hub-sections';
 import { readManagersLayout } from './layout/read-managers-layout';
 import { managerFoot, topActivity, workersText } from './manager-foot';
 import { workerLineFacts, workerLineText } from './worker-line';
@@ -95,6 +103,10 @@ interface HeldWrapper {
   drawn: DrawnPart<ManagersPart> | null;
 }
 
+function isHubFoldId(arg: string): arg is HubFoldId {
+  return arg === 'parked' || arg === 'done';
+}
+
 function rowTitle(row: SessionRow): string {
   return editableTitle(row.titles) || row.label;
 }
@@ -143,10 +155,13 @@ function tagsText(state: ManagersState, rowId: string): string {
 // the run's target, else its caller's session, else the row in focus, through main, toasting a refusal and rejecting
 // with it; `attach` with `''` opens the manager picker first. Tells main whether each manager row's top activity in
 // `sessions.activity` is Needs you, for its Manager flow stage: every manager at start, a newly tagged one, and each
-// change. Toasts a manager's end when it released any worker. Logs
+// change. Toasts a manager's end when it released any worker. Adds the manager hub's Initiatives section through
+// chat's `addSidePart` (`hub-sections.ts`), redrawn on each change of the managers, `managers.initiatives`, the rows,
+// their activities and the layouts; `toggleHubFold` acts on its run's target, else the focused pane's session
+// (`sessions.active`). Logs
 // the section's counts, each row's tags, each `at manager` mark, each foot line and each worker line when they change,
-// the tick's draws aside. Registers the demo step, whose managers main shows and whose workers show workflow's
-// sample flows. Stop clears every tag and activity it set.
+// the tick's draws aside. Registers the demo step, whose managers main shows, whose workers show workflow's
+// sample flows, and whose first manager's hub shows sample initiatives. Stop clears every tag and activity it set.
 export const managersPagePart: PagePart<typeof managersManifest> = {
   manifest: managersManifest,
   start(api: ManagersApi) {
@@ -154,6 +169,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     const { log } = services;
     const sessions = api.dependency(sessionsPageKey);
     const workflow = api.dependency(workflowPageKey);
+    const chat = api.dependency(chatPageKey);
     const kitServices: OwnerKitServices = {
       markdown: services.markdown,
       keys: api.keys,
@@ -182,6 +198,10 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     const chatSessions = api.state.read(chatSessionSlot);
     const controls = api.state.read(chatControlsSlot);
     const usage = api.state.read(usageSnapshotSlot);
+    const initiatives = api.state.read(managersInitiativesSlot);
+    const activeSession = api.state.read(sessionsActiveSlot);
+    // The demo step's sample initiatives, by its manager's row, shown in place of the slot's.
+    const sampleInitiatives = new Map<string, readonly Initiative[]>();
 
     // Each row the part tagged, by the tag text last logged for it.
     const tagged = new Map<string, string>();
@@ -503,6 +523,50 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       });
     addRowPart('managers.foot', feet, drawFoot);
 
+    // The manager's workers whose rows `sessions.rows` holds, in its order.
+    const workerRowsOf = (managerId: string) => {
+      const links = state().workers;
+      return [...rows.all().values()]
+        .filter(
+          ({ sessionId }) =>
+            Object.hasOwn(links, sessionId) && links[sessionId] === managerId,
+        )
+        .map((row) => ({ rowId: row.sessionId, title: rowTitle(row) }));
+    };
+
+    const hub = createHubSections({
+      kit: kitServices,
+      layoutParts,
+      log,
+      isManager: (sessionId) => Object.hasOwn(state().managers, sessionId),
+      initiativesOf: (managerId) =>
+        sampleInitiatives.get(managerId) ?? initiatives.get(managerId) ?? [],
+      workersOf: workerRowsOf,
+      toneOf: (rowId) =>
+        topActivity(activities.get(rowId) ?? [])?.tone ?? 'idle',
+      titleOf,
+      drawSlimParts: (parent, rowId) => sessions.drawSlimParts(parent, rowId),
+      runFor: (id, arg, runSessions) =>
+        api.commands.runFor(id, arg, runSessions),
+    });
+    chat.addSidePart(hub.initiatives);
+
+    const showInitiatives = (
+      managerId: string,
+      samples: readonly Initiative[],
+    ): Disposable => {
+      sampleInitiatives.set(managerId, samples);
+      hub.changed();
+      return {
+        dispose() {
+          if (sampleInitiatives.get(managerId) === samples) {
+            sampleInitiatives.delete(managerId);
+            hub.changed();
+          }
+        },
+      };
+    };
+
     followTags();
     followWaiting();
     for (const [ownerId, rounds] of heldRounds.all()) {
@@ -514,15 +578,19 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       followTags();
       followWaiting();
       redrawParts();
+      hub.changed();
     });
     rows.on(() => {
       followShape();
       redrawParts();
+      hub.changed();
     });
     activities.on(() => {
       followWaiting();
       redrawFeet();
+      hub.changed();
     });
+    initiatives.on(() => hub.changed());
     chatSessions.on((sessionId) => redrawLines([sessionId]));
     controls.on((sessionId) => redrawLines([sessionId]));
     usage.on(() => redrawLines([...lines.keys()]));
@@ -536,6 +604,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       setLayouts(shown) {
         layoutParts.setLayouts(shown);
         redrawParts();
+        hub.changed();
       },
     });
 
@@ -610,7 +679,10 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       showOnly: (sectionId) => sessions.showOnly(sectionId),
       activate: (sessionId) => sessions.activate(sessionId),
       workersOf: presentWorkersOf,
+      titleOf,
       showSample: (flow) => workflow.showSample(flow),
+      showInitiatives,
+      showHubForNow: (sectionId) => chat.showHubForNow(sectionId),
     });
 
     return {
@@ -638,11 +710,24 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
           }
           await attach(rowId, run.arg === DETACH_ARG ? null : run.arg);
         },
+        toggleHubFold: (run) => {
+          const sessionId =
+            run.targetSessionId ?? activeSession.get() ?? null;
+          if (sessionId === null) {
+            log('no session to act on');
+            return;
+          }
+          if (!isHubFoldId(run.arg)) {
+            throw new Error(`no fold ${run.arg}: parked or done`);
+          }
+          hub.toggleFold(sessionId, run.arg);
+        },
         ...listPickerCommands(picker),
       },
       dispose() {
         isDisposed = true;
         lineTick.setNeeded(false);
+        sampleInitiatives.clear();
         const taggedRows = [...tagged.keys()];
         const markedRows = [...atManager];
         tagged.clear();
@@ -655,6 +740,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
                 sessions.setActivity(rowId, ACTIVITY_SOURCE, null),
             ),
             () => section.dispose(),
+            () => hub.dispose(),
           ],
           (step) => step(),
         );

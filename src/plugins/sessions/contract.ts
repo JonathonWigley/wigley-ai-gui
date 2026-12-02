@@ -644,7 +644,8 @@ export interface SessionsPlace {
 // redraw. A slim row (`SidebarSection.nestedLine`) builds no row part's
 // `build`; it builds each row part's `slimBuild` instead, on its title line
 // after the tags, under `build`'s rules for a throw and the dispose, a part
-// with none drawing nothing there.
+// with none drawing nothing there; `drawSlimParts` builds the same on another
+// plugin's surface.
 export interface SessionPart {
   id: string;
   build(parent: HTMLElement, sessionId: string): { dispose?(): void };
@@ -792,6 +793,10 @@ export interface SessionsPageExports {
   // another plugin's short title.
   cutToTitleLimit(text: string): string;
   addRowPart(part: SessionPart): Disposable;
+  // Draws each row part's `slimBuild` for the session into `parent`, in the
+  // parts' order, as a slim row's title line does; the `Disposable` runs every
+  // build's dispose.
+  drawSlimParts(parent: HTMLElement, sessionId: string): Disposable;
   addBarPart(part: SessionPart): Disposable;
   addSection(section: SidebarSection): Disposable;
   showOnly(sectionId: string): Disposable;

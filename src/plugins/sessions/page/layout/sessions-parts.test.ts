@@ -31,7 +31,7 @@ import {
   sessionsViewSetup,
   stateOf,
 } from '../sessions-view-fakes';
-import type { SessionsParts } from './sessions-parts';
+import { drawSlimParts, type SessionsParts } from './sessions-parts';
 
 type Setup = ReturnType<typeof sessionsViewSetup>;
 
@@ -186,6 +186,19 @@ function slimPart(id: string): SessionPart {
     slimBuild(parent) {
       parent.textContent = `slim ${id}`;
       return {};
+    },
+  };
+}
+
+// A row part whose `slimBuild` writes `slim <id>` and records
+// `<id>:<session>` in `record` at its dispose.
+function disposingSlimPart(id: string, record: string[]): SessionPart {
+  return {
+    id,
+    build: () => ({}),
+    slimBuild(parent, sessionId) {
+      parent.textContent = `slim ${id}`;
+      return { dispose: () => record.push(`${id}:${sessionId}`) };
     },
   };
 }
@@ -1341,6 +1354,72 @@ describe('sessions parts', () => {
         ),
         place: slimPartsPlace(element),
         failures: logged.filter((line) => line.includes(' failed: ')),
+      }).toEqual(expected);
+    },
+  );
+
+  // Breaks if a part without `slimBuild` draws in the hub, one throwing slim
+  // build drops the others, or the dispose misses a build.
+  it.each<{
+    case: string;
+    rowParts: (record: string[]) => SessionPart[];
+    dispose: boolean;
+    expected: { slimParts: string[]; disposed: string[]; failures: string[] };
+  }>([
+    {
+      case: 'drawn outside a row',
+      rowParts: (record) => [
+        textPart('plain', 'full plain'),
+        { id: 'bad', build: () => ({}), slimBuild: fail },
+        disposingSlimPart('a', record),
+        disposingSlimPart('b', record),
+      ],
+      dispose: false,
+      expected: {
+        slimParts: ['slim a', 'slim b'],
+        disposed: [],
+        failures: ['row part bad failed: broken part'],
+      },
+    },
+    {
+      case: 'no part has a slimBuild',
+      rowParts: () => [textPart('plain', 'full plain')],
+      dispose: false,
+      expected: { slimParts: [], disposed: [], failures: [] },
+    },
+    {
+      case: 'disposed',
+      rowParts: (record) => [
+        disposingSlimPart('a', record),
+        disposingSlimPart('b', record),
+      ],
+      dispose: true,
+      expected: {
+        slimParts: ['slim a', 'slim b'],
+        disposed: ['a:w1', 'b:w1'],
+        failures: [],
+      },
+    },
+  ])(
+    'drawSlimParts_PartsWithSlimBuild_DrawOutsideARow ($case)',
+    ({ rowParts, dispose, expected }) => {
+      const disposed: string[] = [];
+      const logged: string[] = [];
+      const parent = document.createElement('div');
+
+      const drawn = drawSlimParts(parent, 'w1', rowParts(disposed), (line) =>
+        logged.push(line),
+      );
+      if (dispose) {
+        drawn.dispose();
+      }
+
+      expect({
+        slimParts: findAll(asFake(parent), 'session-row-slim-part').map(
+          (wrapper) => wrapper.textContent,
+        ),
+        disposed,
+        failures: logged,
       }).toEqual(expected);
     },
   );
