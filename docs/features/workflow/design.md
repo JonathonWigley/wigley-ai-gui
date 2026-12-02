@@ -262,10 +262,13 @@ leaves the flow in its last step.
   workflow's stages is ignored.
 - **The task ledger** is the session's list. The agent writes it with `intake task` in the shell
   (`wigley-agents/tools/intake/README.md` § Session ledgers), under `WIGLEY_SESSION_ROW`, and no tool call reports it.
-  The workflow plugin's ledger watch (`main/task-ledger-watch.ts`) resolves the session's ledger path, watches its
+  A subagent writes no session items: only the main agent runs `intake task`, and nothing enforces it yet (the
+  subagent follow-up in `docs/features/followups.md`). The workflow plugin's ledger watch (`main/task-ledger-watch.ts`) resolves the session's ledger path, watches its
   folder, and runs `intake task show --session <row> --json` once when it opens and again 200 ms after the last change
   of a burst. A read whose items differ from `SessionFlow.taskLedger` folds as `tasksChanged`; the app needs `intake`
-  on `PATH` or in `~/.local/bin`, and a missing or failing one is logged once per session and folds nothing. A live
+  on `PATH` or in `~/.local/bin`, and a missing or failing one folds nothing and is logged once, again only after a
+  read succeeds. While the watch holds no folder watch (the path read failed, or the watch failed), each refresh
+  resolves the path and watches again before it reads. A live
   read sets `checklistReported`; the opening read does not. `taskLedger` is every item but the dropped ones and is not
   saved; `checklist` is the shown list, `taskLedger` without the `settledTaskIds` items. A ledger item in progress is
   marked `running: true`, a pending one `running: false`, so only `intake task start` makes an item run. In every group
@@ -274,22 +277,27 @@ leaves the flow in its last step.
   shows pending. Once a plan is read, the plan's tasks are the session's one list: the pane, the edit gate, the
   turn-end reminder and the compaction re-show all read them, and the ledger's items are not shown.
 - **The checklist hook** (`workflow.checklist`, asked by the `auri` plugin's `scripts/checklist/hook.py`) answers from
-  the flow, and reads the ledger again first when its `mode` is `stop`, or `edit` while the tracked list is not
-  reported (`declared/checklist-hook.ts`):
+  the flow, and reads the ledger again first when its `mode` is `stop` on a tracked list, or `edit` while the tracked
+  list is not reported (`declared/checklist-hook.ts`):
   - The list it reads is the read plan's tasks once a plan is read, else the shown checklist.
   - The workflow that decides whether the list is tracked is the claimed run's, else the flow's own. One that sets
     `tracksChecklist: false` gets no edit gate, reminder or re-show. No workflow sets it yet: the Manager flow and
     `SessionFlow.base` (a manager's overlay) come with the Managers Gaps Plan.
+  - While the app cannot read the session's ledger (`intake` missing or failing, from the failed read until one
+    succeeds), a list that is not a read plan answers `tracked: false`, so the edit gate fails open rather than deny
+    every edit.
   - The turn-end reminder is due only when the main agent's current turn did work, did not change the list
-    (`touchList`: a ledger read that changed the list, a plan read that changed its tasks), and did not end waiting
+    (`touchList`: a ledger read that changed the list while no plan is the list, a plan read that changed its
+    tasks), and did not end waiting
     on the user (`reminderDue`, from `main/turn-work.ts`). Work is a main-agent tool call whose contributed
     `TurnRole` is `work` (the default, and any tool with no app tool name, such as Bash). The app's reporting tools
-    (step, plan, title, chatroom reads and posts, state reads) are `reports`, and form opens are `waitsOnUser`, set
-    through `contributeTools(…, { turnRoles })` and read by `turnRoleOf`. A turn started by a subagent's or a worker's
+    (step, plan, title, chatroom reads and posts, state reads) are `reports`, and the tools that open or collect
+    what the user answers (forms, the primer, the audio picker, their `collect_last_*` tools included) are
+    `waitsOnUser`, set through `contributeTools(…, { turnRoles })` and read by `turnRoleOf`. A turn started by a subagent's or a worker's
     result that only read it is no work.
   - The reply carries the item in progress (`running`: its ledger id, number and text), which the reminder names, or
     the open count when none is in progress.
-- Only the main agent's call counts. The engine contributes both tools as main-agent-only. Sessions asks its tool-call
+- Only the main agent's call counts. The engine contributes `set_workflow_step` as main-agent-only. Sessions asks its tool-call
   guards before it runs a contributed tool, and chat's guard names the agent behind the call's tool-use id from the
   stream's tool events. A subagent's call succeeds with a
   text saying that only the main agent's report changes the session, and changes nothing. The same guard covers

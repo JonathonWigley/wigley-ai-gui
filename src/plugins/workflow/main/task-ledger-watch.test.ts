@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { WatchOptions } from '../../../contracts/files';
+import { FakeProcesses } from '../../../shared/fake-processes';
 import { posixPaths } from '../../../shared/paths/posix-paths';
+import { programNotFoundMessage } from '../../../shared/program-lookup';
 import type { ChecklistItem } from '../contract';
-import { createTaskLedgerWatch } from './task-ledger-watch';
+import { createTaskLedgerWatch, intakeRunOf } from './task-ledger-watch';
 
 const settled = () => new Promise((settle) => setImmediate(settle));
 
@@ -10,6 +12,8 @@ const LEDGER_PATH = '/state/sessions/s1.jsonl';
 const PATH_ARGS = ['task', 'path', '--session', 's1'];
 const SHOW_ARGS = ['task', 'show', '--session', 's1', '--json'];
 const UPDATED = '2026-12-02T10:00:00Z';
+const PATH_SHOWN = { code: 0, stdout: `${LEDGER_PATH}\n`, stderr: '' };
+const PATH_REFUSED = { code: 2, stdout: '', stderr: 'intake: no state\n' };
 
 const T1_DONE = { id: 'T1', text: 'one', state: 'done', note: null };
 const T2_RUNNING = { id: 'T2', text: 'two', state: 'in progress', note: 'n' };
@@ -42,12 +46,12 @@ interface FakeWatch {
   disposed: boolean;
 }
 
-// The watch over a fake `intake` answering `path` with LEDGER_PATH and `show`
-// with `show`, fake folder watches, hand-run timers, and a flow whose ledger
-// is the last fold. `runs` holds each run's args.
+// Fake `intake`, folder watches and timers; the flow's ledger is the last fold.
 function startWatch() {
   const runs: string[][] = [];
+  let path = PATH_SHOWN;
   let show = shown([T1_DONE, T2_RUNNING, T3_PENDING, T4_DROPPED]);
+  let showHeld: Promise<void> = Promise.resolve();
   const watches: FakeWatch[] = [];
   const pending = new Map<number, () => void>();
   let nextHandle = 1;
@@ -61,9 +65,11 @@ function startWatch() {
   const watch = createTaskLedgerWatch({
     run: async (args) => {
       runs.push([...args]);
-      return args[1] === 'path'
-        ? { code: 0, stdout: `${LEDGER_PATH}\n`, stderr: '' }
-        : show;
+      if (args[1] === 'path') {
+        return path;
+      }
+      await showHeld;
+      return show;
     },
     files: {
       watch: (folder, onChange, options) => {
@@ -103,6 +109,18 @@ function startWatch() {
     setShow: (next: ReturnType<typeof shown>) => {
       show = next;
     },
+    setPath: (next: typeof PATH_SHOWN) => {
+      path = next;
+    },
+    // Holds each later `show` run until the returned release runs.
+    holdShow: () => {
+      let release: () => void = () => undefined;
+      showHeld = new Promise((resolve) => {
+        release = resolve;
+      });
+      return release;
+    },
+    pathRuns: () => runs.filter((args) => args[1] === 'path').length,
     armedReads: () => pending.size,
     // Runs every armed timer, as `TASK_LEDGER_DEBOUNCE_MS` passing would.
     passDebounce: async () => {
@@ -221,6 +239,66 @@ describe('createTaskLedgerWatch', () => {
     expect(fake.folds).toEqual([]);
     expect(fake.logs).toHaveLength(1);
     expect(fake.logs[0]).toContain('intake: refused');
+    expect(fake.watch.readable('s1')).toBe(false);
+  });
+
+  it('PathFails_RefreshRetriesTheWatch_AndAFailureAfterASuccessLogsAgain', async () => {
+    const fake = startWatch();
+    fake.setPath(PATH_REFUSED);
+    fake.watch.watch('s1');
+    await settled();
+    await fake.watch.refresh('s1');
+
+    expect(fake.pathRuns()).toBe(2);
+    expect(fake.showRuns()).toBe(0);
+    expect(fake.watches).toEqual([]);
+    expect(fake.logs).toHaveLength(1);
+    expect(fake.logs[0]).toContain('intake: no state');
+    expect(fake.watch.readable('s1')).toBe(false);
+
+    fake.setPath(PATH_SHOWN);
+    await fake.watch.refresh('s1');
+
+    expect(fake.watches.map(({ folder }) => folder)).toEqual([
+      '/state/sessions',
+    ]);
+    expect(fake.folds).toEqual([{ sessionId: 's1', items: ITEMS, live: true }]);
+    expect(fake.watch.readable('s1')).toBe(true);
+
+    fake.setShow({ code: 2, stdout: '', stderr: 'intake: refused\n' });
+    await fake.watch.refresh('s1');
+
+    expect(fake.pathRuns()).toBe(3);
+    expect(fake.logs).toHaveLength(2);
+    expect(fake.logs[1]).toContain('intake: refused');
+  });
+
+  it('WatchError_RefreshWatchesAgain', async () => {
+    const fake = startWatch();
+    fake.watch.watch('s1');
+    await settled();
+
+    fake.watches[0].options?.onError?.(new Error('watch lost'));
+    await fake.watch.refresh('s1');
+
+    expect(fake.logs).toHaveLength(1);
+    expect(fake.logs[0]).toContain('watch lost');
+    expect(fake.pathRuns()).toBe(2);
+    expect(fake.watches).toHaveLength(2);
+  });
+
+  it('Dispose_WhileAReadIsInFlight_FoldsNothing', async () => {
+    const fake = startWatch();
+    const release = fake.holdShow();
+    const watched = fake.watch.watch('s1');
+    await settled();
+    expect(fake.showRuns()).toBe(1);
+
+    watched.dispose();
+    release();
+    await settled();
+
+    expect(fake.folds).toEqual([]);
   });
 
   it('Dispose_ClosesTheWatch_AndStopsReads', async () => {
@@ -235,5 +313,37 @@ describe('createTaskLedgerWatch', () => {
     expect(fake.watches[0].disposed).toBe(true);
     expect(fake.armedReads()).toBe(0);
     expect(fake.showRuns()).toBe(1);
+  });
+});
+
+describe('intakeRunOf', () => {
+  it('Run_PrependsTheProgramsArgs_WithATimeout', async () => {
+    const processes = new FakeProcesses();
+    processes.scriptProgram('intake', {
+      command: '/usr/bin/python3',
+      args: ['/tools/intake'],
+    });
+    const result = { code: 0, stdout: 'out', stderr: 'err', timedOut: false };
+    processes.script(
+      '/usr/bin/python3',
+      ['/tools/intake', ...PATH_ARGS],
+      result,
+    );
+
+    const ran = await intakeRunOf(processes)(PATH_ARGS);
+
+    expect(ran).toEqual({ code: 0, stdout: 'out', stderr: 'err' });
+    expect(processes.runs).toHaveLength(1);
+    expect(processes.runs[0].timeoutMs).toBeGreaterThan(0);
+  });
+
+  it('Run_WithNoIntakeFound_RejectsWithTheNotFoundText', async () => {
+    const processes = new FakeProcesses();
+    processes.scriptProgram('intake', null);
+
+    await expect(intakeRunOf(processes)(PATH_ARGS)).rejects.toThrow(
+      programNotFoundMessage('intake'),
+    );
+    expect(processes.runs).toEqual([]);
   });
 });

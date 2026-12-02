@@ -59,11 +59,13 @@ folds its stage rules, so two workflows may both have a `build` stage. One layou
   The tool accepts the step words of every workflow, and the current workflow's rules answer it, so
   a word outside that workflow's stages is ignored.
 - **The checklist** comes from the session's task ledger, which the agent writes with `intake task` and the app
-  reads, so the list is a file the agent updates item by item. The item in progress takes the stage's state,
-  else the first open item does, and the other open items show pending. Once a plan is read, the plan's tasks are the
-  checklist in any workflow, and the ledger's items are not shown.
-- **Only the main agent** moves the stage. A subagent's `set_workflow_step` call succeeds and changes
-  nothing, so delegated work never overwrites the session's own step.
+  reads, so the list is a file the agent updates item by item. Only the item in progress takes the stage's state,
+  and the other open items show pending. Once a plan is read, the plan's tasks are the checklist in any workflow, and
+  the ledger's items are not shown.
+- **Only the main agent** moves the stage and writes the list. A subagent's `set_workflow_step` call succeeds and
+  changes nothing, so delegated work never overwrites the session's own step. A subagent writes no session items:
+  only the main agent runs `intake task`, and nothing enforces it yet (the subagent follow-up in
+  `docs/features/followups.md`).
 - **Large's checklist** reads the copy of the plan the run reported, through `plan.py` or `set_workflow_plan`, else
   the moved copy across the clone and its worktrees (`docs/features/workflow/design.md` § Large's stages), and shows
   a task as running while its task document reads `Status: in progress`.

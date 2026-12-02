@@ -55,6 +55,24 @@ export function planItems(
     : [];
 }
 
+// Whether the plan's tasks in `after` differ from `before`'s in number, a box
+// or the running task.
+export function planTasksMoved(
+  before: SessionFlow,
+  after: SessionFlow,
+  format: PlanFormat | null,
+): boolean {
+  const was = planItems(before, format);
+  const now = planItems(after, format);
+  return (
+    was.length !== now.length ||
+    now.some(
+      (item, index) =>
+        item.done !== was[index].done || item.running !== was[index].running,
+    )
+  );
+}
+
 // The plan's boxes grouped by the group each sits under, in the order the
 // groups first appear. A box runs while its task document's status is
 // `taskDocs.running`, and every other box is marked not running.

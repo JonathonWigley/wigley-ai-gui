@@ -38,7 +38,7 @@ export function addDriveActions(
   });
   drive.add('foldTasks', {
     description:
-      "Folds a session's task list as a live read of its intake task ledger, with no intake run. `accepted` is false for a session with no workflow.",
+      "Folds a session's task list as a live read of its intake task ledger, with no intake run. `accepted` is false for a session with no flow.",
     args: '{ "sessionId": string, "items": { "text": string, "done": boolean, "running"?: boolean, "id"?: string, "note"?: string }[] }',
     async run(rawArgs) {
       const args = argsObject(rawArgs);

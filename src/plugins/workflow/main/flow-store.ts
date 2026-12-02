@@ -19,8 +19,9 @@ export const FLOWS_FILE = 'flows.json';
 // host session id (a row id is fresh on each launch). `load` reads the file
 // once; a flow read from it runs no turn and no subagent, holds no task ledger
 // read (the file never holds one), takes the new flow's value for each field it
-// lacks, and sits on the Checklist flow, keeping only its checklist, when it
-// was saved with no workflow or on a retired level id.
+// lacks, and sits on the Checklist flow, keeping only its checklist, settled
+// ids and running state, when it was saved with no workflow or on a retired
+// level id.
 // A flow saved on any other workflow keeps it, registered or not.
 // `put`, `putKeepingSavedAt`, `rekey`, `drop`, `open` and `forgetFlows` each
 // write the whole file, one write after another in call order; a write that

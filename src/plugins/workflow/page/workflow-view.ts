@@ -18,6 +18,7 @@ import type {
 } from '../../sessions/contract';
 import {
   type ActionInput,
+  busyStatus,
   CHECKLIST_WORKFLOW_ID,
   type ChecklistGroup,
   type ChecklistItem,
@@ -27,7 +28,6 @@ import {
   type Drawn,
   IDLE_STAGE,
   isBusy,
-  busyStatus,
   type MarkState,
   type PageStage,
   type PageWorkflow,
@@ -821,9 +821,9 @@ function checklistOf(
 }
 
 // The checklist's groups in order: each with every item done is finished, the
-// first other is the current group and the rest are later; the running items of
-// the current and later groups show `openItemState` (`runningItems`). Each item keeps its number in the
-// whole list, counted from 1 in the groups' order.
+// first other is the current group and the rest are later; the running items
+// of the current and later groups show `openItemState` (`runningItems`). Each
+// item keeps its number in the whole list, counted from 1 in the groups' order.
 function partitionedGroups(
   groups: readonly ChecklistGroup[],
   openItemState: MarkState,

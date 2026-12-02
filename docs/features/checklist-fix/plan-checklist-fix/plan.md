@@ -261,4 +261,5 @@ Review base: 6351c1e4
 - workflow/design.md hook bullet says no workflow sets tracksChecklist false yet; the Managers Gaps Plan updates the line when base and the Manager flow land · group 08
 - workflows-and-checklist SKILL.md already matched (07 rewrote it), no edit · group 08
 ### Review rounds
+- Round 1 · implementation review at app 8f0fac99 + ai a8a381e9c/ab5dcfeb3/4efe08f31/4452505e6 · 5 lanes (c1 ledger path, c2 engine, c3 turn roles, pd1 01/02/04, pd2 03/05-08) · Verdict: NEEDS FIXES · 7 Important, 21 Minor, 1 pre-existing; 0 lead-applied; 4 fix workers dispatched; findings 20 and 22 to Harness as questions · report scratchpad/review-8f0fac99.md
 ### Test gate

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { ActiveTime } from '../../../contracts/active-time';
 import type { AgentEvent, UsageAgentEvent } from '../../../contracts/agent';
 import type { WorkflowDecl } from '../../../contracts/contributions';
@@ -45,6 +45,7 @@ import {
   type SessionRow,
   sessionsRowsSlot,
   type ToolSession,
+  type TurnRole,
 } from '../../sessions/contract';
 import { sessionRow } from '../../sessions/contract.test-support';
 import {
@@ -89,21 +90,6 @@ import { SESSION_NOTE } from './session-note';
 import { workflowMainPart } from './start';
 import { SET_WORKFLOW_STEP_TOOL } from './step-tool';
 import { TASK_LEDGER_DEBOUNCE_MS } from './task-ledger-watch';
-import type { TurnWork } from './turn-work';
-
-// Every TurnWork the part builds, newest last.
-const turnWorks = vi.hoisted(() => [] as TurnWork[]);
-vi.mock('./turn-work', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./turn-work')>();
-  return {
-    ...actual,
-    createTurnWork(...args: Parameters<typeof actual.createTurnWork>) {
-      const turnWork = actual.createTurnWork(...args);
-      turnWorks.push(turnWork);
-      return turnWork;
-    },
-  };
-});
 
 const START = 1_000_000;
 
@@ -213,7 +199,8 @@ function session(id: string, hostSessionId: string): AgentSession {
 // handler the part took. `processes` runs no `intake` until `scriptTasks`
 // answers s1's ledger path and `show`; `changeTasks` also writes the ledger
 // file and lets the burst's wait pass. `foldTasks` folds s1's items through
-// the self-test hooks.
+// the self-test hooks. `turnRoles` are the roles sessions' `turnRoleOf` gives,
+// else `work`; `remind` is s1's checklist hook reply's `remind`.
 function startWorkflowPart(
   options: {
     data?: MemoryFiles;
@@ -222,6 +209,7 @@ function startWorkflowPart(
     project?: MemoryFiles;
     autoStart?: (typeof workflowManifest.settings)['autoStart'];
     sessionLabel?: string;
+    turnRoles?: Readonly<Record<string, TurnRole>>;
   } = {},
 ) {
   const contributionsFake = options.contributions ?? fakeContributions();
@@ -291,7 +279,7 @@ function startWorkflowPart(
     SessionsMainExports,
     'contributeTools' | 'addHookHandler' | 'label' | 'turnRoleOf'
   > = {
-    turnRoleOf: () => 'work',
+    turnRoleOf: (appTool) => options.turnRoles?.[appTool] ?? 'work',
     label: (sessionId) =>
       sessionId === 's1' ? (options.sessionLabel ?? null) : null,
     addHookHandler: (name, handler) => {
@@ -454,6 +442,12 @@ function startWorkflowPart(
     },
     showRuns: () =>
       processes.runs.filter(({ args }) => args[1] === 'show').length,
+    remind: async () => {
+      const reply = await hooks.get(CHECKLIST_HOOK)?.(session('s1', 'h1'), {
+        mode: 'compact',
+      });
+      return (reply as { remind: boolean } | undefined)?.remind;
+    },
     foldTasks: async (items: ChecklistItem[]) => {
       const hooks = exported().selfTestHooks;
       if (hooks === null) {
@@ -548,6 +542,16 @@ function skill(name: string, args: string): AgentEvent {
   return { type: 'skillStarted', at: 1, agentId: 'main', skill: name, args };
 }
 
+// The main agent starting an Edit.
+const EDIT_STARTED: Extract<AgentEvent, { type: 'toolStarted' }> = {
+  type: 'toolStarted',
+  at: 1,
+  agentId: 'main',
+  toolUseId: 'e1',
+  tool: 'Edit',
+  summary: '/r/a.ts',
+};
+
 const SAVED_AT = START - 1_000;
 const AFTER_SAVE = START - 500;
 
@@ -589,7 +593,12 @@ function stubWorkflow(fields: Partial<MainWorkflow> = {}): MainWorkflow {
 
 // The part with stub workflows that both take `build` under one stage id and
 // `ship` under their own, only Medium `review`.
-function startSmallAndMedium(options: { data?: MemoryFiles } = {}) {
+function startSmallAndMedium(
+  options: {
+    data?: MemoryFiles;
+    turnRoles?: Readonly<Record<string, TurnRole>>;
+  } = {},
+) {
   const reported = (id: string, reportedAs = id): MainStage => ({
     id,
     order: 0,
@@ -939,26 +948,42 @@ describe('workflowMainPart', () => {
     },
   );
 
+  it.each<{ name: string; tool: AgentEvent; remind: boolean }>([
+    { name: 'an edit', tool: EDIT_STARTED, remind: true },
+    {
+      name: 'an app tool sessions gives the reports role',
+      tool: { ...EDIT_STARTED, tool: 'mcp__app__read', appTool: 'read' },
+      remind: false,
+    },
+  ])(
+    'ChecklistHook_RemindsAfterWorkOnAReportedList ($name)',
+    async ({ tool, remind }) => {
+      const workflow = startSmallAndMedium({ turnRoles: { read: 'reports' } });
+      workflow.scriptTasks([]);
+      await workflow.openS1();
+      await workflow.agentEvent(skill('x:small', ''));
+      await workflow.changeTasks([T1_PENDING]);
+      await workflow.agentEvent({ type: 'turnStarted', at: 1 });
+
+      await workflow.agentEvent(tool);
+
+      expect(await workflow.remind()).toBe(remind);
+    },
+  );
+
   it('LedgerChange_TouchesTheTurnsList', async () => {
     const workflow = startSmallAndMedium();
     workflow.scriptTasks([]);
     await workflow.openS1();
     await workflow.agentEvent(skill('x:small', ''));
-    await workflow.agentEvent({ type: 'turnStarted', at: 1 });
-    await workflow.agentEvent({
-      type: 'toolStarted',
-      at: 1,
-      agentId: 'main',
-      toolUseId: 'e1',
-      tool: 'Edit',
-      summary: '/r/a.ts',
-    });
-    const turnWork = turnWorks.at(-1);
-    expect(turnWork?.reminderDue('s1')).toBe(true);
-
     await workflow.changeTasks([T1_PENDING]);
+    await workflow.agentEvent({ type: 'turnStarted', at: 1 });
+    await workflow.agentEvent(EDIT_STARTED);
+    expect(await workflow.remind()).toBe(true);
 
-    expect(turnWork?.reminderDue('s1')).toBe(false);
+    await workflow.changeTasks([T1_PENDING, T2_PENDING]);
+
+    expect(await workflow.remind()).toBe(false);
   });
 
   it('SessionCleared_AfterTheHostIdMoved_CarriesOverTheOpenItems', async () => {
@@ -2455,16 +2480,8 @@ describe('workflowMainPart › the sample Large', () => {
     await workflow.openS1();
     await workflow.agentEvent(skill('wigley:make', PLAN_DIR));
     await workflow.agentEvent({ type: 'turnStarted', at: 1 });
-    await workflow.agentEvent({
-      type: 'toolStarted',
-      at: 1,
-      agentId: 'main',
-      toolUseId: 'e1',
-      tool: 'Edit',
-      summary: '/r/a.ts',
-    });
-    const turnWork = turnWorks.at(-1);
-    expect(turnWork?.reminderDue('s1')).toBe(true);
+    await workflow.agentEvent(EDIT_STARTED);
+    expect(await workflow.remind()).toBe(true);
 
     await workflow.project.write(
       PLAN_FILE,
@@ -2473,10 +2490,25 @@ describe('workflowMainPart › the sample Large', () => {
     await settled();
 
     expect(workflow.lastFlow()?.plan?.progress?.checked).toBe(2);
-    expect(turnWork?.reminderDue('s1')).toBe(false);
+    expect(await workflow.remind()).toBe(false);
     expect(workflow.lastFlow()).toMatchObject({
       checklist: null,
       checklistReported: false,
     });
+  });
+
+  it('PlanRun_AfterAnEdit_ALedgerChangeLeavesTheReminderDue', async () => {
+    const workflow = startWithLarge();
+    workflow.scriptTasks([]);
+    await workflow.project.write(PLAN_FILE, PLAN);
+    await workflow.openS1();
+    await workflow.agentEvent(skill('wigley:make', PLAN_DIR));
+    await workflow.agentEvent({ type: 'turnStarted', at: 1 });
+    await workflow.agentEvent(EDIT_STARTED);
+
+    await workflow.changeTasks([T1_PENDING]);
+
+    expect(workflow.lastFlow()?.taskLedger).toHaveLength(1);
+    expect(await workflow.remind()).toBe(true);
   });
 });

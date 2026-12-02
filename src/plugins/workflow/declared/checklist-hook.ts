@@ -2,8 +2,8 @@
 // list, the list's items and how many are open, the step the session is on,
 // whether its workflow tracks the list, whether the turn-end reminder is due,
 // and the item in progress. Once a plan is read, the plan's tasks are the list.
-// The session's task ledger is read again before a `stop` answer, and before an
-// `edit` answer while the tracked list is not reported.
+// The session's task ledger is read again before a `stop` answer on a tracked
+// list, and before an `edit` answer while the tracked list is not reported.
 
 import type { PlanFormat } from '../../../contracts/contributions';
 import type { HookHandler } from '../../sessions/contract';
@@ -22,7 +22,8 @@ export interface ChecklistHookReply {
   // The flow's stage as `set_workflow_step` names it; null on the Checklist
   // flow, a workflow no entry holds, and a stage no step report names.
   step: string | null;
-  // False when the tracking workflow sets `tracksChecklist: false`.
+  // False when the tracking workflow sets `tracksChecklist: false`, or the
+  // app cannot read the task ledger of a list that is not a plan.
   tracked: boolean;
   remind: boolean;
   // True when `items` are the read plan's tasks.
@@ -34,12 +35,14 @@ export interface ChecklistHookReply {
 
 // What the reply reads beside the flow: `workflow` is the declared workflow
 // holding it, `tracking` the registered workflow that decides tracking (null
-// for none, which tracks), and `reminderDue` the turn's `TurnWork.reminderDue`.
+// for none, which tracks), `reminderDue` the turn's `TurnWork.reminderDue`,
+// and `tasksReadable` whether the last ledger read succeeded.
 export interface ChecklistHookContext {
   workflow: DeclaredWorkflow | null;
   tracking: MainWorkflow | null;
   planFormat: PlanFormat | null;
   reminderDue: boolean;
+  tasksReadable: boolean;
 }
 
 const NO_FLOW_CONTEXT: ChecklistHookContext = {
@@ -47,6 +50,7 @@ const NO_FLOW_CONTEXT: ChecklistHookContext = {
   tracking: null,
   planFormat: null,
   reminderDue: false,
+  tasksReadable: true,
 };
 
 export function checklistHookReply(
@@ -69,9 +73,10 @@ export function checklistHookReply(
   const items = isPlan
     ? planItems(flow, context.planFormat)
     : [...(flow.checklist ?? [])];
-  const reported = flow.checklistReported || isPlan;
+  const reported = isReported(flow);
   const open = items.filter((item) => !item.done).length;
-  const tracked = context.tracking?.tracksChecklist !== false;
+  const tracked =
+    workflowTracks(context.tracking) && (isPlan || context.tasksReadable);
   return {
     reported,
     open,
@@ -85,8 +90,7 @@ export function checklistHookReply(
 }
 
 // Answers from the flow of the hook's session, once `ready` settles, and once
-// `refreshTasks` settles when the request's `mode` is `stop`, or `edit` while
-// the tracked list is not reported.
+// `refreshTasks` settles when `readsTasksFirst` holds.
 export function checklistHookHandler(deps: {
   ready: Promise<void>;
   flowOf(sessionId: string): SessionFlow | null;
@@ -95,6 +99,7 @@ export function checklistHookHandler(deps: {
   planFormatOf(flow: SessionFlow): PlanFormat | null;
   reminderDue(sessionId: string): boolean;
   refreshTasks(sessionId: string): Promise<void>;
+  tasksReadable(sessionId: string): boolean;
 }): HookHandler {
   return async (session, request) => {
     await deps.ready;
@@ -111,6 +116,7 @@ export function checklistHookHandler(deps: {
             tracking: deps.trackingWorkflowOf(flow),
             planFormat: deps.planFormatOf(flow),
             reminderDue: deps.reminderDue(session.id),
+            tasksReadable: deps.tasksReadable(session.id),
           };
     return { ...checklistHookReply(flow, context) };
   };
@@ -135,16 +141,26 @@ function modeOf(request: unknown): unknown {
     : undefined;
 }
 
-// Whether the answer waits on a fresh ledger read: a `stop`, or an `edit` the
-// gate would deny on the list as last read.
+// Whether the answer waits on a fresh ledger read: a `stop` on a tracked list,
+// or an `edit` the gate would deny on the list as last read.
 function readsTasksFirst(
   flow: SessionFlow,
   mode: unknown,
   deps: { trackingWorkflowOf(flow: SessionFlow): MainWorkflow | null },
 ): boolean {
-  const isTracked = deps.trackingWorkflowOf(flow)?.tracksChecklist !== false;
-  const isReported = flow.checklistReported || planIsList(flow);
-  return mode === 'stop' || (mode === 'edit' && isTracked && !isReported);
+  const isTracked = workflowTracks(deps.trackingWorkflowOf(flow));
+  return (
+    isTracked && (mode === 'stop' || (mode === 'edit' && !isReported(flow)))
+  );
+}
+
+// Whether the workflow that decides tracking tracks the list; none tracks.
+function workflowTracks(tracking: MainWorkflow | null): boolean {
+  return tracking?.tracksChecklist !== false;
+}
+
+function isReported(flow: SessionFlow): boolean {
+  return flow.checklistReported || planIsList(flow);
 }
 
 function stepOf(

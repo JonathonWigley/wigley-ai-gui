@@ -701,8 +701,8 @@ export const workflowFlowsSlot: KeyedSlotKey<SessionFlow, 'main', 'workflow'> =
   { id: 'workflow.flows', process: 'main', kind: 'keyed' };
 
 // The answer of set_workflow_step and set_workflow_plan while the app is
-// closed: the call is recorded and replays onto its row when
-// the app adopts the run, and the run carries on headless.
+// closed: the call is recorded and replays onto its row when the app adopts
+// the run, and the run carries on headless.
 export const WORKFLOW_OFFLINE_ANSWER: OfflineAnswer = {
   result: textResult(
     `Recorded. The app applies it when it opens.\n\n${HEADLESS_NOTE}`,

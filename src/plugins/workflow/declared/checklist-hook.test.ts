@@ -72,6 +72,7 @@ const DUE: ChecklistHookContext = {
   tracking: null,
   planFormat: FORMAT,
   reminderDue: true,
+  tasksReadable: true,
 };
 
 const NOTHING_REPORTED: ChecklistHookReply = {
@@ -180,6 +181,28 @@ describe('checklistHookReply', () => {
       reply: CHECKLIST_REPLY,
     },
     {
+      name: 'an unreadable task ledger leaves the list untracked',
+      flow: flowWith(REPORTED_CHECKLIST),
+      context: { ...DUE, tasksReadable: false },
+      reply: { ...CHECKLIST_REPLY, tracked: false, remind: false },
+    },
+    {
+      name: 'an unreadable task ledger leaves a read plan tracked',
+      flow: flowWith({ plan: PLAN_NONE_RUNNING }),
+      context: { ...DUE, tasksReadable: false },
+      reply: {
+        ...NOTHING_REPORTED,
+        reported: true,
+        open: 1,
+        items: [
+          { text: 't1', done: true, running: false },
+          { text: 't2', done: false, running: false },
+        ],
+        remind: true,
+        plan: true,
+      },
+    },
+    {
       name: 'a turn with no reminder due',
       flow: flowWith(REPORTED_CHECKLIST),
       context: { ...DUE, reminderDue: false },
@@ -220,6 +243,7 @@ describe('checklistHookHandler', () => {
       planFormatOf: () => FORMAT,
       reminderDue: (sessionId) => sessionId === 's1',
       refreshTasks: async () => undefined,
+      tasksReadable: () => true,
     });
 
     const reply = handler({ id: 's1' } as Parameters<typeof handler>[0], {});
@@ -276,6 +300,14 @@ describe('checklistHookHandler', () => {
       open: 0,
     },
     {
+      name: 'a stop on an untracked list',
+      mode: 'stop',
+      before: flowWith(ONE_OPEN),
+      tracksChecklist: false,
+      refreshes: false,
+      open: 1,
+    },
+    {
       name: 'an edit on a read plan',
       mode: 'edit',
       before: flowWith({ plan: PLAN_NONE_RUNNING }),
@@ -313,6 +345,7 @@ describe('checklistHookHandler', () => {
           await Promise.resolve();
           flow = flowWith(REPORTED_CHECKLIST);
         },
+        tasksReadable: () => true,
       });
 
       const reply = await handler(
@@ -324,4 +357,27 @@ describe('checklistHookHandler', () => {
       expect(reply).toMatchObject({ open });
     },
   );
+
+  it('Handler_LedgerUnreadableAfterTheRead_AnswersUntracked', async () => {
+    let readable = true;
+    const handler = checklistHookHandler({
+      ready: Promise.resolve(),
+      flowOf: () => flowWith({}),
+      workflowOf: () => null,
+      trackingWorkflowOf: () => null,
+      planFormatOf: () => FORMAT,
+      reminderDue: () => true,
+      refreshTasks: async () => {
+        readable = false;
+      },
+      tasksReadable: () => readable,
+    });
+
+    const reply = await handler(
+      { id: 's1' } as Parameters<typeof handler>[0],
+      { mode: 'edit' },
+    );
+
+    expect(reply).toMatchObject({ reported: false, tracked: false });
+  });
 });

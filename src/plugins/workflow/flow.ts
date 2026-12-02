@@ -119,12 +119,12 @@ function applyBookkeeping(next: SessionFlow, signal: WorkflowSignal): void {
 }
 
 // Every claim settles the ledger's done items and unsets `checklistReported`,
-// so the shown list holds the open items carried over. A claim
-// from a stage that finishes its workflow, or from the Checklist flow, starts
-// a new run, which moved up from nothing. Mid-run, another workflow's claim moved up from the current one, and
-// the current workflow's own claim continues the run. Another workflow's claim
-// starts it over at its first stage, with no plan, counters, entry stage or
-// countdown.
+// so the shown list holds the open items carried over. A claim from a stage
+// that finishes its workflow, or from the Checklist flow, starts a new run,
+// which moved up from nothing. Mid-run, another workflow's claim moved up from
+// the current one, and the current workflow's own claim continues the run.
+// Another workflow's claim starts it over at its first stage, with no plan,
+// counters, entry stage or countdown.
 function applyClaim(
   next: SessionFlow,
   signal: WorkflowSignal,

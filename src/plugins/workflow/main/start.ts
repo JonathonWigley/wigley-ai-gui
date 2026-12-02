@@ -1,4 +1,3 @@
-import type { PlanFormat } from '../../../contracts/contributions';
 import { coreAgentHarnessesSlot } from '../../../contracts/core-state';
 import { DEMO_HARNESS_ID } from '../../../contracts/demo';
 import type { Disposable } from '../../../contracts/disposable';
@@ -63,7 +62,7 @@ import { workflowManifest } from '../manifest';
 import { startPlanCapability } from '../plan/plan-capability';
 import { createPlanFold } from '../plan/plan-fold';
 import { PLAN_RUNS_FOLDER } from '../plan/plan-reports';
-import { planItems } from '../running-items';
+import { planIsList, planTasksMoved } from '../running-items';
 import { createStageList } from '../stage-list';
 import { signalOf } from './agent-signals';
 import { registerDemoSteps } from './demo-steps';
@@ -343,17 +342,18 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     });
 
     // Folds a read of the session's task ledger, whatever workflow holds the
-    // flow; a live one changed the turn's list.
+    // flow; a live one changed the turn's list unless the read plan is it.
     const foldTaskRead = (
       sessionId: string,
       items: readonly ChecklistItem[],
       live: boolean,
     ) => {
-      if (store.get(sessionId) === null) {
+      const flow = store.get(sessionId);
+      if (flow === null) {
         return;
       }
       apply(sessionId, { type: 'tasksChanged', items, live }, 'observed');
-      if (live) {
+      if (live && !planIsList(flow)) {
         turnWork.touchList(sessionId);
       }
     };
@@ -540,6 +540,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         planFormatOf,
         reminderDue: (sessionId) => turnWork.reminderDue(sessionId),
         refreshTasks: (sessionId) => taskLedger.refresh(sessionId),
+        tasksReadable: (sessionId) => taskLedger.readable(sessionId),
       }),
     );
     api.layouts.register({ layoutTypes });
@@ -775,21 +776,3 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     };
   },
 };
-
-// Whether the plan's tasks in `after` differ from `before`'s in number, a box
-// or the running task.
-function planTasksMoved(
-  before: SessionFlow,
-  after: SessionFlow,
-  format: PlanFormat | null,
-): boolean {
-  const was = planItems(before, format);
-  const now = planItems(after, format);
-  return (
-    was.length !== now.length ||
-    now.some(
-      (item, index) =>
-        item.done !== was[index].done || item.running !== was[index].running,
-    )
-  );
-}

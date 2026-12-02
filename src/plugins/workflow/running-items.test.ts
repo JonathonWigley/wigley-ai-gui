@@ -3,7 +3,12 @@ import type { PlanFormat } from '../../contracts/contributions';
 import type { ChecklistItem, SessionFlow } from './contract';
 import { samplePlan, taskLine } from './declared/sample-fixtures.test-support';
 import { newFlow } from './flow';
-import { planIsList, planItems, runningItems } from './running-items';
+import {
+  planIsList,
+  planItems,
+  planTasksMoved,
+  runningItems,
+} from './running-items';
 
 function flowWith(fields: Partial<SessionFlow>): SessionFlow {
   return { ...newFlow('s1', '/r'), ...fields };
@@ -184,5 +189,61 @@ describe('planItems', () => {
     },
   ])('$name', ({ flow, format, items }) => {
     expect(planItems(flow, format)).toEqual(items);
+  });
+});
+
+describe('planTasksMoved', () => {
+  const planOf = (...tasks: ReturnType<typeof taskLine>[]) =>
+    flowWith({ plan: samplePlan({ tasks }) });
+  const TWO_TASKS = planOf(
+    taskLine('t1', true, { status: 'done' }),
+    taskLine('t2', false, { status: 'todo' }),
+  );
+
+  it.each<{ name: string; after: SessionFlow; moved: boolean }>([
+    {
+      name: 'the same tasks',
+      after: planOf(
+        taskLine('t1', true, { status: 'done' }),
+        taskLine('t2', false, { status: 'todo' }),
+      ),
+      moved: false,
+    },
+    {
+      name: 'a renamed task with the same boxes',
+      after: planOf(
+        taskLine('t1', true, { status: 'done' }),
+        taskLine('t2 renamed', false, { status: 'todo' }),
+      ),
+      moved: false,
+    },
+    {
+      name: 'a box ticked',
+      after: planOf(
+        taskLine('t1', true, { status: 'done' }),
+        taskLine('t2', true, { status: 'todo' }),
+      ),
+      moved: true,
+    },
+    {
+      name: 'a task started',
+      after: planOf(
+        taskLine('t1', true, { status: 'done' }),
+        taskLine('t2', false, { status: 'in progress' }),
+      ),
+      moved: true,
+    },
+    {
+      name: 'a task added',
+      after: planOf(
+        taskLine('t1', true, { status: 'done' }),
+        taskLine('t2', false, { status: 'todo' }),
+        taskLine('t3', false, { status: 'todo' }),
+      ),
+      moved: true,
+    },
+    { name: 'the plan no longer read', after: flowWith({}), moved: true },
+  ])('$name → $moved', ({ after, moved }) => {
+    expect(planTasksMoved(TWO_TASKS, after, GROUPED)).toBe(moved);
   });
 });

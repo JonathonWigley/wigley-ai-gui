@@ -5,13 +5,12 @@ import {
   startsSkill,
   type WorkflowMainExports,
 } from '../contract';
-import { samplePlan } from '../declared/sample-fixtures.test-support';
 import { startEngineMainPart } from './engine-fakes.test-support';
 
 const settled = () => new Promise((settle) => setImmediate(settle));
 
 // The real engine with a drive host and a workflow `stub` holding `s1`, at
-// `scope`; `stub` keeps the progress of each `planChanged` as its plan.
+// `scope`.
 async function startEngine() {
   const { engine: part } = startEngineMainPart({ drive: true });
   const engine = part
@@ -22,10 +21,6 @@ async function startEngine() {
     order: 10,
     claims: (signal) => startsSkill(signal, 'x:stub'),
     firstStage: 'scope',
-    foldFields: (flow, signal) =>
-      signal.type === 'planChanged'
-        ? { ...flow, plan: samplePlan(signal.progress) }
-        : flow,
     stages: [
       { id: 'scope', order: 10, enter: () => null },
       {
