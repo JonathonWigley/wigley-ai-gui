@@ -1,15 +1,12 @@
 import { type AgentEvent, MAIN_AGENT_ID } from '../../../contracts/agent';
 import type { TurnRole } from '../../sessions/contract';
 
-// What the main agent did in each session's current live turn. `worked`: a tool
-// call, or a reply, which only `usage` shows when the agent calls no tool; the
-// first `usage` after a compaction carries the size after a `/compact`, no
-// reply. `reminderDue`: a tool call whose role is `work`, no `touchList`, and no
-// `waitsOnUser` call that no later `work` call followed. A tool call with no
-// `appTool` is `work`.
+// What the main agent did in each session's current live turn.
 export interface TurnWork {
   note(sessionId: string, event: AgentEvent): void;
+  // A tool call, or a reply (only `usage` shows one); the first `usage` after a compaction is no reply.
   worked(sessionId: string): boolean;
+  // A `work` tool call (no `appTool` counts as `work`), no `touchList`, and no unanswered `waitsOnUser` call.
   reminderDue(sessionId: string): boolean;
   // Marks that the session's current turn changed its list.
   touchList(sessionId: string): void;

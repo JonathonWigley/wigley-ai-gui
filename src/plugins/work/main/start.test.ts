@@ -14,6 +14,7 @@ import {
   type ResumeRequest,
 } from '../../chat/contract';
 import {
+  type ContributeToolsOptions,
   type SessionsMainExports,
   sessionsMainKey,
 } from '../../sessions/contract';
@@ -204,7 +205,13 @@ async function open(options: OpenOptions = {}) {
     defaultProfile: () => 'default',
   };
   const sessions = {
-    contributeTools: vi.fn(() => ({ dispose: toolsDispose })),
+    contributeTools: vi.fn(
+      (
+        _tools: unknown,
+        _start: unknown,
+        _options?: ContributeToolsOptions,
+      ) => ({ dispose: toolsDispose }),
+    ),
     setTitle() {},
   };
   const harness = startMainPart(workMainPart, {
@@ -352,6 +359,15 @@ describe('workMainPart', () => {
     expect(state.items.map((item) => item.id)).toEqual(['a']);
     expect(await harness.files.read(WORK_PATH)).toBe('not json');
     await harness.stop();
+  });
+
+  it('start_marksTheWorkToolsAsReporting', async () => {
+    const { sessions } = await open();
+
+    expect(sessions.contributeTools.mock.calls[0]?.[2]?.turnRoles).toEqual({
+      read_work_state: 'reports',
+      report_work_job: 'reports',
+    });
   });
 
   it('start_settingsChangeRepublishes', async () => {

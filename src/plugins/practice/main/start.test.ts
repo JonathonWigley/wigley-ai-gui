@@ -17,6 +17,7 @@ import {
 } from '../../sessions/contract';
 import type {
   AgentSession,
+  ContributeToolsOptions,
   ToolDefinition,
   ToolSession,
 } from '../../sessions/contract';
@@ -37,6 +38,7 @@ function startPractice() {
   const contributed: {
     tools: ToolDefinition[];
     start: (session: AgentSession) => ToolSession;
+    options: ContributeToolsOptions | undefined;
   }[] = [];
   const scopeAsked: AgentSession[] = [];
   const specs: ScopedAgentSpec[] = [];
@@ -48,8 +50,9 @@ function startPractice() {
     contributeTools: (
       tools: ToolDefinition[],
       start: (session: AgentSession) => ToolSession,
+      options?: ContributeToolsOptions,
     ) => {
-      contributed.push({ tools, start });
+      contributed.push({ tools, start, options });
       return { dispose: () => undefined };
     },
   } as unknown as SessionsMainExports;
@@ -182,6 +185,14 @@ describe('practice main part', () => {
         agentId: spec.agentId,
       })),
     ).toEqual([{ owner: 'practice', agentId: 'interviewer' }]);
+  });
+
+  it('start marks read_practice_state as a reporting call', () => {
+    const harness = startPractice();
+
+    expect(harness.contributed[0]?.options?.turnRoles).toEqual({
+      read_practice_state: 'reports',
+    });
   });
 
   it("read_practice_state answers for the problem the interviewer's scope names", async () => {

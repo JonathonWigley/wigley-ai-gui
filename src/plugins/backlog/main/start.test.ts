@@ -39,6 +39,7 @@ import {
   scopedAgentsMainKey,
 } from '../../scoped-agents/contract';
 import {
+  type ContributeToolsOptions,
   type SessionsMainExports,
   sessionsMainKey,
   type ToolDefinition,
@@ -369,9 +370,15 @@ function startBacklog(
     },
   };
   const contributed: string[][] = [];
+  const contributedOptions: (ContributeToolsOptions | undefined)[] = [];
   const sessions = {
-    contributeTools: (tools: ToolDefinition[]) => {
+    contributeTools: (
+      tools: ToolDefinition[],
+      _start: unknown,
+      options?: ContributeToolsOptions,
+    ) => {
       contributed.push(tools.map((tool) => tool.name));
+      contributedOptions.push(options);
       return { dispose: () => undefined };
     },
   } as unknown as SessionsMainExports;
@@ -523,6 +530,7 @@ function startBacklog(
     specs,
     asked,
     contributed,
+    contributedOptions,
     // The chunks `chunks.json` holds.
     savedChunks: async (): Promise<BacklogChunk[]> =>
       (JSON.parse(await data.read('chunks.json')) as { chunks: BacklogChunk[] })
@@ -1317,6 +1325,14 @@ describe('backlog main part', () => {
 
     expect(backlog.contributed).toEqual([
       ['read_backlog_state', 'set_backlog_chunks'],
+    ]);
+  });
+
+  it('start_MarksReadBacklogStateAsReporting', () => {
+    const backlog = startBacklog([], {});
+
+    expect(backlog.contributedOptions).toEqual([
+      { turnRoles: { read_backlog_state: 'reports' } },
     ]);
   });
 

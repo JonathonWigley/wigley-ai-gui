@@ -534,6 +534,7 @@ describe('sessions main part', () => {
       [SET_SESSION_TITLE_TOOL.name, true],
       [SET_SESSION_TITLE_TOOL.name, true],
     ]);
+    expect(exports.turnRoleOf(SET_SESSION_TITLE_TOOL.name)).toBe('reports');
     expect(() =>
       exports.contributeTools(
         [SET_SESSION_TITLE_TOOL],

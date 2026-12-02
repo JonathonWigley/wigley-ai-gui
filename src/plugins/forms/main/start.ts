@@ -478,6 +478,12 @@ function startOverOrigins(
         [ROUND_RELEASE_TOOL]: REVIEW_OFFLINE,
         [ROUND_RETURN_TOOL]: REVIEW_OFFLINE,
       },
+      turnRoles: {
+        [ROUND_PASS_TOOL]: 'waitsOnUser',
+        [ROUND_RETURN_TOOL]: 'waitsOnUser',
+        [ROUND_ANSWER_TOOL]: 'reports',
+        [ROUND_RELEASE_TOOL]: 'reports',
+      },
     },
   );
   const kindsChanged = registry.onChanged(() => tools.refresh());

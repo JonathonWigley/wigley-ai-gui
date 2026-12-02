@@ -273,8 +273,7 @@ export interface OfflineAnswer {
   readonly replay: boolean;
 }
 
-// What a main-agent call of a tool means for its turn: `work` is the turn's own work, `reports` is bookkeeping that
-// neither works nor ends a wait, and `waitsOnUser` leaves the turn waiting on the user until a later `work` call.
+// A main-agent call's role in its turn: `work`, bookkeeping that `reports`, or `waitsOnUser` until a later `work` call.
 export type TurnRole = 'work' | 'reports' | 'waitsOnUser';
 
 export interface ContributeToolsOptions {

@@ -336,6 +336,12 @@ describe('forms main part', () => {
             release_round: REVIEW_OFFLINE_ANSWER,
             return_round: REVIEW_OFFLINE_ANSWER,
           },
+          turnRoles: {
+            pass_round: 'waitsOnUser',
+            return_round: 'waitsOnUser',
+            answer_round: 'reports',
+            release_round: 'reports',
+          },
         },
       },
     ]);
