@@ -1,6 +1,6 @@
 # 21 — A manager session's hub shows its Worker chat: what reached the manager, as a running conversation
 
-Status: not started
+Status: done
 Type: Task
 Rung: hard · a section that starts folded (a new chat side-part option over the saved collapsed list), a section that appears and disappears, and a layout part contract with no named pattern path to copy (13's section is the nearest, not a path)
 Wave: 8 · Depends on: 13 (same files), 18 (the slot), 20 (both list `src/plugins/managers/page/start.ts`)
@@ -126,3 +126,5 @@ Done when: compiles; `npm run typecheck` and `npm run lint` pass; the test gate 
 Commit: one commit for the group.
 
 ## Proof
+
+Commit f5dc1d89 · proof: diff read: Produces present (startsCollapsed, WORKER_CHAT_SHOWN, clockText, workerChatModel, workerChat layout part with WorkerChatMessage/Input/Kit, managers.showAllWorkerChat); npm run typecheck passes · concerns: accent summary styled from managers layout.css with a selector on chat's side-part frame (crosses owners; clean fix is a tone option on setSummary); clockText duplicates chatroom clockTime and work-inbox month list; 10px/10.5px sizes mapped to text-11 tokens; mock.md section is a text mock written from the Decisions; long lines may fail oxfmt

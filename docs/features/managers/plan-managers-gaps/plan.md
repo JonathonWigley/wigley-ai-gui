@@ -215,7 +215,7 @@ groups may edit in one wave.
 - [x] [Manager card, high level](20-manager-card-high-level.md) — after 10, 11, 13, 14
 
 ### Wave 8
-- [ ] [Manager hub: Worker chat](21-manager-hub-updates.md) — after 13, 18, 20
+- [x] [Manager hub: Worker chat](21-manager-hub-updates.md) — after 13, 18, 20
 
 ### Wave 9
 - [ ] [Doc re-read](15-doc-re-read.md) — after every task above
@@ -243,6 +243,7 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - 11 · deep · 2f718785 · diff read: managerBase, setBases on load/commit/demo/initiatives/rows/held/waiting, bases off at untag and stop, page waiting reports; wave 5 typecheck clean · concerns: a main-only restart loses the waiting set until the page's next activity change; no log line for a stage change or a waiting report; topActivity exported from manager-foot.ts outside Files; oxfmt not run
 - 13 · deep · f4c916f6 · diff read: initiativesModel, drawSlimParts, initiatives layout part with HubKit/InitiativesKit, createHubSections, toggleHubFold; wave 6 typecheck clean · concerns: AGENTS.md managers entry lacks toggleHubFold; oxfmt not run (long template lines in hub-sections); drawSlimParts not tracked per consumer
 - 20 · hard · 6337882e · diff read: Produces present (briefBuild, briefTopRows, brief, setHeaderTag, SessionFactsInput.tags); grep managerFoot|managers.foot in src prints nothing; npm run typecheck passes · concerns: self-test hub step uses l (listShow) since chat.toggleSideParts would hide the default-shown hub; chat never forgets a closed session's header tags; .session-row--brief CSS not checked against DESIGN.md; two new sessions-parts test assumptions unrun; design.md ~123 names a Manager tag in the hub header
+- 21 · hard · f5dc1d89 · diff read: Produces present (startsCollapsed, WORKER_CHAT_SHOWN, clockText, workerChatModel, workerChat layout part with WorkerChatMessage/Input/Kit, managers.showAllWorkerChat); npm run typecheck passes · concerns: accent summary styled from managers layout.css with a selector on chat's side-part frame (crosses owners; clean fix is a tone option on setSummary); clockText duplicates chatroom clockTime and work-inbox month list; 10px/10.5px sizes mapped to text-11 tokens; mock.md section is a text mock written from the Decisions; long lines may fail oxfmt
 ### Contract changes
 - 08: WAKING_KINDS exported from chatroom contract.ts (07 switches delivery.ts to it)
 - 09: ChipInput.nested.status typed StageStatus | null, not string (consumers 10, 20); WorkflowPageDemoDeps = SampleDemoDeps
@@ -255,6 +256,7 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - InitiativeWorkerInput.tone: ActivityTone → DotStatus from the layout host kit (same six values) · why: layouts/ may import only the layout host · consumers: none · group 13
 - drawSlimParts: also a shared drawSlimParts(parent, sessionId, rowParts, log) in sessions-parts.ts · consumers: 21 · group 13
 - 20: slimParts throw text reads 'slimParts on a row that is neither slim nor brief'; managers layout drops managerFoot and ManagerFootInput (planned); row-tags.ts moves to src/shared/page/session-tags.ts
+- 21: clockText(at: number): string (no now); WorkerChatMessage.kind is string, not NoticeKind (layouts import only the layout host); HubSections gains showAllWorkerChat(sessionId), its deps gain notificationsOf and now, demo deps gain showNotifications
 ### Rulings
 - 08: unreadAsks excludes the user's thread word · group 08
 - 02: onEnd fires only for the id's live tool session · group 02
@@ -294,5 +296,7 @@ Review base: e5bc5c7c6078fa83ca2491e262092eaf1f7093a8
 - 13: changed() redraws a frame only when its input JSON or layout changed · group 13 · group 13
 - The session tag store moves to src/shared/page/session-tags.ts (check-layers bars chat importing a sessions page module); topActivity gets its own module top-activity.ts · group 20
 - Self-test hub step presses l (sessions.listShow) in place of <Leader>bh, which toggles the already-shown hub off · group 20
+- clockText(at) takes no now; the day line uses a private dayText(at, now) · group 21
+- Edited beyond Files: AGENTS.md managers page entry, chat-bar design.md hub diagram and orders, layouts design.md managers row (stale foot and project field) · group 21
 ### Review rounds
 ### Test gate
