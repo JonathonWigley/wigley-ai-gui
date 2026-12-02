@@ -14,6 +14,7 @@ changes for the user.
 - A manager row runs on the Manager flow: its chip reads `Mg Managing · N open` with its open initiatives, Reviewing while it reviews a worker's form, and Waiting on you while its row needs the user.
 - A worker under its manager shows its workflow tag on its slim row, and its line no longer names its project.
 - A manager session's side pane shows its Initiatives: each open ask the manager took on, with the worker that has it, its workflow size and step, a click opening that worker, and folded Parked and Done counts.
+- A manager session's side pane shows its Worker chat: what its workers and the chatroom sent it as a running conversation, newest at the bottom, folded shut by default with the count its manager has not taken in, a click on a sender opening that worker.
 
 ### Changed
 

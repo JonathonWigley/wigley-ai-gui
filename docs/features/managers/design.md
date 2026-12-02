@@ -8,7 +8,7 @@
   chip and line.
 - **Initiatives** — a manager's asks, read from the intake tool's state, never written by the app.
 - **The Manager flow** — the base flow on a manager row: its stages and its tag.
-- **The manager's side pane** — the Initiatives and Updates sections in a manager session's own hub.
+- **The manager's side pane** — the Initiatives and Worker chat sections in a manager session's own hub.
 - **Forms through a manager** — the presenter route, its hook points, the review hold, `pass_round`, the hold on the
   user's answers and the answers switch.
 - **Model and effort** — what a tag sets on a manager's session.
@@ -139,13 +139,21 @@ other. They sit right after the workflow pane (order 21 and 22), before Skills a
   initiative with no matching worker shows a dim `not started` line. Then a dim `Parked · <n>` fold and a dim
   `Done · <n>` fold, each left out at 0, folded at first, opened by a click (`managers.toggleHubFold`) and kept open
   per session for the app run; opened, each lists its initiatives' text. Dropped ones are not shown.
-- **Updates** (`managers.updates`, summary `<n> not taken in`, empty at 0): the manager's notifications
-  (`managers.notifications`, The manager's chat and notifications), newest first, five shown, then an `<n> more` link
-  (`managers.showAllUpdates`) that shows the rest for that session for the app run. Each line is a mark (`◦` accent
-  while not taken in, `✓` dim once taken in), the kind (`question` and `blocker` in the warning colour),
-  `<from>: <summary>`, and the age (`now`, `6m`, `2h`, `3d`). A click on a line whose `from` is one of the manager's
-  workers' titles runs `sessions.selectRow` for it. Its look awaits the user's answer: as described, folded to its
-  count, or not shown.
+- **Worker chat** (`managers.workerChat`, summary `<n> not taken in` in the accent, empty at 0): the manager's
+  notifications (`managers.notifications`, The manager's chat and notifications) as a running conversation, oldest at
+  the top and newest at the bottom. It starts folded (chat's `ChatSidePart.startsCollapsed`), so the folded head shows
+  only the count; the user's open or fold is kept as every hub section's is. It draws nothing for a manager no notice
+  reached. The newest five show, with a `Show <n> earlier` link above them while more are held, which runs
+  `managers.showAllWorkerChat` for the hub's session and shows every held one there for the app run. Each message is a
+  head line (the sender, the kind word, `question` and `blocker` in the warning colour, and the local `HH:MM` at its
+  end) over a bubble holding the summary, left out when the summary is empty. Every message is inbound, so every
+  bubble sits on the left; one the manager has not taken in draws its text in full colour with an accent border. A
+  `not taken in` divider goes above the oldest shown message not taken in, and `✓ seen by manager` under the newest
+  shown one taken in when it is above that divider or there is none. A day line (`Today`, `Yesterday`, else `Dec 1`)
+  goes above the first message of each day shown. A click on a sender whose `from` is the title of one of the
+  manager's workers runs `sessions.selectRow` for the first such worker in the side bar's order; any other sender takes
+  no click. The times and day lines change only at a redraw, with no timer. The manager's own messages to its workers
+  are not shown: they come with the mailbox plan (D36).
 
 ## Forms through a manager
 
@@ -302,6 +310,9 @@ session):
   takes a string: `''` opens the picker, `'none'` detaches the row, any other value is the manager's row id (an
   agent's usual call).
 - `managers.toggleAnswers` — `<Leader>bf`: flip the manager's answers switch.
+
+`managers.toggleHubFold` (a fold's click) and `managers.showAllWorkerChat` (the Worker chat's `Show <n> earlier`)
+take no key and act on their run's target, else the focused pane's session (The manager's side pane).
 
 `za` in the Sessions list (`sessions.listFold`) folds or opens the cursor row.
 

@@ -6,6 +6,7 @@ import type { Layout } from '../../layouts/layout';
 const LAYOUT_PARTS: Record<keyof Layout, true> = {
   workerLine: true,
   initiatives: true,
+  workerChat: true,
 };
 
 // The managers layout a user's `layout.js` module exports as its default. A

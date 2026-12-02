@@ -41,10 +41,12 @@ import { workflowPageKey } from '../../workflow/contract';
 import {
   EMPTY_MANAGERS_STATE,
   type Initiative,
+  type ManagerNotification,
   type ManagersChannel,
   type ManagersReleased,
   type ManagersState,
   managersInitiativesSlot,
+  managersNotificationsSlot,
   managersStateSlot,
 } from '../contract';
 import defaultLayout from '../layouts/default/layout.js';
@@ -155,13 +157,14 @@ function workersText(count: number): string {
 // The commands act on the run's target, else its caller's session, else the row in focus, through main, toasting a refusal and rejecting
 // with it; `attach` with `''` opens the manager picker first. Tells main whether each manager row's top activity in
 // `sessions.activity` is Needs you, for its Manager flow stage: every manager at start, a newly tagged one, and each
-// change. Toasts a manager's end when it released any worker. Adds the manager hub's Initiatives section through
-// chat's `addSidePart` (`hub-sections.ts`), redrawn on each change of the managers, `managers.initiatives`, the rows,
-// their activities and the layouts; `toggleHubFold` acts on its run's target, else the focused pane's session
-// (`sessions.active`). Logs
+// change. Toasts a manager's end when it released any worker. Adds the manager hub's Initiatives and Worker chat
+// sections through chat's `addSidePart` (`hub-sections.ts`), redrawn on each change of the managers,
+// `managers.initiatives`, `managers.notifications`, the rows, their activities and the layouts; `toggleHubFold` and
+// `showAllWorkerChat` act on their run's target, else the focused pane's session (`sessions.active`). Logs
 // the section's counts, each manager's tags, each `at manager` mark and each worker line when they change, the tick's
 // draws aside. Registers the demo step, whose managers main shows, whose workers show workflow's
-// sample flows, and whose first manager's hub shows sample initiatives. Stop clears every tag and activity it set.
+// sample flows, and whose first manager's hub shows sample initiatives and notifications. Stop clears every tag and
+// activity it set.
 export const managersPagePart: PagePart<typeof managersManifest> = {
   manifest: managersManifest,
   start(api: ManagersApi) {
@@ -199,9 +202,14 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     const controls = api.state.read(chatControlsSlot);
     const usage = api.state.read(usageSnapshotSlot);
     const initiatives = api.state.read(managersInitiativesSlot);
+    const notifications = api.state.read(managersNotificationsSlot);
     const activeSession = api.state.read(sessionsActiveSlot);
-    // The demo step's sample initiatives, by its manager's row, shown in place of the slot's.
+    // The demo step's sample initiatives and notifications, by its manager's row, shown in place of the slots'.
     const sampleInitiatives = new Map<string, readonly Initiative[]>();
+    const sampleNotifications = new Map<
+      string,
+      readonly ManagerNotification[]
+    >();
 
     // Each manager row the part keeps header tags for, by the tags text last logged for it.
     const tagged = new Map<string, string>();
@@ -472,26 +480,34 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       isManager: (sessionId) => Object.hasOwn(state().managers, sessionId),
       initiativesOf: (managerId) =>
         sampleInitiatives.get(managerId) ?? initiatives.get(managerId) ?? [],
+      notificationsOf: (managerId) =>
+        sampleNotifications.get(managerId) ??
+        notifications.get(managerId) ??
+        [],
       workersOf: workerRowsOf,
       toneOf: (rowId) =>
         topActivity(activities.get(rowId) ?? [])?.tone ?? 'idle',
       titleOf,
+      now: () => services.clock.now(),
       drawSlimParts: (parent, rowId) => sessions.drawSlimParts(parent, rowId),
       runFor: (id, arg, runSessions) =>
         api.commands.runFor(id, arg, runSessions),
     });
     chat.addSidePart(hub.initiatives);
+    chat.addSidePart(hub.workerChat);
 
-    const showInitiatives = (
+    // Shows `samples` in the manager's hub from `byManager` in place of the slot's until the dispose.
+    const showSamples = <T>(
+      byManager: Map<string, readonly T[]>,
       managerId: string,
-      samples: readonly Initiative[],
+      samples: readonly T[],
     ): Disposable => {
-      sampleInitiatives.set(managerId, samples);
+      byManager.set(managerId, samples);
       hub.changed();
       return {
         dispose() {
-          if (sampleInitiatives.get(managerId) === samples) {
-            sampleInitiatives.delete(managerId);
+          if (byManager.get(managerId) === samples) {
+            byManager.delete(managerId);
             hub.changed();
           }
         },
@@ -521,6 +537,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       hub.changed();
     });
     initiatives.on(() => hub.changed());
+    notifications.on(() => hub.changed());
     chatSessions.on((sessionId) => redrawLines([sessionId]));
     controls.on((sessionId) => redrawLines([sessionId]));
     usage.on(redrawAllLines);
@@ -611,9 +628,21 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       workersOf: presentWorkersOf,
       titleOf,
       showSample: (flow) => workflow.showSample(flow),
-      showInitiatives,
+      showInitiatives: (managerId, samples) =>
+        showSamples(sampleInitiatives, managerId, samples),
+      showNotifications: (managerId, samples) =>
+        showSamples(sampleNotifications, managerId, samples),
       showHubForNow: (sectionId) => chat.showHubForNow(sectionId),
     });
+
+    // The session a hub command acts on: its run's target, else the focused pane's session.
+    const hubSessionOf = (run: CommandSessions): string | null => {
+      const sessionId = run.targetSessionId ?? activeSession.get() ?? null;
+      if (sessionId === null) {
+        log('no session to act on');
+      }
+      return sessionId;
+    };
 
     return {
       commands: {
@@ -641,10 +670,8 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
           await attach(rowId, run.arg === DETACH_ARG ? null : run.arg);
         },
         toggleHubFold: (run) => {
-          const sessionId =
-            run.targetSessionId ?? activeSession.get() ?? null;
+          const sessionId = hubSessionOf(run);
           if (sessionId === null) {
-            log('no session to act on');
             return;
           }
           if (!isHubFoldId(run.arg)) {
@@ -652,12 +679,19 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
           }
           hub.toggleFold(sessionId, run.arg);
         },
+        showAllWorkerChat: (run) => {
+          const sessionId = hubSessionOf(run);
+          if (sessionId !== null) {
+            hub.showAllWorkerChat(sessionId);
+          }
+        },
         ...listPickerCommands(picker),
       },
       dispose() {
         isDisposed = true;
         lineTick.setNeeded(false);
         sampleInitiatives.clear();
+        sampleNotifications.clear();
         const taggedRows = [...tagged.keys()];
         const markedRows = [...atManager];
         tagged.clear();

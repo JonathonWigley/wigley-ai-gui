@@ -30,6 +30,7 @@ import {
 import { noLayoutState } from '../../../shared/page/layout-host/fake-layout-state.test-support';
 
 const COLLAPSED = 'collapsed-sections';
+const EXPANDED = 'expanded-sections';
 const HIDDEN = 'hub-hidden';
 const WIDTH = 'hub-width';
 
@@ -86,7 +87,10 @@ function setUp(uiState = fakeUiState()) {
 function recordingPart(
   id: string,
   order = 10,
-  options: Pick<ChatSidePart, 'shrinksLast' | 'keepsHeight'> = {},
+  options: Pick<
+    ChatSidePart,
+    'shrinksLast' | 'keepsHeight' | 'startsCollapsed'
+  > = {},
 ) {
   const record = {
     builds: 0,
@@ -288,6 +292,51 @@ describe('createSideSections', () => {
       expect(frameOf(root).classList.contains('is-collapsed')).toBe(collapsed);
     },
   );
+
+  // Breaks if a default-folded section opens on every restart, a click on it
+  // writes `collapsed-sections`, or the mark leaks onto other sections.
+  it('startsCollapsed_FoldedUntilOpened_KeptInExpandedSections', () => {
+    const uiState = fakeUiState();
+    const startOnce = () => {
+      const { parts, openTab } = setUp(uiState);
+      parts.add(recordingPart('marked', 10, { startsCollapsed: true }).part);
+      parts.add(recordingPart('plain', 20).part);
+      return openTab().root;
+    };
+    const foldsOf = (root: FakeElement) =>
+      Object.fromEntries(
+        findAll(root, 'chat-side-part').map((wrapper) => [
+          wrapper.dataset.part,
+          frameOf(wrapper).classList.contains('is-collapsed'),
+        ]),
+      );
+    const saved = () => ({
+      expanded: uiState.get(EXPANDED),
+      collapsed: uiState.get(COLLAPSED),
+    });
+
+    const first = startOnce();
+    const atStart = foldsOf(first);
+    headOf(first).click();
+    const opened = { folds: foldsOf(first), saved: saved() };
+    const restarted = startOnce();
+    const afterRestart = foldsOf(restarted);
+    headOf(restarted).click();
+    const foldedAgain = { folds: foldsOf(restarted), saved: saved() };
+
+    expect({ atStart, opened, afterRestart, foldedAgain }).toEqual({
+      atStart: { marked: true, plain: false },
+      opened: {
+        folds: { marked: false, plain: false },
+        saved: { expanded: ['marked'], collapsed: undefined },
+      },
+      afterRestart: { marked: false, plain: false },
+      foldedAgain: {
+        folds: { marked: true, plain: false },
+        saved: { expanded: [], collapsed: undefined },
+      },
+    });
+  });
 
   it('sessionPart_DefaultLayout_FramesItHeadlessWithItsBody', () => {
     const { parts, openTab } = setUp();

@@ -26,7 +26,7 @@ Wigley AI Dev 1
 - The Managers section sits above Favorites and Recent, with the same section label style.
 - A manager row is a high-level card: a fold chevron before the title, its Manager flow chip (`Mg Managing · N open`), a
   solid Needs you Tag only when one applies, and its context line. Nothing else: no run time, profile, chatroom badge,
-  worker counts, `Manager` tag, initiatives, or tag for a size run the manager runs. Its initiatives and updates show in
+  worker counts, `Manager` tag, initiatives, or tag for a size run the manager runs. Its initiatives and worker chat show in
   the manager session's own side pane (design.md § The manager's side pane).
 - Workers draw slim, indented under the manager behind a vertical rule, newest first: no card, a status dot in the
   worker's state, its title in regular weight, its compact workflow chip (size badge and stage) and a solid Needs you
@@ -82,13 +82,36 @@ The manager session's hub (design.md § The manager's side pane). Approved on 20
 - `.fl` (a fold row, `▸` closed or `▾` open, then `Parked · <n>` or `Done · <n>`): a row, gap 6px, margin-top 6px, colour `var(--wg-fg-tertiary)`. An open fold lists its initiatives' text beneath it in the same dim colour, one line each, ellipsis.
 - The empty body (a manager with no initiatives): one dim line `No initiatives`.
 
-## Updates section (held)
+## Worker chat section
 
-Held with task 21 until the user chooses the look. The section sits after Initiatives, in the same frame. The summary is `1 not taken in`, drawn in `var(--wg-accent)` while any item is not taken in.
+The manager session's hub (design.md § The manager's side pane), after Initiatives in the same frame. Approved by the user on 2026-12-02 (Harness #400): the open variant without the right-hand bubbles, and the folded variant. Only inbound messages show; the manager's own messages come with the mailbox plan (D36). Every value is an app theme variable; the section frame, its chevron and its summary are chat's hub section, so these rules draw only the body.
 
-- `.up` (a line): a row, gap 6px, padding `1px 0`, items centred. Order: mark, kind word, text, age.
-- Mark: 10px wide, centred, 10px font. `◦` in `var(--wg-accent)` while the manager has not taken the item in; `✓` in `var(--wg-fg-tertiary)` once it has.
-- Kind word: 10.5px, fixed 50px wide, colour `var(--wg-fg-tertiary)`; `question` and `blocker` use `var(--wg-status-warning)`.
-- Text: `<from>: <summary>`, `flex: 1`, min width 0, one line, ellipsis; colour `var(--wg-fg-secondary)`, and `var(--wg-fg)` while not taken in.
-- Age: 10.5px, `var(--wg-fg-tertiary)`, no shrink.
-- `7 more` link: 11px, colour `var(--wg-fg-link)`.
+```
+▸ Worker chat                     1 not taken in      folded, the default
+
+▾ Worker chat                     1 not taken in      opened
+              Show 2 earlier
+                  Today
+  Fix login  result                          10:33
+  ┌ Moved the TUI keys to the shell keymap ┐
+  Transport  handoff                         10:50
+  ┌ Form for review: pick the reconnect backoff ┐
+  ACP Adapter  stopped                       11:05
+  ┌ Stopped after mapping the ACP calls ┐
+  Fix login  question                        11:23
+  ┌ Keep the TUI's --json flag for scripts? ┐
+  ✓ seen by manager
+  ───────────── not taken in ─────────────
+  Transport  result                          11:32
+  ┏ The relay builds and its self-test passes ┓
+```
+
+- Summary: `<n> not taken in`, `n` the items the manager has not taken in, in `var(--wg-accent)`; none at 0. It shows on the folded head too.
+- Body: a column, gap 8px (`--wg-space-2`), padding `8px 0 2px 4px`, font size 12px, every message on the left.
+- Earlier link (`Show <n> earlier`, only while more are held): 11px, `var(--wg-fg-link)`, centred.
+- Day line (`Today`, `Yesterday`, else `Dec 1`, above the first message of each day): 10.5px (`--wg-text-11`), `var(--wg-fg-tertiary)`, centred.
+- Head line: 11px, a row, gap 6px. The sender semibold in `var(--wg-fg-secondary)`, a click opening its worker when it is one; the kind 10px in `var(--wg-fg-tertiary)`, `question` and `blocker` in `var(--wg-status-warning)`; the time `HH:MM` 10.5px in `var(--wg-fg-tertiary)`, tabular figures, pushed to the end.
+- Bubble: 12px, line height 1.4 (`--wg-leading-ui`), padding `5px 8px`, radius `var(--wg-radius-md)`, background `var(--wg-card-background)`, border `1px solid var(--wg-card-border)`, text `var(--wg-fg-secondary)`, max width 88%. Left out when the summary is empty.
+- Not taken in: the bubble's text in `var(--wg-fg)` and its border in `var(--wg-accent)`.
+- `not taken in` divider (above the oldest shown message not taken in): 10.5px words in `var(--wg-accent)` between two 1px `var(--wg-accent)` rules.
+- `✓ seen by manager` (under the newest shown message taken in, when it is above the divider or there is none): 10.5px, `var(--wg-fg-tertiary)`.

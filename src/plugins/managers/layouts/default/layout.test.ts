@@ -3,6 +3,9 @@ import type {
   InitiativeFoldInput,
   InitiativesInput,
   InitiativesKit,
+  WorkerChatInput,
+  WorkerChatKit,
+  WorkerChatMessage,
 } from '../layout';
 import layout from './layout.js';
 
@@ -11,7 +14,7 @@ import layout from './layout.js';
 class FakeElement {
   className = '';
   children: FakeElement[] = [];
-  // What a click on it runs, from the kit's `openWorker` or `toggleFold`.
+  // What a click on it runs, from the kit's `openWorker`, `toggleFold` or `showAll`.
   click = '';
 
   constructor(readonly part: string) {}
@@ -29,7 +32,7 @@ function part(parent: HTMLElement, name: string): HTMLElement {
   return node as unknown as HTMLElement;
 }
 
-const fakeKit = {
+const fakeParts = {
   el: (parent: HTMLElement, tag: string, className = '', text = '') => {
     const element = part(parent, `${tag}:${text}`);
     asFake(element).className = className;
@@ -45,7 +48,12 @@ const fakeKit = {
   toggleFold(element: HTMLElement, id: string) {
     asFake(element).click = `toggle ${id}`;
   },
-} as unknown as InitiativesKit;
+  showAll(element: HTMLElement) {
+    asFake(element).click = 'show all';
+  },
+};
+const fakeKit = fakeParts as unknown as InitiativesKit;
+const fakeChatKit = fakeParts as unknown as WorkerChatKit;
 
 // A drawn child as `<class> <part>`, then its own parts and its click.
 function shown(node: FakeElement): string {
@@ -143,4 +151,116 @@ describe('default managers layout', () => {
       expect(asFake(element).children.map(shown)).toEqual(expected);
     },
   );
+
+  // Breaks if the earlier link draws at 0 or loses its click, a marker lands beside the wrong message, a day line
+  // repeats within a day, a warning kind loses its class, a new message loses its mark, a sender with no worker gets a
+  // click, an empty bubble draws, or a bubble goes anywhere but the left (a class of its own beside a message).
+  it.each<{ case: string; input: WorkerChatInput; expected: string[] }>([
+    {
+      case: 'earlier link, day lines, divider and seen mark',
+      input: {
+        messages: [
+          chatMessage('a', { day: 'Yesterday' }),
+          chatMessage('b', { kind: 'question', warn: true }),
+          chatMessage('c', { takenIn: false, workerRowId: null, text: '' }),
+        ],
+        earlier: 3,
+        firstNotTakenIn: 'c',
+        lastTakenIn: 'b',
+      },
+      expected: [
+        'managers-worker-chat-earlier div:Show 3 earlier (show all)',
+        'managers-worker-chat-day div:Yesterday',
+        'managers-worker-chat-message div: [div: | div:text a]',
+        'managers-worker-chat-day div:Today',
+        'managers-worker-chat-message div: [div: | div:text b]',
+        'managers-worker-chat-seen div:✓ seen by manager',
+        'managers-worker-chat-divider div: [span:not taken in]',
+        'managers-worker-chat-message is-new div: [div:]',
+      ],
+    },
+    {
+      case: 'no earlier link at 0 and no markers when none named',
+      input: {
+        messages: [chatMessage('a')],
+        earlier: 0,
+        firstNotTakenIn: null,
+        lastTakenIn: null,
+      },
+      expected: [
+        'managers-worker-chat-day div:Today',
+        'managers-worker-chat-message div: [div: | div:text a]',
+      ],
+    },
+  ])('workerChat_DrawsEachMessageAndMarker ($case)', ({ input, expected }) => {
+    const parent = new FakeElement('parent') as unknown as HTMLElement;
+
+    const { element } = layout.workerChat(parent, input, fakeChatKit);
+
+    expect(asFake(element).className).toBe('managers-worker-chat');
+    expect(asFake(element).children.map(shown)).toEqual(expected);
+  });
+
+  // Breaks if a message's head loses its sender's click, its kind's warn class or its time, or the bubble draws in
+  // the head.
+  it.each<{ case: string; message: WorkerChatMessage; expected: string[] }>([
+    {
+      case: 'a question from a worker',
+      message: chatMessage('a', { kind: 'question', warn: true }),
+      expected: [
+        'managers-worker-chat-head div: [span:Fix login | span:question | span:09:05]',
+        'managers-worker-chat-bubble div:text a',
+      ],
+    },
+    {
+      case: 'a result from no worker, no text',
+      message: chatMessage('a', { workerRowId: null, text: '' }),
+      expected: [
+        'managers-worker-chat-head div: [span:Fix login | span:result | span:09:05]',
+      ],
+    },
+  ])('workerChat_DrawsAMessage ($case)', ({ message, expected }) => {
+    const parent = new FakeElement('parent') as unknown as HTMLElement;
+
+    const { element } = layout.workerChat(
+      parent,
+      { messages: [message], earlier: 0, firstNotTakenIn: null, lastTakenIn: null },
+      fakeChatKit,
+    );
+
+    const [, item] = asFake(element).children;
+    expect(item.children.map(shown)).toEqual(expected);
+    expect(
+      item.children[0].children.map((child) =>
+        [child.className, child.click].join(' ').trim(),
+      ),
+    ).toEqual([
+      message.workerRowId === null
+        ? 'managers-worker-chat-from'
+        : `managers-worker-chat-from is-link open ${message.workerRowId}`,
+      message.warn
+        ? 'managers-worker-chat-kind is-warn'
+        : 'managers-worker-chat-kind',
+      'managers-worker-chat-time',
+    ]);
+  });
 });
+
+// A message `id` from `Fix login` (row `w1`) at 09:05 today, a `result` taken in, unless `overrides` says otherwise.
+function chatMessage(
+  id: string,
+  overrides: Partial<WorkerChatMessage> = {},
+): WorkerChatMessage {
+  return {
+    id,
+    takenIn: true,
+    kind: 'result',
+    warn: false,
+    from: 'Fix login',
+    text: `text ${id}`,
+    time: '09:05',
+    day: 'Today',
+    workerRowId: 'w1',
+    ...overrides,
+  };
+}

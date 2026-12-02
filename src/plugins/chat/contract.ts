@@ -1052,13 +1052,16 @@ export interface ChatSideSection {
 // marked `shrinksLast` keeps its height while the other sections give theirs up,
 // down to a few lines each, and gives up its own only down to a larger floor. A
 // part marked `keepsHeight` never gives up height. Once every section is down to
-// its floor, the whole hub scrolls.
+// its floor, the whole hub scrolls. A part marked `startsCollapsed` draws its
+// section folded until the user opens it; the user's open or fold is kept as
+// every section's is, across tabs and restarts.
 export interface ChatSidePart {
   id: string;
   title: string;
   order: number;
   shrinksLast?: true;
   keepsHeight?: true;
+  startsCollapsed?: true;
   build(
     parent: HTMLElement,
     sessionId: string,

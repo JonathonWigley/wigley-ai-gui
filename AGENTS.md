@@ -705,7 +705,8 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  under its manager on a slim row with its worker line (`worker-line.ts`), each manager row drawn brief
                  (`briefTopRows`: a high-level card), a manager session's hub sections through chat's `addSidePart`
                  (`hub-sections.ts`: Initiatives, each open ask with its workers from `initiatives-model.ts`, and
-                 Updates, the manager's notifications), the manager's Needs you told to main for its Manager flow stage, the `Answers forms` tag in the hub header through chat's `setHeaderTag`, the `at manager` row activity, the
+                 Worker chat, the manager's notifications as a running conversation from `worker-chat-model.ts`, folded
+                 by default), the manager's Needs you told to main for its Manager flow stage, the `Answers forms` tag in the hub header through chat's `setHeaderTag`, the `at manager` row activity, the
                  commands and the manager picker, the toast of a manager's end, the demo step), layouts/ (its Layout
                  contract and `default` layout); `docs/features/managers/design.md`
   builds/        manifest.ts, contract.ts (the `BuildBackend` seam, `BackendKind`,

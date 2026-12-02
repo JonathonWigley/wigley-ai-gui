@@ -8,7 +8,11 @@ import { registerDemoSteps } from './demo-steps';
 // expands, in order, each dropped at its dispose; `workers` answers `workersOf`, and `titleOf` reads a row `w1` as
 // `Title w1`; `samples` lists each sample shown by its session, `<session>:stageless` for one with no checklist to
 // draw, dropped at its dispose; `initiatives` lists each manager's shown initiatives as `<manager>: <state> <owner>`
-// lines, `-` for no owner, dropped at its dispose.
+// lines, `-` for no owner, and `notifications` each manager's shown notifications in time order as
+// `<manager>: <kind> <from> <taken in|not taken in> <minutes ago>` lines, each dropped at its dispose. The clock reads
+// `NOW`.
+const NOW = Date.UTC(2026, 11, 2, 15, 0);
+
 function startManagersStep(
   workers: Readonly<Record<string, string[]>> = {},
 ) {
@@ -18,7 +22,9 @@ function startManagersStep(
   const activated: string[] = [];
   const samples: string[] = [];
   const initiatives: string[][] = [];
-  registerDemoSteps({ demoSteps: registry } as unknown as PageServices, {
+  const notifications: string[][] = [];
+  const services = { demoSteps: registry, clock: { now: () => NOW } };
+  registerDemoSteps(services as unknown as PageServices, {
     showOnly(sectionId) {
       holds.push(sectionId);
       return {
@@ -38,6 +44,20 @@ function startManagersStep(
       return {
         dispose: () => {
           initiatives.splice(initiatives.indexOf(lines), 1);
+        },
+      };
+    },
+    showNotifications(managerId, shown) {
+      const lines = [...shown]
+        .reverse()
+        .map(
+          ({ kind, from, takenIn, at }) =>
+            `${managerId}: ${kind} ${from} ${takenIn ? 'taken in' : 'not taken in'} ${(NOW - at) / 60_000}`,
+        );
+      notifications.push(lines);
+      return {
+        dispose: () => {
+          notifications.splice(notifications.indexOf(lines), 1);
         },
       };
     },
@@ -61,19 +81,35 @@ function startManagersStep(
     },
   });
   const [step] = registry.list();
-  return { step, holds, hubHolds, activated, samples, initiatives };
+  return {
+    step,
+    holds,
+    hubHolds,
+    activated,
+    samples,
+    initiatives,
+    notifications,
+  };
 }
 
 describe('managers demo steps', () => {
   // Breaks on a step that shows every section, shows another session, keeps a hold or a sample past its end, leaves
-  // a worker with no sample flow to draw its chip, or leaves the hub's Initiatives without its labels' workers, its
-  // `not started` line or either fold.
+  // a worker with no sample flow to draw its chip, leaves the hub's Initiatives without its labels' workers, its
+  // `not started` line or either fold, or leaves the Worker chat folded, or without the seven samples (more than five,
+  // for its earlier link) of which only the newest is not taken in (its divider, with the seen mark above).
   it('enter_HoldsTheSectionAndShowsEachWorkersSample', async () => {
-    const { step, holds, hubHolds, activated, samples, initiatives } =
-      startManagersStep({
-        b1: ['w1', 'w2'],
-        a1: ['w3'],
-      });
+    const {
+      step,
+      holds,
+      hubHolds,
+      activated,
+      samples,
+      initiatives,
+      notifications,
+    } = startManagersStep({
+      b1: ['w1', 'w2'],
+      a1: ['w3'],
+    });
 
     const stage = await step.enter({
       scratchDir: '/scratch',
@@ -85,6 +121,7 @@ describe('managers demo steps', () => {
     await stage.beats[0].show();
     const shown = [...samples];
     const shownInitiatives = [...initiatives];
+    const shownNotifications = [...notifications];
     stage.dispose();
 
     expect({
@@ -93,11 +130,12 @@ describe('managers demo steps', () => {
       activated,
       shown,
       shownInitiatives,
+      shownNotifications,
       holdsAfter: [...holds, ...hubHolds],
-      samplesAfter: [...samples, ...initiatives],
+      samplesAfter: [...samples, ...initiatives, ...notifications],
     }).toEqual({
       heldWhileEntered: ['managers'],
-      hubHeldWhileEntered: ['managers.initiatives'],
+      hubHeldWhileEntered: ['managers.initiatives', 'managers.workerChat'],
       activated: ['b1', 'b1'],
       shown: ['w1', 'w2', 'w3'],
       shownInitiatives: [
@@ -108,6 +146,17 @@ describe('managers demo steps', () => {
           'b1: parked -',
           'b1: done -',
           'b1: done -',
+        ],
+      ],
+      shownNotifications: [
+        [
+          'b1: result Title w1 taken in 95',
+          'b1: result Title w2 taken in 80',
+          'b1: result Title w1 taken in 62',
+          'b1: handoff Title w2 taken in 45',
+          'b1: stopped Title w1 taken in 30',
+          'b1: question Title w1 taken in 12',
+          'b1: result Title w2 not taken in 3',
         ],
       ],
       holdsAfter: [],

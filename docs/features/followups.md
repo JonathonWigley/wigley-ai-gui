@@ -528,6 +528,10 @@ User-facing features, those other work builds on first.
   `collect_last_round`: it keeps managing and collects between rounds of work. That line cannot go in first: the relay
   README's draft rule says to call `collect_last_round` again after every draft, and ending the turn instead releases
   the worker forms handed off into it to the user unreviewed (`src/plugins/forms/main/review.ts` turn-end release).
+- **The manager's own messages in its Worker chat** — *needs a feature plan*: the Worker chat section of a manager's
+  hub (`src/plugins/managers/page/hub-sections.ts`, `managers.workerChat`) shows only what reached the manager. The
+  manager's messages to its workers belong in it too, as right-hand bubbles, once the mailbox plan (decision D36)
+  records them; the user signed off the look with them (Harness #400, 2026-12-02).
 - **Read-only Chat tab for terminal sessions** — *needs a feature plan*: a Chat tab for sessions started in a
   terminal, following the session's transcript file.
 - **"Always allow" on a chat permission card** — *needs a feature plan*: writes the rule to the project's local Claude

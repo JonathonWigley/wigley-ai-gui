@@ -88,18 +88,20 @@ The sidebar's working line (shown while a session runs a subagent or task) and t
       ▾ Live  Game View · game   live-view: the Unity Game View the agent streams (`live-view/design.md`)
       ▾ Plan         5/7      workflow: the side pane (`workflow/design.md` § Where it draws); Checklist for Small and Medium
       ▾ Initiatives  4 open   managers: a manager's open asks and their workers, on a manager's session only
-      ▾ Updates  1 not taken in   managers: what reached a manager, newest first, on a manager's session only
+      ▸ Worker chat  1 not taken in   managers: what reached a manager as a chat, folded by default, on a manager's session only
       ▾ Skills       4        agent-skills: each skill the main agent started
       ▾ Context  128k · 13%   context-sources: where the main agent's context comes from
 ```
 
 - **A side part** declares a `title` and an `order`. Chat sorts the sections by `order` and draws each one's frame
   through the chat layout's `sideSection` part, which gets the part's id. The orders: Session 0, Main agent 10, Live 15,
-  Plan 20, Initiatives 21, Updates 22 (`managers/design.md` § The manager's side pane), Skills 30, Context 35. The default layout frames Session as the hub's header: its body alone, with no head, so it
+  Plan 20, Initiatives 21, Worker chat 22 (`managers/design.md` § The manager's side pane), Skills 30, Context 35. The default layout frames Session as the hub's header: its body alone, with no head, so it
   never collapses and the hub's cursor passes over it.
 - **A section's frame:** its title, the summary its part sets (the turn's time, `5/7`, the skill count), and a chevron
   that collapses it. A click on the title toggles the section. Collapsed sections are kept in `uiState` by part id and
-  apply to every session. A section takes no key and no focus.
+  apply to every session. A part marked `startsCollapsed` (Worker chat) starts collapsed instead: `uiState` keeps the
+  ids of those the user opened (`expanded-sections`), so it stays open or folded across tabs and restarts as the user
+  left it. A section takes no key and no focus.
 - **Height:** the Session header and Main agent always show whole at their own heights, Main agent's bounded by the
   dock: about 60 px idle, about 155 px running. Plan, Skills and Context each take their content's height. When the column is too short they share what is
   left by their content's height, and each scrolls in its own body and keeps its whole head, down to the head alone.

@@ -18,8 +18,9 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // with its open initiatives counted, and offers a drive run the `managers.seed` and `managers.setRules` fixtures. Its
 // page part draws the Managers section at the
 // top of the side bar, each manager drawn as a brief card and each worker nested under its manager with its slim line
-// (its running time or idle, context, model and effort), sets `Answers forms` on a manager's hub header, draws a tagged manager session's hub section
-// Initiatives (each open ask with the workers that have it, and its Parked and Done folds), tells main whether each
+// (its running time or idle, context, model and effort), sets `Answers forms` on a manager's hub header, draws a tagged manager session's hub sections
+// Initiatives (each open ask with the workers that have it, and its Parked and Done folds) and Worker chat (its
+// notifications as a running conversation, folded until the user opens it), tells main whether each
 // manager row shows Needs you, and runs the commands. It names `sessions` for the
 // rows, their section, tags, close, end, close guards, projects, the presenter route, the `set_worker_rules` tool and
 // the seed's connected sessions, and
@@ -31,12 +32,13 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // with no Allow. Main names `workflow` for a manager's Manager flow base and a worker's stage and its workflow's
 // declared stages, and reads `forms` for the held rounds of a worker and of a manager's review; the page names
 // `sessions` too for the rows' slim parts that draw a worker's chip in the hub (`drawSlimParts`), `workflow` for the
-// demo step's sample flows on the workers, and `chat` for the hub section (`addSidePart`), the demo's hub hold, the hub header's
+// demo step's sample flows on the workers, and `chat` for the hub sections (`addSidePart`), the demo's hub holds, the hub header's
 // `Answers forms` tag (`setHeaderTag`), and a worker's clock and controls, and reads `forms` for the rounds held for a manager's review and `usage` for a worker's
 // context and spend, which a missing `usage` leaves out.
-// Each command but `toggleHubFold` acts on its run's target, else its caller's session, else the row in focus;
-// `toggleHubFold` acts on its run's target, else the focused pane's session, flipping that manager session's `parked`
-// or `done` fold for the app run. `attach` always takes a string, since a `'string'` argument cannot be left out:
+// Each command but `toggleHubFold` and `showAllWorkerChat` acts on its run's target, else its caller's session, else
+// the row in focus; those two act on their run's target, else the focused pane's session: `toggleHubFold` flips that
+// manager session's `parked` or `done` fold, and `showAllWorkerChat` shows every held message of its Worker chat, each
+// for the app run. `attach` always takes a string, since a `'string'` argument cannot be left out:
 // `''` opens the manager picker, `'none'` detaches the row, any other value is the manager's row id.
 export const managersManifest = definePlugin({
   id: 'managers',
@@ -75,6 +77,12 @@ export const managersManifest = definePlugin({
       arg: 'string',
       targets: true,
     },
+    showAllWorkerChat: {
+      label: 'show the whole worker chat',
+      group: 'sessions',
+      runsIn: 'page',
+      targets: true,
+    },
     ...LIST_PICKER_COMMANDS,
   },
   scopes: { picker: 'In the manager picker' },
@@ -84,7 +92,7 @@ export const managersManifest = definePlugin({
     layout: {
       label: 'Layout',
       description:
-        "The managers layout a worker's slim line (its running time or idle, context, model and effort) and a manager hub's Initiatives draw in: a folder name in managers' layouts folder, or default.",
+        "The managers layout a worker's slim line (its running time or idle, context, model and effort) and a manager hub's Initiatives and Worker chat draw in: a folder name in managers' layouts folder, or default.",
     },
     model: {
       label: 'Manager model',

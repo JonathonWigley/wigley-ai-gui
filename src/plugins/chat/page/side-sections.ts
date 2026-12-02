@@ -42,6 +42,8 @@ import {
 } from './chat-layouts';
 
 const COLLAPSED_KEY = 'collapsed-sections';
+// The `startsCollapsed` parts the user opened.
+const EXPANDED_KEY = 'expanded-sections';
 const HUB_HIDDEN_KEY = 'hub-hidden';
 const HUB_WIDTH_KEY = 'hub-width';
 
@@ -123,7 +125,9 @@ export interface SideTab {
 // part's wrapper carries `data-shrinks-last` and a `keepsHeight` part's
 // `data-keeps-height`, which the hub's height rules read.
 // The hub is hidden while `uiState` hides it and no hold lives; a section is
-// collapsed while `uiState` collapses it and no live hold names its part.
+// collapsed while `uiState` collapses it and no live hold names its part. A
+// `startsCollapsed` part reads the other way: it is collapsed unless
+// `uiState`'s `expanded-sections` names it, and a toggle flips its id there.
 export interface SideSections {
   // Appends the hub's holder to `root`, which takes `is-side-hidden` while the
   // hub is hidden. Builds no part: the caller runs `sync`.
@@ -185,8 +189,12 @@ export function createSideSections(deps: SideSectionsDeps): SideSections {
     uiState.get(HUB_HIDDEN_KEY) === true && holds.size === 0;
   const isHeld = (partId: string) =>
     [...holds].some((hold) => hold.partId === partId);
-  const isCollapsed = (partId: string) =>
-    readCollapsed(uiState).includes(partId) && !isHeld(partId);
+  const isFolded = (part: ChatSidePart) =>
+    part.startsCollapsed === true
+      ? !readIds(uiState, EXPANDED_KEY).includes(part.id)
+      : readIds(uiState, COLLAPSED_KEY).includes(part.id);
+  const isCollapsed = (part: ChatSidePart) =>
+    isFolded(part) && !isHeld(part.id);
 
   // Every tab's divider writes through this and follows the key, so one drag
   // moves every tab's hub.
@@ -203,18 +211,21 @@ export function createSideSections(deps: SideSectionsDeps): SideSections {
     partId: frame.part.id,
     title: frame.part.title,
     summary: frame.summary,
-    collapsed: isCollapsed(frame.part.id),
+    collapsed: isCollapsed(frame.part),
   });
 
+  // Flips the part's id in the list its mark reads: `expanded-sections` for a
+  // `startsCollapsed` part, else `collapsed-sections`.
   const toggleCollapsed = (part: ChatSidePart) => {
-    const collapsed = readCollapsed(uiState);
-    const isCollapsing = !collapsed.includes(part.id);
+    const startsCollapsed = part.startsCollapsed === true;
+    const key = startsCollapsed ? EXPANDED_KEY : COLLAPSED_KEY;
+    const ids = readIds(uiState, key);
+    const isListed = ids.includes(part.id);
     uiState.set(
-      COLLAPSED_KEY,
-      isCollapsing
-        ? [...collapsed, part.id]
-        : collapsed.filter((id) => id !== part.id),
+      key,
+      isListed ? ids.filter((id) => id !== part.id) : [...ids, part.id],
     );
+    const isCollapsing = isListed === startsCollapsed;
     log(`section ${part.title} ${isCollapsing ? 'collapsed' : 'expanded'}`);
     for (const tab of openTabs) {
       const frame = tab.frames.get(part.id);
@@ -581,8 +592,8 @@ function sectionCursor(
   };
 }
 
-function readCollapsed(uiState: UiState): string[] {
-  const value = uiState.get(COLLAPSED_KEY);
+function readIds(uiState: UiState, key: string): string[] {
+  const value = uiState.get(key);
   return Array.isArray(value)
     ? value.filter((id): id is string => typeof id === 'string')
     : [];
