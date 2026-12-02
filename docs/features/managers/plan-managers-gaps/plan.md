@@ -1,0 +1,230 @@
+# Managers gaps — plan
+
+Feature: managers · Implements: none · Ticket: none
+Target: main · Written: 2026-12-02
+
+REQUIRED SUB-SKILL: Use wigley:make to implement this plan
+
+## Goal
+
+Close the gaps a pass found in the managers feature that shipped in auri 1.24.0:
+
+1. An Allow prompt for a risky command no longer replaces an open form or loses its answers.
+2. A turn end releases only the held forms whose hand-off that turn carried.
+3. A manager's open asks show as initiatives in the manager session's own side pane (the session hub), read from
+   the `intake` command's ledger.
+4. Managers get workflow tags: a built-in Manager flow on the manager row, and each worker's size and stage on its
+   two-line entry, which drops its project.
+5. Chatroom messages cannot be missed: a row mark, a wake for a resting manager, and one queue for a resting session.
+6. A note owed to a resting or idle worker leads the first message of its next turn.
+7. Attaching a connected (terminal) row to a manager can be checked: a `managers.seed` drive action and a self-test
+   group.
+
+Added in the interview (the user's asks, relayed by Harness):
+
+8. A manager's chat shows only the user and the manager. Chatroom deliveries, stop reports, form hand-offs and
+   agents' messages still reach the manager agent, as **notices** that draw nothing in its chat.
+9. The managers plugin keeps each manager's notifications and whether the manager has taken each in, behind a seam
+   named for a manager's notifications rather than for the chatroom. The hub's Updates section draws them (task 21,
+   held on the user's answer about that section).
+10. The `auri:managing-workers` skill says the manager speaks for its workers as extensions of itself (written ahead).
+11. A manager's card in the sessions side bar is high level: title, the Manager flow chip, Needs you and context.
+    The `Answers forms` tag moves to the hub header.
+
+Folded in: the held answers' save logs its failure instead of swallowing it.
+
+## Architecture
+
+Systems touched:
+- chat main: turn identity, a send-prefix seam, the user-stopped flag, and notices (framed in the text, hidden on
+  rows that hide them).
+- chat page: hiding notice blocks, and header tags in the session hub.
+- forms main and page: a confirm service, per-form release, and popup order.
+- the agent-forms service: the save log.
+- managers main and page: link notes, the Manager flow signal, initiatives, notifications, the hub sections, the
+  card and the drive seed.
+- chatroom main and page: the queue, the wake and the row mark.
+- workflow: the Manager flow, and the chip on slim rows.
+- sessions: row parts on slim rows, and brief rows for a section's top rows.
+- usage: the context line's brief form.
+- agent-plugin: the `auri:managing-workers` and `auri:chatroom` skills (written ahead).
+
+## Preconditions
+
+- Target tip `8fbb1152`: `git log --oneline -1 origin/main`. Exploration ran at `6159400d`. Commits since then that
+  touch this plan's areas: `form-service.ts`, `form-store.ts`, `review-tools.ts`, `managers/main/start.ts` and
+  `chatroom/main/start.ts` (saved form review, `workerClosed`, `messagesOf`). `73913a53..8fbb1152` changed skills and
+  versions only, no source. Each task names symbols rather than line numbers.
+- `intake` runs: `intake ledgers --json` prints `{"version":1,…}` (the contract task 12 reads, built by the Intake
+  Command plan). Final verification step 14 writes a ledger with it under a scratch `DECISION_DOMAINS_ROOT` outside
+  any git work tree, so `store-git` neither commits nor pushes (`~/wigley-agents/tools/store-git/store_git.py`: it
+  commits only "in a git work tree").
+- The Checklist Fix plan edits workflow's checklist path. Task 09 holds the agreed hand-over of
+  `MainWorkflow.tracksChecklist` (room #347). Whichever plan lands second rebases the shared workflow files.
+
+## Docs written ahead
+
+`9012aaa9` on branch `managers-gaps` (worktree `~/Documents/.worktrees/wigley-ai-gui-managers-gaps`). Docs in it
+that name code not built yet describe this plan's result. Task 15 re-reads them against the code.
+
+## Mandatory Reads
+
+- `AGENTS.md` (repo root), whole: plugin layers, every action is a command, layouts, demo steps, README and
+  changelog, boundary, the self-test and drive rules.
+- `docs/features/managers/design.md`
+- For chat tasks: `docs/features/agent-chat/design.md` § Message lifecycle and § Send gates.
+- For chatroom tasks: `docs/features/chatroom/design.md` § Delivery.
+- For workflow tasks: `docs/features/workflow/design.md`.
+- For the confirm task: `docs/features/permission-review/design.md`.
+
+## Design Overview
+
+**Forms (01–04).** Chat numbers each row's turns, and `sendForReview` reports which turn took a review message in.
+Forms then releases at a turn end only the held forms whose hand-off that turn took in (03). The Allow prompt opens
+on a confirm service of its own, so it leads the popup and leaves an open form and its typed answers alone (02).
+
+**Owed text (05–07).** One chat seam, `addSendPrefix`, owes text to a row's next turn-starting write:
+- 06 moves link notes onto it.
+- 07 moves the chatroom's held deliveries onto it, and wakes a resting manager on a worker's ask or `result`, unless
+  the user stopped it (`userStopped`).
+- 08 marks a row with `chatroom N` while asks addressed to it wait unread.
+
+**Notices (17–18).** A message may carry a `MessageNotice`:
+- Chat frames it in the written text (`notice-frame.ts`), so it survives a history rebuild.
+- Chat hides the block on rows that a plugin says hide notices, and reports `noticeSent` and `noticeTakenIn`.
+- The senders fill the notice and know nothing of managers: chatroom delivery, stop reports, forms hand-offs and
+  answer copies, and an agent's `chat.sendTo`.
+- Managers hides notices on manager rows and keeps `managers.notifications`, each with `takenIn`.
+
+**The Manager flow (09, 11).** Workflow gains a base overlay under a session's claimed run: `SessionFlow.base`, set
+only by `setBase`. Managers sets each tagged manager's base:
+- stage Managing, Reviewing while it holds a form, or Waiting on you;
+- `open` = its open initiatives.
+
+The chip reads `Mg Managing · N open`, with a claimed run's tag smaller beside it.
+
+**Initiatives (12, 13).** Managers main runs `intake ledgers --json` and `intake show --json`, watches the ledger
+files and never writes. It publishes `managers.initiatives` per manager row, matched by `manager_session` to the row's
+title. The managers page adds the hub section `managers.initiatives`: each open initiative is a small-caps label with
+its owner worker's entry under it, then `not started` where no worker owns it, then Parked and Done folds.
+
+**The side bar (10, 20).** A worker's entry keeps two lines, drops its project and gains its workflow chip
+(`slimBuild`). A manager's card draws brief, through the section's `briefTopRows`: chevron, title, the chip, Needs
+you and context, nothing else. `Answers forms` moves to the hub header through chat's `setHeaderTag`.
+
+**Held: Updates (21).** The hub's Updates section lists `managers.notifications` newest first, marked ◦ until taken
+in and ✓ after. Its look waits on the user's answer, and nothing depends on it, so it can be cut alone.
+
+**Checks (14).** `managers.seed` sets up a manager with owned and connected workers for drive runs, and the managers
+self-test gains a connected-row attach group.
+
+
+Out of scope (follow-ups stay as written in `docs/features/followups.md`): sender marking on chat lines, a manager's
+forms as a queue, the forms popup taking focus, and the managers control panel. The workflow gate's manager
+exemption (`~/wigley-agents/tools/workflow-gate`) is Harness's to route.
+
+## File Structure
+
+Names that more than one part uses:
+
+- **Chat turn identity (01 → 03).**
+  - `turnStarted {sessionId, turn: number}` and `turnFinished {sessionId, how, turn: number}`: a per-row turn
+    number, raised by one at each `turnStarted`.
+  - `sendForReview(sessionId: string, message: UserMessage): Promise<number | null>` on `ChatMainExports`. It writes
+    into the running turn when one takes messages, and otherwise sends as `send` does. It resolves with the `turn`
+    that took the message in, or null when the message was dropped or the process ended.
+- **Chat send prefix (05 → 06, 07).**
+  - `addSendPrefix(read: (row: { rowId: string }) => SendPrefix | null): Disposable` on `ChatMainExports`.
+  - `interface SendPrefix { text: string; delivered(): void; returned?(): void }` in `src/plugins/chat/contract.ts`.
+  - Read at each write that starts a turn. The text goes after an agent frame line and never on slash text.
+- **Chat user-stopped flag (05 → 07).** `ChatSessionInfo.userStopped: boolean`: true when the user stopped the row's
+  process in this app run, and false for a row restored at app start and not started since.
+- **Chatroom unread asks (08 → 07).** On `RoomService`: `unreadAsks(room)`, `isUnread(reader, room, id)` and
+  `onRead(listener: (reader, rooms) => void)`. Also `RowAsks {rowId, count}`, `RoomView.rowAsks`,
+  `chatroomActivity(count)` and `CHATROOM_ACTIVITY_RANK = 28`.
+- **Forms leads (02 → 03).** `leads?: true` on `PresentedAgentForm`, `PresentedRound` and `SessionForm`, plus
+  `owner(sessionId)` on `contributeFormsTools`. `AgentFormHolds.present` takes `review: … | null`. `fakeChat` in
+  `src/plugins/agent-form-fakes.test-support.ts` gains `sendForReview` and `reviewTurn`.
+- **Workflow base (09 → 10, 11, 20).** `FlowBase { workflow, stage, open }`, `SessionFlow.base`, `setBase`, the
+  `MANAGER_WORKFLOW*` names, the `{base.open}` chip token (reads `base.open`), `ChipInput.nested` and
+  `ChipInput.slim`. A base draws no side pane.
+- **Sessions slim parts (10).** `SessionPart.slimBuild` and the kit's `slimParts`.
+- **Notices (17 → 18).** `NoticeKind`, `MessageNotice` and `UserMessage.notice` in `src/contracts/agent.ts`.
+  `frameNotice` and `readNotices` in `src/plugins/chat/notice-frame.ts`. In `src/plugins/chat/contract.ts`:
+  `NoticedText`, `SendPrefix.noticed`, `ChatSessionInfo.hidesNotices`, `NoticeHidingHandle`, `addNoticeHiding`,
+  `oweNotice`, `takeInNotice`, and the events `noticeSent` and `noticeTakenIn`.
+- **Manager notifications (18 → 21).** `ManagerNotification {id, at, from, kind, summary, takenIn}` and
+  `managersNotificationsSlot` (`managers.notifications`, keyed by manager row id, newest first, 50 kept) in
+  `src/plugins/managers/contract.ts`.
+- **Hub header tags (20).** `ChatPageExports.setHeaderTag(sessionId, sourceId, tag: RowTag | null)` and
+  `SessionFactsInput.tags`.
+- **Initiatives (12 → 11, 13; 18 → 21).** The intake tool's state is the one source: the app runs `intake ledgers --json` and
+  `intake show <ledger> --json` and never writes. Its contract is
+  `docs/features/managers/design.md` § Initiatives.
+  - `interface Initiative { id: string; text: string; state: 'new' | 'routed' | 'in progress' | 'done' | 'parked' |
+    'dropped'; owner: string | null; updated: string }` and `isOpenInitiative` in `src/plugins/managers/contract.ts`.
+  - `managersInitiativesSlot`, `readLedgers`, `readLedgerShow`, `createInitiativesWatch`, `initiativesByRow`,
+    `managerBase` (`open` = the open count), `ManagersChannel.invoke.waiting`, and the hub's `initiativesModel`,
+    `InitiativeEntry`, `createHubSections`, `managers.toggleHubFold` and sessions' `drawSlimParts` (13).
+  - The hub's Updates section (21, held on the user's look answer): `updatesModel`, `ageText`,
+    `managers.showAllUpdates`, over 18's `managersNotificationsSlot`.
+  - The manager card (20): `SessionPart.briefBuild`, `SidebarSection.briefTopRows`, `SessionRowInput.brief`.
+  - `intake` is added to `PlatformPrograms`.
+
+## Tasks
+
+> `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
+> task document in the same change. The run is done when every box is ticked.
+
+Critical path: 05 → 06 → 14 → 18 → 11 → 13 → 20 → 21 → 15 → 16 (05 → 01 → 17 → 18 is as long). 05 goes before 01:
+they share the chat files, and 05 uses no turn number, so this order saves a wave. From 06 on, the chain is the managers
+plugin's shared files (`managers/main/start.ts`, `manifest.ts`, `page/start.ts` and its layouts), which no two
+groups may edit in one wave.
+
+### Wave 1
+- [ ] [Confirm's own slot](02-confirm-own-slot.md)
+- [ ] [Held save logs](04-held-save-logs.md)
+- [ ] [Chat send prefix](05-chat-send-prefix.md)
+- [ ] [Chatroom row mark](08-chatroom-row-mark.md)
+- [ ] [Manager flow](09-manager-flow.md)
+- [ ] [Initiatives reader](12-initiatives-reader.md)
+
+### Wave 2
+- [ ] [Chat turn identity](01-chat-turn-identity.md) — after 05
+- [ ] [Link notes on the prefix](06-link-notes-on-prefix.md) — after 05
+- [ ] [Chatroom queue and wake](07-chatroom-queue-and-wake.md) — after 05, 08
+- [ ] [Worker chip on slim rows](10-worker-chip-on-slim-rows.md) — after 09
+
+### Wave 3
+- [ ] [Per-form release](03-per-form-release.md) — after 01, 02, 04
+- [ ] [managers.seed and connected attach](14-managers-seed-and-connected-attach.md) — after 06
+- [ ] [Chat notices](17-chat-notices.md) — after 01, 05
+
+### Wave 4
+- [ ] [Manager notifications](18-manager-notifications.md) — after 03, 07, 14, 17
+
+### Wave 5
+- [ ] [Managers enter the Manager flow](11-managers-enter-manager-flow.md) — after 09, 12, 14, 18
+
+### Wave 6
+- [ ] [Manager hub sections: Initiatives](13-manager-hub-sections.md) — after 10, 11, 12
+
+### Wave 7
+- [ ] [Manager card, high level](20-manager-card-high-level.md) — after 10, 11, 13, 14
+
+### Wave 8
+- [ ] [Manager hub: Updates](21-manager-hub-updates.md) — after 13, 18, 20 (held: the Updates section look awaits the user's answer)
+
+### Wave 9
+- [ ] [Doc re-read](15-doc-re-read.md) — after every task above
+- [ ] [Final verification](16-final-verification.md) — after 15
+
+## Run log
+
+Review base: <sha, written by wigley:make at preflight>
+
+### Groups
+### Contract changes
+### Rulings
+### Review rounds
+### Test gate
