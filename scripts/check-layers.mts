@@ -157,6 +157,7 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
           'src/shared',
           'src/shared/paths',
           'src/plugins/agent-form-fakes.test-support.ts',
+          'src/plugins/chat/contract.ts',
           'src/plugins/forms',
           'src/plugins/forms/contract.ts',
           'src/plugins/forms/main',
@@ -219,6 +220,26 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
           'src/main/files',
         ],
         packages: ['node:'],
+      },
+    },
+  },
+  managers: {
+    sublayers: {
+      // Starts the real managers page over the chat and sessions fakes the agent forms' tests share.
+      'src/plugins/managers/page/start.test.ts': {
+        layers: [
+          'src/contracts',
+          'src/shared',
+          'src/shared/page',
+          'src/plugins/agent-form-fakes.test-support.ts',
+          'src/plugins/chat/contract.ts',
+          'src/plugins/forms/contract.ts',
+          'src/plugins/managers/contract.ts',
+          'src/plugins/managers/page',
+          'src/plugins/sessions/contract.ts',
+          'src/plugins/usage/contract.ts',
+        ],
+        packages: [],
       },
     },
   },
@@ -730,6 +751,7 @@ const CORE_LAYERS: Record<string, LayerRule> = {
   // The chat and sessions fakes forms' and primer's main tests share.
   'src/plugins/agent-form-fakes.test-support.ts': {
     layers: [
+      'src/contracts',
       'src/shared',
       'src/plugins/chat/contract.ts',
       'src/plugins/sessions/contract.ts',
