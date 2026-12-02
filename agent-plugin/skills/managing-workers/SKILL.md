@@ -1,6 +1,6 @@
 ---
 name: managing-workers
-description: "Running worker sessions as a manager session in the Auri app: the intake ledger of the user's requests, starting and linking workers, reviewing a worker's form hand-off with pass_round and answer_round, the user's answers with release_round and return_round, worker stop reports, closing a finished worker, worker rules, and how a worker reports to its manager. Use when this session is a manager, when the app hands it a worker's form or stop report, or when this session is a worker of a manager."
+description: "Running worker sessions as a manager session in the Auri app: the intake ledger of the user's requests, starting and linking workers, reviewing a worker's form hand-off with pass_round and answer_round, the user's answers with release_round and return_round, worker stop reports, closing a finished worker, asking for a retro, worker rules, and how a worker reports to its manager. Use when this session is a manager, when the user corrects the manager or tells it how to work from now on, when the app hands it a worker's form or stop report, or when this session is a worker of a manager."
 ---
 
 **Contents**
@@ -16,6 +16,7 @@ description: "Running worker sessions as a manager session in the Auri app: the 
 - **Moving a worker from plan to make** — the stage action a manager runs on its own worker.
 - **Closing a worker** — `sessions.closeSession` on a finished worker, which queues its retro.
 - **Follow-ups** — the next work, suggested to the user after each result.
+- **Asking for a retro** — `auto-retro.retroNow` when the user corrects the manager or sets a standing rule.
 - **Posts and reporting lines** — who may post to whom, and how a manager's posts arrive.
 - **Setting worker rules** — `set_worker_rules`.
 - **Decisions the user made** — recalling and recording the user's decisions.
@@ -202,6 +203,30 @@ On each worker `result` post, and on each stop report of finished work:
 1. Read the follow-ups that worker wrote, and the project's backlog files (the `auri:backlog-format` skill names them).
 2. Pick the next items to take up, and suggest them to the user in a form, with the parked intake rows (Intake).
 3. Start a worker with `start_session` for each item the user approves.
+
+## Asking for a retro
+
+The user's corrections become lessons at once, while the context is fresh: a retro of this session, queued the moment
+the user speaks, reads the turn that drew the correction before the context moves on. The manager detects the
+friction itself, because the app reads no message; the user's own words are the only signal.
+
+Ask for a retro when the user's message does either of these:
+
+- corrects the manager: says the manager did something wrong, or undoes or redoes what it did
+- directs how the manager works from now on: "you should always …", "never …", "from now on …"
+
+Run `run_command` with `command` `auto-retro.retroNow` and `arg` `{ "note": "<one line: what the user said>" }`, with no
+`session`. The app retros the calling session. Run it as the first call of the turn that received the user's words, then
+carry on with what the user asked. The note is the user's words, quoted or closely restated on one line, so the
+retro's analyst reads what the user said. A message holding several corrections makes one run, and the note names the
+main one.
+
+These start nothing: a denied call, a re-asked question and a worker found stopped late. Every retro's analyst already
+looks for them as ordinary findings, so a run for each would repeat that work.
+
+When the command is refused or `list_commands` shows no such command, say so in one line in the reply and do not
+retry. The refusals name their cause: no host session id yet, a note that is empty or spans lines, no retro strategy
+picked, a picked strategy that queues no asked retros, or a retro session as the caller. Retrying meets the same cause.
 
 ## Posts and reporting lines
 
