@@ -164,7 +164,7 @@ export function createReviewHold(deps: {
   savedPath: (roundId: string) => string;
   log: PluginLog;
 }): {
-  routing: AgentFormRouting<Round>;
+  routing: AgentFormRouting<Round, FormBody>;
   presenter(
     inner: AgentFormPresenter<Round, FormBody>,
   ): AgentFormPresenter<Round, FormBody>;
@@ -331,7 +331,7 @@ export function createReviewHold(deps: {
   ];
 
   return {
-    routing: presenterRouting<Round>({
+    routing: presenterRouting<Round, FormBody>({
       routes: sessions,
       label: (owner) => `Form from ${ownerTitle(sessions, owner)}`,
       hold: holdsFor,

@@ -14,6 +14,7 @@ import {
   type AgentFormSession,
   type AgentFormType,
   type AgentFormWake,
+  type HeldAgentAnswers,
   type HeldAgentForm,
   HOST_DEADLINE_FIELD,
 } from '../../contracts/agent-forms';
@@ -38,9 +39,9 @@ export interface AgentFormServiceDeps<Form, Body, Payload> {
   // Answers a session's forms with no window while its `isOn` holds; none
   // shows every form.
   autoAnswer?: AgentFormAutoAnswer<Form, Body, Payload>;
-  // Shows an owner's forms in another session's popup, or holds them for
-  // review; none shows every form in its owner's own popup.
-  routing?: AgentFormRouting<Form>;
+  // Shows an owner's forms in another session's popup, or holds them or the
+  // user's answers for review; none shows every form in its owner's own popup.
+  routing?: AgentFormRouting<Form, Body>;
 }
 
 // Who ended a form: the user in a popup, the closing session's cancel, or the
@@ -55,8 +56,14 @@ interface FormFinish<Body> {
   answeredBy: AgentFormAnsweredBy;
 }
 
-// A form shown in the window, or held for review, that no tool reply has
-// settled yet.
+// A user's submit held for review: the session it waits for, and the answers.
+interface HeldSubmit<Body> {
+  presentIn: string;
+  body: Body;
+}
+
+// A form shown in the window, held for review, or whose user's submit is held
+// for review, that no tool reply has settled yet.
 interface OpenForm<Form, Body> {
   // The reviewer's copy once `present` gave one, else the owner's own form.
   form: Form;
@@ -65,10 +72,13 @@ interface OpenForm<Form, Body> {
   // The draft the form opened with, which a held form shows when it moves to
   // shown.
   openedDraft: Body | null;
-  // The session whose popup shows the form; null while it is held.
+  // The session whose popup shows the form; null while it or its answers are
+  // held.
   shownIn: string | null;
   // The session the form is held for; null once it shows.
   heldFor: string | null;
+  // The user's submit waiting for review; null when none waits.
+  heldSubmit: HeldSubmit<Body> | null;
   // The user's first submit or cancel; later ones are ignored.
   end: FormFinish<Body> | null;
   // Left the window: the user finished it, its session ended, or the host
@@ -119,7 +129,7 @@ interface SessionContext<Form, Body, Payload> {
   wake: AgentFormWake;
   timers: Timers;
   autoAnswer: AgentFormAutoAnswer<Form, Body, Payload> | null;
-  routing: AgentFormRouting<Form> | null;
+  routing: AgentFormRouting<Form, Body> | null;
   open: OpenForm<Form, Body> | null;
   lastFinished: FinishedForm<Form, Body> | null;
   // Settles once every open call already made has returned; null when none
@@ -636,13 +646,13 @@ function formListener<Form, Body, Payload>(
       if (open.end !== null || open.closed) {
         return;
       }
-      endForm(
-        session,
-        open,
-        end.kind,
-        session.type.readBody(open.form, end.body),
-        'user',
-      );
+      const body = session.type.readBody(open.form, end.body);
+      const waitsIn = submitWaitsIn(session, open, end.kind);
+      if (waitsIn === null) {
+        endForm(session, open, end.kind, body, 'user');
+      } else {
+        holdSubmit(session, open, waitsIn, body);
+      }
     },
     cancel: () => {
       if (open.end !== null || open.closed) {
@@ -721,6 +731,60 @@ function showIn<Form, Body, Payload>(
   );
 }
 
+function heldAnswersOf<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  open: OpenForm<Form, Body>,
+  body: Body,
+): HeldAgentAnswers<Form, Body> {
+  return { ...heldFormOf(session, open), body };
+}
+
+// The session where the user's `kind` end of the shown form waits for review
+// under its route now; null when the end finishes the form. A cancel never
+// waits.
+function submitWaitsIn<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  open: OpenForm<Form, Body>,
+  kind: AgentFormEndKind,
+): string | null {
+  if (kind !== 'submitted' || open.shownIn === null) {
+    return null;
+  }
+  const route = routeOf(session, open.form);
+  const holdsAnswersWhereShown =
+    route !== null && route.holdAnswers && route.presentIn === open.shownIn;
+  return holdsAnswersWhereShown ? open.shownIn : null;
+}
+
+// Holds the user's submit of the shown form for `presentIn` to review: the
+// form stays open with `body` as its answers, saved, and leaves the window.
+// The routing hears of it after the close, which drops a presenter wrapper's
+// record of the form.
+function holdSubmit<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  open: OpenForm<Form, Body>,
+  presentIn: string,
+  body: Body,
+): void {
+  open.latestBody = body;
+  open.heldSubmit = { presentIn, body };
+  open.shownIn = null;
+  // The release's finish writes the same body again and logs its own failure.
+  void session.store.saveBody(open.record, body).catch(() => undefined);
+  session.presenter.close(open.record.id);
+  session.routing?.answersHeld(heldAnswersOf(session, open, body));
+}
+
+// Ends the form submitted with the held answers, as the user's submit would.
+function releaseSubmit<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  open: OpenForm<Form, Body>,
+  held: HeldSubmit<Body>,
+): void {
+  open.heldSubmit = null;
+  endForm(session, open, 'submitted', held.body, 'user');
+}
+
 // Holds the open form for `presentIn` and tells the routing.
 function holdFor<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
@@ -747,6 +811,7 @@ function openForm<Form, Body, Payload>(
     openedDraft: draft,
     shownIn: null,
     heldFor: null,
+    heldSubmit: null,
     end: null,
     closed: false,
     waiters: new Set(),
@@ -767,12 +832,25 @@ function openForm<Form, Body, Payload>(
 // stays held under a holding route, told to the routing again when that route
 // holds it for another session, and shows otherwise, with the draft it opened
 // with. A shown form moves only when its session changes, with its latest
-// answers, and never goes back to held.
+// answers, and never goes back to held. A held submit stays held while its
+// route holds answers in the same session, and is released otherwise; it
+// never shows from there.
 function followRoute<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   open: OpenForm<Form, Body>,
 ): void {
   const route = routeOf(session, open.form);
+  const { heldSubmit } = open;
+  if (heldSubmit !== null) {
+    const stillHeld =
+      route !== null &&
+      route.holdAnswers &&
+      route.presentIn === heldSubmit.presentIn;
+    if (!stillHeld) {
+      releaseSubmit(session, open, heldSubmit);
+    }
+    return;
+  }
   const { heldFor } = open;
   if (heldFor !== null) {
     if (route === null || !route.hold) {
@@ -1367,25 +1445,77 @@ interface OwnedOpenForm<Form, Body, Payload> {
   open: OpenForm<Form, Body>;
 }
 
+// The open form `formId` names in a live session, while it has no end, is not
+// closed and `isInState` holds for it.
+function findOpenForm<Form, Body, Payload>(
+  liveSessions: ReadonlySet<SessionContext<Form, Body, Payload>>,
+  formId: string,
+  isInState: (open: OpenForm<Form, Body>) => boolean,
+): OwnedOpenForm<Form, Body, Payload> | null {
+  for (const session of liveSessions) {
+    const open = session.open;
+    const isMatchingOpenForm =
+      open !== null &&
+      open.record.id === formId &&
+      open.end === null &&
+      !open.closed &&
+      isInState(open);
+    if (isMatchingOpenForm) {
+      return { session, open };
+    }
+  }
+  return null;
+}
+
 // The held form `formId` names in a live session, while it has no end and is
 // not closed.
 function findHeld<Form, Body, Payload>(
   liveSessions: ReadonlySet<SessionContext<Form, Body, Payload>>,
   formId: string,
 ): OwnedOpenForm<Form, Body, Payload> | null {
-  for (const session of liveSessions) {
-    const open = session.open;
-    const isHeldOpenForm =
-      open !== null &&
-      open.record.id === formId &&
-      open.heldFor !== null &&
-      open.end === null &&
-      !open.closed;
-    if (isHeldOpenForm) {
-      return { session, open };
-    }
-  }
-  return null;
+  return findOpenForm(liveSessions, formId, (open) => open.heldFor !== null);
+}
+
+// An open form whose user's submit is held, with that submit.
+interface OwnedHeldSubmit<Form, Body, Payload>
+  extends OwnedOpenForm<Form, Body, Payload> {
+  held: HeldSubmit<Body>;
+}
+
+// The form `formId` names in a live session whose user's submit is held,
+// while it has no end and is not closed.
+function findHeldSubmit<Form, Body, Payload>(
+  liveSessions: ReadonlySet<SessionContext<Form, Body, Payload>>,
+  formId: string,
+): OwnedHeldSubmit<Form, Body, Payload> | null {
+  const owned = findOpenForm(
+    liveSessions,
+    formId,
+    (open) => open.heldSubmit !== null,
+  );
+  const held = owned?.open.heldSubmit ?? null;
+  return owned === null || held === null ? null : { ...owned, held };
+}
+
+// Records the reviewer's `callouts` with the held answers, then shows `form`
+// where its route says now with those answers as its draft; the user's next
+// submit may be held again.
+function returnSubmit<Form, Body, Payload>(
+  owned: OwnedHeldSubmit<Form, Body, Payload>,
+  form: Form,
+  callouts: unknown,
+): void {
+  const { session, open, held } = owned;
+  session.store.sentBack(open.record, held.body, callouts);
+  open.form = form;
+  open.latestBody = session.type.readBody(form, held.body);
+  open.heldSubmit = null;
+  showIn(
+    session,
+    open,
+    placeOf(session, form, routeOf(session, form)),
+    held.body,
+  );
 }
 
 // The reviewer's copy of the held form shows where its route says now, also
@@ -1431,9 +1561,9 @@ function followRoutes<Form, Body, Payload>(
 // re-send, replay, hand-back, pre-fill, the soft deadline, the saved forms,
 // the wake for a form no call will return, the type's submit message sent
 // ahead of the answers, the optional auto-answer, the optional routing that
-// shows a form in another session or holds it for review, and the detach at
-// an app quit. The routing's owner drops the route-change listener at its own
-// stop.
+// shows a form in another session or holds it, or the user's submit of it,
+// for review, and the detach at an app quit. The routing's owner drops the
+// route-change listener at its own stop.
 export function createAgentFormService<Form, Body, Payload>(
   deps: AgentFormServiceDeps<Form, Body, Payload>,
 ): AgentFormService<Payload> & AgentFormHolds<Form, Body> {
@@ -1442,6 +1572,8 @@ export function createAgentFormService<Form, Body, Payload>(
   deps.routing?.onChanged(() => followRoutes(liveSessions, detach));
   const heldUnlessDetached = (formId: string) =>
     detach.detached ? null : findHeld(liveSessions, formId);
+  const heldSubmitUnlessDetached = (formId: string) =>
+    detach.detached ? null : findHeldSubmit(liveSessions, formId);
   return {
     startSession: (owner) => startSession(owner, deps, detach, liveSessions),
     detach: () => {
@@ -1473,6 +1605,28 @@ export function createAgentFormService<Form, Body, Payload>(
         'reviewer',
       );
       return 'finished';
+    },
+    heldAnswers: (formId) => {
+      const owned = findHeldSubmit(liveSessions, formId);
+      return owned === null
+        ? null
+        : heldAnswersOf(owned.session, owned.open, owned.held.body);
+    },
+    releaseAnswers: (formId) => {
+      const owned = heldSubmitUnlessDetached(formId);
+      if (owned === null) {
+        return 'not-held';
+      }
+      releaseSubmit(owned.session, owned.open, owned.held);
+      return 'released';
+    },
+    returnAnswers: (formId, form, callouts) => {
+      const owned = heldSubmitUnlessDetached(formId);
+      if (owned === null) {
+        return 'not-held';
+      }
+      returnSubmit(owned, form, callouts);
+      return 'shown';
     },
   };
 }

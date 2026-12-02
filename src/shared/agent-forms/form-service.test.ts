@@ -8,6 +8,7 @@ import type {
   AgentFormSession,
   AgentFormType,
   AgentFormWake,
+  HeldAgentAnswers,
   HeldAgentForm,
   PresentedAgentForm,
 } from '../../contracts/agent-forms';
@@ -82,7 +83,7 @@ const wake: AgentFormWake = {
 function newService(
   timers: Timers = globalTimers,
   more: {
-    routing?: AgentFormRouting<TestForm>;
+    routing?: AgentFormRouting<TestForm, TestBody>;
     type?: AgentFormType<TestForm, TestBody, TestPayload>;
     wake?: AgentFormWake;
   } = {},
@@ -894,11 +895,19 @@ describe('routing', () => {
     presentIn: 'app-m',
     label: 'Form from gamma 2',
     hold: false,
+    holdAnswers: false,
   };
   const HELD_ROUTE: AgentFormRoute = {
     presentIn: 'app-m',
     label: 'Form from gamma 2',
     hold: true,
+    holdAnswers: false,
+  };
+  const ANSWERS_ROUTE: AgentFormRoute = {
+    presentIn: 'app-m',
+    label: 'Form from gamma 2',
+    hold: false,
+    holdAnswers: true,
   };
   const REVIEWED: TestForm = {
     heading: 'Naming decisions, reviewed',
@@ -907,12 +916,17 @@ describe('routing', () => {
   const OWN_LABEL = 'wigley · Naming decisions';
 
   // A routing whose route the test sets: `change` sets it and tells every
-  // listener, as the routing's owner does on a route change.
+  // listener, as the routing's owner does on a route change. Each held submit
+  // is kept with the forms the presenter had closed when it was heard.
   function fakeRouting(first: AgentFormRoute | null) {
     let route = first;
     const listeners = new Set<() => void>();
     const held: HeldAgentForm<TestForm>[] = [];
-    const routing: AgentFormRouting<TestForm> = {
+    const answersHeld: {
+      answers: HeldAgentAnswers<TestForm, TestBody>;
+      closed: string[];
+    }[] = [];
+    const routing: AgentFormRouting<TestForm, TestBody> = {
       routeOf: () => route,
       onChanged: (listener) => {
         listeners.add(listener);
@@ -925,6 +939,9 @@ describe('routing', () => {
       held: (form) => {
         held.push(form);
       },
+      answersHeld: (answers) => {
+        answersHeld.push({ answers, closed: [...presenter.closed] });
+      },
     };
     const change = (next: AgentFormRoute | null) => {
       route = next;
@@ -932,7 +949,7 @@ describe('routing', () => {
         listener();
       }
     };
-    return { routing, held, change };
+    return { routing, held, answersHeld, change };
   }
 
   // Owner 'app-1' under a routing that starts on `route`.
@@ -1387,7 +1404,12 @@ describe('routing', () => {
     {
       case: 'shown, its route moves to another session and holds',
       first: SHOWN_ROUTE,
-      next: { presentIn: 'app-n', label: 'Form from delta', hold: true },
+      next: {
+        presentIn: 'app-n',
+        label: 'Form from delta',
+        hold: true,
+        holdAnswers: false,
+      },
       shown: [
         { sessionId: 'app-n', ownerSessionId: 'app-1', label: 'Form from delta' },
       ],
@@ -1462,6 +1484,173 @@ describe('routing', () => {
       expect(held.map((each) => each.formId)).toEqual(
         Array.from({ length: heldCalls }, () => id),
       );
+    },
+  );
+
+  // The naming form shown in 'app-m' under `route`, its open call watched.
+  function openShownForReview(route: AgentFormRoute = ANSWERS_ROUTE) {
+    const routed = startRouted(route);
+    const asking = routed.session.open(NAMING_ARGS, null, live());
+    return {
+      ...routed,
+      asking,
+      watched: watch(asking),
+      id: presenter.latest().formId,
+    };
+  }
+
+  function naming(note: string): HeldAgentAnswers<TestForm, TestBody> {
+    return {
+      formId: newestSaved(fingerprintOf(NAMING_ARGS)).id,
+      ownerSessionId: 'app-1',
+      form: parse(NAMING_ARGS),
+      body: body(note),
+    };
+  }
+
+  // Breaks if a held submit returns early, closes the popup after the routing
+  // hears of it, or leaves the answers unsaved.
+  it('answersHold_SubmitUnderHoldAnswers_WaitsForReview', async () => {
+    const { service, watched, answersHeld, id } = openShownForReview();
+
+    presenter.submit(id, body('user pick'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(watched.settled).toBe(false);
+    expect(answersHeld).toEqual([
+      { answers: naming('user pick'), closed: [id] },
+    ]);
+    expect(service.heldAnswers(id)).toEqual(naming('user pick'));
+    expect(await savedFile(id)).toMatchObject({
+      outcome: 'open',
+      body: body('user pick'),
+    });
+  });
+
+  // Breaks if a submit the route does not hold, or a cancel, waits.
+  it.each<{
+    case: string;
+    route: AgentFormRoute;
+    end: (id: string) => void;
+    outcome: string;
+  }>([
+    {
+      case: 'a submit under a route that does not hold answers',
+      route: SHOWN_ROUTE,
+      end: (id) => presenter.submit(id, body('pick')),
+      outcome: 'submitted',
+    },
+    {
+      case: 'a cancel under a route that holds answers',
+      route: ANSWERS_ROUTE,
+      end: (id) => presenter.cancel(id, body('pick')),
+      outcome: 'cancelled',
+    },
+  ])(
+    'answersHold_EndThatDoesNotWait_ReturnsAtOnce: $case',
+    async ({ route, end, outcome }) => {
+      const { asking, answersHeld, id } = openShownForReview(route);
+
+      end(id);
+
+      expect(await asking).toEqual({
+        outcome,
+        heading: 'Naming decisions',
+        note: 'pick',
+      });
+      expect(answersHeld).toEqual([]);
+    },
+  );
+
+  // Breaks if the release loses the body, marks it the reviewer's, or leaves
+  // the answers held.
+  it('answersHold_ReleaseAnswers_ReturnsTheUsersAnswers', async () => {
+    const { service, asking, id } = openShownForReview();
+    presenter.submit(id, body('user pick'));
+
+    expect(service.releaseAnswers(id)).toBe('released');
+
+    expect(await asking).toEqual({
+      outcome: 'submitted',
+      heading: 'Naming decisions',
+      note: 'user pick',
+    });
+    expect(await savedFile(id)).toMatchObject({
+      outcome: 'submitted',
+      answered_by: 'user',
+    });
+    expect(service.releaseAnswers(id)).toBe('not-held');
+    expect(service.heldAnswers(id)).toBeNull();
+  });
+
+  // Breaks if a return drops the user's answers from the draft or the saved
+  // form, or the next submit ends the form.
+  it('answersHold_ReturnAnswers_ShowsTheFormAgainAndHoldsTheNextSubmit', async () => {
+    const { service, watched, answersHeld, id } = openShownForReview();
+    presenter.submit(id, body('user pick'));
+    const shownBefore = presenter.shown.length;
+
+    expect(service.returnAnswers(id, REVIEWED, ['check item 1'])).toBe(
+      'shown',
+    );
+
+    expect(presenter.shown.slice(shownBefore)).toMatchObject([
+      { formId: id, sessionId: 'app-m', form: REVIEWED, draft: body('user pick') },
+    ]);
+    expect((await savedFile(id)).sent_back).toEqual([
+      { at: 1000, body: body('user pick'), callouts: ['check item 1'] },
+    ]);
+    presenter.submit(id, body('second pick'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(watched.settled).toBe(false);
+    expect(answersHeld.map((each) => each.answers.body)).toEqual([
+      body('user pick'),
+      body('second pick'),
+    ]);
+  });
+
+  // Breaks if held answers wait on a route that no longer holds them there,
+  // or a route change that still holds them releases them.
+  it.each<{ case: string; next: AgentFormRoute | null; isReleased: boolean }>(
+    [
+      { case: 'the route goes', next: null, isReleased: true },
+      {
+        case: 'the route stops holding answers',
+        next: SHOWN_ROUTE,
+        isReleased: true,
+      },
+      {
+        case: 'the route moves to another session',
+        next: { ...ANSWERS_ROUTE, presentIn: 'app-n' },
+        isReleased: true,
+      },
+      {
+        case: 'the same route again',
+        next: { ...ANSWERS_ROUTE },
+        isReleased: false,
+      },
+    ],
+  )(
+    'answersHold_RouteChanges_ReleasesWhenNoLongerHeldThere: $case',
+    async ({ next, isReleased }) => {
+      const { service, change, asking, watched, id } = openShownForReview();
+      presenter.submit(id, body('user pick'));
+      const shownBefore = presenter.shown.length;
+
+      change(next);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(watched.settled).toBe(isReleased);
+      expect(presenter.shown.length).toBe(shownBefore);
+      if (isReleased) {
+        expect(await asking).toEqual({
+          outcome: 'submitted',
+          heading: 'Naming decisions',
+          note: 'user pick',
+        });
+      } else {
+        expect(service.heldAnswers(id)).toEqual(naming('user pick'));
+      }
     },
   );
 });

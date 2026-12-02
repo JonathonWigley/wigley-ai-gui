@@ -7,6 +7,7 @@ import {
   isFinished,
   openRecord,
   type SavedAgentForm,
+  sentBackEntry,
 } from './form-store';
 
 // An AgentFormStore that writes nothing to disk: its forms and answers last
@@ -57,6 +58,10 @@ export function createMemoryFormStore(
     },
     markReturned: (record) => {
       record.returned = true;
+      stamp(record);
+    },
+    sentBack: (record, body, callouts) => {
+      record.sent_back.push(sentBackEntry(body, callouts, clock));
       stamp(record);
     },
     ...formQueries(() => records, paths),

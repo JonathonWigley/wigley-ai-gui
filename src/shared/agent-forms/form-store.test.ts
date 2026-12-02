@@ -67,6 +67,7 @@ function foreignForm(id: string, fingerprint: string): SavedAgentForm {
     returned: false,
     auto_answered: false,
     answered_by: 'user',
+    sent_back: [],
     session_id: 's1',
     project_dir: '/p',
     tool_use_id: null,
@@ -153,6 +154,7 @@ describe('createFolderFormStore', () => {
       returned: false,
       auto_answered: false,
       answered_by: 'user',
+      sent_back: [],
       session_id: 's1',
       project_dir: '/p',
       tool_use_id: 'toolu_1',
@@ -181,6 +183,58 @@ describe('createFolderFormStore', () => {
     expect(reloaded.newestFor('fp')?.answered_by).toBe('reviewer');
     expect(reloaded.newestFor('fp-older')?.answered_by).toBe('user');
   });
+
+  // Breaks if a return overwrites the one before, is stamped by another clock,
+  // or never reaches the disk.
+  it('sentBack_RecordsEachReturn', async () => {
+    const store = storeIn(formsDir);
+    const record = store.create(MINE, 'fp', ARGS, null, null);
+    nowMs = 2_000_000;
+    store.sentBack(record, withNote('first'), ['c1']);
+    nowMs = 3_000_000;
+    store.sentBack(record, withNote('second'), ['c2', 'c3']);
+    await store.flushed();
+    const reloaded = storeIn(formsDir);
+
+    await reloaded.load();
+
+    const expected = [
+      { at: 2000, body: withNote('first'), callouts: ['c1'] },
+      { at: 3000, body: withNote('second'), callouts: ['c2', 'c3'] },
+    ];
+    const saved = await savedForm(record.id);
+    expect(saved.sent_back).toEqual(expected);
+    expect(saved.updated).toBe(3000);
+    expect(reloaded.newestFor('fp')?.sent_back).toEqual(expected);
+  });
+
+  // Breaks if a file from before the field, or one holding a stray entry,
+  // fails to load or hands a consumer an entry that is not an object.
+  it.each([
+    { case: 'no sent_back', sentBack: undefined, expected: [] },
+    { case: 'a sent_back that is not a list', sentBack: 'x', expected: [] },
+    {
+      case: 'an entry that is not an object',
+      sentBack: [7, { at: 5, body: withNote('b'), callouts: ['c'] }],
+      expected: [{ at: 5, body: withNote('b'), callouts: ['c'] }],
+    },
+  ])(
+    'sentBack_ReadsAFileOfAnyShape: $case',
+    async ({ sentBack, expected }) => {
+      await files.write(
+        formPath('900-older'),
+        JSON.stringify({
+          ...foreignForm('900-older', 'fp-older'),
+          sent_back: sentBack,
+        }),
+      );
+      const store = storeIn(formsDir);
+
+      await store.load();
+
+      expect(store.newestFor('fp-older')?.sent_back).toEqual(expected);
+    },
+  );
 
   it('createAutoAnswered_WritesOneSubmittedReturnedAutoAnsweredFile', async () => {
     const store = storeIn(formsDir);

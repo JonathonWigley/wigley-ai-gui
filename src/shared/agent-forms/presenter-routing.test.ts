@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { HeldAgentAnswers } from '../../contracts/agent-forms';
 import type { PresenterRoute } from '../../contracts/presenter-route';
 import { presenterRouting } from './presenter-routing';
 
@@ -29,34 +30,82 @@ function fakeRoutes(route: PresenterRoute | null) {
 }
 
 describe('presenterRouting', () => {
-  // Breaks if a route's presentIn or label is dropped, or a route holds with
-  // no hold dep.
-  it.each([
-    { case: 'no route', route: null, hold: undefined, expected: null },
+  // Breaks if a route's presentIn or label is dropped, or a route holds the
+  // form or its answers with no dep that says so, as a type passing neither
+  // would.
+  it.each<{
+    case: string;
+    route: PresenterRoute | null;
+    hold?: () => boolean;
+    holdAnswers?: () => boolean;
+    expected: unknown;
+  }>([
+    { case: 'no route', route: null, expected: null },
     {
-      case: 'a route with no hold dep',
+      case: 'a route with no hold deps',
       route: ROUTE,
-      hold: undefined,
-      expected: { presentIn: 'mgr', label: 'L worker', hold: false },
+      expected: {
+        presentIn: 'mgr',
+        label: 'L worker',
+        hold: false,
+        holdAnswers: false,
+      },
     },
     {
       case: 'a hold dep that holds',
       route: ROUTE,
       hold: () => true,
-      expected: { presentIn: 'mgr', label: 'L worker', hold: true },
+      expected: {
+        presentIn: 'mgr',
+        label: 'L worker',
+        hold: true,
+        holdAnswers: false,
+      },
+    },
+    {
+      case: 'a holdAnswers dep that holds',
+      route: ROUTE,
+      holdAnswers: () => true,
+      expected: {
+        presentIn: 'mgr',
+        label: 'L worker',
+        hold: false,
+        holdAnswers: true,
+      },
     },
   ])(
-    'presenterRouting_RouteOrNone_RoutesWithLabelAndHold: $case',
-    ({ route, hold, expected }) => {
+    'presenterRouting_RouteOrNone_RoutesWithLabelAndHolds: $case',
+    ({ route, hold, holdAnswers, expected }) => {
       const routing = presenterRouting<string>({
         routes: fakeRoutes(route).routes,
         label: (owner) => `L ${owner}`,
         ...(hold === undefined ? {} : { hold }),
+        ...(holdAnswers === undefined ? {} : { holdAnswers }),
       });
 
       expect(routing.routeOf('worker', 'form')).toEqual(expected);
     },
   );
+
+  // Breaks if a held submit is not passed on to the dep.
+  it('presenterRouting_AnswersHeld_PassesEachOn', () => {
+    const heard: HeldAgentAnswers<string, string>[] = [];
+    const routing = presenterRouting<string, string>({
+      routes: fakeRoutes(ROUTE).routes,
+      label: (owner) => owner,
+      answersHeld: (answers) => heard.push(answers),
+    });
+    const answers = {
+      formId: 'f1',
+      ownerSessionId: 'worker',
+      form: 'form',
+      body: 'picked',
+    };
+
+    routing.answersHeld(answers);
+
+    expect(heard).toEqual([answers]);
+  });
 
   // Breaks if a hold change goes unheard, or a listener outlives its dispose.
   it('presenterRouting_OnChanged_HearsRoutesAndHoldAndStopsOnDispose', () => {

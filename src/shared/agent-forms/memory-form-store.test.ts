@@ -119,6 +119,22 @@ describe('createMemoryFormStore', () => {
     expect(subject.newestOwned(MINE)).toBe(newer);
   });
 
+  // Breaks if a return overwrites the one before, or goes unstamped.
+  it('sentBack_RecordsEachReturn', () => {
+    const subject = store();
+    const record = subject.create(MINE, 'f1', {}, null, null);
+    nowMs = 2_000_000;
+    subject.sentBack(record, withNote('first'), ['c1']);
+    nowMs = 3_000_000;
+    subject.sentBack(record, withNote('second'), ['c2']);
+
+    expect(record.sent_back).toEqual([
+      { at: 2000, body: withNote('first'), callouts: ['c1'] },
+      { at: 3000, body: withNote('second'), callouts: ['c2'] },
+    ]);
+    expect(record.updated).toBe(3000);
+  });
+
   it('markReturned_RemovesFromUnreturnedFinished', () => {
     const subject = store();
     const record = subject.create(MINE, 'f1', {}, null, null);

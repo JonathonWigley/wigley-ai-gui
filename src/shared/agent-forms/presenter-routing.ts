@@ -1,5 +1,6 @@
 import type {
   AgentFormRouting,
+  HeldAgentAnswers,
   HeldAgentForm,
 } from '../../contracts/agent-forms';
 import type { Disposable } from '../../contracts/disposable';
@@ -13,16 +14,19 @@ export interface PresenterRoutes {
 
 // An agent form type's routing over the sessions' presenter routes: an owner
 // with a route shows its forms in the route's `presentIn` under
-// `label(owner)`, held for review while `hold` says so (never without it). A
+// `label(owner)`, held for review while `hold` says so, and its user's submit
+// held for review while `holdAnswers` says so (never without either). A
 // change hears every route change and, when given, every `onHoldChanged`;
-// `held` passes each held form on.
-export function presenterRouting<Form>(deps: {
+// `held` passes each held form on, and `answersHeld` each held submit.
+export function presenterRouting<Form, Body = unknown>(deps: {
   routes: PresenterRoutes;
   label(ownerSessionId: string): string;
   hold?(route: PresenterRoute): boolean;
   held?(form: HeldAgentForm<Form>): void;
   onHoldChanged?(listener: () => void): Disposable;
-}): AgentFormRouting<Form> {
+  holdAnswers?(route: PresenterRoute): boolean;
+  answersHeld?(answers: HeldAgentAnswers<Form, Body>): void;
+}): AgentFormRouting<Form, Body> {
   return {
     routeOf: (ownerSessionId) => {
       const route = deps.routes.presenterOf(ownerSessionId);
@@ -33,6 +37,7 @@ export function presenterRouting<Form>(deps: {
         presentIn: route.presentIn,
         label: deps.label(ownerSessionId),
         hold: deps.hold?.(route) ?? false,
+        holdAnswers: deps.holdAnswers?.(route) ?? false,
       };
     },
     onChanged: (listener) => {
@@ -51,5 +56,6 @@ export function presenterRouting<Form>(deps: {
       };
     },
     held: (form) => deps.held?.(form),
+    answersHeld: (answers) => deps.answersHeld?.(answers),
   };
 }

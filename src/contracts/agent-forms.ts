@@ -54,6 +54,9 @@ export interface AgentFormRoute {
   presentIn: string;
   label: string;
   hold: boolean;
+  // With it, a user's submit in `presentIn`'s popup waits there for review
+  // before the form ends.
+  holdAnswers: boolean;
 }
 
 // A form held for review. `formId` is the page's form id and the saved form's
@@ -64,23 +67,32 @@ export interface HeldAgentForm<Form> {
   form: Form;
 }
 
+// A form whose user's submit waits for review, with the submitted answers.
+export interface HeldAgentAnswers<Form, Body> extends HeldAgentForm<Form> {
+  body: Body;
+}
+
 // Which session presents an owner's forms. `routeOf` is asked as each form
 // opens and again at each `onChanged`; null shows the form in its owner's own
 // popup. `held` runs once when a form becomes held, and once more each time a
 // route change moves its hold to another `presentIn`.
-export interface AgentFormRouting<Form> {
+export interface AgentFormRouting<Form, Body = unknown> {
   routeOf(ownerSessionId: string, form: Form): AgentFormRoute | null;
   onChanged(listener: () => void): Disposable;
   held(form: HeldAgentForm<Form>): void;
+  // Runs once each time a submit is held; the form's popup has closed.
+  answersHeld(answers: HeldAgentAnswers<Form, Body>): void;
 }
 
 // Who gave a finished form's answers: the user in a popup, or the reviewer
 // through `finishHeld`.
 export type AgentFormAnsweredBy = 'user' | 'reviewer';
 
-// The service's held forms, reached by form id. A held form calls no
-// `presenter.show`; its move to shown calls `show`, and its end calls
-// `presenter.close(formId)` as a shown form's does.
+// The service's held forms and held answers, reached by form id. A held form
+// calls no `presenter.show`; its move to shown calls `show`, and its end calls
+// `presenter.close(formId)` as a shown form's does. A form whose answers are
+// held is open and shows nowhere; a route change that stops holding them for
+// the same session releases them.
 export interface AgentFormHolds<Form, Body> {
   // The held form with this id while it is open and its session live, else null.
   heldForm(formId: string): HeldAgentForm<Form> | null;
@@ -89,6 +101,18 @@ export interface AgentFormHolds<Form, Body> {
   present(formId: string, form: Form, draft: Body | null): 'shown' | 'not-held';
   // Ends the held form submitted with `body`, answered by the reviewer.
   finishHeld(formId: string, body: Body): 'finished' | 'not-held';
+  // The form whose submit waits for review, with the submitted body, while it
+  // is open and its session live, else null.
+  heldAnswers(formId: string): HeldAgentAnswers<Form, Body> | null;
+  // Ends the form submitted with the held body, answered by the user.
+  releaseAnswers(formId: string): 'released' | 'not-held';
+  // Records `callouts` with the held body in the saved form, then shows
+  // `form` where its route says now, with the held body as its draft.
+  returnAnswers(
+    formId: string,
+    form: Form,
+    callouts: unknown,
+  ): 'shown' | 'not-held';
 }
 
 export interface AgentFormListener<Body> {

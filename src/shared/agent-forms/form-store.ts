@@ -22,6 +22,15 @@ export type AgentFormOwnerRef = Pick<
   'sessionId' | 'projectDir'
 >;
 
+// One return of a form's held answers to the user: `at` in epoch seconds,
+// `body` the answers the user had submitted, `callouts` as the reviewing
+// session sent them.
+export interface SentBackAnswers {
+  at: number;
+  body: unknown;
+  callouts: unknown;
+}
+
 // One form's file, for every agent form type. The field names are the saved
 // form format retro reads.
 export interface SavedAgentForm {
@@ -40,6 +49,10 @@ export interface SavedAgentForm {
   // Who gave the answers: `reviewer` for a form another session finished. A
   // file written before the field existed reads `user`.
   answered_by: AgentFormAnsweredBy;
+  // Each return of the user's held answers with the reviewer's callouts,
+  // oldest first; the final answers stay in `body`. A file written before the
+  // field existed reads `[]`.
+  sent_back: SentBackAnswers[];
   session_id: string | null;
   project_dir: string | null;
   tool_use_id: string | null;
@@ -91,6 +104,9 @@ export interface AgentFormStore {
     answeredBy?: AgentFormAnsweredBy,
   ): void;
   markReturned(record: SavedAgentForm): void;
+  // Adds a return of the held answers `body` with `callouts` to `sent_back`,
+  // stamped now. A failed write is logged, never thrown.
+  sentBack(record: SavedAgentForm, body: unknown, callouts: unknown): void;
   // The newest by `updated` with this fingerprint, from any owner and in any
   // state but auto-answered: what a re-sent form is pre-filled from.
   newestFor(fingerprint: string): SavedAgentForm | null;
@@ -153,6 +169,28 @@ function isSavedOutcome(value: unknown): value is SavedOutcome {
   return value === 'open' || value === 'submitted' || value === 'cancelled';
 }
 
+// The returns a file lists, dropping any entry that is not an object; `[]`
+// when it lists none.
+function sentBackFrom(value: unknown): SentBackAnswers[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.filter(isJsonObject).map((entry) => ({
+    at: numberOrZero(entry.at),
+    body: entry.body,
+    callouts: entry.callouts,
+  }));
+}
+
+// A new entry for `sent_back`, stamped now by `clock`.
+export function sentBackEntry(
+  body: unknown,
+  callouts: unknown,
+  clock: Clock,
+): SentBackAnswers {
+  return { at: clock.now() / 1000, body, callouts };
+}
+
 // Reads the fields this version knows, so a field a newer version added never
 // hides a file from this one.
 function savedFormFrom(data: unknown): SavedAgentForm | null {
@@ -178,6 +216,7 @@ function savedFormFrom(data: unknown): SavedAgentForm | null {
     returned: fields.returned === true,
     auto_answered: fields.auto_answered === true,
     answered_by: fields.answered_by === 'reviewer' ? 'reviewer' : 'user',
+    sent_back: sentBackFrom(fields.sent_back),
     session_id: stringOrNull(fields.session_id),
     project_dir: stringOrNull(fields.project_dir),
     tool_use_id: stringOrNull(fields.tool_use_id),
@@ -285,6 +324,7 @@ export function openRecord(
     returned: false,
     auto_answered: false,
     answered_by: 'user',
+    sent_back: [],
     session_id: owner.sessionId,
     project_dir: owner.projectDir,
     tool_use_id: toolUseId,
@@ -520,6 +560,10 @@ export function createFolderFormStore(deps: {
     },
     markReturned: (record) => {
       record.returned = true;
+      saveOrLog(record);
+    },
+    sentBack: (record, body, callouts) => {
+      record.sent_back.push(sentBackEntry(body, callouts, clock));
       saveOrLog(record);
     },
     ...formQueries(() => [...index.values()], paths),
