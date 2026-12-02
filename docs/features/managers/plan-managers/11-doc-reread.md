@@ -49,6 +49,11 @@ Steps:
    an *agent-ready* mark, one paragraph): **One owner-title helper in sessions main** — forms, primer and the audio
    picker each write the owner-title rule `editableTitle(titles) || label || id` for the `Form from <owner>` label;
    a `SessionsMainExports.title(id)` helper would hold it once.
+   Add a second item, under the section for new features in the file's format (Harness 3588, which gave it to task
+   10; 10 does not list this file): **A manager control panel** — one place in a manager's session to see and steer
+   its workers (state, forms waiting, rules), beyond the side bar rows.
+6. `docs/keymap.md`: the keys `<Leader>bm`, `<Leader>ba`, `<Leader>bf` and `za` are still marked planned; state them
+   as built, read against the managers and sessions manifests.
 
 Done when: no doc line contradicts the code; `grep -rn "not built yet" docs/features/managers/design.md docs/features/managers/mock.md docs/keymap.md docs/features/session-groups`
            prints nothing (the plan folder `docs/features/managers/plan-managers/` is left out: its task files quote
