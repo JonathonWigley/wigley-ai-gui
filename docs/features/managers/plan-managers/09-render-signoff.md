@@ -1,6 +1,6 @@
 # 09 — First render sign-off
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · judges a look against the approved mock and edits layout CSS on the user's feedback
 Wave: 7 · Depends on: 04 (its popup status shows in the stills), 07, 15 (the second render shows the slim worker rows the user asked for in Harness 3588)
@@ -45,3 +45,5 @@ Done when: the user approved the look in the chatroom answer; any change it aske
 Commit:    one commit for any look change; none when the user approves the first render
 
 ## Proof
+
+Commit 90f6e935 · proof: second render stills (scratchpad render-09b) approved by the user through Harness 3782 with line 2 reordered and spend dropped; managers page tests 49 pass; typecheck clean · concerns: no managers.* drive action; fake hold cannot keep At manager up (render used fake cold + chat.holdCompactions)

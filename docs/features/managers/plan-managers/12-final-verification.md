@@ -137,7 +137,15 @@ start a plain real Claude session `m3`, send it `Say hello.`, and leave it untag
     Then a resting row: `m3` (set up above) ran before step 19's `chat.stopAll` and rests since. Press `Space b m` on
     `m3`: the log holds `set model to fable on m3` and `set effort to medium on m3`, and no process starts. Send
     `Say hello.` to `m3`: after its turn, its controls' values are still `fable` and `medium`.
-21. `npm run drive -- quit`.
+21. Worker rules and manager posts (22, 23). Tell `boss` to call `set_worker_rules` with `Post every result to me.`:
+    the reply counts `w`. Read `w`'s launch instructions in the log or the fake harness's recorded launch: they hold
+    the worker note naming `boss`, then `Rules from "boss":` and the text. Run Clear & make on `w` (or `/clear`): the
+    new process's instructions hold the same note. Type `fake: hold` into `w` and send, then tell `boss` to post a
+    `note` to `w` with `chatroom_post`: `w`'s chat shows the full text inside its running turn (capture
+    `line-post`). Detach `w` (`Space b a`, none): `w` gets `You no longer report to "boss"; its rules no longer apply.`
+    With a real Claude worker, run `/compact` and ask it to quote its manager's name from its rules; record the answer
+    in the Proof.
+22. `npm run drive -- quit`.
 
 Done when: steps 1 to 4 pass, and every step of B and C showed what it must show, with each capture read. The one
            allowed miss is step 20's `no choice fable` outcome, written in the Proof with the model values

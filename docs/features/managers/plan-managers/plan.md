@@ -348,12 +348,14 @@ Critical path: 03 → 06 → 07 → 13 → 14 → 10 → 11 → 12 (02 → 05 �
 - [x] [Chatroom reporting lines](19-chatroom-hierarchy.md) — after 08
 
 ### Wave 7
-- [ ] [First render sign-off](09-render-signoff.md) — after 04, 07, 15 (second render: slim worker rows)
+- [x] [First render sign-off](09-render-signoff.md) — after 04, 07, 15 (second render: slim worker rows)
 - [x] [Clear and make exemption](18-clear-and-make-exemption.md) — after 13, 16
 - [x] [Answers held: the service](17-answers-held-service.md) — after 16
 
 ### Wave 8
 - [x] [Answers held: the stop forms and callout](21-answers-stop-forms.md) — after 17
+- [ ] [A manager's posts reach its workers in full and at once](22-manager-posts-wake.md) — after 19
+- [ ] [A worker carries its manager's rules at every start](23-worker-rules.md) — after 05, 13, 18
 
 ### Wave 9
 - [ ] [README, changelog, AGENTS.md and skill](10-readme-skill.md) — after every build task but 20
@@ -388,6 +390,7 @@ Review base: ded611a0
 - 17 · deep · 00dd2e55 · diff read against Produces; typecheck clean; agent-forms and forms review tests 290 pass · concerns: relay README saved-file fields lack answered_by and sent_back (task 21); owner cancel or end while answers held closes the form with no routing callback, task 21 reads not-held as gone; returned draft keeps the old form's shape if the reviewer changes items; lint:fix at the gate
 - 18 · deep · 8af264fd · diff read against Produces; typecheck clean; agent-commands and managers main tests 186 pass; boundary, layer, changelog, plugin-type and readme rules 386 pass · concerns: agent-commands start.test drives a real docs page command; a test reads a closure variable through a cast; a rejecting toolCaller is not caught (the contract resolves null); lint:fix at the gate
 - 21 · deep · 0a5373da · diff read against Produces; typecheck clean; forms, managers and readme-coverage tests 1561 pass, golden file matches · concerns: callout render sign-off pending (sent to Harness when the stills land); docs/features/managers/design.md:86 stale one-line copy (task 11); layout.d.ts does not name div.item-callout; 'not-held' reply also covers a gone form; lint:fix at the gate
+- 09 · standard · 90f6e935 · second render stills (scratchpad render-09b) approved by the user through Harness 3782 with line 2 reordered and spend dropped; managers page tests 49 pass; typecheck clean · concerns: no managers.* drive action; fake hold cannot keep At manager up (render used fake cold + chat.holdCompactions)
 ### Contract changes
 - 13: stopReportText gains a required flow: Pick<SessionFlow,'workflow'|'stage'> | null field for the workflow line; no other task calls it.
 - 15: sessions seam grows SidebarSection.nestedLine?: SessionPart, SessionRowInput.slim, RowKit.slimLine and a line argument to SessionsParts.row (as planned; a contract change to the sessions seam other plugins can use) · consumers: 09, 11
@@ -420,5 +423,7 @@ Review base: ded611a0
 - OpenForm.heldSubmit {presentIn, body} replaces answersHeldFor and heldBody; releaseAnswers and returnAnswers refuse after detach, heldAnswers does not · group 17
 - AgentCommandToolDeps.riskyExemption(run) became riskyExemptions(): the list in order, so tools.ts can skip toolCaller when none is added · group 18
 - holdAnswers reuses holdsFor; heldRound and answersHeld share holdAt; passRound_UserSubmits test removed as its claim no longer holds · group 21
+- Harness 3782: approved; no At manager tag on worker rows (user's Q2 choice 2); line 2 = time · tokens · project · model · effort, no spend (user's note, Harness settled the order) · group 09
+- Harness 3779 (decided by Harness as manager, reported to the user as Decided): a manager's post reaches a busy worker at once inside its running turn (Q1 choice 1); a worker's rules are a fixed app note plus text each manager sets with set_worker_rules, carried at every process start (Q2 choice 1); manager-to-manager posts wake the same way. Tasks 22 and 23 added in wave 8; 10 depends on them.
 ### Review rounds
 ### Test gate

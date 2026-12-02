@@ -3,7 +3,7 @@
 Status: not started
 Type: Batch
 Rung: hard · writes the skill a manager agent follows, which steers how forms reach the user
-Wave: 9 · Depends on: 15, 16, 17, 21, 18, 19 (the new tasks; task 20 runs after this task and adds its own skill section and CHANGELOG line; see the Run log rulings from Harness 3538–3653), and 04 (the popup queue the changelog and AGENTS.md describe), 06 (the tools the skill teaches),
+Wave: 9 · Depends on: 15, 16, 17, 21, 18, 19, 22, 23 (the new tasks; task 20 runs after this task and adds its own skill section and CHANGELOG line; see the Run log rulings from Harness 3538–3653), and 04 (the popup queue the changelog and AGENTS.md describe), 06 (the tools the skill teaches),
       07 (the commands and keys the README and skill name), 08 (the board field the skill names), 13 (the stop report
       the skill's "When a worker stops" section reads), 14 (the model and effort settings the skill names; 14 also
       edits `README.md` and `CHANGELOG.md`)
@@ -74,6 +74,16 @@ Items:
      for ever for an ongoing effort. On each worker `result` or finished stop report, the manager reads the follow-ups
      that worker wrote and the project's backlog files (the `auri:backlog-format` skill names them), suggests the next
      ones to take up in a form to the user, and starts a worker for each one the user approves
+   - a section headed "Working for a manager" (task 23; the fixed worker note points to it by this heading): for a
+     worker session. Its forms go to the manager first; questions, blockers and results go to the manager by
+     `chatroom_post` with `to` naming it; posts from the manager arrive in the worker's chat in full, also mid-turn
+     (task 22), and are the manager's instructions; its subagents post only to it; it never closes its own session.
+     Read the note's "Rules from" block, when present, as binding
+   - setting worker rules (task 23): the manager calls `set_worker_rules` with the rules every worker must carry
+     through clears and compaction (how to route questions, review findings and pushes); the text replaces the last
+     one, an empty string clears it, and it reaches running workers at once and others at their next start
+   - posts to a worker (task 22): any kind of post the manager sends its own worker, by `to` or in the worker's own
+     thread, reaches the worker in full and at once, also mid-turn; so does a post to another manager by `to`
    - a section headed "Decisions the user made" that holds one line: a permanent store of the user's decisions is
      not built yet; until it exists, the manager reads the user's earlier answers from its own conversation
    - model and effort: a manager runs on the `managers.model` and `managers.effort` settings, set when it is tagged
