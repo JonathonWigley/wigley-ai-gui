@@ -34,6 +34,8 @@ the app is built for, and its own extension messages get it the views a plain AC
   - `command` and `args`: the launch, such as `auri` `["acp"]`.
   - `profileEnv`: the environment variable that points the agent at a profile's config folder, such as `AURI_HOME`.
   - `profiles`: `{ name, configDir }`. Each profile name is unique across every harness.
+  - `dialect`: the extension namespace the entry speaks (`auri`), or null for plain ACP. Calls outside a session
+    (sign-in status, the one-shot ask) read it, since they open no ACP connection.
 - Auri is the built-in first entry: id `auri`, label `Auri`. The user adds other agents in the setting, with no
   code.
 - The plugin registers one `AgentHarness` per entry through `services.agentHarnesses`. A changed setting refreshes
@@ -65,8 +67,9 @@ the app is built for, and its own extension messages get it the views a plain AC
   process. It declares `auth.terminal`, so the agent's `authMethods` offer a terminal command (Auri's is
   `{type: "terminal", args: ["auth", "add", "anthropic"]}`), which the app types into the session terminal. Elicitation
   stays off: asks arrive only as `session/request_permission`.
-- **Dialects.** An agent that advertises an extension namespace under its `initialize` response's `_meta` turns on
-  that namespace's dialect in the adapter: extra lines folded, and extra requests sent. Auri's dialect is `_auri/`.
+- **Dialects.** An entry's `dialect` turns on that namespace's dialect in a session once the agent's `initialize`
+  response also advertises it under `_meta` (`_meta.auri.extensions`): extra lines folded, and extra requests sent.
+  An entry whose agent advertises nothing runs plain, and the adapter logs the mismatch. Auri's dialect is `_auri/`.
   Every other agent gets plain ACP: a chat with tool calls, permissions and controls, while the views that need
   Auri's events (agents, compaction rows) stay empty. Standard ACP messages are always preferred, and a dialect
   covers only what ACP has no message for.
