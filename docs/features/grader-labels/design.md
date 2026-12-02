@@ -21,9 +21,6 @@ then the answer rows. Before criteria are labelled, a Read pass collects the use
 criterion shown. The user answers with one key per answer. doc-trial is the one reader and writer of the suite and
 the private home; the app runs it and reads its JSON. A decision here stands unless the user changes it.
 
-Work marked "planned in `labels-view`, not built yet" is settled and not yet in the code
-(`wigley-agents/docs/features/labels-view/plan-labels-view/` in the `ai` repo).
-
 ## Scope
 
 - Labels lists the criteria doc-trial reports, the examples cut for each criterion, and one example at a time drawn
@@ -31,7 +28,7 @@ Work marked "planned in `labels-view`, not built yet" is settled and not yet in 
 - The user answers yes, no, not applicable or bad example, keeps a re-confirmed answer, skips, adds a note, drops or
   undrops an example, and undoes answers.
 - The user reads examples in the Read queue with no criterion shown, and marks each one "something went wrong" or
-  "fine" with a free note. Planned in `labels-view`, not built yet.
+  "fine" with a free note.
 - Labels edits no criterion file itself. A draft criterion is approved, reworded or parked through doc-trial's
   `criterion` commands from a session's form; Labels shows the result (the `draft` or `parked` Tag, and the
   re-confirm pass a reword starts).
@@ -82,42 +79,38 @@ Work marked "planned in `labels-view`, not built yet" is settled and not yet in 
   - `examples`, `filters`, `exampleRow`, `empty` (`labels.examples`); `queueHeader` and `queueRow` (`labels.queue`)
   - `judge`, `judgeHead`, `gradingBlock`, `conversation`, `answers`, `judgeText` (`labels.judge`); `readAnswers`
     (`labels.read`)
-
-  `readRow`, `queueHeader`, `queueRow` and `readAnswers` are planned in `labels-view`, not built yet.
 - Scopes: `labels.criteria`, `labels.examples`, `labels.judge`, `labels.box` (the text filter, the note box, the
   drop-reason box or the bad-example note box, pushed while open; one at a time), `labels.badReason` (the bad-example
   reason pick, pushed while open), and, in Read mode, `labels.queue` (the examples pane) and `labels.read` (the judge
-  pane). A base scope change closes the open box or pick. `labels.queue` and `labels.read` are planned in
-  `labels-view`, not built yet.
+  pane). A base scope change closes the open box or pick.
 - Settings: `strategy` (the binding plugin) and `layout` (the layout's name).
 - The title bar shows `Labels` with the cursor criterion's id, `Read` on the Read row, or `No criterion`.
-- Keys, all checked against `docs/keymap.md` and `src/plugins/keymap.ts`. The rows marked † are planned in
-  `labels-view`, not built yet.
+- Keys, all checked against `docs/keymap.md` and `src/plugins/keymap.ts`.
 
   | Key | Scope | Action |
   |---|---|---|
   | `Space k l` | any | show Labels |
-  | `j` `k` `gg` `G` | criteria, examples, queue† | move a row; the Read row is the criteria pane's first row† |
-  | `j` `k` `gg` `G` | judge, read† | scroll a line, or to the top or end |
-  | `Enter` | criteria | focus the examples, or the queue on the Read row† |
-  | `Enter` | examples, queue† | focus the judge view |
+  | `j` `k` `gg` `G` | criteria, examples, queue | move a row; the Read row is the criteria pane's first row |
+  | `j` `k` `gg` `G` | judge, read | scroll a line, or to the top or end |
+  | `Enter` | criteria | focus the examples, or the queue on the Read row |
+  | `Enter` | examples, queue | focus the judge view |
   | `y` / `n` / `a` | examples, judge | answer yes / no / not applicable, then move to the next example to label |
   | `b` | examples, judge | bad example: open the reason pick |
   | `1` `2` `3` `4` | badReason | pick the reason (instruction, no-moment, cut, other) and open the optional note box |
   | `K` | examples, judge | keep the re-confirmed answer under the current wording, then move to the next |
-  | `w` / `f` † | queue, read | read: something went wrong / fine, then move to the next unread example |
-  | `s` | examples, judge, queue†, read† | skip: write nothing and move to the next example to label or read |
-  | `i` | examples, judge, queue†, read† | open the note box (`Enter` keeps the note, `Esc` cancels) |
+  | `w` / `f` | queue, read | read: something went wrong / fine, then move to the next unread example |
+  | `s` | examples, judge, queue, read | skip: write nothing and move to the next example to label or read |
+  | `i` | examples, judge, queue, read | open the note box (`Enter` keeps the note, `Esc` cancels) |
   | `x` | examples, judge | drop: open the drop-reason box; on a dropped example, undrop it |
-  | `u` | criteria, examples, judge, queue†, read† | undo the sitting's last answer, or in Read mode its last read†, and return to its example |
+  | `u` | criteria, examples, judge, queue, read | undo the sitting's last answer, or in Read mode its last read, and return to its example |
   | `f` | examples | cycle the home filter: all, private, public |
   | `t` | examples | cycle the state filter: to label, labelled, stale, dropped, all |
   | `/` | examples | filter by id: `Enter` keeps it, `Esc` clears it |
   | `za` | judge | open or close What the judge reads (it opened and closed the criterion body before) |
   | `Ctrl+l` / `Ctrl+h` | examples, judge | the next / previous Where to look moment |
-  | `R` | criteria, examples, queue† | rescan the labels |
-  | `Ctrl+j` / `Ctrl+k` | examples, judge, queue†, read† | scroll the judge view a line (with `Shift`, half a page) |
-  | `Ctrl+n` | criteria, examples, judge, queue†, read† | new session |
+  | `R` | criteria, examples, queue | rescan the labels |
+  | `Ctrl+j` / `Ctrl+k` | examples, judge, queue, read | scroll the judge view a line (with `Shift`, half a page) |
+  | `Ctrl+n` | criteria, examples, judge, queue, read | new session |
   | `Alt+h` / `Alt+l` | core | criteria ↔ examples ↔ judge |
   | `Alt+j` / `Alt+k` | core | between stacked panes: criteria ↕ examples ↕ judge |
   | `Enter` / `Esc` | box | accept / cancel the open box |
@@ -130,31 +123,29 @@ Work marked "planned in `labels-view`, not built yet" is settled and not yet in 
   do in forms, the primer, a doc and Factory's walk.
 - Every non-vim key gets its anchor where it acts (`AGENTS.md` § Key hints):
   - `R` and `u` in the criteria header;
-  - `/` and `R` in the examples header, `R` in the queue header†;
+  - `/` and `R` in the examples header, `R` in the queue header;
   - `f` and `t` on their chip groups;
   - the answer keys in the cursor prompt of the example cursor row, and on each answer row;
   - `Ctrl+h` and `Ctrl+l` as edge prompts on the Where to look line;
   - `za` on the What the judge reads header;
-  - the read keys on the queue's cursor row and on each read answer row†.
+  - the read keys on the queue's cursor row and on each read answer row.
 
   The cursor prompt shows only what applies:
   - a dropped example shows `x undrop` and `u undo`;
   - an example waiting to be re-confirmed shows `K keep` first, then the rest;
   - any other shows `y yes`, `n no`, `a n/a`, `b bad`, `s skip`, `i note`, `x drop` and `u undo`;
-  - a queue row† shows `w wrong`, `f fine`, `s skip`, `i note` and `u undo`.
+  - a queue row shows `w wrong`, `f fine`, `s skip`, `i note` and `u undo`.
 
 ## Criteria
 
-- The criteria pane opens on the **Read row**, then one row per criterion doc-trial reports. Planned in
-  `labels-view`, not built yet: the Read row.
+- The criteria pane opens on the **Read row**, then one row per criterion doc-trial reports.
   - The Read row shows `Read`, and once the queue was read `<read> of <target>` (`14 of 40`). Its cursor puts the
     examples pane and the judge view in Read mode (Read mode, below). `gg`, or `k` from the first criterion, reaches
     it; `j` from it goes to the first criterion and `G` to the last.
-- A criterion row shows its id, two bars for the test half (`yes <n>/<need>` and `no <n>/<need>`), and the detail
-  `n/a <n> · stale <n> · dropped <n>`. A decisive calibration adds a `calibrated` Tag. Planned in `labels-view`,
-  not built yet:
+- A criterion row shows its id, two bars for the test half (`yes <n>/<need>` and `no <n>/<need>`), and a detail
+  that lists each count above 0 of `n/a`, `bad`, `re-confirm`, `stale` and `dropped`, in that order, joined with
+  ` · ` (`n/a <n> · bad <n> · …`). A decisive calibration adds a `calibrated` Tag. Besides:
   - an `accent` `draft` Tag or a neutral `parked` Tag after the id, from the criterion's `status`;
-  - the detail becomes `n/a <n> · bad <n> · re-confirm <n> · stale <n> · dropped <n>`;
   - while any bad answer exists, a second detail line `bad <total>: <code> <n>, …` lists each reason code with a
     count above 0, in the order `instruction`, `no-moment`, `cut`, `other`.
 - The row's end shows `<distance> to go`, or `ready` at 0, where the distance is
@@ -162,9 +153,9 @@ Work marked "planned in `labels-view`, not built yet" is settled and not yet in 
   it never shortens the distance.
 - Rows are ordered by that distance, nearest first, then by id.
 - The shortfall: `pool short <n>` (a warning Tag) shows when the unlabelled test examples are fewer than the
-  distance, `n` being the difference. The unlabelled test examples are the test pool less its yes, no and n/a
-  labels, and less its bad answers on the test half (planned in `labels-view`, not built yet: criteria/2 counts bad
-  answers per half, so a bad answer on the dev half leaves the count as it was). Adding examples is outside Labels.
+  distance, `n` being the difference. The unlabelled test examples are the test pool less its yes, no, n/a and
+  bad labels on the test half (criteria/2 counts bad answers per half, so a bad answer on the dev half leaves the
+  count as it was). Adding examples is outside Labels.
 - The counts always count the criterion's whole pool, whatever the example filters.
 
 ## Examples
@@ -187,7 +178,7 @@ Work marked "planned in `labels-view`, not built yet" is settled and not yet in 
 - A filter change or a read keeps the cursor on its example while that example still shows, else moves it to the
   row now at its place.
 - `labels.place` keeps the page's place across a reload: the cursor criterion and example ids, whether the Read row
-  holds the cursor and the queue cursor's example (planned in `labels-view`, not built yet), the two filters and the
+  holds the cursor and the queue cursor's example, the two filters and the
   text filter.
 
 ## The judge view
@@ -296,7 +287,7 @@ never draws a long conversation again.
 
 ## Read mode
 
-Planned in `labels-view`, not built yet. Read mode is the criterion-free Read pass: the user reads examples with no
+Read mode is the criterion-free Read pass: the user reads examples with no
 criterion shown and writes free notes, which doc-trial later groups into failure kinds and drafts criteria from.
 
 - The Read row's cursor puts the examples pane in the queue's scope (`labels.queue`) and the judge view in the read
@@ -307,8 +298,8 @@ criterion shown and writes free notes, which doc-trial later groups into failure
   (`queueHeader`) holds the `R` hint and three neutral Tags: `<read> of <target>`, `<count> kinds` (`1 kind`;
   `no kinds yet` before the first grouping) and, once grouped, `<n> added in the last 10`.
   - A row (`queueRow`) shows the id, `wrong` (`error` Tag), `fine` (`success` Tag) or `—` for an example not read
-    yet, and the first line of its task. A private row shows the lock Icon and a neutral `private` Tag in place of
-    its task line. The cursor row carries its cursor prompt.
+    yet, and the first line of its task. A private row shows the lock Icon and a neutral `private` Tag, and draws
+    no task line. The cursor row carries its cursor prompt.
   - The cursor starts on the first example not read yet.
 - **The read view** draws `judgeHead` and `conversation` for the cursor queue example, built with no criterion: no
   grading block, no `look here`, nothing dimmed, and no judge text. Under it, `readAnswers`:
@@ -322,25 +313,24 @@ criterion shown and writes free notes, which doc-trial later groups into failure
 
 ## States
 
-The criteria pane's status line and each pane's empty line, verbatim. The rows marked † are planned in
-`labels-view`, not built yet.
+The criteria pane's status line and each pane's empty line, verbatim.
 
 | State | Where | Copy |
 |---|---|---|
 | unbound | criteria status, other panes empty | `No plugin binds Labels: add a "labels" section to a plugin's auri.json.`, then the pick's problem line when it has one |
 | loading | criteria status | `Reading the labels…` |
 | refused | criteria status, in `error` tone, over the last criteria read | `<problem>`, then the `R` hint |
-| no criteria | criteria pane, under the Read row† | `The suite has no criteria.` |
+| no criteria | criteria pane, under the Read row | `The suite has no criteria.` |
 | examples being read | examples pane | `Reading examples…` |
 | examples read failed | examples pane | `<problem>` |
 | no examples | examples pane | `No examples are cut for <criterion>.` |
 | filtered to none | examples pane | `No examples match these filters.`, then the `t` hint |
-| queue being read† | queue pane | `Reading the read queue…` |
-| queue read failed† | queue pane | `<problem>` |
-| empty queue† | queue pane | `The read queue is empty.` |
-| no example picked | judge, read† | `Pick an example.` |
-| example being read | judge, read† | `Reading the example…` |
-| example read failed | judge, read† | `<problem>` |
+| queue being read | queue pane | `Reading the read queue…` |
+| queue read failed | queue pane | `<problem>` |
+| empty queue | queue pane | `The read queue is empty.` |
+| no example picked | judge, read | `Pick an example.` |
+| example being read | judge, read | `Reading the example…` |
+| example read failed | judge, read | `<problem>` |
 | no moment | grading block | `No call or form in this example matches where this criterion looks.` |
 
 ## Privacy

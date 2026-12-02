@@ -741,7 +741,8 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   item as a Card headed `You · turn <t>`, messages as prose, each run of other calls as one step line, a focus call as
   its own tool row, a form as read-only question cards, and `Turn ended · <S> steps` before the final message; a
   moment carries the `accent` inset edge and an `accent` `look here` Tag, an item the judge does not read draws in
-  `fg-tertiary` with a neutral `judge doesn't read` Tag, and the moment `Ctrl+h`/`Ctrl+l` or a pin went to carries the
+  `fg-tertiary` with a neutral `judge doesn't read` Tag (the opening task, turn 1's prompt, counts as judged, since the judge
+  reads it in its own task slot), and the moment `Ctrl+h`/`Ctrl+l` or a pin went to carries the
   cursor ring. The answers, in the forms' choice-row look under `Your answer`: Yes, No, Doesn't apply and Bad example,
   each its key, its label and its one-line meaning, the current answer selected (`Bad example · <reason>` on a bad
   answer, the `keep` hint while it waits to be re-confirmed); under them the bad-example reason pick (four numbered
