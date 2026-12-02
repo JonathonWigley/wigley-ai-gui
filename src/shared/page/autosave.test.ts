@@ -4,6 +4,7 @@ import { type DraftRevisions, saveLabel, startAutosave } from './autosave';
 
 interface TestDraft extends DraftRevisions {
   id: string;
+  body: string;
 }
 
 type Teardown = 'subscription' | 'pageHide';
@@ -30,6 +31,7 @@ function autosaveOf(throwing: Teardown | null) {
     savingRevision: null,
     savedRevision: 1,
     saveError: null,
+    body: 'body',
   };
   const autosave = startAutosave<TestDraft, string>({
     subscribe: () => teardown('subscription'),
@@ -81,6 +83,122 @@ describe('startAutosave after dispose', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(calls).toEqual(['subscription disposed', 'pageHide disposed']);
+    },
+  );
+});
+
+// Unsaved draft `d1` at revision 2 with `body`.
+function unsavedDraft(body = 'typed'): TestDraft {
+  return {
+    id: 'd1',
+    revision: 2,
+    savingRevision: null,
+    savedRevision: 1,
+    saveError: null,
+    body,
+  };
+}
+
+// Autosave over drafts the test sets with `change`, which also sets the kept
+// drafts and reports the change. Each save waits in `saves` for the test to
+// settle it; each save action and log line is recorded in `calls`.
+function liveAutosave() {
+  let drafts: TestDraft[] = [];
+  let kept: TestDraft[] = [];
+  let listener: () => void = () => undefined;
+  const calls: string[] = [];
+  const saves: { body: string; settle: PromiseWithResolvers<void> }[] = [];
+  const clock = fakeTimers();
+  startAutosave<TestDraft, string>({
+    subscribe: (next) => {
+      listener = next;
+      return { dispose: () => undefined };
+    },
+    drafts: () => drafts,
+    keptDrafts: () => kept,
+    idOf: (each) => each.id,
+    bodyOf: (each) => each.body,
+    saveStarted: (id, revision) => calls.push(`started ${id} r${revision}`),
+    saveFinished: (id, revision, error) =>
+      calls.push(`finished ${id} r${revision}: ${error}`),
+    save: (_id, body) => {
+      const settle = Promise.withResolvers<void>();
+      saves.push({ body, settle });
+      return settle.promise;
+    },
+    delayMs: () => 500,
+    onPageHide: () => ({ dispose: () => undefined }),
+    timers: clock.timers,
+    log: (message) => calls.push(`log ${message}`),
+  });
+  const change = (next: TestDraft[], nextKept: TestDraft[] = []) => {
+    drafts = next;
+    kept = nextKept;
+    listener();
+  };
+  return { change, calls, saves, ...clock };
+}
+
+describe('startAutosave when a draft leaves', () => {
+  // Breaks if a form moved to another session drops what was typed inside
+  // the autosave delay from main, or a draft closed for good saves.
+  it.each<{ row: string; kept: TestDraft[]; bodies: string[] }>([
+    { row: 'kept unsaved', kept: [unsavedDraft('typed')], bodies: ['typed'] },
+    { row: 'not kept', kept: [], bodies: [] },
+    {
+      row: 'kept but saved',
+      kept: [{ ...unsavedDraft(), savedRevision: 2 }],
+      bodies: [],
+    },
+  ])('saves its kept edits at once ($row)', ({ kept, bodies }) => {
+    const { change, calls, saves, armed } = liveAutosave();
+    change([unsavedDraft()]);
+
+    change([], kept);
+
+    expect({
+      bodies: saves.map((each) => each.body),
+      calls,
+      armed: armed.size,
+    }).toEqual({ bodies, calls: [], armed: 0 });
+  });
+
+  // Breaks if a save of the closed instance marks the draft shown again under
+  // its id saved, or a failed one blocks the new instance's save.
+  it.each<{ row: string; fails: boolean; calls: string[] }>([
+    {
+      row: 'succeeded',
+      fails: false,
+      calls: ['started d1 r2', 'started d1 r2'],
+    },
+    {
+      row: 'failed',
+      fails: true,
+      calls: [
+        'started d1 r2',
+        'log draft not saved for d1: disk full',
+        'started d1 r2',
+      ],
+    },
+  ])(
+    'reports none of its saves to the draft shown again ($row)',
+    async ({ fails, calls: expected }) => {
+      const { change, calls, saves, fireAll } = liveAutosave();
+      change([unsavedDraft()]);
+      fireAll();
+
+      change([]);
+      const [first] = saves;
+      if (fails) {
+        first.settle.reject(new Error('disk full'));
+      } else {
+        first.settle.resolve();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      change([unsavedDraft()]);
+      fireAll();
+
+      expect(calls).toEqual(expected);
     },
   );
 });

@@ -71,6 +71,9 @@ export interface AutosaveDeps<Draft extends DraftRevisions, Body> {
   subscribe(listener: () => void): Disposable;
   // The open drafts now, read after each change `subscribe` reports.
   drafts(): readonly Draft[];
+  // The drafts that left `drafts` with edits the caller keeps, such as a form
+  // closed to show again elsewhere; none when absent.
+  keptDrafts?(): readonly Draft[];
   idOf(draft: Draft): string;
   bodyOf(draft: Draft): Body;
   // Each dispatches the caller's own save action for draft `id`.
@@ -95,24 +98,45 @@ interface PendingSave {
 // Saves a draft once its edits pause for `delayMs`. A save is in flight until
 // `save` settles; a failed one leaves the draft unsaved with its message, and
 // the next edit schedules a save again. On page hide every unsaved draft saves
-// at once, `save` called inside the listener. Its `Disposable` clears every
-// scheduled save, the subscription and the page hide listener; a save still in
-// flight then logs and reports nothing when it settles.
+// at once, `save` called inside the listener. A draft that leaves `drafts`
+// unsaved saves at once when `keptDrafts` holds it, and the saves of each
+// instance of a draft, from when autosave first sees it until it leaves
+// `drafts`, report only to that instance: a draft shown again under its id
+// hears nothing of them. Its `Disposable` clears every scheduled save, the
+// subscription and the page hide listener; a save still in flight then logs
+// and reports nothing when it settles.
 export function startAutosave<Draft extends DraftRevisions, Body>(
   deps: AutosaveDeps<Draft, Body>,
 ): Disposable {
   const pending = new Map<string, PendingSave>();
+  // One token per draft instance, by draft id.
+  const instances = new Map<string, object>();
   let isDisposed = false;
+  const instanceOf = (id: string): object => {
+    const known = instances.get(id);
+    if (known !== undefined) {
+      return known;
+    }
+    const instance = {};
+    instances.set(id, instance);
+    return instance;
+  };
+  const save = (id: string) => {
+    const instance = instanceOf(id);
+    const isCurrent = () => instances.get(id) === instance;
+    void saveDraft(deps, pending, id, () => isDisposed, isCurrent);
+  };
   const subscription = deps.subscribe(() => {
     const drafts = deps.drafts();
-    for (const [id, entry] of pending) {
-      if (!drafts.some((draft) => deps.idOf(draft) === id)) {
-        cancel(deps.timers, entry);
-        pending.delete(id);
+    const ids = new Set(drafts.map((draft) => deps.idOf(draft)));
+    for (const id of instances.keys()) {
+      if (!ids.has(id)) {
+        leave(deps, pending, instances, id, () => isDisposed);
       }
     }
     for (const draft of drafts) {
       const id = deps.idOf(draft);
+      instanceOf(id);
       const entry = pending.get(id);
       const isUnsaved = saveState(draft) === 'unsaved';
       const isHandled = entry?.revision === draft.revision;
@@ -122,10 +146,7 @@ export function startAutosave<Draft extends DraftRevisions, Body>(
       if (entry !== undefined) {
         cancel(deps.timers, entry);
       }
-      const handle = deps.timers.set(
-        () => void saveDraft(deps, pending, id, () => isDisposed),
-        deps.delayMs(),
-      );
+      const handle = deps.timers.set(() => save(id), deps.delayMs());
       pending.set(id, { revision: draft.revision, handle });
     }
   });
@@ -139,7 +160,7 @@ export function startAutosave<Draft extends DraftRevisions, Body>(
       if (entry !== undefined) {
         cancel(deps.timers, entry);
       }
-      void saveDraft(deps, pending, id, () => isDisposed);
+      save(id);
     }
   });
   return {
@@ -157,11 +178,40 @@ export function startAutosave<Draft extends DraftRevisions, Body>(
   };
 }
 
+// Ends the instance of draft `id`, which left `drafts`: its scheduled save is
+// cleared, and its kept edits, when unsaved, save at once and report nothing.
+function leave<Draft extends DraftRevisions, Body>(
+  deps: AutosaveDeps<Draft, Body>,
+  pending: Map<string, PendingSave>,
+  instances: Map<string, object>,
+  id: string,
+  isDisposed: () => boolean,
+) {
+  instances.delete(id);
+  const entry = pending.get(id);
+  if (entry !== undefined) {
+    cancel(deps.timers, entry);
+    pending.delete(id);
+  }
+  const kept = deps.keptDrafts?.().find((draft) => deps.idOf(draft) === id);
+  if (kept === undefined || saveState(kept) !== 'unsaved') {
+    return;
+  }
+  void deps.save(id, deps.bodyOf(kept)).catch((error) => {
+    if (!isDisposed()) {
+      deps.log(`draft not saved for ${id}: ${errorText(error)}`);
+    }
+  });
+}
+
+// `isCurrent` says whether the instance the save started for is still the
+// draft's: a later one hears nothing of it.
 async function saveDraft<Draft extends DraftRevisions, Body>(
   deps: AutosaveDeps<Draft, Body>,
   pending: Map<string, PendingSave>,
   id: string,
   isDisposed: () => boolean,
+  isCurrent: () => boolean,
 ) {
   pending.delete(id);
   const draft = deps.drafts().find((candidate) => deps.idOf(candidate) === id);
@@ -178,6 +228,9 @@ async function saveDraft<Draft extends DraftRevisions, Body>(
     }
     const message = errorText(error);
     deps.log(`draft not saved for ${id}: ${message}`);
+    if (!isCurrent()) {
+      return;
+    }
     // An edit made during the save has its own save scheduled already.
     if (!pending.has(id)) {
       pending.set(id, { revision, handle: null });
@@ -185,7 +238,7 @@ async function saveDraft<Draft extends DraftRevisions, Body>(
     deps.saveFinished(id, revision, message);
     return;
   }
-  if (!isDisposed()) {
+  if (!isDisposed() && isCurrent()) {
     deps.saveFinished(id, revision, null);
   }
 }

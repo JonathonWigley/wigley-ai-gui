@@ -18,12 +18,14 @@ export interface RoundAutosaveDeps {
 }
 
 // Saves a round's answers once its edits pause for `delayMs`, each round a
-// draft of the shared autosave.
+// draft of the shared autosave; a round closed with unsaved edits it keeps
+// saves at once.
 export function startRoundAutosave(deps: RoundAutosaveDeps): Disposable {
   const { store } = deps;
   return startAutosave({
     subscribe: (listener) => store.subscribe(listener),
     drafts: () => store.get().forms,
+    keptDrafts: () => store.get().closedUnsaved,
     idOf: (round) => round.formId,
     bodyOf: buildBody,
     saveStarted: (roundId, revision) =>

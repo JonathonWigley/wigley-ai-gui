@@ -210,6 +210,7 @@ export const primerPagePart: PagePart<typeof primerManifest> = {
     const autosave = startAutosave({
       subscribe: (listener) => store.subscribe(listener),
       drafts: () => store.get().forms,
+      keptDrafts: () => store.get().closedUnsaved,
       idOf: (primer) => primer.formId,
       bodyOf: buildBody,
       saveStarted: (primerId, revision) =>

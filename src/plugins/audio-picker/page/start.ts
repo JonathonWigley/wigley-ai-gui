@@ -216,6 +216,7 @@ export function createAudioPickerPagePart(
       const autosave = startAutosave({
         subscribe: (listener) => store.subscribe(listener),
         drafts: () => store.get().forms,
+        keptDrafts: () => store.get().closedUnsaved,
         idOf: (picker) => picker.formId,
         bodyOf: buildBody,
         saveStarted: (formId, revision) =>

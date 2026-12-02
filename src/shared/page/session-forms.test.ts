@@ -239,6 +239,16 @@ describe('the session form queue', () => {
       closedUnsaved: [],
     },
     {
+      case: 'a save in flight stays with the closed form',
+      before: { ...unsaved, savingRevision: 3 },
+      actions: [
+        { type: 'formClosed', formId: 'a1' },
+        { type: 'formShown', form: movedA1 },
+      ],
+      forms: [{ ...unsaved, sessionId: 't', ownerSessionId: 't' }],
+      closedUnsaved: [],
+    },
+    {
       case: 'a saved form comes back as shown',
       before: saved,
       actions: [

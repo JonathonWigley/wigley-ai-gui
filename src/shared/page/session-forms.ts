@@ -57,7 +57,7 @@ export interface SessionFormsState<
   confirmReturnView: FormView | 'review';
   // The forms a `formClosed` removed with edits not saved and no send under
   // way, since the last `formShown`; a `formShown` of one of them keeps its
-  // edits.
+  // edits. Autosave's `keptDrafts` fits: each saves at once as it closes.
   closedUnsaved: Form[];
 }
 
@@ -378,7 +378,9 @@ function showForm<Form extends SessionForm, FormView extends string>(
 }
 
 // The form `closedUnsaved` holds under the restored form's id, with the
-// restored form's session, owner and label; else the restored form.
+// restored form's session, owner and label and no save in flight, since
+// autosave reports the closed instance's saves to it no more; else the
+// restored form.
 function keptEdits<Form extends SessionForm>(
   state: SessionFormsState<Form, string>,
   restored: Form,
@@ -390,7 +392,14 @@ function keptEdits<Form extends SessionForm>(
     return restored;
   }
   const { sessionId, ownerSessionId, label } = restored;
-  return { ...carried, sessionId, ownerSessionId, label, sending: null };
+  return {
+    ...carried,
+    sessionId,
+    ownerSessionId,
+    label,
+    sending: null,
+    savingRevision: null,
+  };
 }
 
 // A form closed with edits not saved joins `closedUnsaved`, unless it closed
