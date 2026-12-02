@@ -1,6 +1,6 @@
 # 19 — Chatroom message hierarchy
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · it adds a refusal rule to every agent post, across rooms, over another plugin's state, and a wrong rule
 cuts sessions off from the session they must reach
@@ -174,3 +174,5 @@ finds nothing
 Commit:    one commit for the group
 
 ## Proof
+
+Commit f13e3eee · proof: diff read against Produces (ReportingLines, reportingRefusal in reporting-lines.ts, checked last in checkedPost); wave 6 typecheck clean; 211 chatroom tests pass · concerns: ReportingLines doc comment reworded to name no role; oxfmt may reflow test lines (lint:fix at the gate); CHANGELOG, README and AGENTS.md lines left to task 10

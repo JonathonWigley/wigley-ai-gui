@@ -1,6 +1,6 @@
 # 16 — Hook points on the presenter route
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · it changes the `PresenterRoute` contract that sessions, forms, primer, the audio picker and managers all
 read, and moves the stop report's text onto a hook list another task (17, 18) extends
@@ -189,3 +189,5 @@ Done when: compiles (`npm run typecheck`), `npm run lint` passes, the tests abov
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 67248ad1 · proof: diff read: PresenterRoute {presentIn, reviews, hooks}, hookLines, createManagerHooks, stop report via turn-end hooks; wave 6 typecheck clean; golden regenerated; forms, managers, sessions, primer, audio-picker tests pass · concerns: PresenterHook.line takes PresenterHookEvent & {stop: P}, since Extract over the two-point form stop gives never; hookLines calls each hook through one cast; the answers-switch-off answer_round row dropped as a duplicate; managers design.md lines 8 and 84 stale (task 11)

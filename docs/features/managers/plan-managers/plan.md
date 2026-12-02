@@ -344,8 +344,8 @@ Critical path: 03 → 06 → 07 → 13 → 14 → 10 → 11 → 12 (02 → 05 �
 
 ### Wave 6
 - [ ] [Slim worker rows](15-slim-worker-rows.md) — after 07, 14
-- [ ] [Manager hook points](16-manager-hook-points.md) — after 13, 14
-- [ ] [Chatroom reporting lines](19-chatroom-hierarchy.md) — after 08
+- [x] [Manager hook points](16-manager-hook-points.md) — after 13, 14
+- [x] [Chatroom reporting lines](19-chatroom-hierarchy.md) — after 08
 
 ### Wave 7
 - [ ] [First render sign-off](09-render-signoff.md) — after 04, 07, 15 (second render: slim worker rows)
@@ -382,6 +382,8 @@ Review base: ded611a0
 - 08 · standard · dbd239bd, 77195c19 · diff read: BoardRow.manager, BoardInputs.managers, managerNames from managers.state, refreshEveryRoom; worker fixed 1 test row type; wave 3 typecheck clean; worker ran src/plugins/chatroom tests (455 pass) · concerns: managersStateSlot published in the test harness without the owning plugin declared — passed
 - 13 · deep · 9e9c853a · diff read via report and targeted tests: stop-reports.ts, closeRefusal, turnFinished wiring, reads.main forms+workflow; typecheck clean; managers, session-list and forms main tests pass (851) · concerns: titleOf returns an empty label rather than the row id; cutToCodePoints moved to src/shared (forms import lines changed); test rows m/w not m1/w1
 - 14 · deep · 6be57eff · diff read: pickControl in chat contract, chat-sessions and start; createManagerControls wired to the tag, turnFinished and chat.controls; typecheck clean; managers and chat tests 2849 pass · concerns: AGENTS.md chat exports line lacks pickControl (task 10); long lines for lint:fix; flush timing assumptions in pickControl and restart tests; finished applies without re-checking activity (decision 12 as written); also fixed task 01's saved-session test that skipped restore
+- 19 · hard · f13e3eee · diff read against Produces (ReportingLines, reportingRefusal in reporting-lines.ts, checked last in checkedPost); wave 6 typecheck clean; 211 chatroom tests pass · concerns: ReportingLines doc comment reworded to name no role; oxfmt may reflow test lines (lint:fix at the gate); CHANGELOG, README and AGENTS.md lines left to task 10
+- 16 · deep · 67248ad1 · diff read: PresenterRoute {presentIn, reviews, hooks}, hookLines, createManagerHooks, stop report via turn-end hooks; wave 6 typecheck clean; golden regenerated; forms, managers, sessions, primer, audio-picker tests pass · concerns: PresenterHook.line takes PresenterHookEvent & {stop: P}, since Extract over the two-point form stop gives never; hookLines calls each hook through one cast; the answers-switch-off answer_round row dropped as a duplicate; managers design.md lines 8 and 84 stale (task 11)
 ### Contract changes
 - 13: stopReportText gains a required flow: Pick<SessionFlow,'workflow'|'stage'> | null field for the workflow line; no other task calls it.
 ### Rulings
@@ -403,5 +405,7 @@ Review base: ded611a0
 - Message hierarchy (Harness 3633, 3638): the chatroom refuses a post outside the sender's hierarchy and names who to send it to. Allowed: a subagent to the main agent that started it; a worker to its manager and to workers of the same manager; a manager to its workers, other managers and the user. Decided: a session with no manager keeps today's free addressing, its subagents still only to it (Harness's reading, taken). New task 19, built in this plan.
 - Q2 of 3438 (Harness 3464): new task 18, the risky-command exemption for clear-and-make on a manager's own linked worker at planReady.
 - Decisions Store 94/108: the decision command list is final (wigley-agents/tools/decision/README.md, branch decisions-store); task 10's ledger section uses it.
+- 19: the ReportingLines comment names no role (boundary rule) in place of naming managers.state · group 19
+- 16 contract change: PresenterHook.line(event: PresenterHookEvent & { stop: P }) in place of Extract<PresenterHookEvent, { stop: P }>, which is never for before-user and after-user; consumers 17, 18, 21 write hooks the same way · group 16
 ### Review rounds
 ### Test gate
