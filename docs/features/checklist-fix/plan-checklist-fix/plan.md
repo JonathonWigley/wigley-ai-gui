@@ -1,0 +1,217 @@
+# Checklist fix — plan
+
+Feature: session task lists (the checklist) · Implements: none · Ticket: none
+Target: `wigley-ai-gui` `main` (branch `checklist-fix`), and `ai` `main` for tasks 01, 03 and 06 · Written: 2026-12-02
+
+REQUIRED SUB-SKILL: Use wigley:make to implement this plan
+
+## Goal
+
+Make the session task list tell the truth and nag only when it should, then move it onto the common `intake` method.
+
+1. Five drawing defects (from the task-list study of 2026-12-02, 101 app sessions):
+   - A1: an item in progress draws as pending on every stage that lacks `runsTasks`.
+   - A2: an in-progress plan task outside the current wave draws as pending.
+   - A3: a workflow claim empties the list but leaves `checklistReported` set, so the gate, the reminder and the
+     re-show stay off for the new task.
+   - A4: a `/clear` keeps the old list and its sent flag.
+   - A5: in a plan run, the pane shows the plan while the reminder and re-show read the agent's own list.
+2. The turn-end reminder fires only after a turn that did work and left the list untouched, and names the item in
+   progress.
+3. The session list becomes an `intake` ledger of kind `session`, written with `intake task …` shell calls and drawn
+   by the app; `set_workflow_checklist` is removed.
+
+## Architecture
+
+Systems touched:
+
+- **workflow plugin** (`src/plugins/workflow/`): `flow.ts` (the fold), `contract.ts`, the side pane's
+  `page/workflow-view.ts`, `declared/checklist-hook.ts` (the hook's answer), `main/turn-work.ts`,
+  `main/checklist-tool.ts` (removed in 07), `main/start.ts` (wiring).
+- **sessions plugin**: `ContributeToolsOptions` gains `turnRoles`; sessions main answers `turnRoleOf`.
+- **claude-code adapter**: `toolStarted` carries the bare app tool name.
+- **Every tool contributor** marks its reporting and waiting tools.
+- **auri agent plugin**: `scripts/checklist/hook.py` (edit, stop, compact), its tests, the `workflows-and-checklist`
+  and `managing-workers` skills.
+- **shared intake reader** (`src/shared/intake/`, new): runs `intake` and parses its JSON.
+- **`ai` repo**: `wigley-agents/tools/intake/` gains the `session` kind and `intake task`; the wigley marketplace's
+  `auri.json` drops `runsTasks`; its skills and the `workflow-gate` test switch from `set_workflow_checklist` to
+  `intake task`.
+
+## Preconditions
+
+Re-run each by `wigley:make` before the first subagent starts.
+
+| Claim | Command | At plan time |
+|---|---|---|
+| The `intake` command is on `ai` origin/main | `git -C ~/Documents/ai fetch -q && git -C ~/Documents/ai show origin/main:wigley-agents/tools/intake/intake \| grep -c '^LEDGER_KIND = "domain"'` | `1` |
+| `intake` has no `session` kind yet | `git -C ~/Documents/ai show origin/main:wigley-agents/tools/intake/intake \| grep -c 'session'` (measured at plan time, re-verify) | only `--session` of `intake ledger` |
+| `commit_write` is the one write path | `git -C ~/Documents/ai show origin/main:wigley-agents/tools/intake/intake \| grep -n '^def commit_write\|^def run_write'` | both present |
+| `runsTasks` is read in these app files only | `git -C <app tree> grep -n runsTasks origin/main -- src agent-plugin` | `contract.ts`, `workflow-view.ts`(+test), `build-page.ts`(+test), `workflows-reader.ts`, `fixtures/sample-auri.json`, `contracts/contributions.ts`, `shared/contributions-schema.ts` |
+| The marketplace `auri.json` sets `runsTasks` on 4 stages | `git -C ~/Documents/ai show origin/main:wigley-ai-marketplace/plugins/wigley/auri.json \| grep -c runsTasks` | `4` |
+| Only the Claude adapter emits `toolStarted` | `git -C <app tree> grep -n "type: 'toolStarted'" origin/main -- src ':!*.test.ts'` | `stream-decoder.ts`, `preview-agent-events.ts`, `fake-agent-harness.ts` |
+| Managers Gaps Plan's Manager flow and intake reader | `git -C <app tree> show origin/main:src/plugins/managers/main/intake-state.ts` and `git -C <app tree> grep -n 'MANAGER_WORKFLOW\|base:' origin/main -- src/plugins/workflow/contract.ts` | absent: not landed. Tasks 04 and 05 branch on this (see each) |
+
+## Docs written ahead
+
+Committed on `checklist-fix` in the commit "Docs ahead of checklist-fix plan". Each marks what is not built yet as
+"planned in `checklist-fix`, not built yet":
+
+- `docs/features/workflow/design.md` — the conversation-cleared signal, a claim clearing `checklistReported`, the
+  running state on every stage and group, the plan as the one list in a plan run, the checklist hook bullet (the
+  list it reads, the base fallback and `tracksChecklist`, the reminder rule and its roles, naming the item in
+  progress).
+- `docs/features/feature-contributions/design.md` — the `runsTasks` row marked removed.
+- `agent-plugin/skills/writing-auri-json/SKILL.md` — the `runsTasks` row marked removed.
+- `agent-plugin/skills/workflows-and-checklist/SKILL.md` — a claim or `/clear` starts a new list, a plan run's one
+  list, the manager bullet, the turn-end reminder.
+- `docs/features/followups.md` — the edit gate's Bash gap.
+
+Not written ahead, by decision: the `ai` repo's docs (the intake README, the wigley skills). That repo's `main` is
+what every session reads, so they change in the tasks that build what they describe (03, 06). The wave-3 rewrite of
+`workflows-and-checklist` and the README is task 07's, since it describes the removal of a tool sessions still call
+until then.
+
+## Mandatory Reads
+
+- `wigley-ai-gui` `AGENTS.md`: § Architecture (plugin layout, contracts, layers), § README, changelog and boundary,
+  § Running and testing (`npm test`, `npm run lint`, `npm run selftest -- --plugin <id>`), § Review.
+- `~/wigley-agents/WigleyRepos.md` (both repos are wigley repos: worktree, then `wigley-push`).
+- `~/Documents/ai/wigley-ai-marketplace/AGENTS.md` (tasks 01 and 06).
+- `~/Documents/ai/wigley-agents/tools/intake/README.md` (tasks 03, 05, 06, 07).
+- `docs/features/workflow/design.md` § the checklist and the checklist hook bullets (every app task).
+
+## Design Overview
+
+### After-state flow
+
+```
+agent ──Bash: intake task add|start|done|drop|batch──▶ ~/.local/state/intake/sessions/<row>.jsonl
+                                                              │ (file watch, task 07)
+                                                              ▼
+            shared intake reader: `intake task show --session <row> --json`
+                                                              │
+                                                              ▼
+ workflow main ── signal tasksRead / tasksChanged ──▶ foldFlow ──▶ SessionFlow.checklist (+ ids, notes)
+       ▲                                                      │
+       │ toolStarted{appTool} → turnRoleOf → TurnWork          ├──▶ page: side pane (running on every stage/group)
+       │ chat.sessionCleared → conversationCleared             └──▶ workflow.checklist hook reply
+       │ skillStarted → claim (resets checklistReported)              {reported, open, items, step,
+                                                                        tracked, remind, running}
+                                                                             │
+                                                         hook.py edit / stop / compact prints it
+```
+
+In a plan run (a plan read), the hook's list is the plan's tasks, not the ledger.
+
+### Decisions
+
+Settled with Harness (form 1, #4402) and as Decided notices:
+
+1. **Running draws on every stage and in every group** (A1, A2). An open item marked running, else the first open
+   item not marked `running: false`, draws `busyStatus(flow)`: running while a turn or subagent runs, else paused.
+   `runsTasks` is removed from the declared stage contract, the schema, the reader, the sample and the marketplace
+   `auri.json` (no backwards compatibility: the user is the only user). A plan task reading `Status: in progress`
+   draws the same state in any wave.
+2. **A claim clears `checklistReported`** (A3), every claim, an own claim included. A read plan still counts as
+   sent.
+3. **`/clear` starts a new list** (A4): a new signal `conversationCleared`, from `chat.sessionCleared`, sets
+   `checklist` to null and `checklistReported` to false. `cleared` (from `sessions.hostSessionChanged`) stays as it
+   is, since it also fires on other host id moves.
+4. **One list in a plan run** (A5, Q1): once a plan is read (`flow.plan?.reported === true` with progress), the
+   hook's items are the plan's tasks, and a `set_workflow_checklist` call answers that the plan is the list and folds
+   nothing.
+5. **Reminder only after a working turn that left the list untouched.** `remind` is true when the hook answers
+   `stop` and the main agent's turn ran at least one tool call whose role is `work`, the turn changed no list, the
+   last role-bearing main tool call was not `waitsOnUser`, the list is tracked and has open items. A reply with no
+   tool call is no work here (unlike `TurnWork.worked`, which still drives `unclaimedWork`).
+6. **Tool roles come from the contributor.** `ContributeToolsOptions.turnRoles` maps a tool name to `reports` or
+   `waitsOnUser`; left out is `work`. The Claude adapter adds `appTool` (the bare name) to `toolStarted` when the
+   tool is one of the app's own MCP tools (`claudePluginToolName`'s prefix). Host tools (Bash, Edit, Agent, …) are
+   always `work`.
+7. **The reminder names the item in progress**: `item <n> "<text>" is in progress` when one is running, else the
+   open count.
+8. **The manager seam** (Managers Gaps Plan, #347): the workflow that decides tracking is the claimed run's
+   (`flow.workflow` when it is not the Checklist flow), else `flow.base?.workflow`, else the Checklist flow.
+   `MainWorkflow.tracksChecklist?: false` turns off the gate, the reminder and the re-show. Whichever plan lands
+   second sets `tracksChecklist: false` on `MANAGER_WORKFLOW` and writes the base fallback (task 04's branch).
+9. **The per-item method** (Q2): an `intake` ledger of kind `session` per app session, outside git, under
+   `INTAKE_SESSIONS_ROOT` (default `~/.local/state/intake/sessions/`), file `<row id>.jsonl`. `intake task`
+   subcommands change it, `batch` takes several ops on stdin. Domain ledgers and their JSON v1 output stay
+   byte-identical. `set_workflow_checklist` is removed.
+10. **The edit gate's Bash gap is a follow-up** (written ahead to `docs/features/followups.md`).
+11. **The intake reader is shared** (`src/shared/intake/`), so the managers plugin and workflow parse one way. If
+    Managers Gaps Plan's `intake-state.ts` is on main when task 05 runs, 05 lifts its parsers and runner there and
+    points managers at them; otherwise 05 writes the module and Managers Gaps rebases onto it.
+
+### Out of scope
+
+- Gating Bash edits (follow-up, written ahead).
+- Removing old session ledgers or any ledger cleanup (follow-up from task 07).
+- The Initiatives section and the Manager flow (Managers Gaps Plan).
+- `batch` for domain ledgers.
+
+## File Structure
+
+### Shared names
+
+| Name | Where | Produced by | Used by |
+|---|---|---|---|
+| `type TurnRole = 'work' \| 'reports' \| 'waitsOnUser'` | `src/plugins/sessions/contract.ts` | 02 | 02, 04 |
+| `ContributeToolsOptions.turnRoles?: Readonly<Record<string, Exclude<TurnRole, 'work'>>>` | same | 02 | 02, 07 |
+| `SessionsMainExports.turnRoleOf(appTool: string): TurnRole` | same | 02 | 02 |
+| `toolStarted.appTool?: string` | `src/contracts/agent.ts` | 02 | 02 |
+| `TurnWork.reminderDue(sessionId): boolean`, `TurnWork.touchList(sessionId): void` | `src/plugins/workflow/main/turn-work.ts` | 02 | 04, 07 |
+| `busyStatus(flow)` (exists) | workflow page | — | 01 |
+| `MainWorkflow.tracksChecklist?: false` | `src/plugins/workflow/contract.ts` | 04 | 04 |
+| `WorkflowSignal { type: 'conversationCleared' }` | same | 04 | 04, 07 |
+| `ChecklistHookReply` gains `tracked: boolean`, `remind: boolean`, `running: { number: number; text: string } \| null` | `declared/checklist-hook.ts` | 04 | 04, 07 |
+| `ChecklistItem` gains `id?: string`, `note?: string` | `src/plugins/workflow/contract.ts` | 07 | 07 |
+| `intake task show --json` → `{"version":1,"ledger":<row>,"kind":"session","items":[{"id","text","state","note","updated"}]}` | `ai`: `wigley-agents/tools/intake/intake` | 03 | 05, 07 |
+| `intake task path --session <row>` → the ledger's absolute path | same | 03 | 05, 07 |
+| `readSessionTasks(run, rowId): Promise<SessionTask[]>`, `sessionLedgerPath(run, rowId): Promise<string>`, `interface SessionTask { id; text; state: 'pending'\|'in progress'\|'done'\|'dropped'; note: string \| null; updated: string }` | `src/shared/intake/session-tasks.ts` | 05 | 07 |
+| `PlatformPrograms.intake` | `src/contracts/platform.ts` | 05 | 05, 07 |
+| `WorkflowSignal { type: 'tasksChanged'; items: readonly ChecklistItem[]; live: boolean }` (replaces `checklistReported`) | `src/plugins/workflow/contract.ts` | 07 | 07 |
+| `SessionFlow.taskLedger: readonly ChecklistItem[] \| null`, `SessionFlow.settledTaskIds: readonly string[]` | same | 07 | 07 |
+| `ChecklistHookReply.running` gains `id: string \| null` | `declared/checklist-hook.ts` | 07 | 07 |
+
+### Boundary rules
+
+- `src/shared/intake` is a new shared layer: task 05 adds it to `check-layers.mts` beside `src/shared/paths` and
+  `src/shared/followups`, allowed in every plugin root, `main/` and `page/`.
+- workflow main reads tool roles only through sessions' exported `turnRoleOf`; no plugin imports another's tool
+  list.
+
+## Tasks
+
+> `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
+> task document in the same change. The run is done when every box is ticked.
+
+Critical path: 02 → 04 → 07 → 08
+
+### Wave 1
+- [ ] [Running state on every stage and group; runsTasks removed](01-running-everywhere.md)
+- [ ] [Tool turn roles and the reminder-due rule](02-turn-roles.md)
+- [ ] [intake: the session kind and `intake task`](03-intake-session-kind.md)
+
+### Wave 2
+- [ ] [One list, the claim and clear resets, and the reminder](04-one-list-and-reminder.md) — after 01, 02
+- [ ] [Shared intake reader](05-shared-intake-reader.md) — after 03
+- [ ] [wigley skills and the workflow-gate test on `intake task`](06-wigley-docs-intake-task.md) — after 03
+
+### Wave 3
+- [ ] [The session list from the ledger; set_workflow_checklist removed](07-ledger-list.md) — after 03, 04, 05
+
+### Wave 4
+- [ ] [Doc re-read](08-doc-re-read.md) — after 01, 03, 07
+- [ ] [Final verification](09-final-verification.md)
+
+## Run log
+
+Review base: <sha, written by wigley:make at preflight>
+
+### Groups
+### Contract changes
+### Rulings
+### Review rounds
+### Test gate
