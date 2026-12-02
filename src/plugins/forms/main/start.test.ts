@@ -1223,14 +1223,15 @@ const ANSWER_COPY = {
 };
 
 // The notice of forms' send about round `roundId` of the worker's round
-// FIRST_ROUND_ARGS, forms' review send number `sendNumber`.
+// FIRST_ROUND_ARGS, forms' review send number `sendNumber`, in the forms
+// start whose first random hex is 00000001 (the review hold's start id).
 function formNotice(
   roundId: string,
   sent: 'before-user' | 'after-user' | 'copy',
   sendNumber: number,
 ): MessageNotice {
   return {
-    id: `form:${roundId}:${sent}:${sendNumber}`,
+    id: `form:${roundId}:${sent}:00000001-${sendNumber}`,
     from: 'row-w title',
     kind: 'handoff',
     summary:

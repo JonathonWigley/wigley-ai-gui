@@ -765,15 +765,8 @@ Duplication and drift with no user-visible defect.
   ledgers, but the `run` over `intake` is a closure inside `createInitiativesWatch`. The Checklist Fix plan exports it
   when it needs it.
 - **Page pull-back routes match main's refusals** — *agent-ready*: a sent row still pulls back by click and Enter on
-  the page though main refuses it with a log, and the `chat.pullBackMessage` named command is not guarded by
-  `canPullBack`; `<Leader>cp` already skips sent rows. Align the routes with `pullsBack`.
-- **A failed first attach counts the replay once** — *agent-ready*: chat counts a replayed turn only when the row's
-  `processStarts` is 0 at its attach (`countsReplayedTurns`). A row first restored with a failed attach and attached
-  again later counts the first replay only, so its turn numbers can lag.
-- **An unhandled rejection in the forms start test** — *agent-ready*: `src/plugins/forms/main/start.test.ts` ends
-  `confirmsSlot_OpenConfirmAcrossARestart_StartClearsItsKey` with an unhandled `The session ended before the form was
-  answered…` from form-service `presentOpen`. Unchecked whether it predates the managers-gaps plan; handle the
-  rejection in the test's fake.
+  the page though main refuses it with a log (`already sent`); `pullBackQueued` gates only a row with a notice.
+  `<Leader>cp` already skips sent rows. Align the routes with `pullsBack`.
 - **Managers layout font nudges** — *agent-ready*: besides the worker chat's signed-off sizes, `layout.css` in
   `src/plugins/managers/layouts/default/` keeps other `± 1px` size and spacing nudges (about lines 12, 21,
   43-44, 173). Check each against the signed-off look in `docs/features/managers/mock.md`.

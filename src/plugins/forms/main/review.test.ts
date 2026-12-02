@@ -395,32 +395,32 @@ describe('reviewNotice', () => {
       given: 'a held round',
       sent: 'before-user',
       heading: 'Pick',
-      id: 'form:round-1:before-user:3',
+      id: 'form:round-1:before-user:run1-3',
       summary: 'form "Pick" waits for review',
     },
     {
       given: 'held answers',
       sent: 'after-user',
       heading: 'Pick',
-      id: 'form:round-1:after-user:3',
+      id: 'form:round-1:after-user:run1-3',
       summary: 'the user answered "Pick"',
     },
     {
       given: 'the answer copy',
       sent: 'copy',
       heading: 'Pick',
-      id: 'form:round-1:copy:3',
+      id: 'form:round-1:copy:run1-3',
       summary: 'the user answered "Pick"',
     },
     {
       given: 'a heading of 250 code points',
       sent: 'before-user',
       heading: '😀'.repeat(250),
-      id: 'form:round-1:before-user:3',
+      id: 'form:round-1:before-user:run1-3',
       summary: `form "${'😀'.repeat(199)}…" waits for review`,
     },
   ])('reviewNotice_Fields: $given', ({ sent, heading, id, summary }) => {
-    expect(reviewNotice('round-1', sent, 3, 'Worker title', heading)).toEqual({
+    expect(reviewNotice('round-1', sent, 'run1-3', 'Worker title', heading)).toEqual({
       id,
       from: 'Worker title',
       kind: 'handoff',
@@ -435,7 +435,10 @@ const PRESENT_IN = 'row-mgr';
 // A review hold over one route from OWNER to PRESENT_IN whose hand-offs each
 // resolve with turn 1, over `service`'s holds; `notices` records each
 // hand-off's notice id, `presented` each form `present` showed.
-function reviewHoldOf(service: Partial<AgentFormHolds<Round, FormBody>>) {
+function reviewHoldOf(
+  service: Partial<AgentFormHolds<Round, FormBody>>,
+  startHex = 'run1',
+) {
   const held = new Map<string, readonly HeldRound[]>();
   const notices: string[] = [];
   const logs: string[] = [];
@@ -496,6 +499,7 @@ function reviewHoldOf(service: Partial<AgentFormHolds<Round, FormBody>>) {
     },
     holds: () => holds,
     kinds: () => BUILT_IN_KINDS,
+    randomHex: () => startHex,
     savedPath: (roundId) => `/saved/${roundId}.json`,
     log: (message) => logs.push(message),
   });
@@ -528,6 +532,20 @@ function settle(): Promise<void> {
 }
 
 describe('createReviewHold', () => {
+  // Breaks if the send counter restarting with a forms start repeats a notice
+  // id chat already holds for the row's app run.
+  it('hold_AfterAFormsRestart_SendsANewNoticeId', async () => {
+    const first = reviewHoldOf({}, 'aaaa');
+    const second = reviewHoldOf({}, 'bbbb');
+
+    first.holdRound('f-1');
+    second.holdRound('f-1');
+    await settle();
+
+    expect(first.notices).toEqual(['form:f-1:before-user:aaaa-1']);
+    expect(second.notices).toEqual(['form:f-1:before-user:bbbb-1']);
+  });
+
   // Breaks if a release that throws escapes the turn end and leaves the
   // later holds of that turn held.
   it('release_Throws_LogsAndReleasesTheNextHold', async () => {

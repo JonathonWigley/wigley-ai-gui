@@ -366,7 +366,7 @@ interview on 2026-10-23; this file is the record of both.
     message's entry arrives with a delivery. When the row shows `idle` at that moment, or the entry comes with no
     delivery (a CLI with no lifecycle gives it at the write), it resolves with the number of the next turn that
     starts. It resolves null when the agent drops the message or the model never gets it (its entry arrives with delivery `notReceived`), its process ends before the message is taken in, the
-    row closes or clears, its write into the turn throws, or its queued row leaves the queue unsent (returned to the box or removed), and for a session chat does not hold. A message whose call resolved null because the agent dropped it, its process ended or its row cleared comes back nowhere, neither queue nor box: the user holds the round (a drop logs `sent message <id> dropped: its review went to the user`); an interrupt or pull-back of a review row with no notice returns it to the box. A message the CLI takes
+    row closes or clears, its write into the turn throws, or its queued row leaves the queue unsent (returned to the box or removed). The call rejects for a session chat does not hold at the call (`send`'s refusals), and resolves null when the row closes while the call waits on its attach. A message whose call resolved null because the agent dropped it, its process ended or its row cleared comes back nowhere, neither queue nor box: the user holds the round (a drop logs `sent message <id> dropped: its review went to the user`); an interrupt or pull-back of a review row with no notice returns it to the box. A message the CLI takes
     in at a turn's tail and runs as a turn of its own keeps the same number: the row shows working while any message
     it wrote is still open (claude-stream.md § Message lifecycle), so no `idle` crossing comes between the two.
   - **Send prefix**: a plugin that owes a row text which should lead the row's next turn, not start a turn of its
@@ -415,7 +415,7 @@ interview on 2026-10-23; this file is the record of both.
       chatroom's read of an owed post). A message chat queues takes in its notice only when chat writes it. The saved
       queue keeps a message's notice across a restart.
     - **A returned message with a notice** goes back to the front of the row's queue, never to the box: it is the
-      app's text, not the user's. Chat writes it with the row's next write. An interrupt returns only the rows with no notice to the box: while a turn runs, rows with a notice stay queued, and the idle the interrupt causes writes none of them. They go out with the next `send` of any kind, or at the next idle the user did not cause.
+      app's text, not the user's. Chat writes it with the row's next write. An interrupt returns only the rows with no notice to the box: while a turn runs, rows with a notice stay queued. Neither the interrupt's idle nor a compaction's end (an auto compaction's included) writes them. They go out with the next `send` of any kind, or at the idle ending a later stretch in which the agent ran a turn; a stretch that ran only an app compaction (a hold's or `compact`'s) does not release them.
   - **Returned messages**: every return (a pull-back, an interrupt, a clear, a process end, a drop) stays with the row
     until the page puts it in the box, since no page or tab may be there to take it, as during a re-attach's replay
     at startup. Main holds each message in the `chat.returned` slot, keyed by session (each with an id of its own),
@@ -431,7 +431,7 @@ interview on 2026-10-23; this file is the record of both.
     caller logs its own line: `pulled back <n> message(s) in <session>`, or `put the refused message back in
     <session>` for a refused send. A pull-back for a message no longer queued (already written to the agent, returned,
     or pulled back) does nothing and logs `queued message <id> no longer queued`; one for a sent row, which the agent
-    already holds, does nothing and logs `queued message <id> already sent`. A row with the app's notice (a message main keeps queued) pulls back by none of the three routes: it draws no pointer, a click does nothing, Enter logs `a pending notice stays queued in <session>`, and `<Leader>cp` skips it for the newest unsent row without one. A `chat.returned` change for a session with no tab
+    already holds, does nothing and logs `queued message <id> already sent`. A row with the app's notice (a message main keeps queued) pulls back by none of the three routes: it draws no pointer, and `pullBackQueued` is the one gate: a click, Enter and the `chat.pullBackMessage` command all log `a pending notice stays queued in <session>` and pull nothing, and `<Leader>cp` skips it for the newest unsent row without one. A `chat.returned` change for a session with no tab
     changes nothing, and the tab reads the slot when it mounts. The key log lines are `focused pending message` for `j` / `k` onto a pending row and
     `following the latest entry` for `G`.
   - **Interrupt and exit**: Ctrl+C returns every unsent queued message with no notice, oldest first, then interrupts the running
@@ -466,7 +466,7 @@ interview on 2026-10-23; this file is the record of both.
   session host, rests the row with the notice `<label> is not loaded. This session waits for it to load again.`, and
   refuses a send, Send now, clear or control change until the harness registers again; then the row re-attaches
   through `attach` as a relaunch does (`agent-harnesses/design.md` § A harness reloading). A restored record whose
-  harness is not registered waits the same way. A row that lets go of its process this way, or whose attach finds none to hold, forgets its written messages and sent rows, as a relaunch forgets them, and the replay returns any the process dropped; every `sendIntoTurn` call waiting on that process settles false and every `sendForReview` call null, owed send prefix texts stay owed and lead the row's next write, and unsent queued rows stay queued. A row whose process has not reported its session id yet, or is a
+  harness is not registered waits the same way. Chat forgets a row's written messages and sent rows, as a relaunch forgets them, only while a replay can still return what the process dropped: the attach replaying now, or a later attach of a process left running unheld on the host. A row that lets go of its process this way, or whose attach finds none to hold, forgets them and the replay returns any the process dropped; the process chat ends below (no settled host id) returns its held messages as an exit does, so plain ones go to the box or the front of the queue and a reviewed one settles null and goes nowhere. Every `sendIntoTurn` call waiting on that process settles false and every `sendForReview` call null, owed send prefix texts stay owed and lead the row's next write, and unsent queued rows stay queued. A row whose process has not reported its session id yet, or is a
   clear's fresh process, cannot be found again, so chat ends that process instead of detaching it, logs it, and the
   row waits with none. A record whose host id is already open, or whose open throws, is skipped and logged; a skipped record that holds queued or returned messages stays in the saved file, so the next start tries it again. A restored
   row that was ever sent to has its earlier conversation read from its transcript once, on the first show of its Chat
@@ -614,8 +614,7 @@ interview on 2026-10-23; this file is the record of both.
   permission — and shows `done` or `error` for a finished turn the user has not viewed; it is empty while idle and
   seen.
 - **Turn numbers**: chat main numbers each row's turns. The number starts at 0 when chat first holds the row in an
-  app run, is not saved, and rises by one each time the row's shown activity leaves `idle`, a crossing in a replay
-  of the row's first process in the app run (a relaunch's re-attach) included. A later re-attach, after the harness left and returned, replays turns already counted, so its replayed crossings count nothing and the next live turn continues from where the count stood when the harness left. The `turnStarted` and `turnFinished` events carry it as `turn`: `turnStarted` the new turn's number, and
+  app run, is not saved, and rises by one each time the row's shown activity leaves `idle`. Each crossing of a process counts once in the app run: a replay counts only those of its process's crossings past the ones already counted, live or replayed. So a relaunch's replay counts the turns run while the app was closed, a re-attach recounts none, and a re-attach after a failed attach counts the turns the failed replay did not reach. The `turnStarted` and `turnFinished` events carry it as `turn`: `turnStarted` the new turn's number, and
   `turnFinished` the number of the turn that ended, `rested` included. A numbered turn is chat's working stretch, so
   queued messages chat writes as a harness turn ends, with no `idle` shown between, run in the same numbered turn.
   A listener that needs no turn identity ignores `turn`.

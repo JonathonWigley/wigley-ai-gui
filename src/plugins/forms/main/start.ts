@@ -195,6 +195,7 @@ function createForms(
       ),
     holds: () => agentsService,
     kinds,
+    randomHex: services.randomHex,
     savedPath: (roundId) =>
       services.paths.join(
         services.homeDir,

@@ -199,18 +199,19 @@ export function answersHandOffText(
 type HoldStop = HeldRound['stop'];
 
 // The `handoff` notice of a message forms sends a presenting session about the
-// owner's round: a hand-off at its stop, or the answer copy. `sendNumber`
-// counts forms' review sends, so each send's id is new.
+// owner's round: a hand-off at its stop, or the answer copy. `sendId` is new
+// for each send, and across forms starts: chat keeps a notice id for the row's
+// whole app run, so a repeat after a forms restart would pass as already seen.
 export function reviewNotice(
   formId: string,
   sent: HoldStop | 'copy',
-  sendNumber: number,
+  sendId: string,
   ownerTitle: string,
   heading: string,
 ): MessageNotice {
   const quoted = `"${cutToCodePoints(heading, NOTICE_HEADING_MAX)}"`;
   return {
-    id: `form:${formId}:${sent}:${sendNumber}`,
+    id: `form:${formId}:${sent}:${sendId}`,
     from: ownerTitle,
     kind: 'handoff',
     summary:
@@ -260,6 +261,7 @@ export function createReviewHold(deps: {
   ): Disposable;
   holds(): AgentFormHolds<Round, FormBody>;
   kinds: () => readonly MainItemKind[];
+  randomHex: () => string;
   savedPath: (roundId: string) => string;
   log: PluginLog;
 }): {
@@ -275,6 +277,9 @@ export function createReviewHold(deps: {
   const lastFinishedTurn = new Map<string, number>();
   const listeners = new Set<() => void>();
   const running = new Map<string, boolean>();
+  // Names this forms start in its notice ids, which chat keeps across a forms
+  // restart; `sendCount` numbers the sends of the start.
+  const startId = deps.randomHex();
   let sendCount = 0;
   const notice = (
     formId: string,
@@ -283,7 +288,13 @@ export function createReviewHold(deps: {
     heading: string,
   ) => {
     sendCount += 1;
-    return reviewNotice(formId, sent, sendCount, owner, heading);
+    return reviewNotice(
+      formId,
+      sent,
+      `${startId}-${sendCount}`,
+      owner,
+      heading,
+    );
   };
   for (const [key, info] of chatSessions.all()) {
     running.set(key, info.running);
