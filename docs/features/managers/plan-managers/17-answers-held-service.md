@@ -1,6 +1,6 @@
 # 17 — Answers held for review in the shared agent-forms service
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · it adds a third state to an open form in the shared agent-forms service (shown, held, answers held),
 which changes the form's route moves, its end and the saved-form format
@@ -133,3 +133,5 @@ Done when: compiles (`npm run typecheck`), `npm run lint` passes, the tests abov
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 00dd2e55 · proof: diff read against Produces; typecheck clean; agent-forms and forms review tests 290 pass · concerns: relay README saved-file fields lack answered_by and sent_back (task 21); owner cancel or end while answers held closes the form with no routing callback, task 21 reads not-held as gone; returned draft keeps the old form's shape if the reviewer changes items; lint:fix at the gate
