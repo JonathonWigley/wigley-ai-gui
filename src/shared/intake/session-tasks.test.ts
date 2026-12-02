@@ -71,7 +71,7 @@ describe('parseSessionTasks', () => {
     },
     { name: 'an empty ledger', json: showJson([]), tasks: [] },
   ])('reads $name in order with their notes', ({ json, tasks }) => {
-    expect(parseSessionTasks(json)).toEqual(tasks);
+    expect(parseSessionTasks(json, 'row-7')).toEqual(tasks);
   });
 
   it.each([
@@ -80,6 +80,11 @@ describe('parseSessionTasks', () => {
       name: 'a domain ledger',
       json: showJson([], { kind: 'domain' }),
       field: 'kind',
+    },
+    {
+      name: 'another row\'s ledger',
+      json: showJson([], { ledger: 'row-8' }),
+      field: 'ledger',
     },
     { name: 'non-JSON', json: '| # | Task |', field: 'JSON' },
     { name: 'items not an array', json: showJson({}), field: 'items' },
@@ -105,7 +110,7 @@ describe('parseSessionTasks', () => {
     },
     { name: 'an empty id', json: withItem({ id: '' }), field: 'items[1].id' },
   ])('throws naming the field on $name', ({ json, field }) => {
-    expect(() => parseSessionTasks(json)).toThrow(field);
+    expect(() => parseSessionTasks(json, 'row-7')).toThrow(field);
   });
 });
 

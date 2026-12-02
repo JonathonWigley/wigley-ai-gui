@@ -14,7 +14,7 @@ changes for the user.
 ### Fixed
 
 - The task list shows the item in progress as running on every step and in every wave.
-- The task list starts over when a workflow claims a new task and on `/clear`, so the edit gate, the turn-end reminder and the re-show after a compaction apply to the new task.
+- The task list's sent state resets when a workflow claims a new task and on `/clear` (open items carry over), so the edit gate, the turn-end reminder and the re-show after a compaction apply to the new task.
 - In a plan run the turn-end reminder and the re-show after a compaction follow the plan's tasks.
 
 ### Removed

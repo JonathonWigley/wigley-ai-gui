@@ -49,11 +49,12 @@ the app sets.
   gate asks for the list again. Its denial lists the carried-over items: finish or drop each one that no longer
   applies, and add the new task's items.
 - **A plan run.** Once a plan is read, the plan's tasks are the session's one list: the side pane, the edit gate, the
-  turn-end reminder and the compaction re-show read them, and `wigley:make` ticks them in `plan.md`. Write no session
+  turn-end reminder and the compaction re-show read them, and the plan's runner ticks them in `plan.md`. Write no session
   items then; the pane does not show them.
-- **A manager session** keeps no task list of its own: its intake ledger's initiatives are its list (the
+- **A manager session with a domain** keeps no task list of its own: its intake ledger's initiatives are its list (the
   `managing-workers` skill's Intake section). While the edit gate still reaches a manager session, write the edit in
   hand as one session item before it, and mark it done after.
+- **Only the main agent writes the list.** A subagent writes no session items: only the main agent runs `intake task`.
 - **The edit gate.** In a session the app started, the `auri` plugin's checklist hook denies the main agent's Edit,
   Write, MultiEdit and NotebookEdit calls until the session has written its list for the task. The denial says so.
   Write the list, then make the edit again. A subagent's edits pass, and so does every edit when the app is not

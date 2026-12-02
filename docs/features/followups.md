@@ -297,7 +297,7 @@ plugin features need.
   `coreModeSlot` write to first, as the registry model does, or release the fake's claim before it tells.
 
 - **Headless off note: chat sends it, not the workflow tools** — *needs a feature plan*: turning a session's
-  headless flag off reaches the agent only as a line on its next workflow tool result (`set_workflow_step` or `set_workflow_plan`)
+  headless flag off reaches the agent only as a line on its next `set_workflow_step` result
   (`src/plugins/workflow/main/headless-line.ts`). Four stacked fixes in the retro-briefs run (track at tool
   start, re-seed at a host id change, `launchedHeadless` at the first result with `forget`, `launchHeadless`
   saved in `SavedSession`) still leave two gaps: a workflow main restart loses the line state, and an agent that
@@ -378,6 +378,22 @@ plugin features need.
   stay under `~/.local/state/intake/sessions/` (`INTAKE_SESSIONS_ROOT`) after the session closes, so the folder only
   grows (`wigley-agents/tools/intake/README.md` § Session ledgers). To decide: when a session's ledger goes (when its
   row closes, after an age, or on a sweep), and whether the app or `intake` does it. Source: Checklist Fix Plan.
+- **The Windows `intake` lookup finds an extensionless Python script spawn cannot run** — *needs a decision*: the
+  Windows candidate for `intake` in `src/shared/platform.ts` is a script with no extension, which a spawn cannot run
+  there. To decide: a `.cmd` shim, a `python` launcher in the spawn, or a different candidate. Source: Checklist Fix
+  Plan review.
+- **Move `intakeRunOf` into `src/shared/intake/`** — *needs a decision*: `intakeRunOf`
+  (`src/plugins/workflow/main/task-ledger-watch.ts`) builds the `IntakeRun` from the process runner, and the next
+  reader of `intake` needs it too. Move it beside `IntakeRun` when the Managers Gaps Plan's reader lands. Source:
+  Checklist Fix Plan review.
+- **A subagent's `intake task` write lands on the main session's list** — *needs a feature plan*: a session's task list
+  is the `intake` ledger named by the `WIGLEY_SESSION_ROW` environment variable (`src/shared/session-env.ts`), and a
+  subagent's shell inherits it, so a subagent that runs `intake task add` or `done` edits the main session's list. The
+  old `set_workflow_checklist` tool ignored subagent calls; `intake task` has no such check. The
+  `workflows-and-checklist` skill now tells subagents to write no items, which an agent may still miss. Candidate
+  fixes: the app strips the row variable from subagent shells, or `intake` refuses a session write from a subagent.
+  To decide: which side owns it, since the app cannot always tell a subagent's shell apart. Source: Checklist Fix Plan
+  review.
 
 ## Platform and packaging
 

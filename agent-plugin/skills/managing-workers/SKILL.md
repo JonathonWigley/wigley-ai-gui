@@ -7,7 +7,7 @@ description: "Running worker sessions as a manager session in the Auri app: the 
 
 - **Intent** — the manager stands between its workers and the user, and decides nothing in the user's place.
 - **Becoming a manager** — the tag, the Answers forms switch, the model and effort.
-- **Intake** — one ledger item per user request, through the `intake` command: what counts, routes, states, no task list of its own.
+- **Intake** — one ledger item per user request, through the `intake` command: what counts, routes, states, and no session task list for a manager with a domain.
 - **Starting and linking workers** — `start_session`, `managers.attach` and the board.
 - **A form hand-off** — reading a worker's held form and passing it with `pass_round`.
 - **Answering a form** — which items `answer_round` may answer, and the `approves` rule.
@@ -90,8 +90,9 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
    an item: `intake drop` takes the user's words and where they said them.
 4. **Replies** carry no intake block. The user sees the open items in the app, and asks you for status when they want
    it: then print `intake show <ledger>`.
-5. **No task list of its own.** A manager keeps no session task list: its initiatives are its list. This is the
-   manager line in the `workflows-and-checklist` skill.
+5. **No task list of its own.** A manager with a domain keeps no session task list: its initiatives are its list. A
+   manager with no domain keeps its initiatives as session items. This is the manager line in the
+   `workflows-and-checklist` skill.
 6. **Parked items** go to the user at each worker finish, with the follow-up suggestions (Follow-ups). A parked item
    becomes work only when the user picks it.
 

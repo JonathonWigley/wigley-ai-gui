@@ -16,8 +16,7 @@ export interface SessionTask {
   updated: string;
 }
 
-// Runs the `intake` program with `args` and settles with how it exited; the
-// caller builds it from its process runner and `PlatformPrograms.intake`.
+// Runs `intake` with `args`; built from a process runner and `PlatformPrograms.intake`.
 export type IntakeRun = (
   args: readonly string[],
 ) => Promise<{ code: number; stdout: string; stderr: string }>;
@@ -25,10 +24,8 @@ export type IntakeRun = (
 const SHOW_VERSION = 1;
 const SESSION_KIND = 'session';
 
-// The items of `intake task show --json` output, in its order. Throws naming
-// the field when the version is not 1, the kind is not `session`, or an item is
-// malformed.
-export function parseSessionTasks(json: string): SessionTask[] {
+// The items of `intake task show --json` output for row `rowId`, in order; throws naming the bad field.
+export function parseSessionTasks(json: string, rowId: string): SessionTask[] {
   let parsed: unknown;
   try {
     parsed = JSON.parse(json);
@@ -50,6 +47,11 @@ export function parseSessionTasks(json: string): SessionTask[] {
       `intake task show: kind is ${JSON.stringify(parsed.kind)}, not "${SESSION_KIND}"`,
     );
   }
+  if (parsed.ledger !== rowId) {
+    throw new Error(
+      `intake task show: ledger is ${JSON.stringify(parsed.ledger)}, not ${JSON.stringify(rowId)}`,
+    );
+  }
   const { items } = parsed;
   if (!Array.isArray(items)) {
     throw new Error(
@@ -59,9 +61,7 @@ export function parseSessionTasks(json: string): SessionTask[] {
   return items.map((item, index) => sessionTaskOf(item, `items[${index}]`));
 }
 
-// The session's task ledger items; a ledger not written yet reads as none.
-// Rejects on a non-zero exit with intake's stderr, or on output
-// `parseSessionTasks` refuses.
+// The session's task ledger items (none when not written yet); rejects on a non-zero exit or refused output.
 export async function readSessionTasks(
   run: IntakeRun,
   rowId: string,
@@ -73,11 +73,10 @@ export async function readSessionTasks(
     rowId,
     '--json',
   ]);
-  return parseSessionTasks(stdout);
+  return parseSessionTasks(stdout, rowId);
 }
 
-// The absolute path of the session's task ledger, which may not exist yet.
-// Rejects on a non-zero exit with intake's stderr, or on empty output.
+// The absolute path of the session's task ledger, which may not exist yet; rejects on a non-zero exit or empty output.
 export async function sessionLedgerPath(
   run: IntakeRun,
   rowId: string,
