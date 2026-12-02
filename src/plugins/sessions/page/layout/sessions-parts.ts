@@ -135,8 +135,14 @@ export interface SessionsParts {
   ): DrawnPart<SectionPane>;
   group(parent: HTMLElement, input: GroupInput): DrawnPart<DrawnGroup>;
   // Draws in the `sessions.sidebar` scope, so the hints of `input.prompt` hide
-  // while the Sessions list does not hold the keys.
-  row(parent: HTMLElement, input: SessionRowInput): DrawnPart<DrawnRow>;
+  // while the Sessions list does not hold the keys. `line` is the section's
+  // `nestedLine` on a slim row, which `kit.slimLine` builds; null on every
+  // other row.
+  row(
+    parent: HTMLElement,
+    input: SessionRowInput,
+    line: SessionPart | null,
+  ): DrawnPart<DrawnRow>;
   pane(parent: HTMLElement, input: PaneInput): DrawnPart<DrawnPanePart>;
   // `sessionId` is the session whose frame the bar tops.
   tabBar(parent: HTMLElement, sessionId: string): DrawnPart<DrawnTabBar>;
@@ -285,9 +291,10 @@ export function createSessionsParts(deps: SessionsPartsDeps): SessionsParts {
           favoriteToggle,
         };
       }),
-    row: (parent, input) =>
+    row: (parent, input, line) =>
       parts.draw('row', parent, (builder, into, rollback) => {
         let isPlaced = false;
+        let isLinePlaced = false;
         let foldToggle: HTMLElement | null = null;
         const kit: RowKit = {
           ...sessionsKit(rollback, 'sidebar'),
@@ -313,6 +320,9 @@ export function createSessionsParts(deps: SessionsPartsDeps): SessionsParts {
             if (isPlaced) {
               throw new Error('row placed contributed parts twice');
             }
+            if (line !== null) {
+              throw new Error('contributedParts on a slim row');
+            }
             isPlaced = true;
             return placeContributedParts(
               partsParent,
@@ -323,9 +333,32 @@ export function createSessionsParts(deps: SessionsPartsDeps): SessionsParts {
               rollback,
             );
           },
+          slimLine(lineParent) {
+            if (isLinePlaced) {
+              throw new Error('slimLine placed twice');
+            }
+            if (line === null) {
+              throw new Error('slimLine on a row that is not slim');
+            }
+            isLinePlaced = true;
+            const placed = placeContributedPart(
+              lineParent,
+              input.sessionId,
+              line,
+              ROW_LINE,
+              deps.log,
+              rollback,
+            );
+            // A build that threw left no div in `lineParent`.
+            return placed ?? element('div', ROW_LINE.wrapperClass);
+          },
         };
         const row = builder(into, input, kit);
-        if (!isPlaced && deps.rowParts.parts().length > 0) {
+        if (line !== null) {
+          if (!isLinePlaced) {
+            kit.slimLine(requireElementIn(into, row.element, 'row'));
+          }
+        } else if (!isPlaced && deps.rowParts.parts().length > 0) {
           kit.contributedParts(requireElementIn(into, row.element, 'row'));
         }
         return { element: row.element, foldToggle };
@@ -571,6 +604,14 @@ const ROW_PARTS: ContributedPartsPlace = {
   noun: 'row part',
   holderClass: 'session-row-parts',
   wrapperClass: 'session-row-part',
+};
+
+// The line a section draws under each of its slim nested rows; the noun names
+// it in log lines, and a slim row places no holder.
+const ROW_LINE: ContributedPartsPlace = {
+  noun: 'row line',
+  holderClass: 'session-row-lines',
+  wrapperClass: 'session-row-line',
 };
 
 // The one part a plugin section draws at its header's end.

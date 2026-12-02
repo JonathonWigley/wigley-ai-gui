@@ -38,9 +38,10 @@ const GROUPS: SelfTestGroup[] = [
         alsoExpect: [
           /^\[managers\] section: managers 1, workers 1$/,
           new RegExp(`^\\[managers\\] foot ${BOSS_TITLE}: 1 worker`),
+          new RegExp(`^\\[managers\\] line ${WORKER_TITLE}: `),
         ],
         screenshot: 'nested-worker',
-        why: 'No row but the boss draws a foot line, and no row but the worker draws a project chip.',
+        why: 'No row but the boss draws a foot line, and the worker draws slim with its line.',
       },
     ],
   },

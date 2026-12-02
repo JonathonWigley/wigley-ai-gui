@@ -10,6 +10,8 @@ import {
   noCounts,
   startPagePart,
 } from '../../../shared/plugin-part-harness.test-support';
+import { chatRow } from '../../agent-form-fakes.test-support';
+import { chatControlsSlot, chatSessionSlot } from '../../chat/contract';
 import { formsHeldSlot } from '../../forms/contract';
 import {
   type RowActivity,
@@ -21,6 +23,7 @@ import {
   sessionsRowsSlot,
 } from '../../sessions/contract';
 import { sessionRow } from '../../sessions/contract.test-support';
+import { usageSnapshotSlot } from '../../usage/contract';
 import { type ManagersState, managersStateSlot } from '../contract';
 import { AT_MANAGER_ACTIVITY, managersPagePart } from './start';
 
@@ -104,6 +107,9 @@ function startOnHarness(
   const rows = harness.state.publish(sessionsRowsSlot);
   const state = harness.state.publish(managersStateSlot);
   const held = harness.state.publish(formsHeldSlot);
+  const chatSessions = harness.state.publish(chatSessionSlot);
+  const controls = harness.state.publish(chatControlsSlot);
+  const usage = harness.state.publish(usageSnapshotSlot);
   return {
     harness,
     sections,
@@ -115,6 +121,9 @@ function startOnHarness(
     fake,
     rows,
     held,
+    chatSessions,
+    controls,
+    usage,
     setRows: (rowIds: readonly string[]) => {
       for (const rowId of rowIds) {
         rows.set(rowId, titledRow(rowId));
@@ -137,6 +146,25 @@ function startOnHarness(
 
 type Test = ReturnType<typeof startOnHarness>;
 
+// `w1`'s chat session with its clock at `activeTime`.
+function publishClock(
+  test: Test,
+  activeTime: { totalMs: number; since: number | null },
+) {
+  test.chatSessions.set('w1', { ...chatRow('w1', true), activeTime });
+}
+
+// The line the section's `nestedLine` builds on `rowId`, in a fresh wrapper.
+function buildLine(test: Test, rowId: string): HTMLElement {
+  const line = test.lastSection().nestedLine;
+  if (line === undefined) {
+    throw new Error('the section has no nested line');
+  }
+  const wrapper = document.createElement('div');
+  line.build(wrapper, rowId);
+  return wrapper;
+}
+
 describe('managersPagePart', () => {
   beforeEach(() => {
     installFakeDom(vi.stubGlobal);
@@ -151,6 +179,8 @@ describe('managersPagePart', () => {
     test.setRows(['m1', 'w1']);
     test.setState({ ...LINKED, managers: { m1: { answersForms: true } } });
     test.held.set('w1', [{ roundId: 'r1', presentIn: 'm1' }]);
+    publishClock(test, { totalMs: 0, since: 0 });
+    buildLine(test, 'w1');
     const before = {
       manager: test.tags.get('m1|managers'),
       answers: test.tags.get('m1|managers.answers'),
@@ -183,9 +213,6 @@ describe('managersPagePart', () => {
     { part: 'managers.foot', rowId: 'p1', children: 0 },
     { part: 'managers.foot', rowId: 'w1', children: 0 },
     { part: 'managers.foot', rowId: 'm1', children: 1 },
-    { part: 'managers.project', rowId: 'p1', children: 0 },
-    { part: 'managers.project', rowId: 'm1', children: 0 },
-    { part: 'managers.project', rowId: 'w1', children: 1 },
   ])(
     'rowParts_DeclineOtherRows: $part on $rowId',
     ({ part, rowId, children }) => {
@@ -202,6 +229,92 @@ describe('managersPagePart', () => {
       }).toEqual({ children, order: '-2' });
     },
   );
+
+  // Breaks on the line missing, drawn on a manager or a plain row, or a slot it reads left unwired.
+  it.each([
+    { rowId: 'w1', text: 'project · Opus · High · 126k · 3s · $0.42' },
+    { rowId: 'm1', text: null },
+    { rowId: 'p1', text: null },
+  ])('nestedLine_DrawsOnlyAWorkersLine: $rowId', ({ rowId, text }) => {
+    const test = startOnHarness();
+    test.setRows(['m1', 'w1', 'p1']);
+    test.setState(LINKED);
+    for (const sessionId of ['m1', 'w1', 'p1']) {
+      test.chatSessions.set(sessionId, {
+        ...chatRow(sessionId, true),
+        activeTime: { totalMs: 3000, since: 0 },
+      });
+      test.controls.set(sessionId, [
+        {
+          id: 'model',
+          label: 'Model',
+          choices: [{ value: 'opus', label: 'Opus' }],
+          value: 'opus',
+          role: 'model',
+        },
+        {
+          id: 'effort',
+          label: 'Effort',
+          choices: [{ value: 'high', label: 'High' }],
+          value: 'high',
+          role: 'effort',
+        },
+      ]);
+    }
+    test.usage.set({
+      plans: [],
+      sessions: ['m1', 'w1', 'p1'].map((sessionId) => ({
+        sessionId,
+        profileDir: null,
+        compaction: null,
+        usage: {
+          type: 'usage',
+          agentId: 'main',
+          at: 0,
+          contextTokens: 126_000,
+          contextWindow: null,
+          autocompact: { configured: null, reported: null },
+          cacheExpiresAt: null,
+          spendUsd: 0.42,
+        },
+      })),
+    });
+
+    const wrapper = buildLine(test, rowId);
+
+    expect(
+      wrapper.children.length === 0 ? null : wrapper.textContent,
+    ).toEqual(text);
+  });
+
+  // Breaks on a tick that logs each second, or one that keeps running once the worker stops.
+  it('workerLine_Running_TicksWithoutLogging', () => {
+    const test = startOnHarness();
+    test.setRows(['m1', 'w1']);
+    test.setState(LINKED);
+    publishClock(test, { totalMs: 0, since: 0 });
+    const wrapper = buildLine(test, 'w1');
+    const lineLogs = () =>
+      test.lines().filter((line) => line.startsWith('line Fix login: '));
+
+    test.harness.advance(1000);
+    const ticked = { text: wrapper.textContent, logs: lineLogs().length };
+    publishClock(test, { totalMs: 1000, since: null });
+    const paused = wrapper.textContent;
+    test.harness.advance(1000);
+
+    expect({
+      ticked,
+      paused,
+      afterPause: wrapper.textContent,
+      timers: test.harness.counts().timers,
+    }).toEqual({
+      ticked: { text: 'project · 1s', logs: 1 },
+      paused: 'project · idle',
+      afterPause: 'project · idle',
+      timers: 0,
+    });
+  });
 
   it.each([
     { given: 'a manager', rowId: 'm1', claims: true, parentOf: null },

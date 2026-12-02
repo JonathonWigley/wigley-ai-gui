@@ -1,8 +1,8 @@
 // @ts-check
 
 // The built-in managers look: a quiet line under a manager's row with its
-// worker count and their states, and a neutral chip under a worker's row with
-// its project.
+// worker count and their states, and a worker's slim line with its project,
+// model, effort, context, running time and spend.
 
 /** @type {import('../layout').CompleteLayout} */
 const layout = {
@@ -10,9 +10,8 @@ const layout = {
     const element = kit.el(parent, 'span', 'managers-foot', input.text);
     return { element };
   },
-  workerProject(parent, input, kit) {
-    const element = kit.tag(parent, input.project, 'neutral');
-    element.classList.add('managers-project');
+  workerLine(parent, input, kit) {
+    const element = kit.el(parent, 'span', 'managers-worker-line', input.text);
     return { element };
   },
 };

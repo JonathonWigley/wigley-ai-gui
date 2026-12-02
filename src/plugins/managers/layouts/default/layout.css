@@ -1,4 +1,4 @@
-/* The default managers look: the manager's foot line and the worker's project chip under a session row. */
+/* The default managers look: the manager's foot line under its row and the worker's line under its slim row. */
 
 [data-layout-owner='managers'][data-layout='default'].managers-foot {
   font-size: var(--wg-text-12);
@@ -6,7 +6,7 @@
   white-space: nowrap;
 }
 
-[data-layout-owner='managers'][data-layout='default'].managers-project {
-  font-size: var(--wg-text-12);
-  white-space: nowrap;
+/* The slim row's line sets its size, colour and ellipsis; its numbers change. */
+[data-layout-owner='managers'][data-layout='default'].managers-worker-line {
+  font-variant-numeric: tabular-nums;
 }

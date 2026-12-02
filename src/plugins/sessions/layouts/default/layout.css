@@ -432,6 +432,61 @@
   grid-column: 3;
 }
 
+/* A slim row (a section's nested row drawn with its line): no card and no
+   status edge, a transparent border keeping the indent, `list-hover-background`
+   on hover and the selected fill. Its first line starts with the status dot,
+   the one status mark, then the title in regular weight and the trailing cell,
+   each one column on; the section's line spans the row under it. The cursor's
+   ring and the on-screen border keep their rules. */
+.ui-row.session-row.session-row--slim {
+  grid-template-columns: auto minmax(auto, max-content) minmax(auto, 1fr);
+  padding-block: var(--wg-space-0_5);
+}
+
+.ui-row.session-row.session-row--slim:not(.is-on-screen, .is-cursor),
+.ui-row.session-row.session-row--slim:not(.is-on-screen, .is-cursor):hover {
+  border-color: transparent;
+}
+
+.ui-row.session-row.session-row--slim:not(.is-selected) {
+  background: transparent;
+}
+
+.ui-row.session-row.session-row--slim:not(.is-disabled, .is-selected):hover,
+.ui-row.session-row.session-row--slim.is-hover:not(.is-disabled, .is-selected) {
+  background: var(--wg-list-hover-background);
+}
+
+.ui-row.session-row.session-row--slim::before {
+  content: none;
+}
+
+.session-row--slim > .ui-dot {
+  grid-column: 1;
+  grid-row: 1;
+  margin-inline-end: var(--wg-space-1);
+}
+
+.session-row--slim > .ui-row-label {
+  grid-column: 2;
+  font-weight: var(--wg-weight-regular);
+}
+
+.session-row--slim > .ui-row-trailing {
+  grid-column: 3;
+}
+
+/* A slim row's second line: faint metadata on one line, ellipsized. */
+.session-row-line {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--wg-fg-tertiary);
+  font-size: var(--wg-text-12);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* An activity with no action for the user: quiet text sized to match the Tag
    the others take. */
 .session-row-activity {

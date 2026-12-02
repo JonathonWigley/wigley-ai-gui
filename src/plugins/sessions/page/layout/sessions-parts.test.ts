@@ -19,6 +19,7 @@ import type {
   PickerRowInput,
   PopupBarInput,
   SectionInput,
+  SessionRowInput,
 } from '../../layouts/layout';
 import {
   drawnRows,
@@ -156,6 +157,17 @@ function tabView(id: string): SessionTabView {
     element: asHtml(new FakeElement('div')),
     beforeClose: () => true,
     shown: () => undefined,
+  };
+}
+
+// A session part writing `text` into its wrapper.
+function textPart(id: string, text: string): SessionPart {
+  return {
+    id,
+    build(parent) {
+      parent.textContent = text;
+      return {};
+    },
   };
 }
 
@@ -301,6 +313,29 @@ function userPopupBar(
   };
 }
 
+// A slim nested row's input with `activity` and `marked`.
+function slimRowInput({
+  activity,
+  marked,
+}: Pick<SessionRowInput, 'activity' | 'marked'>): SessionRowInput {
+  return {
+    sessionId: 'w1',
+    title: 'Fix login',
+    label: 'w1',
+    harness: '',
+    marked,
+    activity,
+    onScreen: false,
+    section: 'nest',
+    depth: 1,
+    fold: null,
+    tags: [],
+    isPrompted: false,
+    prompt: [],
+    slim: true,
+  };
+}
+
 function fail(): never {
   throw new Error('broken part');
 }
@@ -321,6 +356,8 @@ describe('sessions parts', () => {
     roots: (setup: Setup) => FakeElement[];
     // Nests row b under row a in a top section.
     nests?: boolean;
+    // Nests row b under row a in a top section that draws a nested line.
+    slim?: boolean;
   }>([
     {
       case: 'row throws',
@@ -356,6 +393,47 @@ describe('sessions parts', () => {
       partName: 'row',
       roots: ({ sideBar }) => [rowNamed(drawnRows(sideBar), 'label a')],
       nests: true,
+    },
+    {
+      case: 'row places contributedParts on a slim row',
+      layout: {
+        row: (parent, input, kit) => {
+          const element = kit.el(parent, 'div', 'bare', input.label);
+          kit.contributedParts(element);
+          return { element };
+        },
+      },
+      partName: 'row',
+      roots: ({ sideBar }) => [rowNamed(drawnRows(sideBar), 'label b')],
+      slim: true,
+    },
+    {
+      case: 'row places slimLine twice',
+      layout: {
+        row: (parent, input, kit) => {
+          const element = kit.el(parent, 'div', 'bare', input.label);
+          if (input.slim) {
+            kit.slimLine(element);
+            kit.slimLine(element);
+          }
+          return { element };
+        },
+      },
+      partName: 'row',
+      roots: ({ sideBar }) => [rowNamed(drawnRows(sideBar), 'label b')],
+      slim: true,
+    },
+    {
+      case: 'row places slimLine on a row that is not slim',
+      layout: {
+        row: (parent, input, kit) => {
+          const element = kit.el(parent, 'div', 'bare', input.label);
+          kit.slimLine(element);
+          return { element };
+        },
+      },
+      partName: 'row',
+      roots: ({ sideBar }) => drawnRows(sideBar),
     },
     {
       case: 'row places foldToggle on a row with no nested rows',
@@ -429,9 +507,9 @@ describe('sessions parts', () => {
     },
   ])(
     'sessionsParts_PartFails_DrawsWithDefault ($case)',
-    ({ layout, partName, roots, nests = false }) => {
+    ({ layout, partName, roots, nests = false, slim = false }) => {
       const setup = sessionsViewSetup();
-      if (nests) {
+      if (nests || slim) {
         setup.sections.add({
           id: 'nest',
           label: 'Nest',
@@ -439,6 +517,7 @@ describe('sessions parts', () => {
           placement: 'top',
           claims: () => true,
           parentOf: (row) => (row.sessionId === 'b' ? 'a' : null),
+          ...(slim ? { nestedLine: textPart('nest.line', 'the line') } : {}),
         });
       }
       setup.view.setLayouts(withUser<Layout>(defaultLayout, layout));
@@ -793,21 +872,26 @@ describe('sessions parts', () => {
       const { parts, anchors } = sessionsPartsSetup();
       parts.setLayouts(withUser<Layout>(defaultLayout, layout));
 
-      const drawn = parts.row(document.createElement('div'), {
-        sessionId: 'a',
-        title: 'Title',
-        label: 'a',
-        harness: '',
-        marked: false,
-        activity: null,
-        onScreen: false,
-        section: null,
-        depth: 0,
-        fold: null,
-        tags: [],
-        isPrompted: prompt.length > 0,
-        prompt,
-      });
+      const drawn = parts.row(
+        document.createElement('div'),
+        {
+          sessionId: 'a',
+          title: 'Title',
+          label: 'a',
+          harness: '',
+          marked: false,
+          activity: null,
+          onScreen: false,
+          section: null,
+          depth: 0,
+          fold: null,
+          tags: [],
+          isPrompted: prompt.length > 0,
+          prompt,
+          slim: false,
+        },
+        null,
+      );
 
       expect({
         drawnBy: drawn.layoutName,
@@ -969,6 +1053,100 @@ describe('sessions parts', () => {
         .filter((anchor) => !anchor.isDisposed)
         .map((anchor) => anchor.command),
     ).toEqual(['sessions.togglePopup']);
+  });
+
+  // Breaks on the wrong state on the dot, a lost Needs you Tag, or a slim row
+  // drawing row parts or losing its line.
+  it.each<{
+    case: string;
+    activity: SessionRowInput['activity'];
+    marked: boolean;
+    dot: string;
+    tag: string | null;
+  }>([
+    {
+      case: 'working',
+      activity: { word: 'working', tone: 'running', emphasis: null },
+      marked: false,
+      dot: 'running',
+      tag: null,
+    },
+    {
+      case: 'marked with no activity',
+      activity: null,
+      marked: true,
+      dot: 'attention',
+      tag: 'Needs you',
+    },
+    {
+      case: 'an idle activity',
+      activity: { word: 'waiting', tone: 'idle', emphasis: null },
+      marked: false,
+      dot: 'idle',
+      tag: null,
+    },
+    {
+      case: 'no activity',
+      activity: null,
+      marked: false,
+      dot: 'idle',
+      tag: null,
+    },
+  ])(
+    'row_SlimRow_DotTitleAndLine ($case)',
+    ({ activity, marked, dot, tag }) => {
+      const { parts } = sessionsPartsSetup();
+
+      const drawn = parts.row(
+        document.createElement('div'),
+        slimRowInput({ activity, marked }),
+        textPart('nest.line', 'the line'),
+      );
+
+      const row = asFake(drawn.built.element);
+      expect({
+        drawnBy: drawn.layoutName,
+        dots: findAll(row, 'ui-dot').map((each) => each.dataset.status),
+        tags: findAll(row, 'ui-tag').map((each) => each.textContent),
+        lines: findAll(row, 'session-row-line').map(
+          (each) => each.textContent,
+        ),
+        partHolders: findAll(row, 'session-row-parts').length,
+      }).toEqual({
+        drawnBy: 'default',
+        dots: [dot],
+        tags: tag === null ? [] : [tag],
+        lines: ['the line'],
+        partHolders: 0,
+      });
+    },
+  );
+
+  // Breaks on a lost line when a user layout leaves `slimLine` out.
+  it('row_SlimRowWithoutSlimLine_AppendsTheLine', () => {
+    const { parts } = sessionsPartsSetup();
+    parts.setLayouts(
+      withUser<Layout>(defaultLayout, {
+        row: (parent, input, kit) => {
+          const element = kit.el(parent, 'div', 'bare');
+          kit.el(element, 'span', 'bare-label', input.label);
+          return { element };
+        },
+      }),
+    );
+
+    const drawn = parts.row(
+      document.createElement('div'),
+      slimRowInput({ activity: null, marked: false }),
+      textPart('nest.line', 'the line'),
+    );
+
+    const children = asFake(drawn.built.element).children;
+    expect({
+      drawnBy: drawn.layoutName,
+      last: children.at(-1)?.classList.contains('session-row-line'),
+      text: children.at(-1)?.textContent,
+    }).toEqual({ drawnBy: 'mine', last: true, text: 'the line' });
   });
 
   it('sessionsParts_RowDrawnByUserLayout_KeepsClickAndSelection', () => {

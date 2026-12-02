@@ -52,8 +52,9 @@ row, and always with its label, unless a plugin holds `showOnly` on it.
   asked for, or every section.
 
 - **Plugin sections** come after Recent, by their `order`, a tie in registration order; a section registered with
-  `placement: 'top'` comes before Favorites instead (the Managers section, `docs/features/managers/design.md`, is
-  planned, not built yet). A section's `parentOf` nests a claimed row under another row of the same section that is
+  `placement: 'top'` comes before Favorites instead (the Managers section, `docs/features/managers/design.md`). A
+  section's `nestedLine` part draws its nested rows slim: two lines and no card, the second line the part, built for
+  the row on each side bar draw; no other plugin's row part draws on a slim row. A section's `parentOf` nests a claimed row under another row of the same section that is
   a top row of it, newest first under its parent; a chain draws one level deep and a cycle draws both rows at the top.
   A parent row folds: its fold state sits in the sessions page's `uiState` (`folded`), pruned of rows main no longer
   holds, `za` on the list cursor (on a nested row, its parent) or a click on its chevron toggles it, and a folded
@@ -105,10 +106,14 @@ DragReorder primitive (`DESIGN.md` § Primitives).
 
 A section's input carries its `placement` (`top` or `end` for a plugin section, null for Favorites and Recent), and
 `default` draws a top section's rows as plain cards rather than the muted claimed look. A row's input carries its
-`depth` (1 for a nested row, else 0), its `fold` (`open` or `folded` on a row with nested rows, else null) and the
-`tags` other plugins put on it (`setRowTag`). The row kit's `foldToggle` places the fold chevron, whose click the app
-keeps: it runs `sessions.foldRowAt` and never activates the row. `default` starts a foldable row's title line with the
-chevron, indents a nested row behind a vertical rule, and draws the tags before the activity label.
+`depth` (1 for a nested row, else 0), its `fold` (`open` or `folded` on a row with nested rows, else null), the
+`tags` other plugins put on it (`setRowTag`) and `slim` (true on a nested row whose section sets `nestedLine`). The row
+kit's `foldToggle` places the fold chevron, whose click the app keeps: it runs `sessions.foldRowAt` and never activates
+the row. Its `slimLine` places a slim row's line, which the app appends at the row's end when the layout leaves it
+out; `contributedParts` throws on a slim row, so a layout that does not know slim rows draws them with `default`.
+`default` starts a foldable row's title line with the chevron, indents a nested row behind a vertical rule, and draws
+the tags before the activity label; it draws a slim row with no card and no status edge: a status dot, the title in
+regular weight, its tags and a Tag only for an activity that needs the user, over the line.
 
 ## Decisions
 

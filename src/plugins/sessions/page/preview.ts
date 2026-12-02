@@ -85,7 +85,8 @@ function sampleRow(
 // titles and rows with none, an activity of each tone the rows use, three
 // projects, two of them holding two rows from different folders, a row the
 // sample plugin section claims, and five rows the sample top section claims:
-// two rows each with nested rows and a tag, one open and one folded.
+// two rows each with nested rows and a tag, one open and one folded, the
+// nested rows drawn slim over a sample line.
 export const PREVIEW_STATE: SessionsState = {
   rows: [
     sampleRow('preview-1', 'wigley-ai-gui', 'wigley-ai-gui', 'claude', false),
@@ -147,7 +148,12 @@ const PREVIEW_TOP_IDS: ReadonlySet<string> = new Set([
   'preview-11',
 ]);
 
-// The sample's own section placed at the top, nesting rows under two parents.
+// The line under each nested sample row of the top section.
+export const PREVIEW_NESTED_LINE =
+  'wigley-ai-gui · Opus · High · 84k · 3m 05s · $0.42';
+
+// The sample's own section placed at the top, nesting rows under two parents,
+// which draw slim over the sample line.
 const PREVIEW_TOP_SECTION: SidebarSection = {
   id: 'preview-top-section',
   label: 'Nested',
@@ -155,6 +161,13 @@ const PREVIEW_TOP_SECTION: SidebarSection = {
   placement: 'top',
   claims: (row) => PREVIEW_TOP_IDS.has(row.sessionId),
   parentOf: (row) => PREVIEW_PARENTS[row.sessionId] ?? null,
+  nestedLine: {
+    id: 'preview-nested-line',
+    build(parent) {
+      parent.textContent = PREVIEW_NESTED_LINE;
+      return {};
+    },
+  },
 };
 
 // The sample's own folded rows, never the user's.

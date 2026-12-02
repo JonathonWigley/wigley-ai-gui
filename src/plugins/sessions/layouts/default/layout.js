@@ -17,8 +17,11 @@
 // plain cards),
 // over a footer holding other plugins' row parts (`contributedParts`): the parts
 // ordered below 2 on the second line, and those ordered 2 and later always on
-// a third, then, on the list cursor's row, the cursor prompt on a line of its
-// own (one key hint per action of `prompt`),
+// a third; a slim row (`slim`) instead draws no card and no status edge: a
+// status dot in its activity's tone, its title in regular weight, its tags and
+// a Tag only for an activity that needs the user, over its section's line
+// (`slimLine`); then, on the list cursor's row, the cursor prompt on a line of
+// its own (one key hint per action of `prompt`),
 // each chat pane's frame and focus edges, the tab bar's prompts around its
 // strip, other plugins' bar parts (`contributedParts`) after them, then its
 // close prompt, split prompts and close-pane control, each tab's icon with no label, each session
@@ -66,6 +69,62 @@ function drawActivityLabel(parent, { word, tone, emphasis }, kit) {
     `session-row-activity session-row-activity--${tone}`,
     text,
   );
+}
+
+// A card row's title line ends in its tags and its activity's label, a running
+// activity drawing none, with a status edge for an activity with an emphasis,
+// over the footer holding other plugins' row parts.
+/**
+ * @param {HTMLElement} element
+ * @param {readonly import('../layout').RowTag[]} tags
+ * @param {import('../layout').ActivityInput | null} activity
+ * @param {Parameters<import('../layout').CompleteLayout['row']>[2]} kit
+ */
+function drawCardRow(element, tags, activity, kit) {
+  const drawsActivity = activity !== null && activity.tone !== 'running';
+  if (tags.length > 0 || drawsActivity) {
+    const trailing = kit.rowTrailing(element);
+    for (const tag of tags) {
+      kit.tag(trailing, tag.text, tag.tone);
+    }
+    if (activity !== null && drawsActivity) {
+      drawActivityLabel(trailing, activity, kit);
+      if (activity.emphasis !== null) {
+        element.classList.add(`session-row-edge--${activity.tone}`);
+      }
+    }
+  }
+  const foot = kit.el(element, 'div', 'session-row-foot');
+  kit.contributedParts(foot);
+}
+
+// A slim row's first line starts with a dot in its activity's tone and ends in
+// its tags and a Tag only for an activity that needs the user; its section's
+// line goes under it. The edge class colours a solid Tag; the slim row's CSS
+// draws no edge.
+/**
+ * @param {HTMLElement} element
+ * @param {readonly import('../layout').RowTag[]} tags
+ * @param {import('../layout').ActivityInput | null} activity
+ * @param {Parameters<import('../layout').CompleteLayout['row']>[2]} kit
+ */
+function drawSlimRow(element, tags, activity, kit) {
+  element.classList.add('session-row--slim');
+  element.prepend(kit.statusDot(element, activity?.tone ?? 'idle'));
+  const needsUser =
+    activity !== null &&
+    (activity.tone === 'attention' || activity.emphasis === 'urgent');
+  if (tags.length > 0 || needsUser) {
+    const trailing = kit.rowTrailing(element);
+    for (const tag of tags) {
+      kit.tag(trailing, tag.text, tag.tone);
+    }
+    if (activity !== null && needsUser) {
+      drawActivityLabel(trailing, activity, kit);
+      element.classList.add(`session-row-edge--${activity.tone}`);
+    }
+  }
+  kit.slimLine(element);
 }
 
 /** @type {import('../layout').CompleteLayout} */
@@ -125,21 +184,11 @@ const layout = {
     }
     const activity =
       input.activity ?? (input.marked ? MARKED_ROW_ACTIVITY : null);
-    const drawsActivity = activity !== null && activity.tone !== 'running';
-    if (input.tags.length > 0 || drawsActivity) {
-      const trailing = kit.rowTrailing(element);
-      for (const tag of input.tags) {
-        kit.tag(trailing, tag.text, tag.tone);
-      }
-      if (activity !== null && drawsActivity) {
-        drawActivityLabel(trailing, activity, kit);
-        if (activity.emphasis !== null) {
-          element.classList.add(`session-row-edge--${activity.tone}`);
-        }
-      }
+    if (input.slim) {
+      drawSlimRow(element, input.tags, activity, kit);
+    } else {
+      drawCardRow(element, input.tags, activity, kit);
     }
-    const foot = kit.el(element, 'div', 'session-row-foot');
-    kit.contributedParts(foot);
     if (input.prompt.length > 0) {
       const prompt = kit.el(element, 'span', 'session-row-actions');
       for (const action of input.prompt) {

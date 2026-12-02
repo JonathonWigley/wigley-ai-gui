@@ -12,6 +12,7 @@ import {
 } from '../contract';
 import { sessionRow } from '../contract.test-support';
 import {
+  PREVIEW_NESTED_LINE,
   PREVIEW_STATE,
   previewRowState,
   previewSections,
@@ -91,6 +92,14 @@ describe('sessions preview', () => {
     expect(previewRowState(sampleNamed('wigley-ai-gui 2'), 40).tags).toEqual([
       { text: 'Lead', tone: 'accent-outline' },
     ]);
+    const { view, sideBar } = sessionsViewSetup();
+    view.render(stateOf(['real-1'], 'real-1'));
+    view.showPreview(true);
+    expect(
+      drawnRows(sideBar)
+        .filter((row) => row.classList.contains('session-row--slim'))
+        .map((row) => cellText(row, 'session-row-line')),
+    ).toEqual([PREVIEW_NESTED_LINE, PREVIEW_NESTED_LINE]);
   });
 
   it('previewRowState_SampleRows_AreNeverOnScreen', () => {

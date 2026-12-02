@@ -971,6 +971,52 @@ describe('sessions view side bar', () => {
     });
   });
 
+  // Breaks on the seam not wired, a slim parent, or a section with no line
+  // drawing its nested rows slim.
+  it.each([
+    {
+      case: 'with a nested line',
+      hasLine: true,
+      child: { isSlim: true, lines: ['the line'], partHolders: 0 },
+    },
+    {
+      case: 'without one',
+      hasLine: false,
+      child: { isSlim: false, lines: [], partHolders: 1 },
+    },
+  ])(
+    'sessionsView_SectionNestedLine_DrawsNestedRowsSlim ($case)',
+    ({ hasLine, child }) => {
+      const setup = sessionsViewSetup();
+      const nestedLine: SessionPart = {
+        id: 'mgr.line',
+        build(wrapper) {
+          wrapper.textContent = 'the line';
+          return {};
+        },
+      };
+      setup.sections.add({
+        ...nestingSection(),
+        ...(hasLine ? { nestedLine } : {}),
+      });
+
+      setup.view.render(stateWith(NESTING_ROWS));
+
+      const shapeOf = (row: FakeElement) => ({
+        isSlim: row.classList.contains('session-row--slim'),
+        lines: findAll(row, 'session-row-line').map((line) => line.textContent),
+        partHolders: findAll(row, 'session-row-parts').length,
+      });
+      expect({
+        parent: shapeOf(drawnRowOf(setup, 'p1')),
+        child: shapeOf(drawnRowOf(setup, 'c1')),
+      }).toEqual({
+        parent: { isSlim: false, lines: [], partHolders: 1 },
+        child,
+      });
+    },
+  );
+
   it('sessionsView_ParentOfThrows_RowDrawsTopAndLogsOnce', () => {
     const setup = sessionsViewSetup();
     setup.sections.add({
@@ -983,7 +1029,7 @@ describe('sessions view side bar', () => {
       },
     });
 
-    setup.view.render(stateWith(NESTING_ROWS));
+    // One draw: the guard logs a section's first failure once per draw.
     setup.view.render(stateWith(NESTING_ROWS));
 
     expect(
@@ -1093,7 +1139,12 @@ describe('sessions view side bar', () => {
       tone: 'accent-outline',
     });
     setup.view.setRowTag('x', 'review', { text: 'Review', tone: 'info' });
-    setup.view.setActivity('x', 'forms', NEEDS_YOU_ACTIVITY);
+    // A success activity with no emphasis draws as text, not as a Tag.
+    setup.view.setActivity('x', 'forms', {
+      word: 'done',
+      tone: 'success',
+      rank: 10,
+    });
     const trailingOf = () =>
       findAll(drawnRowOf(setup, 'x'), 'ui-row-trailing')[0]?.children ?? [];
     const drawnTrailing = trailingOf().map((child) =>

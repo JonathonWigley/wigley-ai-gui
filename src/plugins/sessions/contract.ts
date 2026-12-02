@@ -660,6 +660,12 @@ export interface SidebarSection {
   claims(row: SessionRow): boolean;
   parentOf?(row: SessionRow): string | null;
   header?: SectionPart; // drawn at the header's end
+  // Set, the section's nested rows draw slim: two lines and no card, the
+  // first the row's state dot, title, tags and a Tag for an activity that
+  // needs the user, the second this part, built for the row; no other
+  // plugin's row part draws on a slim row. Left out, nested rows draw as every
+  // other row.
+  nestedLine?: SessionPart;
 }
 
 // What a section draws at its header's end: `build` draws into `parent`, its
@@ -750,7 +756,9 @@ export const NEEDS_YOU_ACTIVITY: RowActivity = {
 // shows that section. Adding a
 // section and disposing its `Disposable` each redraw the side bar. `header`
 // builds on each side bar draw, so a header whose content changes between
-// draws redraws into its own wrapper itself.
+// draws redraws into its own wrapper itself. A section's `nestedLine` builds on
+// each side bar draw of each of its nested rows, so a line whose content
+// changes between draws redraws into its own wrapper itself.
 // `showOnly`: while held, the side bar draws only that section — its header
 // and its rows — and the list cursor, the next/previous session keys and the
 // selection after a close move only among those rows. The latest holder wins;

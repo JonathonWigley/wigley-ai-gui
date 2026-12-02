@@ -1,15 +1,19 @@
 // The managers layout contract: what a layout in `layouts/managers/<name>/layout.js` draws under the side bar's
 // session rows with. Under a manager's row, in the `managers.foot` row part's wrapper, the app draws one
-// `managerFoot`: its worker count and their states. Under a worker's row, in the `managers.project` row part's
-// wrapper, the app draws one `workerProject`: the worker's project, since the Managers section draws its rows outside
-// their project groups. Every other row's wrappers stay empty. The app sets `data-layout-owner="managers"` and
-// `data-layout="<name>"` on the element each part returns, `<name>` being the layout that drew it, so
-// `[data-layout-owner="managers"][data-layout="<name>"] …` in a layout's CSS selects only its own parts.
+// `managerFoot`: its worker count and their states. Under each worker's row, as its section's nested line
+// (`SidebarSection.nestedLine`, part id `managers.workerLine`), the app draws one `workerLine`: its project, model,
+// effort, context tokens, running time or `idle`, and spend. Every other row's wrappers stay empty. The app sets
+// `data-layout-owner="managers"` and `data-layout="<name>"` on the element each part returns, `<name>` being the
+// layout that drew it, so `[data-layout-owner="managers"][data-layout="<name>"] …` in a layout's CSS selects only its
+// own parts.
 //
 // The app keeps:
-// - the two row part wrappers, ordered before chat's profile on the row's foot line;
-// - which rows get a part: a manager's row the foot, a worker's row the project;
-// - every redraw: on each change of the managers and their links, of the session rows, and of the rows' activities.
+// - the foot's row part wrapper, ordered before chat's profile on the row's foot line, and the worker line's wrapper,
+//   on the slim worker row's second line;
+// - which rows get a part: a manager's row the foot, a worker's row the line;
+// - every redraw: on each change of the managers and their links, of the session rows, of the layouts, and of the
+//   rows' activities (the foot); of a worker's chat session and controls, and of the usage snapshot (the line); and
+//   a one-second tick while a worker's clock runs (the line).
 import type { BaseKit } from '../../../shared/page/layout-host/kit';
 
 // A manager's foot line. `workers` is how many workers it holds; `states` groups them by the top activity word each
@@ -21,9 +25,18 @@ export interface ManagerFootInput {
   text: string;
 }
 
-// A worker's project: the name its row's project group would show.
-export interface WorkerProjectInput {
+// A worker's line, each field null while unknown: `project` is the name its row's project group would show; `model`
+// and `effort` the shown choices of its controls; `contextTokens` its context; `activeMs` its active time, null while
+// the worker is not working; `spendUsd` its spend; `text` the line the default draws, the known pieces joined by
+// ` · `: `ai · Opus · High · 126k · 3m 05s · $0.42`, `idle` in place of the time while it is not working.
+export interface WorkerLineInput {
   project: string;
+  model: string | null;
+  effort: string | null;
+  contextTokens: number | null;
+  activeMs: number | null;
+  spendUsd: number | null;
+  text: string;
 }
 
 // The kit every managers part gets.
@@ -43,9 +56,9 @@ export interface Layout {
     input: ManagerFootInput,
     kit: ManagersKit,
   ): ManagersPart;
-  workerProject?(
+  workerLine?(
     parent: HTMLElement,
-    input: WorkerProjectInput,
+    input: WorkerLineInput,
     kit: ManagersKit,
   ): ManagersPart;
 }

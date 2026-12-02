@@ -4,7 +4,7 @@
 
 - **Status** — what is built.
 - **Roles and links** — a manager, its workers, how a link starts and ends, and where links are kept.
-- **The side bar** — the Managers section, folding, row tags and the worker's project chip.
+- **The side bar** — the Managers section, folding, row tags and the slim worker row and its line.
 - **Forms through a manager** — the presenter route, the review hold, `pass_round`, the answers switch and
   `answer_round`.
 - **Commands and keys** — the row actions and how an agent reaches them.
@@ -52,7 +52,10 @@ seams below and the `auri:managing-workers` skill land with that plan.
   beside the activity label. The manager row carries an outlined accent `Manager` tag, and `Answers forms` while the
   switch is on.
 - **Foot line**: the manager's row part reads `3 workers · 1 needs you`: the worker count, then the workers' states
-  with needs you first. A worker's row part draws its project as the first chip.
+  with needs you first. A worker's row draws slim, as its section's nested line (`SidebarSection.nestedLine`): no
+  card, a status dot, its title in regular weight and a Needs you Tag when one applies, over one faint line holding
+  its project, model, effort, context tokens, running time or `idle`, and spend (`ai · Opus · High · 126k · 3m 05s ·
+  $0.42`); its time ticks each second while it works.
 - A worker whose form waits on its manager's review shows `at manager`, an activity of tone `idle`, which the
   default layout draws as quiet text (it draws no label for a `running` activity); once the form shows to the user
   it shows `needs you`, as does the manager row that holds it.

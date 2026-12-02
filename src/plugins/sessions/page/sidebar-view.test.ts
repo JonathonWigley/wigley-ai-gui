@@ -37,8 +37,8 @@ describe('sidebar view', () => {
             },
           };
         },
-        row(parent, input) {
-          const drawn = parts.row(parent, input);
+        row(parent, input, line) {
+          const drawn = parts.row(parent, input, line);
           return {
             ...drawn,
             dispose() {
@@ -90,8 +90,8 @@ describe('sidebar view', () => {
       },
       {
         ...parts,
-        row(parent, input) {
-          const drawn = parts.row(parent, input);
+        row(parent, input, line) {
+          const drawn = parts.row(parent, input, line);
           return {
             ...drawn,
             dispose() {

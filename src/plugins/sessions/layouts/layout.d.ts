@@ -23,7 +23,8 @@ import type {
 // nested row (`depth` 1) comes right after its parent or the parent's other nested rows, and the rows of a folded
 // parent are left out. It fills each tab
 // bar's `strip` with one `tab` per tab of its session, replacing their children on each draw. A `row` places other plugins'
-// row parts and a `tabBar` their bar parts, each through its kit's `contributedParts`. The side bar's rows are the
+// row parts and a `tabBar` their bar parts, each through its kit's `contributedParts`; a slim `row` (`slim`) places its
+// section's line through `slimLine` instead. The side bar's rows are the
 // Sessions list, which holds the keys in scope `sessions.sidebar` once Alt+h moves past the leftmost pane; the row
 // under its cursor ends in the cursor prompt, which its input's `prompt` lists. A part whose `rows`, `groups`,
 // `header` or `strip` is not a child of its `element` is drawn by `default` instead.
@@ -116,7 +117,12 @@ export interface RowTag {
 // the favorite key then reading `unfavorite`, and `za fold` first on a row with nested rows (`za unfold` on a folded
 // one). `default` draws them in a `span.session-row-actions` at the row's end,
 // one `kit.keyHint(parent, action.command, { label: action.label })` per action; a row that draws none shows no prompt.
-// The hints fire in `sessions.sidebar` and hide, keeping their space, in every other scope.
+// The hints fire in `sessions.sidebar` and hide, keeping their space, in every other scope. `slim` is true on a nested
+// row whose section sets `nestedLine`, false on every other row; `default` draws a slim row with no card and no status
+// edge: a status dot in its activity's tone (`attention` for a marked row with no activity, `idle` with neither), the
+// title in regular weight, its tags, and a Tag only for an activity that needs the user (tone `attention` or emphasis
+// `urgent`), over the line `slimLine` places. A slim row draws no contributed parts: `contributedParts` throws on it,
+// and a slim row that leaves `slimLine` out gets the line appended at its element's end instead of the parts.
 export interface SessionRowInput {
   sessionId: string;
   title: string | null;
@@ -131,6 +137,7 @@ export interface SessionRowInput {
   tags: readonly RowTag[];
   isPrompted: boolean;
   prompt: readonly PromptActionInput[];
+  slim: boolean;
 }
 
 // One side bar section: each plugin section placed at the top that claims a row, Favorites and Recent, which always
@@ -295,9 +302,16 @@ export interface RowKit extends SessionsKit {
   // `div.session-row-parts`, holding one `div.session-row-part` (`data-part="<id>"`) per part other plugins added
   // for every row, in the order they were added; returns the `div.session-row-parts`. Call it once, where the parts
   // go: a row that leaves it out gets the parts appended at the end of its element. A part that throws is logged and
-  // draws nothing. A second call throws `row placed contributed parts twice`, so the row draws with `default`. The
+  // draws nothing. A second call throws `row placed contributed parts twice`, and a call on a slim row throws
+  // `contributedParts on a slim row`, so the row draws with `default`; a slim row that leaves it out gets no parts. The
   // holder lays its parts on one line, each part keeping its content's width.
   contributedParts(parent: HTMLElement): HTMLElement;
+  // `div.session-row-line` (`data-part="<part id>"`) appended to `parent`, holding the line the row's section draws
+  // (`SidebarSection.nestedLine`); returns it. A slim row that leaves it out gets it appended at the end of its
+  // element. A part that throws is logged, and the div returned is empty and outside the tree. A second call throws
+  // `slimLine placed twice`, and a call on a row that is not slim throws `slimLine on a row that is not slim`, so the
+  // row draws with `default`.
+  slimLine(parent: HTMLElement): HTMLElement;
   // `button.session-row-fold`: the fold toggle, `chevron-down` labelled `Fold` on an open row, `chevron-right` labelled
   // `Unfold` on a folded one, appended to `parent`. A row that leaves it out has no chevron to click. A second call
   // throws `foldToggle placed twice`, and a call on a row whose `fold` is null throws `foldToggle on a row with no

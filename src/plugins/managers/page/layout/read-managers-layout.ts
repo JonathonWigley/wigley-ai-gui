@@ -5,7 +5,7 @@ import type { Layout } from '../../layouts/layout';
 // missed here fails to compile.
 const LAYOUT_PARTS: Record<keyof Layout, true> = {
   managerFoot: true,
-  workerProject: true,
+  workerLine: true,
 };
 
 // The managers layout a user's `layout.js` module exports as its default. A

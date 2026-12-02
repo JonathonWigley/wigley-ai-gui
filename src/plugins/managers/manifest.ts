@@ -7,12 +7,14 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // close of either row, and sends a running manager a report each time one of its workers stops. A tag sets the
 // session's model and effort from the `model` and `effort` settings. Its page part draws
 // the Managers section at the top of the side bar, each worker nested under its manager, with the row tags, a
-// manager's foot line and a worker's project chip, and runs the commands. It names `sessions` for the rows, their
+// manager's foot line and a worker's slim line (its project, model, effort, context, running time and spend), and
+// runs the commands. It names `sessions` for the rows, their
 // section, tags, close, close guards, projects and the presenter route, and `chat` for the launch, close and turn-end
 // events, the end of chat's restore, a worker's replies, a manager's running and the report's send, and a manager's
 // controls and their pick. Main reads `forms`
 // and `workflow` for a worker's held rounds and its stage; the page reads `forms` for the rounds held for a manager's
-// review.
+// review, `chat` for a worker's clock and controls, and `usage` for its context and spend, which a missing `usage`
+// leaves out.
 // Each command acts on its run's target, else its caller's session, else the row in focus. `attach` always takes a
 // string, since a `'string'` argument cannot be left out: `''` opens the manager picker, `'none'` detaches the row,
 // any other value is the manager's row id.
@@ -22,7 +24,7 @@ export const managersManifest = definePlugin({
   description:
     "Manager sessions: each holds worker sessions, and a worker's forms go to its manager first.",
   dependsOn: { main: ['sessions', 'chat'], page: ['sessions'] },
-  reads: { main: ['forms', 'workflow'], page: ['forms'] },
+  reads: { main: ['forms', 'workflow'], page: ['forms', 'chat', 'usage'] },
   commands: {
     toggleManager: {
       label: 'tag or untag a manager',
@@ -52,7 +54,7 @@ export const managersManifest = definePlugin({
     layout: {
       label: 'Layout',
       description:
-        "The managers layout the manager's foot line and a worker's project chip draw in: a folder name in managers' layouts folder, or default.",
+        "The managers layout the manager's foot line and a worker's slim line (its project, model, effort, context, running time and spend) draw in: a folder name in managers' layouts folder, or default.",
     },
     model: {
       label: 'Manager model',

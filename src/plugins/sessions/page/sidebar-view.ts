@@ -13,6 +13,7 @@ import { rowAction } from '../../../shared/page/ui/row';
 import type {
   RowActivity,
   RowTag,
+  SessionPart,
   SessionRow,
   SessionsState,
   SidebarSection,
@@ -140,7 +141,8 @@ const SECTION_TEXT: Record<SectionKind, { label: string; dropHint: string }> = {
 // and Recent `section`s, each holding a `group` per project over its `row`s,
 // then a `section` per other registered section that claimed a row. A
 // registered section holds its `row`s directly, with its header part, a nested
-// row after its parent and a folded parent's nested rows left out. The rows box carries
+// row after its parent and a folded parent's nested rows left out; a nested
+// row of a section with a `nestedLine` draws slim, over that line. The rows box carries
 // `has-favorites` while Favorites holds a group, and `is-reordering` while a
 // group header drags; it takes focus by script alone (`tabIndex` -1) while the
 // list holds the keys, drawing no outline of its own. The view keeps each row's
@@ -262,6 +264,7 @@ export function mountSidebarView(
           rowStateOf(session),
           null,
           GROUP_ROW_NEST,
+          null,
           events,
           promptOf(cursor, session, isFavorite, null),
           harnesses,
@@ -337,6 +340,7 @@ export function mountSidebarView(
           rowStateOf(session),
           section.id,
           nest,
+          nest.depth > 0 ? (section.nestedLine ?? null) : null,
           events,
           promptOf(
             cursor,
@@ -458,6 +462,7 @@ function drawRow(
   { title, activity, tags, partTooltips, onScreen }: RowState,
   section: string | null,
   { depth, fold }: RowNest,
+  line: SessionPart | null,
   events: Pick<SidebarEvents, 'activate' | 'toggleFold'>,
   {
     isPrompted,
@@ -465,21 +470,26 @@ function drawRow(
   }: { isPrompted: boolean; prompt: readonly PromptActionInput[] },
   harnesses: () => ReadonlyMap<string, AgentHarnessInfo>,
 ): DrawnPart<DrawnRow> {
-  const drawn = parts.row(list, {
-    sessionId: session.sessionId,
-    title,
-    label: session.label,
-    harness: harnessInput(harnesses(), session.harness),
-    marked: session.marked && !isSelected,
-    activity: activityInput(activity),
-    onScreen,
-    section,
-    depth,
-    fold,
-    tags,
-    isPrompted,
-    prompt,
-  });
+  const drawn = parts.row(
+    list,
+    {
+      sessionId: session.sessionId,
+      title,
+      label: session.label,
+      harness: harnessInput(harnesses(), session.harness),
+      marked: session.marked && !isSelected,
+      activity: activityInput(activity),
+      onScreen,
+      section,
+      depth,
+      fold,
+      tags,
+      isPrompted,
+      prompt,
+      slim: line !== null,
+    },
+    line,
+  );
   drawn.built.element.classList.toggle('is-cursor', isPrompted);
   const entry = drawn.built.element;
   rowAction(entry, () => events.activate(session.sessionId));

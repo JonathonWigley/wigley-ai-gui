@@ -17,16 +17,20 @@ import type {
 } from '../../../shared/page/layout-host/draw-part';
 import { createLayoutParts } from '../../../shared/page/layout-host/layout-parts';
 import { listPickerCommands } from '../../../shared/page/list-picker';
+import { createPendingTick } from '../../../shared/pending-tick';
+import { chatControlsSlot, chatSessionSlot } from '../../chat/contract';
 import { formsHeldSlot, type HeldRound } from '../../forms/contract';
 import {
   editableTitle,
   type RowActivity,
   type RowTag,
+  type SessionPart,
   type SessionRow,
   sessionsActivitySlot,
   sessionsPageKey,
   sessionsRowsSlot,
 } from '../../sessions/contract';
+import { usageSnapshotSlot } from '../../usage/contract';
 import {
   EMPTY_MANAGERS_STATE,
   type ManagersChannel,
@@ -41,6 +45,7 @@ import { managersManifest } from '../manifest';
 import { registerDemoSteps } from './demo-steps';
 import { readManagersLayout } from './layout/read-managers-layout';
 import { managerFoot, workersText } from './manager-foot';
+import { workerLineFacts, workerLineText } from './worker-line';
 
 type ManagersApi = PageApi<typeof managersManifest, ManagersChannel>;
 
@@ -60,6 +65,7 @@ export const AT_MANAGER_ACTIVITY: RowActivity = {
 };
 // Before chat's `chat.rowProfile` (-1) on the row's foot line.
 const ROW_PART_ORDER = '-2';
+const LINE_TICK_MS = 1000;
 // The `attach` argument that detaches the row; `''` opens the picker.
 const DETACH_ARG = 'none';
 const PICKER_TITLE = 'Pick a manager';
@@ -81,7 +87,7 @@ interface PickerChoice {
   label: string;
 }
 
-// A wrapper sessions handed a row part, and the part drawn into it last.
+// A wrapper sessions handed a row part or a nested line, and the part drawn into it last.
 interface HeldWrapper {
   wrapper: HTMLElement;
   drawn: DrawnPart<ManagersPart> | null;
@@ -129,11 +135,13 @@ function tagsText(state: ManagersState, rowId: string): string {
 // `managers.state` main slot and `sessions.rows`, adding the section again whenever the managers, the links or which
 // of their rows exist change. Tags each manager's row `Manager`, and `Answers forms` while its switch is on; marks a
 // worker whose round `forms.held` holds for review `at manager`; and draws a manager's foot line (its workers and their
-// states, read from `sessions.activity`) and a worker's project chip under their rows through the `managers.layout`
-// layout. The commands act on the run's target, else its caller's session, else the row in focus, through main,
-// toasting a refusal and rejecting with it; `attach` with `''` opens the manager picker first. Toasts a manager's end
-// when it released any worker. Logs the section's counts, each row's tags, each `at manager` mark and each foot line
-// when they change. Registers the demo step, whose managers main shows. Stop clears every tag and activity it set.
+// states, read from `sessions.activity`) under its row, and a worker's line under its slim row as the section's nested
+// line (its project, model and effort from `chat.controls`, context and spend from `usage.snapshot`, and running time
+// from `chat.session`, ticking each second while it runs), through the `managers.layout` layout. The commands act on
+// the run's target, else its caller's session, else the row in focus, through main, toasting a refusal and rejecting
+// with it; `attach` with `''` opens the manager picker first. Toasts a manager's end when it released any worker. Logs
+// the section's counts, each row's tags, each `at manager` mark, each foot line and each worker line when they change,
+// the tick's draws aside. Registers the demo step, whose managers main shows. Stop clears every tag and activity it set.
 export const managersPagePart: PagePart<typeof managersManifest> = {
   manifest: managersManifest,
   start(api: ManagersApi) {
@@ -147,10 +155,12 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       platform: api.platform.os,
       state: api.state.forLayouts,
     };
-    const kitFor = (rollback: RollbackDeps) =>
+    const kitFor = (rollback: Pick<RollbackDeps, 'recordAnchor'>) =>
       createBaseKit(
         ownerBaseKitDeps(managersManifest, kitServices, null, rollback),
       );
+    // `duration` names no key, so one kit formats every line's time.
+    const { duration } = kitFor({ recordAnchor: () => undefined });
     const layoutParts = createLayoutParts<Layout, CompleteLayout>({
       owner: managersManifest.id,
       defaultLayout,
@@ -164,15 +174,20 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     const rows = api.state.read(sessionsRowsSlot);
     const activities = api.state.read(sessionsActivitySlot);
     const heldRounds = api.state.read(formsHeldSlot);
+    const chatSessions = api.state.read(chatSessionSlot);
+    const controls = api.state.read(chatControlsSlot);
+    const usage = api.state.read(usageSnapshotSlot);
 
     // Each row the part tagged, by the tag text last logged for it.
     const tagged = new Map<string, string>();
     // Each row marked `at manager`.
     const atManager = new Set<string>();
     const feet = new Map<string, HeldWrapper>();
-    const projects = new Map<string, HeldWrapper>();
+    const lines = new Map<string, HeldWrapper>();
     // Each manager's foot text last logged.
     const loggedFeet = new Map<string, string>();
+    // Each worker's line text last logged.
+    const loggedLines = new Map<string, string>();
     let isDisposed = false;
 
     const titleOf = (rowId: string): string => {
@@ -191,6 +206,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         placement: 'top',
         claims: (row) => claimsIn(shape, row.sessionId),
         parentOf: (row) => parentIn(shape, row.sessionId),
+        nestedLine: workerLinePart,
       });
       const managerCount = shape.managers.filter((id) =>
         shape.present.includes(id),
@@ -200,6 +216,109 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       ).length;
       log(`section: managers ${managerCount}, workers ${workerCount}`);
       return section;
+    };
+
+    const clearWrapper = (holder: HeldWrapper) => {
+      const drawn = holder.drawn;
+      holder.drawn = null;
+      try {
+        drawn?.dispose();
+      } finally {
+        holder.wrapper.replaceChildren();
+      }
+    };
+
+    const isWorking = (rowId: string): boolean =>
+      Object.hasOwn(state().workers, rowId) &&
+      (chatSessions.get(rowId)?.activeTime.since ?? null) !== null;
+
+    // Draws the worker's line; a draw that is not the tick logs its text when it changed.
+    const drawLine = (sessionId: string, holder: HeldWrapper, isTick: boolean) => {
+      clearWrapper(holder);
+      const row = rows.get(sessionId);
+      if (row === undefined || !Object.hasOwn(state().workers, sessionId)) {
+        loggedLines.delete(sessionId);
+        return;
+      }
+      const facts = workerLineFacts(
+        row.project,
+        controls.get(sessionId) ?? [],
+        usage.get()?.sessions.find((each) => each.sessionId === sessionId)
+          ?.usage ?? null,
+        chatSessions.get(sessionId)?.activeTime ?? null,
+        services.clock.now(),
+      );
+      const input = { ...facts, text: workerLineText(facts, duration) };
+      holder.drawn = layoutParts.draw(
+        'workerLine',
+        holder.wrapper,
+        (part, slot, rollback) => part(slot, input, kitFor(rollback)),
+      );
+      if (!isTick && loggedLines.get(sessionId) !== input.text) {
+        loggedLines.set(sessionId, input.text);
+        log(`line ${titleOf(sessionId)}: ${input.text}`);
+      }
+    };
+
+    // Sets the tick while a held line's worker works and none is pending; clears a pending one once none works.
+    const lineTick = createPendingTick(services.timers, LINE_TICK_MS, () =>
+      tickLines(),
+    );
+    const updateLineTick = () =>
+      lineTick.setNeeded(!isDisposed && [...lines.keys()].some(isWorking));
+
+    const tickLines = () => {
+      try {
+        callEach(
+          [...lines].filter(([sessionId]) => isWorking(sessionId)),
+          ([sessionId, holder]) => drawLine(sessionId, holder, true),
+        );
+      } finally {
+        updateLineTick();
+      }
+    };
+
+    const redrawLines = (sessionIds: readonly string[]) => {
+      if (isDisposed) {
+        return;
+      }
+      try {
+        callEach(sessionIds, (sessionId) => {
+          const holder = lines.get(sessionId);
+          if (holder !== undefined) {
+            drawLine(sessionId, holder, false);
+          }
+        });
+      } finally {
+        updateLineTick();
+      }
+    };
+
+    // One part for every add of the section: it holds each wrapper sessions hands it, as a row part does.
+    const workerLinePart: SessionPart = {
+      id: 'managers.workerLine',
+      build(wrapper, sessionId) {
+        const holder: HeldWrapper = { wrapper, drawn: null };
+        lines.set(sessionId, holder);
+        try {
+          drawLine(sessionId, holder, false);
+        } finally {
+          updateLineTick();
+        }
+        return {
+          dispose() {
+            if (lines.get(sessionId) === holder) {
+              lines.delete(sessionId);
+            }
+            try {
+              holder.drawn?.dispose();
+            } finally {
+              holder.drawn = null;
+              updateLineTick();
+            }
+          },
+        };
+      },
     };
 
     let shownShape = currentShape();
@@ -277,16 +396,6 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       }
     };
 
-    const clearWrapper = (holder: HeldWrapper) => {
-      const drawn = holder.drawn;
-      holder.drawn = null;
-      try {
-        drawn?.dispose();
-      } finally {
-        holder.wrapper.replaceChildren();
-      }
-    };
-
     // The workers of the manager whose rows `sessions.rows` holds: the rows the section nests under it.
     const presentWorkersOf = (managerId: string): string[] =>
       Object.entries(state().workers)
@@ -317,20 +426,6 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       }
     };
 
-    const drawProject = (sessionId: string, holder: HeldWrapper) => {
-      clearWrapper(holder);
-      const row = rows.get(sessionId);
-      if (row === undefined || !Object.hasOwn(state().workers, sessionId)) {
-        return;
-      }
-      const input = { project: row.project };
-      holder.drawn = layoutParts.draw(
-        'workerProject',
-        holder.wrapper,
-        (part, slot, rollback) => part(slot, input, kitFor(rollback)),
-      );
-    };
-
     const redrawFeet = () => {
       if (!isDisposed) {
         callEach([...feet], ([sessionId, holder]) =>
@@ -344,13 +439,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         return;
       }
       callEach<() => void>(
-        [
-          redrawFeet,
-          () =>
-            callEach([...projects], ([sessionId, holder]) =>
-              drawProject(sessionId, holder),
-            ),
-        ],
+        [redrawFeet, () => redrawLines([...lines.keys()])],
         (step) => step(),
       );
     };
@@ -379,7 +468,6 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         },
       });
     addRowPart('managers.foot', feet, drawFoot);
-    addRowPart('managers.project', projects, drawProject);
 
     followTags();
     for (const [ownerId, rounds] of heldRounds.all()) {
@@ -396,6 +484,9 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       redrawParts();
     });
     activities.on(() => redrawFeet());
+    chatSessions.on((sessionId) => redrawLines([sessionId]));
+    controls.on((sessionId) => redrawLines([sessionId]));
+    usage.on(() => redrawLines([...lines.keys()]));
     heldRounds.on((ownerId, rounds) => followHeld(ownerId, rounds));
 
     api.layouts.show<Layout>({
@@ -512,6 +603,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       },
       dispose() {
         isDisposed = true;
+        lineTick.setNeeded(false);
         const taggedRows = [...tagged.keys()];
         const markedRows = [...atManager];
         tagged.clear();
