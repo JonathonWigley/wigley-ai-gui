@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.35.0 — 2026-12-03
+
 ### Changed
 
 - After the managers plugin restarts, a manager gets one reminder for the worker forms still waiting for its review, so such a form no longer waits with nothing to prompt the manager.
