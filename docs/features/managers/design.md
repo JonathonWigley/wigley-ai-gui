@@ -160,8 +160,8 @@ Context are off by default (`plugins.disabled`).
   head line (the sender, the kind word, `question` and `blocker` in the warning colour, and the local `HH:MM` at its
   end) over a bubble holding the summary, left out when the summary is empty. Every message is inbound, so every
   bubble sits on the left; one the manager has not taken in draws its text in full colour with an accent border.
-  Under a message with a `reply`, the manager's reply in a turn notices alone started that took the message in last,
-  goes a line set in from the left: `manager` in the tertiary colour and the reply, three lines at most. That turn
+  Under a message with a `reply`, the manager's reply in turns notices alone started, set on the newest notice the
+  manager took in by that turn end (Notifications), goes a line set in from the left: `manager` in the tertiary colour and the reply, three lines at most. That turn
   draws nothing in the manager's chat (Hiding), so this is where the user finds it. A
   `not taken in` divider goes above the oldest shown message not taken in, and `✓ seen by manager` under the newest
   shown one taken in when it is above that divider or there is none. A day line (`Today`, `Yesterday`, else `Dec 1`)
