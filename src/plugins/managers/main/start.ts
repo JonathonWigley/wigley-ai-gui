@@ -235,11 +235,17 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         readPinned(MANAGER_RULES_FILE),
         readPinned(WORKER_OF_MANAGER_RULES_FILE),
       ]);
+      // The manager rules link files by relative path, which a session in any folder cannot follow, so the text
+      // names the folder it was read from. The worker's rules name no file.
+      const managerWithFolder =
+        manager === null
+          ? null
+          : `${manager}\n\nFiles these rules name are in ${rulesFolder}.`;
       if (readNumber === pinnedReads) {
-        pinned.manager = manager;
+        pinned.manager = managerWithFolder;
         pinned.workerOfManager = workerOfManager;
       }
-      return manager;
+      return managerWithFolder;
     };
     // The latest read of the pinned rules, which a tag's role note waits on.
     let pinnedRead = readPinnedRules();
@@ -845,16 +851,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     api.events.on('sessions.ended', closed);
     api.events.on('chat.sessionClosed', closed);
 
-    // A cleared row's fresh process carried its current note in its row instructions and its role's rules, so it is
-    // owed neither.
-    api.events.on('chat.sessionCleared', ({ sessionId }) => {
-      linkNotes.forget(sessionId);
-      roleNotes.forget(sessionId);
-    });
-
     // A row whose process ended rests, and its next process start carries its current note and role, so it is owed
     // neither. Heard as the row's `chat.session` turning from running, which chat writes at every process end, one
-    // with no host session id included.
+    // with no host session id included and a clear's old process too. A clear's fresh process is owed what changes
+    // after it starts, so `chat.sessionCleared` forgets no note.
     const runningRows = new Set<string>();
     for (const [rowId, session] of chatSessions.all()) {
       if (session.running) {

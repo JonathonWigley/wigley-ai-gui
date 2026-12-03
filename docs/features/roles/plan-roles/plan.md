@@ -242,4 +242,7 @@ Review base: 08b4615fc
 - Round 1 fix range: app 7586f5c88 (docs), a9ef7f34e (managers notes, toggle), 13f1837b3 (chat refresh ownership, resting-row send order); ai 102b33452 (check_roles buckets, role docs). Risk: High — 13f1837b3 changes the send and start path concurrency (async start/clear, per-row resting start, queue-before-wait). Re-review: correctness on a9ef7f34e and 13f1837b3.
 - Round 2 fix range: app 1dfb2ec02 (managers: Q1 connected rows, R1 process-end forget, R2 role notices out of notifications, re-review #3/#5/#6). Risk: Medium (lifecycle listeners and a load-time untag in one plugin). Re-review: correctness on 1dfb2ec02 (cycle 2).
 - Round 2 fix range: app 029bfcfaf (chat: R3 resting-start reshape, re-review #1/#3/#4/#5/#6). Risk: High (send queue concurrency). Re-review: correctness on 029bfcfaf (cycle 2). Typecheck clean, lint exit 0 over 1dfb2ec02 and 029bfcfaf.
+- Fix 8bf8ffad5 (clear gate): Low, closed on commit and compile
+- Fix 372a67ce1 (M1 slot watch, M2 untag paths dropped, M3 toggle waits for restore): Medium; targeted correctness read of M1: mechanism holds, NEEDS FIXES with 2 determined (seed test row; pre-existing sessionCleared forget drops a fresh process's note), both applied
+- Merge 28fa44848 of origin/main 1bc43f889 (stop hold): outside the review range; the resting held-send test gained a release row; covered by the test gate
 ### Test gate

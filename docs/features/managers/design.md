@@ -56,7 +56,8 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
   role's rules and the pinned manager rules, which the row's next process start pins; a change back before the note
   goes cancels it, and a note a turn did not take is owed again for the next turn start. A change of the `role`
   setting notes each row it re-tags or untags. A resting row is owed nothing, since its next process start carries
-  its role; a launch, the restore's reconcile, a clear, the end of the row's process and a close owe no note either.
+  its role; a launch, the restore's reconcile, the end of the row's process (a clear's old process included) and a close owe no
+  note either; a change after a clear's fresh process starts is owed to it.
 - **The manager rules are pinned**: a manager row carries `agent-plugin/rules/manager.md` at every process start, on
   every harness, after its role's own rules (chat's row instructions), so they hold through `/clear` and compaction.
   Main reads the file at start and again at each tag, quiet or not, and only the latest read is kept; the tag's note
@@ -387,7 +388,7 @@ close: it ends the link and queues the worker's retro. The pinned manager rules'
   A turn Claude starts on its own takes the owed note into that turn. The note is worked out at that write from what
   the worker was last told against the state then, so one whose link went back to that hears nothing. The worker that
   a launch just linked gets nothing extra, since its start carried the note. A resting worker is owed nothing, and a
-  `/clear` or the end of the worker's process drops what it is owed, since its next process carries the note in its
+  end of the worker's process (a `/clear`'s old process included) drops what it is owed, since its next process carries the note in its
   row instructions; a closed worker hears no link note.
 - **Posts along a reporting line** reach their reader whole and at once: a manager's post to its worker, or to
   another manager, and a worker's `question`, `blocker` or `handoff` to its manager. A worker's `question`,

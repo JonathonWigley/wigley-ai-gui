@@ -163,6 +163,9 @@ const PINNED_WORKER_PATH = '/app/agent-plugin/rules/worker-of-manager.md';
 const PINNED_MANAGER = '# Manager rules\n\nPass each held form.';
 const PINNED_WORKER =
   '# Working for a manager\n\nNever close your own session.';
+// What the start hands out for the manager rules: the file's text and the folder it was read from.
+const folderLine = '\n\nFiles these rules name are in /app/agent-plugin/rules.';
+const PINNED_MANAGER_READ = `${PINNED_MANAGER}${folderLine}`;
 
 const flush = () => new Promise<void>((settle) => setImmediate(settle));
 
@@ -260,6 +263,8 @@ interface PartOptions {
   // The rows of `rows` that are connected (terminal) sessions, which chat does not hold; every other row has a
   // resting `chat.session`.
   connected?: readonly string[];
+  // The rows of `rows` whose process is already running, idle, when the part starts.
+  running?: readonly string[];
 }
 
 const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
@@ -285,7 +290,12 @@ async function startPart(options: PartOptions = {}) {
   for (const rowId of options.rows ?? []) {
     rows.set(rowId, sessionRow(rowId, TITLES[rowId] ?? null));
     if (!(options.connected ?? []).includes(rowId)) {
-      chatSessions.set(rowId, RESTING);
+      chatSessions.set(
+        rowId,
+        (options.running ?? []).includes(rowId)
+          ? ({ running: true, activity: 'idle' } as ChatSessionInfo)
+          : RESTING,
+      );
     }
   }
   const routes: ((ownerSessionId: string) => PresenterRoute | null)[] = [];
@@ -2090,7 +2100,7 @@ describe('managersMainPart', () => {
       running: true,
       intoTurn: [
         ['m', UNTAGGED_NOTE],
-        ['p', taggedNote(null, PINNED_MANAGER)],
+        ['p', taggedNote(null, PINNED_MANAGER_READ)],
       ],
     },
   ])('roleSetting_ChangeReconcilesEveryRow: $given', async (test) => {
@@ -2156,7 +2166,7 @@ describe('managersMainPart', () => {
     {
       given: 'an idle row with its process up hears at its next turn start',
       running: true,
-      atTurn: [['p', taggedNote(MANAGER_RULES, PINNED_MANAGER)]],
+      atTurn: [['p', taggedNote(MANAGER_RULES, PINNED_MANAGER_READ)]],
     },
     { given: 'a resting row hears nothing', running: false, atTurn: [] },
   ])('roleNote_TaggedRowWithNoTurn: $given', async (test) => {
@@ -2176,18 +2186,19 @@ describe('managersMainPart', () => {
   });
 
   // Breaks if a role or link note owed to a row, idle or bounced from its running turn, outlives the row's process
-  // end, whose next process start carries the role and the note, one with no host session id included.
+  // end, whose next process start carries the role and the note, or if the start misses a process that was already
+  // running before it.
   it.each<{
     given: string;
     activity: 'idle' | 'working';
     tag: (part: Part) => Promise<unknown>;
-    hostSessionId?: null;
+    runningAtStart?: true;
   }>([
     {
-      given: 'a role note owed to an idle row whose process had no host id',
+      given: 'a role note owed to a row whose process ran before the start',
       activity: 'idle',
       tag: (part) => part.call('toggleManager', 'p'),
-      hostSessionId: null,
+      runningAtStart: true,
     },
     {
       given: 'a role note owed to an idle row',
@@ -2216,30 +2227,27 @@ describe('managersMainPart', () => {
       },
     },
   ])('processEnd_DropsWhatIsOwed: $given', async (test) => {
-    const part = await startPart({ rows: ROWS, pinnedRules: true });
-    part.chatSessions.set('p', {
-      running: true,
-      activity: test.activity,
-    } as ChatSessionInfo);
+    const part = await startPart({
+      rows: ROWS,
+      pinnedRules: true,
+      running: test.runningAtStart === true ? ['p'] : [],
+    });
+    if (test.runningAtStart !== true) {
+      part.chatSessions.set('p', {
+        running: true,
+        activity: test.activity,
+      } as ChatSessionInfo);
+    }
     part.setJoinsTurns(false);
 
     await test.tag(part);
     await flush();
     part.setJoinsTurns(true);
-    // As chat ends a process: the slot first, the event only for a process that had a host session id.
+    // As chat ends a process: its slot turns from running.
     part.chatSessions.set('p', {
       running: false,
       activity: 'idle',
     } as ChatSessionInfo);
-    if (test.hostSessionId !== null) {
-      await part.emit('chat.processEnded', {
-        sessionId: 'p',
-        hostSessionId: 'host-p',
-        reason: 'clean',
-        code: 0,
-        error: null,
-      });
-    }
     await part.emit('chat.turnStarted', { sessionId: 'p', turn: 1 });
 
     expect({ intoTurn: part.intoTurn, owed: part.sendPrefix('p') }).toEqual({
@@ -2294,7 +2302,7 @@ describe('managersMainPart', () => {
           { title: 'Docs', rowId: 'm', rules: RULES },
           PINNED_WORKER,
         ),
-        'manager rules': PINNED_MANAGER,
+        'manager rules': PINNED_MANAGER_READ,
       };
 
       expect(part.rowNote({ rowId, startedBy })).toBe(
@@ -2343,8 +2351,8 @@ describe('managersMainPart', () => {
         atStart,
         afterTag: part.rowNote({ rowId: test.rowId, startedBy: null }),
       }).toEqual({
-        atStart: { manager: PINNED_MANAGER, worker: null, noRole: null },
-        afterTag: 'Edited rules.',
+        atStart: { manager: PINNED_MANAGER_READ, worker: null, noRole: null },
+        afterTag: `Edited rules.${folderLine}`,
       });
     },
   );
@@ -2372,7 +2380,26 @@ describe('managersMainPart', () => {
     held.resolve();
     await flush();
 
-    expect(part.rowNote({ rowId: 'p', startedBy: null })).toBe('Edited rules.');
+    expect(part.rowNote({ rowId: 'p', startedBy: null })).toBe(
+      `Edited rules.${folderLine}`,
+    );
+  });
+
+  // Breaks if the manager rules lose the line naming the folder their relative links resolve in, which a session
+  // started in another folder cannot follow, or the worker's rules, which name no file, gain it.
+  it('rowInstructions_ManagerRules_NameTheFolderTheyWereReadFrom', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+      pinnedRules: true,
+    });
+    await flush();
+
+    expect({
+      manager: part.rowNote({ rowId: 'm', startedBy: null }),
+      worker: part.rowNote({ rowId: 'w', startedBy: null })?.includes('/app/'),
+    }).toEqual({ manager: PINNED_MANAGER_READ, worker: false });
   });
 
   // Breaks if a tool loses its reporting mark, so a call counts as the turn's own work, or its main-agent-only mark.
@@ -2581,9 +2608,9 @@ describe('managersMainPart', () => {
     });
   });
 
-  // Breaks if the wiring drops the send prefix reader, or a `/clear` leaves the worker owed the note its fresh
-  // process already carried in its row instructions.
-  it('linkNotes_ClearDropsWhatIsOwed', async () => {
+  // Breaks if the wiring drops the send prefix reader, or a `/clear`'s `chat.sessionCleared`, heard when the fresh
+  // process reports its host id, forgets a note changed since that process started, which only it is owed.
+  it('linkNotes_ChangeAfterAClearsFreshProcess_StaysOwed', async () => {
     const part = await startPart({ rows: ROWS });
     part.harness.pushSettings({
       layout: 'default',
@@ -2597,6 +2624,15 @@ describe('managersMainPart', () => {
       activity: 'idle',
     } as ChatSessionInfo);
 
+    // As chat clears a row: the old process ends, the fresh one starts, then the host id arrives.
+    part.chatSessions.set('p', {
+      running: false,
+      activity: 'idle',
+    } as ChatSessionInfo);
+    part.chatSessions.set('p', {
+      running: true,
+      activity: 'idle',
+    } as ChatSessionInfo);
     await part.call('toggleManager', 'm');
     await part.call('attach', 'p', 'm');
     await part.emit('chat.sessionCleared', {
@@ -2609,7 +2645,9 @@ describe('managersMainPart', () => {
       sent: true,
     });
 
-    expect(part.sendPrefix('p')).toBeNull();
+    expect(part.sendPrefix('p')).toBe(
+      workerNote({ title: 'Docs', rowId: 'm', rules: '' }, null),
+    );
   });
 
   // Breaks if the slot misses a tagged manager's ledger, or keeps its key after the untag.

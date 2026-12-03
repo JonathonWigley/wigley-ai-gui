@@ -197,3 +197,30 @@ describe('the agent plugin folder', () => {
     }
   });
 });
+
+// Breaks if manager.md or look-critic.md names a file missing from the rules folder or the scripts folder beside it,
+// which a manager, told the folder the rules were read from, would hit as a dead path.
+describe('pinned rules', () => {
+  it('pinnedRules_EveryNamedFileExists', () => {
+    const rules = path.join(AGENT_PLUGIN_FOLDER, 'rules');
+    const named = [
+      { file: 'look-critic.md', mention: 'look-critic.md' },
+      {
+        file: path.join('..', 'scripts', 'look-critic', 'record.py'),
+        mention: 'record.py',
+      },
+    ];
+    const texts = ['manager.md', 'look-critic.md'].map((file) =>
+      readFileSync(path.join(rules, file), 'utf8'),
+    );
+
+    expect({
+      mentioned: named
+        .filter(({ mention }) => texts.some((text) => text.includes(mention)))
+        .map(({ file }) => file),
+      missing: named
+        .filter(({ file }) => !existsSync(path.join(rules, file)))
+        .map(({ file }) => file),
+    }).toEqual({ mentioned: named.map(({ file }) => file), missing: [] });
+  });
+});

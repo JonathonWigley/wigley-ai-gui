@@ -53,8 +53,8 @@ function raiseGeneration(
 // since its next process start carries its current note in its row instructions.
 // It is worked out at that write from what the worker was last told against the state then, so a worker whose link
 // went back to what it was told hears nothing. The row `quietRowId` hears nothing of the change: a launch's row, whose
-// start carried the note, or a closed row. `forget` drops what a row is owed: a closed row, or a cleared one whose
-// fresh process carried the note. `dispose` removes the send prefix reader.
+// start carried the note, or a closed row. `forget` drops what a row is owed: a closed row, or one whose process ended
+// and whose next process start carries the note. `dispose` removes the send prefix reader.
 export function createLinkNotes(deps: LinkNotesDeps): {
   changed(
     before: ManagersState,
