@@ -11,8 +11,8 @@
 - **The manager's side pane** — the Initiatives and Worker chat sections in a manager session's own hub.
 - **The manager's composer** — the box alone on a chat-only row, and its compacting mark.
 - **Forms through a manager** — the presenter route, its hook points, the open forms and popup order, the review
-  hold until reviewed and its reminder, `pass_round`, the hold on the user's answers, the answers switch, and the
-  managers plugin's seam for the send rule and the reminder.
+  hold until reviewed and its reminder, `pass_round`, the look guard and `send_back_round`, the hold on the user's
+  answers, the answers switch, and the managers plugin's seam for the send rule and the reminder.
 - **Model and effort** — what a tag sets on a manager's session.
 - **Worker stop reports** — what a manager gets when a worker stops.
 - **The manager's chat and notifications** — only the user and the manager in its chat; what reached the manager,
@@ -219,10 +219,14 @@ row shows it. The demo step's managers are not chat-only.
   The row mark (`Form from …`, `answer`) follows the same order.
 - **The review hold**: a round from a worker whose route `reviews`, while the manager's process runs, does not show.
   Forms sends the manager a chat message — into its running turn, else queued — naming the worker, the round id,
-  each item with its recommendation, the `before-user` hook lines and the tools to call next. A manager that is not
+  each item with its recommendation (or the saved file's path, for a long form), an `Images:` block naming every image
+  the items show by absolute path, each marked `reference` or `render`, a `Looks:` block naming each look item's
+  sign-off choice and send-backs used, the `before-user` hook lines and the tools to call next. The images go as
+  paths, not image blocks, so they cost the manager nothing until its critic reads them. A manager that is not
   running, or that has no chat profile, gets the form shown at once, with no message. A route change (a link ending, the manager's process
   ending) shows each held form where the new route says.
-- **Held until reviewed**: a held round stays held until the manager calls `pass_round` or `answer_round` for it,
+- **Held until reviewed**: a held round stays held until the manager calls `pass_round`, `send_back_round` or
+  `answer_round` for it,
   and held answers until it calls `release_round` or `return_round`, or until the manager's process stops. A turn
   end releases nothing, so a manager that sends its own form and ends its turn loses no hand-off. When the process
   stops, a held round shows to the user in the manager's popup at once, as when the manager is not running, and held
@@ -246,6 +250,17 @@ row shows it. The demo step's managers are not chat-only.
 - **`pass_round`** (manager's tool): the round id, and per item a changed recommendation or rationale. The form
   shows in the manager's popup headed `Form from <worker>`, with the manager's recommendations. The worker's own
   round is unchanged, so its re-send still re-attaches.
+- **The look guard** (visual validation, D49): a question with a `look` field is a look item, a sign-off the user
+  judges by sight. `pass_round` refuses a form with a look item unless its `looks` argument holds the look critic's
+  verdict for each one, and refuses a fail verdict while that look has send-backs left. The app writes each verdict
+  to `~/.agents/wigley-forms/look-verdicts.jsonl`, its one writer, and appends the verdict line to the item's
+  rationale in the shown round only, so the user sees the critic's view beside the render. `answer_round` refuses
+  any form holding a look item. The manager's steps are `auri:managing-workers` § A form with a look.
+- **`send_back_round`** (manager's tool): the round id, the verdicts in `looks` and an optional note. It ends the
+  held round back to the worker unanswered, through the agent-forms service's third end kind, `rework`, and the user
+  never sees it. The worker's `ask_round` returns outcome `rework` with each failed look's checklist and reference
+  paths, and the worker renders again and asks again. A look gets at most two send-backs per worker row and look
+  title, counted across rounds from the verdict store; after that the manager passes the fail verdict to the user.
 - **The user's answers are held at the manager**: when the user submits a form that shows in the manager's popup
   and the manager's process runs, the answers do not reach the worker's call yet. The manager gets an `after-user`
   message with the user's picks and the form note. It calls `release_round` (round id) to send them on unchanged,
@@ -424,6 +439,10 @@ its workers.
   stays the user's own answer in the worker's turn.
 - **The user's answers stop at the manager**: a manager that reviews a form also reviews the answers before they
   reach the worker, but cannot change them; it releases them or returns the form to the user with a callout per item.
+- **A failed look goes back before the user sees it**: a render that misses its reference costs the user a round, so
+  the manager's critic judges it first and `send_back_round` returns it to the worker, unseen, at most twice. The
+  guard on `pass_round` checks a recorded verdict, not that the manager read each image, since the critic is the
+  reader.
 - **Rounds only are reviewed**: the primer and the audio picker move to the manager's popup through the same route,
   with no review hold, since their answers are the user's picks, not recommendations.
 - **The app shows the ledger, the tool keeps it**: one copy of each ask, in the intake tool's ledger, so the app

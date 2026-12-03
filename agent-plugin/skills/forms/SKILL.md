@@ -7,7 +7,7 @@ description: "Asking the user through a form in the Auri app: the `auri` server'
 
 - **The form** — what a form holds, the two tools, and the full contract's place.
 - **Every item** — plain words for a reader who never saw the run.
-- **Questions** — the summary, the rundown in `context`, mocks and visuals, sources, change lists, choices, the rationale, `approves`, `kind` and `choice_reasons`, and the research search before a form goes out.
+- **Questions** — the summary, the rundown in `context`, mocks and visuals, the `look` field of a look sign-off, sources, change lists, choices, the rationale, `approves`, `kind` and `choice_reasons`, and the research search before a form goes out.
 - **Findings** — the text of each finding field.
 - **Notices** — the title and context of each badge.
 - **Outcomes** — what the caller does on each `outcome`, the wake, and failed calls.
@@ -79,10 +79,10 @@ on the card. Each field reads naturally after the one above it.
     region; app UI as the element cropped tight, captured at the live app's window size (`visuals` skill, Mocking a
     decision). The plugin's `ask_round` hook refuses a `design` question whose images include no reference or mock,
     and an image that is missing, blank, tiny, older than the session or mostly empty margin.
-  - A look sign-off from a worker of a manager words its approving choice to start with `Sign off`, and carries a
-    choice that sends the render back, such as `Send back: render again against the reference`. The manager can only
-    change a recommendation, so a send-back needs a choice to point at, and the look critic's record reads the two
-    prefixes.
+  - A look sign-off carries `look: { sign_off: <choice number> }`, the 1-based choice that approves the look. The
+    field tells a manager to run its look critic before the user sees the form, and tells the critic's record which
+    pick is the approval. The app refuses a look question that shows no reference or mock image beside a render, or
+    whose `sign_off` names no choice.
   - Any other question adds a visual only when it is about a shape: a flow, or a structure prose would need a
     paragraph to describe.
   - A question weighing options may carry a decision lens in its `context` instead (`explain` skill), its tabs in
@@ -188,6 +188,7 @@ Notices ride in a form already being sent. With no form to send, they go in the 
 | `open`              | The form is open and no call waits on it (`wait: false`, or a manager session). Carries on with work no answer can change. When the wake names the form's `round_id`, calls `collect_last_round` with that `round_id`.                    |
 | `draft`             | Calls `collect_last_round`, again after every `draft`, however many come back in a row: a draft is the user still writing. A `draft` whose `next` says the form was not opened has no answers: send the same form again with `ask_round`. |
 | `cancelled`         | Leaves the form closed and reports what it settled.                                                                                                                                                                                       |
+| `rework`            | A manager sent a look back before the user saw it. Renders each item in `rework` again against its references, fixes every checklist line, and sends a new form with `ask_round` (`managing-workers` skill, Working for a manager).      |
 | `needs_manual_open` | Sends the same form again with `ask_round` once. On a second one, tells the user the `summary`'s reason and asks the form in the reply (Written fallback).                                                                                |
 | `auto_answered`     | Reads each pick as its own, lists each as a Decided notice in the reply, and sends no more forms while the session stays headless (Headless).                                                                                             |
 | `no_round`          | Sends the same form again with `ask_round`; the user's saved answers fill in.                                                                                                                                                             |

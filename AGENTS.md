@@ -443,12 +443,18 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
   forms/         manifest.ts, contract.ts, main/ (the round form type, its MCP tools, the preview round; the
                  review hold (`review.ts`): a round whose presenter route reviews is held, published in the
                  `forms.held` slot, and its presenting session gets a hand-off message by chat's `sendForReview`,
-                 with the route's `before-user` hook lines; each hold records the turn that took its hand-off in, and
+                 with the route's `before-user` hook lines and its `Images:` and `Looks:` blocks (each image's
+                 absolute path, read by `images.ts`'s `markdownImages`; each look item's send-backs used); each hold records the turn that took its hand-off in, and
                  stays until a review tool ends it or the presenting session's process stops, which releases it (a held round shows, held answers go on), while a hand-off
                  chat drops releases its form at once; `review-tools.ts`: `pass_round` (shows the held round to
-                 the user there, with changed recommendations) and `answer_round` (answers every item or none, in the user's
-                 place, refusing a partial answer and an item with an `approves` choice, so no reviewer's pick fills the
-                 user's form; its answers saved `answered_by: reviewer`); the
+                 the user there, with changed recommendations, refusing a round with a look item (a question's `look`
+                 field) whose `looks` lack the critic's verdict, or carry a fail while send-backs remain),
+                 `send_back_round` (ends the held round back to its asker unseen, outcome `rework` with each failed
+                 look's checklist and references, at most two per worker row and look; both write each verdict through
+                 `look-verdicts.ts`, the one writer of `~/.agents/wigley-forms/look-verdicts.jsonl`) and `answer_round`
+                 (answers every item or none, in the user's place, refusing a partial answer, an item with an `approves`
+                 choice and any round with a look item, so no reviewer's pick fills the user's form; its answers saved
+                 `answered_by: reviewer`); the
                  user's submit of a reviewed round is held for the presenting session too (held answers, with the
                  `after-user` hook lines), which sends it on unchanged with `release_round` or reopens the round with
                  a callout on each item it questions with `return_round` (the item callout the round popup draws);
@@ -1244,7 +1250,8 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   names no tool. Before it runs a call, sessions asks each **tool-call guard** (`addToolCallGuard`, beside
   `addCloseGuard`), so a rule over calls is one registration. A contribution marks its tools main-agent-only with
   `{ mainAgentOnly: true }` (the workflow tools, `set_session_title`, the four scheduling tools, forms' review tools
-  `pass_round`, `answer_round`, `release_round` and `return_round`, and managers' `set_worker_rules`); chat's guard,
+  `pass_round`, `send_back_round`, `answer_round`, `release_round` and `return_round`, and managers'
+  `set_worker_rules`); chat's guard,
   which it registers through `addToolCallGuard`, answers a subagent's call of such a tool with a success that changes
   nothing. `contributeTools` returns a `Disposable`, and a contribution or its disposal reaches every live
   session: sessions starts or ends the contribution's tool session there and sends MCP

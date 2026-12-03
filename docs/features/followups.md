@@ -578,10 +578,14 @@ User-facing features, those other work builds on first.
   pulling them (`transcript-search`). Keep one dated topic line per session (its title, plus the research ids and
   decisions it touched), and push a short recent-topics list into a manager at start and after compaction, beside
   `decision show` and `research cards`. Research R30 gap G11.
-- **Visual validation step 2: send a failed render back before the user sees it** — *needs a feature plan*: images on
-  the form hand-off (R33 V1), a `send_back_round` tool (V7), a `pass_round` guard that needs a Read of each image
-  (V2), and the app halves of the plan-ready review (G9) and the brief's reference (V4). The stub is
-  `docs/features/visual-validation/step-2.md`. Plan it after the forms-queue build lands. Source: research R33, D49.
+- **A plan-ready hold for the manager's review** — *needs a feature plan*: a worker at its Large workflow's
+  plan-ready stage reaches its manager only as a stop report, and the manager runs clear-and-make by hand
+  (`auri:managing-workers` § Moving a worker from plan to make). Hold the worker at plan-ready for the manager's
+  review, as a form is held, so the review is a state the app tracks (R33 G9, app half). Source: research R33, D49.
+- **Reference images in the brief and beside the render** — *needs a feature plan*: a brief for work with a look names
+  its reference in prose today. `start_session` and `set_worker_rules` take reference image paths, so the reference
+  travels with the worker as data, and the forms popup draws a look item's reference beside its render (R33 V4, app
+  half). Source: research R33, D49.
 - **A worker's stop as a decision gate** — *needs a feature plan*: the checklist Stop hook blocks a worker's stop until
   it posted a `result` or ticked its plan box (R33 G1), with Claude Code's Stop `decision: block`. Source: research R33.
 - **Result checks on a worker's stop** — *needs a feature plan*: the stop report carries the test gate's result, the

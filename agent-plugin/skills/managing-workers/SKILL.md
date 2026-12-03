@@ -11,7 +11,7 @@ description: "Running worker sessions as a manager session in the Auri app: the 
 - **Intake** — one ledger item per user request, through the `intake` command: what counts, routes, states, and no session task list for a manager with a domain.
 - **Starting and linking workers** — `start_session`, `managers.attach` and the board.
 - **A form hand-off** — reading a worker's held form and passing it with `pass_round`.
-- **A form with a look** — the critic on every look sign-off, sending a render back, and the verdict record.
+- **A form with a look** — the critic on every look sign-off, the verdict in `looks`, and `send_back_round`.
 - **Answering a form** — when `answer_round` may answer a whole form, and passing your picks as recommendations otherwise.
 - **Research before a question reaches the user** — the per-item search, the one-conclusion test and the `Research check:` line written before the call.
 - **The user's answers** — `release_round`, `return_round`, the answer copy and `answered_by`.
@@ -43,7 +43,8 @@ the result, record its evidence in intake, close the worker (Closing a worker), 
 worker left open keeps its row in the user's side bar and holds back its retro. Keep a worker open only when a
 follow-up change is already owed to it.
 
-The tools are the `auri` server's `pass_round`, `answer_round`, `release_round`, `return_round`, `set_worker_rules`,
+The tools are the `auri` server's `pass_round`, `send_back_round`, `answer_round`, `release_round`, `return_round`,
+`set_worker_rules`,
 `start_session`, `run_command`, `list_commands`, `chatroom_board`, `chatroom_read`, `chatroom_post`, `ask_round` and
 `collect_last_round`.
 
@@ -164,8 +165,23 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
 
 A worker's form goes to its manager first. While the manager runs, the app holds the form and sends the manager a
 message: `A form from "<worker>" (row <id>) waits for your review: round <round id>, "<heading>".`, the items with
-their recommendations, the Answers forms switch line, and `Next:`. A long form names its saved file in place of the
-items: read that file. The worker's slim row draws no `at manager` label: its dot goes idle, and your foot line counts the worker
+their recommendations, the Images and Looks blocks, the Answers forms switch line, and `Next:`. A long form names its
+saved file in place of the items: read that file. The Images and Looks blocks come in both cases:
+
+```text
+Images:
+- question 1 "Shop popup": reference /abs/ref.png · render /abs/whole.png · render /abs/crop-1.png
+Looks:
+- question 1 "Shop popup": sign off is choice 1; send-backs used 0 of 2. Record the critic's verdict in pass_round or send_back_round looks.
+```
+
+- **Images** names every image an item shows, by absolute path, each marked `reference` (alt text starting
+  `Reference` or `Mock`) or `render`. The message carries paths, not the images: read an image only when you need to
+  see it.
+- **Looks** names each look sign-off: the choice that signs it off and the send-backs used so far.
+- A block with no entries is left out.
+
+The worker's slim row draws no `at manager` label: its dot goes idle, and your foot line counts the worker
 `at manager` while the form waits.
 
 1. Read every item and its recommendation.
@@ -183,18 +199,27 @@ held for you (Held forms and the reminder).
 
 The user judges a look on sight, and a render that misses its reference costs the user a round. So before an item
 that asks the user to judge a render reaches the user, a fresh critic compares the render with the reference the item
-carries.
+carries. A look item is a question with a `look` field; the hand-off's Looks block lists each one.
 
-1. Start the critic for each such item, with the inputs and prompt in [look-critic.md](look-critic.md).
-2. Record its verdict with `record.py verdict` (look-critic.md, Recording each round). It prints the attempt number.
-3. **pass**: review the item as usual.
-4. **fail, attempt 1 or 2**: send the render back. No manager tool returns a form to its worker (`return_round` goes
-   to the user), so set the item's recommendation to its send-back choice, put the critic's checklist in the
-   rationale, and pass the form. Then post the checklist and the reference paths to the worker with `chatroom_post`,
-   so it has them when the answer comes. An item with no send-back choice gets the checklist in the `note`, and the
-   post asks the worker to add the choice to its next sign-off.
-5. **fail, attempt 3**: pass the item with its own recommendation. The `note` carries the critic's verdict line, so
-   the user sees the render beside the reference with the critic's view of it.
+1. Start the critic for each look item, with the inputs and prompt in [look-critic.md](look-critic.md). The Images
+   block gives the reference and render paths.
+2. Put each verdict in the `looks` argument of the call that ends the review, one entry per look item: `index` (the
+   question's 1-based number), `verdict` (`pass` or `fail`), `regions` (the critic's `REGIONS` line) and `checklist`
+   (the critic's region lines that are not Present, plus its overlap lines; empty on a pass). The app records each
+   entry (look-critic.md, Recording each round), so you record nothing by script.
+3. **pass**: review the form as usual and call `pass_round` with the verdict in `looks`. The app adds the verdict line
+   to the item's rationale, so the user sees the critic's view beside the render.
+4. **fail, send-backs used 0 or 1**: call `send_back_round` with `round_id`, every look item's verdict in `looks`, and
+   an optional `note` for the worker. The form ends unanswered and the user never sees it. The worker's `ask_round`
+   returns the checklist and reference paths of each failed item, and the worker renders again and asks again; its
+   next hand-off counts one more send-back. The tool carries everything the worker needs, so no chatroom post goes
+   with it.
+5. **fail, send-backs used 2**: call `pass_round` with the fail verdict in `looks`. The app adds the verdict line and
+   its checklist to the item's rationale, and the user judges the render with the critic's view of it.
+
+The app holds you to these steps: `pass_round` refuses a form with a look item that has no verdict in `looks`, and a
+fail verdict while that look has send-backs left, naming `send_back_round`. `send_back_round` refuses a form whose
+failing looks have all spent their two send-backs. `answer_round` refuses any form holding a look item, since only the user signs off a look.
 
 ## Answering a form
 
@@ -286,7 +311,7 @@ report or record those answers as the user's decision.
 ## Held forms and the reminder
 
 A worker's form held for your review, and the user's answers held for your review, stay held until you review them:
-`pass_round` or `answer_round` for a form, `release_round` or `return_round` for answers. A turn end releases
+`pass_round`, `send_back_round` or `answer_round` for a form, `release_round` or `return_round` for answers. A turn end releases
 nothing, so you may end a turn with a hand-off still unreviewed. When your process stops, the app shows each held
 form to the user without the review and sends each held answer on to its worker unchanged.
 
@@ -464,9 +489,13 @@ When no domain exists, read the user's earlier answers from this session's own c
 A worker session carries a note at every process start that names its manager and gives the rules below. These rules
 hold through clears and compaction:
 
-- The worker's forms go to its manager first. The manager may answer them or pass them to the user. To send a look
-  back, it changes the recommendation to the form's send-back choice and posts the reasons to the worker.
-- A look sign-off carries its reference beside each render, an approving choice that starts `Sign off`, and a send-back choice (the `forms` skill, Questions).
+- The worker's forms go to its manager first. The manager may answer them or pass them to the user, and it may send a
+  look back with `send_back_round`.
+- A look sign-off carries `look: { sign_off: <choice number> }` and shows its reference beside each render (the
+  `forms` skill, Questions).
+- A look sent back ends the worker's `ask_round` with outcome `rework`. Its `rework` field lists each failed item with
+  its checklist and reference paths, and `send_backs` says how many are used of 2. Render again against each
+  reference, fix every checklist line, and ask again with a new `ask_round`.
 - Send questions, blockers and results to the manager with `chatroom_post`, `to` naming the manager's title. Address no
   other manager. A `question`, `blocker` or `handoff` post reaches the manager in full, also mid-turn; use that kind
   when the manager must act. A `progress` post does not interrupt it.

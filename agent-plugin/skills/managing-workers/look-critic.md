@@ -6,7 +6,7 @@
 - **What the critic gets** — the reference, the crops, the rubric, and nothing of the worker's account.
 - **The prompt** — the text to give the critic, filled in.
 - **The verdict** — the lines the critic returns, and what makes a fail.
-- **Recording each round** — `record.py verdict`, the round count, and `record.py report`.
+- **Recording each round** — the store the app writes from `looks`, the send-back count, and `record.py report`.
 
 The manager's `A form with a look` step in `SKILL.md` starts a critic for every form item that asks the user to judge
 a look. A worker that built a screen sees what it meant to build. A reader that never saw the work, given only the
@@ -65,38 +65,34 @@ OVERLAP: none | <each overlap or clip, one line each>
 - **fail**: any region is Wrong, Missing or Unknown, or any overlap or clip is listed. An Unknown fails because the
   user cannot judge what the critic could not see either: the worker sends a readable crop.
 
-The checklist that goes back to the worker is the critic's region lines that are not Present, plus its overlap lines.
+The **checklist** is the critic's region lines that are not Present, plus its overlap lines. It goes in the look's
+`looks` entry: back to the worker on a send-back, and to the user on a fail the manager passes.
 
 ## Recording each round
 
 Each verdict is recorded so that the critic's accuracy can be measured against the user's later answers. The record
-also counts the rounds, so the count survives a compaction. The script is `../../scripts/look-critic/record.py` from
-this skill's base directory:
+also counts the send-backs, so the count survives a compaction.
 
-```sh
-python3 <skill base>/../../scripts/look-critic/record.py verdict \
-  --round <round id> --worker "<worker title>" --worker-row <worker row id> --look "<item title>" \
-  --verdict pass|fail --regions "<the REGIONS line>"
-```
-
-`--worker-row` is the worker's row id from the hand-off message, `A form from "<worker>" (row <id>)`. The script
-appends one line to `~/.agents/wigley-forms/look-verdicts.jsonl` and prints `attempt <n> of look "<item title>" from
-"<worker title>"`: the number of distinct rounds recorded for that worker row and look, this one included. A title
-reused by a worker in another session starts again at 1, and recording the same round twice adds no attempt. The
-manager acts on that number (`SKILL.md`, A form with a look).
+The app is the one writer of the record. Each `looks` entry of an accepted `pass_round` or `send_back_round` call adds
+one line to `~/.agents/wigley-forms/look-verdicts.jsonl`: `at`, `round`, `worker`, `worker_row`, `look` (the item's
+title), `verdict`, `regions` and `action` (`pass` from `pass_round`, `send_back` from `send_back_round`). A line with no
+`action`, written before the field existed, reads as `pass`. The send-backs of a look are the fail lines with action
+`send_back` for that worker row and look title, across rounds; the hand-off's Looks line shows the count, and two is
+the most. A title reused by a worker in another session starts again at 0.
 
 `record.py report` joins the recorded verdicts with the user's answer to the item, read from the saved round file
-`~/.agents/wigley-forms/rounds/<round id>.json`. It reports only the last verdict for each round and look, one line
-each: `<round> · <worker> · <look> · critic <verdict> · user <class>`. The class is:
+`~/.agents/wigley-forms/rounds/<round id>.json`. The script is `../../scripts/look-critic/record.py` from this skill's
+base directory. It reports only the last verdict for each round and look, one line each:
+`<round> · <worker> · <look> · critic <verdict> · user <class>`. The class is:
 
-- `approved`: the user picked the sign-off: a choice that starts with `Sign off` or `Signed off`
-- `rejected`: the user picked a send-back: a choice that starts with `Send back`
+- `approved`: the user picked the choice the question's `look.sign_off` names
 - `changes asked`: the user picked any other choice, or no choice and answered in notes. The user wants the look
   changed, so this agrees with a critic fail
+- `rework`: the manager sent the round back with `send_back_round`, so the user never saw it
 - `reviewer`: the manager or an auto answer answered the item, so it says nothing of the user
 - `open`: the round is unanswered, its file is missing, or the item has no answer or is marked not applicable
 
-The last line reads `agreed <n> of <m> answered · open <o> · reviewer <r> · skipped lines <s>`. `<m>` counts the
-`approved`, `rejected` and `changes asked` lines. `<n>` counts the lines where the critic passed and the user
-approved, or the critic failed and the user rejected or asked for changes. `<s>` counts store lines that are not a
-JSON object. Run `record.py --help` for its options.
+The last line reads `agreed <n> of <m> answered · open <o> · reviewer <r> · rework <w> · skipped lines <s>`. `<m>`
+counts the `approved` and `changes asked` lines. `<n>` counts the lines where the critic passed and the user approved,
+or the critic failed and the user asked for changes. `<s>` counts store lines that are not a JSON object. Run
+`record.py --help` for its options.
