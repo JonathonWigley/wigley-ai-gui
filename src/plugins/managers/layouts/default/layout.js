@@ -1,12 +1,30 @@
 // @ts-check
 
 // The built-in managers look: a worker's slim line with its running time,
-// context, model and effort, and a manager hub's initiatives and worker chat.
+// context, model and effort, a manager card's quiet line with its state (an
+// error in the error colour) and open count, and a manager hub's initiatives
+// and worker chat.
 
 /** @type {import('../layout').CompleteLayout} */
 const layout = {
   workerLine(parent, input, kit) {
     const element = kit.el(parent, 'span', 'managers-worker-line', input.text);
+    return { element };
+  },
+  cardLine(parent, input, kit) {
+    const element = kit.el(parent, 'div', 'managers-card-line');
+    if (input.state !== null && input.word !== null) {
+      kit.el(
+        element,
+        'span',
+        `managers-card-state managers-card-state--${input.state}`,
+        input.word,
+      );
+    }
+    if (input.open > 0) {
+      const separator = input.word === null ? '' : ' · ';
+      kit.el(element, 'span', '', `${separator}${input.open} open`);
+    }
     return { element };
   },
   // Each open initiative's label over a line per worker that has it (its dot,

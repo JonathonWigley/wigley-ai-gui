@@ -5,6 +5,7 @@ import type { Layout } from '../../layouts/layout';
 // missed here fails to compile.
 const LAYOUT_PARTS: Record<keyof Layout, true> = {
   workerLine: true,
+  cardLine: true,
   initiatives: true,
   workerChat: true,
 };

@@ -10,13 +10,14 @@ import {
   type ReorderDrop,
 } from '../../../shared/page/ui/drag-reorder';
 import { rowAction } from '../../../shared/page/ui/row';
-import type {
-  RowActivity,
-  RowTag,
-  SessionPart,
-  SessionRow,
-  SessionsState,
-  SidebarSection,
+import {
+  type RowActivity,
+  type RowTag,
+  rowNeedsYou,
+  type SessionPart,
+  type SessionRow,
+  type SessionsState,
+  type SidebarSection,
 } from '../contract';
 import type {
   ActivityInput,
@@ -144,8 +145,8 @@ const SECTION_TEXT: Record<SectionKind, { label: string; dropHint: string }> = {
 // row after its parent and a folded parent's nested rows left out; a nested
 // row of a section with a `nestedLine` draws slim, with the row parts'
 // `slimBuild`s and over that line, and a top row of a section with
-// `briefTopRows` draws brief, with the row parts' `slimBuild`s on its title
-// line over their `briefBuild`s. The rows box carries
+// `briefTopRows` draws brief, with only the row parts' `briefBuild`s under its
+// title line. The rows box carries
 // `has-favorites` while Favorites holds a group, and `is-reordering` while a
 // group header drags; it takes focus by script alone (`tabIndex` -1) while the
 // list holds the keys, drawing no outline of its own. The view keeps each row's
@@ -485,6 +486,7 @@ function drawRow(
       harness: harnessInput(harnesses(), session.harness),
       marked: session.marked && !isSelected,
       activity: activityInput(activity),
+      needsYou: rowNeedsYou(activity, session.marked && !isSelected),
       onScreen,
       section,
       depth,

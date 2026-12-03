@@ -21,8 +21,8 @@
 // status dot in its activity's tone, its title in regular weight, its tags,
 // other plugins' slim row parts (`slimParts`) and a Tag only for an activity
 // that needs the user, over its section's line (`slimLine`); a brief row (`brief`) is a card whose title line holds
-// the title, the slim parts, its tags and a Tag only for an activity that needs the user, with a status edge only with
-// that Tag, over a footer of the parts' brief builds; then, on the list cursor's row, the cursor prompt on a line of
+// the title, then its tags and a Tag only for an activity that needs the user at the line's end, with a status edge
+// only with that Tag, over a footer of the parts' brief builds; then, on the list cursor's row, the cursor prompt on a line of
 // its own (one key hint per action of `prompt`),
 // each chat pane's frame and focus edges, the tab bar's prompts around its
 // strip, other plugins' bar parts (`contributedParts`) after them, then its
@@ -100,31 +100,23 @@ function drawCardRow(element, tags, activity, kit) {
   kit.contributedParts(foot);
 }
 
-/** @param {import('../layout').ActivityInput | null} activity */
-function needsUser(activity) {
-  return (
-    activity !== null &&
-    (activity.tone === 'attention' || activity.emphasis === 'urgent')
-  );
-}
-
-// A brief row's title line ends in the slim parts, its tags and a Tag only for
-// an activity that needs the user, with its status edge, over the footer
-// holding the parts' brief builds.
+// A brief row's title line ends in its tags and a Tag only for an activity
+// that needs the user, with its status edge, over the footer holding the
+// parts' brief builds.
 /**
  * @param {HTMLElement} element
  * @param {readonly import('../layout').RowTag[]} tags
  * @param {import('../layout').ActivityInput | null} activity
+ * @param {boolean} needsYou
  * @param {Parameters<import('../layout').CompleteLayout['row']>[2]} kit
  */
-function drawBriefRow(element, tags, activity, kit) {
+function drawBriefRow(element, tags, activity, needsYou, kit) {
   element.classList.add('session-row--brief');
   const trailing = kit.rowTrailing(element);
-  kit.slimParts(trailing);
   for (const tag of tags) {
     kit.tag(trailing, tag.text, tag.tone);
   }
-  if (activity !== null && needsUser(activity)) {
+  if (activity !== null && needsYou) {
     drawActivityLabel(trailing, activity, kit);
     element.classList.add(`session-row-edge--${activity.tone}`);
   }
@@ -140,9 +132,10 @@ function drawBriefRow(element, tags, activity, kit) {
  * @param {HTMLElement} element
  * @param {readonly import('../layout').RowTag[]} tags
  * @param {import('../layout').ActivityInput | null} activity
+ * @param {boolean} needsYou
  * @param {Parameters<import('../layout').CompleteLayout['row']>[2]} kit
  */
-function drawSlimRow(element, tags, activity, kit) {
+function drawSlimRow(element, tags, activity, needsYou, kit) {
   element.classList.add('session-row--slim');
   element.prepend(kit.statusDot(element, activity?.tone ?? 'idle'));
   const trailing = kit.rowTrailing(element);
@@ -150,7 +143,7 @@ function drawSlimRow(element, tags, activity, kit) {
     kit.tag(trailing, tag.text, tag.tone);
   }
   kit.slimParts(trailing);
-  if (activity !== null && needsUser(activity)) {
+  if (activity !== null && needsYou) {
     drawActivityLabel(trailing, activity, kit);
     element.classList.add(`session-row-edge--${activity.tone}`);
   }
@@ -215,9 +208,9 @@ const layout = {
     const activity =
       input.activity ?? (input.marked ? MARKED_ROW_ACTIVITY : null);
     if (input.slim) {
-      drawSlimRow(element, input.tags, activity, kit);
+      drawSlimRow(element, input.tags, activity, input.needsYou, kit);
     } else if (input.brief) {
-      drawBriefRow(element, input.tags, activity, kit);
+      drawBriefRow(element, input.tags, activity, input.needsYou, kit);
     } else {
       drawCardRow(element, input.tags, activity, kit);
     }

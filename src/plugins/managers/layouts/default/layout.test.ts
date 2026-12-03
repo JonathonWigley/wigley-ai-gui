@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type {
   InitiativeFoldInput,
+  ManagerCardLineInput,
+  ManagersKit,
   InitiativesInput,
   InitiativesKit,
   WorkerChatInput,
@@ -84,6 +86,43 @@ const OPEN: InitiativesInput['open'] = [
 ];
 
 describe('default managers layout', () => {
+  // Breaks if the state loses its own class (the error colour), the count shows at 0, or the separator leads a line
+  // with no state.
+  it.each<{ case: string; input: ManagerCardLineInput; expected: string[] }>([
+    {
+      case: 'error and open',
+      input: { state: 'error', word: 'error', open: 2, text: 'error · 2 open' },
+      expected: [
+        'managers-card-state managers-card-state--error span:error',
+        ' span: · 2 open',
+      ],
+    },
+    {
+      case: 'needs you: open alone',
+      input: { state: null, word: null, open: 3, text: '3 open' },
+      expected: [' span:3 open'],
+    },
+    {
+      case: 'none open',
+      input: { state: 'idle', word: 'idle', open: 0, text: 'idle' },
+      expected: ['managers-card-state managers-card-state--idle span:idle'],
+    },
+  ])('cardLine ($case)', ({ input, expected }) => {
+    const parent = new FakeElement('parent') as unknown as HTMLElement;
+
+    const { element } = layout.cardLine(
+      parent,
+      input,
+      fakeParts as unknown as ManagersKit,
+    );
+
+    expect(
+      asFake(element).children.map(
+        (child) => `${child.className} ${child.part}`,
+      ),
+    ).toEqual(expected);
+  });
+
   // Breaks if a fold starts open, a zero-count fold draws, an initiative with
   // no worker loses its `not started` line, or a worker line loses its dot,
   // title, chip or click.

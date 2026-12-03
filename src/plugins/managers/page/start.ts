@@ -45,14 +45,17 @@ import {
   type ManagersChannel,
   type ManagersReleased,
   type ManagersState,
+  isOpenInitiative,
   managersInitiativesSlot,
   managersNotificationsSlot,
   managersStateSlot,
+  reviewsHeldRound,
 } from '../contract';
 import defaultLayout from '../layouts/default/layout.js';
 import defaultStylesheet from '../layouts/default/layout.css?url';
 import type { CompleteLayout, Layout, ManagersPart } from '../layouts/layout';
 import { managersManifest } from '../manifest';
+import { managerCardLine } from './card-line';
 import { registerDemoSteps } from './demo-steps';
 import { createHubSections, type HubFoldId } from './hub-sections';
 import { readManagersLayout } from './layout/read-managers-layout';
@@ -96,7 +99,7 @@ interface PickerChoice {
   label: string;
 }
 
-// A wrapper sessions handed a nested line, and the part drawn into it last.
+// A wrapper sessions handed a nested line or a card line, and the part drawn into it last.
 interface HeldWrapper {
   wrapper: HTMLElement;
   drawn: DrawnPart<ManagersPart> | null;
@@ -149,7 +152,10 @@ function workersText(count: number): string {
 // Draws the Managers section at the top of the side bar: each manager, with its workers nested under it, from the
 // `managers.state` main slot and `sessions.rows`, adding the section again whenever the managers, the links or which of
 // their rows exist change; the section draws each manager's row brief (`briefTopRows`), so sessions keeps its card high
-// level. Tags a manager session's hub header `Answers forms` while its switch is on (chat's `setHeaderTag`); marks a
+// level, and draws each manager card's line under its title as the brief build of the row part `managers.cardLine`
+// (what the manager is doing, left out while its row shows Needs you, and its open initiatives; nothing while both are
+// left out), redrawn on each change of the managers, the rows, their activities, the held rounds, chat's sessions,
+// `managers.initiatives` and the layouts. Tags a manager session's hub header `Answers forms` while its switch is on (chat's `setHeaderTag`); marks a
 // worker whose round `forms.held` holds for review `at manager`; and draws a worker's line under its slim row as the
 // section's nested line (its model and effort from `chat.controls`, context and spend from `usage.snapshot`, and
 // running time from `chat.session`, ticking each second while it runs), through the `managers.layout` layout. The
@@ -159,7 +165,7 @@ function workersText(count: number): string {
 // redrawn on each change of the managers, `managers.initiatives`, `managers.notifications`, the rows, their activities
 // and the layouts; `toggleHubFold` and `showAllWorkerChat` act on their run's target, else the focused pane's session
 // (`sessions.active`). Logs the section's counts, each manager's tags, each `at manager` mark and each worker line when
-// they change, the tick's draws aside. Registers the demo step, whose managers main shows, whose workers show
+// they change, the tick's draws aside, and each card line's text when it changes. Registers the demo step, whose managers main shows, whose workers show
 // workflow's sample flows, and whose first manager's hub shows sample initiatives and notifications. Stop clears every
 // tag and activity it set.
 export const managersPagePart: PagePart<typeof managersManifest> = {
@@ -215,6 +221,9 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     const lines = new Map<string, HeldWrapper>();
     // Each worker's line text last logged.
     const loggedLines = new Map<string, string>();
+    const cards = new Map<string, HeldWrapper>();
+    // Each manager's card line text last logged.
+    const loggedCards = new Map<string, string>();
     let isDisposed = false;
 
     const titleOf = (rowId: string): string => {
@@ -256,9 +265,12 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       }
     };
 
-    const isWorking = (rowId: string): boolean =>
-      Object.hasOwn(state().workers, rowId) &&
+    // Whether the row's chat clock runs: its agent works, or its subagents or background tasks do.
+    const isWorkingRow = (rowId: string): boolean =>
       (chatSessions.get(rowId)?.activeTime.since ?? null) !== null;
+
+    const isWorking = (rowId: string): boolean =>
+      Object.hasOwn(state().workers, rowId) && isWorkingRow(rowId);
 
     // Draws the worker's line; a draw that is not the tick logs its text when it changed.
     const drawLine = (
@@ -352,6 +364,73 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       },
     };
 
+    const initiativesOf = (managerId: string): readonly Initiative[] =>
+      sampleInitiatives.get(managerId) ?? initiatives.get(managerId) ?? [];
+
+    // Draws the manager's card line, nothing while its text is empty; logs its text when it changed.
+    const drawCard = (sessionId: string, holder: HeldWrapper) => {
+      clearWrapper(holder);
+      if (
+        rows.get(sessionId) === undefined ||
+        !Object.hasOwn(state().managers, sessionId)
+      ) {
+        loggedCards.delete(sessionId);
+        return;
+      }
+      const input = managerCardLine({
+        activities: activities.get(sessionId) ?? [],
+        marked: rows.get(sessionId)?.marked ?? false,
+        reviewing: reviewsHeldRound(heldRounds.all().values(), sessionId),
+        working: isWorkingRow(sessionId),
+        open: initiativesOf(sessionId).filter(isOpenInitiative).length,
+      });
+      if (input.text !== '') {
+        holder.drawn = layoutParts.draw(
+          'cardLine',
+          holder.wrapper,
+          (part, slot, rollback) => part(slot, input, kitFor(rollback)),
+        );
+      }
+      if (loggedCards.get(sessionId) !== input.text) {
+        loggedCards.set(sessionId, input.text);
+        log(`card ${titleOf(sessionId)}: ${input.text || 'nothing'}`);
+      }
+    };
+
+    const redrawCards = (sessionIds: readonly string[] = [...cards.keys()]) => {
+      if (isDisposed) {
+        return;
+      }
+      callEach(sessionIds, (sessionId) => {
+        const holder = cards.get(sessionId);
+        if (holder !== undefined) {
+          drawCard(sessionId, holder);
+        }
+      });
+    };
+
+    // Draws only on a brief card, which only the Managers section's managers draw.
+    const cardLinePart: SessionPart = {
+      id: 'managers.cardLine',
+      build: () => ({}),
+      briefBuild(wrapper, sessionId) {
+        const holder: HeldWrapper = { wrapper, drawn: null };
+        cards.set(sessionId, holder);
+        drawCard(sessionId, holder);
+        return {
+          dispose() {
+            if (cards.get(sessionId) === holder) {
+              cards.delete(sessionId);
+            }
+            const drawn = holder.drawn;
+            holder.drawn = null;
+            drawn?.dispose();
+          },
+        };
+      },
+    };
+    sessions.addRowPart(cardLinePart);
+
     let shownShape = currentShape();
     let section = addSection(shownShape);
 
@@ -440,8 +519,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       layoutParts,
       log,
       isManager: (sessionId) => Object.hasOwn(state().managers, sessionId),
-      initiativesOf: (managerId) =>
-        sampleInitiatives.get(managerId) ?? initiatives.get(managerId) ?? [],
+      initiativesOf,
       notificationsOf: (managerId) =>
         sampleNotifications.get(managerId) ??
         notifications.get(managerId) ??
@@ -466,11 +544,13 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     ): Disposable => {
       byManager.set(managerId, samples);
       hub.changed();
+      redrawCards();
       return {
         dispose() {
           if (byManager.get(managerId) === samples) {
             byManager.delete(managerId);
             hub.changed();
+            redrawCards();
           }
         },
       };
@@ -485,20 +565,34 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       followShape();
       followTags();
       redrawAllLines();
+      redrawCards();
       hub.changed();
     });
     rows.on(() => {
       followShape();
       redrawAllLines();
+      redrawCards();
       hub.changed();
     });
-    activities.on(() => hub.changed());
-    initiatives.on(() => hub.changed());
+    activities.on(() => {
+      redrawCards();
+      hub.changed();
+    });
+    initiatives.on(() => {
+      redrawCards();
+      hub.changed();
+    });
     notifications.on(() => hub.changed());
-    chatSessions.on((sessionId) => redrawLines([sessionId]));
+    chatSessions.on((sessionId) => {
+      redrawLines([sessionId]);
+      redrawCards([sessionId]);
+    });
     controls.on((sessionId) => redrawLines([sessionId]));
     usage.on(redrawAllLines);
-    heldRounds.on((ownerId, rounds) => followHeld(ownerId, rounds));
+    heldRounds.on((ownerId, rounds) => {
+      followHeld(ownerId, rounds);
+      redrawCards();
+    });
 
     api.layouts.show<Layout>({
       defaultLayout,
@@ -508,6 +602,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       setLayouts(shown) {
         layoutParts.setLayouts(shown);
         redrawAllLines();
+        redrawCards();
         hub.changed();
       },
     });

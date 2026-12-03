@@ -30,6 +30,7 @@ import {
   type SessionPart,
   type SessionsPageExports,
   type SidebarSection,
+  sessionsActivitySlot,
   sessionsPageKey,
   sessionsRowsSlot,
 } from '../../sessions/contract';
@@ -185,8 +186,10 @@ function startOnHarness(
   const controls = harness.state.publish(chatControlsSlot);
   const usage = harness.state.publish(usageSnapshotSlot);
   const initiatives = harness.state.publish(managersInitiativesSlot);
+  const activitySlot = harness.state.publish(sessionsActivitySlot);
   return {
     harness,
+    activitySlot,
     sections,
     sideParts,
     initiatives,
@@ -302,13 +305,73 @@ describe('managersPagePart', () => {
     });
   });
 
-  // Breaks if the page adds a row part back onto a manager's brief card, which sessions keeps high level.
-  it('rowParts_NoneAdded', () => {
+  // Breaks if the page adds a part that draws on a plain row or a slim worker row, or a second part onto the card.
+  it('rowParts_OnlyTheCardLine_BriefOnly', () => {
+    const test = startOnHarness();
+    test.setRows(['m1', 'w1', 'p1']);
+    test.setState(LINKED);
+    const wrapper = document.createElement('div');
+
+    const part = test.parts.get('managers.cardLine');
+    part?.build(wrapper, 'p1');
+
+    expect({
+      ids: [...test.parts.keys()],
+      slim: part?.slimBuild,
+      plain: wrapper.textContent,
+    }).toEqual({ ids: ['managers.cardLine'], slim: undefined, plain: '' });
+  });
+
+  // Breaks if the card line draws off a manager, misses a slot it is drawn from, or keeps an old text after a change.
+  it('cardLine_DrawsAManagersStateAndRedrawsOnChange', () => {
     const test = startOnHarness();
     test.setRows(['m1', 'w1']);
     test.setState(LINKED);
+    test.initiatives.set('m1', [
+      initiative('1', 'new'),
+      initiative('2', 'in progress'),
+      initiative('3', 'done'),
+    ]);
+    test.chatSessions.set('m1', {
+      ...chatRow('m1', true),
+      activeTime: { totalMs: 0, since: 0 },
+    });
+    test.held.set('w1', [
+      { roundId: 'r1', presentIn: 'm1', stop: 'before-user' },
+    ]);
+    const part = test.parts.get('managers.cardLine');
+    const manager = document.createElement('div');
+    const worker = document.createElement('div');
+    part?.briefBuild?.(manager, 'm1');
+    part?.briefBuild?.(worker, 'w1');
+    const reviewing = manager.textContent;
 
-    expect([...test.parts.keys()]).toEqual([]);
+    test.held.set('w1', []);
+    const working = manager.textContent;
+    test.activitySlot.set('m1', [
+      {
+        sourceId: 'chat',
+        activity: { word: 'error', tone: 'error', rank: 30 },
+      },
+    ]);
+
+    expect({
+      reviewing,
+      working,
+      error: manager.textContent,
+      worker: worker.textContent,
+      logged: test.lines().filter((line) => line.startsWith('card ')),
+    }).toEqual({
+      reviewing: "reviewing a worker's form · 2 open",
+      working: 'working · 2 open',
+      error: 'error · 2 open',
+      worker: '',
+      logged: [
+        "card Docs: reviewing a worker's form · 2 open",
+        'card Docs: working · 2 open',
+        'card Docs: error · 2 open',
+      ],
+    });
   });
 
   // Breaks on the line missing, drawn on a manager or a plain row, or a slot it reads left unwired.

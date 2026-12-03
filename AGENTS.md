@@ -338,7 +338,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  page/ (Sessions mode: the sidebar, whose rows sit in project groups under Favorites and Recent sections, then
                  the sections other plugins register through `addSection`, each claiming its own rows, at the top
                  (`placement: 'top'`, above Favorites) or after Recent, with rows nested one level under a parent row
-                 (`parentOf`, a section's `nestedLine` under each nested row, and a row part's `slimBuild` on a slim row's title line, or drawn elsewhere through the page export `drawSlimParts`; a section's `briefTopRows` draws its top rows as brief cards: the slim parts on the title line over only the parts' `briefBuild`s) that fold and unfold
+                 (`parentOf`, a section's `nestedLine` under each nested row, and a row part's `slimBuild` on a slim row's title line, or drawn elsewhere through the page export `drawSlimParts`; a section's `briefTopRows` draws its top rows as brief cards: the title line over only the parts' `briefBuild`s, no slim parts) that fold and unfold
                  (`row-folds.ts`: `za`, `sessions.listFold`, or a click on the row's chevron, `sessions.foldRowAt`;
                  the folded rows kept in `uiState`), row tags (`setRowTag`, held in the shared `src/shared/page/session-tags.ts` store), `rowInFocus` (the list
                  cursor's row while the list holds the keys, else the focused pane's session), and `showOnly`, which narrows the side bar to one such section until its handle is disposed —
@@ -701,7 +701,8 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  its self-test script, and `drive-actions.ts`: the `managers.seed` drive action, a manager with owned and
                  connected workers attached; `managers.setRules`, a manager's worker rules set as `set_worker_rules` does), page/ (the Managers section at the top of the side bar, each worker nested
                  under its manager on a slim row with its worker line (`worker-line.ts`), each manager row drawn brief
-                 (`briefTopRows`: a high-level card), a manager session's hub sections through chat's `addSidePart`
+                 (`briefTopRows`: a high-level card) with its card line part `managers.cardLine` (`card-line.ts`: its
+                 state and open count), a manager session's hub sections through chat's `addSidePart`
                  (`hub-sections.ts`: Initiatives, each open ask with its workers from `initiatives-model.ts`, and
                  Worker chat, the manager's notifications as a running conversation from `worker-chat-model.ts`, folded
                  by default), the `Answers forms` tag in the hub header through chat's `setHeaderTag`, the `at manager` row activity, the
@@ -971,7 +972,7 @@ old path for one release, a script that exits 0 and prints nothing, and the next
 - **A session part** (`SessionPart`) is what a plugin draws for every session on a sessions surface: sessions hands
   it a wrapper and the session id, and the part draws through its own plugin's layout. It has the same shape as forms'
   `addCardPart`. A **row part** draws under every session row in the side bar, through the `sessions` page export
-  `addRowPart`; the agent-lines plugin's working line, workflow's chip (the level badge, the stage tag, and the `No workflow`, `Working` and `Headless` tags), chat's run time and profile, usage's context meter and cache mark, unity-pool's clone badge, and the round status that forms and primer draw (`forms.status`, `primer.status`) are among them. A row part's optional `tooltip` joins the row's tooltip. A **bar part** draws in every session's tab
+  `addRowPart`; the agent-lines plugin's working line, workflow's chip (the level badge, the stage tag, and the `No workflow`, `Working` and `Headless` tags), chat's run time and profile, usage's context meter and cache mark, managers' card line (a manager card's state and open count, brief only), unity-pool's clone badge, and the round status that forms and primer draw (`forms.status`, `primer.status`) are among them. A row part's optional `tooltip` joins the row's tooltip. A **bar part** draws in every session's tab
   bar, which moves with its session between panes, through `addBarPart`; the usage-tab-line plugin's per-session line
   is one.
   Information about one session goes in a session part, not on a shared bar.

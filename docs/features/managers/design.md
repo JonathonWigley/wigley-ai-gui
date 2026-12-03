@@ -63,12 +63,20 @@ review tools). The skill is `agent-plugin/skills/managing-workers/SKILL.md`.
   relaunch), the fold key `za` on the list cursor (`sessions.listFold`) and a click on the chevron. A folded parent's
   children leave the drawn order, so the step keys and the list cursor skip them; folding with the cursor on a child
   folds its parent.
-- **The manager card is high level**: its title with the fold chevron, its Manager flow chip (`Mg Managing · 4 open`),
-  a Needs you Tag when one applies, and its context line, and nothing else: no run time, profile,
-  worker counts, `Manager` tag or initiatives, and no nested tag for a size run the manager runs. The section sets
-  sessions' `briefTopRows`, so a manager row draws **brief** (`docs/features/session-groups/design.md`): its title
-  line holds the workflow chip's slim form (the base's badge and stage, no nested tag) and a Tag only for an activity
-  that needs the user, over a foot of the row parts with a `briefBuild` (usage's context line). Managers sets no row tag on it. `Answers forms`
+- **The manager card is high level**, three rows and nothing else:
+  - the fold chevron and the title at full width, and while the user must act a solid Needs you Tag at the end, with
+    the attention edge;
+  - the card line, `text-12` `fg-tertiary`: the manager's state, `working`, `reviewing a worker's form`, `idle` or
+    `error` (in `status-error`), then ` · N open` while any initiative is open. The state is left out while Needs you
+    shows, and the line is absent when empty. Error wins over reviewing, which wins over working (`page/card-line.ts`);
+  - the context meter and its tokens.
+
+  No Manager flow chip, run time, profile, worker counts, `Manager` tag or initiatives, and no nested tag for a size
+  run the manager runs. The section sets sessions' `briefTopRows`, so a manager row draws **brief**
+  (`docs/features/session-groups/design.md`): its title line holds the title and a Tag only for an activity that
+  needs the user, over a foot of the row parts with a `briefBuild`: managers' card line (`managers.cardLine`) and
+  usage's context line. Working is the chat clock running, reviewing is `forms.held` holding a round this manager
+  reviews, and error is any activity of tone `error` in `sessions.activity`. Managers sets no row tag on it. `Answers forms`
   (outlined accent, while the switch is on) draws in the manager session's hub header beside its other tags, through
   chat's `setHeaderTag`. The detail lives in the manager's own session (The manager's side pane).
 - **Worker rows**: a worker's row draws slim, as its section's nested line (`SidebarSection.nestedLine`): no
@@ -112,7 +120,8 @@ has it, matched against the session titles of the manager's workers.
 ## The Manager flow
 
 A tagged manager row sits on the workflow plugin's built-in Manager flow, a base flow
-(`docs/features/workflow/design.md` § Base flows): the `managers` plugin sets it with the workflow's `setBase` at the
+(`docs/features/workflow/design.md` § Base flows), held in the data and drawn in the manager session's hub header and
+strip; the side bar card draws its own card line instead: the `managers` plugin sets it with the workflow's `setBase` at the
 tag and at each start once `managers.json` is read, and takes it off at the untag.
 
 - **Stage**: `Waiting on you` while the manager's row shows Needs you (main reads the row's top activity in
@@ -121,8 +130,8 @@ tag and at each start once `managers.json` is read, and takes it off at the unta
   `Managing · 4 open`. The flow draws no pane of its own; the initiatives draw in the managers plugin's hub section.
 - **A size run nests**: a size skill the manager loads for its own edits draws as a second, smaller tag after the
   Manager flow's tag in the session hub's header and its strip, and its checklist keeps its own section in the hub, above
-  Initiatives. It never moves the row off the Manager flow. The manager's card in the sessions side bar leaves the
-  size run out.
+  Initiatives. It never moves the row off the Manager flow. The manager's card in the sessions side bar draws neither
+  tag.
 - **The demo's manager**: a manager row the demo step holds gets the base too, with no ledger, so it reads
   `Mg Managing`.
 
@@ -338,8 +347,8 @@ its workers.
 - **A base flow, not a claim**: the manager row's tag comes from the managers plugin through the workflow's
   `setBase`, so the size skills a manager loads keep running as nested runs and no `auri.json` names a manager.
 - **A high-level card, detail in the session**: the side bar answers "which manager needs me"; what a manager is
-  doing, its asks and what reached it, show in its own session's hub. The card goes brief through a sessions seam
-  each part opts into, so chat and sessions know no manager.
+  doing, its asks and what reached it, show in its own session's hub; the card says only its state and its open count.
+  The card goes brief through a sessions seam each part opts into, so chat and sessions know no manager.
 - **The switch is visible state**: it outlives the manager's compaction and shows on its row.
 - **No Allow only for two narrow runs**: a manager's own worker's `auto` stage action, and the close of its idle
   worker with no open form, each one exemption; every other risky command asks.

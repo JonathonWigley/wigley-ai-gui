@@ -1,6 +1,7 @@
 import type { NoticeKind } from '../../contracts/agent';
 import type { ChannelShape, EventShape } from '../../contracts/plugin';
 import type { KeyedSlotKey, SlotKey } from '../../contracts/state';
+import type { HeldRound } from '../forms/contract';
 
 // Every manager and every link, by app row id. `managers` holds each manager row with its answers switch and the
 // rules its workers carry at each process start (`''` for none); `workers` maps a worker row to its manager's row. A
@@ -38,6 +39,19 @@ export function isOpenInitiative(initiative: Initiative): boolean {
     initiative.state === 'routed' ||
     initiative.state === 'in progress'
   );
+}
+
+// Whether `held`, the values of the `forms.held` slot, holds a round `rowId` reviews, at either stop.
+export function reviewsHeldRound(
+  held: Iterable<readonly HeldRound[]>,
+  rowId: string,
+): boolean {
+  for (const rounds of held) {
+    if (rounds.some((round) => round.presentIn === rowId)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // Each tagged manager row's initiatives, in its ledger's order: the `domain` ledger whose manager session is the row's

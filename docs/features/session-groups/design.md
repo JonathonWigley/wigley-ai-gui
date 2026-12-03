@@ -57,9 +57,10 @@ row, and always with its label, unless a plugin holds `showOnly` on it.
   section's `nestedLine` part draws its nested rows slim: two lines and no card, the second line the part, built for
   the row on each side bar draw. Another plugin's row part draws on a slim row only through its `slimBuild`, on the
   title line after the tags (the workflow chip, compact); a part with none draws nothing there. A section that sets
-  `briefTopRows` draws its top rows **brief**: a card whose title line holds the title, the slim parts (the workflow
-  chip, compact), its tags and a Tag only for an activity that needs the user, over a foot holding only the row parts
-  with a `briefBuild` (the usage context line); the Managers section keeps a manager's card high level this way. A section's `parentOf` nests a claimed row under another row of the same section that is
+  `briefTopRows` draws its top rows **brief**: a card whose title line holds the title, its tags and a Tag only for an
+  activity that needs the user (sessions' `rowNeedsYou`, the layout's `needsYou` input), and no slim parts, over a foot
+  lined up with the title holding only the row parts with a `briefBuild` (the managers card line, the usage context
+  line); the Managers section keeps a manager's card high level this way. A section's `parentOf` nests a claimed row under another row of the same section that is
   a top row of it, newest first under its parent; a chain draws one level deep and a cycle draws both rows at the top.
   A parent row folds: its fold state sits in the sessions page's `uiState` (`folded`), pruned of rows main no longer
   holds, `za` on the list cursor (on a nested row, its parent) or a click on its chevron toggles it, and a folded
@@ -121,9 +122,9 @@ line when the layout leaves it out.
 `default` starts a foldable row's title line with the chevron, indents a nested row behind a vertical rule, and draws
 the tags before the activity label; it draws a slim row with no card and no status edge: a status dot, the title in
 regular weight, its tags, its slim parts and a Tag only for an activity that needs the user, over the line. A row's
-`brief` input is true on a brief card; there `slimParts` is allowed too, `contributedParts` places only the parts'
-brief builds, and `default` draws the slim parts after the title and no activity label but a Tag for one that needs
-the user.
+`brief` input is true on a brief card; there `slimParts` throws, since no part builds a slim form, `contributedParts`
+places only the parts' brief builds, and `default` draws no activity label but a Tag at the end of the title line for
+one that needs the user.
 
 ## Decisions
 

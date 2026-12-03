@@ -44,6 +44,7 @@ import {
   managersInitiativesSlot,
   managersNotificationsSlot,
   managersStateSlot,
+  reviewsHeldRound,
 } from '../contract';
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import { managersManifest } from '../manifest';
@@ -265,11 +266,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       );
     };
 
-    // Whether `forms.held` holds a round the row reviews, at either stop.
     const reviews = (rowId: string): boolean =>
-      [...held.all().values()].some((rounds) =>
-        rounds.some((round) => round.presentIn === rowId),
-      );
+      reviewsHeldRound(held.all().values(), rowId);
 
     // Whether the row's top activity in `sessions.activity` is Needs you.
     const needsYou = (rowId: string): boolean =>

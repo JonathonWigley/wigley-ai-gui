@@ -12,7 +12,12 @@ import {
   findAll,
   installFakeDom,
 } from '../../../../shared/page/test-dom';
-import type { SectionPart, SessionPart, SessionTabView } from '../../contract';
+import {
+  rowNeedsYou,
+  type SectionPart,
+  type SessionPart,
+  type SessionTabView,
+} from '../../contract';
 import defaultLayout from '../../layouts/default/layout.js';
 import type {
   GroupInput,
@@ -376,6 +381,7 @@ function slimRowInput({
     harness: '',
     marked,
     activity,
+    needsYou: rowNeedsYou(activity, marked),
     onScreen: false,
     section: 'nest',
     depth: 1,
@@ -416,26 +422,6 @@ function briefPart(id: string): SessionPart {
       return {};
     },
   };
-}
-
-// Where a brief row's slim parts holder sits: `trailing` in the title line's trailing cell, `before parts` just before
-// the child holding the row parts, `none` with no holder, else `elsewhere`.
-function briefSlimPartsPlace(row: FakeElement): string {
-  const [holder] = findAll(row, 'session-row-slim-parts');
-  if (holder === undefined) {
-    return 'none';
-  }
-  const parent = holder.parentNode;
-  if (parent?.classList.contains('ui-row-trailing')) {
-    return 'trailing';
-  }
-  const siblings = parent?.children ?? [];
-  const next = siblings[siblings.indexOf(holder) + 1];
-  const holdsParts =
-    next !== undefined &&
-    (next.classList.contains('session-row-parts') ||
-      findAll(next, 'session-row-parts').length > 0);
-  return holdsParts ? 'before parts' : 'elsewhere';
 }
 
 function fail(): never {
@@ -983,6 +969,7 @@ describe('sessions parts', () => {
           harness: '',
           marked: false,
           activity: null,
+          needsYou: false,
           onScreen: false,
           section: null,
           depth: 0,
@@ -1358,7 +1345,7 @@ describe('sessions parts', () => {
         fullParts: ['full a'],
         place: 'none',
         failures: [
-          'layout mine row failed: slimParts on a row that is neither slim nor brief',
+          'layout mine row failed: slimParts on a row that is not slim',
         ],
       },
     },
@@ -1410,8 +1397,8 @@ describe('sessions parts', () => {
     },
   );
 
-  // Breaks if a brief row draws a part's full build, loses its slim parts or its brief builds, refuses `slimParts`,
-  // loses the chip when a layout leaves it out, or one throwing brief build drops the others.
+  // Breaks if a brief row draws a part's full or slim build (the workflow chip on a manager's card), loses its brief
+  // builds, takes `slimParts`, or one throwing brief build drops the others.
   it.each<{
     case: string;
     row?: Layout['row'];
@@ -1421,18 +1408,16 @@ describe('sessions parts', () => {
       drawnBy: string;
       slimParts: string[];
       rowParts: string[];
-      place: string;
       failures: string[];
     };
   }>([
     {
-      case: 'default: slim parts on the title line, brief builds in the foot',
+      case: 'default: brief builds in the foot, no slim builds',
       rowParts: [briefPart('a'), slimPart('b')],
       expected: {
         drawnBy: 'default',
-        slimParts: ['slim a', 'slim b'],
+        slimParts: [],
         rowParts: ['brief a'],
-        place: 'trailing',
         failures: [],
       },
     },
@@ -1441,14 +1426,13 @@ describe('sessions parts', () => {
       rowParts: [textPart('plain', 'full plain'), briefPart('a')],
       expected: {
         drawnBy: 'default',
-        slimParts: ['slim a'],
+        slimParts: [],
         rowParts: ['brief a'],
-        place: 'trailing',
         failures: [],
       },
     },
     {
-      case: 'slimParts placed by a user layout',
+      case: 'slimParts from a user layout throws',
       row: (parent, input, kit) => {
         const element = kit.el(parent, 'div', 'bare', input.label);
         kit.slimParts(element);
@@ -1457,15 +1441,16 @@ describe('sessions parts', () => {
       },
       rowParts: [briefPart('a')],
       expected: {
-        drawnBy: 'mine',
-        slimParts: ['slim a'],
+        drawnBy: 'default',
+        slimParts: [],
         rowParts: ['brief a'],
-        place: 'before parts',
-        failures: [],
+        failures: [
+          'layout mine row failed: slimParts on a row that is not slim',
+        ],
       },
     },
     {
-      case: 'both left out: the chip before the parts',
+      case: 'parts left out: brief builds appended',
       row: (parent, input, kit) => {
         const element = kit.el(parent, 'div', 'bare');
         kit.el(element, 'span', 'bare-label', input.label);
@@ -1474,9 +1459,8 @@ describe('sessions parts', () => {
       rowParts: [briefPart('a')],
       expected: {
         drawnBy: 'mine',
-        slimParts: ['slim a'],
+        slimParts: [],
         rowParts: ['brief a'],
-        place: 'before parts',
         failures: [],
       },
     },
@@ -1488,7 +1472,6 @@ describe('sessions parts', () => {
         drawnBy: 'default',
         slimParts: [],
         rowParts: ['full a'],
-        place: 'none',
         failures: [],
       },
     },
@@ -1500,9 +1483,8 @@ describe('sessions parts', () => {
       ],
       expected: {
         drawnBy: 'default',
-        slimParts: ['slim a'],
+        slimParts: [],
         rowParts: ['brief a'],
-        place: 'trailing',
         failures: ['row part bad failed: broken part'],
       },
     },
@@ -1538,7 +1520,6 @@ describe('sessions parts', () => {
         rowParts: findAll(element, 'session-row-part').map(
           (wrapper) => wrapper.textContent,
         ),
-        place: briefSlimPartsPlace(element),
         failures: logged.filter((line) => line.includes(' failed: ')),
       }).toEqual(expected);
     },

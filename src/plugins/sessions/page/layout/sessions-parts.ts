@@ -140,7 +140,7 @@ export interface SessionsParts {
   // Draws in the `sessions.sidebar` scope, so the hints of `input.prompt` hide
   // while the Sessions list does not hold the keys. `line` is the section's
   // `nestedLine` on a slim row, which `kit.slimLine` builds, null on every
-  // other row; a slim or brief row builds the row parts' `slimBuild`s where
+  // other row; a slim row builds the row parts' `slimBuild`s where
   // `kit.slimParts` places them, and a brief row their `briefBuild`s where
   // `kit.contributedParts` places them.
   row(
@@ -302,7 +302,6 @@ export function createSessionsParts(deps: SessionsPartsDeps): SessionsParts {
         let isLinePlaced = false;
         let isSlimPlaced = false;
         let placedLine: HTMLElement | null = null;
-        let placedParts: HTMLElement | null = null;
         let foldToggle: HTMLElement | null = null;
         const rowParts = deps.rowParts.parts();
         // A brief row's foot holds only the parts' brief builds.
@@ -338,7 +337,7 @@ export function createSessionsParts(deps: SessionsPartsDeps): SessionsParts {
               throw new Error('contributedParts on a slim row');
             }
             isPlaced = true;
-            placedParts = placeContributedParts(
+            return placeContributedParts(
               partsParent,
               input.sessionId,
               footParts,
@@ -346,7 +345,6 @@ export function createSessionsParts(deps: SessionsPartsDeps): SessionsParts {
               deps.log,
               rollback,
             );
-            return placedParts;
           },
           slimLine(lineParent) {
             if (isLinePlaced) {
@@ -371,10 +369,8 @@ export function createSessionsParts(deps: SessionsPartsDeps): SessionsParts {
             if (isSlimPlaced) {
               throw new Error('slimParts placed twice');
             }
-            if (line === null && !input.brief) {
-              throw new Error(
-                'slimParts on a row that is neither slim nor brief',
-              );
+            if (line === null) {
+              throw new Error('slimParts on a row that is not slim');
             }
             isSlimPlaced = true;
             return placeContributedParts(
@@ -388,23 +384,15 @@ export function createSessionsParts(deps: SessionsPartsDeps): SessionsParts {
           },
         };
         const row = builder(into, input, kit);
-        const hasSlimParts = slimBuilds.length > 0;
         if (line !== null) {
           const rowElement = requireElementIn(into, row.element, 'row');
           if (!isLinePlaced) {
             kit.slimLine(rowElement);
           }
-          if (!isSlimPlaced && hasSlimParts) {
+          if (!isSlimPlaced && slimBuilds.length > 0) {
             placeSlimPartsBefore(placedLine, rowElement, kit);
           }
           return { element: row.element, foldToggle };
-        }
-        if (input.brief && !isSlimPlaced && hasSlimParts) {
-          placeBriefSlimParts(
-            placedParts,
-            requireElementIn(into, row.element, 'row'),
-            kit,
-          );
         }
         if (!isPlaced && footParts.length > 0) {
           kit.contributedParts(requireElementIn(into, row.element, 'row'));
@@ -662,7 +650,7 @@ const ROW_LINE: ContributedPartsPlace = {
   wrapperClass: 'session-row-line',
 };
 
-// The row parts' `slimBuild`s on a slim or brief row's title line.
+// The row parts' `slimBuild`s on a slim row's title line.
 const ROW_SLIM_PARTS: ContributedPartsPlace = {
   noun: 'row part',
   holderClass: 'session-row-slim-parts',
@@ -723,24 +711,6 @@ function placeSlimPartsBefore(
   const lineParent = line?.parentNode ?? null;
   if (line !== null && lineParent !== null) {
     lineParent.insertBefore(holder, line);
-  }
-}
-
-// A brief row's slim parts for a layout that left `slimParts` out: just before
-// the child of the row that holds its contributed parts, so they end its title
-// line, else at the row's end.
-function placeBriefSlimParts(
-  parts: HTMLElement | null,
-  row: HTMLElement,
-  kit: Pick<RowKit, 'slimParts'>,
-) {
-  const holder = kit.slimParts(row);
-  let footChild: Node | null = parts;
-  while (footChild !== null && footChild.parentNode !== row) {
-    footChild = footChild.parentNode;
-  }
-  if (footChild !== null) {
-    row.insertBefore(holder, footChild);
   }
 }
 

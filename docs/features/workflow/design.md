@@ -374,9 +374,8 @@ plugin, or a user's override in `layouts/workflow/<name>/`, set by the plugin's 
   the tags: the badge and the stage tag with its chip progress (`S Make 2/5`), and nothing else: no second tag,
   countdown, `No workflow`, running or Headless tag. A flow with no stage to draw draws nothing there. It is the chip
   part's `slimBuild` (sessions' `SessionPart`).
-  A row a section draws brief (a manager's card) draws the same slim chip on its title line: with a base, the base's
-  badge and stage tag alone (`Mg Managing · 4 open`), so the card stays high level and a size run shows only in the
-  session's hub and strip.
+  A row a section draws brief (a manager's card) draws no chip: the card stays high level, and the Manager flow and a
+  size run show only in the session's hub and strip.
 - **Composer strip** — a part above the Chat composer (chat's `addComposerPart`): the trail, the countdown, the main
   action and last the Headless chip, a toggle Tag reading `Headless` (accent while on, muted while off) that runs
   `workflow.toggleHeadless` (`Space w h`) on its session. While the session is headless its row's chip ends on an accent

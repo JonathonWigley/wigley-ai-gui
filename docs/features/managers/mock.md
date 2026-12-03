@@ -1,13 +1,15 @@
 # Approved side bar mock: Managers section (option 1)
 
 Worker rows revised on 2026-12-01 after the first render (Harness 3588): slim rows. Revised on 2026-12-02 (managers-gaps):
-the manager card is high level, and a worker's line drops its project and gains its workflow chip.
+the manager card is high level, and a worker's line drops its project and gains its workflow chip. Revised on
+2026-12-03 (option B): the manager card is three rows, title, card line, context, with no Manager flow chip.
 
 Approved by the user on 2026-12-01 and 2026-12-02. Sample data; counts and states are illustrative. The mock is html in the app's theme variables; a text form follows it.
 
 ```
 MANAGERS
-▾ Auri Build Master   [Mg Managing · 3 open]  [Needs you]
+▾ Auri Build Master                       [Needs you]
+  3 open
   279k
   │ ● Auri 1.1 Remove TUI                 L Make 4/9
   │   12m 04s · 126k · Opus · High
@@ -15,7 +17,8 @@ MANAGERS
   │   idle · 84k · Opus · High
   │ ○ ACP Adapter                         M Interview
   │   idle · 40k · Sonnet · Medium
-▸ Agent Docs Audit    [Mg Managing · 2 open]
+▸ Agent Docs Audit
+  working · 2 open
   96k
 RECENT
 Wigley AI Dev 1
@@ -24,9 +27,11 @@ Wigley AI Dev 1
 ```
 
 - The Managers section sits above Favorites and Recent, with the same section label style.
-- A manager row is a high-level card: a fold chevron before the title, its Manager flow chip (`Mg Managing · N open`), a
-  solid Needs you Tag only when one applies, and its context line. Nothing else: no run time, profile,
-  worker counts, `Manager` tag, initiatives, or tag for a size run the manager runs. Its initiatives and worker chat show in
+- A manager row is a high-level card of three rows: a fold chevron and the title at full width, with a solid Needs you
+  Tag at the end only when one applies; a quiet `text-12` `fg-tertiary` line with its state (`working`, `reviewing a
+  worker's form`, `idle`, or `error` in `status-error`) and ` · N open`, the state left out while Needs you shows and
+  the line absent when empty; and its context line. Nothing else: no Manager flow chip, run time, profile, worker
+  counts, `Manager` tag, initiatives, or tag for a size run the manager runs. Its initiatives and worker chat show in
   the manager session's own side pane (design.md § The manager's side pane).
 - Workers draw slim, indented under the manager behind a vertical rule, newest first: no card, a status dot in the
   worker's state, its title in regular weight, its compact workflow chip (size badge and stage) and a solid Needs you
@@ -58,13 +63,13 @@ body{margin:0;background:transparent;color:var(--wg-fg);font-family:var(--wg-fon
 .chev{color:var(--wg-fg-tertiary);margin-right:4px}
 </style></head><body><div class="bar">
 <div class="sec">Managers</div>
-<div class="row"><div class="l1"><span class="t"><span class="chev">▾</span>Auri Build Master</span><span class="chip"><span class="badge">Mg</span> Managing · 3 open</span><span class="tag n">Needs you</span></div><div class="foot">279k</div></div>
+<div class="row"><div class="l1"><span class="t"><span class="chev">▾</span>Auri Build Master</span><span class="tag n">Needs you</span></div><div class="foot">3 open</div><div class="foot">279k</div></div>
 <div class="kids">
 <div class="wrow"><div class="l1"><span class="t"><span class="dot run"></span>Auri 1.1 Remove TUI</span><span class="chip"><span class="badge">L</span> Make 4/9</span></div><div class="wline">12m 04s · 126k · Opus · High</div></div>
 <div class="wrow"><div class="l1"><span class="t"><span class="dot att"></span>Auri 1.6 Transport</span><span class="chip"><span class="badge">S</span> Review</span><span class="tag n">Needs you</span></div><div class="wline">idle · 84k · Opus · High</div></div>
 <div class="wrow"><div class="l1"><span class="t"><span class="dot idle"></span>ACP Adapter</span><span class="chip"><span class="badge">M</span> Interview</span></div><div class="wline">idle · 40k · Sonnet · Medium</div></div>
 </div>
-<div class="row"><div class="l1"><span class="t"><span class="chev">▸</span>Agent Docs Audit</span><span class="chip"><span class="badge">Mg</span> Managing · 2 open</span></div><div class="foot">96k</div></div>
+<div class="row"><div class="l1"><span class="t"><span class="chev">▸</span>Agent Docs Audit</span></div><div class="foot">working · 2 open</div><div class="foot">96k</div></div>
 <div class="sec">Recent</div>
 <div class="grp"><b>Wigley AI Dev</b> 1</div>
 <div class="row"><div class="l1"><span class="t">Factory Tab Make Run</span></div><div class="foot">idle</div></div>

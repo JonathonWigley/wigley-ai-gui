@@ -1,7 +1,9 @@
 // The managers layout contract: what a layout in `layouts/managers/<name>/layout.js` draws under the side bar's
 // session rows with. Under each worker's row, as its section's nested line (`SidebarSection.nestedLine`, part id
 // `managers.workerLine`), the app draws one `workerLine`: its running time or `idle`, context tokens, model and effort.
-// A manager's row is a brief card sessions draws, with no managers part. In a tagged manager session's hub,
+// A manager's row is a brief card sessions draws; under its title, as the brief build of the row part
+// `managers.cardLine`, the app draws one `cardLine`: what the manager is doing and its open initiatives, the usage
+// context line under it. In a tagged manager session's hub,
 // as the body of its Initiatives section (chat's side part `managers.initiatives`), the app draws one `initiatives`:
 // each open initiative with the workers that have it, then the Parked and Done folds; as the body of its Worker chat
 // section (`managers.workerChat`, folded until the user opens it), one `workerChat`: what reached the manager, oldest
@@ -11,14 +13,16 @@
 // own parts.
 //
 // The app keeps:
-// - the worker line's wrapper, on the slim worker row's second line;
-// - which rows get a part: a worker's row the line; which sessions get the initiatives and the worker chat: a tagged
+// - the worker line's wrapper, on the slim worker row's second line, and the card line's, in the brief card's foot;
+// - which rows get a part: a worker's row the line, a manager's card the card line, drawn only while its `text` is not
+//   empty; which sessions get the initiatives and the worker chat: a tagged
 //   manager's, every other session's section drawing nothing and so hidden, and the worker chat drawing nothing too
 //   for a manager no notice reached;
 // - each section's frame, title and summary (`<n> open`, `<n> not taken in`), and each worker chip's content, which
 //   is the row parts' `slimBuild`s;
 // - every redraw: on each change of the managers and their links, of the session rows, of the layouts, and of the
-//   rows' activities (the initiatives); of a worker's chat session and controls, and of the usage
+//   rows' activities (the initiatives and the card line); of the held rounds, a manager's chat session and its
+//   initiatives (the card line); of a worker's chat session and controls, and of the usage
 //   snapshot (the line); of the manager's initiatives and of a fold's toggle (the initiatives); of the manager's
 //   notifications and of `managers.showAllWorkerChat` (the worker chat); and a one-second tick while a worker's clock
 //   runs (the line). The worker chat has no timer: its times and day lines change only at a redraw.
@@ -42,6 +46,21 @@ export interface InitiativeWorkerInput {
   rowId: string;
   title: string;
   tone: DotStatus;
+}
+
+// What a manager is doing, as its card says it: `error` while its row shows an error, `reviewing` while a worker's form
+// waits on its review, `working` while its agent runs, else `idle`.
+export type ManagerState = 'error' | 'reviewing' | 'working' | 'idle';
+
+// A manager's card line: `state` null while the card shows Needs you, which says it; `word` the state's words
+// (`error`, `reviewing a worker's form`, `working`, `idle`), null with it; `open` how many of its initiatives are open;
+// `text` the line the default draws, the state's words and `<open> open` while `open` is above 0, joined by ` · `
+// (`working · 3 open`, `3 open`).
+export interface ManagerCardLineInput {
+  state: ManagerState | null;
+  word: string | null;
+  open: number;
+  text: string;
 }
 
 // An open initiative: its text and the manager's workers whose title is its owner, none when no one has it.
@@ -129,6 +148,11 @@ export interface Layout {
   workerLine?(
     parent: HTMLElement,
     input: WorkerLineInput,
+    kit: ManagersKit,
+  ): ManagersPart;
+  cardLine?(
+    parent: HTMLElement,
+    input: ManagerCardLineInput,
     kit: ManagersKit,
   ): ManagersPart;
   initiatives?(

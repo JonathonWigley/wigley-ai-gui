@@ -645,10 +645,9 @@ export interface SessionsPlace {
 // `build`; it builds each row part's `slimBuild` instead, on its title line
 // after the tags, under `build`'s rules for a throw and the dispose, a part
 // with none drawing nothing there; `drawSlimParts` builds the same on another
-// plugin's surface. A brief row (`SidebarSection.briefTopRows`) builds each row
-// part's `slimBuild` on its title line, as a slim row does, and in its foot
-// each part's `briefBuild` in place of `build`, under the same rules, a part
-// with none drawing nothing there.
+// plugin's surface. A brief row (`SidebarSection.briefTopRows`) builds no row
+// part's `build` or `slimBuild`; it builds each part's `briefBuild` in its
+// foot instead, under the same rules, a part with none drawing nothing there.
 export interface SessionPart {
   id: string;
   build(parent: HTMLElement, sessionId: string): { dispose?(): void };
@@ -675,11 +674,10 @@ export interface SidebarSection {
   // the row; no row part's `build` draws on a slim row. Left out, nested rows
   // draw as every other row.
   nestedLine?: SessionPart;
-  // Set, the section's top rows draw brief: a card whose title line holds the
-  // row's title, each row part's `slimBuild`, its tags and a Tag for an
-  // activity that needs the user, over a foot holding only the row parts'
-  // `briefBuild`s. Left out, top rows draw as every other row; nested rows are
-  // never brief.
+  // Set, the section's top rows draw brief: a card whose title line holds
+  // only the row's title, its tags and a Tag for an activity that needs the
+  // user, over a foot holding only the row parts' `briefBuild`s. Left out,
+  // top rows draw as every other row; nested rows are never brief.
   briefTopRows?: true;
 }
 
@@ -860,6 +858,19 @@ export const sessionsActivitySlot: KeyedSlotKey<
   'page',
   'sessions'
 > = { id: 'sessions.activity', process: 'page', kind: 'keyed' };
+
+// Whether the side bar draws a row with Needs you: its activity needs the user
+// (tone `attention` or emphasis `urgent`), else, with no activity, the row is
+// marked.
+export function rowNeedsYou(
+  activity: { readonly tone: string; readonly emphasis?: string | null } | null,
+  marked: boolean,
+): boolean {
+  if (activity === null) {
+    return marked;
+  }
+  return activity.tone === 'attention' || activity.emphasis === 'urgent';
+}
 
 // The activity a row shows of `sources` in last-set order, as
 // `sessionsActivitySlot` holds them: the highest rank, the later source winning

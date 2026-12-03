@@ -31,7 +31,11 @@ const GROUPS: SelfTestGroup[] = [
       {
         keys: [' ', 'b', 'm'],
         expect: `[managers] manager tagged: ${BOSS_TITLE}`,
-        alsoExpect: [/^\[managers\] section: managers 1, workers 0$/],
+        alsoExpect: [
+          /^\[managers\] section: managers 1, workers 0$/,
+          new RegExp(`^\\[managers\\] card ${BOSS_TITLE}: (idle|working)$`),
+        ],
+        why: 'The manager draws as a brief card whose line under its title says what it is doing; it has no ledger, so no open count.',
       },
       stepToSessionRow(
         '<A-S-o>',
