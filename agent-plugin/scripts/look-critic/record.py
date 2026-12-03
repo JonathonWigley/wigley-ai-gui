@@ -83,10 +83,9 @@ def classify_answer(rounds: str, round_id: str, look: str) -> str:
     choice = answer.get("choice", 0)
     choices = questions[position - 1].get("choices") or []
     chosen_text = choices[choice - 1] if 1 <= choice <= len(choices) else ""
-    is_sent_back = bool(saved.get("sent_back"))
     picked_no_choice = choice == 0
     chose_send_back = chosen_text.lower().startswith("send back")
-    if is_sent_back or picked_no_choice or chose_send_back:
+    if picked_no_choice or chose_send_back:
         return "rejected"
     return "approved"
 

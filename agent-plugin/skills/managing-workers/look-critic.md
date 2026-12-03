@@ -88,8 +88,7 @@ acts on that number (`SKILL.md`, A form with a look).
 each: `<round> · <worker> · <look> · critic <verdict> · user <class>`. The class is:
 
 - `approved`: the user picked a choice other than a send-back
-- `rejected`: the user picked no choice or a choice that starts with `Send back`, or the manager returned the round
-  with `return_round`
+- `rejected`: the user picked no choice or a choice that starts with `Send back`
 - `reviewer`: the manager or an auto answer answered the item, so it says nothing of the user
 - `open`: the round is unanswered, its file is missing, or the item has no answer or is marked not applicable
 

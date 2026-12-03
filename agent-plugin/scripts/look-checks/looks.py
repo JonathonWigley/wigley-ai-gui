@@ -36,7 +36,7 @@ OPENING = "auri: fix the form's images before sending it again (forms skill, Que
 RESEND_NOTE = ("Sent again unchanged, the look checks will not stop it again: the stale and uncropped checks may be "
                "wrong.")
 GATE_LINE = ('"{title}": a design question with images needs its reference beside the render: an image whose alt '
-             'text starts with "Reference" or "Mock", or an html mock that opens with <!-- Mock -->. '
+             'text starts with "Reference" or "Mock", or an html mock holding a <!-- Mock comment. '
              '(auri:forms, Questions)')
 CUT_LINE = "… {count} more"
 

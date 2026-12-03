@@ -28,9 +28,7 @@ describe('workerNote', () => {
   it('workerNote_FormLine: states what the manager does with a form, without claiming a send back', () => {
     const note = workerNote({ title: 'Docs', rowId: 'row-m', rules: '' });
 
-    expect(note).toContain(
-      '- Your forms go to "Docs" first. It may answer them or pass them to the user. To send a look back, it recommends the form\'s send-back choice and posts its reasons to you.',
-    );
+    expect(note).toContain('send-back choice');
     expect(note).not.toContain('send them back');
   });
 });

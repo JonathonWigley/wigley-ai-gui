@@ -66,7 +66,7 @@ class RecordTests(unittest.TestCase):
             ("plain choice", saved_round({"choice": 3}), "approved"),
             ("send-back choice", saved_round({"choice": 2}), "rejected"),
             ("no choice with notes", saved_round({"choice": 0, "notes": "this is a mess"}), "rejected"),
-            ("sent back", saved_round({"choice": 1}, sent_back=[{"index": 2}]), "rejected"),
+            ("sent back", saved_round({"choice": 1}, sent_back=[{"index": 2}]), "approved"),
             ("reviewer answer", saved_round({"choice": 1}, answered_by="reviewer", sent_back=[{"index": 2}]),
              "reviewer"),
             ("auto answered", saved_round({"choice": 1}, auto_answered=True), "reviewer"),

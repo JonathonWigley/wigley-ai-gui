@@ -364,7 +364,7 @@ The `auri` plugin's skills, in `agent-plugin/skills/<name>/`:
 ## Hooks
 
 The `auri` plugin's hooks, in `agent-plugin/hooks/hooks.json`. Each runs a Python script under
-`agent-plugin/scripts/`, always exits 0, and does nothing when the app is not reachable.
+`agent-plugin/scripts/`, always exits 0, and does nothing outside the case its row names.
 
 | Event          | Matcher                                      | Script                       | What it does                                                                                                                |
 | -------------- | -------------------------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |

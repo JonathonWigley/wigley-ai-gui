@@ -73,8 +73,8 @@ on the card. Each field reads naturally after the one above it.
     one exists. People pick a look by seeing it. Build each mock per the `visuals` skill's Mocking a decision.
   - A question that asks the user to **sign off a look** built in the run shows the reference beside each render:
     the artist's screen, the reference image, or the layout mock drawn from it, as an image whose alt text starts
-    with `Reference` or `Mock` (`![Reference: shop popup](/abs/ref.png)`), or as an html mock that opens with
-    `<!-- Mock: … -->`. A render alone gives
+    with `Reference` or `Mock` (`![Reference: shop popup](/abs/ref.png)`), or as an html mock holding an
+    html comment that starts `<!-- Mock`. A render alone gives
     the user nothing to judge it against. Game UI is shown as the whole screen once and a readable crop of each
     region; app UI as the element cropped tight, captured at the live app's window size (`visuals` skill, Mocking a
     decision). The plugin's `ask_round` hook refuses a `design` question whose images include no reference or mock,

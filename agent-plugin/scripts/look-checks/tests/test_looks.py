@@ -18,15 +18,40 @@ WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
 
 
-def write_png(path: Path, rows: list[bytes], width: int) -> Path:
-    """An 8-bit RGB PNG of `rows`, each `width * 3` bytes, every row unfiltered."""
+def write_png(path: Path, rows: list[bytes], width: int, colour_type: int = 2, filter_type: int = 0,
+              palette: bytes = b"") -> Path:
+    """An 8-bit PNG of `rows` of raw samples, each row stored with `filter_type`, written independently of looks.py."""
     def chunk(chunk_type: bytes, body: bytes) -> bytes:
         return struct.pack(">I", len(body)) + chunk_type + body + struct.pack(">I", zlib.crc32(chunk_type + body))
 
-    header = struct.pack(">IIBBBBB", width, len(rows), 8, 2, 0, 0, 0)
-    pixels = zlib.compress(b"".join(b"\x00" + row for row in rows))
-    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", pixels) + chunk(b"IEND", b""))
+    channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[colour_type]
+    stored, previous = [], bytes(len(rows[0]))
+    for row in rows:
+        stored.append(bytes([filter_type]) + filter_row(row, previous, filter_type, channels))
+        previous = row
+    header = struct.pack(">IIBBBBB", width, len(rows), 8, colour_type, 0, 0, 0)
+    plte = chunk(b"PLTE", palette) if palette else b""
+    pixels = zlib.compress(b"".join(stored))
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + plte + chunk(b"IDAT", pixels)
+                     + chunk(b"IEND", b""))
     return path
+
+
+def filter_row(row: bytes, previous: bytes, filter_type: int, step: int) -> bytes:
+    """`row` encoded with PNG row filter `filter_type`; `step` is the bytes per pixel."""
+    def paeth(left: int, up: int, upper_left: int) -> int:
+        estimate = left + up - upper_left
+        distances = [(abs(estimate - value), value) for value in (left, up, upper_left)]
+        return min(distances, key=lambda pair: pair[0])[1]  # min keeps the first of a tie: left, up, upper-left
+
+    out = bytearray()
+    for index, value in enumerate(row):
+        left = row[index - step] if index >= step else 0
+        up = previous[index]
+        upper_left = previous[index - step] if index >= step else 0
+        predictor = [0, left, up, (left + up) // 2, paeth(left, up, upper_left)][filter_type]
+        out.append((value - predictor) & 0xFF)
+    return bytes(out)
 
 
 def flat_rows(width: int, height: int, colour: tuple = WHITE) -> list[bytes]:
@@ -71,7 +96,7 @@ class LooksTestCase(unittest.TestCase):
         return write_png(self.folder / name, rows, width)
 
     def clean(self, name: str = "clean.png") -> Path:
-        return self.png(name, stripe_rows(600, 600), 600)
+        return self.png(name, stripe_rows(100, 100), 100)
 
     def stale(self, path: Path) -> Path:
         older = self.session_start - 1000
@@ -123,16 +148,44 @@ class ReferenceGateTests(LooksTestCase):
         self.assertIsNotNone(self.deny(hook_input), "the gate denies every time")
 
 
+class PngDecodeTests(LooksTestCase):
+    def test_png_decode(self):
+        palette = bytes([10, 20, 30, 200, 150, 100, 0, 255, 128, 7, 8, 9])
+        grey = [(10, 10, 10), (200, 200, 200), (30, 30, 30), (60, 60, 60), (5, 5, 5), (250, 250, 250), (90, 90, 90), (91, 91, 91), (1, 1, 1)]
+        rgb = [(1, 2, 3), (250, 100, 5), (9, 8, 7), (40, 50, 60), (3, 2, 1), (255, 0, 128), (0, 0, 0), (77, 66, 55), (12, 34, 56)]
+        samples = {
+            0: ([bytes([10, 200, 30]), bytes([60, 5, 250]), bytes([90, 91, 1])], grey),
+            2: ([bytes([1, 2, 3, 250, 100, 5, 9, 8, 7]), bytes([40, 50, 60, 3, 2, 1, 255, 0, 128]),
+                 bytes([0, 0, 0, 77, 66, 55, 12, 34, 56])], rgb),
+            3: ([bytes([0, 1, 2]), bytes([3, 2, 1]), bytes([1, 1, 0])],
+                [(10, 20, 30), (200, 150, 100), (0, 255, 128), (7, 8, 9), (0, 255, 128), (200, 150, 100),
+                 (200, 150, 100), (200, 150, 100), (10, 20, 30)]),
+            4: ([bytes([10, 255, 200, 128, 30, 0]), bytes([60, 255, 5, 1, 250, 9]),
+                 bytes([90, 7, 91, 255, 1, 3])], grey),
+            6: ([bytes([1, 2, 3, 255, 250, 100, 5, 0, 9, 8, 7, 128]),
+                 bytes([40, 50, 60, 255, 3, 2, 1, 7, 255, 0, 128, 255]),
+                 bytes([0, 0, 0, 0, 77, 66, 55, 66, 12, 34, 56, 99])], rgb),
+        }
+        for colour_type, (rows, expected) in samples.items():
+            for filter_type in (1, 2, 3, 4):
+                with self.subTest(colour_type=colour_type, filter_type=filter_type):
+                    path = write_png(self.folder / f"decode-{colour_type}-{filter_type}.png", rows, 3,
+                                     colour_type, filter_type, palette if colour_type == 3 else b"")
+                    pixels = looks._read_png_pixels(path)
+                    self.assertEqual((pixels.width, pixels.height), (3, 3))
+                    self.assertEqual([tuple(pixel) for pixel in pixels.rgb], expected)
+
+
 class ImageCheckTests(LooksTestCase):
     def test_image_checks(self):
         rows = [
             ("missing", lambda: self.folder / "nowhere.png", "render", "missing"),
             ("empty", lambda: self.folder / "empty.png", "render", "empty"),
             ("tiny", lambda: self.png("tiny.png", stripe_rows(40, 50), 40), "render", "tiny"),
-            ("blank", lambda: self.png("blank.png", flat_rows(300, 600), 300), "render", "blank"),
+            ("blank", lambda: self.png("blank.png", flat_rows(50, 100), 50), "render", "blank"),
             ("stale", lambda: self.stale(self.clean("stale.png")), "render", "stale"),
-            ("uncropped 14%", lambda: self.png("box14.png", box_rows(600, 600, 224, 225), 600), "render", "uncropped"),
-            ("cropped 16%", lambda: self.png("box16.png", box_rows(600, 600, 240, 240), 600), "render", None),
+            ("uncropped 14%", lambda: self.png("box14.png", box_rows(100, 100, 37, 38), 100), "render", "uncropped"),
+            ("cropped 16%", lambda: self.png("box16.png", box_rows(100, 100, 40, 40), 100), "render", None),
             ("full-frame pattern", lambda: self.clean("pattern.png"), "render", None),
             ("small crop", lambda: self.png("button.png", stripe_rows(180, 60), 180), "render", None),
             ("one-colour reference icon", lambda: self.png("icon.png", flat_rows(32, 32), 32), "Reference", None),
@@ -168,6 +221,17 @@ class ImageCheckTests(LooksTestCase):
                 self.assertEqual(reason.splitlines()[-1] == RESEND_NOTE, has_note, reason)
                 self.assertEqual(RESEND_NOTE in reason, has_note)
 
+    def test_deny_reason_cap(self):
+        missing = [self.folder / f"missing-{number}.png" for number in range(300)]
+        summary = " ".join(f"![a]({path})" for path in missing)
+        reason = self.deny(self.form(questions=[question(summary)]))
+        lines = reason.splitlines()
+        self.assertLessEqual(len(reason), looks.CONTEXT_CAP)
+        self.assertRegex(lines[-1], r"^… \d+ more$")
+        kept = lines[1:-1]
+        self.assertGreater(len(kept), 0)
+        self.assertEqual(int(lines[-1].split()[1]), len(missing) - len(kept))
+
     def test_once_per_heading(self):
         stale_form = self.form(questions=[question(f"![a]({self.stale(self.clean('stale.png'))})")])
         self.assertIn("stale", self.deny(stale_form))
@@ -183,11 +247,11 @@ class ImageCheckTests(LooksTestCase):
         self.assertIsNone(self.deny(no_heading, self.folder / "state-no-heading"))
 
     def test_reference_images_skip_heuristics(self):
-        path = self.stale(self.png("box14.png", box_rows(600, 600, 224, 225), 600))
+        path = self.stale(self.png("box14.png", box_rows(100, 100, 37, 38), 100))
         self.assertIsNone(self.deny(self.form(questions=[question(f"![Reference: target]({path})")])))
 
     def test_budget(self):
-        blank = self.png("blank.png", flat_rows(300, 600), 300)
+        blank = self.png("blank.png", flat_rows(50, 100), 50)
         missing = self.folder / "nowhere.png"
 
         def clock_past_budget():
@@ -202,7 +266,7 @@ class ImageCheckTests(LooksTestCase):
     def test_fails_open(self):
         self.assertIsNone(self.deny({"session_id": "session-1", "tool_input": {"heading": "h"}}))
 
-        blank = self.png("blank.png", flat_rows(300, 600), 300)
+        blank = self.png("blank.png", flat_rows(50, 100), 50)
         missing = self.folder / "nowhere.png"
 
         def thumbnail_raising_for_blank(path: Path, out_dir: Path) -> Path:
