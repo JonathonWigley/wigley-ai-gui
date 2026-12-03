@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.28.2 — 2026-12-03
+
 ### Fixed
 
 - A subagent's `intake task` write no longer lands on its main session's task list: the `auri` plugin's checklist hook refuses it, and the subagent leaves the list to the main agent.
