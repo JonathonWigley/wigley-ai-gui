@@ -526,10 +526,7 @@ describe('popupFormOf', () => {
         formId: 'c1',
         status: 'c1 status',
         count: 3,
-        tabs: [
-          { formId: 'c1', heading: 'c1 heading', sender: null },
-          ...tabs,
-        ],
+        tabs: [{ formId: 'c1', heading: 'c1 heading', sender: null }, ...tabs],
       },
     },
     {

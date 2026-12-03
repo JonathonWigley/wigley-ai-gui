@@ -865,19 +865,28 @@ function stubTabLayout() {
   define('offsetLeft', {
     get(this: FakeElement) {
       const formId = this.dataset.formId;
-      return formId === undefined ? 0 : tabLayout.lefts[Number(formId.slice(1)) - 1];
+      return formId === undefined
+        ? 0
+        : tabLayout.lefts[Number(formId.slice(1)) - 1];
     },
   });
   define('offsetWidth', { get: () => 50 });
   define('clientWidth', {
     get(this: FakeElement) {
-      return this.className.includes('form-tabs-list') ? tabLayout.listWidth : 0;
+      return this.className.includes('form-tabs-list')
+        ? tabLayout.listWidth
+        : 0;
     },
   });
 }
 
 function unstubTabLayout() {
-  for (const name of ['scrollLeft', 'offsetLeft', 'offsetWidth', 'clientWidth']) {
+  for (const name of [
+    'scrollLeft',
+    'offsetLeft',
+    'offsetWidth',
+    'clientWidth',
+  ]) {
     Reflect.deleteProperty(FakeElement.prototype, name);
   }
 }

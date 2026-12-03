@@ -208,7 +208,8 @@ describe('createReviewReminder', () => {
       sent: [],
     },
     {
-      given: 'a manager that stops being one, then a hold change: its turn is dropped',
+      given:
+        'a manager that stops being one, then a hold change: its turn is dropped',
       run: async ({ held, managers, finish }) => {
         held.set('w', [round('r1', null)]);
         await finish('m', 4);
