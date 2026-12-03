@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.34.0 — 2026-12-03
+
 ### Added
 
 - A recall hook is wired for form opens with its research-findings step off, since its relevance gate denied every form in measurement; turned on, it shows the agent the findings that bear on a form's questions once.
