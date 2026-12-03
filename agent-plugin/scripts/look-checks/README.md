@@ -23,7 +23,8 @@ It runs for every caller, subagents included.
 ## The checks
 
 - **Reference gate** (every time): a question with `kind` `design` that shows an image needs its reference beside the
-  render: an image whose alt text starts with `Reference` or `Mock`, or an html mock: an html comment starting `<!-- Mock`, in any case, anywhere in the item's text.
+  render: an image whose alt text starts with `Reference` or `Mock`, or an html mock: an html comment starting
+  `<!-- Mock`, in any case, anywhere in the item's text.
 - **Missing** (every time): no file at the path.
 - **Empty** (every time): a zero-byte file.
 - **Tiny** (every time): a PNG under 64 px on its long edge.

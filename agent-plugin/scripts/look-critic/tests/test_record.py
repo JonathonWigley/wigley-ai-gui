@@ -1,4 +1,5 @@
-"""record.py: verdicts are counted per worker and look, and report classifies the user's answer in each saved round."""
+"""record.py: verdicts are counted per worker session and look, and report classifies the user's answer in each saved
+round."""
 
 import contextlib
 import io
@@ -41,9 +42,10 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(record.main(list(argv), stdout), 0)
         return stdout.getvalue()
 
-    def verdict(self, round_id, verdict, worker="Worker A", look=LOOK):
+    def verdict(self, round_id, verdict, worker="Worker A", look=LOOK, worker_row="row-a"):
         return self.run_record("verdict", "--store", self.store, "--round", round_id, "--worker", worker,
-                               "--look", look, "--verdict", verdict, "--regions", "4 present, 0 wrong")
+                               "--worker-row", worker_row, "--look", look, "--verdict", verdict,
+                               "--regions", "4 present, 0 wrong")
 
     def report(self):
         return self.run_record("report", "--store", self.store, "--rounds", self.rounds).splitlines()
@@ -53,19 +55,32 @@ class RecordTests(unittest.TestCase):
             file.write(content if isinstance(content, str) else json.dumps(content))
 
     def test_verdict_counts_attempts(self):
-        outputs = [self.verdict("r1", "fail", look="X"), self.verdict("r2", "pass", look="X"),
-                   self.verdict("r3", "fail", look="Y")]
-        self.assertEqual(outputs, ['attempt 1 of look "X" from "Worker A"\n',
-                                   'attempt 2 of look "X" from "Worker A"\n',
-                                   'attempt 1 of look "Y" from "Worker A"\n'])
-        with open(self.store, encoding="utf-8") as file:
-            self.assertEqual(len(file.read().splitlines()), 3)
+        # Each row records its earlier verdicts as (round, worker row, look), then one more, and expects its attempt.
+        rows = [
+            ("first verdict", [], ("r1", "row-a", "X"), 1),
+            ("three distinct rounds", [("r1", "row-a", "X"), ("r2", "row-a", "X")], ("r3", "row-a", "X"), 3),
+            ("same round twice", [("r1", "row-a", "X"), ("r2", "row-a", "X")], ("r2", "row-a", "X"), 2),
+            ("reused title in another session", [("r1", "row-a", "X"), ("r2", "row-a", "X")], ("r3", "row-b", "X"),
+             1),
+            ("other look", [("r1", "row-a", "X")], ("r2", "row-a", "Y"), 1),
+        ]
+        for name, earlier, (round_id, worker_row, look), expected in rows:
+            with self.subTest(name):
+                if os.path.exists(self.store):
+                    os.remove(self.store)
+                for earlier_round, earlier_row, earlier_look in earlier:
+                    self.verdict(earlier_round, "fail", look=earlier_look, worker_row=earlier_row)
+                output = self.verdict(round_id, "fail", look=look, worker_row=worker_row)
+                self.assertEqual(output, f'attempt {expected} of look "{look}" from "Worker A"\n')
+                with open(self.store, encoding="utf-8") as file:
+                    self.assertEqual(len(file.read().splitlines()), len(earlier) + 1)
 
     def test_report_classifies_answers(self):
         rows = [
-            ("plain choice", saved_round({"choice": 3}), "approved"),
+            ("sign-off choice", saved_round({"choice": 1}), "approved"),
             ("send-back choice", saved_round({"choice": 2}), "rejected"),
-            ("no choice with notes", saved_round({"choice": 0, "notes": "this is a mess"}), "rejected"),
+            ("other choice", saved_round({"choice": 3}), "changes asked"),
+            ("no choice with notes", saved_round({"choice": 0, "notes": "this is a mess"}), "changes asked"),
             ("sent back", saved_round({"choice": 1}, sent_back=[{"index": 2}]), "approved"),
             ("reviewer answer", saved_round({"choice": 1}, answered_by="reviewer", sent_back=[{"index": 2}]),
              "reviewer"),
@@ -87,14 +102,21 @@ class RecordTests(unittest.TestCase):
                               self.report())
 
     def test_report_agreement_total(self):
-        self.write_round("approved-pass", saved_round({"choice": 1}))
-        self.write_round("approved-fail", saved_round({"choice": 3}))
+        verdicts = [
+            ("approved-pass", {"choice": 1}, "pass"),
+            ("approved-fail", {"choice": 1}, "fail"),
+            ("rejected-fail", {"choice": 2}, "fail"),
+            ("rejected-pass", {"choice": 2}, "pass"),
+            ("changes-fail", {"choice": 3}, "fail"),
+            ("changes-pass", {"choice": 3}, "pass"),
+        ]
+        for round_id, answer, verdict in verdicts:
+            self.write_round(round_id, saved_round(answer))
+            self.verdict(round_id, verdict)
         self.write_round("reviewer", saved_round({"choice": 1}, auto_answered=True))
-        self.verdict("approved-pass", "pass")
-        self.verdict("approved-fail", "fail")
         self.verdict("open", "fail")
         self.verdict("reviewer", "pass")
-        self.assertEqual(self.report()[-1], "agreed 1 of 2 answered · open 1 · reviewer 1 · skipped lines 0")
+        self.assertEqual(self.report()[-1], "agreed 3 of 6 answered · open 1 · reviewer 1 · skipped lines 0")
 
     def test_report_last_line_per_round(self):
         self.write_round("r1", saved_round({"choice": 1}))

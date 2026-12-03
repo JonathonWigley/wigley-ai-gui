@@ -75,24 +75,28 @@ this skill's base directory:
 
 ```sh
 python3 <skill base>/../../scripts/look-critic/record.py verdict \
-  --round <round id> --worker "<worker title>" --look "<item title>" \
+  --round <round id> --worker "<worker title>" --worker-row <worker row id> --look "<item title>" \
   --verdict pass|fail --regions "<the REGIONS line>"
 ```
 
-It appends one line to `~/.agents/wigley-forms/look-verdicts.jsonl` and prints `attempt <n> of look "<item title>"
-from "<worker title>"`: the number of verdicts recorded for that worker and look, this one included. The manager
-acts on that number (`SKILL.md`, A form with a look).
+`--worker-row` is the worker's row id from the hand-off message, `A form from "<worker>" (row <id>)`. The script
+appends one line to `~/.agents/wigley-forms/look-verdicts.jsonl` and prints `attempt <n> of look "<item title>" from
+"<worker title>"`: the number of distinct rounds recorded for that worker row and look, this one included. A title
+reused by a worker in another session starts again at 1, and recording the same round twice adds no attempt. The
+manager acts on that number (`SKILL.md`, A form with a look).
 
 `record.py report` joins the recorded verdicts with the user's answer to the item, read from the saved round file
 `~/.agents/wigley-forms/rounds/<round id>.json`. It reports only the last verdict for each round and look, one line
 each: `<round> · <worker> · <look> · critic <verdict> · user <class>`. The class is:
 
-- `approved`: the user picked a choice other than a send-back
-- `rejected`: the user picked no choice or a choice that starts with `Send back`
+- `approved`: the user picked the sign-off: a choice that starts with `Sign off` or `Signed off`
+- `rejected`: the user picked a send-back: a choice that starts with `Send back`
+- `changes asked`: the user picked any other choice, or no choice and answered in notes. The user wants the look
+  changed, so this agrees with a critic fail
 - `reviewer`: the manager or an auto answer answered the item, so it says nothing of the user
 - `open`: the round is unanswered, its file is missing, or the item has no answer or is marked not applicable
 
 The last line reads `agreed <n> of <m> answered · open <o> · reviewer <r> · skipped lines <s>`. `<m>` counts the
-`approved` and `rejected` lines. `<n>` counts the lines where the critic passed and the user approved, or the critic
-failed and the user rejected. `<s>` counts store lines that are not a JSON object. Run `record.py --help` for its
-options.
+`approved`, `rejected` and `changes asked` lines. `<n>` counts the lines where the critic passed and the user
+approved, or the critic failed and the user rejected or asked for changes. `<s>` counts store lines that are not a
+JSON object. Run `record.py --help` for its options.

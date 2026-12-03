@@ -1,8 +1,8 @@
 """Records the look critic's verdicts and joins them with the user's answers in the saved round files.
 
-`verdict` appends one verdict to the store and prints its attempt number for that worker and look. `report` prints
-each recorded verdict beside the user's answer to the item, then how often the critic and the user agreed. The store
-is append-only, and round files are only read. Standard library only.
+`verdict` appends one verdict to the store and prints its attempt number for that worker session and look. `report`
+prints each recorded verdict beside the user's answer to the item, then how often the critic and the user agreed. The
+store is append-only, and round files are only read. Standard library only.
 """
 
 from __future__ import annotations
@@ -15,17 +15,22 @@ import time
 
 DEFAULT_STORE = "~/.agents/wigley-forms/look-verdicts.jsonl"
 DEFAULT_ROUNDS = "~/.agents/wigley-forms/rounds"
+SIGN_OFF_PREFIXES = ("sign off", "signed off")
+SEND_BACK_PREFIXES = ("send back",)
 
 
-def record_verdict(store: str, round_id: str, worker: str, look: str, verdict: str, regions: str) -> int:
-    """Appends one verdict line to the store and returns its attempt number for this worker and look."""
-    line = {"at": time.time(), "round": round_id, "worker": worker, "look": look, "verdict": verdict,
-            "regions": regions}
+def record_verdict(store: str, round_id: str, worker: str, worker_row: str, look: str, verdict: str,
+                   regions: str) -> int:
+    """Appends one verdict line to the store and returns its attempt number: the count of distinct rounds recorded
+    for this worker session and look, this one included."""
+    line = {"at": time.time(), "round": round_id, "worker": worker, "worker_row": worker_row, "look": look,
+            "verdict": verdict, "regions": regions}
     os.makedirs(os.path.dirname(store) or ".", exist_ok=True)
     with open(store, "a", encoding="utf-8") as file:
         file.write(json.dumps(line) + "\n")
     entries, _ = read_store(store)
-    return sum(1 for entry in entries if entry.get("worker") == worker and entry.get("look") == look)
+    return len({entry.get("round") for entry in entries
+                if entry.get("worker_row") == worker_row and entry.get("look") == look})
 
 
 def read_store(store: str) -> tuple[list[dict], int]:
@@ -63,7 +68,8 @@ def last_per_round_and_look(entries: list[dict]) -> list[dict]:
 
 
 def classify_answer(rounds: str, round_id: str, look: str) -> str:
-    """Classifies the user's answer to the item titled `look` in a saved round: open, reviewer, rejected or approved."""
+    """Classifies the user's answer to the item titled `look` in a saved round: open, reviewer, approved, rejected or
+    changes asked."""
     try:
         with open(os.path.join(rounds, f"{round_id}.json"), encoding="utf-8") as file:
             saved = json.load(file)
@@ -83,28 +89,30 @@ def classify_answer(rounds: str, round_id: str, look: str) -> str:
     choice = answer.get("choice", 0)
     choices = questions[position - 1].get("choices") or []
     chosen_text = choices[choice - 1] if 1 <= choice <= len(choices) else ""
-    picked_no_choice = choice == 0
-    chose_send_back = chosen_text.lower().startswith("send back")
-    if picked_no_choice or chose_send_back:
+    chosen_text = chosen_text.lower()
+    if chosen_text.startswith(SEND_BACK_PREFIXES):
         return "rejected"
-    return "approved"
+    if chosen_text.startswith(SIGN_OFF_PREFIXES):
+        return "approved"
+    return "changes asked"
 
 
 def print_report(store: str, rounds: str, stdout) -> None:
     """Prints one line per reported verdict, then the agreement total."""
     entries, skipped = read_store(store)
-    counts = {"approved": 0, "rejected": 0, "open": 0, "reviewer": 0}
+    counts = {"approved": 0, "rejected": 0, "changes asked": 0, "open": 0, "reviewer": 0}
     agreed = 0
     for entry in last_per_round_and_look(entries):
         answer_class = classify_answer(rounds, entry["round"], entry["look"])
         counts[answer_class] += 1
         critic_passed_and_approved = entry["verdict"] == "pass" and answer_class == "approved"
-        critic_failed_and_rejected = entry["verdict"] == "fail" and answer_class == "rejected"
-        if critic_passed_and_approved or critic_failed_and_rejected:
+        critic_failed_and_user_wanted_change = entry["verdict"] == "fail" and answer_class in ("rejected",
+                                                                                              "changes asked")
+        if critic_passed_and_approved or critic_failed_and_user_wanted_change:
             agreed += 1
         stdout.write(f"{entry['round']} · {entry['worker']} · {entry['look']} · critic {entry['verdict']} · "
                      f"user {answer_class}\n")
-    answered = counts["approved"] + counts["rejected"]
+    answered = counts["approved"] + counts["rejected"] + counts["changes asked"]
     stdout.write(f"agreed {agreed} of {answered} answered · open {counts['open']} · reviewer {counts['reviewer']} · "
                  f"skipped lines {skipped}\n")
 
@@ -118,6 +126,8 @@ def build_parser() -> argparse.ArgumentParser:
     verdict.add_argument("--store", default=DEFAULT_STORE)
     verdict.add_argument("--round", required=True, help="The form round id the item was sent in.")
     verdict.add_argument("--worker", required=True, help="The worker session's title.")
+    verdict.add_argument("--worker-row", required=True, help="The worker session's row id, from the form hand-off's "
+                         "(row <id>). Attempts are counted per row id and look.")
     verdict.add_argument("--look", required=True, help="The form item's title.")
     verdict.add_argument("--verdict", required=True, choices=["pass", "fail"])
     verdict.add_argument("--regions", required=True, help="The critic's REGIONS line.")
@@ -133,7 +143,8 @@ def main(argv: list[str], stdout) -> int:
     args = build_parser().parse_args(argv)
     store = os.path.expanduser(args.store)
     if args.command == "verdict":
-        attempt = record_verdict(store, args.round, args.worker, args.look, args.verdict, args.regions)
+        attempt = record_verdict(store, args.round, args.worker, args.worker_row, args.look, args.verdict,
+                                 args.regions)
         stdout.write(f'attempt {attempt} of look "{args.look}" from "{args.worker}"\n')
     else:
         print_report(store, os.path.expanduser(args.rounds), stdout)

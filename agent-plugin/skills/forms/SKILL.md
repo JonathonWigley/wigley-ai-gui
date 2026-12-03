@@ -79,9 +79,10 @@ on the card. Each field reads naturally after the one above it.
     region; app UI as the element cropped tight, captured at the live app's window size (`visuals` skill, Mocking a
     decision). The plugin's `ask_round` hook refuses a `design` question whose images include no reference or mock,
     and an image that is missing, blank, tiny, older than the session or mostly empty margin.
-  - A look sign-off from a worker of a manager carries a choice that sends the render back, such as `Send back:
-    render again against the reference`. The manager can only change a recommendation, so a send-back needs a choice
-    to point at.
+  - A look sign-off from a worker of a manager words its approving choice to start with `Sign off`, and carries a
+    choice that sends the render back, such as `Send back: render again against the reference`. The manager can only
+    change a recommendation, so a send-back needs a choice to point at, and the look critic's record reads the two
+    prefixes.
   - Any other question adds a visual only when it is about a shape: a flow, or a structure prose would need a
     paragraph to describe.
   - A question weighing options may carry a decision lens in its `context` instead (`explain` skill), its tabs in
