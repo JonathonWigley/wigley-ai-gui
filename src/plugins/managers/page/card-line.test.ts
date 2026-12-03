@@ -71,17 +71,17 @@ describe('managerCardLine', () => {
     {
       case: 'held over reviewing and working, with its waiting count',
       facts: { ...IDLE, working: true, reviewing: true, held: ['a', 'b'] },
-      text: 'held · 2 waiting · 3 open',
+      text: 'held · 2 waiting · 3 need you',
     },
     {
       case: 'held with none waiting',
       facts: { ...IDLE, held: [] },
-      text: 'held · 3 open',
+      text: 'held · 3 need you',
     },
     {
       case: 'error over held',
       facts: { ...IDLE, held: ['a'], activities: sources(ERROR) },
-      text: 'error · 3 open',
+      text: 'error · 3 need you',
     },
     {
       case: 'error over reviewing and working',

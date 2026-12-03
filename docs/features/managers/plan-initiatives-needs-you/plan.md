@@ -239,4 +239,5 @@ Review base: d9f7d43ff
 ### Review rounds
 - Round 1 (implementation review, head e8351628a): NEEDS FIXES — 0 Critical, 3 Important (1 open: chat-only drops agent strip/build offer → Work Harness Q1), 15 Minor; report scratchpad/review-e8351628a.md
 - Round 1 fix range: app 1b9453819 88469b7e1 8e3375e2e, ai 25fc3a759 5da7b18cd. Risk Medium: the composer now offers the parts its last draw placed (placedParts) and pins CodeMirror padding on every chat box, and intake refuses waits on parked items; re-review, correctness lane, on these commits.
+- Round 1 re-review (correctness, fix commits): every prior finding closed; three determined Minor intake items (add parked clears waits, two test rows, README wrap) applied in ai 44e9674bd, closed by commit. Merged origin/main 1bc43f889 at 45a275fef (Work Harness #5564).
 ### Test gate

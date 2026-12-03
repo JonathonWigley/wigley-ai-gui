@@ -2021,8 +2021,10 @@ describe('managersMainPart', () => {
             {
               id: 'I1',
               text: 'Write the guide',
+              title: null,
               state: 'in progress',
               owner: 'Fix login',
+              waits: null,
               updated: '2026-12-02T10:00:00Z',
             },
           ],
