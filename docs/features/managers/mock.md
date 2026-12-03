@@ -25,7 +25,7 @@ Wigley AI Dev 1
 
 - The Managers section sits above Favorites and Recent, with the same section label style.
 - A manager row is a high-level card: a fold chevron before the title, its Manager flow chip (`Mg Managing · N open`), a
-  solid Needs you Tag only when one applies, and its context line. Nothing else: no run time, profile, chatroom badge,
+  solid Needs you Tag only when one applies, and its context line. Nothing else: no run time, profile,
   worker counts, `Manager` tag, initiatives, or tag for a size run the manager runs. Its initiatives and worker chat show in
   the manager session's own side pane (design.md § The manager's side pane).
 - Workers draw slim, indented under the manager behind a vertical rule, newest first: no card, a status dot in the

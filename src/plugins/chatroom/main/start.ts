@@ -209,20 +209,17 @@ export const chatroomMainPart: MainPart<typeof chatroomManifest> = {
     const writeRoomView = async (roomName: string): Promise<void> => {
       const held = demoRooms.serviceFor(roomName);
       const source = held ?? room;
-      const [threads, claims, userUnread, rowAsks, messages] =
-        await Promise.all([
-          source.threads(roomName),
-          source.claims(roomName),
-          source.userUnread(roomName),
-          source.unreadAsks(roomName),
-          source.messages(roomName, 0),
-        ]);
+      const [threads, claims, userUnread] = await Promise.all([
+        source.threads(roomName),
+        source.claims(roomName),
+        source.userUnread(roomName),
+      ]);
       if (isStopped) {
         return;
       }
       const board = boardFeed.rows(roomName);
       const isHeld = held !== null;
-      const isSaved = messages.length > 0;
+      const isSaved = threads.length > 0;
       const hasSessions = board.length > 0;
       if (!isHeld && !isSaved && !hasSessions) {
         roomsSlot.delete(roomName);
@@ -236,8 +233,6 @@ export const chatroomMainPart: MainPart<typeof chatroomManifest> = {
           board,
           claims,
           userUnread,
-          rowAsks,
-          messages,
         }),
       );
     };
@@ -393,7 +388,6 @@ export const chatroomMainPart: MainPart<typeof chatroomManifest> = {
     const entries = createAgentEntries({ room, roster, touches: tracker, log });
 
     room.onMessage((message) => rewriteRoom(message.room));
-    room.onRead((_reader, roomNames) => roomNames.forEach(rewriteRoom));
     boardFeed.onChanged(rewriteRoom);
 
     // A first `connected` refreshes through `track`; a repeat for a row
@@ -557,7 +551,7 @@ export const chatroomMainPart: MainPart<typeof chatroomManifest> = {
     };
     api.drive?.add('post', {
       description:
-        "Posts in the chatroom as the main agent of session row `from`, as its chatroom_post does: `to` names participants by session title (empty means the thread), `kind` is a post kind, `thread` defaults to the row's own thread. Delivery, the row marks and the wakes run as for the agent's own post. Throws with the room's refusal. Returns { room, id }.",
+        "Posts in the chatroom as the main agent of session row `from`, as its chatroom_post does: `to` names participants by session title (empty means the thread), `kind` is a post kind, `thread` defaults to the row's own thread. Delivery and the wakes run as for the agent's own post. Throws with the room's refusal. Returns { room, id }.",
       args: '{ from: string; to?: string[]; kind: string; body: string; thread?: string }',
       async run(rawArgs) {
         const args = argsObject(rawArgs);

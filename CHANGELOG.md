@@ -8,7 +8,6 @@ changes for the user.
 
 ### Added
 
-- A session row shows "chatroom <n>" while its agent has unread chatroom questions, blockers or handoffs addressed to it, and clears once the agent reads them.
 - The app reads each manager's initiatives from the `intake` tool's ledger, read only, and keeps them current as the ledger changes.
 - A manager row runs on a built-in Manager flow: its chip reads `Mg Managing · N open` with its open initiatives, Reviewing while it reviews a worker's form, and Waiting on you while its row needs the user.
 - A worker under its manager shows its workflow tag on its slim row, and its line no longer names its project.
@@ -19,7 +18,7 @@ changes for the user.
 
 - A worker's chatroom question, blocker, handoff or result now starts its resting manager, unless the user stopped it; a chatroom post or wake held for a busy or resting session now opens that session's next message.
 - A manager session's chat now shows only the user and the manager: the chatroom posts and wakes, worker stop reports, form hand-offs and worker messages the app sends the manager still reach its agent but no longer draw in its chat, also after a restart, and the auri:managing-workers skill has the manager report outcomes and what the user owes in its own words.
-- A manager's card in the side bar is high level: its title, its Manager flow tag, Needs you and its context. Its run time, profile, chatroom badge, worker counts and Manager tag are gone, the Answers forms tag moves to its session's header, and a size run inside it shows only in its session.
+- A manager's card in the side bar is high level: its title, its Manager flow tag, Needs you and its context. Its run time, profile, worker counts and Manager tag are gone, the Answers forms tag moves to its session's header, and a size run inside it shows only in its session.
 
 ### Fixed
 
@@ -27,6 +26,10 @@ changes for the user.
 - A resting or idle worker told of a new manager link or rules now reads the note at the start of its next message, so its first reply already follows them; a note never wakes a worker.
 - A chatroom post a session read before it was delivered no longer arrives once more.
 - A manager's turn end releases only the held forms whose hand-off that turn took in; another worker's held form or answers, and a hand-off that a later turn takes in, stay held for review.
+
+### Removed
+
+- Session rows no longer show the chatroom's unread badge (`@2`, `3 new`) or the `asks you` activity: unread chatroom posts show only in Chatroom mode and a manager's Worker chat.
 
 ## 1.26.0 — 2026-12-02
 

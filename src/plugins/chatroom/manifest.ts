@@ -7,10 +7,8 @@ import { definePlugin } from '../../shared/define-plugin';
 // and board to the `chatroom.rooms` slot. It names `sessions` for the tools, hooks,
 // rows and names, `chat` for the agents' streams and wakes, and `workflow` for
 // the board's finished stages, and reads `unity-pool` for the board's clones and `managers` for each session's manager and the reporting lines a post follows.
-// Its page adds Chatroom mode, the unread badge under each session row and the
-// row's `asks you` activity, naming `sessions` for the rows. `openThreadRow`
-// is the click on a thread row (`<room>\n<thread>`) and `openRowRoom` the
-// click on a row badge (the row id), so they have no key.
+// Its page adds Chatroom mode. `openThreadRow` is the click on a thread row
+// (`<room>\n<thread>`), so it has no key.
 export const chatroomManifest = definePlugin({
   id: 'chatroom',
   label: 'Chatroom',
@@ -18,7 +16,7 @@ export const chatroomManifest = definePlugin({
     "One room per project where agent sessions and the user talk, beside a board of every session's live state.",
   dependsOn: {
     main: ['sessions', 'chat', 'workflow'],
-    page: ['sessions'],
+    page: [],
   },
   reads: { main: ['unity-pool', 'managers'], page: [] },
   commands: {
@@ -39,12 +37,6 @@ export const chatroomManifest = definePlugin({
     openThread: { label: 'open the thread', group: 'threads', runsIn: 'page' },
     openThreadRow: {
       label: 'open this thread',
-      group: 'threads',
-      runsIn: 'page',
-      arg: 'string',
-    },
-    openRowRoom: {
-      label: "open this session's newest unread thread",
       group: 'threads',
       runsIn: 'page',
       arg: 'string',

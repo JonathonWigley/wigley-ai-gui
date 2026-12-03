@@ -295,35 +295,12 @@ export interface ThreadView {
   readonly userMentions: number;
 }
 
-// The user's unread posts from one session row's agents, main and subagents:
-// `mentions` counts those addressed to `you`, and `newestThread` is the
-// thread of the newest one, null when none is unread.
-export interface RowUnread {
-  readonly rowId: string;
-  readonly unread: number;
-  readonly mentions: number;
-  readonly newestThread: string | null;
-}
-
-// The unread `question`, `blocker` and `handoff` posts of one room addressed
-// to one session row's main agent.
-export interface RowAsks {
-  readonly rowId: string;
-  readonly count: number;
-}
-
-// A room as the page draws it. `rowUnread` holds one item per board row;
-// `userAsks` holds each `question` and `blocker` addressed to `you` that no
-// `answer` replies to, oldest first; `rowAsks` one item per main agent with
-// unread asks in the room, by row id.
+// A room as the page draws it.
 export interface RoomView {
   readonly room: string;
   readonly threads: readonly ThreadView[];
   readonly board: readonly BoardRow[];
   readonly claims: readonly Claim[];
-  readonly rowUnread: readonly RowUnread[];
-  readonly userAsks: readonly RoomMessage[];
-  readonly rowAsks: readonly RowAsks[];
 }
 
 // Main's view of each room, keyed by the room's name: every room holding a

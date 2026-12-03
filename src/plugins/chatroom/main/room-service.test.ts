@@ -10,7 +10,6 @@ import {
   type Claim,
   type ClaimTarget,
   type MessageRef,
-  type NewMessage,
   type Participant,
   type PostKind,
   type RoomMessage,
@@ -140,22 +139,6 @@ function questionToShopRevamp(body: string): PostRequest {
     thread: 'plan-q',
     body,
   });
-}
-
-// A Docs Fix post of `kind` to Shop Revamp in ROOM, written straight to the
-// store.
-function askOf(
-  kind: RoomMessage['kind'],
-  fields: Partial<NewMessage> = {},
-): NewMessage {
-  return {
-    ...newMessage(ROOM, `a ${kind}`),
-    from: docsFix,
-    to: [shopRevamp],
-    kind,
-    thread: 'plan-q',
-    ...fields,
-  };
 }
 
 // The id and thread of an accepted post; fails the test on a refusal.
@@ -1199,62 +1182,6 @@ describe('createRoomService', () => {
     }
     expect(await unreadIds(shopRevamp)).toEqual([1]);
   });
-
-  it.each<{
-    given: string;
-    posts: NewMessage[];
-    readFirst?: boolean;
-    asks: { rowId: string; count: number }[];
-  }>([
-    {
-      given: 'a question, a blocker and a handoff to M',
-      posts: [askOf('question'), askOf('blocker'), askOf('handoff')],
-      asks: [{ rowId: 'rA', count: 3 }],
-    },
-    {
-      given: 'a note, an answer and a result to M',
-      posts: [askOf('note'), askOf('answer'), askOf('result')],
-      asks: [],
-    },
-    {
-      given: "the same asks after M's unread read",
-      posts: [askOf('question'), askOf('blocker'), askOf('handoff')],
-      readFirst: true,
-      asks: [],
-    },
-    {
-      given: 'a question from M to itself',
-      posts: [askOf('question', { from: shopRevamp })],
-      asks: [],
-    },
-    {
-      given: 'two agents addressed in one post',
-      posts: [
-        askOf('question', { from: otherDocsFix, to: [docsFix, shopRevamp] }),
-      ],
-      asks: [
-        { rowId: 'rA', count: 1 },
-        { rowId: 'rB', count: 1 },
-      ],
-    },
-    {
-      given: 'a question in another room',
-      posts: [askOf('question'), askOf('question', { room: 'ai' })],
-      asks: [{ rowId: 'rA', count: 1 }],
-    },
-  ])(
-    'unreadAsks_CountsUnreadAsksPerMainAgent: $given',
-    async ({ posts, readFirst, asks }) => {
-      for (const post of posts) {
-        await store.append(post);
-      }
-      if (readFirst) {
-        await service.read(ROOM, shopRevamp, { kind: 'unread' });
-      }
-
-      expect(await service.unreadAsks(ROOM)).toEqual(asks);
-    },
-  );
 
   it.each<{
     given: string;

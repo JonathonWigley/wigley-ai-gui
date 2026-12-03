@@ -1,8 +1,7 @@
-// The chatroom layout contract: what a layout in `layouts/chatroom/<name>/layout.js` draws Chatroom mode and the row
-// badge with. In the mode's side bar the app draws one `sideBar`, listing every room and its threads. In the sheet,
-// while a room shows, it draws one `board` (the room's board, then the shown thread's heading), one `message` per
-// message of the shown thread, oldest first, and one `composer`. Under each session row, in the row part's wrapper, it
-// draws one `rowBadge` while the row has unread posts, and nothing otherwise. The app sets
+// The chatroom layout contract: what a layout in `layouts/chatroom/<name>/layout.js` draws Chatroom mode with. In the
+// mode's side bar the app draws one `sideBar`, listing every room and its threads. In the sheet, while a room shows,
+// it draws one `board` (the room's board, then the shown thread's heading), one `message` per message of the shown
+// thread, oldest first, and one `composer`. The app sets
 // `data-layout-owner="chatroom"` and `data-layout="<name>"` on the element each part returns, `<name>` being the
 // layout that drew it, so `[data-layout-owner="chatroom"][data-layout="<name>"] …` in a layout's CSS selects only its
 // own parts.
@@ -14,8 +13,8 @@
 // - the composer's text box, placed through `kit.textBox(parent)`;
 // - the scrolling: it scrolls the first `.is-cursor` of the side bar and of the log into view;
 // - every redraw: on each change of the rooms, of the cursors, the shown thread or the composer.
-// The clicks run commands through the kit: a thread row runs `chatroom.openThreadRow` with its `arg`, a row badge
-// `chatroom.openRowRoom` with its `rowId`, and the composer's Send button `chatroom.send`.
+// The clicks run commands through the kit: a thread row runs `chatroom.openThreadRow` with its `arg`, and the
+// composer's Send button `chatroom.send`.
 import type { BaseKit } from '../../../shared/page/layout-host/kit';
 
 // One thread of a room. `label` is the thread's name, or `<session title> (session)` for a session's own thread.
@@ -97,14 +96,6 @@ export interface ComposerInput {
   preview: boolean;
 }
 
-// The badge under a session row: `@2` while two unread posts are addressed to the user, else `3 new`. `isMention`
-// is true for the first form. `rowId` is the `chatroom.openRowRoom` argument a click runs.
-export interface RowBadgeInput {
-  text: string;
-  isMention: boolean;
-  rowId: string;
-}
-
 // The kit every chatroom part gets.
 export interface ChatroomKit extends BaseKit {}
 
@@ -142,11 +133,6 @@ export interface Layout {
     parent: HTMLElement,
     input: ComposerInput,
     kit: ComposerKit,
-  ): ChatroomPart;
-  rowBadge?(
-    parent: HTMLElement,
-    input: RowBadgeInput,
-    kit: ChatroomKit,
   ): ChatroomPart;
 }
 // Every member of Layout, required: the built-in `default` defines them all.

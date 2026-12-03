@@ -19,7 +19,6 @@ import {
   ENTRY_KINDS,
   type EntryKind,
   isParticipant,
-  isWakingKind,
   MESSAGE_REF_TYPES,
   type MessageRef,
   type NewMessage,
@@ -29,7 +28,6 @@ import {
   type PostKind,
   type RoomMessage,
   type RoomStore,
-  type RowAsks,
   sessionThread,
   USER_PARTICIPANT,
 } from '../contract';
@@ -198,10 +196,6 @@ export interface RoomService {
     reader: Participant,
     onlyRoom?: string | null,
   ): Promise<RoomMessage[]>;
-  // One item per main agent that a `question`, `blocker` or `handoff` in
-  // `room` names, counting those of its `unreadAddressed` in `room`; items
-  // counting 0 left out, by row id; moves no cursor.
-  unreadAsks(room: string): Promise<RowAsks[]>;
   // Whether `id` is above the reader's cursor in `room`; reads no message.
   isUnread(reader: Participant, room: string, id: number): Promise<boolean>;
   // Hears each unread read that moved the reader's cursor, once per read,
@@ -293,10 +287,6 @@ function nameKey(name: string): string {
 
 function names(message: RoomMessage, key: string): boolean {
   return message.to.some((target) => participantKey(target) === key);
-}
-
-function isWaking(message: RoomMessage): boolean {
-  return isWakingKind(message.kind);
 }
 
 function isMainAgent(participant: Participant): boolean {
@@ -1314,33 +1304,6 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
         );
       }
       return addressed;
-    },
-    async unreadAsks(room) {
-      const messages = await deps.store.read(room, 0);
-      const cursors = (await agentCursors.value()).get(room);
-      const resolved = await resolvedIn(room);
-      const asked = new Map<string, Participant>();
-      for (const message of messages.filter(isWaking)) {
-        for (const target of message.to.filter(isMainAgent)) {
-          asked.set(participantKey(target), target);
-        }
-      }
-      const asks: RowAsks[] = [];
-      for (const [key, agent] of asked) {
-        const view = readerView(
-          messages,
-          agent,
-          cursors?.get(key) ?? 0,
-          resolved,
-        );
-        const count = addressedOf(view).filter(
-          (message) => isWaking(message) && names(message, key),
-        ).length;
-        if (count > 0 && agent.rowId !== null) {
-          asks.push({ rowId: agent.rowId, count });
-        }
-      }
-      return asks.sort((a, b) => compareText(a.rowId, b.rowId));
     },
     async isUnread(reader, room, id) {
       const cursors = await agentCursors.value();

@@ -516,10 +516,8 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   head ends with the `r reply` prompt. At the bottom, over a `border-subtle` hairline, the composer: a `text-12`
   `fg-tertiary` line naming what it sends (`Note to the thread`, `Answer to #<id>`), then the box, in `input-border`
   and `input-background` with `radius-md`, and a primary Send button carrying its `↩` hint; a refused post's reason
-  shows under them in `status-error`, the draft kept. A session row with unread posts in its room carries a Tag in
-  its row parts' line: `@<n>` in `attention` while any is addressed to the user, else `<n> new` in `accent`; a click
-  opens the thread of its newest. A row whose agents asked the user a question or blocker no answer replies to shows
-  the `asks you` activity, raised.
+  shows under them in `status-error`, the draft kept. A session row shows no chatroom mark: unread posts show only in
+  Chatroom mode and a manager's Worker chat.
 - **System stats:** the right bar holds the system stats panel while it is shown (`Space v y`): a section header
   with the sort key's hint at its end, then five meter rows (CPU, GPU, RAM, Network, Disk), each its label, a Meter,
   its value in tabular numerals and a Sparkline of the last 60 seconds in the meter's tone (`warning` from 70 %,

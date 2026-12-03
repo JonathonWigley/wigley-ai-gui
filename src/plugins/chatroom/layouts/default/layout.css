@@ -1,5 +1,5 @@
-/* The default chatroom look: the side bar's thread list, the board and thread heading, the log's messages, the
-   composer and the row badge. */
+/* The default chatroom look: the side bar's thread list, the board and thread heading, the log's messages and the
+   composer. */
 
 [data-layout-owner='chatroom'][data-layout='default'].chatroom-side-bar {
   display: flex;
@@ -140,9 +140,4 @@
   color: var(--wg-fg);
   font: inherit;
   outline: none;
-}
-
-[data-layout-owner='chatroom'][data-layout='default'].chatroom-badge {
-  white-space: nowrap;
-  cursor: pointer;
 }

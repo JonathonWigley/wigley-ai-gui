@@ -64,7 +64,7 @@ review tools). The skill is `agent-plugin/skills/managing-workers/SKILL.md`.
   children leave the drawn order, so the step keys and the list cursor skip them; folding with the cursor on a child
   folds its parent.
 - **The manager card is high level**: its title with the fold chevron, its Manager flow chip (`Mg Managing · 4 open`),
-  a Needs you Tag when one applies, and its context line, and nothing else: no run time, profile, chatroom badge,
+  a Needs you Tag when one applies, and its context line, and nothing else: no run time, profile,
   worker counts, `Manager` tag or initiatives, and no nested tag for a size run the manager runs. The section sets
   sessions' `briefTopRows`, so a manager row draws **brief** (`docs/features/session-groups/design.md`): its title
   line holds the workflow chip's slim form (the base's badge and stage, no nested tag) and a Tag only for an activity

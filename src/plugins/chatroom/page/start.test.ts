@@ -5,22 +5,11 @@ import { startDrawingPagePart } from '../../../shared/page/layout-host/page-part
 import { PLAIN_MARKDOWN } from '../../../shared/page/markdown-mount.test-support';
 import {
   asFake,
-  asHtml,
-  FocusFakeElement,
   findAll,
   installFocusFakeDom,
 } from '../../../shared/page/test-dom';
-import {
-  deferred,
-  fakeDependency,
-} from '../../../shared/plugin-part-harness.test-support';
+import { deferred } from '../../../shared/plugin-part-harness.test-support';
 import { createSlotStore } from '../../../shared/state/slot-store';
-import {
-  type SessionsPageExports,
-  sessionsPageKey,
-  sessionsRowsSlot,
-} from '../../sessions/contract';
-import { sessionRow } from '../../sessions/contract.test-support';
 import {
   type ChatroomPlace,
   chatroomPlaceSlot,
@@ -71,22 +60,16 @@ function message(
   };
 }
 
-// The shop room with `threads` open at their last ids, the lead on its
-// board, and the lead's row `unread` posts, the newest in `newestThread`.
-function shopRoom(
-  threads: Record<string, number>,
-  unread: { unread: number; newestThread: string | null } = {
-    unread: 0,
-    newestThread: null,
-  },
-): RoomView {
+// The shop room with `threads` open at their last ids, each holding
+// `unread` of the user's unread posts, and the lead on its board.
+function shopRoom(threads: Record<string, number>, unread = 0): RoomView {
   return {
     room: ROOM,
     threads: Object.entries(threads).map(([thread, lastId]) => ({
       thread,
       resolved: false,
       lastId,
-      userUnread: 0,
+      userUnread: unread,
       userMentions: 0,
     })),
     board: [
@@ -107,9 +90,6 @@ function shopRoom(
       },
     ],
     claims: [],
-    rowUnread: [{ rowId: ROW, mentions: 0, ...unread }],
-    userAsks: [],
-    rowAsks: [],
   };
 }
 
@@ -132,7 +112,7 @@ interface PageOptions {
 }
 
 // The chatroom page on the harness, drawing its layout for real, with the
-// shop room and the lead's row seeded and the mode hidden behind another.
+// shop room seeded and the mode hidden behind another.
 // `calls` holds each channel invoke; `rooms` writes `chatroom.rooms`.
 function startChatroomPage(options: PageOptions = {}) {
   installFocusFakeDom(vi.stubGlobal);
@@ -146,7 +126,6 @@ function startChatroomPage(options: PageOptions = {}) {
   }
   const rooms = state.publish(chatroomRoomsSlot);
   rooms.set(ROOM, options.room ?? shopRoom({ [THREAD]: 3 }));
-  state.publish(sessionsRowsSlot).set(ROW, sessionRow(ROW, { project: ROOM }));
   const messages = options.messages ?? {
     [THREAD]: [message(1), message(2), message(3)],
   };
@@ -171,23 +150,6 @@ function startChatroomPage(options: PageOptions = {}) {
     firstModeTaken: true,
     state,
     services: { markdown: PLAIN_MARKDOWN },
-    dependencies: [
-      fakeDependency(
-        sessionsPageKey,
-        (consumer) =>
-          ({
-            addRowPart(part: Parameters<SessionsPageExports['addRowPart']>[0]) {
-              const built = part.build(
-                asHtml(new FocusFakeElement('div')),
-                ROW,
-              );
-              return consumer.track({ dispose: () => built.dispose?.() });
-            },
-            setActivity: () => undefined,
-            activate: () => undefined,
-          }) as unknown as SessionsPageExports,
-      ),
-    ],
     invoke: async (method, ...args) => {
       calls.push({ method, args });
       if (method === 'readThread') {
@@ -439,23 +401,6 @@ describe('chatroomPagePart', () => {
     },
   );
 
-  it.each([
-    { name: 'newest unread thread', newestThread: 'review', opens: 'review' },
-    { name: 'no unread', newestThread: null, opens: `session:${ROW}` },
-  ])(
-    'openRowRoom_RowClicked_OpensThatThread: $name',
-    async ({ newestThread, opens }) => {
-      const page = startChatroomPage({
-        room: shopRoom({ [THREAD]: 3 }, { unread: 1, newestThread }),
-      });
-
-      page.commands.openRowRoom({ arg: ROW });
-      await settle();
-
-      expect(page.callsOf('readThread')).toEqual([[ROOM, opens, 0]]);
-    },
-  );
-
   it('send_InPreview_PostsNothingAndSaysSo', async () => {
     const page = startChatroomPage();
     page.commands.preview({ arg: undefined });
@@ -508,22 +453,16 @@ describe('chatroomPagePart', () => {
     ]);
   });
 
-  it('roomsChange_BadgeTextSameOrNew_LogsOnlyTheChanges', () => {
+  it('roomsChange_UnreadSameOrNew_LogsOnlyTheChanges', () => {
     const page = startChatroomPage({
-      room: shopRoom({ [THREAD]: 3 }, { unread: 1, newestThread: THREAD }),
+      room: shopRoom({ [THREAD]: 3, other: 1 }, 1),
     });
 
-    page.rooms.set(
-      ROOM,
-      shopRoom({ [THREAD]: 4 }, { unread: 1, newestThread: THREAD }),
-    );
-    page.rooms.set(
-      ROOM,
-      shopRoom({ [THREAD]: 5 }, { unread: 2, newestThread: THREAD }),
-    );
+    page.rooms.set(ROOM, shopRoom({ [THREAD]: 4, other: 1 }, 1));
+    page.rooms.set(ROOM, shopRoom({ [THREAD]: 5, other: 1 }, 2));
 
-    expect(page.logged().filter((line) => line.startsWith('badge in'))).toEqual(
-      [`badge in label ${ROW}: 1 new`, `badge in label ${ROW}: 2 new`],
-    );
+    expect(
+      page.logged().filter((line) => line.startsWith('unread in')),
+    ).toEqual([`unread in ${ROOM}: 2`, `unread in ${ROOM}: 4`]);
   });
 });

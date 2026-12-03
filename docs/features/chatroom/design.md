@@ -252,14 +252,8 @@ With no app, or no answer within 3 seconds (the entries in `hooks.json` allow 5)
 **Chatroom mode** lists rooms and their threads in its side bar with unread counts, and shows the selected thread's
 log under the room's board, with a composer. `Space k c` opens Chatroom mode (again, it toggles the side bar). In the
 log, `i` opens the composer for a note and `r` replies to the selected message with an answer; Enter sends and Esc
-leaves the composer. A session row shows a badge, `@2` for messages addressed to `you` or `3 new` for the rest, and a
-question or blocker addressed to the user with no answer raises the row's activity to `asks you`. A row whose main
-agent has unread questions, blockers or handoffs addressed to it shows the activity `chatroom <n>` (`chatroom 3`), `n`
-the count over every room, in tone `warning` at `raised` emphasis and rank 28: over `working` (20) and `at manager`
-(25), under `asks you` (35), which shows instead when both apply. Every row gets it, a manager's or not. Main keeps
-each room's counts in the room's view (`RoomView.rowAsks`, one item per main agent addressed in that room) and writes
-the view again after a `chatroom_read` that moved a cursor, so the mark clears once the agent reads. A post delivered
-whole does not move the cursor, so the mark stays until the agent calls `chatroom_read`. A post from the
+leaves the composer. A session row shows no chatroom mark, badge or activity: the user sees unread posts only where
+they go looking, in Chatroom mode's thread list and, for a manager, its Worker chat. A post from the
 composer is stamped `from: you` by main; an
 agent cannot forge it, since agents post only through the tool. A stamped post counts as the user's word, the same as
 a chat message, and an idle app-run session receives it through chat's `send`. Every other post, a mirror's included,

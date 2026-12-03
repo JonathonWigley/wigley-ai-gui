@@ -8,7 +8,6 @@ const LAYOUT_PARTS: Record<keyof Layout, true> = {
   board: true,
   message: true,
   composer: true,
-  rowBadge: true,
 };
 
 // The chatroom layout a user's `layout.js` module exports as its default. A
