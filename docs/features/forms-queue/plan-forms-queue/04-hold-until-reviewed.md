@@ -1,6 +1,6 @@
 # 04 — Hold without the turn-end release
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · changes the lifecycle of an async hold that races the hand-off send, and widens a shared slot type another task consumes
 Wave: 2 · Depends on: 01 (the tab strip render gets the user's sign-off before the rest is built)
@@ -112,3 +112,5 @@ manager's process stops; the end of the manager's turn no longer shows it to the
 Commit: one commit for the group
 
 ## Proof
+
+Commit c18249c3 · proof: diff read; HeldRound matches Produces; stale hand-off guard (isStillHeld) keeps a replaced hold's entry; wave typecheck and full suite as task 02 · concerns: review.test.ts edited outside Files (its harness passed onTurnFinished; forced by the task); late-settle test renamed KeepsTurnOrReleases; AGENTS.md 437-439 stale, left for task 08

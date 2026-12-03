@@ -1,6 +1,6 @@
 # 03 — Sends that return at once, collect by round_id, the wake
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · adds a second open path beside the call queue, and changes collect, the wake and the approval posting under concurrent calls
 Wave: 3 · Depends on: 02

@@ -1,6 +1,6 @@
 # 02 — Several open forms per session
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · changes the concurrency rules of queued calls and the reopen after an app quit in the shared service
 Wave: 2 · Depends on: 01 (the user's sign-off on the tab strip render comes before the rest is built; no code of
@@ -211,3 +211,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit 062422d8 · proof: diff read; Produces present (AgentFormOpenOptions, open options?, openOwned, SessionContext.openForms); wave typecheck; full suite 22381 pass, 2 node-files watch tests flaked under load and pass alone (file untouched by the run); drive: three forms open in one popup at 900px · concerns: third-form test follows the table (oldest finished handed back first: A, then B, then C shows) over the spec prose; unparseable-file test proves B through a new connection; no-replay test rebuilt from the GIVEN line; older same-fingerprint file stays closed when the newer is held; options not threaded to startSession.open (task 03 owns it); AGENTS.md:101 and the changelog line left for task 08; openOwned sort pinned only against reversed order
