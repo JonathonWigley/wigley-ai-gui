@@ -85,7 +85,7 @@ import {
 } from './managers-store';
 import { withNotice, withTakenIn } from './notifications';
 import { createReviewReminder } from './review-reminder';
-import { createRoleNotes } from './role-notes';
+import { createRoleNotes, isRoleNotice } from './role-notes';
 import { createRulesTool, RULES_TOOLS, SET_WORKER_RULES } from './rules-tool';
 import { managersSelfTestScript } from './selftest-script';
 import { createStopReports } from './stop-reports';
@@ -223,14 +223,20 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         return null;
       }
     };
-    // Never rejects: `readPinned` logs a failed read as null.
+    // Counts pinned reads started, so only the latest one stores what it read.
+    let pinnedReads = 0;
+    // Never rejects: `readPinned` logs a failed read as null. Resolves to this read's manager rules.
     const readPinnedRules = async (): Promise<string | null> => {
+      pinnedReads += 1;
+      const readNumber = pinnedReads;
       const [manager, workerOfManager] = await Promise.all([
         readPinned(MANAGER_RULES_FILE),
         readPinned(WORKER_OF_MANAGER_RULES_FILE),
       ]);
-      pinned.manager = manager;
-      pinned.workerOfManager = workerOfManager;
+      if (readNumber === pinnedReads) {
+        pinned.manager = manager;
+        pinned.workerOfManager = workerOfManager;
+      }
       return manager;
     };
     // The latest read of the pinned rules, which a tag's role note waits on.
@@ -635,11 +641,19 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
     };
 
-    // Each role change, the toggle's, the start prompt's or `start_session`'s, applied on the chain.
-    const roleChanges = chat.onRoleChanged((rowId, role) => {
+    // A connected row has no chat role, so it is never a manager: an entry it holds is untagged, its workers released.
+    const untagConnectedManager = (rowId: string): void => {
+      if (isRealManager(rowId) && chatSessions.get(rowId) === undefined) {
+        applyRole(rowId, null, true);
+      }
+    };
+
+    // Each role change, the toggle's, the start prompt's or `start_session`'s, applied on the chain with the row's role
+    // as it is when the step runs, so a later change already applied is not undone.
+    const roleChanges = chat.onRoleChanged((rowId) => {
       void queued(() => {
         if (!isDemoRow(rowId)) {
-          applyRole(rowId, role, false);
+          applyRole(rowId, chat.roleOf(rowId), false);
         }
       });
     });
@@ -655,12 +669,18 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     });
 
     // The page's tag, which the drive's `managers.seed` runs too: sets the row's role to the `role` setting, or to
-    // chat's default role on a manager, refusing an untag whose default role is the `role` setting's, and applies the
-    // role in the same step once it took; the role listener's later run then finds it applied. A row chat does not
-    // hold keeps its role and its entry.
+    // chat's default role on a manager, and applies it in the same step; the role listener's later run then finds it
+    // applied. It refuses a connected row, which has no chat role, and an untag whose default role is the `role`
+    // setting's.
     const pageToggleManager = (rowId: string): Promise<void> =>
       queued(() => {
         refuseDemoOrUnknownRow('toggleManager', rowId, rowId);
+        if (chatSessions.get(rowId) === undefined) {
+          refuse(
+            'toggleManager',
+            `${titleOf(rowId)} is a connected session and has no role`,
+          );
+        }
         const managerRole = api.settings().role;
         const isUntag = isRealManager(rowId);
         const role = isUntag ? chat.defaultRole() : managerRole;
@@ -671,9 +691,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           );
         }
         chat.setRole(rowId, role);
-        if (chat.roleOf(rowId) === role) {
-          applyRole(rowId, role, false);
-        }
+        applyRole(rowId, chat.roleOf(rowId), false);
       });
 
     const pageAttach = (
@@ -762,6 +780,13 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       });
     });
 
+    // A connected session that joins later and holds a manager entry is untagged too.
+    api.events.on('sessions.connected', ({ id, owned }) => {
+      if (!owned) {
+        void queued(() => untagConnectedManager(id));
+      }
+    });
+
     // A user close, a connected row's included, chat's own closes and a session's end, which is how a connected
     // session's row goes; the second event of one close finds nothing.
     // The closed row hears no link or role note and is owed none. A worker's close is told before its link is dropped,
@@ -804,8 +829,19 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       roleNotes.forget(sessionId);
     });
 
-    // Recorded on the chain, so a notice heard before the load lands on the loaded lists.
+    // A row whose process ended rests, and its next process start carries its current note and role, so it is owed
+    // neither.
+    api.events.on('chat.processEnded', ({ sessionId }) => {
+      linkNotes.forget(sessionId);
+      roleNotes.forget(sessionId);
+    });
+
+    // Recorded on the chain, so a notice heard before the load lands on the loaded lists; a role note's notice belongs
+    // to the row's own chat and is never recorded.
     api.events.on('chat.noticeSent', ({ sessionId, notice }) => {
+      if (isRoleNotice(notice)) {
+        return;
+      }
       const at = services.clock.now();
       void queued(() =>
         changeNotifications(sessionId, (list) => withNotice(list, notice, at)),
@@ -888,14 +924,17 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       route.changed();
     });
 
-    // Once the load and chat's restore both settle, drops what names a row `sessions.rows` no longer holds, then
-    // reconciles every row chat holds.
+    // Once the load and chat's restore both settle, drops what names a row `sessions.rows` no longer holds, untags each
+    // connected manager, then reconciles every row chat holds.
     void Promise.all([loaded, chat.restored()]).then(() =>
       queued(() => {
         const kept = keepRows(real, (rowId) => rows.get(rowId) !== undefined);
         if (kept.dropped > 0) {
           commit(kept.state);
           log(`dropped ${kept.dropped} links of rows gone since the last run`);
+        }
+        for (const rowId of Object.keys(real.managers)) {
+          untagConnectedManager(rowId);
         }
         reconcile(true);
       }),

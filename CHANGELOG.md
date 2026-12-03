@@ -19,6 +19,7 @@ changes for the user.
 - The manager rules are pinned: every manager session carries `agent-plugin/rules/manager.md` at each process start, on every harness, after its role's rules, and a tag's note carries them too. A worker's note carries `agent-plugin/rules/worker-of-manager.md` before its manager's rules, and a manager-role session a manager starts gets no worker note.
 - The role note draws as a notice, and a manager row hides it.
 - A change of the managers `role` setting now notes every running row it re-tags.
+- Connected terminal sessions can no longer be managers: the manager toggle refuses them, and one saved as a manager is untagged at load, its workers released.
 
 ### Removed
 

@@ -10,15 +10,18 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // manager, with the rules the manager set with its `set_worker_rules` tool, at each of the worker's process starts, and
 // tells a worker once when its link or its manager's rules change: at once while its turn runs, else, while its process
 // runs, the worker is owed the note, which leads its next turn-starting message through chat's send prefix, never as a
-// message of its own, and a clear of the worker drops; a resting worker is owed none, since its next start carries it. A row is a manager exactly while its chat role is the `role` setting: the tag command sets
-// that role, or chat's default role on a manager, and each role change, a launch's start, the restore and a change of
-// the setting bring the record in line, a manager saved with no role taking the setting's. A row tagged or untagged
-// mid-session while its process runs is told once, as a notice, in its running turn or the next one as it starts,
-// never by a message that wakes it; a resting row's next start carries its role. A tag
-// sets the session's model and effort from the `model` and `effort` settings. Every
-// manager row hides notices, so its chat draws only the user and the manager, and main records each notice chat reports
-// sent to a manager, and when its agent took it in, in the `managers.notifications` keyed slot, the newest 50 per
-// manager saved in `managers.json`; a row that stops being a manager loses its list. Main also reads each tagged
+// message of its own, and a clear of the worker or the end of its process drops; a resting worker is owed none, since
+// its next start carries it. A row is a manager exactly while its chat role is the `role` setting: the tag command
+// sets that role, or chat's default role on a manager, and each role change, a launch's start, the restore and a
+// change of the setting bring the record in line, a manager saved with no role taking the setting's. A connected
+// session has no chat role, so it is never a manager: the tag command refuses it, and one saved as a manager is
+// untagged at the load or when it joins. A row tagged or untagged mid-session while its process runs is told once, as
+// a notice kept out of the manager's notifications, in its running turn or the next one as it starts, never by a
+// message that wakes it; a resting row's next start carries its role. A tag sets the session's model and effort from
+// the `model` and `effort` settings. Every manager row hides notices, so its chat draws only the user and the
+// manager, and main records each notice chat reports sent to a manager, and when its agent took it in, in the
+// `managers.notifications` keyed slot, the newest 50 per manager saved in `managers.json`; a row that stops being a
+// manager loses its list. Main also reads each tagged
 // manager's initiatives from the intake tool's ledgers (`intake ledgers` and `intake show`, read only) into the
 // `managers.initiatives` keyed slot, puts each manager row on workflow's Manager flow, its stage Waiting on you while
 // the row's top activity in `sessions.activity` is Needs you, else Reviewing while it holds a worker's form, else
@@ -29,13 +32,15 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // `Answers forms` on a manager's hub header, draws a tagged manager session's hub sections Initiatives (each open ask
 // with the workers that have it, and its Parked and Done folds) and Worker chat (its notifications as a running
 // conversation, folded until the user opens it), and runs the commands. It names `sessions` for the rows, their
-// section, tags, close, end, close guards, projects, the presenter route, the `set_worker_rules` tool and the seed's
-// connected sessions, and `chat` for the launch, close, clear and turn-end events, the end of chat's restore, a
+// section, tags, close, end, close guards, projects, the presenter route, the `set_worker_rules` tool, the seed's
+// connected sessions and each connected session's join, and `chat` for the launch, close, clear, process-end and
+// turn-end events, the end of chat's restore, a
 // worker's replies, a manager's running and the report's send, a manager's controls and their pick, the row
 // instructions that carry a worker's note, the send prefix that carries a worker's owed link note, the agent that
 // called `set_worker_rules`, the notice hiding on manager rows, the `noticeSent` and `noticeTakenIn` events the
-// notifications record, a row's role, its change and its rules, and the turn starts a role note waits for. It names `agent-commands` for the exemptions that let a manager run its worker's stage action,
-// and close its idle worker, with no Allow. Main names `workflow` for a manager's Manager flow base and a worker's
+// notifications record, a row's role, its change and its rules, and the turn starts a role note waits for. It names
+// `agent-commands` for the exemptions that let a manager run its worker's stage action, and close its idle worker,
+// with no Allow. Main names `workflow` for a manager's Manager flow base and a worker's
 // stage and its workflow's declared stages, and `forms` for the send rule its `sendsAtOnce` takes and the `forms.held`
 // slot: the held rounds of a worker and of a manager's review, which the reminder reads; the page names `sessions` too
 // for the rows' slim parts that draw a worker's chip in the hub (`drawSlimParts`), `workflow` for the demo step's

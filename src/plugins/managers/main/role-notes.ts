@@ -9,6 +9,14 @@ export const TAGGED_NOTE = 'This session is now a manager.';
 export const UNTAGGED_NOTE =
   'This session is no longer a manager: the manager rules above no longer apply.';
 
+// The start of every role note's notice id.
+const ROLE_NOTICE_ID_PREFIX = 'role:';
+
+// Whether the notice is a role note's, which belongs to the row's own chat alone.
+export function isRoleNotice(notice: MessageNotice): boolean {
+  return notice.id.startsWith(ROLE_NOTICE_ID_PREFIX);
+}
+
 export interface RoleNotesDeps {
   chat: Pick<ChatMainExports, 'sendIntoTurn' | 'roleRules'>;
   // The managers `role` setting: the role that makes a row a manager.
@@ -73,7 +81,7 @@ export function createRoleNotes(deps: RoleNotesDeps): {
   };
 
   const noticeOf = (rowId: string, tagged: boolean): MessageNotice => ({
-    id: `role:${rowId}:${deps.now()}:${noteCount++}`,
+    id: `${ROLE_NOTICE_ID_PREFIX}${rowId}:${deps.now()}:${noteCount++}`,
     from: 'Managers',
     kind: 'note',
     summary: tagged ? 'now a manager' : 'no longer a manager',

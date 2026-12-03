@@ -114,10 +114,12 @@ export interface ManagersMainEvents extends EventShape {
 }
 
 // Each invoke acts on a row in `sessions.rows` and rejects with the reason in words when it refuses.
-// `toggleManager` sets the row's role through chat.setRole: the managers `role` setting's role to tag it, chat's default
-// role to untag it, and the managers record follows the role change before the call resolves. An untag whose default
-// role is the `role` setting's is refused, naming the clash. A connected row, which has no chat role, is left as it is. `attach` links the row to the manager `managerId`, or detaches it for null. `toggleAnswers` flips a
-// manager's answers switch. `released` tells the page each manager that ended, as the main event does.
+// `toggleManager` sets the row's role through chat.setRole: the managers `role` setting's role to tag it, chat's
+// default role to untag it, and the managers record follows the role change before the call resolves. It refuses a
+// connected row, which has no chat role and so is never a manager, and an untag whose default role is the `role`
+// setting's, naming the clash. `attach` links the row to the manager `managerId`, or detaches it for null.
+// `toggleAnswers` flips a manager's answers switch. `released` tells the page each manager that ended, as the main
+// event does.
 export interface ManagersChannel extends ChannelShape {
   invoke: {
     toggleManager(rowId: string): Promise<void>;

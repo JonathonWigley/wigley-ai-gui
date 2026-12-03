@@ -117,6 +117,13 @@ const NOTICE: MessageNotice = {
   summary: 'Which branch?',
 };
 const NOTICE_TO_M = { sessionId: 'm', notice: NOTICE };
+// A role note's notice, which belongs to the row's own chat alone.
+const ROLE_NOTICE: MessageNotice = {
+  id: 'role:m:0:0',
+  from: 'Managers',
+  kind: 'note',
+  summary: 'now a manager',
+};
 const SENT_ITEM: ManagerNotification = { ...NOTICE, at: 0, takenIn: false };
 
 const MANAGING: FlowBase = {
@@ -250,7 +257,12 @@ interface PartOptions {
   defaultRole?: string;
   // The fake chat's `setRole` tells no role listener, as a delivery that has not come yet.
   rolesUnheard?: boolean;
+  // The rows of `rows` that are connected (terminal) sessions, which chat does not hold; every other row has a
+  // resting `chat.session`.
+  connected?: readonly string[];
 }
+
+const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 
 // The part on the harness over a fake sessions that records each presenter route, counts each `changed()`, answers
 // `presenterOf` from the last route and records each tool contribution for `callTool`, and a fake chat whose
@@ -264,16 +276,23 @@ interface PartOptions {
 // change, as `setRole` does for a change another path makes, unless `rolesUnheard`, defaults to `defaultRole`, and gives
 // `MANAGER_RULES` as the `manager` role's rules.
 // `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, ….
-// `lines` leaves out the initiatives watch's `intake` lines, which a start with no `intake` run scripted logs.
+// `lines` leaves out the initiatives watch's `intake` lines, which a start with no `intake` run scripted logs, and the
+// manager controls' wait line, which a tagged row with no published controls logs.
 async function startPart(options: PartOptions = {}) {
   const state = createSlotStore(() => undefined);
   const rows = state.publish(sessionsRowsSlot);
+  const chatSessions = state.publish(chatSessionSlot);
   for (const rowId of options.rows ?? []) {
     rows.set(rowId, sessionRow(rowId, TITLES[rowId] ?? null));
+    if (!(options.connected ?? []).includes(rowId)) {
+      chatSessions.set(rowId, RESTING);
+    }
   }
   const routes: ((ownerSessionId: string) => PresenterRoute | null)[] = [];
-  // Each `sendIntoTurn` call, as [session id, text].
+  // Each `sendIntoTurn` call that joined, as [session id, text].
   const intoTurn: [string, string][] = [];
+  // Whether `sendIntoTurn` joins the turn; false, it takes nothing and resolves false.
+  let joinsTurns = true;
   const picks: PickCall[] = [];
   const exemptions: RiskyExemption[] = [];
   const readers: RowReader[] = [];
@@ -361,6 +380,9 @@ async function startPart(options: PartOptions = {}) {
               sessionId: string,
               message: { text: string },
             ) => {
+              if (!joinsTurns) {
+                return false;
+              }
               intoTurn.push([sessionId, message.text]);
               return true;
             },
@@ -482,8 +504,12 @@ async function startPart(options: PartOptions = {}) {
     harness,
     state,
     rows,
+    chatSessions,
     restored,
     intoTurn,
+    setJoinsTurns: (joins: boolean) => {
+      joinsTurns = joins;
+    },
     picks,
     setRoles,
     // A role change another path makes, the start prompt's or `start_session`'s.
@@ -580,7 +606,8 @@ async function startPart(options: PartOptions = {}) {
         .filter(
           (message) =>
             !message.startsWith('intake ') &&
-            !message.startsWith('pinned rules '),
+            !message.startsWith('pinned rules ') &&
+            !message.startsWith('model and effort wait for the controls'),
         ),
     released: () => ({
       events: dataEmitted(harness, 'managers.released'),
@@ -609,7 +636,7 @@ function publishChat(
   },
 ) {
   const controls = part.state.publish(chatControlsSlot);
-  const sessions = part.state.publish(chatSessionSlot);
+  const sessions = part.chatSessions;
   for (const [rowId, list] of Object.entries(controlsOf)) {
     controls.set(rowId, list);
     sessions.set(rowId, { ...session } as ChatSessionInfo);
@@ -1143,9 +1170,7 @@ describe('managersMainPart', () => {
       file: JSON.stringify(LINKED),
     });
     await flush();
-    part.state
-      .publish(chatSessionSlot)
-      .set('m', { running: true } as ChatSessionInfo);
+    part.chatSessions.set('m', { running: true } as ChatSessionInfo);
     part.state.publish(chatEntriesSlot).put('w', {
       kind: 'assistant',
       id: 'reply-1',
@@ -1234,9 +1259,7 @@ describe('managersMainPart', () => {
       file: JSON.stringify(LINKED),
     });
     await flush();
-    part.state
-      .publish(chatSessionSlot)
-      .set('m', { running: true } as ChatSessionInfo);
+    part.chatSessions.set('m', { running: true } as ChatSessionInfo);
 
     await part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle' });
     await part.emit('chat.sessionCleared', { sessionId: 'w' });
@@ -1252,7 +1275,7 @@ describe('managersMainPart', () => {
       file: JSON.stringify(LINKED),
     });
     await flush();
-    const sessions = part.state.publish(chatSessionSlot);
+    const sessions = part.chatSessions;
     sessions.set('m', { running: true } as ChatSessionInfo);
     sessions.set('w', {
       running: true,
@@ -1292,6 +1315,13 @@ describe('managersMainPart', () => {
       given: 'a notice to a worker',
       run: (part) =>
         part.emit('chat.noticeSent', { ...NOTICE_TO_M, sessionId: 'w' }),
+      slot: {},
+      saved: 'unwritten',
+    },
+    {
+      given: "a role note's notice to a manager",
+      run: (part) =>
+        part.emit('chat.noticeSent', { sessionId: 'm', notice: ROLE_NOTICE }),
       slot: {},
       saved: 'unwritten',
     },
@@ -1456,7 +1486,7 @@ describe('managersMainPart', () => {
       file: JSON.stringify(LINKED),
     });
     await flush();
-    const chatSessions = part.state.publish(chatSessionSlot);
+    const { chatSessions } = part;
     for (const workerId of ['w', 'd2']) {
       chatSessions.set(workerId, {
         running: true,
@@ -1721,12 +1751,13 @@ describe('managersMainPart', () => {
     });
   });
 
-  // Breaks if the toggle sets a role before its guards refuse the row, or an untag to the role that makes a manager
-  // does nothing and says nothing.
+  // Breaks if the toggle sets a role before its guards refuse the row, tags a connected row, which has no role, or an
+  // untag to the role that makes a manager does nothing and says nothing.
   it.each<{
     given: string;
     rowId: string;
     defaultRole?: string;
+    connected?: readonly string[];
     text: string;
   }>([
     {
@@ -1740,6 +1771,12 @@ describe('managersMainPart', () => {
       text: 'no session row x',
     },
     {
+      given: 'a connected row',
+      rowId: 'p',
+      connected: ['p'],
+      text: 'Plain is a connected session and has no role',
+    },
+    {
       given: 'an untag whose default role is the managers role',
       rowId: 'm',
       defaultRole: 'manager',
@@ -1751,6 +1788,7 @@ describe('managersMainPart', () => {
       file: JSON.stringify(LINKED),
       roles: { m: 'manager' },
       defaultRole: test.defaultRole,
+      connected: test.connected,
     });
     await flush();
     await part.enterDemo();
@@ -1763,6 +1801,31 @@ describe('managersMainPart', () => {
     expect({ setRoles: part.setRoles, slot: part.slot() }).toEqual({
       setRoles: [],
       slot: before,
+    });
+  });
+
+  // Breaks if a role listener's step applies the role it heard rather than the row's role as the step runs, so the
+  // first toggle's late listener re-tags the row the second toggle untagged.
+  it('toggle_TwiceBeforeTheListenerRuns_TagsOnceAndUntagsOnce', async () => {
+    const part = await startPart({ rows: ROWS });
+
+    await Promise.all([
+      part.call('toggleManager', 'p'),
+      part.call('toggleManager', 'p'),
+    ]);
+    await flush();
+
+    expect({
+      setRoles: part.setRoles,
+      slot: part.slot(),
+      lines: part.lines(),
+    }).toEqual({
+      setRoles: [
+        ['p', 'manager'],
+        ['p', 'worker'],
+      ],
+      slot: EMPTY_MANAGERS_STATE,
+      lines: ['manager tagged: Plain', 'manager untagged: Plain, released 0'],
     });
   });
 
@@ -1879,6 +1942,58 @@ describe('managersMainPart', () => {
     }).toEqual({ slot: test.state, roleOfM: test.roleOfM, intoTurn: [] });
   });
 
+  // Breaks if a connected manager saved in `managers.json`, or one whose session joins after the load, keeps its
+  // entry or its workers, or a session chat owns is untagged at its connect.
+  it.each<{
+    given: string;
+    run: (part: Part) => Promise<unknown>;
+    state: ManagersState;
+    lines: string[];
+  }>([
+    {
+      given: 'a connected manager at the load',
+      run: async (part) => {
+        part.restored.resolve();
+        await flush();
+      },
+      state: EMPTY_MANAGERS_STATE,
+      lines: ['manager untagged: Docs, released 1'],
+    },
+    {
+      given: 'a connected manager whose session joins',
+      run: (part) =>
+        part.emit('sessions.connected', { id: 'm', info: {}, owned: false }),
+      state: EMPTY_MANAGERS_STATE,
+      lines: ['manager untagged: Docs, released 1'],
+    },
+    {
+      given: 'a session chat owns joining',
+      run: (part) =>
+        part.emit('sessions.connected', { id: 'm', info: {}, owned: true }),
+      state: LINKED,
+      lines: [],
+    },
+  ])('connectedManager_Untagged: $given', async (test) => {
+    const part = await startPart({
+      rows: ROWS,
+      file: JSON.stringify(LINKED),
+      connected: ['m'],
+    });
+    await flush();
+
+    await test.run(part);
+
+    expect({
+      slot: part.slot(),
+      lines: part.lines(),
+      released: part.released().events,
+    }).toEqual({
+      slot: test.state,
+      lines: test.lines,
+      released: test.lines.length === 0 ? [] : [expect.anything()],
+    });
+  });
+
   // Breaks if a change of the `role` setting leaves the entries on the old role, keeps the old manager's workers, or
   // leaves a row whose turn runs untold of its tag or untag, or tells a resting row, whose next start carries its role.
   it.each<{
@@ -1974,6 +2089,65 @@ describe('managersMainPart', () => {
     expect({ beforeTurn, atTurn: part.intoTurn }).toEqual({
       beforeTurn: [],
       atTurn: test.atTurn,
+    });
+  });
+
+  // Breaks if a role or link note owed to a row, idle or bounced from its running turn, outlives the row's process
+  // end, whose next process start carries the role and the note.
+  it.each<{
+    given: string;
+    activity: 'idle' | 'working';
+    tag: (part: Part) => Promise<unknown>;
+  }>([
+    {
+      given: 'a role note owed to an idle row',
+      activity: 'idle',
+      tag: (part) => part.call('toggleManager', 'p'),
+    },
+    {
+      given: 'a role note its running turn did not take',
+      activity: 'working',
+      tag: (part) => part.call('toggleManager', 'p'),
+    },
+    {
+      given: 'a link note owed to an idle worker',
+      activity: 'idle',
+      tag: async (part) => {
+        await part.call('toggleManager', 'm');
+        await part.call('attach', 'p', 'm');
+      },
+    },
+    {
+      given: 'a link note its running turn did not take',
+      activity: 'working',
+      tag: async (part) => {
+        await part.call('toggleManager', 'm');
+        await part.call('attach', 'p', 'm');
+      },
+    },
+  ])('processEnded_DropsWhatIsOwed: $given', async (test) => {
+    const part = await startPart({ rows: ROWS, pinnedRules: true });
+    part.chatSessions.set('p', {
+      running: true,
+      activity: test.activity,
+    } as ChatSessionInfo);
+    part.setJoinsTurns(false);
+
+    await test.tag(part);
+    await flush();
+    part.setJoinsTurns(true);
+    await part.emit('chat.processEnded', {
+      sessionId: 'p',
+      hostSessionId: 'host-p',
+      reason: 'clean',
+      code: 0,
+      error: null,
+    });
+    await part.emit('chat.turnStarted', { sessionId: 'p', turn: 1 });
+
+    expect({ intoTurn: part.intoTurn, owed: part.sendPrefix('p') }).toEqual({
+      intoTurn: [],
+      owed: null,
     });
   });
 
@@ -2078,6 +2252,32 @@ describe('managersMainPart', () => {
     },
   );
 
+  // Breaks if an older read of the pinned rules that settles after a newer one overwrites what the newer one read.
+  it('rowInstructions_ManagerRules_LatestReadWins', async () => {
+    const part = await startPart({ rows: ROWS, pinnedRules: true });
+    await flush();
+    const held = deferred<void>();
+    const realRead = part.harness.files.read.bind(part.harness.files);
+    let isFirstRead = true;
+    vi.spyOn(part.harness.files, 'read').mockImplementation(async (path) => {
+      const text = await realRead(path);
+      if (path === PINNED_MANAGER_PATH && isFirstRead) {
+        isFirstRead = false;
+        await held.promise;
+      }
+      return text;
+    });
+
+    await part.call('toggleManager', 'p');
+    await part.harness.files.write(PINNED_MANAGER_PATH, 'Edited rules.\n');
+    await part.call('toggleManager', 'n');
+    await flush();
+    held.resolve();
+    await flush();
+
+    expect(part.rowNote({ rowId: 'p', startedBy: null })).toBe('Edited rules.');
+  });
+
   // Breaks if set_worker_rules loses its reporting mark, so a call counts as the turn's own work.
   it('start_MarksSetWorkerRulesAsReporting', async () => {
     const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
@@ -2123,7 +2323,7 @@ describe('managersMainPart', () => {
       stallMinutes: 30,
       role: 'manager',
     });
-    const chatSessions = part.state.publish(chatSessionSlot);
+    const { chatSessions } = part;
     for (const rowId of ['w', 'n']) {
       chatSessions.set(rowId, { running: true } as ChatSessionInfo);
     }
@@ -2169,9 +2369,10 @@ describe('managersMainPart', () => {
       stallMinutes: 30,
       role: 'manager',
     });
-    part.state
-      .publish(chatSessionSlot)
-      .set('p', { running: true, activity: 'idle' } as ChatSessionInfo);
+    part.chatSessions.set('p', {
+      running: true,
+      activity: 'idle',
+    } as ChatSessionInfo);
 
     await part.call('toggleManager', 'm');
     await part.call('attach', 'p', 'm');
@@ -2194,9 +2395,10 @@ describe('managersMainPart', () => {
       stallMinutes: 30,
       role: 'manager',
     });
-    part.state
-      .publish(chatSessionSlot)
-      .set('p', { running: true, activity: 'idle' } as ChatSessionInfo);
+    part.chatSessions.set('p', {
+      running: true,
+      activity: 'idle',
+    } as ChatSessionInfo);
 
     await part.call('toggleManager', 'm');
     await part.call('attach', 'p', 'm');
