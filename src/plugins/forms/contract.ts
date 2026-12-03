@@ -460,7 +460,8 @@ export type Outcome =
   | 'open'
   | 'cancelled'
   | 'no_round'
-  | 'auto_answered';
+  | 'auto_answered'
+  | 'rework';
 
 export type AnswerStatus = 'answered' | 'not_applicable' | 'untouched';
 
@@ -510,8 +511,23 @@ export interface AnswersPayload {
   // Set only when the reviewing session answered through answer_round
   answered_by?: 'reviewer';
   earlier_heading?: string;
+  // Only on outcome 'rework'.
+  rework?: RoundRework;
   // A registered kind's results sit at its resultKey.
   readonly [resultKey: string]: unknown;
+}
+
+// What send_back_round hands the asking agent; `items` holds only the failing
+// looks, `index` 1-based among the questions.
+export interface RoundRework {
+  items: {
+    index: number;
+    title: string;
+    checklist: string[];
+    references: string[];
+  }[];
+  note: string | null;
+  send_backs: { used: number; of: number };
 }
 
 // One connected session's round calls: `open` is ask_round, `collect`

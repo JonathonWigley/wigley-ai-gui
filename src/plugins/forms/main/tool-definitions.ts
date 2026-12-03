@@ -18,7 +18,9 @@ import {
   ROUND_PASS_TOOL,
   ROUND_RELEASE_TOOL,
   ROUND_RETURN_TOOL,
+  ROUND_SEND_BACK_TOOL,
 } from './mcp-wording';
+import { MAX_SEND_BACKS } from './look-verdicts';
 
 // The card sentence's proof clause: the cards whose origin requires proof
 // also show it; '' when no registered origin requires proof.
@@ -155,7 +157,12 @@ const PASS_ROUND_DESCRIPTION =
   "form shows in this session headed 'Form from <session>', and the user's " +
   'answers come back to you for review before the asking agent gets them ' +
   `(${ROUND_RELEASE_TOOL} or ${ROUND_RETURN_TOOL}). Only the session the ` +
-  'round is held for may pass it.';
+  'round is held for may pass it. A form holding a question with a look ' +
+  "field needs looks, one entry per look question with the look critic's " +
+  'verdict. A fail is refused while that look has send-backs left: send the ' +
+  `form back with ${ROUND_SEND_BACK_TOOL} instead. Once a look has used its ` +
+  `${MAX_SEND_BACKS} send-backs, a fail passes, and the critic's verdict and ` +
+  "checklist show under the item's rationale for the user to judge.";
 
 const ANSWER_ROUND_DESCRIPTION =
   'Answer a form held for your review yourself, in place of the user. In ' +
@@ -170,7 +177,21 @@ const ANSWER_ROUND_DESCRIPTION =
   "fill an answer in the user's form. To leave items to the user, pass the " +
   `form with ${ROUND_PASS_TOOL} and send your pick for each item you are ` +
   'sure of as its recommendation. The review message says which questions ' +
-  'you may answer.';
+  'you may answer. A form holding a question with a look field is refused ' +
+  `too: run the look critic, then call ${ROUND_PASS_TOOL} or ` +
+  `${ROUND_SEND_BACK_TOOL}.`;
+
+const SEND_BACK_ROUND_DESCRIPTION =
+  'Send a form held for your review back to the asking agent unanswered, ' +
+  'when the look critic failed one of its looks; the user sees nothing. In ' +
+  "looks, send one entry per question with a look field with the critic's " +
+  "verdict, at least one a fail with its checklist. The asking agent's call " +
+  "returns outcome 'rework' with each failing look's checklist, its " +
+  'reference image paths and your note; it renders again and sends a new ' +
+  'form, which comes back to you for review. A look is sent back at most ' +
+  `${MAX_SEND_BACKS} times per asking session; once a failing look's ` +
+  `send-backs are spent, pass the form with ${ROUND_PASS_TOOL} and its fail ` +
+  'verdict, and the user judges the look.';
 
 const RELEASE_ROUND_DESCRIPTION =
   "Send the user's answers to a form you reviewed on to the asking agent's " +
@@ -212,6 +233,41 @@ const REVIEW_INDEX_SCHEMA = {
   type: 'integer',
   minimum: 1,
   description: "The item's 1-based number within its kind.",
+};
+
+// The look critic's verdicts pass_round and send_back_round take.
+const LOOKS_SCHEMA = {
+  type: 'array',
+  items: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['index', 'verdict', 'regions'],
+    properties: {
+      index: {
+        type: 'integer',
+        minimum: 1,
+        description:
+          "The look question's 1-based number among the form's questions.",
+      },
+      verdict: {
+        type: 'string',
+        enum: ['pass', 'fail'],
+        description: "The look critic's verdict.",
+      },
+      regions: {
+        type: 'string',
+        description: "The critic's REGIONS line, as it wrote it.",
+      },
+      checklist: {
+        type: 'array',
+        items: { type: 'string' },
+        description:
+          'Each defect the critic found, one per entry; required on a fail.',
+      },
+    },
+  },
+  description:
+    "The look critic's verdict for each question with a look field, one entry each.",
 };
 
 // pass_round's changed recommendations. Built on each call, since
@@ -312,7 +368,8 @@ export function formsTools(kinds: readonly MainItemKind[]): ToolDefinition[] {
 }
 
 // The review tools as MCP tools/list publishes them: pass_round,
-// answer_round, release_round, then return_round. Their schemas name no kind.
+// answer_round, release_round, return_round, then send_back_round. Their
+// schemas name no kind.
 export function reviewToolDefinitions(): ToolDefinition[] {
   return [
     {
@@ -326,6 +383,7 @@ export function reviewToolDefinitions(): ToolDefinition[] {
           round_id: REVIEW_ROUND_ID_SCHEMA,
           items: reviewItemsSchema(),
           note: REVIEW_NOTE_SCHEMA,
+          looks: LOOKS_SCHEMA,
         },
       },
     },
@@ -398,6 +456,24 @@ export function reviewToolDefinitions(): ToolDefinition[] {
               },
             },
             description: 'Your callouts, one per item you question.',
+          },
+        },
+      },
+    },
+    {
+      name: ROUND_SEND_BACK_TOOL,
+      description: SEND_BACK_ROUND_DESCRIPTION,
+      inputSchema: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['round_id', 'looks'],
+        properties: {
+          round_id: REVIEW_ROUND_ID_SCHEMA,
+          looks: { ...LOOKS_SCHEMA, minItems: 1 },
+          note: {
+            type: 'string',
+            description:
+              'A note for the asking agent, returned with the rework: what to change beyond the checklists.',
           },
         },
       },

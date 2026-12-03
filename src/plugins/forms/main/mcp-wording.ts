@@ -5,6 +5,7 @@ import type {
   MainItemKind,
   RoundError,
   RoundErrorPath,
+  RoundRework,
 } from '../contract';
 import type { RoundReason, RoundResult } from './round';
 import { capitalised } from '../../../shared/capitalised';
@@ -19,6 +20,7 @@ export const ROUND_PASS_TOOL = 'pass_round';
 export const ROUND_ANSWER_TOOL = 'answer_round';
 export const ROUND_RELEASE_TOOL = 'release_round';
 export const ROUND_RETURN_TOOL = 'return_round';
+export const ROUND_SEND_BACK_TOOL = 'send_back_round';
 
 // The most code points of a choice, and of a rationale, an item's review
 // hand-off line writes before cutting it.
@@ -45,6 +47,12 @@ const NEXT_ON_NO_ROUND =
   'for it. If you sent a form whose answers you never received, send the ' +
   `same form again with ${ROUND_OPEN_TOOL}: the user's saved answers fill ` +
   'in. Do not move the questions into the reply.';
+
+const NEXT_ON_REWORK =
+  'Fix each item in rework against its checklist and reference images, ' +
+  `render it again, then send the form again with ${ROUND_OPEN_TOOL}. If ` +
+  `this came back from ${ROUND_OPEN_TOOL} for a form you had just sent, that ` +
+  'form was not opened: send it again too.';
 
 // The noun the count names when no answerable kind has items.
 const EMPTY_COUNT_NOUN = 'question';
@@ -149,6 +157,8 @@ function summaryOf(
       return `The form '${reason.heading}' is open in the user's popup.`;
     case 'noRound':
       return 'No form is open.';
+    case 'rework':
+      return 'The reviewer sent this form back unanswered; the user saw none of it.';
   }
 }
 
@@ -200,6 +210,8 @@ function reasonNextOf(reason: RoundReason): string {
     }
     case 'noRound':
       return NEXT_ON_NO_ROUND;
+    case 'rework':
+      return NEXT_ON_REWORK;
   }
 }
 
@@ -209,7 +221,8 @@ function reasonNextOf(reason: RoundReason): string {
 // registration order, so a payload of the built-ins alone reads `answers,
 // findings, notices`; `note` only when the user wrote one, `answered_by` only
 // on the reviewing session's answers, `earlier_heading` only on an earlier
-// round's answers. The one place main builds an AnswersPayload.
+// round's answers, `rework` only on a round sent back, as send_back_round
+// built it. The one place main builds an AnswersPayload.
 export function roundPayload(
   kinds: readonly MainItemKind[],
   result: RoundResult,
@@ -232,6 +245,9 @@ export function roundPayload(
   }
   if (result.reason.kind === 'handedBack') {
     payload.earlier_heading = result.reason.heading;
+  }
+  if (result.reason.kind === 'rework') {
+    payload.rework = result.reason.rework as RoundRework;
   }
   return payload as AnswersPayload;
 }

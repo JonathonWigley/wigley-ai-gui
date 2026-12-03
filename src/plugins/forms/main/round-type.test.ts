@@ -230,6 +230,41 @@ afterEach(() => {
 });
 
 describe('roundType', () => {
+  // Breaks if the round type drops its rework payload, changes the rework,
+  // reads the held draft as answers, or loses the context's round_id.
+  it('reworkPayload_PassesTheReworkThrough', () => {
+    const round = parseRound(BUILT_IN_KINDS, NAMING_ARGS);
+    const rework = {
+      items: [
+        {
+          index: 1,
+          title: 'Naming',
+          checklist: ['Label clipped'],
+          references: ['/refs/naming.png'],
+        },
+      ],
+      note: null,
+      send_backs: { used: 2, of: 2 },
+    };
+
+    const payload = roundType.reworkPayload?.(round, rework, {
+      formId: 'round-7',
+      finishedWaiting: 0,
+    });
+
+    expect({
+      outcome: payload?.outcome,
+      round_id: payload?.round_id,
+      answers: payload?.answers,
+      rework: payload?.rework,
+    }).toEqual({
+      outcome: 'rework',
+      round_id: 'round-7',
+      answers: [],
+      rework,
+    });
+  });
+
   // Breaks if a lambda drops the fifth parameter: the reviewer's answers
   // would read as the user's.
   it.each([

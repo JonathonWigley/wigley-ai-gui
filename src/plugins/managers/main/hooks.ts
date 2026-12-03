@@ -12,8 +12,8 @@ export function createManagerHooks(deps: {
       stop: 'before-user',
       line: (event) =>
         deps.answersForms(event.presentIn)
-          ? 'Answers forms switch: on. You may answer a whole form with answer_round when you are sure of every item, design and scope questions included; otherwise pass it with pass_round, your picks as recommendations.'
-          : 'Answers forms switch: off. You may answer a whole form with answer_round only when every item is an unblock or approval question you are sure of; otherwise pass it with pass_round, your picks as recommendations.',
+          ? 'Answers forms switch: on. You may answer a whole form with answer_round when you are sure of every item, design and scope questions included; otherwise pass it with pass_round, your picks as recommendations. A form holding a look sign-off is never answered with answer_round: run the look critic, then call pass_round or send_back_round with its verdict in looks.'
+          : 'Answers forms switch: off. You may answer a whole form with answer_round only when every item is an unblock or approval question you are sure of; otherwise pass it with pass_round, your picks as recommendations. A form holding a look sign-off is never answered with answer_round: run the look critic, then call pass_round or send_back_round with its verdict in looks.',
     },
     { stop: 'before-user', line: () => MANAGER_REVIEW_NOTE },
     {

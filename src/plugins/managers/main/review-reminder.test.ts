@@ -91,7 +91,7 @@ describe('reviewReminderText', () => {
       forms: [
         { heading: 'Pick a name', workerTitle: 'Docs audit', roundId: 'r1' },
       ],
-      text: 'Worker forms wait for your review: "Pick a name" from Docs audit (round_id r1). Review each with pass_round or answer_round (before the user) or release_round or return_round (after the user). This reminder comes once per form.',
+      text: 'Worker forms wait for your review: "Pick a name" from Docs audit (round_id r1). Review each with pass_round, send_back_round or answer_round (before the user) or release_round or return_round (after the user); a form holding a look sign-off takes pass_round or send_back_round with the look critic's verdict, never answer_round. This reminder comes once per form.',
     },
     {
       given: 'two forms',
@@ -99,7 +99,7 @@ describe('reviewReminderText', () => {
         { heading: 'Pick a name', workerTitle: 'Docs audit', roundId: 'r1' },
         { heading: 'Ship it?', workerTitle: 'Fix login', roundId: 'r2' },
       ],
-      text: 'Worker forms wait for your review: "Pick a name" from Docs audit (round_id r1); "Ship it?" from Fix login (round_id r2). Review each with pass_round or answer_round (before the user) or release_round or return_round (after the user). This reminder comes once per form.',
+      text: 'Worker forms wait for your review: "Pick a name" from Docs audit (round_id r1); "Ship it?" from Fix login (round_id r2). Review each with pass_round, send_back_round or answer_round (before the user) or release_round or return_round (after the user); a form holding a look sign-off takes pass_round or send_back_round with the look critic's verdict, never answer_round. This reminder comes once per form.',
     },
   ])('$given', ({ forms, text }) => {
     expect(reviewReminderText(forms)).toEqual(text);

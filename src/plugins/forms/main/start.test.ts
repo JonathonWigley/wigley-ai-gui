@@ -6,6 +6,7 @@ import type {
   PresentedAgentForm,
 } from '../../../contracts/agent-forms';
 import type { Disposable, Registrations } from '../../../contracts/disposable';
+import { readIfPresent } from '../../../contracts/files';
 import type { MainPart } from '../../../contracts/plugin';
 import type { PresenterRoute } from '../../../contracts/presenter-route';
 import { fakeDriveHost } from '../../../shared/fake-drive-host';
@@ -42,6 +43,7 @@ import {
   formsConfirmsSlot,
   formsHeldSlot,
   type FormsMainExports,
+  LOOK_VERDICTS_FILE,
   type Question,
   type Round,
   SAVED_ROUNDS_FOLDER,
@@ -328,7 +330,13 @@ describe('forms main part', () => {
         },
       },
       {
-        names: ['pass_round', 'answer_round', 'release_round', 'return_round'],
+        names: [
+          'pass_round',
+          'answer_round',
+          'release_round',
+          'return_round',
+          'send_back_round',
+        ],
         options: {
           mainAgentOnly: true,
           offline: {
@@ -336,12 +344,14 @@ describe('forms main part', () => {
             answer_round: REVIEW_OFFLINE_ANSWER,
             release_round: REVIEW_OFFLINE_ANSWER,
             return_round: REVIEW_OFFLINE_ANSWER,
+            send_back_round: REVIEW_OFFLINE_ANSWER,
           },
           turnRoles: {
             pass_round: 'waitsOnUser',
             return_round: 'waitsOnUser',
             answer_round: 'reports',
             release_round: 'reports',
+            send_back_round: 'reports',
           },
         },
       },
@@ -1431,6 +1441,114 @@ function formNotice(
   };
 }
 
+const VERDICTS_PATH = posixPaths.join('/home/user', LOOK_VERDICTS_FILE);
+
+// A look question: choice 1 signs its render off against its reference.
+const LOOK_QUESTION = {
+  title: 'Shop popup',
+  summary: 'Does the popup match the mock? ![Reference](/refs/shop.png)',
+  context: 'The render: ![Render](/renders/shop.png)',
+  choices: ['Sign off', 'Send back'],
+  recommend: 1,
+  rationale: 'It matches the mock.',
+  look: { sign_off: 1 },
+};
+
+// The look question first, then a question with no look.
+const LOOK_ROUND_ARGS = {
+  heading: 'Check the shop popup',
+  overview: 'The popup is built.',
+  questions: [LOOK_QUESTION, FIRST_ROUND_ARGS.questions[0]],
+};
+
+// Two look questions, each with its own title.
+const TWO_LOOKS_ARGS = {
+  ...LOOK_ROUND_ARGS,
+  questions: [LOOK_QUESTION, { ...LOOK_QUESTION, title: 'Shop banner' }],
+};
+
+function passOf(index: number) {
+  return { index, verdict: 'pass', regions: 'REGIONS: whole popup' };
+}
+
+function failOf(index: number, checklist: string[] = ['Title clipped']) {
+  return { index, verdict: 'fail', regions: 'REGIONS: title bar', checklist };
+}
+
+// A send-back of the worker's look `look` from an earlier round.
+function sendBackLine(look: string) {
+  return {
+    at: 1,
+    round: 'r-earlier',
+    worker: 'row-w title',
+    worker_row: WORKER,
+    look,
+    verdict: 'fail',
+    regions: 'REGIONS: title bar',
+    action: 'send_back',
+  };
+}
+
+async function seedVerdicts(
+  routed: ReturnType<typeof startRouted>,
+  lines: readonly object[],
+): Promise<void> {
+  if (lines.length > 0) {
+    await routed.harness.files.write(
+      VERDICTS_PATH,
+      lines.map((line) => `${JSON.stringify(line)}\n`).join(''),
+    );
+  }
+}
+
+// The verdict store's lines once queued writes have landed; [] with no store.
+async function storedVerdicts(
+  routed: ReturnType<typeof startRouted>,
+): Promise<unknown[]> {
+  await flush();
+  const text = await readIfPresent(routed.harness.files, VERDICTS_PATH);
+  return text === null
+    ? []
+    : text
+        .split('\n')
+        .filter((line) => line !== '')
+        .map((line) => JSON.parse(line) as unknown);
+}
+
+// Makes `member` reject for the verdict store only.
+function failVerdictsFile(
+  routed: ReturnType<typeof startRouted>,
+  member: 'read' | 'append',
+): { mockRestore(): void } {
+  const { files } = routed.harness;
+  const denied = () => Promise.reject(new Error('EACCES: permission denied'));
+  if (member === 'read') {
+    const read = files.read;
+    return vi
+      .spyOn(files, 'read')
+      .mockImplementation((path) =>
+        path === VERDICTS_PATH ? denied() : read(path),
+      );
+  }
+  const append = files.append;
+  return vi
+    .spyOn(files, 'append')
+    .mockImplementation((path, text) =>
+      path === VERDICTS_PATH ? denied() : append(path, text),
+    );
+}
+
+// pass_round's result once the round shows.
+function shownText(roundId: string): string {
+  return `Round ${roundId} is shown to the user in this session. The user's answers come back to you for review before they reach "row-w title"'s waiting call.`;
+}
+
+// The look question of the round shown last.
+function shownLookQuestion(routed: ReturnType<typeof startRouted>): Question {
+  return shownRounds(routed.harness.sent).at(-1)?.form.items
+    .question?.[0] as Question;
+}
+
 describe('presenter route', () => {
   it('heldRound_RunningPresenter_SendsHandOffAndShowsNothing', async () => {
     const handOff = lateTurn();
@@ -1529,7 +1647,7 @@ describe('presenter route', () => {
       }),
       expected: () =>
         errorResult(
-          'pass_round takes round_id (string), and optional items (list) and note (string).',
+          'pass_round takes round_id (string), and optional items (list), note (string) and looks (list of {index, verdict, regions, checklist}).',
         ),
       recommend: null,
     },
@@ -2513,6 +2631,533 @@ describe('presenter route', () => {
         .map(({ into }) => into),
     ).toEqual([true]);
     expect(shownIn(routed)).toEqual([]);
+    await routed.harness.stop();
+  });
+
+  // Breaks if a looks check is skipped, runs out of order, or lets a fail
+  // with send-backs left reach the user; if send_back_round sends back a
+  // round with no look, no fail or every fail spent; if answer_round answers
+  // a look round; or if a refused call ends the round or writes the store.
+  it.each([
+    {
+      case: 'pass_round, an index past the questions',
+      tool: 'pass_round',
+      round: LOOK_ROUND_ARGS,
+      args: { looks: [passOf(3)] },
+      seeded: 0,
+      readRejects: false,
+      expected: () => 'looks names question 3, but the round has 2 questions.',
+    },
+    {
+      case: 'pass_round, two defects, the index check first',
+      tool: 'pass_round',
+      round: LOOK_ROUND_ARGS,
+      args: { looks: [failOf(5), passOf(2)] },
+      seeded: 0,
+      readRejects: false,
+      expected: () => 'looks names question 5, but the round has 2 questions.',
+    },
+    {
+      case: 'pass_round, a question with no look',
+      tool: 'pass_round',
+      round: LOOK_ROUND_ARGS,
+      args: { looks: [passOf(1), passOf(2)] },
+      seeded: 0,
+      readRejects: false,
+      expected: () =>
+        'looks names question 2, which is not a look sign-off: send looks entries only for questions with a look field.',
+    },
+    {
+      case: 'pass_round, a question named twice',
+      tool: 'pass_round',
+      round: LOOK_ROUND_ARGS,
+      args: { looks: [passOf(1), failOf(1)] },
+      seeded: 0,
+      readRejects: false,
+      expected: () => 'looks names question 1 twice.',
+    },
+    {
+      case: 'pass_round, a fail with no checklist',
+      tool: 'pass_round',
+      round: LOOK_ROUND_ARGS,
+      args: { looks: [failOf(1, [])] },
+      seeded: 0,
+      readRejects: false,
+      expected: () =>
+        'looks entry for question 1 is a fail with no checklist: list each defect the critic found.',
+    },
+    {
+      case: 'pass_round, regions blank once REGIONS: is gone',
+      tool: 'pass_round',
+      round: LOOK_ROUND_ARGS,
+      args: { looks: [{ ...passOf(1), regions: ' REGIONS:  \n' }] },
+      seeded: 0,
+      readRejects: false,
+      expected: () =>
+        "looks entry for question 1 has no regions: send the critic's REGIONS line.",
+    },
+    {
+      case: 'pass_round, no looks for a look round',
+      tool: 'pass_round',
+      round: LOOK_ROUND_ARGS,
+      args: {},
+      seeded: 0,
+      readRejects: false,
+      expected: () =>
+        'looks has no entry for question 1 "Shop popup", a look sign-off: send one entry per look question with the critic\'s verdict.',
+    },
+    {
+      case: 'pass_round, a fail with no send-back used',
+      tool: 'pass_round',
+      round: LOOK_ROUND_ARGS,
+      args: { looks: [failOf(1)] },
+      seeded: 0,
+      readRejects: false,
+      expected: (roundId: string) =>
+        `Question 1 "Shop popup" failed the look critic with 0 of 2 send-backs used: call send_back_round with round_id ${roundId} so the asking agent fixes it before the user sees it.`,
+    },
+    {
+      case: 'pass_round, a fail with one send-back used',
+      tool: 'pass_round',
+      round: LOOK_ROUND_ARGS,
+      args: { looks: [failOf(1)] },
+      seeded: 1,
+      readRejects: false,
+      expected: (roundId: string) =>
+        `Question 1 "Shop popup" failed the look critic with 1 of 2 send-backs used: call send_back_round with round_id ${roundId} so the asking agent fixes it before the user sees it.`,
+    },
+    {
+      case: 'pass_round, a malformed looks entry',
+      tool: 'pass_round',
+      round: LOOK_ROUND_ARGS,
+      args: { looks: [{ index: 1, verdict: 'maybe', regions: 'x' }] },
+      seeded: 0,
+      readRejects: false,
+      expected: () =>
+        'pass_round takes round_id (string), and optional items (list), note (string) and looks (list of {index, verdict, regions, checklist}).',
+    },
+    {
+      case: 'pass_round, the store read rejects',
+      tool: 'pass_round',
+      round: LOOK_ROUND_ARGS,
+      args: { looks: [failOf(1)] },
+      seeded: 0,
+      readRejects: true,
+      expected: () =>
+        'The look verdicts file could not be read: EACCES: permission denied. Call pass_round again.',
+    },
+    {
+      case: 'send_back_round, a round with no look',
+      tool: 'send_back_round',
+      round: FIRST_ROUND_ARGS,
+      args: { looks: [failOf(1)] },
+      seeded: 0,
+      readRejects: false,
+      expected: (roundId: string) =>
+        `Round ${roundId} holds no look sign-off, so there is nothing to send back: call pass_round, or answer_round when you are sure of every item.`,
+    },
+    {
+      case: 'send_back_round, no entry for the first look',
+      tool: 'send_back_round',
+      round: TWO_LOOKS_ARGS,
+      args: { looks: [failOf(2)] },
+      seeded: 0,
+      readRejects: false,
+      expected: () =>
+        'looks has no entry for question 1 "Shop popup", a look sign-off: send one entry per look question with the critic\'s verdict.',
+    },
+    {
+      case: 'send_back_round, no fail entry',
+      tool: 'send_back_round',
+      round: LOOK_ROUND_ARGS,
+      args: { looks: [passOf(1)] },
+      seeded: 0,
+      readRejects: false,
+      expected: () =>
+        'send_back_round needs at least one fail verdict in looks; for a round whose looks all pass, call pass_round.',
+    },
+    {
+      case: 'send_back_round, the failing look at the cap',
+      tool: 'send_back_round',
+      round: LOOK_ROUND_ARGS,
+      args: { looks: [failOf(1)] },
+      seeded: 2,
+      readRejects: false,
+      expected: (roundId: string) =>
+        `Every failing look in round ${roundId} has used its 2 send-backs: call pass_round with the fail verdicts, and the user judges the look with the critic's checklist.`,
+    },
+    {
+      case: 'send_back_round, the store read rejects',
+      tool: 'send_back_round',
+      round: LOOK_ROUND_ARGS,
+      args: { looks: [failOf(1)] },
+      seeded: 0,
+      readRejects: true,
+      expected: () =>
+        'The look verdicts file could not be read: EACCES: permission denied. Call send_back_round again.',
+    },
+    {
+      case: 'send_back_round, no looks',
+      tool: 'send_back_round',
+      round: LOOK_ROUND_ARGS,
+      args: {},
+      seeded: 0,
+      readRejects: false,
+      expected: () =>
+        'send_back_round takes round_id (string), looks (a list of {index, verdict, regions, checklist}, one per look question) and optional note (string).',
+    },
+    {
+      case: 'answer_round, a look round answered whole',
+      tool: 'answer_round',
+      round: LOOK_ROUND_ARGS,
+      args: {
+        answers: [
+          { kind: 'question', index: 1, entry: { choice: 1 } },
+          { kind: 'question', index: 2, entry: { choice: 1 } },
+        ],
+      },
+      seeded: 0,
+      readRejects: false,
+      expected: (roundId: string) =>
+        `Round ${roundId} holds a look sign-off (question 1 "Shop popup"), which only the user may answer: run the look critic, then call pass_round or send_back_round with its verdict in looks.`,
+    },
+  ])(
+    'lookRound_Refusals: $case',
+    async ({ tool, round, args, seeded, readRejects, expected }) => {
+      const routed = startRouted();
+      const seeds = Array.from({ length: seeded }, () =>
+        sendBackLine('Shop popup'),
+      );
+      await seedVerdicts(routed, seeds);
+      const asked = callAskRound(routed.worker, round);
+      await flush();
+      const roundId = heldRoundId(routed);
+      const failing = readRejects ? failVerdictsFile(routed, 'read') : null;
+
+      const result = await callTool(routed.presenter, tool, {
+        round_id: roundId,
+        ...args,
+      });
+      await flush();
+      failing?.mockRestore();
+
+      expect(result).toEqual(errorResult(expected(roundId)));
+      expect(heldRoundId(routed)).toBe(roundId);
+      expect(shownIn(routed)).toEqual([]);
+      expect(asked.settled()).toBe(false);
+      expect(await storedVerdicts(routed)).toEqual(seeds);
+      await routed.harness.stop();
+    },
+  );
+
+  // Breaks if the rework drops a field, takes a non-reference image, keeps a
+  // blank note, miscounts send-backs, shows the round, or stores the wrong
+  // line or time.
+  it('sendBackRound_FailLeft_ReturnsReworkToTheWorker', async () => {
+    const routed = startRouted();
+    const asked = callAskRound(routed.worker, LOOK_ROUND_ARGS);
+    await flush();
+    const roundId = heldRoundId(routed);
+    routed.harness.advance(2500);
+
+    const result = await callTool(routed.presenter, 'send_back_round', {
+      round_id: roundId,
+      looks: [failOf(1)],
+      note: "  Keep the mock's colours. ",
+    });
+    const payload = payloadOf(await asked.result);
+
+    expect(result).toEqual(
+      textResult(
+        `Round ${roundId} went back to "row-w title" unanswered with 1 look to fix; the user saw nothing. Send-backs used: 1 of 2. Its next form comes back to you for review.`,
+      ),
+    );
+    expect({
+      outcome: payload.outcome,
+      rework: payload.rework,
+      next: payload.next,
+    }).toEqual({
+      outcome: 'rework',
+      rework: {
+        items: [
+          {
+            index: 1,
+            title: 'Shop popup',
+            checklist: ['Title clipped'],
+            references: ['/refs/shop.png'],
+          },
+        ],
+        note: "Keep the mock's colours.",
+        send_backs: { used: 1, of: 2 },
+      },
+      next: 'Fix each item in rework against its checklist and reference images, render it again, then send the form again with ask_round. If this came back from ask_round for a form you had just sent, that form was not opened: send it again too.',
+    });
+    expect(shownIn(routed)).toEqual([]);
+    expect(await storedVerdicts(routed)).toEqual([
+      {
+        at: 2.5,
+        round: roundId,
+        worker: 'row-w title',
+        worker_row: WORKER,
+        look: 'Shop popup',
+        verdict: 'fail',
+        regions: 'REGIONS: title bar',
+        action: 'send_back',
+      },
+    ]);
+    await routed.harness.stop();
+  });
+
+  // Breaks if a spent look's fail is refused, the verdict line or its
+  // checklist is dropped or misworded, a line break in regions survives, the
+  // saved args take the verdict, or the pass is not stored.
+  it('passRound_SendBacksSpent_ShowsTheFailVerdictUnderTheRationale', async () => {
+    const routed = startRouted();
+    const seeds = [sendBackLine('Shop popup'), sendBackLine('Shop popup')];
+    await seedVerdicts(routed, seeds);
+    callAskRound(routed.worker, LOOK_ROUND_ARGS);
+    await flush();
+    const roundId = heldRoundId(routed);
+    const fail = {
+      index: 1,
+      verdict: 'fail',
+      regions: 'REGIONS: title bar,\n  footer',
+      checklist: ['Title clipped', 'Footer misaligned'],
+    };
+
+    const result = await callTool(routed.presenter, 'pass_round', {
+      round_id: roundId,
+      looks: [fail],
+    });
+    await flush();
+
+    expect(result).toEqual(textResult(shownText(roundId)));
+    expect(shownLookQuestion(routed).rationale).toBe(
+      'It matches the mock.\n\n**Look critic:** fail after 2 send-backs — title bar, footer\n- Title clipped\n- Footer misaligned',
+    );
+    const saved = await savedRound(routed, roundId);
+    expect((saved.args as { questions: Question[] }).questions[0]?.rationale).toBe(
+      'It matches the mock.',
+    );
+    expect((await storedVerdicts(routed)).slice(seeds.length)).toEqual([
+      expect.objectContaining({
+        look: 'Shop popup',
+        verdict: 'fail',
+        regions: 'REGIONS: title bar,\n  footer',
+        action: 'pass',
+      }),
+    ]);
+    await routed.harness.stop();
+  });
+
+  // Breaks if a pass keeps REGIONS:, shows a pass's checklist, or stores
+  // regions changed.
+  it('passRound_LookPass_AddsThePassLineAndStoresIt', async () => {
+    const routed = startRouted();
+    callAskRound(routed.worker, LOOK_ROUND_ARGS);
+    await flush();
+    const roundId = heldRoundId(routed);
+
+    const result = await callTool(routed.presenter, 'pass_round', {
+      round_id: roundId,
+      looks: [{ ...passOf(1), checklist: ['A note on a pass'] }],
+    });
+    await flush();
+
+    expect(result).toEqual(textResult(shownText(roundId)));
+    expect(shownLookQuestion(routed).rationale).toBe(
+      'It matches the mock.\n\n**Look critic:** pass — whole popup',
+    );
+    expect(await storedVerdicts(routed)).toEqual([
+      expect.objectContaining({
+        round: roundId,
+        look: 'Shop popup',
+        verdict: 'pass',
+        regions: 'REGIONS: whole popup',
+        action: 'pass',
+      }),
+    ]);
+    await routed.harness.stop();
+  });
+
+  // Breaks if a mixed form refuses the look below the cap, drops the spent
+  // look from the rework or the store, reads used past the cap, or the next
+  // round refuses the spent look's fail.
+  it('sendBackRound_MixedForm_GoesBackWholeAtTwoOfTwo', async () => {
+    const routed = startRouted();
+    const seeds = [sendBackLine('Shop popup'), sendBackLine('Shop popup')];
+    await seedVerdicts(routed, seeds);
+    const asked = callAskRound(routed.worker, TWO_LOOKS_ARGS);
+    await flush();
+    const roundId = heldRoundId(routed);
+
+    const result = await callTool(routed.presenter, 'send_back_round', {
+      round_id: roundId,
+      looks: [failOf(2, ['Banner cut off']), failOf(1)],
+    });
+
+    expect(result).toEqual(
+      textResult(
+        `Round ${roundId} went back to "row-w title" unanswered with 2 looks to fix; the user saw nothing. Send-backs used: 2 of 2. Its next form comes back to you for review.`,
+      ),
+    );
+    expect(payloadOf(await asked.result).rework).toEqual({
+      items: [
+        {
+          index: 1,
+          title: 'Shop popup',
+          checklist: ['Title clipped'],
+          references: ['/refs/shop.png'],
+        },
+        {
+          index: 2,
+          title: 'Shop banner',
+          checklist: ['Banner cut off'],
+          references: ['/refs/shop.png'],
+        },
+      ],
+      note: null,
+      send_backs: { used: 2, of: 2 },
+    });
+    expect((await storedVerdicts(routed)).slice(seeds.length)).toEqual([
+      expect.objectContaining({
+        look: 'Shop popup',
+        verdict: 'fail',
+        action: 'send_back',
+      }),
+      expect.objectContaining({
+        look: 'Shop banner',
+        verdict: 'fail',
+        action: 'send_back',
+      }),
+    ]);
+
+    callAskRound(routed.worker, TWO_LOOKS_ARGS);
+    await flush();
+    const nextId = heldRoundId(routed);
+    const passed = await callTool(routed.presenter, 'pass_round', {
+      round_id: nextId,
+      looks: [failOf(1), passOf(2)],
+    });
+    await flush();
+
+    expect(passed).toEqual(textResult(shownText(nextId)));
+    expect(shownIn(routed)).toEqual([PRESENTER]);
+    await routed.harness.stop();
+  });
+
+  // Breaks if a failed store write fails the call, loses the sentence, or
+  // stops the round moving on.
+  it.each([
+    {
+      tool: 'pass_round',
+      looks: [passOf(1)],
+      text: shownText,
+      shows: true,
+    },
+    {
+      tool: 'send_back_round',
+      looks: [failOf(1)],
+      text: (roundId: string) =>
+        `Round ${roundId} went back to "row-w title" unanswered with 1 look to fix; the user saw nothing. Send-backs used: 1 of 2. Its next form comes back to you for review.`,
+      shows: false,
+    },
+  ])(
+    'reviewTools_AppendRejects_AddsTheNotSavedSentence: $tool',
+    async ({ tool, looks, text, shows }) => {
+      const routed = startRouted();
+      const asked = callAskRound(routed.worker, LOOK_ROUND_ARGS);
+      await flush();
+      const roundId = heldRoundId(routed);
+      failVerdictsFile(routed, 'append');
+
+      const result = await callTool(routed.presenter, tool, {
+        round_id: roundId,
+        looks,
+      });
+      await flush();
+
+      expect(result).toEqual(
+        textResult(
+          `${text(roundId)} The look verdicts were not saved (EACCES: permission denied), so they do not count toward the send-back cap.`,
+        ),
+      );
+      expect(shownIn(routed)).toEqual(shows ? [PRESENTER] : []);
+      expect(
+        asked.settled() ? payloadOf(await asked.result).outcome : null,
+      ).toBe(shows ? null : 'rework');
+      await routed.harness.stop();
+    },
+  );
+
+  // Breaks if the verdict line goes before the reviewer's changed rationale,
+  // or the changed rationale is lost.
+  it('passRound_ItemsAndLooks_VerdictFollowsTheChangedRationale', async () => {
+    const routed = startRouted();
+    callAskRound(routed.worker, LOOK_ROUND_ARGS);
+    await flush();
+    const roundId = heldRoundId(routed);
+
+    await callTool(routed.presenter, 'pass_round', {
+      round_id: roundId,
+      items: [
+        {
+          kind: 'question',
+          index: 1,
+          recommend: 2,
+          rationale: 'The title clips at small widths.',
+        },
+      ],
+      looks: [passOf(1)],
+    });
+    await flush();
+
+    const question = shownLookQuestion(routed);
+    expect({
+      recommend: question.recommend,
+      rationale: question.rationale,
+    }).toEqual({
+      recommend: 2,
+      rationale:
+        'The title clips at small widths.\n\n**Look critic:** pass — whole popup',
+    });
+    await routed.harness.stop();
+  });
+
+  // Breaks if send_back_round acts on a hold that moved to another
+  // presenter while it read the store.
+  it('sendBackRound_HoldMovesDuringTheRead_RefusesAndWritesNothing', async () => {
+    const routed = startRouted();
+    routed.chatRows.set('row-mgr2', chatRow('row-mgr2', true));
+    const asked = callAskRound(routed.worker, LOOK_ROUND_ARGS);
+    await flush();
+    const roundId = heldRoundId(routed);
+    const gate = Promise.withResolvers<void>();
+    const read = routed.harness.files.read;
+    vi.spyOn(routed.harness.files, 'read').mockImplementation(async (path) => {
+      if (path === VERDICTS_PATH) {
+        await gate.promise;
+      }
+      return read(path);
+    });
+
+    const result = callTool(routed.presenter, 'send_back_round', {
+      round_id: roundId,
+      looks: [failOf(1)],
+    });
+    await flush();
+    routed.sessions.routes.set(WORKER, { ...ROUTE, presentIn: 'row-mgr2' });
+    routed.sessions.changed();
+    await flush();
+    gate.resolve();
+
+    expect(await result).toEqual(
+      errorResult(`Round ${roundId} is held for another session's review.`),
+    );
+    expect(heldRoundId(routed)).toBe(roundId);
+    expect(asked.settled()).toBe(false);
+    vi.restoreAllMocks();
+    expect(await storedVerdicts(routed)).toEqual([]);
     await routed.harness.stop();
   });
 });

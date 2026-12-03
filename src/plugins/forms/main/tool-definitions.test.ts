@@ -22,7 +22,13 @@ describe('formsTools', () => {
       review: reviewToolDefinitions().map((each) => each.name),
     }).toEqual({
       forms: ['ask_round', 'collect_last_round'],
-      review: ['pass_round', 'answer_round', 'release_round', 'return_round'],
+      review: [
+        'pass_round',
+        'answer_round',
+        'release_round',
+        'return_round',
+        'send_back_round',
+      ],
     });
   });
 

@@ -340,7 +340,7 @@
   },
   {
     "name": "pass_round",
-    "description": "Pass a form another session's agent asked, which the app holds for your review, to the user in this session. The app sends you a message naming each held form's round id, items and recommendations; name the round in round_id. In items, change a recommendation where you know better: kind and index (1-based within that kind) name the item; recommend sets the recommended choice of a question or a finding, rationale a question's rationale, and recommend_action a finding's recommended action (send recommend too when that action has choices). Items you leave out keep the asking agent's recommendation. A recommendation shows as the item's Recommended badge, never as a picked answer: the user's form holds only the user's own answers. note draws under the form's overview. The form shows in this session headed 'Form from <session>', and the user's answers come back to you for review before the asking agent gets them (release_round or return_round). Only the session the round is held for may pass it.",
+    "description": "Pass a form another session's agent asked, which the app holds for your review, to the user in this session. The app sends you a message naming each held form's round id, items and recommendations; name the round in round_id. In items, change a recommendation where you know better: kind and index (1-based within that kind) name the item; recommend sets the recommended choice of a question or a finding, rationale a question's rationale, and recommend_action a finding's recommended action (send recommend too when that action has choices). Items you leave out keep the asking agent's recommendation. A recommendation shows as the item's Recommended badge, never as a picked answer: the user's form holds only the user's own answers. note draws under the form's overview. The form shows in this session headed 'Form from <session>', and the user's answers come back to you for review before the asking agent gets them (release_round or return_round). Only the session the round is held for may pass it. A form holding a question with a look field needs looks, one entry per look question with the look critic's verdict. A fail is refused while that look has send-backs left: send the form back with send_back_round instead. Once a look has used its 2 send-backs, a fail passes, and the critic's verdict and checklist show under the item's rationale for the user to judge.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -396,13 +396,52 @@
         "note": {
           "type": "string",
           "description": "A short note for the user, drawn under the form's overview. Inline markdown only."
+        },
+        "looks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "index",
+              "verdict",
+              "regions"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The look question's 1-based number among the form's questions."
+              },
+              "verdict": {
+                "type": "string",
+                "enum": [
+                  "pass",
+                  "fail"
+                ],
+                "description": "The look critic's verdict."
+              },
+              "regions": {
+                "type": "string",
+                "description": "The critic's REGIONS line, as it wrote it."
+              },
+              "checklist": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Each defect the critic found, one per entry; required on a fail."
+              }
+            }
+          },
+          "description": "The look critic's verdict for each question with a look field, one entry each."
         }
       }
     }
   },
   {
     "name": "answer_round",
-    "description": "Answer a form held for your review yourself, in place of the user. In answers, send one entry for every question and finding: kind and index (1-based within that kind) name the item, and entry is its answer as the form's saved body holds it — a question {choice, notes?}, a finding {choice, action, notes?} with choice 0 for an action picked alone, or {not_applicable: true}. The asking agent's call returns your answers at once, marked answered_by: reviewer, and the user sees no form. A call that leaves any item unanswered is refused, and so is a form with an item whose choice approves an action, which is the user's alone: never fill an answer in the user's form. To leave items to the user, pass the form with pass_round and send your pick for each item you are sure of as its recommendation. The review message says which questions you may answer.",
+    "description": "Answer a form held for your review yourself, in place of the user. In answers, send one entry for every question and finding: kind and index (1-based within that kind) name the item, and entry is its answer as the form's saved body holds it — a question {choice, notes?}, a finding {choice, action, notes?} with choice 0 for an action picked alone, or {not_applicable: true}. The asking agent's call returns your answers at once, marked answered_by: reviewer, and the user sees no form. A call that leaves any item unanswered is refused, and so is a form with an item whose choice approves an action, which is the user's alone: never fill an answer in the user's form. To leave items to the user, pass the form with pass_round and send your pick for each item you are sure of as its recommendation. The review message says which questions you may answer. A form holding a question with a look field is refused too: run the look critic, then call pass_round or send_back_round.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -506,6 +545,68 @@
             }
           },
           "description": "Your callouts, one per item you question."
+        }
+      }
+    }
+  },
+  {
+    "name": "send_back_round",
+    "description": "Send a form held for your review back to the asking agent unanswered, when the look critic failed one of its looks; the user sees nothing. In looks, send one entry per question with a look field with the critic's verdict, at least one a fail with its checklist. The asking agent's call returns outcome 'rework' with each failing look's checklist, its reference image paths and your note; it renders again and sends a new form, which comes back to you for review. A look is sent back at most 2 times per asking session; once a failing look's send-backs are spent, pass the form with pass_round and its fail verdict, and the user judges the look.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "round_id",
+        "looks"
+      ],
+      "properties": {
+        "round_id": {
+          "type": "string",
+          "description": "The round id from the review message."
+        },
+        "looks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "index",
+              "verdict",
+              "regions"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The look question's 1-based number among the form's questions."
+              },
+              "verdict": {
+                "type": "string",
+                "enum": [
+                  "pass",
+                  "fail"
+                ],
+                "description": "The look critic's verdict."
+              },
+              "regions": {
+                "type": "string",
+                "description": "The critic's REGIONS line, as it wrote it."
+              },
+              "checklist": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Each defect the critic found, one per entry; required on a fail."
+              }
+            }
+          },
+          "description": "The look critic's verdict for each question with a look field, one entry each.",
+          "minItems": 1
+        },
+        "note": {
+          "type": "string",
+          "description": "A note for the asking agent, returned with the rework: what to change beyond the checklists."
         }
       }
     }

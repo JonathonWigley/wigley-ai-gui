@@ -54,6 +54,7 @@ import {
   formsHeldSlot,
   type FormsService,
   type HeldRound,
+  LOOK_VERDICTS_FILE,
   type MainItemKind,
   type Round,
   SAVED_ROUNDS_FOLDER,
@@ -70,6 +71,7 @@ import {
 import { registerDemoSteps } from './demo-steps';
 import { BUILT_IN_KINDS } from './kinds/formats';
 import { createKindRegistry } from './kinds/registry';
+import { createLookVerdicts, type LookVerdicts } from './look-verdicts';
 import {
   ROUND_ANSWER_TOOL,
   ROUND_COLLECT_TOOL,
@@ -77,6 +79,7 @@ import {
   ROUND_PASS_TOOL,
   ROUND_RELEASE_TOOL,
   ROUND_RETURN_TOOL,
+  ROUND_SEND_BACK_TOOL,
 } from './mcp-wording';
 import {
   createLayoutPreview,
@@ -143,7 +146,8 @@ const PREVIEW_SAVED_ROUNDS = 20;
 // rounds through `hold`, the review hold over sessions' presenter routes,
 // which writes the rounds and the answers it holds into `held`; `agents` is
 // that service before the load wait and the layout check wrap it, for the
-// review tools. Only the agents' service reads `sendsAtOnce`.
+// review tools. Only the agents' service reads `sendsAtOnce`. `lookVerdicts`
+// is the look critic's verdict store under the home, for the review tools.
 function createForms(
   api: FormsApi,
   sessions: SessionsMainExports,
@@ -164,6 +168,7 @@ function createForms(
   presenter: AgentFormChannelPresenter<Round, FormBody>;
   flushed(): Promise<void>;
   shown(sessionId: string, signal: AbortSignal): Promise<void>;
+  lookVerdicts: LookVerdicts;
 } {
   const { services } = api;
   const store = createFolderFormStore({
@@ -173,6 +178,10 @@ function createForms(
     randomHex: services.randomHex,
     paths: services.paths,
     log: services.log,
+  });
+  const lookVerdicts = createLookVerdicts({
+    files: services.files,
+    path: services.paths.join(services.homeDir, LOOK_VERDICTS_FILE),
   });
   const loaded = store.load();
   const presenter = createAgentFormChannelPresenter({
@@ -288,6 +297,7 @@ function createForms(
     presenter,
     flushed: () => store.flushed(),
     shown: agentsShows.shown,
+    lookVerdicts,
   };
 }
 
@@ -488,6 +498,7 @@ function startOverOrigins(
     presenter,
     flushed,
     shown,
+    lookVerdicts,
   } = createForms(
     api,
     sessions,
@@ -499,7 +510,14 @@ function startOverOrigins(
     held,
     (sessionId) => [...atOnceRules].some((entry) => entry.rule(sessionId)),
   );
-  const reviewTools = createReviewTools({ service: agents, sessions, kinds });
+  const reviewTools = createReviewTools({
+    service: agents,
+    sessions,
+    kinds,
+    verdicts: lookVerdicts,
+    homeDir: api.services.homeDir,
+    clock: api.services.clock,
+  });
   api.channel.handle('openPreview', () => preview.open());
   registerDemoSteps(api.services, {
     samples,
@@ -530,12 +548,14 @@ function startOverOrigins(
         [ROUND_ANSWER_TOOL]: REVIEW_OFFLINE,
         [ROUND_RELEASE_TOOL]: REVIEW_OFFLINE,
         [ROUND_RETURN_TOOL]: REVIEW_OFFLINE,
+        [ROUND_SEND_BACK_TOOL]: REVIEW_OFFLINE,
       },
       turnRoles: {
         [ROUND_PASS_TOOL]: 'waitsOnUser',
         [ROUND_RETURN_TOOL]: 'waitsOnUser',
         [ROUND_ANSWER_TOOL]: 'reports',
         [ROUND_RELEASE_TOOL]: 'reports',
+        [ROUND_SEND_BACK_TOOL]: 'reports',
       },
     },
   );

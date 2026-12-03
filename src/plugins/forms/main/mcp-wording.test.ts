@@ -9,15 +9,17 @@ import {
   type AnswersPayload,
   type FormBody,
   RoundError,
+  type RoundRework,
 } from '../contract';
 import { BUILT_IN_KINDS } from './kinds/formats';
 import { pollKind } from './kinds/poll-kind.test-support';
-import { roundErrorText } from './mcp-wording';
+import { roundErrorText, roundPayload } from './mcp-wording';
 import {
   parseRound,
   readFormBody,
   recommendedBody,
   requireKnownLayouts,
+  reworkResult,
 } from './round';
 import { autoAnsweredPayload, createRoundType } from './round-type';
 import { formsTools, reviewToolDefinitions } from './tool-definitions';
@@ -684,6 +686,19 @@ interface PayloadRow {
   expected: object;
 }
 
+const REWORK: RoundRework = {
+  items: [
+    {
+      index: 2,
+      title: 'Shop popup',
+      checklist: ['Title clipped', 'Footer misaligned'],
+      references: ['/refs/shop.png'],
+    },
+  ],
+  note: 'Keep the colours.',
+  send_backs: { used: 1, of: 2 },
+};
+
 const PAYLOAD_ROWS: PayloadRow[] = [
   // With no other finished form waiting (finishedWaiting 0), next adds
   // nothing.
@@ -966,6 +981,31 @@ const PAYLOAD_ROWS: PayloadRow[] = [
       answers: [],
       findings: [],
       notices: [NOTICE_RESULT],
+    },
+  },
+  // Breaks if a rework carries answers, drops or moves its rework, or reads
+  // as the reviewer's answers.
+  {
+    name: 'a rework',
+    payload: () =>
+      roundPayload(BUILT_IN_KINDS, reworkResult(BUILT_IN_KINDS, REWORK), {
+        formId: 'round-1',
+        finishedWaiting: 0,
+      }),
+    expected: {
+      outcome: 'rework',
+      round_id: 'round-1',
+      summary:
+        'The reviewer sent this form back unanswered; the user saw none of it.',
+      next:
+        'Fix each item in rework against its checklist and reference images, ' +
+        'render it again, then send the form again with ask_round. If this ' +
+        'came back from ask_round for a form you had just sent, that form ' +
+        'was not opened: send it again too.',
+      answers: [],
+      findings: [],
+      notices: [],
+      rework: REWORK,
     },
   },
 ];

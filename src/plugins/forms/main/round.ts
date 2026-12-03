@@ -49,7 +49,8 @@ export type RoundReason =
   | { kind: 'handedBack'; heading: string } // an earlier round's answers
   | { kind: 'notShown'; heading: string; blockingHeading: string | null }
   | { kind: 'open'; heading: string } // returned at once, the form still open
-  | { kind: 'noRound' };
+  | { kind: 'noRound' }
+  | { kind: 'rework'; rework: unknown }; // sent back by the reviewer unanswered
 
 // A round call's result as records. `results` holds each registered kind's
 // results by kind id, index-parallel with that kind's items; a kind with no
@@ -424,6 +425,21 @@ export function openResult(
   return {
     outcome: 'open',
     reason: { kind: 'open', heading: round.heading },
+    results: Object.fromEntries(kinds.map((kind) => [kind.spec.id, []])),
+    note: '',
+    answeredBy: 'user',
+  };
+}
+
+// A round a reviewer sent back unanswered with `rework`: no answers, whatever
+// its draft holds.
+export function reworkResult(
+  kinds: readonly MainItemKind[],
+  rework: unknown,
+): RoundResult {
+  return {
+    outcome: 'rework',
+    reason: { kind: 'rework', rework },
     results: Object.fromEntries(kinds.map((kind) => [kind.spec.id, []])),
     note: '',
     answeredBy: 'user',

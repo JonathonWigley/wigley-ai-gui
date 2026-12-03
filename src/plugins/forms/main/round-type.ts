@@ -47,6 +47,7 @@ import {
   parseRound,
   readFormBody,
   requireKnownLayouts,
+  reworkResult,
 } from './round';
 
 // A finished round's copy holds each kind's `finishedEntry` of its entries
@@ -138,6 +139,8 @@ export function createRoundType(
         ),
         context,
       ),
+    reworkPayload: (_round, rework, context) =>
+      roundPayload(kinds(), reworkResult(kinds(), rework), context),
     noFormPayload: () => roundPayload(kinds(), noRoundResult(kinds()), null),
     notShownPayload: (round, blockingHeading) =>
       roundPayload(
