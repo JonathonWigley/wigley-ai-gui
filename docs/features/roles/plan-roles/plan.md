@@ -245,4 +245,6 @@ Review base: 08b4615fc
 - Fix 8bf8ffad5 (clear gate): Low, closed on commit and compile
 - Fix 372a67ce1 (M1 slot watch, M2 untag paths dropped, M3 toggle waits for restore): Medium; targeted correctness read of M1: mechanism holds, NEEDS FIXES with 2 determined (seed test row; pre-existing sessionCleared forget drops a fresh process's note), both applied
 - Merge 28fa44848 of origin/main 1bc43f889 (stop hold): outside the review range; the resting held-send test gained a release row; covered by the test gate
+- Fix e31ae9442 (M1 read findings; pinned rules name their folder): Low, closed on commit and compile; tests at the gate
 ### Test gate
+- Full npm test at e31ae9442 (whole suite: the run changes chat's send path, managers and the agent plugin): 23098 of 23100 pass; the 2 failures are node-files watch_TempFileEvent timing rows (src/main/files, untouched by the run), which fail on a different row each full run and pass 73/73 alone; follow-up per Work Harness. Typecheck and lint clean. ai: check_roles.py exits 0, and 1 on a ghost skillOverride (E7).
