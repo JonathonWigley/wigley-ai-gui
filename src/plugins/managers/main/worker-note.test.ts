@@ -23,4 +23,14 @@ describe('workerNote', () => {
     });
     expect(fixedNote).not.toContain('Rules from');
   });
+
+  // Breaks if a later edit puts back the claim that a manager sends a form back: no manager tool does.
+  it('workerNote_FormLine: states what the manager does with a form, without claiming a send back', () => {
+    const note = workerNote({ title: 'Docs', rowId: 'row-m', rules: '' });
+
+    expect(note).toContain(
+      '- Your forms go to "Docs" first. It may answer them or pass them to the user. To send a look back, it recommends the form\'s send-back choice and posts its reasons to you.',
+    );
+    expect(note).not.toContain('send them back');
+  });
 });

@@ -8,7 +8,7 @@ export function workerNote(manager: {
   const { title, rowId, rules } = manager;
   const noteLines = [
     `You are a worker of the manager session "${title}" (row ${rowId}). These rules hold through clears and compaction:`,
-    `- Your forms go to "${title}" first. It may answer them, pass them to the user, or send them back.`,
+    `- Your forms go to "${title}" first. It may answer them or pass them to the user. To send a look back, it recommends the form's send-back choice and posts its reasons to you.`,
     `- Send your questions, blockers and results to "${title}" with chatroom_post, to: ["${title}"]. Address no other manager.`,
     `- A post or message from "${title}" arrives in your chat, also mid-turn. Act on it as your manager's instruction.`,
     '- Your subagents post only to you. Say so in every subagent prompt.',
