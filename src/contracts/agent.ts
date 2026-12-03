@@ -66,11 +66,13 @@ export interface MessageNotice {
 // What the user sends: `images` go before `text`, in order; either may be
 // empty. A message with `notice` is one the app sends on another's behalf:
 // chat frames its text in a notice block, and `notice` never reaches the
-// harness.
+// harness. `byUser` marks the user's own words another plugin sends, such as a
+// form's answers: a held row takes it at once (`ChatMainExports.hold`).
 export interface UserMessage {
   text: string;
   images: ChatImage[];
   notice?: MessageNotice;
+  byUser?: true;
 }
 
 // What started a compaction: `app`, the app called `AgentProcess.compact()`; `manual`, the user sent `/compact`;

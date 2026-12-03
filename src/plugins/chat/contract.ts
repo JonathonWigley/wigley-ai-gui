@@ -371,6 +371,15 @@ export interface ChatSessionInfo {
   // Some `addNoticeHiding` reader still registered says the row hides
   // notices: its page draws no notice block. Not saved.
   hidesNotices: boolean;
+  // The messages waiting on the row's hold (`ChatMainExports.hold`), oldest
+  // first; null while no hold is up. Not saved.
+  held: readonly HeldMessage[] | null;
+}
+
+// A message waiting on a held row: its notice's summary, else the first line
+// of its text cut to 60 characters.
+export interface HeldMessage {
+  summary: string;
 }
 
 // What the slots add up to for one session.
@@ -700,7 +709,9 @@ export type HistoryLoad =
 // process, and `turnFinished` carries the number of the turn it ends; a working stretch with no idle between harness turns is one turn.
 // `agentEvent`'s `turnStarted` and `turnEnded` report the harness stream
 // instead, replays included. A listener reading `chatSessionSlot` finds the new
-// `activity` and a current `activeTime`.
+// `activity` and a current `activeTime`. `turnFinished`'s `stopped` is true
+// when the user's interrupt stopped the running turn that ended idle; false for
+// every other end, `rested` included.
 // `noticeSent`: once per row and notice id in the app run, at the first `send`,
 // `sendIntoTurn` or `sendForReview` call carrying it, its `oweNotice`, or a
 // send prefix delivering it unowed.
@@ -753,7 +764,12 @@ export interface ChatMainEvents extends EventShape {
   sessionArchived: { hostSessionId: string; archived: boolean };
   messageSent: { sessionId: string; entryId: string };
   turnStarted: { sessionId: string; turn: number };
-  turnFinished: { sessionId: string; how: 'idle' | 'rested'; turn: number };
+  turnFinished: {
+    sessionId: string;
+    how: 'idle' | 'rested';
+    turn: number;
+    stopped: boolean;
+  };
   noticeSent: { sessionId: string; notice: MessageNotice };
   noticeTakenIn: { sessionId: string; noticeId: string };
 }
@@ -852,7 +868,8 @@ export interface ChatMainExports {
   // stops holding while the call waits, and once chat stops.
   loadHistory(sessionId: string): Promise<HistoryLoad>;
   // Sends as the composer does: queued while the session's turn or compaction
-  // runs, and an idle send can be held by a send gate.
+  // runs, and an idle send can be held by a send gate. While the row is held
+  // (`hold`) it waits there and resolves at once.
   // Rejects for a session chat does not hold, the layout preview included.
   send(sessionId: string, message: UserMessage): Promise<void>;
   // While the session's turn runs, writes `message` to the agent at once, so
@@ -861,8 +878,9 @@ export interface ChatMainExports {
   // Resolves true once the agent confirms it queued or took in the message,
   // false once it drops it, its process ends, or its harness reports no
   // lifecycle to confirm it. With no turn running, while a compaction runs or a
-  // hold is up, or when the write fails (logged), it writes and queues nothing
-  // and resolves false: chat never writes the message late. A line the agent
+  // hold is up, while the row is held (`hold`), or when the write fails
+  // (logged), it writes and queues nothing and resolves false: chat never writes
+  // the message late. A line the agent
   // already holds may still fold into the turn after a caller's timeout, or run
   // as a turn of its own after an interrupt. Rejects for a session chat does
   // not hold at the call; resolves false for one that closes while the call
@@ -878,11 +896,25 @@ export interface ChatMainExports {
   // its process ended or its row cleared comes back nowhere, neither queue nor
   // box: the user holds the round. `send`'s refusals reject, and so does a
   // session chat does not hold at the call; one that closes while the call
-  // waits on its attach resolves null.
+  // waits on its attach resolves null. While the row is held (`hold`) the
+  // message waits there, and the call settles only after `release` sends it.
   sendForReview(
     sessionId: string,
     message: UserMessage,
   ): Promise<number | null>;
+  // Holds what other plugins send the row until `release`: `send` and
+  // `sendForReview` wait in the row's hold, oldest first, and `sendIntoTurn`
+  // resolves false. A message with `byUser` and the page's own sends pass at
+  // once. No send prefix leads a message to the held row, and
+  // `ChatSessionInfo.held` lists the waiting messages. The row's close or
+  // process end drops them, each waiting `sendForReview` resolving null, and
+  // ends the hold; a `/clear` keeps both. A row already held changes nothing.
+  // Throws for a session chat does not hold.
+  hold(sessionId: string): void;
+  // Ends the row's hold and sends its waiting messages oldest first, each
+  // through the call that queued it and each started before the next; resolves
+  // with how many it sent. Resolves null, doing nothing, for a row not held.
+  release(sessionId: string): Promise<number | null>;
   // Sets a control of a session chat holds as the user's pick in the chat picker does. A row whose process runs:
   // as the channel's setControl, its throws included, and the pick is the user's once a controls report holds it.
   // A row with no running process: sets the control's value in chat.controls and keeps the value as a confirmed

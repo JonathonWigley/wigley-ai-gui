@@ -62,6 +62,7 @@ const SESSION: ChatSessionState = {
   headless: false,
   userStopped: false,
   hidesNotices: false,
+  held: null,
 };
 
 const notice = (id: string): ChatEntry => ({

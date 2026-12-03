@@ -62,6 +62,7 @@ import {
   type SessionCloseReason,
   type SessionOrigin,
 } from '../contract';
+import { HELD_SUMMARY_MAX } from './delivery-holds';
 import { chatHarnessesOfRegistry } from './lookups.test-support';
 import { OPEN_SESSIONS_FILE } from './open-sessions';
 import { addDriveActions, chatMainPart, createHarnessFollower } from './start';
@@ -1028,6 +1029,196 @@ describe('chat main part', () => {
           : [{ sessionId: row.target, notice: row.notice }],
       );
       expect(chat.starts.count).toBe(2);
+    },
+  );
+
+  // Breaks if a held row lets another plugin's message through, holds the
+  // user's own words, or loses a waiting message at release.
+  it.each<{
+    sender: string;
+    send: (chat: ReturnType<typeof startChatPart>) => Promise<unknown>;
+    // `waits`: written at release; `passes`: written at once; `refused`:
+    // never written.
+    outcome: 'waits' | 'passes' | 'refused';
+    resolvesWhileHeld: unknown;
+  }>([
+    {
+      sender: 'the send export',
+      send: (chat) => chat.exports.send('row-1', { text: 'hi', images: [] }),
+      outcome: 'waits',
+      resolvesWhileHeld: undefined,
+    },
+    {
+      sender: 'the sendIntoTurn export',
+      send: (chat) =>
+        chat.exports.sendIntoTurn('row-1', { text: 'hi', images: [] }),
+      outcome: 'refused',
+      resolvesWhileHeld: false,
+    },
+    {
+      sender: 'the sendForReview export',
+      send: (chat) =>
+        chat.exports.sendForReview('row-1', { text: 'hi', images: [] }),
+      outcome: 'waits',
+      resolvesWhileHeld: 'pending',
+    },
+    {
+      sender: 'the send export marked byUser',
+      send: (chat) =>
+        chat.exports.send('row-1', { text: 'hi', images: [], byUser: true }),
+      outcome: 'passes',
+      resolvesWhileHeld: undefined,
+    },
+    {
+      sender: "the page's send",
+      send: async (chat) =>
+        chat.invoke('send', 'row-1', { text: 'hi', images: [] }),
+      outcome: 'passes',
+      resolvesWhileHeld: undefined,
+    },
+    {
+      sender: "an agent's sendTo",
+      send: async (chat) =>
+        chat.part.commands.sendTo({
+          arg: { sessionId: 'row-1', text: 'hi' },
+          callerSessionId: 'row-2',
+        }),
+      outcome: 'waits',
+      resolvesWhileHeld: undefined,
+    },
+  ])(
+    'a held row: $sender $outcome',
+    async ({ send, outcome, resolvesWhileHeld }) => {
+      const chat = startChatPart();
+      for (let opened = 0; opened < 2; opened++) {
+        chat.invoke('start', {
+          projectDir: '/p',
+          harness: 'claude',
+          profile: 'work',
+        });
+      }
+      await flushMicrotasks();
+      chat.exports.hold('row-1');
+      let result: unknown = 'pending';
+
+      void send(chat).then((value) => {
+        result = value;
+      });
+      await flushMicrotasks();
+
+      const released = outcome === 'waits' ? 1 : 0;
+      const passed = outcome === 'passes' ? 1 : 0;
+
+      expect(result).toEqual(resolvesWhileHeld);
+      expect(chat.processSends).toHaveBeenCalledTimes(passed);
+      expect(await chat.exports.release('row-1')).toBe(released);
+      expect(chat.processSends).toHaveBeenCalledTimes(passed + released);
+    },
+  );
+
+  // Breaks if release reorders the waiting messages, a held message's notice
+  // waits for its delivery, or `held` lists the wrong summaries.
+  it('hold_ThreeMessagesWait_ListsThemAndReleasesThemOldestFirst', async () => {
+    const chat = startChatPart();
+    chat.invoke('start', {
+      projectDir: '/p',
+      harness: 'claude',
+      profile: 'work',
+    });
+    await flushMicrotasks();
+    const longLine = 'x'.repeat(HELD_SUMMARY_MAX + 5);
+    const heldOf = () =>
+      chat.sessionsInSlots().find((info) => info.sessionId === 'row-1')?.held;
+
+    chat.exports.hold('row-1');
+    expect(heldOf()).toEqual([]);
+    await chat.exports.send('row-1', {
+      text: 'first-message',
+      images: [],
+      notice: PLANNER_NOTICE,
+    });
+    void chat.exports.sendForReview('row-1', {
+      text: `\n${longLine}\nsecond-message`,
+      images: [],
+    });
+    await chat.exports.send('row-1', { text: 'third-message', images: [] });
+
+    expect(heldOf()).toEqual([
+      { summary: PLANNER_NOTICE.summary },
+      { summary: `${'x'.repeat(HELD_SUMMARY_MAX - 1)}…` },
+      { summary: 'third-message' },
+    ]);
+    expect(chat.noticesSent()).toEqual([
+      { sessionId: 'row-1', notice: PLANNER_NOTICE },
+    ]);
+    expect(chat.processSends).not.toHaveBeenCalled();
+    expect(await chat.exports.release('row-1')).toBe(3);
+    expect(heldOf()).toBeNull();
+    const markers = ['first-message', 'second-message', 'third-message'];
+    expect(
+      chat.processSends.mock.calls.map(([message]) =>
+        markers.find((marker) =>
+          (message as UserMessage).text.includes(marker),
+        ),
+      ),
+    ).toEqual(markers);
+    expect(await chat.exports.release('row-1')).toBeNull();
+  });
+
+  // Breaks if a close or a process end leaves a held review hanging, or a
+  // clear drops the hold.
+  it.each<{
+    end: string;
+    endHold: (chat: ReturnType<typeof startChatPart>) => Promise<unknown>;
+    review: number | null | 'pending';
+    held: unknown;
+  }>([
+    {
+      end: 'the row closes',
+      endHold: async (chat) =>
+        chat.listeners.get('sessions.closed')?.({ sessionId: 'row-1' }),
+      review: null,
+      held: undefined,
+    },
+    {
+      end: 'the process ends',
+      endHold: async (chat) =>
+        chat.processEvents[0].ended({ code: 0, error: null }),
+      review: null,
+      held: null,
+    },
+    {
+      end: 'the row clears',
+      endHold: (chat) => chat.exports.clear('row-1'),
+      review: 'pending',
+      held: [{ summary: 'review me' }],
+    },
+  ])(
+    'a held review when $end settles $review',
+    async ({ endHold, review, held }) => {
+      const chat = startChatPart();
+      chat.invoke('start', {
+        projectDir: '/p',
+        harness: 'claude',
+        profile: 'work',
+      });
+      await flushMicrotasks();
+      chat.exports.hold('row-1');
+      let taken: number | null | 'pending' = 'pending';
+      void chat.exports
+        .sendForReview('row-1', { text: 'review me', images: [] })
+        .then((turn) => {
+          taken = turn;
+        });
+
+      await endHold(chat);
+      await flushMicrotasks();
+
+      expect(taken).toBe(review);
+      expect(
+        chat.sessionsInSlots().find((info) => info.sessionId === 'row-1')?.held,
+      ).toEqual(held);
+      expect(chat.processSends).not.toHaveBeenCalled();
     },
   );
 

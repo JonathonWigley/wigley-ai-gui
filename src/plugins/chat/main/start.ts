@@ -61,6 +61,7 @@ import { createAccounts } from './accounts';
 import { createArchivedSessions } from './archived-sessions';
 import { type ChatSessions, createChatSessions } from './chat-sessions';
 import { createChatSlots } from './chat-slots';
+import { createDeliveryHolds } from './delivery-holds';
 import { askFixturePermission } from './fixtures';
 import { createFolderChoices } from './folder-choices';
 import {
@@ -435,6 +436,21 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       paths: services.paths,
     });
     harnessFollower.follow(chat);
+    // What other plugins send a held row waits there; the page's sends do not
+    // pass through it.
+    const deliveryHolds = createDeliveryHolds({
+      send: (sessionId, message) => chat.send(sessionId, message),
+      sendIntoTurn: (sessionId, message) =>
+        chat.sendIntoTurn(sessionId, message),
+      startForReview: (sessionId, message) =>
+        chat.startForReview(sessionId, message),
+      oweNotice: (sessionId, notice) => chat.oweNotice(sessionId, notice),
+      setHeld: (sessionId, held) => chat.setHeld(sessionId, held),
+      log: services.log,
+    });
+    chat.onRowEnded(({ sessionId, how }) =>
+      deliveryHolds.end(sessionId, how === 'rested'),
+    );
     registerDemoSteps(services, { chat });
     const namer = sessions.addProjectNamer(
       (projectDir) =>
@@ -721,16 +737,21 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         restored.then(() => chat.loadHistoryWhenReadable(sessionId)),
       send: async (sessionId, message) => {
         requireHeld(sessionId);
-        return chat.send(sessionId, message);
+        return deliveryHolds.send(sessionId, message);
       },
       sendIntoTurn: async (sessionId, message) => {
         requireHeld(sessionId);
-        return chat.sendIntoTurn(sessionId, message);
+        return deliveryHolds.sendIntoTurn(sessionId, message);
       },
       sendForReview: async (sessionId, message) => {
         requireHeld(sessionId);
-        return chat.sendForReview(sessionId, message);
+        return deliveryHolds.sendForReview(sessionId, message);
       },
+      hold: (sessionId) => {
+        requireHeld(sessionId);
+        deliveryHolds.hold(sessionId);
+      },
+      release: (sessionId) => deliveryHolds.release(sessionId),
       pickControl: (sessionId, controlId, value) =>
         chat.pickControl(sessionId, controlId, value),
       clear: async (sessionId) => {
@@ -806,7 +827,8 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       commands: {
         // Sends as chat's own send does, so it queues behind a running turn;
         // an agent's run opens the text with the frame line naming its
-        // session and carries a `note` notice from it. It never runs an app
+        // session and carries a `note` notice from it, and waits on a held
+        // row as the `send` export's message does. It never runs an app
         // slash command.
         sendTo: async ({ arg, callerSessionId }) => {
           const { sessionId, text } = arg;
@@ -824,7 +846,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
             return;
           }
           const from = senderDisplayNameOf(callerSessionId);
-          await chat.send(sessionId, {
+          await deliveryHolds.send(sessionId, {
             text: frameAgentMessage(escapedSenderName(from), text),
             images: [],
             notice: {
@@ -856,6 +878,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
               },
               () => toolCallers.stop(),
               () => accounts.cancelRunning(),
+              () => deliveryHolds.endAll(),
             ],
             (step) => step(),
           );

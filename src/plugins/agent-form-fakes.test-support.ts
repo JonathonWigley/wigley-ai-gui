@@ -91,6 +91,7 @@ export function chatRow(sessionId: string, running: boolean): ChatSessionInfo {
     headless: false,
     userStopped: false,
     hidesNotices: false,
+    held: null,
   };
 }
 

@@ -32,6 +32,7 @@ function info(
     headless: false,
     userStopped: false,
     hidesNotices: false,
+    held: null,
   };
 }
 

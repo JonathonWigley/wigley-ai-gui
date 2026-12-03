@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- Stopping a manager's turn now holds everything its workers send it until you say it can move on: the card reads `held · N waiting` with a Move on button, and the manager answers you first, then asks.
+
 ## 1.35.0 — 2026-12-03
 
 ### Changed

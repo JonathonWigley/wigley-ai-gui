@@ -16,8 +16,9 @@ export interface ChatFormWakeTarget {
   ): Promise<number | null>;
 }
 
-// Sends each message as a user message to a session chat owns; any other
-// session gets nothing. A send that rejects is logged. A wake goes into the
+// Sends each message as a user message to a session chat owns, marked
+// `byUser` since it carries the user's answers; any other session gets
+// nothing. A send that rejects is logged. A wake goes into the
 // running turn, or starts a turn when none runs, and reports whether a turn
 // took it in. A message sent before the answers goes into the running turn,
 // so the agent takes it in with them.
@@ -31,7 +32,11 @@ export function createChatFormWake(
         return false;
       }
       try {
-        const turn = await chat.sendForReview(sessionId, { text, images: [] });
+        const turn = await chat.sendForReview(sessionId, {
+          text,
+          images: [],
+          byUser: true,
+        });
         return turn !== null;
       } catch (error) {
         log(`form wake not sent to ${sessionId}: ${errorText(error)}`);
@@ -43,7 +48,11 @@ export function createChatFormWake(
         return false;
       }
       try {
-        return await chat.sendIntoTurn(sessionId, { text, images: [] });
+        return await chat.sendIntoTurn(sessionId, {
+          text,
+          images: [],
+          byUser: true,
+        });
       } catch (error) {
         log(`form message not sent to ${sessionId}: ${errorText(error)}`);
         return false;

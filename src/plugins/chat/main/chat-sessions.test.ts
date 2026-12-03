@@ -352,6 +352,7 @@ function keptSessionInfo(rowId: string): ChatSessionInfo {
     headless: false,
     userStopped: false,
     hidesNotices: false,
+    held: null,
   };
 }
 
@@ -1023,6 +1024,7 @@ describe('createChatSessions', () => {
         headless: false,
         userStopped: false,
         hidesNotices: false,
+        held: null,
       },
     ]);
     expect(test.sent('sessionRunning')).toEqual([{ sessionId: ROW_ID }]);
@@ -9807,6 +9809,45 @@ describe('createChatSessions send prefix', () => {
     });
   });
 
+  // Breaks if a held row's message or the agent's own turn takes the owed
+  // texts, or the texts stay held once the hold ends.
+  it.each([
+    {
+      given: 'a send',
+      act: (test: Silent) => test.chat.send(ROW_ID, { text: 'hi', images: [] }),
+      writtenWhileHeld: ['hi'],
+    },
+    {
+      given: "the agent's own turn",
+      act: async (test: Silent) => {
+        test.processes[0].events.activity('working');
+        test.processes[0].events.activity('idle');
+      },
+      writtenWhileHeld: [],
+    },
+  ])('sendPrefix_HeldRow_OwedUntilTheHoldEnds: $given', async (row) => {
+    const test = await startedSilent();
+    const note = owedText('NOTE');
+    test.chat.addSendPrefix(note.read);
+    test.chat.setHeld(ROW_ID, []);
+
+    await row.act(test);
+    await flush();
+    const writtenWhileHeld = test.written.map(({ text }) => text);
+    test.chat.setHeld(ROW_ID, null);
+    await test.chat.send(ROW_ID, { text: 'again', images: [] });
+
+    expect({
+      writtenWhileHeld,
+      last: test.written.at(-1)?.text,
+      delivered: note.counts.delivered,
+    }).toEqual({
+      writtenWhileHeld: row.writtenWhileHeld,
+      last: 'NOTE\n\nagain',
+      delivered: 1,
+    });
+  });
+
   it('sendPrefix_ReaderThrows_LoggedAndOthersStillWrite', async () => {
     const test = await startedSilent();
     test.chat.addSendPrefix(() => {
@@ -10983,9 +11024,10 @@ describe('createChatSessions message and turn events', () => {
     how: 'idle' | 'rested',
     turn: number,
     activeTime: ActiveTime,
+    stopped = false,
   ) => ({
     event: 'turnFinished',
-    data: { sessionId: ROW_ID, how, turn },
+    data: { sessionId: ROW_ID, how, turn, stopped },
     activity: 'idle',
     activeTime,
   });
@@ -11022,6 +11064,50 @@ describe('createChatSessions message and turn events', () => {
       case: '/clear mid-turn',
       act: (test) => test.chat.clear(ROW_ID),
       rest: [finishedHeard('rested', 1, { totalMs: 3000, since: null })],
+    },
+    {
+      case: 'an interrupt, then idle',
+      act: (test) => {
+        test.chat.interrupt(ROW_ID);
+        test.activity('idle');
+      },
+      rest: [finishedHeard('idle', 1, { totalMs: 3000, since: null }, true)],
+    },
+    {
+      case: 'an interrupt, then the exit',
+      act: (test) => {
+        test.chat.interrupt(ROW_ID);
+        test.process.events.ended({ code: 1, error: 'gone' });
+      },
+      rest: [finishedHeard('rested', 1, { totalMs: 3000, since: null })],
+    },
+    {
+      case: 'an interrupted turn, then a turn of its own',
+      act: (test) => {
+        test.chat.interrupt(ROW_ID);
+        test.activity('idle');
+        test.activity('working');
+        test.activity('idle');
+      },
+      rest: [
+        finishedHeard('idle', 1, { totalMs: 3000, since: null }, true),
+        startedHeard(2, { totalMs: 3000, since: 5000 }),
+        finishedHeard('idle', 2, { totalMs: 3000, since: null }),
+      ],
+    },
+    {
+      case: 'an interrupt while idle, then a turn',
+      act: (test) => {
+        test.activity('idle');
+        test.chat.interrupt(ROW_ID);
+        test.activity('working');
+        test.activity('idle');
+      },
+      rest: [
+        finishedHeard('idle', 1, { totalMs: 3000, since: null }),
+        startedHeard(2, { totalMs: 3000, since: 5000 }),
+        finishedHeard('idle', 2, { totalMs: 3000, since: null }),
+      ],
     },
     {
       case: 'two turns',
@@ -11145,7 +11231,12 @@ describe('createChatSessions message and turn events', () => {
     test.harness.processes[0].events.activity('idle');
 
     expect(emittedOf(test, 'turnFinished')).toEqual([
-      { sessionId: test.chat.sessions()[0].sessionId, how: 'idle', turn: 1 },
+      {
+        sessionId: test.chat.sessions()[0].sessionId,
+        how: 'idle',
+        turn: 1,
+        stopped: false,
+      },
     ]);
   });
 

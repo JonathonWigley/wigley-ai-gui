@@ -371,6 +371,17 @@ interview on 2026-10-23; this file is the record of both.
     row closes or clears, its write into the turn throws, or its queued row leaves the queue unsent (returned to the box or removed). The call rejects for a session chat does not hold at the call (`send`'s refusals), and resolves null when the row closes while the call waits on its attach. A message whose call resolved null because the agent dropped it, its process ended or its row cleared comes back nowhere, neither queue nor box: the user holds the round (a drop logs `sent message <id> dropped: its review went to the user`); an interrupt or pull-back of a review row with no notice returns it to the box. A message the CLI takes
     in at a turn's tail and runs as a turn of its own keeps the same number: the row shows working while any message
     it wrote is still open (claude-stream.md § Message lifecycle), so no `idle` crossing comes between the two.
+  - **Delivery hold**: another plugin can hold a row's deliveries (`hold`, `main/delivery-holds.ts`); managers holds a
+    manager the user stopped. While the hold is up, every `send`, `sendForReview` and agent `chat.sendTo` to the row
+    waits in the hold, `send` resolving at once and `sendForReview` once the message is released and taken in;
+    `sendIntoTurn` resolves false, so a caller that falls back to `send` waits too. A message marked as the user's own
+    (`UserMessage.byUser`: a form's answers) and the page's own sends pass at once. The hold publishes one summary per
+    waiting message, oldest first, as `ChatSessionInfo.held` (the notice's summary, else the first line cut to 60
+    characters), null while no hold is up, and send prefixes stay owed while it is up. `release` ends it and delivers
+    each message in order, a review's start awaited before the next; it resolves with the count, or null when no hold
+    was up. A close or a process end drops the hold: each plain message is logged and dropped, each review settles
+    null. A clear keeps it. `turnFinished` carries `stopped`, true when the turn ended idle after the user interrupted
+    it.
   - **Send prefix**: a plugin that owes a row text which should lead the row's next turn, not start a turn of its
     own, registers a reader through `addSendPrefix` (managers' link notes, the chatroom's owed posts). At each write
     that starts a turn — an idle `send` once its gates let it through, the next queued message at a turn's end, a

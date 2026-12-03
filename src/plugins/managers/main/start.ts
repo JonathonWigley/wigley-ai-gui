@@ -82,6 +82,7 @@ import {
   type ManagersFile,
 } from './managers-store';
 import { withNotice, withTakenIn } from './notifications';
+import { createMoveOnTool, MOVE_ON, MOVE_ON_TOOLS } from './move-on-tool';
 import { createReviewReminder } from './review-reminder';
 import { createRulesTool, RULES_TOOLS, SET_WORKER_RULES } from './rules-tool';
 import { managersSelfTestScript } from './selftest-script';
@@ -591,6 +592,31 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       { mainAgentOnly: true, turnRoles: { [SET_WORKER_RULES]: 'reports' } },
     );
 
+    // Ends the hold a user's stop put on a real manager, its waiting deliveries sent oldest first; null when no hold
+    // was up.
+    const moveOn = async (managerId: string): Promise<number | null> => {
+      const delivered = await chat.release(managerId);
+      log(
+        delivered === null
+          ? `move on: ${titleOf(managerId)} not held`
+          : `moved on: ${titleOf(managerId)}, ${delivered} delivered`,
+      );
+      return delivered;
+    };
+
+    sessions.contributeTools(
+      MOVE_ON_TOOLS,
+      createMoveOnTool({ isManager: isRealManager, release: moveOn }),
+      { mainAgentOnly: true, turnRoles: { [MOVE_ON]: 'reports' } },
+    );
+
+    api.channel.handle('moveOn', async (rowId) => {
+      if (!isRealManager(rowId)) {
+        refuse('moveOn', `${titleOf(rowId)} is not a manager`);
+      }
+      await moveOn(rowId);
+    });
+
     api.events.on('chat.sessionOpened', (opened) => {
       const { sessionId, startedBy } = opened;
       if (startedBy === undefined || opened.ephemeral !== undefined) {
@@ -688,6 +714,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       reports.finished(event);
       reminder.finished(event);
       managerControls.finished(event);
+      // The user stopped a real manager: its workers' deliveries wait until it moves on.
+      if (event.stopped && isRealManager(event.sessionId)) {
+        chat.hold(event.sessionId);
+        log(`held on stop: ${titleOf(event.sessionId)}`);
+      }
     });
     const reportsForget = ({ sessionId }: { sessionId: string }): void =>
       reports.forget(sessionId);

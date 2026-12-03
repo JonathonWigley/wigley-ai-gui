@@ -194,6 +194,7 @@ function sessionInfo(
     headless: true,
     userStopped: false,
     hidesNotices: false,
+    held: null,
     ...session,
   };
 }

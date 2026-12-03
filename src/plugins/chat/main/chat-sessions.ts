@@ -58,6 +58,7 @@ import {
   type ChatProject,
   type ChatSessionState,
   HEADLESS_NOTE,
+  type HeldMessage,
   type HistoryLoad,
   type LaunchRequest,
   type NoticeHidingHandle,
@@ -169,6 +170,12 @@ export type RowInstructionsReader = (row: InstructionsRow) => string | null;
 export type SendPrefixReader = (row: { rowId: string }) => SendPrefix | null;
 
 export type NoticeHidingReader = (row: { rowId: string }) => boolean;
+
+// A row whose process ended live (`rested`) or that closed (`closed`).
+export interface RowEnd {
+  sessionId: string;
+  how: 'rested' | 'closed';
+}
 
 export interface ChatSessions {
   sessions(): ChatSessionState[];
@@ -384,6 +391,22 @@ export interface ChatSessions {
     sessionId: string,
     message: UserMessage,
   ): Promise<number | null>;
+  // `sendForReview`, resolving once its message is queued or written (or the
+  // call settled without either) with `taken`, which settles as
+  // `sendForReview` does; rejects where `sendForReview` does.
+  startForReview(
+    sessionId: string,
+    message: UserMessage,
+  ): Promise<{ taken: Promise<number | null> }>;
+  // Publishes the messages waiting on the row's hold as `chat.session`'s
+  // `held`; while `held` is not null no send prefix reader is asked for the
+  // row, so owed texts wait for the first write after it returns to null.
+  // Logs and does nothing for a row chat does not hold.
+  setHeld(sessionId: string, held: readonly HeldMessage[] | null): void;
+  // Calls `listener` at each row's close and at each process end of a row
+  // still open, after the events chat emits for them, until the handle is
+  // disposed. A listener that throws is logged.
+  onRowEnded(listener: (end: RowEnd) => void): Disposable;
   // Adds an app notice to the session's entries, as harness entries travel.
   notice(sessionId: string, text: string, tone: 'info' | 'error'): void;
   // Returns every queued message not sent now, then interrupts the process;
@@ -710,6 +733,9 @@ interface HeldSession {
   // when none holds (`isQueueHeldAt`). While it holds, no idle and no
   // compaction's end writes a queued row.
   interruptHold: 'interruptedTurn' | 'held' | 'agentTurn' | null;
+  // The user's interrupt stopped the running turn, which has not started
+  // again since: the idle that ends it is a stopped `turnFinished`.
+  isTurnStopped: boolean;
   // Notice id → how far the row's notice got in this app run; each step fires
   // its event once.
   messageNotices: Map<string, 'sent' | 'takenIn'>;
@@ -1294,6 +1320,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // One object per `addRowInstructions` call, in registration order.
   const rowInstructionReaders = new Set<{ read: RowInstructionsReader }>();
   const instructionListeners = createListeners<void>();
+  const rowEndListeners = createListeners<RowEnd>();
   // One object per `addSendGate` call, in registration order.
   const sendGateRegistrations = new Set<{ gate: SendGate }>();
   // One object per `addSendPrefix` call, in registration order.
@@ -1549,6 +1576,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (turnStarted && countsCrossing(session, isReplayed)) {
       session.turnCount += 1;
     }
+    if (turnStarted) {
+      session.isTurnStopped = false;
+    }
     if (turnStarted && !isReplayed) {
       deps.emit('turnStarted', { sessionId, turn: session.turnCount });
       settleReviewsAwaitingTurn(session);
@@ -1565,6 +1595,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         sessionId,
         how: 'idle',
         turn: session.turnCount,
+        stopped: session.isTurnStopped,
       });
     }
     const userIsElsewhere =
@@ -1603,6 +1634,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         sessionId: session.sessionId,
         how: 'rested',
         turn: session.turnCount,
+        stopped: false,
       });
     }
   }
@@ -2528,6 +2560,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
             ...ephemeralKeyOf(session.ephemeral),
           });
         }
+        rowEndListeners.tell({ sessionId, how: 'rested' });
       },
     };
   }
@@ -2647,6 +2680,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         headless: opening.headless,
         userStopped: false,
         hidesNotices: hidesNoticesOf(sessionId),
+        held: null,
       }),
       owned,
       hostId,
@@ -2682,6 +2716,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       wroteSinceIdle: false,
       isPrefixIntoTurnUnsettled: false,
       interruptHold: null,
+      isTurnStopped: false,
       messageNotices: new Map(),
       compactionReason: null,
       exit: null,
@@ -4243,12 +4278,20 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return entryId;
   }
 
-  // A call no queued row or written entry carries once the send returns
-  // settles null.
   async function sendForReview(
     sessionId: string,
     message: UserMessage,
   ): Promise<number | null> {
+    const { taken } = await startForReview(sessionId, message);
+    return taken;
+  }
+
+  // A call no queued row or written entry carries once the send returns
+  // settles null.
+  async function startForReview(
+    sessionId: string,
+    message: UserMessage,
+  ): Promise<{ taken: Promise<number | null> }> {
     const taken = Promise.withResolvers<number | null>();
     const review: ReviewCall = {
       settle: (turn) => {
@@ -4265,7 +4308,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (!review.isFollowed) {
       review.settle(null);
     }
-    return taken.promise;
+    return { taken: taken.promise };
   }
 
   async function sendForReviewSettled(
@@ -4413,9 +4456,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // The prefix of each reader that has a written part, in registration order;
-  // none while the texts written into a turn the agent began have not settled.
+  // none while the texts written into a turn the agent began have not settled,
+  // and none while the row is held.
   function readSendPrefixes(session: HeldSession): SendPrefix[] {
-    if (session.isPrefixIntoTurnUnsettled) {
+    if (
+      session.isPrefixIntoTurnUnsettled ||
+      session.slots.info().held !== null
+    ) {
       return [];
     }
     const prefixes: SendPrefix[] = [];
@@ -5461,6 +5508,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     returnUnsent(session);
     if (isTurnRunning(session)) {
       session.interruptHold = 'interruptedTurn';
+      session.isTurnStopped = true;
     }
     session.process?.interrupt();
   }
@@ -5596,6 +5644,24 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     send: sendMessage,
     sendIntoTurn,
     sendForReview,
+    startForReview,
+    setHeld(sessionId, heldMessages) {
+      const session = held.get(sessionId);
+      if (session === undefined) {
+        log(`setHeld for unknown session ${sessionId} ignored`);
+        return;
+      }
+      session.slots.setInfo({ held: heldMessages });
+    },
+    onRowEnded(listener) {
+      return rowEndListeners.add((end) => {
+        try {
+          listener(end);
+        } catch (error) {
+          log(`row end listener threw: ${errorText(error)}`);
+        }
+      });
+    },
     notice(sessionId, text, tone) {
       const session = held.get(sessionId);
       if (session === undefined) {
@@ -5725,6 +5791,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       fireSessionClosed(session, reason);
       drop(session);
       save();
+      rowEndListeners.tell({ sessionId, how: 'closed' });
       void afterAttach(session, () => endClosed(session));
     },
     stopAll() {
