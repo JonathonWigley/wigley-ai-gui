@@ -202,7 +202,7 @@ Critical path: 02 → 03 → 07 → 08 → 05
 - [x] [Manager card: compacting, no context meter](08-card-compacting.md) — after 03, 07
 
 ### Wave 5
-- [ ] [Doc re-read](05-doc-re-read.md) — after 01, 03, 04, 07, 08
+- [x] [Doc re-read](05-doc-re-read.md) — after 01, 03, 04, 07, 08
 
 ### Wave 6
 - [ ] [Final verification](06-final-verification.md)
@@ -218,6 +218,7 @@ Review base: d9f7d43ff
 - 04 · standard · 7f0f16816 · diff read: FlowBase.needYou, base.needYou template, managerBase needYouCount present; wave 2 tsc passed · concerns: workflow/layouts/default/layout.test.ts keeps opaque ' · 2 open' progress strings
 - 07 · hard · 3e53863ca · diff read: addChatOnly/ChatOnlyHandle/ChatSessionInfo.chatOnly/ComposerInput.chatOnly present; typecheck pass; oxfmt fixed in follow-up commit · concerns: chat-view.test harness moved to fakeTimers + settable clock (unrun); hint offset adds CodeMirror default padding 4px/6px (live check 6); transcript turn line and hub activity dock still draw on chat-only rows
 - 08 · standard · 4d0b7b02e · diff read: ManagerState compacting, ManagerCardFacts.compacting present; usage.rowLine briefBuild removed; typecheck pass · concerns: start.test compacting row unrun (activeTime assumption); managers page start.test rowParts test still passes briefBuild fixtures
+- 05 · standard · 3252bc59c · 19 stale doc lines fixed; leftovers grep (incl. Done fold) clean; ai intake README matched the tool, no ai commit needed; wigley-push landed ai main 91c90c33b (task 01 rebased) · concerns: none
 ### Contract changes
 ### Rulings
 - Preflight: app plan branch rebased onto app main da2f6b26d (agent-chat design.md conflict merged: main's notice-turns text kept, the plan's addChatOnly/chatOnly wording applied); ai plan branch rebased onto origin/main, ai review base a0717fe67 — main moved; builds on origin's latest — a stale plan line in 07 would show in its diff read · main agent
@@ -233,5 +234,7 @@ Review base: d9f7d43ff
 - 07: no onTextChange in composer-input.ts; EditorEvents.changed and boxChanged already report every edit · group 07
 - 07: status parts also skipped on chat-only rows (no part build runs) · group 07
 - 03 sign-off (user, via Work Harness #5496): look signed off as built; the Done fold and its list are removed from the Initiatives section (the side bar shows current work, not a log); Parked stays. Built by a fix subagent after 08.
+- 05: ai repo needed no doc commit (README already matched); task 01 landed on ai main via wigley-push, rebased to 91c90c33b · group 05
+- Log scan: typecheck clean; lint fails check-styles on raw px in chat.css .chat-box-compacting-hint (6px, 4px, task 07) — handed to review as a determined finding; oxlint warnings all pre-existing; oxfmt clean.
 ### Review rounds
 ### Test gate

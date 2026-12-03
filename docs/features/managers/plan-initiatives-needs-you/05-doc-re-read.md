@@ -1,6 +1,6 @@
 # 05 — Doc re-read
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · doc-only, against settled code
 Wave: 5 · Depends on: 01 (reads its committed code), 03 (reads its committed code), 04 (reads its committed code), 07 (reads its committed code), 08 (reads its committed code)
@@ -29,3 +29,5 @@ Done when: no stale line remains; both commits made; the `ai` branch is pushed t
 Commit:    one commit per repo.
 
 ## Proof
+
+Commit 3252bc59c · proof: 19 stale doc lines fixed; leftovers grep (incl. Done fold) clean; ai intake README matched the tool, no ai commit needed; wigley-push landed ai main 91c90c33b (task 01 rebased) · concerns: none
