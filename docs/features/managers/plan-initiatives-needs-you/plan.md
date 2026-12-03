@@ -43,8 +43,7 @@ Each re-run by `wigley:make` before the first subagent:
 - An `intake` write under a `DECISION_DOMAINS_ROOT` outside any git work tree writes the file without a commit or
   push (`store_git.write_and_commit`): check `git -C /private/tmp rev-parse` fails before task 06 writes there. Never
   run an `intake` write against `~/wigley-agents/domains` from this run: each write there commits and pushes `ai`.
-- Q1 (the look) is answered: `docs/features/managers/mock.md` § Initiatives section names the picked option. At plan
-  time it holds option 1, pending the user's pick.
+- Q1 (the look) is answered: cards, option 2; `docs/features/managers/mock.md` § Initiatives section holds it.
 
 ## Docs written ahead
 
@@ -71,7 +70,7 @@ manager ──intake add --title / update --waits──▶ intake.jsonl (ai tool
 main: intake-state.readLedgerShow ─▶ Initiative{…, title, waits} ─▶ managers.initiatives slot
                                                      │
 page: initiativesModel ─▶ groups answer│review│input (open ∧ waits≠null), parked, done
-        ├─ hub-sections ─▶ InitiativesInput{groups, folds} ─▶ layout.initiatives (default: rows under group heads)
+        ├─ hub-sections ─▶ InitiativesInput{groups, folds} ─▶ layout.initiatives (default: cards under group heads)
         │                   summary `<n> need you`
         └─ start.drawCard ─▶ managerCardLine{needYou} ─▶ `working · 2 need you`
 main: managerBase ─▶ FlowBase{needYou} ─▶ Manager flow tag `Managing · 2 need you`
@@ -87,7 +86,8 @@ Decisions (from Work Harness, message #5282, and the agent's Decided notices it 
 - Under-way items with nothing owed are not shown at all (Q4 option 1). Parked and Done stay as folded counts.
 - Group order answer, review, input; an empty group is left out; with none, a dim `Nothing needs you` line.
 - `N need you` replaces `N open` on the section summary, the card line and the Manager flow tag.
-- The look: option 1, rows under group heads (Q1, pending the user's pick; `mock.md` holds the spec).
+- The look: option 2, cards under group heads (Q1, the user's pick: "it gives more clarity and there shouldn't be
+  nearly as many active at a time any more"); `mock.md` § Initiatives section holds the spec.
 - From Work Harness's correction (2026-12-03): `--waits` on `add` and `update`; `close` and `drop` clear it; the
   skill marks a topic the conversation moved on from unresolved. Its "one quiet count line that opens the rest" was
   superseded by message #5282 (Q4: not shown at all); Parked and Done stay as folds.

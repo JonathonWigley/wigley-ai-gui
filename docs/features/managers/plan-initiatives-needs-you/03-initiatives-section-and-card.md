@@ -38,9 +38,9 @@ Decisions:
 - `hub-sections.ts` `initiativesInputOf`: each group's item `title` is `initiative.title ?? initiative.text`,
   `request` is `initiative.text`, `waitsText` is `initiative.waits.text`, `workers` as today. Fold items are titles
   the same way.
-- Default layout `initiatives` per `docs/features/managers/mock.md` § Initiatives section (the look the user picked in
-  Q1; at plan time option 1, rows under group heads): for each group a head (label, then its count), then each item
-  as its title (element `title` attribute = `request`) over one line — the `waitsText` when not null; else one row
+- Default layout `initiatives` per `docs/features/managers/mock.md` § Initiatives section (the user's Q1 pick, option 2,
+  cards under group heads): for each group a head (label, then its count), then each item as a card holding its
+  title (the card's `title` attribute = `request`) over one line — the `waitsText` when not null; else one row
   per worker (status dot, title, `workerChip`, `openWorker`) as today; else no line. CSS class names stay under the
   `managers-initiative…` prefix; the old label class and `not started` line go. The CSS selectors stay scoped as the
   file does now. The default layout's top comment and the `initiatives` part comment describe the new body.

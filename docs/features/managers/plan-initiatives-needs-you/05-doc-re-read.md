@@ -15,7 +15,7 @@ Decisions:
   refusal wording, column, field name, summary text and group title. Fix every stale line in place.
 - Grep both repos' docs for leftovers of the old surface: `N open`, `<n> open` (as the initiatives or card count),
   `base.open`, `not started`, `No initiatives`, `small-caps`, and fix each that describes this feature.
-- `mock.md` § Initiatives section: drop "pending the user's pick" once Q1's pick is the one built.
+- `mock.md` § Initiatives section: its values match the built CSS.
 - Commit the app docs in the app worktree and the intake README in the `ai` worktree, each by pathspec.
 Done when: no stale line remains; both commits made.
 Commit:    one commit per repo.

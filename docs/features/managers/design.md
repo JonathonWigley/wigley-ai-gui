@@ -151,9 +151,9 @@ Context are off by default (`plugins.disabled`).
 - **Initiatives** (`managers.initiatives`, summary `<n> need you`, none at 0): the initiatives that need you, grouped
   by what they wait on, in this order: `Needs your answer`, `Needs your review`, `Needs your input`, each group left out
   while it holds none, and each head a sentence-case `text-12` semibold `fg-secondary` line with its count beside it in
-  `fg-tertiary`. Under its head each initiative, in ledger order, is its title (its request while it has none) in
-  body text, one line, cut with an ellipsis, the full request as its tooltip, with a hairline between items and a gap
-  between groups. Under the title, a quiet `text-12` line: the waits' text while it has one; else each of the
+  `fg-tertiary`. Under its head each initiative, in ledger order, is a card (`block-background`, a subtle border,
+  `radius-md`): its title (its request while it has none) in body text, one line, cut with an ellipsis, the full
+  request as its tooltip. Under the title, inside the card, a quiet `text-12` line: the waits' text while it has one; else each of the
   manager's workers whose session title equals its `owner`, as the worker's status dot, title and compact workflow
   chip (`L Make 4/9`, the chip's `slimBuild`, drawn through sessions' `drawSlimParts`, so managers never imports
   workflow), a click on it running `sessions.selectRow` for it; else nothing. With none that needs you, a dim

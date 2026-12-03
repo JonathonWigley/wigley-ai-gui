@@ -78,14 +78,14 @@ body{margin:0;background:transparent;color:var(--wg-fg);font-family:var(--wg-fon
 
 ## Initiatives section
 
-The manager session's hub (design.md § The manager's side pane). Rows under group heads, option 1 of the I64 look question (2026-12-03), pending the user's pick. Every value is an app theme variable; the section frame, its `▾` chevron and its summary are chat's hub section, so these rules draw only the body.
+The manager session's hub (design.md § The manager's side pane). Cards under group heads, option 2 of the I64 look question, picked by the user on 2026-12-03 ("it gives more clarity and there shouldn't be nearly as many active at a time any more"). Every value is an app theme variable; the section frame, its `▾` chevron and its summary are chat's hub section, so these rules draw only the body.
 
-- Body: a column, padding `var(--wg-space-1) 0 var(--wg-space-1) var(--wg-space-4)`, font size `var(--wg-text-13)`.
-- Group head (`Needs your answer`, `Needs your review`, `Needs your input`): a baseline row, gap `var(--wg-space-1_5)`, margin `var(--wg-space-3) 0 var(--wg-space-1)` (top `var(--wg-space-1)` on the first), `var(--wg-text-12)`, weight `var(--wg-weight-semibold)`, colour `var(--wg-fg-secondary)`, sentence case. Its count follows in `var(--wg-fg-tertiary)`, normal weight.
-- Item: padding `var(--wg-space-1_5) 0`, a `1px solid var(--wg-border-subtle)` top border except on the first under a head. Its title in `var(--wg-fg)`, one line, ellipsis; the full request as its tooltip.
-- Line under the title: margin-top 2px, `var(--wg-text-12)`, colour `var(--wg-fg-tertiary)`. The waits' text as plain text; else each worker as a row, gap `var(--wg-space-1_5)`, items centred, pointer cursor: status dot (`calc(var(--wg-space-2) - 1px)` round, in the worker's activity tone), title (`flex: 1`, min width 0, one line, ellipsis), then the workflow row part's `slimBuild` chip, not managers'.
+- Body: a column, gap `var(--wg-space-1_5)`, padding `var(--wg-space-1) var(--wg-space-2) var(--wg-space-1) var(--wg-space-4)`, font size `var(--wg-text-13)`.
+- Group head (`Needs your answer`, `Needs your review`, `Needs your input`): a baseline row, gap `var(--wg-space-1_5)`, margin-top `var(--wg-space-2)` (0 on the first), `var(--wg-text-12)`, weight `var(--wg-weight-semibold)`, colour `var(--wg-fg-secondary)`, sentence case. Its count follows in `var(--wg-fg-tertiary)`, normal weight.
+- Card (one per item): padding `var(--wg-space-2) var(--wg-space-3)`, background `var(--wg-block-background)`, border `1px solid var(--wg-border-subtle)`, radius `var(--wg-radius-md)`. Its title in `var(--wg-fg)`, one line, ellipsis; the full request as the card's tooltip.
+- Second line inside the card: margin-top `var(--wg-space-1)`, `var(--wg-text-12)`, colour `var(--wg-fg-tertiary)`. The waits' text as plain text; else each worker as a row, gap `var(--wg-space-1_5)`, items centred, pointer cursor: status dot (`calc(var(--wg-space-2) - 1px)` round, in the worker's activity tone), title (`flex: 1`, min width 0, one line, ellipsis), then the workflow row part's `slimBuild` chip, not managers'; else no second line.
 - Empty: one dim line `Nothing needs you`, colour `var(--wg-fg-tertiary)`, `var(--wg-text-12)`.
-- Folds (`▸` closed or `▾` open, then `Parked · <n>` or `Done · <n>`): a foot row, gap `var(--wg-space-4)`, margin-top `var(--wg-space-3)`, padding-top `var(--wg-space-1_5)`, a `1px solid var(--wg-border-subtle)` top border, `var(--wg-text-12)`, colour `var(--wg-fg-tertiary)`; each fold a row, gap `var(--wg-space-1)`, pointer cursor. An open fold lists its initiatives' titles beneath the foot in the same dim colour, one line each, ellipsis.
+- Folds (`▸` closed or `▾` open, then `Parked · <n>` or `Done · <n>`): a foot row, gap `var(--wg-space-4)`, margin-top `var(--wg-space-2)`, `var(--wg-text-12)`, colour `var(--wg-fg-tertiary)`; each fold a row, gap `var(--wg-space-1)`, pointer cursor. An open fold lists its initiatives' titles beneath the foot in the same dim colour, one line each, ellipsis.
 
 ## Worker chat section
 
