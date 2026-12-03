@@ -1,6 +1,6 @@
 # 06 — Wire the look checks into the ask_round hook
 
-Status: not started
+Status: done
 Type: Task
 Rung: standard · a call added at the top of recall's `_hook_output` in `agent-plugin/scripts/recall/hook.py`, following recall's own deny path there, with rows in its existing test
 Wave: 2 · Depends on: 01, 02
@@ -70,3 +70,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit e7aae3ab5 · proof: diff read: own hook.py in scripts/look-checks/, hooks.json ask_round entry timeout 5, recall/ identical to origin/main; look-checks 10 and recall 9 unittests OK; npm lint and readme-coverage + agent-plugin tests (260) pass · concerns: looks.py state folder renamed auri-recall to auri-look-checks; README Hooks table re-padded by oxfmt

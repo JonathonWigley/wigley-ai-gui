@@ -146,7 +146,7 @@ Critical path: 01 → 06 → 08
 - [x] [widget-overlap lint rule](07-widget-overlap-rule.md)
 
 ### Wave 2
-- [ ] [Wire the look checks into the ask_round hook](06-hook-wiring.md) — after 01, 02
+- [x] [Wire the look checks into the ask_round hook](06-hook-wiring.md) — after 01, 02
 
 ### Wave 3
 - [x] [Doc re-read and changelog](08-doc-re-read.md) — after 01–07
@@ -164,6 +164,7 @@ Review base: 51c1caf4
 - 05 · standard · ca437f48a · diff read: Produces present; wave 1 compile (py_compile, tsc, boundary) passed (ai) · concerns: none
 - 07 · hard · ngp 608732520e (main, unpushed) · diff read: WidgetOverlapRule and UiLintRuleIds.WidgetOverlap present, EffectiveAlpha moved; .meta from a Unity recompile; compile clean; UiLintGeometryRuleTests 94/94 · concerns: no explicit ancestor/descendant test (the loop stops at the element, content ancestors already skip it); O(n^2) per lint; CHANGELOG also names alpha 0
 - 08 · standard · gui b9fa297bd, ai 602895a86 · diff read: look-critic Recording matches record.py, send-back and recall-off lines fixed, CHANGELOG Unreleased entries in; gui npm run lint and readme-coverage pass; ai check_manifests and plugin validate pass · concerns: ai check_pointers fails on ~/wigley-agents/learning/candidates/stream-g-deciding-import.md:11, outside this branch; look-critic counts a manager's return_round as rejected (matches record.py)
+- 06 · standard (sonnet-medium) · e7aae3ab5 · diff read: own hook.py in scripts/look-checks/, hooks.json ask_round entry timeout 5, recall/ identical to origin/main; look-checks 10 and recall 9 unittests OK; npm lint and readme-coverage + agent-plugin tests (260) pass · concerns: looks.py state folder renamed auri-recall to auri-look-checks; README Hooks table re-padded by oxfmt
 ### Contract changes
 ### Rulings
 - Review bases: wigley-ai-gui 51c1caf4 (plan/visual-validation rebased onto local main 62436bc9), ai a837e7a30 (rebased onto local main d71e1ab27), ngp origin/main 6fed1c27; research-recall is not merged yet: its branch sits on an old base and conflicts in 4 files, so wave 1 runs on main and wave 2 (06) waits for recall to land on main — origin fetch refused (SSH agent), local refs used — main agent
@@ -176,5 +177,7 @@ Review base: 51c1caf4
 - 07: tolerance reads UiLintOvershoot.TolerancePx rather than a literal 2f, one source for the 2 px · group 07
 - 07: rules are discovered by TypeCache in UiLint.CreateRules, so no registration edit · group 07
 - Review ranges after the rebase onto app main 08b4615fc: wigley-ai-gui 5c2c83b7e..HEAD (5c2c83b7e is the rebased 51c1caf4), ai a837e7a30..HEAD, ngp a7c1fdacc2..608732520e
+- 06 reworked: the user unwired recall's ask_round hook (app main 12c270671, Research Recall Make 5249), so look checks get their own entry and script, agent-plugin/scripts/look-checks/ (hook.py + looks.py moved from recall/), and recall/hook.py stays as main has it; the first 06 commit 26ed36790 was dropped in the rebase onto 12c270671. The 08 doc commit's README, hooks.json and managing-workers SKILL.md hunks were also dropped in that rebase and are redone with the 06 rework
+- Review ranges after the 06 rework: wigley-ai-gui 69621e37a..HEAD (69621e37a is the cold-read fixes commit after the rebase onto 12c270671), ai a837e7a30..602895a86, ngp a7c1fdacc2..608732520e
 ### Review rounds
 ### Test gate
