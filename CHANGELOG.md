@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.30.0 — 2026-12-03
+
 ### Added
 
 - The app reads each manager's initiatives from the `intake` tool's ledger, read only, and keeps them current as the ledger changes.
