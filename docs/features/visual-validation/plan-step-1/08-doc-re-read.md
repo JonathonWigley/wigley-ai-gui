@@ -1,6 +1,6 @@
 # 08 — Doc re-read and changelog
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · doc-only
 Wave: 3 · Depends on: 01 (re-reads the look checks), 02 (re-reads the PreCompact hook), 03 (re-reads record.py), 04 (re-reads the worker note), 05 (re-reads capture.py crop), 06, 07 (re-reads the rule id)
@@ -37,3 +37,4 @@ Commit: one commit per repo.
 
 ## Proof
 
+Commit gui b9fa297bd, ai 602895a86 · proof: diff read: look-critic Recording matches record.py, send-back and recall-off lines fixed, CHANGELOG Unreleased entries in; gui npm run lint and readme-coverage pass; ai check_manifests and plugin validate pass · concerns: ai check_pointers fails on ~/wigley-agents/learning/candidates/stream-g-deciding-import.md:11, outside this branch; look-critic counts a manager's return_round as rejected (matches record.py)

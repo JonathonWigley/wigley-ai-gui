@@ -149,7 +149,7 @@ Critical path: 01 → 06 → 08
 - [ ] [Wire the look checks into the ask_round hook](06-hook-wiring.md) — after 01, 02
 
 ### Wave 3
-- [ ] [Doc re-read and changelog](08-doc-re-read.md) — after 01–07
+- [x] [Doc re-read and changelog](08-doc-re-read.md) — after 01–07
 - [ ] [Final verification](09-final-verification.md)
 
 ## Run log
@@ -163,6 +163,7 @@ Review base: 51c1caf4
 - 04 · standard · c7c1f4bf · diff read: Produces present; wave 1 compile (py_compile, tsc, boundary) passed · concerns: send-back wording in managing-workers SKILL.md:161, forms SKILL.md:75, relay README:205 for task 08; return_round sends a form back to the user, not the worker
 - 05 · standard · ca437f48a · diff read: Produces present; wave 1 compile (py_compile, tsc, boundary) passed (ai) · concerns: none
 - 07 · hard · ngp 608732520e (main, unpushed) · diff read: WidgetOverlapRule and UiLintRuleIds.WidgetOverlap present, EffectiveAlpha moved; .meta from a Unity recompile; compile clean; UiLintGeometryRuleTests 94/94 · concerns: no explicit ancestor/descendant test (the loop stops at the element, content ancestors already skip it); O(n^2) per lint; CHANGELOG also names alpha 0
+- 08 · standard · gui b9fa297bd, ai 602895a86 · diff read: look-critic Recording matches record.py, send-back and recall-off lines fixed, CHANGELOG Unreleased entries in; gui npm run lint and readme-coverage pass; ai check_manifests and plugin validate pass · concerns: ai check_pointers fails on ~/wigley-agents/learning/candidates/stream-g-deciding-import.md:11, outside this branch; look-critic counts a manager's return_round as rejected (matches record.py)
 ### Contract changes
 ### Rulings
 - Review bases: wigley-ai-gui 51c1caf4 (plan/visual-validation rebased onto local main 62436bc9), ai a837e7a30 (rebased onto local main d71e1ab27), ngp origin/main 6fed1c27; research-recall is not merged yet: its branch sits on an old base and conflicts in 4 files, so wave 1 runs on main and wave 2 (06) waits for recall to land on main — origin fetch refused (SSH agent), local refs used — main agent
