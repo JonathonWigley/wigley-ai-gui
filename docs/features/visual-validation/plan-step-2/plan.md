@@ -213,7 +213,7 @@ Critical path: 02 → 05 → 06 → 08
 - [x] [Review tools: send_back_round, the guard, answer_round refusal](05-review-tools.md) — after 01, 02, 03
 
 ### Wave 3
-- [ ] [Hand-off images and look lines](06-hand-off-images.md) — after 01, 03, 05
+- [x] [Hand-off images and look lines](06-hand-off-images.md) — after 01, 03, 05
 
 ### Wave 4
 - [ ] [Doc re-read](08-doc-re-read.md) — after every code task
@@ -230,6 +230,7 @@ Review base: 18571a36f
 - 04 · standard · 8f65e163b · diff read: every Produces present; wave 1 typecheck passed; tests at the gate · concerns: none
 - 07 · standard · f3853f253 (app), 17e11a19a (ai) · diff read: every Produces present; wave 1 typecheck passed; tests at the gate; ai check_manifests, --against origin/main and plugin validate passed; check_pointers fails on a pre-existing peer learning file on origin/main (stream-g-deciding-import.md:11), not this diff · concerns: none
 - 05 · deep · 2213e8880, 9d543966a, e5f25f7d8 (compile fixes) · diff read: every Produces present; wave 2 typecheck passed after two compile fixes (apostrophe in a single-quoted test string; answer_round passed roundId to the narrowed reviewOf); tests at the gate · concerns: resending a look form with the same fingerprint after a rework pre-fills from the held draft; two interleaved send-backs of one worker and look can read the same count; an empty rationale gets a leading blank pair before the verdict line; one start.test advances the clock 2.5 s for a non-zero at
+- 06 · deep · 9811f597a · diff read: every Produces present (HandOff.homeDir, sendBacksUsed; createReviewHold deps homeDir, sendBacksOf); wave 3 typecheck passed; tests at the gate · concerns: count wait uses void .then, so a throw from handOffText there goes unhandled; cut test path lengths rest on a code-point estimate, unrun; start.test.ts unchanged
 ### Contract changes
 ### Rulings
 - 01: a ~ path with homeDir null stays in the image list as written, so the parse-time count keeps ~ renders · group 01

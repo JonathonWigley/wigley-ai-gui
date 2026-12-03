@@ -1,6 +1,6 @@
 # 06 — Hand-off images and look lines
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · makes the review hold's hand-off wait on an async store read, against holds that end or move meanwhile
 Wave: 3 · Depends on: 01, 03, 05
@@ -100,3 +100,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit 9811f597a · proof: diff read: every Produces present (HandOff.homeDir, sendBacksUsed; createReviewHold deps homeDir, sendBacksOf); wave 3 typecheck passed; tests at the gate · concerns: count wait uses void .then, so a throw from handOffText there goes unhandled; cut test path lengths rest on a code-point estimate, unrun; start.test.ts unchanged
