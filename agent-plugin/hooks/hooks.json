@@ -1,5 +1,5 @@
 {
-  "description": "Auri hooks: the chatroom's edit and commit warnings, the task-list edit gate, its refusal of a subagent's task-list writes, and its turn-end and compaction reminders, and AskUserQuestion sent to a form",
+  "description": "Auri hooks: the chatroom's edit and commit warnings, the task-list edit gate, its refusal of a subagent's task-list writes, and its turn-end and compaction reminders, AskUserQuestion sent to a form, and research findings shown before a form opens",
   "hooks": {
     "PreToolUse": [
       {
@@ -39,6 +39,16 @@
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/ask-user-question/hook.py\" || true",
             "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__plugin_auri_auri__ask_round",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/recall/hook.py\" || true",
+            "timeout": 10
           }
         ]
       }

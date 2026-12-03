@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- Before a form opens, the agent is shown the research findings that bear on its questions once, so a question the research already answers is settled or cited instead of asked.
+
 ### Changed
 
 - A manager searches the research store for every form item before passing, answering or sending it, writes one check line per item, and answers a question of fact only when a current finding settles it.

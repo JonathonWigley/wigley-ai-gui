@@ -126,10 +126,24 @@ describe('the agent plugin folder', () => {
     },
     {
       event: 'PreToolUse',
+      matcher: 'Bash',
+      script: 'scripts/checklist/hook.py',
+      mode: 'bash',
+      timeout: 5,
+    },
+    {
+      event: 'PreToolUse',
       matcher: 'AskUserQuestion',
       script: 'scripts/ask-user-question/hook.py',
       mode: '',
       timeout: 5,
+    },
+    {
+      event: 'PreToolUse',
+      matcher: 'mcp__plugin_auri_auri__ask_round',
+      script: 'scripts/recall/hook.py',
+      mode: '',
+      timeout: 10,
     },
     {
       event: 'Stop',
