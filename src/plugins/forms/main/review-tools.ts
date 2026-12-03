@@ -47,8 +47,8 @@ const PASS_ARGS_TEXT =
   `${ROUND_PASS_TOOL} takes round_id (string), and optional items (list) ` +
   'and note (string).';
 const ANSWER_ARGS_TEXT =
-  `${ROUND_ANSWER_TOOL} takes round_id (string), answers (list of {kind, ` +
-  'index, entry}), and optional items (list) and note (string).';
+  `${ROUND_ANSWER_TOOL} takes round_id (string) and answers (list of {kind, ` +
+  'index, entry}).';
 const RELEASE_ARGS_TEXT = `${ROUND_RELEASE_TOOL} takes round_id (string).`;
 const RETURN_ARGS_TEXT =
   `${ROUND_RETURN_TOOL} takes round_id (string) and callouts (a list of ` +
@@ -240,6 +240,20 @@ function noAnswersText(roundId: string): string {
   );
 }
 
+// The refusal of an answer_round call that leaves items for the user: a
+// reviewer's pick never shows in the user's form as an answer, so the items
+// it is sure of reach the user as recommendations through pass_round.
+function partialAnswerText(left: number): string {
+  return (
+    `${ROUND_ANSWER_TOOL} answers every question and finding or none, and ` +
+    `${countOf(left, 'item')} ${left === 1 ? 'is' : 'are'} left. To leave ` +
+    `items to the user, call ${ROUND_PASS_TOOL} instead and send your pick ` +
+    'for each item you are sure of as its recommend, with your reason in its ' +
+    "rationale: an answer filled in the user's form is only ever the user's " +
+    'own.'
+  );
+}
+
 // A RoundError as the tool's error: an item's text with its prefix, a call's
 // as its problem and detail alone, since `roundErrorText` names ask_round.
 function roundRefusal(
@@ -286,7 +300,7 @@ function answerEntries(
         problem:
           'has a choice that approves an action, so only the user may ' +
           'answer it.',
-        detail: 'Leave it out of answers.',
+        detail: `Pass the round with ${ROUND_PASS_TOOL}, your pick as its recommend.`,
       });
     }
     const built = answerEntryOf(entry);
@@ -339,8 +353,9 @@ function answerableCount(kinds: readonly MainItemKind[], round: Round): number {
 
 // The review tools a presenting session calls on a round held for it:
 // `pass_round` shows the round to the user in that session with its changed
-// recommendations, and `answer_round` answers the items the reviewer is sure
-// of, finishing the round when it answers every one; and on the user's
+// recommendations, and `answer_round` answers every item in the user's place
+// and finishes the round, refusing a call that leaves any item open, so no
+// reviewer's pick ever shows in the user's form as an answer; and on the user's
 // answers held for it: `release_round` sends them to the owner's waiting call
 // unchanged, and `return_round` shows the round to the user again with them
 // as its draft and a callout on each item the reviewer questions. `service` is
@@ -415,7 +430,7 @@ export function createReviewTools(deps: {
       return roundRefusal(kinds, error);
     }
     const review = reviewOf(caller, read, null);
-    if (service.present(read.roundId, shown, null, review) === 'not-held') {
+    if (service.present(read.roundId, shown, review) === 'not-held') {
       return errorResult(notHeldText(read.roundId));
     }
     const title = ownerTitle(sessions, reached.held.ownerSessionId);
@@ -427,55 +442,45 @@ export function createReviewTools(deps: {
   };
 
   const answerRound = (caller: AgentSession, args: unknown): ToolResult => {
-    const read = readReviewArgs(args);
+    const roundId = readRoundId(args);
     const answers = readAnswers(args);
-    if (read === null || answers === null) {
+    if (roundId === null || answers === null) {
       return errorResult(ANSWER_ARGS_TEXT);
     }
-    const { roundId } = read;
     const reached = reach(caller.id, roundId);
     if ('refusal' in reached) {
       return reached.refusal;
     }
     const kinds = deps.kinds();
     const round = reached.held.form;
-    let entries: Record<string, unknown[]>;
-    let shown: Round;
-    try {
-      entries = answerEntries(kinds, round, answers);
-      shown = reviewedRound(kinds, round, read.items, read.note);
-    } catch (error) {
-      return roundRefusal(kinds, error);
-    }
-    const body = readFormBody(kinds, round, { note: '', ...entries });
     const answerable = answerableCount(kinds, round);
     if (answerable === 0) {
       return errorResult(
         `The round has nothing to answer: pass it with ${ROUND_PASS_TOOL}.`,
       );
     }
+    let entries: Record<string, unknown[]>;
+    try {
+      entries = answerEntries(kinds, round, answers);
+    } catch (error) {
+      return roundRefusal(kinds, error);
+    }
+    if (answers.length < answerable) {
+      return errorResult(partialAnswerText(answerable - answers.length));
+    }
+    const body = readFormBody(kinds, round, { note: '', ...entries });
     const review = reviewOf(
       caller,
-      read,
+      { roundId, items: [], note: '' },
       answers.map((answer) => reviewAnswerOf(kinds, body, answer)),
     );
-    if (answers.length === answerable) {
-      if (service.finishHeld(roundId, body, review) === 'not-held') {
-        return errorResult(notHeldText(roundId));
-      }
-      const title = ownerTitle(sessions, reached.held.ownerSessionId);
-      return textResult(
-        `Round ${roundId} is answered: "${title}"'s call returns your ` +
-          'answers, marked answered_by: reviewer.',
-      );
-    }
-    if (service.present(roundId, shown, body, review) === 'not-held') {
+    if (service.finishHeld(roundId, body, review) === 'not-held') {
       return errorResult(notHeldText(roundId));
     }
+    const title = ownerTitle(sessions, reached.held.ownerSessionId);
     return textResult(
-      `Round ${roundId} is shown to the user in this session with your ` +
-        `${countOf(answers.length, 'answer')} filled in; ` +
-        `${countOf(answerable - answers.length, 'item')} waiting on the user.`,
+      `Round ${roundId} is answered: "${title}"'s call returns your ` +
+        'answers, marked answered_by: reviewer.',
     );
   };
 

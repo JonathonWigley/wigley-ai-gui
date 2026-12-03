@@ -149,24 +149,28 @@ const PASS_ROUND_DESCRIPTION =
   "recommended choice of a question or a finding, rationale a question's " +
   "rationale, and recommend_action a finding's recommended action (send " +
   'recommend too when that action has choices). Items you leave out keep the ' +
-  "asking agent's recommendation. note draws under the form's overview. The " +
+  "asking agent's recommendation. A recommendation shows as the item's " +
+  "Recommended badge, never as a picked answer: the user's form holds only " +
+  "the user's own answers. note draws under the form's overview. The " +
   "form shows in this session headed 'Form from <session>', and the user's " +
   'answers come back to you for review before the asking agent gets them ' +
   `(${ROUND_RELEASE_TOOL} or ${ROUND_RETURN_TOOL}). Only the session the ` +
   'round is held for may pass it.';
 
 const ANSWER_ROUND_DESCRIPTION =
-  'Answer a form held for your review yourself. In answers, send one entry ' +
-  'per item you are sure of: kind and index (1-based within that kind) name ' +
-  "the item, and entry is its answer as the form's saved body holds it — a " +
-  'question {choice, notes?}, a finding {choice, action, notes?} with choice ' +
-  '0 for an action picked alone, or {not_applicable: true}. An item with a ' +
-  "choice that approves an action is the user's alone: leave it out. items " +
-  'and note change what the user sees, as in pass_round. When every question ' +
-  "and finding has an answer, the asking agent's call returns your answers " +
-  'at once, marked answered_by: reviewer; otherwise the form shows to the ' +
-  'user in this session with your answers filled in. The review message ' +
-  'says which questions you may answer.';
+  'Answer a form held for your review yourself, in place of the user. In ' +
+  'answers, send one entry for every question and finding: kind and index ' +
+  '(1-based within that kind) name the item, and entry is its answer as the ' +
+  "form's saved body holds it — a question {choice, notes?}, a finding " +
+  '{choice, action, notes?} with choice 0 for an action picked alone, or ' +
+  "{not_applicable: true}. The asking agent's call returns your answers at " +
+  'once, marked answered_by: reviewer, and the user sees no form. A call ' +
+  'that leaves any item unanswered is refused, and so is a form with an ' +
+  "item whose choice approves an action, which is the user's alone: never " +
+  "fill an answer in the user's form. To leave items to the user, pass the " +
+  `form with ${ROUND_PASS_TOOL} and send your pick for each item you are ` +
+  'sure of as its recommendation. The review message says which questions ' +
+  'you may answer.';
 
 const RELEASE_ROUND_DESCRIPTION =
   "Send the user's answers to a form you reviewed on to the asking agent's " +
@@ -182,9 +186,10 @@ const RETURN_ROUND_DESCRIPTION =
   'and index (1-based within that kind) name the item, and text says what to ' +
   'check — a contradiction with an earlier decision or a note, a change of ' +
   'mind with no reason given, or what the pick leaves undefined. The form ' +
-  "opens again in this session with the user's answers filled in and each " +
-  "callout on its item. The user's new answers come back to you the same " +
-  'way. You never change an answer yourself.';
+  "opens again in this session with the user's own answers filled in and " +
+  "each callout on its item as a comment, never a pick. The user's new " +
+  'answers come back to you the same way. You never change an answer ' +
+  'yourself.';
 
 const REVIEW_ROUND_ID_SCHEMA = {
   type: 'string',
@@ -349,10 +354,8 @@ export function reviewToolDefinitions(): ToolDefinition[] {
                 },
               },
             },
-            description: 'Your answers, one per item you are sure of.',
+            description: 'Your answers, one per question and finding.',
           },
-          items: reviewItemsSchema(),
-          note: REVIEW_NOTE_SCHEMA,
         },
       },
     },

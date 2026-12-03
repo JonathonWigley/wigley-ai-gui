@@ -1878,12 +1878,12 @@ describe('routing', () => {
     await check(openHeld());
   });
 
-  it("present shows the held form with the reviewer's form and draft, and the owner's call gets its answers", async () => {
+  // Breaks if present fills the user's form with anything but the draft it
+  // opened with, or the owner's call misses the user's answers.
+  it("present shows the held form with the reviewer's form and no reviewer draft, and the owner's call gets its answers", async () => {
     const { service, asking, id } = openHeld();
 
-    expect(service.present(id, REVIEWED, body('reviewer pick'), REVIEW)).toBe(
-      'shown',
-    );
+    expect(service.present(id, REVIEWED, REVIEW)).toBe('shown');
     expect(presenter.latest()).toEqual({
       formId: id,
       sessionId: 'app-m',
@@ -1891,7 +1891,7 @@ describe('routing', () => {
       label: 'Form from gamma 2',
       ownerLabel: 'wigley · Naming decisions, reviewed',
       form: REVIEWED,
-      draft: body('reviewer pick'),
+      draft: null,
     });
     presenter.submit(id, body('user pick'));
 
@@ -1909,14 +1909,14 @@ describe('routing', () => {
     { case: 'nothing saved earlier', saved: null, draft: null },
     { case: 'a draft saved earlier', saved: HALF_BODY, draft: HALF_BODY },
   ])(
-    'present with no draft shows the draft the form opened with: $case',
+    'present shows the draft the form opened with: $case',
     ({ saved, draft }) => {
       if (saved !== null) {
         saveEarlier(NAMING_ARGS, 'open', saved);
       }
       const { service, id } = openHeld();
 
-      service.present(id, REVIEWED, null, REVIEW);
+      service.present(id, REVIEWED, REVIEW);
 
       expect(presenter.latest().draft).toEqual(draft);
     },
@@ -1930,7 +1930,7 @@ describe('routing', () => {
     {
       case: "the user's submit of the presented form",
       finish: (service, id) => {
-        service.present(id, REVIEWED, null, REVIEW);
+        service.present(id, REVIEWED, REVIEW);
         presenter.submit(id, body('ship it'));
       },
       expected: [['app-1', 'Approved in form: ship it']],
@@ -1985,7 +1985,7 @@ describe('routing', () => {
       case: 'a held form already presented',
       route: HELD_ROUTE,
       idOf: (service, heldIds) => {
-        service.present(heldIds[0], REVIEWED, null, REVIEW);
+        service.present(heldIds[0], REVIEWED, REVIEW);
         return heldIds[0];
       },
     },
@@ -2003,9 +2003,7 @@ describe('routing', () => {
       const reviews = store.all().map((record) => record.review);
       const refused: AgentFormReview = { ...REVIEW, note: 'refused' };
 
-      expect(service.present(id, REVIEWED, body('x'), refused)).toBe(
-        'not-held',
-      );
+      expect(service.present(id, REVIEWED, refused)).toBe('not-held');
       expect(service.finishHeld(id, body('x'), refused)).toBe('not-held');
       expect(presenter.shown).toEqual(shown);
       expect(presenter.closed).toEqual(closed);
@@ -2045,7 +2043,7 @@ describe('routing', () => {
   ])('present_WritesTheReview: $case', async ({ review, saved }) => {
     const { service, id } = openHeld();
 
-    expect(service.present(id, REVIEWED, null, review)).toBe('shown');
+    expect(service.present(id, REVIEWED, review)).toBe('shown');
 
     expect(presenter.shown.map(({ form }) => form)).toEqual([REVIEWED]);
     expect(await savedFile(id)).toMatchObject({
@@ -2256,7 +2254,7 @@ describe('routing', () => {
       case: 'presented, its route ends',
       first: HELD_ROUTE,
       before: (service, id) => {
-        service.present(id, REVIEWED, body('reviewer pick'), REVIEW);
+        service.present(id, REVIEWED, REVIEW);
       },
       next: null,
       shown: [
@@ -2265,7 +2263,7 @@ describe('routing', () => {
           ownerSessionId: 'app-1',
           label: 'wigley · Naming decisions, reviewed',
           form: REVIEWED,
-          draft: body('reviewer pick'),
+          draft: body(''),
         },
       ],
       isClosed: true,
