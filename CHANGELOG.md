@@ -6,6 +6,11 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- After the managers plugin restarts, a manager gets one reminder for the worker forms still waiting for its review, so such a form no longer waits with nothing to prompt the manager.
+- Results from the primer and the audio picker now reach a session in the middle of a turn, as form results do, instead of waiting for the turn to end.
+
 ## 1.34.0 — 2026-12-03
 
 ### Added

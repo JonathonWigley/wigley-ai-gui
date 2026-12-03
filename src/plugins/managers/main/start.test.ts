@@ -1112,6 +1112,40 @@ describe('managersMainPart', () => {
     ]);
   });
 
+  // Breaks if the start does not seed the review reminder once the load and chat's restore settle.
+  it('reviewReminder_FormHeldAtStart_SendsItAfterTheRestore', async () => {
+    const part = await startPart({
+      rows: ['m', 'w'],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    part.state.publish(formsHeldSlot).set('w', [
+      {
+        roundId: 'r1',
+        presentIn: 'm',
+        stop: 'before-user',
+        heading: 'Pick a name',
+        handedOffTurn: 4,
+      },
+    ]);
+    const beforeRestore = part.intoTurn.length;
+
+    part.restored.resolve();
+    await flush();
+
+    expect({ beforeRestore, intoTurn: part.intoTurn }).toEqual({
+      beforeRestore: 0,
+      intoTurn: [
+        [
+          'm',
+          expect.stringMatching(
+            /^Worker forms wait for your review: "Pick a name" from [^(]+\(round_id r1\)\./,
+          ),
+        ],
+      ],
+    });
+  });
+
   // Breaks if the send rule is not registered, names a worker or a demo manager, or outlives the part.
   it('sendsAtOnce_ManagerRow_RuleTrue', async () => {
     const part = await startPart({

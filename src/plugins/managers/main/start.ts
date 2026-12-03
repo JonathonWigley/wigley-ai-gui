@@ -733,17 +733,21 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       route.changed();
     });
 
-    // Once the load and chat's restore both settle, drops what names a row `sessions.rows` no longer holds.
-    void Promise.all([loaded, chat.restored()]).then(() =>
-      queued(() => {
+    // Once the load and chat's restore both settle, reminds each manager of the forms already held for it, and drops
+    // what names a row `sessions.rows` no longer holds.
+    void Promise.all([loaded, chat.restored()]).then(() => {
+      if (!isStopped) {
+        reminder.seed();
+      }
+      return queued(() => {
         const kept = keepRows(real, (rowId) => rows.get(rowId) !== undefined);
         if (kept.dropped === 0) {
           return;
         }
         commit(kept.state);
         log(`dropped ${kept.dropped} links of rows gone since the last run`);
-      }),
-    );
+      });
+    });
 
     registerDemoSteps(services, {
       setDemoState(state) {

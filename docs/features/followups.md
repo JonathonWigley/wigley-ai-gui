@@ -1325,19 +1325,10 @@ because the earlier items rewrite many of these tests anyway.
 - **`agentPluginHooks_CommandsNameExistingScripts` fails on `main`** — *agent-ready*: 4059dd9e added a hook to
   `agent-plugin/hooks/hooks.json` (7 hooks) without its row in `HOOK_ROWS` (6) in `src/shared/agent-plugin.test.ts`.
   Add the row. Found by the forms-queue test gate.
-- **The review reminder after the user stops a manager's turn** — *needs a look call*: chat reports a stopped turn
-  as a finished one, so a manager whose stopped turn took in a worker's form gets the review reminder, which starts
-  a turn and undoes the stop (`src/plugins/managers/main/review-reminder.ts`). Options: skip it on a user stop (chat
-  adds the end reason to its turn-finished event; recommended), keep it, or remind at the next turn that ends by
-  itself. Source: the forms-queue review, Q1, unanswered at merge.
-- **A held worker form can wait with nothing to prompt it** — *needs a look call*: the reminder remembers only in
-  memory, so after the managers plugin restarts an idle manager is never reminded and the worker's `ask_round` can
-  wait with no end, and forms already reminded can be reminded again. A manager that ignores its one reminder holds
-  the form until its process stops. Options: seed the reminder from `forms.held` at start, one reminder per form
-  (recommended); that plus a timed second reminder; or leave it. Source: the forms-queue review, Q2, unanswered at
-  merge.
-- **Primer and audio-picker wakes now reach a running turn** — *needs a look call*: forms-queue task 03 moved the
-  shared wake from `chat.send` to `chat.sendForReview`, which writes into a running turn, so the primer and the audio
-  picker wake their agent sooner, though their plan said they would not change. Options: keep the one route and note
-  it in the changelog (recommended), or give those two the old queued send. Source: the forms-queue review, Q3,
-  unanswered at merge.
+- **A user stop holds a manager until the user's next message is resolved** — *needs a look call*: chat reports a
+  stopped turn as a finished one, so a manager whose stopped turn took in a worker's form gets the review reminder,
+  which starts a turn and undoes the stop (`src/plugins/managers/main/review-reminder.ts`). The user's answer: a stop
+  means wait for the user. Queue everything workers send the manager (stop reports, form hand-offs, chatroom wakes,
+  reminders) until the user's next message is resolved; the manager then asks whether it may move on, and the queue
+  is released in order on the user's yes. Open: the hold's start and end, where the move-on ask lives (a skill rule
+  or an app control), and what the user sees while held. Source: the forms-queue review, Q1.
