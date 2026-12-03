@@ -72,13 +72,20 @@ export function checklistHookReply(
   const open = items.filter((item) => !item.done).length;
   const tracked =
     workflowTracks(context.tracking) && (isPlan || context.tasksReadable);
+  // The turn ends waiting on its own subagents: a later turn reports their work.
+  const waitsOnSubagents = flow.runningSubagents.length > 0;
   return {
     reported,
     open,
     items,
     step: stepOf(flow, context.workflow),
     tracked,
-    remind: tracked && reported && open > 0 && context.reminderDue,
+    remind:
+      tracked &&
+      reported &&
+      open > 0 &&
+      context.reminderDue &&
+      !waitsOnSubagents,
     plan: isPlan,
     running: runningOf(items),
   };

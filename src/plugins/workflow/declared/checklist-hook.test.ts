@@ -209,6 +209,12 @@ describe('checklistHookReply', () => {
       reply: { ...CHECKLIST_REPLY, remind: false },
     },
     {
+      name: 'a turn that ends while its subagents still run',
+      flow: flowWith({ ...REPORTED_CHECKLIST, runningSubagents: ['a1'] }),
+      context: DUE,
+      reply: { ...CHECKLIST_REPLY, remind: false },
+    },
+    {
       name: 'a list with every item done',
       flow: flowWith({
         checklistReported: true,

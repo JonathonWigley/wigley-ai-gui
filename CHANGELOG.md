@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- The turn-end task-list reminder skips a turn that ends while the session's own subagents still run.
+
 ## 1.28.1 — 2026-12-02
 
 ### Fixed

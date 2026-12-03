@@ -62,7 +62,7 @@ the app sets.
 - **Turn end.** After a turn that did work and left the list as it was, while the list holds open items, the hook
   reminds the agent once: run `intake task done <id>` on each item that finished, or leave the list as it is when the
   work waits on the user or a later turn. The reminder names the item in progress. A turn that only read a subagent's
-  or worker's result, or ended on a form, gets no reminder.
+  or worker's result, ended on a form, or ended while its own subagents still run gets no reminder.
 - **After a compaction**, the hook shows the last step and list again: the step when the session is on a stage
   `set_workflow_step` names, then each item as `- [<id> <state>] <text>` with its note on the next line (or the plan's
   tasks). Report the step that matches the work in hand, and change the list with `intake task`, in the same message

@@ -288,7 +288,9 @@ leaves the flow in its last step.
     every edit.
   - The turn-end reminder is due only when the main agent's current turn did work, did not change the list
     (`touchList`: a ledger read that changed the list while no plan is the list, a plan read that changed its tasks),
-    and did not end waiting on the user (`reminderDue`, from `main/turn-work.ts`). Work is a main-agent tool call whose
+    and did not end waiting on the user (`reminderDue`, from `main/turn-work.ts`), and only when the turn ends with
+    none of the main agent's subagents still running (`runningSubagents` empty): a turn that ends waiting on its own
+    subagents leaves the reminder to the turn after them. Work is a main-agent tool call whose
     contributed `TurnRole` is `work` (the default, and any tool with no app tool name, such as Bash). The app's
     reporting tools (step, plan, title, chatroom reads and posts, state reads) are `reports`, and the tools that open
     or collect what the user answers (forms, the primer, the audio picker, their `collect_last_*` tools included) are
