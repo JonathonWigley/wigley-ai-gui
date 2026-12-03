@@ -1,6 +1,6 @@
 # 04 — record.py reads the look field
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · follows record.py's own `classify_answer` and `test_record.py` table; adds no seam another task consumes
 Wave: 1 · Depends on: none
