@@ -1,6 +1,6 @@
 # 08 — Doc re-read
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · doc-only, prose checked against committed code
 Wave: 5 · Depends on: 02 (it re-reads 02's AGENTS.md lines), 03 (it re-reads 03's roles README), 05 (it re-reads 05's doc edits), 07 (it re-reads 07's doc edits)
@@ -37,3 +37,5 @@ Done when: no planned mark is left in the files above, every line matches the co
 Commit: one commit in each repo it changed.
 
 ## Proof
+
+Commit 94858a692, e726f76f9 (ai) · proof: Diff read; typecheck 0, lint 0, readme-coverage 254 pass; check_pointers only the known pre-existing failure; no planned mark left. · concerns: untag is a no-op when chat.defaultRole equals managers.role, undocumented
