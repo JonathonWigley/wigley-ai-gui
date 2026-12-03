@@ -1,6 +1,6 @@
 # 03 — Initiatives section and card line
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: hard · reshapes the layout contract's `InitiativesInput` and the card line's count, with the look
 Wave: 2 · Depends on: 02

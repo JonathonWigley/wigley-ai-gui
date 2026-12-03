@@ -6,13 +6,14 @@ import {
 import type { ManagerCardLineInput, ManagerState } from '../layouts/layout';
 
 // What a manager's card line is drawn from: the row's activities in `sessions.activity`, whether its row is marked,
-// whether `forms.held` holds a round it reviews, whether its chat clock runs, and how many of its initiatives are open.
+// whether `forms.held` holds a round it reviews, whether its chat clock runs, and how many of its initiatives need the
+// user (`needYouCount`).
 export interface ManagerCardFacts {
   activities: readonly RowActivitySource[];
   marked: boolean;
   reviewing: boolean;
   working: boolean;
-  open: number;
+  needYou: number;
 }
 
 const STATE_WORDS: Record<ManagerState, string> = {
@@ -23,16 +24,19 @@ const STATE_WORDS: Record<ManagerState, string> = {
 };
 
 // The manager's card line: no state while the row needs the user (`rowNeedsYou`; its Needs you Tag says it), else
-// `error` while any source's activity is an error, else `reviewing`, else `working`, else `idle`; then ` · <n> open`
-// while any initiative is open. `text` is `''` when both are left out.
+// `error` while any source's activity is an error, else `reviewing`, else `working`, else `idle`; then
+// ` · <n> need you` while any initiative needs the user. `text` is `''` when both are left out.
 export function managerCardLine(facts: ManagerCardFacts): ManagerCardLineInput {
   const state = managerState(facts);
   const word = state === null ? null : STATE_WORDS[state];
-  const pieces = [word, facts.open > 0 ? `${facts.open} open` : null];
+  const pieces = [
+    word,
+    facts.needYou > 0 ? `${facts.needYou} need you` : null,
+  ];
   return {
     state,
     word,
-    open: facts.open,
+    needYou: facts.needYou,
     text: pieces.filter((piece) => piece !== null).join(' · '),
   };
 }

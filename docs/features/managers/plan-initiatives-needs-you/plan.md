@@ -188,7 +188,7 @@ Boundary: the app never writes the ledger; managers never imports workflow (the 
 Critical path: 02 → 03 → 07 → 08 → 05
 
 ### Wave 1
-- [ ] [Intake title and waits](01-intake-title-and-waits.md)
+- [x] [Intake title and waits](01-intake-title-and-waits.md)
 - [ ] [Initiative title, waits and groups](02-initiative-fields-and-groups.md)
 
 ### Wave 2
@@ -212,8 +212,12 @@ Critical path: 02 → 03 → 07 → 08 → 05
 Review base: d9f7d43ff
 
 ### Groups
+- 01 · deep · ai a5d25d6c1 · diff read: ITEM_FIELDS order, add/update flags, refusals, Waits column, history waits all present; parser builds (update --help); suite at the test gate · concerns: argparse two-part metavar with nargs=+ unverified by worker — parser builds, help prints KIND [TEXT ...]
 ### Contract changes
 ### Rulings
 - Preflight: app plan branch rebased onto app main da2f6b26d (agent-chat design.md conflict merged: main's notice-turns text kept, the plan's addChatOnly/chatOnly wording applied); ai plan branch rebased onto origin/main, ai review base a0717fe67 — main moved; builds on origin's latest — a stale plan line in 07 would show in its diff read · main agent
+- add --waits none <text> refuses only 'takes only update'; order: bad kind, too many values, none on add, text after none, empty/newline — spec precedence silent on add — a different refusal line on a rare misuse · group 01 · group 01
+- empty waits text reads '--waits text is empty'; newline checks run on the trimmed text — matches the newline line's flag name — a trailing newline is accepted · group 01 · group 01
+- --waits help shows KIND [TEXT ...] (metavar tuple) not KIND [TEXT] — argparse prints a bracketed string badly — help text only · group 01 · group 01
 ### Review rounds
 ### Test gate

@@ -45,10 +45,10 @@ import {
   type ManagersChannel,
   type ManagersReleased,
   type ManagersState,
-  isOpenInitiative,
   managersInitiativesSlot,
   managersNotificationsSlot,
   managersStateSlot,
+  needYouCount,
   reviewsHeldRound,
 } from '../contract';
 import defaultLayout from '../layouts/default/layout.js';
@@ -153,8 +153,8 @@ function workersText(count: number): string {
 // `managers.state` main slot and `sessions.rows`, adding the section again whenever the managers, the links or which of
 // their rows exist change; the section draws each manager's row brief (`briefTopRows`), so sessions keeps its card high
 // level, and draws each manager card's line under its title as the brief build of the row part `managers.cardLine`
-// (what the manager is doing, left out while its row shows Needs you, and its open initiatives; nothing while both are
-// left out), redrawn on each change of the managers, the rows, their activities, the held rounds, chat's sessions,
+// (what the manager is doing, left out while its row shows Needs you, and how many of its initiatives need the user;
+// nothing while both are left out), redrawn on each change of the managers, the rows, their activities, the held rounds, chat's sessions,
 // `managers.initiatives` and the layouts. Tags a manager session's hub header `Answers forms` while its switch is on (chat's `setHeaderTag`); marks a
 // worker whose round `forms.held` holds for review `at manager`; and draws a worker's line under its slim row as the
 // section's nested line (its model and effort from `chat.controls`, context and spend from `usage.snapshot`, and
@@ -382,7 +382,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         marked: rows.get(sessionId)?.marked ?? false,
         reviewing: reviewsHeldRound(heldRounds.all().values(), sessionId),
         working: isWorkingRow(sessionId),
-        open: initiativesOf(sessionId).filter(isOpenInitiative).length,
+        needYou: needYouCount(initiativesOf(sessionId)),
       });
       if (input.text !== '') {
         holder.drawn = layoutParts.draw(

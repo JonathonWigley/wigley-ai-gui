@@ -2,10 +2,10 @@
 // session rows with. Under each worker's row, as its section's nested line (`SidebarSection.nestedLine`, part id
 // `managers.workerLine`), the app draws one `workerLine`: its running time or `idle`, context tokens, model and effort.
 // A manager's row is a brief card sessions draws; under its title, as the brief build of the row part
-// `managers.cardLine`, the app draws one `cardLine`: what the manager is doing and its open initiatives, the usage
-// context line under it. In a tagged manager session's hub,
+// `managers.cardLine`, the app draws one `cardLine`: what the manager is doing and how many of its initiatives need the
+// user, the usage context line under it. In a tagged manager session's hub,
 // as the body of its Initiatives section (chat's side part `managers.initiatives`), the app draws one `initiatives`:
-// each open initiative with the workers that have it, then the Parked and Done folds; as the body of its Worker chat
+// the initiatives that need the user, grouped by what they wait on, then the Parked and Done folds; as the body of its Worker chat
 // section (`managers.workerChat`, folded until the user opens it), one `workerChat`: what reached the manager, oldest
 // at the top and newest at the bottom. The app sets
 // `data-layout-owner="managers"` and `data-layout="<name>"` on the element each part returns, `<name>` being the
@@ -18,7 +18,7 @@
 //   empty; which sessions get the initiatives and the worker chat: a tagged
 //   manager's, every other session's section drawing nothing and so hidden, and the worker chat drawing nothing too
 //   for a manager no notice reached;
-// - each section's frame, title and summary (`<n> open`, `<n> not taken in`), and each worker chip's content, which
+// - each section's frame, title and summary (`<n> need you`, `<n> not taken in`), and each worker chip's content, which
 //   is the row parts' `slimBuild`s;
 // - every redraw: on each change of the managers and their links, of the session rows, of the layouts, and of the
 //   rows' activities (the initiatives and the card line); of the held rounds, a manager's chat session and its
@@ -53,24 +53,39 @@ export interface InitiativeWorkerInput {
 export type ManagerState = 'error' | 'reviewing' | 'working' | 'idle';
 
 // A manager's card line: `state` null while the card shows Needs you, which says it; `word` the state's words
-// (`error`, `reviewing a worker's form`, `working`, `idle`), null with it; `open` how many of its initiatives are open;
-// `text` the line the default draws, the state's words and `<open> open` while `open` is above 0, joined by ` · `
-// (`working · 3 open`, `3 open`).
+// (`error`, `reviewing a worker's form`, `working`, `idle`), null with it; `needYou` how many of its initiatives wait on
+// the user; `text` the line the default draws, the state's words and `<needYou> need you` while `needYou` is above 0,
+// joined by ` · ` (`working · 2 need you`, `2 need you`).
 export interface ManagerCardLineInput {
   state: ManagerState | null;
   word: string | null;
-  open: number;
+  needYou: number;
   text: string;
 }
 
-// An open initiative: its text and the manager's workers whose title is its owner, none when no one has it.
+// What an initiative waits on the user for: an answer, a review, or input.
+export type InitiativeWaitsKind = 'answer' | 'review' | 'input';
+
+// An initiative that needs the user: `title` its short title, the request itself when it has none; `request` the
+// user's request in full; `waitsText` what it waits on in words, null for none; `workers` the manager's workers whose
+// title is its owner, none when no one has it.
 export interface InitiativeInput {
-  text: string;
+  title: string;
+  request: string;
+  waitsText: string | null;
   workers: readonly InitiativeWorkerInput[];
 }
 
+// The initiatives that wait on the user for one kind of thing: `title` its head (`Needs your answer`, `Needs your
+// review`, `Needs your input`) and `items` in ledger order.
+export interface InitiativeGroupInput {
+  id: InitiativeWaitsKind;
+  title: string;
+  items: readonly InitiativeInput[];
+}
+
 // The Parked or Done fold: its title (`Parked`, `Done`), how many it holds, whether it is open, and each held
-// initiative's text.
+// initiative's title.
 export interface InitiativeFoldInput {
   id: 'parked' | 'done';
   title: string;
@@ -79,9 +94,10 @@ export interface InitiativeFoldInput {
   items: readonly string[];
 }
 
-// A manager's initiatives: the open ones in ledger order, then both folds, Parked first, each also at a count of 0.
+// A manager's initiatives: a group per kind that any initiative needing the user waits on, in the order answer, review,
+// input, then both folds, Parked first, each also at a count of 0.
 export interface InitiativesInput {
-  open: readonly InitiativeInput[];
+  groups: readonly InitiativeGroupInput[];
   folds: readonly InitiativeFoldInput[];
 }
 

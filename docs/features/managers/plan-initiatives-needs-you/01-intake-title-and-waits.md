@@ -1,6 +1,6 @@
 # 01 — Intake title and waits
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · changes the persisted ledger event format and the JSON shape the app reads
 Wave: 1 · Depends on: none
@@ -73,3 +73,5 @@ suite is fast; the test gate reruns it).
 Commit:    one commit in the `ai` worktree, pathspec the two files.
 
 ## Proof
+
+Commit ai a5d25d6c1 · proof: diff read: ITEM_FIELDS order, add/update flags, refusals, Waits column, history waits all present; parser builds (update --help); suite at the test gate · concerns: argparse two-part metavar with nargs=+ unverified by worker — parser builds, help prints KIND [TEXT ...]

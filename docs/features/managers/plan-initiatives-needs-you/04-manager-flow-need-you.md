@@ -1,6 +1,6 @@
 # 04 — Manager flow need-you count
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · a rename tsc checks end to end, following `FlowBase.open`'s existing path
 Wave: 2 · Depends on: 02

@@ -17,13 +17,13 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // manager's initiatives from the intake tool's ledgers (`intake ledgers` and `intake show`, read only) into the
 // `managers.initiatives` keyed slot, puts each manager row on workflow's Manager flow, its stage Waiting on you while
 // the row's top activity in `sessions.activity` is Needs you, else Reviewing while it holds a worker's form, else
-// Managing, with its open initiatives counted, and offers a drive run the `managers.seed` and `managers.setRules`
-// fixtures. Its page part draws the Managers section at the top of the side bar, each manager drawn as a brief card
-// with its card line (its state and open count) and each worker nested under its manager with its slim line (its
-// running time or idle, context, model and effort), sets
-// `Answers forms` on a manager's hub header, draws a tagged manager session's hub sections Initiatives (each open ask
-// with the workers that have it, and its Parked and Done folds) and Worker chat (its notifications as a running
-// conversation, folded until the user opens it), and runs the commands. It names `sessions` for the rows, their
+// Managing, with its initiatives that need the user counted, and offers a drive run the `managers.seed` and
+// `managers.setRules` fixtures. Its page part draws the Managers section at the top of the side bar, each manager drawn
+// as a brief card with its card line (its state and need-you count) and each worker nested under its manager with its
+// slim line (its running time or idle, context, model and effort), sets `Answers forms` on a manager's hub header,
+// draws a tagged manager session's hub sections Initiatives (the initiatives that need the user, grouped by what they
+// wait on, with the workers that have them, and its Parked and Done folds) and Worker chat (its notifications as a
+// running conversation, folded until the user opens it), and runs the commands. It names `sessions` for the rows, their
 // section, tags, close, end, close guards, projects, the presenter route, the `set_worker_rules` tool and the seed's
 // connected sessions, and `chat` for the launch, close, clear and turn-end events, the end of chat's restore, a
 // worker's replies, a manager's running and the report's send, a manager's controls and their pick, the row

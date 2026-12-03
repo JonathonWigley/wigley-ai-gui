@@ -42,6 +42,7 @@ import {
 } from '../../workflow/contract';
 import {
   type Initiative,
+  type InitiativeWaits,
   type ManagersState,
   managersInitiativesSlot,
   managersStateSlot,
@@ -81,15 +82,20 @@ function initiative(
   id: string,
   state: Initiative['state'],
   owner: string | null = null,
+  waits: InitiativeWaits | null = null,
 ): Initiative {
   return {
     id,
     text: `ask ${id}`,
+    title: null,
     state,
     owner,
+    waits,
     updated: '2026-12-02T10:00:00Z',
   };
 }
+
+const REVIEW: InitiativeWaits = { kind: 'review', text: null };
 
 // Manager `m1` with worker `w1`.
 const LINKED: ManagersState = {
@@ -334,8 +340,8 @@ describe('managersPagePart', () => {
     test.setRows(['m1', 'w1']);
     test.setState(LINKED);
     test.initiatives.set('m1', [
-      initiative('1', 'new'),
-      initiative('2', 'in progress'),
+      initiative('1', 'new', null, REVIEW),
+      initiative('2', 'in progress', null, REVIEW),
       initiative('3', 'done'),
     ]);
     test.chatSessions.set('m1', {
@@ -374,14 +380,14 @@ describe('managersPagePart', () => {
       worker: worker.textContent,
       logged: test.lines().filter((line) => line.startsWith('card ')),
     }).toEqual({
-      reviewing: "reviewing a worker's form · 2 open",
-      working: 'working · 2 open',
-      error: 'error · 2 open',
+      reviewing: "reviewing a worker's form · 2 need you",
+      working: 'working · 2 need you',
+      error: 'error · 2 need you',
       worker: '',
       logged: [
-        "card Docs: reviewing a worker's form · 2 open",
-        'card Docs: working · 2 open',
-        'card Docs: error · 2 open',
+        "card Docs: reviewing a worker's form · 2 need you",
+        'card Docs: working · 2 need you',
+        'card Docs: error · 2 need you',
       ],
     });
   });
@@ -797,8 +803,8 @@ describe('managersPagePart', () => {
     });
   });
 
-  // Breaks on the hub matching a worker of another manager by its title, drawing on a session that is no manager, or
-  // missing a change of `managers.initiatives`.
+  // Breaks on the hub matching a worker of another manager by its title, drawing an open initiative that waits on
+  // nothing, drawing on a session that is no manager, or missing a change of `managers.initiatives`.
   it('initiativesHub_MatchesOnlyTheManagersWorkers', () => {
     const test = startOnHarness();
     test.setRows(['m1', 'm2', 'w1', 'w2', 'p1']);
@@ -810,18 +816,23 @@ describe('managersPagePart', () => {
     const p1 = buildHub(test, 'p1');
 
     test.initiatives.set('m1', [
-      initiative('a', 'in progress', 'Fix login'),
-      initiative('b', 'routed', 'Gone boss work'),
+      initiative('a', 'in progress', 'Fix login', REVIEW),
+      initiative('b', 'routed', 'Gone boss work', REVIEW),
+      initiative('c', 'in progress', 'Fix login'),
     ]);
 
     expect({
-      m1: findAll(m1, 'managers-initiative-worker').map((line) =>
-        line.classList.contains('is-dim')
-          ? line.textContent
-          : findAll(line, 'managers-initiative-worker-title')[0].textContent,
-      ),
+      cards: findAll(m1, 'managers-initiative').map((card) => [
+        findAll(card, 'managers-initiative-title')[0].textContent,
+        ...findAll(card, 'managers-initiative-worker-title').map(
+          (title) => title.textContent,
+        ),
+      ]),
       p1: p1.children.length,
-    }).toEqual({ m1: ['Fix login', 'not started'], p1: 0 });
+    }).toEqual({
+      cards: [['ask a', 'Fix login'], ['ask b']],
+      p1: 0,
+    });
   });
 
   it('refusal_ToastsAndRejects', async () => {

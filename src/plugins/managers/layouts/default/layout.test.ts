@@ -15,6 +15,7 @@ import layout from './layout.js';
 // page's shared fake DOM.
 class FakeElement {
   className = '';
+  title = '';
   children: FakeElement[] = [];
   // What a click on it runs, from the kit's `openWorker`, `toggleFold` or `showAll`.
   click = '';
@@ -67,6 +68,29 @@ function shown(node: FakeElement): string {
   ].join(' ');
 }
 
+// Every element under `root`, depth first, as `<class> <part>`, then `title=<title>` when it has one and its click,
+// indented two spaces per level below `root`'s children.
+function treeLines(root: FakeElement): string[] {
+  const lines: string[] = [];
+  const pending = root.children.map((node) => ({ node, depth: 0 })).reverse();
+  while (pending.length > 0) {
+    const { node, depth } = pending.pop()!;
+    lines.push(
+      [
+        `${'  '.repeat(depth)}${node.className} ${node.part}`,
+        ...(node.title === '' ? [] : [`title=${node.title}`]),
+        ...(node.click === '' ? [] : [`(${node.click})`]),
+      ].join(' '),
+    );
+    pending.push(
+      ...node.children
+        .map((child) => ({ node: child, depth: depth + 1 }))
+        .reverse(),
+    );
+  }
+  return lines;
+}
+
 function fold(
   id: 'parked' | 'done',
   count: number,
@@ -77,12 +101,38 @@ function fold(
   return { id, title, count, open, items };
 }
 
-const OPEN: InitiativesInput['open'] = [
+// An answer item with waits text and a worker, then a review group of an item with a worker and one with neither.
+const GROUPS: InitiativesInput['groups'] = [
   {
-    text: 'Intake tool',
-    workers: [{ rowId: 'w1', title: 'Intake Tool Plan', tone: 'running' }],
+    id: 'answer',
+    title: 'Needs your answer',
+    items: [
+      {
+        title: 'Transport',
+        request: 'Move transport to relay',
+        waitsText: 'which retry policy',
+        workers: [{ rowId: 'w2', title: 'Relay', tone: 'idle' }],
+      },
+    ],
   },
-  { text: 'Docs pass', workers: [] },
+  {
+    id: 'review',
+    title: 'Needs your review',
+    items: [
+      {
+        title: 'Intake',
+        request: 'Build the intake tool',
+        waitsText: null,
+        workers: [{ rowId: 'w1', title: 'Intake Tool Plan', tone: 'running' }],
+      },
+      {
+        title: 'Docs pass',
+        request: 'Write the docs pass',
+        waitsText: null,
+        workers: [],
+      },
+    ],
+  },
 ];
 
 describe('default managers layout', () => {
@@ -90,21 +140,26 @@ describe('default managers layout', () => {
   // with no state.
   it.each<{ case: string; input: ManagerCardLineInput; expected: string[] }>([
     {
-      case: 'error and open',
-      input: { state: 'error', word: 'error', open: 2, text: 'error · 2 open' },
+      case: 'error and need you',
+      input: {
+        state: 'error',
+        word: 'error',
+        needYou: 2,
+        text: 'error · 2 need you',
+      },
       expected: [
         'managers-card-state managers-card-state--error span:error',
-        ' span: · 2 open',
+        ' span: · 2 need you',
       ],
     },
     {
-      case: 'needs you: open alone',
-      input: { state: null, word: null, open: 3, text: '3 open' },
-      expected: [' span:3 open'],
+      case: 'needs you: the count alone',
+      input: { state: null, word: null, needYou: 3, text: '3 need you' },
+      expected: [' span:3 need you'],
     },
     {
-      case: 'none open',
-      input: { state: 'idle', word: 'idle', open: 0, text: 'idle' },
+      case: 'none needing you',
+      input: { state: 'idle', word: 'idle', needYou: 0, text: 'idle' },
       expected: ['managers-card-state managers-card-state--idle span:idle'],
     },
   ])('cardLine ($case)', ({ input, expected }) => {
@@ -123,40 +178,67 @@ describe('default managers layout', () => {
     ).toEqual(expected);
   });
 
-  // Breaks if a fold starts open, a zero-count fold draws, an initiative with
-  // no worker loses its `not started` line, or a worker line loses its dot,
-  // title, chip or click.
+  // Breaks if a group head joins its label and count or counts wrong, a card loses the request as its tooltip, waits
+  // text draws beside worker rows or a worker row loses its dot, title, chip or click, the empty line goes or hides the
+  // folds, a fold starts open, a zero-count fold draws, or an open fold's items land inside the foot.
   it.each<{ case: string; input: InitiativesInput; expected: string[] }>([
     {
-      case: 'labels, workers and not started',
-      input: { open: OPEN, folds: [fold('parked', 0, false)] },
+      case: 'groups of cards: waits text, worker rows, or neither',
+      input: { groups: GROUPS, folds: [fold('parked', 0, false)] },
       expected: [
-        'managers-initiative-label div:Intake tool',
-        'managers-initiative-worker div: [dot:running | span:Intake Tool Plan | chip:w1] (open w1)',
-        'managers-initiative-label div:Docs pass',
-        'managers-initiative-worker is-dim div:not started',
+        'managers-initiative-group div:',
+        '  managers-initiative-group-head div:',
+        '     span:Needs your answer',
+        '    managers-initiative-group-count span:1',
+        '  managers-initiative div: title=Move transport to relay',
+        '    managers-initiative-title div:Transport',
+        '    managers-initiative-line div:which retry policy',
+        'managers-initiative-group div:',
+        '  managers-initiative-group-head div:',
+        '     span:Needs your review',
+        '    managers-initiative-group-count span:2',
+        '  managers-initiative div: title=Build the intake tool',
+        '    managers-initiative-title div:Intake',
+        '    managers-initiative-worker div: (open w1)',
+        '       dot:running',
+        '      managers-initiative-worker-title span:Intake Tool Plan',
+        '       chip:w1',
+        '  managers-initiative div: title=Write the docs pass',
+        '    managers-initiative-title div:Docs pass',
       ],
     },
     {
-      case: 'folds closed with no items',
+      case: 'nothing needs you, then folds closed with no items',
       input: {
-        open: [],
+        groups: [],
         folds: [fold('parked', 1, false), fold('done', 6, false)],
       },
       expected: [
-        'managers-initiative-fold div: [span:▸ | span:Parked · 1] (toggle parked)',
-        'managers-initiative-fold div: [span:▸ | span:Done · 6] (toggle done)',
+        'managers-initiatives-empty div:Nothing needs you',
+        'managers-initiative-folds div:',
+        '  managers-initiative-fold div: (toggle parked)',
+        '    managers-initiative-chevron span:▸',
+        '     span:Parked · 1',
+        '  managers-initiative-fold div: (toggle done)',
+        '    managers-initiative-chevron span:▸',
+        '     span:Done · 6',
       ],
     },
     {
-      case: 'an open fold lists its items',
+      case: 'an open fold lists its items under the foot',
       input: {
-        open: [],
+        groups: [],
         folds: [fold('parked', 1, false), fold('done', 2, true)],
       },
       expected: [
-        'managers-initiative-fold div: [span:▸ | span:Parked · 1] (toggle parked)',
-        'managers-initiative-fold div: [span:▾ | span:Done · 2] (toggle done)',
+        'managers-initiatives-empty div:Nothing needs you',
+        'managers-initiative-folds div:',
+        '  managers-initiative-fold div: (toggle parked)',
+        '    managers-initiative-chevron span:▸',
+        '     span:Parked · 1',
+        '  managers-initiative-fold div: (toggle done)',
+        '    managers-initiative-chevron span:▾',
+        '     span:Done · 2',
         'managers-initiative-folded div:done 0',
         'managers-initiative-folded div:done 1',
       ],
@@ -164,30 +246,34 @@ describe('default managers layout', () => {
     {
       case: 'a zero-count fold left out',
       input: {
-        open: [],
+        groups: [],
         folds: [fold('parked', 0, true), fold('done', 1, false)],
       },
       expected: [
-        'managers-initiative-fold div: [span:▸ | span:Done · 1] (toggle done)',
+        'managers-initiatives-empty div:Nothing needs you',
+        'managers-initiative-folds div:',
+        '  managers-initiative-fold div: (toggle done)',
+        '    managers-initiative-chevron span:▸',
+        '     span:Done · 1',
       ],
     },
     {
       case: 'none at all',
       input: {
-        open: [],
+        groups: [],
         folds: [fold('parked', 0, false), fold('done', 0, false)],
       },
-      expected: ['managers-initiatives-empty div:No initiatives'],
+      expected: ['managers-initiatives-empty div:Nothing needs you'],
     },
   ])(
-    'initiatives_DrawsEachInitiativeAndFold ($case)',
+    'initiatives_DrawsEachGroupAndFold ($case)',
     ({ input, expected }) => {
       const parent = new FakeElement('parent') as unknown as HTMLElement;
 
       const { element } = layout.initiatives(parent, input, fakeKit);
 
       expect(asFake(element).className).toBe('managers-initiatives');
-      expect(asFake(element).children.map(shown)).toEqual(expected);
+      expect(treeLines(asFake(element))).toEqual(expected);
     },
   );
 

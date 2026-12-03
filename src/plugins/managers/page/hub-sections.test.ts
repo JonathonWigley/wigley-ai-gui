@@ -12,25 +12,36 @@ import {
   findAll,
   installFakeDom,
 } from '../../../shared/page/test-dom';
-import type { Initiative, ManagerNotification } from '../contract';
+import type {
+  Initiative,
+  InitiativeWaits,
+  ManagerNotification,
+} from '../contract';
 import defaultLayout from '../layouts/default/layout.js';
 import type { CompleteLayout, Layout } from '../layouts/layout';
 import { managersManifest } from '../manifest';
 import { createHubSections } from './hub-sections';
 
+// Initiative `id`, its request `ask <id>`.
 function initiative(
   id: string,
   state: Initiative['state'],
   owner: string | null = null,
+  waits: InitiativeWaits | null = null,
+  title: string | null = null,
 ): Initiative {
   return {
     id,
     text: `ask ${id}`,
+    title,
     state,
     owner,
+    waits,
     updated: '2026-12-02T10:00:00Z',
   };
 }
+
+const REVIEW: InitiativeWaits = { kind: 'review', text: null };
 
 function doneOnes(count: number): Initiative[] {
   return Array.from({ length: count }, (_, index) =>
@@ -62,6 +73,7 @@ function setUp(
   const chips: { rowId: string; isDisposed: boolean }[] = [];
   const runs: [string, unknown, CommandSessions][] = [];
   const summaries = new Map<string, string | null>();
+  const logs: string[] = [];
   const log = () => undefined;
   const hub = createHubSections({
     kit: {
@@ -81,7 +93,7 @@ function setUp(
       defaultLayout,
       log,
     }),
-    log,
+    log: (line) => logs.push(line),
     isManager: (sessionId) => world.managers.has(sessionId),
     initiativesOf: (managerId) => world.initiatives.get(managerId) ?? [],
     notificationsOf: (managerId) => world.notifications?.get(managerId) ?? [],
@@ -124,7 +136,7 @@ function setUp(
       return [sessionId, asFake(parent)];
     }),
   );
-  return { hub, world, frames, chips, runs, summaries };
+  return { hub, world, frames, chips, runs, summaries, logs };
 }
 
 type Hub = ReturnType<typeof setUp>;
@@ -146,29 +158,41 @@ function first(
   return found;
 }
 
-// One body line as text: `label <text>`, `worker <dot> <title> [<chip>]`, `not started`, `fold <chevron> <text>`,
-// `item <text>` or the empty text.
-function lineText(line: FakeElement): string {
+// One body child as text lines: a group as `head <label> <count>` then each card as `card <title> (<tooltip>)` over
+// its `line <text>` or each `worker <dot> <title> [<chip>]`; the folds' foot as a `fold <chevron><text>` each;
+// `item <text>`; or the empty text.
+function lineTexts(line: FakeElement): string[] {
   const has = (name: string) => line.classList.contains(name);
-  if (has('managers-initiative-label')) {
-    return `label ${line.textContent}`;
+  if (has('managers-initiative-group')) {
+    return line.children.flatMap(groupLineTexts);
   }
-  if (has('managers-initiative-worker') && has('is-dim')) {
-    return line.textContent;
-  }
-  if (has('managers-initiative-worker')) {
-    const [dot] = findAll(line, 'ui-dot');
-    const [title] = findAll(line, 'managers-initiative-worker-title');
-    const [chip] = findAll(line, 'managers-worker-chip');
-    return `worker ${dot.dataset.status} ${title.textContent} [${chip.textContent}]`;
-  }
-  if (has('managers-initiative-fold')) {
-    return `fold ${line.textContent}`;
+  if (has('managers-initiative-folds')) {
+    return line.children.map((fold) => `fold ${fold.textContent}`);
   }
   if (has('managers-initiative-folded')) {
-    return `item ${line.textContent}`;
+    return [`item ${line.textContent}`];
   }
-  return line.textContent;
+  return [line.textContent];
+}
+
+function groupLineTexts(line: FakeElement): string[] {
+  if (line.classList.contains('managers-initiative-group-head')) {
+    const [label, count] = line.children;
+    return [`head ${label.textContent} ${count.textContent}`];
+  }
+  const [title, ...rest] = line.children;
+  return [
+    `card ${title.textContent} (${line.title})`,
+    ...rest.map((each) => {
+      if (each.classList.contains('managers-initiative-line')) {
+        return `line ${each.textContent}`;
+      }
+      const [dot] = findAll(each, 'ui-dot');
+      const [workerTitle] = findAll(each, 'managers-initiative-worker-title');
+      const [chip] = findAll(each, 'managers-worker-chip');
+      return `worker ${dot.dataset.status} ${workerTitle.textContent} [${chip.textContent}]`;
+    }),
+  ];
 }
 
 // One Worker chat line as text: `earlier <text>`, `day <text>`, `divider`, `seen`, or
@@ -209,12 +233,15 @@ function capture(hub: Hub) {
       body:
         root === undefined
           ? []
-          : root.children.map(isChat ? chatLineText : lineText),
+          : isChat
+            ? root.children.map(chatLineText)
+            : root.children.flatMap(lineTexts),
     };
   }
   return {
     sections,
     runs: [...hub.runs],
+    logs: [...hub.logs],
     liveChips: hub.chips
       .filter((chip) => !chip.isDisposed)
       .map((chip) => chip.rowId),
@@ -232,8 +259,10 @@ function worldOf(overrides: Partial<World>): World {
       [
         'm1',
         [
-          initiative('A', 'in progress', 'Intake Tool Plan'),
-          initiative('B', 'new'),
+          initiative('A', 'in progress', 'Intake Tool Plan', REVIEW, 'Intake'),
+          initiative('B', 'new', null, REVIEW),
+          initiative('C', 'in progress', 'Intake Tool Plan'),
+          initiative('P', 'parked'),
         ],
       ],
     ]),
@@ -277,11 +306,13 @@ function sevenLines(from: number): string[] {
   return [...lines, 'seen'];
 }
 
+// `worldOf`'s m1: two open initiatives waiting on review, one under way that waits on nothing, one parked.
 const MANAGER_BODY = [
-  'label ask A',
+  'head Needs your review 2',
+  'card Intake (ask A)',
   'worker running Intake Tool Plan [chip w1]',
-  'label ask B',
-  'not started',
+  'card ask B (ask B)',
+  'fold ▸Parked · 1',
 ];
 
 beforeEach(() => {
@@ -293,7 +324,9 @@ afterEach(() => {
 });
 
 describe('createHubSections', () => {
-  // Breaks if the section shows on a worker or after an untag, the fold state leaks across sessions, a click opens
+  // Breaks if the section shows on a worker or after an untag, an item that waits on nothing or an under-way one is
+  // counted or drawn, a group head loses its count, waits text draws beside worker rows, an untitled item or fold
+  // item loses its request, the empty line goes while folds draw, the fold state leaks across sessions, a click opens
   // nothing, a change draws nothing, or a chip subscription outlives its draw.
   it.each<{
     case: string;
@@ -304,11 +337,46 @@ describe('createHubSections', () => {
     expected: Record<string, unknown>[];
   }>([
     {
-      case: 'a manager draws with summary',
+      case: 'a manager draws with summary and log',
       world: worldOf({}),
       steps: [],
       expected: [
-        { sections: { m1: { summary: '2 open', body: MANAGER_BODY } } },
+        {
+          sections: { m1: { summary: '2 need you', body: MANAGER_BODY } },
+          logs: ['initiatives m1: 2 need you, 1 parked, 0 done'],
+        },
+      ],
+    },
+    {
+      case: 'waits text draws in place of the workers',
+      world: worldOf({
+        initiatives: new Map([
+          [
+            'm1',
+            [
+              initiative('A', 'in progress', 'Intake Tool Plan', {
+                kind: 'answer',
+                text: 'which retry policy',
+              }),
+            ],
+          ],
+        ]),
+      }),
+      steps: [],
+      expected: [
+        {
+          sections: {
+            m1: {
+              summary: '1 need you',
+              body: [
+                'head Needs your answer 1',
+                'card ask A (ask A)',
+                'line which retry policy',
+              ],
+            },
+          },
+          liveChips: [],
+        },
       ],
     },
     {
@@ -318,14 +386,21 @@ describe('createHubSections', () => {
       expected: [{ sections: { m1: { summary: null, body: [] } } }],
     },
     {
-      case: 'zero open: summary null',
+      case: 'none needing you: summary null, the empty line, then the folds',
       world: worldOf({
-        initiatives: new Map([['m1', [initiative('C', 'parked')]]]),
+        initiatives: new Map([
+          ['m1', [initiative('C', 'in progress'), ...doneOnes(2)]],
+        ]),
       }),
       steps: [],
       expected: [
         {
-          sections: { m1: { summary: null, body: ['fold ▸Parked · 1'] } },
+          sections: {
+            m1: {
+              summary: null,
+              body: ['Nothing needs you', 'fold ▸Done · 2'],
+            },
+          },
         },
       ],
     },
@@ -344,7 +419,7 @@ describe('createHubSections', () => {
       ],
       expected: [
         { sections: { m1: { summary: null, body: [] } } },
-        { sections: { m1: { summary: '2 open', body: MANAGER_BODY } } },
+        { sections: { m1: { summary: '2 need you', body: MANAGER_BODY } } },
         { sections: { m1: { summary: null, body: [] } }, liveChips: [] },
       ],
     },
@@ -353,7 +428,14 @@ describe('createHubSections', () => {
       world: worldOf({
         managers: new Set(['m1', 'm2']),
         initiatives: new Map([
-          ['m1', [initiative('P', 'parked'), ...doneOnes(2)]],
+          [
+            'm1',
+            [
+              initiative('P', 'parked'),
+              initiative('d1', 'done', null, null, 'First done'),
+              initiative('d2', 'done'),
+            ],
+          ],
           ['m2', doneOnes(1)],
         ]),
       }),
@@ -368,13 +450,17 @@ describe('createHubSections', () => {
             m1: {
               summary: null,
               body: [
+                'Nothing needs you',
                 'fold ▸Parked · 1',
                 'fold ▾Done · 2',
-                'item ask d1',
+                'item First done',
                 'item ask d2',
               ],
             },
-            m2: { summary: null, body: ['fold ▸Done · 1'] },
+            m2: {
+              summary: null,
+              body: ['Nothing needs you', 'fold ▸Done · 1'],
+            },
           },
         },
       ],
@@ -384,7 +470,9 @@ describe('createHubSections', () => {
       world: worldOf({}),
       steps: [
         (hub) => {
-          hub.world.initiatives.set('m1', [initiative('E', 'routed')]);
+          hub.world.initiatives.set('m1', [
+            initiative('E', 'routed', null, { kind: 'input', text: null }),
+          ]);
           hub.hub.changed();
         },
       ],
@@ -392,8 +480,15 @@ describe('createHubSections', () => {
         {},
         {
           sections: {
-            m1: { summary: '1 open', body: ['label ask E', 'not started'] },
+            m1: {
+              summary: '1 need you',
+              body: ['head Needs your input 1', 'card ask E (ask E)'],
+            },
           },
+          logs: [
+            'initiatives m1: 2 need you, 1 parked, 0 done',
+            'initiatives m1: 1 need you, 0 parked, 0 done',
+          ],
         },
       ],
     },
