@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- A manager session gets no turn-end task-list reminder, and outside a workflow run no edit gate or list re-show after a compaction: its list is its intake ledger.
+
 ## 1.30.0 — 2026-12-03
 
 ### Added

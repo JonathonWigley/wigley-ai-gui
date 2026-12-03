@@ -318,9 +318,12 @@ leaves the flow in its last step.
   the flow, and reads the ledger again first when its `mode` is `stop` on a tracked list, or `edit` while the tracked
   list is not reported (`declared/checklist-hook.ts`):
   - The list it reads is the read plan's tasks once a plan is read, else the shown checklist.
-  - The workflow that decides whether the list is tracked is the claimed run's, else the flow's own. One that sets
-    `tracksChecklist: false` gets no edit gate, reminder or re-show. No workflow sets it yet: the Manager flow and
-    `SessionFlow.base` (a manager's overlay) come with the Managers Gaps Plan.
+  - The workflow that decides whether the list is tracked is the claimed run's, else the base's (`SessionFlow.base`),
+    else the flow's own. One that sets `tracksChecklist: false` gets no edit gate, reminder or re-show. The Manager
+    flow sets it, since a manager's list is its intake ledger: a manager on no claimed run gets none of the three, and
+    a manager under a claimed run keeps the gate and re-show of that run's list.
+  - A base whose workflow tracks no list turns the reminder off under a claimed run too, so a manager never gets a
+    turn-end reminder (D44: the reminder cost about 9% of a manager's spend for no work).
   - While the app cannot read the session's ledger (`intake` missing or failing, from the failed read until one
     succeeds), a list that is not a read plan answers `tracked: false`, so the edit gate fails open rather than deny
     every edit.

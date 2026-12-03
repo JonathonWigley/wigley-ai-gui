@@ -2,11 +2,12 @@
 
 import type { PlanFormat } from '../../../contracts/contributions';
 import type { HookHandler } from '../../sessions/contract';
-import type {
-  ChecklistItem,
-  DeclaredWorkflow,
-  MainWorkflow,
-  SessionFlow,
+import {
+  type ChecklistItem,
+  type DeclaredWorkflow,
+  isClaimed,
+  type MainWorkflow,
+  type SessionFlow,
 } from '../contract';
 import { planIsList, planItems, runningItems } from '../running-items';
 
@@ -30,8 +31,12 @@ export interface ChecklistHookReply {
 export interface ChecklistHookContext {
   // The declared workflow holding the flow.
   workflow: DeclaredWorkflow | null;
-  // The registered workflow that decides tracking; null tracks.
+  // The registered workflow holding the flow: the claimed run's, else the
+  // Checklist flow's; null tracks.
   tracking: MainWorkflow | null;
+  // The registered workflow of the flow's base (a manager's Manager flow);
+  // null for no base.
+  base: MainWorkflow | null;
   // How the workflow's plan is read.
   planFormat: PlanFormat | null;
   // The turn's `TurnWork.reminderDue`.
@@ -43,6 +48,7 @@ export interface ChecklistHookContext {
 const NO_FLOW_CONTEXT: ChecklistHookContext = {
   workflow: null,
   tracking: null,
+  base: null,
   planFormat: null,
   reminderDue: false,
   tasksReadable: true,
@@ -71,9 +77,13 @@ export function checklistHookReply(
   const reported = isReported(flow);
   const open = items.filter((item) => !item.done).length;
   const tracked =
-    workflowTracks(context.tracking) && (isPlan || context.tasksReadable);
+    workflowTracks(decidingWorkflow(flow, context)) &&
+    (isPlan || context.tasksReadable);
   // The turn ends waiting on its own subagents: a later turn reports their work.
   const waitsOnSubagents = flow.runningSubagents.length > 0;
+  // A base that tracks no list (a manager's) never gets a reminder, under a
+  // claimed run too: its session waits on workers, not on its own list.
+  const baseTracks = workflowTracks(context.base);
   return {
     reported,
     open,
@@ -85,7 +95,8 @@ export function checklistHookReply(
       reported &&
       open > 0 &&
       context.reminderDue &&
-      !waitsOnSubagents,
+      !waitsOnSubagents &&
+      baseTracks,
     plan: isPlan,
     running: runningOf(items),
   };
@@ -97,6 +108,7 @@ export function checklistHookHandler(deps: {
   flowOf(sessionId: string): SessionFlow | null;
   workflowOf(flow: SessionFlow): DeclaredWorkflow | null;
   trackingWorkflowOf(flow: SessionFlow): MainWorkflow | null;
+  baseWorkflowOf(flow: SessionFlow): MainWorkflow | null;
   planFormatOf(flow: SessionFlow): PlanFormat | null;
   reminderDue(sessionId: string): boolean;
   refreshTasks(sessionId: string): Promise<void>;
@@ -115,6 +127,7 @@ export function checklistHookHandler(deps: {
         : {
             workflow: deps.workflowOf(flow),
             tracking: deps.trackingWorkflowOf(flow),
+            base: deps.baseWorkflowOf(flow),
             planFormat: deps.planFormatOf(flow),
             reminderDue: deps.reminderDue(session.id),
             tasksReadable: deps.tasksReadable(session.id),
@@ -146,12 +159,30 @@ function modeOf(request: unknown): unknown {
 function readsTasksFirst(
   flow: SessionFlow,
   mode: unknown,
-  deps: { trackingWorkflowOf(flow: SessionFlow): MainWorkflow | null },
+  deps: {
+    trackingWorkflowOf(flow: SessionFlow): MainWorkflow | null;
+    baseWorkflowOf(flow: SessionFlow): MainWorkflow | null;
+  },
 ): boolean {
-  const isTracked = workflowTracks(deps.trackingWorkflowOf(flow));
+  const deciding = decidingWorkflow(flow, {
+    tracking: deps.trackingWorkflowOf(flow),
+    base: deps.baseWorkflowOf(flow),
+  });
   return (
-    isTracked && (mode === 'stop' || (mode === 'edit' && !isReported(flow)))
+    workflowTracks(deciding) &&
+    (mode === 'stop' || (mode === 'edit' && !isReported(flow)))
   );
+}
+
+// The workflow that decides tracking: the claimed run's when there is one, else
+// the base's when there is one, else the Checklist flow's.
+function decidingWorkflow(
+  flow: SessionFlow,
+  context: Pick<ChecklistHookContext, 'tracking' | 'base'>,
+): MainWorkflow | null {
+  return isClaimed(flow) || context.base === null
+    ? context.tracking
+    : context.base;
 }
 
 // Whether the workflow that decides tracking tracks the list; none tracks.
