@@ -29,7 +29,7 @@ Wigley AI Dev 1
 - The Managers section sits above Favorites and Recent, with the same section label style.
 - A manager row is a high-level card of three rows: a fold chevron and the title at full width, with a solid Needs you
   Tag at the end only when one applies; a quiet `text-12` `fg-tertiary` line with its state (`working`, `reviewing a
-  worker's form`, `idle`, or `error` in `status-error`) and ` · N open`, the state left out while Needs you shows and
+  worker's form`, `idle`, or `error` in `status-error`) and ` · N need you`, the state left out while Needs you shows and
   the line absent when empty; and its context line. Nothing else: no Manager flow chip, run time, profile, worker
   counts, `Manager` tag, initiatives, or tag for a size run the manager runs. Its initiatives and worker chat show in
   the manager session's own side pane (design.md § The manager's side pane).
@@ -78,14 +78,14 @@ body{margin:0;background:transparent;color:var(--wg-fg);font-family:var(--wg-fon
 
 ## Initiatives section
 
-The manager session's hub (design.md § The manager's side pane). Approved on 2026-12-02 (round 2, style 2). Every value is an app theme variable; the section frame, its `▾` chevron and its summary are chat's hub section, so these rules draw only the body.
+The manager session's hub (design.md § The manager's side pane). Rows under group heads, option 1 of the I64 look question (2026-12-03), pending the user's pick. Every value is an app theme variable; the section frame, its `▾` chevron and its summary are chat's hub section, so these rules draw only the body.
 
-- Body: a column, gap 3px, padding `6px 0 2px 16px`, font size 12px.
-- `.lbl` (an open initiative's label): 10.5px, letter spacing `.05em`, upper case, colour `var(--wg-fg-tertiary)`, margin-top 6px (2px on the first), one line cut with an ellipsis.
-- `.ir` (a worker line under a label): a row, gap 6px, padding `1px 0`, items centred. Its title takes the rest of the width (`flex: 1`, min width 0, one line, ellipsis). Order: status dot, title, size badge, stage chip. The dot is 7px round in the worker's activity tone (`--wg-status-running` while running, `--wg-status-success` when idle). The badge is 10.5px semibold in `var(--wg-fg-secondary)`; the chip is 11px, line height 1.3, background `var(--wg-accent-tint)`, colour `var(--wg-fg-secondary)`, radius `var(--wg-radius-sm)`, padding `0 5px`. Both come from the workflow row part's `slimBuild`, not from managers.
-- `.ir.dim` (an initiative with no worker): the same row with only the text `not started`, colour `var(--wg-fg-tertiary)`.
-- `.fl` (a fold row, `▸` closed or `▾` open, then `Parked · <n>` or `Done · <n>`): a row, gap 6px, margin-top 6px, colour `var(--wg-fg-tertiary)`. An open fold lists its initiatives' text beneath it in the same dim colour, one line each, ellipsis.
-- The empty body (a manager with no initiatives): one dim line `No initiatives`.
+- Body: a column, padding `var(--wg-space-1) 0 var(--wg-space-1) var(--wg-space-4)`, font size `var(--wg-text-13)`.
+- Group head (`Needs your answer`, `Needs your review`, `Needs your input`): a baseline row, gap `var(--wg-space-1_5)`, margin `var(--wg-space-3) 0 var(--wg-space-1)` (top `var(--wg-space-1)` on the first), `var(--wg-text-12)`, weight `var(--wg-weight-semibold)`, colour `var(--wg-fg-secondary)`, sentence case. Its count follows in `var(--wg-fg-tertiary)`, normal weight.
+- Item: padding `var(--wg-space-1_5) 0`, a `1px solid var(--wg-border-subtle)` top border except on the first under a head. Its title in `var(--wg-fg)`, one line, ellipsis; the full request as its tooltip.
+- Line under the title: margin-top 2px, `var(--wg-text-12)`, colour `var(--wg-fg-tertiary)`. The waits' text as plain text; else each worker as a row, gap `var(--wg-space-1_5)`, items centred, pointer cursor: status dot (`calc(var(--wg-space-2) - 1px)` round, in the worker's activity tone), title (`flex: 1`, min width 0, one line, ellipsis), then the workflow row part's `slimBuild` chip, not managers'.
+- Empty: one dim line `Nothing needs you`, colour `var(--wg-fg-tertiary)`, `var(--wg-text-12)`.
+- Folds (`▸` closed or `▾` open, then `Parked · <n>` or `Done · <n>`): a foot row, gap `var(--wg-space-4)`, margin-top `var(--wg-space-3)`, padding-top `var(--wg-space-1_5)`, a `1px solid var(--wg-border-subtle)` top border, `var(--wg-text-12)`, colour `var(--wg-fg-tertiary)`; each fold a row, gap `var(--wg-space-1)`, pointer cursor. An open fold lists its initiatives' titles beneath the foot in the same dim colour, one line each, ellipsis.
 
 ## Worker chat section
 

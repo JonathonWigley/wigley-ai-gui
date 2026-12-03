@@ -97,8 +97,9 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
 
 1. **Triage, then capture.** Before each reply, read every user message of the turn and sort each request in it by
    What counts. Record each initiative before you act on it, one item per request:
-   `intake add <ledger> --request "<one self-contained sentence>" --route <route> [--owner <who>] [--source <message ref>]`.
-   A message with two asks makes two items.
+   `intake add <ledger> --request "<one self-contained sentence>" --title "<a few words>" --route <route> [--owner <who>] [--source <message ref>]`.
+   A message with two asks makes two items. The title names the item in the app as a session title names a session
+   (`Initiatives redesign`, at most 40 characters); fix a poor one with `intake update --title`.
 2. **Route** each item to one of these:
    - `answer`: reply now.
    - `rule`: record a rule for managers or for the domain.
@@ -129,7 +130,15 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
    manager with no domain keeps its initiatives as session items. The app gives a manager no turn-end reminder and,
    outside a workflow run, no edit gate or list re-show after a compaction: run `intake task show` when you need the
    list back. This is the manager line in the `workflows-and-checklist` skill.
-6. **Parked items** go to the user at each worker finish, with the follow-up suggestions (Follow-ups). A parked item
+6. **What the user owes.** The app's Initiatives section shows the user only the open items that wait on them, so
+   mark each one when it starts waiting and clear it when it stops: `intake update <ledger> <id> --waits answer
+   "<what to answer>"` when a question, form or choice about the item goes to the user, `--waits review "<what to
+   look at>"` for a render, diff or result to judge, `--waits input "<what to do>"` for an action only the user takes
+   (a sign-in, a restart). The text is a few words of what is owed (`which look for Initiatives`); leave it out and
+   the app shows the item's worker instead. Clear it with `--waits none` once the user answers, reviews or acts,
+   in the same turn as taking the answer in. An item left marked after the user answered tells the user they still
+   owe something.
+7. **Parked items** go to the user at each worker finish, with the follow-up suggestions (Follow-ups). A parked item
    becomes work only when the user picks it.
 
 ## Starting and linking workers

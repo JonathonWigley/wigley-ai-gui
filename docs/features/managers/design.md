@@ -68,7 +68,7 @@ review tools). The skill is `agent-plugin/skills/managing-workers/SKILL.md`.
   - the fold chevron and the title at full width, and while the user must act a solid Needs you Tag at the end, with
     the attention edge;
   - the card line, `text-12` `fg-tertiary`: the manager's state, `working`, `reviewing a worker's form`, `idle` or
-    `error` (in `status-error`), then ` · N open` while any initiative is open. The state is left out while Needs you
+    `error` (in `status-error`), then ` · N need you` while any open initiative waits on the user (Initiatives). The state is left out while Needs you
     shows, and the line is absent when empty. Error wins over reviewing, which wins over working (`page/card-line.ts`);
   - the context meter and its tokens.
 
@@ -93,9 +93,12 @@ review tools). The skill is `agent-plugin/skills/managing-workers/SKILL.md`.
 ## Initiatives
 
 An **initiative** is one ask the manager took on from the user, one item of its intake ledger:
-`Initiative { id, text, state, owner, updated }`, `text` being the item's `request` and `state` one of `new`, `routed`,
-`in progress`, `done`, `parked` and `dropped`. It is **open** while `new`, `routed` or `in progress`. `owner` names who
-has it, matched against the session titles of the manager's workers.
+`Initiative { id, text, title, state, owner, waits, updated }`, `text` being the item's `request`, `title` its few-word
+name or null, and `state` one of `new`, `routed`, `in progress`, `done`, `parked` and `dropped`. It is **open** while
+`new`, `routed` or `in progress`. `owner` names who has it, matched against the session titles of the manager's
+workers. `waits` is what it waits on from the user, `{ kind: 'answer' | 'review' | 'input', text }` with `text` a short
+line or null, or null for nothing; the manager sets and clears it (`auri:managing-workers` § Intake). An open
+initiative whose `waits` is set **needs you**.
 
 - **One copy, the tool's.** The `intake` command (the `ai` repo's tool, not this app) records every change in its
   structured ledger, and the manager is its only writer. The app only reads it, as the `unity-pool` plugin reads the
@@ -114,8 +117,9 @@ has it, matched against the session titles of the manager's workers.
 - **Failures show nothing and log**: an unknown `version` shows nothing for that ledger and logs once; exit code 2
   from `show` shows nothing for that ledger; no `intake` program, or a `ledgers` run that fails, shows nothing and is
   tried again once a minute.
-- **Where they show**: the open count on the manager's Manager flow tag, and every initiative but the dropped ones in
-  the Initiatives section of the manager session's hub (The manager's side pane). The sessions side bar shows none.
+- **Where they show**: the needs-you count on the manager's Manager flow tag and its card line, the initiatives that
+  need you in the Initiatives section of the manager session's hub, and the parked and done ones as counts there (The
+  manager's side pane). An open initiative that waits on nothing shows nowhere. The sessions side bar shows none.
 - **What counts as one** is the manager's rule, in `auri:managing-workers` § Intake.
 
 ## The Manager flow
@@ -127,8 +131,8 @@ tag and at each start once `managers.json` is read, and takes it off at the unta
 
 - **Stage**: `Waiting on you` while the manager's row shows Needs you (main reads the row's top activity in
   `sessions.activity`, so a main restart reads it again with no page report), else `Reviewing` while `forms.held` holds a round this manager reviews, at either stop, else `Managing`.
-- **Open count**: the base's `open` is the count of the manager's open initiatives, so the tag reads
-  `Managing · 4 open`. The flow draws no pane of its own; the initiatives draw in the managers plugin's hub section.
+- **Needs-you count**: the base's `needYou` is the count of the manager's initiatives that need you, so the tag reads
+  `Managing · 2 need you`, and `Managing` alone at 0. The flow draws no pane of its own; the initiatives draw in the managers plugin's hub section.
 - **A size run nests**: a size skill the manager loads for its own edits draws as a second, smaller tag after the
   Manager flow's tag in the session hub's header and its strip; its checklist draws no section in the hub (the workflow
   plugin draws no side pane for a flow with a base), so the hub holds the Session header, Main agent, Initiatives and
@@ -144,13 +148,18 @@ session hub) holds two sections the `managers` page adds, drawn only on a tagged
 other. They sit right after the Main agent section (order 21 and 22); a manager draws no workflow pane, and Skills and
 Context are off by default (`plugins.disabled`).
 
-- **Initiatives** (`managers.initiatives`, summary `<n> open`): each open initiative, in ledger order, as a small-caps
-  label, with under it each of the manager's workers whose session title equals its `owner`: the worker's status
-  dot, title, and compact workflow chip (`L Make 4/9`, the chip's `slimBuild`, drawn through sessions'
-  `drawSlimParts`, so managers never imports workflow). A click on a worker runs `sessions.selectRow` for it. An
-  initiative with no matching worker shows a dim `not started` line. Then a dim `Parked · <n>` fold and a dim
-  `Done · <n>` fold, each left out at 0, folded at first, opened by a click (`managers.toggleHubFold`) and kept open
-  per session for the app run; opened, each lists its initiatives' text. Dropped ones are not shown.
+- **Initiatives** (`managers.initiatives`, summary `<n> need you`, none at 0): the initiatives that need you, grouped
+  by what they wait on, in this order: `Needs your answer`, `Needs your review`, `Needs your input`, each group left out
+  while it holds none, and each head a sentence-case `text-12` semibold `fg-secondary` line with its count beside it in
+  `fg-tertiary`. Under its head each initiative, in ledger order, is its title (its request while it has none) in
+  body text, one line, cut with an ellipsis, the full request as its tooltip, with a hairline between items and a gap
+  between groups. Under the title, a quiet `text-12` line: the waits' text while it has one; else each of the
+  manager's workers whose session title equals its `owner`, as the worker's status dot, title and compact workflow
+  chip (`L Make 4/9`, the chip's `slimBuild`, drawn through sessions' `drawSlimParts`, so managers never imports
+  workflow), a click on it running `sessions.selectRow` for it; else nothing. With none that needs you, a dim
+  `Nothing needs you` line. Then a dim `Parked · <n>` fold and a dim `Done · <n>` fold, each left out at 0, folded at
+  first, opened by a click (`managers.toggleHubFold`) and kept open per session for the app run; opened, each lists
+  its initiatives' titles. Open initiatives that wait on nothing, and dropped ones, are not shown.
 - **Worker chat** (`managers.workerChat`, summary `<n> not taken in` set with `setSummary(text, 'accent')`, so chat draws it in the accent, empty at 0): the manager's
   notifications (`managers.notifications`, The manager's chat and notifications) as a running conversation, oldest at
   the top and newest at the bottom. It starts folded (chat's `ChatSidePart.startsCollapsed`), so the folded head shows
