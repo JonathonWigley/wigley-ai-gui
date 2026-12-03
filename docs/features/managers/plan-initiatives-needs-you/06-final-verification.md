@@ -2,7 +2,7 @@
 
 Status: not started
 Type: Task
-Wave: 4 · Depends on: 01, 02, 03, 04, 05, 07, 08
+Wave: 6 · Depends on: 01, 02, 03, 04, 05, 07, 08
 Plan: [plan.md](plan.md)
 
 Run by `wigley:make` in its live session after the test gate (drive skill:
@@ -34,13 +34,17 @@ The look sign-off ran at the end of task 03, on the demo samples.
    `need you`.
 5. `query` a card's `title` attribute: it equals that item's full request (drive has no hover command).
 6. The manager's composer (I68), at the window above with the shell fitted to 2292×1329 at zoom 2 and cropped to
-   `.chat-composer`: idle, the box alone (no context line, strip, status line); then send the manager `fake: compact`
-   (`i`, `type`, `Enter`) and capture while it runs: the compacting line per the pick, its time ticking between two
-   captures a second or more apart; the card line reads `compacting …` and no meter row draws under the card. Both
-   captures go in the wrap-up beside today's composer
+   `.chat-composer`: idle, the box alone (no context line, strip, status line). Run `chat.holdCompactions`, then send
+   the manager `fake: compact` (`i`, `type`, `Enter`; without the hold the fake compaction ends in the same tick).
+   While held: the box has `chat-box--compacting` (accent border) and the hint `.chat-box-compacting-hint` reads
+   `Compacting… 0:<ss>`; a second capture a second or more later shows the time moved on; `type x` hides the hint
+   and keeps the border. `query` the manager card: `.managers-card-line` text starts `compacting`, a
+   `managers-card-state--compacting` span is there, and no usage row line draws under the card. Then
+   `chat.releaseCompactions`: the border, hint and card word are gone. The captures go in the wrap-up beside today's
+   composer
    (`/private/tmp/claude-502/-Users-jonathonwigley-Documents-ai/2bd6a6a2-6d3d-47fb-a7fa-88c0260f6b0b/scratchpad/mocks/comp-today.png`).
 7. A worker row's composer is unchanged: context line, strip and status line all draw.
-8. `key Space w h` on the manager row toggles headless (the chat log line says so) with no strip on screen; `o` in
+8. `key Space w h` on the manager row toggles headless (the workflow page log line `<name> headless on`, `workflow-view.ts`) with no strip on screen; `o` in
    the transcript opens the model picker.
 Dropped: the grouping order, empty groups, summary and card text — pinned by tests in 02, 03 and 04.
 

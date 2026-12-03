@@ -183,7 +183,8 @@ Context are off by default (`plugins.disabled`).
 ## The manager's composer
 
 A real manager row is chat-only (`ChatSessionInfo.chatOnly`, `docs/features/chat-bar/design.md` § The composer):
-its composer is the box alone, with chat's compacting line above it while the session compacts. No context line or
+its composer is the box alone, which chat marks while the session compacts (an accent border, and
+`Compacting… <m:ss>` while the box is empty). No context line or
 cache countdown, no workflow strip or Headless chip, no agent strip or build offer, and no status line (repo, branch,
 model and mode chips, spend, key hints). The model and mode stay on their keys, and the hub's Session header shows
 model · effort. Headless still turns on and off through `<Leader>wh` and `set_headless`, though nothing on a manager

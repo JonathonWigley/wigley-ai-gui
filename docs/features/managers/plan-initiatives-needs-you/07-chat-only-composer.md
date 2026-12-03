@@ -3,7 +3,8 @@
 Status: not started
 Type: Batch
 Rung: hard · renames a chat contract seam across plugins and reshapes the composer's layout contract
-Wave: 3 · Depends on: 04 (both modify `src/plugins/managers/main/start.test.ts` and `src/plugins/workflow/main/start.test.ts`)
+Wave: 3 · Depends on: 03 (both modify `CHANGELOG.md`), 04 (both modify `src/plugins/managers/main/start.test.ts` and
+`src/plugins/workflow/main/start.test.ts`)
 Plan: [plan.md](plan.md)
 
 Files:     modify `src/plugins/chat/contract.ts` · modify `src/plugins/chat/main/chat-sessions.ts` · test
@@ -21,16 +22,17 @@ Files:     modify `src/plugins/chat/contract.ts` · modify `src/plugins/chat/mai
            `src/plugins/auto-retro/main/retro-done.test.ts` · test `src/plugins/auto-retro/main/start.test.ts` · test
            `src/plugins/permission-review/main/start.test.ts` · test `src/plugins/scheduling/main/start.test.ts` · test
            `src/plugins/work/main/job-runner.test.ts` · test `src/plugins/work/main/signals.test.ts` · test
-           `src/plugins/workflow/main/start.test.ts` · test `src/plugins/workflow/page/start.test.ts`
-           (the file list is `grep -rln "hidesNotices\|addNoticeHiding\|NoticeHiding\|setHidesNotices" src` measured at
-           plan time, re-verify; tsc names any other)
+           `src/plugins/workflow/main/start.test.ts` · test `src/plugins/workflow/page/start.test.ts` · modify
+           `CHANGELOG.md`
+           (the rename's file list is `grep -rln "hidesNotices\|addNoticeHiding\|NoticeHiding\|setHidesNotices" src`
+           measured at plan time, re-verify; tsc names any other)
 Consumes:  `ChatSessionInfo.compaction: SessionCompaction | null` (exists, `src/plugins/chat/contract.ts`)
 Produces:
 - in `chat/contract.ts`: `addNoticeHiding` → `addChatOnly(read): ChatOnlyHandle`, `NoticeHidingHandle` →
   `ChatOnlyHandle`, `ChatSessionInfo.hidesNotices` → `chatOnly: boolean`; in `chat-sessions.ts`, `NoticeHidingReader` →
   `ChatOnlyReader`. Same shapes, new names.
-- in `chat/layouts/layout.d.ts`: `ComposerInput.chatOnly: boolean`; `ComposerKit.compacting(parent: HTMLElement):
-  HTMLElement`, an app-owned slot like `working`, mounted once per draw.
+- in `chat/layouts/layout.d.ts`: `ComposerInput.chatOnly: boolean`, so a user layout can lay a chat-only composer out
+  its own way. No new kit slot: the compacting mark lives on the box chat already owns.
 Decisions:
 - One flag, one reader seam: a chat-only row hides notices (today's behaviour, unchanged) and draws the composer as
   the attachments and the box alone. Managers' existing registration (`managers/main/start.ts:208`, `isRealManager`)
@@ -42,33 +44,48 @@ Decisions:
   `drawStatusLinePart` draws nothing, `kit.working` places an empty slot, and the fallback that prepends contributed
   parts when a layout leaves them out is skipped. No composer part's `build` runs on such a row, so their stops are not
   offered.
-- The default composer layout: on `input.chatOnly` it draws `kit.compacting(panel)`, `kit.attachments(panel)`,
-  `kit.box(panel)`; otherwise as today. A composer that leaves out `compacting` gets it just above the box, as `working`.
-- The compacting slot: chat fills it from `tab.state.compaction` on a chat-only row and leaves it empty otherwise
-  (`:empty` takes no room). The look is the user's pick from the sign-off sent through Work Harness (message #5373);
-  with option 1, as `docs/features/chat-bar/design.md` § The composer holds it: a `chat-compacting-line` row of an
-  accent bar pulsing across the width (`duration-pulse`, static under reduced motion, as usage's meter) and the text
-  `compacting · <m:ss>` at its right in `text-12` accent. If the pick is another option, Work Harness's answer
-  replaces this paragraph before make starts. The time counts from `compaction.startedAt` and ticks each second
-  through the clock the activity line already ticks on (find it in `activity-dock.ts` / `composer-kit.ts`'s working
-  line); no second timer per tab.
+- The default composer layout: on `input.chatOnly` it draws `kit.attachments(panel)`, `kit.box(panel)`; otherwise as
+  today.
+- The compacting mark is the user's pick (option 2, Work Harness #5386), on a chat-only row only, while
+  `tab.state.compaction` is set:
+  - the box (`boxElement`, `chat-view.ts` `createTab`, class `chat-box`) takes the class `chat-box--compacting`, whose
+    `chat.css` rule sets `border-color: var(--wg-accent)`, also under `:focus-within` (the focus rule
+    `.ui-input.chat-box:focus-within` must not win over it). The border is the mark that stays while the user types;
+  - a hint element `chat-box-compacting-hint` inside the box, absolutely placed where the draft's first character
+    sits, `pointer-events: none`, `text-13` in `accent`, text `Compacting… <m:ss>`, drawn only while the box's text
+    is empty (`tab.box.text() === ''`). It hides on the first typed character and comes back when the draft is
+    cleared or sent; read the box's change through its editor's update listener in `composer-input.ts` (add an
+    `onTextChange` there if none exists). The box itself takes no placeholder API.
+  - The time counts from `compaction.startedAt` and ticks each second through the clock the activity dock already
+    ticks on while compacting (`activity-dock.ts`, `dock_Tick_CompactingWhileIdle_SendsNowEachSecond`); no second
+    timer per tab. `<m:ss>` is `0:42`, `1:05`, as the working line formats its times.
+  - When the compaction ends, the class and the hint go.
+  - A full row (`chatOnly` false) draws neither; its compacting shows through the working line and usage's context
+    line as today.
 - `chat-view.ts` `applyInfo`: when `chatOnly` changes, the tab's composer redraws (`drawComposer(tab)`), so a tag or
-  untag shows at once. `showCompaction` redraws the compacting slot.
+  untag shows at once. `showCompaction` sets or clears the box mark.
 - The keys stay bound on a chat-only row (`m`/`e`/`o`/`c`, `<Leader>cm`/`ce`/`co`/`cc`, `<C-c>`, `<Leader>wh`); only
   their chips and anchors are not drawn. The placement check in `AGENTS.md` § Key hints still passes through worker
   tabs.
+- CHANGELOG (Unreleased, Changed), written before task 08's sentence in the same bullet: "A manager's composer is the
+  chat box alone; its border turns accent and it reads `Compacting… 0:42` while empty as the session compacts. Its
+  context line, workflow strip and status line are gone (the model and mode keys still work)."
 GIVEN a row a chat-only reader marks WHEN its composer draws THEN it holds the box and no composer part, working line
 or status line, and no part's `build` ran
-GIVEN that row compacting since 42 s ago WHEN its composer draws THEN the compacting line reads `compacting · 0:42`;
-when the compaction ends THEN the line is empty
+GIVEN that row compacting since 42 s ago and an empty box WHEN its composer draws THEN the box has
+`chat-box--compacting` and the hint reads `Compacting… 0:42`; WHEN the user types a character THEN the hint is gone
+and the class stays; WHEN the compaction ends THEN both are gone
+GIVEN a full row compacting WHEN its composer draws THEN the box has no `chat-box--compacting` and no hint
 GIVEN a manager row untagged WHEN `chatOnly` turns false THEN the composer redraws with every part and the status line
 Tests:
 - `composer-kit.test.ts`: a chat-only row places no contributed part and draws no status line or working line, and no
-  part's `build` is called; a full row as today (existing cases); `compacting` placed twice throws as the other slots.
-- `layout.test.ts` (chat default): the composer on `chatOnly` holds the compacting slot, attachments and box in that
-  order; `composer_Default_PlacesEachSlotOnce` gains the compacting slot.
-- `chat-view.test.ts`: a `chatOnly` change redraws the composer; the compacting line's text from a compaction started
-  42 s ago, and empty after `compactionEnded`.
+  part's `build` is called; a full row as today (existing cases).
+- `layout.test.ts` (chat default): the composer on `chatOnly` holds attachments and box in that order and no other
+  slot.
+- `chat-view.test.ts`: a `chatOnly` change redraws the composer; rows for the box mark — chat-only compacting 42 s
+  with an empty box (class, hint `Compacting… 0:42`), the same with text typed (class, no hint), after
+  `compactionEnded` (neither), a full row compacting (neither); the hint's time after one clock tick (`0:43`).
+- `composer-input.test.ts`: the text-change callback fires on an edit, if task 07 adds it.
 - `chat-sessions.test.ts`: the existing notice-hiding reader cases, renamed to `addChatOnly` / `chatOnly`.
 - `managers/main/start.test.ts`: the existing hiding registration case, renamed; a demo manager stays not chat-only.
 - the other listed files: the rename only.

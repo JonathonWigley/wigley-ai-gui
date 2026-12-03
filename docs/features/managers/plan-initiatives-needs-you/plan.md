@@ -12,8 +12,8 @@ review or input, grouped by that kind, each under a short title. Items under way
 The section summary, the manager's card line and its Manager flow tag count those items (`2 need you`) in place of
 the open count.
 
-I68: a manager's composer becomes the chat box alone, with a compacting line while the manager compacts, and the
-manager card drops its context meter and shows `compacting` as its state.
+I68: a manager's composer becomes the chat box alone, whose border turns accent and which reads `Compacting… 0:42`
+while empty as the manager compacts, and the manager card drops its context meter and shows `compacting` as its state.
 
 ## Architecture
 
@@ -30,8 +30,8 @@ Two repos, one data flow:
   and the Manager flow's progress reads ` · {base.needYou} need you`; `managers/main/manager-flow.ts` sets it.
 - The manager writes the fields, per `auri:managing-workers` § Intake (written ahead). The app only reads.
 - App repo, `src/plugins/chat` (I68): the `addNoticeHiding` reader seam becomes `addChatOnly`, published as
-  `ChatSessionInfo.chatOnly`; a chat-only row hides notices as today and its composer draws the box alone plus chat's
-  compacting line. Managers registers its real manager rows, as it does now. Usage's row meter loses its `briefBuild`;
+  `ChatSessionInfo.chatOnly`; a chat-only row hides notices as today and its composer draws the box alone, which chat
+  marks while the session compacts. Managers registers its real manager rows, as it does now. Usage's row meter loses its `briefBuild`;
   the manager card line gains the `compacting` state.
 
 ## Preconditions
@@ -51,8 +51,8 @@ Each re-run by `wigley:make` before the first subagent:
   push (`store_git.write_and_commit`): check `git -C /private/tmp rev-parse` fails before task 06 writes there. Never
   run an `intake` write against `~/wigley-agents/domains` from this run: each write there commits and pushes `ai`.
 - Q1 (the look) is answered: cards, option 2; `docs/features/managers/mock.md` § Initiatives section holds it.
-- The compacting-line look (I68, message #5373 to Work Harness) is answered and task 07's look paragraph and
-  `docs/features/chat-bar/design.md` § The composer match the pick; until then make does not start task 07.
+- The compacting mark (I68) is answered: option 2, an accent border on the box and `Compacting… <m:ss>` while the
+  box is empty (Work Harness #5386); task 07 and `docs/features/chat-bar/design.md` § The composer hold it.
 
 ## Docs written ahead
 
@@ -116,6 +116,7 @@ Decisions (from Work Harness, message #5282, and the agent's Decided notices it 
   rather than a second reader or four plugins reading managers; the pickers stay on their keys with no new command;
   the manager card drops usage's meter row and ranks `compacting` first. Headless keeps its routes (`<Leader>wh`,
   `set_headless`, inheritance) but shows nowhere on a manager row: a card tag is a follow-up for Work Harness.
+  The user picked the box mark (option 2, #5386): the border is the mark that stays once the user types.
 
 Out of scope:
 
@@ -184,7 +185,7 @@ Boundary: the app never writes the ledger; managers never imports workflow (the 
 > `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
 > task document in the same change. The run is done when every box is ticked.
 
-Critical path: 02 → 03 → 08 → 05
+Critical path: 02 → 03 → 07 → 08 → 05
 
 ### Wave 1
 - [ ] [Intake title and waits](01-intake-title-and-waits.md)
@@ -195,11 +196,15 @@ Critical path: 02 → 03 → 08 → 05
 - [ ] [Manager flow need-you count](04-manager-flow-need-you.md) — after 02
 
 ### Wave 3
-- [ ] [Chat-only rows: the manager's composer](07-chat-only-composer.md) — after 04
-- [ ] [Manager card: compacting, no context meter](08-card-compacting.md) — after 03
+- [ ] [Chat-only rows: the manager's composer](07-chat-only-composer.md) — after 03, 04
 
 ### Wave 4
+- [ ] [Manager card: compacting, no context meter](08-card-compacting.md) — after 03, 07
+
+### Wave 5
 - [ ] [Doc re-read](05-doc-re-read.md) — after 01, 03, 04, 07, 08
+
+### Wave 6
 - [ ] [Final verification](06-final-verification.md)
 
 ## Run log
