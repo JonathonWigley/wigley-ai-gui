@@ -367,12 +367,12 @@ export interface ChatSessions {
   // has it read before the start, so the read holds none of this turn. Sends
   // to a resting row share its one start, each message queued in call order
   // while it waits, and the start asks the send gates once, for the oldest
-  // unsent message, before it writes or holds it: a close meanwhile takes it with the row's
-  // queue, a start that fails takes it back out, and `detachAll` leaves it
-  // queued and saved. After `detachAll` a resting session starts no process
-  // and a later message is dropped. A send waits out a running
-  // attach, then goes on from its start. On an unheld row it lists the host
-  // first: it rejects while that process runs in another app version or the
+  // unsent message, before it writes or holds it: a close meanwhile takes it
+  // with the row's queue, a start that fails takes it back out, and
+  // `detachAll` leaves it queued and saved. After `detachAll` a resting
+  // session starts no process and a later message is dropped. A send waits
+  // out a running attach, then goes on from its start. On an unheld row it
+  // lists the host first: it rejects while that process runs in another app version or the
   // host cannot be listed, and re-attaches when the process runs in the current
   // host, so a session never runs two processes. While the harness reports
   // its turn running, a compaction runs or a hold is up, the message is queued
@@ -4029,8 +4029,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // Writes `message` to a session that waits on nothing, or queues it behind
   // a resting session's process start, which writes the oldest queued message;
   // saved queued messages go first. The send gates are asked once the process
-  // runs, and a verdict holds the message instead; the send prefix readers are
-  // asked after them, at the write. An unheld row runs the guard first, then `sendAgain`, since the
+  // runs, and a verdict holds the message, or on a resting row the oldest
+  // unsent one, instead; the send prefix readers are asked after them, at the
+  // write. An unheld row runs the guard first, then `sendAgain`, since the
   // guard may have attached a process. `review` follows the message once it
   // queues or is written.
   async function writeAtIdle(
@@ -4192,14 +4193,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // The first verdict's reason, in registration order; null with no running
-  // process to compact, no verdict, or no host id yet: a new conversation has
-  // nothing to compact.
+  // process to compact, no verdict, or no host id yet or a clear pending: a
+  // new conversation has nothing to compact.
   function askSendGates(
     session: HeldSession,
     message: UserMessage,
   ): string | null {
     const { sessionId, hostId } = session;
-    if (session.process === null || hostId === null) {
+    const isNewConversation = hostId === null || session.pendingClear !== null;
+    if (session.process === null || isNewConversation) {
       return null;
     }
     for (const { gate } of sendGateRegistrations) {

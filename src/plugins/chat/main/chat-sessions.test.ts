@@ -5784,25 +5784,48 @@ describe('createChatSessions saved sessions', () => {
     ]);
   });
 
+  const sendHi = (test: ReturnType<typeof setUp>) =>
+    test.chat.send(ROW_ID, { text: 'hi', images: [] });
+  const clearRow = (test: ReturnType<typeof setUp>) => test.chat.clear(ROW_ID);
+  const closeRow = (test: ReturnType<typeof setUp>) =>
+    test.chat.closed(ROW_ID, 'user');
+  const detach = (test: ReturnType<typeof setUp>) => test.chat.detachAll();
   it.each([
     {
-      given: 'the row closed',
-      duringRead: (test: ReturnType<typeof setUp>) =>
-        test.chat.closed(ROW_ID, 'user'),
+      given: 'a send, then the row closed',
+      start: sendHi,
+      duringRead: closeRow,
       logged: `send for session ${ROW_ID} closed while starting; its message closed with the row`,
       queued: [] as string[],
       savedQueued: [] as string[],
     },
     {
-      given: 'detachAll',
-      duringRead: (test: ReturnType<typeof setUp>) => test.chat.detachAll(),
+      given: 'a send, then detachAll',
+      start: sendHi,
+      duringRead: detach,
       logged: `send for session ${ROW_ID} left queued: chat is stopping`,
       queued: ['hi'],
       savedQueued: ['hi'],
     },
+    {
+      given: 'a clear, then the row closed',
+      start: clearRow,
+      duringRead: closeRow,
+      logged: `session ${ROW_ID} cleared with no process started`,
+      queued: [],
+      savedQueued: [],
+    },
+    {
+      given: 'a clear, then detachAll',
+      start: clearRow,
+      duringRead: detach,
+      logged: `session ${ROW_ID} cleared with no process started`,
+      queued: [],
+      savedQueued: [],
+    },
   ])(
-    'send_RowWithHistoryPending_StoppedDuringRead_StartsNothing given $given',
-    async ({ duringRead, logged, queued, savedQueued }) => {
+    'restingStart_RowWithHistoryPending_StoppedDuringRead_StartsNothing given $given',
+    async ({ start, duringRead, logged, queued, savedQueued }) => {
       const test = setUp();
       test.chat.restore(
         {
@@ -5812,13 +5835,16 @@ describe('createChatSessions saved sessions', () => {
         [],
       );
 
-      const sending = test.chat.send(ROW_ID, { text: 'hi', images: [] });
+      const starting = start(test);
       duringRead(test);
-      await sending;
+      await starting;
       await flush();
 
       expect(test.harness.processes).toEqual([]);
       expect(test.logged).toContain(logged);
+      expect(
+        test.logged.filter((line) => line.startsWith('conversation cleared')),
+      ).toEqual([]);
       expect(
         test.chat.sessions().flatMap((row) => row.queued.map((q) => q.text)),
       ).toEqual(queued);
@@ -10761,7 +10787,7 @@ describe('createChatSessions notices', () => {
 
   // Breaks if the app's text lands in the user's box, or a notice taken in
   // reports so again when written again. The queue is read at the return: a
-  // clear's new process writes it at its first idle.
+  // clear's new process writes it once started.
   it.each<{
     route: string;
     // Sends the two messages; left out, both are written at idle.
@@ -10844,6 +10870,25 @@ describe('createChatSessions notices', () => {
       rewritten: { text: framed('tell'), images: [] },
       steps: row.steps ?? ['sent n-1 w0', 'takenIn n-1 w1'],
     });
+  });
+
+  // Breaks if a clear's fresh process asks the send gates under the old
+  // conversation's host id, which can compact the new conversation.
+  it('clear_NoticeRowKept_WrittenWithNoGateAsked', async () => {
+    const test = await startedSilent();
+    let asked = 0;
+    test.chat.addSendGate(() => {
+      asked += 1;
+      return { action: 'compact', reason: 'a' };
+    });
+    test.processes[0].events.activity('working');
+    await test.chat.send(ROW_ID, noticed('tell'));
+
+    await test.chat.clear(ROW_ID);
+    await flush();
+
+    expect(asked).toBe(0);
+    expect(test.written.at(-1)).toEqual({ text: framed('tell'), images: [] });
   });
 
   // Breaks if the idle a user's interrupt causes, or a compaction after it,
