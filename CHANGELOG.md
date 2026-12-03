@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.43.0 — 2026-12-03
+
 ### Changed
 
 - A manager's Initiatives section shows only the items that wait on the user, grouped by answer, review and input under each item's short title; the section, the manager card and the Manager flow tag count them (`2 need you`). Managers set the title and what an item waits on with `intake --title` and `--waits`.
