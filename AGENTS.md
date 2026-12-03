@@ -444,7 +444,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  review hold (`review.ts`): a round whose presenter route reviews is held, published in the
                  `forms.held` slot, and its presenting session gets a hand-off message by chat's `sendForReview`,
                  with the route's `before-user` hook lines; each hold records the turn that took its hand-off in, and
-                 stays until a review tool ends it or the presenting session's process stops (a held round shows, held answers go on), while a hand-off
+                 stays until a review tool ends it or the presenting session's process stops, which releases it (a held round shows, held answers go on), while a hand-off
                  chat drops releases its form at once; `review-tools.ts`: `pass_round` (shows the held round to
                  the user there, with changed recommendations) and `answer_round` (answers the items the reviewer is
                  sure of, refusing an item with an `approves` choice, its answers saved `answered_by: reviewer`); the
@@ -459,7 +459,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  Layout contract and the built-in `default` layout); main exports `confirm` (an Allow or Deny round
                  on forms' confirm service, apart from the agents' service so an open form keeps its slot: a fresh
                  form session and round each call, kept in memory, shown first in the popup of the calling
-                 session's presenter route and never held for review; its request carries a required `subject` (a `ConfirmSubject`, or null for none), published in the `forms.confirms` slot while the round is open) and `confirmSample` (the same round as a sample that saves nothing and wakes no session, for a demo step) to agent-commands
+                 session's presenter route and never held for review; its request carries a required `subject` (a `ConfirmSubject`, or null for none), published in the `forms.confirms` slot while the round is open) `confirmSample` (the same round as a sample that saves nothing and wakes no session, for a demo step) and `sendsAtOnce` (a rule over session ids: every agent's form from a session it names is sent at once and stays open, which managers registers for manager rows) to agent-commands
   primer/        manifest.ts, contract.ts, main/ (the feature primer form type, its MCP tools, fixtures, `DEMO_PRIMER_ARGS` (the demo step's sample primer),
                  preview/: the layout preview's sample primer in a session of its own),
                  page/ (the primer popup: the tasks, items and card columns, the feature, task and item cards, and
@@ -696,6 +696,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  hooks (`hooks.ts`: the switch line and `review-note.ts`'s skill pointer at `before-user`, the answer
                  review at `after-user`, the nudge at `turn-end`, a worker's turn end); the worker stop report
                  (`stop-reports.ts`: a running manager hears each worker turn end that owns no open form, each report carrying a `stopped` notice);
+                 the review reminder (`review-reminder.ts`: one message when a manager's turn took in held worker forms and left them unreviewed, naming each once); the send rule (`start.ts` registers `isRealManager` with forms' `sendsAtOnce`, so a manager's own forms return at once);
                  the manager's notifications (`notifications.ts`: each notice chat's `noticeSent` reports to a manager row, taken in at
                  `noticeTakenIn`, the newest 50 per manager saved in `managers.json`; every real manager row hides notices through chat's `addNoticeHiding`);
                  the manager controls (`manager-controls.ts`: the tag sets the row's model and effort from
@@ -970,7 +971,7 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   added through the `sessions` page export `addPopup` (`SessionPopupView` in, `SessionPopupHandle` out; one per id per
   session). Forms adds one for a session's rounds, primer for its primer and audio-picker for its pickers, through the
   shared `src/shared/page/session-form-popups.ts`, and disposes it when the last form leaves. A popup holds several
-  forms and shows one of them: the popup order puts a form shown with `leads` (forms' Allow prompt) first, then the rest oldest first; with two or more forms a tab per form heads the popup, and the user picks the active one (click, or `gt`/`gT`, `<A-S-n>`/`<A-S-p>`); closing the active form shows the next in that order, and its status reads `<n> more` while
+  forms and shows one of them: the popup order puts a form shown with `leads` (forms' Allow prompt) first, then the rest oldest first; with two or more forms a tab per form heads the popup, and the user picks the active one (click, or `gt`/`gT`, `<A-S-n>`/`<A-S-p>`); closing the active form shows the first form in that order, and its status reads `<n> more` while
   others wait. `<Leader>bp`
   (`sessions.togglePopup`, scope `any`) hides and shows it; hidden, it leaves a bar at the bottom of the session's frame.
   An open popup is the visible surface and holds the key scope, and its `beforeClose` joins the tabs' close guards.

@@ -186,7 +186,7 @@ other. They sit right after the workflow pane (order 21 and 22), before Skills a
 - **Popup order**: a session's popup holds several forms, one active at a time. An Allow prompt leads (below), then
   the forms oldest first, the manager's own forms and its workers' forms in one order. The user moves between them
   with the tab strip in the popup's header and the next and previous form keys
-  (`docs/features/session-popups/design.md` § Look); when the active form ends, the next one in that order shows.
+  (`docs/features/session-popups/design.md` § Look); when the active form ends, the first form in that order shows.
   The row mark (`Form from …`, `answer`) follows the same order.
 - **The review hold**: a round from a worker whose route `reviews`, while the manager's process runs, does not show.
   Forms sends the manager a chat message — into its running turn, else queued — naming the worker, the round id,
@@ -205,8 +205,8 @@ other. They sit right after the workflow pane (order 21 and 22), before Skills a
   manager's turn ends and leaves held forms it took in unreviewed, the managers plugin sends the manager one message:
   `Worker forms wait for your review: <list>. Review each with pass_round or answer_round (before the user) or
   release_round or return_round (after the user). This reminder comes once per form.`, each entry of `<list>` being
-  `"<heading>" from <worker title> (round_id <id>)`, joined with `; `. A form already named in a reminder is never
-  named again; a turn end with no newly unreviewed hold sends nothing.
+  `"<heading>" from <worker title> (round_id <id>)`, joined with `; `. A form is named again only after it left
+  `forms.held` and came back, after its reminder failed to send, or when its hold moved to another manager; a turn end with no newly unreviewed hold sends nothing.
 - **The Allow prompt is never held**: a risky command's Allow prompt from a worker shows in the manager's popup
   first, ahead of any form already open there, and only the user answers it; the review tools cannot reach it. The
   worker's open form keeps its slot while the Allow waits (`docs/features/permission-review/design.md` § The confirm
