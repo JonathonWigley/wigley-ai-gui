@@ -961,9 +961,7 @@ export interface ChatMainExports {
   // registration, at a handle's `changed()` and at its `dispose`; `changed()`
   // after `dispose` does nothing. A reader that throws is logged and counts as
   // false.
-  addChatOnly(
-    read: (row: { rowId: string }) => boolean,
-  ): ChatOnlyHandle;
+  addChatOnly(read: (row: { rowId: string }) => boolean): ChatOnlyHandle;
   // Tells chat the sender owes the row `notice` through a send prefix:
   // `noticeSent` fires now. Logs and does nothing for a session chat does not
   // hold.

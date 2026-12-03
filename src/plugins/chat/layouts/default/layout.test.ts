@@ -1686,7 +1686,13 @@ describe('default chat layout surfaces', () => {
     {
       row: 'full',
       chatOnly: false,
-      slots: ['contributedParts', 'working', 'attachments', 'box', 'statusLine'],
+      slots: [
+        'contributedParts',
+        'working',
+        'attachments',
+        'box',
+        'statusLine',
+      ],
     },
     { row: 'chat-only', chatOnly: true, slots: ['attachments', 'box'] },
   ])('composer_Default_PlacesEachSlotOnce ($row)', ({ chatOnly, slots }) => {

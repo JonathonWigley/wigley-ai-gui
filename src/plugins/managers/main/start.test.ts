@@ -446,7 +446,8 @@ async function startPart(options: PartOptions = {}) {
     slot: () => slot.get(),
     notifications: () => Object.fromEntries(notificationsSlot.all()),
     // Whether some live chat-only reader marks the row.
-    isChatOnly: (rowId: string) => chatOnlyReaders.some((read) => read({ rowId })),
+    isChatOnly: (rowId: string) =>
+      chatOnlyReaders.some((read) => read({ rowId })),
     chatOnlyChanges: () => chatOnlyChanges,
     rowNote: (row: { rowId: string; startedBy: string | null }) => {
       const read = readers.at(-1);

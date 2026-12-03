@@ -178,8 +178,7 @@ export function createComposerSurface(
   let images: readonly ChatImage[] = [];
   let isChatOnly = false;
   // The composer's activity line: none on a chat-only row.
-  const lineInput = (input: WorkingInput | null) =>
-    isChatOnly ? null : input;
+  const lineInput = (input: WorkingInput | null) => (isChatOnly ? null : input);
 
   const dockPart = createDockPart(deps, 'working', 'chat-dock-slot');
   const linePart = createDockPart(deps, 'workingLine', 'chat-working-slot');

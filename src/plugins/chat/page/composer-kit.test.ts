@@ -358,58 +358,64 @@ describe('composer surface parts', () => {
   // left-out parts fallback places them, whatever the user's layout places.
   it.each([
     { layout: 'placing every slot', placesEverySlot: true },
-    { layout: 'leaving the parts and working slot out', placesEverySlot: false },
-  ])('composer_ChatOnly_DrawsNoPartWorkingOrStatusLine ($layout)', ({ placesEverySlot }) => {
-    const { deps } = surfaceDeps({
-      composer(parent, _input, kit) {
-        const panel = kit.floatingPanel(parent);
-        if (placesEverySlot) {
-          kit.contributedParts(panel);
-          kit.working(panel);
-        }
-        kit.attachments(panel);
-        kit.box(panel);
-        kit.statusLine(panel);
-        return { element: panel };
-      },
-    });
-    const record: string[] = [];
-    deps.composerParts.add(recordingPart('strip', record));
-    deps.statusParts.add(recordingPart('usage', record));
-    const surface = createComposerSurface(deps, {
-      sessionId: 'row-1',
-      box: asHtml(boxWithEditor()),
-      removeImage: () => undefined,
-    });
-    const input = { ...composerInput(true), chatOnly: true };
+    {
+      layout: 'leaving the parts and working slot out',
+      placesEverySlot: false,
+    },
+  ])(
+    'composer_ChatOnly_DrawsNoPartWorkingOrStatusLine ($layout)',
+    ({ placesEverySlot }) => {
+      const { deps } = surfaceDeps({
+        composer(parent, _input, kit) {
+          const panel = kit.floatingPanel(parent);
+          if (placesEverySlot) {
+            kit.contributedParts(panel);
+            kit.working(panel);
+          }
+          kit.attachments(panel);
+          kit.box(panel);
+          kit.statusLine(panel);
+          return { element: panel };
+        },
+      });
+      const record: string[] = [];
+      deps.composerParts.add(recordingPart('strip', record));
+      deps.statusParts.add(recordingPart('usage', record));
+      const surface = createComposerSurface(deps, {
+        sessionId: 'row-1',
+        box: asHtml(boxWithEditor()),
+        removeImage: () => undefined,
+      });
+      const input = { ...composerInput(true), chatOnly: true };
 
-    const panel = asFake(
-      surface.drawComposer(asHtml(new FakeElement('div')), input),
-    );
-    surface.setTurn([userEntry('u1', 1000)], true, null);
-    surface.drawStatusLine(input);
+      const panel = asFake(
+        surface.drawComposer(asHtml(new FakeElement('div')), input),
+      );
+      surface.setTurn([userEntry('u1', 1000)], true, null);
+      surface.drawStatusLine(input);
 
-    const drawnIn = (selector: string) =>
-      panel.querySelector(selector)?.children.length ?? 0;
-    const placed = ['.chat-composer-parts', '.chat-working-slot'].filter(
-      (selector) => panel.querySelector(selector) !== null,
-    );
-    expect({
-      built: record,
-      placed,
-      parts: drawnIn('.chat-composer-parts'),
-      working: drawnIn('.chat-working-slot'),
-      statusLine: drawnIn('.chat-status-line-slot'),
-    }).toEqual({
-      built: [],
-      placed: placesEverySlot
-        ? ['.chat-composer-parts', '.chat-working-slot']
-        : [],
-      parts: 0,
-      working: 0,
-      statusLine: 0,
-    });
-  });
+      const drawnIn = (selector: string) =>
+        panel.querySelector(selector)?.children.length ?? 0;
+      const placed = ['.chat-composer-parts', '.chat-working-slot'].filter(
+        (selector) => panel.querySelector(selector) !== null,
+      );
+      expect({
+        built: record,
+        placed,
+        parts: drawnIn('.chat-composer-parts'),
+        working: drawnIn('.chat-working-slot'),
+        statusLine: drawnIn('.chat-status-line-slot'),
+      }).toEqual({
+        built: [],
+        placed: placesEverySlot
+          ? ['.chat-composer-parts', '.chat-working-slot']
+          : [],
+        parts: 0,
+        working: 0,
+        statusLine: 0,
+      });
+    },
+  );
 
   it('statusLine_Redraw_LeavesOneAnchorPerHint', () => {
     const { deps, anchors } = surfaceDeps({
