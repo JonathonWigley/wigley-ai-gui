@@ -23,7 +23,9 @@ export const managersStateSlot: SlotKey<ManagersState, 'main', 'managers'> = {
   kind: 'value',
 };
 
-export type InitiativeWaitsKind = 'answer' | 'review' | 'input';
+// What an initiative can wait on from the user, in the order the hub's Initiatives groups show them.
+export const INITIATIVE_WAITS_KINDS = ['answer', 'review', 'input'] as const;
+export type InitiativeWaitsKind = (typeof INITIATIVE_WAITS_KINDS)[number];
 
 // What an initiative waits on from the user, with a short line of what is owed, null when the ledger gives none.
 export interface InitiativeWaits {

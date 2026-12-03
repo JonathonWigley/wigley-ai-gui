@@ -207,7 +207,7 @@ describe('default layout chip', () => {
         badge: 'Mg',
         workflowLabel: 'Manager',
         label: 'Managing',
-        progress: ' · 2 open',
+        progress: ' · 2 need you',
         countdown: '9s',
         nested: {
           badge: 'S',
@@ -223,7 +223,7 @@ describe('default layout chip', () => {
 
     expect(drawn(chip)).toEqual([
       'badge:Mg:Manager',
-      'stage:Managing · 2 open:running',
+      'stage:Managing · 2 need you:running',
       'el:workflow-chip-nested',
       'badge:S:Small:var(--small)',
       'stage:Build:running',

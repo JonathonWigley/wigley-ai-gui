@@ -27,8 +27,9 @@ const IDLE: ManagerCardFacts = {
 };
 
 describe('managerCardLine', () => {
-  // Breaks if a state wins out of turn, compacting yields to Needs you, Needs you stops hiding the other states, an error from a source under a higher-ranked
-  // activity is missed, or the count shows at 0 or a separator is left dangling.
+  // Breaks if a state wins out of turn, compacting yields to Needs you, Needs you stops hiding the other states, an
+  // error from a source under a higher-ranked activity is missed, or the count shows at 0 or a separator is left
+  // dangling.
   it.each<{ case: string; facts: ManagerCardFacts; text: string }>([
     { case: 'idle', facts: IDLE, text: 'idle · 3 need you' },
     {

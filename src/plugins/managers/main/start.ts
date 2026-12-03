@@ -205,7 +205,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     });
 
     // Every real manager's row is chat-only; `publish` re-asks each row.
-    const chatOnly = chat.addChatOnly(({ rowId }) => isRealManager(rowId));
+    const chatOnlyRows = chat.addChatOnly(({ rowId }) => isRealManager(rowId));
 
     const linkNotes = createLinkNotes({
       chat,
@@ -355,7 +355,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       rememberTitles();
       publishInitiatives();
       setBases();
-      chatOnly.changed();
+      chatOnlyRows.changed();
     };
 
     const saveFile = (): void => {
@@ -882,7 +882,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         initiativesWatch.dispose();
         controlsHeard.dispose();
         rowInstructions.dispose();
-        chatOnly.dispose();
+        chatOnlyRows.dispose();
         linkNotes.dispose();
         reminder.dispose();
         await changes.settled();

@@ -11,24 +11,24 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // tells a worker once when its link or its manager's rules change: at once while it runs, else the worker is owed the
 // note, which leads its next turn-starting message through chat's send prefix, never as a message of its own, and a
 // clear of the worker drops. A tag sets the session's model and effort from the `model` and `effort` settings. Every
-// manager row is chat-only, so its chat draws only the user and the manager and its composer only the box, and main records each notice chat reports
-// sent to a manager, and when its agent took it in, in the `managers.notifications` keyed slot, the newest 50 per
-// manager saved in `managers.json`; a row that stops being a manager loses its list. Main also reads each tagged
-// manager's initiatives from the intake tool's ledgers (`intake ledgers` and `intake show`, read only) into the
-// `managers.initiatives` keyed slot, puts each manager row on workflow's Manager flow, its stage Waiting on you while
-// the row's top activity in `sessions.activity` is Needs you, else Reviewing while it holds a worker's form, else
-// Managing, with its initiatives that need the user counted, and offers a drive run the `managers.seed` and
+// manager row is chat-only, so its chat draws only the user and the manager and its composer only the box, and main
+// records each notice chat reports sent to a manager, and when its agent took it in, in the `managers.notifications`
+// keyed slot, the newest 50 per manager saved in `managers.json`; a row that stops being a manager loses its list. Main
+// also reads each tagged manager's initiatives from the intake tool's ledgers (`intake ledgers` and `intake show`, read
+// only) into the `managers.initiatives` keyed slot, puts each manager row on workflow's Manager flow, its stage Waiting
+// on you while the row's top activity in `sessions.activity` is Needs you, else Reviewing while it holds a worker's
+// form, else Managing, with its initiatives that need the user counted, and offers a drive run the `managers.seed` and
 // `managers.setRules` fixtures. Its page part draws the Managers section at the top of the side bar, each manager drawn
-// as a brief card with its card line (its state, `compacting` included, and need-you count) and each worker nested under its manager with its
-// slim line (its running time or idle, context, model and effort), sets `Answers forms` on a manager's hub header,
-// draws a tagged manager session's hub sections Initiatives (the initiatives that need the user, grouped by what they
-// wait on, with the workers that have them, and its Parked fold) and Worker chat (its notifications as a
-// running conversation, folded until the user opens it), and runs the commands. It names `sessions` for the rows, their
-// section, tags, close, end, close guards, projects, the presenter route, the `set_worker_rules` tool and the seed's
-// connected sessions, and `chat` for the launch, close, clear and turn-end events, the end of chat's restore, a
-// worker's replies, a manager's running and the report's send, a manager's controls and their pick, the row
-// instructions that carry a worker's note, the send prefix that carries a worker's owed link note, the agent that
-// called `set_worker_rules`, the chat-only manager rows, and the `noticeSent` and `noticeTakenIn` events the
+// as a brief card with its card line (its state, `compacting` included, and need-you count) and each worker nested
+// under its manager with its slim line (its running time or idle, context, model and effort), sets `Answers forms` on a
+// manager's hub header, draws a tagged manager session's hub sections Initiatives (the initiatives that need the user,
+// grouped by what they wait on, with the workers that have them, and its Parked fold) and Worker chat (its
+// notifications as a running conversation, folded until the user opens it), and runs the commands. It names `sessions`
+// for the rows, their section, tags, close, end, close guards, projects, the presenter route, the `set_worker_rules`
+// tool and the seed's connected sessions, and `chat` for the launch, close, clear and turn-end events, the end of
+// chat's restore, a worker's replies, a manager's running and the report's send, a manager's controls and their pick,
+// the row instructions that carry a worker's note, the send prefix that carries a worker's owed link note, the agent
+// that called `set_worker_rules`, the chat-only manager rows, and the `noticeSent` and `noticeTakenIn` events the
 // notifications record. It names `agent-commands` for the exemptions that let a manager run its worker's stage action,
 // and close its idle worker, with no Allow. Main names `workflow` for a manager's Manager flow base and a worker's
 // stage and its workflow's declared stages, and `forms` for the send rule its `sendsAtOnce` takes and the `forms.held`
@@ -36,12 +36,12 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // for the rows' slim parts that draw a worker's chip in the hub (`drawSlimParts`), `workflow` for the demo step's
 // sample flows on the workers, and `chat` for the hub sections (`addSidePart`), the demo's hub holds, the hub header's
 // `Answers forms` tag (`setHeaderTag`), and a worker's clock and controls, and reads `forms` for the rounds held for a
-// manager's review and `usage` for a worker's context and spend, which a missing `usage` leaves out.
-// Each command but `toggleHubFold` and `showAllWorkerChat` acts on its run's target, else its caller's session, else
-// the row in focus; those two act on their run's target, else the focused pane's session: `toggleHubFold` flips that
-// manager session's `parked` or `done` fold, and `showAllWorkerChat` shows every held message of its Worker chat, each
-// for the app run. `attach` always takes a string, since a `'string'` argument cannot be left out: `''` opens the
-// manager picker, `'none'` detaches the row, any other value is the manager's row id.
+// manager's review and `usage` for a worker's context and spend, which a missing `usage` leaves out. Each command but
+// `toggleHubFold` and `showAllWorkerChat` acts on its run's target, else its caller's session, else the row in focus;
+// those two act on their run's target, else the focused pane's session: `toggleHubFold` flips that manager session's
+// `parked` fold, and `showAllWorkerChat` shows every held message of its Worker chat, each for the app run. `attach`
+// always takes a string, since a `'string'` argument cannot be left out: `''` opens the manager picker, `'none'`
+// detaches the row, any other value is the manager's row id.
 export const managersManifest = definePlugin({
   id: 'managers',
   label: 'Managers',

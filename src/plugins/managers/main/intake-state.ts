@@ -1,8 +1,9 @@
 import { isJsonObject, type JsonObject } from '../../../shared/json';
-import type {
-  Initiative,
-  InitiativeWaits,
-  InitiativeWaitsKind,
+import {
+  INITIATIVE_WAITS_KINDS,
+  type Initiative,
+  type InitiativeWaits,
+  type InitiativeWaitsKind,
 } from '../contract';
 
 // One ledger `intake ledgers --json` lists: `path` is its `intake.jsonl`, and `managerSession` is null when the
@@ -42,12 +43,6 @@ const STATES: readonly Initiative['state'][] = [
   'done',
   'parked',
   'dropped',
-];
-
-const WAITS_KINDS: readonly InitiativeWaitsKind[] = [
-  'answer',
-  'review',
-  'input',
 ];
 
 // Reads `intake ledgers --json`, version 1 only, every ledger whatever its kind, in the tool's order.
@@ -200,9 +195,13 @@ function readWaits(
     return unread(value, at, 'an object or null');
   }
   const { kind, text } = value;
-  const word = WAITS_KINDS.find((each) => each === kind);
+  const word = INITIATIVE_WAITS_KINDS.find((each) => each === kind);
   if (word === undefined) {
-    return unread(kind, `${at}.kind`, `one of ${WAITS_KINDS.join(', ')}`);
+    return unread(
+      kind,
+      `${at}.kind`,
+      `one of ${INITIATIVE_WAITS_KINDS.join(', ')}`,
+    );
   }
   if (text !== undefined && text !== null && typeof text !== 'string') {
     return unread(text, `${at}.text`, 'a string or null');

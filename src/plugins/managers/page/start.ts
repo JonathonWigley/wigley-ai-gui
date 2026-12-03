@@ -153,21 +153,22 @@ function workersText(count: number): string {
 // `managers.state` main slot and `sessions.rows`, adding the section again whenever the managers, the links or which of
 // their rows exist change; the section draws each manager's row brief (`briefTopRows`), so sessions keeps its card high
 // level, and draws each manager card's line under its title as the brief build of the row part `managers.cardLine`
-// (what the manager is doing, `compacting` first even while its row shows Needs you, else left out while it does, and how many of its initiatives need the user;
-// nothing while both are left out), redrawn on each change of the managers, the rows, their activities, the held rounds, chat's sessions,
-// `managers.initiatives` and the layouts. Tags a manager session's hub header `Answers forms` while its switch is on (chat's `setHeaderTag`); marks a
-// worker whose round `forms.held` holds for review `at manager`; and draws a worker's line under its slim row as the
-// section's nested line (its model and effort from `chat.controls`, context and spend from `usage.snapshot`, and
-// running time from `chat.session`, ticking each second while it runs), through the `managers.layout` layout. The
-// commands act on the run's target, else its caller's session, else the row in focus, through main, toasting a refusal
-// and rejecting with it; `attach` with `''` opens the manager picker first. Toasts a manager's end when it released any
-// worker. Adds the manager hub's Initiatives and Worker chat sections through chat's `addSidePart` (`hub-sections.ts`),
-// redrawn on each change of the managers, `managers.initiatives`, `managers.notifications`, the rows, their activities
-// and the layouts; `toggleHubFold` and `showAllWorkerChat` act on their run's target, else the focused pane's session
+// (what the manager is doing, `compacting` first even while its row shows Needs you, else left out while it does, and
+// how many of its initiatives need the user; nothing while both are left out), redrawn on each change of the managers,
+// the rows, their activities, the held rounds, chat's sessions, `managers.initiatives` and the layouts. Tags a manager
+// session's hub header `Answers forms` while its switch is on (chat's `setHeaderTag`); marks a worker whose round
+// `forms.held` holds for review `at manager`; and draws a worker's line under its slim row as the section's nested line
+// (its model and effort from `chat.controls`, context and spend from `usage.snapshot`, and running time from
+// `chat.session`, ticking each second while it runs), through the `managers.layout` layout. The commands act on the
+// run's target, else its caller's session, else the row in focus, through main, toasting a refusal and rejecting with
+// it; `attach` with `''` opens the manager picker first. Toasts a manager's end when it released any worker. Adds the
+// manager hub's Initiatives and Worker chat sections through chat's `addSidePart` (`hub-sections.ts`), redrawn on each
+// change of the managers, `managers.initiatives`, `managers.notifications`, the rows, their activities and the layouts;
+// `toggleHubFold` and `showAllWorkerChat` act on their run's target, else the focused pane's session
 // (`sessions.active`). Logs the section's counts, each manager's tags, each `at manager` mark and each worker line when
-// they change, the tick's draws aside, and each card line's text when it changes. Registers the demo step, whose managers main shows, whose workers show
-// workflow's sample flows, and whose first manager's hub shows sample initiatives and notifications. Stop clears every
-// tag and activity it set.
+// they change, the tick's draws aside, and each card line's text when it changes. Registers the demo step, whose
+// managers main shows, whose workers show workflow's sample flows, and whose first manager's hub shows sample
+// initiatives and notifications. Stop clears every tag and activity it set.
 export const managersPagePart: PagePart<typeof managersManifest> = {
   manifest: managersManifest,
   start(api: ManagersApi) {

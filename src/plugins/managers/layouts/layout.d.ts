@@ -1,16 +1,15 @@
-// The managers layout contract: what a layout in `layouts/managers/<name>/layout.js` draws under the side bar's
-// session rows with. Under each worker's row, as its section's nested line (`SidebarSection.nestedLine`, part id
+// The managers layout contract: what a layout in `layouts/managers/<name>/layout.js` draws under the side bar's session
+// rows with. Under each worker's row, as its section's nested line (`SidebarSection.nestedLine`, part id
 // `managers.workerLine`), the app draws one `workerLine`: its running time or `idle`, context tokens, model and effort.
 // A manager's row is a brief card sessions draws; under its title, as the brief build of the row part
 // `managers.cardLine`, the app draws one `cardLine`: what the manager is doing and how many of its initiatives need the
-// user, the usage context line under it. In a tagged manager session's hub,
-// as the body of its Initiatives section (chat's side part `managers.initiatives`), the app draws one `initiatives`:
-// the initiatives that need the user, grouped by what they wait on, then the Parked fold; as the body of its Worker chat
-// section (`managers.workerChat`, folded until the user opens it), one `workerChat`: what reached the manager, oldest
-// at the top and newest at the bottom. The app sets
-// `data-layout-owner="managers"` and `data-layout="<name>"` on the element each part returns, `<name>` being the
-// layout that drew it, so `[data-layout-owner="managers"][data-layout="<name>"] …` in a layout's CSS selects only its
-// own parts.
+// user. In a tagged manager session's hub, as the body of its Initiatives section (chat's side part
+// `managers.initiatives`), the app draws one `initiatives`: the initiatives that need the user, grouped by what they
+// wait on, then the Parked fold; as the body of its Worker chat section (`managers.workerChat`, folded until the user
+// opens it), one `workerChat`: what reached the manager, oldest at the top and newest at the bottom. The app sets
+// `data-layout-owner="managers"` and `data-layout="<name>"` on the element each part returns, `<name>` being the layout
+// that drew it, so `[data-layout-owner="managers"][data-layout="<name>"] …` in a layout's CSS selects only its own
+// parts.
 //
 // The app keeps:
 // - the worker line's wrapper, on the slim worker row's second line, and the card line's, in the brief card's foot;
@@ -59,9 +58,9 @@ export type ManagerState =
   | 'idle';
 
 // A manager's card line: `state` null while the card shows Needs you, which says it, unless it is `compacting`; `word`
-// the state's words (`compacting`, `error`, `reviewing a worker's form`, `working`, `idle`), null with it; `needYou` how many of its initiatives wait on
-// the user; `text` the line the default draws, the state's words and `<needYou> need you` while `needYou` is above 0,
-// joined by ` · ` (`working · 2 need you`, `2 need you`).
+// the state's words (`compacting`, `error`, `reviewing a worker's form`, `working`, `idle`), null with it; `needYou`
+// how many of its initiatives wait on the user; `text` the line the default draws, the state's words and `<needYou>
+// need you` while `needYou` is above 0, joined by ` · ` (`working · 2 need you`, `2 need you`).
 export interface ManagerCardLineInput {
   state: ManagerState | null;
   word: string | null;

@@ -1,4 +1,5 @@
 import {
+  INITIATIVE_WAITS_KINDS,
   type Initiative,
   type InitiativeWaitsKind,
   needsYou,
@@ -22,12 +23,6 @@ export interface InitiativesModel {
   parked: readonly Initiative[];
 }
 
-const GROUP_ORDER: readonly InitiativeWaitsKind[] = [
-  'answer',
-  'review',
-  'input',
-];
-
 // `initiatives` in ledger order: those that need the user grouped by what they wait on, a kind with none left out,
 // each with the rows of `workers` (the manager's own, in their order) whose title equals its owner; then the parked.
 // A done initiative is in none: the side bar shows current work, not a log.
@@ -36,7 +31,7 @@ export function initiativesModel(
   workers: readonly { rowId: string; title: string }[],
 ): InitiativesModel {
   const waiting = initiatives.filter(needsYou);
-  const groups = GROUP_ORDER.map((kind) => ({
+  const groups = INITIATIVE_WAITS_KINDS.map((kind) => ({
     kind,
     entries: waiting
       .filter((initiative) => initiative.waits?.kind === kind)
