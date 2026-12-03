@@ -7,7 +7,7 @@ description: "Asking the user through a form in the Auri app: the `auri` server'
 
 - **The form** — what a form holds, the two tools, and the full contract's place.
 - **Every item** — plain words for a reader who never saw the run.
-- **Questions** — the summary, the rundown in `context`, mocks and visuals, sources, change lists, choices, the rationale, `approves`, `kind` and `choice_reasons`.
+- **Questions** — the summary, the rundown in `context`, mocks and visuals, sources, change lists, choices, the rationale, `approves`, `kind` and `choice_reasons`, and the research search before a form goes out.
 - **Findings** — the text of each finding field.
 - **Notices** — the title and context of each badge.
 - **Outcomes** — what the caller does on each `outcome`, the wake, and failed calls.
@@ -99,6 +99,13 @@ on the card. Each field reads naturally after the one above it.
   since the app may show every line to test whether reasons help the user decide. Leave it out on other kinds.
 
 Every question is as brief as the decision allows.
+
+Before a form goes out, search the research store for each question when the `research` command is on PATH: run
+`research search "<the question's title and summary>"`. The user researches so that a question the research answers
+is not asked again. A `current` finding that answers a question of fact settles it: send it as a Decided notice with
+the finding's cite line instead. A finding that bears on a question without settling it, or bears on a design, scope
+or preference question, goes into the rationale as a cite line, with the recommendation moved toward it. The full
+per-item test is the `managing-workers` skill's Research before a question reaches the user.
 
 ## Findings
 

@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- A manager searches the research store for every form item before passing, answering or sending it, writes one check line per item, and answers a question of fact only when a current finding settles it.
+
 ## 1.29.0 — 2026-12-03
 
 ### Changed

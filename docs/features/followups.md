@@ -570,6 +570,16 @@ User-facing features, those other work builds on first.
   the worker forms handed off into it to the user unreviewed (`src/plugins/forms/main/review.ts` turn-end release).
   A risky command's Allow round meets the same block: it opens as an aside call (`AgentFormOpenOptions.aside`), so
   the open form's answers stay collectable, but it still shows only once the user finishes the open form.
+- **Research hits in a worker's form hand-off** — *needs a feature plan*, after the manager forms-queue build lands:
+  when the app holds a worker's form for its manager, run `research search --json` on each item's title, summary and
+  choices, and put the current findings' cite lines into the hand-off message, so the manager reads them before it
+  passes, answers or returns the form. Research R30 gap G1, app half; the hook half (a `PreToolUse` hook on
+  `ask_round`, `agent-plugin/scripts/recall/`) is built by plan-recall-first-slice. Reuse that hook's search and
+  filter rather than a second copy.
+- **Recent topics pushed at manager start** — *needs a feature plan*: a manager recalls past conversations only by
+  pulling them (`transcript-search`). Keep one dated topic line per session (its title, plus the research ids and
+  decisions it touched), and push a short recent-topics list into a manager at start and after compaction, beside
+  `decision show` and `research cards`. Research R30 gap G11.
 - **A `managers.seed` drive action** — *agent-ready*: no drive action sets up a manager, a worker and a held round, so
   a live check of managers fakes its fixture by hand (task 09's render held a round with a fake cold start and
   `chat.holdCompactions`). AGENTS.md § Running and testing says a plugin offers its fixtures through `api.drive`. One

@@ -11,6 +11,7 @@ description: "Running worker sessions as a manager session in the Auri app: the 
 - **Starting and linking workers** — `start_session`, `managers.attach` and the board.
 - **A form hand-off** — reading a worker's held form and passing it with `pass_round`.
 - **Answering a form** — which items `answer_round` may answer, and the `approves` rule.
+- **Research before a question reaches the user** — the per-item search, the one-conclusion test and the check line written before the call.
 - **The user's answers** — `release_round`, `return_round`, the answer copy and `answered_by`.
 - **When a worker stops** — the stop report, a nudge with `chat.sendTo`, or a form to the user.
 - **Moving a worker from plan to make** — the stage action a manager runs on its own worker.
@@ -117,9 +118,11 @@ items: read that file. The worker's slim row draws no `at manager` label: its do
 `at manager` while the form waits.
 
 1. Read every item and its recommendation.
-2. Check each recommendation against what you know of the work, the user's earlier decisions and the user's goals.
-3. Change a recommendation or its rationale only for a reason the user can read in the rationale. Leave the others.
-4. Call `pass_round` with `round_id` and, in `items`, one entry per changed recommendation. Send no `items` when every
+2. Run the research check on every item (Research before a question reaches the user), and write its check lines.
+3. Check each recommendation against the findings, what you know of the work, the user's earlier decisions and the
+   user's goals.
+4. Change a recommendation or its rationale only for a reason the user can read in the rationale. Leave the others.
+5. Call `pass_round` with `round_id` and, in `items`, one entry per changed recommendation. Send no `items` when every
    recommendation stands. Use `note` for one short line the user needs about the whole form.
 
 The form then shows in this session's popup, headed `Form from <worker>`. When this session's turn ends and the form is
@@ -130,6 +133,8 @@ still held, the app shows it to the user without the review.
 `answer_round` answers items in place of the user. It is a narrow power, because each answer is a decision the user
 did not see.
 
+- Answer a factual question when the research check's outcome is one conclusion. Put the finding's cite line in the
+  answer, and report the answer with its citation.
 - Answer every unblock or approval question that has no `approves` choice, when you are sure of the answer. Report each
   answer to the user in your next reply: the worker, the question and your pick.
 - Answer design and scope questions only while the Answers forms switch is on. The hand-off's switch line says which
@@ -140,6 +145,43 @@ did not see.
 
 When `answer_round` answers every item, the worker's call returns your answers at once, marked
 `answered_by: reviewer`. When items stay open, the form shows to the user here with your answers filled in.
+
+## Research before a question reaches the user
+
+The user researches so that a question the research answers is not asked again. Run this check on every item before
+`pass_round`, `answer_round` or your own `ask_round`, when the `research` command is on PATH. The research store keeps
+findings with ids (`R30.4`); a finding states a fact and never decides anything.
+
+1. **Search.** Run `research search "<the item's title and summary>"`, then once for each choice label that names
+   something the first search did not. Add the decision key when the item names one. A recall hook may already have
+   listed hits for the item in the call's result: use them as a start, not as the whole search.
+2. **Keep.** Keep only `current` hits that are in scope: the same product, version and case as the item. Two kept
+   findings that disagree make the evidence insufficient.
+3. **Eliminate.** Strike a choice only where a kept finding rules it out in so many words. The outcome is one
+   conclusion when exactly one choice survives and it rests on at least one kept finding. It is several options when
+   two or more survive, or when the survivor rests on nothing.
+4. **Outcome check.** When every surviving choice leads to the same result for the work, the outcome is moot.
+5. **Kind check.** Research settles facts: what a product does, what was measured. It does not settle what the user
+   wants. A design, scope or preference item (`kind` `design`, `architecture`, `scope`, `triage` or `approval`, or any
+   item the user owns) has the outcome preference, whatever the findings say.
+6. **Unsure.** When you cannot tell one conclusion from several options, the outcome is several options.
+
+Before the call, write one check line per item in your turn's text, in this shape:
+
+```text
+2. searched "hook context timing" — R30.4 — one conclusion → answered
+3. searched "card fields" — nothing — nothing found → passed
+```
+
+The outcome is `one conclusion`, `several options`, `moot`, `preference` or `nothing found`, and the arrow names what
+you did. Then act on each outcome:
+
+- **One conclusion** on a factual item: answer it with `answer_round` (Answering a form), or settle it in your own
+  form as a Decided notice, with the finding's cite line.
+- **Moot**: settle it as a Decided notice that names the findings.
+- **Several options**, **preference**: pass or ask the item. Add each kept finding's cite line to its rationale, and
+  move the recommendation toward what the findings support.
+- **Nothing found**: pass or ask the item as it is.
 
 ## The user's answers
 
@@ -265,7 +307,9 @@ is on PATH and `decision domain --session "<this session's title>"` prints a dom
 decisions:
 
 1. At the manager's start and after each compaction, run `decision show <domain>` and keep its output: the decisions
-   in force.
+   in force. When the `research` command is on PATH, run `research cards --domain <domain>` beside it and keep its
+   output too: one line per research report, its conclusion and key finding ids, so you know what the domain has
+   already researched before a question reaches the user.
 2. In every worker brief, paste the output of `decision show <domain> --scope <the worker's scope> --brief` verbatim.
 3. A worker that decides something posts a chatroom `decision` post to its manager. The manager checks it and records
    it with `decision decide <domain> …`; the manager is the only writer. Record the user's answers to a form the same
