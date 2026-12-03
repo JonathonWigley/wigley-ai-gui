@@ -1,4 +1,4 @@
-"""Look checks for the ask_round hook: denies a form whose images are missing, broken, blank, stale or uncropped, or
+"""Look checks for the look-checks hook: denies a form whose images are missing, broken, blank, stale or uncropped, or
 whose design question shows a render with no reference beside it. Standard library only."""
 
 from __future__ import annotations
@@ -356,7 +356,7 @@ def _state_file(state_dir: Path | None, session_id) -> Path | None:
     """`<state_dir>/looks-<session id>.json`, or None for a missing session id or one that is not a plain file name."""
     if not isinstance(session_id, str) or not SESSION_ID.fullmatch(session_id):
         return None
-    folder = state_dir if state_dir is not None else Path(tempfile.gettempdir()) / "auri-recall"
+    folder = state_dir if state_dir is not None else Path(tempfile.gettempdir()) / "auri-look-checks"
     return folder / f"looks-{session_id}.json"
 
 

@@ -163,11 +163,11 @@ carries.
 1. Start the critic for each such item, with the inputs and prompt in [look-critic.md](look-critic.md).
 2. Record its verdict with `record.py verdict` (look-critic.md, Recording each round). It prints the attempt number.
 3. **pass**: review the item as usual.
-4. **fail, attempt 1 or 2**: send the render back. `pass_round` cannot return a form yet, so set the item's
-   recommendation to its send-back choice, put the critic's checklist in the rationale, and pass the form. Then post
-   the checklist and the reference paths to the worker with `chatroom_post`, so it has them when the answer comes. An
-   item with no send-back choice gets the checklist in the `note`, and the post asks the worker to add the choice to
-   its next sign-off.
+4. **fail, attempt 1 or 2**: send the render back. No manager tool returns a form to its worker (`return_round` goes
+   to the user), so set the item's recommendation to its send-back choice, put the critic's checklist in the
+   rationale, and pass the form. Then post the checklist and the reference paths to the worker with `chatroom_post`,
+   so it has them when the answer comes. An item with no send-back choice gets the checklist in the `note`, and the
+   post asks the worker to add the choice to its next sign-off.
 5. **fail, attempt 3**: pass the item with its own recommendation. The `note` carries the critic's verdict line, so
    the user sees the render beside the reference with the critic's view of it.
 
