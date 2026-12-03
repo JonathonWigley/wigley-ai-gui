@@ -55,7 +55,7 @@ describe('readRunRecord', () => {
     {
       case: 'a record saved before roles',
       value: { ...RECORD, adopt: ADOPT_SAVED_BEFORE_ROLES },
-      expected: { ...RECORD, adopt: ADOPT_SAVED_BEFORE_ROLES },
+      expected: { ...RECORD, adopt: { ...ADOPT, role: null } },
     },
     { case: 'null', value: null, expected: null },
     { case: 'a string', value: 'spawn-1', expected: null },

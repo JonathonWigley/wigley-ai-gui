@@ -157,8 +157,9 @@ export interface ChatSessionsDeps {
   // it may answer now; a refusal also retries after `HOST_LIST_RETRY_MS`,
   // since a reply that timed out on a link that stays up brings no connect.
   sessionHost: Pick<SessionHost, 'list' | 'onConnected'>;
-  // Refreshed before each request that may start a process, and resolved at
-  // each process start, attach and prepared launch.
+  // Refreshed here before each process start: `start`, `launch`, `clear`, a
+  // send that starts a resting row, `resume`, `adopt` and `prepareLaunch`.
+  // Resolved at each process start, attach and prepared launch.
   roles: Pick<RoleCatalog, 'refresh' | 'resolve' | 'defaultRole' | 'folder'>;
 }
 
@@ -224,32 +225,36 @@ export interface ChatSessions {
   roleSettingsChanged(): void;
   // Opens a row selected and not headless, on the request's harness. A folder,
   // a folder project's tilde-expanded folder, or a pool project's
-  // lowest-numbered clone starts its process at once. Throws, opening nothing,
-  // on a harness not registered, a profile that harness does not declare, an
-  // unknown project, a profile other than the project's own, no pool provider
-  // for a pool project, or a pool with no clones.
-  start(request: StartRequest): string;
+  // lowest-numbered clone starts its process once the roles are read again.
+  // The request's `role` runs the row as it, `defaultRole()` when null. Rejects,
+  // opening nothing, on a harness not registered, a profile that harness does
+  // not declare, an unknown project, a profile other than the project's own,
+  // no pool provider for a pool project, or a pool with no clones.
+  start(request: StartRequest): Promise<string>;
   // Starts a session with its row unselected, on the harness that declares the
-  // request's profile, and sends `message` as its first message; returns the
-  // row's sessionId. A request with `unattended` true
-  // makes the row deny each permission prompt at once, one with `permissions`
-  // passes it to each of the row's process starts and attaches ('default' when
-  // left out), one with `role` runs the row as it (`defaultRole()` when left
-  // out), and one with `headless` true opens it headless. The request's
+  // request's profile, once the roles are read again, and sends `message` as
+  // its first message; resolves to the row's sessionId. A request with
+  // `unattended` true makes the row deny each permission prompt at once, one
+  // with `permissions` passes it to each of the row's process starts and
+  // attaches ('default' when left out), one with `role` runs the row as it
+  // (left out, as `defaultRole()`, saved under that name and kept across a
+  // clear and a relaunch), and one with `headless` true opens it headless. The request's
   // `instructions` follow the global ones at each of the row's process starts,
   // and its `owner` goes to sessions with the row; both are kept across a clear
   // and a relaunch, and a row with an owner raises no `Turn finished` mark.
   // The request's `controls` open the row as its held mode and confirmed
   // picks, so its first start and each later one pass them.
-  // Throws before opening anything on an image chat would refuse to attach,
+  // Rejects before opening anything on an image chat would refuse to attach,
   // on each target `start` refuses, and on a control id the harness's
   // `startControls` does not declare.
-  launch(request: LaunchRequest): string;
+  launch(request: LaunchRequest): Promise<string>;
   // A launch the session host starts later, as `launch` would start it: the
   // harness's `prepareRun` of a first start under fresh host session, row and
   // process ids, with the global instructions as they stand now, then the
-  // request's own, then the headless note when the request is headless, and
-  // `env` passed to the harness unchanged; `adopt` opens its row. Opens,
+  // role's rules read again, then each row reader's text, then the request's
+  // own, then the headless note when the request is headless, and `env` passed
+  // to the harness unchanged; `adopt` opens its row. The adopt's `role` names
+  // the request's role, `defaultRole()` when it has none. Opens,
   // starts, records and saves nothing, also after `detachAll`. Rejects where
   // `launch` throws, on an ephemeral or permissive request, and where the
   // harness's `prepareRun` rejects.
@@ -351,13 +356,20 @@ export interface ChatSessions {
   // session (the last one chat knew to run it, or one whose id starts with its
   // host id) running in the current host has the row open and attach to it,
   // as a restored row does, its history pending; one running in another app
-  // version, or a list that rejects, rejects and opens nothing.
+  // version, or a list that rejects, rejects and opens nothing. A new row runs
+  // as the request's `role`, `defaultRole()` when left out, its process started
+  // once the roles are read again; a row already open takes the request's
+  // `role` through `setRole`, and keeps its own when the request has none.
   resume(request: ResumeRequest): Promise<string>;
-  // Starts a resting session's process first, rejecting when its profile is
-  // missing or the start fails; the row then stays resting. A restored row
-  // whose earlier conversation is still pending has it read before the start,
-  // so the read holds none of this turn. After `detachAll` a resting session
-  // starts no process and the message is dropped. A send waits out a running
+  // Starts a resting session's process first, once the roles are read again,
+  // rejecting when its profile is missing or the start fails; the row then
+  // stays resting. A restored row whose earlier conversation is still pending
+  // has it read before the start, so the read holds none of this turn. Sends
+  // to a resting row share its one start and go on in call order, each
+  // message queued while it waits: a close meanwhile takes it with the row's
+  // queue, a start that fails takes it back out, and `detachAll` leaves it
+  // queued and saved. After `detachAll` a resting session starts no process
+  // and a later message is dropped. A send waits out a running
   // attach, then goes on from its start. On an unheld row it lists the host
   // first: it rejects while that process runs in another app version or the
   // host cannot be listed, and re-attaches when the process runs in the current
@@ -429,16 +441,17 @@ export interface ChatSessions {
   // included, returned in the order written; the old
   // process raises no exit notice and no turn-finished mark. The entries
   // become one `Conversation cleared` notice. A resting session just starts its
-  // fresh process. Throws before changing anything when the profile or harness
-  // is missing or while the row attaches; a fresh start that throws leaves the
-  // row resting with the clear pending, then rethrows: its next start passes no
-  // session id, and that start's report fires `sessionCleared`. An unheld
-  // process is left running on the host, since the fresh
-  // process shares no transcript with it. A row waiting on its harness throws
-  // `send`'s refusal.
-  // Logs and does nothing for a session chat does not hold, or after
-  // `detachAll`.
-  clear(sessionId: string): void;
+  // fresh process. Rejects before changing anything when the profile or
+  // harness is missing or while the row attaches; a fresh start that throws
+  // leaves the row resting with the clear pending, then rejects: its next start
+  // passes no session id, and that start's report fires `sessionCleared`. An
+  // unheld process is left running on the host, since the fresh
+  // process shares no transcript with it. A row waiting on its harness rejects
+  // with `send`'s refusal.
+  // The fresh process starts as a resting row's send starts it, once the roles
+  // are read again, and a send meanwhile waits on that start. Logs and does
+  // nothing for a session chat does not hold, or after `detachAll`.
+  clear(sessionId: string): Promise<void>;
   // Takes the queued message out of the queue and returns it; logs and sends
   // nothing for one no longer queued or already sent now. On the held row the
   // compaction goes on, and the rows behind wait for its end.
@@ -779,6 +792,12 @@ interface HeldSession {
   unheldProcessId: string | null;
   // The running guard step for `unheldProcessId`.
   unheldSettling: Promise<void> | null;
+  // The start of the resting row's process that sends to it share.
+  restingStart: Promise<void> | null;
+  // Sends whose message queued while they wait on `restingStart`. The fresh
+  // process's idle writes no queued row while any is waiting, so each asks the
+  // send gates first, as a send to a running row does.
+  sendsAwaitingStart: number;
   // The harness the row waits on to load again, and the id of its waiting
   // notice once shown; null while the row's harness is loaded. Not saved.
   waiting: { harnessId: string; noticeId: string | null } | null;
@@ -1042,8 +1061,7 @@ function adoptedRecordOf(
     rowId: run.rowId,
     unattended: run.unattended,
     permissions: 'default',
-    // A scheduled run's record saved before roles holds none.
-    role: run.role ?? null,
+    role: run.role,
     headless: run.headless,
     instructions: [...run.instructions],
     owner: run.owner,
@@ -2424,6 +2442,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           !replay.isReplaying &&
           !session.isStopRequested &&
           !isHeldByInterrupt &&
+          session.sendsAwaitingStart === 0 &&
           activity === 'idle';
         // A fresh process's first idle can precede `compact`'s working stretch.
         const isHoldStranded =
@@ -2740,6 +2759,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       isStopRequested: false,
       unheldProcessId: null,
       unheldSettling: null,
+      restingStart: null,
+      sendsAwaitingStart: 0,
       waiting: null,
       processProfileDir: null,
       unattended: opening.unattended,
@@ -4010,12 +4031,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Writes `message` to a session that waits on nothing, starting a resting
-  // session's process first; saved queued messages go first. The send gates are
-  // asked once the process runs, and a verdict holds the message instead; the
-  // send prefix readers are asked after them, at the write. A send
-  // that came to wait during the history read queues. An unheld row runs the
-  // guard first, then `sendAgain`, since the guard may have attached a process.
-  // `review` follows the message once it queues or is written.
+  // session's process first with the message queued meanwhile; saved queued
+  // messages go first. The send gates are asked once the process runs, and a
+  // verdict holds the message instead; the send prefix readers are asked after
+  // them, at the write. A send that came to wait during the start stays
+  // queued. An unheld row runs the guard first, then `sendAgain`, since the
+  // guard may have attached a process. `review` follows the message once it
+  // queues or is written.
   async function writeAtIdle(
     session: HeldSession,
     message: UserMessage,
@@ -4044,22 +4066,34 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         await sendAgain();
         return;
       }
-      const reading = historyReadOf(session, profile, harness);
-      await Promise.all([reading, deps.roles.refresh()]);
-      if (held.get(sessionId) !== session) {
-        log(`send for session ${sessionId} closed while reading ignored`);
-        return;
-      }
       if (isDetached) {
         log(`send for session ${sessionId} ignored: chat is stopping`);
         return;
       }
-      // The harness may have left during the history read.
-      refuseWhileWaiting(session);
-      if (!session.slots.info().running) {
-        startProcess(session, harness, profile, session.sent);
-        save();
+      const row = queue(session, message);
+      session.sendsAwaitingStart += 1;
+      try {
+        await restingStartOf(session, harness, profile);
+      } catch (error) {
+        if (held.get(sessionId) === session) {
+          takeOutQueued(session, row);
+        }
+        throw error;
+      } finally {
+        session.sendsAwaitingStart -= 1;
       }
+      if (held.get(sessionId) !== session) {
+        log(
+          `send for session ${sessionId} closed while starting; its message closed with the row`,
+        );
+        return;
+      }
+      if (isDetached) {
+        log(`send for session ${sessionId} left queued: chat is stopping`);
+        return;
+      }
+      writeAfterRestingStart(session, row, message, review);
+      return;
     }
     if (waits(session)) {
       followReview(session, queue(session, message).id, review);
@@ -4080,6 +4114,100 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     followReview(session, deliverStartingTurn(session, message), review);
+  }
+
+  // The resting row's process start, shared by a clear and every send waiting
+  // on it so they go on in call order: its pending history read and a roles
+  // refresh, then the start, unless the row closed or chat is stopping
+  // meanwhile.
+  function restingStartOf(
+    session: HeldSession,
+    harness: AgentHarness,
+    profile: HarnessProfile,
+  ): Promise<void> {
+    session.restingStart ??= startResting(session, harness, profile).finally(
+      () => {
+        session.restingStart = null;
+      },
+    );
+    return session.restingStart;
+  }
+
+  async function startResting(
+    session: HeldSession,
+    harness: AgentHarness,
+    profile: HarnessProfile,
+  ) {
+    const reading = historyReadOf(session, profile, harness);
+    await Promise.all([reading, deps.roles.refresh()]);
+    if (held.get(session.sessionId) !== session || isDetached) {
+      return;
+    }
+    // The harness may have left during the history read.
+    refuseWhileWaiting(session);
+    if (!session.slots.info().running) {
+      startProcess(session, harness, profile, session.sent);
+      save();
+    }
+  }
+
+  // Goes on with a send whose message `row` queued while the row started: a
+  // row pulled back meanwhile is done, a turn or hold keeps it queued, a gate's
+  // verdict holds it for a compaction, and otherwise the oldest unsent message
+  // is written first.
+  function writeAfterRestingStart(
+    session: HeldSession,
+    row: QueuedMessage,
+    message: UserMessage,
+    review: ReviewCall | null,
+  ) {
+    const index = session.slots
+      .queued()
+      .findIndex((queued) => queued.id === row.id);
+    const isLastWaiting = session.sendsAwaitingStart === 0;
+    if (index === -1) {
+      if (isLastWaiting && !waits(session)) {
+        writeNextQueued(session);
+      }
+      return;
+    }
+    followReview(session, row.id, review);
+    if (waits(session)) {
+      return;
+    }
+    const holdReason = askSendGates(session, message);
+    if (holdReason !== null) {
+      setHoldReason(session, row.id, holdReason);
+      log(`send held in ${session.sessionId}: ${holdReason}`);
+      if (startAppCompaction(session, holdReason)) {
+        return;
+      }
+      setHoldReason(session, row.id, null);
+    }
+    writeNextQueued(session);
+  }
+
+  function setHoldReason(
+    session: HeldSession,
+    rowId: string,
+    holdReason: string | null,
+  ) {
+    session.slots.setQueued(
+      session.slots
+        .queued()
+        .map((queued) =>
+          queued.id === rowId ? { ...queued, holdReason } : queued,
+        ),
+    );
+    save();
+  }
+
+  // Takes `row` out of the queue, keeping its write order for a put-back.
+  function takeOutQueued(session: HeldSession, row: QueuedMessage) {
+    session.slots.setQueued(
+      session.slots.queued().filter((queued) => queued.id !== row.id),
+    );
+    save();
   }
 
   // The first verdict's reason, in registration order; null with no running
@@ -4583,9 +4711,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return title;
   }
 
-  function launch(request: LaunchRequest): string {
+  async function launch(request: LaunchRequest): Promise<string> {
     requireAttachableImages(request.message);
     const harness = requireHarnessOfProfile(deps.harnesses, request.profile);
+    await deps.roles.refresh();
     const { sessionId } = startNew(
       { ...request, harness: harness.id, role: request.role ?? null },
       'launched',
@@ -5174,6 +5303,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (hostId === null) {
       return;
     }
+    const clearAtRead = session.pendingClear;
     const history = await readHistory(
       harness,
       hostId,
@@ -5181,7 +5311,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       profileDirOf(profile),
       session.historyBefore,
     );
-    if (isDetached || isClosedOrCleared(session, sessionId, hostId)) {
+    const isClearedDuringRead = session.pendingClear !== clearAtRead;
+    if (
+      isDetached ||
+      isClosedOrCleared(session, sessionId, hostId) ||
+      isClearedDuringRead
+    ) {
       return;
     }
     for (const entry of history) {
@@ -5477,7 +5612,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     showRestingIdle(session);
   }
 
-  function clear(sessionId: string) {
+  async function clear(sessionId: string) {
     const session = held.get(sessionId);
     if (session === undefined) {
       log(`clear for unknown session ${sessionId} ignored`);
@@ -5518,13 +5653,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.slots.replaceEntries([
       nextNotice(session, 'Conversation cleared', 'info'),
     ]);
+    save();
     try {
-      startProcess(session, harness, profile, false);
+      await restingStartOf(session, harness, profile);
     } catch (error) {
+      save();
       send('sessionRested', { sessionId, error: null });
       throw error;
-    } finally {
-      save();
     }
     log(
       `conversation cleared in ${path.basename(session.slots.info().projectDir)}`,
@@ -5675,8 +5810,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     roleSettingsChanged() {
       instructionListeners.tell();
     },
-    start: (request) =>
-      startNew(
+    async start(request) {
+      await deps.roles.refresh();
+      return startNew(
         request,
         'new',
         { select: true },
@@ -5692,7 +5828,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           startedBy: null,
         },
         null,
-      ).sessionId,
+      ).sessionId;
+    },
     launch,
     prepareLaunch,
     adopt,

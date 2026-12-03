@@ -335,7 +335,7 @@ const ROWS: Row[] = [
     name: 'an unknown role with no roles folder says so',
     args: { prompt: 'go', role: 'boss' },
     roles: [],
-    errors: ['Unknown role "boss". No roles folder is set.'],
+    errors: ['Unknown role "boss". No roles found in the roles folder.'],
   },
   {
     name: 'a blank role',
@@ -368,7 +368,7 @@ function toolSession(row: Row) {
     const answer = row.roles ?? [];
     return answer instanceof Error
       ? Promise.reject(answer)
-      : Promise.resolve(answer.map((name) => ({ name, description: null })));
+      : Promise.resolve(answer.map((name) => ({ name })));
   });
   const stat = vi.fn<(path: string) => Promise<FileStat | null>>(() => {
     const answer = row.stat === undefined ? FOLDER : row.stat;

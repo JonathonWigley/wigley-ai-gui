@@ -58,13 +58,6 @@ function el(tag, className, text) {
   return element;
 }
 
-// A role folder's name as its row shows it: `-` and `_` as spaces, the first letter upper-cased.
-/** @param {string} name */
-function roleTitle(name) {
-  const spaced = name.replace(/[-_]/g, ' ');
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
-}
-
 // Running until the result arrives, then the result's outcome.
 /**
  * @param {import('../layout').ToolInput} input
@@ -979,12 +972,10 @@ const layout = {
     }
     return { element: strip };
   },
-  // A section row draws its title and detail, a role row its title-cased name, and every other row its
-  // label.
+  // A section row draws its title and detail, and every other row its label.
   pickerRow(parent, input, kit) {
     const { item } = input;
     const section = 'kind' in item && item.kind === 'section' ? item : null;
-    const role = item.list === 'role' ? item : null;
     let trailing = null;
     if (input.prompt.length > 0) {
       trailing = el('span', 'chat-picker-key');
@@ -992,11 +983,10 @@ const layout = {
         kit.keyHint(trailing, action.command, { label: action.label });
       }
     }
-    const roleLabel = role === null ? null : roleTitle(role.name);
     const row = kit.row(parent, {
       density: 'list',
       tag: 'li',
-      label: section?.title ?? roleLabel ?? input.label,
+      label: section?.title ?? input.label,
       detail: section?.detail,
       trailing,
     });

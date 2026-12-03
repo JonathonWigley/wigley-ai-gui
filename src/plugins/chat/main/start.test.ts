@@ -77,8 +77,8 @@ function fakeChat(running = true) {
         harness: string;
         profile: string;
         role: string | null;
-      }) => string
-    >(() => 'started'),
+      }) => Promise<string>
+    >(() => Promise.resolve('started')),
     hostSessionIdSettled: () => Promise.resolve('host-started'),
     sessions: () => [
       { sessionId: 'held', projectDir: '/p', running } as ChatSessionState,
@@ -727,9 +727,9 @@ describe('chat main part', () => {
     expect(chat.cancelLogIn).toHaveBeenCalledOnce();
   });
 
-  it('slots_PreviewOpen_ListsItAfterChatSessions', () => {
+  it('slots_PreviewOpen_ListsItAfterChatSessions', async () => {
     const chat = startChatPart();
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
@@ -792,7 +792,7 @@ describe('chat main part', () => {
     'rejects a $method to a session chat does not hold ($target)',
     async ({ method, target }) => {
       const chat = startChatPart();
-      chat.invoke('start', {
+      await chat.invoke('start', {
         projectDir: '/p',
         harness: 'claude',
         profile: 'work',
@@ -812,9 +812,9 @@ describe('chat main part', () => {
     },
   );
 
-  it('exports_ActiveTime_ReadsAHeldSessionsClock', () => {
+  it('exports_ActiveTime_ReadsAHeldSessionsClock', async () => {
     const chat = startChatPart();
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
@@ -833,7 +833,7 @@ describe('chat main part', () => {
     { name: 'the main agent', agentId: MAIN_AGENT_ID },
   ])('toolCaller_NamesStreamAgent ($name)', async ({ agentId }) => {
     const chat = startChatPart();
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
@@ -868,17 +868,17 @@ describe('chat main part', () => {
 
   // Breaks if chat main reads a harness's own `info()` profiles again rather
   // than the ones the registry publishes, which leave out a clashing name.
-  it('start_ProfileTheRegistryLeftOut_ThrowsNamingIt', () => {
+  it('start_ProfileTheRegistryLeftOut_ThrowsNamingIt', async () => {
     const chat = startChatPart({ publishedProfiles: [] });
 
-    expect(() =>
+    await expect(
       chat.invoke('start', {
         projectDir: '/p',
         harness: 'claude',
         profile: 'work',
         role: null,
       }),
-    ).toThrow('chat has no profile "work"');
+    ).rejects.toThrow('chat has no profile "work"');
     expect(chat.starts.count).toBe(0);
   });
 
@@ -890,7 +890,7 @@ describe('chat main part', () => {
 
   it('exports_Send_WritesToTheProcess', async () => {
     const chat = startChatPart();
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
@@ -999,7 +999,7 @@ describe('chat main part', () => {
     async (row) => {
       const chat = startChatPart();
       for (let opened = 0; opened < 2; opened++) {
-        chat.invoke('start', {
+        await chat.invoke('start', {
           projectDir: '/p',
           harness: 'claude',
           profile: 'work',
@@ -1054,7 +1054,7 @@ describe('chat main part', () => {
   it('sendTo_TwoAgentRunsInOneMillisecond_KeepTwoIds', async () => {
     const chat = startChatPart();
     for (let opened = 0; opened < 2; opened++) {
-      chat.invoke('start', {
+      await chat.invoke('start', {
         projectDir: '/p',
         harness: 'claude',
         profile: 'work',
@@ -1109,13 +1109,13 @@ describe('chat main part', () => {
     },
   ])(
     'exports_DefaultProfile_given $given',
-    ({ profiles, sessionId, expected }) => {
+    async ({ profiles, sessionId, expected }) => {
       const chat = startChatPart({
         profiles:
           profiles?.map((name) => ({ name, configDir: `/${name}` })) ?? null,
       });
       if (profiles !== null && profiles.length > 0) {
-        chat.invoke('start', {
+        await chat.invoke('start', {
           projectDir: '/p',
           harness: 'claude',
           profile: 'second',
@@ -1154,7 +1154,7 @@ describe('chat main part', () => {
         })),
       });
       if (callerProfile !== null) {
-        chat.invoke('start', {
+        await chat.invoke('start', {
           projectDir: '/p',
           harness: 'claude',
           profile: callerProfile,
@@ -1231,7 +1231,7 @@ describe('chat main part', () => {
 
   it('setHeadlessTool_CallOnAStartedRow_FlipsItsFlag_AsAMainAgentOnlyContribution', async () => {
     const chat = startChatPart();
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
@@ -1286,7 +1286,7 @@ describe('chat main part', () => {
 
   it('exports_AddSendGate_HoldsAnExportedSend', async () => {
     const chat = startChatPart();
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
@@ -1310,11 +1310,11 @@ describe('chat main part', () => {
     expect(chat.processSends).toHaveBeenCalledExactlyOnceWith(message);
   });
 
-  it('exports_AddIdleCompactThreshold_ReachesTheNextStart', () => {
+  it('exports_AddIdleCompactThreshold_ReachesTheNextStart', async () => {
     const chat = startChatPart();
     chat.exports.addIdleCompactThreshold(() => 150_000);
 
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
@@ -1324,11 +1324,11 @@ describe('chat main part', () => {
     expect(chat.startIdleCompactMinTokens).toEqual([150_000]);
   });
 
-  it('exports_AddInstructions_ReachTheNextStart_AfterTheTitleInstruction', () => {
+  it('exports_AddInstructions_ReachTheNextStart_AfterTheTitleInstruction', async () => {
     const chat = startChatPart();
     chat.exports.addInstructions('visual note');
 
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
@@ -1344,7 +1344,7 @@ describe('chat main part', () => {
   // session id, when a caller would still read the old one.
   it('clear_Export_ResolvesAfterHostSessionChanged', async () => {
     const chat = startChatPart();
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
@@ -1361,7 +1361,7 @@ describe('chat main part', () => {
 
   it('toolCallGuard_SubagentCall_SkipsUntilTheRowEnds', async () => {
     const chat = startChatPart();
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
@@ -1404,19 +1404,19 @@ describe('chat main part', () => {
 
   it("exports_CloseSessionsIn_EndsTheFolder'sSessions_ResolvesOnceTheyEnded", async () => {
     const chat = startChatPart();
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
       role: null,
     });
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/q',
       harness: 'claude',
       profile: 'work',
       role: null,
     });
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
@@ -1442,13 +1442,13 @@ describe('chat main part', () => {
 
   it('exports_CloseSessionsIn_ClosesWithProjectClosed', async () => {
     const chat = startChatPart();
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
       role: null,
     });
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/q',
       harness: 'claude',
       profile: 'work',
@@ -1463,13 +1463,13 @@ describe('chat main part', () => {
 
   it('exports_Close_EndsTheRow_ResolvesOnceItEnded', async () => {
     const chat = startChatPart();
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
       role: null,
     });
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/q',
       harness: 'claude',
       profile: 'work',
@@ -1506,7 +1506,7 @@ describe('chat main part', () => {
 
   it('sessionsClosed_UserClose_SaysUser', async () => {
     const chat = startChatPart();
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
@@ -1522,7 +1522,7 @@ describe('chat main part', () => {
   it('stop_HeldRows_FiresNoSessionClosed', async () => {
     const chat = startChatPart({ data: await dataWithSavedRow() });
     await chat.heldConnects[0];
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
@@ -1544,7 +1544,7 @@ describe('chat main part', () => {
     async ({ stop, kept }) => {
       const chat = startChatPart({ data: await dataWithSavedRow() });
       await chat.heldConnects[0];
-      chat.invoke('start', {
+      await chat.invoke('start', {
         projectDir: '/p',
         harness: 'claude',
         profile: 'work',
@@ -1559,7 +1559,7 @@ describe('chat main part', () => {
 
   it('exports_CloseSessionsIn_EndsNeverCome_ResolvesAtStop', async () => {
     const chat = startChatPart();
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
@@ -1585,7 +1585,7 @@ describe('chat main part', () => {
     },
   ])('a $call made after dispose rejects', async ({ call, run }) => {
     const chat = startChatPart();
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
@@ -1602,7 +1602,7 @@ describe('chat main part', () => {
   it('sessionsTitleChanged_HeldRow_Saves', async () => {
     const chat = startChatPart();
     await settle();
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
@@ -1655,7 +1655,7 @@ describe('chat main part', () => {
   it('dispose_SignInRunning_CancelsIt', async () => {
     const chat = startChatPart();
     chat.invoke('logIn', 1, 'work');
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
@@ -1672,7 +1672,7 @@ describe('chat main part', () => {
   it('still cancels the sign-in and resolves the end waits when detachAll rejects, and returns its promise', async () => {
     const chat = startChatPart();
     chat.invoke('logIn', 1, 'work');
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
@@ -1713,7 +1713,7 @@ describe('chat main part', () => {
         } as Files,
       });
       chat.invoke('logIn', 1, 'work');
-      chat.invoke('start', {
+      await chat.invoke('start', {
         projectDir: '/p',
         harness: 'claude',
         profile: 'work',
@@ -1759,9 +1759,9 @@ describe('chat main part', () => {
     },
   );
 
-  it('stopAll_Channel_StopsEveryProcess', () => {
+  it('stopAll_Channel_StopsEveryProcess', async () => {
     const chat = startChatPart();
-    chat.invoke('start', {
+    await chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
@@ -2003,10 +2003,49 @@ describe('chat main part', () => {
 
     const roles = await chat.invoke('roles');
 
-    expect(roles).toEqual([
-      { name: 'manager', description: null },
-      { name: 'worker', description: 'Builds.' },
-    ]);
+    expect(roles).toEqual([{ name: 'manager' }, { name: 'worker' }]);
+  });
+
+  // Breaks if a launch or a clear starts its process before reading the roles
+  // folder again.
+  it.each([
+    {
+      via: 'launch',
+      act: async (chat: ReturnType<typeof startChatPart>) => {
+        await chat.exports.launch({
+          projectDir: '/p',
+          profile: 'work',
+          message: { text: 'go', images: [] },
+          role: 'manager',
+        });
+      },
+    },
+    {
+      via: 'clear',
+      act: async (chat: ReturnType<typeof startChatPart>) => {
+        await chat.exports.clear('row-1');
+      },
+    },
+  ])('roles_RoleAddedSinceStart_ReachesTheStartAfter$via', async ({ act }) => {
+    const files = createMemoryFiles();
+    await files.makeFolder('/roles/worker');
+    const chat = startChatPart({
+      files,
+      roleSettings: { rolesFolder: '/roles', defaultRole: 'worker' },
+    });
+    await settle();
+    await chat.invoke('start', {
+      projectDir: '/p',
+      harness: 'claude',
+      profile: 'work',
+      role: 'manager',
+    });
+    await settle();
+    await files.write('/roles/manager/rules.md', 'Run workers.');
+
+    await act(chat);
+
+    expect(chat.startInstructions.at(-1)).toContain('Run workers.');
   });
 
   it.each([
@@ -2054,8 +2093,8 @@ describe('chat main part', () => {
     {
       contribution: 'instructions',
       contribute: (view: ChatMainExports) => view.addInstructions('note'),
-      observe: (chat: ReturnType<typeof startChatPart>) => {
-        chat.invoke('start', {
+      observe: async (chat: ReturnType<typeof startChatPart>) => {
+        await chat.invoke('start', {
           projectDir: '/p',
           harness: 'claude',
           profile: 'work',
@@ -2070,7 +2109,7 @@ describe('chat main part', () => {
       contribute: (view: ChatMainExports) =>
         view.addSendGate(() => ({ action: 'compact', reason: 'r' })),
       observe: async (chat: ReturnType<typeof startChatPart>) => {
-        chat.invoke('start', {
+        await chat.invoke('start', {
           projectDir: '/p',
           harness: 'claude',
           profile: 'work',
@@ -2086,7 +2125,7 @@ describe('chat main part', () => {
       contribute: (view: ChatMainExports) =>
         view.addSendPrefix(() => ({ text: 'NOTE', delivered: () => {} })),
       observe: async (chat: ReturnType<typeof startChatPart>) => {
-        chat.invoke('start', {
+        await chat.invoke('start', {
           projectDir: '/p',
           harness: 'claude',
           profile: 'work',
@@ -2101,8 +2140,8 @@ describe('chat main part', () => {
       contribution: 'an idle compact threshold',
       contribute: (view: ChatMainExports) =>
         view.addIdleCompactThreshold(() => 150_000),
-      observe: (chat: ReturnType<typeof startChatPart>) => {
-        chat.invoke('start', {
+      observe: async (chat: ReturnType<typeof startChatPart>) => {
+        await chat.invoke('start', {
           projectDir: '/p',
           harness: 'claude',
           profile: 'work',
@@ -2127,9 +2166,9 @@ describe('chat main part', () => {
       contribution: 'a pool provider',
       contribute: (view: ChatMainExports) =>
         view.addPoolProvider(fakePoolProvider()),
-      observe: (chat: ReturnType<typeof startChatPart>) => {
+      observe: async (chat: ReturnType<typeof startChatPart>) => {
         try {
-          return chat.invoke('start', {
+          return await chat.invoke('start', {
             project: 'New Games',
             harness: 'claude',
             profile: 'work',
@@ -2224,12 +2263,12 @@ describe('chat main part', () => {
     },
   );
 
-  it('start_PoolProject_StartsInTheRegisteredProvidersLowestClone', () => {
+  it('start_PoolProject_StartsInTheRegisteredProvidersLowestClone', async () => {
     const chat = startChatPart({ projects: [NEW_GAMES_SETTING] });
     const before = chat.namerChanges.count;
 
     chat.exports.addPoolProvider(fakePoolProvider());
-    chat.invoke('start', {
+    await chat.invoke('start', {
       project: 'New Games',
       harness: 'claude',
       profile: 'work',

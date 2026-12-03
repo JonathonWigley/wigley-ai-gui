@@ -31,6 +31,7 @@ import {
   profileRowInput,
   projectRowInput,
   roleRowInput,
+  roleTitle,
   sessionRowInput,
 } from './picker-row';
 import {
@@ -680,7 +681,7 @@ export function createStartPrompt(deps: StartPromptDeps): StartPrompt {
       openStep<RoleEntry>(context, {
         title: 'Role',
         items: roles,
-        label: (role) => role.name,
+        label: (role) => roleTitle(role.name),
         rowInput: roleRowInput,
         selected: 0,
         picked: (role) => goOnAs(role.name),

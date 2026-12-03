@@ -1841,24 +1841,24 @@ describe('default chat layout surfaces', () => {
     ]);
   });
 
-  it.each([
-    {
-      role: 'with underscores and dashes',
-      item: { list: 'role' as const, name: 'game_worker-two' },
-      drawn: { label: 'Game worker two', detail: undefined },
-    },
-    {
-      role: 'with one word',
-      item: { list: 'role' as const, name: 'manager' },
-      drawn: { label: 'Manager', detail: undefined },
-    },
-  ])('pickerRow_RoleRow_DrawsTitleCasedNameOnly ($role)', ({ item, drawn }) => {
+  it('pickerRow_RoleRow_DrawsItsLabelOnly', () => {
     const { kit, rows } = fakeSurfaceKit();
+    const item = { list: 'role' as const, name: 'game_worker-two' };
 
-    drawSurface('pickerRow', { item, label: item.name, prompt: [] }, kit);
+    drawSurface(
+      'pickerRow',
+      { item, label: 'Game worker two', prompt: [] },
+      kit,
+    );
 
     expect(rows).toEqual([
-      { density: 'list', tag: 'li', ...drawn, trailing: null },
+      {
+        density: 'list',
+        tag: 'li',
+        label: 'Game worker two',
+        detail: undefined,
+        trailing: null,
+      },
     ]);
   });
 

@@ -11,58 +11,32 @@ describe('parseRulesFile', () => {
     {
       text: 'frontmatter and body',
       file: '---\nname: worker\ndescription: Builds things.\n---\n\nRule one.\n\nRule two.\n\n',
-      parsed: { description: 'Builds things.', body: 'Rule one.\n\nRule two.' },
+      body: 'Rule one.\n\nRule two.',
     },
     {
       text: 'frontmatter only',
       file: '---\ndescription: Builds things.\n---\n',
-      parsed: { description: 'Builds things.', body: null },
-    },
-    {
-      text: 'a double-quoted description',
-      file: '---\ndescription: "Runs: workers"\n---\nRule.',
-      parsed: { description: 'Runs: workers', body: 'Rule.' },
-    },
-    {
-      text: 'a single-quoted description',
-      file: "---\ndescription: 'Runs workers'\n---\nRule.",
-      parsed: { description: 'Runs workers', body: 'Rule.' },
+      body: null,
     },
     {
       text: 'CRLF line ends',
       file: '---\r\ndescription: Builds.\r\n---\r\nRule one.\r\nRule two.\r\n',
-      parsed: { description: 'Builds.', body: 'Rule one.\nRule two.' },
+      body: 'Rule one.\nRule two.',
     },
-    {
-      text: 'no frontmatter',
-      file: '\nRule one.\n',
-      parsed: { description: null, body: 'Rule one.' },
-    },
+    { text: 'no frontmatter', file: '\nRule one.\n', body: 'Rule one.' },
     {
       text: 'an unclosed frontmatter block',
       file: '---\ndescription: Builds.\nRule one.',
-      parsed: {
-        description: null,
-        body: '---\ndescription: Builds.\nRule one.',
-      },
+      body: '---\ndescription: Builds.\nRule one.',
     },
-    {
-      text: 'an empty description',
-      file: '---\ndescription:\n---\nRule.',
-      parsed: { description: null, body: 'Rule.' },
-    },
-    {
-      text: 'an empty quoted description',
-      file: '---\ndescription: ""\n---\nRule.',
-      parsed: { description: null, body: 'Rule.' },
-    },
-  ])('parseRulesFile_$text', ({ file, parsed }) => {
-    expect(parseRulesFile(file)).toEqual(parsed);
+  ])('parseRulesFile_$text', ({ file, body }) => {
+    expect(parseRulesFile(file)).toBe(body);
   });
 });
 
-// `/roles` holding `worker` and `manager` with descriptions, `reviewer` with
-// no rules.md, a dot folder and a loose file, made out of name order.
+// `/roles` holding `worker` with rules, `manager` with frontmatter only,
+// `reviewer` with no rules.md, a dot folder and a loose file, made out of name
+// order.
 async function rolesFolderFiles(root = '/roles'): Promise<Files> {
   const files = createMemoryFiles();
   await files.write(
@@ -95,9 +69,9 @@ async function refreshedCatalog(
   return { catalog, logged };
 }
 
-const WORKER = { name: 'worker', description: 'Builds.' };
-const MANAGER = { name: 'manager', description: 'Runs.' };
-const REVIEWER = { name: 'reviewer', description: null };
+const WORKER = { name: 'worker' };
+const MANAGER = { name: 'manager' };
+const REVIEWER = { name: 'reviewer' };
 
 describe('createRoleCatalog', () => {
   it.each([
@@ -195,5 +169,104 @@ describe('createRoleCatalog', () => {
     });
 
     expect(run.catalog.resolve(name)).toEqual(resolved);
+  });
+
+  it.each([
+    { given: 'a new folder', rolesFolder: '/other' },
+    { given: 'an empty setting', rolesFolder: '' },
+  ])(
+    'resolve_SettingChangedTo$given_AnswersFromTheLastRead',
+    async ({ rolesFolder }) => {
+      const settings = { rolesFolder: '/roles', defaultRole: 'worker' };
+      const run = await refreshedCatalog(await rolesFolderFiles(), settings);
+
+      settings.rolesFolder = rolesFolder;
+
+      expect(run.catalog.folder()).toBe('/roles');
+      expect(run.catalog.resolve('worker')).toEqual({
+        name: 'worker',
+        folder: '/roles/worker',
+        rules: 'Work in one session.',
+      });
+    },
+  );
+
+  it('list_MixedCaseNames_SortsAsTheyRead', async () => {
+    const files = createMemoryFiles();
+    await files.makeFolder('/roles/Zed');
+    await files.makeFolder('/roles/alpha');
+
+    const run = await refreshedCatalog(files, {
+      rolesFolder: '/roles',
+      defaultRole: 'alpha',
+    });
+
+    expect(run.catalog.list()).toEqual([{ name: 'alpha' }, { name: 'Zed' }]);
+  });
+
+  it('refresh_OneRoleUnreadable_LogsAndSkipsThatRole', async () => {
+    const files = await rolesFolderFiles();
+    const failing: Pick<Files, 'list' | 'stat' | 'read'> = {
+      ...files,
+      stat: (path) =>
+        path === '/roles/worker'
+          ? Promise.reject(new Error('EACCES: permission denied'))
+          : files.stat(path),
+    };
+
+    const run = await refreshedCatalog(failing, {
+      rolesFolder: '/roles',
+      defaultRole: 'manager',
+    });
+
+    expect(run.catalog.list()).toEqual([MANAGER, REVIEWER]);
+    expect(run.logged).toEqual([
+      expect.stringMatching(/^role worker not read from \/roles: .*EACCES/),
+    ]);
+  });
+
+  it('refresh_DefaultRoleMissingAtEachRefresh_LogsOnce', async () => {
+    const run = await refreshedCatalog(await rolesFolderFiles(), {
+      rolesFolder: '/roles',
+      defaultRole: 'boss',
+    });
+
+    await run.catalog.refresh();
+
+    expect(run.logged).toEqual(['defaultRole boss not found in /roles']);
+  });
+
+  it('refresh_OvertakenByANewerRefresh_WaitsForItsRead', async () => {
+    const files = await rolesFolderFiles();
+    const releases: (() => void)[] = [];
+    const holding: Pick<Files, 'list' | 'stat' | 'read'> = {
+      ...files,
+      list: (folder) =>
+        new Promise((resolve) => {
+          releases.push(() => resolve(files.list(folder)));
+        }),
+    };
+    const catalog = createRoleCatalog({
+      files: holding,
+      paths: posixPaths,
+      homeDir: HOME,
+      settings: () => ({ rolesFolder: '/roles', defaultRole: 'worker' }),
+      log: () => undefined,
+    });
+    let isFirstDone = false;
+    const first = catalog.refresh().then(() => {
+      isFirstDone = true;
+    });
+    const second = catalog.refresh();
+
+    releases[0]();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const isDoneBeforeTheNewestRead = isFirstDone;
+    releases[1]();
+    await first;
+
+    expect(isDoneBeforeTheNewestRead).toBe(false);
+    expect(catalog.list()).toEqual([MANAGER, REVIEWER, WORKER]);
+    await second;
   });
 });

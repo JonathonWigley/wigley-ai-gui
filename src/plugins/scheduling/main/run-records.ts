@@ -12,12 +12,17 @@ export interface ScheduledRunRecord {
 
 // The record, or null when `record` is not a scheduled run's.
 export function readRunRecord(record: unknown): ScheduledRunRecord | null {
-  const isRunRecord =
-    isJsonObject(record) &&
-    typeof record.taskId === 'string' &&
-    typeof record.occurrence === 'number' &&
-    readAdoptRequest(record.adopt) !== null;
-  return isRunRecord ? (record as unknown as ScheduledRunRecord) : null;
+  if (
+    !isJsonObject(record) ||
+    typeof record.taskId !== 'string' ||
+    typeof record.occurrence !== 'number'
+  ) {
+    return null;
+  }
+  const adopt = readAdoptRequest(record.adopt);
+  return adopt === null
+    ? null
+    : { taskId: record.taskId, occurrence: record.occurrence, adopt };
 }
 
 // `rowId` is the sessionId `chat.adopt` resolved to; null for a skipped or failed run.

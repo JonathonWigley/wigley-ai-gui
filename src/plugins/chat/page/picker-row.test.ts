@@ -7,6 +7,7 @@ import {
   folderRowInput,
   profileRowInput,
   roleRowInput,
+  roleTitle,
   sessionRowInput,
 } from './picker-row';
 import { sessionTime } from './resume-items';
@@ -112,13 +113,8 @@ describe('picker row inputs', () => {
     },
     {
       row: 'a role',
-      input: roleRowInput({ name: 'game-worker', description: 'Builds.' }),
+      input: roleRowInput({ name: 'game-worker' }),
       expected: { list: 'role', name: 'game-worker' },
-    },
-    {
-      row: 'a role with no description',
-      input: roleRowInput({ name: 'manager', description: null }),
-      expected: { list: 'role', name: 'manager' },
     },
     {
       row: 'the new-session line',
@@ -209,5 +205,14 @@ describe('picker row inputs', () => {
     },
   ])('rowInput_EachList_MapsItsFields ($row)', ({ input, expected }) => {
     expect(input).toEqual(expected);
+  });
+});
+
+describe('roleTitle', () => {
+  it.each([
+    { name: 'game_worker-two', title: 'Game worker two' },
+    { name: 'manager', title: 'Manager' },
+  ])('roleTitle_$name', ({ name, title }) => {
+    expect(roleTitle(name)).toBe(title);
   });
 });

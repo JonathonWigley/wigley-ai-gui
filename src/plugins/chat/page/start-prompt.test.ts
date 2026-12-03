@@ -448,8 +448,8 @@ const aiDev: ChatProject = {
 };
 const NEW_GAMES_LABEL = 'New Games · new-games-prototypes';
 
-const WORKER_ROLE: RoleEntry = { name: 'worker', description: 'Builds.' };
-const MANAGER_ROLE: RoleEntry = { name: 'manager', description: null };
+const WORKER_ROLE: RoleEntry = { name: 'worker' };
+const MANAGER_ROLE: RoleEntry = { name: 'manager' };
 const AI_DEV_LABEL = 'Wigley AI Dev · ~/Documents/ai-dev';
 
 // The prompt opened with New Games and Wigley AI Dev in the settings.
@@ -1872,14 +1872,14 @@ describe('start prompt', () => {
     {
       given: 'roles, the first row taken',
       roles: () => Promise.resolve([WORKER_ROLE, MANAGER_ROLE]),
-      pick: 'worker',
+      pick: 'Worker',
       titles: ['Folder', 'Profile', 'Role'],
       role: 'worker',
     },
     {
       given: 'roles, another row taken',
       roles: () => Promise.resolve([WORKER_ROLE, MANAGER_ROLE]),
-      pick: 'manager',
+      pick: 'Manager',
       titles: ['Folder', 'Profile', 'Role'],
       role: 'manager',
     },
@@ -1920,11 +1920,33 @@ describe('start prompt', () => {
     const run = await atSessionStep({
       roles: () => Promise.resolve([WORKER_ROLE, MANAGER_ROLE]),
     });
-    await pickInTurn(run, 'manager', rowLabel(beta));
+    await pickInTurn(run, 'Manager', rowLabel(beta));
 
     expect(titlesOf(run)).toEqual(['Folder', 'Role', SESSION_STEP_TITLE]);
     expect(run.resumed).toHaveLength(1);
     expect(run.resumed[0]).not.toHaveProperty('role');
+  });
+
+  it('roleStep_FilterOnTheShownName_FindsTheRow', async () => {
+    const run = setUp({
+      answers: {
+        roles: () =>
+          Promise.resolve([MANAGER_ROLE, { name: 'game_worker' }, WORKER_ROLE]),
+      },
+    });
+    await flush();
+    pickFolder(run.opened[0], '~/dev/app');
+    await flush();
+    await pickInTurn(run, 'work · ~/.claude');
+    const { labels } = run.last();
+
+    const filtered = filterPicker(
+      openPicker(labels, 0, labels),
+      'game worker',
+      fakeFuzzyMatcher,
+    );
+
+    expect(labels[filtered.cursor]).toBe('Game worker');
   });
 
   it('roleStep_ProjectPinsAProfile_StillOpens', async () => {
@@ -1933,7 +1955,7 @@ describe('start prompt', () => {
     });
     await flush();
 
-    await pickInTurn(run, NEW_GAMES_LABEL, 'worker');
+    await pickInTurn(run, NEW_GAMES_LABEL, 'Worker');
 
     expect(titlesOf(run)).toEqual([PROJECT_STEP_TITLE, 'Role']);
     expect(run.started).toEqual([

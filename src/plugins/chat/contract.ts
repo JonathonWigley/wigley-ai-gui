@@ -101,10 +101,9 @@ export type StartRequest = StartTarget & {
 };
 
 // A role folder under chat's `rolesFolder` setting, as the Role step lists
-// it: `description` is its `rules.md` frontmatter's, null when it has none.
+// it.
 export interface RoleEntry {
   name: string;
-  description: string | null;
 }
 
 // `unattended`: true for a session nobody answers: chat denies each permission
@@ -130,7 +129,9 @@ export interface RoleEntry {
 // mode, so the agent acts with no permission prompt. Left out, the harness's
 // normal launch. Kept with the row across a clear, a process restart and a
 // relaunch.
-// `role`: the name of the role folder the session runs as.
+// `role`: the name of the role folder the session runs as. Left out, the
+// session runs as the `defaultRole` setting, saved under that name. Kept with
+// the row across a clear and a relaunch.
 export type LaunchRequest = StartTarget & {
   profile: string;
   message: UserMessage;
@@ -234,8 +235,8 @@ export interface ProjectPastSessionRow extends PastSessionRow {
 // them; a resume with `owner` opens its row unselected. True `headless` opens
 // the row headless, as a stashed session that was headless resumes. With no
 // `harness` the session resumes on the harness that declares `profile`.
-// `role` is the name of the role folder the session runs as; left out, a
-// resumed row keeps its saved role.
+// `role` is the name of the role folder the session runs as; left out, a row
+// already open keeps its role and a newly opened row runs as `defaultRole`.
 export interface ResumeRequest {
   projectDir: string;
   harness?: string;
@@ -501,11 +502,12 @@ export interface ChatChannel extends ChannelShape {
     // folders and those in the OS's temp folders left out.
     recentFolders(): Promise<RecentFolder[]>;
     // The new row's sessionId; a pool project's row starts in the pool's
-    // lowest-numbered clone. Throws, opening nothing, on a harness not
-    // registered, a profile its harness does not declare, an unknown project, a
-    // profile other than the project's, no pool provider, or a pool with no
-    // clones.
-    start(request: StartRequest): string;
+    // lowest-numbered clone, as `request.role` (`defaultRole` when null), once
+    // the roles folder is read again. Rejects, opening nothing, on a harness
+    // not registered, a profile its harness does not declare, an unknown
+    // project, a profile other than the project's, no pool provider, or a pool
+    // with no clones.
+    start(request: StartRequest): Promise<string>;
     // Chat's checked projects, in settings order.
     projects(): ChatProject[];
     // The roles folder read again: by name; [] with no `rolesFolder`.
@@ -805,13 +807,16 @@ export interface ChatMainExports {
   // with no clones, or an unknown control id. A pool project's session starts
   // in the pool's lowest-numbered clone. It runs on the harness that declares
   // its profile. With `ephemeral` the row is never saved, its folder never
-  // joins the recent folders, and its events carry `ephemeral: true`.
+  // joins the recent folders, and its events carry `ephemeral: true`. It runs
+  // as `role`, `defaultRole` when left out, read again from the roles folder.
   launch(request: LaunchRequest): Promise<string>;
   // A launch the session host starts later: chat's instructions as they stand
-  // now, the headless note when `request.headless`, `request.controls` as the
-  // first process's, `env` added to the run's environment, and fresh ids (host
-  // session id, process id, row id, message uuid), on the harness that
-  // declares its profile. Opens nothing. Rejects where `launch` rejects, an
+  // now, the role's rules read again, each `addRowInstructions` text, the
+  // request's own, the headless note when `request.headless`,
+  // `request.controls` as the first process's, `env` added to the run's
+  // environment, and fresh ids (host session id, process id, row id, message
+  // uuid), on the harness that declares its profile. The adopt's `role` names
+  // `request.role`, `defaultRole` when left out. Opens nothing. Rejects where `launch` rejects, an
   // unknown control id included, on `ephemeral` (`chat cannot prepare an
   // ephemeral launch`) and on `permissions: 'auto'` (`chat cannot prepare a
   // permissive launch`).
@@ -833,8 +838,9 @@ export interface ChatMainExports {
   // cannot open.
   adopt(run: AdoptRequest): Promise<string>;
   // The channel's resume for another plugin: resolves to the row's sessionId.
-  // A row chat holds for the host id is returned as it is only when its owner
-  // is the request's (none when absent), activated only when it has no owner;
+  // A row chat holds for the host id is returned only when its owner is the
+  // request's (none when absent), taking the request's `role` when it names
+  // one, and activated only when it has no owner;
   // a held row with another owner rejects, naming both, and so does a session
   // open on a row chat does not hold.
   // `instructions` and `owner` are as `launch` has them, and a resume with

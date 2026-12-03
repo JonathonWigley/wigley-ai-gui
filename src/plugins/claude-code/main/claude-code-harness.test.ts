@@ -4167,47 +4167,79 @@ describe('createClaudeCodeHarness on the session host', () => {
     expect(host.processes).toEqual([]);
   });
 
-  // Breaks if either spawn site drops the role's settings file, or passes one
-  // the role's folder lacks.
+  // Breaks if either spawn site drops the role's settings file, passes one
+  // the role's folder lacks, or fails the launch or logs nothing when the
+  // file cannot be read.
+  const UNREAD_SETTINGS: [string, string] = [
+    'claude',
+    '/roles/manager/claude.settings.json not read: denied',
+  ];
   it.each<{
     name: string;
     site: 'start' | 'prepareRun';
-    hasSettings: boolean;
+    settings: 'present' | 'missing' | 'unreadable';
     expected: string[];
+    logged: [string, string][];
   }>([
     {
       name: 'start, settings file present',
       site: 'start',
-      hasSettings: true,
+      settings: 'present',
       expected: ['--settings', '/roles/manager/claude.settings.json'],
+      logged: [],
     },
     {
       name: 'start, no settings file',
       site: 'start',
-      hasSettings: false,
+      settings: 'missing',
       expected: [],
+      logged: [],
+    },
+    {
+      name: 'start, settings file unreadable',
+      site: 'start',
+      settings: 'unreadable',
+      expected: [],
+      logged: [UNREAD_SETTINGS],
     },
     {
       name: 'prepareRun, settings file present',
       site: 'prepareRun',
-      hasSettings: true,
+      settings: 'present',
       expected: ['--settings', '/roles/manager/claude.settings.json'],
+      logged: [],
     },
     {
       name: 'prepareRun, no settings file',
       site: 'prepareRun',
-      hasSettings: false,
+      settings: 'missing',
       expected: [],
+      logged: [],
+    },
+    {
+      name: 'prepareRun, settings file unreadable',
+      site: 'prepareRun',
+      settings: 'unreadable',
+      expected: [],
+      logged: [UNREAD_SETTINGS],
     },
   ])(
     'roleSettings_RoleFolder_PassesItsSettingsFileWhenPresent ($name)',
-    async ({ site, hasSettings, expected }) => {
+    async ({ site, settings, expected, logged }) => {
       const host = createFakeSessionHost(clock);
-      const files = createMemoryFiles();
-      if (hasSettings) {
-        await files.write('/roles/manager/claude.settings.json', '{}');
+      const memoryFiles = createMemoryFiles();
+      if (settings === 'present') {
+        await memoryFiles.write('/roles/manager/claude.settings.json', '{}');
       }
-      const harness = hostHarness(host, clock, { files });
+      const files: Files =
+        settings === 'unreadable'
+          ? { ...memoryFiles, stat: () => Promise.reject(new Error('denied')) }
+          : memoryFiles;
+      const heard: [string, string][] = [];
+      const harness = hostHarness(host, clock, {
+        files,
+        log: (source, message) => heard.push([source, message]),
+      });
       const roleRequest: AgentStart = {
         ...request,
         role: { name: 'manager', folder: '/roles/manager' },
@@ -4223,6 +4255,9 @@ describe('createClaudeCodeHarness on the session host', () => {
       }
 
       expect(args.slice(args.indexOf('--plugin-dir') + 2)).toEqual(expected);
+      expect(
+        heard.filter(([, message]) => message.includes('claude.settings')),
+      ).toEqual(logged);
     },
   );
 

@@ -453,8 +453,14 @@ function setUp(
   const rolesFolder = options.rolesFolder ?? '';
   const roleFiles = new Map(Object.entries(options.roles ?? {}));
   let readRoles = new Map(roleFiles);
+  let refreshHold: Promise<void> | null = null;
   const roles: ChatSessionsDeps['roles'] = {
     refresh: () => {
+      if (refreshHold !== null) {
+        return refreshHold.then(() => {
+          readRoles = new Map(roleFiles);
+        });
+      }
       readRoles = new Map(roleFiles);
       return Promise.resolve();
     },
@@ -649,6 +655,17 @@ function setUp(
     harness,
     // The role folders on disk, by name, which the next refresh reads.
     roleFiles,
+    // Holds every roles refresh from now until the returned release.
+    holdRefreshes: () => {
+      let release = () => {};
+      refreshHold = new Promise<void>((resolve) => {
+        release = () => {
+          refreshHold = null;
+          resolve();
+        };
+      });
+      return release;
+    },
     sessionHost,
     data,
     logged,
@@ -729,7 +746,7 @@ function setUp(
 
 async function started(options?: Parameters<typeof setUp>[0]) {
   const test = setUp(options);
-  test.chat.start({
+  await test.chat.start({
     harness: FAKE_HARNESS_ID,
     projectDir: PROJECT_DIR,
     profile: 'personal',
@@ -834,7 +851,7 @@ async function startedRefusing() {
     },
   };
   const test = setUp({ harnesses: [refusing] });
-  test.chat.start({
+  await test.chat.start({
     harness: FAKE_HARNESS_ID,
     projectDir: PROJECT_DIR,
     profile: 'personal',
@@ -877,7 +894,7 @@ async function startedSilent() {
     },
   };
   const test = setUp({ harnesses: [silent] });
-  test.chat.start({
+  await test.chat.start({
     harness: FAKE_HARNESS_ID,
     projectDir: PROJECT_DIR,
     profile: 'personal',
@@ -940,7 +957,7 @@ describe('createChatSessions', () => {
       given: 'a started process',
       expected: FAKE_AGENT_PID,
       run: async (test: ReturnType<typeof setUp>) => {
-        test.chat.start({
+        await test.chat.start({
           harness: FAKE_HARNESS_ID,
           projectDir: PROJECT_DIR,
           profile: 'personal',
@@ -953,7 +970,7 @@ describe('createChatSessions', () => {
       given: 'the process ended',
       expected: null,
       run: async (test: ReturnType<typeof setUp>) => {
-        test.chat.start({
+        await test.chat.start({
           harness: FAKE_HARNESS_ID,
           projectDir: PROJECT_DIR,
           profile: 'personal',
@@ -1000,7 +1017,7 @@ describe('createChatSessions', () => {
   it('start_opensTheSessionAndStartsTheHarness', async () => {
     const test = setUp();
 
-    const sessionId = test.chat.start({
+    const sessionId = await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
@@ -1093,13 +1110,18 @@ describe('createChatSessions', () => {
     "hostSessionIdOf returns the row's host id ($row)",
     async ({ reported, sessionId, expected }) => {
       const test = setUp();
-      test.chat.start({
+      const starting = test.chat.start({
         harness: FAKE_HARNESS_ID,
         projectDir: PROJECT_DIR,
         profile: 'personal',
         role: null,
       });
+      // Inline: the fake reports the id one microtask after the start.
+      while (test.harness.processes.length === 0) {
+        await Promise.resolve();
+      }
       if (reported) {
+        await starting;
         await flush();
       }
 
@@ -1112,7 +1134,7 @@ describe('createChatSessions', () => {
     const first = test.chat.addInstructions('first note');
     test.chat.addInstructions('second note');
 
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
@@ -1136,7 +1158,7 @@ describe('createChatSessions', () => {
     ]);
 
     test.chat.addInstructions('third note');
-    test.chat.clear(ROW_ID);
+    await test.chat.clear(ROW_ID);
     await flush();
     expect(test.harness.processes[2].request.instructions).toEqual([
       'second note',
@@ -1164,7 +1186,7 @@ describe('createChatSessions', () => {
     });
     test.chat.addRowInstructions(() => null);
 
-    const launchedId = test.chat.launch({
+    const launchedId = await test.chat.launch({
       projectDir: PROJECT_DIR,
       profile: 'personal',
       message: { text: 'go', images: [] },
@@ -1175,7 +1197,7 @@ describe('createChatSessions', () => {
     test.harness.processes[0].events.ended({ code: 0, error: null });
     test.chat.send(launchedId, { text: 'again', images: [] });
     await flush();
-    test.chat.clear(launchedId);
+    await test.chat.clear(launchedId);
     await flush();
 
     const rowNote = `note of ${launchedId}`;
@@ -1290,7 +1312,7 @@ describe('createChatSessions', () => {
       test.chat.addInstructions('global');
       test.chat.addRowInstructions(() => 'reader');
 
-      test.chat.launch({
+      await test.chat.launch({
         projectDir: PROJECT_DIR,
         profile: 'personal',
         message: { text: 'go', images: [] },
@@ -1398,13 +1420,13 @@ describe('createChatSessions', () => {
     const test = setUp();
     test.chat.addInstructions('global note');
 
-    const launchedId = test.chat.launch({
+    const launchedId = await test.chat.launch({
       projectDir: PROJECT_DIR,
       profile: 'personal',
       message: { text: 'go', images: [] },
       instructions: ['own note'],
     });
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
@@ -1415,7 +1437,7 @@ describe('createChatSessions', () => {
       test.harness.processes.map((process) => process.request.instructions),
     ).toEqual([['global note', 'own note'], ['global note']]);
 
-    test.chat.clear(launchedId);
+    await test.chat.clear(launchedId);
     await flush();
     expect(test.harness.processes[2].request.instructions).toEqual([
       'global note',
@@ -1429,7 +1451,7 @@ describe('createChatSessions', () => {
     const test = setUp();
     test.chat.restore(NOTHING_SAVED, []);
 
-    const launchedId = test.chat.launch({
+    const launchedId = await test.chat.launch({
       projectDir: PROJECT_DIR,
       profile: 'personal',
       message: { text: 'go', images: [] },
@@ -1438,7 +1460,7 @@ describe('createChatSessions', () => {
     await flush();
     await test.chat.send(launchedId, IDLE_SEND);
     await flush();
-    test.chat.clear(launchedId);
+    await test.chat.clear(launchedId);
     await flush();
     test.harness.processes[1].events.ended({ code: 0, error: null });
     await test.chat.send(launchedId, IDLE_SEND);
@@ -2068,9 +2090,104 @@ describe('createChatSessions', () => {
     expect(test.titleCalls).toEqual([]);
   });
 
+  // Breaks if a resume drops its role on a new process or an attach, runs a
+  // new row as anything but the default role, or changes an open row's role
+  // when the request names none.
+  it.each([
+    {
+      given: 'a new row with a role',
+      hosted: [],
+      isOpen: false,
+      role: 'manager',
+      started: (test: ReturnType<typeof setUp>) =>
+        test.harness.processes[0].request.role?.name,
+      rowRole: 'manager',
+      heard: [],
+    },
+    {
+      given: 'a new row with no role',
+      hosted: [],
+      isOpen: false,
+      role: undefined,
+      started: (test: ReturnType<typeof setUp>) =>
+        test.harness.processes[0].request.role?.name,
+      rowRole: 'worker',
+      heard: [],
+    },
+    {
+      given: 'a process running here',
+      hosted: [HOSTED_PAST_ONE],
+      isOpen: false,
+      role: 'manager',
+      started: (test: ReturnType<typeof setUp>) =>
+        test.harness.attachCalls[0].role?.name,
+      rowRole: 'manager',
+      heard: [],
+    },
+    {
+      given: 'an open row with a role',
+      hosted: [],
+      isOpen: true,
+      role: 'manager',
+      started: () => undefined,
+      rowRole: 'manager',
+      heard: [[ROW_ID, 'manager']],
+    },
+    {
+      given: 'an open row with no role',
+      hosted: [],
+      isOpen: true,
+      role: undefined,
+      started: () => undefined,
+      rowRole: 'worker',
+      heard: [],
+    },
+  ])(
+    'resume_Role_CarriedOrKept given $given',
+    async ({ hosted, isOpen, role, started, rowRole, heard }) => {
+      const test = setUp({
+        sessionHost: { list: () => Promise.resolve(hosted) },
+        rolesFolder: '/roles',
+        roles: { worker: null, manager: null },
+      });
+      test.harness.scriptAttach(HOSTED_PAST_ONE.id, {
+        outcome: 'process',
+        turns: 0,
+        replay() {},
+      });
+      if (isOpen) {
+        test.chat.restore(
+          {
+            sessions: [record(PAST_ONE.sessionId, { role: 'worker' })],
+            selectedHostSessionId: null,
+          },
+          [],
+        );
+        test.chat.recordOpenHostId(connected(ROW_ID, PAST_ONE.sessionId));
+      } else {
+        test.chat.restore(NOTHING_SAVED, []);
+      }
+      const told: [string, string | null][] = [];
+      test.chat.onRoleChanged((rowId, changed) => told.push([rowId, changed]));
+
+      await test.chat.resume({
+        projectDir: '/w/app',
+        profile: 'work',
+        hostSessionId: PAST_ONE.sessionId,
+        title: PAST_ONE.title,
+        role,
+      });
+      await flush();
+
+      expect(started(test)).toBe(isOpen ? undefined : rowRole);
+      expect(test.saved.last()?.sessions[0].role).toBe(rowRole);
+      expect(told).toEqual(heard);
+    },
+  );
+
   it('resume_HostIdChatHoldsOnARowWithTheRequestsOwner_ReturnsItWithoutActivating', async () => {
     const test = setUp();
-    const launchedId = test.chat.launch({
+    const launchedId = await test.chat.launch({
       projectDir: '/w/app',
       profile: 'work',
       message: { text: 'go', images: [] },
@@ -2113,7 +2230,7 @@ describe('createChatSessions', () => {
     'resume_HostIdChatHoldsForAnotherOwner_RejectsNamingBoth given $given',
     async ({ rowOwner, asked, named }) => {
       const test = setUp();
-      test.chat.launch({
+      await test.chat.launch({
         projectDir: '/w/app',
         profile: 'work',
         message: { text: 'go', images: [] },
@@ -2185,10 +2302,10 @@ describe('createChatSessions', () => {
     ]);
   });
 
-  it('start_OpensSelected', () => {
+  it('start_OpensSelected', async () => {
     const test = setUp();
 
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
@@ -2210,7 +2327,7 @@ describe('createChatSessions', () => {
     async ({ owner, options }) => {
       const test = setUp();
 
-      const sessionId = test.chat.launch({
+      const sessionId = await test.chat.launch({
         projectDir: PROJECT_DIR,
         profile: PROFILES[0].name,
         message: { text: 'fix the chip', images: [] },
@@ -2227,48 +2344,48 @@ describe('createChatSessions', () => {
     },
   );
 
-  it('launch_ImageOverCap_RejectsAndOpensNothing', () => {
+  it('launch_ImageOverCap_RejectsAndOpensNothing', async () => {
     const test = setUp();
     const oversized = {
       mediaType: 'image/png',
       data: 'a'.repeat(6 * 1024 * 1024),
     };
 
-    expect(() =>
+    await expect(
       test.chat.launch({
         projectDir: PROJECT_DIR,
         profile: PROFILES[0].name,
         message: { text: 'fix the chip', images: [oversized] },
       }),
-    ).toThrow(/5 MB/);
+    ).rejects.toThrow(/5 MB/);
     expect(test.opened).toEqual([]);
   });
 
-  it('start_HarnessNotRegistered_ThrowsNamingItAndOpensNothing', () => {
+  it('start_HarnessNotRegistered_ThrowsNamingItAndOpensNothing', async () => {
     const test = setUp({ harnesses: [] });
 
-    expect(() =>
+    await expect(
       test.chat.start({
         projectDir: PROJECT_DIR,
         harness: 'claude',
         profile: 'work',
         role: null,
       }),
-    ).toThrow('no agent harness "claude"');
+    ).rejects.toThrow('no agent harness "claude"');
     expect(test.opened).toEqual([]);
   });
 
-  it('start_ProfileTheHarnessLacks_ThrowsAndOpensNothing', () => {
+  it('start_ProfileTheHarnessLacks_ThrowsAndOpensNothing', async () => {
     const test = setUp();
 
-    expect(() =>
+    await expect(
       test.chat.start({
         projectDir: PROJECT_DIR,
         harness: FAKE_HARNESS_ID,
         profile: 'other',
         role: null,
       }),
-    ).toThrow('other');
+    ).rejects.toThrow('other');
     expect(test.opened).toEqual([]);
   });
 
@@ -2314,20 +2431,20 @@ describe('createChatSessions', () => {
     },
   ])(
     'start_harnessThrows_endsTheOwnedSessionAndThrowsTheError given $given',
-    ({ saved, rows }) => {
+    async ({ saved, rows }) => {
       const test = setUp();
       test.chat.restore({ sessions: saved, selectedHostSessionId: null }, []);
       test.setOnOwnedEnd(() => test.chat.selected(rows[0] ?? null));
       test.harness.failNextStart('spawn failed');
 
-      expect(() =>
+      await expect(
         test.chat.start({
           harness: FAKE_HARNESS_ID,
           projectDir: PROJECT_DIR,
           profile: 'work',
           role: null,
         }),
-      ).toThrow('spawn failed');
+      ).rejects.toThrow('spawn failed');
       expect(test.ownedEnds()).toBe(1);
       expect(test.sent('sessionRested')).toEqual([]);
       expect(test.chat.sessions().map((state) => state.sessionId)).toEqual(
@@ -2464,7 +2581,7 @@ describe('createChatSessions', () => {
         test.chat.setControl(ROW_ID, id, value);
       }
       if (clears) {
-        test.chat.clear(ROW_ID);
+        await test.chat.clear(ROW_ID);
       }
       await flush();
       test.process.events.controls = reportControls;
@@ -2561,7 +2678,7 @@ describe('createChatSessions', () => {
     'turnFinished_LaunchedRow_MarksUnlessUnattendedOrOwned: $given → $marks marks',
     async ({ flag, marks }) => {
       const test = setUp();
-      const sessionId = test.chat.launch({
+      const sessionId = await test.chat.launch({
         projectDir: PROJECT_DIR,
         profile: PROFILES[0].name,
         message: { text: 'go', images: [] },
@@ -3017,13 +3134,13 @@ describe('createChatSessions', () => {
 
   it('detachAll_DetachesHeldProcesses_KillsAClosedRowsStillEnding', async () => {
     const test = await started();
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'work',
       role: null,
     });
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'work',
@@ -3084,7 +3201,7 @@ describe('createChatSessions', () => {
       }),
     };
     const test = setUp({ harnesses: [failingExit] });
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
@@ -3114,7 +3231,7 @@ describe('createChatSessions', () => {
       }),
     };
     const test = setUp({ harnesses: [failingEnd] });
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
@@ -3310,7 +3427,7 @@ describe('createChatSessions', () => {
       }),
     };
     const test = setUp({ harnesses: [plain] });
-    test.chat.start({
+    await test.chat.start({
       projectDir: PROJECT_DIR,
       harness: FAKE_HARNESS_ID,
       profile: 'personal',
@@ -3855,7 +3972,7 @@ describe('createChatSessions', () => {
   ])('pickControl_RunningOrResting: $given', async (row) => {
     const test = setUp();
     test.chat.restore(NOTHING_SAVED, []);
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
@@ -3960,7 +4077,7 @@ describe('createChatSessions', () => {
     'permission_LaunchedRow_AnswersByUnattended: $given',
     async ({ flag, decision, answers, shown, sentByPrompt }) => {
       const test = setUp();
-      test.chat.launch({
+      await test.chat.launch({
         projectDir: PROJECT_DIR,
         profile: PROFILES[0].name,
         message: { text: 'go', images: [] },
@@ -4127,7 +4244,7 @@ describe('createChatSessions', () => {
     const test = await started();
     test.activity('working');
     await askBash(test);
-    test.chat.clear(ROW_ID);
+    await test.chat.clear(ROW_ID);
     await flush();
 
     test.chat.answerPermission(ROW_ID, 'fake-permission-1', {
@@ -4225,7 +4342,7 @@ describe('createChatSessions saved sessions', () => {
     {
       given: 'a host id chat holds',
       arrange: async (test: ReturnType<typeof setUp>) => {
-        test.chat.start({
+        await test.chat.start({
           harness: FAKE_HARNESS_ID,
           projectDir: PROJECT_DIR,
           profile: 'personal',
@@ -4507,14 +4624,14 @@ describe('createChatSessions saved sessions', () => {
   it.each([
     {
       given: 'a new session then a send',
-      act: (chat: ChatSessions) => {
-        chat.start({
+      act: async (chat: ChatSessions) => {
+        await chat.start({
           harness: FAKE_HARNESS_ID,
           projectDir: PROJECT_DIR,
           profile: 'personal',
           role: null,
         });
-        chat.send(ROW_ID, { text: 'hi', images: [] });
+        await chat.send(ROW_ID, { text: 'hi', images: [] });
       },
       sent: true,
     },
@@ -4543,7 +4660,7 @@ describe('createChatSessions saved sessions', () => {
     const test = setUp();
     test.chat.restore(NOTHING_SAVED, []);
 
-    act(test.chat);
+    await act(test.chat);
     await flush();
 
     expect(test.saved.last()?.sessions).toEqual([
@@ -4585,7 +4702,7 @@ describe('createChatSessions saved sessions', () => {
       const test = setUp();
       test.chat.restore(NOTHING_SAVED, []);
 
-      const launchedId = test.chat.launch({
+      const launchedId = await test.chat.launch({
         projectDir: PROJECT_DIR,
         profile: 'personal',
         message: { text: 'go', images: [] },
@@ -4593,7 +4710,7 @@ describe('createChatSessions saved sessions', () => {
         instructions: ['own note'],
         owner: 'practice',
       });
-      test.chat.start({
+      await test.chat.start({
         harness: FAKE_HARNESS_ID,
         projectDir: PROJECT_DIR,
         profile: 'personal',
@@ -4601,7 +4718,7 @@ describe('createChatSessions saved sessions', () => {
       });
       await flush();
       if (clear) {
-        test.chat.clear(launchedId);
+        await test.chat.clear(launchedId);
         await flush();
       }
 
@@ -4638,7 +4755,7 @@ describe('createChatSessions saved sessions', () => {
   it('savedSession_LaunchWithStarter_SavesNoStarter', async () => {
     const test = setUp();
     test.chat.restore(NOTHING_SAVED, []);
-    test.chat.launch({
+    await test.chat.launch({
       projectDir: PROJECT_DIR,
       profile: 'personal',
       message: { text: 'go', images: [] },
@@ -4703,7 +4820,7 @@ describe('createChatSessions saved sessions', () => {
   ])('isUnattended reads the held flag: $given', async ({ open, expected }) => {
     const test = setUp();
 
-    const sessionId = open(test);
+    const sessionId = await open(test);
     await flush();
 
     expect(test.chat.isUnattended(sessionId)).toBe(expected);
@@ -4721,7 +4838,7 @@ describe('createChatSessions saved sessions', () => {
       test.chat.setHeadless(ROW_ID, true);
 
       if (clears) {
-        test.chat.clear(ROW_ID);
+        await test.chat.clear(ROW_ID);
         await flush();
       }
 
@@ -4734,7 +4851,7 @@ describe('createChatSessions saved sessions', () => {
     const test = await started();
     test.chat.setHeadless(ROW_ID, true);
 
-    test.chat.clear(ROW_ID);
+    await test.chat.clear(ROW_ID);
     await flush();
 
     expect(test.chat.isHeadless(ROW_ID)).toBe(true);
@@ -4747,7 +4864,7 @@ describe('createChatSessions saved sessions', () => {
   it('clear_PermissiveRow_KeepsPermissions', async () => {
     const test = setUp();
     test.chat.restore(NOTHING_SAVED, []);
-    const sessionId = test.chat.launch({
+    const sessionId = await test.chat.launch({
       projectDir: PROJECT_DIR,
       profile: 'personal',
       message: { text: 'go', images: [] },
@@ -4755,7 +4872,7 @@ describe('createChatSessions saved sessions', () => {
     });
     await flush();
 
-    test.chat.clear(sessionId);
+    await test.chat.clear(sessionId);
     await flush();
 
     expect(startsOf(test).map((start) => start.request.permissions)).toEqual([
@@ -4768,7 +4885,7 @@ describe('createChatSessions saved sessions', () => {
   it('start_OpensTheRowNotHeadless', async () => {
     const test = setUp();
 
-    const sessionId = test.chat.start({
+    const sessionId = await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
@@ -4789,7 +4906,7 @@ describe('createChatSessions saved sessions', () => {
     async ({ flag, expected }) => {
       const test = setUp();
 
-      const sessionId = test.chat.launch({
+      const sessionId = await test.chat.launch({
         projectDir: PROJECT_DIR,
         profile: 'personal',
         message: { text: 'go', images: [] },
@@ -4897,7 +5014,7 @@ describe('createChatSessions saved sessions', () => {
     async ({ flags, expected }) => {
       const test = setUp();
       test.chat.addInstructions('registered');
-      const sessionId = test.chat.start({
+      const sessionId = await test.chat.start({
         harness: FAKE_HARNESS_ID,
         projectDir: PROJECT_DIR,
         profile: 'personal',
@@ -4908,7 +5025,7 @@ describe('createChatSessions saved sessions', () => {
       for (const headless of flags) {
         test.chat.setHeadless(sessionId, headless);
       }
-      test.chat.clear(sessionId);
+      await test.chat.clear(sessionId);
       await flush();
 
       expect(test.harness.processes.at(-1)?.request.instructions).toEqual(
@@ -4973,7 +5090,7 @@ describe('createChatSessions saved sessions', () => {
   it('clear_RoleRow_KeepsTheRoleAtEachStart', async () => {
     const test = setUp({ rolesFolder: '/roles', roles: { manager: null } });
     test.chat.restore(NOTHING_SAVED, []);
-    const sessionId = test.chat.launch({
+    const sessionId = await test.chat.launch({
       projectDir: PROJECT_DIR,
       profile: 'personal',
       message: { text: 'go', images: [] },
@@ -4981,7 +5098,7 @@ describe('createChatSessions saved sessions', () => {
     });
     await flush();
 
-    test.chat.clear(sessionId);
+    await test.chat.clear(sessionId);
     await flush();
     startsOf(test)[1].events.ended({ code: 0, error: null });
     await test.chat.send(sessionId, { text: 'again', images: [] });
@@ -5130,7 +5247,7 @@ describe('createChatSessions saved sessions', () => {
 
   it('save_BeforeRestore_WritesNothing', async () => {
     const test = setUp();
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
@@ -5222,7 +5339,7 @@ describe('createChatSessions saved sessions', () => {
   it('detachAll_ThenExits_SavesNothingAndSendsNothing', async () => {
     const test = setUp();
     test.chat.restore(NOTHING_SAVED, []);
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
@@ -5251,7 +5368,7 @@ describe('createChatSessions saved sessions', () => {
   it('activity_IdleFlip_SavesBusy', async () => {
     const test = setUp();
     test.chat.restore(NOTHING_SAVED, []);
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
@@ -5622,17 +5739,48 @@ describe('createChatSessions saved sessions', () => {
     ]);
   });
 
+  // Breaks if a send to a resting row waits on the roles refresh on its own,
+  // so sends made while it is pending reach the agent out of call order.
+  it('send_TwoSendsWhileRefreshPending_QueueAndWriteInCallOrder', async () => {
+    const test = setUp();
+    test.chat.restore(
+      {
+        sessions: [record(PAST_ONE.sessionId, { sent: true })],
+        selectedHostSessionId: null,
+      },
+      [],
+    );
+    const release = test.holdRefreshes();
+
+    const first = test.chat.send(ROW_ID, { text: 'first', images: [] });
+    const second = test.chat.send(ROW_ID, { text: 'second', images: [] });
+    await flush();
+    expect(test.harness.processes).toEqual([]);
+    expect(test.chat.sessions()[0].queued.map((row) => row.text)).toEqual([
+      'first',
+      'second',
+    ]);
+    release();
+    await Promise.all([first, second]);
+
+    expect(test.harness.processes).toHaveLength(1);
+    expect(test.harness.processes[0].calls).toEqual([
+      { method: 'send', text: 'first', imageCount: 0 },
+      { method: 'send', text: 'second', imageCount: 0 },
+    ]);
+  });
+
   it.each([
     {
       given: 'the row closed',
       duringRead: (test: ReturnType<typeof setUp>) =>
         test.chat.closed(ROW_ID, 'user'),
-      logged: `send for session ${ROW_ID} closed while reading ignored`,
+      logged: `send for session ${ROW_ID} closed while starting; its message closed with the row`,
     },
     {
       given: 'detachAll',
       duringRead: (test: ReturnType<typeof setUp>) => test.chat.detachAll(),
-      logged: `send for session ${ROW_ID} ignored: chat is stopping`,
+      logged: `send for session ${ROW_ID} left queued: chat is stopping`,
     },
   ])(
     'send_RowWithHistoryPending_StoppedDuringRead_StartsNothing given $given',
@@ -6078,7 +6226,7 @@ describe('createChatSessions clear', () => {
   it('clear_RunningRow_RestartsUnderNewIdWithOneNotice', async () => {
     const test = setUp();
     test.chat.restore(NOTHING_SAVED, []);
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
@@ -6092,7 +6240,7 @@ describe('createChatSessions clear', () => {
     test.chat.setControl(ROW_ID, 'model', 'fake-large');
     await flush();
 
-    test.chat.clear(ROW_ID);
+    await test.chat.clear(ROW_ID);
     await flush();
 
     expect(test.chat.sessions()[0].entries).toEqual([CLEARED]);
@@ -6151,7 +6299,7 @@ describe('createChatSessions clear', () => {
     test.activity('working');
     const decision = await askBash(test);
 
-    test.chat.clear(ROW_ID);
+    await test.chat.clear(ROW_ID);
     await flush();
     test.process.events.entry(assistant('late', 'stale'));
     test.process.events.ended({ code: 1, error: 'late' });
@@ -6186,7 +6334,7 @@ describe('createChatSessions clear', () => {
       [],
     );
 
-    test.chat.clear(ROW_ID);
+    await test.chat.clear(ROW_ID);
     await flush();
 
     expect(test.sent('activeTime').at(-1)).toEqual({
@@ -6200,7 +6348,7 @@ describe('createChatSessions clear', () => {
     const test = await started();
     test.process.events.ended({ code: 0, error: null });
 
-    test.chat.clear(ROW_ID);
+    await test.chat.clear(ROW_ID);
     await flush();
 
     expect(test.harness.processes).toHaveLength(2);
@@ -6218,7 +6366,7 @@ describe('createChatSessions clear', () => {
     const test = await started();
     const [first, second] = queueTwo(test);
 
-    test.chat.clear(ROW_ID);
+    await test.chat.clear(ROW_ID);
     await flush();
 
     expect(test.chat.sessions()[0].queued).toEqual([]);
@@ -6237,7 +6385,7 @@ describe('createChatSessions clear', () => {
     const [first, second] = queueTwo(test);
     test.chat.sendNow(ROW_ID, 'queued-1');
 
-    test.chat.clear(ROW_ID);
+    await test.chat.clear(ROW_ID);
 
     expect(test.sentReturned()).toEqual([
       { sessionId: ROW_ID, messages: [idleSend, first, second] },
@@ -6250,7 +6398,7 @@ describe('createChatSessions clear', () => {
     async ({ event }) => {
       const test = await started();
       const old = test.process;
-      test.chat.clear(ROW_ID);
+      await test.chat.clear(ROW_ID);
       await flush();
       const fresh = test.harness.processes[1];
       const message: UserMessage = { text: 'after clear', images: [] };
@@ -6274,7 +6422,7 @@ describe('createChatSessions clear', () => {
   it('clear_StartThrows_ClearPendingUntilNextStartReports', async () => {
     const test = setUp();
     test.chat.restore(NOTHING_SAVED, []);
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
@@ -6284,7 +6432,7 @@ describe('createChatSessions clear', () => {
     await test.chat.send(ROW_ID, IDLE_SEND);
     test.harness.failNextStart('spawn failed');
 
-    expect(() => test.chat.clear(ROW_ID)).toThrow('spawn failed');
+    await expect(test.chat.clear(ROW_ID)).rejects.toThrow('spawn failed');
 
     expect(test.chat.sessions()[0]).toMatchObject({
       running: false,
@@ -6337,7 +6485,7 @@ describe('createChatSessions clear', () => {
       const test = await started();
       arrange(test);
 
-      test.chat.clear(sessionId);
+      await test.chat.clear(sessionId);
       await flush();
 
       expect(test.harness.processes).toHaveLength(1);
@@ -6353,7 +6501,7 @@ describe('createChatSessions clear', () => {
     const entriesBefore = test.chat.sessions()[0].entries;
     test.setProfiles([]);
 
-    expect(() => test.chat.clear(ROW_ID)).toThrow('personal');
+    await expect(test.chat.clear(ROW_ID)).rejects.toThrow('personal');
 
     expect(test.chat.sessions()[0].entries).toEqual(entriesBefore);
     // The start's own report alone: the clear moved the row nowhere.
@@ -6373,7 +6521,7 @@ describe('createChatSessions clear', () => {
     );
     const sending = test.chat.send(ROW_ID, { text: 'after', images: [] });
 
-    test.chat.clear(ROW_ID);
+    await test.chat.clear(ROW_ID);
     await sending;
     await flush();
 
@@ -6390,7 +6538,7 @@ describe('createChatSessions clear', () => {
     test.setFocused(false);
     test.activity('working');
 
-    test.chat.clear(ROW_ID);
+    await test.chat.clear(ROW_ID);
     await flush();
 
     expect(test.marked).toEqual([]);
@@ -6640,7 +6788,7 @@ describe('createChatSessions active time', () => {
     };
     const test = setUp({ harnesses: [firstDetachThrows] });
     for (let count = 0; count < 3; count++) {
-      test.chat.start({
+      await test.chat.start({
         harness: FAKE_HARNESS_ID,
         projectDir: PROJECT_DIR,
         profile: 'personal',
@@ -6832,7 +6980,7 @@ describe('createChatSessions active time', () => {
       runClockSteps(test, steps);
       test.setNow(5000);
 
-      test.chat.clear(ROW_ID);
+      await test.chat.clear(ROW_ID);
       await flush();
       test.setNow(8000);
       test.process.events.agentEvent(backgroundEvent(8000, 0));
@@ -7024,8 +7172,8 @@ describe('createChatSessions titles', () => {
     },
     {
       given: 'a clear',
-      act: (test: Awaited<ReturnType<typeof startedSilent>>) => {
-        test.chat.clear(ROW_ID);
+      act: async (test: Awaited<ReturnType<typeof startedSilent>>) => {
+        await test.chat.clear(ROW_ID);
       },
     },
   ])(
@@ -7048,7 +7196,7 @@ describe('createChatSessions titles', () => {
   it('deliver_FirstMessageAfterClear_KeepsTheTitle', async () => {
     const test = await started();
     await test.chat.send(ROW_ID, { text: 'first', images: [] });
-    test.chat.clear(ROW_ID);
+    await test.chat.clear(ROW_ID);
     await flush();
     test.titleCalls.length = 0;
 
@@ -7114,7 +7262,7 @@ describe('createChatSessions titles', () => {
   it('titleChanged_HeldRow_SavesItsCurrentTitles', async () => {
     const test = setUp();
     test.chat.restore(NOTHING_SAVED, []);
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
@@ -7134,7 +7282,7 @@ describe('createChatSessions titles', () => {
   it('titleChanged_RowChatDoesNotHold_SavesNothing', async () => {
     const test = setUp();
     test.chat.restore(NOTHING_SAVED, []);
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
@@ -7201,7 +7349,7 @@ describe('createChatSessions process ids and the saved queue', () => {
   it('startProcess_ProcessId_RowIdUntilTheHostIdIsKnown', async () => {
     const test = setUp();
     test.chat.restore(NOTHING_SAVED, []);
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
@@ -7228,7 +7376,7 @@ describe('createChatSessions process ids and the saved queue', () => {
   it('save_QueuedChange_SavesUnsentRowsWithImages', async () => {
     const test = setUp();
     test.chat.restore(NOTHING_SAVED, []);
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
@@ -7457,7 +7605,7 @@ describe('createChatSessions restoring hosted processes', () => {
   it('controls_ConfirmedPick_SavedWithTheRow', async () => {
     const test = setUp();
     test.chat.restore(NOTHING_SAVED, []);
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
@@ -7706,7 +7854,9 @@ describe('createChatSessions attaching', () => {
       if (throws === null) {
         act(test);
       } else {
-        expect(() => act(test)).toThrow(throws);
+        await expect(Promise.resolve().then(() => act(test))).rejects.toThrow(
+          throws,
+        );
       }
       if (logged !== null) {
         expect(test.logged).toContain(logged);
@@ -8295,7 +8445,7 @@ describe('createChatSessions unheld processes', () => {
   it('unheldGuard_ClearedRow_LogsAndStartsFresh', async () => {
     const { test } = await unheldRow('profileBack');
 
-    test.chat.clear(ROW_ID);
+    await test.chat.clear(ROW_ID);
     await flush();
 
     expect(test.logged).toContain(
@@ -8397,13 +8547,13 @@ describe('createChatSessions unheld processes', () => {
 describe('createChatSessions stopAll', () => {
   it('stopAll_KillsEveryRunningProcess_RowsRestWithStoppedNotice', async () => {
     const test = setUp();
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'work',
       role: null,
     });
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
@@ -9467,7 +9617,7 @@ describe('createChatSessions send gate and hold', () => {
   it('compaction_Clear_EmittedEndCarriesTheOldHostAndNoSizes', async () => {
     const test = await startedAndHeld({ clockNow: 2000 });
 
-    test.chat.clear(ROW_ID);
+    await test.chat.clear(ROW_ID);
 
     expect(compactionEndsEmitted(test.emitted)).toEqual([
       {
@@ -9674,7 +9824,7 @@ describe('createChatSessions send gate and hold', () => {
     {
       given: 'a stretch of the fresh process after a clear',
       act: async (test) => {
-        test.chat.clear(ROW_ID);
+        await test.chat.clear(ROW_ID);
         await flush();
         const fresh = test.harness.processes[1];
         fresh.events.activity('working');
@@ -9719,7 +9869,7 @@ describe('createChatSessions send gate and hold', () => {
         },
       ],
     });
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
@@ -9796,11 +9946,11 @@ describe('createChatSessions send gate and hold', () => {
     },
   ])(
     'idleCompactThreshold_ProcessStart_CarriesTheNewestReader: $given',
-    ({ register, tokens, logged }) => {
+    async ({ register, tokens, logged }) => {
       const test = setUp();
       register(test.chat);
 
-      test.chat.start({
+      await test.chat.start({
         harness: FAKE_HARNESS_ID,
         projectDir: PROJECT_DIR,
         profile: 'personal',
@@ -9975,7 +10125,7 @@ describe('createChatSessions send prefix', () => {
       given: "a launch's first message",
       act: async (test: Silent, owe: Owe) => {
         owe('NOTE');
-        test.chat.launch({
+        await test.chat.launch({
           projectDir: PROJECT_DIR,
           profile: 'personal',
           message: { text: 'go', images: [] },
@@ -10841,7 +10991,7 @@ describe('createChatSessions compact', () => {
         },
       ],
     });
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
@@ -11080,9 +11230,12 @@ describe('createChatSessions lifecycle events', () => {
       test.setRowTitles(ROW_ID, AGENT_TITLES);
       if (failsRestart) {
         test.harness.failNextStart('spawn failed');
-        expect(() => test.chat.clear(ROW_ID)).toThrow('spawn failed');
+        await expect(test.chat.clear(ROW_ID)).rejects.toThrow('spawn failed');
       } else {
-        test.chat.clear(ROW_ID);
+        void test.chat.clear(ROW_ID);
+        while (test.harness.processes.length < 2) {
+          await Promise.resolve();
+        }
       }
       expect(emittedOf(test, 'sessionCleared')).toEqual([]);
       await flush();
@@ -11196,7 +11349,7 @@ describe('createChatSessions lifecycle events', () => {
     test.chat.restore(NOTHING_SAVED, []);
     test.harness.failNextStart('spawn failed');
 
-    expect(() => test.chat.start(START)).toThrow('spawn failed');
+    await expect(test.chat.start(START)).rejects.toThrow('spawn failed');
     await flush();
 
     expect(emittedOf(test, 'sessionOpened')).toEqual([]);
@@ -11635,7 +11788,7 @@ describe('createChatSessions resume sections', () => {
     {
       given: 'one held, one archived and one free session',
       arrange: async (test: ReturnType<typeof setUp>) => {
-        test.chat.start(START);
+        await test.chat.start(START);
         await flush();
         await test.archived.set('host-archived', true);
       },
@@ -11653,10 +11806,10 @@ describe('createChatSessions resume sections', () => {
     {
       given: 'a row /clear moved to a new host id',
       arrange: async (test: ReturnType<typeof setUp>) => {
-        test.chat.start(START);
+        await test.chat.start(START);
         await flush();
         test.chat.recordOpenHostId(connected(ROW_ID, 'fake-session-1'));
-        test.chat.clear(ROW_ID);
+        await test.chat.clear(ROW_ID);
         await flush();
       },
       ids: ['fake-session-1', 'fake-session-2'],
@@ -11729,11 +11882,11 @@ describe('createChatSessions resume sections', () => {
     'isResumable_JustClosedRowEnding_IsFalseUntilEnded given $given',
     async ({ clears, ids, whileEnding }) => {
       const test = setUp();
-      test.chat.start(START);
+      await test.chat.start(START);
       await flush();
       test.chat.recordOpenHostId(connected(ROW_ID, 'fake-session-1'));
       if (clears) {
-        test.chat.clear(ROW_ID);
+        await test.chat.clear(ROW_ID);
         test.chat.recordOpenHostId(connected(ROW_ID, 'fake-session-2'));
         await flush();
       }
@@ -11888,7 +12041,7 @@ describe('createChatSessions projects', () => {
       poolProvider: fakePoolProvider(CLONES),
     });
 
-    test.chat.start({
+    await test.chat.start({
       harness: FAKE_HARNESS_ID,
       project: 'AI Dev',
       profile: 'personal',
@@ -11953,20 +12106,20 @@ describe('createChatSessions projects', () => {
     },
   ])(
     'start_RejectedTarget_ThrowsAndOpensNothing: $name',
-    ({ projects, folders, project, profile, fragment }) => {
+    async ({ projects, folders, project, profile, fragment }) => {
       const test = setUp({
         projects,
         poolProvider: folders === null ? null : fakePoolProvider(folders),
       });
 
-      expect(() =>
+      await expect(
         test.chat.start({
           harness: FAKE_HARNESS_ID,
           project,
           profile,
           role: null,
         }),
-      ).toThrow(fragment);
+      ).rejects.toThrow(fragment);
       expect(test.opened).toEqual([]);
     },
   );
@@ -11980,7 +12133,7 @@ describe('createChatSessions projects', () => {
     });
     test.chat.restore(NOTHING_SAVED, []);
 
-    const rowId = test.chat.start({
+    const rowId = await test.chat.start({
       harness: FAKE_HARNESS_ID,
       project: 'New Games',
       profile: 'work',
@@ -12017,7 +12170,7 @@ describe('createChatSessions projects', () => {
     });
     test.chat.restore(NOTHING_SAVED, []);
 
-    test.chat.launch({ project: 'New Games', profile: 'work', message });
+    await test.chat.launch({ project: 'New Games', profile: 'work', message });
     await flush();
 
     expect(test.openOptions).toEqual([{ select: false }]);
@@ -12094,7 +12247,10 @@ describe('createChatSessions host session ids', () => {
     const test = setUp();
     test.chat.restore(NOTHING_SAVED, []);
 
-    test.chat.start(START);
+    void test.chat.start(START);
+    while (test.harness.processes.length === 0) {
+      await Promise.resolve();
+    }
 
     expect(test.harness.processes[0].request.sessionId).toBeNull();
     expect(test.chat.hostSessionIdOf(ROW_ID)).toBeNull();
@@ -12136,9 +12292,9 @@ describe('createChatSessions host session ids', () => {
     {
       given: 'a cleared row',
       act: async (test: ReturnType<typeof setUp>) => {
-        test.chat.start(START);
+        await test.chat.start(START);
         await flush();
-        test.chat.clear(ROW_ID);
+        await test.chat.clear(ROW_ID);
       },
       processIds: ['row-1-1-1000', 'row-1-2-1000'],
     },
@@ -12176,7 +12332,10 @@ describe('createChatSessions host session ids', () => {
   it('clear_FreshProcess_StartsWithNullAndFiresClearedOnReport', async () => {
     const test = await started();
 
-    test.chat.clear(ROW_ID);
+    void test.chat.clear(ROW_ID);
+    while (test.harness.processes.length < 2) {
+      await Promise.resolve();
+    }
 
     expect(test.harness.processes[1].request.sessionId).toBeNull();
     expect(test.chat.hostSessionIdOf(ROW_ID)).toBe('fake-session-1');
@@ -12199,7 +12358,7 @@ describe('createChatSessions host session ids', () => {
     const test = setUp();
     test.refuseHostId('fake-session-1');
 
-    test.chat.start(START);
+    await test.chat.start(START);
     await flush();
 
     expect(test.logged).toContain(
@@ -12218,7 +12377,10 @@ describe('createChatSessions host session ids', () => {
       inputs.push(input);
       return null;
     });
-    test.chat.start(START);
+    void test.chat.start(START);
+    while (test.harness.processes.length === 0) {
+      await Promise.resolve();
+    }
 
     await test.chat.send(ROW_ID, IDLE_SEND);
 
@@ -12239,16 +12401,16 @@ describe('createChatSessions host session ids', () => {
     {
       given: 'a new row once its harness reports',
       arrange: async (test: ReturnType<typeof setUp>) => {
-        test.chat.start(START);
+        await test.chat.start(START);
       },
       settles: 'fake-session-1',
     },
     {
       given: 'a cleared row once its fresh process reports',
       arrange: async (test: ReturnType<typeof setUp>) => {
-        test.chat.start(START);
+        await test.chat.start(START);
         await flush();
-        test.chat.clear(ROW_ID);
+        await test.chat.clear(ROW_ID);
       },
       settles: 'fake-session-2',
     },
@@ -12273,8 +12435,11 @@ describe('createChatSessions host session ids', () => {
     },
     {
       given: 'a new row closed before its harness reports',
-      settle: (test: ReturnType<typeof setUp>) => {
-        test.chat.start(START);
+      settle: async (test: ReturnType<typeof setUp>) => {
+        void test.chat.start(START);
+        while (test.harness.processes.length === 0) {
+          await Promise.resolve();
+        }
         const settling = test.chat.hostSessionIdSettled(ROW_ID);
         test.chat.closed(ROW_ID, 'user');
         return settling;
@@ -12283,8 +12448,11 @@ describe('createChatSessions host session ids', () => {
     },
     {
       given: 'a new row whose process ends before its harness reports',
-      settle: (test: ReturnType<typeof setUp>) => {
-        test.chat.start(START);
+      settle: async (test: ReturnType<typeof setUp>) => {
+        void test.chat.start(START);
+        while (test.harness.processes.length === 0) {
+          await Promise.resolve();
+        }
         const settling = test.chat.hostSessionIdSettled(ROW_ID);
         test.harness.processes[0].events.ended({ code: 1, error: null });
         return settling;
@@ -12294,9 +12462,12 @@ describe('createChatSessions host session ids', () => {
     {
       given: 'a cleared row whose fresh process ends before it reports',
       settle: async (test: ReturnType<typeof setUp>) => {
-        test.chat.start(START);
+        await test.chat.start(START);
         await flush();
-        test.chat.clear(ROW_ID);
+        void test.chat.clear(ROW_ID);
+        while (test.harness.processes.length < 2) {
+          await Promise.resolve();
+        }
         const settling = test.chat.hostSessionIdSettled(ROW_ID);
         test.harness.processes[1].events.ended({ code: 1, error: null });
         return settling;
@@ -12305,8 +12476,11 @@ describe('createChatSessions host session ids', () => {
     },
     {
       given: 'detachAll while it waits',
-      settle: (test: ReturnType<typeof setUp>) => {
-        test.chat.start(START);
+      settle: async (test: ReturnType<typeof setUp>) => {
+        void test.chat.start(START);
+        while (test.harness.processes.length === 0) {
+          await Promise.resolve();
+        }
         const settling = test.chat.hostSessionIdSettled(ROW_ID);
         void test.chat.detachAll();
         return settling;
@@ -12315,8 +12489,11 @@ describe('createChatSessions host session ids', () => {
     },
     {
       given: 'a call after detachAll that would wait',
-      settle: (test: ReturnType<typeof setUp>) => {
-        test.chat.start(START);
+      settle: async (test: ReturnType<typeof setUp>) => {
+        void test.chat.start(START);
+        while (test.harness.processes.length === 0) {
+          await Promise.resolve();
+        }
         void test.chat.detachAll();
         return test.chat.hostSessionIdSettled(ROW_ID);
       },
@@ -12337,7 +12514,10 @@ describe('createChatSessions host session ids', () => {
     const test = setUp();
     test.chat.restore(NOTHING_SAVED, []);
 
-    test.chat.start(START);
+    void test.chat.start(START);
+    while (test.harness.processes.length === 0) {
+      await Promise.resolve();
+    }
     expect(test.saved.last()?.selectedHostSessionId ?? null).toBeNull();
     await flush();
 
@@ -12349,9 +12529,9 @@ describe('createChatSessions host session ids', () => {
   it('snapshot_EphemeralRowSelected_SavesNullSelection', async () => {
     const test = setUp();
     test.chat.restore(NOTHING_SAVED, []);
-    test.chat.start(START);
+    await test.chat.start(START);
     await flush();
-    const ephemeralId = test.chat.launch({
+    const ephemeralId = await test.chat.launch({
       projectDir: PROJECT_DIR,
       profile: 'personal',
       message: IDLE_SEND,
@@ -12542,34 +12722,39 @@ describe('createChatSessions harness leave and return', () => {
   // unheld, which the return would attach with no session id or the old one,
   // or if the ended process takes its held texts with it: a plain one returns
   // to the box, and a reviewed one settles null and goes nowhere.
-  // `arrange` may wait; `act` starts the process and must not, since the fake
-  // reports the session id a microtask after the start.
+  // `arrange` may wait; `act` starts the process once the roles refresh, and
+  // the fake reports the session id a microtask after the start, so the test
+  // waits inline for the start and no further.
   it.each([
     {
       given: 'a new row before its harness reports',
       arrange: async () => {},
       act: (test: ReturnType<typeof setUp>) => {
-        test.chat.start(START_ON_FAKE);
-        return test.harness.processes[0];
+        void test.chat.start(START_ON_FAKE);
       },
+      processIndex: 0,
     },
     {
       given: 'a cleared row before its fresh process reports',
       arrange: async (test: ReturnType<typeof setUp>) => {
-        test.chat.start(START_ON_FAKE);
+        await test.chat.start(START_ON_FAKE);
         await flush();
       },
       act: (test: ReturnType<typeof setUp>) => {
-        test.chat.clear(ROW_ID);
-        return test.harness.processes[1];
+        void test.chat.clear(ROW_ID);
       },
+      processIndex: 1,
     },
   ])(
     'harnessLeft_NoSettledHostId_EndsTheProcess given $given',
-    async ({ arrange, act }) => {
+    async ({ arrange, act, processIndex }) => {
       const test = setUp();
       await arrange(test);
-      const process = act(test);
+      act(test);
+      while (test.harness.processes.length <= processIndex) {
+        await Promise.resolve();
+      }
+      const process = test.harness.processes[processIndex];
       const settling = test.chat.hostSessionIdSettled(ROW_ID);
       let review: number | null | 'waiting' = 'waiting';
       void test.chat.send(ROW_ID, { text: 'plain', images: [] });
@@ -12895,7 +13080,10 @@ describe('createChatSessions prepare and adopt', () => {
     const test = setUp();
     test.chat.restore(NOTHING_SAVED, []);
 
-    const sessionId = test.chat.launch({ ...LAUNCH, controls: PLAN_HIGH });
+    const sessionId = await test.chat.launch({
+      ...LAUNCH,
+      controls: PLAN_HIGH,
+    });
     await flush();
 
     expect(startsOf(test)[0].request.controls).toEqual(PLAN_HIGH);
@@ -12917,7 +13105,10 @@ describe('createChatSessions prepare and adopt', () => {
     const test = setUp();
     test.chat.restore(NOTHING_SAVED, []);
 
-    const sessionId = test.chat.launch({ ...LAUNCH, permissions: 'auto' });
+    const sessionId = await test.chat.launch({
+      ...LAUNCH,
+      permissions: 'auto',
+    });
     await flush();
 
     expect(startsOf(test)[0].request.permissions).toBe('auto');
@@ -12933,7 +13124,10 @@ describe('createChatSessions prepare and adopt', () => {
   it('launch_NoControls_OpensAsBefore', async () => {
     const test = setUp();
 
-    test.chat.launch(LAUNCH);
+    void test.chat.launch(LAUNCH);
+    while (test.harness.processes.length === 0) {
+      await Promise.resolve();
+    }
 
     expect(test.chat.sessions()[0].controls).toEqual([]);
     await flush();
@@ -13169,7 +13363,7 @@ describe('createChatSessions prepare and adopt', () => {
       };
       let launchError = '';
       try {
-        test.chat.launch(request);
+        await test.chat.launch(request);
       } catch (error) {
         launchError = (error as Error).message;
       }
@@ -13336,32 +13530,17 @@ describe('createChatSessions prepare and adopt', () => {
     ]);
   });
 
-  // Breaks if an adopted row drops the run's role, or a run saved before roles
-  // adopts with anything but no role.
-  it.each<{ given: string; run: () => AdoptRequest; expected: string | null }>([
-    {
-      given: 'a run with a role',
-      run: () => adoptRun({ role: 'manager' }),
-      expected: 'manager',
-    },
-    {
-      given: 'a run saved before roles',
-      run: () => {
-        const { role: _role, ...savedBeforeRoles } = adoptRun();
-        return savedBeforeRoles as AdoptRequest;
-      },
-      expected: null,
-    },
-  ])('adopt_RunRole_SavedWithTheRow ($given)', async ({ run, expected }) => {
+  // Breaks if an adopted row drops the run's role.
+  it('adopt_RunRole_SavedWithTheRow', async () => {
     const test = setUp();
     test.chat.restore(NOTHING_SAVED, []);
 
-    const sessionId = await test.chat.adopt(run());
+    const sessionId = await test.chat.adopt(adoptRun({ role: 'manager' }));
 
     expect({
       roleOf: test.chat.roleOf(sessionId),
       saved: test.saved.last()?.sessions[0].role,
-    }).toEqual({ roleOf: expected, saved: expected });
+    }).toEqual({ roleOf: 'manager', saved: 'manager' });
   });
 
   it('adopt_HostListRejects_RestsUnheld', async () => {

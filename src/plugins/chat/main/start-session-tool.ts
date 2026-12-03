@@ -136,7 +136,7 @@ async function chooseRole(
   if (!names.includes(named)) {
     const known =
       names.length === 0
-        ? 'No roles folder is set.'
+        ? 'No roles found in the roles folder.'
         : `Roles: ${names.join(', ')}.`;
     return { problem: `Unknown role "${named}". ${known}` };
   }

@@ -62,6 +62,13 @@ export function roleRowInput(role: RoleEntry): PickerItemInput {
   return { list: 'role', name: role.name };
 }
 
+// A role folder's name as its row shows it: `-` and `_` as spaces, the first
+// letter upper-cased.
+export function roleTitle(name: string): string {
+  const spaced = name.replace(/[-_]/g, ' ');
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
 export function sessionRowInput(item: SessionItem): PickerItemInput {
   if (item.kind === 'new') {
     return { list: 'session', kind: 'new' };
