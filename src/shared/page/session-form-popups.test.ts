@@ -457,7 +457,10 @@ describe('session form popups', () => {
         const tabIds = form.tabs.map((tab) => tab.formId).join(',');
         drawn.push(`draw ${sessionId} ${form.formId} ${tabIds}`);
         expect(asFake(strip).className).toBe('session-form-tabs');
-        return { dispose: () => drawn.push(`dispose ${form.formId}`) };
+        return {
+          dispose: () => drawn.push(`dispose ${form.formId}`),
+          reveal: () => undefined,
+        };
       };
       const { popups, added } = popupsSetup(
         fakeAddPopup(),
@@ -475,6 +478,29 @@ describe('session form popups', () => {
       );
     },
   );
+
+  // Breaks: a strip drawn while the popup was hidden left scrolled to its
+  // start when the popup shows, or a popup with no strip revealing one.
+  it('revealsTheStripsActiveTab_WhenItsPopupIsShown', () => {
+    const revealed: string[] = [];
+    const drawTabs: SessionFormPopupsDeps['drawTabs'] = (sessionId) => ({
+      dispose: () => undefined,
+      reveal: () => revealed.push(sessionId),
+    });
+    const { popups, added } = popupsSetup(fakeAddPopup(), 'form', drawTabs);
+    popups.mount('s1', 'f1', root(), false);
+    popups.mount('s1', 'f2', root(), false);
+    popups.mount('s2', 'g1', root(), false);
+    popups.sync(
+      (sessionId) => (sessionId === 's1' ? pair('Feature') : single('Feature')),
+      NO_OWNERS,
+    );
+
+    added[0].view.shown();
+    added[1].view.shown();
+
+    expect(revealed).toEqual(['s1']);
+  });
 
   it('asks beforeClose and closesAtOnce about the popup session and passes shown on', () => {
     const { popups, added, beforeClose, shown } = popupsSetup();

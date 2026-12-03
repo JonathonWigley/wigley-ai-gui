@@ -519,6 +519,20 @@ describe('popupFormOf', () => {
       popup: { formId: 'r1', status: 'r1 status', count: 2, tabs },
     },
     {
+      case: 'a leading form is first and active, tabs in popup order',
+      forms: [{ ...form('c1', 's'), leads: true as const }, own, routed],
+      sessionId: 's',
+      popup: {
+        formId: 'c1',
+        status: 'c1 status',
+        count: 3,
+        tabs: [
+          { formId: 'c1', heading: 'c1 heading', sender: null },
+          ...tabs,
+        ],
+      },
+    },
+    {
       case: 'a session with no form has no popup',
       forms: [own, routed],
       sessionId: 't',

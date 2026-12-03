@@ -849,6 +849,39 @@ describe('chrome strips', () => {
   });
 });
 
+// The fake DOM has no layout: each tab is 50 wide at `lefts` and the tab list
+// is `listWidth` wide, read when the strip scrolls.
+const tabLayout = { listWidth: 0, lefts: [0, 0] };
+
+function stubTabLayout() {
+  tabLayout.listWidth = 0;
+  tabLayout.lefts = [0, 0];
+  const define = (name: string, descriptor: PropertyDescriptor) =>
+    Object.defineProperty(FakeElement.prototype, name, {
+      configurable: true,
+      ...descriptor,
+    });
+  define('scrollLeft', { value: 0, writable: true });
+  define('offsetLeft', {
+    get(this: FakeElement) {
+      const formId = this.dataset.formId;
+      return formId === undefined ? 0 : tabLayout.lefts[Number(formId.slice(1)) - 1];
+    },
+  });
+  define('offsetWidth', { get: () => 50 });
+  define('clientWidth', {
+    get(this: FakeElement) {
+      return this.className.includes('form-tabs-list') ? tabLayout.listWidth : 0;
+    },
+  });
+}
+
+function unstubTabLayout() {
+  for (const name of ['scrollLeft', 'offsetLeft', 'offsetWidth', 'clientWidth']) {
+    Reflect.deleteProperty(FakeElement.prototype, name);
+  }
+}
+
 // The popup's tab strip drawn with `layout` over two forms, f2 active and
 // sent from session w.
 function drawTabs(layout: Layout = defaultLayout) {
@@ -865,13 +898,21 @@ function drawTabs(layout: Layout = defaultLayout) {
     deps,
   );
   const tabs = findAll(asFake(drawn.built.element), 'form-tab-button');
-  return { tabs, anchor, run };
+  const [list] = findAll(asFake(drawn.built.element), 'form-tabs-list') as [
+    FakeElement & { scrollLeft: number },
+  ];
+  return { tabs, anchor, run, list, drawn };
 }
 
 describe('tab strip', () => {
-  beforeEach(() => installFakeDom((name, value) => vi.stubGlobal(name, value)));
+  beforeEach(() => {
+    installFakeDom((name, value) => vi.stubGlobal(name, value));
+    stubTabLayout();
+  });
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    unstubTabLayout();
   });
 
   it('tabStrip_DefaultLayout_MarksTheActiveTabAndDrawsSendersOnly', () => {
@@ -891,15 +932,37 @@ describe('tab strip', () => {
 
   it('tabStrip_Draw_ScrollsOnlyTheActiveTabIntoView', () => {
     const scrolled = vi.spyOn(FakeElement.prototype, 'scrollIntoView');
+    tabLayout.listWidth = 100;
+    tabLayout.lefts = [0, 90];
 
-    const { tabs } = drawTabs();
+    const { list } = drawTabs();
 
-    expect(scrolled.mock.contexts).toEqual([tabs[1]]);
-    expect(scrolled).toHaveBeenCalledWith({
-      block: 'nearest',
-      inline: 'nearest',
-    });
+    expect(list.scrollLeft).toBe(40);
+    expect(scrolled).not.toHaveBeenCalled();
   });
+
+  // Breaks: a tab already in view scrolled, a tab left of the view not brought
+  // back, a far tab left off-screen by a strip drawn while hidden, or a strip
+  // with no layout scrolled.
+  it.each([
+    { row: 'in view stays', width: 100, from: 0, lefts: [0, 30], want: 0 },
+    { row: 'right of view', width: 100, from: 0, lefts: [0, 90], want: 40 },
+    { row: 'left of view', width: 100, from: 80, lefts: [0, 10], want: 10 },
+    { row: 'no layout', width: 0, from: 0, lefts: [0, 90], want: 0 },
+  ])(
+    'tabStrip_RevealActive_ScrollsTheListNearest: $row',
+    ({ width, from, lefts, want }) => {
+      tabLayout.listWidth = 0;
+      const { list, drawn } = drawTabs();
+      tabLayout.listWidth = width;
+      tabLayout.lefts = lefts;
+      list.scrollLeft = from;
+
+      drawn.built.revealActive();
+
+      expect(list.scrollLeft).toBe(want);
+    },
+  );
 
   it('tabStrip_TabClick_RunsSelectFormWithItsFormId', () => {
     const { tabs, run } = drawTabs();

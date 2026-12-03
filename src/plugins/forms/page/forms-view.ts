@@ -18,7 +18,6 @@ import type { LayoutState } from '../../../contracts/state';
 import type { UiState } from '../../../contracts/ui-state';
 import { callEach } from '../../../shared/call-each';
 import { createConfirmPrompt } from '../../../shared/page/confirm-prompt';
-import type { DrawnStrip } from '../../../shared/page/layout-host/chrome-strip';
 import type { DrawnPart } from '../../../shared/page/layout-host/draw-part';
 import type { DialogFramePart } from '../../../shared/page/ui/dialog';
 import {
@@ -29,6 +28,7 @@ import {
   createSessionFormPopups,
   type PopupForm,
   type SessionFormPopups,
+  type TabsDraw,
 } from '../../../shared/page/session-form-popups';
 import {
   activeForm,
@@ -55,7 +55,7 @@ import {
   drawFormsConfirmBody,
   drawFormsDialogFrame,
 } from './layout/layout-dialog';
-import { drawTabStrip } from './layout/layout-panes';
+import { type DrawnTabStrip, drawTabStrip } from './layout/layout-panes';
 import {
   isSamePick,
   type LayoutDialogPart,
@@ -130,7 +130,7 @@ interface ConfirmDraws {
 
 // A session popup's tab strip draw, with the strip it drew into and the popup
 // form it drew, kept so a layout change can draw it again.
-interface TabStripDraw extends PickedDraw<DrawnStrip> {
+interface TabStripDraw extends PickedDraw<DrawnTabStrip> {
   strip: HTMLElement;
   form: PopupForm;
 }
@@ -148,7 +148,7 @@ interface TabStripDraw extends PickedDraw<DrawnStrip> {
 // `scrollBy` scrolls the active round's main column by `step`, down for 1 and
 // up for -1; null when no round is active or it has no view yet. `dispose`
 // destroys every open round view and disposes the cancel prompt's last frame
-// and body draws.
+// and body draws and each popup's tab strip draw.
 export interface FormsView {
   forgetSession(sessionId: string): void;
   setLayouts(shown: ShownLayouts<Layout>): void;
@@ -306,12 +306,16 @@ export function mountFormsView(deps: FormsViewDeps): FormsView {
           () => storeSubscription.dispose(),
           () => confirmDraws.body?.draw.dispose(),
           () => confirmDraws.frame?.draw.dispose(),
+          ...[...tabStrips.values()].map(
+            (kept) => () => disposeTabStripDraw(kept),
+          ),
           ...[...roundViews.keys()].map(
             (roundId) => () => destroyRoundView(roundId, shownRounds, deps),
           ),
         ],
         (step) => step(),
       );
+      tabStrips.clear();
     },
   };
 }
@@ -452,9 +456,10 @@ function drawSessionTabStrip(
   tabStrips: Map<string, TabStripDraw>,
   active: ActiveLayouts,
   deps: FormsViewDeps,
-): Disposable {
+): TabsDraw {
   keepTabStripDraw(sessionId, strip, form, tabStrips, active, deps);
   return {
+    reveal: () => tabStrips.get(sessionId)?.draw.built.revealActive(),
     dispose() {
       const kept = tabStrips.get(sessionId);
       tabStrips.delete(sessionId);

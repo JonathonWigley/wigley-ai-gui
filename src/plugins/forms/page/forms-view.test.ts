@@ -523,6 +523,82 @@ describe('form popups of several sessions', () => {
   });
 });
 
+// A user layout drawing the popup's tab strip with one edge key.
+const USER_STRIP: Layout = {
+  tabStrip(parent, input, kit) {
+    const row = kit.el(parent, 'nav', 'user-strip');
+    kit.formEdge(row, 'start');
+    for (const tab of input.tabs) {
+      kit.tab(row, tab);
+    }
+    return { element: row };
+  },
+};
+
+// Breaks: a layout change that leaves the popup's strip drawn by the old
+// layout, a strip whose anchors outlive its close, or a view disposed with its
+// strip's anchors and elements still held.
+describe('form popup tab strip', () => {
+  beforeEach(() => installFakeDom((name, value) => vi.stubGlobal(name, value)));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // Two rounds in r1's popup, so its strip shows, with the anchors the strip
+  // made for the previous-form key.
+  function twoFormPopup() {
+    const { anchors, keys } = recordingAnchors();
+    const setup = formPopupSetup([], new Map(), presentedRound('r1'), keys);
+    setup.store.dispatch({
+      type: 'formShown',
+      form: { ...presentedRound('r2'), sessionId: 'r1-session' },
+    });
+    const strip = setup.popup.childNodes[0];
+    const prevAnchors = () =>
+      anchors.filter((anchor) => anchor.command === 'forms.prevForm');
+    return { ...setup, strip, prevAnchors };
+  }
+
+  it('setLayouts_UserTabStrip_RedrawsTheStripWithThatLayout', () => {
+    const { view, strip, prevAnchors } = twoFormPopup();
+    expect(findAll(strip, 'form-tabs')).toHaveLength(1);
+    const drawnByDefault = prevAnchors();
+    expect(drawnByDefault).toHaveLength(2);
+
+    view.setLayouts(withUser<Layout>(defaultLayout, USER_STRIP));
+
+    expect(findAll(strip, 'form-tabs')).toHaveLength(0);
+    expect(findAll(strip, 'user-strip')).toHaveLength(1);
+    expect(findAll(strip, 'form-tab-button')).toHaveLength(2);
+    expect(drawnByDefault.every((anchor) => anchor.isDisposed)).toBe(true);
+    const redrawn = prevAnchors().slice(2);
+    expect(redrawn).toHaveLength(2);
+    expect(redrawn.some((anchor) => anchor.isDisposed)).toBe(false);
+  });
+
+  it('formClosed_AfterARedraw_DisposesTheRedrawnStrip', () => {
+    const { store, view, strip, prevAnchors } = twoFormPopup();
+    view.setLayouts(withUser<Layout>(defaultLayout, USER_STRIP));
+
+    store.dispatch({ type: 'formClosed', formId: 'r2' });
+
+    expect(strip.hidden).toBe(true);
+    expect(findAll(strip, 'user-strip')).toHaveLength(0);
+    expect(prevAnchors().every((anchor) => anchor.isDisposed)).toBe(true);
+  });
+
+  it('dispose_RemovesTheTabStripAndDisposesItsAnchors', () => {
+    const { view, strip, prevAnchors } = twoFormPopup();
+    view.setLayouts(withUser<Layout>(defaultLayout, USER_STRIP));
+    expect(findAll(strip, 'user-strip')).toHaveLength(1);
+
+    view.dispose();
+
+    expect(findAll(strip, 'user-strip')).toHaveLength(0);
+    expect(prevAnchors().every((anchor) => anchor.isDisposed)).toBe(true);
+  });
+});
+
 describe('form popup opening', () => {
   beforeEach(() => installFakeDom((name, value) => vi.stubGlobal(name, value)));
   afterEach(() => {

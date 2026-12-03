@@ -72,9 +72,16 @@ export interface SessionFormPopupsDeps {
   // its popup holds a form, or a form it owns shows in another session's popup.
   formShown(sessionId: string, shown: boolean): void;
   // Draws the session popup's tab strip into `strip`; the helper disposes the
-  // draw before the next one and when the popup goes or is forgotten. Without
-  // it no strip shows.
-  drawTabs?(sessionId: string, strip: HTMLElement, form: PopupForm): Disposable;
+  // draw before the next one and when the popup goes or is forgotten, and
+  // calls its `reveal` each time the popup is shown, since a strip drawn while
+  // the popup was hidden had no layout to scroll its active tab into view by.
+  // Without it no strip shows.
+  drawTabs?(sessionId: string, strip: HTMLElement, form: PopupForm): TabsDraw;
+}
+
+// One draw of a popup's tab strip.
+export interface TabsDraw extends Disposable {
+  reveal(): void;
 }
 
 export interface SessionFormPopups {
@@ -121,7 +128,7 @@ interface FormPopup {
   strip: HTMLElement;
   roots: Map<string, HTMLElement>;
   status: string;
-  tabs: { form: PopupForm; draw: Disposable } | null;
+  tabs: { form: PopupForm; draw: TabsDraw } | null;
 }
 
 // One popup per session while it holds a form, added with its first form's
@@ -152,7 +159,10 @@ export function createSessionFormPopups(
         element: popupElement,
         closesAtOnce: () => deps.closesAtOnce(sessionId),
         beforeClose: (atOnce) => deps.beforeClose(sessionId, atOnce),
-        shown: deps.shown,
+        shown: () => {
+          deps.shown();
+          popups.get(sessionId)?.tabs?.draw.reveal();
+        },
       },
       { restored },
     );

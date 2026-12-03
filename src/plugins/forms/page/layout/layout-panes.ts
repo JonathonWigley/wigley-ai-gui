@@ -327,6 +327,32 @@ export function drawPager(
   });
 }
 
+// A drawn tab strip, with the scroll that brings its active tab into view.
+export interface DrawnTabStrip extends DrawnStrip {
+  revealActive(): void;
+}
+
+// Scrolls `tab`'s parent, the strip's own tab list, sideways just far enough
+// to show `tab`, as `scrollIntoView`'s `nearest` does but without scrolling any
+// ancestor, the popup layer included. Nothing while the list has no layout.
+function scrollTabIntoItsList(tab: HTMLElement | undefined) {
+  const list = tab?.parentNode as HTMLElement | null | undefined;
+  if (tab === undefined || list === null || list === undefined) {
+    return;
+  }
+  const width = list.clientWidth;
+  if (width === 0) {
+    return;
+  }
+  const start = tab.offsetLeft - list.offsetLeft;
+  const end = start + tab.offsetWidth;
+  if (start < list.scrollLeft) {
+    list.scrollLeft = start;
+  } else if (end > list.scrollLeft + width) {
+    list.scrollLeft = end - width;
+  }
+}
+
 // What the popup's tab strip reaches outside itself: a pane's, less the
 // round's boxes, commands run and review columns, since the strip spans
 // rounds; it records its anchors and mounts itself.
@@ -343,7 +369,9 @@ const FORM_EDGE_SCOPES = [formsScope('forms'), formsScope('review')];
 // drawPart with the picked layout's `tabStrip`, or with `default`'s when the
 // pick lacks it or its strip throws. Each tab is marked `is-active` when its
 // input says so, and runs `forms.selectForm` with its form's id on a click.
-// The active tab is scrolled into view each time the strip draws.
+// The active tab is brought into view in its own tab list each time the strip
+// draws, and again on `revealActive`, which the popup runs when it is shown: a
+// strip drawn while the popup is hidden has no layout to scroll by.
 // `dispose` disposes the anchors and mounts it made and leaves its element in
 // place; its `noTargets` is always empty, as the edges always have a form to
 // move to.
@@ -352,7 +380,7 @@ export function drawTabStrip(
   parent: HTMLElement,
   input: TabStripInput,
   deps: TabStripDeps,
-): DrawnPart<DrawnStrip> {
+): DrawnPart<DrawnTabStrip> {
   return drawPart({
     owner: 'forms',
     parent,
@@ -409,8 +437,9 @@ export function drawTabStrip(
         (tabStrip(stripParent, input, kit) as LayoutPane | undefined)?.element,
         'tabStrip',
       );
-      activeTab?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      return { element: strip, noTargets: [] };
+      const revealActive = () => scrollTabIntoItsList(activeTab);
+      revealActive();
+      return { element: strip, noTargets: [], revealActive };
     },
     log: deps.log,
     partName: 'tabStrip',
