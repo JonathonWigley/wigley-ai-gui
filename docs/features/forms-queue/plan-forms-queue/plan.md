@@ -217,7 +217,7 @@ Every name below is used by more than one task. Write it word for word.
 
 ### Pinned values
 
-- Outcome `open` summary: `The form "<heading>" is open in the user's popup.`
+- Outcome `open` summary: `The form '<heading>' is open in the user's popup.` (single quotes since review round 1)
 - Outcome `open` next: `Carry on with work no answer can change. When the user submits or cancels, the app
   wakes this session with the round_id; then call collect_last_round with that round_id.`
 - Wake, submit: `The user submitted the form "<heading>" (round_id <id>) in the forms app. Call
@@ -269,7 +269,7 @@ Critical path: 01 → 02 → 03 → 05 → 07 → 08
 
 ### Wave 6
 - [x] [Doc re-read](08-doc-re-read.md) — after 07
-- [ ] [Final verification](09-final-verification.md) — after 08
+- [x] [Final verification](09-final-verification.md) — after 08
 
 ## Run log
 
@@ -283,6 +283,7 @@ Review base: 1c2197cfd9b5a4cc644b81ff47a16054d62dc157
 - 05 · hard · 9b64abd1 · diff read (golden diff: two descriptions and the wait and round_id schemas only; sendsAtOnce export present); typecheck; worker's forms main 740 pass and full suite 22454 pass with the known watch flake · concerns: roundPayload takes a required context param; ask_round.wait has default true; same-questions at-once sends with different headings share one form (fingerprint ignores heading, today's behaviour); RESERVED_KEYS.resultKey does not reserve answered_by (pre-existing)
 - 07 · deep · 8df12b84 · diff read (rule registered after the empty state, reminder fed by chat.turnFinished and forms.held, disposed at stop; manifest moves forms to dependsOn.main); typecheck; full suite 22469 pass, 1 node-files watch flake (untouched) · concerns: demo exclusion of the reminder rests on isRealManager, pinned only for the rule; extra rows beyond GIVENs (later running turn, another manager's hold, process end then held change); DueForm not exported; edited comment lines in managers manifest.ts and start.ts run past the file's wrap width
 - 08 · standard · df906886 · diff read; lint and lint:changelog pass; pinned texts, keys, command ids and tabStrip checked against code · concerns: task 07's stale comments in managers manifest.ts and start.ts left for the review
+- 09 · main agent · ac88a027 · A checks and drive run 20261203-125043-7200 B1, B2, B4, B5 passed; details below · concerns: none
 ### Contract changes
 ### Rulings
 - Plan built on managers-gaps local tip 8f90837e (rebased from f5dc1d89; docs-written-ahead commit is now 1105bfdb) at Work Harness's word, since managers-gaps is not on origin yet; rebase onto origin/main once it pushes — D-h — wrong base costs a rebase · main agent
@@ -295,5 +296,9 @@ Review base: 1c2197cfd9b5a4cc644b81ff47a16054d62dc157
 - Task 05: round payload outcome stays AgentFormEndKind | 'draft' until 05 maps 'open' through RoundOutcome and answersResult; finishedWaiting arrives on payload's context, nonzero only for a collect with no round id · group 03
 - sendsAtOnce rules get the app session id (row id) and run on every ask and collect; a throwing rule fails the call; the export's Disposable is consumer-tracked, so task 07 need not dispose it · group 05
 - Reminder memory is in-memory only: a rested turn end forgets the manager's last idle turn, so a hand-off landing after a process stop is reminded at the next idle turn end; a failed send forgets its ids and goes again at the next held change or idle turn end · group 07
+- Rebase onto origin/main fa765ef8 (managers-gaps on origin, per Work Harness): conflicts in managing-workers SKILL.md (origin dropped set_workflow_checklist; kept collect_last_round), managers start.ts and start.test.ts (kept both sides), CHANGELOG (forms-queue lines moved under Unreleased, origin's manager card line kept), managers manifest.ts comment (reflow kept, origin's card-line phrase added); 898d6452 gives origin's new HeldRound test literal the task 04 fields.
 ### Review rounds
+- Round 1 (pinned eea2fff5, 5 lanes): NEEDS FIXES, 0 critical, 10 important, 22 minor, 2 pre-existing. Fixes 56b380da (docs, None), 9120e00b, ed8d846d, 4dd952f2 after rebase onto origin/main fa765ef8. Tier: Medium (behaviour moves in the form service replay and collect by id, the reminder key and the tab strip scroll), so re-review correctness on the three code fix commits. Open to Work Harness: Q1 reminder after a user stop, Q2 held form with no nudge, Q3 primer and audio-picker wake route.
+- re-review 1 (correctness, 9120e00b ed8d846d 4dd952f2): every round-1 finding closed; 4 Minor determined (test row, 3 prose) lead-applied in ac88a027; tier None; no further cycle
 ### Test gate
+- rebased on fa765ef8: typecheck clean; lint clean (pre-existing chatroom no-thenable warnings); full suite 22826 passed, 2 failed not caused (node-files watch flake; agent-plugin.test HOOK_ROWS behind hooks.json on origin since 4059dd9e); selftests managers, primer, audio-picker, sessions, demo all passed, forms 1 failed (gallery ␣zg min-width diff-card overflow, known follow-up); live drive B1, B2, B4 (changed: second hold turn), B5 passed

@@ -1,6 +1,6 @@
 # 09 — Final verification
 
-Status: not started
+Status: done
 Type: Final verification
 Wave: 6 · Depends on: 08 (it runs on the finished code and docs)
 Plan: [plan.md](plan.md)
@@ -108,5 +108,60 @@ the test in the Proof:
 
 ## Proof
 
-<written by wigley:make: each step's result, each capture's path, each changed step and its reason, each dropped
-check and the test that pins it>
+Commit ac88a027 · proof: A checks and drive run 20261203-125043-7200 B1, B2, B4, B5 passed; details below · concerns: none
+
+Run on `plan/forms-queue` rebased onto origin/main fa765ef8 (auri 1.30.0), head ac88a027 plus this bookkeeping.
+
+**A. Checks**
+
+1. `npm run typecheck`: clean.
+2. `npm run lint`: clean apart from the pre-existing no-thenable warnings in chatroom.
+3. Tests: the full suite ran in place of the listed folders: 22826 passed, 2 failed, neither caused by this run.
+   `src/main/files/node-files.test.ts` watch rows are the known load flake. `src/shared/agent-plugin.test.ts`
+   `agentPluginHooks_CommandsNameExistingScripts` fails on origin/main itself: 4059dd9e added a hook to
+   `agent-plugin/hooks/hooks.json` (7 hooks) without its row in the test's `HOOK_ROWS` (6); this branch touches
+   neither file. The forms, managers, shared agent-forms and contracts folders: 2243 passed after the re-review fixes.
+4. Selftests: managers, primer, audio-picker, sessions and demo `[selftest] all passed`. forms: 1 failed, the
+   gallery's `␣zg fits the minimum width` (tool-row and finding-card diff `pre` overflow), the known gallery
+   diff-card overflow follow-up; the `form tabs` group and the key placement check passed.
+
+**B. Live checks** (drive run `20261203-125043-7200`, window 2292×1329)
+
+- Changed for every step: each form is a one-question round with its own heading, in place of
+  `PREVIEW_ROUND_ARGS`, so each form is answered with `1` and submitted from the review page (Space Space, `o`,
+  `<D-Enter>`, as the forms selftest does; `<D-Enter>` on the item page submits nothing).
+- `npm run drive -- actions` lists no route that collects by round_id, so B2's collect is part C.
+1. Pass. The manager's first form (no `wait`) and second (`"wait": false`) each returned outcome `open` with its own
+   `round_id`, summary `The form 'Pick a name' is open in the user's popup.` and the pinned open next text. The
+   pinned summary in plan.md read double quotes; review round 1 (9120e00b) moved it to single quotes, and the
+   pinned line is corrected. Capture `.drive/20261203-125043-7200/screenshots/queue-two-forms.png`: two tabs,
+   `Pick a name` active. The status (row part tooltip) reads `Pick a name 0/1 · 1 more`.
+2. Pass. Tab `Pick a colour` clicked, answered and submitted; capture `queue-one-left.png`: the popup shows
+   `Pick a name` and no tab strip; the status reads `Pick a name 0/1`.
+4. Pass, with one change. The fake harness takes the hand-off into the hold turn as a user entry with no
+   delivery and ends that turn, so `<C-c>` found nothing to interrupt and `forms.held` read `handedOffTurn: null`
+   (chat settles such a hand-off on the next turn start). A second `fake: hold` started turn 5: `forms.held` then
+   read `handedOffTurn: 5`, and its interrupt left the worker's form held. `managers.notifications` holds one
+   `review-reminder` note (`worker forms wait for review`, taken in) beside the hand-off; a third `fake: hold`
+   and interrupt added no second reminder, and no popup shows the worker form. `app.log` holds no main-process
+   managers lines, so the reminder was read from the notifications slot. The worker row's `at manager` mark is
+   its row activity, in the row tooltip (`managers seed worker 1 · worker-1 · at manager`); the slim row draws
+   origin's worker line (`idle · 42k · Small · Medium`), capture `held-at-manager.png`.
+5. Pass. `chat.start` session `fake-session-3`: its form without `wait` read `{"pending":true}` while open, and
+   outcome `submitted` after the submit.
+6. `quit` done.
+
+**C. Pinned by tests**
+
+- Collect by round_id, the wake text and the approval lines (03): form-service.test.ts `askRound_WaitFalse_OpensAtOnceAndCollectsByRoundId`,
+  `posts the approval in the wake when no call waits on the round, and its collect says it was posted`;
+  chat-wake.test.ts `createChatFormWake`.
+- The hold through a turn end (04): review.test.ts `answersHeld_TurnEnd_StaysHeld`, and B4 live.
+- `wait` taken off the input, the `open` payload, `sendsAtOnce` (05): tool-session.test.ts `with wait false returns
+  the open form at once`, round.test.ts `payload_OutcomeOpen_ReturnsNoAnswersWhateverTheDraftHolds`,
+  managers start.test.ts `sendsAtOnce_ManagerRow_RuleTrue`, and B1 live.
+- The row mark (06, dropped, built on managers-gaps): channel-presenter.test.ts `rowMark_LeadingFormOpen_NamesIt`.
+- The reminder once per round and its format (07): review-reminder.test.ts `reviewReminder_TurnFinishedOfAManager_SendsIt`
+  and its rows, and B4 live.
+- `selectForm`, next and previous with wrap, the strip hidden at one form (01): forms-commands.test.ts `selectForm`,
+  `nextForm`, `prevForm` rows; session-forms.test.ts `popupFormOf`; and B2 live.

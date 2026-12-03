@@ -81,7 +81,8 @@ Defects seen in a drive run, a transcript or the user's own use.
   12 live check a note typed into a round that was then cancelled showed up in a later round's question of the same
   title. Not reproduced; `openNewForm` pre-fills a new form from the newest save with the same whole-round fingerprint,
   cancelled saves included (`prefillDraft`), and nothing on the page keys a note by title, so the later round was
-  most likely the same round sent again. The decision above settles both.
+  most likely the same round sent again. The decision above settles both. The forms-queue review found the same
+  seam shares one form between two at-once sends with the same items and different headings.
 - **The demo's manager title is cut at the default width** — *needs a look call*: the managers demo step shows "Agent
   Docs Audit" as "A…" at the drive's default window width.
 - **Inbox detail pane stacks under the cards at common window widths** — *needs a look call*: the Inbox split's least
@@ -1298,3 +1299,35 @@ because the earlier items rewrite many of these tests anyway.
   its mark stored but its enqueue not yet in the queue, so it is marked lost ("…Its job was lost in a restart.") and
   then runs. Fix: run the clear inside the runner's chain, or count unapplied enqueues in `pending()`. Source session:
   Claude Code 8fcdd4ae-9a57-46be-b14f-8983301cd442 in /Users/jonathonwigley/Documents/ai.
+- **The two form stores' tests are duplicated** — *agent-ready*: `src/shared/agent-forms/form-store.test.ts` and
+  `memory-form-store.test.ts` hold the same rows for the file store and the memory store. Share one table run over
+  both stores. Source: the forms-queue review.
+- **`takeUnreturnedFinished` hands forms back in two orders** — *agent-ready*: in
+  `src/shared/agent-forms/form-service.ts` the unreturned finished forms come back oldest first from one path and in
+  store order from the other. Pick one order and pin it with a row. Source: the forms-queue review.
+- **An at-once wake to an idle session can report `approval_posted: false`** — *needs a look call*: a form sent with
+  `wait: false` whose wake reaches an idle session after the queue timeout settles its approval as not posted though
+  the wake later starts a turn (`src/shared/agent-forms/chat-wake.ts`). Decide whether the wait should cover a turn
+  start at idle. Source: the forms-queue review.
+- **A reconnect overlap can settle a finished form twice** — *agent-ready*: two relay connections for one host id
+  that overlap can each settle the same finished form (`src/shared/agent-forms/form-service.ts`). It predates the
+  forms queue. Guard the settle by form state, with a row for the overlap. Source: the forms-queue review.
+- **`agentPluginHooks_CommandsNameExistingScripts` fails on `main`** — *agent-ready*: 4059dd9e added a hook to
+  `agent-plugin/hooks/hooks.json` (7 hooks) without its row in `HOOK_ROWS` (6) in `src/shared/agent-plugin.test.ts`.
+  Add the row. Found by the forms-queue test gate.
+- **The review reminder after the user stops a manager's turn** — *needs a look call*: chat reports a stopped turn
+  as a finished one, so a manager whose stopped turn took in a worker's form gets the review reminder, which starts
+  a turn and undoes the stop (`src/plugins/managers/main/review-reminder.ts`). Options: skip it on a user stop (chat
+  adds the end reason to its turn-finished event; recommended), keep it, or remind at the next turn that ends by
+  itself. Source: the forms-queue review, Q1, unanswered at merge.
+- **A held worker form can wait with nothing to prompt it** — *needs a look call*: the reminder remembers only in
+  memory, so after the managers plugin restarts an idle manager is never reminded and the worker's `ask_round` can
+  wait with no end, and forms already reminded can be reminded again. A manager that ignores its one reminder holds
+  the form until its process stops. Options: seed the reminder from `forms.held` at start, one reminder per form
+  (recommended); that plus a timed second reminder; or leave it. Source: the forms-queue review, Q2, unanswered at
+  merge.
+- **Primer and audio-picker wakes now reach a running turn** — *needs a look call*: forms-queue task 03 moved the
+  shared wake from `chat.send` to `chat.sendForReview`, which writes into a running turn, so the primer and the audio
+  picker wake their agent sooner, though their plan said they would not change. Options: keep the one route and note
+  it in the changelog (recommended), or give those two the old queued send. Source: the forms-queue review, Q3,
+  unanswered at merge.
