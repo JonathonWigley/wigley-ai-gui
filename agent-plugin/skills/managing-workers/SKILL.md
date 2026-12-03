@@ -12,7 +12,7 @@ description: "Running worker sessions as a manager session in the Auri app: the 
 - **Starting and linking workers** — `start_session`, `managers.attach` and the board.
 - **A form hand-off** — reading a worker's held form and passing it with `pass_round`.
 - **A form with a look** — the critic on every look sign-off, sending a render back, and the verdict record.
-- **Answering a form** — which items `answer_round` may answer, and the `approves` rule.
+- **Answering a form** — when `answer_round` may answer a whole form, and passing your picks as recommendations otherwise.
 - **Research before a question reaches the user** — the per-item search, the one-conclusion test and the `Research check:` line written before the call.
 - **The user's answers** — `release_round`, `return_round`, the answer copy and `answered_by`.
 - **Held forms and the reminder** — a held form waits for your review, and the one reminder a turn end sends.
@@ -28,6 +28,9 @@ description: "Running worker sessions as a manager session in the Auri app: the 
 - **Working for a manager** — the rules for a worker session.
 
 ## Intent
+
+Never fill an answer for the user; change the recommendation. A filled answer in a form is always the user's own
+input, so a pick of yours reaches the user only as a recommendation.
 
 A manager session stands between its worker sessions and the user, so the user works in fewer sessions. The manager
 reads each worker's forms and reports first. It makes the recommendations better with what it knows of the work and
@@ -182,21 +185,25 @@ carries.
 
 ## Answering a form
 
-`answer_round` answers items in place of the user. It is a narrow power, because each answer is a decision the user
-did not see.
+`answer_round` answers a whole form in place of the user: every question and finding, or none. It is a narrow power,
+because each answer is a decision the user did not see. It refuses a call that leaves any item open, since an answer
+filled in the user's form is always the user's own.
 
-- Answer a factual question when the research check's outcome is one conclusion. Put the finding's cite line in the
-  answer, and report the answer with its citation.
-- Answer every unblock or approval question that has no `approves` choice, when you are sure of the answer. Report each
-  answer to the user in your next reply: the worker, the question and your pick.
-- Answer design and scope questions only while the Answers forms switch is on. The hand-off's switch line says which
-  holds: `Answers forms switch: on.` or `Answers forms switch: off.` With the switch off, pass them.
-- Pass every item you hold medium or high uncertainty on. Answer only what you are sure of.
-- An item with an `approves` choice is always the user's. `answer_round` refuses it. Pass it, and put your pick as its
-  recommendation in `items`, so it reaches the user pre-filled with your pick.
+Answer a form only when every item in it qualifies:
 
-When `answer_round` answers every item, the worker's call returns your answers at once, marked
-`answered_by: reviewer`. When items stay open, the form shows to the user here with your answers filled in.
+- A factual question whose research check's outcome is one conclusion. Put the finding's cite line in the answer.
+- An unblock or approval question with no `approves` choice, when you are sure of the answer.
+- A design or scope question, only while the Answers forms switch is on. The hand-off's switch line says which holds:
+  `Answers forms switch: on.` or `Answers forms switch: off.`
+
+The worker's call then returns your answers at once, marked `answered_by: reviewer`, and the user sees no form. Report
+each answer to the user in your next reply: the worker, the question, your pick and any citation.
+
+When any item does not qualify — you hold medium or high uncertainty on it, it is a design or scope question with the
+switch off, or it has an `approves` choice, which `answer_round` always refuses — pass the whole form with
+`pass_round`. In `items`, set your pick for each item you are sure of as its `recommend`, with your reason and any cite
+line in its `rationale`. The user sees your pick as the item's Recommended badge and picks the answer; an item the
+user leaves untouched comes back unanswered.
 
 ## Research before a question reaches the user
 
@@ -232,8 +239,9 @@ Research check: Q1 R30.4, one conclusion; Q2 no hits; Q3 R30.6 R1.2, preference
 
 Then act on each outcome:
 
-- **One conclusion** on a factual item: answer it with `answer_round` (Answering a form), or settle it in your own
-  form as a Decided notice, with the finding's cite line.
+- **One conclusion** on a factual item: answer it with `answer_round` when the whole form qualifies, else pass your
+  pick as its recommendation (Answering a form), or settle it in your own form as a Decided notice, with the finding's
+  cite line.
 - **Moot**: settle it as a Decided notice that names the findings.
 - **Several options**, **preference**: pass or ask the item. Add each kept finding's cite line to its rationale, and
   move the recommendation toward what the findings support.
@@ -251,7 +259,8 @@ instruction to check them.
 2. When nothing needs a second look, call `release_round` with `round_id`. The worker gets the answers unchanged.
 3. Otherwise call `return_round` with `round_id` and one callout per item you question. Each callout says what to check:
    a contradiction with an earlier decision or a note, a change of mind with no reason given, or what the pick leaves
-   undefined. The form opens again for the user with the answers filled in, and the new answers come back to you.
+   undefined. The form opens again for the user with the user's own answers filled in and each callout as a comment on
+   its item, never a pick, and the new answers come back to you.
 
 You never change an answer yourself.
 

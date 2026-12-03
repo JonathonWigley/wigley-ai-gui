@@ -446,8 +446,9 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  with the route's `before-user` hook lines; each hold records the turn that took its hand-off in, and
                  stays until a review tool ends it or the presenting session's process stops, which releases it (a held round shows, held answers go on), while a hand-off
                  chat drops releases its form at once; `review-tools.ts`: `pass_round` (shows the held round to
-                 the user there, with changed recommendations) and `answer_round` (answers the items the reviewer is
-                 sure of, refusing an item with an `approves` choice, its answers saved `answered_by: reviewer`); the
+                 the user there, with changed recommendations) and `answer_round` (answers every item or none, in the user's
+                 place, refusing a partial answer and an item with an `approves` choice, so no reviewer's pick fills the
+                 user's form; its answers saved `answered_by: reviewer`); the
                  user's submit of a reviewed round is held for the presenting session too (held answers, with the
                  `after-user` hook lines), which sends it on unchanged with `release_round` or reopens the round with
                  a callout on each item it questions with `return_round` (the item callout the round popup draws);

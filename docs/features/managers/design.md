@@ -232,11 +232,13 @@ Context are off by default (`plugins.disabled`).
   (the manager is not running), the manager gets a one-line copy of them. The copy goes by `chat.send`, so it wakes
   a resting manager: by design until a queue holds messages for a resting manager's next wake (a follow-up).
 - **The answers switch** (`Answers forms`, per manager): one line in the `before-user` hand-off says whether the
-  manager may also answer design and scope questions it is sure of. `answer_round` takes the manager's answers for
-  the items it is sure of and shows the rest to the user. It refuses only an item with a choice that `approves` an
-  action, so an approval is always the user's own. The manager's answers pre-fill the form the user sees; when every
-  item is answered, the worker's call returns the manager's answers at once, marked as the reviewer's (the saved
-  field `answered_by` is `'user'` or `'reviewer'`).
+  manager may also answer design and scope questions it is sure of. `answer_round` answers every question and
+  finding or none (decision D52: a manager never fills an answer in a form that reaches the user, so a filled answer
+  is always the user's own): it refuses a call that leaves an item open, and a round with a choice that `approves`
+  an action, so an approval is always the user's own. To leave items to the user, the manager passes the round with
+  its picks as changed recommendations, which draw as the Recommended badge, never as a selection. A full answer
+  returns the worker's call at once with the manager's answers, marked as the reviewer's (the saved field
+  `answered_by` is `'user'` or `'reviewer'`).
 - **The manager's own forms never block** (decision D32): every `ask_round` from a manager session returns at once
   with outcome `open` and the form's `round_id`, so worker hand-offs and stop reports reach the manager while the
   user answers. When the user finishes a form, the wake names its round id, and the manager collects it with

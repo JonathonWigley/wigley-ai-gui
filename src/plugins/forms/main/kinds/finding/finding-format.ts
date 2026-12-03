@@ -185,7 +185,7 @@ const RECOMMEND_DESCRIPTION =
   'recommend_action.';
 
 // Built on each call, since the action labels follow the registered origins;
-// pass_round's and answer_round's items describe recommend_action with it.
+// pass_round's items describe recommend_action with it.
 export function recommendActionDescription(): string {
   return (
     'The recommended action. The values are the same three on every card, ' +
