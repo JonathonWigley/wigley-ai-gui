@@ -97,15 +97,18 @@ describe('createLookVerdicts', () => {
       text: COUNTED.repeat(MAX_SEND_BACKS + 1),
       expected: MAX_SEND_BACKS,
     },
-  ])('sendBacksOf_CountsOnlySendBackFails: $case', async ({ text, expected }) => {
-    const files = createMemoryFiles();
-    if (text !== null) {
-      await files.write(STORE, text);
-    }
-    const verdicts = createLookVerdicts({ files, path: STORE });
+  ])(
+    'sendBacksOf_CountsOnlySendBackFails: $case',
+    async ({ text, expected }) => {
+      const files = createMemoryFiles();
+      if (text !== null) {
+        await files.write(STORE, text);
+      }
+      const verdicts = createLookVerdicts({ files, path: STORE });
 
-    expect(await verdicts.sendBacksOf('row-1', 'Shop popup')).toBe(expected);
-  });
+      expect(await verdicts.sendBacksOf('row-1', 'Shop popup')).toBe(expected);
+    },
+  );
 
   it('appendVerdicts_TwoCallsUnawaited_KeepCallOrder', async () => {
     const files = createMemoryFiles();

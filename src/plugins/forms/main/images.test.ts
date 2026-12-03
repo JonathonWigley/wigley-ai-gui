@@ -135,9 +135,9 @@ describe('markdownImages', () => {
   ])(
     'markdownImages_ReadsImagesLikeLooksPy: $case',
     ({ text, homeDir, images }) => {
-      expect(markdownImages(text, homeDir === undefined ? HOME : homeDir)).toEqual(
-        images,
-      );
+      expect(
+        markdownImages(text, homeDir === undefined ? HOME : homeDir),
+      ).toEqual(images);
     },
   );
 });
@@ -148,7 +148,11 @@ function image(field: string): string {
 }
 
 describe('MainItemKind.images', () => {
-  it.each<{ kind: MainItemKind; raw: Record<string, unknown>; fields: string[] }>([
+  it.each<{
+    kind: MainItemKind;
+    raw: Record<string, unknown>;
+    fields: string[];
+  }>([
     {
       kind: questionKind,
       raw: {
@@ -190,7 +194,11 @@ describe('MainItemKind.images', () => {
   ])(
     'kindImages_ScanTheFieldsLooksPyScans: $kind.noun',
     ({ kind, raw, fields }) => {
-      const item = kind.parse(raw, { at: 'item', kind: kind.spec.id, number: 1 });
+      const item = kind.parse(raw, {
+        at: 'item',
+        kind: kind.spec.id,
+        number: 1,
+      });
 
       expect(kind.images?.(item, HOME)).toEqual(
         fields.map((field) => render(`/fields/${field}.png`)),

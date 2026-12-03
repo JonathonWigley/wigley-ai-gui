@@ -396,32 +396,30 @@ describe('pickerCommandHandlers', () => {
 
   it.each<
     [string, PickerCommand[], AgentFormAnswerEndKind | null, string, string[]]
-  >(
+  >([
+    ['submit from the list', ['submit'], 'submitted', 'list', []],
     [
-      ['submit from the list', ['submit'], 'submitted', 'list', []],
-      [
-        'cancel, then confirm',
-        ['askCancel', 'confirmCancel'],
-        'cancelled',
-        'confirm',
-        ['cancel prompt opened'],
-      ],
-      [
-        'submit under the prompt',
-        ['askCancel', 'submit'],
-        null,
-        'confirm',
-        ['cancel prompt opened'],
-      ],
-      [
-        'cancel, then keep',
-        ['askCancel', 'dismissConfirm'],
-        null,
-        'list',
-        ['cancel prompt opened'],
-      ],
+      'cancel, then confirm',
+      ['askCancel', 'confirmCancel'],
+      'cancelled',
+      'confirm',
+      ['cancel prompt opened'],
     ],
-  )(
+    [
+      'submit under the prompt',
+      ['askCancel', 'submit'],
+      null,
+      'confirm',
+      ['cancel prompt opened'],
+    ],
+    [
+      'cancel, then keep',
+      ['askCancel', 'dismissConfirm'],
+      null,
+      'list',
+      ['cancel prompt opened'],
+    ],
+  ])(
     'pickerCommandHandlers_Finish_SendsOrCancelsTheActivePicker: %s',
     (_name, commands, kind, view, logs) => {
       const h = setup();

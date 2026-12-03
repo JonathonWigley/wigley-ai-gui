@@ -31,10 +31,7 @@ export type AgentFormEndKind = AgentFormAnswerEndKind | 'rework';
 
 // `draft`: a waiting call's deadline passed with the form open. `open`: the
 // form is open and the call returned at once without its answers.
-export type AgentFormPayloadOutcome =
-  | AgentFormAnswerEndKind
-  | 'draft'
-  | 'open';
+export type AgentFormPayloadOutcome = AgentFormAnswerEndKind | 'draft' | 'open';
 
 // `formId` is the form's saved id, the forms `round_id`. `finishedWaiting` is
 // how many other finished forms of the session wait for a collect; above 0

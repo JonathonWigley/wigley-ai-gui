@@ -2936,9 +2936,9 @@ describe('presenter route', () => {
       'It matches the mock.\n\n**Look critic:** fail after 2 send-backs — title bar, footer\n- Title clipped\n- Footer misaligned',
     );
     const saved = await savedRound(routed, roundId);
-    expect((saved.args as { questions: Question[] }).questions[0]?.rationale).toBe(
-      'It matches the mock.',
-    );
+    expect(
+      (saved.args as { questions: Question[] }).questions[0]?.rationale,
+    ).toBe('It matches the mock.');
     expect((await storedVerdicts(routed)).slice(seeds.length)).toEqual([
       expect.objectContaining({
         look: 'Shop popup',

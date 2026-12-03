@@ -235,7 +235,11 @@ describe('questionKind.parse', () => {
       },
       read: { settle_audit: { would_pick: 2, rule: 'Scope › brake' } },
     },
-    { case: 'look', sent: { look: { sign_off: 1 } }, read: { look: { sign_off: 1 } } },
+    {
+      case: 'look',
+      sent: { look: { sign_off: 1 } },
+      read: { look: { sign_off: 1 } },
+    },
     { case: 'none of the four', sent: {}, read: {} },
   ])(
     'reads each optional field as sent, and leaves it off when not sent: $case',
