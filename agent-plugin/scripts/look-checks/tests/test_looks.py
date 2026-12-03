@@ -189,13 +189,18 @@ class ImageCheckTests(LooksTestCase):
             ("full-frame pattern", lambda: self.clean("pattern.png"), "render", None),
             ("small crop", lambda: self.png("button.png", stripe_rows(180, 60), 180), "render", None),
             ("one-colour reference icon", lambda: self.png("icon.png", flat_rows(32, 32), 32), "Reference", None),
+            ("uncropped beside a crop", lambda: self.png("whole.png", box_rows(100, 100, 37, 38), 100), "render", None,
+             lambda: f"![crop]({self.clean('crop.png')})"),
+            ("uncropped beside only a reference", lambda: self.png("whole-2.png", box_rows(100, 100, 37, 38), 100),
+             "render", "uncropped", lambda: f"![Reference: x]({self.clean('ref.png')})"),
         ]
         (self.folder / "empty.png").write_bytes(b"")
-        for name, make_path, alt, check in rows:
+        for name, make_path, alt, check, *beside in rows:
             with self.subTest(name):
                 path = make_path()
                 state_dir = self.folder / f"state-{name}"
-                reason = self.deny(self.form(notices=[{"title": "n", "context": f"![{alt}]({path})"}]), state_dir)
+                context = " ".join([f"![{alt}]({path})", *(make_beside() for make_beside in beside)])
+                reason = self.deny(self.form(notices=[{"title": "n", "context": context}]), state_dir)
                 if check is None:
                     self.assertIsNone(reason)
                 else:

@@ -31,7 +31,7 @@ It runs for every caller, subagents included.
 - **Blank** (every time): a thumbnail whose pixels are all one colour.
 - **Stale** (once per heading): the file is older than the session's transcript.
 - **Uncropped** (once per heading): under 15% of the thumbnail differs from its background colour, so the image is
-  mostly margin.
+  mostly margin. It skips an image whose item shows another, non-reference image (its crops).
 
 An image whose alt text starts with `Reference` or `Mock` gets only the missing and empty checks. Failures list in
 form order: questions, then findings, then notices. A once-per-heading check denies a heading once: the resend of the

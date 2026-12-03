@@ -125,11 +125,12 @@ def _failures(tool_input: dict, checks: _ImageChecks) -> list[Failure]:
                 continue
             texts = [item[field] for field in fields if isinstance(item.get(field), str)]
             images = [image for text in texts for image in _images(text)]
+            has_crops = sum(1 for image in images if not image.is_reference) > 1
             if key == "questions" and _lacks_reference(item, texts, images):
                 failures.append(Failure(GATE_LINE.format(title=item.get("title") or ""), False))
             for image in images:
                 try:
-                    failure = checks.failure(image)
+                    failure = checks.failure(image, has_crops)
                 except Exception:
                     continue
                 if failure is not None:
@@ -169,9 +170,10 @@ class _ImageChecks:
     once_checks_on: bool
     session_start: float | None
 
-    def failure(self, image: Image) -> Failure | None:
+    def failure(self, image: Image, has_crops: bool = False) -> Failure | None:
         """The first check `image` fails, in the order missing, empty, tiny, blank, stale, uncropped; a reference
-        gets only missing and empty."""
+        gets only missing and empty. `has_crops` is true when the image's item shows another non-reference image: a
+        whole screen beside its crops is mostly margin by nature, so it skips the uncropped check."""
         path = image.path
         if not path.is_file():
             return Failure(f"{path}: missing (no such file)", False)
@@ -191,7 +193,7 @@ class _ImageChecks:
             return None
         if self.session_start is not None and stat.st_mtime < self.session_start:
             return Failure(f"{path}: stale (older than this session)", True)
-        if pixels is not None:
+        if pixels is not None and not has_crops:
             percent = _content_percent(pixels)
             if percent < MIN_CONTENT_PERCENT:
                 return Failure(f"{path}: uncropped ({percent}% of it differs from its background)", True)
