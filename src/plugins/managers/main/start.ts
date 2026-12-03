@@ -132,7 +132,8 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 // among the rest, set only when it changed and taken off when the row stops being a manager or the part stops. A
 // worker's note at its process start reads the published state, the launching manager's before the launch link lands.
 // A real row holds a manager entry exactly while its chat role is the `role` setting: every tag and untag runs through
-// `applyRole`, from a role change, the page's toggle once its role change took, a launch's start or the reconcile.
+// `applyRole`, with the row's chat role as the step runs: from a role change, the page's toggle, a launch's start or
+// the reconcile.
 // Model and effort are set at a tag alone, never for a manager the file already held.
 export const managersMainPart: MainPart<typeof managersManifest> = {
   manifest: managersManifest,
@@ -641,13 +642,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
     };
 
-    // A connected row has no chat role, so it is never a manager: an entry it holds is untagged, its workers released.
-    const untagConnectedManager = (rowId: string): void => {
-      if (isRealManager(rowId) && chatSessions.get(rowId) === undefined) {
-        applyRole(rowId, null, true);
-      }
-    };
-
     // Each role change, the toggle's, the start prompt's or `start_session`'s, applied on the chain with the row's role
     // as it is when the step runs, so a later change already applied is not undone.
     const roleChanges = chat.onRoleChanged((rowId) => {
@@ -671,9 +665,16 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // The page's tag, which the drive's `managers.seed` runs too: sets the row's role to the `role` setting, or to
     // chat's default role on a manager, and applies it in the same step; the role listener's later run then finds it
     // applied. It refuses a connected row, which has no chat role, and an untag whose default role is the `role`
-    // setting's.
-    const pageToggleManager = (rowId: string): Promise<void> =>
-      queued(() => {
+    // setting's. A row chat has not written yet may be one its restore brings back, so that row's toggle waits for the
+    // restore before the connected check.
+    const pageToggleManager = async (rowId: string): Promise<void> => {
+      if (
+        rows.get(rowId) !== undefined &&
+        chatSessions.get(rowId) === undefined
+      ) {
+        await chat.restored();
+      }
+      return queued(() => {
         refuseDemoOrUnknownRow('toggleManager', rowId, rowId);
         if (chatSessions.get(rowId) === undefined) {
           refuse(
@@ -693,6 +694,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         chat.setRole(rowId, role);
         applyRole(rowId, chat.roleOf(rowId), false);
       });
+    };
 
     const pageAttach = (
       rowId: string,
@@ -780,13 +782,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       });
     });
 
-    // A connected session that joins later and holds a manager entry is untagged too.
-    api.events.on('sessions.connected', ({ id, owned }) => {
-      if (!owned) {
-        void queued(() => untagConnectedManager(id));
-      }
-    });
-
     // A user close, a connected row's included, chat's own closes and a session's end, which is how a connected
     // session's row goes; the second event of one close finds nothing.
     // The closed row hears no link or role note and is owed none. A worker's close is told before its link is dropped,
@@ -830,10 +825,23 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     });
 
     // A row whose process ended rests, and its next process start carries its current note and role, so it is owed
-    // neither.
-    api.events.on('chat.processEnded', ({ sessionId }) => {
-      linkNotes.forget(sessionId);
-      roleNotes.forget(sessionId);
+    // neither. Heard as the row's `chat.session` turning from running, which chat writes at every process end, one
+    // with no host session id included.
+    const runningRows = new Set<string>();
+    for (const [rowId, session] of chatSessions.all()) {
+      if (session.running) {
+        runningRows.add(rowId);
+      }
+    }
+    const processesHeard = chatSessions.on((rowId, session) => {
+      if (session?.running === true) {
+        runningRows.add(rowId);
+        return;
+      }
+      if (runningRows.delete(rowId)) {
+        linkNotes.forget(rowId);
+        roleNotes.forget(rowId);
+      }
     });
 
     // Recorded on the chain, so a notice heard before the load lands on the loaded lists; a role note's notice belongs
@@ -924,17 +932,15 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       route.changed();
     });
 
-    // Once the load and chat's restore both settle, drops what names a row `sessions.rows` no longer holds, untags each
-    // connected manager, then reconciles every row chat holds.
+    // Once the load and chat's restore both settle, drops what names a row `sessions.rows` no longer holds, a manager's
+    // links with it, then reconciles every row chat holds. A connected manager saved by an earlier run is dropped here:
+    // sessions clears its rows at app start, and a connected session joins with a new id.
     void Promise.all([loaded, chat.restored()]).then(() =>
       queued(() => {
         const kept = keepRows(real, (rowId) => rows.get(rowId) !== undefined);
         if (kept.dropped > 0) {
           commit(kept.state);
           log(`dropped ${kept.dropped} links of rows gone since the last run`);
-        }
-        for (const rowId of Object.keys(real.managers)) {
-          untagConnectedManager(rowId);
         }
         reconcile(true);
       }),
@@ -1040,6 +1046,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         driveActions?.dispose();
         initiativesWatch.dispose();
         controlsHeard.dispose();
+        processesHeard.dispose();
         rowInstructions.dispose();
         managerRulesInstructions.dispose();
         noticeHiding.dispose();

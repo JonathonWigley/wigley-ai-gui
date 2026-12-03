@@ -1078,7 +1078,15 @@ describe('managersMainPart', () => {
     expect(part.lines()).toEqual(test.lines);
   });
 
-  it.each([
+  // Breaks if a saved entry naming a row `sessions.rows` no longer holds survives the load, or a gone manager's live
+  // worker keeps its link: how a connected manager saved by an earlier run goes, since sessions clears rows at start.
+  it.each<{
+    given: string;
+    rows: string[];
+    file: ManagersState;
+    state: ManagersState;
+    dropped?: number;
+  }>([
     {
       given: 'a manager, its row gone',
       rows: ['r1'],
@@ -1087,6 +1095,16 @@ describe('managersMainPart', () => {
         workers: {},
       },
       state: EMPTY_MANAGERS_STATE,
+    },
+    {
+      given: 'a gone manager, its live worker released',
+      rows: ['w'],
+      file: {
+        managers: { gone: { answersForms: false, workerRules: '' } },
+        workers: { w: 'gone' },
+      },
+      state: EMPTY_MANAGERS_STATE,
+      dropped: 2,
     },
     {
       given: "a connected worker's link, its row gone",
@@ -1112,7 +1130,9 @@ describe('managersMainPart', () => {
 
     expect({ slot: part.slot(), lines: part.lines() }).toEqual({
       slot: test.state,
-      lines: ['dropped 1 links of rows gone since the last run'],
+      lines: [
+        `dropped ${test.dropped ?? 1} links of rows gone since the last run`,
+      ],
     });
     expect(savedState(await part.fileAfterStop())).toEqual(test.state);
   });
@@ -1791,6 +1811,10 @@ describe('managersMainPart', () => {
       connected: test.connected,
     });
     await flush();
+    if (test.connected !== undefined) {
+      part.restored.resolve();
+      await flush();
+    }
     await part.enterDemo();
     const before = part.slot();
 
@@ -1942,55 +1966,22 @@ describe('managersMainPart', () => {
     }).toEqual({ slot: test.state, roleOfM: test.roleOfM, intoTurn: [] });
   });
 
-  // Breaks if a connected manager saved in `managers.json`, or one whose session joins after the load, keeps its
-  // entry or its workers, or a session chat owns is untagged at its connect.
-  it.each<{
-    given: string;
-    run: (part: Part) => Promise<unknown>;
-    state: ManagersState;
-    lines: string[];
-  }>([
-    {
-      given: 'a connected manager at the load',
-      run: async (part) => {
-        part.restored.resolve();
-        await flush();
-      },
-      state: EMPTY_MANAGERS_STATE,
-      lines: ['manager untagged: Docs, released 1'],
-    },
-    {
-      given: 'a connected manager whose session joins',
-      run: (part) =>
-        part.emit('sessions.connected', { id: 'm', info: {}, owned: false }),
-      state: EMPTY_MANAGERS_STATE,
-      lines: ['manager untagged: Docs, released 1'],
-    },
-    {
-      given: 'a session chat owns joining',
-      run: (part) =>
-        part.emit('sessions.connected', { id: 'm', info: {}, owned: true }),
-      state: LINKED,
-      lines: [],
-    },
-  ])('connectedManager_Untagged: $given', async (test) => {
-    const part = await startPart({
-      rows: ROWS,
-      file: JSON.stringify(LINKED),
-      connected: ['m'],
-    });
+  // Breaks if a toggle heard before chat's restore settles refuses a row chat has not written yet as connected.
+  it('toggle_BeforeRestore_WaitsForTheRow', async () => {
+    const part = await startPart({ rows: ROWS, connected: ['p'] });
+
+    const toggled = part.call('toggleManager', 'p');
     await flush();
+    part.chatSessions.set('p', {
+      running: false,
+      activity: 'idle',
+    } as ChatSessionInfo);
+    part.restored.resolve();
+    await toggled;
 
-    await test.run(part);
-
-    expect({
-      slot: part.slot(),
-      lines: part.lines(),
-      released: part.released().events,
-    }).toEqual({
-      slot: test.state,
-      lines: test.lines,
-      released: test.lines.length === 0 ? [] : [expect.anything()],
+    expect(part.slot()).toEqual({
+      managers: { p: { answersForms: false, workerRules: '' } },
+      workers: {},
     });
   });
 
@@ -2093,12 +2084,19 @@ describe('managersMainPart', () => {
   });
 
   // Breaks if a role or link note owed to a row, idle or bounced from its running turn, outlives the row's process
-  // end, whose next process start carries the role and the note.
+  // end, whose next process start carries the role and the note, one with no host session id included.
   it.each<{
     given: string;
     activity: 'idle' | 'working';
     tag: (part: Part) => Promise<unknown>;
+    hostSessionId?: null;
   }>([
+    {
+      given: 'a role note owed to an idle row whose process had no host id',
+      activity: 'idle',
+      tag: (part) => part.call('toggleManager', 'p'),
+      hostSessionId: null,
+    },
     {
       given: 'a role note owed to an idle row',
       activity: 'idle',
@@ -2125,7 +2123,7 @@ describe('managersMainPart', () => {
         await part.call('attach', 'p', 'm');
       },
     },
-  ])('processEnded_DropsWhatIsOwed: $given', async (test) => {
+  ])('processEnd_DropsWhatIsOwed: $given', async (test) => {
     const part = await startPart({ rows: ROWS, pinnedRules: true });
     part.chatSessions.set('p', {
       running: true,
@@ -2136,13 +2134,20 @@ describe('managersMainPart', () => {
     await test.tag(part);
     await flush();
     part.setJoinsTurns(true);
-    await part.emit('chat.processEnded', {
-      sessionId: 'p',
-      hostSessionId: 'host-p',
-      reason: 'clean',
-      code: 0,
-      error: null,
-    });
+    // As chat ends a process: the slot first, the event only for a process that had a host session id.
+    part.chatSessions.set('p', {
+      running: false,
+      activity: 'idle',
+    } as ChatSessionInfo);
+    if (test.hostSessionId !== null) {
+      await part.emit('chat.processEnded', {
+        sessionId: 'p',
+        hostSessionId: 'host-p',
+        reason: 'clean',
+        code: 0,
+        error: null,
+      });
+    }
     await part.emit('chat.turnStarted', { sessionId: 'p', turn: 1 });
 
     expect({ intoTurn: part.intoTurn, owed: part.sendPrefix('p') }).toEqual({

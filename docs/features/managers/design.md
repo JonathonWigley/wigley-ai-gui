@@ -46,9 +46,10 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
   prompt's Role step, or passing it to `start_session`, starts the session as a manager. Main keeps the managers
   record in line with the roles: at each role change, at a session's open, once chat's restore settles, and when the
   setting changes. A manager saved before roles existed, with no role, takes the setting's role and keeps its workers.
-  A connected (terminal) session has no chat role, so it is never a manager: the tag command refuses it, and one
-  saved as a manager is untagged once chat's restore settles, or when it joins later, its workers released. Untagging
-  ends every link to it.
+  A connected (terminal) session has no chat role, so it is never a manager: the tag command refuses it, waiting
+  first for chat's restore when chat has not written the row yet. One saved as a manager by an earlier run is
+  dropped once chat's restore settles, with every row `sessions.rows` no longer holds, its workers released: sessions
+  clears its rows at app start, and a connected session joins with a new id. Untagging ends every link to it.
 - **The role note**: a row tagged or untagged mid-session while its process runs is told once, in its running turn at
   once, else as its next turn starts, never by a message that wakes it. The note is a `note` notice from Managers,
   which a manager row hides and which is never recorded in the manager's notifications. The tag's note carries the

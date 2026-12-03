@@ -67,8 +67,9 @@ Chat settings:
 - The manager tag is the row's role: the managers plugin's `role` setting (default `manager`) names the role that
   makes a row a manager. Picking that role at start, `start_session` with it, and `managers.toggleManager` all set
   it; untagging sets `defaultRole`. One record holds the tag: the row's role. A connected (terminal) row has no chat
-  role, so it is never a manager: the toggle refuses it, and one saved as a manager before roles is untagged at the
-  load, its workers released.
+  role, so it is never a manager: the toggle refuses it. One saved as a manager by an earlier run is dropped at the
+  load, its workers released, since sessions clears its rows at app start and a connected session joins with a new
+  id.
 - The app pins its own manager rules on every manager row, so a clone of the app ships complete manager behaviour on
   any harness it runs:
   - `agent-plugin/rules/manager.md` is the managers' procedure, which was the `auri:managing-workers` skill, written
