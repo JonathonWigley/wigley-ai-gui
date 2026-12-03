@@ -190,10 +190,6 @@ function createForms(
     chat,
     chatSessions: api.state.read(chatSessionSlot),
     held,
-    onTurnFinished: (listener) =>
-      api.events.on('chat.turnFinished', ({ sessionId, turn }) =>
-        listener(sessionId, turn),
-      ),
     holds: () => agentsService,
     kinds,
     randomHex: services.randomHex,

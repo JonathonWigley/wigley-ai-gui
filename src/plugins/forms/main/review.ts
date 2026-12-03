@@ -221,14 +221,12 @@ export function reviewNotice(
   };
 }
 
-// One held round or held answers: its owner, the session it is held for, its
-// stop, and the turn of that session that took its hand-off in, null until
-// the hand-off settles.
+// One held round or held answers: its owner, the session it is held for, and
+// its stop.
 interface Hold {
   ownerSessionId: string;
   presentIn: string;
   stop: HoldStop;
-  turn: number | null;
 }
 
 // Forms' review hold: the agents' service's routing over sessions' presenter
@@ -236,17 +234,18 @@ interface Hold {
 // route reviews and the presenting session has a chat profile and its process
 // runs; each held round or held answers go into `held` under its owner with
 // their stop, and the presenting session gets that stop's hand-off message
-// by `sendForReview`, with its `reviewNotice`. A presenting session whose
-// process stops releases every hold it presents; a turn end of it releases
-// each hold whose hand-off that turn took in, and a hand-off that no turn took
-// in, or whose turn already ended, releases its hold at once. A released round
-// shows in the presenting session's popup with the draft it opened with, and
-// released answers go to the owner's waiting call unchanged. `presenter` wraps
-// the service's presenter: a round leaves `held` when it shows or closes, and
-// a routed round the user submits whose answers are not held sends the
-// presenting session the answer copy, with its notice. A release that throws
-// logs and leaves the other holds to release. `held` starts empty; `holds` is
-// read only when a hand-off settles or a turn ends.
+// by `sendForReview`, with its `reviewNotice`. A hold ends on a review tool,
+// on the process stop of the presenting session, which releases every hold it
+// presents, or on a hand-off that was not sent or that no turn took in, which
+// releases its hold at once; a hand-off a turn took in writes that turn into
+// its `held` entry's `handedOffTurn`. A released round shows in the presenting
+// session's popup with the draft it opened with, and released answers go to
+// the owner's waiting call unchanged. `presenter` wraps the service's
+// presenter: a round leaves `held` when it shows or closes, and a routed round
+// the user submits whose answers are not held sends the presenting session
+// the answer copy, with its notice. A release that throws logs and leaves the
+// other holds to release. `held` starts empty; `holds` is read only when a
+// hand-off settles.
 export function createReviewHold(deps: {
   sessions: Pick<
     SessionsMainExports,
@@ -255,10 +254,6 @@ export function createReviewHold(deps: {
   chat: Pick<ChatMainExports, 'profileOf' | 'send' | 'sendForReview'>;
   chatSessions: KeyedSlotReader<ChatSessionInfo>;
   held: KeyedSlotWriter<readonly HeldRound[]>;
-  // chat's `turnFinished` with the number of the turn it ends.
-  onTurnFinished(
-    listener: (sessionId: string, turn: number) => void,
-  ): Disposable;
   holds(): AgentFormHolds<Round, FormBody>;
   kinds: () => readonly MainItemKind[];
   randomHex: () => string;
@@ -272,9 +267,6 @@ export function createReviewHold(deps: {
 } & Disposable {
   const { sessions, chat, chatSessions, log } = deps;
   const holds = new Map<string, Hold>();
-  // Presenting session → the turn that last finished in it, while its process
-  // runs.
-  const lastFinishedTurn = new Map<string, number>();
   const listeners = new Set<() => void>();
   const running = new Map<string, boolean>();
   // Names this forms start in its notice ids, which chat keeps across a forms
@@ -369,11 +361,15 @@ export function createReviewHold(deps: {
           release(formId, hold);
           return;
         }
-        hold.turn = turn;
-        const hasTurnEnded = turn <= (lastFinishedTurn.get(presentIn) ?? 0);
-        if (hasTurnEnded) {
-          release(formId, hold);
-        }
+        const owner = hold.ownerSessionId;
+        deps.held.set(
+          owner,
+          (deps.held.get(owner) ?? []).map((round) =>
+            round.roundId === formId
+              ? { ...round, handedOffTurn: turn }
+              : round,
+          ),
+        );
       },
       (error: unknown) => {
         log(`review hand-off not sent to ${presentIn}: ${errorText(error)}`);
@@ -405,14 +401,15 @@ export function createReviewHold(deps: {
       ...(deps.held.get(owner) ?? []).filter(
         (round) => round.roundId !== form.formId,
       ),
-      { roundId: form.formId, presentIn, stop },
+      {
+        roundId: form.formId,
+        presentIn,
+        stop,
+        heading: form.form.heading,
+        handedOffTurn: null,
+      },
     ]);
-    const hold: Hold = {
-      ownerSessionId: owner,
-      presentIn,
-      stop,
-      turn: null,
-    };
+    const hold: Hold = { ownerSessionId: owner, presentIn, stop };
     holds.set(form.formId, hold);
     const title = ownerTitle(sessions, owner);
     const text = write({
@@ -501,19 +498,7 @@ export function createReviewHold(deps: {
       } else {
         running.set(key, isNowRunning);
       }
-      if (!isNowRunning) {
-        lastFinishedTurn.delete(key);
-      }
       holdChanged();
-    }),
-    deps.onTurnFinished((sessionId, turn) => {
-      lastFinishedTurn.set(sessionId, turn);
-      const ended = [...holds].filter(
-        ([, hold]) => hold.presentIn === sessionId && hold.turn === turn,
-      );
-      for (const [formId, hold] of ended) {
-        release(formId, hold);
-      }
     }),
   ];
 

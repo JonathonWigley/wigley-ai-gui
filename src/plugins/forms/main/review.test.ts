@@ -435,16 +435,16 @@ const OWNER = 'row-w';
 const PRESENT_IN = 'row-mgr';
 
 // A review hold over one route from OWNER to PRESENT_IN whose hand-offs each
-// resolve with turn 1, over `service`'s holds; `notices` records each
-// hand-off's notice id, `presented` each form `present` showed.
+// resolve with `reviewTurn`'s turn, over `service`'s holds; `notices` records
+// each hand-off's notice id, `presented` each form `present` showed.
 function reviewHoldOf(
   service: Partial<AgentFormHolds<Round, FormBody>>,
   startHex = 'run1',
+  reviewTurn: () => Promise<number | null> = () => Promise.resolve(1),
 ) {
   const held = new Map<string, readonly HeldRound[]>();
   const notices: string[] = [];
   const logs: string[] = [];
-  let turnFinished: (sessionId: string, turn: number) => void = () => undefined;
   const route: PresenterRoute = {
     presentIn: PRESENT_IN,
     reviews: true,
@@ -472,7 +472,7 @@ function reviewHoldOf(
       send: () => Promise.resolve(),
       sendForReview: (_sessionId: string, message: UserMessage) => {
         notices.push(message.notice?.id ?? '');
-        return Promise.resolve(1);
+        return reviewTurn();
       },
     } as unknown as Pick<
       ChatMainExports,
@@ -493,10 +493,6 @@ function reviewHoldOf(
         held.delete(key);
       },
       dispose() {},
-    },
-    onTurnFinished: (listener) => {
-      turnFinished = listener;
-      return { dispose() {} };
     },
     holds: () => holds,
     kinds: () => BUILT_IN_KINDS,
@@ -524,7 +520,6 @@ function reviewHoldOf(
     logs,
     holdRound,
     holdAnswers,
-    endTurn: (turn: number) => turnFinished(PRESENT_IN, turn),
   };
 }
 
@@ -547,27 +542,31 @@ describe('createReviewHold', () => {
     expect(second.notices).toEqual(['form:f-1:before-user:bbbb-1']);
   });
 
-  // Breaks if a release that throws escapes the turn end and leaves the
-  // later holds of that turn held.
+  // Breaks if a release that throws escapes unlogged, keeps its `held` entry,
+  // or stops the next hold's release.
   it('release_Throws_LogsAndReleasesTheNextHold', async () => {
     const presented: string[] = [];
-    const hold = reviewHoldOf({
-      present: (formId) => {
-        if (formId === 'f-1') {
-          throw new Error('boom');
-        }
-        presented.push(formId);
-        return 'shown';
+    const hold = reviewHoldOf(
+      {
+        present: (formId) => {
+          if (formId === 'f-1') {
+            throw new Error('boom');
+          }
+          presented.push(formId);
+          return 'shown';
+        },
       },
-    });
+      'run1',
+      () => Promise.resolve(null),
+    );
     hold.holdRound('f-1');
     hold.holdRound('f-2');
     await settle();
 
-    hold.endTurn(1);
-
     expect(presented).toEqual(['f-2']);
-    expect(hold.logs).toEqual(['review release of f-1 failed: boom']);
+    expect(
+      hold.logs.filter((line) => line.startsWith('review release')),
+    ).toEqual(['review release of f-1 failed: boom']);
     expect(
       (hold.held.get(OWNER) ?? []).map((round) => round.roundId),
     ).not.toContain('f-1');
@@ -591,7 +590,15 @@ describe('createReviewHold', () => {
       service: { releaseAnswers: () => 'not-held' as const },
     },
   ])('release_NotHeld_LeavesTheHold: $case', async ({ stop, service }) => {
-    const hold = reviewHoldOf(service);
+    let dropHandOff: () => void = () => undefined;
+    const hold = reviewHoldOf(
+      service,
+      'run1',
+      () =>
+        new Promise((resolve) => {
+          dropHandOff = () => resolve(null);
+        }),
+    );
     if (stop === 'before-user') {
       hold.holdRound('f-1');
     } else {
@@ -600,10 +607,13 @@ describe('createReviewHold', () => {
     await settle();
     expect(hold.held.get(OWNER)).toHaveLength(1);
 
-    hold.endTurn(1);
+    dropHandOff();
+    await settle();
 
     expect(hold.held.has(OWNER)).toBe(false);
-    expect(hold.logs).toEqual([]);
+    expect(
+      hold.logs.filter((line) => line.startsWith('review release')),
+    ).toEqual([]);
   });
 
   // Breaks if a form held again after a return reuses its first hand-off's

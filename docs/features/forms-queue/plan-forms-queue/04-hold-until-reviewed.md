@@ -1,6 +1,6 @@
 # 04 — Hold without the turn-end release
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · changes the lifecycle of an async hold that races the hand-off send, and widens a shared slot type another task consumes
 Wave: 2 · Depends on: 01 (the tab strip render gets the user's sign-off before the rest is built)

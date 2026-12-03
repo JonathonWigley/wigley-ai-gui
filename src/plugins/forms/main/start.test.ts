@@ -1253,15 +1253,22 @@ function formNotice(
 
 describe('presenter route', () => {
   it('heldRound_RunningPresenter_SendsHandOffAndShowsNothing', async () => {
-    const routed = startRouted();
+    const handOff = lateTurn();
+    const routed = startRouted({ reviewTurns: [handOff.turn] });
 
     callAskRound(routed.worker);
     await flush();
 
     const roundId = heldRoundId(routed);
+    const entry = {
+      roundId,
+      presentIn: PRESENTER,
+      stop: 'before-user',
+      heading: 'Pick a name',
+    };
     expect(shownIn(routed)).toEqual([]);
     expect(routed.held.get(WORKER)).toEqual([
-      { roundId, presentIn: PRESENTER, stop: 'before-user' },
+      { ...entry, handedOffTurn: null },
     ]);
     expect(routed.sent.map(({ sessionId, into }) => [sessionId, into])).toEqual(
       [[PRESENTER, true]],
@@ -1273,6 +1280,12 @@ describe('presenter route', () => {
     expect(routed.notices).toEqual([
       { sessionId: PRESENTER, notice: formNotice(roundId, 'before-user', 1) },
     ]);
+
+    handOff.settle(3);
+    await flush();
+
+    expect(routed.held.get(WORKER)).toEqual([{ ...entry, handedOffTurn: 3 }]);
+    expect(shownIn(routed)).toEqual([]);
     await routed.harness.stop();
   });
 
@@ -1503,7 +1516,13 @@ describe('presenter route', () => {
 
       expect(asked.settled()).toBe(false);
       expect(routed.held.get(WORKER)).toEqual([
-        { roundId, presentIn: PRESENTER, stop: 'after-user' },
+        {
+          roundId,
+          presentIn: PRESENTER,
+          stop: 'after-user',
+          heading: 'Pick a name',
+          handedOffTurn: 1,
+        },
       ]);
       expect(handOffs.map(({ sessionId, into }) => [sessionId, into])).toEqual([
         [PRESENTER, true],
@@ -1625,27 +1644,20 @@ describe('presenter route', () => {
     await routed.harness.stop();
   });
 
-  // Breaks if the presenting turn that took the after-user hand-off in ends
-  // and the owner's call still waits on answers nobody looks at, or another
-  // turn's end sends them on.
-  it('answersHeld_TurnEndReleases', async () => {
+  // Breaks if a turn end of the presenting session, the one that took the
+  // after-user hand-off in or another, sends the held answers on unreviewed.
+  it('answersHeld_TurnEnd_StaysHeld', async () => {
     const routed = startRouted({ reviewTurns: [2, 4] });
     const { asked } = await submitHeldAnswers(routed);
 
     endTurn(routed, 3);
-    await flush();
-
-    expect(asked.settled()).toBe(false);
-    expect(routed.held.get(WORKER)).toHaveLength(1);
-
     endTurn(routed, 4);
     await flush();
 
-    expect(payloadOf(await asked.result)).toMatchObject({
-      outcome: 'submitted',
-      answers: [expect.objectContaining({ choice: 2 })],
-    });
-    expect(routed.held.get(WORKER)).toBeUndefined();
+    expect(asked.settled()).toBe(false);
+    expect(routed.held.get(WORKER)).toEqual([
+      expect.objectContaining({ stop: 'after-user', handedOffTurn: 4 }),
+    ]);
     await routed.harness.stop();
   });
 
@@ -2105,23 +2117,21 @@ describe('presenter route', () => {
     await routed.harness.stop();
   });
 
-  // Breaks if a turn end releases a hold it did not carry, or another
-  // worker's hold: the session-wide release.
+  // Breaks if any turn end, the one that took a hand-off in or another,
+  // releases a hold.
   it.each([
     {
       case: 'its turn ends',
       reviewTurns: [3],
       second: 'none' as const,
       endsIn: PRESENTER,
-      shownOwners: [WORKER],
-      heldOwners: [] as string[],
+      heldOwners: [WORKER],
     },
     {
       case: 'an earlier turn ends',
       reviewTurns: [4],
       second: 'none' as const,
       endsIn: PRESENTER,
-      shownOwners: [] as string[],
       heldOwners: [WORKER],
     },
     {
@@ -2129,28 +2139,25 @@ describe('presenter route', () => {
       reviewTurns: [3, 4],
       second: 'round' as const,
       endsIn: PRESENTER,
-      shownOwners: [WORKER],
-      heldOwners: [WORKER_2],
+      heldOwners: [WORKER, WORKER_2],
     },
     {
       case: "another worker's held answers",
       reviewTurns: [3, 2, 4],
       second: 'answers' as const,
       endsIn: PRESENTER,
-      shownOwners: [WORKER],
-      heldOwners: [WORKER_2],
+      heldOwners: [WORKER, WORKER_2],
     },
     {
       case: "another session's turn ends",
       reviewTurns: [3],
       second: 'none' as const,
       endsIn: 'row-other',
-      shownOwners: [] as string[],
       heldOwners: [WORKER],
     },
   ])(
-    'heldRound_TurnEnds_ReleasesOnlyItsOwnHolds: $case',
-    async ({ reviewTurns, second, endsIn, shownOwners, heldOwners }) => {
+    'heldRound_TurnEnds_StaysHeld: $case',
+    async ({ reviewTurns, second, endsIn, heldOwners }) => {
       const routed = startRouted({ reviewTurns });
       callAskRound(routed.worker);
       await flush();
@@ -2171,11 +2178,7 @@ describe('presenter route', () => {
       endTurn(routed, 3, endsIn);
       await flush();
 
-      expect(
-        shownRounds(routed.harness.sent)
-          .slice(shownBefore)
-          .map(({ sessionId, ownerSessionId }) => [sessionId, ownerSessionId]),
-      ).toEqual(shownOwners.map((owner) => [PRESENTER, owner]));
+      expect(shownRounds(routed.harness.sent).slice(shownBefore)).toEqual([]);
       expect(
         [WORKER, WORKER_2].filter(
           (owner) => routed.held.get(owner) !== undefined,
@@ -2186,16 +2189,17 @@ describe('presenter route', () => {
     },
   );
 
-  // Breaks if a hold whose turn already ended, or whose hand-off chat dropped,
-  // waits with no way out, or a hand-off that settles after its form moved on
+  // Breaks if a hand-off that resolves after its turn finished releases its
+  // hold or drops the turn, a hold whose hand-off chat dropped waits with no
+  // way out, or a hand-off that settles after its form moved on writes into or
   // releases the hold that replaced it.
   it.each([
     {
-      case: 'resolved after its turn finished',
+      case: 'resolved after its turn finished stays held',
       movesOnFirst: false,
       settlesWith: 3,
-      shownSessions: [PRESENTER],
-      heldStops: [] as string[],
+      shownSessions: [] as string[],
+      held: [['before-user', 3]] as [string, number | null][],
       logged: (): string | null => null,
     },
     {
@@ -2203,7 +2207,7 @@ describe('presenter route', () => {
       movesOnFirst: false,
       settlesWith: null,
       shownSessions: [PRESENTER],
-      heldStops: [] as string[],
+      held: [] as [string, number | null][],
       logged: (roundId: string): string | null =>
         `review hand-off to ${PRESENTER} not taken in: ${roundId} released`,
     },
@@ -2212,7 +2216,7 @@ describe('presenter route', () => {
       movesOnFirst: false,
       settlesWith: new Error('chat gone'),
       shownSessions: [PRESENTER],
-      heldStops: [] as string[],
+      held: [] as [string, number | null][],
       logged: (): string | null =>
         `review hand-off not sent to ${PRESENTER}: chat gone`,
     },
@@ -2221,12 +2225,12 @@ describe('presenter route', () => {
       movesOnFirst: true,
       settlesWith: 3,
       shownSessions: [] as string[],
-      heldStops: ['after-user'],
+      held: [['after-user', 5]] as [string, number | null][],
       logged: (): string | null => null,
     },
   ])(
-    'heldRound_HandOffSettlesLate_ReleasesAtOnce: $case',
-    async ({ movesOnFirst, settlesWith, shownSessions, heldStops, logged }) => {
+    'heldRound_HandOffSettlesLate_KeepsTurnOrReleases: $case',
+    async ({ movesOnFirst, settlesWith, shownSessions, held, logged }) => {
       const handOff = lateTurn();
       const routed = startRouted({ reviewTurns: [handOff.turn, 5] });
       let roundId: string;
@@ -2249,9 +2253,11 @@ describe('presenter route', () => {
           .slice(shownBefore)
           .map(({ sessionId }) => sessionId),
       ).toEqual(shownSessions);
-      expect(routed.held.get(WORKER)?.map(({ stop }) => stop) ?? []).toEqual(
-        heldStops,
-      );
+      expect(
+        routed.held
+          .get(WORKER)
+          ?.map(({ stop, handedOffTurn }) => [stop, handedOffTurn]) ?? [],
+      ).toEqual(held);
       const expectedLog = logged(roundId);
       expect(
         routed.harness.logs
@@ -2325,7 +2331,13 @@ describe('presenter route', () => {
     await flush();
 
     expect(routed.held.get(WORKER)).toEqual([
-      { roundId, presentIn: 'row-mgr2', stop: 'before-user' },
+      {
+        roundId,
+        presentIn: 'row-mgr2',
+        stop: 'before-user',
+        heading: 'Pick a name',
+        handedOffTurn: 1,
+      },
     ]);
     expect(
       routed.sent

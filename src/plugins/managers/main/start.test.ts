@@ -1722,9 +1722,15 @@ describe('managersMainPart', () => {
     {
       given: 'a round it reviews moves it to reviewing',
       run: (part) =>
-        part.state
-          .publish(formsHeldSlot)
-          .set('w', [{ roundId: 'r1', presentIn: 'm', stop: 'after-user' }]),
+        part.state.publish(formsHeldSlot).set('w', [
+          {
+            roundId: 'r1',
+            presentIn: 'm',
+            stop: 'after-user',
+            heading: 'Pick a name',
+            handedOffTurn: null,
+          },
+        ]),
       calls: [
         ['m', MANAGING],
         ['m', REVIEWING],
@@ -1733,9 +1739,15 @@ describe('managersMainPart', () => {
     {
       given: 'a held round for another row does not move it',
       run: (part) =>
-        part.state
-          .publish(formsHeldSlot)
-          .set('p', [{ roundId: 'r1', presentIn: 'n', stop: 'before-user' }]),
+        part.state.publish(formsHeldSlot).set('p', [
+          {
+            roundId: 'r1',
+            presentIn: 'n',
+            stop: 'before-user',
+            heading: 'Pick a name',
+            handedOffTurn: null,
+          },
+        ]),
       calls: [['m', MANAGING]],
     },
     {

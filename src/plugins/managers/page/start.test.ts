@@ -280,7 +280,13 @@ describe('managersPagePart', () => {
       managers: { m1: { answersForms: true, workerRules: '' } },
     });
     test.held.set('w1', [
-      { roundId: 'r1', presentIn: 'm1', stop: 'before-user' },
+      {
+        roundId: 'r1',
+        presentIn: 'm1',
+        stop: 'before-user',
+        heading: 'Pick a name',
+        handedOffTurn: null,
+      },
     ]);
     publishClock(test, { totalMs: 0, since: 0 });
     buildLine(test, 'w1');
@@ -613,7 +619,15 @@ describe('managersPagePart', () => {
       test.setRows(['m1', 'w1']);
       test.setState(LINKED);
 
-      test.held.set('w1', [{ roundId: 'r1', presentIn: 'm1', stop }]);
+      test.held.set('w1', [
+        {
+          roundId: 'r1',
+          presentIn: 'm1',
+          stop,
+          heading: 'Pick a name',
+          handedOffTurn: null,
+        },
+      ]);
       const whileHeld = test.activities.get('w1|managers');
       test.held.delete('w1');
 

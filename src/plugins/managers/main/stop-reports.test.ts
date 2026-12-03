@@ -234,6 +234,8 @@ describe('createStopReports', () => {
           roundId: 'round-1',
           presentIn: 'row-m',
           stop: 'before-user' as const,
+          heading: 'Docs audit',
+          handedOffTurn: null,
         },
       ],
       sends: [],

@@ -846,6 +846,10 @@ export interface HeldRound {
   roundId: string;
   presentIn: string;
   stop: 'before-user' | 'after-user';
+  heading: string;
+  // The turn of `presentIn` that took the hand-off in; null until a turn
+  // takes it in.
+  handedOffTurn: number | null;
 }
 
 // The rounds the agents' service holds for review, at either stop, keyed by
