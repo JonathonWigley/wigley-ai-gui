@@ -131,11 +131,14 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
    outside a workflow run, no edit gate or list re-show after a compaction: run `intake task show` when you need the
    list back. This is the manager line in the `workflows-and-checklist` skill.
 6. **What the user owes.** The app's Initiatives section shows the user only the open items that wait on them, so
-   mark each one when it starts waiting and clear it when it stops: `intake update <ledger> <id> --waits answer
-   "<what to answer>"` when a question, form or choice about the item goes to the user, `--waits review "<what to
+   mark each one when it starts waiting and clear it when it stops. Mark it when a question, form or choice about the
+   item goes to the user, and when the user raised a topic that needs their answer, input or review and the
+   conversation moved on without it: `intake update <ledger> <id> --waits answer "<what to answer>"` (or `--waits`
+   on `intake add` when the item owes from the start), `--waits review "<what to
    look at>"` for a render, diff or result to judge, `--waits input "<what to do>"` for an action only the user takes
    (a sign-in, a restart). The text is a few words of what is owed (`which look for Initiatives`); leave it out and
-   the app shows the item's worker instead. Clear it with `--waits none` once the user answers, reviews or acts,
+   the app shows the item's worker instead. Clear it with `--waits none` once the user answers, reviews or acts
+   (`intake close` and `intake drop` clear it too),
    in the same turn as taking the answer in. An item left marked after the user answered tells the user they still
    owe something.
 7. **Parked items** go to the user at each worker finish, with the follow-up suggestions (Follow-ups). A parked item

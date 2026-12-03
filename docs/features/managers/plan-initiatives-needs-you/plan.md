@@ -88,7 +88,10 @@ Decisions (from Work Harness, message #5282, and the agent's Decided notices it 
 - Group order answer, review, input; an empty group is left out; with none, a dim `Nothing needs you` line.
 - `N need you` replaces `N open` on the section summary, the card line and the Manager flow tag.
 - The look: option 1, rows under group heads (Q1, pending the user's pick; `mock.md` holds the spec).
-- Settled by the agent: `--waits none` clears; `--waits` only on `update` (an item starts owing later than its add);
+- From Work Harness's correction (2026-12-03): `--waits` on `add` and `update`; `close` and `drop` clear it; the
+  skill marks a topic the conversation moved on from unresolved. Its "one quiet count line that opens the rest" was
+  superseded by message #5282 (Q4: not shown at all); Parked and Done stay as folds.
+- Settled by the agent: `--waits none` clears (on `update`);
   a title is at most 40 characters; title and waits text are one line (a newline is refused); `show --json` stays
   version 1 with the two fields added (null when unset); `history` prints a waits as `waits=<kind>: <text>`,
   `waits=<kind>` or `waits=none`; an item whose `waits` the app cannot read is skipped and logged, like an unknown

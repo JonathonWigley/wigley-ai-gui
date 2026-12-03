@@ -15,7 +15,12 @@ Produces:  item fields `title` (str or None) and `waits` (`{"kind": str, "text":
 Decisions:
 - Work in the `ai` worktree `/Users/jonathonwigley/Documents/.worktrees/ai-initiatives-needs-you`, branch
   `plan/initiatives-needs-you`.
-- `add` takes `--title <text>`; its add event gains `"title": <text or null>`. An add event with no `title` key (every
+- `add` takes `--title <text>` and `--waits KIND [TEXT]` (same parsing and refusals as `update`, but `none` is refused
+  on `add` with `--waits none takes only update`); its add event gains `"title": <text or null>` and `"waits": <object
+  or null>`. `close` and `drop` events clear the item's waits (`apply_event` sets `waits` None on `close` and `drop`);
+  their event lines gain no field.
+- (Work Harness correction, 2026-12-03: waits settable on add and update, cleared by close.)
+- An add event with no `title` key (every
   event written before this change) loads as `title` None; every item loads with `waits` None.
 - `update` takes `--title <text>` and `--waits KIND [TEXT]` (`nargs="+"`, metavar `KIND [TEXT]`). The update event
   carries `"title": <text>` and/or `"waits": {"kind", "text"}` or `"waits": null` for `none`; `apply_event` applies
@@ -37,10 +42,12 @@ Decisions:
 GIVEN an item updated with `--waits answer "which look"` WHEN `show --json` runs THEN its item holds
 `"waits": {"kind": "answer", "text": "which look"}`
 GIVEN that item WHEN `update --waits none` runs THEN `show --json` holds `"waits": null`
+GIVEN an item with waits set WHEN `close` (or `drop`) runs THEN `show --json` holds `"waits": null` for it
 GIVEN a ledger written before this change WHEN `show --json` runs THEN every item holds `"title": null, "waits": null`
 Tests:     add to the existing cases in `test_intake.py`, following its `IntakeCase` helpers:
 - `Writing.test_title_and_waits_round_trip` — add with `--title`, update `--title`, `--waits review`, `--waits answer
-  "which look"`, `--waits none`; after each, `show --json`'s item fields equal the expected values above.
+  "which look"`, `--waits none`; then add with `--waits input "sign in"` and close it; after each, `show --json`'s item fields equal
+  the expected values above. A row in `test_refusals` for `add --waits none`.
 - rows added to `Writing.test_refusals` for each refusal line above, and the extended "needs at least one" line.
 - rows added to `Writing.test_input_errors` only if argparse rejects a case first (none expected).
 - `Writing.test_event_fields`: the add event holds `title`; the update event holds `waits` as written.
