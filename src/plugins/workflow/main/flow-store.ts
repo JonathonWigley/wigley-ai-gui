@@ -17,9 +17,11 @@ export const FLOWS_FILE = 'flows.json';
 
 // The open sessions' flows, and every flow saved in `flows.json`, keyed by
 // host session id (a row id is fresh on each launch). `load` reads the file
-// once; a flow read from it runs no turn and no subagent, takes the new flow's
-// value for each field it lacks, and sits on the Checklist flow, keeping only
-// its checklist, when it was saved with no workflow or on a retired level id.
+// once; a flow read from it runs no turn and no subagent, holds no task ledger
+// read (the file never holds one), takes the new flow's value for each field it
+// lacks, and sits on the Checklist flow, keeping only its checklist, settled
+// ids and running state, when it was saved with no workflow or on a retired
+// level id.
 // A flow saved on any other workflow keeps it, registered or not. No flow's
 // base is saved: every flow opens with none, and its setter sets it again.
 // `put`, `putKeepingSavedAt`, `rekey`, `drop`, `open` and `forgetFlows` each
@@ -237,7 +239,7 @@ export function createFlowStore(deps: {
 
 function fileFlowOf(flow: SessionFlow): FileFlow {
   const { base: _base, ...fields } = flow;
-  return fields;
+  return { ...fields, taskLedger: null };
 }
 
 // A saved flow with the new flow's value for each field a file written before
@@ -260,6 +262,7 @@ function loadedFlow(saved: FileFlow): SessionFlow {
     ...newFlow(saved.sessionId, saved.projectDir),
     ...fields,
     workflow: workflow ?? CHECKLIST_WORKFLOW_ID,
+    taskLedger: null,
   };
   return workflow === null || RETIRED_WORKFLOW_IDS.has(workflow)
     ? onChecklistFlow(flow)
@@ -277,12 +280,12 @@ const RETIRED_WORKFLOW_IDS: ReadonlySet<string> = new Set([
   'workflow-large',
 ]);
 
-// A new flow on the Checklist flow holding `flow`'s checklist and running
-// state: the run of a retired workflow starts over.
+// A new Checklist flow with `flow`'s checklist, settled ids and running state.
 function onChecklistFlow(flow: SessionFlow): SessionFlow {
   return {
     ...newFlow(flow.sessionId, flow.projectDir),
     checklist: flow.checklist,
+    settledTaskIds: flow.settledTaskIds,
     checklistReported: flow.checklistReported,
     turnRunning: flow.turnRunning,
     runningSubagents: flow.runningSubagents,
@@ -329,6 +332,7 @@ function isFileFlow(value: unknown): value is FileFlow {
     typeof value.turnRunning === 'boolean' &&
     isStringArray(value.runningSubagents) &&
     isMissingOr(value.unclaimedWork, isBoolean) &&
+    isMissingOr(value.settledTaskIds, isStringArray) &&
     isMissingOr(value.checklistReported, isBoolean) &&
     isMissingOr(value.plan, isObjectOrNull) &&
     isMissingOr(value.counters, isCounters) &&
@@ -372,8 +376,14 @@ export function isChecklistItem(value: unknown): value is ChecklistItem {
     isJsonObject(value) &&
     typeof value.text === 'string' &&
     typeof value.done === 'boolean' &&
-    (value.running === undefined || typeof value.running === 'boolean')
+    isMissingOr(value.running, isBoolean) &&
+    isMissingOr(value.id, isString) &&
+    isMissingOr(value.note, isString)
   );
+}
+
+function isString(value: unknown): boolean {
+  return typeof value === 'string';
 }
 
 function isStringOrNull(value: unknown): boolean {

@@ -681,7 +681,7 @@ describe('workflow view over several workflows', () => {
           title: 'Tasks',
           items: [
             { text: 'a', state: 'done' },
-            { text: 'b', state: 'pending' },
+            { text: 'b', state: 'paused' },
           ],
         },
       },
@@ -724,147 +724,83 @@ describe('workflow view over several workflows', () => {
     },
   );
 
-  const RUNNING_STAGE: Partial<PageStage> = {
-    runsTasks: true,
-    status: () => 'running',
-  };
+  const NOT_RUNNING: ChecklistItem = { text: 'b', done: false, running: false };
 
   it.each<{
     name: string;
-    item: ChecklistItem;
-    stage: Partial<PageStage>;
-    state: MarkState;
+    groups: ChecklistItem[][];
+    flow: Partial<SessionFlow>;
+    states: MarkState[];
   }>([
     {
-      name: 'a running item runs while the stage runs',
-      item: { text: 'a', done: false, running: true },
-      stage: RUNNING_STAGE,
-      state: 'running',
+      name: 'a running item in the current group runs while a turn runs',
+      groups: [[{ text: 'a', done: false, running: true }, NOT_RUNNING]],
+      flow: { turnRunning: true },
+      states: ['running', 'pending'],
     },
     {
-      name: 'a running item pauses while the stage pauses',
-      item: { text: 'a', done: false, running: true },
-      stage: { runsTasks: true, status: () => 'paused' },
-      state: 'paused',
+      name: 'a running item pauses while nothing runs',
+      groups: [[{ text: 'a', done: false, running: true }, NOT_RUNNING]],
+      flow: {},
+      states: ['paused', 'pending'],
     },
     {
-      name: 'a running item waits in a stage that runs no tasks',
-      item: { text: 'a', done: false, running: true },
-      stage: { runsTasks: false, status: () => 'running' },
-      state: 'pending',
+      name: 'a running item in a later group runs while a subagent runs',
+      groups: [
+        [{ text: 'a', done: false, running: false }],
+        [{ text: 'b', done: false, running: true }],
+      ],
+      flow: { runningSubagents: ['sub'] },
+      states: ['pending', 'running'],
     },
     {
-      name: 'an item not running waits',
-      item: { text: 'a', done: false, running: false },
-      stage: RUNNING_STAGE,
-      state: 'pending',
-    },
-    {
-      name: 'an item with no flag shows the stage',
-      item: { text: 'a', done: false },
-      stage: RUNNING_STAGE,
-      state: 'running',
+      name: 'an item marked not running waits and the next open item takes the state',
+      groups: [
+        [
+          { text: 'a', done: false, running: false },
+          { text: 'b', done: false },
+        ],
+      ],
+      flow: { turnRunning: true },
+      states: ['pending', 'running'],
     },
     {
       name: 'a done item is done though running',
-      item: { text: 'a', done: true, running: true },
-      stage: RUNNING_STAGE,
-      state: 'done',
+      groups: [[{ text: 'a', done: true, running: true }, NOT_RUNNING]],
+      flow: { turnRunning: true },
+      states: ['done', 'pending'],
     },
-  ])('SidePane_ItemRunning_PicksTheMark ($name)', ({ item, stage, state }) => {
-    const { view, workflows, put } = setUp();
-    const large = stubWorkflow('large', stageOf('build', 'Build', 10, stage), {
-      checklist: () => ({
-        title: 'Plan',
-        checked: 0,
-        total: 2,
-        groups: [
-          {
-            title: 'Wave 1',
-            items: [item, { text: 'b', done: false, running: false }],
-          },
-        ],
-      }),
-    });
-    workflows.push(large.workflow);
-    view
-      .sidePartFor(large.workflow)
-      .build(asHtml(new FakeElement('div')), 'a', NO_SECTION);
-
-    put(flowOf('large'));
-
-    expect(large.sidePanes.at(-1)?.currentGroup?.items).toEqual([
-      { number: 1, text: 'a', state },
-      { number: 2, text: 'b', state: 'pending' },
-    ]);
-  });
-
-  it.each<{ name: string; items: ChecklistItem[]; states: MarkState[] }>([
-    {
-      name: 'an unmarked list runs its first open item',
-      items: [
-        { text: 'a', done: true },
-        { text: 'b', done: false },
-        { text: 'c', done: false },
-      ],
-      states: ['done', 'running', 'pending'],
-    },
-    {
-      name: 'a marked item runs in place of the first open one',
-      items: [
-        { text: 'a', done: false },
-        { text: 'b', done: false, running: true },
-        { text: 'c', done: false },
-      ],
-      states: ['pending', 'running', 'pending'],
-    },
-    {
-      name: 'with none marked, an item marked not running is skipped',
-      items: [
-        { text: 'a', done: false, running: false },
-        { text: 'b', done: false },
-        { text: 'c', done: false },
-      ],
-      states: ['pending', 'running', 'pending'],
-    },
-    {
-      name: 'every marked item runs',
-      items: [
-        { text: 'a', done: false, running: true },
-        { text: 'b', done: false },
-        { text: 'c', done: false, running: true },
-      ],
-      states: ['running', 'pending', 'running'],
-    },
-  ])('SidePane_RunningItems_FollowTheMarks ($name)', ({ items, states }) => {
-    const { view, workflows, put } = setUp();
-    const small = stubWorkflow(
-      'small',
-      stageOf('build', 'Build', 10, RUNNING_STAGE),
-      {
+  ])(
+    'SidePane_ItemRunning_PicksTheMark ($name)',
+    ({ groups, flow, states }) => {
+      const { view, workflows, put } = setUp();
+      const large = stubWorkflow('large', stageOf('build', 'Build', 10), {
         checklist: () => ({
-          title: 'Checklist',
+          title: 'Plan',
           checked: 0,
-          total: items.length,
-          groups: [{ title: 'Tasks', items }],
+          total: groups.flat().length,
+          groups: groups.map((items, index) => ({
+            title: `Wave ${index + 1}`,
+            items,
+          })),
         }),
-      },
-    );
-    workflows.push(small.workflow);
-    view
-      .sidePartFor(small.workflow)
-      .build(asHtml(new FakeElement('div')), 'a', NO_SECTION);
+      });
+      workflows.push(large.workflow);
+      view
+        .sidePartFor(large.workflow)
+        .build(asHtml(new FakeElement('div')), 'a', NO_SECTION);
 
-    put(flowOf('small'));
+      put(flowOf('large', flow));
 
-    const shown = [
-      ...(small.sidePanes.at(-1)?.finishedGroups ?? []),
-      ...(small.sidePanes.at(-1)?.currentGroup === null
-        ? []
-        : [small.sidePanes.at(-1)?.currentGroup]),
-    ].flatMap((group) => group?.items ?? []);
-    expect(shown.map((item) => item.state)).toEqual(states);
-  });
+      const pane = large.sidePanes.at(-1);
+      const shown = [
+        ...(pane?.finishedGroups ?? []),
+        ...(pane?.currentGroup === null ? [] : [pane?.currentGroup]),
+        ...(pane?.laterGroups ?? []),
+      ].flatMap((group) => group?.items ?? []);
+      expect(shown.map((item) => item.state)).toEqual(states);
+    },
+  );
 
   it('HasChecklist_ReadsHasPlan', () => {
     const { view, workflows, put } = setUp();

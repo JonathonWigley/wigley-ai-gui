@@ -201,6 +201,10 @@ export interface ChecklistItem {
   // With no item true, the first open item not false shows the stage's state and
   // the rest show pending.
   running?: boolean;
+  // The item's id in the session's task ledger; left out for a plan task.
+  id?: string;
+  // The ledger item's note.
+  note?: string;
 }
 
 // A base flow another plugin puts a session on over its claimed run: the
@@ -218,9 +222,13 @@ export interface SessionFlow {
   workflow: WorkflowId;
   movedUpFrom: WorkflowId | null;
   stage: StageId;
-  // From `checklistReported`.
+  // The shown list: `taskLedger` less the `settledTaskIds` items; null if empty.
   checklist: readonly ChecklistItem[] | null;
-  // True once a `checklistReported` folded; no claim resets it.
+  // The last ledger read, dropped items left out; null before one. Not saved.
+  taskLedger: readonly ChecklistItem[] | null;
+  // Ids of the ledger's done items at the last claim or clear; not shown.
+  settledTaskIds: readonly string[];
+  // True once a live `tasksChanged` folded; a claim or clear sets it false.
   checklistReported: boolean;
   // The plan capability's; null on another workflow's claim.
   plan: PlanState | null;
@@ -251,8 +259,8 @@ export type WorkflowSignal =
   | { type: 'fileWritten'; path: string }
   // From `set_workflow_step`: the agent says the session moved to this stage.
   | { type: 'stepReported'; step: StageId }
-  // The agent's whole list of work items.
-  | { type: 'checklistReported'; items: readonly ChecklistItem[] }
+  // A ledger read, dropped items left out; `live` is false for a watch's first.
+  | { type: 'tasksChanged'; items: readonly ChecklistItem[]; live: boolean }
   | { type: 'turnStarted' }
   // Also from a sessionEnded of the flow's current host session (a crash
   // mid-turn).
@@ -263,6 +271,8 @@ export type WorkflowSignal =
   | { type: 'subagentFinished'; agentId: string }
   // Resets turnRunning and runningSubagents: a fresh process runs nothing.
   | { type: 'cleared' }
+  // From a `/clear`: settles done ledger items and unsets `checklistReported`.
+  | { type: 'conversationCleared' }
   // From the plan capability: the read plan changed, or its folder holds no
   // plan file.
   | { type: 'planChanged'; progress: PlanProgress }
@@ -311,6 +321,8 @@ export interface MainWorkflow {
   // While this workflow is registered, a live turn with agent work that ends
   // on the Checklist flow marks the flow's `unclaimedWork`. Left out: false.
   flagsUnclaimedWork?: boolean;
+  // False turns off the hook's edit gate, reminder and re-show. Left out: tracked.
+  tracksChecklist?: false;
 }
 
 // A demo sample's whole flow: each field `fields` leaves out takes a new flow's
@@ -327,6 +339,8 @@ export function sampleFlow(
     movedUpFrom: null,
     stage: CHECKLIST_STAGE,
     checklist: null,
+    taskLedger: null,
+    settledTaskIds: [],
     checklistReported: false,
     plan: null,
     counters: {},
@@ -483,9 +497,6 @@ export interface PageStage {
   // What follows the stage's word on the session row's chip, its separator
   // included: ' 3/8'. Left out, nothing follows.
   chipProgress?(flow: SessionFlow): string;
-  // True when the current group's open items draw the stage's status; left out,
-  // they draw `pending`.
-  runsTasks?: boolean;
   // What the session's row says while the stage waits on the user and the flow
   // is not busy, in place of the chip's tag. Left out, the row keeps its other
   // activities and the chip its tag.
@@ -539,20 +550,21 @@ export interface WorkflowObserver {
 // flow in the folder, saved ones included, and tells the observers each open one
 // closed, for a run that closed the folder's sessions; `onMainTurnEnded` hears
 // each main-agent `turnEnded` once main applied it, whether or not the flow
-// changed; `callStepTool` makes a `set_workflow_step` call from the session and
-// `callChecklistTool` a `set_workflow_checklist` call, since the fake harness calls
-// no MCP tool. `addDeclared` enables a declared workflow beside the
-// contributed ones, whatever `workflow.off` lists, until the dispose.
+// changed; `callStepTool` makes a `set_workflow_step` call from the session,
+// since the fake harness calls no MCP tool, and `foldTasks` folds `items` as a
+// live `tasksChanged` and touches the turn's list, since it runs no `intake`.
+// `addDeclared` enables a declared workflow beside the contributed ones,
+// whatever `workflow.off` lists, until the dispose.
 export interface WorkflowSelfTestHooks {
   forgetFlows(projectDir: string): void;
   onMainTurnEnded(listener: (sessionId: string) => void): Disposable;
   callStepTool(sessionId: string, step: string): void;
-  callChecklistTool(sessionId: string, items: readonly ChecklistItem[]): void;
+  foldTasks(sessionId: string, items: readonly ChecklistItem[]): void;
   addDeclared(workflow: DeclaredWorkflow): Disposable;
 }
 
 // The relay hook the `auri` checklist gate asks. Any request line; the reply
-// is `{ reported, open, items }`.
+// is a `ChecklistHookReply`.
 export const CHECKLIST_HOOK = 'workflow.checklist';
 
 // The enabled declared workflows, keyed by qualified id, in workflow order:
@@ -746,9 +758,7 @@ export const workflowPageKey: DependencyKey<
 export const workflowFlowsSlot: KeyedSlotKey<SessionFlow, 'main', 'workflow'> =
   { id: 'workflow.flows', process: 'main', kind: 'keyed' };
 
-// The answer of set_workflow_step, set_workflow_checklist and set_workflow_plan
-// while the app is closed: the call is recorded and replays onto its row when
-// the app adopts the run, and the run carries on headless.
+// The offline answer of the step and plan tools; the call replays on adoption.
 export const WORKFLOW_OFFLINE_ANSWER: OfflineAnswer = {
   result: textResult(
     `Recorded. The app applies it when it opens.\n\n${HEADLESS_NOTE}`,

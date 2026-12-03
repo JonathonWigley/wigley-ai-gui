@@ -31,6 +31,55 @@ changes for the user.
 
 - Session rows no longer show the chatroom's unread badge (`@2`, `3 new`) or the `asks you` activity: unread chatroom posts show only in Chatroom mode and a manager's Worker chat.
 
+## 1.29.0 — 2026-12-03
+
+### Changed
+
+- The turn-end task-list reminder skips a turn that ends while the session's own subagents still run.
+
+## 1.28.2 — 2026-12-03
+
+### Fixed
+
+- A subagent's `intake task` write no longer lands on its main session's task list: the `auri` plugin's checklist hook refuses it, and the subagent leaves the list to the main agent.
+
+## 1.28.1 — 2026-12-02
+
+### Fixed
+
+- A form, primer or audio picker that arrives while the user types in a session's chat box waits hidden in the popup bar instead of taking the focus and the rest of the typing.
+- A risky command's Allow prompt no longer swallows the answers to a form the user finishes while the Allow waits: the agent's next `collect_last_round` returns that form's answers, never the Allow.
+
+## 1.28.0 — 2026-12-02
+
+### Changed
+
+- The turn-end task-list reminder comes only after a turn that did work and left the list unchanged, and names the item in progress.
+- The session task list is an `intake` session ledger the agent writes with `intake task`, and the app draws it; a new task's list carries over the open items, and the edit gate's denial lists them.
+
+### Fixed
+
+- The task list shows the item in progress as running on every step and in every wave.
+- The task list's sent state resets when a workflow claims a new task and on `/clear` (open items carry over), so the edit gate, the turn-end reminder and the re-show after a compaction apply to the new task.
+- In a plan run the turn-end reminder and the re-show after a compaction follow the plan's tasks.
+
+### Removed
+
+- The `runsTasks` stage field in a plugin's `auri.json`: every stage's task list now shows running.
+- The `set_workflow_checklist` tool: the agent writes the session task list with `intake task`.
+
+## 1.27.0 — 2026-12-02
+
+### Added
+
+- Every layout's kit draws Chat's step line (`kit.stepLine`), tool row (`kit.toolRow`) and a read-only forms question card (`kit.questionCard`), and names a step count as Chat does (`kit.stepCount`).
+- Labels has a Read mode: the Read row above the criteria opens the Read queue and a read view of each example with no criterion, read as wrong (`w`) or fine (`f`) with a note, skipped (`s`) and undone (`u`); criterion rows show a `draft` or `parked` Tag and count bad answers by reason.
+
+### Changed
+
+- Labels reads doc-trial's version 2 labels JSON and its Read pass JSON, and the `labels.state` slot counts each criterion's bad answers by reason, its re-confirms and its status.
+- The Labels judge view shows the grading block, the conversation in Chat's look and the answer rows, with bad example (`b`, then a reason `1`–`4`), keep for a re-confirm (`K`), the moments to look at (`Ctrl+h`/`Ctrl+l` or a pin), and what the judge reads folded on `za`.
+
 ## 1.26.0 — 2026-12-02
 
 ### Changed

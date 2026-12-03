@@ -105,6 +105,14 @@ describe('createFlowStore', () => {
       flow: { ...SAVED_H1, checklist: [{ text: 1, done: true }] },
     },
     {
+      name: 'a checklist item id not a string',
+      flow: { ...SAVED_H1, checklist: [{ id: 1, text: 'a', done: true }] },
+    },
+    {
+      name: 'settledTaskIds not a list of strings',
+      flow: { ...SAVED_H1, settledTaskIds: [1] },
+    },
+    {
       name: 'an unclaimedWork not a boolean',
       flow: { ...SAVED_H1, unclaimedWork: 'x' },
     },
@@ -146,6 +154,16 @@ describe('createFlowStore', () => {
       name: 'a field an older app saved',
       flow: { ...SAVED_H1, hasLeftIdle: true } as SessionFlow,
     },
+    {
+      name: 'ledger items and settled task ids',
+      flow: {
+        ...SAVED_H1,
+        checklist: [
+          { id: 'T2', text: 'b', done: false, running: true, note: 'n' },
+        ],
+        settledTaskIds: ['T1'],
+      },
+    },
   ])('Load_ValidFlow_RoundTrips ($name)', async ({ flow }) => {
     const { store } = await loadStore(
       flowsFile([{ hostSessionId: 'h1', flow }]),
@@ -171,6 +189,8 @@ describe('createFlowStore', () => {
       name: 'a saved flow with no declared-workflow fields takes their defaults',
       flow: (({
         checklistReported: _reported,
+        settledTaskIds: _settled,
+        taskLedger: _ledger,
         plan: _plan,
         counters: _counters,
         enteredFrom: _enteredFrom,
@@ -181,6 +201,8 @@ describe('createFlowStore', () => {
         workflow: 'small',
         stage: 'build',
         checklistReported: false,
+        settledTaskIds: [],
+        taskLedger: null,
         plan: null,
         counters: {},
         enteredFrom: null,
@@ -271,6 +293,26 @@ describe('createFlowStore', () => {
       runningSubagents: [],
     });
     expect(logs).toEqual([]);
+  });
+
+  // Breaks if a ledger read reaches flows.json, where a restart would show it.
+  it('TaskLedger_NeverSaved_AndNeverLoaded', async () => {
+    const ledger = [{ id: 'T1', text: 'a', done: false }];
+    const { store, saved } = await loadStore(
+      flowsFile([
+        { hostSessionId: 'h1', flow: { ...SAVED_H1, taskLedger: ledger } },
+      ]),
+    );
+    const opened = store.open('s9', 'h1', '/r');
+
+    store.put({ ...opened, taskLedger: ledger, settledTaskIds: ['T0'] });
+
+    expect(opened.taskLedger).toBeNull();
+    expect(store.get('s9')?.taskLedger).toEqual(ledger);
+    expect((await saved()).flows[0].flow).toMatchObject({
+      taskLedger: null,
+      settledTaskIds: ['T0'],
+    });
   });
 
   it('putRekeyDrop_EachWritesTheEntries_KeepingUnopenedOnes', async () => {

@@ -18,6 +18,7 @@ import type {
 } from '../../sessions/contract';
 import {
   type ActionInput,
+  busyStatus,
   CHECKLIST_WORKFLOW_ID,
   type ChecklistGroup,
   type ChecklistItem,
@@ -43,6 +44,7 @@ import {
   type StripInput,
   type WorkflowId,
 } from '../contract';
+import { runningItems } from '../running-items';
 import {
   MAIN_ACTION,
   SIDE_LIST_CLASS,
@@ -514,9 +516,7 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
     if (checklist === null) {
       return null;
     }
-    const openItemState = stage.runsTasks
-      ? (stage.status(flow) ?? PENDING)
-      : PENDING;
+    const openItemState = busyStatus(flow);
     return {
       ...stripInput(workflow, stage, flow),
       checklistTitle: checklist.title,
@@ -971,10 +971,7 @@ function checklistOf(
     : workflow.checklist(flow);
 }
 
-// The checklist's groups in order: each with every item done is finished, the
-// first other is the current group, whose running items show `openItemState`
-// (`runningItems`), and the rest are later. Each item keeps its number in the
-// whole list, counted from 1 in the groups' order.
+// The groups in order, finished, current or later, with items numbered from 1.
 function partitionedGroups(
   groups: readonly ChecklistGroup[],
   openItemState: MarkState,
@@ -996,24 +993,8 @@ function partitionedGroups(
       .filter(isFinished)
       .map((group) => side(group, PENDING)),
     currentGroup: current === undefined ? null : side(current, openItemState),
-    laterGroups: later.map((group) => side(group, PENDING)),
+    laterGroups: later.map((group) => side(group, openItemState)),
   };
-}
-
-// The open items that run: those marked `running: true`, else the first open
-// item not marked `running: false`, so an unmarked list runs one item at a time.
-function runningItems(
-  groups: readonly ChecklistGroup[],
-): ReadonlySet<ChecklistItem> {
-  const open = groups.flatMap((group) =>
-    group.items.filter((item) => !item.done),
-  );
-  const marked = open.filter((item) => item.running === true);
-  if (marked.length > 0) {
-    return new Set(marked);
-  }
-  const first = open.find((item) => item.running !== false);
-  return new Set(first === undefined ? [] : [first]);
 }
 
 function sideGroup(

@@ -18,6 +18,7 @@ import {
 import { posixPaths } from '../../../shared/paths/posix-paths';
 import { harnessInfo } from '../../../shared/agent-harness-registry.test-support';
 import { createDemoStepRegistry } from '../../../shared/demo-step-registry';
+import { FakeProcesses } from '../../../shared/fake-processes';
 import {
   noCounts,
   type MainPartHarness,
@@ -44,6 +45,7 @@ import {
   type SessionRow,
   sessionsRowsSlot,
   type ToolSession,
+  type TurnRole,
 } from '../../sessions/contract';
 import { sessionRow } from '../../sessions/contract.test-support';
 import {
@@ -76,7 +78,6 @@ import {
 import { newFlow } from '../flow';
 import type { workflowManifest } from '../manifest';
 import { SET_WORKFLOW_PLAN_TOOL } from '../plan/plan-tool';
-import { SET_WORKFLOW_CHECKLIST_TOOL } from './checklist-tool';
 import {
   FAKE_CHAT,
   FAKE_CONTRIBUTIONS,
@@ -89,6 +90,7 @@ import { RUNS_FILE, type RunLogLine } from './run-log';
 import { SESSION_NOTE } from './session-note';
 import { workflowMainPart } from './start';
 import { SET_WORKFLOW_STEP_TOOL } from './step-tool';
+import { TASK_LEDGER_DEBOUNCE_MS } from './task-ledger-watch';
 
 const START = 1_000_000;
 
@@ -99,6 +101,37 @@ type WorkflowHeard = QualifiedEvents<'chat', ChatMainEvents> &
 const FLOWS_PATH = `/data/workflow/${FLOWS_FILE}`;
 
 const settled = () => new Promise((settle) => setImmediate(settle));
+
+const LEDGER_PATH = '/state/sessions/s1.jsonl';
+
+// One item of a session ledger as `intake task show --json` prints it.
+interface LedgerTask {
+  id: string;
+  text: string;
+  state: 'pending' | 'in progress' | 'done' | 'dropped';
+  note?: string;
+}
+
+const T1_PENDING: LedgerTask = { id: 'T1', text: 'a', state: 'pending' };
+const T1_DONE: LedgerTask = { id: 'T1', text: 'a', state: 'done' };
+const T2_PENDING: LedgerTask = { id: 'T2', text: 'b', state: 'pending' };
+
+function exitedZero(stdout: string) {
+  return { code: 0, stdout, stderr: '', timedOut: false };
+}
+
+function shownTasks(tasks: readonly LedgerTask[]): string {
+  return JSON.stringify({
+    version: 1,
+    ledger: 's1',
+    kind: 'session',
+    items: tasks.map((task) => ({
+      note: null,
+      ...task,
+      updated: '2026-12-02T10:00:00Z',
+    })),
+  });
+}
 
 // Git that finds every folder outside a clone, so each plan has one copy.
 const NO_CLONE_GIT = {
@@ -151,20 +184,7 @@ function session(id: string, hostSessionId: string): AgentSession {
   };
 }
 
-// Workflow's main part started over a fake `MainApi`: memory files for its
-// data, hand-moved time, fakes of chat and sessions, and a real store for its slot:
-// `sent` holds each flow the slot's notices carry. `data` is workflow's data folder
-// as the last run left it; `selfTest` starts the part with the self-test on, so its
-// hooks are exported.
-// `setActiveTime` sets the clock chat's fake reports for every session.
-// `project` is the project files the plan capability reads, under git that
-// finds every folder outside a clone; `chatCalls` holds each send and clear
-// chat's fake took; `autoStart` is the starting `workflow.autoStart`, and
-// `sessionLabel` s1's side-bar label.
-// `contributionsFake` is the contributions fake, ready at once unless the test
-// passes its own; `contributions` holds each tool contribution; `pushSettings` replaces the settings and tells the part;
-// `hooks` holds each relay hook handler and `invokeHandlers` each channel
-// handler the part took.
+// Starts workflow's main part over fakes, returning each fake and the hooks it took.
 function startWorkflowPart(
   options: {
     data?: MemoryFiles;
@@ -173,6 +193,7 @@ function startWorkflowPart(
     project?: MemoryFiles;
     autoStart?: (typeof workflowManifest.settings)['autoStart'];
     sessionLabel?: string;
+    turnRoles?: Readonly<Record<string, TurnRole>>;
   } = {},
 ) {
   const contributionsFake = options.contributions ?? fakeContributions();
@@ -204,6 +225,7 @@ function startWorkflowPart(
   let headless = false;
   let launchedHeadless = false;
   const project = options.project ?? createMemoryFiles();
+  const processes = new FakeProcesses();
   const chatCalls: unknown[][] = [];
   const chat: Pick<
     ChatMainExports,
@@ -239,8 +261,9 @@ function startWorkflowPart(
   }[] = [];
   const sessions: Pick<
     SessionsMainExports,
-    'contributeTools' | 'addHookHandler' | 'label'
+    'contributeTools' | 'addHookHandler' | 'label' | 'turnRoleOf'
   > = {
+    turnRoleOf: (appTool) => options.turnRoles?.[appTool] ?? 'work',
     label: (sessionId) =>
       sessionId === 's1' ? (options.sessionLabel ?? null) : null,
     addHookHandler: (name, handler) => {
@@ -287,6 +310,7 @@ function startWorkflowPart(
     },
     services: {
       files: project,
+      processes,
       git: NO_CLONE_GIT,
       log: (line: string) => logged.push(line),
       clock: time.clock,
@@ -377,9 +401,45 @@ function startWorkflowPart(
     await settled();
     return pending;
   };
+  const scriptTasks = (tasks: readonly LedgerTask[]) => {
+    processes.script(
+      'intake',
+      ['task', 'path', '--session', 's1'],
+      exitedZero(`${LEDGER_PATH}\n`),
+    );
+    processes.script(
+      'intake',
+      ['task', 'show', '--session', 's1', '--json'],
+      exitedZero(shownTasks(tasks)),
+    );
+  };
   return {
     data,
     project,
+    processes,
+    scriptTasks,
+    changeTasks: async (tasks: readonly LedgerTask[]) => {
+      scriptTasks(tasks);
+      await project.write(LEDGER_PATH, JSON.stringify(tasks));
+      time.advance(TASK_LEDGER_DEBOUNCE_MS);
+      await settled();
+    },
+    showRuns: () =>
+      processes.runs.filter(({ args }) => args[1] === 'show').length,
+    remind: async () => {
+      const reply = await hooks.get(CHECKLIST_HOOK)?.(session('s1', 'h1'), {
+        mode: 'compact',
+      });
+      return (reply as { remind: boolean } | undefined)?.remind;
+    },
+    foldTasks: async (items: ChecklistItem[]) => {
+      const hooks = exported().selfTestHooks;
+      if (hooks === null) {
+        throw new Error('the part was started without selfTest');
+      }
+      hooks.foldTasks('s1', items);
+      await settled();
+    },
     chatCalls,
     time,
     store,
@@ -416,8 +476,6 @@ function startWorkflowPart(
     contributions,
     callStepTool: (id: string, step: string) =>
       callTool(SET_WORKFLOW_STEP_TOOL, id, { step }),
-    callChecklistTool: (id: string, items: unknown) =>
-      callTool(SET_WORKFLOW_CHECKLIST_TOOL, id, { items }),
     callPlanTool: (id: string, folder: string) =>
       callTool(SET_WORKFLOW_PLAN_TOOL, id, { folder }),
   };
@@ -470,6 +528,16 @@ function skill(name: string, args: string): AgentEvent {
   return { type: 'skillStarted', at: 1, agentId: 'main', skill: name, args };
 }
 
+// The main agent starting an Edit.
+const EDIT_STARTED: Extract<AgentEvent, { type: 'toolStarted' }> = {
+  type: 'toolStarted',
+  at: 1,
+  agentId: 'main',
+  toolUseId: 'e1',
+  tool: 'Edit',
+  summary: '/r/a.ts',
+};
+
 const SAVED_AT = START - 1_000;
 const AFTER_SAVE = START - 500;
 
@@ -511,7 +579,12 @@ function stubWorkflow(fields: Partial<MainWorkflow> = {}): MainWorkflow {
 
 // The part with stub workflows that both take `build` under one stage id and
 // `ship` under their own, only Medium `review`.
-function startSmallAndMedium(options: { data?: MemoryFiles } = {}) {
+function startSmallAndMedium(
+  options: {
+    data?: MemoryFiles;
+    turnRoles?: Readonly<Record<string, TurnRole>>;
+  } = {},
+) {
   const reported = (id: string, reportedAs = id): MainStage => ({
     id,
     order: 0,
@@ -756,52 +829,50 @@ describe('workflowMainPart', () => {
     expect(workflow.lastFlow()?.stage).toBe('build');
   });
 
+  const T1_SHOWN: ChecklistItem = {
+    id: 'T1',
+    text: 'a',
+    done: false,
+    running: false,
+  };
+
   it.each<{
     name: string;
     data?: () => Promise<MemoryFiles>;
     opens: boolean;
     skill: string | null;
-    text: string;
-    pushes: number;
-    checklist: ChecklistItem[] | null;
+    flow: Partial<SessionFlow> | undefined;
   }>([
     {
       name: 'a Small flow',
       opens: true,
       skill: 'x:small',
-      text: 'Checklist set: 0 of 1 done.',
-      pushes: 1,
-      checklist: [{ text: 'a', done: false }],
+      flow: { checklist: [T1_SHOWN], checklistReported: true },
     },
     {
       name: 'a new flow, on the Checklist flow',
       opens: true,
       skill: null,
-      text: 'Checklist set: 0 of 1 done.',
-      pushes: 1,
-      checklist: [{ text: 'a', done: false }],
+      flow: { checklist: [T1_SHOWN], checklistReported: true },
     },
     {
       name: 'no flow',
       opens: false,
       skill: null,
-      text: 'Ignored the checklist: the app holds no flow for this session.',
-      pushes: 0,
-      checklist: null,
+      flow: undefined,
     },
     {
       name: 'a saved workflow nothing registers',
       data: () => savedFlowData({ workflow: 'gone', stage: 'somewhere' }),
       opens: true,
       skill: null,
-      text: 'Checklist set: 0 of 1 done.',
-      pushes: 1,
-      checklist: [{ text: 'a', done: false }],
+      flow: { checklist: [T1_SHOWN], checklistReported: true },
     },
   ])(
-    'ChecklistTool_Flow ($name)',
-    async ({ data, opens, skill: skillName, text, pushes, checklist }) => {
+    'LedgerChange_Flow ($name)',
+    async ({ data, opens, skill: skillName, flow }) => {
       const workflow = startSmallAndMedium({ data: await data?.() });
+      workflow.scriptTasks([]);
       if (opens) {
         await workflow.openS1();
       }
@@ -809,31 +880,128 @@ describe('workflowMainPart', () => {
         await workflow.agentEvent(skill(skillName, ''));
       }
       await settled();
-      const sentBefore = workflow.sent.length;
 
-      const result = await workflow.callChecklistTool('s1', [
-        { text: 'a', done: false },
-      ]);
+      await workflow.changeTasks([T1_PENDING]);
 
-      expect(result.isError).toBeUndefined();
-      expect(result.content[0].text).toBe(text);
-      expect(workflow.sent).toHaveLength(sentBefore + pushes);
-      expect(workflow.lastFlow()?.checklist ?? null).toEqual(checklist);
+      expect(workflow.lastFlow()).toEqual(
+        flow === undefined ? undefined : expect.objectContaining(flow),
+      );
     },
   );
 
-  it('ChecklistTool_Report_StampsTheSave', async () => {
+  it('LedgerOpeningRead_FoldsNotLive', async () => {
     const workflow = startSmallAndMedium();
+    workflow.scriptTasks([T1_PENDING]);
+
     await workflow.openS1();
-    await workflow.agentEvent(skill('x:small', ''));
-    workflow.time.advance(5);
 
-    await workflow.callChecklistTool('s1', [{ text: 'a', done: false }]);
-
-    expect(await workflow.savedAt()).toBe(START + 5);
+    expect(workflow.lastFlow()).toMatchObject({
+      checklist: [T1_SHOWN],
+      checklistReported: false,
+    });
   });
 
-  it('Tools_LaunchedHeadlessTurnedOffBeforeTheFirstCall_OffNoteOnTheFirstResult', async () => {
+  it.each<{
+    name: string;
+    reopen: (workflow: ReturnType<typeof startWorkflowPart>) => Promise<void>;
+    showRuns: number;
+  }>([
+    {
+      name: 'a flow opened again under a new host id',
+      reopen: (workflow) =>
+        workflow.emit('chat.sessionOpened', {
+          sessionId: 's1',
+          profileDir: '~/.c',
+          hostSessionId: 'h2',
+          projectDir: '/r',
+          profile: 'personal',
+          origin: 'new',
+        }),
+      showRuns: 1,
+    },
+    {
+      name: 'an ended session',
+      reopen: (workflow) =>
+        workflow.emit('sessions.ended', { sessionId: 's1' }),
+      showRuns: 0,
+    },
+  ])('LedgerWatch_ReadsOncePerChange ($name)', async ({ reopen, showRuns }) => {
+    const workflow = startSmallAndMedium();
+    workflow.scriptTasks([]);
+    await workflow.openS1();
+    await reopen(workflow);
+    const showRunsBefore = workflow.showRuns();
+
+    await workflow.changeTasks([T1_PENDING]);
+
+    expect(workflow.showRuns() - showRunsBefore).toBe(showRuns);
+  });
+
+  it.each<{ name: string; tool: AgentEvent; remind: boolean }>([
+    { name: 'an edit', tool: EDIT_STARTED, remind: true },
+    {
+      name: 'an app tool sessions gives the reports role',
+      tool: { ...EDIT_STARTED, tool: 'mcp__app__read', appTool: 'read' },
+      remind: false,
+    },
+  ])(
+    'ChecklistHook_RemindsAfterWorkOnAReportedList ($name)',
+    async ({ tool, remind }) => {
+      const workflow = startSmallAndMedium({ turnRoles: { read: 'reports' } });
+      workflow.scriptTasks([]);
+      await workflow.openS1();
+      await workflow.agentEvent(skill('x:small', ''));
+      await workflow.changeTasks([T1_PENDING]);
+      await workflow.agentEvent({ type: 'turnStarted', at: 1 });
+
+      await workflow.agentEvent(tool);
+
+      expect(await workflow.remind()).toBe(remind);
+    },
+  );
+
+  it('LedgerChange_TouchesTheTurnsList', async () => {
+    const workflow = startSmallAndMedium();
+    workflow.scriptTasks([]);
+    await workflow.openS1();
+    await workflow.agentEvent(skill('x:small', ''));
+    await workflow.changeTasks([T1_PENDING]);
+    await workflow.agentEvent({ type: 'turnStarted', at: 1 });
+    await workflow.agentEvent(EDIT_STARTED);
+    expect(await workflow.remind()).toBe(true);
+
+    await workflow.changeTasks([T1_PENDING, T2_PENDING]);
+
+    expect(await workflow.remind()).toBe(false);
+  });
+
+  it('SessionCleared_AfterTheHostIdMoved_CarriesOverTheOpenItems', async () => {
+    const workflow = startSmallAndMedium();
+    workflow.scriptTasks([]);
+    await workflow.openS1();
+    await workflow.agentEvent(skill('x:small', ''));
+    await workflow.changeTasks([T1_DONE, T2_PENDING]);
+
+    await workflow.emit('sessions.hostSessionChanged', session('s1', 'h2'));
+    await workflow.emit('chat.sessionCleared', {
+      sessionId: 's1',
+      oldHostSessionId: 'h1',
+      newHostSessionId: 'h2',
+      projectDir: '/r',
+      profile: 'personal',
+      titles: { user: null, agent: null, firstMessage: 'hi' },
+      sent: true,
+    });
+
+    expect(workflow.lastFlow()).toMatchObject({
+      workflow: 'small',
+      checklist: [{ id: 'T2', text: 'b', done: false, running: false }],
+      settledTaskIds: ['T1'],
+      checklistReported: false,
+    });
+  });
+
+  it('StepTool_LaunchedHeadlessTurnedOffBeforeTheFirstCall_OffNoteOnTheFirstResult', async () => {
     const workflow = startSmallAndMedium();
     workflow.setLaunchedHeadless(true);
     await workflow.openS1();
@@ -841,16 +1009,16 @@ describe('workflowMainPart', () => {
 
     const results = [
       await workflow.callStepTool('s1', 'build'),
-      await workflow.callChecklistTool('s1', [{ text: 'a', done: false }]),
+      await workflow.callStepTool('s1', 'build'),
     ];
 
     expect(results.map((result) => result.content[0].text)).toEqual([
       `Step set to build.\n${HEADLESS_OFF_NOTE}`,
-      'Checklist set: 0 of 1 done.',
+      'Step set to build.',
     ]);
   });
 
-  it('Tools_HeadlessTurnsOff_OffNoteOnTheFirstResultOfEitherTool', async () => {
+  it('StepTool_HeadlessTurnsOff_OffNoteOnTheNextResultOnly', async () => {
     const workflow = startSmallAndMedium();
     await workflow.openS1();
     await workflow.agentEvent(skill('x:small', ''));
@@ -859,16 +1027,14 @@ describe('workflowMainPart', () => {
     workflow.setHeadless(false);
 
     const results = [
-      await workflow.callChecklistTool('s1', [{ text: 'a', done: false }]),
       await workflow.callStepTool('s1', 'build'),
-      await workflow.callChecklistTool('s1', [{ text: 'a', done: false }]),
+      await workflow.callStepTool('s1', 'build'),
     ];
 
     expect(whileOn.content[0].text).toContain(HEADLESS_NOTE);
     expect(results.map((result) => result.content[0].text)).toEqual([
-      `Checklist set: 0 of 1 done.\n${HEADLESS_OFF_NOTE}`,
+      `Step set to build.\n${HEADLESS_OFF_NOTE}`,
       'Step set to build.',
-      'Checklist set: 0 of 1 done.',
     ]);
   });
 
@@ -878,7 +1044,7 @@ describe('workflowMainPart', () => {
     expect(workflow.instructions).toEqual([SESSION_NOTE]);
   });
 
-  it('Start_ContributesBothTools', () => {
+  it('Start_ContributesTheStepTool', () => {
     const workflow = startSmallAndMedium();
 
     expect(
@@ -893,13 +1059,7 @@ describe('workflowMainPart', () => {
           options: {
             mainAgentOnly: true,
             offline: { [SET_WORKFLOW_STEP_TOOL]: WORKFLOW_OFFLINE_ANSWER },
-          },
-        },
-        {
-          tools: [SET_WORKFLOW_CHECKLIST_TOOL],
-          options: {
-            mainAgentOnly: true,
-            offline: { [SET_WORKFLOW_CHECKLIST_TOOL]: WORKFLOW_OFFLINE_ANSWER },
+            turnRoles: { [SET_WORKFLOW_STEP_TOOL]: 'reports' },
           },
         },
       ]),
@@ -949,6 +1109,7 @@ describe('workflowMainPart', () => {
       {
         mainAgentOnly: true,
         offline: { [SET_WORKFLOW_STEP_TOOL]: WORKFLOW_OFFLINE_ANSWER },
+        turnRoles: { [SET_WORKFLOW_STEP_TOOL]: 'reports' },
       },
     ]);
     await workflow.openS1();
@@ -975,7 +1136,7 @@ describe('workflowMainPart', () => {
 
     added.dispose();
 
-    expect(toolNames()).toEqual([SET_WORKFLOW_CHECKLIST_TOOL]);
+    expect(toolNames()).toEqual([]);
   });
 
   it('savedFlowInAStageNoLongerRegistered_OpensAndFoldsWithoutThrowing', async () => {
@@ -1969,7 +2130,7 @@ describe('workflowMainPart › declared workflows', () => {
     const workflow = startWorkflowPart({ selfTest: true });
     addDeclared(workflow, sampleDeclared('small'));
     await workflow.openS1();
-    await workflow.callChecklistTool('s1', [{ text: 'a', done: false }]);
+    await workflow.foldTasks([{ id: 'T1', text: 'a', done: false }]);
     workflow.setActiveTime(activeFor(3000));
     await workflow.agentEvent(skill('wigley:small', ''));
     workflow.setActiveTime(activeFor(5000));
@@ -1995,14 +2156,16 @@ describe('workflowMainPart › declared workflows', () => {
     async ({ claim, step }) => {
       const workflow = startWorkflowPart({ selfTest: true });
       addDeclared(workflow, sampleDeclared('large'));
+      workflow.scriptTasks([]);
       await workflow.openS1();
       if (claim !== null) {
         await workflow.agentEvent(skill(claim, ''));
       }
-      await workflow.callChecklistTool('s1', [
-        { text: 'a', done: true },
-        { text: 'b', done: false },
-      ]);
+      const items = [
+        { id: 'T1', text: 'a', done: true },
+        { id: 'T2', text: 'b', done: false },
+      ];
+      await workflow.foldTasks(items);
 
       const reply = await workflow.hooks.get(CHECKLIST_HOOK)?.(
         session('s1', 'h1'),
@@ -2012,11 +2175,12 @@ describe('workflowMainPart › declared workflows', () => {
       expect(reply).toEqual({
         reported: true,
         open: 1,
-        items: [
-          { text: 'a', done: true },
-          { text: 'b', done: false },
-        ],
+        items,
         step,
+        tracked: true,
+        remind: false,
+        plan: false,
+        running: { id: 'T2', number: 2, text: 'b' },
       });
     },
   );
@@ -2364,5 +2528,43 @@ describe('workflowMainPart › the sample Large', () => {
       unclaimedWork: false,
       workflow: LARGE_ID,
     });
+  });
+
+  it('PlanRun_AfterAnEdit_APlanTickTouchesTheTurnsList', async () => {
+    const workflow = startWithLarge();
+    await workflow.project.write(PLAN_FILE, PLAN);
+    await workflow.openS1();
+    await workflow.agentEvent(skill('wigley:make', PLAN_DIR));
+    await workflow.agentEvent({ type: 'turnStarted', at: 1 });
+    await workflow.agentEvent(EDIT_STARTED);
+    expect(await workflow.remind()).toBe(true);
+
+    await workflow.project.write(
+      PLAN_FILE,
+      PLAN.replace('- [ ] two', '- [x] two'),
+    );
+    await settled();
+
+    expect(workflow.lastFlow()?.plan?.progress?.checked).toBe(2);
+    expect(await workflow.remind()).toBe(false);
+    expect(workflow.lastFlow()).toMatchObject({
+      checklist: null,
+      checklistReported: false,
+    });
+  });
+
+  it('PlanRun_AfterAnEdit_ALedgerChangeLeavesTheReminderDue', async () => {
+    const workflow = startWithLarge();
+    workflow.scriptTasks([]);
+    await workflow.project.write(PLAN_FILE, PLAN);
+    await workflow.openS1();
+    await workflow.agentEvent(skill('wigley:make', PLAN_DIR));
+    await workflow.agentEvent({ type: 'turnStarted', at: 1 });
+    await workflow.agentEvent(EDIT_STARTED);
+
+    await workflow.changeTasks([T1_PENDING]);
+
+    expect(workflow.lastFlow()?.taskLedger).toHaveLength(1);
+    expect(await workflow.remind()).toBe(true);
   });
 });

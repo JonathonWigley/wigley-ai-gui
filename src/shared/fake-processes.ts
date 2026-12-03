@@ -100,6 +100,7 @@ export class FakeProcesses implements ProcessRunner {
     ['unity', { command: 'unity', args: [] }],
     ['intake', { command: 'intake', args: [] }],
     ['shell', { command: '/bin/zsh', args: ['-l'] }],
+    ['intake', { command: 'intake', args: [] }],
   ]);
 
   // What each later `resolveProgram(name)` answers; null finds none.

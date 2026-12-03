@@ -5,6 +5,7 @@ import { callEach } from '../../../shared/call-each';
 import { errorText } from '../../../shared/error-text';
 import {
   blurFocusedElement,
+  holdsTextEntry,
   element,
   moveConnected,
 } from '../../../shared/page/dom';
@@ -135,7 +136,13 @@ interface Frame {
   // The entries the drawn bar holds, newest hidden first; empty while no bar
   // is drawn.
   popupBarEntries: PopupBarEntry[];
+  // The timer ending the user's typing in a text box in the tabs, null while
+  // no key went to one in the last `TYPING_PAUSE_MS`.
+  typingPause: number | null;
 }
+
+// How long after a key in a text box the user still counts as typing.
+const TYPING_PAUSE_MS = 2000;
 
 // One chat pane as the owner places it: its pane tree slot and the session it
 // shows, null for none.
@@ -329,6 +336,15 @@ export function mountSessionTabsView(deps: SessionTabsDeps): SessionTabsView {
     frame.scrolledTabId = null;
   };
 
+  const noteTyping = (frame: Frame) => {
+    if (frame.typingPause !== null) {
+      deps.timers.clear(frame.typingPause);
+    }
+    frame.typingPause = deps.timers.set(() => {
+      frame.typingPause = null;
+    }, TYPING_PAUSE_MS);
+  };
+
   const frameOf = (sessionId: string): Frame => {
     const existing = frames.get(sessionId);
     if (existing !== undefined) {
@@ -374,7 +390,17 @@ export function mountSessionTabsView(deps: SessionTabsDeps): SessionTabsView {
       popups: [],
       popupBar: null,
       popupBarEntries: [],
+      typingPause: null,
     };
+    body.addEventListener(
+      'keydown',
+      (event) => {
+        if (holdsTextEntry(event.target as Element | null)) {
+          noteTyping(created);
+        }
+      },
+      true,
+    );
     frames.set(sessionId, created);
     return created;
   };
@@ -912,6 +938,11 @@ export function mountSessionTabsView(deps: SessionTabsDeps): SessionTabsView {
           () => frame.popupBar?.dispose(),
           () => frame.drawer?.divider.dispose(),
           () => frame.drawer?.part.dispose(),
+          () => {
+            if (frame.typingPause !== null) {
+              deps.timers.clear(frame.typingPause);
+            }
+          },
         ],
         (step) => step(),
       );
@@ -1017,7 +1048,8 @@ export function mountSessionTabsView(deps: SessionTabsDeps): SessionTabsView {
         );
       }
       const isSavedHidden = frame.awaitedHiddenPopupIds.delete(view.id);
-      const isOpen = !(options?.restored === true && isSavedHidden);
+      const isOpen =
+        !(options?.restored === true && isSavedHidden) && !isTypingIn(frame);
       const popup: Popup = {
         view,
         status: '',
@@ -1039,7 +1071,10 @@ export function mountSessionTabsView(deps: SessionTabsDeps): SessionTabsView {
           }
         },
         open() {
-          openPopup(sessionId, popup);
+          const live = livePopup(sessionId, popup);
+          if (live !== undefined && !isTypingIn(live)) {
+            openPopup(sessionId, popup);
+          }
         },
         hide() {
           const live = livePopup(sessionId, popup);
@@ -1239,6 +1274,17 @@ function hiddenPopupIds(frame: Frame): string[] {
     .filter((popup) => !popup.isOpen)
     .map((popup) => popup.view.id);
   return [...hidden, ...frame.awaitedHiddenPopupIds];
+}
+
+// Whether the user is typing in one of the session's tabs: a key went to a
+// text box there within `TYPING_PAUSE_MS`, and a text box there holds focus.
+function isTypingIn(frame: Frame): boolean {
+  const focused = document.activeElement;
+  return (
+    frame.typingPause !== null &&
+    frame.body.contains(focused) &&
+    holdsTextEntry(focused)
+  );
 }
 
 // Takes focus from an element in the frame's tabs, so typing never lands in a

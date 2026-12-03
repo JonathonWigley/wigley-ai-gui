@@ -9,7 +9,7 @@ import { startEngineMainPart } from './engine-fakes.test-support';
 
 const settled = () => new Promise((settle) => setImmediate(settle));
 
-// The real engine with a drive host and a workflow `stub` holding `s1`, at `scope`.
+// The real engine with a drive host and a `stub` workflow holding `s1`.
 async function startEngine() {
   const { engine: part } = startEngineMainPart({ drive: true });
   const engine = part
@@ -68,7 +68,7 @@ describe('workflow drive actions', () => {
   it.each([
     { action: 'reportStep', args: { step: 'build' }, names: 'sessionId' },
     { action: 'reportStep', args: { sessionId: 's1' }, names: 'step' },
-    { action: 'reportChecklist', args: { items: [] }, names: 'sessionId' },
+    { action: 'foldTasks', args: { items: [] }, names: 'sessionId' },
   ])('reportStep_BadArgs $action $names', async ({ action, args, names }) => {
     const { drive } = await startEngine();
 
@@ -79,25 +79,33 @@ describe('workflow drive actions', () => {
     { name: 'no array', items: 'a' },
     { name: 'empty text', items: [{ text: '', done: false }] },
     { name: 'a done of no boolean', items: [{ text: 'a', done: 'yes' }] },
-  ])('reportChecklist_BadItems: $name', async ({ items }) => {
+    { name: 'an id of no string', items: [{ id: 7, text: 'a', done: false }] },
+    {
+      name: 'a note of no string',
+      items: [{ id: 'T1', text: 'a', done: false, note: null }],
+    },
+  ])('foldTasks_BadItems: $name', async ({ items }) => {
     const { engine, drive } = await startEngine();
 
     await expect(
-      drive.run('reportChecklist', { sessionId: 's1', items }),
+      drive.run('foldTasks', { sessionId: 's1', items }),
     ).rejects.toThrow('items');
     expect(engine.flowOf('s1')?.checklist).toBeNull();
   });
 
-  it('reportChecklist_SetsTheList', async () => {
+  it.each([
+    { name: 'set', sessionId: 's1', accepted: true },
+    { name: 'noFlow', sessionId: 's9', accepted: false },
+  ])('foldTasks_$name', async ({ sessionId, accepted }) => {
     const { engine, drive } = await startEngine();
-    const items = [{ text: 'a', done: false }];
+    const items = [
+      { id: 'T1', text: 'a', done: true, running: false },
+      { id: 'T2', text: 'b', done: false, running: true, note: 'n' },
+    ];
 
-    const result = await drive.run('reportChecklist', {
-      sessionId: 's1',
-      items,
-    });
+    const result = await drive.run('foldTasks', { sessionId, items });
 
-    expect(result).toEqual({ accepted: true });
-    expect(engine.flowOf('s1')?.checklist).toEqual(items);
+    expect(result).toEqual({ accepted });
+    expect(engine.flowOf('s1')?.checklist).toEqual(accepted ? items : null);
   });
 });

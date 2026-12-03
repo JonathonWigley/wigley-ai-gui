@@ -71,6 +71,7 @@ import { BUILT_IN_KINDS } from './kinds/formats';
 import { createKindRegistry } from './kinds/registry';
 import {
   ROUND_ANSWER_TOOL,
+  ROUND_COLLECT_TOOL,
   ROUND_OPEN_TOOL,
   ROUND_PASS_TOOL,
   ROUND_RELEASE_TOOL,
@@ -505,7 +506,13 @@ function startOverOrigins(
   const tools = contributeFormsTools({
     sessions,
     tools: () => formsTools(kinds()),
-    options: { offline: { [ROUND_OPEN_TOOL]: ASK_ROUND_OFFLINE } },
+    options: {
+      offline: { [ROUND_OPEN_TOOL]: ASK_ROUND_OFFLINE },
+      turnRoles: {
+        [ROUND_OPEN_TOOL]: 'waitsOnUser',
+        [ROUND_COLLECT_TOOL]: 'waitsOnUser',
+      },
+    },
     startSession: (session) => forms.startSession(session),
     type: roundType,
     log: api.services.log,
@@ -520,6 +527,12 @@ function startOverOrigins(
         [ROUND_ANSWER_TOOL]: REVIEW_OFFLINE,
         [ROUND_RELEASE_TOOL]: REVIEW_OFFLINE,
         [ROUND_RETURN_TOOL]: REVIEW_OFFLINE,
+      },
+      turnRoles: {
+        [ROUND_PASS_TOOL]: 'waitsOnUser',
+        [ROUND_RETURN_TOOL]: 'waitsOnUser',
+        [ROUND_ANSWER_TOOL]: 'reports',
+        [ROUND_RELEASE_TOOL]: 'reports',
       },
     },
   );

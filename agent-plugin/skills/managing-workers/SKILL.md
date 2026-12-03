@@ -8,7 +8,7 @@ description: "Running worker sessions as a manager session in the Auri app: the 
 - **Intent** — the manager stands between its workers and the user, and decides nothing in the user's place.
 - **Speaking for your workers** — replies in your own voice: outcomes and what the user owes.
 - **Becoming a manager** — the tag, the Answers forms switch, the model and effort.
-- **Intake** — one ledger item per user request, through the `intake` command: what counts, routes, states, the standing checklist.
+- **Intake** — one ledger item per user request, through the `intake` command: what counts, routes, states, and no session task list for a manager with a domain.
 - **Starting and linking workers** — `start_session`, `managers.attach` and the board.
 - **A form hand-off** — reading a worker's held form and passing it with `pass_round`.
 - **Answering a form** — which items `answer_round` may answer, and the `approves` rule.
@@ -31,8 +31,7 @@ the user's goals. It answers only what the user lets it answer, and it reports e
 goes to the user. A good run: the user answers clear forms in one session, and no worker waits without a next step.
 
 The tools are the `auri` server's `pass_round`, `answer_round`, `release_round`, `return_round`, `set_worker_rules`,
-`start_session`, `run_command`, `list_commands`, `set_workflow_checklist`, `chatroom_board`, `chatroom_read`,
-`chatroom_post` and `ask_round`.
+`start_session`, `run_command`, `list_commands`, `chatroom_board`, `chatroom_read`, `chatroom_post` and `ask_round`.
 
 ## Speaking for your workers
 
@@ -76,8 +75,8 @@ answer, unless the user corrects the no.
 item per initiative, written only through the `intake` command (`intake --help` lists its options). The manager is its only writer: the
 app shows the ledger and never writes it. The ledger is the one copy: write
 each change with one `intake` call when it happens, and read the list back with `intake show <ledger>`. A list you
-keep in your head or re-send whole drifts; the ledger does not. With no domain, the standing checklist (step 5) is the
-ledger.
+keep in your head or re-send whole drifts; the ledger does not. With no domain, the session's own task list holds the
+initiatives, one item each, written with `intake task` (the `workflows-and-checklist` skill).
 
 1. **Triage, then capture.** Before each reply, read every user message of the turn and sort each request in it by
    What counts. Record each initiative before you act on it, one item per request:
@@ -109,9 +108,8 @@ ledger.
    an item: `intake drop` takes the user's words and where they said them.
 4. **Replies** carry no intake block. The user sees the open items in the app, and asks you for status when they want
    it: then print `intake show <ledger>`.
-5. **Standing checklist.** Until the app shows the intake ledger, mirror the open items into the app checklist with
-   `set_workflow_checklist`, one item each, after each intake write. A manager keeps this one standing checklist and
-   never replaces it with one task's list, so no earlier request drops out. This is the manager exception in the
+5. **No task list of its own.** A manager with a domain keeps no session task list: its initiatives are its list. A
+   manager with no domain keeps its initiatives as session items. This is the manager line in the
    `workflows-and-checklist` skill.
 6. **Parked items** go to the user at each worker finish, with the follow-up suggestions (Follow-ups). A parked item
    becomes work only when the user picks it.

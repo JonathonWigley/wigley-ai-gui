@@ -37,6 +37,7 @@ import {
 import { formsHeldSlot } from '../../forms/contract';
 import {
   type AgentSession,
+  type ContributeToolsOptions,
   NEEDS_YOU_ACTIVITY,
   type PresenterRoute,
   type RowActivitySource,
@@ -253,6 +254,7 @@ async function startPart(options: PartOptions = {}) {
   const contributed: {
     tools: ToolDefinition[];
     start: (session: AgentSession) => ToolSession;
+    options: ContributeToolsOptions | undefined;
   }[] = [];
   let changes = 0;
   const baseCalls: BaseCall[] = [];
@@ -282,8 +284,9 @@ async function startPart(options: PartOptions = {}) {
             contributeTools(
               tools: ToolDefinition[],
               start: (session: AgentSession) => ToolSession,
+              options?: ContributeToolsOptions,
             ) {
-              contributed.push({ tools, start });
+              contributed.push({ tools, start, options });
               return consumer.track({ dispose: () => undefined });
             },
             closeRefusal: () => null,
@@ -414,6 +417,7 @@ async function startPart(options: PartOptions = {}) {
     },
     changes: () => changes,
     baseCalls: () => baseCalls,
+    toolOptions: () => contributed.at(-1)?.options,
     slot: () => slot.get(),
     notifications: () => Object.fromEntries(notificationsSlot.all()),
     // Whether some live hiding reader hides the row's notices.
@@ -1520,6 +1524,16 @@ describe('managersMainPart', () => {
       );
     },
   );
+
+  // Breaks if set_worker_rules loses its reporting mark, so a call counts as the turn's own work.
+  it('start_MarksSetWorkerRulesAsReporting', async () => {
+    const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
+
+    expect(part.toolOptions()).toEqual({
+      mainAgentOnly: true,
+      turnRoles: { set_worker_rules: 'reports' },
+    });
+  });
 
   // Breaks if the tool is not contributed, its rules miss the slot or the file, or its count reads the wrong state.
   it('setWorkerRules_CommitsAndCountsWorkers', async () => {

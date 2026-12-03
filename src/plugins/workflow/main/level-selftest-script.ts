@@ -19,8 +19,7 @@ import {
   type WorkflowSelfTestHooks,
 } from '../contract';
 
-// Sends the fake answers as any other, whose turn end makes the tool call the
-// send asks for, as a real agent would.
+// A send whose turn end folds the step or list, as a real agent's call would.
 const REPORT_SEND_PREFIX = 'fake: report ';
 export const CHECKLIST_SEND = 'fake: checklist';
 const CHECKLIST_ITEMS: readonly ChecklistItem[] = [
@@ -121,7 +120,7 @@ export function levelSelfTestScript(
 
   function callAskedTool(sessionId: string, lastSend: string | undefined) {
     if (lastSend === CHECKLIST_SEND) {
-      hooks.callChecklistTool(sessionId, CHECKLIST_ITEMS);
+      hooks.foldTasks(sessionId, CHECKLIST_ITEMS);
     } else if (lastSend?.startsWith(REPORT_SEND_PREFIX) === true) {
       hooks.callStepTool(sessionId, lastSend.slice(REPORT_SEND_PREFIX.length));
     }

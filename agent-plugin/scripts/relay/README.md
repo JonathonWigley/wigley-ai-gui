@@ -663,7 +663,9 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
   - the checklist hook (`scripts/checklist/hook.py edit|stop|compact`, hook `workflow.checklist` for all three, request
     `{"mode": "<mode>"}`), which reads the reply `{ "reported": bool, "open": int, "items": [{ "text", "done",
     "running"? }], "step": str | null }` (`step` is the stage's `set_workflow_step` name, null on the Checklist flow or a stage with none) and asks only for an app session's main agent (`WIGLEY_SESSION_ROW` set, no `agent_id`).
-    `docs/features/feature-contributions/design.md` § The Checklist flow gives the fields' meaning.
+    `docs/features/feature-contributions/design.md` § The Checklist flow gives the fields' meaning. Its `bash` mode
+    asks no app: it denies a subagent's (`agent_id` set) Bash call that writes with `intake task`, since the
+    subagent's shell inherits the main agent's `WIGLEY_SESSION_ROW`.
   - any later hook, through the same three calls.
 - **Starting the app.** On a tool call with no app reachable and no channel dropped in the
   last 30 s (a call inside those 30 s waits, under App gone mid-call), the relay runs

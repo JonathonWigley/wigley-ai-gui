@@ -611,6 +611,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       {
         mainAgentOnly: true,
         offline: { [SET_HEADLESS_TOOL.name]: SET_HEADLESS_OFFLINE },
+        turnRoles: { [SET_HEADLESS_TOOL.name]: 'reports' },
       },
     );
     const restored = Promise.all([

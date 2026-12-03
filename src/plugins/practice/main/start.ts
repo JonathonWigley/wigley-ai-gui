@@ -118,6 +118,7 @@ export const practiceMainPart: MainPart<typeof practiceManifest> = {
         lastResult: runs.lastResult,
         interviewerSlug: (session) => interviewer.scopeOf(session),
       }),
+      { turnRoles: { [READ_PRACTICE_STATE_TOOL.name]: 'reports' } },
     );
     const reload = () => channel.send('changed', { slug: null });
     const selfTestScript =

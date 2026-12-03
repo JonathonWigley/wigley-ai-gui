@@ -273,7 +273,7 @@ const GALLERY_STEPS: SelfTestStep[] = [
     expect: '[gallery] scrolled the gallery down half a page',
     repeat: {
       until: '[gallery] scrolled the gallery down half a page to the bottom',
-      max: 24,
+      max: 32,
     },
     screenshot: 'gallery-full',
   },
@@ -292,7 +292,7 @@ const GALLERY_STEPS: SelfTestStep[] = [
     expect: '[gallery] scrolled the gallery down half a page',
     repeat: {
       until: '[gallery] scrolled the gallery down half a page to the bottom',
-      max: 24,
+      max: 32,
     },
     screenshot: 'gallery-reduced',
   },

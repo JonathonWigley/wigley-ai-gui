@@ -17,12 +17,6 @@ export interface PlatformInputs {
   isDev: boolean;
 }
 
-// The same on every OS.
-const INTAKE_CANDIDATES: PlatformPrograms['intake'] = [
-  { command: 'intake', args: [] },
-  { command: '~/.local/bin/intake', args: [] },
-];
-
 // Windows names `claude.exe` with its extension, so the lookup never picks an npm `claude.cmd` shim.
 const WINDOWS_PROGRAMS: PlatformPrograms = {
   python: [
@@ -38,11 +32,11 @@ const WINDOWS_PROGRAMS: PlatformPrograms = {
     { command: 'unity', args: [] },
     { command: '~/.unity/bin/unity', args: [] },
   ],
-  intake: INTAKE_CANDIDATES,
   shell: [
     { command: 'pwsh', args: ['-NoLogo'] },
     { command: 'powershell.exe', args: ['-NoLogo'] },
   ],
+  intake: [{ command: 'intake', args: [] }],
 };
 
 const ZSH_LOGIN = { command: '/bin/zsh', args: ['-l'] };
@@ -68,10 +62,13 @@ function posixPrograms(env: NodeJS.ProcessEnv): PlatformPrograms {
       { command: 'unity', args: [] },
       { command: '~/.unity/bin/unity', args: [] },
     ],
-    intake: INTAKE_CANDIDATES,
     shell: hasOtherShell
       ? [{ command: userShell, args: ['-l'] }, ZSH_LOGIN]
       : [ZSH_LOGIN],
+    intake: [
+      { command: 'intake', args: [] },
+      { command: '~/.local/bin/intake', args: [] },
+    ],
   };
 }
 

@@ -30,6 +30,7 @@ import {
 } from '../../sessions/contract';
 import {
   type AudioPickerChannel,
+  COLLECT_AUDIO_PICKER_TOOL,
   MAX_AUDIO_BYTES,
   OPEN_AUDIO_PICKER_TOOL,
   SAVED_PICKERS_FOLDER,
@@ -203,7 +204,13 @@ export const audioPickerMainPart: MainPart<typeof audioPickerManifest> = {
           type.parse,
           services.files,
         ),
-      { offline: { [OPEN_AUDIO_PICKER_TOOL]: OPEN_AUDIO_PICKER_OFFLINE } },
+      {
+        offline: { [OPEN_AUDIO_PICKER_TOOL]: OPEN_AUDIO_PICKER_OFFLINE },
+        turnRoles: {
+          [OPEN_AUDIO_PICKER_TOOL]: 'waitsOnUser',
+          [COLLECT_AUDIO_PICKER_TOOL]: 'waitsOnUser',
+        },
+      },
     );
     // Always resolves: a failed write is logged, and the open that needs the
     // files then fails on them.

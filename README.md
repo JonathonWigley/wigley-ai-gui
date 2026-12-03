@@ -59,6 +59,8 @@ Settings mode: every setting, grouped by plugin, each with its description.
 - The Claude Code CLI (`claude`) on `PATH` or in `~/.local/bin`, or named by the `claude-code.command` setting.
 - Python 3 with the standard library only: the MCP relay, the hooks and the docs index run on it. The
   `programs.python` setting names it when the default lookup does not find it.
+- The `intake` command on `PATH` or in `~/.local/bin`: the app reads
+  each session's task list from its ledger through it. Without it a session's list does not show.
 - git.
 - The `intake` command on `PATH` or in `~/.local/bin`, for a manager session's Initiatives; without it they show none.
 - The GitHub CLI (`gh`), logged in, for the Board's suggested moves from pull requests; without it those suggestions
@@ -268,7 +270,7 @@ Every feature is a plugin in `src/plugins/<id>/`. Settings mode's Plugins sectio
 | `scoped-agents`     | Runs the agent chats a plugin owns per scope, such as Backlog's assistant.                                                                                                                                                                          |
 | `backlog`           | Backlog mode: every repo's follow-ups in one table, their staleness, and chunks started as sessions.                                                                                                                                                |
 | `factory`           | Factory mode: the week's scheduled runs, each factory's findings walked one at a time, and one Apply that carries out the decisions.                                                                                                                |
-| `labels`            | Labels mode: label doc-trial grader examples with keys, with each criterion's progress towards calibration.                                                                                                                                         |
+| `labels`            | Labels mode: label doc-trial grader examples with keys, with each criterion's progress towards calibration, and read examples with no criterion (`w` wrong, `f` fine).                                                                              |
 | `work`              | Slack and Jira work gathered by background worker sessions, with every card action: send, dismiss, snooze, move, accept, start a session.                                                                                                           |
 | `work-inbox`        | Inbox mode: Slack threads sorted by what needs you, with drafts ready to send.                                                                                                                                                                      |
 | `work-board`        | Board mode: your Jira tickets and local tasks in columns, with suggested moves.                                                                                                                                                                     |
@@ -318,7 +320,6 @@ The `auri` server offers these tools to every session, unless the row says other
 | `collect_last_audio_picker` | Re-attaches to the open audio picker, or returns the last finished one.                                                                                                                            |
 | `show_live_view`            | Streams a Unity editor's Game View into the session's Live section.                                                                                                                                |
 | `hide_live_view`            | Stops the Live section's stream.                                                                                                                                                                   |
-| `set_workflow_checklist`    | Sets the session's checklist.                                                                                                                                                                      |
 | `set_workflow_step`         | Sets the session's step in its workflow. Offered while an enabled declared workflow names a step.                                                                                                  |
 | `set_workflow_plan`         | Sets the plan folder the session's run writes. Offered while an enabled workflow uses the plan capability.                                                                                         |
 | `chatroom_post`             | Posts a message in the project's chatroom, or in another project's when it names a session there.                                                                                                  |
@@ -369,8 +370,8 @@ The `auri` plugin's hooks, in `agent-plugin/hooks/hooks.json`. Each runs a Pytho
 | -------------- | -------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------- |
 | `PreToolUse`   | `Edit\|Write\|MultiEdit\|NotebookEdit\|Bash` | `scripts/chatroom/`          | Before an edit or a commit, names another session's claim or uncommitted edits on the same paths. |
 | `PostToolUse`  | `Edit\|Write\|MultiEdit\|NotebookEdit`       | `scripts/chatroom/`          | Reports the touched paths, and says when chatroom messages wait.                                  |
-| `PreToolUse`   | `Edit\|Write\|MultiEdit\|NotebookEdit`       | `scripts/checklist/`         | In an app session, denies the main agent's edit until the session has sent a checklist.           |
-| `Stop`         | —                                            | `scripts/checklist/`         | In an app session, reminds the agent once at turn end while checklist items are open.             |
+| `PreToolUse`   | `Edit\|Write\|MultiEdit\|NotebookEdit`       | `scripts/checklist/`         | In an app session, denies the main agent's edit until the session has written its task list.      |
+| `Stop`         | —                                            | `scripts/checklist/`         | In an app session, reminds the agent after a turn that did work and left open items unchanged.    |
 | `SessionStart` | `compact`                                    | `scripts/checklist/`         | In an app session, shows the last step and checklist again after a compaction.                    |
 | `PreToolUse`   | `AskUserQuestion`                            | `scripts/ask-user-question/` | Denies the call and points the agent at the `auri` server's `ask_round` tool.                     |
 

@@ -362,12 +362,7 @@ function checkStage(
       checkNonEmptyString(stage[field], `${path}.${field}`, reasons);
     }
   }
-  for (const field of [
-    'inStepper',
-    'runsTasks',
-    'finishes',
-    'reopens',
-  ] as const) {
+  for (const field of ['inStepper', 'finishes', 'reopens'] as const) {
     if (stage[field] !== undefined && typeof stage[field] !== 'boolean') {
       reasons.push(`${path}.${field}: not a boolean`);
     }

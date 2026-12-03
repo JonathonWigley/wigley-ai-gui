@@ -735,6 +735,7 @@ export const schedulingMainPart: MainPart<typeof schedulingManifest> = {
     };
     sessions.contributeTools(TASK_TOOLS, startTaskTools(toolDeps), {
       mainAgentOnly: true,
+      turnRoles: { list_scheduled_tasks: 'reports' },
     });
 
     // A re-plan that prepares a launch again reads the host's runs first, so an occurrence the host fired but the

@@ -322,6 +322,10 @@ describe('forms main part', () => {
               replay: false,
             },
           },
+          turnRoles: {
+            ask_round: 'waitsOnUser',
+            collect_last_round: 'waitsOnUser',
+          },
         },
       },
       {
@@ -333,6 +337,12 @@ describe('forms main part', () => {
             answer_round: REVIEW_OFFLINE_ANSWER,
             release_round: REVIEW_OFFLINE_ANSWER,
             return_round: REVIEW_OFFLINE_ANSWER,
+          },
+          turnRoles: {
+            pass_round: 'waitsOnUser',
+            return_round: 'waitsOnUser',
+            answer_round: 'reports',
+            release_round: 'reports',
           },
         },
       },

@@ -1,0 +1,31 @@
+/* A run's one dim summary line (step count, tools, failed count, time). A
+   foldable line's summary is a button that opens the call rows under it. */
+.ui-step-line {
+  font-family: var(--wg-font-ui);
+  font-size: var(--wg-text-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-step-line-summary {
+  color: var(--wg-fg-tertiary);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wg-space-1);
+}
+
+button.ui-step-line-summary {
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-align: left;
+}
+
+.ui-step-line-failed {
+  color: var(--wg-status-error);
+}
+
+.ui-step-line-time {
+  color: var(--wg-fg-tertiary);
+}

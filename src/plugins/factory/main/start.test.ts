@@ -42,6 +42,7 @@ import {
 } from '../../scheduling/contract';
 import {
   type AgentSession,
+  type ContributeToolsOptions,
   type SessionsMainExports,
   sessionsMainKey,
   type ToolSession,
@@ -222,13 +223,16 @@ async function startPart(
     restored: () => Promise.resolve(),
   };
   let toolStart: ((session: AgentSession) => ToolSession) | null = null;
+  let toolOptions: ContributeToolsOptions | undefined;
   let disposedTools = 0;
   const sessions = {
     contributeTools(
       _tools: unknown,
       start: (session: AgentSession) => ToolSession,
+      options?: ContributeToolsOptions,
     ) {
       toolStart = start;
+      toolOptions = options;
       return {
         dispose() {
           disposedTools += 1;
@@ -330,6 +334,7 @@ async function startPart(
     fakes,
     launches,
     disposedTools: () => disposedTools,
+    toolOptions: () => toolOptions,
     toasts: () =>
       harness.sent
         .filter(({ message }) => message === 'toast')
@@ -1134,6 +1139,15 @@ describe('factoryMainPart apply', () => {
 
     expect(part.state()?.apply.phase).toBe(phase);
     expect(part.state()?.apply.steps[1]).toMatchObject(stepB);
+  });
+
+  it('marks report_factory_step a reporting call, so it neither works nor ends a wait', async () => {
+    const part = await startPart();
+
+    expect(part.toolOptions()?.turnRoles).toEqual({
+      report_factory_step: 'reports',
+    });
+    await part.harness.stop();
   });
 
   it('stops offering report_factory_step on stop', async () => {

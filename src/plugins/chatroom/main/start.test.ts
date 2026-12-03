@@ -313,7 +313,15 @@ describe('chatroomMainPart', () => {
           'chatroom_claim',
           'chatroom_release',
         ],
-        undefined,
+        {
+          turnRoles: {
+            chatroom_read: 'reports',
+            chatroom_post: 'reports',
+            chatroom_board: 'reports',
+            chatroom_claim: 'reports',
+            chatroom_release: 'reports',
+          },
+        },
       ],
     ]);
     expect([...hooks.keys()]).toEqual([HOOK_PRE, HOOK_POST]);

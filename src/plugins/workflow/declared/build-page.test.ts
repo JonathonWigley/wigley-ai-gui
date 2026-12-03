@@ -119,7 +119,6 @@ describe('buildPageWorkflow › Small', () => {
 
     expect(build.statusProgress?.(smallFlow())).toBe(' 1/3');
     expect(build.chipProgress?.(smallFlow())).toBe(' 1/3');
-    expect(build.runsTasks).toBe(true);
   });
 
   it('Answered_HasItsUnseenActivity', () => {

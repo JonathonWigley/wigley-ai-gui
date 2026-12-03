@@ -24,6 +24,7 @@ import {
   type ToolDefinition,
   type ToolResult,
   type ToolSession,
+  type TurnRole,
   textResult,
 } from '../contract';
 import { normalizedTitle, titleProblem } from '../session-title';
@@ -285,6 +286,20 @@ function unknownToolError(entry: SessionEntry, name: string): Error {
   );
 }
 
+function requireListedTools(
+  label: string,
+  byTool: Readonly<Record<string, unknown>>,
+  listed: ReadonlySet<string>,
+): void {
+  for (const name of Object.keys(byTool)) {
+    if (!listed.has(name)) {
+      throw new Error(
+        `${label} names the tool "${name}", which the contribution does not list`,
+      );
+    }
+  }
+}
+
 // Connected and owned sessions and the sidebar rows main holds for them. A
 // connected session has no row until `mark` or `activate` adds it at the end,
 // and `release` closes that row again; an owned session gets its row at open,
@@ -338,6 +353,8 @@ export function createSessionList(deps: SessionListDeps): SessionList {
   }>();
   // Each contributed tool name, mapped to its main-agent-only mark.
   const mainAgentOnlyByTool = new Map<string, boolean>();
+  // Each contributed tool name a contribution gives a turn role other than `work`.
+  const turnRoleByTool = new Map<string, TurnRole>();
   // Each registration its own object, so one function added twice is two.
   const toolCallGuards = new Set<{ guard: ToolCallGuard }>();
   // Each registration its own object, so one function added twice is two.
@@ -603,6 +620,7 @@ export function createSessionList(deps: SessionListDeps): SessionList {
     contributions.splice(contributions.indexOf(contribution), 1);
     for (const tool of contribution.tools) {
       mainAgentOnlyByTool.delete(tool.name);
+      turnRoleByTool.delete(tool.name);
     }
     callEach([...entries.values()], (entry) => {
       const toolSession = entry.toolSessions.get(contribution);
@@ -869,13 +887,9 @@ export function createSessionList(deps: SessionListDeps): SessionList {
         namesInThisContribution.add(tool.name);
       }
       const offline = options?.offline ?? {};
-      for (const name of Object.keys(offline)) {
-        if (!namesInThisContribution.has(name)) {
-          throw new Error(
-            `Offline answer names the tool "${name}", which the contribution does not list`,
-          );
-        }
-      }
+      const turnRoles = options?.turnRoles ?? {};
+      requireListedTools('Offline answer', offline, namesInThisContribution);
+      requireListedTools('Turn role', turnRoles, namesInThisContribution);
       const contribution: Contribution = { tools, start, offline };
       const started = startAllOrNone(
         entries.values(),
@@ -884,6 +898,9 @@ export function createSessionList(deps: SessionListDeps): SessionList {
       );
       for (const tool of tools) {
         mainAgentOnlyByTool.set(tool.name, options?.mainAgentOnly === true);
+      }
+      for (const [name, role] of Object.entries(turnRoles)) {
+        turnRoleByTool.set(name, role);
       }
       contributions.push(contribution);
       for (const [entry, toolSession] of started) {
@@ -1130,6 +1147,7 @@ export function createSessionList(deps: SessionListDeps): SessionList {
       }
       setTitle(sessionId, 'user', title);
     },
+    turnRoleOf: (appTool) => turnRoleByTool.get(appTool) ?? 'work',
     tools: () => contributions.flatMap((contribution) => contribution.tools),
     offlineTable: () =>
       Object.fromEntries(

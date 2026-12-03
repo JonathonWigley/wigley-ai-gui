@@ -40,11 +40,6 @@ describe('platformFor', () => {
     expect(platformFor(os, INPUTS).keys).toEqual(keys);
   });
 
-  const intake = [
-    { command: 'intake', args: [] },
-    { command: '~/.local/bin/intake', args: [] },
-  ];
-
   const posixPrograms = {
     python: [
       { command: 'python3', args: [] },
@@ -58,8 +53,11 @@ describe('platformFor', () => {
       { command: 'unity', args: [] },
       { command: '~/.unity/bin/unity', args: [] },
     ],
-    intake,
     shell: [{ command: '/bin/zsh', args: ['-l'] }],
+    intake: [
+      { command: 'intake', args: [] },
+      { command: '~/.local/bin/intake', args: [] },
+    ],
   };
 
   // The order decides which Python runs.
@@ -81,11 +79,11 @@ describe('platformFor', () => {
           { command: 'unity', args: [] },
           { command: '~/.unity/bin/unity', args: [] },
         ],
-        intake,
         shell: [
           { command: 'pwsh', args: ['-NoLogo'] },
           { command: 'powershell.exe', args: ['-NoLogo'] },
         ],
+        intake: [{ command: 'intake', args: [] }],
       },
     },
     { os: 'linux', programs: posixPrograms },

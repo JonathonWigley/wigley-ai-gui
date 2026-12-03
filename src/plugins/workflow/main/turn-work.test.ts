@@ -1,23 +1,46 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentEvent } from '../../../contracts/agent';
 import { MAIN_AGENT_ID } from '../../../contracts/agent';
+import type { TurnRole } from '../../sessions/contract';
 import { createTurnWork } from './turn-work';
 
 const TURN_STARTED: AgentEvent = { type: 'turnStarted', at: 1 };
 const COMPACTION_ENDED = { type: 'compactionEnded', at: 1 } as AgentEvent;
+const TOUCH_LIST = 'touchList';
+
+const ROLES: Readonly<Record<string, TurnRole>> = {
+  chatroom_read: 'reports',
+  chatroom_post: 'reports',
+  set_workflow_step: 'reports',
+  ask_round: 'waitsOnUser',
+};
+
+const roleOf = (appTool: string): TurnRole => ROLES[appTool] ?? 'work';
 
 function usage(agentId: string): AgentEvent {
   return { type: 'usage', at: 1, agentId } as AgentEvent;
 }
 
-function toolStarted(agentId: string): AgentEvent {
+function toolStarted(agentId: string, tool = 'Read'): AgentEvent {
   return {
     type: 'toolStarted',
     at: 1,
     agentId,
     toolUseId: 't1',
-    tool: 'Read',
+    tool,
     summary: '',
+  };
+}
+
+function appToolStarted(appTool: string): AgentEvent {
+  return {
+    type: 'toolStarted',
+    at: 1,
+    agentId: MAIN_AGENT_ID,
+    toolUseId: 't1',
+    tool: `mcp__plugin_auri_auri__${appTool}`,
+    summary: '',
+    appTool,
   };
 }
 
@@ -31,6 +54,11 @@ describe('createTurnWork', () => {
     {
       name: "the main agent's tool",
       events: [TURN_STARTED, toolStarted(MAIN_AGENT_ID)],
+      worked: true,
+    },
+    {
+      name: "the main agent's reports tool",
+      events: [TURN_STARTED, appToolStarted('chatroom_read')],
       worked: true,
     },
     {
@@ -69,7 +97,7 @@ describe('createTurnWork', () => {
       worked: false,
     },
   ])('$name → $worked', ({ events, worked }) => {
-    const turnWork = createTurnWork();
+    const turnWork = createTurnWork({ roleOf });
 
     for (const event of events) {
       turnWork.note('s1', event);
@@ -79,12 +107,110 @@ describe('createTurnWork', () => {
     expect(turnWork.worked('s2')).toBe(false);
   });
 
+  it.each<{
+    name: string;
+    steps: (AgentEvent | typeof TOUCH_LIST)[];
+    reminderDue: boolean;
+  }>([
+    {
+      name: 'reports calls only',
+      steps: [
+        TURN_STARTED,
+        appToolStarted('chatroom_read'),
+        appToolStarted('set_workflow_step'),
+      ],
+      reminderDue: false,
+    },
+    {
+      name: 'a Bash call, then ask_round',
+      steps: [
+        TURN_STARTED,
+        toolStarted(MAIN_AGENT_ID, 'Bash'),
+        appToolStarted('ask_round'),
+      ],
+      reminderDue: false,
+    },
+    {
+      name: 'ask_round, then an Edit',
+      steps: [
+        TURN_STARTED,
+        appToolStarted('ask_round'),
+        toolStarted(MAIN_AGENT_ID, 'Edit'),
+      ],
+      reminderDue: true,
+    },
+    {
+      name: 'an Edit and an intake task write that touches the list',
+      steps: [
+        TURN_STARTED,
+        toolStarted(MAIN_AGENT_ID, 'Edit'),
+        toolStarted(MAIN_AGENT_ID, 'Bash'),
+        TOUCH_LIST,
+      ],
+      reminderDue: false,
+    },
+    {
+      name: "a subagent's Bash call only",
+      steps: [TURN_STARTED, toolStarted('sub-1', 'Bash')],
+      reminderDue: false,
+    },
+    {
+      name: 'an Edit, then ask_round, then chatroom_post',
+      steps: [
+        TURN_STARTED,
+        toolStarted(MAIN_AGENT_ID, 'Edit'),
+        appToolStarted('ask_round'),
+        appToolStarted('chatroom_post'),
+      ],
+      reminderDue: false,
+    },
+    {
+      name: 'a reply only',
+      steps: [TURN_STARTED, usage(MAIN_AGENT_ID)],
+      reminderDue: false,
+    },
+    {
+      name: 'a new turnStarted after a working turn',
+      steps: [TURN_STARTED, toolStarted(MAIN_AGENT_ID, 'Edit'), TURN_STARTED],
+      reminderDue: false,
+    },
+    {
+      name: 'touchList before any tool call, then an Edit',
+      steps: [TURN_STARTED, TOUCH_LIST, toolStarted(MAIN_AGENT_ID, 'Edit')],
+      reminderDue: false,
+    },
+    {
+      name: 'touchList in one turn, then turnStarted and an Edit',
+      steps: [
+        TURN_STARTED,
+        TOUCH_LIST,
+        TURN_STARTED,
+        toolStarted(MAIN_AGENT_ID, 'Edit'),
+      ],
+      reminderDue: true,
+    },
+  ])('reminderDue: $name → $reminderDue', ({ steps, reminderDue }) => {
+    const turnWork = createTurnWork({ roleOf });
+
+    for (const step of steps) {
+      if (step === TOUCH_LIST) {
+        turnWork.touchList('s1');
+      } else {
+        turnWork.note('s1', step);
+      }
+    }
+
+    expect(turnWork.reminderDue('s1')).toBe(reminderDue);
+    expect(turnWork.reminderDue('s2')).toBe(false);
+  });
+
   it('forget drops the session', () => {
-    const turnWork = createTurnWork();
+    const turnWork = createTurnWork({ roleOf });
     turnWork.note('s1', toolStarted(MAIN_AGENT_ID));
 
     turnWork.forget('s1');
 
     expect(turnWork.worked('s1')).toBe(false);
+    expect(turnWork.reminderDue('s1')).toBe(false);
   });
 });

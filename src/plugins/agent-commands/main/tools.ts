@@ -20,9 +20,9 @@ import {
 } from '../../sessions/contract';
 import type { RiskyExemption, RiskyRun } from '../contract';
 
-const LIST_COMMANDS = 'list_commands';
+export const LIST_COMMANDS = 'list_commands';
 const RUN_COMMAND = 'run_command';
-const READ_STATE = 'read_state';
+export const READ_STATE = 'read_state';
 
 // What the tools read and run, each a plain function over the app: the
 // command catalog and a reporting run, the app ids of `sessions.rows`, chat's

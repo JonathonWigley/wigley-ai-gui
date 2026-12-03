@@ -128,7 +128,6 @@ function pageStage(
           chipProgress: (flow: SessionFlow) =>
             renderTemplate(chipProgress, flow),
         }),
-    ...(stage.runsTasks === undefined ? {} : { runsTasks: stage.runsTasks }),
     ...(stage.rowActivity === undefined
       ? {}
       : { rowActivity: rowActivity(stage.rowActivity) }),

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PLAIN_MARKDOWN } from '../../../shared/page/markdown-mount.test-support';
 import { installFakeDom } from '../../../shared/page/test-dom';
 import {
   noCounts,
@@ -16,7 +17,9 @@ describe('gallery page part', () => {
   });
 
   it('stops with nothing live and starts again', async () => {
-    const harness = startPagePart(galleryPagePart, {});
+    const harness = startPagePart(galleryPagePart, {
+      services: { markdown: PLAIN_MARKDOWN },
+    });
 
     await harness.stop();
     expect(harness.counts()).toEqual(noCounts);
@@ -26,7 +29,9 @@ describe('gallery page part', () => {
   });
 
   it('stop disconnects every HScroller sample observer', async () => {
-    const harness = startPagePart(galleryPagePart, {});
+    const harness = startPagePart(galleryPagePart, {
+      services: { markdown: PLAIN_MARKDOWN },
+    });
     // The harness stubs `ResizeObserver` as it starts, so this fake goes in after
     // it and watches the samples the new layouts draw.
     const observers: { observed: number; disconnected: number }[] = [];

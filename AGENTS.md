@@ -72,8 +72,8 @@ goals; a change that closes one off is redesigned, and an existing gap found whi
   composition root, so adding one is a new adapter and features carry no `process.platform` checks. Login start
   (`LoginStart`, the session host starting at login for scheduled tasks) is one such seam, with a no-op adapter on
   Windows until its follow-up lands.
-- **Any agent harness and model, eventually.** Claude Code is the first adapter behind `AgentHarness`; Codex,
-  wigley-harness and other models follow. Only the seams are built now, and no knowledge of one harness — its CLI,
+- **Any agent harness and model.** Claude Code and the ACP adapter (Auri, `wigley-harness`, and any other agent that
+  speaks ACP; the ACP adapter is planned in `acp-adapter`, not built yet) sit behind `AgentHarness`, and no knowledge of one harness — its CLI,
   events, session controls, environment variables, model names — lives outside its adapter, so a new harness or
   model is a new adapter folder.
 - **One user, no backwards compatibility.** The user is the app's only user and updates the app and
@@ -136,6 +136,10 @@ src/shared/      implementation both processes use (CommandRegistry, the plugin 
                  preview draw
   file-url.ts    what `layout-url.ts` and `data-url.ts` share: per-segment encoding, scheme and revision checks,
                  and per-segment decoding that refuses an encoded `/`
+  hosted-agent/  (planned in `acp-adapter`, not built yet) what every harness adapter over the session host shares: the pending pipe, the pipe forwarder, the
+                 hosted-session shell with its permission waiting map, the attach skeleton, the fold effect types and
+                 replay assembler, and the busy-refusal text manager controls match → main-side only, no electron
+                 import; `docs/features/acp-adapter/design.md` § Shared hosted-session parts
   agent-forms/   the agent form lifecycle every agent form type shares (forms' rounds, the primer, the audio
                  picker): the service with
                  its per-session open form, deadline, re-attach and hand-back, its optional auto-answer
@@ -186,7 +190,7 @@ src/shared/      implementation both processes use (CommandRegistry, the plugin 
                  (`layout-host/`: showing layouts, the pick chain, drawing a part, rollback, chrome strips (`chrome-strip.ts`:
                  a slot drawn again on a changed input or pick, and its `is-no-target` marks), `BaseKit` (the kit every
                  owner's kit extends, with the shared `icon`, `chevron`, `edge`, `rowTrailing`, `meter`, `sparkline`, `duration`, `state` and
-                 `findingCard`, the findings card every factory or hill-climb view draws a finding with) and
+                 `findingCard`, the findings card every factory or hill-climb view draws a finding with, and Chat's `stepLine`, `toolRow` and `stepCount`, with the read-only forms `questionCard` (`ui/step-line.ts`, `ui/tool-row.ts`, `ui/question-card.ts`), which Chat's default layout and the Labels conversation draw through) and
                  `ownerBaseKitDeps` (the deps an owner's base kit is built from), the markdown mount
                  (`markdown-mount.ts`: draws markdown into an element, hydrates each registered fence's placeholder
                  through its contribution, reuses a mounted fence view while its language, closed flag and source are unchanged,
@@ -431,6 +435,11 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  Claude's `permission_prompt` MCP tool, routed to the session's process; an empty `command` looks
                  `claude` up on PATH, then in `~/.local/bin`) → the only place the app spawns `claude`;
                  `docs/features/agent-harnesses/design.md`
+  acp/           (planned in `acp-adapter`, not built yet) manifest.ts (the `agents` setting: one entry per ACP agent, Auri built in), main/ (one `AgentHarness`
+                 per entry, registered through `services.agentHarnesses`: the JSON-RPC framing and ACP types against
+                 one pinned schema (`wire/`), the decoder and fold of session updates, Auri's `_auri/` dialect, the
+                 permission answers on the pipe, `auri --prompt` and `auri auth` for Auri) → the only place the app
+                 spawns an ACP agent; `docs/features/acp-adapter/design.md`
   forms/         manifest.ts, contract.ts, main/ (the round form type, its MCP tools, the preview round; the
                  review hold (`review.ts`): a round whose presenter route reviews is held, published in the
                  `forms.held` slot, and its presenting session gets a hand-off message by chat's `sendForReview`,
@@ -508,24 +517,23 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  Layout contract and the built-in `default` layout, whose `card` part draws the finding through
                  `kit.findingCard`); `docs/features/factory/design.md`
   labels/        manifest.ts, contract.ts (the `labels.state` slot, which holds criterion ids, counts, the status and
-                 the problem line and never an example's text; the page's `labels.place` slot of ids and filters;
-                 `LabelsChannel`; the page commands that write (the answers, drop, undo and the box's accept) are
+                 the problem line, each criterion's status and its bad, re-confirm and stale counts, and never an example's text; the page's `labels.place` slot of ids, the Read row flag and filters;
+                 `LabelsChannel`, which carries the answers, the keep and the Read pass calls `readQueue`, `readShow`, `readNote` and `undoRead`; the page commands that write (the answers, keep, the two read verdicts, drop, undo and the box's accept) are
                  `risky`, so an agent runs them through `run_command` only on the user's Allow), main/
                  (`labels-reader.ts`, the reader of the `labels` section of `auri.json`; `doc-trial-cli.ts`, the only
                  place the app spawns `doc-trial`: it runs the picked strategy's `script` with Python through
-                 `services.processes` and checks each JSON reply's `schema` and fields; `labels-main.ts`, which reads
+                 `services.processes`, calls `labels`, `label`, `example drop`, `example undrop` and `read queue`, `show`, `note` and `undo`, and checks each JSON reply's `schema` and fields; `labels-main.ts`, which reads
                  `labels criteria` at each pick, on `labels.refresh`, after a write only while the folder watch is not
                  whole (the watch's 2 s debounced read covers it otherwise) and 2 s after a change under a folder the
                  reply's `watch` names, drops a read a newer pick overtook, runs the writes one at a time and keeps this
-                 sitting's undo stack in memory; start.ts, the wiring; `selftest-fixture.ts`, a fake `doc-trial` Python
+                 sitting's answer undo stack and read undo stack in memory; start.ts, the wiring; `selftest-fixture.ts`, a fake `doc-trial` Python
                  script and its `suite/state.json` written into the temp home at start outside a live run, bound as
                  `LABELS_FIXTURE_CONTRIBUTION`; `selftest-script.ts`; `demo-steps.ts`, the demo step's half, which
                  writes the same fixture into the step's scratch folder and holds a `docTrialCli` over it in place of
                  whatever binds Labels for the step's length, in every run mode; `drive-actions.ts`, the drive actions
                  `labels.seed`, which writes the fixture again in its first state and drops a `bindScript` override, and
                  `labels.bindScript`, which binds a script path, or null for the unbound state, for the run), page/
-                 (Labels mode on `Space k l`: `labels-state.ts`, the pure view state; `labels-view.ts`, criteria,
-                 examples and the judge's text in three panes, answered by key; `demo-steps.ts`; layout/, the layout
+                 (Labels mode on `Space k l`: `labels-state.ts`, the pure view state; `judge-model.ts`, the pure judge-view inputs (conversation entries, moments, answer rows, the word diff); `rested-read.ts`, the read a resting cursor asks for; `labels-view.ts`, the Read row, criteria, examples or the Read queue, and the judge view or the read view, in three panes, answered by key; `demo-steps.ts`; layout/, the layout
                  reader and kit), layouts/ (its Layout contract and `default` layout);
                  `docs/features/grader-labels/design.md`
   work/          manifest.ts, contract.ts (the `work.state` slot, the keyed `work.details` slot of each ticket's and
@@ -588,7 +596,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  archived sessions, resume, sign-in, preview/: the layout preview's sample session, held with no
                  process), page/ (the Chat tab with its attached images and image viewer, app slash commands and the
                  sign-in dialog, the start prompt with its project, folder, profile, sign-in and session steps),
-                 layouts/ (the chat Layout contract and the built-in `default` chat layout); `image-rules.ts` at the
+                 layouts/ (the chat Layout contract and the built-in `default` chat layout, which draws its step lines and tool rows through the shared kit's `stepLine` and `toolRow`); `image-rules.ts` at the
                  root holds the attach rules both parts share; `agent-frame.ts` at the root holds the frame line an
                  agent's `chat.sendTo` opens its text with and the page reads back as a "from" tag, and `notice-frame.ts` the
                  lines main writes around a message's `MessageNotice` and the page reads back to hide it, `chat.sendTo` runs
@@ -638,10 +646,10 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
   workflow/      manifest.ts, contract.ts (also `sampleFlow`, a `SessionFlow` built for a demo step), flow.ts (the pure fold of signals into a session's flow, run through the
                  rules of the flow's current workflow alone), main/ (the engine: hears `chat.agentEvent` and the sessions
                  events, keeps each session's flow in its plugin data and writes it to the `workflow.flows` slot, contributes
-                 `set_workflow_step` and `set_workflow_checklist` through sessions' `contributeTools` (each result of a headless
-                 session but an error ends on chat's `HEADLESS_NOTE`, and the first from either tool after headless turns off on
+                 `set_workflow_step` through sessions' `contributeTools` (each result of a headless
+                 session but an error ends on chat's `HEADLESS_NOTE`, and the first after headless turns off on
                  `HEADLESS_OFF_NOTE`: one line state per app session across tool sessions, started at the first result under each host
-                 id from chat's `launchedHeadless`, the flag the session's process started with), appends a line to
+                 id from chat's `launchedHeadless`, the flag the session's process started with), watches each open flow's `intake` session ledger and folds its items as the task list, appends a line to
                  `runs.jsonl` when a workflow finishes, reads the `workflows` and `planFormat` sections of `auri.json` through `contributions`, builds each declared workflow and the built-in Checklist and Manager flows through `addWorkflow`, and exports `addWorkflow` and `setBase` (a base flow another plugin puts a session on over its claimed run, held for the app run and never saved: the managers plugin's Manager flow)), page/
                  (hosts the row chip, the composer strip and the side pane, each drawn through the flow's workflow's layout,
                  and the preview; exports `addWorkflow`, `createWorkflowDraw` and `showSample`, which draws a given flow in place of a session's own until disposed), layouts/ (the workflow Layout contract and kit, no
@@ -1178,7 +1186,8 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   Recommended in the accent, and Accept (Enter) takes it: the user ruled out folding the alternatives away, since
   it biased answers toward the recommendation. A deferral action shows its `action_reasons` entry under its header;
   the tool asks for the entry of the recommended action, and accepts one for any deferral action the origin offers.
-- **An agent harness** — Claude Code today, Codex and wigley-harness next — is an adapter behind `AgentHarness` in
+- **An agent harness** — Claude Code, and Auri and any ACP agent through the `acp` plugin (planned in `acp-adapter`,
+  not built yet) — is an adapter behind `AgentHarness` in
   `src/contracts/agent.ts`, which a harness plugin registers through the main service `services.agentHarnesses`
   (the `claude-code` plugin registers Claude's); the registry publishes each harness's label and declarations in
   `core.agentHarnesses`, and no code outside a harness's plugin names its CLI, files, environment or ids
@@ -1239,7 +1248,10 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   (forms, on a kind or origin change), keeping its sessions' state. A contribution also declares each tool's answer
   while the app is closed, and whether the call replays onto its row when the app opens, through
   `contributeTools(…, { offline })`; sessions writes them to `offline.json` for the relay, and a tool left out answers
-  that it did not run (`docs/features/scheduled-tasks/design.md` § With the app closed). Stopping sessions leaves
+  that it did not run (`docs/features/scheduled-tasks/design.md` § With the app closed). A contribution names its
+  tools' turn roles through `contributeTools(…, { turnRoles })` — `reports` (bookkeeping) or `waitsOnUser` (a form
+  the user answers), every tool left out `work` — and a plugin reads them through `turnRoleOf`, never another
+  plugin's tool list. Stopping sessions leaves
   `endpoint.json` and `tools.json` in place, since the relay answers `tools/list` from `tools.json` while the app is
   away. Claude Code keeps the tool schemas a session started with, so a new tool reaches only sessions started after it
   lands. An agent reaches every app action through `agent-commands`' three tools, `list_commands`, `run_command` and

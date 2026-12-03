@@ -1,13 +1,14 @@
 ---
 name: workflows-and-checklist
-description: "Reporting a session's checklist, workflow step and plan to the Auri app: the `auri` server's `set_workflow_checklist`, `set_workflow_step`, `set_workflow_plan` and `set_session_title` tools, the built-in Checklist flow, the edit gate that waits on the first checklist, and workflows a plugin declares. Use at the start of every task in a session the app started, when the work moves to another step, when a run knows its plan folder, or when an edit is denied for want of a checklist."
+description: "Reporting a session's task list, workflow step and plan to the Auri app: the session task list written with `intake task`, the `auri` server's `set_workflow_step`, `set_workflow_plan` and `set_session_title` tools, the built-in Checklist flow, the edit gate that waits on the first list, and workflows a plugin declares. Use at the start of every task in a session the app started, when the work moves to another step, when a run knows its plan folder, or when an edit is denied for want of a task list."
 ---
 
 **Contents**
 
 - **Intent** — the user follows each session's work in the app.
 - **Session title** — naming the session in the side bar.
-- **The checklist** — sending the task list, keeping it current, a manager's standing list, and the edit gate.
+- **The checklist** — writing the task list with `intake task`, keeping it current, a new list, a plan run, a manager,
+  the edit gate, the turn-end reminder and the re-show after a compaction.
 - **The Checklist flow** — the workflow every session starts on.
 - **Declared workflows** — workflows a plugin's `auri.json` declares, and how a session enters one.
 - **Steps** — `set_workflow_step` and the values it takes.
@@ -17,7 +18,7 @@ description: "Reporting a session's checklist, workflow step and plan to the Aur
 ## Intent
 
 The user runs several sessions at once and follows each one from the Auri app: its title in the side bar, its
-workflow and step on its row, and its checklist in a side pane. Only the agent knows when a task starts, which items
+workflow and step on its row, and its task list in a side pane. Only the agent knows when a task starts, which items
 it holds, and when the work moves on, so the agent reports each of these as it happens. A good session's row and
 pane always match the work in hand.
 
@@ -29,23 +30,45 @@ work's focus clearly changes.
 
 ## The checklist
 
-- Before the first edit of a task, send its checklist with the `auri` server's `set_workflow_checklist` tool: every
-  step of the work as concrete items. Each item is `{ text, done, running? }`.
-- Send the whole list each time: a call replaces the list before it. Add items as new steps appear, tick each as it
-  finishes, and mark the item in hand `running: true`. With none marked, the app shows the first open item as running.
-- A separate ask from the user is a new task: send its own checklist in place of the last one.
-- **A manager session** is the exception while the app shows no initiatives list. It keeps one standing checklist that
-  mirrors the open rows of its intake ledger, and it never replaces that list with one task's list: a replaced list
-  drops the user's earlier requests.
-  The `managing-workers` skill's Intake section holds the ledger.
+The session's task list is its **session ledger**, written with `intake task` in the shell. The app watches the
+ledger and draws it in the side pane. Every `intake task` command finds the session from `WIGLEY_SESSION_ROW`, which
+the app sets.
+
+- **Before the first edit of a task**, write its list: every step of the work in hand as a concrete item. Write it in
+  one call with `intake task batch` and a JSON array of ops on stdin, such as
+  `[{"op": "add", "text": "Read the relay"}, {"op": "add", "text": "Write the hook"}]`, or one item at a time with
+  `intake task add --text "…"`. Each write prints the item's id (`T1`, `T2`, …).
+- **Keep it current.** Run `intake task start <id>` on the item in hand and `intake task done <id>` as each finishes.
+  Add items as new steps appear. `intake task drop <id> --why "…"` drops an item that no longer applies, and
+  `intake task reopen <id>` reopens one that needs more work. `intake task note <id> --note "…"` sets an item's one
+  note, and `intake task reword <id> --text "…"` changes its text. `intake task show` prints the list.
+- **States.** An item is `pending`, `in progress`, `done` or `dropped`. The pane shows every item but the dropped ones,
+  and draws only an `in progress` item as running.
+- **A new list.** A separate ask from the user is a new task: add its items. Loading a workflow skill (a claim) or a
+  `/clear` starts a new list: the done items leave the pane, the open items carry over and stay shown, and the edit
+  gate asks for the list again. Its denial lists the carried-over items: finish or drop each one that no longer
+  applies, and add the new task's items.
+- **A plan run.** Once a plan is read, the plan's tasks are the session's one list: the side pane, the edit gate, the
+  turn-end reminder and the compaction re-show read them, and the plan's runner ticks them in `plan.md`. Write no session
+  items then; the pane does not show them.
+- **A manager session with a domain** keeps no task list of its own: its intake ledger's initiatives are its list (the
+  `managing-workers` skill's Intake section). While the edit gate still reaches a manager session, write the edit in
+  hand as one session item before it, and mark it done after.
+- **Only the main agent writes the list.** A subagent writes no session items: only the main agent runs `intake task`.
+  A subagent's shell inherits the main agent's `WIGLEY_SESSION_ROW`, so the checklist hook denies a subagent's Bash
+  call that writes with `intake task`; `intake task show` and `path` still pass.
 - **The edit gate.** In a session the app started, the `auri` plugin's checklist hook denies the main agent's Edit,
-  Write, MultiEdit and NotebookEdit calls until the session has sent a checklist. The denial says so. Send the
-  checklist, then make the edit again. A subagent's edits pass, and so does every edit when the app is not reachable.
-- **Turn end.** While the checklist holds open items, the hook reminds the agent once at the end of a turn: tick what
-  finished, or leave the list as it is when the work waits on the user or a later turn.
-- **After a compaction**, the hook shows the last step and checklist again: the step when the session is on a stage
-  `set_workflow_step` names, and the checklist (or the plan's tasks) when one was sent. Report the step and checklist
-  that match the work in hand in the same message as the next call.
+  Write, MultiEdit and NotebookEdit calls until the session has written its list for the task. The denial says so.
+  Write the list, then make the edit again. A subagent's edits pass, and so does every edit when the app is not
+  reachable.
+- **Turn end.** After a turn that did work and left the list as it was, while the list holds open items, the hook
+  reminds the agent once: run `intake task done <id>` on each item that finished, or leave the list as it is when the
+  work waits on the user or a later turn. The reminder names the item in progress. A turn that only read a subagent's
+  or worker's result, ended on a form, or ended while its own subagents still run gets no reminder.
+- **After a compaction**, the hook shows the last step and list again: the step when the session is on a stage
+  `set_workflow_step` names, then each item as `- [<id> <state>] <text>` with its note on the next line (or the plan's
+  tasks). Report the step that matches the work in hand, and change the list with `intake task`, in the same message
+  as the next call.
 
 The hook recognises an app session by the `WIGLEY_SESSION_ROW` environment variable the app sets. A terminal session
 has no gate.
@@ -53,15 +76,15 @@ has no gate.
 ## The Checklist flow
 
 Every app session starts on the built-in Checklist flow: one stage, labelled Checklist, whose progress is the
-checklist's `<checked>/<total>`. It takes no step reports. It stays the session's workflow until a declared workflow
+list's `<checked>/<total>`. It takes no step reports. It stays the session's workflow until a declared workflow
 claims the session (Declared workflows).
 
 ## Declared workflows
 
 An agent plugin may declare workflows in its `auri.json` (the `writing-auri-json` skill). Each declared workflow
 names the skills that start it (`claims`) and its stages. When a session loads a claimed skill, the app moves the
-session onto that workflow, at the stage whose trigger names the skill, and empties the checklist. Loading the skill
-again re-enters that stage, so a new ask shows a fresh step and checklist rather than the last run's.
+session onto that workflow, at the stage whose trigger names the skill, and starts a new list (The checklist).
+Loading the skill again re-enters that stage, so a new ask shows a fresh step and list rather than the last run's.
 
 The user switches each declared workflow on or off in Settings. A switched-off workflow claims no session.
 
@@ -83,5 +106,5 @@ argument, as the workflow's `planFormat` defines them, and reads its progress in
 
 ## Tool result lines
 
-A `set_workflow_step` or `set_workflow_checklist` result may carry a line about headless mode:
-`This session is headless` or `This session is no longer headless`. Act on it per the `forms` skill's Headless.
+A `set_workflow_step` result may carry a line about headless mode: `This session is headless` or `This session is no
+longer headless`. Act on it per the `forms` skill's Headless.

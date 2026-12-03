@@ -363,6 +363,7 @@ export const sessionsMainPart: MainPart<typeof sessionsManifest> = {
       setTitle: (sessionId, source, title) =>
         list.setTitle(sessionId, source, title),
       titles: (sessionId) => list.titles(sessionId),
+      turnRoleOf: (appTool) => list.turnRoleOf(appTool),
       addProjectNamer: (namer) => list.addProjectNamer(namer),
       addPresenterRoute: (route) => presenterRoutes.add(route),
       presenterOf: (ownerSessionId) =>
@@ -393,6 +394,7 @@ export const sessionsMainPart: MainPart<typeof sessionsManifest> = {
       {
         mainAgentOnly: true,
         offline: { [SET_SESSION_TITLE_TOOL.name]: SET_SESSION_TITLE_OFFLINE },
+        turnRoles: { [SET_SESSION_TITLE_TOOL.name]: 'reports' },
       },
     );
     if (api.drive !== null) {

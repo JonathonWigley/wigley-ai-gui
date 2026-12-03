@@ -20,6 +20,8 @@ export function newFlow(sessionId: string, projectDir: string): SessionFlow {
     movedUpFrom: null,
     stage: CHECKLIST_STAGE,
     checklist: null,
+    taskLedger: null,
+    settledTaskIds: [],
     checklistReported: false,
     plan: null,
     counters: {},
@@ -36,7 +38,7 @@ export function newFlow(sessionId: string, projectDir: string): SessionFlow {
 // `workflows` that claims it (the caller keeps them sorted by `order`), the
 // checklist, then, of the current workflow alone, `foldFields`, each stage's `enter` in array order, the first non-null answer winning, and
 // `afterStage`. A flow whose workflow has no entry in `workflows` takes the
-// running state, the claim and the checklist only, so a checklist report never
+// running state, the claim and the checklist only, so a ledger read never
 // waits on a workflow. A `baseSet` moves the base and nothing else, and no other
 // signal moves it. Returns `flow` itself when no field changed, otherwise a new
 // flow; never mutates `flow`.
@@ -51,7 +53,7 @@ export function foldFlow(
   const next: SessionFlow = { ...flow };
   applyBookkeeping(next, signal);
   applyClaim(next, signal, workflows);
-  applyChecklist(next, signal);
+  applyTasks(next, signal);
   const current = workflows.find((workflow) => workflow.id === next.workflow);
   if (current === undefined) {
     return sameFlow(flow, next) ? flow : next;
@@ -124,14 +126,13 @@ function applyBookkeeping(next: SessionFlow, signal: WorkflowSignal): void {
     next.runningSubagents = [];
     next.unclaimedWork = false;
   }
+  if (signal.type === 'conversationCleared') {
+    settleDoneTasks(next);
+    next.checklistReported = false;
+  }
 }
 
-// Every claim empties the checklist. A claim from a stage that finishes its
-// workflow, or from the Checklist flow, starts a new run, which moved up from
-// nothing. Mid-run, another workflow's claim moved up from the current one, and
-// the current workflow's own claim continues the run. Another workflow's claim
-// starts it over at its first stage, with no plan, counters, entry stage or
-// countdown.
+// A claim settles done ledger items, then starts, moves up or continues a run.
 function applyClaim(
   next: SessionFlow,
   signal: WorkflowSignal,
@@ -144,7 +145,8 @@ function applyClaim(
   const isOwnClaim = claimer.id === next.workflow;
   const startsNewRun =
     stageFinishes(next, workflows) || next.workflow === CHECKLIST_WORKFLOW_ID;
-  next.checklist = null;
+  settleDoneTasks(next);
+  next.checklistReported = false;
   if (startsNewRun) {
     next.movedUpFrom = null;
   } else if (!isOwnClaim) {
@@ -171,16 +173,47 @@ function stageFinishes(
   return stage?.finishes === true;
 }
 
-// Sets `checklistReported` on any report. An equal list keeps the current
-// array, so the fold reads as no change.
-function applyChecklist(next: SessionFlow, signal: WorkflowSignal): void {
-  if (signal.type !== 'checklistReported') {
+// Takes a ledger read; an equal list keeps the current array.
+function applyTasks(next: SessionFlow, signal: WorkflowSignal): void {
+  if (signal.type !== 'tasksChanged') {
     return;
   }
-  next.checklistReported = true;
-  if (!sameChecklist(next.checklist, signal.items)) {
-    next.checklist = signal.items;
+  if (signal.live) {
+    next.checklistReported = true;
   }
+  if (!sameChecklist(next.taskLedger, signal.items)) {
+    next.taskLedger = signal.items;
+  }
+  const doneIds = doneTaskIds(next.taskLedger ?? []);
+  next.settledTaskIds = next.settledTaskIds.filter((id) => doneIds.has(id));
+  showUnsettledTasks(next);
+}
+
+// Settles every done ledger item and shows the rest.
+function settleDoneTasks(next: SessionFlow): void {
+  if (next.taskLedger !== null) {
+    next.settledTaskIds = [...doneTaskIds(next.taskLedger)];
+  }
+  showUnsettledTasks(next);
+}
+
+function showUnsettledTasks(next: SessionFlow): void {
+  const shown = (next.taskLedger ?? []).filter(
+    (item) => item.id === undefined || !next.settledTaskIds.includes(item.id),
+  );
+  if (shown.length === 0) {
+    next.checklist = null;
+  } else if (!sameChecklist(next.checklist, shown)) {
+    next.checklist = shown;
+  }
+}
+
+function doneTaskIds(items: readonly ChecklistItem[]): Set<string> {
+  return new Set(
+    items.flatMap((item) =>
+      item.done && item.id !== undefined ? [item.id] : [],
+    ),
+  );
 }
 
 function applyStageRules(
@@ -197,7 +230,8 @@ function applyStageRules(
   }
 }
 
-function sameChecklist(
+// Whether `incoming` holds the same items as `current`; never for null.
+export function sameChecklist(
   current: readonly ChecklistItem[] | null,
   incoming: readonly ChecklistItem[],
 ): boolean {
@@ -209,7 +243,9 @@ function sameChecklist(
       return (
         item.text === other.text &&
         item.done === other.done &&
-        item.running === other.running
+        item.running === other.running &&
+        item.id === other.id &&
+        item.note === other.note
       );
     })
   );
@@ -219,8 +255,8 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((id, index) => id === b[index]);
 }
 
-// `checklist` compares by reference: the fold keeps the current array whenever the
-// incoming one is equal. `plan`, `counters` and `base` compare by their JSON.
+// `checklist` and `taskLedger` compare by reference, `plan`, `counters` and
+// `base` by their JSON.
 function sameFlow(a: SessionFlow, b: SessionFlow): boolean {
   return (
     a.sessionId === b.sessionId &&
@@ -229,6 +265,8 @@ function sameFlow(a: SessionFlow, b: SessionFlow): boolean {
     a.movedUpFrom === b.movedUpFrom &&
     a.stage === b.stage &&
     a.checklist === b.checklist &&
+    a.taskLedger === b.taskLedger &&
+    sameIds(a.settledTaskIds, b.settledTaskIds) &&
     a.checklistReported === b.checklistReported &&
     JSON.stringify(a.plan) === JSON.stringify(b.plan) &&
     JSON.stringify(a.counters) === JSON.stringify(b.counters) &&

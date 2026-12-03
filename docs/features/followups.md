@@ -60,13 +60,11 @@ Core seams that most items below assume.
 
 Defects seen in a drive run, a transcript or the user's own use.
 
-- **The forms popup takes focus while the user types in the composer** — *agent-ready*, splits the user's text: a
-  form shown while the user types in a session's composer takes focus on `roundShown`, so the rest of the typing lands
-  in the form's notes. Managers make it common: a worker's form pops into the manager's popup while the user types
-  there (task 12 live check, Harness 4131, 2026-12-02). Wanted: a form shown while the composer has focus leaves the
-  focus where it is.
-- **A cancelled round's note pre-fills a later question of the same title** — *agent-ready*: in the task 12 live
-  check, a note typed into a round that was then cancelled showed up in a later round's question with the same title.
+- **A drive run's `/clear` starts a real auto-retro session** — *agent-ready*: a drive run's `/clear` sets off the
+  auto-retro plugin, which launches a real `wigley:retro auto` session under the user's real HOME and takes the lock on
+  the user's learning ledger. A drive run should turn auto-retro off in its settings, or run the plugin under the run's
+  own temp home like the rest of the run.
+
 - **The fake harness reports a delivered message as not delivered** — *agent-ready*: `takeIn` in
   `src/plugins/chat/main/chat-sessions.ts` treats `delivery: null` as not delivered, so under the fake harness
   `sendIntoTurn` returns false for a message the turn took, and `src/plugins/forms/main/review.ts` sends the hand-off a
@@ -79,7 +77,11 @@ Defects seen in a drive run, a transcript or the user's own use.
 - **`forms.openRound` returns an earlier round's answers for the same questions** — *needs a look call*: a round
   opened with the same questions as an earlier submitted one returns the old answers at once
   (`src/shared/agent-forms/form-service.ts`), which blocks repeating a drive check. Decide whether a fresh `round`
-  id should always open a new form.
+  id should always open a new form. The same seam pre-fills a cancelled round's notes into a later round: in the task
+  12 live check a note typed into a round that was then cancelled showed up in a later round's question of the same
+  title. Not reproduced; `openNewForm` pre-fills a new form from the newest save with the same whole-round fingerprint,
+  cancelled saves included (`prefillDraft`), and nothing on the page keys a note by title, so the later round was
+  most likely the same round sent again. The decision above settles both.
 - **The demo's manager title is cut at the default width** — *needs a look call*: the managers demo step shows "Agent
   Docs Audit" as "A…" at the drive's default window width.
 - **Inbox detail pane stacks under the cards at common window widths** — *needs a look call*: the Inbox split's least
@@ -251,6 +253,12 @@ Defects seen in a drive run, a transcript or the user's own use.
 What a second harness — Auri (the user's own, `wigley-harness`), Codex, any ACP agent — and the agent settings and
 plugin features need.
 
+- **In-app terminal sign-in for an ACP agent** — *needs a decision*: the ACP adapter's `logIn` (planned in
+  `acp-adapter`, not built yet) ends with an error naming the command to run (`auri auth add anthropic`), because
+  `LogInEvents` reports only a link and takes a code, and no terminal exists at sign-in. To decide: a `LogInEvents`
+  member that opens a terminal with the command typed, or Auri pinning a machine-readable sign-in the adapter maps
+  onto `link` and `sendCode`. Source: the ACP adapter plan (`docs/features/acp-adapter/plan-acp-adapter/plan.md`
+  § Decisions).
 - **Agent settings through an adapter** — *needs a feature plan*: Settings mode edits only the app's own
   `settings.json`, so changing an agent's config (Claude's model, effort, permissions, hooks, env, per profile and per
   user, project and local scope) still needs a terminal: in print mode `/config` takes only `key=value`
@@ -288,17 +296,22 @@ plugin features need.
   `coreModeSlot` write to first, as the registry model does, or release the fake's claim before it tells.
 
 - **Headless off note: chat sends it, not the workflow tools** — *needs a feature plan*: turning a session's
-  headless flag off reaches the agent only as a line on its next `set_workflow_step` or `set_workflow_checklist`
-  result (`src/plugins/workflow/main/headless-line.ts`). Four stacked fixes in the retro-briefs run (track at tool
+  headless flag off reaches the agent only as a line on its next `set_workflow_step` result
+  (`src/plugins/workflow/main/headless-line.ts`). Four stacked fixes in the retro-briefs run (track at tool
   start, re-seed at a host id change, `launchedHeadless` at the first result with `forget`, `launchHeadless`
   saved in `SavedSession`) still leave two gaps: a workflow main restart loses the line state, and an agent that
-  calls neither workflow tool never hears the flag went off. Chosen direction: chat owns the off note and sends it
+  calls no workflow tool never hears the flag went off. Chosen direction: chat owns the off note and sends it
   with the user's next prompt (or on the next tool result of any kind), so the workflow tools carry no line state.
 - **Clear aliases are app-wide** — *needs a decision*: `clearAliasesOf` (`src/plugins/chat/page/clear-commands.ts:70`)
   takes the union of every registered harness's `clearAliases`, and `registerAliases` (`:44`) registers each as an
   alias of `/clear` for every row. So one harness's alias clears the rows of other harnesses and shadows a native
   command of another harness with the same name. Task 12 of lane H chose this global slash-command pattern on purpose.
   Decide per-row scoping (an alias that applies only to rows of its harness) when a second harness lands.
+- **Chat's worktree note reads only Claude's `Bash` tool** — *needs a decision*: `noteBashCommand`
+  (`src/plugins/chat/main/chat-sessions.ts`, about line 2350) notes a worktree only from a tool entry named `Bash`, and
+  `worktree-name.ts` matches only `.claude/worktrees/<name>/`. An ACP agent's shell tool has its own name (ACP kind
+  `execute`), so its sessions note no worktree. To decide: a harness-declared shell tool name and worktree folder, or
+  the ACP kind. Source: the ACP adapter plan (`docs/features/acp-adapter/design.md`).
 - **The docs write guard and a `--harness claude` drive run** — *needs a decision*: in a drive run with
   `--harness claude` the guard (`guardFolders`, `src/plugins/docs/main/doc-files.ts:447-468`) admits the user's real
   `~/.claude*`, because the adapter resolves `configDir` against the agent home, and refuses a create in the run
@@ -359,6 +372,24 @@ plugin features need.
   sits beside it; how a blocking call (`ask_round`) waits; and how a plugin's tools reach the CLI, since plugins add
   MCP tools today. The command needs a name other than `auri`: the user's harness takes that command name
   (`wigley-harness/docs/direction.md` in the `ai` repo). Source session: Claude Code 54f5371c-c3cb-4a34-bee8-bf218fc06e72 in ~/Documents/ai.
+
+- **The checklist edit gate lets Bash edits through** — *needs a feature plan*: `agent-plugin/hooks/hooks.json` gates only
+  `Edit|Write|MultiEdit|NotebookEdit`, so an edit through `sed`, a heredoc or `replace-exact` passes with no list written.
+  The task-list study (2026-12-02, 101 app sessions) saw one never-sent list in 74 compacted sessions, and gating Bash
+  would deny reads or need a guess at which commands edit. Options: gate Bash commands that match known edit tools,
+  drop the gate, or leave it. Source: Checklist Fix Plan, Decided notice.
+- **Old session ledgers are never removed** — *needs a decision*: every app session's task ledger and its `.lock` file
+  stay under `~/.local/state/intake/sessions/` (`INTAKE_SESSIONS_ROOT`) after the session closes, so the folder only
+  grows (`wigley-agents/tools/intake/README.md` § Session ledgers). To decide: when a session's ledger goes (when its
+  row closes, after an age, or on a sweep), and whether the app or `intake` does it. Source: Checklist Fix Plan.
+- **The Windows `intake` lookup finds an extensionless Python script spawn cannot run** — *needs a decision*: the
+  Windows candidate for `intake` in `src/shared/platform.ts` is a script with no extension, which a spawn cannot run
+  there. To decide: a `.cmd` shim, a `python` launcher in the spawn, or a different candidate. Source: Checklist Fix
+  Plan review.
+- **Move `intakeRunOf` into `src/shared/intake/`** — *needs a decision*: `intakeRunOf`
+  (`src/plugins/workflow/main/task-ledger-watch.ts`) builds the `IntakeRun` from the process runner, and the next
+  reader of `intake` needs it too. Move it beside `IntakeRun` when the Managers Gaps Plan's reader lands. Source:
+  Checklist Fix Plan review.
 
 ## Platform and packaging
 
@@ -461,8 +492,11 @@ Closed lists that become registrations, so a plugin adds what is hardcoded today
 
 User-facing features, those other work builds on first.
 
-- **A manager control panel** — *needs a feature plan*: one place in a manager's session to see and steer its
-  workers (state, forms waiting, rules), beyond the side bar rows.
+- **A manager control panel** — *needs a feature plan*: the manager side pane already shows Initiatives and a Worker
+  chat (plan-managers-gaps). What remains: steering the workers from that one place (their state, forms waiting,
+  rules), and showing the manager's own chat when a manager is selected (the user: "+ the chat when we select a
+  manager"). Plan it once the side pane is live and the mailbox plan (decision D36,
+  `harness.agents.communication`) has landed.
 - **Chat holds a scrolled-up position and shows a "new messages" bubble** — *needs a feature plan*: the transcript
   jumps to the bottom only while the user is already there. Scrolled up, the user's position holds through every
   new entry, streaming text and resize, and a "new messages" bubble floats at the bottom of the transcript, above
@@ -726,6 +760,11 @@ User-facing features, those other work builds on first.
 
 Duplication and drift with no user-visible defect.
 
+- **Forms' question card draws through the shared question card** — *needs a feature plan*: the labels-view plan
+  added a read-only `questionCard` to BaseKit (`src/shared/page/ui/question-card.ts`), matching forms' card by look
+  (number ring, Recommended tag, notice badge tones), while forms' interactive card
+  (`src/plugins/forms/page/kinds/question/question-card.ts`) keeps its own builder. Open: whether the interactive
+  card builds on the shared one, so the look has one owner.
 - **One owner-title helper in sessions main** — *agent-ready*: forms, primer and the audio picker each write the
   owner-title rule `editableTitle(titles) || label || id` for the `Form from <owner>` label (forms' `ownerTitle` in
   `src/plugins/forms/main/review.ts` is one copy). A `SessionsMainExports.title(id)` helper would hold it once.

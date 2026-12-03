@@ -85,7 +85,12 @@ describe('agentCommandsMainPart', () => {
         tools.map(({ name }) => name),
         options,
       ]),
-    ).toEqual([[['list_commands', 'run_command', 'read_state'], undefined]]);
+    ).toEqual([
+      [
+        ['list_commands', 'run_command', 'read_state'],
+        { turnRoles: { read_state: 'reports', list_commands: 'reports' } },
+      ],
+    ]);
     expect(slotIds?.isError).toBeUndefined();
     expect(Array.isArray(JSON.parse(slotIds?.content[0]?.text ?? ''))).toBe(
       true,

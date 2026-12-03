@@ -1,0 +1,43 @@
+/* A tool call's row: the collapsible's plain row, or, with nothing to open, a
+   flat head with the chevron's width kept empty. Opened, its Input and Result
+   scroll in their own blocks. */
+.ui-tool-row-head {
+  display: flex;
+  align-items: center;
+  gap: var(--wg-space-2);
+  min-width: 0;
+  min-height: var(--wg-row-list);
+  padding: 0 var(--wg-space-2);
+  color: var(--wg-fg-secondary);
+}
+
+.ui-tool-row-spacer {
+  flex: none;
+  width: var(--wg-icon-size);
+}
+
+/* The time after the summary, which ellipsizes before it does. */
+.ui-tool-row-time {
+  color: var(--wg-fg-tertiary);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.ui-tool-row-input,
+.ui-tool-row-result {
+  background: var(--wg-block-background);
+  border-radius: var(--wg-radius-md);
+  font-family: var(--wg-font-mono);
+  font-size: var(--wg-text-12);
+  margin: var(--wg-space-1) 0;
+  max-height: calc(var(--wg-space-8) * 12);
+  overflow-wrap: normal;
+  overflow-x: auto;
+  overflow-y: auto;
+  padding: var(--wg-space-2) var(--wg-space-3);
+  white-space: pre;
+}
+
+.ui-tool-row-running {
+  color: var(--wg-fg-tertiary);
+}

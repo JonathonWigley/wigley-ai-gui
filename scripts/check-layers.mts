@@ -421,7 +421,7 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
   // Its contract names the layouts' types; main's agent signals use `node:path`.
   workflow: {
     contract: { layers: ['src/plugins/workflow/layouts'] },
-    main: { packages: ['node:'] },
+    main: { layers: ['src/shared/intake'], packages: ['node:'] },
   },
 };
 
@@ -431,6 +431,7 @@ const CORE_LAYERS: Record<string, LayerRule> = {
   'src/shared': { layers: ['src/contracts', 'src/shared/paths'], packages: [] },
   'src/shared/paths': { layers: ['src/contracts'], packages: [] },
   'src/shared/followups': { layers: ['src/shared'], packages: [] },
+  'src/shared/intake': { layers: ['src/shared'], packages: [] },
   // Reads the agent-plugin manifests from disk to check them against its constants.
   'src/shared/agent-plugin.test.ts': {
     layers: ['src/contracts', 'src/shared', 'src/shared/paths'],

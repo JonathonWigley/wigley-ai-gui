@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { DeclaredWorkflow, SessionFlow } from '../contract';
+import type { PlanFormat } from '../../../contracts/contributions';
+import type { MainWorkflow, SessionFlow } from '../contract';
 import { newFlow } from '../flow';
 import {
+  type ChecklistHookContext,
   type ChecklistHookReply,
   checklistHookHandler,
   checklistHookReply,
@@ -13,103 +15,222 @@ function flowWith(fields: Partial<SessionFlow>): SessionFlow {
   return { ...newFlow('s1', '/r'), ...fields };
 }
 
+function trackingWorkflow(fields: Partial<MainWorkflow> = {}): MainWorkflow {
+  return {
+    id: 'tracking',
+    order: 10,
+    claims: () => false,
+    firstStage: 'a',
+    stages: [],
+    ...fields,
+  };
+}
+
 const REPORTED_CHECKLIST = {
   checklistReported: true,
   checklist: [
-    { text: 'a', done: true },
-    { text: 'b', done: false },
+    { id: 'T1', text: 'a', done: true },
+    { id: 'T2', text: 'b', done: false },
+    { id: 'T3', text: 'c', done: false },
   ],
+};
+
+const ONE_OPEN = {
+  checklistReported: true,
+  checklist: [{ id: 'T1', text: 'a', done: false }],
 };
 
 const LARGE = sampleDeclared('large');
 
-const MAKE_LEAD = samplePlan({
-  tasks: [taskLine('t1', true), taskLine('t2', false), taskLine('t3', false)],
+const FORMAT: PlanFormat = {
+  groupHeading: { pattern: '^### Wave (\\d+)', title: 'Wave {1}' },
+  taskDocs: {
+    link: 'bareMd',
+    statusField: 'Status',
+    statusLines: 5,
+    statuses: ['todo', 'in progress', 'done'],
+    running: 'in progress',
+  },
+};
+
+// Three tasks over two waves, the second wave's first task in progress.
+const PLAN_RUNNING = samplePlan({
+  tasks: [
+    taskLine('t1', true, { group: 1 }),
+    taskLine('t2', false, { group: 2, status: 'in progress' }),
+    taskLine('t3', false, { group: 2 }),
+  ],
 });
+
+const PLAN_NONE_RUNNING = samplePlan(
+  { tasks: [taskLine('t1', true), taskLine('t2', false)] },
+  { reported: false },
+);
+
+const DUE: ChecklistHookContext = {
+  workflow: null,
+  tracking: null,
+  planFormat: FORMAT,
+  reminderDue: true,
+  tasksReadable: true,
+};
 
 const NOTHING_REPORTED: ChecklistHookReply = {
   reported: false,
   open: 0,
   items: [],
   step: null,
+  tracked: true,
+  remind: false,
+  plan: false,
+  running: null,
 };
 
 const CHECKLIST_REPLY: ChecklistHookReply = {
   reported: true,
-  open: 1,
-  items: [
-    { text: 'a', done: true },
-    { text: 'b', done: false },
-  ],
+  open: 2,
+  items: REPORTED_CHECKLIST.checklist,
   step: null,
+  tracked: true,
+  remind: true,
+  plan: false,
+  running: { id: 'T2', number: 2, text: 'b' },
 };
 
 describe('checklistHookReply', () => {
   it.each<{
     name: string;
     flow: SessionFlow | null;
-    workflow: DeclaredWorkflow | null;
+    context: ChecklistHookContext;
     reply: ChecklistHookReply;
   }>([
     {
       name: 'a session with no flow',
       flow: null,
-      workflow: null,
+      context: DUE,
       reply: NOTHING_REPORTED,
     },
     {
       name: 'a fresh flow',
       flow: flowWith({}),
-      workflow: null,
+      context: DUE,
       reply: NOTHING_REPORTED,
     },
     {
-      name: 'a flow that sent its checklist',
+      name: 'a sent checklist runs its first open item',
       flow: flowWith(REPORTED_CHECKLIST),
-      workflow: null,
+      context: DUE,
       reply: CHECKLIST_REPLY,
     },
     {
-      name: "a make lead's reported plan and no checklist, on a stage no step names",
-      flow: flowWith({ workflow: LARGE.id, stage: 'make', plan: MAKE_LEAD }),
-      workflow: LARGE,
+      name: 'a read plan beats the checklist, its running task numbered across waves',
+      flow: flowWith({ ...REPORTED_CHECKLIST, plan: PLAN_RUNNING }),
+      context: DUE,
       reply: {
-        reported: true,
-        open: 2,
+        ...CHECKLIST_REPLY,
         items: [
-          { text: 't1', done: true },
-          { text: 't2', done: false },
-          { text: 't3', done: false },
+          { text: 't1', done: true, running: false },
+          { text: 't2', done: false, running: true },
+          { text: 't3', done: false, running: false },
         ],
-        step: null,
+        plan: true,
+        running: { id: null, number: 2, text: 't2' },
       },
     },
     {
-      name: 'a checklist beside a reported plan',
-      flow: flowWith({ ...REPORTED_CHECKLIST, plan: MAKE_LEAD }),
-      workflow: null,
-      reply: CHECKLIST_REPLY,
+      name: 'an unreported read plan with no task in progress',
+      flow: flowWith({ plan: PLAN_NONE_RUNNING }),
+      context: DUE,
+      reply: {
+        ...NOTHING_REPORTED,
+        reported: true,
+        open: 1,
+        items: [
+          { text: 't1', done: true, running: false },
+          { text: 't2', done: false, running: false },
+        ],
+        remind: true,
+        plan: true,
+      },
     },
     {
-      name: 'an unreported plan',
-      flow: flowWith({ plan: samplePlan(null, { reported: false }) }),
-      workflow: null,
-      reply: NOTHING_REPORTED,
+      name: 'a plan not read yet leaves the checklist',
+      flow: flowWith({ ...REPORTED_CHECKLIST, plan: samplePlan(null) }),
+      context: DUE,
+      reply: CHECKLIST_REPLY,
     },
     {
       name: 'a stage whose step name differs from its id',
       flow: flowWith({ workflow: LARGE.id, stage: 'coldRead' }),
-      workflow: LARGE,
+      context: { ...DUE, workflow: LARGE },
       reply: { ...NOTHING_REPORTED, step: 'cold_read' },
     },
     {
-      name: 'a flow on an unregistered workflow that sent a checklist',
-      flow: flowWith({ ...REPORTED_CHECKLIST, workflow: 'gone:level' }),
-      workflow: null,
+      name: 'a tracking workflow that turns tracking off',
+      flow: flowWith(REPORTED_CHECKLIST),
+      context: {
+        ...DUE,
+        tracking: trackingWorkflow({ tracksChecklist: false }),
+      },
+      reply: { ...CHECKLIST_REPLY, tracked: false, remind: false },
+    },
+    {
+      name: 'a tracking workflow that leaves tracking on',
+      flow: flowWith(REPORTED_CHECKLIST),
+      context: { ...DUE, tracking: trackingWorkflow() },
       reply: CHECKLIST_REPLY,
     },
-  ])('$name', ({ flow, workflow, reply }) => {
-    expect(checklistHookReply(flow, workflow)).toEqual(reply);
+    {
+      name: 'an unreadable task ledger leaves the list untracked',
+      flow: flowWith(REPORTED_CHECKLIST),
+      context: { ...DUE, tasksReadable: false },
+      reply: { ...CHECKLIST_REPLY, tracked: false, remind: false },
+    },
+    {
+      name: 'an unreadable task ledger leaves a read plan tracked',
+      flow: flowWith({ plan: PLAN_NONE_RUNNING }),
+      context: { ...DUE, tasksReadable: false },
+      reply: {
+        ...NOTHING_REPORTED,
+        reported: true,
+        open: 1,
+        items: [
+          { text: 't1', done: true, running: false },
+          { text: 't2', done: false, running: false },
+        ],
+        remind: true,
+        plan: true,
+      },
+    },
+    {
+      name: 'a turn with no reminder due',
+      flow: flowWith(REPORTED_CHECKLIST),
+      context: { ...DUE, reminderDue: false },
+      reply: { ...CHECKLIST_REPLY, remind: false },
+    },
+    {
+      name: 'a turn that ends while its subagents still run',
+      flow: flowWith({ ...REPORTED_CHECKLIST, runningSubagents: ['a1'] }),
+      context: DUE,
+      reply: { ...CHECKLIST_REPLY, remind: false },
+    },
+    {
+      name: 'a list with every item done',
+      flow: flowWith({
+        checklistReported: true,
+        checklist: [{ text: 'a', done: true }],
+      }),
+      context: DUE,
+      reply: {
+        ...CHECKLIST_REPLY,
+        open: 0,
+        items: [{ text: 'a', done: true }],
+        remind: false,
+        running: null,
+      },
+    },
+  ])('$name', ({ flow, context, reply }) => {
+    expect(checklistHookReply(flow, context)).toEqual(reply);
   });
 });
 
@@ -124,6 +245,11 @@ describe('checklistHookHandler', () => {
       ready,
       flowOf: (sessionId) => flows.get(sessionId) ?? null,
       workflowOf: (flow) => (flow.workflow === LARGE.id ? LARGE : null),
+      trackingWorkflowOf: () => null,
+      planFormatOf: () => FORMAT,
+      reminderDue: (sessionId) => sessionId === 's1',
+      refreshTasks: async () => undefined,
+      tasksReadable: () => true,
     });
 
     const reply = handler({ id: 's1' } as Parameters<typeof handler>[0], {});
@@ -135,8 +261,128 @@ describe('checklistHookHandler', () => {
 
     expect(await reply).toMatchObject({
       reported: true,
-      open: 1,
+      open: 2,
       step: 'plan',
+      remind: true,
     });
+  });
+
+  // `open` is 2 only when the reply came from the flow the refresh left.
+  it.each<{
+    name: string;
+    mode: string;
+    before: SessionFlow | null;
+    tracksChecklist?: false;
+    refreshes: boolean;
+    open: number;
+  }>([
+    {
+      name: 'a stop on a reported list',
+      mode: 'stop',
+      before: flowWith(ONE_OPEN),
+      refreshes: true,
+      open: 2,
+    },
+    {
+      name: 'an edit before any list',
+      mode: 'edit',
+      before: flowWith({}),
+      refreshes: true,
+      open: 2,
+    },
+    {
+      name: 'an edit on a reported list',
+      mode: 'edit',
+      before: flowWith(ONE_OPEN),
+      refreshes: false,
+      open: 1,
+    },
+    {
+      name: 'an edit on an untracked list',
+      mode: 'edit',
+      before: flowWith({}),
+      tracksChecklist: false,
+      refreshes: false,
+      open: 0,
+    },
+    {
+      name: 'a stop on an untracked list',
+      mode: 'stop',
+      before: flowWith(ONE_OPEN),
+      tracksChecklist: false,
+      refreshes: false,
+      open: 1,
+    },
+    {
+      name: 'an edit on a read plan',
+      mode: 'edit',
+      before: flowWith({ plan: PLAN_NONE_RUNNING }),
+      refreshes: false,
+      open: 1,
+    },
+    {
+      name: 'a compaction',
+      mode: 'compact',
+      before: flowWith(ONE_OPEN),
+      refreshes: false,
+      open: 1,
+    },
+    {
+      name: 'a stop with no flow',
+      mode: 'stop',
+      before: null,
+      refreshes: false,
+      open: 0,
+    },
+  ])(
+    'Handler_ReadsTheLedgerFirst_OnlyWhenTheAnswerTurnsOnIt ($name)',
+    async ({ mode, before, tracksChecklist, refreshes, open }) => {
+      let flow = before;
+      const refreshed: string[] = [];
+      const handler = checklistHookHandler({
+        ready: Promise.resolve(),
+        flowOf: () => flow,
+        workflowOf: () => null,
+        trackingWorkflowOf: () => trackingWorkflow({ tracksChecklist }),
+        planFormatOf: () => FORMAT,
+        reminderDue: () => true,
+        refreshTasks: async (sessionId) => {
+          refreshed.push(sessionId);
+          await Promise.resolve();
+          flow = flowWith(REPORTED_CHECKLIST);
+        },
+        tasksReadable: () => true,
+      });
+
+      const reply = await handler(
+        { id: 's1' } as Parameters<typeof handler>[0],
+        { mode },
+      );
+
+      expect(refreshed).toEqual(refreshes ? ['s1'] : []);
+      expect(reply).toMatchObject({ open });
+    },
+  );
+
+  it('Handler_LedgerUnreadableAfterTheRead_AnswersUntracked', async () => {
+    let readable = true;
+    const handler = checklistHookHandler({
+      ready: Promise.resolve(),
+      flowOf: () => flowWith({}),
+      workflowOf: () => null,
+      trackingWorkflowOf: () => null,
+      planFormatOf: () => FORMAT,
+      reminderDue: () => true,
+      refreshTasks: async () => {
+        readable = false;
+      },
+      tasksReadable: () => readable,
+    });
+
+    const reply = await handler({ id: 's1' } as Parameters<typeof handler>[0], {
+      mode: 'edit',
+    });
+
+    expect(reply).toMatchObject({ reported: false, tracked: false });
   });
 });

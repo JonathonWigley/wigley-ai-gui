@@ -273,10 +273,15 @@ export interface OfflineAnswer {
   readonly replay: boolean;
 }
 
+// A main-agent call's role in its turn: `work`, bookkeeping that `reports`, or `waitsOnUser` until a later `work` call.
+export type TurnRole = 'work' | 'reports' | 'waitsOnUser';
+
 export interface ContributeToolsOptions {
   readonly mainAgentOnly?: boolean;
   // Each listed tool's offline answer, by tool name. A tool left out answers that it did not run, and does not replay.
   readonly offline?: Readonly<Record<string, OfflineAnswer>>;
+  // Each listed tool's turn role, by tool name. A tool left out is `work`.
+  readonly turnRoles?: Readonly<Record<string, Exclude<TurnRole, 'work'>>>;
 }
 
 // A project name for a session folder, or null when the namer names none.
@@ -299,18 +304,21 @@ export interface SessionsMainExports {
   // session that connects later. The handle's `dispose` ends those tool
   // sessions and frees the tool names; a second `dispose` does nothing. Throws
   // on a tool name another contribution already holds, one this contribution
-  // lists twice, or an `offline` key naming a tool this contribution does not
-  // list. A `start` that throws for a live session ends the tool sessions
-  // already started, leaves no contribution, and rethrows. `mainAgentOnly` true
-  // marks each of the contribution's tools main-agent-only, which every
-  // tool-call guard reads from the call; absent or false marks none. `offline`
-  // joins the offline table written beside the tool list. The marks and the
-  // offline answers go with the tool names when the handle disposes.
+  // lists twice, or an `offline` or `turnRoles` key naming a tool this
+  // contribution does not list. A `start` that throws for a live session ends
+  // the tool sessions already started, leaves no contribution, and rethrows.
+  // `mainAgentOnly` true marks each of the contribution's tools
+  // main-agent-only, which every tool-call guard reads from the call; absent or
+  // false marks none. `offline` joins the offline table written beside the tool
+  // list, and `turnRoles` the roles `turnRoleOf` reads. The marks, the offline
+  // answers and the roles go with the tool names when the handle disposes.
   contributeTools(
     tools: ToolDefinition[],
     start: (session: AgentSession) => ToolSession,
     options?: ContributeToolsOptions,
   ): Disposable;
+  // The turn role a live contribution gives the tool named `appTool`; `work` for a name none marks.
+  turnRoleOf(appTool: string): TurnRole;
   // Joins an owned session, or connects the session with no row, writing
   // none; `mark` or `activate` adds a connected session's row, and `release`
   // closes it. In order: an `info.rowId` naming an owned session joins it
@@ -586,7 +594,9 @@ export interface SessionPopupView {
 }
 
 // `setStatus` sets its entry's text in the session's hidden bar. `open` makes
-// it the session's top open popup, and does nothing while it already is; `hide`
+// it the session's top open popup, and does nothing while it already is or
+// while the user types in a text box in the session's tabs (a key there in
+// the last 2 s, the box still focused); `hide`
 // hides it, the bar listing it. `isVisible` reads, at the moment of the call,
 // whether this popup is the visible surface. `dispose` removes it. Each call
 // on a popup already dropped does nothing.
@@ -728,7 +738,9 @@ export const NEEDS_YOU_ACTIVITY: RowActivity = {
 // becomes the session's top open popup, over whichever popups were open or
 // hidden. A `restored` popup, one whose content the last page showed, comes
 // back hidden instead when the last page's place (`sessionsPlaceSlot`) had it
-// hidden. It throws on a popup id the session already holds. A popup added
+// hidden, and any popup comes in hidden, listed in the bar, while the user
+// types in a text box in the session's tabs, as `open` reads it. It throws
+// on a popup id the session already holds. A popup added
 // before its session's row waits for the row, and a session's popups drop with
 // its row, as its tabs do.
 // `addRowPart` adds a part under every session
