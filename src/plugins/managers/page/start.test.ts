@@ -25,6 +25,7 @@ import {
 } from '../../chat/contract';
 import { formsHeldSlot } from '../../forms/contract';
 import {
+  NEEDS_YOU_ACTIVITY,
   type RowActivity,
   type RowTag,
   type SessionPart,
@@ -42,6 +43,7 @@ import {
 } from '../../workflow/contract';
 import {
   type Initiative,
+  type InitiativeWaits,
   type ManagersState,
   managersInitiativesSlot,
   managersStateSlot,
@@ -81,15 +83,20 @@ function initiative(
   id: string,
   state: Initiative['state'],
   owner: string | null = null,
+  waits: InitiativeWaits | null = null,
 ): Initiative {
   return {
     id,
     text: `ask ${id}`,
+    title: null,
     state,
     owner,
+    waits,
     updated: '2026-12-02T10:00:00Z',
   };
 }
+
+const REVIEW: InitiativeWaits = { kind: 'review', text: null };
 
 // Manager `m1` with worker `w1`.
 const LINKED: ManagersState = {
@@ -334,8 +341,8 @@ describe('managersPagePart', () => {
     test.setRows(['m1', 'w1']);
     test.setState(LINKED);
     test.initiatives.set('m1', [
-      initiative('1', 'new'),
-      initiative('2', 'in progress'),
+      initiative('1', 'new', null, REVIEW),
+      initiative('2', 'in progress', null, REVIEW),
       initiative('3', 'done'),
     ]);
     test.chatSessions.set('m1', {
@@ -374,15 +381,49 @@ describe('managersPagePart', () => {
       worker: worker.textContent,
       logged: test.lines().filter((line) => line.startsWith('card ')),
     }).toEqual({
-      reviewing: "reviewing a worker's form · 2 open",
-      working: 'working · 2 open',
-      error: 'error · 2 open',
+      reviewing: "reviewing a worker's form · 2 need you",
+      working: 'working · 2 need you',
+      error: 'error · 2 need you',
       worker: '',
       logged: [
-        "card Docs: reviewing a worker's form · 2 open",
-        'card Docs: working · 2 open',
-        'card Docs: error · 2 open',
+        "card Docs: reviewing a worker's form · 2 need you",
+        'card Docs: working · 2 need you',
+        'card Docs: error · 2 need you',
       ],
+    });
+  });
+
+  // Breaks if a compaction does not show `compacting` on the card, the word stays after the compaction ends, or it yields
+  // to Needs you.
+  it('cardLine_ShowsCompactingWhileTheSessionCompacts', () => {
+    const test = startOnHarness();
+    test.setRows(['m1']);
+    test.setState(LINKED);
+    test.initiatives.set('m1', [initiative('1', 'new', null, REVIEW)]);
+    const compacting = {
+      ...chatRow('m1', true),
+      compaction: { trigger: 'manual' as const, reason: null, startedAt: 0 },
+    };
+    const manager = document.createElement('div');
+    test.parts.get('managers.cardLine')?.briefBuild?.(manager, 'm1');
+
+    test.chatSessions.set('m1', compacting);
+    const whileCompacting = manager.textContent;
+    test.chatSessions.set('m1', chatRow('m1', true));
+    const afterwards = manager.textContent;
+    test.activitySlot.set('m1', [
+      { sourceId: 'chat', activity: NEEDS_YOU_ACTIVITY },
+    ]);
+    test.chatSessions.set('m1', compacting);
+
+    expect({
+      whileCompacting,
+      afterwards,
+      needingYou: manager.textContent,
+    }).toEqual({
+      whileCompacting: 'compacting · 1 need you',
+      afterwards: 'idle · 1 need you',
+      needingYou: 'compacting · 1 need you',
     });
   });
 
@@ -820,14 +861,14 @@ describe('managersPagePart', () => {
       managers: { m1: MANAGER_ENTRY, m2: MANAGER_ENTRY },
       workers: {},
     });
-    test.initiatives.set('m1', [initiative('d1', 'done')]);
-    test.initiatives.set('m2', [initiative('d2', 'done')]);
+    test.initiatives.set('m1', [initiative('d1', 'parked')]);
+    test.initiatives.set('m2', [initiative('d2', 'parked')]);
     const m1 = buildHub(test, 'm1');
     const m2 = buildHub(test, 'm2');
 
     void test.harness
       .started()
-      .commands.toggleHubFold({ arg: 'done', targetSessionId: 'm1' });
+      .commands.toggleHubFold({ arg: 'parked', targetSessionId: 'm1' });
 
     expect({ m1: foldedTexts(m1), m2: foldedTexts(m2) }).toEqual({
       m1: ['ask d1'],
@@ -835,8 +876,8 @@ describe('managersPagePart', () => {
     });
   });
 
-  // Breaks on the hub matching a worker of another manager by its title, drawing on a session that is no manager, or
-  // missing a change of `managers.initiatives`.
+  // Breaks on the hub matching a worker of another manager by its title, drawing an open initiative that waits on
+  // nothing, drawing on a session that is no manager, or missing a change of `managers.initiatives`.
   it('initiativesHub_MatchesOnlyTheManagersWorkers', () => {
     const test = startOnHarness();
     test.setRows(['m1', 'm2', 'w1', 'w2', 'p1']);
@@ -848,18 +889,23 @@ describe('managersPagePart', () => {
     const p1 = buildHub(test, 'p1');
 
     test.initiatives.set('m1', [
-      initiative('a', 'in progress', 'Fix login'),
-      initiative('b', 'routed', 'Gone boss work'),
+      initiative('a', 'in progress', 'Fix login', REVIEW),
+      initiative('b', 'routed', 'Gone boss work', REVIEW),
+      initiative('c', 'in progress', 'Fix login'),
     ]);
 
     expect({
-      m1: findAll(m1, 'managers-initiative-worker').map((line) =>
-        line.classList.contains('is-dim')
-          ? line.textContent
-          : findAll(line, 'managers-initiative-worker-title')[0].textContent,
-      ),
+      cards: findAll(m1, 'managers-initiative').map((card) => [
+        findAll(card, 'managers-initiative-title')[0].textContent,
+        ...findAll(card, 'managers-initiative-worker-title').map(
+          (title) => title.textContent,
+        ),
+      ]),
       p1: p1.children.length,
-    }).toEqual({ m1: ['Fix login', 'not started'], p1: 0 });
+    }).toEqual({
+      cards: [['ask a', 'Fix login'], ['ask b']],
+      p1: 0,
+    });
   });
 
   it('refusal_ToastsAndRejects', async () => {

@@ -61,7 +61,7 @@ const SESSION: ChatSessionState = {
   worktrees: [],
   headless: false,
   userStopped: false,
-  hidesNotices: false,
+  chatOnly: false,
   held: null,
 };
 

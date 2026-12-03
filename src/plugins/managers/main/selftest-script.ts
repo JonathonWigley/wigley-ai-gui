@@ -35,7 +35,7 @@ const GROUPS: SelfTestGroup[] = [
           /^\[managers\] section: managers 1, workers 0$/,
           new RegExp(`^\\[managers\\] card ${BOSS_TITLE}: (idle|working)$`),
         ],
-        why: 'The manager draws as a brief card whose line under its title says what it is doing; it has no ledger, so no open count.',
+        why: 'The manager draws as a brief card whose line under its title says what it is doing; it has no ledger, so no need-you count.',
       },
       stepToSessionRow(
         '<A-S-o>',

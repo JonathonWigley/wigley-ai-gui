@@ -432,10 +432,39 @@
 .chat-box {
   min-height: calc-size(max-content, min(size, calc(var(--wg-space-8) * 3)));
   overflow-y: auto;
+  position: relative;
 }
 
 .ui-input.chat-box:focus-within {
   border-color: var(--wg-input-border);
+}
+
+/* A chat-only row compacting: the accent border holds through hover and
+   focus. */
+.ui-input.chat-box.is-compacting,
+.ui-input.chat-box.is-compacting:focus-within {
+  border-color: var(--wg-accent);
+}
+
+/* The draft's own padding, pinned so the compacting hint sits on its first
+   character. */
+.chat-box .cm-content {
+  padding-block: var(--wg-space-1);
+}
+
+.chat-box .cm-line {
+  padding-left: var(--wg-space-1_5);
+}
+
+/* On the draft's first character: the box's padding plus the draft's
+   `.cm-content` top and `.cm-line` left padding. */
+.chat-box-compacting-hint {
+  color: var(--wg-accent);
+  font-size: var(--wg-text-13);
+  left: calc(var(--wg-space-2) + var(--wg-space-1_5));
+  pointer-events: none;
+  position: absolute;
+  top: calc(var(--wg-space-1) + var(--wg-space-1));
 }
 
 .chat-status-parts-slot {

@@ -15,7 +15,13 @@ export function composerInputOf(tab: {
   name: string;
   state: Pick<
     ChatSessionState,
-    'running' | 'activity' | 'controls' | 'repo' | 'branch' | 'compaction'
+    | 'running'
+    | 'activity'
+    | 'controls'
+    | 'repo'
+    | 'branch'
+    | 'compaction'
+    | 'chatOnly'
   >;
   isBoxFocused: boolean;
 }): ComposerInput {
@@ -37,6 +43,7 @@ export function composerInputOf(tab: {
     working: running && (activity !== 'idle' || compaction !== null),
     modelEffort,
     controls: others,
+    chatOnly: tab.state.chatOnly,
   };
 }
 

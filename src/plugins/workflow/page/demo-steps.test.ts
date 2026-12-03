@@ -109,7 +109,7 @@ describe('workflow page demo steps', () => {
 
     expect({ workflow: shown[0].workflow, base: shown[0].base }).toEqual({
       workflow: 'demo:small',
-      base: { workflow: 'manager', stage: 'managing', open: 2 },
+      base: { workflow: 'manager', stage: 'managing', needYou: 2 },
     });
   });
 });

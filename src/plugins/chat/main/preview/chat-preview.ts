@@ -91,7 +91,7 @@ export function createChatPreview(deps: ChatPreviewDeps): ChatPreview {
         worktrees: ['app-session-facts'],
         headless: false,
         userStopped: false,
-        hidesNotices: false,
+        chatOnly: false,
         held: null,
       });
       preview = { owned, slots, noticeCount: 0 };

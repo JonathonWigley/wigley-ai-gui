@@ -149,7 +149,7 @@ function session(
     worktrees: [],
     headless: false,
     userStopped: false,
-    hidesNotices: false,
+    chatOnly: false,
     held: null,
     ...stateFields,
   };

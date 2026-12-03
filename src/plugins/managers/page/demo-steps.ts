@@ -7,7 +7,11 @@ import {
   sampleFlow,
   type SessionFlow,
 } from '../../workflow/contract';
-import type { Initiative, ManagerNotification } from '../contract';
+import type {
+  Initiative,
+  InitiativeWaits,
+  ManagerNotification,
+} from '../contract';
 
 export interface ManagersPageDemoDeps {
   // sessions.showOnly
@@ -41,23 +45,53 @@ const MINUTE_MS = 60_000;
 function sampleInitiative(
   id: string,
   text: string,
+  title: string | null,
   state: Initiative['state'],
   owner: string | null,
+  waits: InitiativeWaits | null,
 ): Initiative {
-  return { id, text, state, owner, updated: '2026-12-02T09:00:00Z' };
+  return {
+    id,
+    text,
+    title,
+    state,
+    owner,
+    waits,
+    updated: '2026-12-02T09:00:00Z',
+  };
 }
 
 // The first manager's sample initiatives: three open, the first two owned by its first two workers (no one's when it
-// has fewer) and the third by no one, then one parked and two done.
+// has fewer) and the third by no one, the first waiting on the user's review, the second on an answer it names and the
+// third on nothing; then one parked.
 function sampleInitiatives(workerTitles: readonly string[]): Initiative[] {
   const ownerAt = (index: number) => workerTitles.at(index) ?? null;
   return [
-    sampleInitiative('i1', 'Remove the TUI', 'in progress', ownerAt(0)),
-    sampleInitiative('i2', 'Move transport to relay', 'routed', ownerAt(1)),
-    sampleInitiative('i3', 'Write the ACP adapter', 'new', null),
-    sampleInitiative('i4', 'Theme the settings page', 'parked', null),
-    sampleInitiative('i5', 'Fix the login retry', 'done', null),
-    sampleInitiative('i6', 'Count the chatroom badge', 'done', null),
+    sampleInitiative(
+      'i1',
+      'Remove the TUI',
+      'Remove the TUI',
+      'in progress',
+      ownerAt(0),
+      { kind: 'review', text: null },
+    ),
+    sampleInitiative(
+      'i2',
+      'Move transport to relay',
+      'Transport to relay',
+      'routed',
+      ownerAt(1),
+      { kind: 'answer', text: 'which retry policy' },
+    ),
+    sampleInitiative('i3', 'Write the ACP adapter', null, 'new', null, null),
+    sampleInitiative(
+      'i4',
+      'Theme the settings page',
+      'Theme the settings page',
+      'parked',
+      null,
+      null,
+    ),
   ];
 }
 
@@ -192,7 +226,7 @@ export function registerDemoSteps(
     order: 25,
     title: 'Managers',
     caption:
-      "Manager sessions hold their workers in the Managers section, each worker nested under its manager with its workflow chip, and a manager's hub lists its initiatives with the workers that have them, and its Worker chat: what its workers sent it, newest at the bottom.",
+      "Manager sessions hold their workers in the Managers section, each worker nested under its manager with its workflow chip, and a manager's hub lists the initiatives that need you, with the workers that have them, and its Worker chat: what its workers sent it, newest at the bottom.",
     files: [
       'src/plugins/managers/page/start.ts',
       'src/plugins/managers/page/hub-sections.ts',

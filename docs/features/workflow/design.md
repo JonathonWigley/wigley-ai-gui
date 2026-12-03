@@ -175,8 +175,8 @@ sets `flagsUnclaimedWork`, and a plugin that leaves it out never tags a session.
 ## Base flows
 
 A **base** is a flow another plugin puts a session on, over whatever run the session's skills claim:
-`setBase(sessionId, base)` on the engine's main exports, with `base` a `FlowBase` — `{ workflow, stage, open }`,
-`open` being a count the setter keeps — or null to take it off. The engine's one base workflow is the built-in **Manager flow**, beside the Checklist flow in
+`setBase(sessionId, base)` on the engine's main exports, with `base` a `FlowBase` — `{ workflow, stage, needYou }`,
+`needYou` being a count the setter keeps — or null to take it off. The engine's one base workflow is the built-in **Manager flow**, beside the Checklist flow in
 `src/plugins/workflow/contract.ts`; the `managers` plugin sets it on each manager row
 (`docs/features/managers/design.md` § The Manager flow). The engine names no plugin that sets a base.
 
@@ -196,12 +196,13 @@ plugin picks its stage, the first that applies:
 
 | Stage | Set when | Label and status | Chip |
 |---|---|---|---|
-| waiting | the manager's row shows Needs you: its own form, a worker's form it passed, a primer or a permission prompt waits on the user | Waiting on you, no status: a neutral tag | `Waiting on you · 4 open` |
-| reviewing | a worker's round is held for this manager's review, before the user sees it or after the user answered | Reviewing, running or paused | `Reviewing · 4 open` |
-| managing | neither | Managing, running or paused | `Managing · 4 open` |
+| waiting | the manager's row shows Needs you: its own form, a worker's form it passed, a primer or a permission prompt waits on the user | Waiting on you, no status: a neutral tag | `Waiting on you · 2 need you` |
+| reviewing | a worker's round is held for this manager's review, before the user sees it or after the user answered | Reviewing, running or paused | `Reviewing · 2 need you` |
+| managing | neither | Managing, running or paused | `Managing · 2 need you` |
 
-Its `open` is the count of the manager's open initiatives. Each stage's progress, ` · {base.open} open`, reads it, so
-with none open the tag reads the label alone. Its stages sit outside the stepper. Its declaration's `sidePane`
+Its `needYou` is the count of the manager's open initiatives that wait on the user (`docs/features/managers/design.md`
+§ Initiatives). Each stage's progress, ` · {base.needYou} need you`, reads it, so with none the tag reads the label
+alone. Its stages sit outside the stepper. Its declaration's `sidePane`
 (`checklist`, titled `Manager`) never draws, since the pane draws only for a session's claimed workflow and no skill
 claims this one.
 
@@ -407,7 +408,7 @@ plugin, or a user's override in `layouts/workflow/<name>/`, set by the plugin's 
   running tag reading the highest-ranked running activity's word (`Working`, `Building`), pulsing, unless its stage tag
   is already running: so a busy session with no stage, or at a done or ready stage, still says what it does.
   A session with a base draws the base's badge and stage tag first, then the claimed run's badge, in that run's own workflow's `badgeColor`, and stage tag as a
-  second, smaller tag while that run draws a stage (`Mg Managing · 4 open  S Make 2/5`), then the running and
+  second, smaller tag while that run draws a stage (`Mg Managing · 2 need you  S Make 2/5`), then the running and
   Headless tags.
 - **Slim row chip** — on a row a section draws slim (a manager's worker), the chip part draws on the title line, after
   the tags: the badge and the stage tag with its chip progress (`S Make 2/5`), and nothing else: no second tag,
@@ -418,7 +419,7 @@ plugin, or a user's override in `layouts/workflow/<name>/`, set by the plugin's 
 - **Composer strip** — a part above the Chat composer (chat's `addComposerPart`): the trail, the countdown, the main
   action and last the Headless chip, a toggle Tag reading `Headless` (accent while on, muted while off) that runs
   `workflow.toggleHeadless` (`Space w h`) on its session. While the session is headless its row's chip ends on an accent
-  `Headless` tag in every stage, idle and no workflow included. A stage outside the stepper keeps the status mark and line, since the trail does not show it. A session with a base draws its claimed run's strip while that run draws a stage, and otherwise the base's status mark and line (`Managing · 4 open`), with no stepper. Once a plan is
+  `Headless` tag in every stage, idle and no workflow included. A stage outside the stepper keeps the status mark and line, since the trail does not show it. A session with a base draws its claimed run's strip while that run draws a stage, and otherwise the base's status mark and line (`Managing · 2 need you`), with no stepper. Once a plan is
   read the side pane holds the detail and the other actions, so a hidden pane leaves the trail, the main action and the
   `Space w` keys. Idle draws nothing.
 - **Side pane** — one section of the session hub beside the Chat tab's transcript (chat's `addSidePart`,

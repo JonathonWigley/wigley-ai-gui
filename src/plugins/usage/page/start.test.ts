@@ -108,9 +108,8 @@ describe('usagePagePart', () => {
     vi.restoreAllMocks();
   });
 
-  // Breaks if the context line falls off a brief card (a manager's), or the
-  // cache mark lands on it.
-  it('rowParts_OnlyTheContextLineHasABriefBuild', () => {
+  // Breaks if a usage row part draws on a brief card (a manager's).
+  it('rowParts_NoRowPartHasABriefBuild', () => {
     const rowParts: SessionPart[] = [];
 
     startOnHarness({}, rowParts);
@@ -118,7 +117,7 @@ describe('usagePagePart', () => {
     expect(
       rowParts.map((part) => [part.id, part.briefBuild !== undefined]),
     ).toEqual([
-      ['usage.rowLine', true],
+      ['usage.rowLine', false],
       ['usage.rowCache', false],
     ]);
   });

@@ -82,7 +82,9 @@ export interface ComposerPieces {
 // in the composer's working slot, and `workingLine` again in `turnLineSlot`,
 // which the entry list places, there only while the turn is live. Each slot hides
 // while it has nothing to show or while its part's default draw has failed since
-// the last composer draw.
+// the last composer draw. On a chat-only row (`ComposerInput.chatOnly`) the
+// composer builds no composer or status part, and its working and status line
+// slots stay empty, whatever the layout places.
 export interface ComposerSurface {
   // `div.chat-dock-slot`, the same element for the surface's life.
   dockSlot: HTMLElement;
@@ -98,6 +100,8 @@ export interface ComposerSurface {
   // dock's parts afresh, retrying a failed default draw of any; returns the
   // composer's root.
   drawComposer(parent: HTMLElement, input: ComposerInput): HTMLElement;
+  // The composer parts the last composer draw placed, in part order.
+  placedParts(): readonly ChatComposerPart[];
   // Runs the composer's update with `input`, then draws the status line with
   // it in place of its last draw. A change to `isBoxFocused` alone moves only the
   // type hint, and an unchanged input draws nothing, so the elements under a
@@ -174,6 +178,10 @@ export function createComposerSurface(
   let statusLineDrawnFor: string | null = null;
   let attachments: DrawnPart<BuiltPart<AttachmentsInput>> | null = null;
   let images: readonly ChatImage[] = [];
+  let placedComposerParts: readonly ChatComposerPart[] = [];
+  let isChatOnly = false;
+  // The composer's activity line: none on a chat-only row.
+  const lineInput = (input: WorkingInput | null) => (isChatOnly ? null : input);
 
   const dockPart = createDockPart(deps, 'working', 'chat-dock-slot');
   const linePart = createDockPart(deps, 'workingLine', 'chat-working-slot');
@@ -192,7 +200,7 @@ export function createComposerSurface(
       callEach(
         [
           dockPart.show,
-          linePart.show,
+          (shown) => linePart.show(lineInput(shown)),
           (shown) => turnLinePart.show(liveOnly(shown)),
           ...dockListeners,
         ],
@@ -211,8 +219,11 @@ export function createComposerSurface(
       return { dispose: () => dockListeners.delete(wrapped) };
     },
     drawComposer(parent, input) {
+      isChatOnly = input.chatOnly;
+      const composerParts = isChatOnly ? [] : deps.composerParts.parts();
       composer?.dispose();
       composer?.built.element.remove();
+      placedComposerParts = [];
       composer = composerDraws.draw(parent, (builder, at, rollback) => {
         const box = appSlot(pieces.box, 'box', rollback);
         const workingAt = appSlot(workingSlot, 'working', rollback);
@@ -222,7 +233,7 @@ export function createComposerSurface(
         placeContributedParts(
           statusPartsSlot,
           pieces.sessionId,
-          deps.statusParts.parts(),
+          isChatOnly ? [] : deps.statusParts.parts(),
           STATUS_PARTS,
           deps.log,
           rollback,
@@ -249,7 +260,7 @@ export function createComposerSurface(
             return placeContributedParts(
               partsParent,
               pieces.sessionId,
-              deps.composerParts.parts(),
+              composerParts,
               COMPOSER_PARTS,
               deps.log,
               rollback,
@@ -258,23 +269,25 @@ export function createComposerSurface(
         };
         const view = builder(at, input, kit);
         const root = requireElementIn(at, view.element, 'composer');
-        if (!arePartsPlaced && deps.composerParts.parts().length > 0) {
+        if (!arePartsPlaced && composerParts.length > 0) {
           root.prepend(kit.contributedParts(root));
         }
         box.placeIfLeftOut(root);
-        if (!isWorkingPlaced) {
+        if (!isWorkingPlaced && !isChatOnly) {
           pieces.box.parentNode?.insertBefore(workingSlot, pieces.box);
           rollback.recordBox(() => workingSlot.remove());
         }
         return { element: root, view };
       });
+      placedComposerParts = composerParts;
       drawStatusLinePart(input);
       surface.drawAttachments(images);
       dockPart.redraw(dock.input());
-      linePart.redraw(dock.input());
+      linePart.redraw(lineInput(dock.input()));
       turnLinePart.redraw(liveOnly(dock.input()));
       return composer.built.element;
     },
+    placedParts: () => placedComposerParts,
     drawStatusLine(input) {
       const isComposerStale =
         composer !== null && composerDraws.update(composer, input) === 'threw';
@@ -342,10 +355,18 @@ export function createComposerSurface(
     },
   };
 
+  // Draws the status line with `input` in place of its last draw; a chat-only
+  // row's stays empty.
   const drawStatusLinePart = (input: ComposerInput) => {
     statusLineDrawnFor = null;
     statusLine?.dispose();
+    statusLine = null;
     statusLineSlot.replaceChildren();
+    statusLineSlot.hidden = input.chatOnly;
+    if (input.chatOnly) {
+      statusLineDrawnFor = statusLineFacts(input);
+      return;
+    }
     statusLine = statusLineDraws.draw(
       statusLineSlot,
       (builder, at, rollback) => {

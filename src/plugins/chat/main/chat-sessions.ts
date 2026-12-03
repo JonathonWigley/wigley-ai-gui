@@ -57,13 +57,13 @@ import {
   type AdoptRequest,
   type ChatChannel,
   type ChatMainEvents,
+  type ChatOnlyHandle,
   type ChatProject,
   type ChatSessionState,
   HEADLESS_NOTE,
   type HeldMessage,
   type HistoryLoad,
   type LaunchRequest,
-  type NoticeHidingHandle,
   type PastSessionRow,
   type PermissionAnswer,
   type PoolProvider,
@@ -176,7 +176,7 @@ export type RowInstructionsReader = (row: InstructionsRow) => string | null;
 
 export type SendPrefixReader = (row: { rowId: string }) => SendPrefix | null;
 
-export type NoticeHidingReader = (row: { rowId: string }) => boolean;
+export type ChatOnlyReader = (row: { rowId: string }) => boolean;
 
 export interface ChatSessions {
   sessions(): ChatSessionState[];
@@ -583,12 +583,12 @@ export interface ChatSessions {
   // is its own registration, and its handle removes only it; a second
   // `dispose` does nothing.
   addSendPrefix(read: SendPrefixReader): Disposable;
-  // Adds `read` to the readers a row's `hidesNotices` comes from: true while any
+  // Adds `read` to the readers a row's `chatOnly` comes from: true while any
   // reader still registered returns true for it. Every held row is asked again
   // at the add, at the handle's `changed()` and at its `dispose`, and a row
   // whose answer changed gets its `chat.session` written; `changed()` after
   // `dispose` does nothing. A reader that throws is logged and counts as false.
-  addNoticeHiding(read: NoticeHidingReader): NoticeHidingHandle;
+  addChatOnly(read: ChatOnlyReader): ChatOnlyHandle;
   // Fires `noticeSent` for `notice` unless the row already sent it; logs and
   // does nothing for a session chat does not hold.
   oweNotice(sessionId: string, notice: MessageNotice): void;
@@ -1436,8 +1436,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   const sendGateRegistrations = new Set<{ gate: SendGate }>();
   // One object per `addSendPrefix` call, in registration order.
   const sendPrefixReaders = new Set<{ read: SendPrefixReader }>();
-  // One object per `addNoticeHiding` call still registered.
-  const noticeHidingReaders = new Set<{ read: NoticeHidingReader }>();
+  // One object per `addChatOnly` call still registered.
+  const chatOnlyReaders = new Set<{ read: ChatOnlyReader }>();
   // One object per `addIdleCompactThreshold` call, in registration order.
   const idleCompactRegistrations = new Set<{ read: () => number | null }>();
   // One object per `addResumeSection` call, in registration order.
@@ -1676,7 +1676,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // A replayed turn's end marks nothing, since it ended while the app was
   // closed, and neither does one `stopAll` caused, an idle with a hold up, whose
   // row is still to go out, the end of a stretch that ran only an app
-  // compaction, a turn notices alone started on a row that hides notices, or
+  // compaction, a turn notices alone started on a chat-only row, or
   // any turn of an unattended row or a row with an owner. A
   // live turn that starts with no write since idle and no compaction takes the
   // owed send prefix texts. A crossing from idle that `countsCrossing` counts
@@ -1731,7 +1731,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       !deps.window.isFocused() || deps.selectedSessionId() !== sessionId;
     const workIsOver = session.backgroundIds.size === 0;
     const isTheTurnsOwnEnd = !isReplayed && !session.isStopRequested;
-    const isHiddenNoticeTurn = noticesOnly && session.slots.info().hidesNotices;
+    const isHiddenNoticeTurn = noticesOnly && session.slots.info().chatOnly;
     if (
       turnFinished &&
       userIsElsewhere &&
@@ -1888,16 +1888,16 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
   }
 
-  // Whether any reader still registered hides notices on the row; a reader
+  // Whether any reader still registered says the row is chat-only; a reader
   // that throws counts as false.
-  function hidesNoticesOf(rowId: string): boolean {
-    for (const { read } of noticeHidingReaders) {
+  function chatOnlyOf(rowId: string): boolean {
+    for (const { read } of chatOnlyReaders) {
       try {
         if (read({ rowId })) {
           return true;
         }
       } catch (error) {
-        log(`notice hiding reader threw: ${errorText(error)}`);
+        log(`chat-only reader threw: ${errorText(error)}`);
       }
     }
     return false;
@@ -1905,11 +1905,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Asks the readers about every held row, writing `chat.session` only for a
   // row whose answer changed.
-  function refreshHidesNotices() {
+  function refreshChatOnly() {
     for (const session of held.values()) {
-      const hidesNotices = hidesNoticesOf(session.sessionId);
-      if (hidesNotices !== session.slots.info().hidesNotices) {
-        session.slots.setInfo({ hidesNotices });
+      const chatOnly = chatOnlyOf(session.sessionId);
+      if (chatOnly !== session.slots.info().chatOnly) {
+        session.slots.setInfo({ chatOnly });
       }
     }
   }
@@ -2825,7 +2825,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         worktrees: [],
         headless: opening.headless,
         userStopped: false,
-        hidesNotices: hidesNoticesOf(sessionId),
+        chatOnly: chatOnlyOf(sessionId),
         held: opening.deliveryHeld ? [] : null,
       }),
       owned,
@@ -6324,19 +6324,19 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         },
       };
     },
-    addNoticeHiding(read) {
+    addChatOnly(read) {
       const registration = { read };
-      noticeHidingReaders.add(registration);
-      refreshHidesNotices();
+      chatOnlyReaders.add(registration);
+      refreshChatOnly();
       return {
         changed() {
-          if (noticeHidingReaders.has(registration)) {
-            refreshHidesNotices();
+          if (chatOnlyReaders.has(registration)) {
+            refreshChatOnly();
           }
         },
         dispose() {
-          if (noticeHidingReaders.delete(registration)) {
-            refreshHidesNotices();
+          if (chatOnlyReaders.delete(registration)) {
+            refreshChatOnly();
           }
         },
       };

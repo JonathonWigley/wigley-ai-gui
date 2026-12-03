@@ -1,5 +1,9 @@
 import { isJsonObject, type JsonObject } from '../../../shared/json';
-import type { Initiative } from '../contract';
+import {
+  INITIATIVE_WAITS_KINDS,
+  type Initiative,
+  type InitiativeWaits,
+} from '../contract';
 
 // One ledger `intake ledgers --json` lists: `path` is its `intake.jsonl`, and `managerSession` is null when the
 // ledger's charter names no manager. `kind` is kept whatever its word, so a reader picks the kinds it shows.
@@ -62,8 +66,10 @@ export function readLedgers(stdout: string): LedgersRead {
 }
 
 // Reads `intake show <ledger> --json`, version 1 only: each item in the tool's order, closed ones included, its
-// `request` as the text and an empty `owner` as null. An item with an unknown state word, a request that is no
-// string, an owner that is neither null nor a string, or an id or update time that is no string is skipped.
+// `request` as the text, an empty or missing `owner` or `title` as null, and a missing `waits` or `waits.text` as
+// null, an empty text too. An item with an unknown state word, a request that is no string, an owner or title that
+// is neither null nor a string, a `waits` that is neither null nor an object of a known kind and a string or null
+// text, or an id or update time that is no string is skipped.
 export function readLedgerShow(stdout: string): LedgerShowRead {
   const output = readVersionOne(stdout);
   if (output.kind !== 'one') {
@@ -141,7 +147,7 @@ function readItem(value: unknown, at: string): Initiative | string {
   if (!isJsonObject(value)) {
     return unread(value, at, 'an object');
   }
-  const { id, request, state, owner, updated } = value;
+  const { id, request, title, state, owner, updated } = value;
   const word = STATES.find((each) => each === state);
   if (typeof id !== 'string') {
     return unread(id, `${at}.id`, 'a string');
@@ -149,11 +155,18 @@ function readItem(value: unknown, at: string): Initiative | string {
   if (typeof request !== 'string') {
     return unread(request, `${at}.request`, 'a string');
   }
+  if (title !== undefined && title !== null && typeof title !== 'string') {
+    return unread(title, `${at}.title`, 'a string or null');
+  }
   if (word === undefined) {
     return unread(state, `${at}.state`, `one of ${STATES.join(', ')}`);
   }
   if (owner !== undefined && owner !== null && typeof owner !== 'string') {
     return unread(owner, `${at}.owner`, 'a string or null');
+  }
+  const waits = readWaits(value.waits, `${at}.waits`);
+  if (typeof waits === 'string') {
+    return waits;
   }
   if (typeof updated !== 'string') {
     return unread(updated, `${at}.updated`, 'a string');
@@ -161,9 +174,40 @@ function readItem(value: unknown, at: string): Initiative | string {
   return {
     id,
     text: request,
+    title: typeof title === 'string' && title !== '' ? title : null,
     state: word,
     owner: typeof owner === 'string' && owner !== '' ? owner : null,
+    waits,
     updated,
+  };
+}
+
+// The item's waits, null for none, or the reason it is skipped.
+function readWaits(
+  value: unknown,
+  at: string,
+): InitiativeWaits | null | string {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (!isJsonObject(value)) {
+    return unread(value, at, 'an object or null');
+  }
+  const { kind, text } = value;
+  const word = INITIATIVE_WAITS_KINDS.find((each) => each === kind);
+  if (word === undefined) {
+    return unread(
+      kind,
+      `${at}.kind`,
+      `one of ${INITIATIVE_WAITS_KINDS.join(', ')}`,
+    );
+  }
+  if (text !== undefined && text !== null && typeof text !== 'string') {
+    return unread(text, `${at}.text`, 'a string or null');
+  }
+  return {
+    kind: word,
+    text: typeof text === 'string' && text !== '' ? text : null,
   };
 }
 

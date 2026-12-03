@@ -41,6 +41,7 @@ function composerInput(
     working: false,
     modelEffort,
     controls: [],
+    chatOnly: false,
   };
 }
 

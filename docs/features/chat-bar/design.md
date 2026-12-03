@@ -76,6 +76,11 @@ The sidebar's working line (shown while a session runs a subagent or task) and t
 - The box hides vim's mode line through `EditorOptions.hidesModeLine`; vim's `:` and `/` prompts still open under its
   text.
 - Each row hides while it has nothing to show.
+- **A chat-only row** (`ChatSessionInfo.chatOnly`, a manager's) draws the composer as the attachments strip and the
+  box alone: no composer parts (no build offer card, agent strip, context line or workflow strip), no activity line and no status line. While the session compacts, chat marks the box
+  itself: its border turns accent, and while it holds no text it reads `Compacting… <m:ss>` in accent where the draft
+  starts, the time ticking each second. The border stays while the user types; the text goes. Its keys stay bound (`m`/`e`/`o`/`c`, `<Leader>cm`/`ce`/`co`/`cc`, `<C-c>`); only their
+  chips and hints are not drawn.
 
 ## The session hub
 
@@ -87,7 +92,7 @@ The sidebar's working line (shown while a session runs a subagent or task) and t
       ▾ Main agent   2:05     chat: the activity dock
       ▾ Live  Game View · game   live-view: the Unity Game View the agent streams (`live-view/design.md`)
       ▾ Plan         5/7      workflow: the side pane (`workflow/design.md` § Where it draws); Checklist for Small and Medium
-      ▾ Initiatives  4 open   managers: a manager's open asks and their workers, on a manager's session only
+      ▾ Initiatives  2 need you   managers: the asks that wait on the user, grouped, with their workers, on a manager's session only
       ▸ Worker chat  1 not taken in   managers: what reached a manager as a chat, folded by default, on a manager's session only
       ▾ Skills       4        agent-skills: each skill the main agent started (off by default)
       ▾ Context  128k · 13%   context-sources: where the main agent's context comes from (off by default)
@@ -193,6 +198,8 @@ The sidebar's working line (shown while a session runs a subagent or task) and t
   hub is not visible, the composer's activity line shows the same time and state (`1:05 Working…`), or the finished line
   with its counts once the turn ends (`Done · 1m 05s · $0.57 · Bash 6 · Read 2`). While the hub is visible, the transcript's turn line shows that time and state under the last
   entry, ahead of any pending rows, and hides once the turn ends. All of them read one dock, so they cannot disagree.
+  A chat-only row's composer has no activity line, so while its hub is not visible no line shows the turn, and a
+  compaction shows only as the box's compacting mark (§ The composer, top to bottom).
   CSS alone picks which line shows, so no code measures the Chat tab.
 - **The transcript shows messages and turn dividers:** the default chat layout sets `activityInTranscript` to `false`,
   so the activity lines and their steps leave the transcript and the entry cursor. A user layout that sets it `true`
@@ -200,8 +207,8 @@ The sidebar's working line (shown while a session runs a subagent or task) and t
 
 ## The context line
 
-The usage plugin's composer part: the context bar stretched across the composer against the autocompact limit, its
-`used/limit` text and the cache countdown. While the session compacts, it opens with the `compacting` chip and its bar
+The usage plugin's composer part (on every row but a chat-only one): the context bar stretched across the composer
+against the autocompact limit, its `used/limit` text and the cache countdown. While the session compacts, it opens with the `compacting` chip and its bar
 pulses. A session with no usage draws its zero line, `0k`.
 
 ## The status line

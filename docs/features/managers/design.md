@@ -9,6 +9,7 @@
 - **Initiatives** — a manager's asks, read from the intake tool's state, never written by the app.
 - **The Manager flow** — the base flow on a manager row: its stages and its tag.
 - **The manager's side pane** — the Initiatives and Worker chat sections in a manager session's own hub.
+- **The manager's composer** — the box alone on a chat-only row, and its compacting mark.
 - **Forms through a manager** — the presenter route, its hook points, the open forms and popup order, the review
   hold until reviewed and its reminder, `pass_round`, the hold on the user's answers, the answers switch, and the
   managers plugin's seam for the send rule and the reminder.
@@ -87,22 +88,22 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
   relaunch), the fold key `za` on the list cursor (`sessions.listFold`) and a click on the chevron. A folded parent's
   children leave the drawn order, so the step keys and the list cursor skip them; folding with the cursor on a child
   folds its parent.
-- **The manager card is high level**, three rows and nothing else:
+- **The manager card is high level**, two rows and nothing else:
   - the fold chevron and the title at full width, and while the user must act a solid Needs you Tag at the end, with
     the attention edge;
-  - the card line, `text-12` `fg-tertiary`: the manager's state, `working`, `reviewing a worker's form`, `idle`,
-    `held · N waiting` (`held` at 0) or `error` (in `status-error`), then ` · N open` while any initiative is open. The
-    state is left out while Needs you shows, and the line is absent when empty. Error wins over held, which wins over
-    reviewing, which wins over working (`page/card-line.ts`). A held line ends on a quiet accent `Move on` button that
-    keeps its width while the text ellipsizes; its click runs `managers.moveOn` without selecting the row (The stop
-    hold);
-  - the context meter and its tokens.
+  - the card line, `text-12` `fg-tertiary`: the manager's state, `compacting`, `working`, `reviewing a worker's
+    form`, `idle`, `held · N waiting` (`held` at 0) or `error` (in `status-error`), then ` · N need you` while any
+    open initiative waits on the user (Initiatives). The state is left out while Needs you shows, unless it is
+    `compacting`, and the line is absent when empty. Compacting wins over every other state, then error over held over
+    reviewing over working (`page/card-line.ts`); compacting is the manager's chat session holding a `compaction`. A
+    held line ends on a quiet accent `Move on` button that keeps its width while the text ellipsizes; its click runs
+    `managers.moveOn` without selecting the row (The stop hold).
 
-  No Manager flow chip, run time, profile, worker counts, `Manager` tag or initiatives, and no nested tag for a size
+  No Manager flow chip, context meter, run time, profile, worker counts, `Manager` tag or initiatives, and no nested tag for a size
   run the manager runs. The section sets sessions' `briefTopRows`, so a manager row draws **brief**
   (`docs/features/session-groups/design.md`): its title line holds the title and a Tag only for an activity that
-  needs the user, over a foot of the row parts with a `briefBuild`: managers' card line (`managers.cardLine`) and
-  usage's context line. Working is the chat clock running, reviewing is `forms.held` holding a round this manager
+  needs the user, over a foot of the row parts with a `briefBuild`: managers' card line (`managers.cardLine`) alone, since
+  usage's context meter and cache mark draw on no brief row. Working is the chat clock running, reviewing is `forms.held` holding a round this manager
   reviews, and error is any activity of tone `error` in `sessions.activity`. Managers sets no row tag on it. `Answers forms`
   (outlined accent, while the switch is on) draws in the manager session's hub header beside its other tags, through
   chat's `setHeaderTag`. The detail lives in the manager's own session (The manager's side pane).
@@ -119,9 +120,12 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
 ## Initiatives
 
 An **initiative** is one ask the manager took on from the user, one item of its intake ledger:
-`Initiative { id, text, state, owner, updated }`, `text` being the item's `request` and `state` one of `new`, `routed`,
-`in progress`, `done`, `parked` and `dropped`. It is **open** while `new`, `routed` or `in progress`. `owner` names who
-has it, matched against the session titles of the manager's workers.
+`Initiative { id, text, title, state, owner, waits, updated }`, `text` being the item's `request`, `title` its few-word
+name or null, and `state` one of `new`, `routed`, `in progress`, `done`, `parked` and `dropped`. It is **open** while
+`new`, `routed` or `in progress`. `owner` names who has it, matched against the session titles of the manager's
+workers. `waits` is what it waits on from the user, `{ kind: 'answer' | 'review' | 'input', text }` with `text` a short
+line or null, or null for nothing; the manager sets and clears it (the pinned manager rules § Intake). An open
+initiative whose `waits` is set **needs you**.
 
 - **One copy, the tool's.** The `intake` command (the `ai` repo's tool, not this app) records every change in its
   structured ledger, and the manager is its only writer. The app only reads it, as the `unity-pool` plugin reads the
@@ -140,8 +144,9 @@ has it, matched against the session titles of the manager's workers.
 - **Failures show nothing and log**: an unknown `version` shows nothing for that ledger and logs once; exit code 2
   from `show` shows nothing for that ledger; no `intake` program, or a `ledgers` run that fails, shows nothing and is
   tried again once a minute.
-- **Where they show**: the open count on the manager's Manager flow tag, and every initiative but the dropped ones in
-  the Initiatives section of the manager session's hub (The manager's side pane). The sessions side bar shows none.
+- **Where they show**: the needs-you count on the manager's Manager flow tag and its card line, the initiatives that
+  need you in the Initiatives section of the manager session's hub, and the parked ones as a count there (The
+  manager's side pane); done ones are not shown, since the side bar shows current work, not a log. An open initiative that waits on nothing shows nowhere. The sessions side bar shows none.
 - **What counts as one** is the manager's rule, in the pinned manager rules § Intake (`agent-plugin/rules/manager.md`).
 
 ## The Manager flow
@@ -153,8 +158,8 @@ tag and at each start once `managers.json` is read, and takes it off at the unta
 
 - **Stage**: `Waiting on you` while the manager's row shows Needs you (main reads the row's top activity in
   `sessions.activity`, so a main restart reads it again with no page report), else `Reviewing` while `forms.held` holds a round this manager reviews, at either stop, else `Managing`.
-- **Open count**: the base's `open` is the count of the manager's open initiatives, so the tag reads
-  `Managing · 4 open`. The flow draws no pane of its own; the initiatives draw in the managers plugin's hub section.
+- **Needs-you count**: the base's `needYou` is the count of the manager's initiatives that need you, so the tag reads
+  `Managing · 2 need you`, and `Managing` alone at 0. The flow draws no pane of its own; the initiatives draw in the managers plugin's hub section.
 - **A size run nests**: a size skill the manager loads for its own edits draws as a second, smaller tag after the
   Manager flow's tag in the session hub's header and its strip; its checklist draws no section in the hub (the workflow
   plugin draws no side pane for a flow with a base), so the hub holds the Session header, Main agent, Initiatives and
@@ -170,13 +175,19 @@ session hub) holds two sections the `managers` page adds, drawn only on a tagged
 other. They sit right after the Main agent section (order 21 and 22); a manager draws no workflow pane, and Skills and
 Context are off by default (`plugins.disabled`).
 
-- **Initiatives** (`managers.initiatives`, summary `<n> open`): each open initiative, in ledger order, as a small-caps
-  label, with under it each of the manager's workers whose session title equals its `owner`: the worker's status
-  dot, title, and compact workflow chip (`L Make 4/9`, the chip's `slimBuild`, drawn through sessions'
-  `drawSlimParts`, so managers never imports workflow). A click on a worker runs `sessions.selectRow` for it. An
-  initiative with no matching worker shows a dim `not started` line. Then a dim `Parked · <n>` fold and a dim
-  `Done · <n>` fold, each left out at 0, folded at first, opened by a click (`managers.toggleHubFold`) and kept open
-  per session for the app run; opened, each lists its initiatives' text. Dropped ones are not shown.
+- **Initiatives** (`managers.initiatives`, summary `<n> need you`, none at 0): the initiatives that need you, grouped
+  by what they wait on, in this order: `Needs your answer`, `Needs your review`, `Needs your input`, each group left out
+  while it holds none, and each head a sentence-case `text-12` semibold `fg-secondary` line with its count beside it in
+  `fg-tertiary`. Under its head each initiative, in ledger order, is a card (`block-background`, a subtle border,
+  `radius-md`): its title (its request while it has none) in body text, one line, cut with an ellipsis, the full
+  request as its tooltip. Under the title, inside the card, a quiet `text-12` line: the waits' text while it has one; else each of the
+  manager's workers whose session title equals its `owner`, as the worker's status dot, title and compact workflow
+  chip (`L Make 4/9`, the chip's `slimBuild`, drawn through sessions' `drawSlimParts`, so managers never imports
+  workflow), a click on it running `sessions.selectRow` for it; else nothing. With none that needs you, a dim
+  `Nothing needs you` line. Then a dim `Parked · <n>` fold, left out at 0, folded at
+  first, opened by a click (`managers.toggleHubFold`) and kept open per session for the app run; opened, it lists
+  its initiatives' titles. There is no Done fold: the side bar shows current work, not a log. Open initiatives that
+  wait on nothing, done ones and dropped ones are not shown.
 - **Worker chat** (`managers.workerChat`, summary `<n> not taken in` set with `setSummary(text, 'accent')`, so chat draws it in the accent, empty at 0): the manager's
   notifications (`managers.notifications`, The manager's chat and notifications) as a running conversation, oldest at
   the top and newest at the bottom. It starts folded (chat's `ChatSidePart.startsCollapsed`), so the folded head shows
@@ -195,6 +206,16 @@ Context are off by default (`plugins.disabled`).
   manager's workers runs `sessions.selectRow` for the first such worker in the side bar's order; any other sender takes
   no click. The times and day lines change only at a redraw, with no timer. The manager's own messages to its workers
   are not shown: they come with the mailbox plan (D36).
+
+## The manager's composer
+
+A real manager row is chat-only (`ChatSessionInfo.chatOnly`, `docs/features/chat-bar/design.md` § The composer):
+its composer is the box alone, which chat marks while the session compacts (an accent border, and
+`Compacting… <m:ss>` while the box is empty). No context line or
+cache countdown, no workflow strip or Headless chip, no agent strip or build offer, and no status line (repo, branch,
+model and mode chips, spend, key hints). The model and mode stay on their keys, and the hub's Session header shows
+model · effort. Headless still turns on and off through `<Leader>wh` and `set_headless`, though nothing on a manager
+row shows it. The demo step's managers are not chat-only.
 
 ## Forms through a manager
 
@@ -339,7 +360,7 @@ through the manager's notifications, and never has to act on a worker directly. 
 other half: its replies carry outcomes and what the user owes (`agent-plugin/rules/manager.md` § Speaking for your
 workers).
 
-- **Hiding**: the `managers` plugin tells chat, through `addNoticeHiding`, that every real manager row hides notices (the demo step's managers hide none). A
+- **Hiding**: the `managers` plugin tells chat, through `addChatOnly`, that every real manager row is chat-only, so it hides notices (the demo step's managers hide none). A
   row tagged a manager hides them from the tag on, and an untagged row draws them
   again. The senders fill a notice on every message they send any row, so a worker's chat draws them as before. A
   hiding row also draws nothing of a turn notices alone started, and its end marks nothing (`agent-chat/design.md`
@@ -439,13 +460,13 @@ its workers.
 - **A base flow, not a claim**: the manager row's tag comes from the managers plugin through the workflow's
   `setBase`, so the size skills a manager loads keep running as nested runs and no `auri.json` names a manager.
 - **A high-level card, detail in the session**: the side bar answers "which manager needs me"; what a manager is
-  doing, its asks and what reached it, show in its own session's hub; the card says only its state and its open count.
+  doing, its asks and what reached it, show in its own session's hub; the card says only its state and how many of its initiatives need the user.
   The card goes brief through a sessions seam each part opts into, so chat and sessions know no manager.
 - **The switch is visible state**: it outlives the manager's compaction and shows on its row.
 - **No Allow only for two narrow runs**: a manager's own worker's `auto` stage action, and the close of its idle
   worker with no open form, each one exemption; every other risky command asks.
 - **Hidden, not withheld**: the manager's agent still gets every worker message in full, and only the drawing leaves
-  it out, since the manager acts on them. Chat holds no idea of a manager: a reader tells it which rows hide notices.
+  it out, since the manager acts on them. Chat holds no idea of a manager: a reader tells it which rows are chat-only (no notices, the composer's box alone).
 - **A worker's stop is a report, not a post**: the manager gets a stop report for each stopped worker, so a worker's
   `progress` post does not wake it; only a `question`, `blocker` or `handoff` post does, and a `result` while the
   manager rests, since a resting manager gets no stop report.

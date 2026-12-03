@@ -194,7 +194,7 @@ function sessionInfo(
     worktrees: [],
     headless: true,
     userStopped: false,
-    hidesNotices: false,
+    chatOnly: false,
     held: null,
     ...session,
   };

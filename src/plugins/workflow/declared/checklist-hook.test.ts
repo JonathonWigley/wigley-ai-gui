@@ -43,7 +43,7 @@ const ONE_OPEN = {
 const LARGE = sampleDeclared('large');
 
 const MANAGER_BASE = {
-  base: { workflow: 'manager', stage: 'managing', open: 3 },
+  base: { workflow: 'manager', stage: 'managing', needYou: 3 },
 };
 
 const UNTRACKED_BASE = trackingWorkflow({

@@ -1,25 +1,53 @@
-import { type Initiative, isOpenInitiative } from '../contract';
+import {
+  INITIATIVE_WAITS_KINDS,
+  type Initiative,
+  type InitiativeWaitsKind,
+  needsYou,
+} from '../contract';
 
-// An open initiative and the rows of the workers whose title is its owner.
+// An initiative that needs the user, and the rows of the workers whose title is its owner.
 export interface InitiativeEntry {
   initiative: Initiative;
   workerRowIds: readonly string[];
 }
 
-// A manager's initiatives as its hub shows them; a dropped one is in none.
-export interface InitiativesModel {
-  open: readonly InitiativeEntry[];
-  parked: readonly Initiative[];
-  done: readonly Initiative[];
+// The initiatives that wait on the user for one kind of thing.
+export interface InitiativeGroup {
+  kind: InitiativeWaitsKind;
+  entries: readonly InitiativeEntry[];
 }
 
-// `initiatives` in ledger order, split by state, each open one with the rows of `workers` (the manager's own, in
-// their order) whose title equals its owner.
+// A manager's initiatives as its hub shows them; an open one that waits on nothing, a done one and a dropped one are in none.
+export interface InitiativesModel {
+  groups: readonly InitiativeGroup[];
+  parked: readonly Initiative[];
+}
+
+// `initiatives` in ledger order: those that need the user grouped by what they wait on, a kind with none left out,
+// each with the rows of `workers` (the manager's own, in their order) whose title equals its owner; then the parked.
+// A done initiative is in none: the side bar shows current work, not a log.
 export function initiativesModel(
   initiatives: readonly Initiative[],
   workers: readonly { rowId: string; title: string }[],
 ): InitiativesModel {
-  const open = initiatives.filter(isOpenInitiative).map((initiative) => ({
+  const waiting = initiatives.filter(needsYou);
+  const groups = INITIATIVE_WAITS_KINDS.map((kind) => ({
+    kind,
+    entries: waiting
+      .filter((initiative) => initiative.waits?.kind === kind)
+      .map((initiative) => entryOf(initiative, workers)),
+  })).filter(({ entries }) => entries.length > 0);
+  return {
+    groups,
+    parked: initiatives.filter(({ state }) => state === 'parked'),
+  };
+}
+
+function entryOf(
+  initiative: Initiative,
+  workers: readonly { rowId: string; title: string }[],
+): InitiativeEntry {
+  return {
     initiative,
     workerRowIds: workers
       .filter(
@@ -27,10 +55,5 @@ export function initiativesModel(
           initiative.owner !== null && worker.title === initiative.owner,
       )
       .map((worker) => worker.rowId),
-  }));
-  return {
-    open,
-    parked: initiatives.filter(({ state }) => state === 'parked'),
-    done: initiatives.filter(({ state }) => state === 'done'),
   };
 }

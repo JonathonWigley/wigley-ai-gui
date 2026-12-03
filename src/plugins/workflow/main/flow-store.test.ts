@@ -522,7 +522,7 @@ describe('createFlowStore', () => {
   // Breaks: a base written to flows.json, so a restart shows a manager's base
   // its setter never set again, or a file holding one refused as unreadable.
   it('flowStore_SaveAndLoad_DropsTheBase', async () => {
-    const base = { workflow: 'manager', stage: 'managing', open: 2 };
+    const base = { workflow: 'manager', stage: 'managing', needYou: 2 };
     const first = await loadStore(
       flowsFile([{ hostSessionId: 'h-x', flow: { ...SAVED_H1, base } }]),
     );

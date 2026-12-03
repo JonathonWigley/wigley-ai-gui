@@ -2,15 +2,14 @@
 
 Worker rows revised on 2026-12-01 after the first render (Harness 3588): slim rows. Revised on 2026-12-02 (managers-gaps):
 the manager card is high level, and a worker's line drops its project and gains its workflow chip. Revised on
-2026-12-03 (option B): the manager card is three rows, title, card line, context, with no Manager flow chip.
+2026-12-03 (option B): the manager card has no Manager flow chip. Revised again on 2026-12-03 (I64, I68): the card drops its context line, so it is two rows, title and card line, and the line counts the initiatives that need the user (`2 need you`).
 
 Approved by the user on 2026-12-01 and 2026-12-02. Sample data; counts and states are illustrative. The mock is html in the app's theme variables; a text form follows it.
 
 ```
 MANAGERS
 ▾ Auri Build Master                       [Needs you]
-  3 open
-  279k
+  2 need you
   │ ● Auri 1.1 Remove TUI                 L Make 4/9
   │   12m 04s · 126k · Opus · High
   │ ● Auri 1.6 Transport       S Review  [Needs you]
@@ -18,8 +17,7 @@ MANAGERS
   │ ○ ACP Adapter                         M Interview
   │   idle · 40k · Sonnet · Medium
 ▸ Agent Docs Audit
-  working · 2 open
-  96k
+  working · 1 need you
 RECENT
 Wigley AI Dev 1
   Factory Tab Make Run
@@ -27,10 +25,10 @@ Wigley AI Dev 1
 ```
 
 - The Managers section sits above Favorites and Recent, with the same section label style.
-- A manager row is a high-level card of three rows: a fold chevron and the title at full width, with a solid Needs you
-  Tag at the end only when one applies; a quiet `text-12` `fg-tertiary` line with its state (`working`, `reviewing a
-  worker's form`, `idle`, or `error` in `status-error`) and ` · N open`, the state left out while Needs you shows and
-  the line absent when empty; and its context line. Nothing else: no Manager flow chip, run time, profile, worker
+- A manager row is a high-level card of two rows: a fold chevron and the title at full width, with a solid Needs you
+  Tag at the end only when one applies; a quiet `text-12` `fg-tertiary` line with its state (`compacting`, `working`, `reviewing a
+  worker's form`, `idle`, or `error` in `status-error`) and ` · N need you`, the state left out while Needs you shows and
+  the line absent when empty. Nothing else: no Manager flow chip, context meter, run time, profile, worker
   counts, `Manager` tag, initiatives, or tag for a size run the manager runs. Its initiatives and worker chat show in
   the manager session's own side pane (design.md § The manager's side pane).
 - Workers draw slim, indented under the manager behind a vertical rule, newest first: no card, a status dot in the
@@ -63,13 +61,13 @@ body{margin:0;background:transparent;color:var(--wg-fg);font-family:var(--wg-fon
 .chev{color:var(--wg-fg-tertiary);margin-right:4px}
 </style></head><body><div class="bar">
 <div class="sec">Managers</div>
-<div class="row"><div class="l1"><span class="t"><span class="chev">▾</span>Auri Build Master</span><span class="tag n">Needs you</span></div><div class="foot">3 open</div><div class="foot">279k</div></div>
+<div class="row"><div class="l1"><span class="t"><span class="chev">▾</span>Auri Build Master</span><span class="tag n">Needs you</span></div><div class="foot">2 need you</div></div>
 <div class="kids">
 <div class="wrow"><div class="l1"><span class="t"><span class="dot run"></span>Auri 1.1 Remove TUI</span><span class="chip"><span class="badge">L</span> Make 4/9</span></div><div class="wline">12m 04s · 126k · Opus · High</div></div>
 <div class="wrow"><div class="l1"><span class="t"><span class="dot att"></span>Auri 1.6 Transport</span><span class="chip"><span class="badge">S</span> Review</span><span class="tag n">Needs you</span></div><div class="wline">idle · 84k · Opus · High</div></div>
 <div class="wrow"><div class="l1"><span class="t"><span class="dot idle"></span>ACP Adapter</span><span class="chip"><span class="badge">M</span> Interview</span></div><div class="wline">idle · 40k · Sonnet · Medium</div></div>
 </div>
-<div class="row"><div class="l1"><span class="t"><span class="chev">▸</span>Agent Docs Audit</span></div><div class="foot">working · 2 open</div><div class="foot">96k</div></div>
+<div class="row"><div class="l1"><span class="t"><span class="chev">▸</span>Agent Docs Audit</span></div><div class="foot">working · 1 need you</div></div>
 <div class="sec">Recent</div>
 <div class="grp"><b>Wigley AI Dev</b> 1</div>
 <div class="row"><div class="l1"><span class="t">Factory Tab Make Run</span></div><div class="foot">idle</div></div>
@@ -78,14 +76,14 @@ body{margin:0;background:transparent;color:var(--wg-fg);font-family:var(--wg-fon
 
 ## Initiatives section
 
-The manager session's hub (design.md § The manager's side pane). Approved on 2026-12-02 (round 2, style 2). Every value is an app theme variable; the section frame, its `▾` chevron and its summary are chat's hub section, so these rules draw only the body.
+The manager session's hub (design.md § The manager's side pane). Cards under group heads, option 2 of the I64 look question, picked by the user on 2026-12-03 ("it gives more clarity and there shouldn't be nearly as many active at a time any more"). Every value is an app theme variable; the section frame, its `▾` chevron and its summary are chat's hub section, so these rules draw only the body.
 
-- Body: a column, gap 3px, padding `6px 0 2px 16px`, font size 12px.
-- `.lbl` (an open initiative's label): 10.5px, letter spacing `.05em`, upper case, colour `var(--wg-fg-tertiary)`, margin-top 6px (2px on the first), one line cut with an ellipsis.
-- `.ir` (a worker line under a label): a row, gap 6px, padding `1px 0`, items centred. Its title takes the rest of the width (`flex: 1`, min width 0, one line, ellipsis). Order: status dot, title, size badge, stage chip. The dot is 7px round in the worker's activity tone (`--wg-status-running` while running, `--wg-status-success` when idle). The badge is 10.5px semibold in `var(--wg-fg-secondary)`; the chip is 11px, line height 1.3, background `var(--wg-accent-tint)`, colour `var(--wg-fg-secondary)`, radius `var(--wg-radius-sm)`, padding `0 5px`. Both come from the workflow row part's `slimBuild`, not from managers.
-- `.ir.dim` (an initiative with no worker): the same row with only the text `not started`, colour `var(--wg-fg-tertiary)`.
-- `.fl` (a fold row, `▸` closed or `▾` open, then `Parked · <n>` or `Done · <n>`): a row, gap 6px, margin-top 6px, colour `var(--wg-fg-tertiary)`. An open fold lists its initiatives' text beneath it in the same dim colour, one line each, ellipsis.
-- The empty body (a manager with no initiatives): one dim line `No initiatives`.
+- Body: a column, gap `var(--wg-space-1_5)`, padding `var(--wg-space-1) var(--wg-space-2) var(--wg-space-1) var(--wg-space-4)`, font size `var(--wg-text-13)`.
+- Group head (`Needs your answer`, `Needs your review`, `Needs your input`): a baseline row, gap `var(--wg-space-1_5)`, margin-top `var(--wg-space-2)` (0 on the first), `var(--wg-text-12)`, weight `var(--wg-weight-semibold)`, colour `var(--wg-fg-secondary)`, sentence case. Its count follows in `var(--wg-fg-tertiary)`, normal weight.
+- Card (one per item): padding `var(--wg-space-2) var(--wg-space-3)`, background `var(--wg-block-background)`, border `1px solid var(--wg-border-subtle)`, radius `var(--wg-radius-md)`. Its title in `var(--wg-fg)`, one line, ellipsis; the full request as the card's tooltip.
+- Second line inside the card: margin-top `var(--wg-space-1)`, `var(--wg-text-12)`, colour `var(--wg-fg-tertiary)`. The waits' text as plain text; else each worker as a row, gap `var(--wg-space-1_5)`, items centred, pointer cursor: status dot (`calc(var(--wg-space-2) - 1px)` round, in the worker's activity tone), title (`flex: 1`, min width 0, one line, ellipsis), then the workflow row part's `slimBuild` chip, not managers'; else no second line.
+- Empty: one dim line `Nothing needs you`, colour `var(--wg-fg-tertiary)`, `var(--wg-text-12)`.
+- Fold (`▸` closed or `▾` open, then `Parked · <n>`; the foot row holds the Parked fold alone): a foot row, gap `var(--wg-space-4)`, margin-top `var(--wg-space-2)`, `var(--wg-text-12)`, colour `var(--wg-fg-tertiary)`; each fold a row, gap `var(--wg-space-1)`, pointer cursor. An open fold lists its initiatives' titles beneath the foot in the same dim colour, one line each, ellipsis.
 
 ## Worker chat section
 

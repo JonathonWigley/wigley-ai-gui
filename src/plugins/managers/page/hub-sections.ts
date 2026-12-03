@@ -17,7 +17,11 @@ import type { LayoutParts } from '../../../shared/page/layout-host/layout-parts'
 import { qualify } from '../../../shared/plugin-manifests';
 import type { ChatSidePart, ChatSideSection } from '../../chat/contract';
 import { sessionsSelectRowCommand } from '../../sessions/contract';
-import type { Initiative, ManagerNotification } from '../contract';
+import type {
+  Initiative,
+  InitiativeWaitsKind,
+  ManagerNotification,
+} from '../contract';
 import type {
   CompleteLayout,
   HubKit,
@@ -60,7 +64,7 @@ export interface HubSectionsDeps {
 // other session, so chat hides it there. `initiatives` draws the manager's initiatives (the `initiatives` part);
 // `workerChat` its notifications as a running conversation (the `workerChat` part), folded until the user opens it,
 // and nothing for a manager with none. `changed` redraws each built section whose input or layout changed since its
-// last draw; `toggleFold` opens or folds one manager session's Parked or Done fold for the app run, and
+// last draw; `toggleFold` opens or folds one manager session's Parked fold for the app run, and
 // `showAllWorkerChat` shows every held message of one manager session's worker chat for the app run, each doing
 // nothing on a session that is no manager; `dispose` disposes every draw.
 export interface HubSections {
@@ -103,24 +107,35 @@ interface HeldSection {
 }
 
 const HIDDEN_INPUT = 'hidden';
-const FOLDS: readonly { id: HubFoldId; title: string }[] = [
-  { id: 'parked', title: 'Parked' },
-  { id: 'done', title: 'Done' },
-];
+const GROUP_TITLES: Record<InitiativeWaitsKind, string> = {
+  answer: 'Needs your answer',
+  review: 'Needs your review',
+  input: 'Needs your input',
+};
 const TOGGLE_HUB_FOLD = qualify(managersManifest.id, 'toggleHubFold');
 const SHOW_ALL_WORKER_CHAT = qualify(managersManifest.id, 'showAllWorkerChat');
 
-// The Initiatives summary: `<n> open`, null at 0.
-function initiativesSummary(input: InitiativesInput): string | null {
-  return input.open.length === 0 ? null : `${input.open.length} open`;
+function needYouOf(input: InitiativesInput): number {
+  return input.groups.reduce((sum, { items }) => sum + items.length, 0);
 }
 
-// The Initiatives log text: its open count and each fold's.
+// The Initiatives summary: `<n> need you`, n the items across the groups, null at 0.
+function initiativesSummary(input: InitiativesInput): string | null {
+  const needYou = needYouOf(input);
+  return needYou === 0 ? null : `${needYou} need you`;
+}
+
+// The Initiatives log text: how many need the user and each fold's count.
 function initiativesLogText(input: InitiativesInput): string {
   return [
-    `${input.open.length} open`,
+    `${needYouOf(input)} need you`,
     ...input.folds.map(({ title, count }) => `${count} ${title.toLowerCase()}`),
   ].join(', ');
+}
+
+// An initiative's short title, its request when it has none.
+function initiativeTitle(initiative: Initiative): string {
+  return initiative.title ?? initiative.text;
 }
 
 // Draws the manager hub's sections, logging a manager's counts when they change, each fold toggle and each show-all.
@@ -157,24 +172,29 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
     const isOpen = (id: HubFoldId) =>
       openFolds.get(managerId)?.has(id) ?? false;
     return {
-      open: model.open.map(({ initiative, workerRowIds }) => ({
-        text: initiative.text,
-        workers: workerRowIds.map((rowId) => ({
-          rowId,
-          title: titles.get(rowId) ?? rowId,
-          tone: deps.toneOf(rowId),
+      groups: model.groups.map(({ kind, entries }) => ({
+        id: kind,
+        title: GROUP_TITLES[kind],
+        items: entries.map(({ initiative, workerRowIds }) => ({
+          title: initiativeTitle(initiative),
+          request: initiative.text,
+          waitsText: initiative.waits?.text ?? null,
+          workers: workerRowIds.map((rowId) => ({
+            rowId,
+            title: titles.get(rowId) ?? rowId,
+            tone: deps.toneOf(rowId),
+          })),
         })),
       })),
-      folds: FOLDS.map(({ id, title }) => {
-        const items = id === 'parked' ? model.parked : model.done;
-        return {
-          id,
-          title,
-          count: items.length,
-          open: isOpen(id),
-          items: items.map(({ text }) => text),
-        };
-      }),
+      folds: [
+        {
+          id: 'parked',
+          title: 'Parked',
+          count: model.parked.length,
+          open: isOpen('parked'),
+          items: model.parked.map(initiativeTitle),
+        },
+      ],
     };
   };
 

@@ -1,5 +1,5 @@
 // Which turns notices alone started: chat's main part tells `turnFinished`
-// listeners, and its page leaves those turns out on a row that hides notices.
+// listeners, and its page leaves those turns out on a chat-only row.
 
 import { type ChatEntry, MAIN_AGENT_ID } from '../../contracts/agent';
 import { readNotices } from './notice-frame';
@@ -46,7 +46,7 @@ function isNoticeOnlyTurn(turn: readonly ChatEntry[]): boolean {
   return !agentStartedIt && messages.every(isNoticeOnlyMessage);
 }
 
-// The ids of the entries a row that hides notices draws nothing of: every
+// The ids of the entries a chat-only row draws nothing of: every
 // entry of a harness turn notices alone started, from its first message on,
 // but an error notice.
 export function noticeTurnEntryIds(

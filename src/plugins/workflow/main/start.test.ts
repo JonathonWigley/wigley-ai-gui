@@ -499,7 +499,7 @@ function chatHeld(sessionId: string, profile: string): ChatSessionInfo {
     worktrees: [],
     headless: false,
     userStopped: false,
-    hidesNotices: false,
+    chatOnly: false,
     held: null,
   };
 }
@@ -678,7 +678,7 @@ async function runLogLines(
 const MANAGING: FlowBase = {
   workflow: 'manager',
   stage: 'managing',
-  open: 2,
+  needYou: 2,
 };
 
 // The two ways a session's flow goes.

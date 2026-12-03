@@ -59,36 +59,74 @@
 [data-layout-owner='managers'][data-layout='default'].managers-initiatives {
   display: flex;
   flex-direction: column;
-  gap: calc(var(--wg-space-0_5) + 1px);
-  padding: var(--wg-space-1_5) 0 var(--wg-space-0_5) var(--wg-space-4);
-  font-size: var(--wg-text-12);
+  gap: var(--wg-space-1_5);
+  padding: var(--wg-space-1) var(--wg-space-2) var(--wg-space-1)
+    var(--wg-space-4);
+  font-size: var(--wg-text-13);
 }
 
-/* An open initiative's label: small caps on one line. */
 [data-layout-owner='managers'][data-layout='default']
-  .managers-initiative-label {
-  margin-top: var(--wg-space-1_5);
-  font-size: var(--wg-text-11);
-  letter-spacing: calc(var(--wg-text-11) * 0.05);
-  text-transform: uppercase;
+  .managers-initiative-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-1_5);
+}
+
+/* A group's head: its label, then its count in a quieter colour. */
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiative-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--wg-space-1_5);
+  margin-top: var(--wg-space-2);
+  font-size: var(--wg-text-12);
+  font-weight: var(--wg-weight-semibold);
+  color: var(--wg-fg-secondary);
+}
+
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiative-group:first-child
+  .managers-initiative-group-head {
+  margin-top: 0;
+}
+
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiative-group-count {
+  font-weight: var(--wg-weight-regular);
   color: var(--wg-fg-tertiary);
+}
+
+[data-layout-owner='managers'][data-layout='default'] .managers-initiative {
+  min-width: 0;
+  padding: var(--wg-space-2) var(--wg-space-3);
+  border: 1px solid var(--wg-border-subtle);
+  border-radius: var(--wg-radius-md);
+  background: var(--wg-block-background);
+}
+
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiative-title {
+  color: var(--wg-fg);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+/* A card's second line: its waits text, or a row per worker. */
+[data-layout-owner='managers'][data-layout='default'] .managers-initiative-line,
 [data-layout-owner='managers'][data-layout='default']
-  .managers-initiative-label:first-child {
-  margin-top: var(--wg-space-0_5);
+  .managers-initiative-worker {
+  margin-top: var(--wg-space-1);
+  font-size: var(--wg-text-12);
+  color: var(--wg-fg-tertiary);
 }
 
-/* A worker line under a label: its dot, its title taking the rest, then its chip. */
+/* A worker row: its dot, its title taking the rest, then its chip. */
 [data-layout-owner='managers'][data-layout='default']
   .managers-initiative-worker {
   display: flex;
   align-items: center;
   gap: var(--wg-space-1_5);
-  padding: 1px 0;
   cursor: pointer;
 }
 
@@ -108,20 +146,21 @@
   text-overflow: ellipsis;
 }
 
+/* The Parked fold: a dim foot row with its chevron, and the titles an open fold lists under it. */
 [data-layout-owner='managers'][data-layout='default']
-  .managers-initiative-worker.is-dim {
+  .managers-initiative-folds {
+  display: flex;
+  gap: var(--wg-space-4);
+  margin-top: var(--wg-space-2);
+  font-size: var(--wg-text-12);
   color: var(--wg-fg-tertiary);
-  cursor: default;
 }
 
-/* The Parked and Done folds: a dim row with its chevron, and the texts an open fold lists. */
 [data-layout-owner='managers'][data-layout='default']
   .managers-initiative-fold {
   display: flex;
   align-items: center;
-  gap: var(--wg-space-1_5);
-  margin-top: var(--wg-space-1_5);
-  color: var(--wg-fg-tertiary);
+  gap: var(--wg-space-1);
   cursor: pointer;
 }
 
@@ -129,6 +168,7 @@
   .managers-initiative-folded,
 [data-layout-owner='managers'][data-layout='default']
   .managers-initiatives-empty {
+  font-size: var(--wg-text-12);
   color: var(--wg-fg-tertiary);
   white-space: nowrap;
   overflow: hidden;

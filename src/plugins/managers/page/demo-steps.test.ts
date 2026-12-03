@@ -7,8 +7,8 @@ import { registerDemoSteps } from './demo-steps';
 // The step over fakes: `holds` lists each section `showOnly` holds, and `hubHolds` each hub section `showHubForNow`
 // expands, in order, each dropped at its dispose; `workers` answers `workersOf`, and `titleOf` reads a row `w1` as
 // `Title w1`; `samples` lists each sample shown by its session, `<session>:stageless` for one with no checklist to
-// draw, dropped at its dispose; `initiatives` lists each manager's shown initiatives as `<manager>: <state> <owner>`
-// lines, `-` for no owner, and `notifications` each manager's shown notifications in time order as
+// draw, dropped at its dispose; `initiatives` lists each manager's shown initiatives as
+// `<manager>: <state> <owner> <title> <waits kind>` lines, `-` for no owner or title and `none` for no waits, and `notifications` each manager's shown notifications in time order as
 // `<manager>: <kind> <from> <taken in|not taken in> <minutes ago>` lines, each dropped at its dispose. The clock reads
 // `NOW`.
 const NOW = Date.UTC(2026, 11, 2, 15, 0);
@@ -36,7 +36,8 @@ function startManagersStep(workers: Readonly<Record<string, string[]>> = {}) {
     titleOf: (rowId) => `Title ${rowId}`,
     showInitiatives(managerId, shown) {
       const lines = shown.map(
-        ({ state, owner }) => `${managerId}: ${state} ${owner ?? '-'}`,
+        ({ state, owner, title, waits }) =>
+          `${managerId}: ${state} ${owner ?? '-'} ${title ?? '-'} ${waits?.kind ?? 'none'}`,
       );
       initiatives.push(lines);
       return {
@@ -92,8 +93,8 @@ function startManagersStep(workers: Readonly<Record<string, string[]>> = {}) {
 
 describe('managers demo steps', () => {
   // Breaks on a step that shows every section, shows another session, keeps a hold or a sample past its end, leaves
-  // a worker with no sample flow to draw its chip, leaves the hub's Initiatives without its labels' workers, its
-  // `not started` line or either fold, or leaves the Worker chat folded, or without the seven samples (more than five,
+  // a worker with no sample flow to draw its chip, leaves the hub's Initiatives without a review item with its
+  // worker's row, an answer item, an open item that waits on nothing or a parked one, or leaves the Worker chat folded, or without the seven samples (more than five,
   // for its earlier link) of which only the newest is not taken in (its divider, with the seen mark above).
   it('enter_HoldsTheSectionAndShowsEachWorkersSample', async () => {
     const {
@@ -138,12 +139,10 @@ describe('managers demo steps', () => {
       shown: ['w1', 'w2', 'w3'],
       shownInitiatives: [
         [
-          'b1: in progress Title w1',
-          'b1: routed Title w2',
-          'b1: new -',
-          'b1: parked -',
-          'b1: done -',
-          'b1: done -',
+          'b1: in progress Title w1 Remove the TUI review',
+          'b1: routed Title w2 Transport to relay answer',
+          'b1: new - - none',
+          'b1: parked - Theme the settings page none',
         ],
       ],
       shownNotifications: [

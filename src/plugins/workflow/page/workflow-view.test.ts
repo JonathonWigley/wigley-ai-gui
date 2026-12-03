@@ -887,11 +887,11 @@ describe('workflow view on a base', () => {
   const MANAGING: FlowBase = {
     workflow: 'manager',
     stage: 'managing',
-    open: 2,
+    needYou: 2,
   };
 
   // A view over the Checklist flow, a Manager whose `managing` stage shows the
-  // open count beside a stepper stage `wrap`, and a Small whose `build` stage
+  // need-you count beside a stepper stage `wrap`, and a Small whose `build` stage
   // is `runStatus` with the main action `go` and a `5s` countdown.
   function setUpBase(runStatus: StageStatus = 'running') {
     const setup = setUp();
@@ -901,7 +901,7 @@ describe('workflow view on a base', () => {
     );
     const managing = stageOf('managing', 'Managing', 0, {
       inStepper: false,
-      chipProgress: (flow) => ` · ${flow.base?.open} open`,
+      chipProgress: (flow) => ` · ${flow.base?.needYou} need you`,
     });
     const manager = stubWorkflow('manager', managing, {
       badge: 'Mg',
@@ -957,7 +957,7 @@ describe('workflow view on a base', () => {
     expect(manager.chips.at(-1)).toMatchObject({
       badge: 'Mg',
       label: 'Managing',
-      progress: ' · 2 open',
+      progress: ' · 2 need you',
       onRowLabel: false,
       nested,
     });
@@ -1004,7 +1004,7 @@ describe('workflow view on a base', () => {
     expect(manager.chips.at(-1)).toMatchObject({
       badge: 'Mg',
       label: 'Managing',
-      progress: ' · 2 open',
+      progress: ' · 2 need you',
       slim: true,
       nested: null,
     });
