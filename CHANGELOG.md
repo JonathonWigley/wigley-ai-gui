@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.39.0 — 2026-12-03
+
 ### Changed
 
 - A manager turn that only a worker's report or post started draws nothing in the manager's chat and no longer marks the row: the manager's reply shows in the hub's Worker chat under the newest worker message the turn took in. A message of the user's that joins the turn draws the whole turn as before.
