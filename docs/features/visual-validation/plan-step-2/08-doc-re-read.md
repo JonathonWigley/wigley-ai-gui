@@ -1,6 +1,6 @@
 # 08 — Doc re-read
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: standard · doc-only: prose checked against committed code
 Wave: 4 · Depends on: 01–07 (reads their committed code)
@@ -45,3 +45,5 @@ Done when: every listed doc agrees with the code; the two checks pass.
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 9b221c306 · proof: diff read: four doc fixes true to the code; readme-coverage passed after TOOL_COUNT 40->41; lint:changelog passed · concerns: README.md:378 look-checks row says the hook refuses a look sign-off with no reference, but the hook still gates only kind design (pre-existing)
