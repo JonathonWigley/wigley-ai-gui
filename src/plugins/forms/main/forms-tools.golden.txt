@@ -293,6 +293,21 @@
                 },
                 "description": "Optional. Send it only when the app posted \"Settle audit due\": the Decided notice you would have sent, asked as a question. The card hides your pick until the user picks. The auri:forms skill § Settle audit."
               },
+              "look": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "sign_off"
+                ],
+                "properties": {
+                  "sign_off": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "The 1-based number of the choice that signs the look off."
+                  }
+                },
+                "description": "Optional. Send it when the question asks the user to sign off a look: a render judged against its reference. sign_off is the 1-based number of the choice that signs it off, and that choice approves no action. The summary or context shows at least one reference image, whose alt text starts with \"Reference\" or \"Mock\", and at least one render image, each by absolute path; the app refuses the call otherwise. When a manager reviews the form, its look critic checks the look before the user sees it and may send the form back with what to fix. Wording: the auri:forms skill."
+              },
               "layout": {
                 "type": "string",
                 "description": "The layout that draws this item's card, over the form's layout: a folder name in the app's forms layouts folder."

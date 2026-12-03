@@ -2,15 +2,24 @@ import { describe, expect, it } from 'vitest';
 import { roundErrorText } from '../../mcp-wording';
 import { RoundError, type RoundItemPath } from '../../../contract';
 import { BUILT_IN_KINDS } from '../formats';
-import { questionAnswerSubject, questionKind } from './question-format';
+import { findingKind } from '../finding/finding-format';
+import { noticeKind } from '../notice/notice-format';
+import { POLL, pollKind } from '../poll-kind.test-support';
+import {
+  lookOf,
+  questionAnswerSubject,
+  questionKind,
+} from './question-format';
 
 const QUESTION_1: RoundItemPath = { at: 'item', kind: 'question', number: 1 };
 
 function question(overrides: Record<string, unknown> = {}) {
   return {
     title: 'Naming',
-    summary: 'Which name should win?',
-    context: 'Two modules do the same thing under different names.',
+    summary: 'Which name should win? ![Reference](/r/ref.png)',
+    context:
+      'Two modules do the same thing under different names. ' +
+      '![render](~/out/a.png)',
     choices: ['module_a', 'module_b'],
     recommend: 1,
     rationale: 'module_a is older and already referenced elsewhere.',
@@ -229,13 +238,14 @@ describe('questionKind.parse', () => {
       },
       read: { settle_audit: { would_pick: 2, rule: 'Scope › brake' } },
     },
-    { case: 'none of the three', sent: {}, read: {} },
+    { case: 'look', sent: { look: { sign_off: 1 } }, read: { look: { sign_off: 1 } } },
+    { case: 'none of the four', sent: {}, read: {} },
   ])(
     'reads each optional field as sent, and leaves it off when not sent: $case',
     ({ sent, read }) => {
       const parsed = questionKind.parse(question(sent), QUESTION_1);
       const optional = Object.fromEntries(
-        (['kind', 'choice_reasons', 'settle_audit'] as const)
+        (['kind', 'choice_reasons', 'settle_audit', 'look'] as const)
           .filter((field) => Object.hasOwn(parsed, field))
           .map((field) => [field, parsed[field]]),
       );
@@ -373,6 +383,111 @@ describe('questionKind.parse', () => {
     });
 
     expect(parseError(threeChoices)).toMatch(names);
+  });
+
+  const IMAGE_FIX =
+    'Show the reference as an image whose alt text starts with "Reference" ' +
+    'or "Mock", and each render as another image, both by absolute path: ' +
+    '![Reference](/abs/ref.png) ![Render](/abs/render.png).';
+
+  it.each([
+    {
+      case: 'a number, not an object',
+      sent: { look: 1 },
+      text: 'Question 1: look must be an object with sign_off.',
+    },
+    {
+      case: 'no sign_off',
+      sent: { look: {} },
+      text: 'Question 1: look takes exactly sign_off.',
+    },
+    {
+      case: 'a key beside sign_off',
+      sent: { look: { sign_off: 1, note: 'n' } },
+      text: 'Question 1: look takes exactly sign_off.',
+    },
+    {
+      case: 'a sign_off past the last choice',
+      sent: { look: { sign_off: 3 } },
+      text:
+        'Question 1: look.sign_off must be the 1-based number of a choice; ' +
+        'the question has 2 choices, and it was 3. Use a number from 1 to 2.',
+    },
+    {
+      case: 'a string sign_off',
+      sent: { look: { sign_off: '1' } },
+      text:
+        'Question 1: look.sign_off must be the 1-based number of a choice; ' +
+        'the question has 2 choices, and it was "1". Use a number from 1 to 2.',
+    },
+    {
+      case: 'a sign_off choice that approves an action',
+      sent: {
+        approves: [{ choice: 2, action: 'push main past PR protection' }],
+        look: { sign_off: 2 },
+      },
+      text:
+        'Question 1: look.sign_off is choice 2, which approves an action; ' +
+        'a sign-off choice approves none. Tag the gated action on a ' +
+        'question of its own.',
+    },
+    {
+      case: 'only the render image',
+      sent: { summary: 'Sign this off?', look: { sign_off: 1 } },
+      text:
+        'Question 1: has a look field but shows 0 Reference or Mock images ' +
+        'and 1 render image in its summary and context; a look sign-off ' +
+        `shows at least one of each. ${IMAGE_FIX}`,
+    },
+    {
+      case: 'only the reference image',
+      sent: { context: 'No render here.', look: { sign_off: 1 } },
+      text:
+        'Question 1: has a look field but shows 1 Reference or Mock image ' +
+        'and 0 render images in its summary and context; a look sign-off ' +
+        `shows at least one of each. ${IMAGE_FIX}`,
+    },
+  ])('refuses a look with $case, naming the fix', ({ sent, text }) => {
+    expect(parseError(question(sent))).toBe(text);
+  });
+});
+
+describe('lookOf', () => {
+  const look = { sign_off: 1 };
+
+  it.each([
+    {
+      case: 'a question with look',
+      kind: questionKind,
+      item: questionKind.parse(question({ look }), QUESTION_1),
+      read: { sign_off: 1 },
+    },
+    {
+      case: 'a question without look',
+      kind: questionKind,
+      item: questionKind.parse(question(), QUESTION_1),
+      read: null,
+    },
+    {
+      case: 'a finding',
+      kind: findingKind,
+      item: { title: 'Stale cache', look },
+      read: null,
+    },
+    {
+      case: 'a notice',
+      kind: noticeKind,
+      item: { title: 'Renamed the helper', look },
+      read: null,
+    },
+    {
+      case: 'a registered kind carrying a look key',
+      kind: pollKind,
+      item: { ...POLL, look },
+      read: null,
+    },
+  ])('lookOf_ReadsOnlyABuiltInQuestionsLook: $case', ({ kind, item, read }) => {
+    expect(lookOf(kind, item)).toEqual(read);
   });
 });
 

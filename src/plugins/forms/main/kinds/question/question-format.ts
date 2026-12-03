@@ -7,9 +7,11 @@ import {
   type QuestionApproval,
   type QuestionKind,
   QUESTION_KINDS,
+  type QuestionLook,
   RoundError,
   type RoundItemPath,
 } from '../../../contract';
+import { markdownImages } from '../../images';
 import { BUILT_IN_KIND_SPECS } from '../../../item-kinds';
 import {
   answerResult,
@@ -48,6 +50,8 @@ const KIND_FIELD = 'kind';
 const CHOICE_REASONS_FIELD = 'choice_reasons';
 const SETTLE_AUDIT_FIELD = 'settle_audit';
 const SETTLE_AUDIT_FIELDS = ['would_pick', 'rule'];
+const LOOK_FIELD = 'look';
+const LOOK_FIELDS = ['sign_off'];
 const QUESTION_KNOWN_FIELDS = [
   ...QUESTION_FIELDS,
   LEGACY_SUMMARY_FIELD,
@@ -56,6 +60,7 @@ const QUESTION_KNOWN_FIELDS = [
   KIND_FIELD,
   CHOICE_REASONS_FIELD,
   SETTLE_AUDIT_FIELD,
+  LOOK_FIELD,
 ];
 
 const QUESTIONS_DESCRIPTION =
@@ -116,6 +121,17 @@ const SETTLE_AUDIT_DESCRIPTION =
   'Decided notice you would have sent, asked as a question. The card ' +
   'hides your pick until the user picks. The auri:forms skill § Settle ' +
   'audit.';
+
+const LOOK_DESCRIPTION =
+  'Optional. Send it when the question asks the user to sign off a look: a ' +
+  'render judged against its reference. sign_off is the 1-based number of ' +
+  'the choice that signs it off, and that choice approves no action. The ' +
+  'summary or context shows at least one reference image, whose alt text ' +
+  'starts with "Reference" or "Mock", and at least one render image, each ' +
+  'by absolute path; the app refuses the call otherwise. When a manager ' +
+  'reviews the form, its look critic checks the look before the user sees ' +
+  'it and may send the form back with what to fix. Wording: the auri:forms ' +
+  'skill.';
 
 function parseApproval(
   raw: unknown,
@@ -271,6 +287,77 @@ function parseSettleAudit(
   return { would_pick: wouldPick, rule };
 }
 
+// Reads the summary's and context's text only, never the disk, so a saved
+// round re-parses the same.
+function parseLook(
+  raw: unknown,
+  choiceCount: number,
+  approves: readonly QuestionApproval[],
+  summary: string,
+  context: string,
+  at: RoundItemPath,
+): QuestionLook {
+  if (!isJsonObject(raw)) {
+    throw new RoundError({
+      path: at,
+      problem: `${LOOK_FIELD} must be an object with sign_off.`,
+    });
+  }
+  const missing = fieldsMissing(raw, LOOK_FIELDS);
+  const extra = fieldsOutside(raw, LOOK_FIELDS);
+  if (missing.length > 0 || extra.length > 0) {
+    throw new RoundError({
+      path: at,
+      problem: `${LOOK_FIELD} takes exactly sign_off.`,
+    });
+  }
+  const signOff = raw.sign_off;
+  const isChoiceNumber =
+    typeof signOff === 'number' &&
+    Number.isInteger(signOff) &&
+    signOff >= 1 &&
+    signOff <= choiceCount;
+  if (!isChoiceNumber) {
+    throw new RoundError({
+      path: at,
+      problem:
+        `${LOOK_FIELD}.sign_off must be the 1-based number of a choice; the ` +
+        `question has ${choiceCount} choices, and it was ${JSON.stringify(signOff)}.`,
+      detail: `Use a number from 1 to ${choiceCount}.`,
+    });
+  }
+  if (approves.some((approval) => approval.choice === signOff)) {
+    throw new RoundError({
+      path: at,
+      problem:
+        `${LOOK_FIELD}.sign_off is choice ${signOff}, which approves an ` +
+        'action; a sign-off choice approves none.',
+      detail: 'Tag the gated action on a question of its own.',
+    });
+  }
+  const images = [
+    ...markdownImages(summary, null),
+    ...markdownImages(context, null),
+  ];
+  const references = images.filter((image) => image.isReference).length;
+  const renders = images.length - references;
+  if (references < 1 || renders < 1) {
+    throw new RoundError({
+      path: at,
+      problem:
+        `has a look field but shows ${references} Reference or Mock ` +
+        `image${references === 1 ? '' : 's'} and ${renders} render ` +
+        `image${renders === 1 ? '' : 's'} in its summary and context; a ` +
+        'look sign-off shows at least one of each.',
+      detail:
+        'Show the reference as an image whose alt text starts with ' +
+        '"Reference" or "Mock", and each render as another image, both by ' +
+        'absolute path: ![Reference](/abs/ref.png) ![Render](/abs/render.png).',
+    });
+  }
+  return { sign_off: signOff };
+}
+
 function parseChoices(raw: unknown, at: RoundItemPath): string[] {
   if (!Array.isArray(raw)) {
     throw new RoundError({
@@ -385,7 +472,26 @@ function parseQuestion(item: unknown, at: RoundItemPath): Question {
       at,
     );
   }
+  if (Object.hasOwn(item, LOOK_FIELD)) {
+    question.look = parseLook(
+      item[LOOK_FIELD],
+      choices.length,
+      approves,
+      summary,
+      context,
+      at,
+    );
+  }
   return question;
+}
+
+// The item's look when `kind` is the built-in question kind and the question
+// carries one; null for every other item, a registered kind's included.
+export function lookOf(kind: MainItemKind, item: unknown): QuestionLook | null {
+  if (kind.spec.id !== BUILT_IN_KIND_SPECS.question.id) {
+    return null;
+  }
+  return (item as Question).look ?? null;
 }
 
 // The actions the question's tagged choice approves, when the entry answers
@@ -529,6 +635,20 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
           },
           description: SETTLE_AUDIT_DESCRIPTION,
         },
+        look: {
+          type: 'object',
+          additionalProperties: false,
+          required: [...LOOK_FIELDS],
+          properties: {
+            sign_off: {
+              type: 'integer',
+              minimum: 1,
+              description:
+                'The 1-based number of the choice that signs the look off.',
+            },
+          },
+          description: LOOK_DESCRIPTION,
+        },
         layout: ITEM_LAYOUT_SCHEMA,
       },
     },
@@ -536,8 +656,8 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
   }),
   parse: parseQuestion,
   layout: (question) => question.layout,
-  // `approves`, `kind`, `choice_reasons` and `settle_audit` each join only
-  // when sent, so a question without them hashes as it did before they
+  // `approves`, `kind`, `choice_reasons`, `settle_audit` and `look` each join
+  // only when sent, so a question without them hashes as it did before they
   // existed.
   fingerprintContent: (question) => ({
     title: question.title,
@@ -566,6 +686,9 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
             rule: question.settle_audit.rule,
           },
         }),
+    ...(question.look === undefined
+      ? {}
+      : { look: { sign_off: question.look.sign_off } }),
   }),
   readEntry: readAnswerEntry,
   recommendedEntry: (question, index) =>
@@ -576,4 +699,8 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
   status: (result) => result.status,
   approvedActions: questionApprovedActions,
   reviewText: questionReviewText,
+  images: (question, homeDir) => [
+    ...markdownImages(question.summary, homeDir),
+    ...markdownImages(question.context, homeDir),
+  ],
 };

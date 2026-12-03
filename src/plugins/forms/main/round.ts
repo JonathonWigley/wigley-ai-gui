@@ -14,6 +14,7 @@ import {
   PROBE_PICKS_BODY_KEY,
   type ProbePick,
   type PythonJsonValue,
+  type Question,
   type Round,
   RoundError,
   type RoundEnd,
@@ -27,6 +28,7 @@ import {
   requireText,
   textOrEmpty,
 } from './kinds/fields';
+import { lookOf } from './kinds/question/question-format';
 import { isJsonObject, type JsonObject } from '../../../shared/json';
 
 const LAYOUT_PATH: RoundErrorPath = { at: 'field', field: 'layout' };
@@ -105,6 +107,40 @@ export function bodyEntries(
   return Array.isArray(entries) ? entries : [];
 }
 
+// Throws a RoundError at the first look question whose title an earlier look
+// question has: send-backs and the verdict store key a look by its title.
+function requireOneTitlePerLook(
+  kinds: readonly MainItemKind[],
+  items: Readonly<Record<string, readonly unknown[]>>,
+): void {
+  const { id } = BUILT_IN_KIND_SPECS.question;
+  const questionKind = kinds.find((kind) => kind.spec.id === id);
+  if (questionKind === undefined) {
+    return;
+  }
+  const lookNumbers = new Map<string, number>();
+  (items[id] ?? []).forEach((item, i) => {
+    if (lookOf(questionKind, item) === null) {
+      return;
+    }
+    const { title } = item as Question;
+    const first = lookNumbers.get(title);
+    if (first !== undefined) {
+      throw new RoundError({
+        path: { at: 'item', kind: id, number: i + 1 },
+        problem:
+          `has the same title as look question ${first}, ` +
+          `${JSON.stringify(title)}; each look question in one form needs ` +
+          'its own title.',
+        detail:
+          'Send-backs are counted by look title, so give each look question ' +
+          'its own title.',
+      });
+    }
+    lookNumbers.set(title, i + 1);
+  });
+}
+
 // Every error fires here, before anything is shown, so a malformed round
 // costs the caller one retry and the user sees nothing.
 export function parseRound(
@@ -157,6 +193,7 @@ export function parseRound(
       problem: `needs at least one ${eitherList(nouns)}.`,
     });
   }
+  requireOneTitlePerLook(kinds, items);
   return {
     heading,
     overview: overview.trim(),

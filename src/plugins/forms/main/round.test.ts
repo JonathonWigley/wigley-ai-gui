@@ -55,6 +55,18 @@ function question(overrides: Record<string, unknown> = {}) {
   };
 }
 
+// A question asking the user to sign off a look, its reference and render
+// shown.
+function lookQuestion(overrides: Record<string, unknown> = {}) {
+  return question({
+    title: 'Shop popup',
+    summary: 'Sign off the shop popup? ![Reference](/refs/shop.png)',
+    context: 'The render: ![Render](/renders/shop.png)',
+    look: { sign_off: 1 },
+    ...overrides,
+  });
+}
+
 function notice(overrides: Record<string, unknown> = {}) {
   return {
     title: 'Renamed the stale helper',
@@ -310,6 +322,38 @@ describe('parseRound', () => {
       expect(roundError({ heading: 'H', [key]: 'one item' })).toContain(key);
     },
   );
+
+  it.each([
+    {
+      case: 'two look questions with one title',
+      questions: [lookQuestion(), lookQuestion()],
+      outcome:
+        'Question 2: has the same title as look question 1, "Shop popup"; ' +
+        'each look question in one form needs its own title. Send-backs ' +
+        'are counted by look title, so give each look question its own ' +
+        'title.',
+    },
+    {
+      case: 'two look questions with two titles',
+      questions: [lookQuestion(), lookQuestion({ title: 'Reward popup' })],
+      outcome: 'parses',
+    },
+    {
+      case: 'a question without look and a look question with one title',
+      questions: [question({ title: 'Shop popup' }), lookQuestion()],
+      outcome: 'parses',
+    },
+  ])('parseRound_LookTitles: $case', ({ questions, outcome }) => {
+    const args = { heading: 'H', questions };
+    let parsed = 'parses';
+    try {
+      parseRound(BUILT_IN_KINDS, args);
+    } catch {
+      parsed = roundError(args);
+    }
+
+    expect(parsed).toBe(outcome);
+  });
 });
 
 describe('parseRound with notices', () => {
@@ -2450,27 +2494,33 @@ describe('reviewedRound', () => {
 // Breaks if a kind's fingerprint stops being args-shaped, which pass_round
 // relies on to build a reviewed item.
 describe('fingerprintContent', () => {
-  const fixtures: Record<string, Record<string, unknown>> = {
-    question: question({ approves: [{ choice: 1, action: 'push main' }] }),
-    finding: finding({ action_reasons: { follow_up: 'Later is fine.' } }),
-    notice: notice({ badge: 'Decided' }),
-  };
+  const fixtures: { name: string; id: string; args: object }[] = [
+    {
+      name: 'question',
+      id: 'question',
+      args: question({ approves: [{ choice: 1, action: 'push main' }] }),
+    },
+    { name: 'look question', id: 'question', args: lookQuestion() },
+    {
+      name: 'finding',
+      id: 'finding',
+      args: finding({ action_reasons: { follow_up: 'Later is fine.' } }),
+    },
+    { name: 'notice', id: 'notice', args: notice({ badge: 'Decided' }) },
+  ];
 
   it.each(
-    BUILT_IN_KINDS.flatMap((kind) =>
-      [null, 'compact'].map((layout) => ({
-        id: kind.spec.id,
-        layout,
-      })),
+    fixtures.flatMap((fixture) =>
+      [null, 'compact'].map((layout) => ({ ...fixture, layout })),
     ),
   )(
-    'fingerprintContent_ParsesBackToTheItem: $id, layout $layout',
-    ({ id, layout }) => {
+    'fingerprintContent_ParsesBackToTheItem: $name, layout $layout',
+    ({ id, args, layout }) => {
       const kind = builtInKind(id);
       const at = { at: 'item', kind: id, number: 1 } as const;
-      const withLayout = (args: object) =>
-        layout === null ? args : { ...args, layout };
-      const item = kind.parse(withLayout(fixtures[id] ?? {}), at);
+      const withLayout = (fields: object) =>
+        layout === null ? fields : { ...fields, layout };
+      const item = kind.parse(withLayout(args), at);
 
       expect(
         kind.parse(

@@ -17,6 +17,7 @@ import {
   textOrEmpty,
 } from '../fields';
 import { isJsonObject } from '../../../../../shared/json';
+import { markdownImages } from '../../images';
 
 const NOTICE_BADGES: readonly NoticeBadge[] = [
   'Applied',
@@ -168,4 +169,5 @@ export const noticeKind: MainItemKind<Notice, NoticeComment, NoticeResult> = {
     return result;
   },
   reviewText: (notice) => `"${notice.title}" (${notice.badge})`,
+  images: (notice, homeDir) => markdownImages(notice.context, homeDir),
 };

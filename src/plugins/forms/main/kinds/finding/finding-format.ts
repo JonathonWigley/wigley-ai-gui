@@ -28,6 +28,7 @@ import { isAnswered } from '../../../item-response';
 import { cutToCodePoints } from '../../../../../shared/cut-to-code-points';
 import { REVIEW_CHOICE_MAX } from '../../mcp-wording';
 import { BUILT_IN_KIND_SPECS } from '../../../item-kinds';
+import { markdownImages } from '../../images';
 import {
   addNotesAndDontAsk,
   answerStatus,
@@ -866,4 +867,5 @@ export const findingKind: MainItemKind<
   result: findingResult,
   status: (result) => result.status,
   reviewText: findingReviewText,
+  images: (finding, homeDir) => markdownImages(finding.finding, homeDir),
 };

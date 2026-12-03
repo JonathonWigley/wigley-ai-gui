@@ -1,6 +1,6 @@
 # 01 — Question look field and image reader
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: hard · adds the `look` field, `MarkdownImage`, `markdownImages`, `MainItemKind.images` and `lookOf` that 05 and 06 consume
 Wave: 1 · Depends on: none

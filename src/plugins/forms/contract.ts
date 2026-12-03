@@ -55,12 +55,28 @@ export interface Question {
   approves: QuestionApproval[];
   // The layout that draws this item's card, over the round's; null for none.
   layout: string | null;
-  // The three below are left off the object when the agent did not send them.
+  // The four below are left off the object when the agent did not send them.
   kind?: QuestionKind;
   // One line per choice, in the choices' order.
   choice_reasons?: string[];
   // `would_pick` is 1-based and always equals `recommend`.
   settle_audit?: { would_pick: number; rule: string };
+  // Marks a question that asks the user to sign off a look.
+  look?: QuestionLook;
+}
+
+// A look question's sign-off: a render judged against its reference.
+export interface QuestionLook {
+  // 1-based; a choice no `approves` entry tags.
+  sign_off: number;
+}
+
+// One image an item's markdown shows, by absolute path.
+export interface MarkdownImage {
+  path: string;
+  alt: string;
+  // The alt text starts with `Reference` or `Mock`, in any case.
+  isReference: boolean;
 }
 
 // What kind of decision a question asks; the app picks the questions it may
@@ -425,6 +441,9 @@ export interface NoticeComment {
 // The saved-round folder under the home, which the marketplace's retro reads.
 export const SAVED_ROUNDS_FOLDER = '.agents/wigley-forms/rounds';
 
+// The look critic's verdict store under the home, one JSON object per line.
+export const LOOK_VERDICTS_FILE = '.agents/wigley-forms/look-verdicts.jsonl';
+
 export interface FormBody {
   note: string;
   answers: AnswerEntry[];
@@ -636,6 +655,9 @@ export interface MainItemKind<
   // One line of the item for the review hand-off message, after its
   // `<noun> <n>` prefix; absent writes the prefix alone.
   reviewText?(item: Item): string;
+  // The images the item's markdown shows, in field order then text order,
+  // `~` expanded against `homeDir`; absent for a kind that shows none.
+  images?(item: Item, homeDir: string | null): readonly MarkdownImage[];
 }
 
 // An answerable kind's answer, the part forms itself reads and toggles.
