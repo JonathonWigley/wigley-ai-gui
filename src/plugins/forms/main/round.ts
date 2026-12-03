@@ -46,6 +46,7 @@ export type RoundReason =
   | { kind: 'autoAnswered' }
   | { kind: 'handedBack'; heading: string } // an earlier round's answers
   | { kind: 'notShown'; heading: string; blockingHeading: string | null }
+  | { kind: 'open'; heading: string } // returned at once, the form still open
   | { kind: 'noRound' };
 
 // A round call's result as records. `results` holds each registered kind's
@@ -371,6 +372,21 @@ export function noRoundResult(kinds: readonly MainItemKind[]): RoundResult {
   return {
     outcome: 'no_round',
     reason: { kind: 'noRound' },
+    results: Object.fromEntries(kinds.map((kind) => [kind.spec.id, []])),
+    note: '',
+    answeredBy: 'user',
+  };
+}
+
+// A round a call returned at once while it stays open: no answers, whatever
+// its draft holds.
+export function openResult(
+  kinds: readonly MainItemKind[],
+  round: Round,
+): RoundResult {
+  return {
+    outcome: 'open',
+    reason: { kind: 'open', heading: round.heading },
     results: Object.fromEntries(kinds.map((kind) => [kind.spec.id, []])),
     note: '',
     answeredBy: 'user',

@@ -33,7 +33,9 @@ function proofClause(): string {
 function askRoundDescription(): string {
   return (
     'Ask the user interview questions and review findings as one form in ' +
-    'the wigley-ai-gui app and wait for the answers. Send every item whose ' +
+    'the wigley-ai-gui app. The call waits for the answers by default; with ' +
+    "'wait' false, or in a session the app makes send at once, it returns at " +
+    "once with outcome 'open' and the form's 'round_id'. Send every item whose " +
     "prerequisites are already settled in one call. How each item's text is " +
     'worded: the auri:forms skill. The app draws the ' +
     "not-applicable control, the Notes box, the form note and the Don't ask " +
@@ -58,9 +60,10 @@ function askRoundDescription(): string {
     'your own settings or hooks, start_session in another project), tag it ' +
     "in that question's 'approves' with the exact action in plain words: on " +
     'submit with that choice picked, the app posts "Approved in form: ' +
-    "<action>\" into the session's running turn as the user's own message " +
-    'before it returns the answers, and the answer carries ' +
-    "'approval_posted'. When it is true, ask for no separate chat yes. When " +
+    "<action>\" as the user's own message: into the session's running turn " +
+    'before a waiting call returns the answers, or in the wake when no call ' +
+    "waits. The answer carries 'approval_posted'. When it is true, ask for " +
+    'no separate chat yes. When ' +
     'it is false (a form in a headless session, a session the app did not start, a ' +
     'compaction, or a message the turn could not take in), nothing was ' +
     'posted: ask for the yes in a one-line chat message before the gated ' +
@@ -101,10 +104,15 @@ function askRoundDescription(): string {
     "form's questions and findings in your reply. collect_last_round is " +
     'never the answer to it. While the user is still answering another ' +
     'form of this session, ' +
-    'an ask_round for a different form waits until the user submits or ' +
-    'cancels that form in the app; if its deadline passes first, it returns a ' +
-    "'draft' whose 'next' says the form was not opened: send it again with " +
-    "ask_round, not collect_last_round. Outcome 'auto_answered' means the " +
+    'an ask_round that waits, for a different form, waits until the user ' +
+    'submits or cancels that form in the app; if its deadline passes first, ' +
+    "it returns a 'draft' whose 'next' says the form was not opened: send it " +
+    'again with ask_round, not collect_last_round. A send that returns at ' +
+    'once opens beside the open forms, as another tab of the popup, and never ' +
+    "comes back with an earlier form's answers. When the user submits or " +
+    'cancels a form sent at once, the app wakes this session with a message ' +
+    "that names its 'round_id'; then call collect_last_round with that " +
+    "round_id. Outcome 'auto_answered' means the " +
     'session is headless: the app showed no form and answered every question ' +
     "and finding with its recommendation; follow its 'next'. A new form " +
     'never closes an unfinished one: the user cancels a form you abandon.'
@@ -118,10 +126,15 @@ const ROUND_LAYOUT_DESCRIPTION =
   'fails the call with the names it holds.';
 
 const COLLECT_LAST_ROUND_DESCRIPTION =
-  'Re-attach to the form already open in the app and wait for the answers, ' +
-  "or return the last finished form's answers again. Takes no required " +
-  "arguments. Call this after ask_round returns outcome 'draft', and after " +
-  'any failure that lost the answers. ' +
+  'Re-attach to a form open in the app and wait for the answers, or return ' +
+  "a finished form's answers. Takes no required arguments. With 'round_id', " +
+  'it returns that form. Without it, it returns the oldest finished form ' +
+  "whose answers were not yet returned, and its 'next' says how many more " +
+  'wait; with none finished, it re-attaches to the oldest open form. In a ' +
+  'session the app makes send at once, it never waits: an open form returns ' +
+  "outcome 'open'. Call this after ask_round returns outcome 'draft', after " +
+  'the app wakes this session for a form sent at once, and after any ' +
+  'failure that lost the answers. ' +
   "Outcome 'no_round' means no form is open and no finished answers are " +
   "waiting: send the form again with ask_round, and the user's saved " +
   "answers fill in. After an 'auto_answered' form it returns that result " +
@@ -255,6 +268,13 @@ export function formsTools(kinds: readonly MainItemKind[]): ToolDefinition[] {
               'Inline markdown only.',
           },
           layout: { type: 'string', description: ROUND_LAYOUT_DESCRIPTION },
+          wait: {
+            type: 'boolean',
+            default: true,
+            description:
+              "false returns at once with outcome 'open' and the form's " +
+              'round_id instead of waiting for the answers.',
+          },
           ...Object.fromEntries(
             kinds.map((kind) => [kind.spec.argsKey, kind.describe()]),
           ),
@@ -273,6 +293,12 @@ export function formsTools(kinds: readonly MainItemKind[]): ToolDefinition[] {
             default: true,
             description:
               'false returns the current draft at once instead of waiting.',
+          },
+          round_id: {
+            type: 'string',
+            description:
+              "The form to collect: the round_id from ask_round's result or " +
+              "the app's wake message.",
           },
         },
       },

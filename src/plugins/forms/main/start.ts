@@ -1,5 +1,6 @@
 import type {
   AgentFormHolds,
+  AgentFormPayloadContext,
   AgentFormPresenter,
 } from '../../../contracts/agent-forms';
 import type { Disposable } from '../../../contracts/disposable';
@@ -142,7 +143,7 @@ const PREVIEW_SAVED_ROUNDS = 20;
 // rounds through `hold`, the review hold over sessions' presenter routes,
 // which writes the rounds and the answers it holds into `held`; `agents` is
 // that service before the load wait and the layout check wrap it, for the
-// review tools.
+// review tools. Only the agents' service reads `sendsAtOnce`.
 function createForms(
   api: FormsApi,
   sessions: SessionsMainExports,
@@ -152,6 +153,7 @@ function createForms(
   layoutNames: () => readonly string[],
   tracker: ConfirmTracker,
   held: KeyedSlotWriter<readonly HeldRound[]>,
+  sendsAtOnce: (sessionId: string) => boolean,
 ): {
   forms: FormsService;
   agents: AgentFormHolds<Round, FormBody>;
@@ -205,8 +207,8 @@ function createForms(
   const autoAnswer = {
     isOn: (sessionId: string) => chat.isHeadless(sessionId),
     body: (round: Round) => recommendedBody(kinds(), round),
-    payload: (round: Round, body: FormBody) =>
-      autoAnsweredPayload(kinds(), round, body),
+    payload: (round: Round, body: FormBody, context: AgentFormPayloadContext) =>
+      autoAnsweredPayload(kinds(), round, body, context),
   };
   const agentsService = createAgentFormService({
     type: withProbes(roundType, {
@@ -228,6 +230,7 @@ function createForms(
     clock: services.clock,
     log: services.log,
     autoAnswer,
+    sendsAtOnce,
   });
   const confirmForms = createAgentFormService({
     type: roundType,
@@ -419,8 +422,9 @@ export function addDriveActions(
 // dependent `confirm`, an Allow or Deny round on the confirm service, in a
 // form session of its own that ends with the session's forms tool session,
 // shown first in the session's route popup and never held, that
-// `forms.confirms` holds while it is open when it has a subject, and
-// `confirmSample`, the same round as a demo sample.
+// `forms.confirms` holds while it is open when it has a subject,
+// `confirmSample`, the same round as a demo sample, and `sendsAtOnce`, a rule
+// that makes the sessions it names send every agents' form at once.
 export const formsMainPart: MainPart<typeof formsManifest> = {
   manifest: formsManifest,
   start(api: FormsApi) {
@@ -472,6 +476,8 @@ function startOverOrigins(
   for (const ownerId of held.all().keys()) {
     held.delete(ownerId);
   }
+  // One entry per registration, so a rule registered twice is two.
+  const atOnceRules = new Set<{ rule: (sessionId: string) => boolean }>();
   const {
     forms,
     agents,
@@ -491,6 +497,7 @@ function startOverOrigins(
     layoutNames,
     tracker,
     held,
+    (sessionId) => [...atOnceRules].some((entry) => entry.rule(sessionId)),
   );
   const reviewTools = createReviewTools({ service: agents, sessions, kinds });
   api.channel.handle('openPreview', () => preview.open());
@@ -603,6 +610,15 @@ function startOverOrigins(
         } finally {
           formSession.end();
         }
+      },
+      sendsAtOnce: (rule) => {
+        const entry = { rule };
+        atOnceRules.add(entry);
+        return consumer.track({
+          dispose: () => {
+            atOnceRules.delete(entry);
+          },
+        });
       },
     }),
     // The origins listener goes first, so removing the built-in origins

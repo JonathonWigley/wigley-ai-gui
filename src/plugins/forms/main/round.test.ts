@@ -29,6 +29,7 @@ import {
   handedBackResult,
   noRoundResult,
   notShownResult,
+  openResult,
   parseRound,
   readFormBody,
   recommendedBody,
@@ -886,6 +887,7 @@ describe('roundType.payload', () => {
 
     expect(payload).toEqual({
       outcome: 'submitted',
+      round_id: 'round-1',
       summary: '3 questions: 1 answered, 1 not applicable, 1 untouched.',
       next: '',
       answers: [
@@ -2108,6 +2110,7 @@ describe('autoAnsweredPayload', () => {
         BUILT_IN_KINDS,
         round,
         recommendedBody(BUILT_IN_KINDS, round),
+        { formId: 'f1', finishedWaiting: 0 },
       );
 
       expect(payload.outcome).toBe('auto_answered');
@@ -2255,6 +2258,11 @@ describe('round results', () => {
       name: 'not-shown',
       result: () => notShownResult(BUILT_IN_KINDS, round, 'Other'),
       reason: { kind: 'notShown', heading: 'H', blockingHeading: 'Other' },
+    },
+    {
+      name: 'open',
+      result: () => openResult(BUILT_IN_KINDS, round),
+      reason: { kind: 'open', heading: 'H' },
     },
     {
       name: 'no-round',
@@ -2554,7 +2562,7 @@ describe('a registered kind', () => {
     ]);
   });
 
-  it('writes its result key first after next, then the built-ins', () => {
+  it('writes round_id after outcome, its result key first after next, then the built-ins', () => {
     const round = parseRound(kinds, args);
     const result = answersResult(
       kinds,
@@ -2565,8 +2573,13 @@ describe('a registered kind', () => {
       'user',
     );
 
-    expect(Object.keys(roundPayload(kinds, result))).toEqual([
+    expect(
+      Object.keys(
+        roundPayload(kinds, result, { formId: 'f1', finishedWaiting: 0 }),
+      ),
+    ).toEqual([
       'outcome',
+      'round_id',
       'summary',
       'next',
       'polls',
@@ -2603,7 +2616,7 @@ describe('a registered kind', () => {
       'user',
     );
 
-    expect(roundPayload(kinds, result).summary).toBe(
+    expect(roundPayload(kinds, result, null).summary).toBe(
       '1 question, 1 poll: 2 answered, 0 not applicable, 0 untouched.',
     );
   });
@@ -2620,7 +2633,7 @@ describe('a registered kind', () => {
     );
 
     expect(readFormBody(kinds, round, {}).poll_answers).toEqual([]);
-    expect(roundPayload(kinds, result).polls).toEqual([]);
+    expect(roundPayload(kinds, result, null).polls).toEqual([]);
   });
 
   it('holds an empty list for every registered kind in a no-round result', () => {
@@ -2658,6 +2671,8 @@ describe('a registered kind', () => {
     expect(readFormBody(BUILT_IN_KINDS, round, {})).not.toHaveProperty(
       'poll_answers',
     );
-    expect(roundPayload(BUILT_IN_KINDS, result)).not.toHaveProperty('polls');
+    expect(roundPayload(BUILT_IN_KINDS, result, null)).not.toHaveProperty(
+      'polls',
+    );
   });
 });

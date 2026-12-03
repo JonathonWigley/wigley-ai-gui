@@ -170,10 +170,9 @@ function startWithToolSessions(chat = fakeChat()) {
       git: { originRepoName: () => Promise.resolve(null) } as never,
     },
   });
-  const forms = harness
-    .started()
-    .exports?.(createRegistrations()) as FormsMainExports;
-  return { harness, sessions, forms };
+  const consumer = createRegistrations();
+  const forms = harness.started().exports?.(consumer) as FormsMainExports;
+  return { harness, sessions, forms, consumer };
 }
 
 // What the review tools answer while the app is closed.
@@ -540,6 +539,184 @@ describe('forms main part', () => {
       forms.confirm('app-a', CONFIRM_REQUEST, live(), null),
     ).resolves.toBe(false);
     expect(shownRounds(harness.sent)).toEqual([]);
+    await harness.stop();
+  });
+
+  // Breaks if the rule does not reach the agents' service, leaks into
+  // confirm, a disposal removes another registration, or a rule outlives its
+  // consumer.
+  it.each([
+    {
+      case: 'a true rule',
+      register: [true],
+      dispose: [],
+      ask: 'agent',
+      opens: true,
+    },
+    {
+      case: 'a false rule',
+      register: [false],
+      dispose: [],
+      ask: 'agent',
+      opens: false,
+    },
+    {
+      case: 'a disposed true rule',
+      register: [true],
+      dispose: [0],
+      ask: 'agent',
+      opens: false,
+    },
+    {
+      case: 'two rules, the true one disposed',
+      register: [true, false],
+      dispose: [0],
+      ask: 'agent',
+      opens: false,
+    },
+    {
+      case: 'two rules, the false one disposed',
+      register: [true, false],
+      dispose: [1],
+      ask: 'agent',
+      opens: true,
+    },
+    {
+      case: 'one function twice, one disposed',
+      register: ['same', 'same'],
+      dispose: [0],
+      ask: 'agent',
+      opens: true,
+    },
+    {
+      case: 'the consumer stopped',
+      register: [true],
+      dispose: 'consumer',
+      ask: 'agent',
+      opens: false,
+    },
+    {
+      case: 'confirm with a true rule',
+      register: [true],
+      dispose: [],
+      ask: 'confirm',
+      opens: false,
+    },
+  ] as const)(
+    'sendsAtOnce_RuleNamesSession_OpenReturnsAtOnce: $case',
+    async ({ register, dispose, ask, opens }) => {
+      const { harness, sessions, forms, consumer } = startWithToolSessions();
+      const toolSession = sessions.connect('app-a');
+      const same = (sessionId: string) => sessionId === 'app-a';
+      const handles = register.map((rule) =>
+        forms.sendsAtOnce(
+          rule === 'same' ? same : (sessionId) => rule && sessionId === 'app-a',
+        ),
+      );
+      if (dispose === 'consumer') {
+        consumer.dispose();
+      } else {
+        for (const index of dispose) {
+          handles[index]?.dispose();
+        }
+      }
+
+      let isSettled = false;
+      const asked =
+        ask === 'agent'
+          ? callAskRound(toolSession).result
+          : forms.confirm('app-a', CONFIRM_REQUEST, live(), null);
+      const settle = () => {
+        isSettled = true;
+      };
+      asked.then(settle, settle);
+      await flush();
+
+      expect(isSettled).toBe(opens);
+      if (opens) {
+        expect(payloadOf((await asked) as ToolResult).outcome).toBe('open');
+      }
+      await harness.stop();
+    },
+  );
+
+  // Breaks if `wait` reaches the saved args, a payload loses its round_id,
+  // collect by round_id returns another form, or the more-finished count is
+  // off.
+  it('askRound_WaitFalse_OpensAtOnceAndCollectsByRoundId', async () => {
+    const { harness, sessions } = startWithToolSessions();
+    const toolSession = sessions.connect('app-a');
+    const second = {
+      ...FIRST_ROUND_ARGS,
+      heading: 'Pick a folder',
+      questions: [
+        { ...FIRST_ROUND_ARGS.questions[0], choices: ['docs', 'notes'] },
+      ],
+    };
+
+    const opened = [
+      payloadOf(
+        await callTool(toolSession, 'ask_round', {
+          ...FIRST_ROUND_ARGS,
+          wait: false,
+        }),
+      ),
+      payloadOf(
+        await callTool(toolSession, 'ask_round', { ...second, wait: false }),
+      ),
+    ];
+    const shown = shownRounds(harness.sent);
+    for (const round of shown) {
+      harness.invoke('finish', round.formId, {
+        kind: 'submitted',
+        body: DENY_BODY,
+      });
+    }
+    await flush();
+    const oldest = payloadOf(
+      await callTool(toolSession, 'collect_last_round', {}),
+    );
+    const named = payloadOf(
+      await callTool(toolSession, 'collect_last_round', {
+        round_id: shown[1]?.formId,
+      }),
+    );
+    const savedArgs = await Promise.all(
+      shown.map(async (round) => {
+        const path = posixPaths.join(
+          '/home/user',
+          SAVED_ROUNDS_FOLDER,
+          `${round.formId}.json`,
+        );
+        const file = JSON.parse(await harness.files.read(path)) as {
+          args: Record<string, unknown>;
+        };
+        return file.args;
+      }),
+    );
+
+    expect(opened).toEqual(
+      shown.map((round) =>
+        expect.objectContaining({
+          outcome: 'open',
+          round_id: round.formId,
+          answers: [],
+        }),
+      ),
+    );
+    expect(oldest).toMatchObject({
+      outcome: 'submitted',
+      round_id: shown[0]?.formId,
+      next: '1 more finished forms wait: call collect_last_round again.',
+    });
+    expect(named).toMatchObject({
+      outcome: 'submitted',
+      round_id: shown[1]?.formId,
+      next: '',
+    });
+    for (const args of savedArgs) {
+      expect(args).not.toHaveProperty('wait');
+    }
     await harness.stop();
   });
 

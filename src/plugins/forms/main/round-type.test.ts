@@ -288,6 +288,32 @@ describe('roundType', () => {
     },
   );
 
+  // Breaks if a saved partial draft leaks into a result that claims no
+  // answers.
+  it('payload_OutcomeOpen_ReturnsNoAnswersWhateverTheDraftHolds', () => {
+    const round = parseRound(BUILT_IN_KINDS, NAMING_ARGS);
+    const body: FormBody = {
+      note: 'half done',
+      answers: [answer({ choice: 2 })],
+      finding_answers: [],
+      notice_comments: [],
+    };
+
+    const payload = roundType.payload(round, 'open', body, false, 'user', {
+      formId: 'round-1',
+      finishedWaiting: 0,
+    });
+
+    expect(payload).toMatchObject({
+      outcome: 'open',
+      round_id: 'round-1',
+      answers: [],
+      findings: [],
+      notices: [],
+    });
+    expect(payload).not.toHaveProperty('note');
+  });
+
   it('notShownPayload names the blocking round', () => {
     const payload = roundType.notShownPayload(
       parseRound(BUILT_IN_KINDS, PLACEMENT_ARGS),

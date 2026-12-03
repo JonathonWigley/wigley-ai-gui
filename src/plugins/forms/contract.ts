@@ -438,6 +438,7 @@ export interface FormBody {
 export type Outcome =
   | 'submitted'
   | 'draft'
+  | 'open'
   | 'cancelled'
   | 'no_round'
   | 'auto_answered';
@@ -479,6 +480,8 @@ export interface NoticeResult {
 // The tool result both forms tools return.
 export interface AnswersPayload {
   outcome: Outcome;
+  // The saved form's id; absent on a payload that names no saved form.
+  round_id?: string;
   summary: string;
   next: string;
   answers: AnswerResult[];
@@ -800,7 +803,10 @@ export interface ConfirmRequest {
 // as a sample owned by the app session `sessionId`: it saves no round and
 // wakes no session, publishes nothing, ends its form once answered or aborted,
 // and resolves the user's Allow (true) or Deny (false), false once `signal`
-// aborts.
+// aborts. `sendsAtOnce` adds a rule to the agents' forms service: a session
+// any registered rule returns true for sends every form at once, as with
+// `wait: false`; its `Disposable` removes that one registration, and the
+// consumer's stop removes its rules. A rule's throw fails the agent's call.
 export interface FormsMainExports {
   registerKind(kind: MainItemKind): Disposable;
   registerFindingOrigin(spec: FindingOriginSpec): Disposable;
@@ -815,6 +821,7 @@ export interface FormsMainExports {
     request: ConfirmRequest,
     signal: AbortSignal,
   ): Promise<boolean>;
+  sendsAtOnce(rule: (sessionId: string) => boolean): Disposable;
 }
 
 export const formsMainKey: DependencyKey<FormsMainExports, 'main', 'forms'> = {
