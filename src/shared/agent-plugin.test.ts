@@ -141,15 +141,22 @@ describe('the agent plugin folder', () => {
     {
       event: 'PreToolUse',
       matcher: 'mcp__plugin_auri_auri__ask_round',
-      script: 'scripts/recall/hook.py',
+      script: 'scripts/look-checks/hook.py',
       mode: '',
-      timeout: 10,
+      timeout: 5,
     },
     {
       event: 'Stop',
       matcher: undefined,
       script: 'scripts/checklist/hook.py',
       mode: 'stop',
+      timeout: 5,
+    },
+    {
+      event: 'PreCompact',
+      matcher: undefined,
+      script: 'scripts/precompact/hook.py',
+      mode: '',
       timeout: 5,
     },
     {

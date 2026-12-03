@@ -61,6 +61,7 @@ const STATE: ChatSessionState = {
   headless: false,
   userStopped: false,
   hidesNotices: false,
+  held: null,
 };
 
 function writersOf(store: SlotStore): ChatSlotWriters {

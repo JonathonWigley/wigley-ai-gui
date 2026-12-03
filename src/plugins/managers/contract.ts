@@ -68,7 +68,8 @@ export const managersInitiativesSlot: KeyedSlotKey<
 };
 
 // A notice chat reported sent to a manager row (chat's `noticeSent`), with the time main heard it; `takenIn` turns
-// true once chat reports the manager's agent took it in.
+// true once chat reports the manager's agent took it in. `reply` is the manager's last reply in a turn that notices
+// alone started, set on the newest notice that turn took in; absent for every other notice.
 export interface ManagerNotification {
   id: string;
   at: number;
@@ -76,6 +77,7 @@ export interface ManagerNotification {
   kind: NoticeKind;
   summary: string;
   takenIn: boolean;
+  reply?: string;
 }
 
 // Each real manager row's notifications, newest first, the newest 50 kept, saved in `managers.json`. A row that is no
@@ -118,13 +120,15 @@ export interface ManagersMainEvents extends EventShape {
 // default role to untag it, and the managers record follows the role change before the call resolves. It refuses a
 // connected row, which has no chat role and so is never a manager, and an untag whose default role is the `role`
 // setting's, naming the clash. `attach` links the row to the manager `managerId`, or detaches it for null.
-// `toggleAnswers` flips a manager's answers switch. `released` tells the page each manager that ended, as the main
+// `toggleAnswers` flips a manager's answers switch. `moveOn` ends the hold a user's stop put on a real manager, as its
+// `move_on` tool does; nothing for a manager not held. `released` tells the page each manager that ended, as the main
 // event does.
 export interface ManagersChannel extends ChannelShape {
   invoke: {
     toggleManager(rowId: string): Promise<void>;
     attach(rowId: string, managerId: string | null): Promise<void>;
     toggleAnswers(rowId: string): Promise<void>;
+    moveOn(rowId: string): Promise<void>;
   };
   messages: { released: ManagersReleased };
 }

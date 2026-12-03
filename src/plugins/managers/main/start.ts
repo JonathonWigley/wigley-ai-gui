@@ -83,7 +83,8 @@ import {
   type ManagerNotifications,
   type ManagersFile,
 } from './managers-store';
-import { withNotice, withTakenIn } from './notifications';
+import { createMoveOnTool, MOVE_ON, MOVE_ON_TOOLS } from './move-on-tool';
+import { withNotice, withReply, withTakenIn } from './notifications';
 import { createReviewReminder } from './review-reminder';
 import { createRoleNotes, isRoleNotice } from './role-notes';
 import { createRulesTool, RULES_TOOLS, SET_WORKER_RULES } from './rules-tool';
@@ -595,7 +596,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       });
 
     // Brings the row's entry in line with its role: the tag or untag with its lines, a tagged row's model and effort,
-    // a fresh read of the pinned rules at a tag, and the role note, which `quiet` cancels: a launch's first start,
+    // a fresh read of the pinned rules at a tag, an untagged manager's delivery hold released, and the role note, which `quiet` cancels: a launch's first start,
     // whose start carried the role, and the restore's reconcile.
     const applyRole = (
       rowId: string,
@@ -612,6 +613,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         applied(outcome, [
           `manager untagged: ${title}, released ${outcome.released.workers}`,
         ]);
+        // An untagged manager's hold has no Move on left: what waits is delivered.
+        void chat.release(rowId);
       } else {
         const detachedLines = wasWorker ? [`worker detached: ${title}`] : [];
         applied(outcome, [...detachedLines, `manager tagged: ${title}`]);
@@ -758,6 +761,31 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       { mainAgentOnly: true, turnRoles: { [SET_WORKER_RULES]: 'reports' } },
     );
 
+    // Ends the hold a user's stop put on a real manager, resolving with how many messages wait to be written oldest
+    // first from its turn's end; null when no hold was up.
+    const moveOn = async (managerId: string): Promise<number | null> => {
+      const waiting = await chat.release(managerId);
+      log(
+        waiting === null
+          ? `move on: ${titleOf(managerId)} not held`
+          : `moved on: ${titleOf(managerId)}, ${waiting} waiting`,
+      );
+      return waiting;
+    };
+
+    sessions.contributeTools(
+      MOVE_ON_TOOLS,
+      createMoveOnTool({ isManager: isRealManager, release: moveOn }),
+      { mainAgentOnly: true, turnRoles: { [MOVE_ON]: 'reports' } },
+    );
+
+    api.channel.handle('moveOn', async (rowId) => {
+      if (!isRealManager(rowId)) {
+        refuse('moveOn', `${titleOf(rowId)} is not a manager`);
+      }
+      await moveOn(rowId);
+    });
+
     // An opened row's role is reconciled quietly, since its start carried it; a launch by a manager then links the row.
     api.events.on('chat.sessionOpened', (opened) => {
       const { sessionId, startedBy } = opened;
@@ -855,17 +883,48 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         changeNotifications(sessionId, (list) => withNotice(list, notice, at)),
       );
     });
+    // The notices each real manager took in since its last turn end, oldest first.
+    const takenInThisTurn = new Map<string, string[]>();
     api.events.on('chat.noticeTakenIn', ({ sessionId, noticeId }) => {
+      if (isRealManager(sessionId)) {
+        takenInThisTurn.set(sessionId, [
+          ...(takenInThisTurn.get(sessionId) ?? []),
+          noticeId,
+        ]);
+      }
       void queued(() =>
         changeNotifications(sessionId, (list) => withTakenIn(list, noticeId)),
       );
     });
+    const chatEntries = api.state.read(chatEntriesSlot);
+    // A manager turn that notices alone started draws nothing in its chat, so its reply joins the newest notice it
+    // took in, where the hub's Worker chat shows it.
+    const keepNoticeTurnReply = ({
+      sessionId,
+      how,
+      noticeTurnReply,
+    }: ChatMainEvents['turnFinished']): void => {
+      const noticeId = takenInThisTurn.get(sessionId)?.at(-1);
+      takenInThisTurn.delete(sessionId);
+      if (
+        how !== 'idle' ||
+        noticeTurnReply === null ||
+        noticeId === undefined
+      ) {
+        return;
+      }
+      void queued(() =>
+        changeNotifications(sessionId, (list) =>
+          withReply(list, noticeId, noticeTurnReply),
+        ),
+      );
+    };
 
     const reports = createStopReports({
       state: () => real,
       chat,
       chatSessions,
-      entries: api.state.read(chatEntriesSlot),
+      entries: chatEntries,
       held,
       flows,
       sessions,
@@ -884,12 +943,20 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
     });
     api.events.on('chat.turnFinished', (event) => {
+      // The user stopped a real manager: its workers' deliveries, the reminder below included, wait until it moves on.
+      if (event.stopped && isRealManager(event.sessionId)) {
+        chat.hold(event.sessionId);
+        log(`held on stop: ${titleOf(event.sessionId)}`);
+      }
       reports.finished(event);
       reminder.finished(event);
       managerControls.finished(event);
+      keepNoticeTurnReply(event);
     });
-    const reportsForget = ({ sessionId }: { sessionId: string }): void =>
+    const reportsForget = ({ sessionId }: { sessionId: string }): void => {
       reports.forget(sessionId);
+      takenInThisTurn.delete(sessionId);
+    };
     api.events.on('sessions.closed', reportsForget);
     api.events.on('sessions.ended', reportsForget);
     api.events.on('chat.sessionClosed', reportsForget);
@@ -932,19 +999,23 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       route.changed();
     });
 
-    // Once the load and chat's restore both settle, drops what names a row `sessions.rows` no longer holds, a manager's
-    // links with it, then reconciles every row chat holds. A connected manager saved by an earlier run is dropped here:
-    // sessions clears its rows at app start, and a connected session joins with a new id.
-    void Promise.all([loaded, chat.restored()]).then(() =>
-      queued(() => {
+    // Once the load and chat's restore both settle, reminds each manager of the forms already held for it, drops what
+    // names a row `sessions.rows` no longer holds, a manager's links with it, then reconciles every row chat holds. A
+    // connected manager saved by an earlier run is dropped here: sessions clears its rows at app start, and a connected
+    // session joins with a new id.
+    void Promise.all([loaded, chat.restored()]).then(() => {
+      if (!isStopped) {
+        reminder.seed();
+      }
+      return queued(() => {
         const kept = keepRows(real, (rowId) => rows.get(rowId) !== undefined);
         if (kept.dropped > 0) {
           commit(kept.state);
           log(`dropped ${kept.dropped} links of rows gone since the last run`);
         }
         reconcile(true);
-      }),
-    );
+      });
+    });
 
     registerDemoSteps(services, {
       setDemoState(state) {

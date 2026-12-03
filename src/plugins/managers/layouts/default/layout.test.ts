@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type {
+  CardLineKit,
   InitiativeFoldInput,
   ManagerCardLineInput,
-  ManagersKit,
   InitiativesInput,
   InitiativesKit,
   WorkerChatInput,
@@ -16,10 +16,15 @@ import layout from './layout.js';
 class FakeElement {
   className = '';
   children: FakeElement[] = [];
-  // What a click on it runs, from the kit's `openWorker`, `toggleFold` or `showAll`.
+  // What a click on it runs, from the kit's `openWorker`, `toggleFold`, `showAll` or `moveOn`.
   click = '';
+  attributes: Record<string, string> = {};
 
   constructor(readonly part: string) {}
+
+  setAttribute(name: string, value: string): void {
+    this.attributes[name] = value;
+  }
 }
 
 function asFake(element: HTMLElement): FakeElement {
@@ -52,6 +57,9 @@ const fakeParts = {
   },
   showAll(element: HTMLElement) {
     asFake(element).click = 'show all';
+  },
+  moveOn(element: HTMLElement) {
+    asFake(element).click = 'move on';
   },
 };
 const fakeKit = fakeParts as unknown as InitiativesKit;
@@ -86,12 +94,18 @@ const OPEN: InitiativesInput['open'] = [
 ];
 
 describe('default managers layout', () => {
-  // Breaks if the state loses its own class (the error colour), the count shows at 0, or the separator leads a line
-  // with no state.
+  // Breaks if the state loses its own class (the error colour), the count shows at 0, the separator leads a line
+  // with no state, a held line loses its Move on button and click, or another state gets either.
   it.each<{ case: string; input: ManagerCardLineInput; expected: string[] }>([
     {
       case: 'error and open',
-      input: { state: 'error', word: 'error', open: 2, text: 'error · 2 open' },
+      input: {
+        state: 'error',
+        word: 'error',
+        open: 2,
+
+        text: 'error · 2 open',
+      },
       expected: [
         'managers-card-state managers-card-state--error span:error',
         ' span: · 2 open',
@@ -104,8 +118,42 @@ describe('default managers layout', () => {
     },
     {
       case: 'none open',
-      input: { state: 'idle', word: 'idle', open: 0, text: 'idle' },
+      input: {
+        state: 'idle',
+        word: 'idle',
+        open: 0,
+
+        text: 'idle',
+      },
       expected: ['managers-card-state managers-card-state--idle span:idle'],
+    },
+    {
+      case: 'held with two waiting',
+      input: {
+        state: 'held',
+        word: 'held · 2 waiting',
+        open: 1,
+        text: 'held · 2 waiting · 1 open',
+      },
+      expected: [
+        'managers-card-state managers-card-state--held span:held · 2 waiting',
+        ' span: · 1 open',
+        'managers-move-on button:Move on (move on) type=button',
+      ],
+    },
+    {
+      case: 'held with none waiting',
+      input: {
+        state: 'held',
+        word: 'held',
+        open: 0,
+
+        text: 'held',
+      },
+      expected: [
+        'managers-card-state managers-card-state--held span:held',
+        'managers-move-on button:Move on (move on) type=button',
+      ],
     },
   ])('cardLine ($case)', ({ input, expected }) => {
     const parent = new FakeElement('parent') as unknown as HTMLElement;
@@ -113,14 +161,23 @@ describe('default managers layout', () => {
     const { element } = layout.cardLine(
       parent,
       input,
-      fakeParts as unknown as ManagersKit,
+      fakeParts as unknown as CardLineKit,
     );
 
-    expect(
-      asFake(element).children.map(
-        (child) => `${child.className} ${child.part}`,
+    const [text, ...after] = asFake(element).children;
+    expect(text.className).toBe('managers-card-text');
+    expect([
+      ...text.children.map((child) => `${child.className} ${child.part}`),
+      ...after.map((child) =>
+        [
+          `${child.className} ${child.part}`,
+          `(${child.click})`,
+          ...Object.entries(child.attributes).map(
+            ([name, value]) => `${name}=${value}`,
+          ),
+        ].join(' '),
       ),
-    ).toEqual(expected);
+    ]).toEqual(expected);
   });
 
   // Breaks if a fold starts open, a zero-count fold draws, an initiative with
@@ -258,6 +315,15 @@ describe('default managers layout', () => {
         'managers-worker-chat-head div: [span:Fix login | span:result | span:09:05]',
       ],
     },
+    {
+      case: 'a stop report the manager replied to',
+      message: chatMessage('a', { kind: 'stopped', reply: 'Merged it.' }),
+      expected: [
+        'managers-worker-chat-head div: [span:Fix login | span:stopped | span:09:05]',
+        'managers-worker-chat-bubble div:text a',
+        'managers-worker-chat-reply div: [span:manager | span:Merged it.]',
+      ],
+    },
   ])('workerChat_DrawsAMessage ($case)', ({ message, expected }) => {
     const parent = new FakeElement('parent') as unknown as HTMLElement;
 
@@ -305,6 +371,7 @@ function chatMessage(
     time: '09:05',
     day: 'Today',
     workerRowId: 'w1',
+    reply: null,
     ...overrides,
   };
 }

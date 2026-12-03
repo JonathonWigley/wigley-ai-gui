@@ -92,6 +92,7 @@ export function createChatPreview(deps: ChatPreviewDeps): ChatPreview {
         headless: false,
         userStopped: false,
         hidesNotices: false,
+        held: null,
       });
       preview = { owned, slots, noticeCount: 0 };
       for (const event of previewAgentEvents(deps.clock.now())) {

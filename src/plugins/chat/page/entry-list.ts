@@ -22,6 +22,7 @@ import { readAgentFrame } from '../agent-frame';
 import { chatCommand, chatScope } from '../ids';
 import { canPullBack } from './chat-state';
 import { readNotices, unwrapNotices } from '../notice-frame';
+import { noticeTurnEntryIds } from '../notice-turns';
 import defaultLayout from '../layouts/default/layout.js';
 import type {
   ActivityInput,
@@ -186,9 +187,9 @@ export interface EntryList {
   setQueued(queued: readonly QueuedMessage[]): void;
   // Whether the session works on its turn: only then is a last run live.
   setWorking(working: boolean): void;
-  // Whether the row hides notices: `shownEntry` draws each entry, and a pending
-  // row whose message has a notice draws only while false. A change rebuilds
-  // the list from the entries last given; before any, it is only kept.
+  // Whether the row hides notices: `shownEntries` draws the entries, and a
+  // pending row whose message has a notice draws only while false. A change
+  // rebuilds the list from the entries last given; before any, it is only kept.
   setHidesNotices(hides: boolean): void;
   // Moves one stop, a block being a stop of its own; the focused stop after the
   // move, null with no stops. A move onto the last stop scrolls to the bottom and
@@ -402,8 +403,11 @@ export function createEntryList(deps: EntryListDeps): EntryList {
     deps,
   };
   let activityInTranscript = isActivityInTranscript(deps.layouts.shown());
-  // The session's entries that get a slot, as `shownEntry` draws them.
+  // The session's entries that get a slot, as `shownEntries` draws them.
   let entries: readonly ChatEntry[] = [];
+  // The ids of the entries of the turns notices alone started that the last
+  // `put` or `rebuild` left out.
+  let leftOutTurnIds: ReadonlySet<string> = new Set();
   // The session's whole list as the last `put` or `rebuild` gave it; null
   // before either.
   let lastEntries: readonly ChatEntry[] | null = null;
@@ -900,7 +904,8 @@ export function createEntryList(deps: EntryListDeps): EntryList {
   const rebuild = (next: readonly ChatEntry[]) => {
     lastEntries = next;
     activityInTranscript = isActivityInTranscript(deps.layouts.shown());
-    const shown = shownEntries(next, hidesNotices);
+    leftOutTurnIds = leftOutTurnIdsOf(next, hidesNotices);
+    const shown = shownEntries(next, hidesNotices, leftOutTurnIds);
     entries = transcriptEntries(shown, activityInTranscript);
     const openStates = new Map(
       [...slots].map(([id, slot]) => [id, slot.kit.expanders.openStates()]),
@@ -941,10 +946,23 @@ export function createEntryList(deps: EntryListDeps): EntryList {
   return {
     element: list,
     put(entry, next) {
+      const leftOutBefore = leftOutTurnIds;
+      const heldBefore = lastEntries ?? [];
+      const leftOutNow = leftOutTurnIdsOf(next, hidesNotices);
+      // A message of the user's joining a turn notices started shows the
+      // whole turn, and a turn can come to be left out: either redraws.
+      const isATurnShownOrHidden = heldBefore.some(
+        (held) => leftOutBefore.has(held.id) !== leftOutNow.has(held.id),
+      );
+      if (isATurnShownOrHidden) {
+        rebuild(next);
+        return;
+      }
       lastEntries = next;
-      const shown = shownEntries(next, hidesNotices);
+      leftOutTurnIds = leftOutNow;
+      const shown = shownEntries(next, hidesNotices, leftOutNow);
       entries = transcriptEntries(shown, activityInTranscript);
-      const drawn = shownEntry(entry, hidesNotices);
+      const drawn = shown.find((held) => held.id === entry.id) ?? null;
       const slot = slots.get(entry.id);
       const index = shown.findIndex((held) => held.id === entry.id);
       const isNewSlot =
@@ -1230,12 +1248,26 @@ export function shownEntry(
   return isLeftEmpty ? null : { ...entry, text: rest };
 }
 
-// `entries` as `shownEntry` draws them, those it draws as null left out.
+// The ids of the entries a row that hides notices leaves out with the turn
+// notices alone started them in; none on any other row.
+function leftOutTurnIdsOf(
+  entries: readonly ChatEntry[],
+  hidesNotices: boolean,
+): ReadonlySet<string> {
+  return hidesNotices ? noticeTurnEntryIds(entries) : new Set();
+}
+
+// `entries` as `shownEntry` draws them, those it draws as null and those of
+// `leftOutTurnIds` left out.
 function shownEntries(
   entries: readonly ChatEntry[],
   hidesNotices: boolean,
+  leftOutTurnIds: ReadonlySet<string>,
 ): ChatEntry[] {
   return entries.flatMap((entry) => {
+    if (leftOutTurnIds.has(entry.id)) {
+      return [];
+    }
     const shown = shownEntry(entry, hidesNotices);
     return shown === null ? [] : [shown];
   });

@@ -4,9 +4,9 @@ import { hookLines } from '../../../shared/presenter-hooks';
 import { createManagerHooks } from './hooks';
 
 const SWITCH_OFF =
-  'Answers forms switch: off. You may answer unblock and approval questions with answer_round; pass design and scope questions to the user.';
+  'Answers forms switch: off. You may answer a whole form with answer_round only when every item is an unblock or approval question you are sure of; otherwise pass it with pass_round, your picks as recommendations.';
 const SWITCH_ON =
-  'Answers forms switch: on. You may answer design and scope questions you are sure of with answer_round, as well as unblock and approval questions.';
+  'Answers forms switch: on. You may answer a whole form with answer_round when you are sure of every item, design and scope questions included; otherwise pass it with pass_round, your picks as recommendations.';
 const REVIEW = 'Follow your pinned manager rules.';
 const ANSWER_REVIEW =
   "Follow your pinned manager rules. Before the worker gets these answers, check them against the user's earlier decisions, the notes in this form, and what each pick leaves undefined for the worker. Never change an answer yourself.";

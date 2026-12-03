@@ -37,11 +37,13 @@ import {
 import { bashCommandOf } from '../../../shared/bash-command';
 import { callEach } from '../../../shared/call-each';
 import { errorText } from '../../../shared/error-text';
+import { firstLine } from '../../../shared/first-line';
 import { isSameJson } from '../../../shared/json';
 import { createListeners } from '../../../shared/listeners';
 import { readAgentFrame } from '../agent-frame';
 import { refusalOf } from '../image-rules';
 import { frameNotice, readNotices, unwrapNotices } from '../notice-frame';
+import { noticeTurnReply, tookInNoticesOnly } from '../notice-turns';
 import { isWorkRunning } from '../session-work';
 import {
   type AgentSession,
@@ -58,6 +60,7 @@ import {
   type ChatProject,
   type ChatSessionState,
   HEADLESS_NOTE,
+  type HeldMessage,
   type HistoryLoad,
   type LaunchRequest,
   type NoticeHidingHandle,
@@ -367,7 +370,7 @@ export interface ChatSessions {
   // has it read before the start, so the read holds none of this turn. Sends
   // to a resting row share its one start, each message queued in call order
   // while it waits, and the start asks the send gates once, for the oldest
-  // unsent message, before it writes or holds it: a close meanwhile takes it
+  // message not waiting on the delivery hold, before it writes or holds it: a close meanwhile takes it
   // with the row's queue, a start that fails takes it back out, and
   // `detachAll` leaves it queued and saved. After `detachAll` a resting
   // session starts no process and a later message is dropped. A send waits
@@ -421,6 +424,23 @@ export interface ChatSessions {
     sessionId: string,
     message: UserMessage,
   ): Promise<number | null>;
+  // Puts up the row's delivery hold. While it is up, every unsent queued row
+  // whose message is not the user's own (`byUser`) waits in the queue,
+  // whatever queued it; the send gate's held row keeps the gate's rules until
+  // it becomes an ordinary row. `send` and `sendForReview` of such a message
+  // queue it, at idle and on a resting row too, and `sendIntoTurn` resolves
+  // false; the user's own messages are written past the waiting rows. The
+  // waiting rows' summaries are `chat.session`'s `held`, and no send prefix
+  // reader is asked for the row. The hold is saved with the row and kept across
+  // a clear and a process end; a close ends it. Does nothing on a row already
+  // held; logs and does nothing for a row chat does not hold.
+  hold(sessionId: string): void;
+  // Ends the row's delivery hold, publishing `held` as null, and resolves with
+  // how many rows were waiting; null, doing nothing, for a row not held or one
+  // chat does not hold. The rows go out as any queued row does, oldest first:
+  // at once when the row is idle, starting a resting row's process, else one
+  // at each idle. A start that throws is logged and leaves them queued.
+  release(sessionId: string): Promise<number | null>;
   // Adds an app notice to the session's entries, as harness entries travel.
   notice(sessionId: string, text: string, tone: 'info' | 'error'): void;
   // Returns every queued message not sent now, then interrupts the process;
@@ -618,6 +638,10 @@ export interface ChatSessions {
   harnessRefreshed(harnessId: string): void;
 }
 
+// A waiting row's `held` summary when it carries no notice: its text's first
+// line, cut to this many code points.
+export const HELD_SUMMARY_MAX = 60;
+
 export const UNATTENDED_REASON =
   'This session runs unattended: nobody answers its permission prompts, so the app denied this tool call. Work without it, and report what it would have done.';
 
@@ -741,6 +765,9 @@ interface HeldSession {
   // A message was written to the process since the row's shown activity last
   // went idle, so a turn starting now is not one the agent began on its own.
   wroteSinceIdle: boolean;
+  // The id of the row's last entry when its shown activity last went idle;
+  // null before that.
+  lastFinishedEntryId: string | null;
   // The send prefix texts written by `sendIntoTurn` into a turn the agent
   // began on its own have not settled; no reader is asked for the row.
   isPrefixIntoTurnUnsettled: boolean;
@@ -748,6 +775,12 @@ interface HeldSession {
   // when none holds (`isQueueHeldAt`). While it holds, no idle and no
   // compaction's end writes a queued row.
   interruptHold: 'interruptedTurn' | 'held' | 'agentTurn' | null;
+  // The user's interrupt stopped the running turn, which has not started
+  // again since: the idle that ends it is a stopped `turnFinished`.
+  isTurnStopped: boolean;
+  // The row's delivery hold is up (`hold`). Saved with the row, kept across a
+  // clear.
+  isDeliveryHeld: boolean;
   // Notice id → how far the row's notice got in this app run; each step fires
   // its event once.
   messageNotices: Map<string, 'sent' | 'takenIn'>;
@@ -1063,6 +1096,7 @@ function adoptedRecordOf(
     headless: run.headless,
     instructions: [...run.instructions],
     owner: run.owner,
+    deliveryHeld: false,
   };
 }
 
@@ -1099,10 +1133,15 @@ function dropPicksOfUnsetControls(
   }
 }
 
-// The message of a queued or returned row, its notice kept.
+// The message of a queued or returned row, its notice and `byUser` kept.
 function userMessageOf(held: UserMessage): UserMessage {
-  const { text, images, notice } = held;
-  return notice === undefined ? { text, images } : { text, images, notice };
+  const { text, images, notice, byUser } = held;
+  return {
+    text,
+    images,
+    ...(notice === undefined ? {} : { notice }),
+    ...(byUser === true ? { byUser } : {}),
+  };
 }
 
 function hasNotice(message: UserMessage): boolean {
@@ -1138,6 +1177,48 @@ function isHeldRow(queued: QueuedMessage): boolean {
 
 function isHoldUp(session: HeldSession): boolean {
   return session.slots.queued().some(isHeldRow);
+}
+
+// The row's delivery hold keeps `message` from the agent.
+function isHeldBack(session: HeldSession, message: UserMessage): boolean {
+  return session.isDeliveryHeld && message.byUser !== true;
+}
+
+function waitsOnDeliveryHold(
+  session: HeldSession,
+  queued: QueuedMessage,
+): boolean {
+  return isUnsent(queued) && !isHeldRow(queued) && isHeldBack(session, queued);
+}
+
+// An unsent row the row's next write may take.
+function isWritable(session: HeldSession, queued: QueuedMessage): boolean {
+  return isUnsent(queued) && !waitsOnDeliveryHold(session, queued);
+}
+
+function heldMessageOf(queued: QueuedMessage): HeldMessage {
+  return {
+    summary: queued.notice?.summary ?? firstLine(queued.text, HELD_SUMMARY_MAX),
+  };
+}
+
+// Writes `chat.session`'s `held` from the queue when it changed.
+function publishHeld(session: HeldSession) {
+  const heldMessages = session.isDeliveryHeld
+    ? session.slots
+        .queued()
+        .filter((queued) => waitsOnDeliveryHold(session, queued))
+        .map(heldMessageOf)
+    : null;
+  if (!isSameJson(session.slots.info().held, heldMessages)) {
+    session.slots.setInfo({ held: heldMessages });
+  }
+}
+
+// Every queue write goes through here, so `held` follows the queue.
+function setQueued(session: HeldSession, queued: QueuedMessage[]) {
+  session.slots.setQueued(queued);
+  publishHeld(session);
 }
 
 function shownActivity(held: HeldSession): ProcessActivity {
@@ -1200,6 +1281,7 @@ function savedSessionOf(
     headless: session.headless,
     instructions: [...session.instructions],
     owner: session.owner,
+    deliveryHeld: session.isDeliveryHeld,
   };
 }
 
@@ -1577,10 +1659,25 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return true;
   }
 
+  // The `turnFinished` notice fields of the turn ending now, read from the
+  // entries since the row's last turn end, which this end then becomes.
+  function readTurnEnd(
+    session: HeldSession,
+  ): Pick<ChatMainEvents['turnFinished'], 'noticesOnly' | 'noticeTurnReply'> {
+    const entries = session.slots.entries();
+    const since = session.lastFinishedEntryId;
+    session.lastFinishedEntryId = entries.at(-1)?.id ?? null;
+    return {
+      noticesOnly: tookInNoticesOnly(entries, since),
+      noticeTurnReply: noticeTurnReply(entries, since),
+    };
+  }
+
   // A replayed turn's end marks nothing, since it ended while the app was
   // closed, and neither does one `stopAll` caused, an idle with a hold up, whose
   // row is still to go out, the end of a stretch that ran only an app
-  // compaction, or any turn of an unattended row or a row with an owner. A
+  // compaction, a turn notices alone started on a row that hides notices, or
+  // any turn of an unattended row or a row with an owner. A
   // live turn that starts with no write since idle and no compaction takes the
   // owed send prefix texts. A crossing from idle that `countsCrossing` counts
   // numbers the row's next turn.
@@ -1598,12 +1695,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     // Read before the emit: a `turnFinished` listener may start the next
     // stretch's compaction.
     const ranATurn = !isHoldUp(session) && !session.isOnlyAppCompaction;
+    const turnEnd = turnFinished ? readTurnEnd(session) : null;
+    const noticesOnly = turnEnd?.noticesOnly ?? false;
     if (turnFinished) {
       session.isOnlyAppCompaction = false;
       session.wroteSinceIdle = false;
     }
     if (turnStarted && countsCrossing(session, isReplayed)) {
       session.turnCount += 1;
+    }
+    if (turnStarted) {
+      session.isTurnStopped = false;
     }
     if (turnStarted && !isReplayed) {
       deps.emit('turnStarted', { sessionId, turn: session.turnCount });
@@ -1616,23 +1718,27 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         sendPrefixIntoTurn(session);
       }
     }
-    if (turnFinished && !isReplayed) {
+    if (turnEnd !== null && !isReplayed) {
       deps.emit('turnFinished', {
         sessionId,
         how: 'idle',
         turn: session.turnCount,
+        stopped: session.isTurnStopped,
+        ...turnEnd,
       });
     }
     const userIsElsewhere =
       !deps.window.isFocused() || deps.selectedSessionId() !== sessionId;
     const workIsOver = session.backgroundIds.size === 0;
     const isTheTurnsOwnEnd = !isReplayed && !session.isStopRequested;
+    const isHiddenNoticeTurn = noticesOnly && session.slots.info().hidesNotices;
     if (
       turnFinished &&
       userIsElsewhere &&
       workIsOver &&
       isTheTurnsOwnEnd &&
       ranATurn &&
+      !isHiddenNoticeTurn &&
       !session.unattended &&
       session.owner === null
     ) {
@@ -1654,11 +1760,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.wroteSinceIdle = false;
     session.slots.setInfo({ activity: 'idle' });
     updateActiveTime(session);
+    const turnEnd = readTurnEnd(session);
     if (!session.replay.isReplaying) {
       deps.emit('turnFinished', {
         sessionId: session.sessionId,
         how: 'rested',
         turn: session.turnCount,
+        stopped: false,
+        ...turnEnd,
       });
     }
   }
@@ -1723,7 +1832,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const rows = messages.map((message) =>
       newQueuedRow(session, userMessageOf(message), null),
     );
-    session.slots.setQueued([...rows, ...session.slots.queued()]);
+    setQueued(session, [...rows, ...session.slots.queued()]);
     save();
     log(
       `${rows.length} message(s) with a notice queued again in session ${session.sessionId}`,
@@ -1835,7 +1944,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.intoTurnRowIds.delete(row.id);
     }
     if (queued.length > 0) {
-      session.slots.setQueued([]);
+      setQueued(session, []);
       save();
     }
     const messages = held
@@ -1860,7 +1969,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.rowOrders.delete(row.id);
       session.intoTurnRowIds.delete(row.id);
     }
-    session.slots.setQueued(queued.filter(isUnsent));
+    setQueued(session, queued.filter(isUnsent));
     save();
   }
 
@@ -1898,25 +2007,32 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.rowOrders.delete(row.id);
       settleReviewNotTakenIn(session, row.id);
     }
-    session.slots.setQueued(queued.filter((row) => !unsent.includes(row)));
+    setQueued(
+      session,
+      queued.filter((row) => !unsent.includes(row)),
+    );
     save();
     returnToBox(session, unsent);
   }
 
-  // Writes the oldest queued message not sent now to the agent, led by the
-  // send prefix texts; false when none is queued, a hold is up, a compaction
-  // runs, or the write throws, which puts it back at its place.
+  // Writes the oldest queued message not sent now and not waiting on the
+  // delivery hold to the agent, led by the send prefix texts; false when none
+  // is queued, a hold is up, a compaction runs, or the write throws, which puts
+  // it back at its place.
   function writeNextQueued(session: HeldSession): boolean {
     if (isHoldUp(session) || session.slots.info().compaction !== null) {
       return false;
     }
     const queued = session.slots.queued();
-    const index = queued.findIndex(isUnsent);
+    const index = queued.findIndex((row) => isWritable(session, row));
     if (index === -1) {
       return false;
     }
     const next = queued[index];
-    session.slots.setQueued(queued.filter((row) => row.id !== next.id));
+    setQueued(
+      session,
+      queued.filter((row) => row.id !== next.id),
+    );
     save();
     let entryId: string;
     try {
@@ -1928,7 +2044,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     } catch (error) {
       const restored = [...session.slots.queued()];
       restored.splice(index, 0, next);
-      session.slots.setQueued(restored);
+      setQueued(session, restored);
       save();
       log(`queued message ${next.id} not sent: ${errorText(error)}`);
       return false;
@@ -1981,7 +2097,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.sentNowIds.add(sentEntryId);
     }
     const sentRow = { ...row, sentEntryId };
-    session.slots.setQueued(
+    setQueued(
+      session,
       session.slots
         .queued()
         .map((queued) => (queued.id === row.id ? sentRow : queued)),
@@ -2054,7 +2171,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return null;
     }
     const released = { ...row, holdReason: null };
-    session.slots.setQueued(
+    setQueued(
+      session,
       queued.map((held) => (held.id === row.id ? released : held)),
     );
     save();
@@ -2240,7 +2358,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (sent !== undefined) {
       session.rowOrders.delete(sent.id);
       session.intoTurnRowIds.delete(sent.id);
-      session.slots.setQueued(queued.filter((row) => row.id !== sent.id));
+      setQueued(
+        session,
+        queued.filter((row) => row.id !== sent.id),
+      );
       save();
     }
   }
@@ -2640,6 +2761,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       owner: string | null;
       recordsRecentFolder: boolean;
       ephemeral: boolean;
+      deliveryHeld: boolean;
     },
     options: OpenOptions,
   ): HeldSession {
@@ -2704,6 +2826,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         headless: opening.headless,
         userStopped: false,
         hidesNotices: hidesNoticesOf(sessionId),
+        held: opening.deliveryHeld ? [] : null,
       }),
       owned,
       hostId,
@@ -2737,8 +2860,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       pendingPicks: new Map(),
       isOnlyAppCompaction: false,
       wroteSinceIdle: false,
+      lastFinishedEntryId: null,
       isPrefixIntoTurnUnsettled: false,
       interruptHold: null,
+      isTurnStopped: false,
+      isDeliveryHeld: opening.deliveryHeld,
       messageNotices: new Map(),
       compactionReason: null,
       exit: null,
@@ -2885,11 +3011,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Queues what `records` saved, behind any row the session holds, and returns
-  // to the box what they saved as not yet placed.
+  // to the box what they saved as not yet placed. A held record holds the
+  // session first, so its messages wait.
   function takeSavedMessages(
     session: HeldSession,
     records: readonly SavedSession[],
   ) {
+    if (records.some((record) => record.deliveryHeld)) {
+      holdDeliveries(session);
+    }
     const queued = records.flatMap((record) => record.queued);
     if (queued.length > 0) {
       for (const message of queued) {
@@ -3802,6 +3932,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         owner: opening.owner,
         recordsRecentFolder: opening.recordsRecentFolder,
         ephemeral: opening.ephemeral,
+        deliveryHeld: false,
       },
       options,
     );
@@ -3878,6 +4009,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         owner: opening.owner,
         recordsRecentFolder: true,
         ephemeral: false,
+        deliveryHeld: false,
       },
       { select },
     );
@@ -4013,6 +4145,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     refuseWhileWaiting(session);
     reportMessageNoticeSent(session, message);
+    if (isHeldBack(session, message)) {
+      followReview(session, queue(session, message).id, review);
+      return;
+    }
     session.interruptHold = null;
     if (waits(session)) {
       followReview(session, queue(session, message).id, review);
@@ -4027,16 +4163,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Writes `message` to a session that waits on nothing, or queues it behind
-  // a resting session's process start, which writes the oldest queued message;
-  // saved queued messages go first. The send gates are asked once the process
-  // runs, and a verdict holds the message, or on a resting row the oldest
-  // unsent one, instead; the send prefix readers are asked after them, at the
-  // write. An unheld row runs the guard first, then `sendAgain`, since the
-  // guard may have attached a process. `review` follows the message once it
+  // a resting session's process start, which writes the oldest writable
+  // queued message; saved queued messages not waiting on the delivery hold go
+  // first. The send gates are asked once the process runs, and a verdict holds
+  // the message, or on a resting row the oldest writable one, instead; the
+  // send prefix readers are asked after them, at the write. An unheld row runs
+  // the guard first, then `sendAgain`, since the guard may have attached a
+  // process. A null `message` writes the oldest writable queued row instead,
+  // unless the session came to wait. `review` follows the message once it
   // queues or is written.
   async function writeAtIdle(
     session: HeldSession,
-    message: UserMessage,
+    message: UserMessage | null,
     sendAgain: () => Promise<void>,
     review: ReviewCall | null = null,
   ) {
@@ -4066,6 +4204,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         log(`send for session ${sessionId} ignored: chat is stopping`);
         return;
       }
+      if (message === null) {
+        await restingStartOf(session, harness, profile);
+        return;
+      }
       const row = queue(session, message);
       followReview(session, row.id, review);
       try {
@@ -4087,6 +4229,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       }
       return;
     }
+    if (message === null) {
+      if (!waits(session)) {
+        writeNextQueued(session);
+      }
+      return;
+    }
     if (waits(session)) {
       followReview(session, queue(session, message).id, review);
       return;
@@ -4100,7 +4248,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       followReview(session, heldRow.id, review);
       return;
     }
-    if (session.slots.queued().some(isUnsent)) {
+    if (session.slots.queued().some((row) => isWritable(session, row))) {
       followReview(session, queue(session, message).id, review);
       writeNextQueued(session);
       return;
@@ -4147,10 +4295,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // A fresh process's first write: the send gates are asked once for the
-  // oldest unsent message, which a verdict holds for a compaction and
+  // oldest writable message, which a verdict holds for a compaction and
   // `writeNextQueued` otherwise writes.
   function writeFirstQueued(session: HeldSession) {
-    const head = session.slots.queued().find(isUnsent);
+    const head = session.slots.queued().find((row) => isWritable(session, row));
     if (head === undefined || waits(session)) {
       return;
     }
@@ -4171,7 +4319,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     rowId: string,
     holdReason: string | null,
   ) {
-    session.slots.setQueued(
+    setQueued(
+      session,
       session.slots
         .queued()
         .map((queued) =>
@@ -4186,10 +4335,65 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   function takeOutQueued(session: HeldSession, row: QueuedMessage) {
     session.rowOrders.delete(row.id);
     settleReviewNotTakenIn(session, row.id);
-    session.slots.setQueued(
+    setQueued(
+      session,
       session.slots.queued().filter((queued) => queued.id !== row.id),
     );
     save();
+  }
+
+  // Puts up the row's delivery hold; a row already held changes nothing.
+  function holdDeliveries(session: HeldSession) {
+    if (session.isDeliveryHeld) {
+      return;
+    }
+    session.isDeliveryHeld = true;
+    publishHeld(session);
+    save();
+    log(`deliveries held in ${session.sessionId}`);
+  }
+
+  // Ends the row's delivery hold; the `release` export.
+  async function release(sessionId: string): Promise<number | null> {
+    const session = held.get(sessionId);
+    if (session === undefined || !session.isDeliveryHeld) {
+      log(`release for ${sessionId} ignored: no delivery hold`);
+      return null;
+    }
+    const released = session.slots
+      .queued()
+      .filter((row) => waitsOnDeliveryHold(session, row)).length;
+    session.isDeliveryHeld = false;
+    session.interruptHold = null;
+    publishHeld(session);
+    save();
+    log(`delivery hold released in ${sessionId}: ${released} waiting`);
+    try {
+      await writeReleased(sessionId);
+    } catch (error) {
+      log(`released messages in ${sessionId} not sent: ${errorText(error)}`);
+    }
+    return released;
+  }
+
+  // Writes the oldest writable queued row of a row that waits on nothing, as
+  // `writeAtIdle` does, starting a resting row's process first; each idle
+  // after writes the next.
+  async function writeReleased(sessionId: string) {
+    await afterAttach(held.get(sessionId), () =>
+      writeReleasedSettled(sessionId),
+    );
+  }
+
+  async function writeReleasedSettled(sessionId: string) {
+    const session = held.get(sessionId);
+    const hasWritable =
+      session?.slots.queued().some((row) => isWritable(session, row)) === true;
+    if (session === undefined || !hasWritable) {
+      return;
+    }
+    refuseWhileWaiting(session);
+    await writeAtIdle(session, null, () => writeReleased(sessionId));
   }
 
   // The first verdict's reason, in registration order; null with no running
@@ -4235,7 +4439,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     log(`send held in ${sessionId}: ${reason}`);
     if (!startAppCompaction(session, reason)) {
       session.rowOrders.delete(row.id);
-      session.slots.setQueued(
+      setQueued(
+        session,
         session.slots.queued().filter((queued) => queued.id !== row.id),
       );
       save();
@@ -4335,7 +4540,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       }
       return;
     }
-    const hasUnsent = session.slots.queued().some(isUnsent);
+    const isWritableRow = (row: QueuedMessage) => isWritable(session, row);
+    const hasUnsent = session.slots.queued().some(isWritableRow);
     if (!hasUnsent && message === null) {
       log(`nothing to send now in ${sessionId}`);
       return;
@@ -4344,7 +4550,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       appendQueued(session, message);
     }
     let isChanged = message !== null;
-    for (const row of session.slots.queued().filter(isUnsent)) {
+    for (const row of session.slots.queued().filter(isWritableRow)) {
       if (!writeRowNow(session, row)) {
         break;
       }
@@ -4375,6 +4581,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     refuseWhileWaiting(session);
     reportMessageNoticeSent(session, message);
+    if (isHeldBack(session, message)) {
+      log(`message not sent into the turn of ${sessionId}: deliveries held`);
+      return Promise.resolve(false);
+    }
     if (!takesMessagesIntoTurn(session)) {
       log(
         `message not sent into the turn of ${sessionId}: no turn takes it in`,
@@ -4415,7 +4625,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (entryId === null) {
       session.intoTurnRowIds.delete(row.id);
       session.rowOrders.delete(row.id);
-      session.slots.setQueued(
+      setQueued(
+        session,
         session.slots.queued().filter((queued) => queued.id !== row.id),
       );
     }
@@ -4460,7 +4671,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     refuseWhileWaiting(session);
     reportMessageNoticeSent(session, message);
-    if (!takesMessagesIntoTurn(session)) {
+    if (!takesMessagesIntoTurn(session) || isHeldBack(session, message)) {
       await sendSettled(sessionId, message, review);
       return;
     }
@@ -4488,7 +4699,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     holdReason: string | null = null,
   ): QueuedMessage {
     const row = newQueuedRow(session, message, holdReason);
-    session.slots.setQueued([...session.slots.queued(), row]);
+    setQueued(session, [...session.slots.queued(), row]);
     return row;
   }
 
@@ -4593,9 +4804,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // The prefix of each reader that has a written part, in registration order;
-  // none while the texts written into a turn the agent began have not settled.
+  // none while the texts written into a turn the agent began have not settled,
+  // and none while the row's delivery hold is up.
   function readSendPrefixes(session: HeldSession): SendPrefix[] {
-    if (session.isPrefixIntoTurnUnsettled) {
+    if (session.isPrefixIntoTurnUnsettled || session.isDeliveryHeld) {
       return [];
     }
     const prefixes: SendPrefix[] = [];
@@ -4931,6 +5143,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           owner: record.owner,
           recordsRecentFolder: true,
           ephemeral: false,
+          deliveryHeld: record.deliveryHeld,
         },
         options,
       );
@@ -5691,6 +5904,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     returnUnsent(session);
     if (isTurnRunning(session)) {
       session.interruptHold = 'interruptedTurn';
+      session.isTurnStopped = true;
     }
     session.process?.interrupt();
   }
@@ -5848,6 +6062,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     send: sendMessage,
     sendIntoTurn,
     sendForReview,
+    hold(sessionId) {
+      const session = held.get(sessionId);
+      if (session === undefined) {
+        log(`hold for unknown session ${sessionId} ignored`);
+        return;
+      }
+      holdDeliveries(session);
+    },
+    release,
     notice(sessionId, text, tone) {
       const session = held.get(sessionId);
       if (session === undefined) {
@@ -5895,7 +6118,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       }
       session.rowOrders.delete(pulled.id);
       settleReviewNotTakenIn(session, pulled.id);
-      session.slots.setQueued(queued.filter((row) => row.id !== pulled.id));
+      setQueued(
+        session,
+        queued.filter((row) => row.id !== pulled.id),
+      );
       save();
       returnToBox(session, [pulled]);
     },

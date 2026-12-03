@@ -12,8 +12,8 @@ export function createManagerHooks(deps: {
       stop: 'before-user',
       line: (event) =>
         deps.answersForms(event.presentIn)
-          ? 'Answers forms switch: on. You may answer design and scope questions you are sure of with answer_round, as well as unblock and approval questions.'
-          : 'Answers forms switch: off. You may answer unblock and approval questions with answer_round; pass design and scope questions to the user.',
+          ? 'Answers forms switch: on. You may answer a whole form with answer_round when you are sure of every item, design and scope questions included; otherwise pass it with pass_round, your picks as recommendations.'
+          : 'Answers forms switch: off. You may answer a whole form with answer_round only when every item is an unblock or approval question you are sure of; otherwise pass it with pass_round, your picks as recommendations.',
     },
     { stop: 'before-user', line: () => MANAGER_REVIEW_NOTE },
     {

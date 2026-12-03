@@ -25,10 +25,12 @@ import {
 // false by default, as a declined send does; `sendForReview` settles as
 // `reviewTurn` does, by default resolving turn 1; `profileOf` answers each
 // session's profile, none by default; `notices` gains each of those sends'
-// notice, in `sent` order.
+// notice, in `sent` order; `byUser` gains whether each of those sends is
+// marked the user's, in `sent` order.
 export interface FakeChatSends {
   sent?: { sessionId: string; text: string; into: boolean }[];
   notices?: { sessionId: string; notice: MessageNotice | undefined }[];
+  byUser?: boolean[];
   intoTurn?: boolean;
   reviewTurn?: (
     sessionId: string,
@@ -47,6 +49,7 @@ export function fakeChat(
   const record = (sessionId: string, message: UserMessage, into: boolean) => {
     sent.push({ sessionId, text: message.text, into });
     sends.notices?.push({ sessionId, notice: message.notice });
+    sends.byUser?.push(message.byUser === true);
   };
   return fakeDependency(
     chatMainKey,
@@ -91,6 +94,7 @@ export function chatRow(sessionId: string, running: boolean): ChatSessionInfo {
     headless: false,
     userStopped: false,
     hidesNotices: false,
+    held: null,
   };
 }
 

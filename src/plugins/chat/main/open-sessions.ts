@@ -78,6 +78,9 @@ export interface SavedSession {
   // The plugin the row belongs to; null for a row with none, and in a file
   // written without it.
   owner: string | null;
+  // The row's delivery hold was up (`ChatSessions.hold`). A file written
+  // without it reads as false.
+  deliveryHeld: boolean;
 }
 
 // The titles of a session that has none.
@@ -108,7 +111,8 @@ type LaterSavedField =
   | 'role'
   | 'headless'
   | 'instructions'
-  | 'owner';
+  | 'owner'
+  | 'deliveryHeld';
 
 type StoredSession = Omit<SavedSession, LaterSavedField> &
   Partial<Pick<SavedSession, LaterSavedField>>;
@@ -164,10 +168,16 @@ function isMessageNotice(value: unknown): value is MessageNotice {
   );
 }
 
-// A saved message as chat holds it, without a notice that is not one.
+// A saved message as chat holds it, without a notice that is not one, and
+// `byUser` only when true.
 function savedMessageOf(stored: UserMessage): UserMessage {
-  const { text, images, notice } = stored;
-  return isMessageNotice(notice) ? { text, images, notice } : { text, images };
+  const { text, images, notice, byUser } = stored;
+  return {
+    text,
+    images,
+    ...(isMessageNotice(notice) ? { notice } : {}),
+    ...(byUser === true ? { byUser } : {}),
+  };
 }
 
 function isOptionalId(value: unknown): boolean {
@@ -257,7 +267,9 @@ function isStoredSession(value: unknown): value is StoredSession {
     isOptionalId(value.role) &&
     (value.headless === undefined || typeof value.headless === 'boolean') &&
     isOptionalStrings(value.instructions) &&
-    isOptionalId(value.owner)
+    isOptionalId(value.owner) &&
+    (value.deliveryHeld === undefined ||
+      typeof value.deliveryHeld === 'boolean')
   );
 }
 
@@ -308,6 +320,7 @@ function parseSavedSessions(text: string): SavedSessions {
       headless: stored.headless ?? false,
       instructions: stored.instructions ?? [],
       owner: stored.owner ?? null,
+      deliveryHeld: stored.deliveryHeld ?? false,
     })),
     selectedHostSessionId,
   };

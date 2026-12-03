@@ -293,6 +293,9 @@ async function startPart(options: PartOptions = {}) {
   const intoTurn: [string, string][] = [];
   // Whether `sendIntoTurn` joins the turn; false, it takes nothing and resolves false.
   let joinsTurns = true;
+  // Each row chat's `hold` and `release` were called for, in call order.
+  const holds: string[] = [];
+  const releases: string[] = [];
   const picks: PickCall[] = [];
   const exemptions: RiskyExemption[] = [];
   const readers: RowReader[] = [];
@@ -380,11 +383,19 @@ async function startPart(options: PartOptions = {}) {
               sessionId: string,
               message: { text: string },
             ) => {
-              if (!joinsTurns) {
+              // A held row refuses it, as chat's hold does.
+              if (!joinsTurns || holds.includes(sessionId)) {
                 return false;
               }
               intoTurn.push([sessionId, message.text]);
               return true;
+            },
+            hold: (sessionId: string) => {
+              holds.push(sessionId);
+            },
+            release: async (sessionId: string) => {
+              releases.push(sessionId);
+              return 2;
             },
             addSendPrefix(read: PrefixReader) {
               prefixReaders.push(read);
@@ -510,6 +521,8 @@ async function startPart(options: PartOptions = {}) {
     setJoinsTurns: (joins: boolean) => {
       joinsTurns = joins;
     },
+    holds,
+    releases,
     picks,
     setRoles,
     // A role change another path makes, the start prompt's or `start_session`'s.
@@ -538,7 +551,9 @@ async function startPart(options: PartOptions = {}) {
     },
     changes: () => changes,
     baseCalls: () => baseCalls,
-    toolOptions: () => contributed.at(-1)?.options,
+    toolOptions: (name: string) =>
+      contributed.find(({ tools }) => tools.some((tool) => tool.name === name))
+        ?.options,
     atOnceRules,
     slot: () => slot.get(),
     notifications: () => Object.fromEntries(notificationsSlot.all()),
@@ -1208,8 +1223,12 @@ describe('managersMainPart', () => {
     ]);
   });
 
-  // Breaks if `chat.turnFinished` is not wired to the review reminder.
-  it('reviewReminder_TurnFinishedOfAManager_SendsIt', async () => {
+  // Breaks if `chat.turnFinished` is not wired to the review reminder, or a user's stop does not hold the manager
+  // before the reminder is sent, so the reminder undoes the stop.
+  it.each<{ given: string; stopped: boolean; reminded: number }>([
+    { given: 'a finished turn', stopped: false, reminded: 1 },
+    { given: 'a stopped turn', stopped: true, reminded: 0 },
+  ])('reviewReminder_TurnFinishedOfAManager: $given', async (row) => {
     const part = await startPart({
       rows: ['m', 'w'],
       file: JSON.stringify(LINKED),
@@ -1229,16 +1248,51 @@ describe('managersMainPart', () => {
       sessionId: 'm',
       how: 'idle',
       turn: 4,
+      stopped: row.stopped,
     });
 
-    expect(part.intoTurn).toEqual([
-      [
+    expect(part.intoTurn).toEqual(
+      Array.from({ length: row.reminded }, () => [
         'm',
         expect.stringMatching(
           /^Worker forms wait for your review: "Pick a name" from [^(]+\(round_id r1\)\./,
         ),
-      ],
+      ]),
+    );
+  });
+
+  // Breaks if the start does not seed the review reminder once the load and chat's restore settle.
+  it('reviewReminder_FormHeldAtStart_SendsItAfterTheRestore', async () => {
+    const part = await startPart({
+      rows: ['m', 'w'],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    part.state.publish(formsHeldSlot).set('w', [
+      {
+        roundId: 'r1',
+        presentIn: 'm',
+        stop: 'before-user',
+        heading: 'Pick a name',
+        handedOffTurn: 4,
+      },
     ]);
+    const beforeRestore = part.intoTurn.length;
+
+    part.restored.resolve();
+    await flush();
+
+    expect({ beforeRestore, intoTurn: part.intoTurn }).toEqual({
+      beforeRestore: 0,
+      intoTurn: [
+        [
+          'm',
+          expect.stringMatching(
+            /^Worker forms wait for your review: "Pick a name" from [^(]+\(round_id r1\)\./,
+          ),
+        ],
+      ],
+    });
   });
 
   // Breaks if the send rule is not registered, names a worker or a demo manager, or outlives the part.
@@ -1352,6 +1406,44 @@ describe('managersMainPart', () => {
         await part.emit('chat.noticeTakenIn', {
           sessionId: 'm',
           noticeId: NOTICE.id,
+        });
+      },
+      slot: { m: [{ ...SENT_ITEM, takenIn: true }] },
+      saved: { m: [{ ...SENT_ITEM, takenIn: true }] },
+    },
+    {
+      given: 'a turn notices alone started, ended with a reply',
+      run: async (part) => {
+        await part.emit('chat.noticeSent', NOTICE_TO_M);
+        await part.emit('chat.noticeTakenIn', {
+          sessionId: 'm',
+          noticeId: NOTICE.id,
+        });
+        await part.emit('chat.turnFinished', {
+          sessionId: 'm',
+          how: 'idle',
+          turn: 1,
+          noticesOnly: true,
+          noticeTurnReply: 'Merged it.',
+        });
+      },
+      slot: { m: [{ ...SENT_ITEM, takenIn: true, reply: 'Merged it.' }] },
+      saved: { m: [{ ...SENT_ITEM, takenIn: true, reply: 'Merged it.' }] },
+    },
+    {
+      given: "a turn the user's message joined, ended with a reply",
+      run: async (part) => {
+        await part.emit('chat.noticeSent', NOTICE_TO_M);
+        await part.emit('chat.noticeTakenIn', {
+          sessionId: 'm',
+          noticeId: NOTICE.id,
+        });
+        await part.emit('chat.turnFinished', {
+          sessionId: 'm',
+          how: 'idle',
+          turn: 1,
+          noticesOnly: false,
+          noticeTurnReply: null,
         });
       },
       slot: { m: [{ ...SENT_ITEM, takenIn: true }] },
@@ -2283,13 +2375,113 @@ describe('managersMainPart', () => {
     expect(part.rowNote({ rowId: 'p', startedBy: null })).toBe('Edited rules.');
   });
 
-  // Breaks if set_worker_rules loses its reporting mark, so a call counts as the turn's own work.
-  it('start_MarksSetWorkerRulesAsReporting', async () => {
-    const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
+  // Breaks if a tool loses its reporting mark, so a call counts as the turn's own work, or its main-agent-only mark.
+  it.each(['set_worker_rules', 'move_on'])(
+    'start_MarksTheToolAsReporting: %s',
+    async (name) => {
+      const part = await startPart({
+        rows: ROWS,
+        file: JSON.stringify(LINKED),
+      });
 
-    expect(part.toolOptions()).toEqual({
-      mainAgentOnly: true,
-      turnRoles: { set_worker_rules: 'reports' },
+      expect(part.toolOptions(name)).toEqual({
+        mainAgentOnly: true,
+        turnRoles: { [name]: 'reports' },
+      });
+    },
+  );
+
+  // Breaks if a user's stop of a real manager does not hold it, or a stop of a worker or a demo manager, or a turn
+  // that was not stopped, does.
+  it.each<{
+    given: string;
+    sessionId: string;
+    stopped: boolean;
+    holds: string[];
+  }>([
+    {
+      given: 'a stopped real manager',
+      sessionId: 'm',
+      stopped: true,
+      holds: ['m'],
+    },
+    {
+      given: 'a real manager not stopped',
+      sessionId: 'm',
+      stopped: false,
+      holds: [],
+    },
+    { given: 'a stopped worker', sessionId: 'w', stopped: true, holds: [] },
+    {
+      given: 'a stopped demo manager',
+      sessionId: 'd1',
+      stopped: true,
+      holds: [],
+    },
+  ])('turnFinished_HoldsOnlyAStoppedRealManager: $given', async (row) => {
+    const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
+    await flush();
+    await part.enterDemo();
+
+    await part.emit('chat.turnFinished', {
+      sessionId: row.sessionId,
+      how: 'idle',
+      turn: 2,
+      stopped: row.stopped,
+    });
+
+    expect(part.holds).toEqual(row.holds);
+  });
+
+  // Breaks if the page's Move on, the move_on tool or untagging the manager does not release the manager's hold, or the
+  // page's releases a row that is no manager.
+  it.each<{
+    given: string;
+    moveOn: (part: Part) => Promise<unknown>;
+    resolves: unknown;
+    releases: string[];
+  }>([
+    {
+      given: "the page's moveOn on a manager",
+      moveOn: (part) => part.call('moveOn', 'm'),
+      resolves: undefined,
+      releases: ['m'],
+    },
+    {
+      given: 'the move_on tool of a manager',
+      moveOn: (part) => part.callTool('m', 'move_on', {}),
+      resolves: {
+        content: [
+          {
+            type: 'text',
+            text: 'Moved on: 2 waiting items arrive oldest first after this turn.',
+          },
+        ],
+      },
+      releases: ['m'],
+    },
+    {
+      given: 'untagging the manager',
+      moveOn: (part) => part.call('toggleManager', 'm'),
+      resolves: undefined,
+      releases: ['m'],
+    },
+    {
+      given: "the page's moveOn on a worker",
+      moveOn: (part) =>
+        part.call('moveOn', 'w').catch((error: Error) => error.message),
+      resolves: 'Fix login is not a manager',
+      releases: [],
+    },
+  ])('moveOn_ReleasesTheManagersHold: $given', async (row) => {
+    const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
+    await flush();
+
+    const result = await row.moveOn(part);
+
+    expect({ result, releases: part.releases }).toEqual({
+      result: row.resolves,
+      releases: row.releases,
     });
   });
 

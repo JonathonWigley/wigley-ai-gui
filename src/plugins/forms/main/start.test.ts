@@ -1264,12 +1264,14 @@ function startRouted(setup: RoutedSetup = {}) {
   const sent: { sessionId: string; text: string; into: boolean }[] = [];
   const notices: { sessionId: string; notice: MessageNotice | undefined }[] =
     [];
+  const byUser: boolean[] = [];
   const reviewTurns = [...(setup.reviewTurns ?? [])];
   const harness = startMainPart(formsMainPart, {
     dependencies: [
       fakeChat(undefined, {
         sent,
         notices,
+        byUser,
         reviewTurn: () => {
           const [turn = 1] = reviewTurns.splice(0, 1);
           return Promise.resolve(turn);
@@ -1292,6 +1294,7 @@ function startRouted(setup: RoutedSetup = {}) {
     sessions,
     sent,
     notices,
+    byUser,
     chatRows,
     held: harness.state.read(formsHeldSlot, 'test'),
     worker: sessions.connect(WORKER),
@@ -1839,18 +1842,17 @@ describe('presenter route', () => {
   });
 
   // Breaks if answer_round refuses a question it may answer, ignores an
-  // approving choice, finishes a round with items left, or shows one it
-  // finished.
+  // approving choice, finishes a round with items left, or shows the user a
+  // round with the reviewer's picks filled in.
   it.each([
     {
       case: 'a question whose choice approves an action',
       args: APPROVES_ARGS,
       expected: () =>
         errorResult(
-          'Question 1: has a choice that approves an action, so only the user may answer it. Leave it out of answers.',
+          'Question 1: has a choice that approves an action, so only the user may answer it. Pass the round with pass_round, your pick as its recommend.',
         ),
       finishes: false,
-      shownChoices: null,
     },
     {
       case: 'every item answered',
@@ -1860,48 +1862,39 @@ describe('presenter route', () => {
           `Round ${roundId} is answered: "row-w title"'s call returns your answers, marked answered_by: reviewer.`,
         ),
       finishes: true,
-      shownChoices: null,
     },
     {
       case: 'one of two questions answered',
       args: TWO_QUESTIONS_ARGS,
-      expected: (roundId: string) =>
-        textResult(
-          `Round ${roundId} is shown to the user in this session with your 1 answer filled in; 1 item waiting on the user.`,
+      expected: () =>
+        errorResult(
+          "answer_round answers every question and finding or none, and 1 item is left. To leave items to the user, call pass_round instead and send your pick for each item you are sure of as its recommend, with your reason in its rationale: an answer filled in the user's form is only ever the user's own.",
         ),
       finishes: false,
-      shownChoices: [2, 0],
     },
-  ])(
-    'answerRound_ $case',
-    async ({ args, expected, finishes, shownChoices }) => {
-      const routed = startRouted();
-      const asked = callAskRound(routed.worker, args);
-      await flush();
-      const roundId = heldRoundId(routed);
+  ])('answerRound_ $case', async ({ args, expected, finishes }) => {
+    const routed = startRouted();
+    const asked = callAskRound(routed.worker, args);
+    await flush();
+    const roundId = heldRoundId(routed);
 
-      const result = await callTool(routed.presenter, 'answer_round', {
-        round_id: roundId,
-        answers: [{ kind: 'question', index: 1, entry: { choice: 2 } }],
+    const result = await callTool(routed.presenter, 'answer_round', {
+      round_id: roundId,
+      answers: [{ kind: 'question', index: 1, entry: { choice: 2 } }],
+    });
+    await flush();
+
+    expect(result).toEqual(expected(roundId));
+    expect(asked.settled()).toBe(finishes);
+    if (finishes) {
+      expect(payloadOf(await asked.result)).toMatchObject({
+        outcome: 'submitted',
+        answered_by: 'reviewer',
       });
-      await flush();
-
-      expect(result).toEqual(expected(roundId));
-      expect(asked.settled()).toBe(finishes);
-      if (finishes) {
-        expect(payloadOf(await asked.result)).toMatchObject({
-          outcome: 'submitted',
-          answered_by: 'reviewer',
-        });
-      }
-      expect(
-        shownRounds(routed.harness.sent).map((round) =>
-          round.draft?.answers.map((answer) => answer.choice),
-        ),
-      ).toEqual(shownChoices === null ? [] : [shownChoices]);
-      await routed.harness.stop();
-    },
-  );
+    }
+    expect(shownRounds(routed.harness.sent)).toEqual([]);
+    await routed.harness.stop();
+  });
 
   // Breaks if a refused answer still finishes or shows the round, or a
   // refusal loses its item prefix.
@@ -1958,17 +1951,7 @@ describe('presenter route', () => {
       case: 'answers that are no list',
       args: FIRST_ROUND_ARGS,
       call: (roundId: string) => ({ round_id: roundId, answers: 'all' }),
-      text: 'answer_round takes round_id (string), answers (list of {kind, index, entry}), and optional items (list) and note (string).',
-    },
-    {
-      case: 'an items index that is no integer',
-      args: FIRST_ROUND_ARGS,
-      call: (roundId: string) => ({
-        round_id: roundId,
-        answers: [],
-        items: [{ kind: 'question', index: 1.5 }],
-      }),
-      text: 'answer_round takes round_id (string), answers (list of {kind, index, entry}), and optional items (list) and note (string).',
+      text: 'answer_round takes round_id (string) and answers (list of {kind, index, entry}).',
     },
     {
       case: 'a notices-only round',
@@ -1995,10 +1978,11 @@ describe('presenter route', () => {
     await routed.harness.stop();
   });
 
-  // Breaks if the count of items left leaves out a kind.
-  it('answerRound_SomeAnswered_CountsWhatIsLeft', async () => {
+  // Breaks if the refusal's count of items left leaves out a kind, or a
+  // refused partial answer still shows the round or saves the review.
+  it('answerRound_SomeAnswered_RefusesAndCountsWhatIsLeft', async () => {
     const routed = startRouted();
-    callAskRound(routed.worker, {
+    const asked = callAskRound(routed.worker, {
       ...TWO_QUESTIONS_ARGS,
       findings: [FINDING_ARGS],
     });
@@ -2009,12 +1993,68 @@ describe('presenter route', () => {
       round_id: roundId,
       answers: [{ kind: 'question', index: 1, entry: { choice: 2 } }],
     });
+    await flush();
 
-    expect(result).toEqual(
-      textResult(
-        `Round ${roundId} is shown to the user in this session with your 1 answer filled in; 2 items waiting on the user.`,
-      ),
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain(
+      'answer_round answers every question and finding or none, and 2 items are left.',
     );
+    expect(asked.settled()).toBe(false);
+    expect(shownIn(routed)).toEqual([]);
+    expect(await savedRound(routed, roundId)).toMatchObject({
+      reviewed_by: null,
+      review: null,
+    });
+    await routed.harness.stop();
+  });
+
+  // Breaks if a recommendation the reviewer changed reaches the user's form
+  // as a picked answer, or comes back answered when the user left the item
+  // untouched: a filled answer is only ever the user's own (D52).
+  it('passRound_ChangedRecommendation_IsNoPick', async () => {
+    const routed = startRouted();
+    const asked = callAskRound(routed.worker, TWO_QUESTIONS_ARGS);
+    await flush();
+    const roundId = heldRoundId(routed);
+
+    await callTool(routed.presenter, 'pass_round', {
+      round_id: roundId,
+      items: [
+        {
+          kind: 'question',
+          index: 2,
+          recommend: 2,
+          rationale: 'Manager pick.',
+        },
+      ],
+    });
+    await flush();
+    const [shown] = shownRounds(routed.harness.sent);
+
+    expect(shown?.draft).toBeNull();
+    expect(shown?.form.items.question?.[1]).toMatchObject({
+      recommend: 2,
+      rationale: 'Manager pick.',
+    });
+
+    routed.harness.invoke('finish', shown?.formId, {
+      kind: 'submitted',
+      body: { ...ALLOW_BODY, answers: [ALLOW_BODY.answers[0]] },
+    });
+    await flush();
+    await callTool(routed.presenter, 'release_round', { round_id: roundId });
+    const payload = payloadOf(await asked.result);
+
+    expect(payload).not.toHaveProperty('answered_by');
+    expect(payload.answers).toEqual([
+      expect.objectContaining({ index: 1, status: 'answered', choice: 1 }),
+      expect.objectContaining({
+        index: 2,
+        status: 'untouched',
+        choice: 0,
+        took_recommendation: false,
+      }),
+    ]);
     await routed.harness.stop();
   });
 
@@ -2094,7 +2134,6 @@ describe('presenter route', () => {
       await callTool(routed.presenter, 'answer_round', {
         round_id: roundId,
         answers: [answer],
-        note: 'sure',
       });
       await asked.result;
 
@@ -2114,63 +2153,14 @@ describe('presenter route', () => {
             entry: body[bodyKey][answer.index - 1],
           },
         ],
-        note: 'sure',
+        note: null,
       });
       await routed.harness.stop();
     },
   );
 
-  // Breaks if the reviewer's answers on a partly answered round are lost once
-  // the user submits the rest.
-  it('answerRound_Partial_SavesTheReviewersAnswers', async () => {
-    const routed = startRouted();
-    const asked = callAskRound(routed.worker, TWO_QUESTIONS_ARGS);
-    await flush();
-    const roundId = heldRoundId(routed);
-    const review = {
-      items: [],
-      answers: [{ kind: 'question', index: 1, entry: { index: 1, choice: 2 } }],
-      note: null,
-    };
-
-    await callTool(routed.presenter, 'answer_round', {
-      round_id: roundId,
-      answers: [{ kind: 'question', index: 1, entry: { choice: 2 } }],
-    });
-
-    expect(await savedRound(routed, roundId)).toMatchObject({
-      outcome: 'open',
-      reviewed_by: `host-${PRESENTER}`,
-      review,
-    });
-    routed.harness.invoke(
-      'finish',
-      shownRounds(routed.harness.sent).at(-1)?.formId,
-      {
-        kind: 'submitted',
-        body: {
-          ...DENY_BODY,
-          answers: [
-            { ...DENY_BODY.answers[0], choice: 2 },
-            { ...DENY_BODY.answers[0], index: 2, choice: 1 },
-          ],
-        },
-      },
-    );
-    await flush();
-    await callTool(routed.presenter, 'release_round', { round_id: roundId });
-    await asked.result;
-    expect(await savedRound(routed, roundId)).toMatchObject({
-      outcome: 'submitted',
-      answered_by: 'user',
-      reviewed_by: `host-${PRESENTER}`,
-      review,
-    });
-    await routed.harness.stop();
-  });
-
   // Breaks if the copy goes on a cancel, or to an owner answering its own
-  // round.
+  // round, or is not marked the user's, which a held manager takes at once.
   it.each([
     {
       case: 'a routed round the user submits',
@@ -2205,6 +2195,7 @@ describe('presenter route', () => {
     await asked.result;
 
     expect(routed.sent.slice(sentBefore)).toEqual(copies);
+    expect(routed.byUser.slice(sentBefore)).toEqual(copies.map(() => true));
     expect(routed.notices.slice(sentBefore)).toEqual(
       copies.map(() => ({
         sessionId: PRESENTER,

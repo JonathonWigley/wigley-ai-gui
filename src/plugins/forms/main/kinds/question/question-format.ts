@@ -79,7 +79,7 @@ const QUESTION_CONTEXT_DESCRIPTION =
   'Close each block with a line holding only `:::`. Markdown. Wording: ' +
   'the auri:forms skill.';
 
-// pass_round's and answer_round's items describe their fields the same way.
+// pass_round's items describe their fields the same way.
 export const QUESTION_RECOMMEND_DESCRIPTION =
   'The 1-based number of the recommended choice.';
 

@@ -372,6 +372,23 @@ interview on 2026-10-23; this file is the record of both.
     row closes or clears, its write into the turn throws, or its queued row leaves the queue unsent (returned to the box or removed). The call rejects for a session chat does not hold at the call (`send`'s refusals), and resolves null when the row closes while the call waits on its attach. A message whose call resolved null because the agent dropped it, its process ended or its row cleared comes back nowhere, neither queue nor box: the user holds the round (a drop logs `sent message <id> dropped: its review went to the user`); an interrupt or pull-back of a review row with no notice returns it to the box. A message the CLI takes
     in at a turn's tail and runs as a turn of its own keeps the same number: the row shows working while any message
     it wrote is still open (claude-stream.md § Message lifecycle), so no `idle` crossing comes between the two.
+  - **Delivery hold**: another plugin can hold a row's deliveries (`hold`); managers holds a manager the user
+    stopped. The hold is a flag on the row in `main/chat-sessions.ts`, saved with the row in `open-sessions.json`
+    (`deliveryHeld`), and the waiting messages are the row's own queued rows: while it is up, no queued row that is
+    not the user's own is written. Every `send`, `sendForReview` and agent `chat.sendTo` to the row queues, even at
+    idle or on a resting row, `send` resolving at once and `sendForReview` once the message is taken in after the
+    release; `sendIntoTurn` resolves false, so a caller that falls back to `send` waits too. Rows queued before the
+    hold and rows the agent drops while it is up wait with it; the send gate's held row keeps its own rules. A message
+    marked as the user's own (`UserMessage.byUser`: the page's sends, a form's answers) is written at once, ahead of
+    the waiting ones, and a saved queue keeps the mark. The row publishes one summary per waiting message, oldest
+    first, as `ChatSessionInfo.held` (the notice's summary, else the first line cut to 60 characters), null while no
+    hold is up, and send prefixes stay owed while it is up. `release` clears the flag and resolves with the count, or
+    null when no hold was up; the queue then writes the waiting rows oldest first, one per idle, at once on an idle
+    or resting row and from the turn's end when one runs. A resting row's start asks the send gates once, for the
+    first of them, as a send's start does. An app quit keeps the hold and its queue. A clear or a
+    process end keeps the hold and applies the queue's rules: each waiting review settles null, a notice message stays
+    queued and a plain one returns to the box. A close ends it. `turnFinished` carries `stopped`, true when the turn
+    ended idle after the user interrupted it.
   - **Send prefix**: a plugin that owes a row text which should lead the row's next turn, not start a turn of its
     own, registers a reader through `addSendPrefix` (managers' link notes, the chatroom's owed posts). At each write
     that starts a turn — an idle `send` once its gates let it through, the next queued message at a turn's end, a
@@ -405,8 +422,11 @@ interview on 2026-10-23; this file is the record of both.
     - **A row that hides notices** draws each user entry with its notice blocks taken out, with its images; an entry
       left with no text and no images draws nothing, and neither does a pending row whose message carries a notice.
       Every other row draws each block's body in its place (`unwrapNotices`), so it reads as it did before notices,
-      an agent frame's "from" tag included. The agent's reply in a turn a notice started draws as every reply does,
-      and its steps fold as every turn's do. `Received` goes on the latest drawn user message. Chat knows no reason
+      an agent frame's "from" tag included. A harness turn that notices alone started (`notice-turns.ts`: its first
+      message came before any work of the agent's, and each message it took in holds notice blocks and no other text
+      or image) draws nothing there from that message on: no steps, no reply, no result, an error notice excepted. A message of the user's that joins such a turn draws the whole
+      turn, and the list rebuilds when one does. Every other turn a notice started draws as before. `Received` goes
+      on the latest drawn user message. Chat knows no reason
       to hide: another plugin decides through `addNoticeHiding`, a reader asked per row, and chat publishes the
       answer as `ChatSessionInfo.hidesNotices`, true when any reader says so. Chat asks again at the row's open, at a
       registration or its disposal, and at a handle's `changed()`.
@@ -621,9 +641,14 @@ interview on 2026-10-23; this file is the record of both.
   app run, is not saved, and rises by one each time the row's shown activity leaves `idle`. Each crossing of a process counts once in the app run: a replay counts only those of its process's crossings past the ones already counted, live or replayed. The `turnStarted` and `turnFinished` events carry it as `turn`: `turnStarted` the new turn's number, and
   `turnFinished` the number of the turn that ended, `rested` included. A numbered turn is chat's working stretch, so
   queued messages chat writes as a harness turn ends, with no `idle` shown between, run in the same numbered turn.
-  A listener that needs no turn identity ignores `turn`.
+  A listener that needs no turn identity ignores `turn`. `turnFinished` also carries `noticesOnly`: true when every
+  harness turn since the row's last turn end that took in a message is one notices alone started, and one is, read
+  from the entries after the last entry at that end (only the last harness turn before the first end), and
+  `noticeTurnReply`: the main agent's last text, trimmed, in those of them notices alone started, or null, so a
+  stretch that mixed in another message still hands on the reply its hidden turns held.
 - **Turn finished**: when the window is not focused or the session is not on screen, the row is marked, with no
-  system notification. A row launched `unattended` is not marked: nobody waits on it.
+  system notification. A row launched `unattended` is not marked: nobody waits on it, and neither is a turn that
+  notices alone started on a row that hides notices, since its chat drew nothing of it.
 - **Slash completion**: typing `/` at the start of the box offers the app slash commands and the session's commands
   and skills (§ Agent harness seam, Commands), and Tab accepts. The typed word fuzzy-matches each command's name
   and aliases through the app's fuzzy matcher (fzf), best match first; with text typed, the completion hands the

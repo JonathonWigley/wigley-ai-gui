@@ -88,8 +88,8 @@ export interface WorkflowViewDeps {
 // its name once. A flow with a base draws the chip through the base's workflow:
 // the base's tag, then the claimed run's as its `nested` tag while the run draws
 // a stage, the run's countdown, main action and detail kept; its strip is the
-// run's while the run draws a stage, else the base's status line; a base draws
-// no side pane and no `No workflow` tag. While the session has a
+// run's while the run draws a stage, else the base's status line; a flow with a
+// base draws no side pane, its claimed run's included, and no `No workflow` tag. While the session has a
 // `runningActivity`, the chip ends on a running tag reading its word (`Working`,
 // `Building`) unless the claimed run's stage is running, which its tag already
 // says. While the session `isHeadless`,
@@ -564,7 +564,9 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
       }
       case 'sidePane': {
         const input =
-          part.sideWorkflow === flow.workflow ? sidePaneInput(flow) : null;
+          part.sideWorkflow === flow.workflow && flow.base === null
+            ? sidePaneInput(flow)
+            : null;
         part.section?.setSummary(sidePaneSummary(input));
         if (workflow === null || input === null) {
           return false;

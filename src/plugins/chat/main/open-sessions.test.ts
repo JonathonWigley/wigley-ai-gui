@@ -42,6 +42,7 @@ const TWO_SESSIONS: SavedSessions = {
       headless: true,
       instructions: ['own note'],
       owner: 'practice',
+      deliveryHeld: true,
     },
     {
       hostSessionId: 's-beta',
@@ -52,7 +53,10 @@ const TWO_SESSIONS: SavedSessions = {
       busy: true,
       titles: { user: 'Mine', agent: null, firstMessage: null },
       processId: null,
-      queued: [{ text: 'next', images: [] }],
+      queued: [
+        { text: 'next', images: [] },
+        { text: 'mine', images: [], byUser: true },
+      ],
       returned: [{ text: 'returned', images: [] }],
       launchControls: {},
       launchResume: false,
@@ -68,6 +72,7 @@ const TWO_SESSIONS: SavedSessions = {
       headless: false,
       instructions: [],
       owner: null,
+      deliveryHeld: false,
     },
   ],
   selectedHostSessionId: 's-beta',
@@ -100,6 +105,7 @@ const ONE_SESSION: SavedSessions = {
       headless: false,
       instructions: [],
       owner: null,
+      deliveryHeld: false,
     },
   ],
   selectedHostSessionId: null,
@@ -169,6 +175,7 @@ describe('createOpenSessions', () => {
             headless: false,
             instructions: [],
             owner: null,
+            deliveryHeld: false,
           },
         ],
         selectedHostSessionId: null,
@@ -245,6 +252,16 @@ describe('createOpenSessions', () => {
       text: withSessions([{ ...TWO_SESSIONS.sessions[0], owner: undefined }]),
       expected: {
         sessions: [{ ...TWO_SESSIONS.sessions[0], owner: null }],
+        selectedHostSessionId: null,
+      },
+    },
+    {
+      file: 'a session without deliveryHeld',
+      text: withSessions([
+        { ...TWO_SESSIONS.sessions[0], deliveryHeld: undefined },
+      ]),
+      expected: {
+        sessions: [{ ...TWO_SESSIONS.sessions[0], deliveryHeld: false }],
         selectedHostSessionId: null,
       },
     },
@@ -476,6 +493,12 @@ describe('createOpenSessions', () => {
     {
       file: 'headless a string',
       text: withSessions([{ ...TWO_SESSIONS.sessions[0], headless: 'yes' }]),
+    },
+    {
+      file: 'deliveryHeld a string',
+      text: withSessions([
+        { ...TWO_SESSIONS.sessions[0], deliveryHeld: 'yes' },
+      ]),
     },
     {
       file: 'instructions a string',

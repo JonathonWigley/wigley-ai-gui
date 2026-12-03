@@ -23,6 +23,7 @@ export function chatInfo(
     headless: false,
     userStopped: false,
     hidesNotices: false,
+    held: null,
     ...fields,
   };
 }

@@ -20,6 +20,7 @@ function sources(...activities: RowActivity[]): RowActivitySource[] {
 const IDLE: ManagerCardFacts = {
   activities: [],
   marked: false,
+  held: null,
   reviewing: false,
   working: false,
   open: 3,
@@ -39,6 +40,21 @@ describe('managerCardLine', () => {
       case: 'reviewing over working',
       facts: { ...IDLE, working: true, reviewing: true },
       text: "reviewing a worker's form · 3 open",
+    },
+    {
+      case: 'held over reviewing and working, with its waiting count',
+      facts: { ...IDLE, working: true, reviewing: true, held: ['a', 'b'] },
+      text: 'held · 2 waiting · 3 open',
+    },
+    {
+      case: 'held with none waiting',
+      facts: { ...IDLE, held: [] },
+      text: 'held · 3 open',
+    },
+    {
+      case: 'error over held',
+      facts: { ...IDLE, held: ['a'], activities: sources(ERROR) },
+      text: 'error · 3 open',
     },
     {
       case: 'error over reviewing and working',

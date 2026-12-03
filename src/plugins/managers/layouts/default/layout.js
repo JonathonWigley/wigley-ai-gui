@@ -2,8 +2,8 @@
 
 // The built-in managers look: a worker's slim line with its running time,
 // context, model and effort, a manager card's quiet line with its state (an
-// error in the error colour) and open count, and a manager hub's initiatives
-// and worker chat.
+// error in the error colour; a held manager's Move on button after the line)
+// and open count, and a manager hub's initiatives and worker chat.
 
 /** @type {import('../layout').CompleteLayout} */
 const layout = {
@@ -13,9 +13,10 @@ const layout = {
   },
   cardLine(parent, input, kit) {
     const element = kit.el(parent, 'div', 'managers-card-line');
+    const text = kit.el(element, 'span', 'managers-card-text');
     if (input.state !== null && input.word !== null) {
       kit.el(
-        element,
+        text,
         'span',
         `managers-card-state managers-card-state--${input.state}`,
         input.word,
@@ -23,7 +24,12 @@ const layout = {
     }
     if (input.open > 0) {
       const separator = input.word === null ? '' : ' · ';
-      kit.el(element, 'span', '', `${separator}${input.open} open`);
+      kit.el(text, 'span', '', `${separator}${input.open} open`);
+    }
+    if (input.state === 'held') {
+      const button = kit.el(element, 'button', 'managers-move-on', 'Move on');
+      button.setAttribute('type', 'button');
+      kit.moveOn(button);
     }
     return { element };
   },
@@ -125,6 +131,11 @@ const layout = {
       kit.el(head, 'span', 'managers-worker-chat-time', message.time);
       if (message.text !== '') {
         kit.el(item, 'div', 'managers-worker-chat-bubble', message.text);
+      }
+      if (message.reply !== null) {
+        const reply = kit.el(item, 'div', 'managers-worker-chat-reply');
+        kit.el(reply, 'span', 'managers-worker-chat-reply-label', 'manager');
+        kit.el(reply, 'span', 'managers-worker-chat-reply-text', message.reply);
       }
       if (message.id === input.lastTakenIn) {
         kit.el(

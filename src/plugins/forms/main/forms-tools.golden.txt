@@ -325,7 +325,7 @@
   },
   {
     "name": "pass_round",
-    "description": "Pass a form another session's agent asked, which the app holds for your review, to the user in this session. The app sends you a message naming each held form's round id, items and recommendations; name the round in round_id. In items, change a recommendation where you know better: kind and index (1-based within that kind) name the item; recommend sets the recommended choice of a question or a finding, rationale a question's rationale, and recommend_action a finding's recommended action (send recommend too when that action has choices). Items you leave out keep the asking agent's recommendation. note draws under the form's overview. The form shows in this session headed 'Form from <session>', and the user's answers come back to you for review before the asking agent gets them (release_round or return_round). Only the session the round is held for may pass it.",
+    "description": "Pass a form another session's agent asked, which the app holds for your review, to the user in this session. The app sends you a message naming each held form's round id, items and recommendations; name the round in round_id. In items, change a recommendation where you know better: kind and index (1-based within that kind) name the item; recommend sets the recommended choice of a question or a finding, rationale a question's rationale, and recommend_action a finding's recommended action (send recommend too when that action has choices). Items you leave out keep the asking agent's recommendation. A recommendation shows as the item's Recommended badge, never as a picked answer: the user's form holds only the user's own answers. note draws under the form's overview. The form shows in this session headed 'Form from <session>', and the user's answers come back to you for review before the asking agent gets them (release_round or return_round). Only the session the round is held for may pass it.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -387,7 +387,7 @@
   },
   {
     "name": "answer_round",
-    "description": "Answer a form held for your review yourself. In answers, send one entry per item you are sure of: kind and index (1-based within that kind) name the item, and entry is its answer as the form's saved body holds it — a question {choice, notes?}, a finding {choice, action, notes?} with choice 0 for an action picked alone, or {not_applicable: true}. An item with a choice that approves an action is the user's alone: leave it out. items and note change what the user sees, as in pass_round. When every question and finding has an answer, the asking agent's call returns your answers at once, marked answered_by: reviewer; otherwise the form shows to the user in this session with your answers filled in. The review message says which questions you may answer.",
+    "description": "Answer a form held for your review yourself, in place of the user. In answers, send one entry for every question and finding: kind and index (1-based within that kind) name the item, and entry is its answer as the form's saved body holds it — a question {choice, notes?}, a finding {choice, action, notes?} with choice 0 for an action picked alone, or {not_applicable: true}. The asking agent's call returns your answers at once, marked answered_by: reviewer, and the user sees no form. A call that leaves any item unanswered is refused, and so is a form with an item whose choice approves an action, which is the user's alone: never fill an answer in the user's form. To leave items to the user, pass the form with pass_round and send your pick for each item you are sure of as its recommendation. The review message says which questions you may answer.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -426,52 +426,7 @@
               }
             }
           },
-          "description": "Your answers, one per item you are sure of."
-        },
-        "items": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind",
-              "index"
-            ],
-            "properties": {
-              "kind": {
-                "type": "string",
-                "description": "The item's kind: questions are question, findings finding."
-              },
-              "index": {
-                "type": "integer",
-                "minimum": 1,
-                "description": "The item's 1-based number within its kind."
-              },
-              "recommend": {
-                "type": "integer",
-                "minimum": 1,
-                "description": "The 1-based number of the recommended choice."
-              },
-              "rationale": {
-                "type": "string",
-                "description": "Why the recommended choice, in a sentence or two. It draws under that choice with no label, so it reads on from the choice and does not repeat it."
-              },
-              "recommend_action": {
-                "type": "string",
-                "enum": [
-                  "fix_now",
-                  "follow_up",
-                  "leave_it"
-                ],
-                "description": "The recommended action. The values are the same three on every card, each card labelling them its own way — fix_now: Fix now (Defect), Decide now (Decision), Fix anyway (Nit); follow_up: Follow-up (Defect), Plan it (Decision); leave_it: Leave it (Defect), Drop it (Decision), Leave it (Nit). A Nit offers no follow_up."
-              }
-            }
-          },
-          "description": "Changed recommendations, one per item."
-        },
-        "note": {
-          "type": "string",
-          "description": "A short note for the user, drawn under the form's overview. Inline markdown only."
+          "description": "Your answers, one per question and finding."
         }
       }
     }
@@ -495,7 +450,7 @@
   },
   {
     "name": "return_round",
-    "description": "Send a form back to the user with your callouts, instead of releasing the user's answers. In callouts, send one entry per item you question: kind and index (1-based within that kind) name the item, and text says what to check — a contradiction with an earlier decision or a note, a change of mind with no reason given, or what the pick leaves undefined. The form opens again in this session with the user's answers filled in and each callout on its item. The user's new answers come back to you the same way. You never change an answer yourself.",
+    "description": "Send a form back to the user with your callouts, instead of releasing the user's answers. In callouts, send one entry per item you question: kind and index (1-based within that kind) name the item, and text says what to check — a contradiction with an earlier decision or a note, a change of mind with no reason given, or what the pick leaves undefined. The form opens again in this session with the user's own answers filled in and each callout on its item as a comment, never a pick. The user's new answers come back to you the same way. You never change an answer yourself.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,

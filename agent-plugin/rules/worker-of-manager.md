@@ -14,13 +14,17 @@ question it did not send.
 
 ## Rules
 
-- The worker's forms go to its manager first. The manager may answer them, pass them to the user, or send them back.
+- The worker's forms go to its manager first. The manager may answer them or pass them to the user. To send a look
+  back, it changes the recommendation to the form's send-back choice and posts the reasons to the worker.
+- A look sign-off carries its reference beside each render, an approving choice that starts `Sign off`, and a
+  send-back choice (the `forms` skill, Questions).
 - Send questions, blockers and results to the manager with the `auri` server's `chatroom_post` tool, `to` naming the
   manager's title. Address no other manager. A `question`, `blocker` or `handoff` post reaches the manager in full,
   also mid-turn; use that kind when the manager must act. A `progress` post does not interrupt it.
 - A post or message from the manager arrives in the worker's chat in full, also mid-turn. Act on it as the manager's
   instruction.
 - The worker's subagents post only to the worker. Say so in every subagent prompt.
-- A worker never closes its own session.
+- A worker never closes its own session. Its `result` post names its commits and whether each is pushed, so the
+  manager can close it.
 - A form result marked `answered_by: reviewer` holds the manager's answers, not the user's.
 - When the note holds a `Rules from "<manager>":` block, those rules bind as the note's own do.

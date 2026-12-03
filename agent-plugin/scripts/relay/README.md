@@ -194,10 +194,12 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
 
 - **`answer_round`** — takes `round_id`, `answers` (per item `kind`, `index` and `entry`,
   the answer's `choice`, `action`, `not_applicable` and `notes`; any other field, such as
-  `dont_ask`, is dropped) and the same optional `items` and `note`. It
-  fails for an item with a choice that approves an action. When every question and
-  finding is answered, the asking call returns the answers at once with
-  `answered_by: "reviewer"`; otherwise the form shows with the answers filled in.
+  `dont_ask`, is dropped). It answers every question and finding or none: it fails
+  for an item with a choice that approves an action and for a call that leaves any item
+  unanswered, naming `pass_round` with the reviewer's picks as recommendations instead,
+  since a filled answer in the user's form is only ever the user's own. On success the
+  asking call returns the answers at once with `answered_by: "reviewer"`, and the user
+  sees no form.
 
 - **`release_round`** — takes `round_id` and sends the user's answers to a form the
   calling session reviewed on to the asking agent's waiting call, unchanged. The app sends
@@ -210,8 +212,8 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   `index`, 1-based within that kind, and `text`, what to check: a contradiction with an
   earlier decision or a note, a change of mind with no reason given, or what the pick
   leaves undefined) and sends the form back to the user instead of releasing the user's
-  answers. The form opens again in the reviewing session with the user's answers filled in
-  and each callout on its item, and the user's new answers come back to the reviewing
+  answers. The form opens again in the reviewing session with the user's own answers filled
+  in and each callout on its item as a comment, never a pick, and the user's new answers come back to the reviewing
   session the same way. The reviewing agent never changes an answer itself.
 
 A session may hold several open forms. An `ask_round` sent with `wait: false` opens its
@@ -382,7 +384,8 @@ which read it as plain JSON. Each file holds `id` (`<epoch>-<8 hex>`),
 `findings` and `layout` when the call carried them), `body`, `answered_by`, `reviewed_by`,
 `review` and `sent_back`.
 `answered_by` is `user`, or `reviewer` on a form a reviewing session answered with
-`answer_round`; a file saved before the field existed reads `user`. `reviewed_by` and
+`answer_round`, which answers every item or none; a file saved before the field existed
+reads `user`. `reviewed_by` and
 `review` record the last `pass_round` or `answer_round` call the app accepted for the form,
 a later one replacing them; `release_round` and `return_round` leave them as they are.
 `reviewed_by` is the reviewing session's id, the same kind as `session_id`, or `null` when
@@ -391,8 +394,9 @@ that session had none yet. `review` holds `items` (the call's `items`, each with
 none), `answers` (`null` from `pass_round`; from `answer_round`, each `kind`, `index` and
 `entry` it answered, the entry exactly as `body` holds it for that item, every field its
 kind reads included — `choice` 0 and `action` `""` when the call sent none — so a reader
-can tell the item still holds the reviewer's answer; kept when the user answers the rest)
-and `note` (the call's note trimmed, `null` when it sent none or a blank one). Both are
+can tell the item still holds the reviewer's answer) and `note` (`pass_round`'s note
+trimmed, `null` when it sent none or a blank one, and from `answer_round`, which takes no
+note). Both are
 `null` on a form no reviewing session reviewed, and on a file saved before the fields
 existed. `sent_back` lists each
 time a reviewing session sent the user's answers back with `return_round`, oldest first:

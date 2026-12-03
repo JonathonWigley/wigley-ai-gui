@@ -89,9 +89,12 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
 - **The manager card is high level**, three rows and nothing else:
   - the fold chevron and the title at full width, and while the user must act a solid Needs you Tag at the end, with
     the attention edge;
-  - the card line, `text-12` `fg-tertiary`: the manager's state, `working`, `reviewing a worker's form`, `idle` or
-    `error` (in `status-error`), then ` · N open` while any initiative is open. The state is left out while Needs you
-    shows, and the line is absent when empty. Error wins over reviewing, which wins over working (`page/card-line.ts`);
+  - the card line, `text-12` `fg-tertiary`: the manager's state, `working`, `reviewing a worker's form`, `idle`,
+    `held · N waiting` (`held` at 0) or `error` (in `status-error`), then ` · N open` while any initiative is open. The
+    state is left out while Needs you shows, and the line is absent when empty. Error wins over held, which wins over
+    reviewing, which wins over working (`page/card-line.ts`). A held line ends on a quiet accent `Move on` button that
+    keeps its width while the text ellipsizes; its click runs `managers.moveOn` without selecting the row (The stop
+    hold);
   - the context meter and its tokens.
 
   No Manager flow chip, run time, profile, worker counts, `Manager` tag or initiatives, and no nested tag for a size
@@ -152,8 +155,9 @@ tag and at each start once `managers.json` is read, and takes it off at the unta
 - **Open count**: the base's `open` is the count of the manager's open initiatives, so the tag reads
   `Managing · 4 open`. The flow draws no pane of its own; the initiatives draw in the managers plugin's hub section.
 - **A size run nests**: a size skill the manager loads for its own edits draws as a second, smaller tag after the
-  Manager flow's tag in the session hub's header and its strip, and its checklist keeps its own section in the hub, above
-  Initiatives. It never moves the row off the Manager flow. The manager's card in the sessions side bar draws neither
+  Manager flow's tag in the session hub's header and its strip; its checklist draws no section in the hub (the workflow
+  plugin draws no side pane for a flow with a base), so the hub holds the Session header, Main agent, Initiatives and
+  Worker chat. It never moves the row off the Manager flow. The manager's card in the sessions side bar draws neither
   tag.
 - **The demo's manager**: a manager row the demo step holds gets the base too, with no ledger, so it reads
   `Mg Managing`.
@@ -162,7 +166,8 @@ tag and at each start once `managers.json` is read, and takes it off at the unta
 
 The session hub beside a manager session's transcript (chat's side parts, `docs/features/chat-bar/design.md` § The
 session hub) holds two sections the `managers` page adds, drawn only on a tagged manager's session and hidden on every
-other. They sit right after the workflow pane (order 21 and 22), before Skills and Context, which stay as they are.
+other. They sit right after the Main agent section (order 21 and 22); a manager draws no workflow pane, and Skills and
+Context are off by default (`plugins.disabled`).
 
 - **Initiatives** (`managers.initiatives`, summary `<n> open`): each open initiative, in ledger order, as a small-caps
   label, with under it each of the manager's workers whose session title equals its `owner`: the worker's status
@@ -179,7 +184,10 @@ other. They sit right after the workflow pane (order 21 and 22), before Skills a
   `managers.showAllWorkerChat` for the hub's session and shows every held one there for the app run. Each message is a
   head line (the sender, the kind word, `question` and `blocker` in the warning colour, and the local `HH:MM` at its
   end) over a bubble holding the summary, left out when the summary is empty. Every message is inbound, so every
-  bubble sits on the left; one the manager has not taken in draws its text in full colour with an accent border. A
+  bubble sits on the left; one the manager has not taken in draws its text in full colour with an accent border.
+  Under a message with a `reply`, the manager's reply in turns notices alone started, set on the newest notice the
+  manager took in by that turn end (Notifications), goes a line set in from the left: `manager` in the tertiary colour and the reply, three lines at most. That turn
+  draws nothing in the manager's chat (Hiding), so this is where the user finds it. A
   `not taken in` divider goes above the oldest shown message not taken in, and `✓ seen by manager` under the newest
   shown one taken in when it is above that divider or there is none. A day line (`Today`, `Yesterday`, else `Dec 1`)
   goes above the first message of each day shown. A click on a sender whose `from` is the title of one of the
@@ -249,11 +257,13 @@ other. They sit right after the workflow pane (order 21 and 22), before Skills a
   (the manager is not running), the manager gets a one-line copy of them. The copy goes by `chat.send`, so it wakes
   a resting manager: by design until a queue holds messages for a resting manager's next wake (a follow-up).
 - **The answers switch** (`Answers forms`, per manager): one line in the `before-user` hand-off says whether the
-  manager may also answer design and scope questions it is sure of. `answer_round` takes the manager's answers for
-  the items it is sure of and shows the rest to the user. It refuses only an item with a choice that `approves` an
-  action, so an approval is always the user's own. The manager's answers pre-fill the form the user sees; when every
-  item is answered, the worker's call returns the manager's answers at once, marked as the reviewer's (the saved
-  field `answered_by` is `'user'` or `'reviewer'`).
+  manager may also answer design and scope questions it is sure of. `answer_round` answers every question and
+  finding or none (decision D52: a manager never fills an answer in a form that reaches the user, so a filled answer
+  is always the user's own): it refuses a call that leaves an item open, and a round with a choice that `approves`
+  an action, so an approval is always the user's own. To leave items to the user, the manager passes the round with
+  its picks as changed recommendations, which draw as the Recommended badge, never as a selection. A full answer
+  returns the worker's call at once with the manager's answers, marked as the reviewer's (the saved field
+  `answered_by` is `'user'` or `'reviewer'`).
 - **The manager's own forms never block** (decision D32): every `ask_round` from a manager session returns at once
   with outcome `open` and the form's `round_id`, so worker hand-offs and stop reports reach the manager while the
   user answers. When the user finishes a form, the wake names its round id, and the manager collects it with
@@ -305,6 +315,19 @@ A stop report carries a notice (`docs/features/agent-chat/design.md` § Notices)
 kind `stopped`, and as its summary how it stopped, `finished its turn` or `its process ended`. Its id is
 `stop:<worker row id>:<epoch ms>:<n>`, `n` counting the reports sent in the app run, the same for the `send` that follows a `sendIntoTurn` that resolved false.
 
+## The stop hold
+
+When the user stops a real manager's turn (chat's `turnFinished` with `stopped`), main holds the manager's deliveries
+through chat's `hold` (`docs/features/agent-chat/design.md` § Delivery hold): stop reports, form hand-offs, chatroom
+wakes and posts and the review reminder wait, so the manager answers the user first. The user's own messages and form
+answers still reach it. A demo manager or a worker is never held, and a stop while held changes nothing. The card
+reads `held · N waiting` (The side bar). The hold ends when the manager's `move_on` tool or the card's Move on
+(`managers.moveOn`) calls chat's `release`, which resolves with how many messages waited; the queue then writes them
+oldest first, from the end of the manager's current turn. The pinned manager rules' § When the user stops you
+(`agent-plugin/rules/manager.md`) have the manager ask `Good to move on?` and call `move_on` only on the user's yes. The hold and what waits survive an app quit. A process
+end of the manager keeps the hold, but only notice messages still wait: a held form hand-off settles null and its form
+goes to the user, and a plain message returns to the box. A close of the manager ends the hold.
+
 ## The manager's chat and notifications
 
 The user talks to the manager, and the manager speaks for its workers as extensions of itself. A manager's chat holds
@@ -317,10 +340,14 @@ workers).
 
 - **Hiding**: the `managers` plugin tells chat, through `addNoticeHiding`, that every real manager row hides notices (the demo step's managers hide none). A
   row tagged a manager hides them from the tag on, and an untagged row draws them
-  again. The senders fill a notice on every message they send any row, so a worker's chat draws them as before.
-- **Notifications**: main keeps a `ManagerNotification` (`id`, `at`, `from`, `kind`, `summary`, `takenIn`) for each
+  again. The senders fill a notice on every message they send any row, so a worker's chat draws them as before. A
+  hiding row also draws nothing of a turn notices alone started, and its end marks nothing (`agent-chat/design.md`
+  § Notices), so a worker's report or post that needs nothing of the user leaves nothing in the manager's chat.
+- **Notifications**: main keeps a `ManagerNotification` (`id`, `at`, `from`, `kind`, `summary`, `takenIn`, `reply`) for each
   notice chat reports sent to a manager row (chat's `noticeSent`), with `takenIn` false, and sets `takenIn` once chat
-  reports it taken in (`noticeTakenIn`). It keeps the newest 50 per manager, saved in `managers.json` with the links,
+  reports it taken in (`noticeTakenIn`). At a turn end (`turnFinished`, `how: 'idle'`) whose
+  `noticeTurnReply` is not null, that reply, the manager's last text in the turns notices alone started, goes on the
+  newest notice it took in since its last turn end as `reply`. It keeps the newest 50 per manager, saved in `managers.json` with the links,
   and publishes them, newest first, in the `managers.notifications` slot, keyed by manager row id. A row that stops
   being a manager, by its untag or its close, loses its notifications. The demo step's managers get none.
 - **Every sender fills it**: the chatroom's wakes and posts, the stop reports, forms' hand-offs and answer copies to a
@@ -382,6 +409,7 @@ session):
   takes a string: `''` opens the picker, `'none'` detaches the row, any other value is the manager's row id (an
   agent's usual call).
 - `managers.toggleAnswers` — `<Leader>bf`: flip the manager's answers switch.
+- `managers.moveOn` — no key: let a held manager move on (The stop hold); the card's Move on runs it.
 
 `managers.toggleHubFold` (a fold's click) and `managers.showAllWorkerChat` (the Worker chat's `Show <n> earlier`)
 take no key and act on their run's target, else the focused pane's session (The manager's side pane).

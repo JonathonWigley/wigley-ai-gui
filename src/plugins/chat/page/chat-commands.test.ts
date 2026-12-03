@@ -150,6 +150,7 @@ function session(
     headless: false,
     userStopped: false,
     hidesNotices: false,
+    held: null,
     ...stateFields,
   };
   const entries = {

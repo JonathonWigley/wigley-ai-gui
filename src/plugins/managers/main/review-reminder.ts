@@ -71,16 +71,19 @@ function reminderKey(managerId: string, roundId: string): string {
 }
 
 // Reminds a real manager once of each held worker form a turn of it took in and it has not reviewed: at the idle end
-// of the turn, or at once when the hand-off lands after that turn already ended. A process end (`rested`) reminds of
-// nothing and forgets the turn, as it releases the holds. Reminded manager and round pairs live in memory, dropped once
-// they leave `held`, so a round that comes back, or a hold that moves to another manager, is named again; a send that
-// fails forgets its ids, so the next turn end or `held` change sends them again.
+// of the turn, or at once when the hand-off lands after that turn already ended, and at `seed`, of every taken-in
+// form already held when the part starts. A process end (`rested`) reminds of nothing and forgets the turn, as it
+// releases the holds. Reminded manager and round pairs live in memory, dropped once they leave `held`, so a round that
+// comes back, or a hold that moves to another manager, is named again; a send that fails forgets its ids, so the next
+// turn end or `held` change sends them again.
 export function createReviewReminder(deps: ReviewReminderDeps): {
   finished(event: {
     sessionId: string;
     how: 'idle' | 'rested';
     turn: number;
   }): void;
+  // Reminds each real manager of the taken-in forms `held` holds for it, once the managers are known.
+  seed(): void;
   dispose(): void;
 } {
   const { chat, held, log } = deps;
@@ -160,6 +163,19 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
       }
       lastFinished.set(sessionId, turn);
       remindDue(sessionId, turn);
+    },
+    seed() {
+      const managerIds = new Set<string>();
+      for (const rounds of held.all().values()) {
+        for (const round of rounds) {
+          if (deps.isManager(round.presentIn)) {
+            managerIds.add(round.presentIn);
+          }
+        }
+      }
+      for (const managerId of managerIds) {
+        remindDue(managerId, Number.POSITIVE_INFINITY);
+      }
     },
     dispose() {
       heard.dispose();

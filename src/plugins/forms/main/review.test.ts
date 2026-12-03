@@ -62,7 +62,7 @@ function roundOf(args: Record<string, unknown>): Round {
 const HOOK_LINE = 'Read the review guide first.';
 
 const NEXT_LINE =
-  'Next: call pass_round with round_id r-1, or answer_round for the items you are sure of.';
+  'Next: call pass_round with round_id r-1, or answer_round when you are sure of every item.';
 
 // The hand-off of `round` from `Worker title`'s row `row-w` as round `r-1`.
 function handOff(

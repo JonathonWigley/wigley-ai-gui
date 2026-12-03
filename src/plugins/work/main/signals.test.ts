@@ -158,6 +158,7 @@ function chatSession(
     headless: false,
     userStopped: false,
     hidesNotices: false,
+    held: null,
     ...overrides,
   };
 }

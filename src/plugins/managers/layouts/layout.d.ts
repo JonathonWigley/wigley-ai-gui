@@ -48,14 +48,15 @@ export interface InitiativeWorkerInput {
   tone: DotStatus;
 }
 
-// What a manager is doing, as its card says it: `error` while its row shows an error, `reviewing` while a worker's form
-// waits on its review, `working` while its agent runs, else `idle`.
-export type ManagerState = 'error' | 'reviewing' | 'working' | 'idle';
+// What a manager is doing, as its card says it: `error` while its row shows an error, `held` while the user's stop
+// holds what its workers send it until it moves on, `reviewing` while a worker's form waits on its review, `working`
+// while its agent runs, else `idle`.
+export type ManagerState = 'error' | 'held' | 'reviewing' | 'working' | 'idle';
 
 // A manager's card line: `state` null while the card shows Needs you, which says it; `word` the state's words
-// (`error`, `reviewing a worker's form`, `working`, `idle`), null with it; `open` how many of its initiatives are open;
-// `text` the line the default draws, the state's words and `<open> open` while `open` is above 0, joined by ` · `
-// (`working · 3 open`, `3 open`).
+// (`error`, `held · <n> waiting` or `held` with none waiting, `reviewing a worker's form`, `working`, `idle`), null
+// with it; `open` how many of its initiatives are open; `text` the line the default draws, the state's words and
+// `<open> open` while `open` is above 0, joined by ` · ` (`working · 3 open`, `3 open`).
 export interface ManagerCardLineInput {
   state: ManagerState | null;
   word: string | null;
@@ -89,7 +90,8 @@ export interface InitiativesInput {
 // `result`, `stopped` or `note`), whether that kind warns (`question` and `blocker`), its summary as `text` (`''` for
 // none), `time` the local `HH:MM` and `day` the day line it falls under (`Today`, `Yesterday`, else `Dec 1`).
 // `workerRowId` is the row of the manager's first worker, in the side bar's order, whose title is `from`, null when
-// none is.
+// none is. `reply` is the manager's reply in turns notices alone started, on the newest notice taken in by that turn end, which its
+// chat draws nothing of; null for none.
 export interface WorkerChatMessage {
   id: string;
   takenIn: boolean;
@@ -100,6 +102,7 @@ export interface WorkerChatMessage {
   time: string;
   day: string;
   workerRowId: string | null;
+  reply: string | null;
 }
 
 // The worker chat: the messages shown, oldest first, and `earlier` how many older ones are held back. `firstNotTakenIn`
@@ -115,6 +118,12 @@ export interface WorkerChatInput {
 
 // The kit every managers part gets.
 export interface ManagersKit extends BaseKit {}
+
+// The kit of a manager's card line. `moveOn` makes a click on `element` let this card's held manager move on
+// (`managers.moveOn`), without selecting its row.
+export interface CardLineKit extends ManagersKit {
+  moveOn(element: HTMLElement): void;
+}
 
 // The kit of a part in the manager's hub. `openWorker` makes a click on `element` open the worker's row
 // (`sessions.selectRow`).
@@ -153,7 +162,7 @@ export interface Layout {
   cardLine?(
     parent: HTMLElement,
     input: ManagerCardLineInput,
-    kit: ManagersKit,
+    kit: CardLineKit,
   ): ManagersPart;
   initiatives?(
     parent: HTMLElement,

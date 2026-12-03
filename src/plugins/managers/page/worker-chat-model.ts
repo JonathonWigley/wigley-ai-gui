@@ -53,6 +53,7 @@ export function workerChatModel(
     day: dayText(notification.at, now),
     workerRowId:
       workers.find(({ title }) => title === notification.from)?.rowId ?? null,
+    reply: notification.reply ?? null,
   }));
   const dividerIndex = messages.findIndex(({ takenIn }) => !takenIn);
   const seenIndex = messages.findLastIndex(({ takenIn }) => takenIn);

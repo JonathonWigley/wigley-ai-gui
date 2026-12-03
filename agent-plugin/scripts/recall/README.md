@@ -13,11 +13,13 @@ the research answers, or cite the findings and move its recommendation, before t
 
 ## What it does
 
-The recall step ships off (`RECALL_ENABLED = False` in `hook.py`): measured on 27 real forms, its relevance gate
-denied every form, so it stays off until a query redesign passes. The hook stays wired for `ask_round`, and with
-recall off it prints nothing and runs no search. The rest of this file describes the behaviour when it is on.
+The hook is not wired: `hooks/hooks.json` has no entry for it, and its recall step is off (`RECALL_ENABLED = False`
+in `hook.py`). Measured on 27 real forms, its relevance gate denied every form, and no query build tried separated
+forms that research answers from unrelated ones (the ai repo's `wigley-agents/docs/features/research-recall/benchmark/`).
+It waits on the ai repo's follow-up **research: recall retrieval**. The rest of this file describes the behaviour once it
+is wired and on.
 
-`hook.py` runs on `PreToolUse` for the `auri` server's `ask_round` tool (`hooks/hooks.json`). It searches the research
+`hook.py` is written to run on `PreToolUse` for the `auri` server's `ask_round` tool. It searches the research
 store once per question in the form. When current findings match and this session has not been shown them yet, it
 denies the call once. The deny reason is short: one line naming what to do, then each matching question's number and title with its cite lines.
 The agent weighs them by § Research before a question reaches the user in the pinned manager rules

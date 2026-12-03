@@ -167,8 +167,8 @@ Core:
 - `keySequenceTimeoutMs` — how long a key sequence waits for its next key.
 - `shell.layout` — the shell's layout.
 - `shell.activityBar.groups`, `shell.activityBar.hidden` — the activity bar's groups and the modes it hides, overriding each plugin's suggested place.
-- `plugins.disabled` — plugin ids the app does not run. Default: `agent-lines`, `usage-tab-line`,
-  `docs-session-tab`, `unity-pool`.
+- `plugins.disabled` — plugin ids the app does not run. Default: `agent-lines`, `agent-skills`,
+  `context-sources`, `usage-tab-line`, `docs-session-tab`, `unity-pool`.
 - `programs.python` — the Python the docs index and unity-pool run.
 
 By plugin:
@@ -310,10 +310,11 @@ The `auri` server offers these tools to every session, unless the row says other
 | `ask_round`                 | Sends a form and waits for the answers.                                                                                                                                                            |
 | `collect_last_round`        | Re-attaches to the open form, or returns the last finished form's answers.                                                                                                                         |
 | `pass_round`                | Pass a form another session's agent asked, which the app holds for your review, to the user in this session.                                                                                       |
-| `answer_round`              | Answer a form held for your review yourself; an item with a choice that approves an action always goes to the user.                                                                                |
+| `answer_round`              | Answer every item of a form held for your review yourself, or none; an item with a choice that approves an action always goes to the user.                                                         |
 | `release_round`             | Send the user's answers to a form you reviewed on to the asking agent, unchanged.                                                                                                                  |
 | `return_round`              | Send a form you reviewed back to the user with a callout on each item you question.                                                                                                                |
 | `set_worker_rules`          | Sets the rules every worker of this manager session carries at each process start. Answers only a manager's main agent.                                                                            |
+| `move_on`                   | Ends the hold a user's stop put on this manager session, delivering what its workers sent meanwhile in order. Answers only a manager's main agent.                                                 |
 | `list_commands`             | Lists the app's commands.                                                                                                                                                                          |
 | `run_command`               | Runs one app command by id, asking the user first when it is risky.                                                                                                                                |
 | `read_state`                | Reads the app's state slots as JSON.                                                                                                                                                               |
@@ -369,18 +370,18 @@ every manager session, and `worker-of-manager.md` in the note a worker of a mana
 ## Hooks
 
 The `auri` plugin's hooks, in `agent-plugin/hooks/hooks.json`. Each runs a Python script under
-`agent-plugin/scripts/`, always exits 0, and does nothing when the app is not reachable; the recall hook needs no
-app, only the `research` command, and does nothing without it.
+`agent-plugin/scripts/`, always exits 0, and does nothing outside the case its row names.
 
-| Event          | Matcher                                      | Script                       | What it does                                                                                      |
-| -------------- | -------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------- |
-| `PreToolUse`   | `Edit\|Write\|MultiEdit\|NotebookEdit\|Bash` | `scripts/chatroom/`          | Before an edit or a commit, names another session's claim or uncommitted edits on the same paths. |
-| `PostToolUse`  | `Edit\|Write\|MultiEdit\|NotebookEdit`       | `scripts/chatroom/`          | Reports the touched paths, and says when chatroom messages wait.                                  |
-| `PreToolUse`   | `Edit\|Write\|MultiEdit\|NotebookEdit`       | `scripts/checklist/`         | In an app session, denies the main agent's edit until the session has written its task list.      |
-| `Stop`         | —                                            | `scripts/checklist/`         | In an app session, reminds the agent after a turn that did work and left open items unchanged.    |
-| `SessionStart` | `compact`                                    | `scripts/checklist/`         | In an app session, shows the last step and checklist again after a compaction.                    |
-| `PreToolUse`   | `AskUserQuestion`                            | `scripts/ask-user-question/` | Denies the call and points the agent at the `auri` server's `ask_round` tool.                     |
-| `PreToolUse`   | `mcp__plugin_auri_auri__ask_round`           | `scripts/recall/`            | Wired with recall off; when on, denies a form once when research findings match its questions.    |
+| Event          | Matcher                                      | Script                       | What it does                                                                                                                |
+| -------------- | -------------------------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `PreToolUse`   | `Edit\|Write\|MultiEdit\|NotebookEdit\|Bash` | `scripts/chatroom/`          | Before an edit or a commit, names another session's claim or uncommitted edits on the same paths.                           |
+| `PostToolUse`  | `Edit\|Write\|MultiEdit\|NotebookEdit`       | `scripts/chatroom/`          | Reports the touched paths, and says when chatroom messages wait.                                                            |
+| `PreToolUse`   | `Edit\|Write\|MultiEdit\|NotebookEdit`       | `scripts/checklist/`         | In an app session, denies the main agent's edit until the session has written its task list.                                |
+| `Stop`         | —                                            | `scripts/checklist/`         | In an app session, reminds the agent after a turn that did work and left open items unchanged.                              |
+| `SessionStart` | `compact`                                    | `scripts/checklist/`         | In an app session, shows the last step and checklist again after a compaction.                                              |
+| `PreToolUse`   | `AskUserQuestion`                            | `scripts/ask-user-question/` | Denies the call and points the agent at the `auri` server's `ask_round` tool.                                               |
+| `PreToolUse`   | `mcp__plugin_auri_auri__ask_round`           | `scripts/look-checks/`       | Refuses a look sign-off with no reference or mock image, and an image that is missing, blank, tiny, stale or mostly margin. |
+| `PreCompact`   | —                                            | `scripts/precompact/`        | In an app session, tells the compaction summary to keep open intake ids, form rounds and look references.                   |
 
 An app session is one whose environment holds `WIGLEY_SESSION_ROW`, which the app sets on every session it starts.
 

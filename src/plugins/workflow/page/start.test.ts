@@ -501,6 +501,7 @@ describe('workflow page part', () => {
       headless: false,
       userStopped: false,
       hidesNotices: false,
+      held: null,
       ...fields,
     };
   }

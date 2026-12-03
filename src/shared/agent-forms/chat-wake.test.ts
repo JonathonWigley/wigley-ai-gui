@@ -52,7 +52,7 @@ describe('createChatFormWake', () => {
       profile: 'claude',
       reviewResult: () => Promise.resolve(3),
       isHeard: true,
-      sent: [['s1', { text: TEXT, images: [] }]],
+      sent: [['s1', { text: TEXT, images: [], byUser: true }]],
       isLogged: false,
     },
     {
@@ -60,7 +60,7 @@ describe('createChatFormWake', () => {
       profile: 'claude',
       reviewResult: () => Promise.resolve(null),
       isHeard: false,
-      sent: [['s1', { text: TEXT, images: [] }]],
+      sent: [['s1', { text: TEXT, images: [], byUser: true }]],
       isLogged: false,
     },
     {
@@ -68,7 +68,7 @@ describe('createChatFormWake', () => {
       profile: 'claude',
       reviewResult: () => Promise.reject(new Error('process gone')),
       isHeard: false,
-      sent: [['s1', { text: TEXT, images: [] }]],
+      sent: [['s1', { text: TEXT, images: [], byUser: true }]],
       isLogged: true,
     },
     {
@@ -102,7 +102,7 @@ describe('createChatFormWake', () => {
     {
       session: 'owned by chat',
       profile: 'claude',
-      expected: [['s1', { text: APPROVAL, images: [] }]],
+      expected: [['s1', { text: APPROVAL, images: [], byUser: true }]],
       isQueued: true,
     },
     {

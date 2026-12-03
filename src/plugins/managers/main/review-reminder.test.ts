@@ -74,6 +74,10 @@ function startReminder(options: { rejects?: number } = {}) {
       reminder.finished({ sessionId, how: 'rested', turn });
       await flush();
     },
+    seed: async () => {
+      reminder.seed();
+      await flush();
+    },
   };
 }
 
@@ -103,8 +107,8 @@ describe('reviewReminderText', () => {
 });
 
 describe('createReviewReminder', () => {
-  // Breaks if a reminder repeats, is missed, is lost after a failed send, names an untaken form, or reaches a worker, a
-  // demo manager or a stopped manager.
+  // Breaks if a reminder repeats, is missed, is lost after a failed send, names an untaken form, reaches a worker, a
+  // demo manager or a stopped manager, or the start's seed misses a form already held.
   it.each<{
     given: string;
     rejects?: number;
@@ -269,6 +273,28 @@ describe('createReviewReminder', () => {
         ['m', reviewReminderText([due('r1', 'w')])],
         ['n', reviewReminderText([due('r1', 'w')])],
       ],
+    },
+    {
+      given:
+        'forms held at the start: the seed reminds each manager of its taken-in forms',
+      run: async ({ held, seed }) => {
+        held.set('w', [round('r1', 9), round('r2', null)]);
+        held.set('v', [round('r3', 2, 'n'), round('r4', 2, 'd1')]);
+        await seed();
+      },
+      sent: [
+        ['m', reviewReminderText([due('r1', 'w')])],
+        ['n', reviewReminderText([due('r3', 'v')])],
+      ],
+    },
+    {
+      given: 'a seeded form, then the next turn end: no second message',
+      run: async ({ held, seed, finish }) => {
+        held.set('w', [round('r1', 4)]);
+        await seed();
+        await finish('m', 5);
+      },
+      sent: [['m', reviewReminderText([due('r1', 'w')])]],
     },
   ])(
     'reviewReminder_TurnFinished: $given',

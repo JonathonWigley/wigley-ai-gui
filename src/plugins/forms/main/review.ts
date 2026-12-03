@@ -87,7 +87,7 @@ export function handOffText(
       ...items,
       ...hand.hookLines,
       `Next: call ${ROUND_PASS_TOOL} with round_id ${hand.roundId}, or ` +
-        `${ROUND_ANSWER_TOOL} for the items you are sure of.`,
+        `${ROUND_ANSWER_TOOL} when you are sure of every item.`,
     ].join('\n');
   const full = write(['Items:', ...itemLines]);
   if (Array.from(full).length <= HAND_OFF_MAX_POINTS) {
@@ -335,7 +335,7 @@ export function createReviewHold(deps: {
         result =
           heldForm === null
             ? 'not-held'
-            : service.present(formId, heldForm.form, null, null);
+            : service.present(formId, heldForm.form, null);
       } else {
         result = service.releaseAnswers(formId);
       }
@@ -481,6 +481,7 @@ export function createReviewHold(deps: {
         .send(form.sessionId, {
           text,
           images: [],
+          byUser: true,
           notice: notice(form.formId, 'copy', title, form.form.heading),
         })
         .catch((error: unknown) =>
