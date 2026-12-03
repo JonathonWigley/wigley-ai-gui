@@ -1,6 +1,6 @@
 # 08 — Doc re-read and changelog
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · doc-only
 Wave: 3 · Depends on: 01 (re-reads the look checks), 02 (re-reads the PreCompact hook), 03 (re-reads record.py), 04 (re-reads the worker note), 05 (re-reads capture.py crop), 06, 07 (re-reads the rule id)

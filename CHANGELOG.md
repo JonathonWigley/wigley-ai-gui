@@ -6,6 +6,21 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- A form that asks the user to sign off a look is refused before it opens when its design question shows a render with no reference or mock beside it, or an image that is missing, blank, tiny, older than the session or mostly empty margin; the agent fixes the form and sends it again.
+- A PreCompact hook tells a session's compaction summary to keep its open intake ids, form rounds, look attempt counts, reference and render paths, and the workflow step.
+- `look-critic/record.py` records each look critic verdict and, in a report, joins it with the user's later answer to show how often the two agree.
+- A manager sends every look sign-off a worker holds to a fresh critic, which compares the render with its reference, and reviews a worker's plan before clear-and-make (`auri:managing-workers`).
+
+### Changed
+
+- A look sign-off shows its reference beside each render and carries a send-back choice (`auri:forms`), and an app element capture is cropped at the live window size (`auri:visuals`).
+
+### Fixed
+
+- The worker note and `auri:managing-workers` no longer say a manager can send a form back to its worker: the manager recommends the send-back choice and posts its reasons to the worker.
+
 ## 1.36.0 — 2026-12-03
 
 ### Removed

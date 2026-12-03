@@ -83,7 +83,17 @@ It appends one line to `~/.agents/wigley-forms/look-verdicts.jsonl` and prints `
 from "<worker title>"`: the number of verdicts recorded for that worker and look, this one included. The manager
 acts on that number (`SKILL.md`, A form with a look).
 
-`record.py report` joins each recorded verdict with the user's answer to the item, read from the saved round file
-`~/.agents/wigley-forms/rounds/<round id>.json`. It prints one line per verdict, then the count of rounds in which
-the critic and the user agreed: a pass the user approved, or a fail the user sent back. A round the user has not
-answered yet shows as open. Run `record.py --help` for its options.
+`record.py report` joins the recorded verdicts with the user's answer to the item, read from the saved round file
+`~/.agents/wigley-forms/rounds/<round id>.json`. It reports only the last verdict for each round and look, one line
+each: `<round> · <worker> · <look> · critic <verdict> · user <class>`. The class is:
+
+- `approved`: the user picked a choice other than a send-back
+- `rejected`: the user picked no choice or a choice that starts with `Send back`, or the manager returned the round
+  with `return_round`
+- `reviewer`: the manager or an auto answer answered the item, so it says nothing of the user
+- `open`: the round is unanswered, its file is missing, or the item has no answer or is marked not applicable
+
+The last line reads `agreed <n> of <m> answered · open <o> · reviewer <r> · skipped lines <s>`. `<m>` counts the
+`approved` and `rejected` lines. `<n>` counts the lines where the critic passed and the user approved, or the critic
+failed and the user rejected. `<s>` counts store lines that are not a JSON object. Run `record.py --help` for its
+options.
