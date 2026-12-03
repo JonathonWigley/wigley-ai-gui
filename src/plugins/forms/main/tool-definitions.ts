@@ -214,7 +214,7 @@ const REVIEW_INDEX_SCHEMA = {
   description: "The item's 1-based number within its kind.",
 };
 
-// The review tools' changed recommendations. Built on each call, since
+// pass_round's changed recommendations. Built on each call, since
 // recommend_action's text follows the registered origins.
 function reviewItemsSchema(): Record<string, unknown> {
   return {

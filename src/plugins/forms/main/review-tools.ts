@@ -63,7 +63,7 @@ const ANSWER_ENTRY_FIELDS = [
   'notes',
 ] as const;
 
-// Both tools' arguments after `readReviewArgs`.
+// pass_round's arguments after `readReviewArgs`.
 interface ReviewArgs {
   roundId: string;
   items: ReviewedItem[];
