@@ -3695,19 +3695,40 @@ describe('notices', () => {
     expect(shownEntry(entry, hides)).toEqual(expected);
   });
 
-  it('notices_HiddenEntryReplyStillDraws', () => {
+  // Breaks if a turn notices alone started draws its steps, reply or end on a row that hides notices.
+  it('notices_WorkerWokenTurn_DrawsNothing', () => {
     const { list, put } = setUpList(activityShown());
     list.setHidesNotices(true);
+    put(userText('u0', 'hi'));
+    put(result('r0'));
+    const slotsBefore = drawnSlots(list.element).length;
 
-    [noticeEntry('u1', 'tests pass'), tool('t1'), assistant('done')].forEach(
-      put,
-    );
+    [
+      noticeEntry('u1', 'tests pass'),
+      tool('t1'),
+      assistant('done'),
+      result('r1'),
+    ].forEach(put);
 
-    expect(slotClasses(list.element)).toEqual([
-      'chat-entry-slot chat-activity-slot',
-      'chat-entry-slot chat-step-slot hidden',
-      'chat-entry-slot is-cursor',
-    ]);
+    expect(drawnSlots(list.element)).toHaveLength(slotsBefore);
+  });
+
+  // Breaks if a message of the user's joining a worker-woken turn leaves the manager's reply before it undrawn.
+  it('notices_UserJoinsAWorkerWokenTurn_DrawsTheTurn', () => {
+    const { drawn, shown } = recordingUsers();
+    const { list, put } = setUpList(shown);
+    list.setHidesNotices(true);
+    put(noticeEntry('u1', 'tests pass'));
+    put(assistantText('a1', 'noted'));
+    const slotsBefore = drawnSlots(list.element).length;
+
+    put(userText('u2', 'wait'));
+
+    expect({
+      slotsBefore,
+      slotsAfter: drawnSlots(list.element).length,
+      users: [...drawn.keys()],
+    }).toEqual({ slotsBefore: 0, slotsAfter: 2, users: ['u2'] });
   });
 
   it('notices_RestartRebuild_StaysHidden', () => {

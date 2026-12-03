@@ -89,7 +89,8 @@ export interface InitiativesInput {
 // `result`, `stopped` or `note`), whether that kind warns (`question` and `blocker`), its summary as `text` (`''` for
 // none), `time` the local `HH:MM` and `day` the day line it falls under (`Today`, `Yesterday`, else `Dec 1`).
 // `workerRowId` is the row of the manager's first worker, in the side bar's order, whose title is `from`, null when
-// none is.
+// none is. `reply` is the manager's reply in the turn this message started with no message of the user's, which its
+// chat draws nothing of; null for none.
 export interface WorkerChatMessage {
   id: string;
   takenIn: boolean;
@@ -100,6 +101,7 @@ export interface WorkerChatMessage {
   time: string;
   day: string;
   workerRowId: string | null;
+  reply: string | null;
 }
 
 // The worker chat: the messages shown, oldest first, and `earlier` how many older ones are held back. `firstNotTakenIn`

@@ -57,6 +57,10 @@ The user wants to know what got done and what it needs from them, not how you an
   report from the user's view of your chat; only your agent reads them. So anything in one of them that the user
   must know — a blocker only the user can clear, a result the user asked for, a risk — goes into your own reply or
   your own form, in words the user can read without the message.
+- **A turn that only workers' messages started draws nothing in your chat.** Your reply in it shows only in the
+  side pane's Worker chat, under the message that started the turn, which the user opens when they choose. So
+  in such a turn, what the user must know or act on goes in a form, which reaches the user and marks your row;
+  a reply alone reaches no one. A turn that a message of the user's started or joined draws as usual.
 
 ## Becoming a manager
 

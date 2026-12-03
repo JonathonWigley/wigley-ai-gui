@@ -369,7 +369,9 @@ export interface ChatSessionInfo {
   // row restored at app start included. Not saved.
   userStopped: boolean;
   // Some `addNoticeHiding` reader still registered says the row hides
-  // notices: its page draws no notice block. Not saved.
+  // notices: its page draws no notice block and nothing of a harness turn
+  // notices alone started (`notice-turns.ts`), and such a turn's end marks
+  // nothing. Not saved.
   hidesNotices: boolean;
 }
 
@@ -698,6 +700,9 @@ export type HistoryLoad =
 // row's turns in this app run from 1, each crossing of a process counted once:
 // a replay counts only its crossings past those already counted for that
 // process, and `turnFinished` carries the number of the turn it ends; a working stretch with no idle between harness turns is one turn.
+// `turnFinished`'s `noticesOnly` is true when every harness turn since the
+// row's last turn end that took in a message took in notices alone, and one
+// did (`notice-turns.ts`): no message of the user's or another sender's text.
 // `agentEvent`'s `turnStarted` and `turnEnded` report the harness stream
 // instead, replays included. A listener reading `chatSessionSlot` finds the new
 // `activity` and a current `activeTime`.
@@ -753,7 +758,12 @@ export interface ChatMainEvents extends EventShape {
   sessionArchived: { hostSessionId: string; archived: boolean };
   messageSent: { sessionId: string; entryId: string };
   turnStarted: { sessionId: string; turn: number };
-  turnFinished: { sessionId: string; how: 'idle' | 'rested'; turn: number };
+  turnFinished: {
+    sessionId: string;
+    how: 'idle' | 'rested';
+    turn: number;
+    noticesOnly: boolean;
+  };
   noticeSent: { sessionId: string; notice: MessageNotice };
   noticeTakenIn: { sessionId: string; noticeId: string };
 }
