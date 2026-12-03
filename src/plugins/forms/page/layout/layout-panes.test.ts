@@ -889,6 +889,18 @@ describe('tab strip', () => {
     ]);
   });
 
+  it('tabStrip_Draw_ScrollsOnlyTheActiveTabIntoView', () => {
+    const scrolled = vi.spyOn(FakeElement.prototype, 'scrollIntoView');
+
+    const { tabs } = drawTabs();
+
+    expect(scrolled.mock.contexts).toEqual([tabs[1]]);
+    expect(scrolled).toHaveBeenCalledWith({
+      block: 'nearest',
+      inline: 'nearest',
+    });
+  });
+
   it('tabStrip_TabClick_RunsSelectFormWithItsFormId', () => {
     const { tabs, run } = drawTabs();
 

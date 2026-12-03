@@ -343,6 +343,7 @@ const FORM_EDGE_SCOPES = [formsScope('forms'), formsScope('review')];
 // drawPart with the picked layout's `tabStrip`, or with `default`'s when the
 // pick lacks it or its strip throws. Each tab is marked `is-active` when its
 // input says so, and runs `forms.selectForm` with its form's id on a click.
+// The active tab is scrolled into view each time the strip draws.
 // `dispose` disposes the anchors and mounts it made and leaves its element in
 // place; its `noTargets` is always empty, as the edges always have a form to
 // move to.
@@ -369,6 +370,7 @@ export function drawTabStrip(
           formsScope('forms'),
         ),
       );
+      let activeTab: HTMLElement | undefined;
       const kit: TabStripKit = {
         ...base,
         tab(tabParent, tab) {
@@ -387,6 +389,9 @@ export function drawTabStrip(
             node.append(element('span', 'form-tab-sender', tab.sender));
           }
           tabParent.append(node);
+          if (tab.active) {
+            activeTab = node;
+          }
           return node;
         },
         formEdge: (edgeParent, side) => {
@@ -404,6 +409,7 @@ export function drawTabStrip(
         (tabStrip(stripParent, input, kit) as LayoutPane | undefined)?.element,
         'tabStrip',
       );
+      activeTab?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       return { element: strip, noTargets: [] };
     },
     log: deps.log,
