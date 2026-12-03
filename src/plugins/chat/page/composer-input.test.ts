@@ -111,6 +111,7 @@ describe('composerInputOf', () => {
           controls: [EFFORT],
           repo: 'clone',
           branch: 'main',
+          chatOnly: false,
         },
         isBoxFocused,
       });
@@ -132,6 +133,7 @@ describe('composerInputOf', () => {
             role: 'effort',
           },
         ],
+        chatOnly: false,
       });
     },
   );
@@ -173,6 +175,7 @@ describe('composerInputOf', () => {
           controls,
           repo: 'clone',
           branch: null,
+          chatOnly: false,
         },
         isBoxFocused: false,
       });

@@ -924,10 +924,16 @@ const layout = {
     };
   },
   // The glass panel: other plugins' parts, the working slot, the attached
-  // images, the box, then the status line.
-  composer(parent, _input, kit) {
+  // images, the box, then the status line; on a chat-only row the attached
+  // images and the box alone.
+  composer(parent, input, kit) {
     const panel = kit.floatingPanel(parent);
     panel.classList.add('chat-composer');
+    if (input.chatOnly) {
+      kit.attachments(panel);
+      kit.box(panel);
+      return { element: panel };
+    }
     kit.contributedParts(panel);
     kit.working(panel);
     kit.attachments(panel);

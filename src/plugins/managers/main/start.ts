@@ -118,7 +118,7 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 // included, runs one at a time after the file's load, so none lands on the empty state and is lost to the load, and a
 // file it cannot read is never written in that run. The demo step's managers and links replace the real ones in the
 // slot and the presenter route until the step ends, never in the file: a close, the prune, a stop report, a link
-// note, the exemptions, notice hiding, notifications, the forms send rule and the review reminder act on the real
+// note, the exemptions, the chat-only rows, notifications, the forms send rule and the review reminder act on the real
 // state only, and a page call naming a demo row is refused. Each real manager and each demo manager is on the Manager
 // flow base, a demo manager's with no initiatives, its stage read from the row's top activity in `sessions.activity`
 // among the rest, set only when it changed and taken off when the row stops being a manager or the part stops. A
@@ -204,10 +204,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       });
     });
 
-    // Every real manager's chat draws no notice; `publish` re-asks each row.
-    const noticeHiding = chat.addNoticeHiding(({ rowId }) =>
-      isRealManager(rowId),
-    );
+    // Every real manager's row is chat-only; `publish` re-asks each row.
+    const chatOnly = chat.addChatOnly(({ rowId }) => isRealManager(rowId));
 
     const linkNotes = createLinkNotes({
       chat,
@@ -357,7 +355,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       rememberTitles();
       publishInitiatives();
       setBases();
-      noticeHiding.changed();
+      chatOnly.changed();
     };
 
     const saveFile = (): void => {
@@ -884,7 +882,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         initiativesWatch.dispose();
         controlsHeard.dispose();
         rowInstructions.dispose();
-        noticeHiding.dispose();
+        chatOnly.dispose();
         linkNotes.dispose();
         reminder.dispose();
         await changes.settled();

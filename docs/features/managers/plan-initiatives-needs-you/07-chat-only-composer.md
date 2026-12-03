@@ -1,6 +1,6 @@
 # 07 — Chat-only rows: the manager's composer
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: hard · renames a chat contract seam across plugins and reshapes the composer's layout contract
 Wave: 3 · Depends on: 03 (both modify `CHANGELOG.md`), 04 (both modify `src/plugins/managers/main/start.test.ts` and

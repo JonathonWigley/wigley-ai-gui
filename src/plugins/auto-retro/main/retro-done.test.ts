@@ -31,7 +31,7 @@ function info(
     worktrees: [],
     headless: false,
     userStopped: false,
-    hidesNotices: false,
+    chatOnly: false,
   };
 }
 

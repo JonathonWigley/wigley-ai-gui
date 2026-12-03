@@ -142,7 +142,7 @@ type RowReader = Parameters<ChatMainExports['addRowInstructions']>[0];
 
 type PrefixReader = Parameters<ChatMainExports['addSendPrefix']>[0];
 
-type HidingReader = Parameters<ChatMainExports['addNoticeHiding']>[0];
+type ChatOnlyReader = Parameters<ChatMainExports['addChatOnly']>[0];
 
 const flush = () => new Promise<void>((settle) => setImmediate(settle));
 
@@ -235,7 +235,7 @@ interface PartOptions {
 // `presenterOf` from the last route and records each tool contribution for `callTool`, and a fake chat whose
 // `restored()` settles at `restored.resolve()`, whose `sendIntoTurn` records each message and joins the turn, whose
 // `pickControl` records each call in `picks`, whose row readers `rowNote` asks, whose send prefix readers
-// `sendPrefix` asks, whose notice hiding readers `hides` asks, counting each `changed()` in `hidingChanges`, and a fake
+// `sendPrefix` asks, whose chat-only readers `isChatOnly` asks, counting each `changed()` in `chatOnlyChanges`, and a fake
 // agent-commands that holds each exemption added until its registration's dispose, and a fake workflow that records
 // each `setBase` call in `baseCalls`, and a fake forms that records each `sendsAtOnce` rule in `atOnceRules`, with
 // whether its registration was disposed. `riskyReason` asks them in the order added, the first reason winning. Both `changed()` counts start at 0 after a restart.
@@ -254,8 +254,8 @@ async function startPart(options: PartOptions = {}) {
   const exemptions: RiskyExemption[] = [];
   const readers: RowReader[] = [];
   const prefixReaders: PrefixReader[] = [];
-  const hidingReaders: HidingReader[] = [];
-  let hidingChanges = 0;
+  const chatOnlyReaders: ChatOnlyReader[] = [];
+  let chatOnlyChanges = 0;
   const contributed: {
     tools: ToolDefinition[];
     start: (session: AgentSession) => ToolSession;
@@ -334,14 +334,14 @@ async function startPart(options: PartOptions = {}) {
                 },
               });
             },
-            addNoticeHiding(read: HidingReader) {
-              hidingReaders.push(read);
+            addChatOnly(read: ChatOnlyReader) {
+              chatOnlyReaders.push(read);
               return consumer.track({
                 changed: () => {
-                  hidingChanges++;
+                  chatOnlyChanges++;
                 },
                 dispose: () => {
-                  hidingReaders.splice(hidingReaders.indexOf(read), 1);
+                  chatOnlyReaders.splice(chatOnlyReaders.indexOf(read), 1);
                 },
               });
             },
@@ -407,7 +407,7 @@ async function startPart(options: PartOptions = {}) {
     }
     await harness.restart();
     changes = 0;
-    hidingChanges = 0;
+    chatOnlyChanges = 0;
   }
   const slot = harness.state.read(managersStateSlot, 'test');
   const notificationsSlot = harness.state.read(
@@ -445,9 +445,9 @@ async function startPart(options: PartOptions = {}) {
     atOnceRules,
     slot: () => slot.get(),
     notifications: () => Object.fromEntries(notificationsSlot.all()),
-    // Whether some live hiding reader hides the row's notices.
-    hides: (rowId: string) => hidingReaders.some((read) => read({ rowId })),
-    hidingChanges: () => hidingChanges,
+    // Whether some live chat-only reader marks the row.
+    isChatOnly: (rowId: string) => chatOnlyReaders.some((read) => read({ rowId })),
+    chatOnlyChanges: () => chatOnlyChanges,
     rowNote: (row: { rowId: string; startedBy: string | null }) => {
       const read = readers.at(-1);
       if (read === undefined) {
@@ -1355,33 +1355,33 @@ describe('managersMainPart', () => {
     }).toEqual({ slot: row.slot, saved: row.saved });
   });
 
-  // Breaks if a manager's chat shows notices, a worker's or a demo manager's hides them, an untag keeps hiding, or a
+  // Breaks if a manager's row is not chat-only, a worker's or a demo manager's is, an untag keeps it chat-only, or a
   // publish leaves chat's answers stale.
-  it('noticeHiding_FollowsTheManagers', async () => {
+  it('chatOnly_FollowsTheManagers', async () => {
     const part = await startPart({
       rows: [...ROWS, ...DEMO_ROWS],
       file: JSON.stringify(LINKED),
     });
     await flush();
     const loaded = {
-      m: part.hides('m'),
-      w: part.hides('w'),
-      changed: part.hidingChanges() > 0,
+      m: part.isChatOnly('m'),
+      w: part.isChatOnly('w'),
+      changed: part.chatOnlyChanges() > 0,
     };
 
-    let changes = part.hidingChanges();
+    let changes = part.chatOnlyChanges();
     const stage = await part.enterDemo();
     const inDemo = {
-      d1: part.hides('d1'),
-      changed: part.hidingChanges() > changes,
+      d1: part.isChatOnly('d1'),
+      changed: part.chatOnlyChanges() > changes,
     };
     stage.dispose();
 
-    changes = part.hidingChanges();
+    changes = part.chatOnlyChanges();
     await part.call('toggleManager', 'm');
     const untagged = {
-      m: part.hides('m'),
-      changed: part.hidingChanges() > changes,
+      m: part.isChatOnly('m'),
+      changed: part.chatOnlyChanges() > changes,
     };
 
     expect({ loaded, inDemo, untagged }).toEqual({

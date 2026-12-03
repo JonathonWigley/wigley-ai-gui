@@ -499,7 +499,7 @@ function chatHeld(sessionId: string, profile: string): ChatSessionInfo {
     worktrees: [],
     headless: false,
     userStopped: false,
-    hidesNotices: false,
+    chatOnly: false,
   };
 }
 

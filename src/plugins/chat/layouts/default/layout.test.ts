@@ -1657,6 +1657,7 @@ describe('default chat layout surfaces', () => {
         role: 'permissionMode',
       },
     ],
+    chatOnly: false,
   };
 
   it('rowClock_Default_UpdateChangesTextAndRunningInPlace', () => {
@@ -1680,20 +1681,22 @@ describe('default chat layout surfaces', () => {
     expect(clock.classList.contains('is-running')).toBe(true);
   });
 
-  it('composer_Default_PlacesEachSlotOnce', () => {
+  // Breaks if a slot is placed twice or out of order, or a chat-only row's composer draws more than the images and box.
+  it.each([
+    {
+      row: 'full',
+      chatOnly: false,
+      slots: ['contributedParts', 'working', 'attachments', 'box', 'statusLine'],
+    },
+    { row: 'chat-only', chatOnly: true, slots: ['attachments', 'box'] },
+  ])('composer_Default_PlacesEachSlotOnce ($row)', ({ chatOnly, slots }) => {
     const { kit } = fakeSurfaceKit();
 
-    const view = drawSurface('composer', composerInput, kit);
+    const view = drawSurface('composer', { ...composerInput, chatOnly }, kit);
 
     const panel = asFake(view.element);
     expect(panel.dataset.part).toBe('floatingPanel');
-    expect(describeChildren(panel)).toEqual([
-      'contributedParts',
-      'working',
-      'attachments',
-      'box',
-      'statusLine',
-    ]);
+    expect(describeChildren(panel)).toEqual(slots);
   });
 
   it.each<{ name: SurfacePart; text: string }>([

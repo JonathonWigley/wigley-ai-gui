@@ -630,7 +630,7 @@ interview on 2026-10-23; this file is the record of both.
   stretch that mixed in another message still hands on the reply its hidden turns held.
 - **Turn finished**: when the window is not focused or the session is not on screen, the row is marked, with no
   system notification. A row launched `unattended` is not marked: nobody waits on it, and neither is a turn that
-  notices alone started on a row that hides notices, since its chat drew nothing of it.
+  notices alone started on a chat-only row, since its chat drew nothing of it.
 - **Slash completion**: typing `/` at the start of the box offers the app slash commands and the session's commands
   and skills (§ Agent harness seam, Commands), and Tab accepts. The typed word fuzzy-matches each command's name
   and aliases through the app's fuzzy matcher (fzf), best match first; with text typed, the completion hands the

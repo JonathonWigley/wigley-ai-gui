@@ -83,7 +83,7 @@ export interface PoolProviderHandle extends Disposable {
 
 // `changed()` says the reader's answers changed, so chat asks it about every
 // row again; `dispose` removes the reader.
-export interface NoticeHidingHandle extends Disposable {
+export interface ChatOnlyHandle extends Disposable {
   changed(): void;
 }
 
@@ -368,11 +368,11 @@ export interface ChatSessionInfo {
   // exit until the row's next process starts. False for every other rest, a
   // row restored at app start included. Not saved.
   userStopped: boolean;
-  // Some `addNoticeHiding` reader still registered says the row hides
-  // notices: its page draws no notice block and nothing of a harness turn
-  // notices alone started (`notice-turns.ts`), and such a turn's end marks
-  // nothing. Not saved.
-  hidesNotices: boolean;
+  // Some `addChatOnly` reader still registered says the row is chat-only: its
+  // page draws no notice block and nothing of a harness turn notices alone
+  // started (`notice-turns.ts`), such a turn's end marks nothing, and its
+  // composer is the attachments and the box alone. Not saved.
+  chatOnly: boolean;
 }
 
 // What the slots add up to for one session.
@@ -704,7 +704,7 @@ export type HistoryLoad =
 // row's last turn end that took in a message is one notices alone started, and
 // one is (`notice-turns.ts`): no message of the user's or another sender's text.
 // `noticeTurnReply` is the main agent's last text in those of the turns that
-// notices alone started, trimmed, or null: what a row that hides notices drew
+// notices alone started, trimmed, or null: what a chat-only row drew
 // nothing of, though the turns since that end mixed in another message.
 // `agentEvent`'s `turnStarted` and `turnEnded` report the harness stream
 // instead, replays included. A listener reading `chatSessionSlot` finds the new
@@ -956,14 +956,14 @@ export interface ChatMainExports {
   addSendPrefix(
     read: (row: { rowId: string }) => SendPrefix | null,
   ): Disposable;
-  // A row hides notices (`ChatSessionInfo.hidesNotices`) while any reader
-  // still registered returns true for it. Chat asks at the row's open, at each
+  // A row is chat-only (`ChatSessionInfo.chatOnly`: no notices, a bare
+  // composer) while any reader still registered returns true for it. Chat asks at the row's open, at each
   // registration, at a handle's `changed()` and at its `dispose`; `changed()`
   // after `dispose` does nothing. A reader that throws is logged and counts as
   // false.
-  addNoticeHiding(
+  addChatOnly(
     read: (row: { rowId: string }) => boolean,
-  ): NoticeHidingHandle;
+  ): ChatOnlyHandle;
   // Tells chat the sender owes the row `notice` through a send prefix:
   // `noticeSent` fires now. Logs and does nothing for a session chat does not
   // hold.

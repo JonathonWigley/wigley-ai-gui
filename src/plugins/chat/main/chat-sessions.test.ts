@@ -352,7 +352,7 @@ function keptSessionInfo(rowId: string): ChatSessionInfo {
     worktrees: [],
     headless: false,
     userStopped: false,
-    hidesNotices: false,
+    chatOnly: false,
   };
 }
 
@@ -1023,7 +1023,7 @@ describe('createChatSessions', () => {
         worktrees: [],
         headless: false,
         userStopped: false,
-        hidesNotices: false,
+        chatOnly: false,
       },
     ]);
     expect(test.sent('sessionRunning')).toEqual([{ sessionId: ROW_ID }]);
@@ -2301,10 +2301,10 @@ describe('createChatSessions', () => {
     expect(test.marked).toEqual([ROW_ID]);
   });
 
-  // Breaks if a turn notices alone started is not reported as such, or still marks a row that hides notices.
+  // Breaks if a turn notices alone started is not reported as such, or still marks a chat-only row.
   it.each([
     {
-      given: 'a notice turn on a row that hides notices',
+      given: 'a notice turn on a chat-only row',
       text: frameNotice({ from: 'Docs audit', kind: 'stopped' }, 'done'),
       hides: true,
       noticesOnly: true,
@@ -2312,7 +2312,7 @@ describe('createChatSessions', () => {
       marked: [] as string[],
     },
     {
-      given: 'a notice turn on a row that shows notices',
+      given: 'a notice turn on a full row',
       text: frameNotice({ from: 'Docs audit', kind: 'stopped' }, 'done'),
       hides: false,
       noticesOnly: true,
@@ -2320,7 +2320,7 @@ describe('createChatSessions', () => {
       marked: [ROW_ID],
     },
     {
-      given: "the user's turn on a row that hides notices",
+      given: "the user's turn on a chat-only row",
       text: 'go on',
       hides: true,
       noticesOnly: false,
@@ -2331,7 +2331,7 @@ describe('createChatSessions', () => {
     'turnFinished_NoticeTurn_ReportsItAndMarksByTheRow ($given)',
     async ({ text, hides, noticesOnly, reply, marked }) => {
       const test = await started();
-      test.chat.addNoticeHiding(() => hides);
+      test.chat.addChatOnly(() => hides);
       test.setFocused(false);
 
       test.activity('working');
@@ -10150,7 +10150,7 @@ describe('createChatSessions notices', () => {
       profile: 'personal',
     });
 
-  // Breaks if `hidesNotices` goes stale after `changed()` or `dispose`, or a
+  // Breaks if `chatOnly` goes stale after `changed()` or `dispose`, or a
   // row opened or restored later misses the readers.
   it.each<{
     given: string;
@@ -10164,10 +10164,10 @@ describe('createChatSessions notices', () => {
       hides: [false],
     },
     {
-      given: 'a reader hiding the row',
+      given: 'a reader marking the row',
       act: (test) => {
         startRow(test);
-        test.chat.addNoticeHiding(() => true);
+        test.chat.addChatOnly(() => true);
       },
       hides: [true],
     },
@@ -10175,20 +10175,20 @@ describe('createChatSessions notices', () => {
       given: 'a reader that throws',
       act: (test) => {
         startRow(test);
-        test.chat.addNoticeHiding(() => {
+        test.chat.addChatOnly(() => {
           throw new Error('state gone');
         });
       },
       hides: [false],
-      logged: 'notice hiding reader threw: state gone',
+      logged: 'chat-only reader threw: state gone',
     },
     {
       given: "changed() once the reader's answer flips",
       act: (test) => {
         startRow(test);
-        let isHiding = false;
-        const handle = test.chat.addNoticeHiding(() => isHiding);
-        isHiding = true;
+        let isChatOnly = false;
+        const handle = test.chat.addChatOnly(() => isChatOnly);
+        isChatOnly = true;
         handle.changed();
       },
       hides: [true],
@@ -10197,7 +10197,7 @@ describe('createChatSessions notices', () => {
       given: 'dispose',
       act: (test) => {
         startRow(test);
-        test.chat.addNoticeHiding(() => true).dispose();
+        test.chat.addChatOnly(() => true).dispose();
       },
       hides: [false],
     },
@@ -10205,7 +10205,7 @@ describe('createChatSessions notices', () => {
       given: 'changed() after dispose',
       act: (test) => {
         startRow(test);
-        const handle = test.chat.addNoticeHiding(() => true);
+        const handle = test.chat.addChatOnly(() => true);
         handle.dispose();
         handle.changed();
       },
@@ -10214,7 +10214,7 @@ describe('createChatSessions notices', () => {
     {
       given: 'a row opened after the registration',
       act: (test) => {
-        test.chat.addNoticeHiding(({ rowId }) => rowId === ROW_ID);
+        test.chat.addChatOnly(({ rowId }) => rowId === ROW_ID);
         startRow(test);
       },
       hides: [true],
@@ -10222,7 +10222,7 @@ describe('createChatSessions notices', () => {
     {
       given: 'a row restored after the registration',
       act: (test) => {
-        test.chat.addNoticeHiding(() => true);
+        test.chat.addChatOnly(() => true);
         test.chat.restore(
           { sessions: [record('host-a')], selectedHostSessionId: null },
           [],
@@ -10230,13 +10230,13 @@ describe('createChatSessions notices', () => {
       },
       hides: [true],
     },
-  ])('noticeHiding_ReadersAndChanged: $given', async (row) => {
+  ])('chatOnly_ReadersAndChanged: $given', async (row) => {
     const test = setUp();
 
     row.act(test);
     await flush();
 
-    const hides = test.chat.sessions().map((session) => session.hidesNotices);
+    const hides = test.chat.sessions().map((session) => session.chatOnly);
     expect(hides).toEqual(row.hides);
     if (row.logged !== undefined) {
       expect(test.logged).toContain(row.logged);

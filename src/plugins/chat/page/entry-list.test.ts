@@ -1563,7 +1563,7 @@ describe('pending rows', () => {
 
   it('pending_NoticeOnAHidingList_DrawsNoRow', () => {
     const { list, put } = setUpList(defaultShown());
-    list.setHidesNotices(true);
+    list.setChatOnly(true);
     put(user('u1'));
 
     list.setQueued([
@@ -3695,10 +3695,10 @@ describe('notices', () => {
     expect(shownEntry(entry, hides)).toEqual(expected);
   });
 
-  // Breaks if a turn notices alone started draws its steps, reply or end on a row that hides notices.
+  // Breaks if a turn notices alone started draws its steps, reply or end on a chat-only row.
   it('notices_WorkerWokenTurn_DrawsNothing', () => {
     const { list, put } = setUpList(activityShown());
-    list.setHidesNotices(true);
+    list.setChatOnly(true);
     put(userText('u0', 'hi'));
     put(result('r0'));
     const slotsBefore = drawnSlots(list.element).length;
@@ -3738,7 +3738,7 @@ describe('notices', () => {
     'notices_WorkerWokenTurn_DrawsWhatItMust ($given)',
     ({ entries, added }) => {
       const { list, put } = setUpList(activityShown());
-      list.setHidesNotices(true);
+      list.setChatOnly(true);
       put(userText('u0', 'hi'));
       put(result('r0'));
       const slotsBefore = drawnSlots(list.element).length;
@@ -3753,7 +3753,7 @@ describe('notices', () => {
   it('notices_UserJoinsAWorkerWokenTurn_DrawsTheTurn', () => {
     const { drawn, shown } = recordingUsers();
     const { list, put } = setUpList(shown);
-    list.setHidesNotices(true);
+    list.setChatOnly(true);
     put(noticeEntry('u1', 'tests pass'));
     put(assistantText('a1', 'noted'));
     const slotsBefore = drawnSlots(list.element).length;
@@ -3770,7 +3770,7 @@ describe('notices', () => {
   it('notices_RestartRebuild_StaysHidden', () => {
     const { drawn, shown } = recordingUsers();
     const { list } = setUpList(shown);
-    list.setHidesNotices(true);
+    list.setChatOnly(true);
 
     list.rebuild([
       noticeEntry('history-1', 'worker b is done'),
@@ -3783,15 +3783,15 @@ describe('notices', () => {
     expect(drawnSlots(list.element)).toHaveLength(3);
   });
 
-  it('notices_SetHidesNoticesRebuilds', () => {
+  it('notices_SetChatOnlyRebuilds', () => {
     const { list, put } = setUpList(defaultShown());
     put(userText('u1', 'hi'));
     put(noticeEntry('u2', 'tests pass'));
     const counts = [drawnSlots(list.element).length];
 
-    list.setHidesNotices(true);
+    list.setChatOnly(true);
     counts.push(drawnSlots(list.element).length);
-    list.setHidesNotices(false);
+    list.setChatOnly(false);
     counts.push(drawnSlots(list.element).length);
 
     expect(counts).toEqual([2, 1, 2]);
@@ -3799,7 +3799,7 @@ describe('notices', () => {
 
   it('notices_ReceivedOnLatestDrawn', () => {
     const { list, put } = setUpList(defaultShown());
-    list.setHidesNotices(true);
+    list.setChatOnly(true);
 
     put(delivered('u1', 'received'));
     put(noticeEntry('u2', 'tests pass', { delivery: 'received' }));

@@ -407,6 +407,9 @@ export interface ComposerInput {
   modelEffort: ModelEffortInput | null;
   // Every other control, in the order the session declares them.
   controls: ComposerControlInput[];
+  // The row is chat-only (a manager's): the kit places no composer part, and its working and status line slots stay
+  // empty, so the composer is the attachments and the box alone.
+  chatOnly: boolean;
 }
 // The composer's pieces. Each slot and the box mounts once per draw: a second call throws `<part> placed twice`, and
 // the composer draws with `default`. A composer that leaves the box out gets it at the end of its element, and the
@@ -417,7 +420,8 @@ export interface ComposerKit extends BaseKit {
   // The message box frame, its editor inside.
   box(parent: HTMLElement): HTMLElement;
   // The slot the `workingLine` part draws into: the activity line. The app hides it while there is nothing to show, and
-  // the default stylesheet while the session hub is visible. A composer that leaves it out gets it just above the box.
+  // the default stylesheet while the session hub is visible. A composer that leaves it out gets it just above the box,
+  // but on a chat-only row.
   working(parent: HTMLElement): HTMLElement;
   // The slot the `attachments` part draws into; the app hides it while no image is attached.
   attachments(parent: HTMLElement): HTMLElement;

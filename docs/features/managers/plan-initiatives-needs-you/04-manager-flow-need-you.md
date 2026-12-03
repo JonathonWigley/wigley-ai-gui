@@ -1,6 +1,6 @@
 # 04 — Manager flow need-you count
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · a rename tsc checks end to end, following `FlowBase.open`'s existing path
 Wave: 2 · Depends on: 02
@@ -47,3 +47,5 @@ Done when: `npm run typecheck` passes once 03 has landed too; the test gate runs
 Commit:    one commit for the group.
 
 ## Proof
+
+Commit 7f0f16816 · proof: diff read: FlowBase.needYou, base.needYou template, managerBase needYouCount present; wave 2 tsc passed · concerns: workflow/layouts/default/layout.test.ts keeps opaque ' · 2 open' progress strings

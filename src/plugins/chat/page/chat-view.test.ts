@@ -15,6 +15,7 @@ import type {
 import type { AgentCommand, ChatEntry } from '../../../contracts/agent';
 import { coreAgentHarnessesSlot } from '../../../contracts/core-state';
 import { NO_ACTIVE_TIME } from '../../../shared/active-time';
+import { fakeTimers } from '../../../shared/fake-timers.test-support';
 import { uiStateOver } from '../../../shared/fake-ui-state.test-support';
 import { createSlotStore } from '../../../shared/state/slot-store';
 import {
@@ -131,7 +132,7 @@ function stateOf(
     worktrees: [],
     headless: false,
     userStopped: false,
-    hidesNotices: false,
+    chatOnly: false,
     compaction: null,
     ...overrides,
   };
@@ -177,6 +178,9 @@ const returnedTwo: ReturnedMessage = {
 // does not name and undefined for a row not yet arrived; `rowAdded` sets a
 // row's owner and tells the view the row arrived. `addTabs` records each
 // `addTab` session id and `otherShown.count` each `otherSessionShown` call.
+// `clockNow.value` is the clock's time, 5000 until set; `runTimersAfter` runs
+// the view's timers armed for that many ms; `type` sets the box's text as the
+// user's typing does, reporting `changed`.
 function mounted(
   firstActiveTimeListener: (
     sessionId: string,
@@ -194,6 +198,9 @@ function mounted(
   const toasts: [string, string][] = [];
   const activities: (string | undefined)[] = [];
   const box = { text: null as string | null };
+  const boxEvents = { current: null as EditorEvents | null };
+  const clockNow = { value: 5000 };
+  const viewTimers = fakeTimers();
   const boxDestroy = { error: null as Error | null };
   const tab = { element: null as FakeElement | null };
   const tabElements = new Map<string, FakeElement>();
@@ -354,6 +361,7 @@ function mounted(
     editor: {
       create(_element: HTMLElement, _text: string, events: EditorEvents) {
         box.text = '';
+        boxEvents.current = events;
         return {
           text: () => box.text,
           setText: (next: string) => {
@@ -432,8 +440,8 @@ function mounted(
     run: noEvent,
     runKey: (key: CommandKey<unknown>, arg: unknown) =>
       keyRuns.push([key.id, arg]),
-    clock: { now: () => 5000 },
-    timers: { set: () => 0, clear: noEvent },
+    clock: { now: () => clockNow.value },
+    timers: viewTimers.timers,
     drops: { addTarget: () => ({ dispose: noEvent }) },
     placeOf: () => ({
       saved: undefined,
@@ -495,6 +503,12 @@ function mounted(
     },
     box,
     boxDestroy,
+    clockNow,
+    runTimersAfter: viewTimers.runAfter,
+    type(text: string) {
+      box.text = text;
+      boxEvents.current?.changed(text);
+    },
     tab,
     tabElements,
     layouts,
@@ -1126,6 +1140,119 @@ describe('mountChatView compaction', () => {
       ).toBe(isIndicatorIdle);
     },
   );
+});
+
+describe('mountChatView chat-only rows', () => {
+  beforeEach(() => installFakeDom((name, value) => vi.stubGlobal(name, value)));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // Breaks if a tag or untag leaves the composer as last drawn.
+  it('chatOnly_Change_RedrawsTheComposer', () => {
+    const view = mounted();
+    view.composerParts.add({ id: 'strip', order: 10, build: () => ({}) });
+    view.pageLoad([stateOf([], { running: true })]);
+    const root = view.tab.element as FakeElement;
+    const drawn = () => ({
+      parts: findAll(root, 'chat-composer-part').length,
+      statusLines: findAll(root, 'chat-status-line').length,
+    });
+
+    const full = drawn();
+    view.setInfo('row-1', { chatOnly: true });
+    const chatOnly = drawn();
+    view.setInfo('row-1', { chatOnly: false });
+    const untagged = drawn();
+
+    expect({ full, chatOnly, untagged }).toEqual({
+      full: { parts: 1, statusLines: 1 },
+      chatOnly: { parts: 0, statusLines: 0 },
+      untagged: { parts: 1, statusLines: 1 },
+    });
+  });
+
+  const NOW = 50_000;
+  const COMPACTING: SessionCompaction = {
+    trigger: 'harness',
+    reason: null,
+    startedAt: NOW - 42_000,
+  };
+
+  // Breaks if the mark shows on a full row, stays past the compaction, keeps the hint over a draft or after it is
+  // cleared, or its time does not tick.
+  it.each<{
+    case: string;
+    chatOnly: boolean;
+    act(view: ReturnType<typeof mounted>): void;
+    marked: boolean;
+    hint: string | null;
+  }>([
+    {
+      case: 'ChatOnlyEmptyBox_MarksAndReadsTheTime',
+      chatOnly: true,
+      act: () => undefined,
+      marked: true,
+      hint: 'Compacting… 0:42',
+    },
+    {
+      case: 'ChatOnlyOneTickLater_TheTimeTicks',
+      chatOnly: true,
+      act: (view) => {
+        view.clockNow.value = NOW + 1000;
+        view.runTimersAfter(1000);
+      },
+      marked: true,
+      hint: 'Compacting… 0:43',
+    },
+    {
+      case: 'ChatOnlyCharacterTyped_HintGoesBorderStays',
+      chatOnly: true,
+      act: (view) => view.type('h'),
+      marked: true,
+      hint: null,
+    },
+    {
+      case: 'ChatOnlyDraftCleared_HintComesBack',
+      chatOnly: true,
+      act: (view) => {
+        view.type('h');
+        view.type('');
+      },
+      marked: true,
+      hint: 'Compacting… 0:42',
+    },
+    {
+      case: 'ChatOnlyCompactionEnded_NeitherShows',
+      chatOnly: true,
+      act: (view) => view.setInfo('row-1', { compaction: null }),
+      marked: false,
+      hint: null,
+    },
+    {
+      case: 'FullRowCompacting_NeitherShows',
+      chatOnly: false,
+      act: () => undefined,
+      marked: false,
+      hint: null,
+    },
+  ])('compactingMark_$case', ({ chatOnly, act, marked, hint }) => {
+    const view = mounted();
+    view.clockNow.value = NOW;
+    view.pageLoad([
+      stateOf([], { running: true, chatOnly, compaction: COMPACTING }),
+    ]);
+
+    act(view);
+
+    const root = view.tab.element as FakeElement;
+    const [box] = findAll(root, 'chat-box');
+    const [shownHint] = findAll(root, 'chat-box-compacting-hint');
+    expect({
+      marked: box.classList.contains('chat-box--compacting'),
+      hint: shownHint.hidden ? null : shownHint.textContent,
+    }).toEqual({ marked, hint });
+  });
 });
 
 describe('mountChatView slots', () => {

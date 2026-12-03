@@ -187,10 +187,10 @@ export interface EntryList {
   setQueued(queued: readonly QueuedMessage[]): void;
   // Whether the session works on its turn: only then is a last run live.
   setWorking(working: boolean): void;
-  // Whether the row hides notices: `shownEntries` draws the entries, and a
+  // Whether the row is chat-only: `shownEntries` draws the entries, and a
   // pending row whose message has a notice draws only while false. A change
   // rebuilds the list from the entries last given; before any, it is only kept.
-  setHidesNotices(hides: boolean): void;
+  setChatOnly(chatOnly: boolean): void;
   // Moves one stop, a block being a stop of its own; the focused stop after the
   // move, null with no stops. A move onto the last stop scrolls to the bottom and
   // follows, unless the stop is too tall for the visible band: then it scrolls
@@ -413,7 +413,7 @@ export function createEntryList(deps: EntryListDeps): EntryList {
   let lastEntries: readonly ChatEntry[] | null = null;
   // The pending messages as last given, those drawn no row included.
   let queuedMessages: readonly QueuedMessage[] = [];
-  let hidesNotices = false;
+  let chatOnly = false;
   let working = false;
   let rows: ListRow[] = [];
   let order: string[] = [];
@@ -699,13 +699,13 @@ export function createEntryList(deps: EntryListDeps): EntryList {
   };
 
   // Draws `messages` as the pending rows, in order, after the entries, but for
-  // a message with a notice on a row that hides notices.
+  // a message with a notice on a chat-only row.
   const putQueued = (messages: readonly QueuedMessage[]) => {
     queuedMessages = messages;
     const next = new Map<string, QueuedSlot>();
     const skipKey =
       deps.kit.keys.keysFor(chatCommand('interrupt'), chatScope('chat')) ?? '';
-    const drawn = hidesNotices
+    const drawn = chatOnly
       ? messages.filter((message) => message.notice === undefined)
       : messages;
     for (const message of drawn) {
@@ -904,8 +904,8 @@ export function createEntryList(deps: EntryListDeps): EntryList {
   const rebuild = (next: readonly ChatEntry[]) => {
     lastEntries = next;
     activityInTranscript = isActivityInTranscript(deps.layouts.shown());
-    leftOutTurnIds = leftOutTurnIdsOf(next, hidesNotices);
-    const shown = shownEntries(next, hidesNotices, leftOutTurnIds);
+    leftOutTurnIds = leftOutTurnIdsOf(next, chatOnly);
+    const shown = shownEntries(next, chatOnly, leftOutTurnIds);
     entries = transcriptEntries(shown, activityInTranscript);
     const openStates = new Map(
       [...slots].map(([id, slot]) => [id, slot.kit.expanders.openStates()]),
@@ -948,7 +948,7 @@ export function createEntryList(deps: EntryListDeps): EntryList {
     put(entry, next) {
       const leftOutBefore = leftOutTurnIds;
       const heldBefore = lastEntries ?? [];
-      const leftOutNow = leftOutTurnIdsOf(next, hidesNotices);
+      const leftOutNow = leftOutTurnIdsOf(next, chatOnly);
       // A message of the user's joining a turn notices started shows the
       // whole turn, and a turn can come to be left out: either redraws.
       const isATurnShownOrHidden = heldBefore.some(
@@ -960,7 +960,7 @@ export function createEntryList(deps: EntryListDeps): EntryList {
       }
       lastEntries = next;
       leftOutTurnIds = leftOutNow;
-      const shown = shownEntries(next, hidesNotices, leftOutNow);
+      const shown = shownEntries(next, chatOnly, leftOutNow);
       entries = transcriptEntries(shown, activityInTranscript);
       const drawn = shown.find((held) => held.id === entry.id) ?? null;
       const slot = slots.get(entry.id);
@@ -991,11 +991,11 @@ export function createEntryList(deps: EntryListDeps): EntryList {
       changed();
     },
     rebuild,
-    setHidesNotices(hides) {
-      if (hides === hidesNotices) {
+    setChatOnly(next) {
+      if (next === chatOnly) {
         return;
       }
-      hidesNotices = hides;
+      chatOnly = next;
       if (lastEntries !== null) {
         rebuild(lastEntries);
       }
@@ -1228,11 +1228,11 @@ function transcriptEntries(
 }
 
 // `entry` as the list draws it. A user entry holding notice blocks loses them
-// on a row that hides notices, and is null when no text or image is left; on
+// on a chat-only row, and is null when no text or image is left; on
 // any other row each block's body takes its place. Every other entry is as is.
 export function shownEntry(
   entry: ChatEntry,
-  hidesNotices: boolean,
+  chatOnly: boolean,
 ): ChatEntry | null {
   if (entry.kind !== 'user') {
     return entry;
@@ -1241,34 +1241,34 @@ export function shownEntry(
   if (notices.length === 0) {
     return entry;
   }
-  if (!hidesNotices) {
+  if (!chatOnly) {
     return { ...entry, text: unwrapNotices(entry.text) };
   }
   const isLeftEmpty = rest.trim() === '' && entry.images.length === 0;
   return isLeftEmpty ? null : { ...entry, text: rest };
 }
 
-// The ids of the entries a row that hides notices leaves out with the turn
+// The ids of the entries a chat-only row leaves out with the turn
 // notices alone started them in; none on any other row.
 function leftOutTurnIdsOf(
   entries: readonly ChatEntry[],
-  hidesNotices: boolean,
+  chatOnly: boolean,
 ): ReadonlySet<string> {
-  return hidesNotices ? noticeTurnEntryIds(entries) : new Set();
+  return chatOnly ? noticeTurnEntryIds(entries) : new Set();
 }
 
 // `entries` as `shownEntry` draws them, those it draws as null and those of
 // `leftOutTurnIds` left out.
 function shownEntries(
   entries: readonly ChatEntry[],
-  hidesNotices: boolean,
+  chatOnly: boolean,
   leftOutTurnIds: ReadonlySet<string>,
 ): ChatEntry[] {
   return entries.flatMap((entry) => {
     if (leftOutTurnIds.has(entry.id)) {
       return [];
     }
-    const shown = shownEntry(entry, hidesNotices);
+    const shown = shownEntry(entry, chatOnly);
     return shown === null ? [] : [shown];
   });
 }

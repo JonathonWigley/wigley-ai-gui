@@ -1,6 +1,6 @@
 # 03 — Initiatives section and card line
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: hard · reshapes the layout contract's `InitiativesInput` and the card line's count, with the look
 Wave: 2 · Depends on: 02
@@ -96,3 +96,5 @@ Done when: `npm run typecheck` passes for these files; the test gate runs the te
 Commit:    one commit for the group.
 
 ## Proof
+
+Commit 2e8d29251 · proof: diff read: layout.d.ts Produces, hub-sections groups/summary/log, default layout cards, card line needYou present; wave 2 tsc passed; oxfmt fixes b640e7de3 · concerns: manifest.ts Manager flow comment reworded (task 04's count); CHANGELOG adds a new Changed heading

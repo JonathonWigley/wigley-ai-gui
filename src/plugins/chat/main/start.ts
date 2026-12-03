@@ -771,7 +771,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         consumer.track(chat.onInstructionsChanged(listener)),
       addSendGate: (gate) => consumer.track(chat.addSendGate(gate)),
       addSendPrefix: (read) => consumer.track(chat.addSendPrefix(read)),
-      addNoticeHiding: (read) => consumer.track(chat.addNoticeHiding(read)),
+      addChatOnly: (read) => consumer.track(chat.addChatOnly(read)),
       oweNotice: (sessionId, notice) => chat.oweNotice(sessionId, notice),
       takeInNotice: (sessionId, noticeId) =>
         chat.takeInNotice(sessionId, noticeId),

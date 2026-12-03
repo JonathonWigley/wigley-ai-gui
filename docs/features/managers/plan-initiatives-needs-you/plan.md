@@ -189,11 +189,11 @@ Critical path: 02 → 03 → 07 → 08 → 05
 
 ### Wave 1
 - [x] [Intake title and waits](01-intake-title-and-waits.md)
-- [ ] [Initiative title, waits and groups](02-initiative-fields-and-groups.md)
+- [x] [Initiative title, waits and groups](02-initiative-fields-and-groups.md)
 
 ### Wave 2
-- [ ] [Initiatives section and card line](03-initiatives-section-and-card.md) — after 02
-- [ ] [Manager flow need-you count](04-manager-flow-need-you.md) — after 02
+- [x] [Initiatives section and card line](03-initiatives-section-and-card.md) — after 02
+- [x] [Manager flow need-you count](04-manager-flow-need-you.md) — after 02
 
 ### Wave 3
 - [ ] [Chat-only rows: the manager's composer](07-chat-only-composer.md) — after 03, 04
@@ -213,11 +213,20 @@ Review base: d9f7d43ff
 
 ### Groups
 - 01 · deep · ai a5d25d6c1 · diff read: ITEM_FIELDS order, add/update flags, refusals, Waits column, history waits all present; parser builds (update --help); suite at the test gate · concerns: argparse two-part metavar with nargs=+ unverified by worker — parser builds, help prints KIND [TEXT ...]
+- 02 · hard · b7e596f8c · diff read: contract names, readItem/readWaits, groups model present; wave 2 tsc passed · concerns: initiatives-model.test helper defaults waits to answer
+- 03 · hard · 2e8d29251 · diff read: layout.d.ts Produces, hub-sections groups/summary/log, default layout cards, card line needYou present; wave 2 tsc passed; oxfmt fixes b640e7de3 · concerns: manifest.ts Manager flow comment reworded (task 04's count); CHANGELOG adds a new Changed heading
+- 04 · standard · 7f0f16816 · diff read: FlowBase.needYou, base.needYou template, managerBase needYouCount present; wave 2 tsc passed · concerns: workflow/layouts/default/layout.test.ts keeps opaque ' · 2 open' progress strings
 ### Contract changes
 ### Rulings
 - Preflight: app plan branch rebased onto app main da2f6b26d (agent-chat design.md conflict merged: main's notice-turns text kept, the plan's addChatOnly/chatOnly wording applied); ai plan branch rebased onto origin/main, ai review base a0717fe67 — main moved; builds on origin's latest — a stale plan line in 07 would show in its diff read · main agent
 - add --waits none <text> refuses only 'takes only update'; order: bad kind, too many values, none on add, text after none, empty/newline — spec precedence silent on add — a different refusal line on a rare misuse · group 01 · group 01
 - empty waits text reads '--waits text is empty'; newline checks run on the trimmed text — matches the newline line's flag name — a trailing newline is accepted · group 01 · group 01
 - --waits help shows KIND [TEXT ...] (metavar tuple) not KIND [TEXT] — argparse prints a bracketed string badly — help text only · group 01 · group 01
+- a waits with no kind is skipped as 'items.<n>.waits.kind is missing' (shared unread helper) — the helper's existing wording — a log line only · group 02 · group 02
+- readItem does not trim title; only '' reads as null — the tool stores titles trimmed — a whitespace-only title would show blank · group 02 · group 02
+- folds drawn as one foot row managers-initiative-folds, open fold titles under it, as mock.md draws — task named no foot class — CSS only · group 03 · group 03
+- an item owned by another manager's worker still draws its card (it waits on review) with no worker row — 'draws nothing' read as no worker row — a test expectation · group 03 · group 03
+- workflow-view.test.ts progress expectations at ~960/~1007 also read ' · 2 need you' — the stub emits it — test strings only · group 04 · group 04
+- Wave 3 (07) starts before task 03's look sign-off answer — 07 shares only CHANGELOG.md with 03, and a sign-off change lands in managers layout files 07 never touches — a sign-off change to CHANGELOG would need a merge by hand · main agent
 ### Review rounds
 ### Test gate

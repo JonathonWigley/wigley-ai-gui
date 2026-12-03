@@ -1,6 +1,6 @@
 # 02 — Initiative title, waits and groups
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: hard · adds the `Initiative` fields and the `needsYou` contract tasks 03 and 04 consume
 Wave: 1 · Depends on: none
@@ -52,3 +52,5 @@ lands); the test gate runs the tests above.
 Commit:    one commit for the group.
 
 ## Proof
+
+Commit b7e596f8c · proof: diff read: contract names, readItem/readWaits, groups model present; wave 2 tsc passed · concerns: initiatives-model.test helper defaults waits to answer

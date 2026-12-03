@@ -86,6 +86,7 @@ import {
   unseenAfterTurnEnd,
   valueLabel,
 } from './chat-state';
+import { type CompactingMark, createCompactingMark } from './compacting-mark';
 import type { CompletionRows } from './completion-rows';
 import { composerInputOf } from './composer-input';
 import { type ComposerSurface, createComposerSurface } from './composer-kit';
@@ -360,7 +361,8 @@ interface MountRecord {
 // focus keys between the tab's panes. `factsListeners` hear each status line draw.
 // `placedReturned` holds each returned message's id once it is handed to the box:
 // `chat.returned` is the whole list, which still names them until main hears
-// `returnedPlaced`. `place` takes the tab's place on each change.
+// `returnedPlaced`. `place` takes the tab's place on each change. `compactingMark`
+// is the box's mark while a chat-only row compacts.
 interface HeldTab {
   sessionId: string;
   name: string;
@@ -386,6 +388,7 @@ interface HeldTab {
   factsListeners: Set<() => void>;
   placedReturned: Set<string>;
   place: TabPlace;
+  compactingMark: CompactingMark;
 }
 
 // The session's state in the slots now, from `info`, the value of its key in
@@ -408,7 +411,8 @@ function stateInSlots(
 // One Chat tab per chat session main holds, each with its entries, its
 // pending rows and its composer (the activity line, attached images, message
 // box, and the status line: repo, branch, type hint, control chips, status
-// parts, running indicator, send) in its `.chat-main`, and the session hub
+// parts, running indicator, send; a chat-only row's the attached images and
+// the box alone) in its `.chat-main`, and the session hub
 // beside that, kept up to date from chat's slots. A key deleted from a slot
 // changes nothing: a closing session's tab stays as drawn until its row leaves.
 // A tab added once the restore window settled is selected in its session; one
@@ -603,8 +607,10 @@ export function mountChatView(deps: ChatViewDeps): ChatTabs {
   const applyInfo = (tab: HeldTab, info: ChatSessionInfo) => {
     const before = tab.state;
     tab.state = { ...before, ...info };
-    if (info.hidesNotices !== before.hidesNotices) {
-      tab.entries.setHidesNotices(info.hidesNotices);
+    if (info.chatOnly !== before.chatOnly) {
+      tab.entries.setChatOnly(info.chatOnly);
+      drawComposer(tab);
+      showCompactingMark(tab);
     }
     if (info.running !== before.running) {
       showRunning(tab, before.running, log);
@@ -1187,14 +1193,16 @@ function askHistory(
 }
 
 // The commands' view of a held tab, reading its state live; `enterStop`
-// offers the cursor to the composer parts held now.
+// offers the cursor to the composer parts held now, none on a chat-only row,
+// which draws none.
 function sessionOf(
   tab: HeldTab,
   box: TextEditor,
   composerParts: Pick<PartStore<ChatComposerPart>, 'parts'>,
 ): ChatSession {
   return {
-    enterStop: () => tab.stop.offer(composerParts.parts()),
+    enterStop: () =>
+      tab.stop.offer(tab.state.chatOnly ? [] : composerParts.parts()),
     sessionId: tab.sessionId,
     name: tab.name,
     get state() {
@@ -1207,7 +1215,10 @@ function sessionOf(
     isBoxFocused: () => tab.isBoxFocused,
     attachments: tab.attachments,
     entries: tab.entries,
-    boxChanged: () => writeTabPlace(tab),
+    boxChanged: () => {
+      writeTabPlace(tab);
+      showCompactingMark(tab);
+    },
   };
 }
 
@@ -1422,14 +1433,17 @@ function createTab(
     factsListeners: new Set(),
     placedReturned: new Set(),
     place,
+    compactingMark: createCompactingMark(boxElement),
   };
   tab.rootSize.observe(root);
+  // The dock's input carries the compaction's time, sent again each second.
+  composer.onDockChanged(() => showCompactingMark(tab));
   entries.element.addEventListener('pointerdown', () => {
     if (tab.isAtHub) {
       hubToEntries(tab, deps);
     }
   });
-  entries.setHidesNotices(state.hidesNotices);
+  entries.setChatOnly(state.chatOnly);
   entries.rebuild(state.entries);
   entries.setQueued(state.queued);
   entries.setWorking(isWorking(state));
@@ -1441,7 +1455,10 @@ function createTab(
     boxElement,
     '',
     {
-      changed: () => writeTabPlace(tab),
+      changed: () => {
+        writeTabPlace(tab);
+        showCompactingMark(tab);
+      },
       focused: () => {
         tab.stop.boxFocused();
         if (tab.isAtHub) {
@@ -1465,6 +1482,7 @@ function createTab(
     },
   );
   restoreTabPlace(tab, tab.box);
+  showCompactingMark(tab);
   const dropDeps = chatDropDepsOf(tab, tab.box, () => view.isHeld(tab), deps);
   tab.dropTarget = deps.drops.addTarget({
     element: root,
@@ -1630,10 +1648,19 @@ function showCompaction(tab: HeldTab, log: PluginLog) {
   const { compaction } = tab.state;
   drawTurn(tab);
   drawStatusLine(tab);
+  showCompactingMark(tab);
   log(
     compaction === null
       ? `${tab.name} compaction ended`
       : `${tab.name} compacting: ${compactionLabel(compaction)}`,
+  );
+}
+
+function showCompactingMark(tab: HeldTab) {
+  tab.compactingMark.show(
+    tab.state,
+    tab.composer.dockInput(),
+    tab.box?.text() ?? '',
   );
 }
 
