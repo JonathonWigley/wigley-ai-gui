@@ -8,12 +8,13 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // makes each manager's forms return at once without waiting for the user, reminds a manager once of each worker form
 // held for its review that a finished turn of it took in and left unreviewed, gives each worker a note naming its
 // manager, with the rules the manager set with its `set_worker_rules` tool, at each of the worker's process starts, and
-// tells a worker once when its link or its manager's rules change: at once while it runs, else the worker is owed the
-// note, which leads its next turn-starting message through chat's send prefix, never as a message of its own, and a
-// clear of the worker drops. A row is a manager exactly while its chat role is the `role` setting: the tag command sets
+// tells a worker once when its link or its manager's rules change: at once while its turn runs, else, while its process
+// runs, the worker is owed the note, which leads its next turn-starting message through chat's send prefix, never as a
+// message of its own, and a clear of the worker drops; a resting worker is owed none, since its next start carries it. A row is a manager exactly while its chat role is the `role` setting: the tag command sets
 // that role, or chat's default role on a manager, and each role change, a launch's start, the restore and a change of
 // the setting bring the record in line, a manager saved with no role taking the setting's. A row tagged or untagged
-// mid-session is told once, in its running turn or the next one as it starts, never by a message that wakes it. A tag
+// mid-session while its process runs is told once, as a notice, in its running turn or the next one as it starts,
+// never by a message that wakes it; a resting row's next start carries its role. A tag
 // sets the session's model and effort from the `model` and `effort` settings. Every
 // manager row hides notices, so its chat draws only the user and the manager, and main records each notice chat reports
 // sent to a manager, and when its agent took it in, in the `managers.notifications` keyed slot, the newest 50 per

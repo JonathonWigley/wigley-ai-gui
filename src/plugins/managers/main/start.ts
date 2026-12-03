@@ -132,8 +132,8 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 // among the rest, set only when it changed and taken off when the row stops being a manager or the part stops. A
 // worker's note at its process start reads the published state, the launching manager's before the launch link lands.
 // A real row holds a manager entry exactly while its chat role is the `role` setting: every tag and untag runs through
-// `applyRole`, from a role change, a launch's start or the reconcile, never from the page's toggle, which only sets
-// the role. Model and effort are set at a tag alone, never for a manager the file already held.
+// `applyRole`, from a role change, the page's toggle once its role change took, a launch's start or the reconcile.
+// Model and effort are set at a tag alone, never for a manager the file already held.
 export const managersMainPart: MainPart<typeof managersManifest> = {
   manifest: managersManifest,
   start(api: ManagersApi) {
@@ -202,8 +202,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     };
 
     // The app's pinned rules as last read, null until read or when unreadable: `manager.md` for a manager row,
-    // `worker-of-manager.md` for a worker's note. Read at start and again before each tag's note, so an edit reaches
-    // the next process start after either.
+    // `worker-of-manager.md` for a worker's note. Read at start and again at each tag, so an edit reaches the next
+    // process start after either.
     const pinned: { manager: string | null; workerOfManager: string | null } = {
       manager: null,
       workerOfManager: null,
@@ -233,7 +233,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       pinned.workerOfManager = workerOfManager;
       return manager;
     };
-    void readPinnedRules();
+    // The latest read of the pinned rules, which a tag's role note waits on.
+    let pinnedRead = readPinnedRules();
 
     const isManagerRole = (rowId: string): boolean =>
       chat.roleOf(rowId) === api.settings().role;
@@ -265,14 +266,16 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       isRealManager(rowId),
     );
 
-    const turnRuns = (rowId: string): boolean => {
-      const session = chatSessions.get(rowId);
-      return session?.running === true && session.activity !== 'idle';
-    };
+    const processRuns = (rowId: string): boolean =>
+      chatSessions.get(rowId)?.running === true;
+
+    const turnRuns = (rowId: string): boolean =>
+      processRuns(rowId) && chatSessions.get(rowId)?.activity !== 'idle';
 
     const linkNotes = createLinkNotes({
       chat,
       state: () => real,
+      processRuns,
       turnRuns,
       title: titleOf,
       pinnedRules: () => pinned.workerOfManager,
@@ -282,13 +285,15 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const roleNotes = createRoleNotes({
       chat,
       managerRole: () => api.settings().role,
-      managerRules: readPinnedRules,
+      managerRules: () => pinnedRead,
+      processRuns,
       turnRuns,
       onTurnStarted: (listener) =>
         api.events.on('chat.turnStarted', ({ sessionId }) =>
           listener(sessionId),
         ),
       title: titleOf,
+      now: () => services.clock.now(),
       log,
     });
 
@@ -583,8 +588,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       });
 
     // Brings the row's entry in line with its role: the tag or untag with its lines, a tagged row's model and effort,
-    // and the role note, which `quiet` cancels: a launch's first start, whose start carried the role, and the
-    // reconcile.
+    // a fresh read of the pinned rules at a tag, and the role note, which `quiet` cancels: a launch's first start,
+    // whose start carried the role, and the restore's reconcile.
     const applyRole = (
       rowId: string,
       role: string | null,
@@ -604,13 +609,14 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         const detachedLines = wasWorker ? [`worker detached: ${title}`] : [];
         applied(outcome, [...detachedLines, `manager tagged: ${title}`]);
         managerControls.tagged(rowId);
+        pinnedRead = readPinnedRules();
       }
       roleNotes.changed(rowId, role, quiet);
     };
 
-    // One row of the reconcile, quiet: a manager saved with no role takes the `role` setting, which the role listener
-    // then finds applied already; every other real row's entry follows its role.
-    const reconcileRow = (rowId: string): void => {
+    // One row of the reconcile: a manager saved with no role takes the `role` setting, which the role listener then
+    // finds applied already; every other real row's entry follows its role, with its role note unless `quiet`.
+    const reconcileRow = (rowId: string, quiet: boolean): void => {
       if (isDemoRow(rowId)) {
         return;
       }
@@ -620,12 +626,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         chat.setRole(rowId, managerRole);
         return;
       }
-      applyRole(rowId, role, true);
+      applyRole(rowId, role, quiet);
     };
 
-    const reconcile = (): void => {
+    const reconcile = (quiet: boolean): void => {
       for (const rowId of chatSessions.all().keys()) {
-        reconcileRow(rowId);
+        reconcileRow(rowId, quiet);
       }
     };
 
@@ -638,28 +644,37 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       });
     });
 
-    // A change of the `role` setting reconciles every row against the new one.
+    // A change of the `role` setting reconciles every row against the new one, each changed row owed its role note.
     let managerRoleSetting = api.settings().role;
     api.onSettingsChanged((settings) => {
       if (settings.role === managerRoleSetting) {
         return;
       }
       managerRoleSetting = settings.role;
-      void queued(reconcile);
+      void queued(() => reconcile(false));
     });
 
     // The page's tag, which the drive's `managers.seed` runs too: sets the row's role to the `role` setting, or to
-    // chat's default role on a manager, and resolves once the role listener's change has run.
-    const pageToggleManager = async (rowId: string): Promise<void> => {
-      await queued(() => {
+    // chat's default role on a manager, refusing an untag whose default role is the `role` setting's, and applies the
+    // role in the same step once it took; the role listener's later run then finds it applied. A row chat does not
+    // hold keeps its role and its entry.
+    const pageToggleManager = (rowId: string): Promise<void> =>
+      queued(() => {
         refuseDemoOrUnknownRow('toggleManager', rowId, rowId);
-        const role = isRealManager(rowId)
-          ? chat.defaultRole()
-          : api.settings().role;
+        const managerRole = api.settings().role;
+        const isUntag = isRealManager(rowId);
+        const role = isUntag ? chat.defaultRole() : managerRole;
+        if (isUntag && role === managerRole) {
+          refuse(
+            'toggleManager',
+            `${titleOf(rowId)} cannot be untagged: chat's default role ${role} is the managers role`,
+          );
+        }
         chat.setRole(rowId, role);
+        if (chat.roleOf(rowId) === role) {
+          applyRole(rowId, role, false);
+        }
       });
-      await queued(() => undefined);
-    };
 
     const pageAttach = (
       rowId: string,
@@ -730,7 +745,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         return;
       }
       void queued(() => {
-        reconcileRow(sessionId);
+        reconcileRow(sessionId, true);
         if (startedBy === undefined) {
           return;
         }
@@ -882,7 +897,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           commit(kept.state);
           log(`dropped ${kept.dropped} links of rows gone since the last run`);
         }
-        reconcile();
+        reconcile(true);
       }),
     );
 

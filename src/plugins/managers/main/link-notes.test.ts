@@ -45,9 +45,11 @@ const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 // Link notes over a fake chat: `sendIntoTurn` settles each call as the next of `intoTurn` says (joins once they run
 // out) and records the notes it took in `taken`; `addSendPrefix` keeps the reader until its registration's dispose.
+// Every row's process runs but the `resting` rows'.
 function linkNotesOver(options: {
   state: () => ManagersState;
   running: () => readonly string[];
+  resting?: () => readonly string[];
   intoTurn?: readonly IntoTurn[];
 }) {
   const taken: Note[] = [];
@@ -81,6 +83,7 @@ function linkNotesOver(options: {
       },
     },
     state: options.state,
+    processRuns: (rowId) => !(options.resting?.() ?? []).includes(rowId),
     turnRuns: (rowId) => options.running().includes(rowId),
     title: (rowId) => TITLES[rowId],
     pinnedRules: () => PINNED,
@@ -99,10 +102,11 @@ function linkNotesOver(options: {
 }
 
 describe('createLinkNotes', () => {
-  // Breaks if a worker with a turn running hears a change late or not at all, a worker with no turn (resting, or idle
-  // with its process up) hears it before its next turn-starting message, more than once, or by a message that wakes
-  // it, a note a running turn refused is lost, a late refusal overwrites what a newer change owes, a message is worked
-  // out from other than what the worker was last told, or the launch link sends the note its start carried.
+  // Breaks if a worker with a turn running hears a change late or not at all, an idle worker with its process up
+  // hears it before its next turn-starting message, more than once, or by a message that wakes it, a resting worker,
+  // whose next process start carries the note, is owed one, a note a running turn refused is lost, a late refusal
+  // overwrites what a newer change owes, a message is worked out from other than what the worker was last told, or
+  // the launch link sends the note its start carried.
   it.each<{
     given: string;
     before: ManagersState;
@@ -113,6 +117,10 @@ describe('createLinkNotes', () => {
     running?: readonly string[];
     // The rows with a turn running for the second change, when they differ.
     runningThen?: readonly string[];
+    // The rows with no process running.
+    resting?: readonly string[];
+    // The rows with no process running for the second change, when they differ.
+    restingThen?: readonly string[];
     quietRowId?: string;
     // How each `sendIntoTurn` call settles, in call order; joins once they run out.
     intoTurn?: readonly IntoTurn[];
@@ -237,11 +245,27 @@ describe('createLinkNotes', () => {
       before: UNLINKED,
       after: ATTACHED,
       running: [],
+      resting: ['w'],
       atOnce: [],
-      owed: [['w', DOCS_NOTE]],
     },
     {
-      // The seam sees only "no turn runs"; start.ts maps an idle process to it.
+      given: 'a resting worker detached',
+      before: LINKED,
+      after: { ...LINKED, workers: { v: 'm' } },
+      running: [],
+      resting: ['w'],
+      atOnce: [],
+    },
+    {
+      given: 'an idle worker attached, then resting when moved',
+      before: UNLINKED,
+      after: ATTACHED,
+      then: { ...UNLINKED, workers: { w: 'n' } },
+      running: [],
+      restingThen: ['w'],
+      atOnce: [],
+    },
+    {
       given: 'an idle worker with its process up attached',
       before: UNLINKED,
       after: ATTACHED,
@@ -250,7 +274,7 @@ describe('createLinkNotes', () => {
       owed: [['w', DOCS_NOTE]],
     },
     {
-      given: 'a resting worker attached, then moved',
+      given: 'an idle worker attached, then moved',
       before: UNLINKED,
       after: ATTACHED,
       then: { ...UNLINKED, workers: { w: 'n' } },
@@ -259,7 +283,7 @@ describe('createLinkNotes', () => {
       owed: [['w', NEW_WORK_NOTE]],
     },
     {
-      given: 'a resting worker moved, then detached',
+      given: 'an idle worker moved, then detached',
       before: LINKED,
       after: { ...LINKED, workers: { w: 'n', v: 'm' } },
       then: { ...LINKED, workers: { v: 'm' } },
@@ -268,7 +292,7 @@ describe('createLinkNotes', () => {
       owed: [['w', releaseLine('Docs')]],
     },
     {
-      given: 'a resting worker attached, then detached',
+      given: 'an idle worker attached, then detached',
       before: UNLINKED,
       after: ATTACHED,
       then: UNLINKED,
@@ -277,7 +301,7 @@ describe('createLinkNotes', () => {
     },
     {
       given:
-        'a worker attached while resting, then running for a change of another',
+        'a worker attached while idle, then running for a change of another',
       before: UNLINKED,
       after: ATTACHED,
       then: { ...ATTACHED, workers: { w: 'm', v: 'm' } },
@@ -295,10 +319,12 @@ describe('createLinkNotes', () => {
     },
   ])('changed_TellsEachWorkerOnce: $given', async (row) => {
     let running = row.running ?? ['w'];
+    let resting = row.resting ?? [];
     let state = row.before;
     const { notes, taken, lines, prefix } = linkNotesOver({
       state: () => state,
       running: () => running,
+      resting: () => resting,
       intoTurn: row.intoTurn,
     });
 
@@ -306,6 +332,7 @@ describe('createLinkNotes', () => {
     state = row.after;
     if (row.then !== undefined) {
       running = row.runningThen ?? running;
+      resting = row.restingThen ?? resting;
       notes.changed(row.after, row.then, null);
       state = row.then;
     }
@@ -331,7 +358,7 @@ describe('createLinkNotes', () => {
     });
   });
 
-  // A step on a resting worker `w` owed the Docs note: `ask` reads its prefix, `delivered` and `returned` call the
+  // A step on an idle worker `w` owed the Docs note: `ask` reads its prefix, `delivered` and `returned` call the
   // last read's, `unlinked` and `linked` set the state the reader reads without a change.
   type Step =
     | 'ask'

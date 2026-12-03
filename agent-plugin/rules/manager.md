@@ -55,7 +55,8 @@ The user wants to know what got done and what it needs from them, not how you an
 ## Becoming a manager
 
 - A session that carries these rules is a manager. A manager is a session whose role is the manager role: the role the
-  managers plugin's `role` setting names, `manager` by default. The row's role is the tag: there is no other record.
+  managers plugin's `role` setting names, `manager` by default. The row's role is the tag: the app keeps the managers
+  record in line with it, and keeps there only each manager's answers switch, worker rules and workers.
 - The user makes a session a manager in one of three ways, and each sets the row's role:
   - the start prompt's Role step
   - the `role` argument of the `auri` server's `start_session` tool
