@@ -160,7 +160,7 @@ Context are off by default (`plugins.disabled`).
   head line (the sender, the kind word, `question` and `blocker` in the warning colour, and the local `HH:MM` at its
   end) over a bubble holding the summary, left out when the summary is empty. Every message is inbound, so every
   bubble sits on the left; one the manager has not taken in draws its text in full colour with an accent border.
-  Under a message with a `reply`, the manager's reply in the turn that message started with no message of the user's,
+  Under a message with a `reply`, the manager's reply in a turn notices alone started that took the message in last,
   goes a line set in from the left: `manager` in the tertiary colour and the reply, three lines at most. That turn
   draws nothing in the manager's chat (Hiding), so this is where the user finds it. A
   `not taken in` divider goes above the oldest shown message not taken in, and `✓ seen by manager` under the newest
@@ -304,9 +304,9 @@ half: its replies carry outcomes and what the user owes (`auri:managing-workers`
   § Notices), so a worker's report or post that needs nothing of the user leaves nothing in the manager's chat.
 - **Notifications**: main keeps a `ManagerNotification` (`id`, `at`, `from`, `kind`, `summary`, `takenIn`, `reply`) for each
   notice chat reports sent to a manager row (chat's `noticeSent`), with `takenIn` false, and sets `takenIn` once chat
-  reports it taken in (`noticeTakenIn`). At a turn end chat reports `noticesOnly` for (`turnFinished`, `how: 'idle'`),
-  the manager's last reply after its last message, trimmed, goes on the newest notice it took in since its last turn
-  end as `reply`. It keeps the newest 50 per manager, saved in `managers.json` with the links,
+  reports it taken in (`noticeTakenIn`). At a turn end (`turnFinished`, `how: 'idle'`) whose
+  `noticeTurnReply` is not null, that reply, the manager's last text in the turns notices alone started, goes on the
+  newest notice it took in since its last turn end as `reply`. It keeps the newest 50 per manager, saved in `managers.json` with the links,
   and publishes them, newest first, in the `managers.notifications` slot, keyed by manager row id. A row that stops
   being a manager, by its untag or its close, loses its notifications. The demo step's managers get none.
 - **Every sender fills it**: the chatroom's wakes and posts, the stop reports, forms' hand-offs and answer copies to a

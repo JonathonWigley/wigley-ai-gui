@@ -1223,19 +1223,6 @@ describe('managersMainPart', () => {
     });
   });
 
-  // Puts the manager `m`'s reply `text` in its chat entries.
-  function putManagerReply(part: Part, text: string): void {
-    part.state.publish(chatEntriesSlot).put('m', {
-      kind: 'assistant',
-      id: 'manager-reply',
-      at: 0,
-      agentId: MAIN_AGENT_ID,
-      text,
-      streaming: false,
-      raw: [],
-    });
-  }
-
   // Manager `m` with worker `w`, as `LINKED` saved with `savedList` as m's list; `saved` is the notifications the file
   // holds after the stop, `unwritten` when nothing rewrote the file. The harness clock reads 0.
   it.each<{
@@ -1278,12 +1265,12 @@ describe('managersMainPart', () => {
           sessionId: 'm',
           noticeId: NOTICE.id,
         });
-        putManagerReply(part, 'Merged it.');
         await part.emit('chat.turnFinished', {
           sessionId: 'm',
           how: 'idle',
           turn: 1,
           noticesOnly: true,
+          noticeTurnReply: 'Merged it.',
         });
       },
       slot: { m: [{ ...SENT_ITEM, takenIn: true, reply: 'Merged it.' }] },
@@ -1297,12 +1284,12 @@ describe('managersMainPart', () => {
           sessionId: 'm',
           noticeId: NOTICE.id,
         });
-        putManagerReply(part, 'Merged it.');
         await part.emit('chat.turnFinished', {
           sessionId: 'm',
           how: 'idle',
           turn: 1,
           noticesOnly: false,
+          noticeTurnReply: null,
         });
       },
       slot: { m: [{ ...SENT_ITEM, takenIn: true }] },

@@ -8,7 +8,7 @@ changes for the user.
 
 ### Changed
 
-- A manager turn that only a worker's report or post started draws nothing in the manager's chat and no longer marks the row: the manager's reply shows in the hub's Worker chat under the message that started it. A message of the user's that joins the turn draws the whole turn as before.
+- A manager turn that only a worker's report or post started draws nothing in the manager's chat and no longer marks the row: the manager's reply shows in the hub's Worker chat under the newest worker message the turn took in. A message of the user's that joins the turn draws the whole turn as before.
 
 ## 1.38.0 — 2026-12-03
 

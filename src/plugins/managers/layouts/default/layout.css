@@ -231,7 +231,7 @@
   color: var(--wg-fg);
 }
 
-/* The manager's reply in a turn the message started: under its bubble, set in from the left, a few lines at most. */
+/* The manager's reply in a turn notices alone started, on the newest message it took in: under its bubble, set in from the left, a few lines at most. */
 [data-layout-owner='managers'][data-layout='default']
   .managers-worker-chat-reply {
   display: flex;

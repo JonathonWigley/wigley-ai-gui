@@ -42,7 +42,7 @@ import { createListeners } from '../../../shared/listeners';
 import { readAgentFrame } from '../agent-frame';
 import { refusalOf } from '../image-rules';
 import { frameNotice, readNotices, unwrapNotices } from '../notice-frame';
-import { tookInNoticesOnly } from '../notice-turns';
+import { noticeTurnReply, tookInNoticesOnly } from '../notice-turns';
 import { isWorkRunning } from '../session-work';
 import {
   type AgentSession,
@@ -1525,13 +1525,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return true;
   }
 
-  // Whether the turn ending now took in notices alone, read from the entries
-  // since the row's last turn end, which this end then becomes.
-  function endTurnTookInNoticesOnly(session: HeldSession): boolean {
+  // The `turnFinished` notice fields of the turn ending now, read from the
+  // entries since the row's last turn end, which this end then becomes.
+  function readTurnEnd(
+    session: HeldSession,
+  ): Pick<ChatMainEvents['turnFinished'], 'noticesOnly' | 'noticeTurnReply'> {
     const entries = session.slots.entries();
-    const noticesOnly = tookInNoticesOnly(entries, session.lastFinishedEntryId);
+    const since = session.lastFinishedEntryId;
     session.lastFinishedEntryId = entries.at(-1)?.id ?? null;
-    return noticesOnly;
+    return {
+      noticesOnly: tookInNoticesOnly(entries, since),
+      noticeTurnReply: noticeTurnReply(entries, since),
+    };
   }
 
   // A replayed turn's end marks nothing, since it ended while the app was
@@ -1556,7 +1561,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     // Read before the emit: a `turnFinished` listener may start the next
     // stretch's compaction.
     const ranATurn = !isHoldUp(session) && !session.isOnlyAppCompaction;
-    const noticesOnly = turnFinished && endTurnTookInNoticesOnly(session);
+    const turnEnd = turnFinished ? readTurnEnd(session) : null;
+    const noticesOnly = turnEnd?.noticesOnly ?? false;
     if (turnFinished) {
       session.isOnlyAppCompaction = false;
       session.wroteSinceIdle = false;
@@ -1575,12 +1581,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         sendPrefixIntoTurn(session);
       }
     }
-    if (turnFinished && !isReplayed) {
+    if (turnEnd !== null && !isReplayed) {
       deps.emit('turnFinished', {
         sessionId,
         how: 'idle',
         turn: session.turnCount,
-        noticesOnly,
+        ...turnEnd,
       });
     }
     const userIsElsewhere =
@@ -1616,13 +1622,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.wroteSinceIdle = false;
     session.slots.setInfo({ activity: 'idle' });
     updateActiveTime(session);
-    const noticesOnly = endTurnTookInNoticesOnly(session);
+    const turnEnd = readTurnEnd(session);
     if (!session.replay.isReplaying) {
       deps.emit('turnFinished', {
         sessionId: session.sessionId,
         how: 'rested',
         turn: session.turnCount,
-        noticesOnly,
+        ...turnEnd,
       });
     }
   }

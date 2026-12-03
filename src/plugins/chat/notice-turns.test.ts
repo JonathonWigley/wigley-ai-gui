@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { type ChatEntry, MAIN_AGENT_ID } from '../../contracts/agent';
 import { frameNotice } from './notice-frame';
-import { noticeTurnEntryIds, tookInNoticesOnly } from './notice-turns';
+import {
+  noticeTurnEntryIds,
+  noticeTurnReply,
+  tookInNoticesOnly,
+} from './notice-turns';
 
 const NOTICE = frameNotice({ from: 'Docs audit', kind: 'stopped' }, 'done');
 
@@ -20,13 +24,13 @@ function user(id: string, text: string, images = 0): ChatEntry {
   } as ChatEntry;
 }
 
-function reply(id: string): ChatEntry {
+function reply(id: string, text = '.', agentId = MAIN_AGENT_ID): ChatEntry {
   return {
     kind: 'assistant',
     id,
     at: 0,
-    agentId: MAIN_AGENT_ID,
-    text: '.',
+    agentId,
+    text,
     streaming: false,
     raw: [],
   };
@@ -108,6 +112,22 @@ describe('notice turns', () => {
       entries: [reply('a1'), result('r1')],
       hidden: [],
     },
+    {
+      given: "the agent's own turn a notice joins",
+      entries: [reply('a1'), user('u1', NOTICE), reply('a2'), result('r1')],
+      hidden: [],
+    },
+    {
+      given: 'an app notice ahead of a notice turn',
+      entries: [
+        result('r0'),
+        { ...errorNotice('n1'), tone: 'info' } as ChatEntry,
+        user('u1', NOTICE),
+        reply('a1'),
+        result('r1'),
+      ],
+      hidden: ['u1', 'a1', 'r1'],
+    },
   ])(
     'noticeTurnEntryIds_LeavesOutWorkerWokenTurns ($given)',
     ({ entries, hidden }) => {
@@ -178,6 +198,57 @@ describe('notice turns', () => {
     'tookInNoticesOnly_ReadsTheTurnsSinceTheMark ($given)',
     ({ entries, sinceId, noticesOnly }) => {
       expect(tookInNoticesOnly(entries, sinceId)).toBe(noticesOnly);
+    },
+  );
+
+  // Breaks if the Worker chat loses the reply of a turn the manager's chat hid, or gets one the chat drew.
+  it.each([
+    {
+      given: 'a notice turn',
+      entries: [user('u1', NOTICE), reply('a1', ' Merged. '), result('r1')],
+      reply: 'Merged.' as string | null,
+    },
+    {
+      given: "a notice turn then the user's turn with no idle between",
+      entries: [
+        user('u1', NOTICE),
+        reply('a1', 'Merged.'),
+        result('r1'),
+        user('u2', 'hi'),
+        reply('a2', 'Hello.'),
+        result('r2'),
+      ],
+      reply: 'Merged.',
+    },
+    {
+      given: 'a reply before a second notice joined, then only tool calls',
+      entries: [
+        user('u1', NOTICE),
+        reply('a1', 'Looking.'),
+        user('u2', NOTICE),
+        result('r1'),
+      ],
+      reply: 'Looking.',
+    },
+    {
+      given: "the user's turn",
+      entries: [user('u1', 'go'), reply('a1', 'Done.'), result('r1')],
+      reply: null,
+    },
+    {
+      given: "a subagent's text and a blank reply",
+      entries: [
+        user('u1', NOTICE),
+        reply('a1', 'sub', 'agent-1'),
+        reply('a2', '  '),
+        result('r1'),
+      ],
+      reply: null,
+    },
+  ])(
+    'noticeTurnReply_ReadsTheHiddenTurnsLastText ($given)',
+    ({ entries, reply }) => {
+      expect(noticeTurnReply([result('r0'), ...entries], 'r0')).toBe(reply);
     },
   );
 });

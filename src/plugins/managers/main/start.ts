@@ -81,12 +81,7 @@ import {
   type ManagerNotifications,
   type ManagersFile,
 } from './managers-store';
-import {
-  lastTurnReply,
-  withNotice,
-  withReply,
-  withTakenIn,
-} from './notifications';
+import { withNotice, withReply, withTakenIn } from './notifications';
 import { createReviewReminder } from './review-reminder';
 import { createRulesTool, RULES_TOOLS, SET_WORKER_RULES } from './rules-tool';
 import { managersSelfTestScript } from './selftest-script';
@@ -680,21 +675,22 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const keepNoticeTurnReply = ({
       sessionId,
       how,
-      noticesOnly,
+      noticeTurnReply,
     }: ChatMainEvents['turnFinished']): void => {
       const noticeId = takenInThisTurn.get(sessionId)?.at(-1);
       takenInThisTurn.delete(sessionId);
-      if (how !== 'idle' || !noticesOnly || noticeId === undefined) {
+      if (
+        how !== 'idle' ||
+        noticeTurnReply === null ||
+        noticeId === undefined
+      ) {
         return;
       }
-      const reply = lastTurnReply(chatEntries.get(sessionId));
-      if (reply !== null) {
-        void queued(() =>
-          changeNotifications(sessionId, (list) =>
-            withReply(list, noticeId, reply),
-          ),
-        );
-      }
+      void queued(() =>
+        changeNotifications(sessionId, (list) =>
+          withReply(list, noticeId, noticeTurnReply),
+        ),
+      );
     };
 
     const reports = createStopReports({

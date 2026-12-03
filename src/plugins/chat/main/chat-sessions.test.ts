@@ -2308,6 +2308,7 @@ describe('createChatSessions', () => {
       text: frameNotice({ from: 'Docs audit', kind: 'stopped' }, 'done'),
       hides: true,
       noticesOnly: true,
+      reply: 'noted' as string | null,
       marked: [] as string[],
     },
     {
@@ -2315,6 +2316,7 @@ describe('createChatSessions', () => {
       text: frameNotice({ from: 'Docs audit', kind: 'stopped' }, 'done'),
       hides: false,
       noticesOnly: true,
+      reply: 'noted',
       marked: [ROW_ID],
     },
     {
@@ -2322,11 +2324,12 @@ describe('createChatSessions', () => {
       text: 'go on',
       hides: true,
       noticesOnly: false,
+      reply: null,
       marked: [ROW_ID],
     },
   ])(
     'turnFinished_NoticeTurn_ReportsItAndMarksByTheRow ($given)',
-    async ({ text, hides, noticesOnly, marked }) => {
+    async ({ text, hides, noticesOnly, reply, marked }) => {
       const test = await started();
       test.chat.addNoticeHiding(() => hides);
       test.setFocused(false);
@@ -2337,11 +2340,12 @@ describe('createChatSessions', () => {
       test.activity('idle');
 
       expect({
-        noticesOnly: emittedOf(test, 'turnFinished').map(
-          (event) => event.noticesOnly,
-        ),
+        ends: emittedOf(test, 'turnFinished').map((event) => [
+          event.noticesOnly,
+          event.noticeTurnReply,
+        ]),
         marked: test.marked,
-      }).toEqual({ noticesOnly: [noticesOnly], marked });
+      }).toEqual({ ends: [[noticesOnly, reply]], marked });
     },
   );
 
@@ -11030,7 +11034,13 @@ describe('createChatSessions message and turn events', () => {
     activeTime: ActiveTime,
   ) => ({
     event: 'turnFinished',
-    data: { sessionId: ROW_ID, how, turn, noticesOnly: false },
+    data: {
+      sessionId: ROW_ID,
+      how,
+      turn,
+      noticesOnly: false,
+      noticeTurnReply: null,
+    },
     activity: 'idle',
     activeTime,
   });
@@ -11195,6 +11205,7 @@ describe('createChatSessions message and turn events', () => {
         how: 'idle',
         turn: 1,
         noticesOnly: false,
+        noticeTurnReply: null,
       },
     ]);
   });

@@ -404,9 +404,9 @@ interview on 2026-10-23; this file is the record of both.
     - **A row that hides notices** draws each user entry with its notice blocks taken out, with its images; an entry
       left with no text and no images draws nothing, and neither does a pending row whose message carries a notice.
       Every other row draws each block's body in its place (`unwrapNotices`), so it reads as it did before notices,
-      an agent frame's "from" tag included. A harness turn that notices alone started (`notice-turns.ts`: it took in
-      at least one message, each holding notice blocks and no other text or image) draws nothing there: no steps,
-      no reply, no result, an error notice excepted. A message of the user's that joins such a turn draws the whole
+      an agent frame's "from" tag included. A harness turn that notices alone started (`notice-turns.ts`: its first
+      message came before any work of the agent's, and each message it took in holds notice blocks and no other text
+      or image) draws nothing there from that message on: no steps, no reply, no result, an error notice excepted. A message of the user's that joins such a turn draws the whole
       turn, and the list rebuilds when one does. Every other turn a notice started draws as before. `Received` goes
       on the latest drawn user message. Chat knows no reason
       to hide: another plugin decides through `addNoticeHiding`, a reader asked per row, and chat publishes the
@@ -623,8 +623,10 @@ interview on 2026-10-23; this file is the record of both.
   `turnFinished` the number of the turn that ended, `rested` included. A numbered turn is chat's working stretch, so
   queued messages chat writes as a harness turn ends, with no `idle` shown between, run in the same numbered turn.
   A listener that needs no turn identity ignores `turn`. `turnFinished` also carries `noticesOnly`: true when every
-  harness turn since the row's last turn end that took in a message took in notices alone, and one did, read from
-  the entries after the last entry at that end (only the last harness turn before the first end).
+  harness turn since the row's last turn end that took in a message is one notices alone started, and one is, read
+  from the entries after the last entry at that end (only the last harness turn before the first end), and
+  `noticeTurnReply`: the main agent's last text, trimmed, in those of them notices alone started, or null, so a
+  stretch that mixed in another message still hands on the reply its hidden turns held.
 - **Turn finished**: when the window is not focused or the session is not on screen, the row is marked, with no
   system notification. A row launched `unattended` is not marked: nobody waits on it, and neither is a turn that
   notices alone started on a row that hides notices, since its chat drew nothing of it.

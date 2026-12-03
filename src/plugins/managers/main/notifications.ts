@@ -1,8 +1,4 @@
-import {
-  type ChatEntry,
-  MAIN_AGENT_ID,
-  type MessageNotice,
-} from '../../../contracts/agent';
+import type { MessageNotice } from '../../../contracts/agent';
 import type { ManagerNotification } from '../contract';
 
 // The most notifications a manager keeps.
@@ -49,16 +45,4 @@ export function withReply(
   return list.map((item, itemIndex) =>
     itemIndex === index ? { ...item, reply } : item,
   );
-}
-
-// The session's own agent's last reply after the last message it was sent, trimmed; null when it wrote none.
-export function lastTurnReply(entries: readonly ChatEntry[]): string | null {
-  const lastSent = entries.findLastIndex((entry) => entry.kind === 'user');
-  const reply = entries
-    .slice(lastSent + 1)
-    .findLast(
-      (entry) => entry.kind === 'assistant' && entry.agentId === MAIN_AGENT_ID,
-    );
-  const text = reply?.kind === 'assistant' ? reply.text.trim() : '';
-  return text === '' ? null : text;
 }

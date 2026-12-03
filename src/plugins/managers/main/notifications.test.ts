@@ -1,67 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import {
-  type ChatEntry,
-  MAIN_AGENT_ID,
-  type MessageNotice,
-} from '../../../contracts/agent';
+import type { MessageNotice } from '../../../contracts/agent';
 import type { ManagerNotification } from '../contract';
 import {
-  lastTurnReply,
   MANAGER_NOTIFICATIONS_KEPT,
   withNotice,
   withTakenIn,
 } from './notifications';
-
-const SENT: ChatEntry = {
-  kind: 'user',
-  id: 'u',
-  at: 0,
-  text: 'notice',
-  images: [],
-  delivery: null,
-  raw: [],
-};
-
-function replied(text: string, agentId = MAIN_AGENT_ID): ChatEntry {
-  return {
-    kind: 'assistant',
-    id: `a-${text}`,
-    at: 0,
-    agentId,
-    text,
-    streaming: false,
-    raw: [],
-  };
-}
-
-describe('lastTurnReply', () => {
-  // Breaks if the Worker chat shows a reply from before the turn's message, a subagent's text, or a blank one.
-  it.each([
-    {
-      given: 'a reply after the message',
-      entries: [SENT, replied(' Merged. ')],
-      reply: 'Merged.',
-    },
-    {
-      given: 'two replies',
-      entries: [SENT, replied('Looking.'), replied('Merged.')],
-      reply: 'Merged.',
-    },
-    {
-      given: 'only a reply before the message',
-      entries: [replied('Old.'), SENT],
-      reply: null,
-    },
-    {
-      given: "a subagent's text",
-      entries: [SENT, replied('sub', 'agent-1')],
-      reply: null,
-    },
-    { given: 'a blank reply', entries: [SENT, replied('  ')], reply: null },
-  ])('lastTurnReply_ReadsTheTurnsLastReply ($given)', ({ entries, reply }) => {
-    expect(lastTurnReply(entries)).toBe(reply);
-  });
-});
 
 function notice(id: string): MessageNotice {
   return { id, from: 'Fix login', kind: 'question', summary: `asks ${id}` };

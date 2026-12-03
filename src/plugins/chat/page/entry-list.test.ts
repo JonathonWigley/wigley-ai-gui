@@ -3713,6 +3713,42 @@ describe('notices', () => {
     expect(drawnSlots(list.element)).toHaveLength(slotsBefore);
   });
 
+  // Breaks if an error in a worker-woken turn is hidden, or an agent's own turn a notice joins is taken back.
+  it.each([
+    {
+      given: 'an error in a worker-woken turn',
+      entries: [
+        noticeEntry('u1', 'tests pass'),
+        notice('e1', 'error'),
+        result('r1'),
+      ],
+      added: 1,
+    },
+    {
+      given: "the agent's own turn a notice joins",
+      entries: [
+        tool('t1'),
+        noticeEntry('u1', 'tests pass'),
+        assistantText('a1', 'noted'),
+        result('r1'),
+      ],
+      added: 4,
+    },
+  ])(
+    'notices_WorkerWokenTurn_DrawsWhatItMust ($given)',
+    ({ entries, added }) => {
+      const { list, put } = setUpList(activityShown());
+      list.setHidesNotices(true);
+      put(userText('u0', 'hi'));
+      put(result('r0'));
+      const slotsBefore = drawnSlots(list.element).length;
+
+      entries.forEach(put);
+
+      expect(drawnSlots(list.element).length - slotsBefore).toBe(added);
+    },
+  );
+
   // Breaks if a message of the user's joining a worker-woken turn leaves the manager's reply before it undrawn.
   it('notices_UserJoinsAWorkerWokenTurn_DrawsTheTurn', () => {
     const { drawn, shown } = recordingUsers();
