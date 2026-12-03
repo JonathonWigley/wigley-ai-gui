@@ -29,14 +29,13 @@ const STATE_WORDS: Record<Exclude<ManagerState, 'held'>, string> = {
 // else `idle`; then ` · <n> open` while any initiative is open. `text` is `''` when both are left out.
 export function managerCardLine(facts: ManagerCardFacts): ManagerCardLineInput {
   const state = managerState(facts);
-  const waiting = state === 'held' ? (facts.held ?? []) : [];
-  const word = state === null ? null : stateWord(state, waiting.length);
+  const word =
+    state === null ? null : stateWord(state, facts.held?.length ?? 0);
   const pieces = [word, facts.open > 0 ? `${facts.open} open` : null];
   return {
     state,
     word,
     open: facts.open,
-    waiting,
     text: pieces.filter((piece) => piece !== null).join(' · '),
   };
 }

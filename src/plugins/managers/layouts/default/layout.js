@@ -2,8 +2,8 @@
 
 // The built-in managers look: a worker's slim line with its running time,
 // context, model and effort, a manager card's quiet line with its state (an
-// error in the error colour; a held manager's waiting messages in the state's
-// tooltip and a Move on button after the line) and open count, and a manager
+// error in the error colour; a held manager's Move on button after the line)
+// and open count, and a manager
 // hub's initiatives and worker chat.
 
 /** @type {import('../layout').CompleteLayout} */
@@ -16,15 +16,12 @@ const layout = {
     const element = kit.el(parent, 'div', 'managers-card-line');
     const text = kit.el(element, 'span', 'managers-card-text');
     if (input.state !== null && input.word !== null) {
-      const state = kit.el(
+      kit.el(
         text,
         'span',
         `managers-card-state managers-card-state--${input.state}`,
         input.word,
       );
-      if (input.waiting.length > 0) {
-        state.title = input.waiting.join('\n');
-      }
     }
     if (input.open > 0) {
       const separator = input.word === null ? '' : ' · ';

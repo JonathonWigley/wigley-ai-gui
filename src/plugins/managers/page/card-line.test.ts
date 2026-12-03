@@ -109,25 +109,4 @@ describe('managerCardLine', () => {
   ])('text ($case)', ({ facts, text }) => {
     expect(managerCardLine(facts).text).toBe(text);
   });
-
-  // Breaks if the waiting summaries are lost or reordered while held, or leak out while another state wins.
-  it.each<{ case: string; facts: ManagerCardFacts; waiting: string[] }>([
-    {
-      case: 'held',
-      facts: { ...IDLE, held: ['first', 'second'] },
-      waiting: ['first', 'second'],
-    },
-    {
-      case: 'an error over a hold',
-      facts: { ...IDLE, held: ['first'], activities: sources(ERROR) },
-      waiting: [],
-    },
-    {
-      case: 'needs you over a hold',
-      facts: { ...IDLE, held: ['first'], marked: true },
-      waiting: [],
-    },
-  ])('waiting ($case)', ({ facts, waiting }) => {
-    expect(managerCardLine(facts).waiting).toEqual(waiting);
-  });
 });

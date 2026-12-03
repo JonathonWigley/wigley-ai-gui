@@ -55,14 +55,12 @@ export type ManagerState = 'error' | 'held' | 'reviewing' | 'working' | 'idle';
 
 // A manager's card line: `state` null while the card shows Needs you, which says it; `word` the state's words
 // (`error`, `held · <n> waiting` or `held` with none waiting, `reviewing a worker's form`, `working`, `idle`), null
-// with it; `open` how many of its initiatives are open; `waiting` each message waiting on the hold, oldest first, as
-// its summary, empty unless `state` is `held`; `text` the line the default draws, the state's words and `<open> open`
-// while `open` is above 0, joined by ` · ` (`working · 3 open`, `3 open`).
+// with it; `open` how many of its initiatives are open; `text` the line the default draws, the state's words and
+// `<open> open` while `open` is above 0, joined by ` · ` (`working · 3 open`, `3 open`).
 export interface ManagerCardLineInput {
   state: ManagerState | null;
   word: string | null;
   open: number;
-  waiting: readonly string[];
   text: string;
 }
 
