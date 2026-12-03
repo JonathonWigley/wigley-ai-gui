@@ -164,12 +164,14 @@ export interface AgentFormStore {
   // and the promise resolves. Rejects with an Error naming the form and the
   // disk's reason when the write fails.
   saveBody(record: SavedAgentForm, body: unknown): Promise<void>;
-  // `answeredBy` defaults to `'user'`; `finished` is stamped now.
+  // `answeredBy` defaults to `'user'` and `rework` to null; `finished` is
+  // stamped now.
   finish(
     record: SavedAgentForm,
     outcome: AgentFormEndKind,
     body: unknown,
     answeredBy?: AgentFormAnsweredBy,
+    rework?: unknown,
   ): void;
   markReturned(record: SavedAgentForm): void;
   // Sets `message_posted`. A failed write is logged, never thrown.
@@ -180,8 +182,6 @@ export interface AgentFormStore {
   // Sets `reviewed_by` and `review` from `review`, replacing an earlier
   // review. A failed write is logged, never thrown.
   reviewed(record: SavedAgentForm, review: AgentFormReview): void;
-  // Sets `rework`. A failed write is logged, never thrown.
-  saveRework(record: SavedAgentForm, rework: unknown): void;
   // Merges `fields` over a finished form's fields and writes its file again.
   // A failed write is logged, never thrown.
   saveFields(
@@ -804,10 +804,11 @@ export function createFolderFormStore(deps: {
       record.body = body;
       return save(record);
     },
-    finish: (record, outcome, body, answeredBy = 'user') => {
+    finish: (record, outcome, body, answeredBy = 'user', rework = null) => {
       record.body = body;
       record.outcome = outcome;
       record.answered_by = answeredBy;
+      record.rework = rework;
       record.finished = clock.now() / 1000;
       saveOrLog(record);
     },
@@ -825,10 +826,6 @@ export function createFolderFormStore(deps: {
     },
     reviewed: (record, review) => {
       setReview(record, review);
-      saveOrLog(record);
-    },
-    saveRework: (record, rework) => {
-      record.rework = rework;
       saveOrLog(record);
     },
     saveFields: (record, fields) => {

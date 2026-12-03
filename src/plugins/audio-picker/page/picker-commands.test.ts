@@ -394,7 +394,9 @@ describe('pickerCommandHandlers', () => {
     },
   );
 
-  it.each<[string, PickerCommand[], AgentFormAnswerEndKind | null, string, string[]]>(
+  it.each<
+    [string, PickerCommand[], AgentFormAnswerEndKind | null, string, string[]]
+  >(
     [
       ['submit from the list', ['submit'], 'submitted', 'list', []],
       [

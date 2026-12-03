@@ -77,10 +77,11 @@ export function createMemoryFormStore(
       }
       return Promise.resolve();
     },
-    finish: (record, outcome, body, answeredBy = 'user') => {
+    finish: (record, outcome, body, answeredBy = 'user', rework = null) => {
       record.body = body;
       record.outcome = outcome;
       record.answered_by = answeredBy;
+      record.rework = rework;
       record.finished = clock.now() / 1000;
       stamp(record);
     },
@@ -98,10 +99,6 @@ export function createMemoryFormStore(
     },
     reviewed: (record, review) => {
       setReview(record, review);
-      stamp(record);
-    },
-    saveRework: (record, rework) => {
-      record.rework = rework;
       stamp(record);
     },
     saveFields: (record, fields) => {

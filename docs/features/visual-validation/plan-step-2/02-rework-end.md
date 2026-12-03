@@ -36,7 +36,8 @@ Produces (all in `src/contracts/agent-forms.ts` unless named):
   `sendBack(formId: string, review: AgentFormReview, rework: unknown): 'sent-back' | 'not-held';`
 - on `SavedAgentForm` in `src/shared/agent-forms/form-store.ts`: `rework: unknown` (null on every form not sent back),
   and `SavedOutcome` reading `'rework'` through `AgentFormEndKind`
-- on `AgentFormStore` in `form-store.ts`: `saveRework(record: SavedAgentForm, rework: unknown): void;`
+- on `AgentFormStore` in `form-store.ts`: `finish` gains an optional last parameter `rework?: unknown` (default null),
+  set on the record in the same write as the finish
 
 Decisions:
 - **Two end-kind names.** The plan's `AgentFormEndKind` gains `rework` as asked; the ends a window or a reviewer gives
@@ -52,7 +53,7 @@ Decisions:
 - **`sendBack(formId, review, rework)`**, beside `finishHeld` in `createAgentFormService`: `heldUnlessDetached(formId)`,
   `'not-held'` when null. A type with no `reworkPayload` throws, before anything changes,
   `` new Error(`The ${type.noun} type has no reworkPayload, so its forms cannot be sent back.`) ``. Then, in this order:
-  `store.reviewed(record, review)`, `store.saveRework(record, rework)`, and `endForm(session, open, 'rework',
+  `store.reviewed(record, review)`, and `endForm(session, open, 'rework',
   open.latestBody, 'reviewer')`; returns `'sent-back'`. The form leaves the window through `endForm`'s
   `closeInWindow`, which clears the forms review hold's `held` entry through its presenter's `close`.
 - **The end carries the rework.** `FormFinish` and `FinishedForm` gain `rework: unknown` (null on an answer end);
@@ -77,8 +78,8 @@ Decisions:
   file without the key reads null; any value the key holds reads back as is. `isSavedOutcome` accepts `'rework'`.
   The finished record: `outcome: "rework"`, `answered_by: "reviewer"`, `body` the form's latest body, `finished`
   stamped, `review` the reviewer's, `returned` set when a reply carries the payload (as `settle` and
-  `returnFinishedRecord` already do). `saveRework` sets `record.rework` and writes, a failed write logged, never thrown
-  (`saveOrLog`), in both stores. `retro`'s readers and `record.py` compare `outcome` to `"submitted"`, so a rework file
+  `returnFinishedRecord` already do). `finish` sets `record.rework` in the finish's one write, a failed write logged,
+  never thrown (`saveOrLog`), in both stores. `retro`'s readers and `record.py` compare `outcome` to `"submitted"`, so a rework file
   reads as not answered there.
 - `AgentFormHolds`' comment block names `sendBack`: saves `review` and `rework` in the held form's file, then ends the
   held form `rework` with the body it holds, answered by the reviewer; the waiting call returns the type's
@@ -113,7 +114,7 @@ type gains a `reworkPayload` returning `{ outcome: 'rework', rework, formId }`):
 - `sendBack_TypeWithoutReworkPayload_Throws` — the exact error text; the form stays held.
 - `form-store.test.ts`: a row in the folder store's saved-file round trip for `rework` (written after `sent_back`,
   read back as is; a file without it reads null; outcome `rework` loads).
-- `memory-form-store.test.ts`: `saveRework` sets the record's `rework`.
+- `memory-form-store.test.ts`: `finish` with a rework sets the record's `rework`.
 
 Done when: `npm run typecheck` passes; `npm test -- src/shared/agent-forms src/plugins/primer src/plugins/audio-picker
 src/shared/page` passes. Live checks: none here; task 09 (Final verification) runs them.

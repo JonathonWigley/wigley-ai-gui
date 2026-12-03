@@ -167,11 +167,11 @@ export interface AgentFormHolds<Form, Body> {
     body: Body,
     review: AgentFormReview,
   ): 'finished' | 'not-held';
-  // Saves `review` and `rework` in the held form's file, then ends the held
-  // form `rework` with the body it holds, answered by the reviewer: the
-  // waiting call returns the type's `reworkPayload`, and a session with no
-  // waiting call gets the wake. Throws, changing nothing, when the type has no
-  // `reworkPayload`.
+  // Saves `review` in the held form's file, then ends the held form `rework`
+  // with the body it holds and `rework`, answered by the reviewer, in one
+  // write: the waiting call returns the type's `reworkPayload`, and a session
+  // with no waiting call gets the wake. Throws, changing nothing, when the
+  // type has no `reworkPayload`.
   sendBack(
     formId: string,
     review: AgentFormReview,
@@ -344,7 +344,7 @@ export interface AgentFormType<Form, Body, Payload> {
   // Never throws: a missing or malformed field keeps the form's own value.
   readBody(form: Form, raw: unknown): Body;
   // A new form's draft from the newest saved body with its fingerprint;
-  // `finished` is true when that save finished.
+  // `finished` is true when that save holds answers (submitted or cancelled).
   prefill(form: Form, saved: Body, finished: boolean): Body;
   // `messagePosted`: the agent queued the form's `submitMessage` in its
   // running turn; false for a form that sent none. `answeredBy`: who gave

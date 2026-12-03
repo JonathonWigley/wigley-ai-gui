@@ -210,10 +210,11 @@ function saveEarlier(
   saved: TestBody,
   owner: AgentFormOwnerRef = SESSION,
   answeredBy: AgentFormAnsweredBy = 'user',
+  rework: unknown = null,
 ): SavedAgentForm {
   const record = store.create(owner, fingerprintOf(args), args, saved, null);
   if (outcome !== 'open') {
-    store.finish(record, outcome, saved, answeredBy);
+    store.finish(record, outcome, saved, answeredBy, rework);
   }
   return record;
 }
@@ -2589,6 +2590,7 @@ describe('routing', () => {
         form: { heading: 'Naming decisions' },
       });
       expect(presenter.latest().formId).not.toBe(id);
+      expect(presenter.latest().draft).toEqual(body(''));
     });
 
     // Breaks if the re-rendered form, whose fingerprint differs, gets the
@@ -2619,8 +2621,8 @@ describe('routing', () => {
         body(''),
         SESSION,
         'reviewer',
+        rework,
       );
-      store.saveRework(record, rework);
 
       expect(await startSession().collect(true, record.id, live())).toEqual(
         reworkOf(record.id, rework),

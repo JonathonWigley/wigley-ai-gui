@@ -305,7 +305,7 @@ function updateFieldsForSave<Form, Body, Payload>(
 }
 
 // A new form's draft from the newest save with its fingerprint, which the
-// type pre-fills by whether that save finished.
+// type pre-fills by whether that save holds answers.
 function prefillDraft<Form, Body, Payload>(
   type: AgentFormType<Form, Body, Payload>,
   form: Form,
@@ -314,11 +314,9 @@ function prefillDraft<Form, Body, Payload>(
   if (saved === null) {
     return null;
   }
-  return type.prefill(
-    form,
-    type.readBody(form, saved.body),
-    saved.outcome !== 'open',
-  );
+  const holdsAnswers =
+    saved.outcome === 'submitted' || saved.outcome === 'cancelled';
+  return type.prefill(form, type.readBody(form, saved.body), holdsAnswers);
 }
 
 // The payload context of the form `formId`, with `finishedWaiting` other
@@ -982,9 +980,10 @@ function wakeForFinishedForm<Form, Body, Payload>(
 
 // The user's submit or cancel, the reviewer's submit or send-back, or a cancel
 // for the closing session: the form ends with `body`, and with `rework` on a
-// send-back, leaves the window and wakes its waiting calls. A form the user or the reviewer finished that no call will
-// return, made under the session's current host id, wakes the session; the
-// closing session's cancel wakes none. A call queued for another form keeps
+// send-back, leaves the window and wakes its waiting calls. A form the user
+// or the reviewer finished that no call will return, made under the
+// session's current host id, wakes the session; the closing session's cancel
+// wakes none. A call queued for another form keeps
 // the wake of a form opened at once, which that call never hands back. With a
 // call waiting, the type's submit message is sent into the session's running
 // turn first, and the waiting calls wake, and every call returns, only once
@@ -1014,7 +1013,7 @@ function endForm<Form, Body, Payload>(
   open.end = end;
   open.latestBody = body;
   updateFieldsForSave(session, open, body);
-  session.store.finish(open.record, kind, body, answeredBy);
+  session.store.finish(open.record, kind, body, answeredBy, rework);
   closeInWindow(open, session.presenter);
   const noCallWaits =
     open.callers === 0 && (open.atOnce || session.askTurn === null);
@@ -2314,7 +2313,6 @@ export function createAgentFormService<Form, Body, Payload>(
         throw noReworkPayloadError(session.type);
       }
       session.store.reviewed(open.record, review);
-      session.store.saveRework(open.record, rework);
       endForm(session, open, 'rework', open.latestBody, 'reviewer', rework);
       return 'sent-back';
     },

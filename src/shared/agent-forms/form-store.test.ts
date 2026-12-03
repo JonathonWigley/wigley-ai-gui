@@ -393,14 +393,14 @@ describe('createFolderFormStore', () => {
     },
   );
 
-  // Breaks if the rework never reaches the disk, lands out of the file order
-  // retro's readers share, or a finished `rework` file fails to load.
-  it('saveRework_WritesReworkAfterSentBackAndReadsItBack', async () => {
+  // Breaks if the finish's rework never reaches the disk, lands out of the
+  // file order retro's readers share, or a finished `rework` file fails to
+  // load.
+  it('finish_WithRework_WritesReworkAfterSentBackAndReadsItBack', async () => {
     const rework = { items: [{ index: 1, checklist: ['crop'] }], note: null };
     const store = storeIn(formsDir);
     const record = store.create(MINE, 'fp', ARGS, withNote('n'), null);
-    store.saveRework(record, rework);
-    store.finish(record, 'rework', withNote('n'), 'reviewer');
+    store.finish(record, 'rework', withNote('n'), 'reviewer', rework);
     await store.flushed();
     const reloaded = storeIn(formsDir);
 
