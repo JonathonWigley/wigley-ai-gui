@@ -364,8 +364,7 @@ The `auri` plugin's skills, in `agent-plugin/skills/<name>/`:
 ## Hooks
 
 The `auri` plugin's hooks, in `agent-plugin/hooks/hooks.json`. Each runs a Python script under
-`agent-plugin/scripts/`, always exits 0, and does nothing when the app is not reachable; the recall hook needs no
-app, only the `research` command, and does nothing without it.
+`agent-plugin/scripts/`, always exits 0, and does nothing when the app is not reachable.
 
 | Event          | Matcher                                      | Script                       | What it does                                                                                      |
 | -------------- | -------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------- |
@@ -375,7 +374,6 @@ app, only the `research` command, and does nothing without it.
 | `Stop`         | —                                            | `scripts/checklist/`         | In an app session, reminds the agent after a turn that did work and left open items unchanged.    |
 | `SessionStart` | `compact`                                    | `scripts/checklist/`         | In an app session, shows the last step and checklist again after a compaction.                    |
 | `PreToolUse`   | `AskUserQuestion`                            | `scripts/ask-user-question/` | Denies the call and points the agent at the `auri` server's `ask_round` tool.                     |
-| `PreToolUse`   | `mcp__plugin_auri_auri__ask_round`           | `scripts/recall/`            | Wired with recall off; when on, denies a form once when research findings match its questions.    |
 
 An app session is one whose environment holds `WIGLEY_SESSION_ROW`, which the app sets on every session it starts.
 

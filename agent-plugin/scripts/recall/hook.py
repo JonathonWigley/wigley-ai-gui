@@ -20,7 +20,7 @@ PER_QUESTION = 3
 SEARCH_LIMIT = 10
 # Claude Code's cap on one hook's text.
 CONTEXT_CAP = 10_000
-# The gate denied every form in measurement on 27 real forms; on again when a query redesign passes.
+# Off and unwired: the gate denied every form in measurement on 27 real forms (see README.md).
 RECALL_ENABLED = False
 SESSION_ID = re.compile(r"[A-Za-z0-9_-]+")
 

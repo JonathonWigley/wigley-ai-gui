@@ -564,7 +564,7 @@ User-facing features, those other work builds on first.
   retrieval** follow-up: when the app holds a worker's form for its manager, put the cite lines of the current
   findings that answer each item into the hand-off message, so the manager reads them before it passes, answers or
   returns the form. Research R30 gap G1, app half; the hook half (a `PreToolUse` hook on `ask_round`,
-  `agent-plugin/scripts/recall/`) ships with its recall step off, because search on a form's text did not separate
+  `agent-plugin/scripts/recall/`) is in the tree but not wired, because search on a form's text did not separate
   answered forms from unrelated ones. Reuse the retrieval that follow-up settles rather than a second copy.
 - **Recent topics pushed at manager start** — *needs a feature plan*: a manager recalls past conversations only by
   pulling them (`transcript-search`). Keep one dated topic line per session (its title, plus the research ids and
