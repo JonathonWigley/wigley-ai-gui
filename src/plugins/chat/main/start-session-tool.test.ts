@@ -332,10 +332,10 @@ const ROWS: Row[] = [
     errors: ['Unknown role "boss". Roles: worker, manager.'],
   },
   {
-    name: 'an unknown role with no roles folder says so',
+    name: 'an unknown role with no roles set up says so',
     args: { prompt: 'go', role: 'boss' },
     roles: [],
-    errors: ['Unknown role "boss". No roles found in the roles folder.'],
+    errors: ['Unknown role "boss". No roles are set up.'],
   },
   {
     name: 'a blank role',

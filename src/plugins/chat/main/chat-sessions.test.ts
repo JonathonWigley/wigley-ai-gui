@@ -379,6 +379,19 @@ async function flush() {
   }
 }
 
+// One microtask turn to await per step until the fake harness holds `count`
+// processes, so a test sees the state one turn after the start; throws after
+// 1000 turns, so a start that never comes fails instead of hanging.
+function* turnsUntilProcesses(processes: readonly unknown[], count: number) {
+  for (let turn = 0; turn < 1000; turn++) {
+    if (processes.length >= count) {
+      return;
+    }
+    yield Promise.resolve();
+  }
+  throw new Error(`the fake harness never held ${count} processes`);
+}
+
 // A folder in no clone, unless a test passes its own `git`.
 const NO_CLONE: ChatSessionsDeps['git'] = {
   topLevel: () => Promise.resolve(null),
@@ -1116,9 +1129,9 @@ describe('createChatSessions', () => {
         profile: 'personal',
         role: null,
       });
-      // Inline: the fake reports the id one microtask after the start.
-      while (test.harness.processes.length === 0) {
-        await Promise.resolve();
+      // The fake reports the id one microtask after the start.
+      for (const turn of turnsUntilProcesses(test.harness.processes, 1)) {
+        await turn;
       }
       if (reported) {
         await starting;
@@ -5297,6 +5310,7 @@ describe('createChatSessions saved sessions', () => {
       ).rejects.toThrow(error);
       expect(test.harness.processes).toEqual([]);
       expect(test.chat.sessions()[0].running).toBe(false);
+      expect(test.chat.sessions()[0].queued).toEqual([]);
       expect(test.sent('sessionRested')).toEqual([]);
     },
   );
@@ -5776,15 +5790,19 @@ describe('createChatSessions saved sessions', () => {
       duringRead: (test: ReturnType<typeof setUp>) =>
         test.chat.closed(ROW_ID, 'user'),
       logged: `send for session ${ROW_ID} closed while starting; its message closed with the row`,
+      queued: [] as string[],
+      savedQueued: [] as string[],
     },
     {
       given: 'detachAll',
       duringRead: (test: ReturnType<typeof setUp>) => test.chat.detachAll(),
       logged: `send for session ${ROW_ID} left queued: chat is stopping`,
+      queued: ['hi'],
+      savedQueued: ['hi'],
     },
   ])(
     'send_RowWithHistoryPending_StoppedDuringRead_StartsNothing given $given',
-    async ({ duringRead, logged }) => {
+    async ({ duringRead, logged, queued, savedQueued }) => {
       const test = setUp();
       test.chat.restore(
         {
@@ -5801,6 +5819,14 @@ describe('createChatSessions saved sessions', () => {
 
       expect(test.harness.processes).toEqual([]);
       expect(test.logged).toContain(logged);
+      expect(
+        test.chat.sessions().flatMap((row) => row.queued.map((q) => q.text)),
+      ).toEqual(queued);
+      expect(
+        test.saved
+          .last()
+          ?.sessions.flatMap((saved) => saved.queued.map((q) => q.text)),
+      ).toEqual(savedQueued);
     },
   );
 
@@ -8935,6 +8961,47 @@ describe('createChatSessions send gate and hold', () => {
     ]);
   });
 
+  // Breaks if the fresh process's first idle writes the queued message before
+  // the send gates are asked.
+  it('send_RestingRowIdleRightAfterStart_GateAskedOnceAndHeld', async () => {
+    const fake = createFakeAgentHarness(
+      { now: () => 1000 },
+      createMemoryFiles(),
+      FAKE_MICROTASK_TIMERS,
+    );
+    const idlesAtStart: FakeAgentHarness = {
+      ...fake,
+      start: (request, events) => {
+        const process = fake.start(request, events);
+        queueMicrotask(() => events.activity('idle'));
+        return process;
+      },
+    };
+    const test = setUp({ harnesses: [idlesAtStart] });
+    fake.holdCompactions();
+    let asked = 0;
+    test.chat.addSendGate(() => {
+      asked += 1;
+      return { action: 'compact', reason: 'a' };
+    });
+    test.chat.restore(
+      {
+        sessions: [record('host-a', { sent: true })],
+        selectedHostSessionId: null,
+      },
+      [],
+    );
+
+    await test.chat.send(ROW_ID, IDLE_SEND);
+    await flush();
+
+    expect(asked).toBe(1);
+    expect(fake.processes[0].calls).toEqual([{ method: 'compact' }]);
+    expect(
+      test.chat.sessions()[0].queued.map((row) => [row.text, row.holdReason]),
+    ).toEqual([[IDLE_SEND.text, 'a']]);
+  });
+
   it('send_SavedRowsBehindAHold_WriteNoneUntilTheCompactionEnds', async () => {
     const test = setUp();
     test.harness.holdCompactions();
@@ -11233,8 +11300,8 @@ describe('createChatSessions lifecycle events', () => {
         await expect(test.chat.clear(ROW_ID)).rejects.toThrow('spawn failed');
       } else {
         void test.chat.clear(ROW_ID);
-        while (test.harness.processes.length < 2) {
-          await Promise.resolve();
+        for (const turn of turnsUntilProcesses(test.harness.processes, 2)) {
+          await turn;
         }
       }
       expect(emittedOf(test, 'sessionCleared')).toEqual([]);
@@ -12248,8 +12315,8 @@ describe('createChatSessions host session ids', () => {
     test.chat.restore(NOTHING_SAVED, []);
 
     void test.chat.start(START);
-    while (test.harness.processes.length === 0) {
-      await Promise.resolve();
+    for (const turn of turnsUntilProcesses(test.harness.processes, 1)) {
+      await turn;
     }
 
     expect(test.harness.processes[0].request.sessionId).toBeNull();
@@ -12333,8 +12400,8 @@ describe('createChatSessions host session ids', () => {
     const test = await started();
 
     void test.chat.clear(ROW_ID);
-    while (test.harness.processes.length < 2) {
-      await Promise.resolve();
+    for (const turn of turnsUntilProcesses(test.harness.processes, 2)) {
+      await turn;
     }
 
     expect(test.harness.processes[1].request.sessionId).toBeNull();
@@ -12378,8 +12445,8 @@ describe('createChatSessions host session ids', () => {
       return null;
     });
     void test.chat.start(START);
-    while (test.harness.processes.length === 0) {
-      await Promise.resolve();
+    for (const turn of turnsUntilProcesses(test.harness.processes, 1)) {
+      await turn;
     }
 
     await test.chat.send(ROW_ID, IDLE_SEND);
@@ -12437,8 +12504,8 @@ describe('createChatSessions host session ids', () => {
       given: 'a new row closed before its harness reports',
       settle: async (test: ReturnType<typeof setUp>) => {
         void test.chat.start(START);
-        while (test.harness.processes.length === 0) {
-          await Promise.resolve();
+        for (const turn of turnsUntilProcesses(test.harness.processes, 1)) {
+          await turn;
         }
         const settling = test.chat.hostSessionIdSettled(ROW_ID);
         test.chat.closed(ROW_ID, 'user');
@@ -12450,8 +12517,8 @@ describe('createChatSessions host session ids', () => {
       given: 'a new row whose process ends before its harness reports',
       settle: async (test: ReturnType<typeof setUp>) => {
         void test.chat.start(START);
-        while (test.harness.processes.length === 0) {
-          await Promise.resolve();
+        for (const turn of turnsUntilProcesses(test.harness.processes, 1)) {
+          await turn;
         }
         const settling = test.chat.hostSessionIdSettled(ROW_ID);
         test.harness.processes[0].events.ended({ code: 1, error: null });
@@ -12465,8 +12532,8 @@ describe('createChatSessions host session ids', () => {
         await test.chat.start(START);
         await flush();
         void test.chat.clear(ROW_ID);
-        while (test.harness.processes.length < 2) {
-          await Promise.resolve();
+        for (const turn of turnsUntilProcesses(test.harness.processes, 2)) {
+          await turn;
         }
         const settling = test.chat.hostSessionIdSettled(ROW_ID);
         test.harness.processes[1].events.ended({ code: 1, error: null });
@@ -12478,8 +12545,8 @@ describe('createChatSessions host session ids', () => {
       given: 'detachAll while it waits',
       settle: async (test: ReturnType<typeof setUp>) => {
         void test.chat.start(START);
-        while (test.harness.processes.length === 0) {
-          await Promise.resolve();
+        for (const turn of turnsUntilProcesses(test.harness.processes, 1)) {
+          await turn;
         }
         const settling = test.chat.hostSessionIdSettled(ROW_ID);
         void test.chat.detachAll();
@@ -12491,8 +12558,8 @@ describe('createChatSessions host session ids', () => {
       given: 'a call after detachAll that would wait',
       settle: async (test: ReturnType<typeof setUp>) => {
         void test.chat.start(START);
-        while (test.harness.processes.length === 0) {
-          await Promise.resolve();
+        for (const turn of turnsUntilProcesses(test.harness.processes, 1)) {
+          await turn;
         }
         void test.chat.detachAll();
         return test.chat.hostSessionIdSettled(ROW_ID);
@@ -12515,8 +12582,8 @@ describe('createChatSessions host session ids', () => {
     test.chat.restore(NOTHING_SAVED, []);
 
     void test.chat.start(START);
-    while (test.harness.processes.length === 0) {
-      await Promise.resolve();
+    for (const turn of turnsUntilProcesses(test.harness.processes, 1)) {
+      await turn;
     }
     expect(test.saved.last()?.selectedHostSessionId ?? null).toBeNull();
     await flush();
@@ -12751,8 +12818,11 @@ describe('createChatSessions harness leave and return', () => {
       const test = setUp();
       await arrange(test);
       act(test);
-      while (test.harness.processes.length <= processIndex) {
-        await Promise.resolve();
+      for (const turn of turnsUntilProcesses(
+        test.harness.processes,
+        processIndex + 1,
+      )) {
+        await turn;
       }
       const process = test.harness.processes[processIndex];
       const settling = test.chat.hostSessionIdSettled(ROW_ID);
@@ -13125,8 +13195,8 @@ describe('createChatSessions prepare and adopt', () => {
     const test = setUp();
 
     void test.chat.launch(LAUNCH);
-    while (test.harness.processes.length === 0) {
-      await Promise.resolve();
+    for (const turn of turnsUntilProcesses(test.harness.processes, 1)) {
+      await turn;
     }
 
     expect(test.chat.sessions()[0].controls).toEqual([]);

@@ -365,8 +365,9 @@ export interface ChatSessions {
   // rejecting when its profile is missing or the start fails; the row then
   // stays resting. A restored row whose earlier conversation is still pending
   // has it read before the start, so the read holds none of this turn. Sends
-  // to a resting row share its one start and go on in call order, each
-  // message queued while it waits: a close meanwhile takes it with the row's
+  // to a resting row share its one start, each message queued in call order
+  // while it waits, and the start asks the send gates once, for the oldest
+  // unsent message, before it writes or holds it: a close meanwhile takes it with the row's
   // queue, a start that fails takes it back out, and `detachAll` leaves it
   // queued and saved. After `detachAll` a resting session starts no process
   // and a later message is dropped. A send waits out a running
@@ -792,12 +793,9 @@ interface HeldSession {
   unheldProcessId: string | null;
   // The running guard step for `unheldProcessId`.
   unheldSettling: Promise<void> | null;
-  // The start of the resting row's process that sends to it share.
-  restingStart: Promise<void> | null;
-  // Sends whose message queued while they wait on `restingStart`. The fresh
-  // process's idle writes no queued row while any is waiting, so each asks the
-  // send gates first, as a send to a running row does.
-  sendsAwaitingStart: number;
+  // The start of the resting row's process that sends to it share; true when
+  // it started one.
+  restingStart: Promise<boolean> | null;
   // The harness the row waits on to load again, and the id of its waiting
   // notice once shown; null while the row's harness is loaded. Not saved.
   waiting: { harnessId: string; noticeId: string | null } | null;
@@ -2442,7 +2440,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           !replay.isReplaying &&
           !session.isStopRequested &&
           !isHeldByInterrupt &&
-          session.sendsAwaitingStart === 0 &&
           activity === 'idle';
         // A fresh process's first idle can precede `compact`'s working stretch.
         const isHoldStranded =
@@ -2760,7 +2757,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       unheldProcessId: null,
       unheldSettling: null,
       restingStart: null,
-      sendsAwaitingStart: 0,
       waiting: null,
       processProfileDir: null,
       unattended: opening.unattended,
@@ -4030,12 +4026,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     );
   }
 
-  // Writes `message` to a session that waits on nothing, starting a resting
-  // session's process first with the message queued meanwhile; saved queued
-  // messages go first. The send gates are asked once the process runs, and a
-  // verdict holds the message instead; the send prefix readers are asked after
-  // them, at the write. A send that came to wait during the start stays
-  // queued. An unheld row runs the guard first, then `sendAgain`, since the
+  // Writes `message` to a session that waits on nothing, or queues it behind
+  // a resting session's process start, which writes the oldest queued message;
+  // saved queued messages go first. The send gates are asked once the process
+  // runs, and a verdict holds the message instead; the send prefix readers are
+  // asked after them, at the write. An unheld row runs the guard first, then `sendAgain`, since the
   // guard may have attached a process. `review` follows the message once it
   // queues or is written.
   async function writeAtIdle(
@@ -4071,7 +4066,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         return;
       }
       const row = queue(session, message);
-      session.sendsAwaitingStart += 1;
+      followReview(session, row.id, review);
       try {
         await restingStartOf(session, harness, profile);
       } catch (error) {
@@ -4079,8 +4074,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           takeOutQueued(session, row);
         }
         throw error;
-      } finally {
-        session.sendsAwaitingStart -= 1;
       }
       if (held.get(sessionId) !== session) {
         log(
@@ -4090,9 +4083,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       }
       if (isDetached) {
         log(`send for session ${sessionId} left queued: chat is stopping`);
-        return;
       }
-      writeAfterRestingStart(session, row, message, review);
       return;
     }
     if (waits(session)) {
@@ -4116,15 +4107,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     followReview(session, deliverStartingTurn(session, message), review);
   }
 
-  // The resting row's process start, shared by a clear and every send waiting
-  // on it so they go on in call order: its pending history read and a roles
-  // refresh, then the start, unless the row closed or chat is stopping
-  // meanwhile.
+  // The resting row's process start, shared by a clear and every send queued
+  // while it runs: its pending history read and a roles refresh, then the
+  // start and the queue's first write, unless the row closed or chat is
+  // stopping meanwhile.
   function restingStartOf(
     session: HeldSession,
     harness: AgentHarness,
     profile: HarnessProfile,
-  ): Promise<void> {
+  ): Promise<boolean> {
     session.restingStart ??= startResting(session, harness, profile).finally(
       () => {
         session.restingStart = null;
@@ -4137,52 +4128,39 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session: HeldSession,
     harness: AgentHarness,
     profile: HarnessProfile,
-  ) {
+  ): Promise<boolean> {
     const reading = historyReadOf(session, profile, harness);
     await Promise.all([reading, deps.roles.refresh()]);
     if (held.get(session.sessionId) !== session || isDetached) {
-      return;
+      return false;
     }
     // The harness may have left during the history read.
     refuseWhileWaiting(session);
-    if (!session.slots.info().running) {
-      startProcess(session, harness, profile, session.sent);
-      save();
+    if (session.slots.info().running) {
+      return false;
     }
+    startProcess(session, harness, profile, session.sent);
+    save();
+    writeFirstQueued(session);
+    return true;
   }
 
-  // Goes on with a send whose message `row` queued while the row started: a
-  // row pulled back meanwhile is done, a turn or hold keeps it queued, a gate's
-  // verdict holds it for a compaction, and otherwise the oldest unsent message
-  // is written first.
-  function writeAfterRestingStart(
-    session: HeldSession,
-    row: QueuedMessage,
-    message: UserMessage,
-    review: ReviewCall | null,
-  ) {
-    const index = session.slots
-      .queued()
-      .findIndex((queued) => queued.id === row.id);
-    const isLastWaiting = session.sendsAwaitingStart === 0;
-    if (index === -1) {
-      if (isLastWaiting && !waits(session)) {
-        writeNextQueued(session);
-      }
+  // A fresh process's first write: the send gates are asked once for the
+  // oldest unsent message, which a verdict holds for a compaction and
+  // `writeNextQueued` otherwise writes.
+  function writeFirstQueued(session: HeldSession) {
+    const head = session.slots.queued().find(isUnsent);
+    if (head === undefined || waits(session)) {
       return;
     }
-    followReview(session, row.id, review);
-    if (waits(session)) {
-      return;
-    }
-    const holdReason = askSendGates(session, message);
+    const holdReason = askSendGates(session, userMessageOf(head));
     if (holdReason !== null) {
-      setHoldReason(session, row.id, holdReason);
+      setHoldReason(session, head.id, holdReason);
       log(`send held in ${session.sessionId}: ${holdReason}`);
       if (startAppCompaction(session, holdReason)) {
         return;
       }
-      setHoldReason(session, row.id, null);
+      setHoldReason(session, head.id, null);
     }
     writeNextQueued(session);
   }
@@ -4202,8 +4180,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     save();
   }
 
-  // Takes `row` out of the queue, keeping its write order for a put-back.
+  // Takes `row` out of the queue; a `sendForReview` call following it settles
+  // null.
   function takeOutQueued(session: HeldSession, row: QueuedMessage) {
+    session.rowOrders.delete(row.id);
+    settleReviewNotTakenIn(session, row.id);
     session.slots.setQueued(
       session.slots.queued().filter((queued) => queued.id !== row.id),
     );
@@ -5654,12 +5635,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       nextNotice(session, 'Conversation cleared', 'info'),
     ]);
     save();
+    let isStarted: boolean;
     try {
-      await restingStartOf(session, harness, profile);
+      isStarted = await restingStartOf(session, harness, profile);
     } catch (error) {
       save();
       send('sessionRested', { sessionId, error: null });
       throw error;
+    }
+    if (!isStarted) {
+      log(`session ${sessionId} cleared with no process started`);
+      return;
     }
     log(
       `conversation cleared in ${path.basename(session.slots.info().projectDir)}`,
