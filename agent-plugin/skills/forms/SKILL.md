@@ -71,6 +71,16 @@ on the card. Each field reads naturally after the one above it.
   - A question that decides anything a person will see — a screen, a layout, a placement, a colour, an icon, an
     animation, the copy on a button — shows each option as a **mock** in its `context`, beside the look today when
     one exists. People pick a look by seeing it. Build each mock per the `visuals` skill's Mocking a decision.
+  - A question that asks the user to **sign off a look** built in the run shows the reference beside each render:
+    the artist's screen, the reference image, or the layout mock drawn from it, as an image whose alt text starts
+    with `Reference` or `Mock` (`![Reference: shop popup](/abs/ref.png)`), or as an html mock. A render alone gives
+    the user nothing to judge it against. Game UI is shown as the whole screen once and a readable crop of each
+    region; app UI as the element cropped tight, captured at the live app's window size (`visuals` skill, Mocking a
+    decision). The plugin's `ask_round` hook refuses a `design` question whose images include no reference or mock,
+    and an image that is missing, blank, tiny, older than the session or mostly empty margin.
+  - A look sign-off from a worker of a manager carries a choice that sends the render back, such as `Send back:
+    render again against the reference`. The manager can only change a recommendation, so a send-back needs a choice
+    to point at.
   - Any other question adds a visual only when it is about a shape: a flow, or a structure prose would need a
     paragraph to describe.
   - A question weighing options may carry a decision lens in its `context` instead (`explain` skill), its tabs in

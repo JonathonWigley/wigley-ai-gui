@@ -11,13 +11,14 @@ description: "Running worker sessions as a manager session in the Auri app: the 
 - **Intake** — one ledger item per user request, through the `intake` command: what counts, routes, states, and no session task list for a manager with a domain.
 - **Starting and linking workers** — `start_session`, `managers.attach` and the board.
 - **A form hand-off** — reading a worker's held form and passing it with `pass_round`.
+- **A form with a look** — the critic on every look sign-off, sending a render back, and the verdict record.
 - **Answering a form** — which items `answer_round` may answer, and the `approves` rule.
 - **Research before a question reaches the user** — the per-item search, the one-conclusion test and the `Research check:` line written before the call.
 - **The user's answers** — `release_round`, `return_round`, the answer copy and `answered_by`.
 - **Held forms and the reminder** — a held form waits for your review, and the one reminder a turn end sends.
 - **Your own forms** — sends that return at once, and collecting each form when the wake names it.
 - **When a worker stops** — the stop report, a nudge with `chat.sendTo`, or a form to the user.
-- **Moving a worker from plan to make** — the stage action a manager runs on its own worker.
+- **Moving a worker from plan to make** — reading the plan, then the stage action a manager runs on its own worker.
 - **Closing a worker** — `sessions.closeSession` on a finished worker, which queues its retro.
 - **Follow-ups** — the next work, suggested to the user after each result.
 - **Asking for a retro** — `auto-retro.retroNow` when the user corrects the manager or sets a standing rule.
@@ -127,6 +128,10 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
   row id and `session` the other session's row id. `arg` `none` detaches the row. A manager is never a worker.
 - `chatroom_board` shows each worker's state, folder, branch, claims and the manager it reports to. Read the board
   before you ask a worker for its state.
+- A brief or ruling for work with a look — a screen, a popup, a card — names the **reference** the render is judged
+  against, by absolute path or exact id: an artist's prefab, a research doc's images saved to disk, a Figma node or a
+  sibling screen. With no reference, the brief says so, and the worker draws a layout mock before it renders. A look
+  judged against memory reached the user wrong.
 - A link ends when either row closes, by the user or by the manager (Closing a worker), or when the user untags the
   manager.
 
@@ -141,13 +146,30 @@ items: read that file. The worker's slim row draws no `at manager` label: its do
 1. Read every item and its recommendation.
 2. Run the research check on every item (Research before a question reaches the user), and write its check line.
 3. Check each recommendation against the findings, what you know of the work, the user's earlier decisions and the
-   user's goals.
+   user's goals. An item that asks the user to judge a look gets the critic first (A form with a look).
 4. Change a recommendation or its rationale only for a reason the user can read in the rationale. Leave the others.
 5. Call `pass_round` with `round_id` and, in `items`, one entry per changed recommendation. Send no `items` when every
    recommendation stands. Use `note` for one short line the user needs about the whole form.
 
 The form then shows in this session's popup, headed `Form from <worker>`. A form you have not passed or answered stays
 held for you (Held forms and the reminder).
+
+## A form with a look
+
+The user judges a look on sight, and a render that misses its reference costs the user a round. So before an item
+that asks the user to judge a render reaches the user, a fresh critic compares the render with the reference the item
+carries.
+
+1. Start the critic for each such item, with the inputs and prompt in [look-critic.md](look-critic.md).
+2. Record its verdict with `record.py verdict` (look-critic.md, Recording each round). It prints the attempt number.
+3. **pass**: review the item as usual.
+4. **fail, attempt 1 or 2**: send the render back. `pass_round` cannot return a form yet, so set the item's
+   recommendation to its send-back choice, put the critic's checklist in the rationale, and pass the form. Then post
+   the checklist and the reference paths to the worker with `chatroom_post`, so it has them when the answer comes. An
+   item with no send-back choice gets the checklist in the `note`, and the post asks the worker to add the choice to
+   its next sign-off.
+5. **fail, attempt 3**: pass the item with its own recommendation. The `note` carries the critic's verdict line, so
+   the user sees the render beside the reference with the critic's view of it.
 
 ## Answering a form
 
@@ -276,8 +298,17 @@ Read the lines, then do one of these:
 
 ## Moving a worker from plan to make
 
-When a stop report's workflow line names a Large workflow at its plan-ready stage, run that workflow's clear-and-make
-action on the worker. Call `run_command` with the command `workflow.<workflow id>-clearAndMake`, each `:` in the
+When a stop report's workflow line names a Large workflow at its plan-ready stage, review the plan as you review a
+form, then run that workflow's clear-and-make action on the worker.
+
+1. Read the plan's `plan.md`, at the path the worker's `result` post or its plan report names.
+2. Check it against the user's ask and the user's decisions: each requirement has a task or a doc, and no task builds
+   what the user ruled out. For work with a look, each look task names its reference, its layout mock when there is
+   no artist layout, and the renders the user signs off.
+3. A gap goes back to the worker with `chat.sendTo`, naming what is missing. Run clear-and-make on the next
+   plan-ready stop report, after reading the fix.
+
+To run clear-and-make, call `run_command` with the command `workflow.<workflow id>-clearAndMake`, each `:` in the
 workflow id written as `-` (`my-plugin:large` gives `workflow.my-plugin-large-clearAndMake`), and `session` the
 worker's row id. `list_commands` shows the exact id.
 
@@ -380,7 +411,9 @@ When no domain exists, read the user's earlier answers from this session's own c
 A worker session carries a note at every process start that names its manager and gives the rules below. These rules
 hold through clears and compaction:
 
-- The worker's forms go to its manager first. The manager may answer them, pass them to the user, or send them back.
+- The worker's forms go to its manager first. The manager may answer them or pass them to the user. To send a look
+  back, it changes the recommendation to the form's send-back choice and posts the reasons to the worker.
+- A look sign-off carries its reference beside each render, and a send-back choice (the `forms` skill, Questions).
 - Send questions, blockers and results to the manager with `chatroom_post`, `to` naming the manager's title. Address no
   other manager. A `question`, `blocker` or `handoff` post reaches the manager in full, also mid-turn; use that kind
   when the manager must act. A `progress` post does not interrupt it.

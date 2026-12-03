@@ -570,6 +570,38 @@ User-facing features, those other work builds on first.
   pulling them (`transcript-search`). Keep one dated topic line per session (its title, plus the research ids and
   decisions it touched), and push a short recent-topics list into a manager at start and after compaction, beside
   `decision show` and `research cards`. Research R30 gap G11.
+- **Visual validation step 2: send a failed render back before the user sees it** — *needs a feature plan*: images on
+  the form hand-off (R33 V1), a `send_back_round` tool (V7), a `pass_round` guard that needs a Read of each image
+  (V2), and the app halves of the plan-ready review (G9) and the brief's reference (V4). The stub is
+  `docs/features/visual-validation/step-2.md`. Plan it after the forms-queue build lands. Source: research R33, D49.
+- **A worker's stop as a decision gate** — *needs a feature plan*: the checklist Stop hook blocks a worker's stop until
+  it posted a `result` or ticked its plan box (R33 G1), with Claude Code's Stop `decision: block`. Source: research R33.
+- **Result checks on a worker's stop** — *needs a feature plan*: the stop report carries the test gate's result, the
+  diff stat, deleted tests and the commits since the last report, read from git (R33 G2). Source: research R33.
+- **A look sign-off gate in make** — *needs a feature plan*: a plan's first-render sign-off becomes a state the make
+  gate checks, so no build goes on in a look the user rejected (R33 V6). Source: research R33.
+- **Subagent finish seam** — *needs a feature plan*: an auri SubagentStop hook tells the app when a worker's subagent
+  ends, so the app sees a worker that waits only on its own subagent (R33 G5). Source: research R33.
+- **Commit and push events to the manager** — *needs a feature plan*: the chatroom pre hook, which already sees
+  `git commit`, tells a worker's manager of each commit and push without a poll (R33 G3). Source: research R33.
+- **A close-time check on a worker** — *needs a feature plan*: `sessions.closeSession` on a worker waits until it
+  posted its `result` and its retro is queued (R33 G10). Source: research R33.
+- **Prompt and agent hooks for review** — *needs a feature plan*: a `prompt` or `agent` hook in the plugin judges a
+  pass or a stop by model (R33 G12). Source: research R33.
+- **Render diff before the hand-off** — *needs a feature plan*: a local script compares a new render with its
+  reference or the last approved render, and the hand-off line carries the number, so "nothing changed" and
+  regressions show (R33 V5). Source: research R33.
+- **A decision-recorded event for workers** — *needs a feature plan*: the `decision` tool emits an event when the
+  domain's ledger changes, and the managers plugin re-sends the brief's decisions to the workers it touches (R33 G7).
+  Source: research R33.
+- **A cost threshold per worker** — *needs a feature plan*: the manager or the user hears when a worker passes a set
+  cost or token count (R33 G8). Source: research R33.
+- **A runaway-output guard** — *needs a feature plan*: the app stops a worker that loops on the same output (R33 G11).
+  Source: research R33.
+- **Stall watchdog and a queue for a resting manager** — *needs a feature plan*: a worker that sits working with no
+  tool call or idles on a question (R33 G4), and answers and reports that queue for a resting manager's next wake
+  (R33 G13), are built in the mailbox plan (intake I31, with the stop-report stall timer of I43, decision D36).
+  Source: research R33.
 - **Read-only Chat tab for terminal sessions** — *needs a feature plan*: a Chat tab for sessions started in a
   terminal, following the session's transcript file.
 - **"Always allow" on a chat permission card** — *needs a feature plan*: writes the rule to the project's local Claude

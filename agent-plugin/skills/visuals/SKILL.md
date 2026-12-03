@@ -125,6 +125,10 @@ option, take the first route that fits:
 3. **An html mockup.** When no asset exists yet, or capturing it would cost more than the question is worth, draw
    the option as a mockup (UI mockups).
 
+A question about one element of this app — a card, a chip, a button — shows that element at the size the user
+judges it: captured at the live app's window size and cropped tight to the element, or drawn from the app's own
+markup and CSS. A whole-window capture shrinks the element past judging.
+
 Caption each mock with its option's number and whether it is a render, a drawing over a capture or a mockup.
 
 ## Flowcharts
