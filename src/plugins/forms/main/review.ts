@@ -242,10 +242,10 @@ interface Hold {
 // session's popup with the draft it opened with, and released answers go to
 // the owner's waiting call unchanged. A hold also ends when its owner's route
 // stops reviewing (the hold goes) or moves to another session (the hold moves
-// to that session, with no hand-off turn yet), and when its form shows or
-// closes. `presenter` wraps the service's presenter: a round leaves `held` when it shows or closes, and a routed round
-// the user submits whose answers are not held sends the presenting session
-// the answer copy, with its notice. A release that throws logs and leaves the
+// to that session, with no hand-off turn yet). `presenter` wraps the
+// service's presenter: a round leaves `held` when it shows or closes, and a
+// routed round the user submits whose answers are not held sends the
+// presenting session the answer copy, with its notice. A release that throws logs and leaves the
 // other holds to release. `held` starts empty; `holds` is read only when a
 // hand-off settles.
 export function createReviewHold(deps: {

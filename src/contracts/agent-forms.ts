@@ -256,11 +256,10 @@ export interface AgentFormSession<Payload> {
   // answering finishes. Its own deadline passing first returns, without a
   // second wait, the open form's draft when that form is its own, or else a
   // draft that opens nothing and names the oldest unfinished open form, else
-  // the oldest open form. A new
-  // form never closes or replaces an unfinished one. A call that waits on its
-  // form, in the open tool or the collect tool, and that the host cancels when
-  // no other call waits on that form, closes the unfinished form in the window
-  // as end does, unless a call that returned at once opened it, so the
+  // the oldest open form. A new form never closes or replaces an unfinished
+  // one. A call that waits on its form, in the open tool or the collect tool,
+  // and that the host cancels when no other call waits on that form, closes
+  // the unfinished form in the window as end does, unless a call that returned at once opened it, so the
   // session's next form shows; a re-send of that form queued behind the
   // call counts as waiting on it. While the service's auto-answer is on for
   // the session, a call shows no form and waits on no earlier call: it saves

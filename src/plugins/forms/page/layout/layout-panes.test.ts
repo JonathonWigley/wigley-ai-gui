@@ -850,11 +850,12 @@ describe('chrome strips', () => {
 });
 
 // The fake DOM has no layout: each tab is 50 wide at `lefts` and the tab list
-// is `listWidth` wide, read when the strip scrolls.
-const tabLayout = { listWidth: 0, lefts: [0, 0] };
+// is `listWidth` wide at `listLeft`, read when the strip scrolls.
+const tabLayout = { listWidth: 0, listLeft: 0, lefts: [0, 0] };
 
 function stubTabLayout() {
   tabLayout.listWidth = 0;
+  tabLayout.listLeft = 0;
   tabLayout.lefts = [0, 0];
   const define = (name: string, descriptor: PropertyDescriptor) =>
     Object.defineProperty(FakeElement.prototype, name, {
@@ -865,9 +866,10 @@ function stubTabLayout() {
   define('offsetLeft', {
     get(this: FakeElement) {
       const formId = this.dataset.formId;
-      return formId === undefined
-        ? 0
-        : tabLayout.lefts[Number(formId.slice(1)) - 1];
+      if (formId !== undefined) {
+        return tabLayout.lefts[Number(formId.slice(1)) - 1];
+      }
+      return this.className.includes('form-tabs-list') ? tabLayout.listLeft : 0;
     },
   });
   define('offsetWidth', { get: () => 50 });
@@ -951,19 +953,28 @@ describe('tab strip', () => {
   });
 
   // Breaks: a tab already in view scrolled, a tab left of the view not brought
-  // back, a far tab left off-screen by a strip drawn while hidden, or a strip
-  // with no layout scrolled.
+  // back, a far tab left off-screen by a strip drawn while hidden, a strip
+  // with no layout scrolled, or a list's own left taken as tab offset.
   it.each([
     { row: 'in view stays', width: 100, from: 0, lefts: [0, 30], want: 0 },
     { row: 'right of view', width: 100, from: 0, lefts: [0, 90], want: 40 },
     { row: 'left of view', width: 100, from: 80, lefts: [0, 10], want: 10 },
     { row: 'no layout', width: 0, from: 0, lefts: [0, 90], want: 0 },
+    {
+      row: 'list after the start edge',
+      width: 100,
+      from: 0,
+      listLeft: 20,
+      lefts: [20, 110],
+      want: 40,
+    },
   ])(
     'tabStrip_RevealActive_ScrollsTheListNearest: $row',
-    ({ width, from, lefts, want }) => {
+    ({ width, from, listLeft = 0, lefts, want }) => {
       tabLayout.listWidth = 0;
       const { list, drawn } = drawTabs();
       tabLayout.listWidth = width;
+      tabLayout.listLeft = listLeft;
       tabLayout.lefts = lefts;
       list.scrollLeft = from;
 

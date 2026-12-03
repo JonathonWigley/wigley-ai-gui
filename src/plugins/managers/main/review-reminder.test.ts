@@ -34,7 +34,7 @@ function due(roundId: string, workerId: string) {
   };
 }
 
-// The reminder over a real slot store's `forms.held`, with row `m` its only manager, a fake chat whose `sendIntoTurn`
+// The reminder over a real slot store's `forms.held`, with managers `m` and `n` in a `managers` set the rows can change, a fake chat whose `sendIntoTurn`
 // records each message and joins the turn, rejecting the first `rejects` calls, and a clock reading 7.
 function startReminder(options: { rejects?: number } = {}) {
   const managers = new Set(['m', 'n']);
