@@ -3,15 +3,23 @@ import { type FlowBase, MANAGER_WORKFLOW_ID } from '../../workflow/contract';
 import type { Initiative } from '../contract';
 import { type ManagerBaseInput, managerBase } from './manager-flow';
 
-function initiative(id: string, state: Initiative['state']): Initiative {
+function initiative(
+  id: string,
+  state: Initiative['state'],
+  waits: Initiative['waits'] = null,
+): Initiative {
   return {
     id,
+    title: null,
     text: `ask ${id}`,
     state,
     owner: null,
+    waits,
     updated: '2026-12-02T10:00:00Z',
   };
 }
+
+const ANSWER: Initiative['waits'] = { kind: 'answer', text: null };
 
 const NONE: ManagerBaseInput = {
   initiatives: [],
@@ -20,44 +28,67 @@ const NONE: ManagerBaseInput = {
 };
 
 describe('managerBase', () => {
-  // Breaks if the stage priority flips, or a closed initiative counts as open.
+  // Breaks if the stage priority flips, or a closed or parked initiative, or one that waits on nothing, counts as
+  // needing the user.
   it.each<{
     case: string;
     input: ManagerBaseInput;
     stage: string;
-    open: number;
+    needYou: number;
   }>([
     {
       case: 'nothing pending: managing',
-      input: { ...NONE, initiatives: [initiative('I1', 'new')] },
+      input: {
+        ...NONE,
+        initiatives: [initiative('I1', 'new', ANSWER)],
+      },
       stage: 'managing',
-      open: 1,
+      needYou: 1,
     },
     {
       case: 'a held round: reviewing',
       input: { ...NONE, reviewing: true },
       stage: 'reviewing',
-      open: 0,
+      needYou: 0,
     },
     {
       case: 'waiting beats reviewing',
       input: { ...NONE, reviewing: true, waiting: true },
       stage: 'waiting',
-      open: 0,
+      needYou: 0,
     },
     {
-      case: 'open counts new, routed and in progress',
+      case: 'needYou counts open initiatives that wait',
       input: {
         ...NONE,
         initiatives: [
-          initiative('I1', 'new'),
-          initiative('I2', 'routed'),
-          initiative('I3', 'in progress'),
-          initiative('I4', 'routed'),
+          initiative('I1', 'new', ANSWER),
+          initiative('I2', 'routed', { kind: 'review', text: 'the plan' }),
+          initiative('I3', 'in progress', { kind: 'input', text: null }),
+          initiative('I4', 'routed', ANSWER),
         ],
       },
       stage: 'managing',
-      open: 4,
+      needYou: 4,
+    },
+    {
+      case: 'an open initiative that waits on nothing counts 0',
+      input: { ...NONE, initiatives: [initiative('I1', 'in progress')] },
+      stage: 'managing',
+      needYou: 0,
+    },
+    {
+      case: 'open and waiting counts, open alone and parked waiting do not',
+      input: {
+        ...NONE,
+        initiatives: [
+          initiative('I1', 'in progress', ANSWER),
+          initiative('I2', 'in progress'),
+          initiative('I3', 'parked', ANSWER),
+        ],
+      },
+      stage: 'managing',
+      needYou: 1,
     },
     {
       case: 'parked, done and dropped not counted',
@@ -65,23 +96,23 @@ describe('managerBase', () => {
         ...NONE,
         waiting: true,
         initiatives: [
-          initiative('I1', 'parked'),
-          initiative('I2', 'in progress'),
-          initiative('I3', 'done'),
-          initiative('I4', 'dropped'),
+          initiative('I1', 'parked', ANSWER),
+          initiative('I2', 'in progress', ANSWER),
+          initiative('I3', 'done', ANSWER),
+          initiative('I4', 'dropped', ANSWER),
         ],
       },
       stage: 'waiting',
-      open: 1,
+      needYou: 1,
     },
     {
-      case: 'no initiatives: open 0',
+      case: 'no initiatives: needYou 0',
       input: NONE,
       stage: 'managing',
-      open: 0,
+      needYou: 0,
     },
-  ])('managerBase ($case)', ({ input, stage, open }) => {
-    const expected: FlowBase = { workflow: MANAGER_WORKFLOW_ID, stage, open };
+  ])('managerBase ($case)', ({ input, stage, needYou }) => {
+    const expected: FlowBase = { workflow: MANAGER_WORKFLOW_ID, stage, needYou };
 
     expect(managerBase(input)).toEqual(expected);
   });

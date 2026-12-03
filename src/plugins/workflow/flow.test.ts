@@ -510,7 +510,7 @@ describe('markUnclaimedWork', () => {
 const MANAGING: FlowBase = {
   workflow: 'manager',
   stage: 'managing',
-  open: 2,
+  needYou: 2,
 };
 
 const reportedDone: MainStage['enter'] = (_flow, signal) =>

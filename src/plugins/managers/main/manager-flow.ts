@@ -3,7 +3,7 @@ import {
   MANAGER_WORKFLOW_ID,
   type StageId,
 } from '../../workflow/contract';
-import { type Initiative, isOpenInitiative } from '../contract';
+import { type Initiative, needYouCount } from '../contract';
 
 export interface ManagerBaseInput {
   initiatives: readonly Initiative[];
@@ -13,13 +13,13 @@ export interface ManagerBaseInput {
   waiting: boolean;
 }
 
-// A manager row's Manager flow: `waiting`, else `reviewing`, else `managing`, with `open` the count of its open
-// initiatives.
+// A manager row's Manager flow: `waiting`, else `reviewing`, else `managing`, with `needYou` the count of its initiatives
+// that need the user.
 export function managerBase(input: ManagerBaseInput): FlowBase {
   return {
     workflow: MANAGER_WORKFLOW_ID,
     stage: managerStage(input),
-    open: input.initiatives.filter(isOpenInitiative).length,
+    needYou: needYouCount(input.initiatives),
   };
 }
 

@@ -81,7 +81,7 @@ export const CHECKLIST_WORKFLOW: WorkflowDecl = {
 // each manager row on over its claimed run. It claims no skill and never
 // finishes; its stages sit outside the stepper.
 export const MANAGER_WORKFLOW_ID: WorkflowId = 'manager';
-const MANAGER_PROGRESS = ' · {base.open} open';
+const MANAGER_PROGRESS = ' · {base.needYou} need you';
 
 function managerStage(
   id: StageId,
@@ -208,11 +208,11 @@ export interface ChecklistItem {
 }
 
 // A base flow another plugin puts a session on over its claimed run: the
-// workflow and stage it draws, and `open`, a count its setter keeps.
+// workflow and stage it draws, and `needYou`, a count its setter keeps.
 export interface FlowBase {
   workflow: WorkflowId;
   stage: StageId;
-  open: number;
+  needYou: number;
 }
 
 export interface SessionFlow {

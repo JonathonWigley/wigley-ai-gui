@@ -121,7 +121,7 @@ const SENT_ITEM: ManagerNotification = { ...NOTICE, at: 0, takenIn: false };
 const MANAGING: FlowBase = {
   workflow: MANAGER_WORKFLOW_ID,
   stage: 'managing',
-  open: 0,
+  needYou: 0,
 };
 const REVIEWING: FlowBase = { ...MANAGING, stage: 'reviewing' };
 const WAITING: FlowBase = { ...MANAGING, stage: 'waiting' };
@@ -572,13 +572,18 @@ async function scriptDocsLedger(
   await flush();
 }
 
-// One ledger item owned by `Fix login`, in `state`.
-function ledgerItem(id: string, state: string) {
+// One ledger item owned by `Fix login`, in `state`, waiting on the user as `waits` says (none by default).
+function ledgerItem(
+  id: string,
+  state: string,
+  waits: { kind: string; text: string | null } | null = null,
+) {
   return {
     id,
     request: 'Write the guide',
     owner: 'Fix login',
     state,
+    waits,
     updated: '2026-12-02T10:00:00Z',
   };
 }
@@ -1947,12 +1952,12 @@ describe('managersMainPart', () => {
       given: 'an initiatives change resets it',
       run: (part) =>
         scriptDocsLedger(part, [
-          ledgerItem('I1', 'in progress'),
+          ledgerItem('I1', 'in progress', { kind: 'answer', text: null }),
           ledgerItem('I2', 'done'),
         ]),
       calls: [
         ['m', MANAGING],
-        ['m', { ...MANAGING, open: 1 }],
+        ['m', { ...MANAGING, needYou: 1 }],
       ],
     },
     {

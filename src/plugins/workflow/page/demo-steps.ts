@@ -85,7 +85,7 @@ function engineStage(
               base: {
                 workflow: MANAGER_WORKFLOW_ID,
                 stage: 'managing',
-                open: 2,
+                needYou: 2,
               },
             }),
           );

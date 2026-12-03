@@ -74,7 +74,7 @@ type SessionCommand = 'mainAction' | 'toggleFinishedWaves' | 'toggleHeadless';
 
 const SIDE_PANE_HIDDEN_KEY = 'sidePaneHidden';
 
-const PREVIEW_OPEN_COUNT = 4;
+const PREVIEW_NEED_YOU_COUNT = 4;
 
 // One sample per Manager stage, as the base of a session with no claimed run.
 function managerPreviewFlows(sessionId: string): SessionFlow[] {
@@ -83,7 +83,7 @@ function managerPreviewFlows(sessionId: string): SessionFlow[] {
       base: {
         workflow: MANAGER_WORKFLOW_ID,
         stage: stage.id,
-        open: PREVIEW_OPEN_COUNT,
+        needYou: PREVIEW_NEED_YOU_COUNT,
       },
     }),
   );

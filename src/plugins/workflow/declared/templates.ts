@@ -21,7 +21,7 @@ const NAMED_VARIABLES: ReadonlySet<string> = new Set([
   'plan.build',
   'plan.wave',
   'checklist',
-  'base.open',
+  'base.needYou',
 ]);
 
 // The variables `template` names, in order, each as written between braces.
@@ -45,7 +45,7 @@ export function planCounterOf(name: string): string | null {
 
 // `template` with each variable filled from `flow`. Every `{plan.…}` variable
 // is empty while the plan is unread, `{plan}` while it has no folder,
-// `{checklist}` with no items, and `{base.open}` with no base; a `0/0` count is
+// `{checklist}` with no items, and `{base.needYou}` with no base; a `0/0` count is
 // empty. A template whose every
 // variable is empty or 0 renders `''`; one with no variable renders as written.
 export function renderTemplate(template: string, flow: SessionFlow): string {
@@ -89,8 +89,8 @@ function variableValue(name: string, flow: SessionFlow): string | number {
   if (name === 'plan') {
     return flow.plan?.dir ?? '';
   }
-  if (name === 'base.open') {
-    return flow.base?.open ?? '';
+  if (name === 'base.needYou') {
+    return flow.base?.needYou ?? '';
   }
   const counter = counterOf(name);
   if (counter !== null) {

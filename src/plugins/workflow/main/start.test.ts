@@ -677,7 +677,7 @@ async function runLogLines(
 const MANAGING: FlowBase = {
   workflow: 'manager',
   stage: 'managing',
-  open: 2,
+  needYou: 2,
 };
 
 // The two ways a session's flow goes.
