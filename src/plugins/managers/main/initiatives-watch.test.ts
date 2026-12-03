@@ -443,8 +443,10 @@ function initiative(id: string): Initiative {
   return {
     id,
     text: `Request ${id}`,
+    title: null,
     state: 'routed',
     owner: null,
+    waits: null,
     updated: '2026-12-02T10:00:00Z',
   };
 }

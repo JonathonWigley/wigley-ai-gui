@@ -23,13 +23,24 @@ export const managersStateSlot: SlotKey<ManagersState, 'main', 'managers'> = {
   kind: 'value',
 };
 
-// One ask a manager took on from the user: an item of the intake tool's ledger, `text` being the item's request and
-// `owner` the session title of who has it, null when no one does. `updated` is the tool's ISO time.
+export type InitiativeWaitsKind = 'answer' | 'review' | 'input';
+
+// What an initiative waits on from the user, with a short line of what is owed, null when the ledger gives none.
+export interface InitiativeWaits {
+  kind: InitiativeWaitsKind;
+  text: string | null;
+}
+
+// One ask a manager took on from the user: an item of the intake tool's ledger, `text` being the item's request,
+// `title` its few-word name and `owner` the session title of who has it, each null when the ledger gives none.
+// `waits` is null while it waits on nothing from the user. `updated` is the tool's ISO time.
 export interface Initiative {
   id: string;
   text: string;
+  title: string | null;
   state: 'new' | 'routed' | 'in progress' | 'done' | 'parked' | 'dropped';
   owner: string | null;
+  waits: InitiativeWaits | null;
   updated: string;
 }
 
@@ -39,6 +50,15 @@ export function isOpenInitiative(initiative: Initiative): boolean {
     initiative.state === 'routed' ||
     initiative.state === 'in progress'
   );
+}
+
+// A parked or closed initiative never needs the user, whatever its `waits`.
+export function needsYou(initiative: Initiative): boolean {
+  return isOpenInitiative(initiative) && initiative.waits !== null;
+}
+
+export function needYouCount(initiatives: readonly Initiative[]): number {
+  return initiatives.filter(needsYou).length;
 }
 
 // Whether `held`, the values of the `forms.held` slot, holds a round `rowId` reviews, at either stop.

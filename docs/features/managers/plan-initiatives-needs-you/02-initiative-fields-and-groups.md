@@ -1,6 +1,6 @@
 # 02 — Initiative title, waits and groups
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: hard · adds the `Initiative` fields and the `needsYou` contract tasks 03 and 04 consume
 Wave: 1 · Depends on: none

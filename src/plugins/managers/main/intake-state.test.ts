@@ -44,8 +44,10 @@ function initiative(id: string, fields: Partial<Initiative> = {}): Initiative {
   return {
     id,
     text: `Request ${id}`,
+    title: null,
     state: 'routed',
     owner: null,
+    waits: null,
     updated: '2026-12-02T10:00:00Z',
     ...fields,
   };
@@ -128,7 +130,8 @@ describe('readLedgers', () => {
 });
 
 describe('readLedgerShow', () => {
-  // Breaks if a bad item drops the whole ledger, or `request` is not the text.
+  // Breaks if a bad item drops the whole ledger, `request` is not the text, an empty title or waits text is kept, or a
+  // bad title or waits passes.
   it.each<{ case: string; stdout: string; read: LedgerShowRead }>([
     {
       case: 'ok',
@@ -193,6 +196,66 @@ describe('readLedgerShow', () => {
       read: shown(
         [initiative('I2')],
         ['items.0.owner is not a string or null'],
+      ),
+    },
+    {
+      case: 'title and waits missing are null',
+      stdout: showText([item('I1', { title: undefined, waits: undefined })]),
+      read: shown([initiative('I1', { title: null, waits: null })]),
+    },
+    {
+      case: 'a title is kept, an empty one is null',
+      stdout: showText([
+        item('I1', { title: 'Login fix' }),
+        item('I2', { title: '' }),
+      ]),
+      read: shown([
+        initiative('I1', { title: 'Login fix' }),
+        initiative('I2', { title: null }),
+      ]),
+    },
+    {
+      case: 'a non-string title is skipped',
+      stdout: showText([item('I1', { title: 7 }), item('I2')]),
+      read: shown(
+        [initiative('I2')],
+        ['items.0.title is not a string or null'],
+      ),
+    },
+    {
+      case: 'each waits kind, with and without text',
+      stdout: showText([
+        item('I1', { waits: { kind: 'answer', text: 'Which branch' } }),
+        item('I2', { waits: { kind: 'answer' } }),
+        item('I3', { waits: { kind: 'review', text: 'The plan' } }),
+        item('I4', { waits: { kind: 'review', text: null } }),
+        item('I5', { waits: { kind: 'input', text: 'An API key' } }),
+        item('I6', { waits: { kind: 'input', text: '' } }),
+      ]),
+      read: shown([
+        initiative('I1', { waits: { kind: 'answer', text: 'Which branch' } }),
+        initiative('I2', { waits: { kind: 'answer', text: null } }),
+        initiative('I3', { waits: { kind: 'review', text: 'The plan' } }),
+        initiative('I4', { waits: { kind: 'review', text: null } }),
+        initiative('I5', { waits: { kind: 'input', text: 'An API key' } }),
+        initiative('I6', { waits: { kind: 'input', text: null } }),
+      ]),
+    },
+    {
+      case: 'a bad waits is skipped',
+      stdout: showText([
+        item('I1', { waits: { kind: 'approve', text: null } }),
+        item('I2', { waits: 'answer' }),
+        item('I3', { waits: { kind: 'review', text: 3 } }),
+        item('I4'),
+      ]),
+      read: shown(
+        [initiative('I4')],
+        [
+          'items.0.waits.kind is not one of answer, review, input',
+          'items.1.waits is not an object or null',
+          'items.2.waits.text is not a string or null',
+        ],
       ),
     },
   ])('readLedgerShow ($case)', ({ stdout, read }) => {

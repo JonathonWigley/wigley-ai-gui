@@ -209,10 +209,11 @@ Critical path: 02 → 03 → 07 → 08 → 05
 
 ## Run log
 
-Review base: <sha, written by wigley:make at preflight>
+Review base: d9f7d43ff
 
 ### Groups
 ### Contract changes
 ### Rulings
+- Preflight: app plan branch rebased onto app main da2f6b26d (agent-chat design.md conflict merged: main's notice-turns text kept, the plan's addChatOnly/chatOnly wording applied); ai plan branch rebased onto origin/main, ai review base a0717fe67 — main moved; builds on origin's latest — a stale plan line in 07 would show in its diff read · main agent
 ### Review rounds
 ### Test gate

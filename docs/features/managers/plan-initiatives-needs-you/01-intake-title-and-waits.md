@@ -1,6 +1,6 @@
 # 01 — Intake title and waits
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · changes the persisted ledger event format and the JSON shape the app reads
 Wave: 1 · Depends on: none
