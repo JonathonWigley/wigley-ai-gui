@@ -34,8 +34,9 @@ subagent does not send forms.
    forms.
 5. It drops the findings whose ids are in this session's shown set. When no question keeps a new finding, it prints
    nothing and the form goes out.
-6. Otherwise it adds every kept id and the form's `heading` to the session's state and prints the deny line. The reason keeps under Claude Code's
-   10,000-character cap on hook text: it cuts the last questions' lines and says how many it cut.
+6. Otherwise it prints the deny line, then adds the ids it printed and the form's `heading` to the session's state.
+   The reason keeps under Claude Code's 10,000-character cap on hook text: it cuts the last questions' lines and says
+   how many it cut. A finding cut from the reason is not marked shown.
 
 The session's state is a JSON file per session id in the system temp folder (`auri-recall/<session id>.json`): the
 finding ids shown and the headings denied. A lost file only means a form may stop once more.
@@ -57,6 +58,5 @@ these parts of it:
 
 - `research search <words>… --json --limit <n>` prints one JSON array: finding objects, then report objects. Only
   objects whose `id` holds a `.` (`R30.4`) are findings; the hook skips the rest.
-- A finding object's `id`, `heading`, `evidence`, `status`, `matched` (the query words it hit) and `sources` (each
-  with a `read` date). The hook builds the cite line from them in the tool's own shape:
-  `<id> <heading> — <evidence>, read <latest read date> (<status>)`.
+- A finding object's `id`, `status`, `matched` (the query words it hit) and `cite` (the finding's cite line, as
+  `research cite` prints it). The hook prints `cite` as it comes, so the cite line has one home: the tool.
