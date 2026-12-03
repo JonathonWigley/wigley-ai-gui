@@ -11,6 +11,10 @@ changes for the user.
 - The start prompt shows a Role step after the Profile step whenever the roles folder holds a role: its rows are the roles by name, each drawing its name, with the cursor on the first.
 - Chat settings `rolesFolder`, the folder of role folders a new session can start as, and `defaultRole`, the role a session takes when nothing picks one (`worker` by default).
 
+### Changed
+
+- A session starts as its role: each process start passes the role's `claude.settings.json` as `--settings` and adds the role's rules to its instructions, and the role is kept across `/clear`, a restart and a relaunch.
+
 ## 1.34.0 — 2026-12-03
 
 ### Added

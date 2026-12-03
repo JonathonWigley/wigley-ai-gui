@@ -1210,7 +1210,9 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   resume that lists nothing or draws raw entries starts with `transcripts.ts` and a fresh look at a transcript's line
   shapes. A launch's `permissions` (`AgentStart.permissions`, `'default'` or `'auto'`) is a role-based choice that each
   harness maps to its own mode: Claude Code maps `'auto'` to `--dangerously-skip-permissions` with mode
-  `bypassPermissions`, set at launch only, since Claude refuses bypass mid-session.
+  `bypassPermissions`, set at launch only, since Claude refuses bypass mid-session. A launch's `role`
+  (`AgentStart.role`, null for none) names a role folder; each harness reads its own file from it, Claude Code's
+  `claude.settings.json` passed as `--settings` when it exists. Chat adds the role's rules to the instructions itself.
 - **An agent event** — a subagent spawned or finished, a tool call, context usage, a compaction, a user message — is
   the harness-neutral record (`AgentEvent` in `src/contracts/agent.ts`) the adapter sends through
   `AgentProcessEvents.agentEvent` beside the chat entries, naming its agent (`main` or a subagent's id). Chat main

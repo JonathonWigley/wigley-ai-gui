@@ -95,6 +95,7 @@ import {
   type SavedSessions,
 } from './open-sessions';
 import type { RecentFolders } from './recent-folders';
+import type { ResolvedRole, RoleCatalog } from './roles';
 import type { ToolCallers } from './tool-callers';
 import {
   type ResolvedFolder,
@@ -156,6 +157,9 @@ export interface ChatSessionsDeps {
   // it may answer now; a refusal also retries after `HOST_LIST_RETRY_MS`,
   // since a reply that timed out on a link that stays up brings no connect.
   sessionHost: Pick<SessionHost, 'list' | 'onConnected'>;
+  // Refreshed before each request that may start a process, and resolved at
+  // each process start, attach and prepared launch.
+  roles: Pick<RoleCatalog, 'refresh' | 'resolve' | 'defaultRole' | 'folder'>;
 }
 
 // The row a process start asks each `addRowInstructions` reader about.
@@ -199,6 +203,25 @@ export interface ChatSessions {
   // saves; the value it already holds changes nothing. Logs and does nothing
   // for a row chat does not hold.
   setHeadless(sessionId: string, headless: boolean): void;
+  // Saves the held session's role, then tells each `onRoleChanged` listener;
+  // the role it already holds changes nothing. A running process keeps its
+  // role. Logs and does nothing for a row chat does not hold.
+  setRole(sessionId: string, role: string | null): void;
+  // The held session's saved role; null for a row saved without one and for a
+  // row chat does not hold.
+  roleOf(sessionId: string): string | null;
+  // The role a session takes when nothing picks one.
+  defaultRole(): string;
+  // The role's rules, read again from disk; null for none or an unknown role.
+  roleRules(role: string): Promise<string | null>;
+  // Hears each `setRole` that changed a row's role. A listener that throws is
+  // logged and breaks no other.
+  onRoleChanged(
+    listener: (sessionId: string, role: string | null) => void,
+  ): Disposable;
+  // The `rolesFolder` or `defaultRole` setting changed: tells each
+  // `onInstructionsChanged` listener, since a start's role rules may differ.
+  roleSettingsChanged(): void;
   // Opens a row selected and not headless, on the request's harness. A folder,
   // a folder project's tilde-expanded folder, or a pool project's
   // lowest-numbered clone starts its process at once. Throws, opening nothing,
@@ -211,7 +234,8 @@ export interface ChatSessions {
   // row's sessionId. A request with `unattended` true
   // makes the row deny each permission prompt at once, one with `permissions`
   // passes it to each of the row's process starts and attaches ('default' when
-  // left out), and one with `headless` true opens it headless. The request's
+  // left out), one with `role` runs the row as it (`defaultRole()` when left
+  // out), and one with `headless` true opens it headless. The request's
   // `instructions` follow the global ones at each of the row's process starts,
   // and its `owner` goes to sessions with the row; both are kept across a clear
   // and a relaunch, and a row with an owner raises no `Turn finished` mark.
@@ -767,6 +791,10 @@ interface HeldSession {
   // The launch mode each of the row's process starts and attaches passes.
   // Saved with the row, kept across a clear.
   permissions: AgentStart['permissions'];
+  // The role folder's name each process start and attach resolves; null for a
+  // row saved without one, which runs as the default role. Saved with the row,
+  // kept across a clear.
+  role: string | null;
   // The row is headless; mirrored in `chat.session`. Saved with the row, kept
   // across a clear.
   headless: boolean;
@@ -797,6 +825,7 @@ interface ResolvedTarget {
 interface StartFlags {
   unattended: boolean;
   permissions: AgentStart['permissions'];
+  role: string | null;
   headless: boolean;
   instructions: readonly string[];
   owner: string | null;
@@ -1013,10 +1042,16 @@ function adoptedRecordOf(
     rowId: run.rowId,
     unattended: run.unattended,
     permissions: 'default',
+    // A scheduled run's record saved before roles holds none.
+    role: run.role ?? null,
     headless: run.headless,
     instructions: [...run.instructions],
     owner: run.owner,
   };
+}
+
+function agentRoleOf(role: ResolvedRole | null): AgentStart['role'] {
+  return role === null ? null : { name: role.name, folder: role.folder };
 }
 
 // Moves each pending pick whose control `controls` holds at the picked value
@@ -1145,6 +1180,7 @@ function savedSessionOf(
     rowId: session.sessionId,
     unattended: session.unattended,
     permissions: session.permissions,
+    role: session.role,
     headless: session.headless,
     instructions: [...session.instructions],
     owner: session.owner,
@@ -1294,6 +1330,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // One object per `addRowInstructions` call, in registration order.
   const rowInstructionReaders = new Set<{ read: RowInstructionsReader }>();
   const instructionListeners = createListeners<void>();
+  const roleListeners = createListeners<{
+    sessionId: string;
+    role: string | null;
+  }>();
   // One object per `addSendGate` call, in registration order.
   const sendGateRegistrations = new Set<{ gate: SendGate }>();
   // One object per `addSendPrefix` call, in registration order.
@@ -2578,6 +2618,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       startedBy: string | null;
       unattended: boolean;
       permissions: AgentStart['permissions'];
+      role: string | null;
       headless: boolean;
       instructions: readonly string[];
       owner: string | null;
@@ -2703,6 +2744,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       processProfileDir: null,
       unattended: opening.unattended,
       permissions: opening.permissions,
+      role: opening.role,
       headless: opening.headless,
       launchHeadless: opening.launchHeadless,
       instructions: opening.instructions,
@@ -3050,6 +3092,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.launchResume = resume;
     session.launchHeadless = session.headless;
     session.returnedDrops.clear();
+    const role = startRoleOf(session.role, true);
     const process = harness.start(
       {
         processId: session.processId,
@@ -3058,10 +3101,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         projectDir,
         profileDir,
         controls: session.launchControls,
-        instructions: currentInstructions(session),
+        instructions: currentInstructions(session, role),
         idleCompactMinTokens: currentIdleCompactMinTokens(sessionId),
         rowId: sessionId,
         permissions: session.permissions,
+        role: agentRoleOf(role),
       },
       processEvents(
         session,
@@ -3087,16 +3131,34 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
   }
 
-  // The global texts in registration order, then each row reader's non-null
-  // text for `row` in registration order, then `own`, then the headless note
-  // when `headless`.
+  // The catalog's role named `name`, the default role when null. Null when the
+  // roles folder lacks it, logged when `logsMissing` and a folder is set.
+  function startRoleOf(
+    name: string | null,
+    logsMissing: boolean,
+  ): ResolvedRole | null {
+    const roleName = name ?? deps.roles.defaultRole();
+    const role = deps.roles.resolve(roleName);
+    const folder = deps.roles.folder();
+    if (role === null && logsMissing && folder !== '') {
+      log(`role ${roleName} not found in ${folder}`);
+    }
+    return role;
+  }
+
+  // In order: the global texts in registration order, then the role's `rules`
+  // when it has any, then each row reader's non-null text for `row` in
+  // registration order, then `own`, then the headless note when `headless`.
   function instructionsOf(
     row: InstructionsRow,
+    role: ResolvedRole | null,
     own: readonly string[],
     headless: boolean,
   ): string[] {
+    const rules = role?.rules ?? null;
     const texts = [
       ...[...instructionRegistrations].map((registration) => registration.text),
+      ...(rules === null ? [] : [rules]),
       ...[...rowInstructionReaders].flatMap(({ read }) => {
         const text = readRowInstructions(read, row);
         return text === null ? [] : [text];
@@ -3119,15 +3181,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
   }
 
-  // The global texts, the row readers' texts and the session's own texts, then
-  // the headless note while the row is headless. `startedBy` is the launcher
-  // until the launch's first start reports its host id.
-  function currentInstructions(session: HeldSession): string[] {
+  // `instructionsOf` for the session and its resolved `role`. `startedBy` is
+  // the launcher until the launch's first start reports its host id.
+  function currentInstructions(
+    session: HeldSession,
+    role: ResolvedRole | null,
+  ): string[] {
     return instructionsOf(
       {
         rowId: session.sessionId,
         startedBy: session.pendingOpened?.startedBy ?? null,
       },
+      role,
       session.instructions,
       session.headless,
     );
@@ -3176,6 +3241,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.replay = replay;
     const profileDir = profileDirOf(profile);
     session.processProfileDir = profileDir;
+    const role = startRoleOf(session.role, false);
     const attaching = harness
       .attach(
         {
@@ -3185,10 +3251,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           projectDir,
           profileDir,
           controls: session.launchControls,
-          instructions: currentInstructions(session),
+          instructions: currentInstructions(session, role),
           idleCompactMinTokens: null,
           rowId: sessionId,
           permissions: session.permissions,
+          role: agentRoleOf(role),
         },
         processEvents(
           session,
@@ -3674,6 +3741,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       startedBy: string | null;
       unattended: boolean;
       permissions: AgentStart['permissions'];
+      role: string | null;
       headless: boolean;
       instructions: readonly string[];
       owner: string | null;
@@ -3711,6 +3779,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         startedBy: opening.startedBy,
         unattended: opening.unattended,
         permissions: opening.permissions,
+        role: opening.role,
         headless: opening.headless,
         instructions: opening.instructions,
         owner: opening.owner,
@@ -3758,6 +3827,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       instructions: readonly string[];
       owner: string | null;
       headless: boolean;
+      role: string;
     },
     select: boolean,
   ): HeldSession {
@@ -3785,6 +3855,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         startedBy: null,
         unattended: false,
         permissions: 'default',
+        role: opening.role,
         headless: opening.headless,
         instructions: opening.instructions,
         owner: opening.owner,
@@ -3974,12 +4045,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         return;
       }
       const reading = historyReadOf(session, profile, harness);
-      if (reading !== null) {
-        await reading;
-        if (held.get(sessionId) !== session) {
-          log(`send for session ${sessionId} closed while reading ignored`);
-          return;
-        }
+      await Promise.all([reading, deps.roles.refresh()]);
+      if (held.get(sessionId) !== session) {
+        log(`send for session ${sessionId} closed while reading ignored`);
+        return;
       }
       if (isDetached) {
         log(`send for session ${sessionId} ignored: chat is stopping`);
@@ -4524,6 +4593,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       {
         unattended: request.unattended === true,
         permissions: request.permissions ?? 'default',
+        role: request.role ?? deps.roles.defaultRole(),
         headless: request.headless === true,
         instructions: request.instructions ?? [],
         owner: request.owner ?? null,
@@ -4574,6 +4644,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const processId = `${hostSessionId}-1-${deps.clock.now()}`;
     const headless = request.headless === true;
     const instructions = request.instructions ?? [];
+    await deps.roles.refresh();
+    const roleName = request.role ?? deps.roles.defaultRole();
+    const role = startRoleOf(roleName, true);
     const start: AgentStart = {
       processId,
       sessionId: hostSessionId,
@@ -4583,12 +4656,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       controls,
       instructions: instructionsOf(
         { rowId, startedBy: null },
+        role,
         instructions,
         headless,
       ),
       idleCompactMinTokens: currentIdleCompactMinTokens(rowId),
       rowId,
       permissions: 'default',
+      role: agentRoleOf(role),
     };
     const spawn = await harness.prepareRun(start, request.message, env);
     const firstMessage = firstMessageTitleOf(request.message.text);
@@ -4611,6 +4686,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           ...NO_TITLES,
           firstMessage: firstMessage === '' ? null : firstMessage,
         },
+        role: roleName,
       },
     };
   }
@@ -4737,6 +4813,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           startedBy: null,
           unattended: record.unattended,
           permissions: record.permissions,
+          role: record.role,
           headless: record.headless,
           instructions: record.instructions,
           owner: record.owner,
@@ -4893,6 +4970,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     } catch {
       hosted = null;
     }
+    await deps.roles.refresh();
     const rowAfterList = adoptedRowOf(hostSessionId);
     if (rowAfterList !== null) {
       return notedOpenRow(rowAfterList);
@@ -5274,13 +5352,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const owner = request.owner ?? null;
     const rowAtStart = activateRowOf(hostSessionId, owner);
     if (rowAtStart !== null) {
-      return rowAtStart;
+      return withResumedRole(rowAtStart, request.role);
     }
     const titles = {
       ...NO_TITLES,
       firstMessage: firstMessageTitleOf(request.title),
     };
-    const listed = await listHost();
+    const [listed] = await Promise.all([listHost(), deps.roles.refresh()]);
     const knownProcessId = processIdsOfHost.get(hostSessionId);
     const runningOfSession = listed.filter(
       (hosted) =>
@@ -5290,10 +5368,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     );
     const rowAfterList = activateRowOf(hostSessionId, owner);
     if (rowAfterList !== null) {
-      return rowAfterList;
+      return withResumedRole(rowAfterList, request.role);
     }
     const instructions = request.instructions ?? [];
     const select = request.owner === undefined;
+    const role = request.role ?? deps.roles.defaultRole();
     const runningHere = runningOfSession.find((hosted) => hosted.current);
     if (runningHere !== undefined) {
       const attached = openAndAttach(
@@ -5307,6 +5386,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           instructions,
           owner,
           headless: request.headless === true,
+          role,
         },
         select,
       );
@@ -5322,7 +5402,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     ]);
     const rowAfterRead = activateRowOf(hostSessionId, owner);
     if (rowAfterRead !== null) {
-      return rowAfterRead;
+      return withResumedRole(rowAfterRead, request.role);
     }
     const session = openAndStart(
       harness,
@@ -5337,6 +5417,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         startedBy: null,
         unattended: false,
         permissions: 'default',
+        role,
         headless: request.headless === true,
         instructions,
         owner,
@@ -5350,6 +5431,28 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       emitSavedUsage(session, hostSessionId, profileDir, usage);
     }
     return session.sessionId;
+  }
+
+  function setRole(sessionId: string, role: string | null) {
+    const session = held.get(sessionId);
+    if (session === undefined) {
+      log(`setRole for unknown session ${sessionId} ignored`);
+      return;
+    }
+    if (session.role === role) {
+      return;
+    }
+    session.role = role;
+    save();
+    roleListeners.tell({ sessionId, role });
+  }
+
+  // The resumed row `rowId`, given the request's `role` when it names one.
+  function withResumedRole(rowId: string, role: string | undefined): string {
+    if (role !== undefined) {
+      setRole(rowId, role);
+    }
+    return rowId;
   }
 
   // Ends the session's process, interrupting its turn first, and rests the
@@ -5553,6 +5656,25 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.slots.setInfo({ headless });
       save();
     },
+    setRole,
+    roleOf: (sessionId) => held.get(sessionId)?.role ?? null,
+    defaultRole: () => deps.roles.defaultRole(),
+    async roleRules(role) {
+      await deps.roles.refresh();
+      return deps.roles.resolve(role)?.rules ?? null;
+    },
+    onRoleChanged(listener) {
+      return roleListeners.add(({ sessionId, role }) => {
+        try {
+          listener(sessionId, role);
+        } catch (error) {
+          log(`role listener threw: ${errorText(error)}`);
+        }
+      });
+    },
+    roleSettingsChanged() {
+      instructionListeners.tell();
+    },
     start: (request) =>
       startNew(
         request,
@@ -5561,6 +5683,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         {
           unattended: false,
           permissions: 'default',
+          role: request.role ?? deps.roles.defaultRole(),
           headless: false,
           instructions: [],
           owner: null,

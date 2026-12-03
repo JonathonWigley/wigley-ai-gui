@@ -38,11 +38,13 @@ describe('claudeLaunch', () => {
         idleCompactMinTokens: null,
         rowId: 'row-1',
         permissions: 'default',
+        role: null,
       },
       { HOME: '/h', CLAUDE_CONFIG_DIR: '/x' },
       '/h',
       posixPaths,
       '/app/agent-plugin',
+      null,
     );
 
     expect(launch.args).toEqual([
@@ -85,11 +87,13 @@ describe('claudeLaunch', () => {
         idleCompactMinTokens: null,
         rowId: 'row-1',
         permissions: 'auto',
+        role: null,
       },
       { HOME: '/h' },
       '/h',
       posixPaths,
       '/app/agent-plugin',
+      null,
     );
 
     expect(launch.args).toEqual([
@@ -127,11 +131,13 @@ describe('claudeLaunch', () => {
         idleCompactMinTokens: null,
         rowId: 'row-1',
         permissions: 'default',
+        role: null,
       },
       env,
       '/h',
       posixPaths,
       '/app/agent-plugin',
+      null,
     );
 
     expect(launch.args.slice(7, 9)).toEqual(['--resume', 's-1']);
@@ -139,6 +145,71 @@ describe('claudeLaunch', () => {
     expect(launch.env.CLAUDE_CONFIG_DIR).toBe('/x');
     expect(launch.env).not.toBe(env);
   });
+
+  // Breaks if the role's settings flag is dropped, moved off the plugin dir,
+  // left off a resume, or passed with no settings file.
+  it.each<{
+    name: string;
+    resume: boolean;
+    roleSettings: string | null;
+    expected: string[];
+  }>([
+    {
+      name: 'new conversation',
+      resume: false,
+      roleSettings: '/roles/manager/claude.settings.json',
+      expected: [
+        '--settings',
+        '/roles/manager/claude.settings.json',
+        '--model',
+        'sonnet',
+      ],
+    },
+    {
+      name: 'resumed conversation',
+      resume: true,
+      roleSettings: '/roles/manager/claude.settings.json',
+      expected: [
+        '--settings',
+        '/roles/manager/claude.settings.json',
+        '--model',
+        'sonnet',
+      ],
+    },
+    {
+      name: 'no settings file',
+      resume: false,
+      roleSettings: null,
+      expected: ['--model', 'sonnet'],
+    },
+  ])(
+    'claudeLaunch_RoleSettings_FollowThePluginDir ($name)',
+    ({ resume, roleSettings, expected }) => {
+      const launch = claudeLaunch(
+        {
+          processId: 'p-1',
+          sessionId: 's-1',
+          resume,
+          projectDir: '/proj',
+          profileDir: null,
+          controls: { model: 'sonnet' },
+          instructions: [],
+          idleCompactMinTokens: null,
+          rowId: 'row-1',
+          permissions: 'default',
+          role: { name: 'manager', folder: '/roles/manager' },
+        },
+        {},
+        '/h',
+        posixPaths,
+        '/app/agent-plugin',
+        roleSettings,
+      );
+
+      const afterPluginDir = launch.args.indexOf('--plugin-dir') + 2;
+      expect(launch.args.slice(afterPluginDir)).toEqual(expected);
+    },
+  );
 
   it.each<{
     name: string;
@@ -204,11 +275,13 @@ describe('claudeLaunch', () => {
           idleCompactMinTokens: null,
           rowId: 'row-1',
           permissions,
+          role: null,
         },
         {},
         '/h',
         posixPaths,
         '/app/agent-plugin',
+        null,
       );
 
       for (const flag of present) {
@@ -246,11 +319,13 @@ describe('claudeLaunch', () => {
           idleCompactMinTokens: null,
           rowId: 'row-1',
           permissions: 'default',
+          role: null,
         },
         {},
         '/h',
         posixPaths,
         '/app/agent-plugin',
+        null,
       );
 
       const flagIndex = launch.args.indexOf('--append-system-prompt');
@@ -277,6 +352,7 @@ describe('claudeLaunch', () => {
         idleCompactMinTokens: null,
         rowId: 'row-1',
         permissions: 'default',
+        role: null,
       },
       {
         HOME: '/h',
@@ -287,6 +363,7 @@ describe('claudeLaunch', () => {
       '/h',
       posixPaths,
       '/app/agent-plugin',
+      null,
     );
 
     expect(launch.env).toEqual({
@@ -319,11 +396,13 @@ describe('claudeLaunch', () => {
           idleCompactMinTokens: minTokens,
           rowId: 'row-1',
           permissions: 'default',
+          role: null,
         },
         { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '300000' },
         '/h',
         posixPaths,
         '/app/agent-plugin',
+        null,
       );
 
       expect(launch.env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS).toBe(expected);
@@ -349,11 +428,13 @@ describe('claudeLaunch', () => {
         idleCompactMinTokens: null,
         rowId: 'row-7',
         permissions: 'default',
+        role: null,
       },
       env,
       '/h',
       posixPaths,
       '/app/agent-plugin',
+      null,
     );
 
     expect(launch.env.WIGLEY_SESSION_ROW).toBe('row-7');
@@ -372,11 +453,13 @@ describe('claudeLaunch', () => {
         idleCompactMinTokens: null,
         rowId: 'row-1',
         permissions: 'default',
+        role: null,
       },
       { HOME: '/elsewhere' },
       '/Users/u',
       posixPaths,
       '/app/agent-plugin',
+      null,
     );
 
     expect(launch.env.CLAUDE_CONFIG_DIR).toBe('/Users/u/.claude-personal');
@@ -395,11 +478,13 @@ describe('claudeLaunch', () => {
         idleCompactMinTokens: null,
         rowId: 'row-1',
         permissions: 'default',
+        role: null,
       },
       {},
       'C:\\Users\\jo',
       windowsPaths,
       '/app/agent-plugin',
+      null,
     );
 
     expect(launch.env.CLAUDE_CONFIG_DIR).toBe('C:\\Users\\jo\\.claude-work');
@@ -441,11 +526,13 @@ describe('claudeLaunch', () => {
           idleCompactMinTokens: 5000,
           rowId: 'row-1',
           permissions: 'default',
+          role: null,
         },
         inherited,
         '/h',
         posixPaths,
         '/app/agent-plugin',
+        null,
       );
       const cleaned = claudeEnv(inherited, profileDir, '/h', posixPaths);
 
@@ -477,6 +564,7 @@ describe('claudeSpawn', () => {
       idleCompactMinTokens: null,
       rowId: 'row-1',
       permissions: 'default',
+      role: null,
     };
     const env = { HOME: '/h', CLAUDECODE: '1' };
 
@@ -487,6 +575,7 @@ describe('claudeSpawn', () => {
       homeDir: '/h',
       paths: posixPaths,
       pluginDir: '/app/agent-plugin',
+      roleSettings: '/roles/r/claude.settings.json',
       stdin: ['line-1'],
       inheritEnv: true,
     });
@@ -497,6 +586,7 @@ describe('claudeSpawn', () => {
       '/h',
       posixPaths,
       '/app/agent-plugin',
+      '/roles/r/claude.settings.json',
     );
     expect(spawn.id).toBe('p-3');
     expect(spawn.command).toBe('/bin/claude');

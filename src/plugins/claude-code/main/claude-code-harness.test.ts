@@ -72,6 +72,7 @@ const request: AgentStart = {
   idleCompactMinTokens: null,
   rowId: 'row-1',
   permissions: 'default',
+  role: null,
 };
 
 // A child with `PassThrough` stdio that records its signals and stdin lines.
@@ -4165,6 +4166,65 @@ describe('createClaudeCodeHarness on the session host', () => {
     });
     expect(host.processes).toEqual([]);
   });
+
+  // Breaks if either spawn site drops the role's settings file, or passes one
+  // the role's folder lacks.
+  it.each<{
+    name: string;
+    site: 'start' | 'prepareRun';
+    hasSettings: boolean;
+    expected: string[];
+  }>([
+    {
+      name: 'start, settings file present',
+      site: 'start',
+      hasSettings: true,
+      expected: ['--settings', '/roles/manager/claude.settings.json'],
+    },
+    {
+      name: 'start, no settings file',
+      site: 'start',
+      hasSettings: false,
+      expected: [],
+    },
+    {
+      name: 'prepareRun, settings file present',
+      site: 'prepareRun',
+      hasSettings: true,
+      expected: ['--settings', '/roles/manager/claude.settings.json'],
+    },
+    {
+      name: 'prepareRun, no settings file',
+      site: 'prepareRun',
+      hasSettings: false,
+      expected: [],
+    },
+  ])(
+    'roleSettings_RoleFolder_PassesItsSettingsFileWhenPresent ($name)',
+    async ({ site, hasSettings, expected }) => {
+      const host = createFakeSessionHost(clock);
+      const files = createMemoryFiles();
+      if (hasSettings) {
+        await files.write('/roles/manager/claude.settings.json', '{}');
+      }
+      const harness = hostHarness(host, clock, { files });
+      const roleRequest: AgentStart = {
+        ...request,
+        role: { name: 'manager', folder: '/roles/manager' },
+      };
+
+      let args: readonly string[];
+      if (site === 'start') {
+        harness.start(roleRequest, recordingEvents().events);
+        await settle();
+        args = host.processes[0].request?.args ?? [];
+      } else {
+        args = (await harness.prepareRun(roleRequest, RUN_IT, {})).args;
+      }
+
+      expect(args.slice(args.indexOf('--plugin-dir') + 2)).toEqual(expected);
+    },
+  );
 
   it('prepareRun_EnvArgument_CannotOverrideHarnessValues', async () => {
     const host = createFakeSessionHost(clock);

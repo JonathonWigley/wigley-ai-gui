@@ -161,10 +161,11 @@ export interface AdoptRequest {
   owner: string | null;
   controls: Readonly<Record<string, string>>;
   titles: SessionTitles; // `firstMessage` from the prompt, the others null
+  role: string | null; // the role folder's name; null in a record written without it
 }
 
 // The request `value` holds, or null when it is not one: a field missing or of
-// another type.
+// another type. A missing `role` reads as null.
 export function readAdoptRequest(value: unknown): AdoptRequest | null {
   if (!isJsonObject(value)) {
     return null;
@@ -181,14 +182,25 @@ export function readAdoptRequest(value: unknown): AdoptRequest | null {
     typeof value.headless === 'boolean' &&
     typeof value.unattended === 'boolean';
   const hasOwner = value.owner === null || typeof value.owner === 'string';
+  const hasRole =
+    value.role === undefined ||
+    value.role === null ||
+    typeof value.role === 'string';
   const isRequest =
     hasStrings &&
     hasFlags &&
     hasOwner &&
+    hasRole &&
     isStringArray(value.instructions) &&
     isStringRecord(value.controls) &&
     isJsonObject(value.titles);
-  return isRequest ? (value as unknown as AdoptRequest) : null;
+  if (!isRequest) {
+    return null;
+  }
+  const request = value as unknown as Omit<AdoptRequest, 'role'> & {
+    role?: string | null;
+  };
+  return { ...request, role: request.role ?? null };
 }
 
 function isStringRecord(value: unknown): boolean {
@@ -571,7 +583,7 @@ export interface ChatChannel extends ChannelShape {
     // goes into `chat.returned`, one with a notice to the front of the queue
     // and one a `sendForReview` call followed nowhere. Rejects when the fresh
     // process cannot start, leaving the row resting.
-    clear(sessionId: string): void;
+    clear(sessionId: string): Promise<void>;
     // Writes the row's headless flag into `chat.session` and saves it; a
     // session chat does not hold is logged and left alone.
     setHeadless(sessionId: string, headless: boolean): void;
@@ -1000,6 +1012,24 @@ export interface ChatMainExports {
   // saved sessions. Each row's project is re-asked at the add, at the handle's
   // `changed()` and at its `dispose`; `changed()` after `dispose` does nothing.
   addPoolProvider(provider: PoolProvider): PoolProviderHandle;
+  // Saves the role of a row chat holds, then tells each `onRoleChanged`
+  // listener; the role it already holds changes nothing. A running process
+  // keeps its role: the row's next process start takes the new one. Logs and
+  // does nothing for a session chat does not hold.
+  setRole(rowId: string, role: string | null): void;
+  // The role saved with a row chat holds; null for a row saved without one and
+  // for a session chat does not hold.
+  roleOf(rowId: string): string | null;
+  // The `defaultRole` setting: the role a session takes when nothing picks one.
+  defaultRole(): string;
+  // The role's `rules.md` text, its frontmatter stripped, read again from disk;
+  // null for a role with no rules and a role the roles folder lacks.
+  roleRules(role: string): Promise<string | null>;
+  // Hears each `setRole` that changed a row's role. A listener that throws is
+  // logged and breaks no other.
+  onRoleChanged(
+    listener: (rowId: string, role: string | null) => void,
+  ): Disposable;
 }
 
 export const chatMainKey: DependencyKey<ChatMainExports, 'main', 'chat'> = {

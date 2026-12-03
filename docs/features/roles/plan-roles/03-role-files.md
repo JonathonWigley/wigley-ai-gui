@@ -1,6 +1,6 @@
 # 03 — Role files and the ai project's settings
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · settings files in the shape of `~/Documents/ai/.claude/settings.local.json`, whose every value is pinned below and was verified live at plan time (plan.md P3)
 Wave: 1 · Depends on: none
@@ -89,3 +89,5 @@ Done when: the gate was approved, the two live checks passed and are recorded in
 Commit: one commit for the group in the `ai` repo.
 
 ## Proof
+
+Commit 1be275b74 (ai) · proof: Live check 1 (cwd ai worktree): no pt-platform-skills, pf-data, pf-platform plugins, no claude.ai pf-data-mcp. Check 2 (--settings manager): no Artifact tool, seven connectors blocked, five skills absent (exit 1 was error_max_turns of the 1-turn probe). check_roles.py clean. · concerns: pt-platform-skills also loads as the org-synced copy pt-platform-skills@synced; both ids turned off

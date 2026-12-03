@@ -70,6 +70,7 @@ const request: AgentStart = {
   idleCompactMinTokens: null,
   rowId: 'row-1',
   permissions: 'default',
+  role: null,
 };
 
 // Every event the process emits, as `[event name, payload]`, in emit order,

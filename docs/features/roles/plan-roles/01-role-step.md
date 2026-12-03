@@ -1,6 +1,6 @@
 # 01 — Role step and roles catalog, with the look signed off
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds the roles catalog and the request fields 04 and 05 consume, and a new start-prompt step
 Wave: 1 · Depends on: none
@@ -133,3 +133,5 @@ Done when:
 Commit: one commit for the group.
 
 ## Proof
+
+Commit 4997c3170 · proof: Diff read; typecheck 0, lint 0, chat tests 2953/2953. Look signed off by the user with a change (name-only rows, Manager first); re-rendered at 2x (.drive/roles-look2/screenshots/role-step.png) and checked against the Project step. · concerns: Role mapped at the launch sites with ?? null; roles list by name (code-unit order), not default-first

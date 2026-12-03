@@ -1,6 +1,6 @@
 # 04 — The role reaches the launch
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses chat's row lifecycle, the saved open-sessions record, scheduling's saved runs and the claude-code launch on every process start
 Wave: 2 · Depends on: 01

@@ -145,6 +145,7 @@ function adoptRequest(rowId: string, hostSessionId: string): AdoptRequest {
     owner: null,
     controls: { mode: 'plan' },
     titles: { user: null, agent: null, firstMessage: 'Triage the follow-ups.' },
+    role: null,
   };
 }
 

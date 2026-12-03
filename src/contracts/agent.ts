@@ -225,6 +225,8 @@ export interface PermissionRequest {
 // `permissions` is the role-based launch mode chat asks for: `'default'` for the harness's normal launch, `'auto'` for
 // its most permissive one. Each adapter maps it to its harness's own launch, and a harness with no permissive mode
 // treats `'auto'` as `'default'`.
+// `role` is the role the session runs as: its name, and its folder, where each adapter reads its own file (Claude
+// Code's `claude.settings.json`); null for no role.
 export interface AgentStart {
   processId: string;
   sessionId: string | null;
@@ -236,6 +238,7 @@ export interface AgentStart {
   idleCompactMinTokens: number | null;
   rowId: string;
   permissions: 'default' | 'auto';
+  role: { name: string; folder: string } | null;
 }
 
 // One prompt run by itself: `profileDir` as `AgentStart` holds it, `instructions` the system prompt, `prompt` the

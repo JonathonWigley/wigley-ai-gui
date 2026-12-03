@@ -8,6 +8,7 @@ import {
   type AgentCommand,
   type AgentEvent,
   type AgentProcessEvents,
+  type AgentStart,
   type ChatEntry,
   type CompactionTrigger,
   type HarnessProfile,
@@ -326,6 +327,7 @@ function record(
     rowId: null,
     unattended: false,
     permissions: 'default',
+    role: null,
     headless: false,
     instructions: [],
     owner: null,
@@ -441,9 +443,30 @@ function setUp(
     keptRowIds?: string[];
     projects?: ChatProject[];
     poolProvider?: PoolProvider | null;
+    // The roles folder, '' (none) unless given, and its roles' rules by role
+    // name; the catalog reads them at setup and at each refresh.
+    rolesFolder?: string;
+    roles?: Record<string, string | null>;
   } = {},
 ) {
   let clockNow = options.clockNow ?? 1000;
+  const rolesFolder = options.rolesFolder ?? '';
+  const roleFiles = new Map(Object.entries(options.roles ?? {}));
+  let readRoles = new Map(roleFiles);
+  const roles: ChatSessionsDeps['roles'] = {
+    refresh: () => {
+      readRoles = new Map(roleFiles);
+      return Promise.resolve();
+    },
+    resolve: (name) => {
+      const rules = name === null ? undefined : readRoles.get(name);
+      return name === null || rules === undefined
+        ? null
+        : { name, folder: `${rolesFolder}/${name}`, rules };
+    },
+    defaultRole: () => 'worker',
+    folder: () => rolesFolder,
+  };
   let onEmit: (emitted: Emitted) => void = () => undefined;
   const clock = { now: () => clockNow };
   const harness = createFakeAgentHarness(
@@ -619,10 +642,13 @@ function setUp(
     poolProvider: () => options.poolProvider ?? null,
     homeDir: '/home/me',
     paths: posixPaths,
+    roles,
   });
   return {
     chat,
     harness,
+    // The role folders on disk, by name, which the next refresh reads.
+    roleFiles,
     sessionHost,
     data,
     logged,
@@ -1004,6 +1030,7 @@ describe('createChatSessions', () => {
         idleCompactMinTokens: null,
         rowId: ROW_ID,
         permissions: 'default',
+        role: null,
       },
     ]);
     expect(test.sent('sessionStarted')).toEqual([
@@ -1173,6 +1200,198 @@ describe('createChatSessions', () => {
       ],
       failures: 3,
     });
+  });
+
+  // Breaks if a start drops the role's rules or puts them out of order,
+  // passes a role the folder lacks, skips the default role, or logs a missing
+  // role with no roles folder set.
+  it.each<{
+    name: string;
+    rolesFolder: string;
+    role: string | undefined;
+    expected: {
+      role: AgentStart['role'];
+      instructions: string[];
+      logged: string[];
+    };
+  }>([
+    {
+      name: 'a role with rules',
+      rolesFolder: '/roles',
+      role: 'manager',
+      expected: {
+        role: { name: 'manager', folder: '/roles/manager' },
+        instructions: [
+          'global',
+          'manager rules',
+          'reader',
+          'own',
+          HEADLESS_NOTE,
+        ],
+        logged: [],
+      },
+    },
+    {
+      name: 'a role with no rules',
+      rolesFolder: '/roles',
+      role: 'quiet',
+      expected: {
+        role: { name: 'quiet', folder: '/roles/quiet' },
+        instructions: ['global', 'reader', 'own', HEADLESS_NOTE],
+        logged: [],
+      },
+    },
+    {
+      name: 'no role named',
+      rolesFolder: '/roles',
+      role: undefined,
+      expected: {
+        role: { name: 'worker', folder: '/roles/worker' },
+        instructions: [
+          'global',
+          'worker rules',
+          'reader',
+          'own',
+          HEADLESS_NOTE,
+        ],
+        logged: [],
+      },
+    },
+    {
+      name: 'a role the folder lacks',
+      rolesFolder: '/roles',
+      role: 'ghost',
+      expected: {
+        role: null,
+        instructions: ['global', 'reader', 'own', HEADLESS_NOTE],
+        logged: ['role ghost not found in /roles'],
+      },
+    },
+    {
+      name: 'no roles folder',
+      rolesFolder: '',
+      role: 'ghost',
+      expected: {
+        role: null,
+        instructions: ['global', 'reader', 'own', HEADLESS_NOTE],
+        logged: [],
+      },
+    },
+  ])(
+    'launch_Role_ResolvedAtTheStart ($name)',
+    async ({ rolesFolder, role, expected }) => {
+      const test = setUp({
+        rolesFolder,
+        roles:
+          rolesFolder === ''
+            ? {}
+            : { manager: 'manager rules', quiet: null, worker: 'worker rules' },
+      });
+      test.chat.addInstructions('global');
+      test.chat.addRowInstructions(() => 'reader');
+
+      test.chat.launch({
+        projectDir: PROJECT_DIR,
+        profile: 'personal',
+        message: { text: 'go', images: [] },
+        instructions: ['own'],
+        headless: true,
+        ...(role === undefined ? {} : { role }),
+      });
+      await flush();
+
+      const [start] = startsOf(test);
+      expect({
+        role: start.request.role,
+        instructions: start.request.instructions,
+        logged: test.logged.filter((line) => line.startsWith('role ')),
+      }).toEqual(expected);
+    },
+  );
+
+  // Breaks if `setRole` misses the save, tells listeners of no change, or the
+  // next start skips the role or the refresh that reads its files.
+  it('setRole_RestingRow_SavesTellsAndReachesTheNextStart', async () => {
+    const test = setUp({ rolesFolder: '/roles', roles: { worker: null } });
+    restoreOne(test, record('host-a'), []);
+    const heard: [string, string | null][] = [];
+    test.chat.onRoleChanged((rowId, role) => heard.push([rowId, role]));
+    test.roleFiles.set('manager', 'manager rules');
+
+    test.chat.setRole(ROW_ID, 'manager');
+    test.chat.setRole(ROW_ID, 'manager');
+    await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+    await flush();
+
+    expect({
+      heard,
+      roleOf: test.chat.roleOf(ROW_ID),
+      saved: test.saved.last()?.sessions[0].role,
+      starts: startsOf(test).map(({ request }) => [
+        request.role,
+        request.instructions,
+      ]),
+    }).toEqual({
+      heard: [[ROW_ID, 'manager']],
+      roleOf: 'manager',
+      saved: 'manager',
+      starts: [
+        [{ name: 'manager', folder: '/roles/manager' }, ['manager rules']],
+      ],
+    });
+  });
+
+  it('setRole_UnknownRow_LogsAndTellsNoOne', () => {
+    const test = setUp();
+    const heard: string[] = [];
+    test.chat.onRoleChanged((rowId) => heard.push(rowId));
+
+    test.chat.setRole('row-9', 'manager');
+
+    expect(heard).toEqual([]);
+    expect(test.chat.roleOf('row-9')).toBeNull();
+    expect(test.logged).toContain('setRole for unknown session row-9 ignored');
+  });
+
+  // Breaks if a throwing listener stops the others or escapes `setRole`.
+  it('onRoleChanged_ListenerThrows_LogsAndTellsTheRest', () => {
+    const test = setUp();
+    restoreOne(test, record('host-a'), []);
+    const heard: string[] = [];
+    test.chat.onRoleChanged(() => {
+      throw new Error('boom');
+    });
+    test.chat.onRoleChanged((rowId, role) => heard.push(`${rowId} ${role}`));
+
+    test.chat.setRole(ROW_ID, 'manager');
+
+    expect(heard).toEqual([`${ROW_ID} manager`]);
+    expect(test.logged).toContain('role listener threw: boom');
+  });
+
+  // Breaks if `roleRules` answers from a stale read.
+  it('roleRules_ReadsTheRolesFolderAgain', async () => {
+    const test = setUp({ rolesFolder: '/roles', roles: { manager: 'old' } });
+    test.roleFiles.set('manager', 'new');
+
+    expect({
+      manager: await test.chat.roleRules('manager'),
+      ghost: await test.chat.roleRules('ghost'),
+      defaultRole: test.chat.defaultRole(),
+    }).toEqual({ manager: 'new', ghost: null, defaultRole: 'worker' });
+  });
+
+  // Breaks if a roles setting change leaves prepared runs on the old rules.
+  it('roleSettingsChanged_TellsTheInstructionsListeners', () => {
+    const test = setUp();
+    let told = 0;
+    test.chat.onInstructionsChanged(() => {
+      told++;
+    });
+
+    test.chat.roleSettingsChanged();
+
+    expect(told).toBe(1);
   });
 
   it('launch_InstructionsFollowTheGlobalOnesAndSurviveAClear', async () => {
@@ -1401,6 +1620,7 @@ describe('createChatSessions', () => {
       idleCompactMinTokens: null,
       rowId: ROW_ID,
       permissions: 'default',
+      role: null,
     });
     expect(test.hostIdChanges).toEqual([]);
     expect(JSON.parse(await test.data.read(RECENT_FOLDERS_FILE))).toEqual([
@@ -4271,6 +4491,7 @@ describe('createChatSessions saved sessions', () => {
           idleCompactMinTokens: null,
           rowId: ROW_ID,
           permissions: 'default',
+          role: null,
         },
       ]);
       expect(test.sent('sessionRunning')).toEqual([{ sessionId: ROW_ID }]);
@@ -4347,6 +4568,7 @@ describe('createChatSessions saved sessions', () => {
         rowId: ROW_ID,
         unattended: false,
         permissions: 'default',
+        role: 'worker',
         headless: false,
         instructions: [],
         owner: null,
@@ -4746,6 +4968,89 @@ describe('createChatSessions saved sessions', () => {
     expect(test.harness.attachCalls).toHaveLength(1);
     expect(test.harness.attachCalls[0].permissions).toBe('auto');
   });
+
+  // Breaks if a clear or a process restart drops the row's role.
+  it('clear_RoleRow_KeepsTheRoleAtEachStart', async () => {
+    const test = setUp({ rolesFolder: '/roles', roles: { manager: null } });
+    test.chat.restore(NOTHING_SAVED, []);
+    const sessionId = test.chat.launch({
+      projectDir: PROJECT_DIR,
+      profile: 'personal',
+      message: { text: 'go', images: [] },
+      role: 'manager',
+    });
+    await flush();
+
+    test.chat.clear(sessionId);
+    await flush();
+    startsOf(test)[1].events.ended({ code: 0, error: null });
+    await test.chat.send(sessionId, { text: 'again', images: [] });
+    await flush();
+
+    expect(startsOf(test).map((start) => start.request.role?.name)).toEqual([
+      'manager',
+      'manager',
+      'manager',
+    ]);
+    expect(test.saved.last()?.sessions[0].role).toBe('manager');
+  });
+
+  // Breaks if a relaunch's restore drops the saved role, or a record saved
+  // without one runs as no role instead of the default.
+  it.each([
+    { saved: 'manager', expected: 'manager' },
+    { saved: null, expected: 'worker' },
+  ])(
+    'restore_SavedRole_NextStartRunsAsIt ($saved)',
+    async ({ saved, expected }) => {
+      const test = setUp({
+        rolesFolder: '/roles',
+        roles: { manager: null, worker: null },
+      });
+      restoreOne(test, record('host-a', { role: saved }), []);
+
+      await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+      await flush();
+
+      expect(startsOf(test).map((start) => start.request.role?.name)).toEqual([
+        expected,
+      ]);
+    },
+  );
+
+  // Breaks if an attach resolves the role otherwise than a start does, or
+  // logs a role the folder lacks.
+  it.each([
+    {
+      saved: 'manager',
+      role: { name: 'manager', folder: '/roles/manager' },
+      instructions: ['manager rules'],
+    },
+    { saved: 'ghost', role: null, instructions: [] },
+  ])(
+    'restore_RoleRowLiveInHost_AttachCarriesTheRole ($saved)',
+    async ({ saved, role, instructions }) => {
+      const test = setUp({
+        rolesFolder: '/roles',
+        roles: { manager: 'manager rules' },
+      });
+      test.harness.scriptAttach('p1', {
+        outcome: 'process',
+        turns: 0,
+        replay() {},
+      });
+
+      restoreOne(test, hostedRecord({ role: saved }), [hostedP1()]);
+      await flush();
+
+      const [attach] = test.harness.attachCalls;
+      expect({
+        role: attach.role,
+        instructions: attach.instructions,
+        logged: test.logged.filter((line) => line.startsWith('role ')),
+      }).toEqual({ role, instructions, logged: [] });
+    },
+  );
 
   it('restore_UnattendedRecord_DeniesPermissionAtOnce', async () => {
     const test = setUp();
@@ -5829,6 +6134,7 @@ describe('createChatSessions clear', () => {
           rowId: ROW_ID,
           unattended: false,
           permissions: 'default',
+          role: 'worker',
           headless: false,
           instructions: [],
           owner: null,
@@ -8076,18 +8382,15 @@ describe('createChatSessions unheld processes', () => {
       [],
     );
 
-    const sending = test.chat.send(ROW_ID, message);
+    await test.chat.send(ROW_ID, message);
+    await flush();
 
     expect(startsOf(test)).toHaveLength(1);
     expect(
       startsOf(test)[0].calls.flatMap((call) =>
         call.method === 'send' ? [call.text] : [],
       ),
-    ).toEqual(['a']);
-    expect(test.chat.sessions()[0].queued.map((row) => row.text)).toEqual([
-      'c',
-    ]);
-    await sending;
+    ).toEqual(['a', 'c']);
   });
 });
 
@@ -12571,6 +12874,7 @@ describe('createChatSessions prepare and adopt', () => {
       owner: 'scheduling',
       controls: PLAN_HIGH,
       titles: { ...NO_TITLES, firstMessage: 'run the task' },
+      role: null,
       ...fields,
     };
   }
@@ -12699,6 +13003,7 @@ describe('createChatSessions prepare and adopt', () => {
       idleCompactMinTokens: null,
       rowId,
       permissions: 'default',
+      role: null,
     });
     expect(message).toBe(MESSAGE);
     expect(passedEnv).toBe(env);
@@ -12716,10 +13021,37 @@ describe('createChatSessions prepare and adopt', () => {
       owner: null,
       controls: { mode: 'plan' },
       titles: { ...NO_TITLES, firstMessage: 'run the task' },
+      role: 'worker',
     });
     expect(test.opened).toEqual([]);
     expect(test.harness.processes).toEqual([]);
     expect(test.saved.saves()).toBe(savesBefore);
+  });
+
+  // Breaks if a prepared run drops the role's folder or rules, or its adopt
+  // forgets the role the row runs as.
+  it('prepareLaunch_Role_StartAndAdoptCarryIt', async () => {
+    const test = setUp({
+      rolesFolder: '/roles',
+      roles: { manager: 'manager rules' },
+    });
+    const prepareRun = vi.spyOn(test.harness, 'prepareRun');
+
+    const prepared = await test.chat.prepareLaunch(
+      { ...LAUNCH, role: 'manager' },
+      {},
+    );
+
+    const [start] = prepareRun.mock.calls[0];
+    expect({
+      role: start.role,
+      instructions: start.instructions,
+      adoptRole: prepared.adopt.role,
+    }).toEqual({
+      role: { name: 'manager', folder: '/roles/manager' },
+      instructions: ['manager rules'],
+      adoptRole: 'manager',
+    });
   });
 
   it('prepareLaunch_TwoCalls_FreshIds', async () => {
@@ -13002,6 +13334,34 @@ describe('createChatSessions prepare and adopt', () => {
     expect(startsOf(test).map(({ request }) => request.controls)).toEqual([
       PLAN_HIGH,
     ]);
+  });
+
+  // Breaks if an adopted row drops the run's role, or a run saved before roles
+  // adopts with anything but no role.
+  it.each<{ given: string; run: () => AdoptRequest; expected: string | null }>([
+    {
+      given: 'a run with a role',
+      run: () => adoptRun({ role: 'manager' }),
+      expected: 'manager',
+    },
+    {
+      given: 'a run saved before roles',
+      run: () => {
+        const { role: _role, ...savedBeforeRoles } = adoptRun();
+        return savedBeforeRoles as AdoptRequest;
+      },
+      expected: null,
+    },
+  ])('adopt_RunRole_SavedWithTheRow ($given)', async ({ run, expected }) => {
+    const test = setUp();
+    test.chat.restore(NOTHING_SAVED, []);
+
+    const sessionId = await test.chat.adopt(run());
+
+    expect({
+      roleOf: test.chat.roleOf(sessionId),
+      saved: test.saved.last()?.sessions[0].role,
+    }).toEqual({ roleOf: expected, saved: expected });
   });
 
   it('adopt_HostListRejects_RestsUnheld', async () => {

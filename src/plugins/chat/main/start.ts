@@ -461,6 +461,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       poolProvider,
       homeDir: services.homeDir,
       paths: services.paths,
+      roles,
     });
     harnessFollower.follow(chat);
     registerDemoSteps(services, { chat });
@@ -500,6 +501,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
     // The page announces each load: a sign-in running then was started by a
     // page that is gone, and would refuse every later one.
     api.channel.handle('loaded', () => accounts.cancelRunning());
+    // The Role step's `roles` call refreshed the catalog this start resolves.
     api.channel.handle('start', (request) => chat.start(request));
     api.channel.handle('projects', projectList);
     api.channel.handle('roles', async () => {
@@ -542,8 +544,9 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         chat.interrupt(sessionId);
       }
     });
-    api.channel.handle('clear', (sessionId) => {
+    api.channel.handle('clear', async (sessionId) => {
       if (!ignoredInPreview('clear', sessionId)) {
+        await roles.refresh();
         chat.clear(sessionId);
       }
     });
@@ -669,7 +672,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       const nextRoleSettings = rolesSettingsOf(settings);
       if (!isSameJson(nextRoleSettings, roleSettings)) {
         roleSettings = nextRoleSettings;
-        void roles.refresh();
+        void roles.refresh().then(() => chat.roleSettingsChanged());
       }
       if (isSameJson(settings.projects, projectSettings)) {
         return;
@@ -730,7 +733,10 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
     // notice ids.
     let callerSendCount = 0;
     const exports = (consumer: Registrations): ChatMainExports => ({
-      launch: async (request) => chat.launch(request),
+      launch: async (request) => {
+        await roles.refresh();
+        return chat.launch(request);
+      },
       prepareLaunch: (request, env) => chat.prepareLaunch(request, env),
       projects: projectList,
       // After chat's own restore, so a restored row of the same host session
@@ -772,6 +778,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         chat.pickControl(sessionId, controlId, value),
       clear: async (sessionId) => {
         requireHeld(sessionId);
+        await roles.refresh();
         chat.clear(sessionId);
         await chat.hostSessionIdSettled(sessionId);
       },
@@ -806,6 +813,11 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         consumer.track(chat.addRowInstructions(read)),
       onInstructionsChanged: (listener) =>
         consumer.track(chat.onInstructionsChanged(listener)),
+      setRole: (rowId, role) => chat.setRole(rowId, role),
+      roleOf: (rowId) => chat.roleOf(rowId),
+      defaultRole: () => chat.defaultRole(),
+      roleRules: (role) => chat.roleRules(role),
+      onRoleChanged: (listener) => consumer.track(chat.onRoleChanged(listener)),
       addSendGate: (gate) => consumer.track(chat.addSendGate(gate)),
       addSendPrefix: (read) => consumer.track(chat.addSendPrefix(read)),
       addNoticeHiding: (read) => consumer.track(chat.addNoticeHiding(read)),

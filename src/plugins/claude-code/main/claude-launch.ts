@@ -158,7 +158,8 @@ export function withStderr(message: string, stderr: string): string {
 // (`permissions` 'auto') `SKIP_PERMISSIONS_FLAG` then `BYPASS_MODE` whatever
 // `mode` holds, with what it would still prompt sent to
 // `CLAUDE_PERMISSION_TOOL`, its `model` and `effort` controls as
-// `--model` and `--effort`, the app's `auri` plugin as `--plugin-dir`, and the
+// `--model` and `--effort`, the app's `auri` plugin as `--plugin-dir`, the
+// role's settings file as `--settings` when `roleSettings` is not null, and the
 // request's `instructions`, when there are
 // any, as one `--append-system-prompt` joined with a blank line, and
 // `claudeEnv`'s environment, plus the request's `idleCompactMinTokens` when it
@@ -170,8 +171,11 @@ export function claudeLaunch(
   homeDir: string,
   paths: Paths,
   pluginDir: string,
+  roleSettings: string | null,
 ): ClaudeLaunch {
   const sessionFlag = request.resume ? '--resume' : '--session-id';
+  const settingsArgs =
+    roleSettings === null ? [] : ['--settings', roleSettings];
   const { model, effort } = request.controls;
   const modelArgs = model === undefined ? [] : ['--model', model];
   const effortArgs = effort === undefined ? [] : ['--effort', effort];
@@ -205,6 +209,7 @@ export function claudeLaunch(
       CLAUDE_PERMISSION_TOOL,
       '--plugin-dir',
       pluginDir,
+      ...settingsArgs,
       ...modelArgs,
       ...effortArgs,
       ...instructionArgs,
@@ -217,7 +222,8 @@ export function claudeLaunch(
 
 // What `claudeSpawn` builds a hosted session spec from: `program` is the
 // `claude` program and its leading args, `env` the environment `claudeLaunch`
-// starts from, and `stdin` and `inheritEnv` pass to the spec as given.
+// starts from, `roleSettings` the role's settings file when it exists, and
+// `stdin` and `inheritEnv` pass to the spec as given.
 export interface ClaudeSpawnInput {
   request: ClaudeStart;
   program: ProgramCandidate;
@@ -225,6 +231,7 @@ export interface ClaudeSpawnInput {
   homeDir: string;
   paths: Paths;
   pluginDir: string;
+  roleSettings: string | null;
   stdin: readonly string[];
   inheritEnv: boolean;
 }
@@ -239,6 +246,7 @@ export function claudeSpawn(input: ClaudeSpawnInput): HostedSpawn {
     input.homeDir,
     input.paths,
     input.pluginDir,
+    input.roleSettings,
   );
   return {
     id: input.request.processId,

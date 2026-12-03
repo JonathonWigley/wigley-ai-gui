@@ -81,6 +81,7 @@ interview on 2026-10-23; this file is the record of both.
           └─► AgentHarness.start(...) ─► claude -p --input-format stream-json --output-format stream-json
                                             --include-partial-messages --verbose --session-id <id> (--resume <id> on resume)
                                             --permission-mode <the row's mode, auto without one> --permission-prompt-tool <the claude-code plugin's tool>
+                                            --plugin-dir <the auri plugin> (--settings <role folder>/claude.settings.json when the row's role has one)
                                             (a row launched with `permissions: 'auto'`: --dangerously-skip-permissions --permission-mode bypassPermissions, whatever its mode)
                                             (--model <m> and --effort <e> when the user picked them and Claude confirmed)
                                             (--append-system-prompt <the registered instructions>, none when no plugin added any)
@@ -452,7 +453,7 @@ interview on 2026-10-23; this file is the record of both.
   untitled), its last process's
   id (none while a clear's fresh process has not reported its session id), the controls and resume flag that process launched with, the controls the row holds and the values the user
   picked, the entry ids of the messages that process dropped which already went back to the box, and its unsent queued
-  messages and the returned messages the page has not placed, with their images (a file without any of these reads as none), its `activeMs` (`docs/features/session-clock/design.md`; a file without it reads as 0), whether it was launched `unattended` (a file without it reads as false), the `permissions` it launched with (`'default'` or `'auto'`; a file without it reads as `'default'`), whether it is `headless` (a file without it reads as false), its own `instructions` and its `owner` (a file without them reads as none and null), in row order, with the selected
+  messages and the returned messages the page has not placed, with their images (a file without any of these reads as none), its `activeMs` (`docs/features/session-clock/design.md`; a file without it reads as 0), whether it was launched `unattended` (a file without it reads as false), the `permissions` it launched with (`'default'` or `'auto'`; a file without it reads as `'default'`), the `role` it runs as (a file without it reads as null, which starts as `defaultRole`), whether it is `headless` (a file without it reads as false), its own `instructions` and its `owner` (a file without them reads as none and null), in row order, with the selected
   row (null when it names no row chat still holds), whether a message was ever sent, and whether a turn was running. A
   new, resumed or launched session is saved only after its process starts, and a new or launched one only once its
   harness reports its host session id, so a start that fails leaves no record. A
@@ -505,8 +506,9 @@ interview on 2026-10-23; this file is the record of both.
   registration order, as one `--append-system-prompt` value joined with a blank line; no flag when none are
   registered. On a resume the Claude CLI sends the system prompt it recorded on the conversation's first request until
   compaction (`--system-prompt-snapshot`, on by default), so a resumed conversation keeps the instructions of its
-  first launch. Between the global texts and a row's own come the row readers' texts (`addRowInstructions`), in
-  registration order: chat asks each reader at every start of a row's process, a launch, a relaunch, a resume, a
+  first launch. After the global texts come the rules of the row's role (its `rules.md`, read again before each
+  start; none for a role without rules or one the roles folder lacks), then the row readers' texts
+  (`addRowInstructions`), in registration order, then the row's own: chat asks each reader at every start of a row's process, a launch, a relaunch, a resume, a
   `/clear` and a Clear & make, with the row's id and `startedBy`, the launching row during a launch's first start (the
   link a launcher makes on `sessionOpened` lands after that start), else null. A reader returns the row's text or null;
   one that throws is logged and counts as null. The managers plugin reads a worker's note and its manager's rules this

@@ -136,6 +136,7 @@ function heldFake() {
       idleCompactMinTokens: null,
       rowId: 'held',
       permissions: 'default',
+      role: null,
     },
     {
       sessionId: ignore,
@@ -1941,6 +1942,7 @@ describe('chat main part', () => {
       owner: 'scheduling',
       controls: {},
       titles: { user: null, agent: null, firstMessage: 'run' },
+      role: null,
     });
     await settle();
 
