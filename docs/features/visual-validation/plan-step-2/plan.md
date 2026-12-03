@@ -210,7 +210,7 @@ Critical path: 02 → 05 → 06 → 08
 - [x] [Worker note and the ai skill line](07-worker-note.md)
 
 ### Wave 2
-- [ ] [Review tools: send_back_round, the guard, answer_round refusal](05-review-tools.md) — after 01, 02, 03
+- [x] [Review tools: send_back_round, the guard, answer_round refusal](05-review-tools.md) — after 01, 02, 03
 
 ### Wave 3
 - [ ] [Hand-off images and look lines](06-hand-off-images.md) — after 01, 03, 05
@@ -229,6 +229,7 @@ Review base: 18571a36f
 - 03 · hard · 1f5691dc6 · diff read: every Produces present; wave 1 typecheck passed; tests at the gate · concerns: none
 - 04 · standard · 8f65e163b · diff read: every Produces present; wave 1 typecheck passed; tests at the gate · concerns: none
 - 07 · standard · f3853f253 (app), 17e11a19a (ai) · diff read: every Produces present; wave 1 typecheck passed; tests at the gate; ai check_manifests, --against origin/main and plugin validate passed; check_pointers fails on a pre-existing peer learning file on origin/main (stream-g-deciding-import.md:11), not this diff · concerns: none
+- 05 · deep · 2213e8880, 9d543966a, e5f25f7d8 (compile fixes) · diff read: every Produces present; wave 2 typecheck passed after two compile fixes (apostrophe in a single-quoted test string; answer_round passed roundId to the narrowed reviewOf); tests at the gate · concerns: resending a look form with the same fingerprint after a rework pre-fills from the held draft; two interleaved send-backs of one worker and look can read the same count; an empty rationale gets a leading blank pair before the verdict line; one start.test advances the clock 2.5 s for a non-zero at
 ### Contract changes
 ### Rulings
 - 01: a ~ path with homeDir null stays in the image list as written, so the parse-time count keeps ~ renders · group 01
@@ -236,5 +237,8 @@ Review base: 18571a36f
 - 02: a rework handed back returns the plain rework payload whatever the fingerprint, never marked handed back · group 02
 - 03: sendBacksOf runs through the same serial queue as appendVerdicts; an empty append still takes its queue turn without touching files · group 03
 - 04: a null choice reads as no choice · group 04
+- 05: looks entries are sorted by index, so rework items, store lines and the first-fail refusal follow question order · group 05
+- 05: a fail with no checklist gets the no-checklist refusal; a mistyped checklist gets the args text · group 05
+- 05: both tools re-run reach after the store read, so a hold that ended or moved meanwhile is refused and nothing is written; added test sendBackRound_HoldMovesDuringTheRead_RefusesAndWritesNothing · group 05
 ### Review rounds
 ### Test gate

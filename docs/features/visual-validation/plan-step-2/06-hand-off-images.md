@@ -1,6 +1,6 @@
 # 06 — Hand-off images and look lines
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · makes the review hold's hand-off wait on an async store read, against holds that end or move meanwhile
 Wave: 3 · Depends on: 01, 03, 05
