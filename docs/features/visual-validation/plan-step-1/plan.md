@@ -175,5 +175,6 @@ Review base: 51c1caf4
 - 07: the user answered 5043 Q1 choice 1 (Warn, buttons and non-empty text) and Q2 MINOR 2.1.0 → 2.2.0, the assumed picks; worked in pool clone 1 on main a7c1fdacc2
 - 07: tolerance reads UiLintOvershoot.TolerancePx rather than a literal 2f, one source for the 2 px · group 07
 - 07: rules are discovered by TypeCache in UiLint.CreateRules, so no registration edit · group 07
+- Review ranges after the rebase onto app main 08b4615fc: wigley-ai-gui 5c2c83b7e..HEAD (5c2c83b7e is the rebased 51c1caf4), ai a837e7a30..HEAD, ngp a7c1fdacc2..608732520e
 ### Review rounds
 ### Test gate
