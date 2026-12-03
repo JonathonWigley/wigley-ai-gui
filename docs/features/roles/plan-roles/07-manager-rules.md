@@ -1,6 +1,6 @@
 # 07 — Manager rules pinned
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · moves the managers' procedure from an on-demand skill into pinned instructions, across the app plugin, the managers plugin and the `ai` repo's pointers
 Wave: 4 · Depends on: 06
@@ -102,3 +102,5 @@ Done when:
 Commit: one commit in each repo.
 
 ## Proof
+
+Commit d8d84e6c0, aa3896b6a (ai) · proof: Diff read: rules/manager.md and rules/worker-of-manager.md present, start.ts reads both; wave typecheck 0, lint 0; managers tests + readme-coverage + agent-plugin 627 pass; recall hook 9 pass; managing-workers grep clean over src, agent-plugin, README, docs/features/managers. · concerns: A missing pinned rules file is only logged; worker-note lines overlap worker-of-manager.md; ai mentions of auri:managing-workers left in wigley-harness/docs/features/followups/manager-facts.md and a benchmark record

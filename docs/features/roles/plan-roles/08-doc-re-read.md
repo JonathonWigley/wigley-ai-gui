@@ -1,6 +1,6 @@
 # 08 — Doc re-read
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · doc-only, prose checked against committed code
 Wave: 5 · Depends on: 02 (it re-reads 02's AGENTS.md lines), 03 (it re-reads 03's roles README), 05 (it re-reads 05's doc edits), 07 (it re-reads 07's doc edits)

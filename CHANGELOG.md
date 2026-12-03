@@ -11,6 +11,8 @@ changes for the user.
 - The start prompt shows a Role step after the Profile step whenever the roles folder holds a role: its rows are the roles by name, each drawing its name, with the cursor on the first.
 - Chat settings `rolesFolder`, the folder of role folders a new session can start as, and `defaultRole`, the role a session takes when nothing picks one (`worker` by default).
 
+- `start_session` takes an optional `role`, a role folder's name; left out, the new session takes the default role, and an unknown name fails the call with the list of roles.
+
 ### Changed
 
 - The manager tag is the session's role: tagging sets the `managers.role` setting's role (`manager` by default), untagging sets chat's default role, picking that role at start or in `start_session` makes the session a manager, and a session tagged or untagged mid-session is told once, in its running turn or its next one.

@@ -59,7 +59,7 @@ export interface StartSessionToolDeps {
   profileNames(): string[];
   // Chat's checked projects, read at each call for a project's own profile.
   projects(): readonly ChatProject[];
-  // The roles folder's roles, read afresh, default role first.
+  // The roles folder's roles, read afresh, by name.
   roles(): Promise<RoleEntry[]>;
   isAbsolute(path: string): boolean;
   stat(path: string): Promise<FileStat | null>;

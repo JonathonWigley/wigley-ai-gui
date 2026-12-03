@@ -360,7 +360,7 @@ export function createStartPrompt(deps: StartPromptDeps): StartPrompt {
       return [];
     });
 
-  // Chat's roles, the default first; none when they cannot be read.
+  // Chat's roles, by name; none when they cannot be read.
   const readRoles = (): Promise<RoleEntry[]> =>
     channel.invoke('roles').catch((error: unknown) => {
       if (!deps.isStopped()) {

@@ -201,7 +201,7 @@ Critical path: 01 → 04 → 06 → 07 → 08 → 09
 - [x] [The manager tag is the row's role](06-manager-role-tag.md) — after 04
 
 ### Wave 4
-- [ ] [Manager rules pinned](07-manager-rules.md) — after 06
+- [x] [Manager rules pinned](07-manager-rules.md) — after 06
 
 ### Wave 5
 - [ ] [Doc re-read](08-doc-re-read.md) — after 02, 03, 05, 07
@@ -220,6 +220,7 @@ Review base: 08b4615fc
 - 04 · deep · 4583981f2 · Diff read: every Produces signature present (AgentStart.role, AdoptRequest.role, ChatSessionsDeps.roles, the five ChatMainExports members); typecheck 0, lint 0, 10 touched test files pass (1456). · concerns: readRunRecord returns the raw record (adoptedRecordOf uses run.role ?? null); start_session's launch calls sync chat.launch with no refresh (handed to 05); a missing role logs at every start of its row; resume role paths have no dedicated test
 - 05 · standard · e1bf7d2c0 · Diff read: role property, chooseRole validation, launch awaits refresh; wave typecheck 0, lint 0; start-session-tool tests 37/37. · concerns: StartSessionToolDeps.roles comment says default role first (stale since 01's by-name order); a call with a role refreshes the catalog twice
 - 06 · deep · 0f2228cc4 · Diff read: managers.role setting and createRoleNotes(deps) with changed/forget/dispose present; wave typecheck 0, lint 0; 4 test files 396 pass. · concerns: A connected (terminal) row can no longer be tagged manager (setRole ignores it); untag does nothing when chat.defaultRole equals managers.role; ManagersChannel.toggleManager comment in managers/contract.ts describes the old flip; role note carries no MessageNotice
+- 07 · hard · d8d84e6c0, aa3896b6a (ai) · Diff read: rules/manager.md and rules/worker-of-manager.md present, start.ts reads both; wave typecheck 0, lint 0; managers tests + readme-coverage + agent-plugin 627 pass; recall hook 9 pass; managing-workers grep clean over src, agent-plugin, README, docs/features/managers. · concerns: A missing pinned rules file is only logged; worker-note lines overlap worker-of-manager.md; ai mentions of auri:managing-workers left in wigley-harness/docs/features/followups/manager-facts.md and a benchmark record
 ### Contract changes
 ### Rulings
 - ai review base 2f88b9fd6; <ai> = /Users/jonathonwigley/Documents/.worktrees/ai-roles; app worktree /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-roles — main agent
@@ -232,5 +233,7 @@ Review base: 08b4615fc
 - StartSessionToolDeps gains roles() and launch returns Promise<string>; start.ts's start_session launch refreshes the catalog first (04's handover) · group 05
 - Role note goes into the running turn or at the next turn start via sendIntoTurnOrSend, never waking a resting row; forgotten on sessionCleared and close · group 06
 - managerControls.tagged runs on every real tag, not for a saved manager keeping its entry · group 06
+- manager-facts plan edits skipped: that plan closed and its folder is deleted on ai main · group 07
+- workerNote takes pinnedRules, RoleNotes gains managerRules(), LinkNotes gains pinnedRules(); a manager-role row gets no worker note; edits outside Files: link-notes, review-reminder, forms skill, recall hook (named the skill) · group 07
 ### Review rounds
 ### Test gate

@@ -12,7 +12,9 @@
 
 ## Status
 
-Planned in `plan-roles`, not built yet: everything below. Research: R32 (option B) and R29.
+Built: the roles catalog, the Role step, `start_session`'s `role`, the role at each launch, the manager tag as the
+row's role, and the pinned manager rules. Not built: `codex.toml`, and a process restart when a live row's role
+changes. Research: R32 (option B) and R29.
 
 ## What a role is
 
@@ -20,8 +22,8 @@ A role is a folder `<rolesFolder>/<name>/`, in open formats, holding what a sess
 starts without:
 
 - `rules.md`: Markdown added to the session's system prompt at every process start, on every harness. A YAML
-  frontmatter `description:` line, when present, is the one line the Role step shows under the role's name, and is
-  stripped before the text reaches the session.
+  frontmatter `description:` line, when present, is a one-line summary for agents and tools (the Role step shows the
+  name only), and is stripped before the text reaches the session.
 - `claude.settings.json`: Claude Code settings the claude-code adapter passes with `--settings` (one file, the
   highest settings scope below managed). A role turns things off: `enableArtifact: false`, `deniedMcpServers`,
   `skillOverrides` for a non-plugin skill, `enabledPlugins` with `false`. A new skill, plugin or connector therefore
@@ -34,15 +36,15 @@ Chat settings:
 
 - `rolesFolder`: the folder of role folders; `~` expands. Empty (the default), the app has no roles, shows no Role
   step and launches every session as it does today.
-- `defaultRole`: the role the Role step's cursor starts on and the role a session takes when nothing picks one
-  (default `worker`). A missing role folder of that name means no role.
+- `defaultRole`: the role a session takes when nothing picks one, such as a row saved before roles existed
+  (default `worker`). It does not order or pre-select the Role step. A missing role folder of that name means no role.
 
 ## Picking a role
 
 - The start prompt shows a **Role** step after the Profile step and before sign-in, through the Profile step's one
   continuation (`checkProfile`), on every start, `Ctrl+n` included, whenever `rolesFolder` lists any role. Its rows are
-  the roles, `defaultRole` first, then the rest by name; each row shows the title-cased name and the `description`
-  line. The cursor starts on `defaultRole`, so Enter takes it. The step is never skipped while a role exists: it is
+  the roles by name, so `manager` comes before `worker`. Each row shows the name only, and the cursor starts on the
+  first row. The `description` line is not drawn. The step is never skipped while a role exists: it is
   the one place a session's role is chosen.
 - `start_session` takes an optional `role`, a role folder's name. Left out, the new session takes `defaultRole`. An
   unknown name fails the call with the list of roles.
@@ -64,7 +66,7 @@ Chat settings:
 
 - The manager tag is the row's role: the managers plugin's `role` setting (default `manager`) names the role that
   makes a row a manager. Picking that role at start, `start_session` with it, and `managers.toggleManager` all set
-  it; untagging sets `defaultRole`. One record holds the tag: the row's role.
+  it; untagging sets `defaultRole`. A connected (terminal) row has no chat role and cannot be tagged. One record holds the tag: the row's role.
 - The app pins its own manager rules on every manager row, so a clone of the app ships complete manager behaviour on
   any harness it runs:
   - `agent-plugin/rules/manager.md` is the managers' procedure, which was the `auri:managing-workers` skill, written
@@ -85,7 +87,7 @@ Chat settings:
   Gmail; Slack, Atlassian Rovo and pf-data-mcp stay), and with the five machine skills off. Its `rules.md` holds the
   user's own manager rules.
 - The `ai` project's committed `.claude/settings.json` turns off `pt-platform-skills@peoplefun-platform`,
-  `pf-data@synced`, `pf-platform@synced` and the pf-data-mcp connector for every session there, terminal ones
+  `pt-platform-skills@synced`, `pf-data@synced`, `pf-platform@synced` and the pf-data-mcp connector for every session there, terminal ones
   included.
 - `wigley-ai-marketplace/scripts/check_roles.py` fails when a role's settings use a key it does not know, turn off a
   plugin no marketplace on this Mac lists, or a loose skill that does not exist, or when every role turns one plugin
