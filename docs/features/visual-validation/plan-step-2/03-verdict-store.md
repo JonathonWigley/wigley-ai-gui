@@ -1,6 +1,6 @@
 # 03 — Verdict store
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds the `LookVerdicts` store and `MAX_SEND_BACKS` that 05 and 06 consume
 Wave: 1 · Depends on: none
@@ -68,3 +68,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit 1f5691dc6 · proof: diff read: every Produces present; wave 1 typecheck passed; tests at the gate · concerns: none

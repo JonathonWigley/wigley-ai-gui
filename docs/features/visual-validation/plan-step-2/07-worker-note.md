@@ -1,6 +1,6 @@
 # 07 — Worker note and the ai skill line
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: standard · a text change in `worker-note.ts` and its existing test, and one skill line
 Wave: 1 · Depends on: none
@@ -37,3 +37,5 @@ Done when: `npm test -- src/plugins/managers/main/worker-note.test.ts` passes (r
 Commit:    one commit in the app repo; one in the ai repo
 
 ## Proof
+
+Commit f3853f253 (app), 17e11a19a (ai) · proof: diff read: every Produces present; wave 1 typecheck passed; tests at the gate; ai check_manifests, --against origin/main and plugin validate passed; check_pointers fails on a pre-existing peer learning file on origin/main (stream-g-deciding-import.md:11), not this diff · concerns: none

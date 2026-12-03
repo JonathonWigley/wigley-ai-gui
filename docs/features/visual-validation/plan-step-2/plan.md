@@ -203,11 +203,11 @@ an opaque payload field the form type builds. Only the forms plugin reads the st
 Critical path: 02 → 05 → 06 → 08
 
 ### Wave 1
-- [ ] [Question look field and image reader](01-look-field-and-images.md)
-- [ ] [Rework end in the agent-forms service](02-rework-end.md)
-- [ ] [Verdict store](03-verdict-store.md)
-- [ ] [record.py reads the look field](04-record-report.md)
-- [ ] [Worker note and the ai skill line](07-worker-note.md)
+- [x] [Question look field and image reader](01-look-field-and-images.md)
+- [x] [Rework end in the agent-forms service](02-rework-end.md)
+- [x] [Verdict store](03-verdict-store.md)
+- [x] [record.py reads the look field](04-record-report.md)
+- [x] [Worker note and the ai skill line](07-worker-note.md)
 
 ### Wave 2
 - [ ] [Review tools: send_back_round, the guard, answer_round refusal](05-review-tools.md) — after 01, 02, 03
@@ -224,7 +224,17 @@ Critical path: 02 → 05 → 06 → 08
 Review base: 18571a36f
 
 ### Groups
+- 01 · hard · fc4ad8728 · diff read: every Produces present; wave 1 typecheck passed; tests at the gate · concerns: type-only import loop round.ts → question-format.ts → mcp-wording.ts → round.ts; JS \w is ASCII-only in the ported image regex; fingerprint test lists fixtures explicitly instead of looping BUILT_IN_KINDS
+- 02 · deep · 8b4c261a3 · diff read: every Produces present; wave 1 typecheck passed; tests at the gate · concerns: a form reopened fresh after its rework was returned pre-fills from the rework file's body with finished: true — that body is the held draft, not the user's answers; picker-commands.test.ts edited outside the list for the end-kind rename
+- 03 · hard · 1f5691dc6 · diff read: every Produces present; wave 1 typecheck passed; tests at the gate · concerns: none
+- 04 · standard · 8f65e163b · diff read: every Produces present; wave 1 typecheck passed; tests at the gate · concerns: none
+- 07 · standard · f3853f253 (app), 17e11a19a (ai) · diff read: every Produces present; wave 1 typecheck passed; tests at the gate; ai check_manifests, --against origin/main and plugin validate passed; check_pointers fails on a pre-existing peer learning file on origin/main (stream-g-deciding-import.md:11), not this diff · concerns: none
 ### Contract changes
 ### Rulings
+- 01: a ~ path with homeDir null stays in the image list as written, so the parse-time count keeps ~ renders · group 01
+- 01: an expanded ~ path is normalized by node:path join; an absolute path is kept as trimmed · group 01
+- 02: a rework handed back returns the plain rework payload whatever the fingerprint, never marked handed back · group 02
+- 03: sendBacksOf runs through the same serial queue as appendVerdicts; an empty append still takes its queue turn without touching files · group 03
+- 04: a null choice reads as no choice · group 04
 ### Review rounds
 ### Test gate

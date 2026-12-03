@@ -1,6 +1,6 @@
 # 02 — Rework end in the agent-forms service
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses the shared form lifecycle (end, settle, wake, hand-back, replay) and the saved-form file format every form type and retro read
 Wave: 1 · Depends on: none
@@ -122,3 +122,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit 8b4c261a3 · proof: diff read: every Produces present; wave 1 typecheck passed; tests at the gate · concerns: a form reopened fresh after its rework was returned pre-fills from the rework file's body with finished: true — that body is the held draft, not the user's answers; picker-commands.test.ts edited outside the list for the end-kind rename

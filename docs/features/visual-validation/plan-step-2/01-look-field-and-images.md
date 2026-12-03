@@ -1,6 +1,6 @@
 # 01 — Question look field and image reader
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: hard · adds the `look` field, `MarkdownImage`, `markdownImages`, `MainItemKind.images` and `lookOf` that 05 and 06 consume
 Wave: 1 · Depends on: none
@@ -142,3 +142,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit fc4ad8728 · proof: diff read: every Produces present; wave 1 typecheck passed; tests at the gate · concerns: type-only import loop round.ts → question-format.ts → mcp-wording.ts → round.ts; JS \w is ASCII-only in the ported image regex; fingerprint test lists fixtures explicitly instead of looping BUILT_IN_KINDS

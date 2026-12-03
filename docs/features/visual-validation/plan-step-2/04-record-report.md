@@ -1,6 +1,6 @@
 # 04 — record.py reads the look field
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · follows record.py's own `classify_answer` and `test_record.py` table; adds no seam another task consumes
 Wave: 1 · Depends on: none
@@ -56,3 +56,5 @@ Done when: `python3 -m unittest discover -s /Users/jonathonwigley/Documents/.wor
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 8f65e163b · proof: diff read: every Produces present; wave 1 typecheck passed; tests at the gate · concerns: none
