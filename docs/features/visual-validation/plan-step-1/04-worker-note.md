@@ -1,0 +1,39 @@
+# 04 — Worker note: a true line on what a manager does with a form
+
+Status: not started
+Type: Task
+Rung: standard · a copy change in `src/plugins/managers/main/worker-note.ts` with its test rows, no new seam
+Wave: 1 · Depends on: none
+Plan: [plan.md](plan.md)
+
+Files:     modify `src/plugins/managers/main/worker-note.ts` · test `src/plugins/managers/main/worker-note.test.ts` · test `src/plugins/managers/main/start.test.ts` · test `src/plugins/managers/main/link-notes.test.ts`
+Consumes:  nothing
+Produces:  nothing another task consumes
+
+## What changes
+
+`workerNote` writes the line ``- Your forms go to "${title}" first. It may answer them, pass them to the user, or send
+them back.`` No manager tool sends a form back (step 2 adds `send_back_round`). After the change the line reads,
+verbatim:
+
+```text
+- Your forms go to "${title}" first. It may answer them or pass them to the user. To send a look back, it recommends the form's send-back choice and posts its reasons to you.
+```
+
+This matches `auri:managing-workers` § Working for a manager (docs written ahead).
+
+## Decisions
+
+- Change only this line. The other note lines stay as they are.
+- Every test that pins the old text gets the new text. Find them with
+  `grep -rn "send them back" src` (three test files matched at plan time; re-verify).
+
+## Tests
+
+The existing tests that assert the note's text, with their expected text updated. No new test.
+
+Done when: `npm test -- src/plugins/managers` passes and `grep -rn "send them back" src agent-plugin` prints nothing.
+Commit: one commit for the group.
+
+## Proof
+

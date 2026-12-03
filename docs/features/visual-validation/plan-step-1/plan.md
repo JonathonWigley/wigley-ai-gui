@@ -1,0 +1,161 @@
+# Visual validation, step 1 — plan
+
+Feature: visual validation of a worker's renders (research R33, option B, step 1) · Implements: none · Ticket: none
+Target: wigley-ai-gui `main`, ai `main`, new-games-prototypes `main` · Written: 2026-12-03
+
+REQUIRED SUB-SKILL: Use wigley:make to implement this plan
+
+## Goal
+
+A look that a worker sends for sign-off reaches the user only with its reference beside it, after a fresh critic
+compared the two. Step 1 adds no app feature. It adds hook checks, two small scripts, one capture subcommand, one lint
+rule and skill text. Decision D49 holds the user's picks. Step 2 (the app's send-back tool, images on the hand-off,
+the `pass_round` guard) is the stub `../step-2.md`.
+
+## Architecture
+
+Systems touched:
+
+- **auri plugin hooks** (wigley-ai-gui `agent-plugin/`): the `ask_round` PreToolUse hook that research recall adds
+  (`scripts/recall/hook.py`) runs a new look-check module first. A new PreCompact hook steers the compaction summary.
+- **auri plugin scripts**: a new `scripts/look-critic/record.py` records each critic verdict and joins it with the
+  user's later answer.
+- **App source, one line**: the worker note in `src/plugins/managers/main/worker-note.ts` stops claiming that a
+  manager can send a form back.
+- **wigley plugin** (ai `wigley-ai-marketplace/`): `capture.py crop` in `wigley:unity-playtest`.
+- **new-games-prototypes package** `com.peoplefun.unity-agent-tools`: a `widget-overlap` rule in the `pf.ui` lint.
+
+## Preconditions
+
+Re-run each command at make preflight.
+
+- Research recall's hook is committed on branch `research-recall`:
+  `git -C ~/Documents/.worktrees/wigley-ai-gui-research-recall log --oneline -1 -- agent-plugin/scripts/recall/hook.py`
+  printed `fbaa0d74 recall hook: show matching research findings once before an ask_round form opens`. Make starts
+  from `main` when recall is on `origin/main`. Else make rebases `plan/visual-validation` onto the local
+  `research-recall` tip, and onto `main` once recall is pushed.
+- wigley-ai-gui `origin/main` was `fa765ef8` (Release auri 1.30.0) at plan time: `git -C ~/Documents/wigley-ai-gui log --oneline -1 origin/main`.
+- ai `origin/main` was `abd3bba6c` at plan time. The wigley plugin version was 3.15.0:
+  `grep version ~/Documents/ai/wigley-ai-marketplace/plugins/wigley/.claude-plugin/plugin.json`.
+- new-games-prototypes `origin/main` was `6fed1c27`, with package version 2.1.0:
+  `git -C ~/Documents/dev/peoplefun/new-games-prototypes show origin/main:NewGamesPrototypes/Packages/com.peoplefun.unity-agent-tools/package.json | grep version`.
+- **Pending the user's answer**: task 07's rule shape and version part are the assumed picks of Work Harness
+  question 5043 (Q1 option 1, Q2 option 1). Before task 07 starts, read the answer in the chatroom thread
+  `session:09a4f448`. A different pick changes task 07's Decisions and the rule id line in
+  `wigley:unity-playtest` § UI visual check.
+
+## Docs written ahead
+
+- wigley-ai-gui `b6c8be72` on `plan/visual-validation`: `agent-plugin/skills/managing-workers/SKILL.md`,
+  `agent-plugin/skills/managing-workers/look-critic.md` (new), `agent-plugin/skills/forms/SKILL.md`,
+  `agent-plugin/skills/visuals/SKILL.md`, `README.md` (the PreCompact row), `docs/features/followups.md` (the R33
+  follow-ups), `docs/features/visual-validation/step-2.md` (new).
+- ai `f1c32a540` on `plan/visual-validation`: `wigley-ai-marketplace/plugins/wigley/skills/unity-playtest/SKILL.md`,
+  `wigley-ai-marketplace/plugins/wigley/skills/unity-playtest/capture.md`,
+  `wigley-ai-marketplace/plugins/wigley/skills/make/SKILL.md`,
+  `wigley-ai-marketplace/plugins/wigley/skills/feature/SKILL.md`.
+
+Both branches stay off `main` until make lands them, so the docs carry no "planned" marks.
+
+## Mandatory Reads
+
+- `~/Documents/wigley-ai-gui/AGENTS.md` (the app repo's rules: boundary lint, README and CHANGELOG rules, tests)
+- `~/Documents/ai/wigley-ai-marketplace/AGENTS.md` (version bump, checks)
+- `~/Documents/ai/wigley-agents/WigleyRepos.md` § Commit and push
+- `~/Documents/dev/peoplefun/new-games-prototypes/AGENTS.md` and
+  `NewGamesPrototypes/Packages/com.peoplefun.unity-agent-tools/AGENTS.md` (task 07 only)
+- `~/.agents/AGENTS.local.md` § Projects (task 07 only: pool lease, `main`, no push)
+
+## Design Overview
+
+```
+worker ask_round ──▶ PreToolUse hook scripts/recall/hook.py
+                       1. looks.denial(...)   ── deny: reference gate, image sanity (task 01, wired by 06)
+                       2. recall search       ── deny once per heading (recall's own)
+                     ──▶ form held for the manager
+manager review ──▶ critic subagent (look-critic.md) ──▶ record.py verdict (task 03) prints the attempt
+               ──▶ pass_round: pass as is | recommend the send-back choice + post checklist | attempt 3: verdict in note
+later          ──▶ record.py report joins verdicts with the saved round answers
+compaction     ──▶ PreCompact hook prints steering text (task 02)
+Unity look work ─▶ layout mock ─▶ pf.ui render + widget-overlap (07) ─▶ capture.py crop (05) ─▶ sign-off form
+```
+
+Decisions:
+
+- The look checks share recall's one hooks.json entry. `looks.py` sits beside `hook.py` and runs before recall reads
+  or writes recall's state file, so a look deny never uses up recall's one deny per form (agreed with Research Recall
+  Make, chatroom 5028).
+- The look checks run for every caller, subagents included. They run before recall's `agent_id` early return.
+- The reference gate denies every time. The heuristic image checks (stale, uncropped) deny once per form heading,
+  in their own state file. The hard image checks (missing, unreadable, blank, tiny) deny every time.
+- Pixel checks read a thumbnail that macOS `sips` makes, because a pure-Python PNG decode of a phone-size render
+  takes seconds. Where `sips` is absent, the pixel checks are skipped and the other checks run. No third-party code.
+- The hook's timeout goes from 10 to 12 seconds. The look checks get a 2-second budget, and recall keeps its 7.
+- G9 (plan review before make) is skill text only. The app half goes to step 2.
+- The critic is described in the auri skill without a `wigley:` agent name (the boundary lint). The manager starts
+  it on Opus.
+
+Out of scope: everything in `../step-2.md`, and the ranked R33 follow-ups in `docs/features/followups.md`.
+
+## File Structure
+
+wigley-ai-gui (branch `plan/visual-validation`):
+
+- create `agent-plugin/scripts/recall/looks.py` — the look checks (01)
+- create `agent-plugin/scripts/recall/tests/test_looks.py` (01)
+- modify `agent-plugin/scripts/recall/hook.py`, `agent-plugin/scripts/recall/README.md` (06)
+- modify `agent-plugin/hooks/hooks.json` (02 adds PreCompact; 06 raises the ask_round timeout)
+- create `agent-plugin/scripts/precompact/hook.py`, `agent-plugin/scripts/precompact/tests/__init__.py`,
+  `agent-plugin/scripts/precompact/tests/test_hook.py` (02)
+- create `agent-plugin/scripts/look-critic/record.py`, `agent-plugin/scripts/look-critic/tests/__init__.py`,
+  `agent-plugin/scripts/look-critic/tests/test_record.py` (03)
+- modify `src/plugins/managers/main/worker-note.ts` and the tests that pin its first rule line (04)
+- modify `README.md` (06: the ask_round row's text), `CHANGELOG.md` (08)
+
+ai (branch `plan/visual-validation`):
+
+- modify `wigley-ai-marketplace/plugins/wigley/skills/unity-playtest/capture.py`,
+  `.../unity-playtest/capturelib/media.py`, `.../unity-playtest/tests/test_capture.py`, both wigley plugin
+  manifests (05)
+
+new-games-prototypes (`main`, under a pool lease):
+
+- create `NewGamesPrototypes/Packages/com.peoplefun.unity-agent-tools/Editor/UiLint/Rules/WidgetOverlapRule.cs` and its
+  `.meta` (Unity CLI)
+- modify `.../Editor/UiLint/UiLintRuleIds.cs`, `.../Editor/Tests/UiLintGeometryRuleTests.cs`, `.../CHANGELOG.md`,
+  `.../package.json` (07)
+
+Shared names: `looks.denial(hook_input: dict, state_dir: Path | None, budget_seconds: float, clock, thumbnail) -> str | None`
+(01 produces, 06 consumes).
+
+## Tasks
+
+> `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
+> task document in the same change. The run is done when every box is ticked.
+
+Critical path: 01 → 06 → 08
+
+### Wave 1
+- [ ] [Look checks module](01-look-checks.md)
+- [ ] [PreCompact steering hook](02-precompact-hook.md)
+- [ ] [Critic verdict record](03-verdict-record.md)
+- [ ] [Worker note line](04-worker-note.md)
+- [ ] [capture.py crop](05-capture-crop.md)
+
+### Wave 2
+- [ ] [Wire the look checks into the ask_round hook](06-hook-wiring.md) — after 01, 02
+- [ ] [widget-overlap lint rule](07-widget-overlap-rule.md)
+
+### Wave 3
+- [ ] [Doc re-read and changelog](08-doc-re-read.md) — after 01–07
+- [ ] [Final verification](09-final-verification.md)
+
+## Run log
+
+Review base: <sha, written by wigley:make at preflight>
+
+### Groups
+### Contract changes
+### Rulings
+### Review rounds
+### Test gate
