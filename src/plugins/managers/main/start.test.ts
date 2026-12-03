@@ -930,7 +930,12 @@ describe('managersMainPart', () => {
   ])('channel_Success: $given', async (test) => {
     const part = await startPart({ rows: ROWS });
     // A tag then sets no model or effort, so the log holds the managers lines alone.
-    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+    });
 
     await test.run(part);
 
@@ -1366,7 +1371,11 @@ describe('managersMainPart', () => {
       p: row.controlsOfP ?? BOTH_ROLES,
     });
     if (row.settings !== undefined) {
-      part.harness.pushSettings({ layout: 'default', ...row.settings });
+      part.harness.pushSettings({
+        layout: 'default',
+        stallMinutes: 30,
+        ...row.settings,
+      });
     }
 
     await row.run(part);
@@ -1563,7 +1572,12 @@ describe('managersMainPart', () => {
   // or kept a release line.
   it('linkNotes_WorkersHearAttachAndRulesNotTheLaunchLinkOrTheirClose', async () => {
     const part = await startPart({ rows: ROWS });
-    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+    });
     const chatSessions = part.state.publish(chatSessionSlot);
     for (const rowId of ['w', 'n']) {
       chatSessions.set(rowId, { running: true } as ChatSessionInfo);
@@ -1598,7 +1612,12 @@ describe('managersMainPart', () => {
   // its next turn-starting write.
   it('linkNotes_IdleWorkerWithProcessUpHearsAtItsNextTurn', async () => {
     const part = await startPart({ rows: ROWS });
-    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+    });
     part.state
       .publish(chatSessionSlot)
       .set('p', { running: true, activity: 'idle' } as ChatSessionInfo);
@@ -1617,7 +1636,12 @@ describe('managersMainPart', () => {
   // process already carried in its row instructions.
   it('linkNotes_ClearDropsWhatIsOwed', async () => {
     const part = await startPart({ rows: ROWS });
-    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+    });
 
     await part.call('toggleManager', 'm');
     await part.call('attach', 'p', 'm');
@@ -1637,7 +1661,12 @@ describe('managersMainPart', () => {
   // Breaks if the slot misses a tagged manager's ledger, or keeps its key after the untag.
   it('initiatives_TaggedManagerGetsItsLedgerUntilUntagged', async () => {
     const part = await startPart({ rows: ROWS });
-    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+    });
     await scriptDocsLedger(part, [ledgerItem('I1', 'in progress')]);
     const initiatives = part.harness.state.read(
       managersInitiativesSlot,
@@ -1771,7 +1800,12 @@ describe('managersMainPart', () => {
       rows: test.rows ?? ROWS,
       file: JSON.stringify(test.file ?? LINKED),
     });
-    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+    });
     await flush();
 
     await test.run(part);
@@ -1867,7 +1901,12 @@ describe('managersMainPart', () => {
     },
   ])('waiting_FollowsTheManagerRowsActivity: $given', async (test) => {
     const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
-    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+    });
     await flush();
     const activities = part.state.publish(sessionsActivitySlot);
 

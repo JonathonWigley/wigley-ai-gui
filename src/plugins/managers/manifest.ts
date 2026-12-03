@@ -85,7 +85,12 @@ export const managersManifest = definePlugin({
     ...LIST_PICKER_COMMANDS,
   },
   scopes: { picker: 'In the manager picker' },
-  settings: { layout: 'default', model: 'fable', effort: 'medium' },
+  settings: {
+    layout: 'default',
+    model: 'fable',
+    effort: 'medium',
+    stallMinutes: 30,
+  },
   settingControls: { layout: 'layout' },
   settingInfo: {
     layout: {
@@ -102,6 +107,11 @@ export const managersManifest = definePlugin({
       label: 'Manager effort',
       description:
         "The effort a session takes when it is tagged a manager: a value of its harness's effort picker. Empty, the tag leaves the effort as it is.",
+    },
+    stallMinutes: {
+      label: 'Worker stall minutes',
+      description:
+        'How long a worker whose turn ended may wait on its own subagents or background tasks before its manager gets a stall report; until then such a turn end sends the manager nothing. 0 sends no stall report.',
     },
   },
   themeTokens: {},

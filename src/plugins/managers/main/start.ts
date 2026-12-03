@@ -664,12 +664,23 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       sessions,
       title: titleOf,
       now: () => services.clock.now(),
+      timers: services.timers,
+      stallMinutes: () => api.settings().stallMinutes,
       log,
     });
     api.events.on('chat.turnFinished', (event) => {
       reports.finished(event);
       managerControls.finished(event);
     });
+    api.events.on('chat.turnStarted', ({ sessionId }) =>
+      reports.turnStarted(sessionId),
+    );
+    const reportsForget = ({ sessionId }: { sessionId: string }): void =>
+      reports.forget(sessionId);
+    api.events.on('sessions.closed', reportsForget);
+    api.events.on('sessions.ended', reportsForget);
+    api.events.on('chat.sessionClosed', reportsForget);
+    api.events.on('chat.sessionCleared', reportsForget);
     const controlsHeard = chatControls.on((rowId) =>
       managerControls.controlsChanged(rowId),
     );

@@ -6,6 +6,14 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- A manager gets no stop report for a worker whose turn ended while its own subagents or background tasks still run; it hears from the worker when that wait ends in a turn of its own, or once the wait passes the new `managers.stallMinutes` setting (30 minutes by default, 0 for never).
+
+### Fixed
+
+- A worker's stop report no longer reaches its manager twice when the worker's next turn wrote no new reply.
+
 ## 1.30.0 — 2026-12-03
 
 ### Added

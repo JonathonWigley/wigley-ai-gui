@@ -184,7 +184,11 @@ report or record those answers as the user's decision.
 When a worker finishes its turn or its process ends, the app sends the manager a stop report:
 `Worker "<title>" (row <id>, project <project>) finished its turn.` or `… its process ended.`, then
 `Its workflow is <workflow> at stage <stage>.` when the worker runs a workflow, then the last lines of its reply.
-No report comes while the worker owns an open form, nor while the manager's process is at rest.
+No report comes while the worker owns an open form, nor while the manager's process is at rest. A turn that ends while
+the worker's own subagents or background tasks still run sends no report: the worker reports when that wait ends in a
+turn of its own. A wait past the app's stall time (the `managers.stallMinutes` setting) sends one report ending
+`… waits past the stall time.`, with a line saying how long it has waited and on how many; look at what it waits on
+before nudging it. A turn that wrote no new reply sends no second report.
 
 Read the lines, then do one of these:
 

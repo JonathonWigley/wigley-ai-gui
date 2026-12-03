@@ -695,7 +695,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  row, the presenter route that sends a worker's forms to its running manager for review, with its
                  hooks (`hooks.ts`: the switch line and `review-note.ts`'s skill pointer at `before-user`, the answer
                  review at `after-user`, the nudge at `turn-end`, a worker's turn end); the worker stop report
-                 (`stop-reports.ts`: a running manager hears each worker turn end that owns no open form, each report carrying a `stopped` notice);
+                 (`stop-reports.ts`: a running manager hears each worker turn end that owns no open form, each report carrying a `stopped` notice; a turn end while the worker's own subagents or background tasks run is held, with one stall report past the `stallMinutes` setting, and a report that repeats the worker's last is dropped);
                  the manager's notifications (`notifications.ts`: each notice chat's `noticeSent` reports to a manager row, taken in at
                  `noticeTakenIn`, the newest 50 per manager saved in `managers.json`; every real manager row hides notices through chat's `addNoticeHiding`);
                  the manager controls (`manager-controls.ts`: the tag sets the row's model and effort from
