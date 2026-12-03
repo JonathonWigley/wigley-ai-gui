@@ -2925,11 +2925,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Queues what `records` saved, behind any row the session holds, and returns
-  // to the box what they saved as not yet placed.
+  // to the box what they saved as not yet placed. A held record holds the
+  // session first, so its messages wait.
   function takeSavedMessages(
     session: HeldSession,
     records: readonly SavedSession[],
   ) {
+    if (records.some((record) => record.deliveryHeld)) {
+      holdDeliveries(session);
+    }
     const queued = records.flatMap((record) => record.queued);
     if (queued.length > 0) {
       for (const message of queued) {
@@ -4044,7 +4048,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Writes `message` to a session that waits on nothing, starting a resting
-  // session's process first; saved queued messages go first. The send gates are
+  // session's process first; saved queued messages not waiting on the delivery
+  // hold go first. The send gates are
   // asked once the process runs, and a verdict holds the message instead; the
   // send prefix readers are asked after them, at the write. A send
   // that came to wait during the history read queues. An unheld row runs the
@@ -4124,6 +4129,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     followReview(session, deliverStartingTurn(session, message), review);
+  }
+
+  // Puts up the row's delivery hold; a row already held changes nothing.
+  function holdDeliveries(session: HeldSession) {
+    if (session.isDeliveryHeld) {
+      return;
+    }
+    session.isDeliveryHeld = true;
+    publishHeld(session);
+    save();
+    log(`deliveries held in ${session.sessionId}`);
   }
 
   // Ends the row's delivery hold; the `release` export.
@@ -5768,13 +5784,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         log(`hold for unknown session ${sessionId} ignored`);
         return;
       }
-      if (session.isDeliveryHeld) {
-        return;
-      }
-      session.isDeliveryHeld = true;
-      publishHeld(session);
-      save();
-      log(`deliveries held in ${sessionId}`);
+      holdDeliveries(session);
     },
     release,
     notice(sessionId, text, tone) {

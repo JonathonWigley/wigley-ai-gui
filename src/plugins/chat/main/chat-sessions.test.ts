@@ -7173,7 +7173,7 @@ describe('createChatSessions restoring hosted processes', () => {
     { given: 'the start succeeding', startFails: false },
     { given: 'the start throwing', startFails: true },
   ])(
-    'restore_SkippedRecord_ANewHeldRowTakesOverItsMessages given $given',
+    'restore_SkippedRecord_ANewHeldRowTakesOverItsMessagesAndHold given $given',
     async ({ startFails }) => {
       const test = setUp();
       const hostId = PAST_ONE.sessionId;
@@ -7182,7 +7182,7 @@ describe('createChatSessions restoring hosted processes', () => {
       test.chat.recordOpenHostId(connected('row-relay', hostId));
       test.chat.restore(
         {
-          sessions: [record(hostId, { queued, returned })],
+          sessions: [record(hostId, { queued, returned, deliveryHeld: true })],
           selectedHostSessionId: null,
         },
         [],
@@ -7211,21 +7211,29 @@ describe('createChatSessions restoring hosted processes', () => {
       const saved = test.saved.last()?.sessions ?? [];
       expect(saved.map((each) => each.hostSessionId)).toEqual([hostId]);
       expect(saved[0].returned).toEqual(returned);
+      expect(saved[0].deliveryHeld).toBe(true);
       if (startFails) {
         expect(test.chat.sessions()).toEqual([]);
         expect(saved[0].queued).toEqual(queued);
+      } else {
+        expect(test.chat.sessions()[0].held).toEqual([{ summary: 'saved' }]);
       }
     },
   );
 
-  it('restore_RecordOfAHeldRow_TheRowTakesOverItsQueued', () => {
+  // Breaks if a held record merged into the open row loses its hold, so its
+  // messages are written at the row's next idle with no release.
+  it('restore_RecordOfAHeldRow_TheRowTakesOverItsQueuedAndHold', () => {
     const test = setUp();
 
     test.chat.restore(
       {
         sessions: [
           record('host-a', { queued: [{ text: 'first', images: [] }] }),
-          record('host-a', { queued: [{ text: 'second', images: [] }] }),
+          record('host-a', {
+            queued: [{ text: 'second', images: [] }],
+            deliveryHeld: true,
+          }),
         ],
         selectedHostSessionId: null,
       },
@@ -7237,6 +7245,11 @@ describe('createChatSessions restoring hosted processes', () => {
     expect(saved[0].queued.map((message) => message.text)).toEqual([
       'first',
       'second',
+    ]);
+    expect(saved[0].deliveryHeld).toBe(true);
+    expect(test.chat.sessions()[0].held).toEqual([
+      { summary: 'first' },
+      { summary: 'second' },
     ]);
   });
 });

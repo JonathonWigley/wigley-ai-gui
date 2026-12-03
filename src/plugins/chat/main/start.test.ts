@@ -1174,12 +1174,41 @@ describe('chat main part', () => {
   });
 
   // Breaks if release reorders the waiting messages, writes more than one per
-  // idle, or deadlocks or writes into the turn when it runs inside the row's
-  // own turn, as `move_on`'s release does.
-  it.each([
-    { given: 'idle at release', isTurnRunning: false },
-    { given: 'a turn running at release', isTurnRunning: true },
-  ])('hold_Release_WritesInArrivalOrder: $given', async ({ isTurnRunning }) => {
+  // idle, deadlocks or writes into the turn when it runs inside the row's own
+  // turn, as `move_on`'s release does, leaves a resting row unstarted, or lets
+  // a user's earlier stop keep the released messages back.
+  it.each<{
+    given: string;
+    isTurnRunning: boolean;
+    beforeSends: (chat: ReturnType<typeof startChatPart>) => void;
+  }>([
+    {
+      given: 'idle at release',
+      isTurnRunning: false,
+      beforeSends: () => undefined,
+    },
+    {
+      given: 'a turn running at release',
+      isTurnRunning: true,
+      beforeSends: () => undefined,
+    },
+    {
+      given: 'a resting row at release',
+      isTurnRunning: false,
+      beforeSends: (chat) =>
+        chat.processEvents[0].ended({ code: 0, error: null }),
+    },
+    {
+      given: "a user's stop before the messages",
+      isTurnRunning: false,
+      beforeSends: (chat) => {
+        chat.processEvents[0].activity('working');
+        chat.invoke('interrupt', 'row-1');
+        chat.processEvents[0].activity('idle');
+      },
+    },
+  ])('hold_Release_WritesInArrivalOrder: $given', async (row) => {
+    const { isTurnRunning } = row;
     const chat = startChatPart();
     chat.invoke('start', {
       projectDir: '/p',
@@ -1188,6 +1217,8 @@ describe('chat main part', () => {
     });
     await flushMicrotasks();
     chat.exports.hold('row-1');
+    row.beforeSends(chat);
+    await flushMicrotasks();
     await chat.exports.send('row-1', { text: 'first-message', images: [] });
     void chat.exports.sendForReview('row-1', {
       text: 'second-message',
@@ -1200,13 +1231,15 @@ describe('chat main part', () => {
     }
 
     const released = await chat.exports.release('row-1');
+    await flushMicrotasks();
     const writtenAtRelease = writtenMarkers(chat);
+    const process = chat.processEvents.at(-1);
     for (let turn = 0; turn < 3; turn++) {
       if (turn > 0 || isTurnRunning) {
-        chat.processEvents[0].activity('idle');
+        process?.activity('idle');
         await flushMicrotasks();
       }
-      chat.processEvents[0].activity('working');
+      process?.activity('working');
     }
 
     expect({
@@ -1222,9 +1255,34 @@ describe('chat main part', () => {
     });
   });
 
-  // Breaks if a message another plugin queued behind the turn before the hold
-  // went up is written while the row is held, or is not counted with it.
-  it('hold_MessageQueuedBefore_WaitsWithTheHold', async () => {
+  // Breaks if a message another plugin queued before the hold went up, behind
+  // the turn or held for a compaction, is written while the row is held, or is
+  // not counted with it.
+  it.each<{
+    given: string;
+    queueAhead: (chat: ReturnType<typeof startChatPart>) => void;
+    endWait: (chat: ReturnType<typeof startChatPart>) => void;
+  }>([
+    {
+      given: 'behind a running turn',
+      queueAhead: (chat) => chat.processEvents[0].activity('working'),
+      endWait: (chat) => chat.processEvents[0].activity('idle'),
+    },
+    {
+      given: 'held for a compaction',
+      queueAhead: (chat) =>
+        chat.exports.addSendGate(() => ({ action: 'compact', reason: 'r' })),
+      endWait: (chat) =>
+        chat.processEvents[0].agentEvent({
+          type: 'compactionEnded',
+          at: 0,
+          trigger: 'app',
+          outcome: 'done',
+          beforeTokens: null,
+          durationMs: null,
+        }),
+    },
+  ])('hold_MessageQueuedBefore_WaitsWithTheHold: $given', async (row) => {
     const chat = startChatPart();
     chat.invoke('start', {
       projectDir: '/p',
@@ -1232,7 +1290,7 @@ describe('chat main part', () => {
       profile: 'work',
     });
     await flushMicrotasks();
-    chat.processEvents[0].activity('working');
+    row.queueAhead(chat);
     await chat.exports.send('row-1', {
       text: 'queued-message',
       images: [],
@@ -1240,7 +1298,7 @@ describe('chat main part', () => {
     });
 
     chat.exports.hold('row-1');
-    chat.processEvents[0].activity('idle');
+    row.endWait(chat);
     await flushMicrotasks();
 
     expect({

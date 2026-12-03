@@ -8,7 +8,7 @@ changes for the user.
 
 ### Added
 
-- Stopping a manager's turn now holds everything its workers send it until you say it can move on: the card reads `held · N waiting` with a Move on button, and the manager answers you first, then asks. The hold and what waits survive an app quit or a restart of the manager's process.
+- Stopping a manager's turn now holds everything its workers send it until you say it can move on: the card reads `held · N waiting` with a Move on button, and the manager answers you first, then asks. The hold and what waits survive an app quit. A restart of the manager's process keeps the hold and its waiting notices; a held form goes to you instead, and a plain message returns to the box.
 
 ## 1.35.0 — 2026-12-03
 

@@ -595,16 +595,16 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       { mainAgentOnly: true, turnRoles: { [SET_WORKER_RULES]: 'reports' } },
     );
 
-    // Ends the hold a user's stop put on a real manager, its waiting deliveries sent oldest first; null when no hold
-    // was up.
+    // Ends the hold a user's stop put on a real manager, resolving with how many messages wait to be written oldest
+    // first from its turn's end; null when no hold was up.
     const moveOn = async (managerId: string): Promise<number | null> => {
-      const delivered = await chat.release(managerId);
+      const waiting = await chat.release(managerId);
       log(
-        delivered === null
+        waiting === null
           ? `move on: ${titleOf(managerId)} not held`
-          : `moved on: ${titleOf(managerId)}, ${delivered} delivered`,
+          : `moved on: ${titleOf(managerId)}, ${waiting} waiting`,
       );
-      return delivered;
+      return waiting;
     };
 
     sessions.contributeTools(

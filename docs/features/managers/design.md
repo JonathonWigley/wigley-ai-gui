@@ -293,9 +293,11 @@ through chat's `hold` (`docs/features/agent-chat/design.md` § Delivery hold): s
 wakes and posts and the review reminder wait, so the manager answers the user first. The user's own messages and form
 answers still reach it. A demo manager or a worker is never held, and a stop while held changes nothing. The card
 reads `held · N waiting` (The side bar). The hold ends when the manager's `move_on` tool or the card's Move on
-(`managers.moveOn`) calls chat's `release`, which delivers the waiting messages oldest first; the managing-workers
-skill has the manager ask `Good to move on?` and call `move_on` only on the user's yes. The hold and what waits survive
-an app quit and a process end of the manager; a close of the manager ends the hold.
+(`managers.moveOn`) calls chat's `release`, which resolves with how many messages waited; the queue then writes them
+oldest first, from the end of the manager's current turn. The managing-workers skill has the manager ask
+`Good to move on?` and call `move_on` only on the user's yes. The hold and what waits survive an app quit. A process
+end of the manager keeps the hold, but only notice messages still wait: a held form hand-off settles null and its form
+goes to the user, and a plain message returns to the box. A close of the manager ends the hold.
 
 ## The manager's chat and notifications
 

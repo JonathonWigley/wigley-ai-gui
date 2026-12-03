@@ -1805,7 +1805,7 @@ describe('managersMainPart', () => {
         content: [
           {
             type: 'text',
-            text: 'Moved on: 2 waiting items delivered in order.',
+            text: 'Moved on: 2 waiting items arrive oldest first after this turn.',
           },
         ],
       },

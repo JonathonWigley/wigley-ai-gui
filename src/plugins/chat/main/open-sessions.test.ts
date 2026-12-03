@@ -252,6 +252,16 @@ describe('createOpenSessions', () => {
       },
     },
     {
+      file: 'a session without deliveryHeld',
+      text: withSessions([
+        { ...TWO_SESSIONS.sessions[0], deliveryHeld: undefined },
+      ]),
+      expected: {
+        sessions: [{ ...TWO_SESSIONS.sessions[0], deliveryHeld: false }],
+        selectedHostSessionId: null,
+      },
+    },
+    {
       file: 'a session without permissions',
       text: withSessions([
         { ...TWO_SESSIONS.sessions[0], permissions: undefined },

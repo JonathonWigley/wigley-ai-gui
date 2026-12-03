@@ -8,28 +8,30 @@ describe('move_on', () => {
     given: string;
     isManager: boolean;
     // What chat's `release` resolves to; null when no hold is up.
-    delivered: number | null;
+    waiting: number | null;
     result: { text: string; isError?: true };
     released: string[];
   }>([
     {
       given: 'a held manager',
       isManager: true,
-      delivered: 3,
-      result: { text: 'Moved on: 3 waiting items delivered in order.' },
+      waiting: 3,
+      result: {
+        text: 'Moved on: 3 waiting items arrive oldest first after this turn.',
+      },
       released: ['row-m'],
     },
     {
       given: 'a manager with no hold up',
       isManager: true,
-      delivered: null,
+      waiting: null,
       result: { text: 'Nothing waits: no hold is up.' },
       released: ['row-m'],
     },
     {
       given: 'a row that is no manager',
       isManager: false,
-      delivered: 3,
+      waiting: 3,
       result: {
         text: 'move_on is for a manager session: this session is not one.',
         isError: true,
@@ -42,7 +44,7 @@ describe('move_on', () => {
       isManager: () => row.isManager,
       release: async (rowId) => {
         released.push(rowId);
-        return row.delivered;
+        return row.waiting;
       },
     });
     const session = start({ id: 'row-m', info: {} as SessionInfo });
