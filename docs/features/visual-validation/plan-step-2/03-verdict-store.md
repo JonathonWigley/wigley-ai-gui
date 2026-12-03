@@ -1,6 +1,6 @@
 # 03 — Verdict store
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · adds the `LookVerdicts` store and `MAX_SEND_BACKS` that 05 and 06 consume
 Wave: 1 · Depends on: none
