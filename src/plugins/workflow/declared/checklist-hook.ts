@@ -37,6 +37,9 @@ export interface ChecklistHookContext {
   // The registered workflow of the flow's base (a manager's Manager flow);
   // null for no base.
   base: MainWorkflow | null;
+  // Whether the claimed run sits in a stage that finishes it: a finished run
+  // leaves tracking to the base.
+  runFinished: boolean;
   // How the workflow's plan is read.
   planFormat: PlanFormat | null;
   // The turn's `TurnWork.reminderDue`.
@@ -49,6 +52,7 @@ const NO_FLOW_CONTEXT: ChecklistHookContext = {
   workflow: null,
   tracking: null,
   base: null,
+  runFinished: false,
   planFormat: null,
   reminderDue: false,
   tasksReadable: true,
@@ -109,6 +113,7 @@ export function checklistHookHandler(deps: {
   workflowOf(flow: SessionFlow): DeclaredWorkflow | null;
   trackingWorkflowOf(flow: SessionFlow): MainWorkflow | null;
   baseWorkflowOf(flow: SessionFlow): MainWorkflow | null;
+  runFinished(flow: SessionFlow): boolean;
   planFormatOf(flow: SessionFlow): PlanFormat | null;
   reminderDue(sessionId: string): boolean;
   refreshTasks(sessionId: string): Promise<void>;
@@ -128,6 +133,7 @@ export function checklistHookHandler(deps: {
             workflow: deps.workflowOf(flow),
             tracking: deps.trackingWorkflowOf(flow),
             base: deps.baseWorkflowOf(flow),
+            runFinished: deps.runFinished(flow),
             planFormat: deps.planFormatOf(flow),
             reminderDue: deps.reminderDue(session.id),
             tasksReadable: deps.tasksReadable(session.id),
@@ -162,11 +168,13 @@ function readsTasksFirst(
   deps: {
     trackingWorkflowOf(flow: SessionFlow): MainWorkflow | null;
     baseWorkflowOf(flow: SessionFlow): MainWorkflow | null;
+    runFinished(flow: SessionFlow): boolean;
   },
 ): boolean {
   const deciding = decidingWorkflow(flow, {
     tracking: deps.trackingWorkflowOf(flow),
     base: deps.baseWorkflowOf(flow),
+    runFinished: deps.runFinished(flow),
   });
   return (
     workflowTracks(deciding) &&
@@ -174,13 +182,14 @@ function readsTasksFirst(
   );
 }
 
-// The workflow that decides tracking: the claimed run's when there is one, else
-// the base's when there is one, else the Checklist flow's.
+// The workflow that decides tracking: the claimed run's while one runs, else
+// the base's when there is one, else the flow's own.
 function decidingWorkflow(
   flow: SessionFlow,
-  context: Pick<ChecklistHookContext, 'tracking' | 'base'>,
+  context: Pick<ChecklistHookContext, 'tracking' | 'base' | 'runFinished'>,
 ): MainWorkflow | null {
-  return isClaimed(flow) || context.base === null
+  const runsAClaimedRun = isClaimed(flow) && !context.runFinished;
+  return runsAClaimedRun || context.base === null
     ? context.tracking
     : context.base;
 }

@@ -546,6 +546,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         baseWorkflowOf: (flow) =>
           workflows.all().find((held) => held.id === flow.base?.workflow) ??
           null,
+        runFinished: (flow) => stageFinishes(flow),
         planFormatOf,
         reminderDue: (sessionId) => turnWork.reminderDue(sessionId),
         refreshTasks: (sessionId) => taskLedger.refresh(sessionId),

@@ -80,6 +80,7 @@ const DUE: ChecklistHookContext = {
   workflow: null,
   tracking: null,
   base: null,
+  runFinished: false,
   planFormat: FORMAT,
   reminderDue: true,
   tasksReadable: true,
@@ -241,6 +242,21 @@ describe('checklistHookReply', () => {
       reply: { ...CHECKLIST_REPLY, remind: false },
     },
     {
+      name: 'a manager base under a finished run turns tracking off',
+      flow: flowWith({
+        ...REPORTED_CHECKLIST,
+        ...MANAGER_BASE,
+        workflow: 'claimed',
+      }),
+      context: {
+        ...DUE,
+        tracking: trackingWorkflow(),
+        base: UNTRACKED_BASE,
+        runFinished: true,
+      },
+      reply: { ...CHECKLIST_REPLY, tracked: false, remind: false },
+    },
+    {
       name: 'a base that tracks leaves the reminder on',
       flow: flowWith({ ...REPORTED_CHECKLIST, ...MANAGER_BASE }),
       context: { ...DUE, base: trackingWorkflow() },
@@ -279,6 +295,7 @@ describe('checklistHookHandler', () => {
       workflowOf: (flow) => (flow.workflow === LARGE.id ? LARGE : null),
       trackingWorkflowOf: () => null,
       baseWorkflowOf: () => null,
+      runFinished: () => false,
       planFormatOf: () => FORMAT,
       reminderDue: (sessionId) => sessionId === 's1',
       refreshTasks: async () => undefined,
@@ -397,6 +414,7 @@ describe('checklistHookHandler', () => {
           held.base === null
             ? null
             : trackingWorkflow({ tracksChecklist: baseTracksChecklist }),
+        runFinished: () => false,
         planFormatOf: () => FORMAT,
         reminderDue: () => true,
         refreshTasks: async (sessionId) => {
@@ -425,6 +443,7 @@ describe('checklistHookHandler', () => {
       workflowOf: () => null,
       trackingWorkflowOf: () => null,
       baseWorkflowOf: () => null,
+      runFinished: () => false,
       planFormatOf: () => FORMAT,
       reminderDue: () => true,
       refreshTasks: async () => {
