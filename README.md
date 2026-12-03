@@ -376,7 +376,7 @@ The `auri` plugin's hooks, in `agent-plugin/hooks/hooks.json`. Each runs a Pytho
 | `Stop`         | —                                            | `scripts/checklist/`         | In an app session, reminds the agent after a turn that did work and left open items unchanged.                              |
 | `SessionStart` | `compact`                                    | `scripts/checklist/`         | In an app session, shows the last step and checklist again after a compaction.                                              |
 | `PreToolUse`   | `AskUserQuestion`                            | `scripts/ask-user-question/` | Denies the call and points the agent at the `auri` server's `ask_round` tool.                                               |
-| `PreToolUse`   | `mcp__plugin_auri_auri__ask_round`           | `scripts/look-checks/`       | Refuses a look sign-off with no reference or mock image, and an image that is missing, blank, tiny, stale or mostly margin. |
+| `PreToolUse`   | `mcp__plugin_auri_auri__ask_round`           | `scripts/look-checks/`       | Refuses a `design` render with no reference or mock beside it, and an image missing, blank, tiny, stale or mostly margin.   |
 | `PreCompact`   | —                                            | `scripts/precompact/`        | In an app session, tells the compaction summary to keep open intake ids, form rounds and look references.                   |
 
 An app session is one whose environment holds `WIGLEY_SESSION_ROW`, which the app sets on every session it starts.

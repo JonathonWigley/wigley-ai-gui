@@ -2,7 +2,7 @@
 
 **Contents**
 
-- **What it does** — the `ask_round` hook that refuses a look sign-off with no reference or a bad image.
+- **What it does** — the `ask_round` hook that refuses a `design` question's render with no reference beside it, or a bad image.
 - **The checks** — the reference gate and the six image checks, which deny every time and which once per heading.
 - **State, thumbnail and budget** — the state file, the `sips` thumbnail and its fallback, the 2-second budget.
 - **Failing open** — every case that lets the form through with nothing added.

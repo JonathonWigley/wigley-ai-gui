@@ -169,7 +169,8 @@ src/shared/      implementation both processes use (CommandRegistry, the plugin 
                  the routing seam (`AgentFormRouting`: a form's owning session, `ownerSessionId` and `ownerLabel`,
                  split from its presenting session, the popup's `sessionId`; a route shows the form in another
                  session, or holds it there for review, and can hold the user's submit there too; `AgentFormHolds`
-                 presents or finishes a held form and releases or returns held answers; a route change moves held
+                 presents or finishes a held form, sends it back as a `rework` end carrying the type's opaque
+                 rework, and releases or returns held answers; a route change moves held
                  and shown forms to the new route), `presenter-routing.ts` (`presenterRouting`: that seam over
                  sessions' presenter routes, shared by forms, the primer and the audio picker),
                  the channel and scripted presenters, the MCP tool session, the drive actions that open a
@@ -1235,7 +1236,8 @@ old path for one release, a script that exits 0 and prints nothing, and the next
 - **An agent form type** — a kind of form an agent opens and waits on, forms' round, the feature primer and the audio
   picker — is an `AgentFormType` (`src/contracts/agent-forms.ts`): how to parse the agent's args, fingerprint them, read
   the page's body back and build each reply payload, and optionally its submit message (`submitMessage`,
-  `submitMessageSent`) and its own saved fields (`openFields`, `shownForm`, `fieldsAfterSave`). Its plugin hands the type to the shared service in
+  `submitMessageSent`) and its own saved fields (`openFields`, `shownForm`, `fieldsAfterSave`), and the payload of a form a reviewer sent
+  back (`reworkPayload`). Its plugin hands the type to the shared service in
   `src/shared/agent-forms/`, which owns the open forms of a session, the deadline, re-attach, hand-back and the
   saved-form files, and adds only its own MCP tools and page.
 - **An agent form source** — MCP today, the wigley harness next — is an adapter that calls the form type's
