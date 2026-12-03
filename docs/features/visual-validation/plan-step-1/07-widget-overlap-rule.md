@@ -1,6 +1,6 @@
 # 07 — widget-overlap lint rule (pending the user's answer)
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · new pairwise geometry in a per-element rule framework, with dedup across a pair
 Wave: 1 · Depends on: none (Unity phase: it needs the editor for its `.meta` and its test run; the pending answer is a precondition)
@@ -97,3 +97,4 @@ Commit: one commit for the group, on new-games-prototypes `main`, not pushed. Th
 
 ## Proof
 
+Commit ngp 608732520e (main, unpushed) · proof: diff read: WidgetOverlapRule and UiLintRuleIds.WidgetOverlap present, EffectiveAlpha moved; .meta from a Unity recompile; compile clean; UiLintGeometryRuleTests 94/94 · concerns: no explicit ancestor/descendant test (the loop stops at the element, content ancestors already skip it); O(n^2) per lint; CHANGELOG also names alpha 0

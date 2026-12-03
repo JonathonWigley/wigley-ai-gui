@@ -143,7 +143,7 @@ Critical path: 01 → 06 → 08
 - [x] [Critic verdict record](03-verdict-record.md)
 - [x] [Worker note line](04-worker-note.md)
 - [x] [capture.py crop](05-capture-crop.md)
-- [ ] [widget-overlap lint rule](07-widget-overlap-rule.md)
+- [x] [widget-overlap lint rule](07-widget-overlap-rule.md)
 
 ### Wave 2
 - [ ] [Wire the look checks into the ask_round hook](06-hook-wiring.md) — after 01, 02
@@ -162,6 +162,7 @@ Review base: 51c1caf4
 - 03 · hard · e8a8eade · diff read: Produces present; wave 1 compile (py_compile, tsc, boundary) passed · concerns: look-critic.md § Recording each round disagrees with the task on agreement count, rejected classes, reviewer and skipped lines (task 08 fixes the doc)
 - 04 · standard · c7c1f4bf · diff read: Produces present; wave 1 compile (py_compile, tsc, boundary) passed · concerns: send-back wording in managing-workers SKILL.md:161, forms SKILL.md:75, relay README:205 for task 08; return_round sends a form back to the user, not the worker
 - 05 · standard · ca437f48a · diff read: Produces present; wave 1 compile (py_compile, tsc, boundary) passed (ai) · concerns: none
+- 07 · hard · ngp 608732520e (main, unpushed) · diff read: WidgetOverlapRule and UiLintRuleIds.WidgetOverlap present, EffectiveAlpha moved; .meta from a Unity recompile; compile clean; UiLintGeometryRuleTests 94/94 · concerns: no explicit ancestor/descendant test (the loop stops at the element, content ancestors already skip it); O(n^2) per lint; CHANGELOG also names alpha 0
 ### Contract changes
 ### Rulings
 - Review bases: wigley-ai-gui 51c1caf4 (plan/visual-validation rebased onto local main 62436bc9), ai a837e7a30 (rebased onto local main d71e1ab27), ngp origin/main 6fed1c27; research-recall is not merged yet: its branch sits on an old base and conflicts in 4 files, so wave 1 runs on main and wave 2 (06) waits for recall to land on main — origin fetch refused (SSH agent), local refs used — main agent
@@ -171,5 +172,7 @@ Review base: 51c1caf4
 - a valid-JSON non-object store line counts as skipped; blank lines ignored · group 03 · group 03
 - crop tests sit in a new CropTests class · group 05 · group 05
 - 07: the user answered 5043 Q1 choice 1 (Warn, buttons and non-empty text) and Q2 MINOR 2.1.0 → 2.2.0, the assumed picks; worked in pool clone 1 on main a7c1fdacc2
+- 07: tolerance reads UiLintOvershoot.TolerancePx rather than a literal 2f, one source for the 2 px · group 07
+- 07: rules are discovered by TypeCache in UiLint.CreateRules, so no registration edit · group 07
 ### Review rounds
 ### Test gate
