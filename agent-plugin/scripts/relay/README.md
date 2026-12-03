@@ -413,7 +413,7 @@ which read it as plain JSON. Each file holds `id` (`<epoch>-<8 hex>`),
 `answered_by` is `user`, or `reviewer` on a form a reviewing session answered with
 `answer_round`, which answers every item or none; a file saved before the field existed
 reads `user`. `reviewed_by` and
-`review` record the last `pass_round` or `answer_round` call the app accepted for the form,
+`review` record the last `pass_round`, `send_back_round` or `answer_round` call the app accepted for the form,
 a later one replacing them; `release_round` and `return_round` leave them as they are.
 `reviewed_by` is the reviewing session's id, the same kind as `session_id`, or `null` when
 that session had none yet. `review` holds `items` (the call's `items`, each with `kind`,

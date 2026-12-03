@@ -178,7 +178,8 @@ Looks:
 - **Images** names each image an item shows by absolute path in a question's summary or context, a finding's text
   or a notice's context, each marked `reference` (alt text starting
   `Reference` or `Mock`) or `render`. The message carries paths, not the images: read an image only when you need to
-  see it.
+  see it. A long form drops the last image lines of items that are not looks, ending the block with a line that
+  counts them; a look's line always stays.
 - **Looks** names each look sign-off: the choice that signs it off and the send-backs used so far.
 - A block with no entries is left out.
 

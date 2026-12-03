@@ -9,11 +9,11 @@ changes for the user.
 ### Added
 
 - A manager sends a worker's look back with `send_back_round` when its critic finds the render misses the reference: you never see the failed render, and the worker renders again against the checklist and reference paths, at most twice per look.
-- A worker's form hand-off names each image its items show in their summary, context or finding text, by path, marked reference or render, and each look sign-off with its send-backs used.
+- A worker's form hand-off names each image its items show, in a question's summary or context, a finding's text or a notice's context, by path, marked reference or render, and each look sign-off with its send-backs used.
 
 ### Changed
 
-- `pass_round` refuses a form with a look sign-off unless the manager records its critic's verdict for it, and refuses a failed verdict while send-backs remain; `answer_round` refuses any form with a look sign-off, so only you sign off a look. The critic's verdict shows under the look's recommendation.
+- `pass_round` refuses a form with a look sign-off unless the manager records its critic's verdict for it, and refuses a failed verdict while send-backs remain; `answer_round` refuses any form with a look sign-off, so only you sign off a look. The critic's verdict shows under the look's rationale.
 - A look sign-off is marked with a question's `look` field, naming its sign-off choice, in place of the `Sign off` and `Send back` choice wording (`auri:forms`); the app refuses a look question with no reference or no render.
 
 ### Removed
