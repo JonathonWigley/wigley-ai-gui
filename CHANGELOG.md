@@ -6,6 +6,11 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- The session hub's Skills and Context sections are off by default (`agent-skills` and `context-sources` join `plugins.disabled`); Settings' Plugins section turns either back on.
+- A manager's hub no longer shows its own Checklist or Plan section: it holds the Session header, Main agent, Initiatives and Worker chat.
+
 ## 1.36.0 — 2026-12-03
 
 ### Removed

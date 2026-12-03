@@ -12,6 +12,8 @@ export function coreDefaultSettings(): Settings {
     plugins: {
       disabled: [
         'agent-lines',
+        'agent-skills',
+        'context-sources',
         'usage-tab-line',
         'docs-session-tab',
         'unity-pool',

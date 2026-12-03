@@ -130,8 +130,9 @@ tag and at each start once `managers.json` is read, and takes it off at the unta
 - **Open count**: the base's `open` is the count of the manager's open initiatives, so the tag reads
   `Managing · 4 open`. The flow draws no pane of its own; the initiatives draw in the managers plugin's hub section.
 - **A size run nests**: a size skill the manager loads for its own edits draws as a second, smaller tag after the
-  Manager flow's tag in the session hub's header and its strip, and its checklist keeps its own section in the hub, above
-  Initiatives. It never moves the row off the Manager flow. The manager's card in the sessions side bar draws neither
+  Manager flow's tag in the session hub's header and its strip; its checklist draws no section in the hub (the workflow
+  plugin draws no side pane for a flow with a base), so the hub holds the Session header, Main agent, Initiatives and
+  Worker chat. It never moves the row off the Manager flow. The manager's card in the sessions side bar draws neither
   tag.
 - **The demo's manager**: a manager row the demo step holds gets the base too, with no ledger, so it reads
   `Mg Managing`.
@@ -140,7 +141,8 @@ tag and at each start once `managers.json` is read, and takes it off at the unta
 
 The session hub beside a manager session's transcript (chat's side parts, `docs/features/chat-bar/design.md` § The
 session hub) holds two sections the `managers` page adds, drawn only on a tagged manager's session and hidden on every
-other. They sit right after the workflow pane (order 21 and 22), before Skills and Context, which stay as they are.
+other. They sit right after the Main agent section (order 21 and 22); a manager draws no workflow pane, and Skills and
+Context are off by default (`plugins.disabled`).
 
 - **Initiatives** (`managers.initiatives`, summary `<n> open`): each open initiative, in ledger order, as a small-caps
   label, with under it each of the manager's workers whose session title equals its `owner`: the worker's status
