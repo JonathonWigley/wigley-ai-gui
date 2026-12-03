@@ -1,6 +1,6 @@
 # 07 — Managers: send rule and review reminder
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses chat turn ends, `forms.held` changes and the hand-off settle through async ordering, and wires a new cross-plugin dependency
 Wave: 5 · Depends on: 04, 05 (04: `HeldRound.handedOffTurn` and `heading`; 05: `FormsMainExports.sendsAtOnce`)
@@ -139,3 +139,5 @@ that waits for its review.
 Commit: one commit for the group
 
 ## Proof
+
+Commit 8df12b84 · proof: diff read (rule registered after the empty state, reminder fed by chat.turnFinished and forms.held, disposed at stop; manifest moves forms to dependsOn.main); typecheck; full suite 22469 pass, 1 node-files watch flake (untouched) · concerns: demo exclusion of the reminder rests on isRealManager, pinned only for the rule; extra rows beyond GIVENs (later running turn, another manager's hold, process end then held change); DueForm not exported; edited comment lines in managers manifest.ts and start.ts run past the file's wrap width

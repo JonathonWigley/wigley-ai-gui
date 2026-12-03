@@ -265,7 +265,7 @@ Critical path: 01 → 02 → 03 → 05 → 07 → 08
 - [x] [Forms tools: wait, round_id, outcome open, sendsAtOnce](05-forms-tools.md) — after 03, 04
 
 ### Wave 5
-- [ ] [Managers: send rule and review reminder](07-managers-send-rule-reminder.md) — after 04, 05
+- [x] [Managers: send rule and review reminder](07-managers-send-rule-reminder.md) — after 04, 05
 
 ### Wave 6
 - [ ] [Doc re-read](08-doc-re-read.md) — after 07
@@ -281,6 +281,7 @@ Review base: 1c2197cfd9b5a4cc644b81ff47a16054d62dc157
 - 04 · deep · c18249c3 · diff read; HeldRound matches Produces; stale hand-off guard (isStillHeld) keeps a replaced hold's entry; wave typecheck and full suite as task 02 · concerns: review.test.ts edited outside Files (its harness passed onTurnFinished; forced by the task); late-settle test renamed KeepsTurnOrReleases; AGENTS.md 437-439 stale, left for task 08
 - 03 · deep · 694583da · diff read of the at-once, collect-by-id and collect-oldest paths; Produces present ('open' outcome, AgentFormPayloadContext, takesRoundIds, collect roundId, sendsAtOnce); typecheck; full suite 22434 pass, 1 node-files watch flake (passes alone, untouched) · concerns: typecheck forced call-site edits outside Files (round-type.ts payload annotation, round/mcp-wording/primer/picker/preview tests); collectFormById may reopen a file whose fingerprint another open form already holds (duplicate show); auto-answered record sets finished = created; ChatFormWakeTarget drops send, gains sendForReview; chat-wake has 4 rows (running vs idle turn indistinguishable in the fake); seven wait-false collects now expect 'open'
 - 05 · hard · 9b64abd1 · diff read (golden diff: two descriptions and the wait and round_id schemas only; sendsAtOnce export present); typecheck; worker's forms main 740 pass and full suite 22454 pass with the known watch flake · concerns: roundPayload takes a required context param; ask_round.wait has default true; same-questions at-once sends with different headings share one form (fingerprint ignores heading, today's behaviour); RESERVED_KEYS.resultKey does not reserve answered_by (pre-existing)
+- 07 · deep · 8df12b84 · diff read (rule registered after the empty state, reminder fed by chat.turnFinished and forms.held, disposed at stop; manifest moves forms to dependsOn.main); typecheck; full suite 22469 pass, 1 node-files watch flake (untouched) · concerns: demo exclusion of the reminder rests on isRealManager, pinned only for the rule; extra rows beyond GIVENs (later running turn, another manager's hold, process end then held change); DueForm not exported; edited comment lines in managers manifest.ts and start.ts run past the file's wrap width
 ### Contract changes
 ### Rulings
 - Plan built on managers-gaps local tip 8f90837e (rebased from f5dc1d89; docs-written-ahead commit is now 1105bfdb) at Work Harness's word, since managers-gaps is not on origin yet; rebase onto origin/main once it pushes — D-h — wrong base costs a rebase · main agent
@@ -292,5 +293,6 @@ Review base: 1c2197cfd9b5a4cc644b81ff47a16054d62dc157
 - D-c read as written in plan.md: a waiting call for another form waits until no unfinished form of the session is open, at-once forms included; the task's 'until A finishes' test row is the narrower GIVEN · group 03
 - Task 05: round payload outcome stays AgentFormEndKind | 'draft' until 05 maps 'open' through RoundOutcome and answersResult; finishedWaiting arrives on payload's context, nonzero only for a collect with no round id · group 03
 - sendsAtOnce rules get the app session id (row id) and run on every ask and collect; a throwing rule fails the call; the export's Disposable is consumer-tracked, so task 07 need not dispose it · group 05
+- Reminder memory is in-memory only: a rested turn end forgets the manager's last idle turn, so a hand-off landing after a process stop is reminded at the next idle turn end; a failed send forgets its ids and goes again at the next held change or idle turn end · group 07
 ### Review rounds
 ### Test gate

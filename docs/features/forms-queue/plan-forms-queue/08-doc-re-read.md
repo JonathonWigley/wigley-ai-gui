@@ -1,6 +1,6 @@
 # 08 — Doc re-read
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · doc edits only, checked against committed code; no code changes
 Wave: 6 · Depends on: 07 (it reads every task's committed code and copies the `Changelog:` lines of 01–07)
