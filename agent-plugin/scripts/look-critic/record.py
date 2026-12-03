@@ -64,8 +64,10 @@ def classify_answer(rounds: str, round_id: str, look: str) -> str:
     if saved.get("outcome") != "submitted" or not body:
         return "open"
     questions = (saved.get("args") or {}).get("questions") or []
-    position = next((number for number, question in enumerate(questions, start=1)
-                     if question.get("title") == look), None)
+    titled = [(number, question) for number, question in enumerate(questions, start=1)
+              if question.get("title") == look]
+    position = next((number for number, question in titled if question.get("look")),
+                    next((number for number, _ in titled), None))
     answer = next((entry for entry in body.get("answers") or [] if entry.get("index") == position), None)
     if position is None or answer is None or answer.get("not_applicable"):
         return "open"

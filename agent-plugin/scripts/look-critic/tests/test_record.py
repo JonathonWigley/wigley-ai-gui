@@ -32,6 +32,13 @@ def saved_round(answer=None, outcome="submitted", title=LOOK, sign_off=1, **extr
     return saved
 
 
+def round_with_earlier_question_sharing_the_title():
+    """A round whose first, non-look question has the look question's title."""
+    saved = saved_round({"choice": 1})
+    saved["args"]["questions"][0]["title"] = LOOK
+    return saved
+
+
 def rework_round():
     """A round the manager sent back: answered by the reviewer, with no body."""
     return saved_round(outcome="rework", answered_by="reviewer", body=None)
@@ -79,6 +86,8 @@ class RecordTests(unittest.TestCase):
             ("not applicable", saved_round({"choice": 0, "not_applicable": True}), "open"),
             ("no round file", None, "open"),
             ("broken round file", "{not json", "open"),
+            ("earlier non-look question with the look's title", round_with_earlier_question_sharing_the_title(),
+             "approved"),
             ("title mismatch", saved_round({"choice": 2}, title="Some other look"), "open"),
         ]
         for name, content, expected in rows:
