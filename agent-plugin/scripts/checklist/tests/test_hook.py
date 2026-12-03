@@ -155,6 +155,37 @@ class DecideTests(unittest.TestCase):
                 self.assertIn("plan", text.splitlines()[-1])
 
 
+class DecideBashTests(unittest.TestCase):
+    def test_decide_bash(self):
+        denied = deny(hook.SUBAGENT_TASK_WRITE_DENIAL)
+        rows = [
+            ("subagent, task add", "intake task add --text a", "agent-1", denied),
+            ("subagent, task done", "intake task done T2", "agent-1", denied),
+            ("subagent, batch from a pipe", "echo '[]' | intake task batch", "agent-1", denied),
+            ("subagent, after a separator", "cd /w && intake task start T1", "agent-1", denied),
+            ("subagent, by path", "~/.local/bin/intake task drop T1 --why x", "agent-1", denied),
+            ("subagent, session flag first", "intake task --session row-7 reword T1 --text b", "agent-1", denied),
+            ("subagent, task show", "intake task show --json", "agent-1", None),
+            ("subagent, task path", "intake task path", "agent-1", None),
+            ("subagent, other command", "grep -n 'intake task add' README.md", "agent-1", None),
+            ("subagent, domain intake", "intake add harness --text a", "agent-1", None),
+            ("main agent, task add", "intake task add --text a", None, None),
+            ("empty agent id, task add", "intake task add --text a", "", None),
+        ]
+        for name, command, agent_id, expected in rows:
+            hook_input = {"tool_name": "Bash", "tool_input": {"command": command}}
+            if agent_id is not None:
+                hook_input["agent_id"] = agent_id
+            with self.subTest(name):
+                self.assertEqual(hook.decide_bash(hook_input), expected)
+
+    def test_main_bash_needs_no_app(self):
+        hook_input = {"agent_id": "agent-1", "tool_name": "Bash", "tool_input": {"command": "intake task done T1"}}
+        stdout = io.StringIO()
+        code = hook.main(["bash"], io.StringIO(json.dumps(hook_input)), stdout, {})
+        self.assertEqual((code, stdout.getvalue()), (0, json.dumps(deny(hook.SUBAGENT_TASK_WRITE_DENIAL)) + "\n"))
+
+
 class MainTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

@@ -1,5 +1,7 @@
 """The task-list hook for app sessions: `hook.py edit` denies an edit until the session has written a task list with
-`intake task`, naming the open items carried over from before, `hook.py stop` reminds the agent at the end of a turn the
+`intake task`, naming the open items carried over from before, `hook.py bash` denies a subagent's `intake task` write
+(a subagent's shell inherits its main agent's `WIGLEY_SESSION_ROW`, and only the hook input's `agent_id` tells the two
+apart), `hook.py stop` reminds the agent at the end of a turn the
 app says is due one, and `hook.py compact` shows the workflow step and the list again after a compaction; a session the
 app answers `tracked: false` for gets none of them. It asks the app's `workflow.checklist` hook handler over the relay's
 hook protocol, prints one JSON line or nothing, and always exits 0; a session with no app row, a subagent, and a session
@@ -11,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -21,7 +24,12 @@ import hook_client  # noqa: E402
 from hook_client import HOOK_DEADLINE_SECONDS  # noqa: E402
 
 CHECKLIST_HOOK = "workflow.checklist"
-MODES = ("edit", "stop", "compact")
+MODES = ("edit", "bash", "stop", "compact")
+# An `intake task` subcommand that writes a ledger, at the start of a command or after a shell separator or a path.
+TASK_WRITE = re.compile(
+    r"(?:^|[\s;&|(`/])intake\s+task\s+(?:--session(?:=|\s+)\S+\s+)?"
+    r"(?:add|start|done|drop|reopen|note|reword|batch)\b"
+)
 # Claude Code's cap on one hook's additionalContext.
 CONTEXT_CAP = 10_000
 
@@ -29,6 +37,11 @@ CHECKLIST_DENIAL = (
     "auri: this app session has written no task list for this task yet. Before any edit, write the work's items with "
     "intake task (intake task batch, or intake task add --text …; the auri:workflows-and-checklist skill), then make "
     "this edit again."
+)
+SUBAGENT_TASK_WRITE_DENIAL = (
+    "auri: only the main agent writes the session task list, so a subagent's intake task write is refused: this "
+    "shell's WIGLEY_SESSION_ROW names the main agent's list. Leave the list alone and name what finished in your "
+    "report; the main agent updates it."
 )
 CHECKLIST_DENIAL_CARRIED = "Open items carried over from before:"
 CHECKLIST_DENIAL_CARRIED_FOOTER = "Finish or drop what no longer applies."
@@ -83,6 +96,16 @@ def decide(mode: str, hook_input: dict, env, reply: dict | None) -> dict | None:
     return _context("SessionStart", compact_text(reply)) if reply["tracked"] else None
 
 
+def decide_bash(hook_input: dict) -> dict | None:
+    """The denial of a subagent's Bash call that writes with `intake task`, or None for any other call. It needs no app
+    and no row: every session ledger is a main agent's list."""
+    tool_input = hook_input.get("tool_input")
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    if not _is_subagent(hook_input) or not isinstance(command, str) or not TASK_WRITE.search(command):
+        return None
+    return _deny(SUBAGENT_TASK_WRITE_DENIAL)
+
+
 def denial_text(reply: dict) -> str:
     """The edit denial for a well-formed `reply`, then the open items it carried over from before, if any."""
     carried = [item_line(item) for item in reply["items"] if not item["done"]]
@@ -108,11 +131,16 @@ def reminder_text(reply: dict) -> str:
 def is_gated(mode: str, hook_input: dict, env) -> bool:
     """Whether this call asks the app at all: an app session's main agent, on a first stop or a compaction."""
     is_app_session = bool(env.get("WIGLEY_SESSION_ROW"))
-    agent_id = hook_input.get("agent_id")
-    is_subagent = isinstance(agent_id, str) and bool(agent_id)
+    is_subagent = _is_subagent(hook_input)
     is_repeated_stop = mode == "stop" and hook_input.get("stop_hook_active") is True
     is_other_session_start = mode == "compact" and hook_input.get("source") != "compact"
     return is_app_session and not is_subagent and not is_repeated_stop and not is_other_session_start
+
+
+def _is_subagent(hook_input: dict) -> bool:
+    """Whether the call comes from a subagent: Claude Code sets `agent_id` in a subagent's hook input only."""
+    agent_id = hook_input.get("agent_id")
+    return isinstance(agent_id, str) and bool(agent_id)
 
 
 def compact_text(reply: dict) -> str:
@@ -157,8 +185,8 @@ def item_line(item: dict) -> str:
 
 
 def main(argv: list[str], stdin, stdout, env) -> int:
-    """Runs the hook for `argv[0]` (`edit`, `stop` or `compact`) on the JSON input in `stdin` (text or bytes); always
-    returns 0, an exception reported on stderr only."""
+    """Runs the hook for `argv[0]` (`edit`, `bash`, `stop` or `compact`) on the JSON input in `stdin` (text or bytes);
+    always returns 0, an exception reported on stderr only."""
     deadline = time.monotonic() + HOOK_DEADLINE_SECONDS
     try:
         output = _hook_output(argv, stdin, env, deadline)
@@ -178,7 +206,11 @@ def _hook_output(argv: list[str], stdin, env, deadline: float) -> dict | None:
         hook_input = json.loads(stdin.read())
     except ValueError:
         return None
-    if not isinstance(hook_input, dict) or not is_gated(mode, hook_input, env):
+    if not isinstance(hook_input, dict):
+        return None
+    if mode == "bash":
+        return decide_bash(hook_input)
+    if not is_gated(mode, hook_input, env):
         return None
     channel = hook_client.app_channel(env)
     if channel is None:

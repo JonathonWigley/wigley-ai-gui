@@ -390,14 +390,6 @@ plugin features need.
   (`src/plugins/workflow/main/task-ledger-watch.ts`) builds the `IntakeRun` from the process runner, and the next
   reader of `intake` needs it too. Move it beside `IntakeRun` when the Managers Gaps Plan's reader lands. Source:
   Checklist Fix Plan review.
-- **A subagent's `intake task` write lands on the main session's list** — *needs a feature plan*: a session's task list
-  is the `intake` ledger named by the `WIGLEY_SESSION_ROW` environment variable (`src/shared/session-env.ts`), and a
-  subagent's shell inherits it, so a subagent that runs `intake task add` or `done` edits the main session's list. The
-  old `set_workflow_checklist` tool ignored subagent calls; `intake task` has no such check. The
-  `workflows-and-checklist` skill now tells subagents to write no items, which an agent may still miss. Candidate
-  fixes: the app strips the row variable from subagent shells, or `intake` refuses a session write from a subagent.
-  To decide: which side owns it, since the app cannot always tell a subagent's shell apart. Source: Checklist Fix Plan
-  review.
 
 ## Platform and packaging
 

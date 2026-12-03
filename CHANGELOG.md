@@ -6,9 +6,17 @@ changes for the user.
 
 ## Unreleased
 
+<<<<<<< HEAD
 ### Changed
 
 - The turn-end task-list reminder skips a turn that ends while the session's own subagents still run.
+=======
+## 1.28.2 — 2026-12-03
+
+### Fixed
+
+- A subagent's `intake task` write no longer lands on its main session's task list: the `auri` plugin's checklist hook refuses it, and the subagent leaves the list to the main agent.
+>>>>>>> main
 
 ## 1.28.1 — 2026-12-02
 
