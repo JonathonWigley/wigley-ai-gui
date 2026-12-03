@@ -175,8 +175,8 @@ sets `flagsUnclaimedWork`, and a plugin that leaves it out never tags a session.
 ## Base flows
 
 A **base** is a flow another plugin puts a session on, over whatever run the session's skills claim:
-`setBase(sessionId, base)` on the engine's main exports, with `base` a `FlowBase` — `{ workflow, stage, open }`,
-`open` being a count the setter keeps — or null to take it off. The engine's one base workflow is the built-in **Manager flow**, beside the Checklist flow in
+`setBase(sessionId, base)` on the engine's main exports, with `base` a `FlowBase` — `{ workflow, stage, needYou }`,
+`needYou` being a count the setter keeps — or null to take it off. The engine's one base workflow is the built-in **Manager flow**, beside the Checklist flow in
 `src/plugins/workflow/contract.ts`; the `managers` plugin sets it on each manager row
 (`docs/features/managers/design.md` § The Manager flow). The engine names no plugin that sets a base.
 

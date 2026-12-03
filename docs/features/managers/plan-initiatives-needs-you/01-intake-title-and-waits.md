@@ -2,11 +2,12 @@
 
 Status: not started
 Type: Task
-Rung: hard · changes the ledger's event and JSON format that task 02 reads
+Rung: deep · changes the persisted ledger event format and the JSON shape the app reads
 Wave: 1 · Depends on: none
 Plan: [plan.md](plan.md)
 
-Files (ai):  modify `wigley-agents/tools/intake/intake` · test `wigley-agents/tools/intake/tests/test_intake.py`
+Files (ai):  modify `wigley-agents/tools/intake/intake` · test `wigley-agents/tools/intake/tests/test_intake.py` · modify
+             `wigley-agents/tools/intake/README.md` (only a line the built code makes stale; its spec is written ahead)
 Consumes:  the README written ahead (`wigley-agents/tools/intake/README.md` at `23da548ed`), the spec of every
            flag, refusal and output below
 Produces:  item fields `title` (str or None) and `waits` (`{"kind": str, "text": str or None}` or None) in
@@ -20,6 +21,13 @@ Decisions:
   or null>`. `close` and `drop` events clear the item's waits (`apply_event` sets `waits` None on `close` and `drop`);
   their event lines gain no field.
 - (Work Harness correction, 2026-12-03: waits settable on add and update, cleared by close.)
+- The add event's keys in this order: `event, id, request, title, waits, route, owner, source, state, corrects,
+  received, at` (title and waits always present, null when unset), so `history` prints
+  `add request=…; title=null; waits=none; route=…; owner=…; source=…; state=…; corrects=null; received=…` for an add
+  with neither.
+- Title and waits text are stored `strip()`ped, and the 40-character limit counts the stripped title.
+- Refusal precedence for `--waits`: a bad kind gives only the kind line; else three or more values give only the
+  `one text at most` line; else `none` with a text gives only the `none takes no text` line.
 - An add event with no `title` key (every
   event written before this change) loads as `title` None; every item loads with `waits` None.
 - `update` takes `--title <text>` and `--waits KIND [TEXT]` (`nargs="+"`, metavar `KIND [TEXT]`). The update event
@@ -48,7 +56,12 @@ Tests:     add to the existing cases in `test_intake.py`, following its `IntakeC
 - `Writing.test_title_and_waits_round_trip` — add with `--title`, update `--title`, `--waits review`, `--waits answer
   "which look"`, `--waits none`; then add with `--waits input "sign in"` and close it; after each, `show --json`'s item fields equal
   the expected values above. A row in `test_refusals` for `add --waits none`.
-- rows added to `Writing.test_refusals` for each refusal line above, and the extended "needs at least one" line.
+- rows added to `Writing.test_refusals` for each refusal line above, and the extended "needs at least one" line;
+  boundary rows: a 40-character title accepted, 41 refused, 40 characters plus surrounding spaces accepted and stored
+  trimmed; `--waits none x` and `--waits answer a b` each give exactly their one line.
+- `add` with no `--title` and no `--waits` writes `"title": null, "waits": null` in its event (in
+  `test_event_fields`).
+- `Reading.test_history_and_ledgers_text`: its exact add line gains `title=null; waits=none` per the key order above.
 - rows added to `Writing.test_input_errors` only if argparse rejects a case first (none expected).
 - `Writing.test_event_fields`: the add event holds `title`; the update event holds `waits` as written.
 - `Reading.test_show_table`: the header and a row with `answer: which look` in the Waits cell.

@@ -10,14 +10,19 @@ Files:     modify `docs/features/managers/design.md` · modify `docs/features/ma
            `docs/features/workflow/design.md` · modify `docs/features/feature-contributions/design.md` · modify
            `agent-plugin/skills/managing-workers/SKILL.md` · modify `README.md` (only if a line is stale)
 Files (ai): modify `wigley-agents/tools/intake/README.md`
+Files (either repo): modify any other doc the leftovers grep names that describes this feature (added to the commit's
+           pathspec by name)
 Decisions:
 - Check each doc written ahead (plan.md § Docs written ahead) line by line against the committed code: every flag,
   refusal wording, column, field name, summary text and group title. Fix every stale line in place.
 - Grep both repos' docs for leftovers of the old surface: `N open`, `<n> open` (as the initiatives or card count),
-  `base.open`, `not started`, `No initiatives`, `small-caps`, and fix each that describes this feature.
+  `base.open`, `stage, open`, `not started`, `No initiatives`, `small-caps`, and fix each that describes this feature.
+  The grep leaves out `plan-initiatives-needs-you/`, and for `not started` also every `Status:` line.
 - `mock.md` § Initiatives section: its values match the built CSS.
-- Commit the app docs in the app worktree and the intake README in the `ai` worktree, each by pathspec.
-Done when: no stale line remains; both commits made.
+- Commit the app docs in the app worktree and the intake README in the `ai` worktree, each by pathspec. Then run
+  `wigley-push /Users/jonathonwigley/Documents/.worktrees/ai-initiatives-needs-you` (standing approval,
+  `WigleyRepos.md` § Commit and push): it lands task 01 and this commit together.
+Done when: no stale line remains; both commits made; the `ai` branch is pushed to `main`.
 Commit:    one commit per repo.
 
 ## Proof

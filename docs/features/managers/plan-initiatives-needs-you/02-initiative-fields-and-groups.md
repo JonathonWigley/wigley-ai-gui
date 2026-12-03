@@ -8,7 +8,9 @@ Plan: [plan.md](plan.md)
 
 Files:     modify `src/plugins/managers/contract.ts` · modify `src/plugins/managers/main/intake-state.ts` · test
            `src/plugins/managers/main/intake-state.test.ts` · modify `src/plugins/managers/page/initiatives-model.ts` ·
-           test `src/plugins/managers/page/initiatives-model.test.ts`
+           test `src/plugins/managers/page/initiatives-model.test.ts` · test
+           `src/plugins/managers/main/initiatives-watch.test.ts` (its `initiative(id)` helper gains `title: null, waits:
+           null`)
 Consumes:  the JSON item shape in plan.md § File Structure (task 01 writes it; this task reads it from its spec)
 Produces:
 - in `contract.ts`: `export type InitiativeWaitsKind = 'answer' | 'review' | 'input';`,
@@ -23,7 +25,9 @@ Decisions:
 - `readItem` (intake-state.ts): `title` missing or null → null; a string → itself, `''` → null; any other type skips
   the item (`items.<n>.title is not a string or null`). `waits` missing or null → null; an object whose `kind` is one
   of the three words and whose `text` is missing, null or a string → `{ kind, text }`, with `''` text as null; any
-  other value skips the item (`items.<n>.waits is not …`, worded like the existing reasons through `unread`). The
+  other value skips the item, with these reasons through `unread`: `items.<n>.title is not a string or null`,
+  `items.<n>.waits is not an object or null`, `items.<n>.waits.kind is not one of answer, review, input`,
+  `items.<n>.waits.text is not a string or null`. The
   doc comment on `readLedgerShow` names both fields.
 - `initiativesModel`: `groups` in the order answer, review, input, each holding the entries of the initiatives that
   `needsYou` with that kind, in ledger order, each with its `workerRowIds` as today; a kind with none is left out.
@@ -40,7 +44,8 @@ Tests:
   → skipped, waits a string → skipped, both fields missing → null.
 - `initiatives-model.test.ts`: the existing split test rewritten to the groups shape with the GIVEN above; a case
   with no initiative needing you gives `groups: []`; worker matching by owner kept as an existing row.
-- `needsYou` and `needYouCount`: a table in `initiatives-model.test.ts` (open × waits, parked × waits, done × waits)
+- `needsYou` and `needYouCount`: a table in `initiatives-model.test.ts` (each of new, routed, in progress, parked, done, dropped, with and without waits; true only for the three open
+  states with waits)
   — no new test file.
 Done when: `npm run typecheck` passes for these files' own errors (other tasks' files may not compile until wave 2
 lands); the test gate runs the tests above.

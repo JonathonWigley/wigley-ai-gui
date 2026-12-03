@@ -36,7 +36,7 @@ Each re-run by `wigley:make` before the first subagent:
 - `ai` docs ahead are on branch `plan/initiatives-needs-you` of the `ai` clone at `23da548ed`, based on
   `origin/main` `1122c5500`, in worktree `/Users/jonathonwigley/Documents/.worktrees/ai-initiatives-needs-you`:
   `git -C /Users/jonathonwigley/Documents/ai log --oneline -2 plan/initiatives-needs-you`. Task 01 works on this branch;
-  `wigley-push` on that worktree lands it.
+  task 05 runs `wigley-push` on that worktree once its README commit is in, landing 01 and 05 together.
 - `FlowBase.open` is read only where the File Structure lists (measured at plan time, re-verify):
   `grep -rn "base.open\|base\.open" src --include='*.ts'` in the app worktree lists `workflow/contract.ts`,
   `workflow/declared/templates.ts` and `templates.test.ts`; `tsc` finds every `open:` literal of a `FlowBase`.
@@ -119,9 +119,11 @@ App repo (`/Users/jonathonwigley/Documents/wigley-ai-gui`, run from its worktree
 - modify `src/plugins/managers/page/demo-steps.ts`, test `demo-steps.test.ts` — sample initiatives with titles and
   waits.
 - modify `src/plugins/managers/main/manager-flow.ts`, tests `manager-flow.test.ts`, `main/start.test.ts`.
-- modify `src/plugins/workflow/contract.ts`, `declared/templates.ts`, `page/demo-steps.ts`, and the tests holding a
+- modify `src/plugins/managers/main/initiatives-watch.test.ts` — its `Initiative` helper.
+- modify `src/plugins/workflow/contract.ts`, `declared/templates.ts`, `page/demo-steps.ts`, `page/start.ts`, and the tests holding a
   `FlowBase` literal: `flow.test.ts`, `page/workflow-view.test.ts`, `page/demo-steps.test.ts`,
   `declared/templates.test.ts`, `declared/checklist-hook.test.ts`, `main/start.test.ts`, `main/flow-store.test.ts`.
+- modify `src/plugins/managers/manifest.ts` — comments that name the open count.
 - modify `CHANGELOG.md` (Unreleased).
 
 `ai` repo (`/Users/jonathonwigley/Documents/.worktrees/ai-initiatives-needs-you`):
