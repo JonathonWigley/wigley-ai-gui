@@ -9,7 +9,7 @@ changes for the user.
 ### Added
 
 - A manager sends a worker's look back with `send_back_round` when its critic finds the render misses the reference: you never see the failed render, and the worker renders again against the checklist and reference paths, at most twice per look.
-- A worker's form hand-off names every image its items show, by path, marked reference or render, and each look sign-off with its send-backs used.
+- A worker's form hand-off names each image its items show in their summary, context or finding text, by path, marked reference or render, and each look sign-off with its send-backs used.
 
 ### Changed
 

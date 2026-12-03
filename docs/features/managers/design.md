@@ -219,10 +219,13 @@ row shows it. The demo step's managers are not chat-only.
   The row mark (`Form from …`, `answer`) follows the same order.
 - **The review hold**: a round from a worker whose route `reviews`, while the manager's process runs, does not show.
   Forms sends the manager a chat message — into its running turn, else queued — naming the worker, the round id,
-  each item with its recommendation (or the saved file's path, for a long form), an `Images:` block naming every image
-  the items show by absolute path, each marked `reference` or `render`, a `Looks:` block naming each look item's
-  sign-off choice and send-backs used, the `before-user` hook lines and the tools to call next. The images go as
-  paths, not image blocks, so they cost the manager nothing until its critic reads them. A manager that is not
+  each item with its recommendation (or the saved file's path, for a long form), an `Images:` block naming each image
+  the items show by absolute path in a question's summary or context, a finding's text or a notice's context, each
+  marked `reference` or `render`, a `Looks:` block naming each look item's sign-off choice and send-backs used, the
+  `before-user` hook lines and the tools to call next. The images go as paths, not image blocks, so they cost the
+  manager nothing until its critic reads them. For a round with a look item, the message waits until the verdict
+  store's read of each look's send-back count settles; a read that fails is logged and counts 0. The `after-user`
+  message reads no count. A manager that is not
   running, or that has no chat profile, gets the form shown at once, with no message. A route change (a link ending, the manager's process
   ending) shows each held form where the new route says.
 - **Held until reviewed**: a held round stays held until the manager calls `pass_round`, `send_back_round` or
@@ -236,8 +239,9 @@ row shows it. The demo step's managers are not chat-only.
   manager's turn that took the message in (`docs/features/agent-chat/design.md` § Chat plugin, Turn numbers). Each
   entry of the `forms.held` slot records it as `handedOffTurn`, null until a turn takes the hand-off in. When a
   manager's turn ends and leaves held forms it took in unreviewed, the managers plugin sends the manager one message:
-  `Worker forms wait for your review: <list>. Review each with pass_round or answer_round (before the user) or
-  release_round or return_round (after the user). This reminder comes once per form.`, each entry of `<list>` being
+  `Worker forms wait for your review: <list>. Review each with pass_round, send_back_round or answer_round (before
+  the user) or release_round or return_round (after the user); a form holding a look sign-off takes pass_round or
+  send_back_round with the look critic's verdict, never answer_round. This reminder comes once per form.`, each entry of `<list>` being
   `"<heading>" from <worker title> (round_id <id>)`, joined with `; `. A form is named again only after it left
   `forms.held` and came back, after its reminder failed to send, or when its hold moved to another manager; a turn end with no newly unreviewed hold sends nothing.
 - **The Allow prompt is never held**: a risky command's Allow prompt from a worker shows in the manager's popup

@@ -19,7 +19,11 @@ Checks (each in a drive run, `.agents/skills/drive/SKILL.md`, from this worktree
    holds the `rework` record; the store gains a `send_back` line.
 3. Expected — a third look form after two send-backs: `send_back_round` is refused with its pinned text;
    `pass_round` with the fail verdict shows the form, and its card shows the fail verdict line with the checklist
-   list, matching the signed-off render (`today.png`/`verdict-fail.png` named in the Run log's first ruling).
+   list. Render the built card at the sign-off size: a 2292×1329 window at 2× pixels, 4584×2658 with html zoom 2,
+   cropped to `.ui-card.item.question`. Compare it with the renders the user signed off at plan time, in this plan
+   folder: `renders/verdict-fail.png` for this card, and `renders/verdict-pass.png` and `renders/today.png` for a
+   pass card and a card with no verdict (render those two the same way, from a pass and from a form with no look).
+   Name each difference in the Run log.
 4. Expected — `pass_round` with no `looks` on a look form is refused; `answer_round` on a look form is refused.
 Dropped: the store's line shape and the count (pinned by task 03's tests); the rationale text (task 05's tests).
 Done when: each check's capture or log line is read and named in the Run log.

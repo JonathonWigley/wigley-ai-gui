@@ -13,6 +13,7 @@ Files:
 - modify `src/plugins/forms/main/kinds/question/question-format.ts`
 - modify `src/plugins/forms/main/kinds/finding/finding-format.ts`
 - modify `src/plugins/forms/main/kinds/notice/notice-format.ts`
+- modify `src/plugins/forms/main/round.ts`
 - modify `src/plugins/forms/main/forms-tools.golden.txt`
 - test `src/plugins/forms/main/kinds/question/question-format.test.ts`
 - test `src/plugins/forms/main/round.test.ts`
@@ -35,11 +36,12 @@ Produces:
   `src/plugins/forms/main/kinds/question/question-format.ts` — the item's `look` when `kind` is the built-in question
   kind (`kind.spec.id === BUILT_IN_KIND_SPECS.question.id`) and the question carries one, else null
 - `images` implemented on `questionKind`, `findingKind` and `noticeKind`
+- `parseRound` refuses two look questions with one title (05 and 06 key send-backs by title and rely on this)
 
 Decisions:
 - **`MainItemKind.images` takes `homeDir`.** The plan named `images(item)`; a kind is a module constant with no home
   folder, and `markdownImages` expands `~`, so the member takes the home the caller has (05 and 06 pass
-  `services.homeDir`). Listed as a plan conflict in the report.
+  `services.homeDir`). plan.md names it `images(item, homeDir)` too.
 - **`MarkdownImage` lives in `contract.ts`**, not `images.ts`, since `MainItemKind` names it and the contract imports no
   main code.
 - **`markdownImages` mirrors `agent-plugin/scripts/look-checks/looks.py` `_images`**: the same two patterns, ported
@@ -47,7 +49,10 @@ Decisions:
   and `HTML_IMAGE` (the `<img\b` pattern with its two lookaheads and `(?<![\w-])` lookbehinds, case-insensitive; an
   `<img>` with no `alt` reads alt `''`). Results in text order by match start, markdown and `<img>` merged. The raw path
   is trimmed. `~` alone and a path starting `~/` expand against `homeDir` with `node:path` `join`; a `~user` path does
-  not expand. A path that is then not absolute (`node:path` `isAbsolute`) is dropped — a relative path, an `http:` or
+  not expand. This is the one change from `_images`, and it is deliberate: `os.path.expanduser` there expands
+  `~user/x.png` when that user exists, so the hook counts an image that the app drops. The harm is small, because a
+  form names the agent's own home as `~/` or in full, never as `~user`. Both readers keep every other rule the same.
+  A path that is then not absolute (`node:path` `isAbsolute`) is dropped — a relative path, an `http:` or
   `data:` URL. With `homeDir` null, a `~` or `~/` path is kept as written and kept in the list (the parse-time check
   below has no home and only counts). `isReference`: the alt text, leading whitespace dropped and lower-cased, starts
   with `reference` or `mock` (looks.py `REFERENCE_PREFIXES`).
@@ -70,6 +75,23 @@ Decisions:
     `Show the reference as an image whose alt text starts with "Reference" or "Mock", and each render as another image, both by absolute path: ![Reference](/abs/ref.png) ![Render](/abs/render.png).`
   The checks run in that order, after `approves` is parsed. The image check reads text only, never the disk, so a
   saved round re-parses the same (the look-checks hook keeps the disk checks).
+- **The image check counts markdown and `<img>` images only.** An html mock with a `<!-- Mock` comment and no image
+  is not a reference for a look question. The look-checks hook still accepts that html mock for a `design` question
+  with no `look` field. The forms skill (a doc written ahead) says that a look question shows its reference as an
+  image.
+- **Two look questions with one title.** Send-backs and the store's `look` key use the question's title, so two look
+  questions in one form need two titles. `parseRound` (`round.ts`) checks this after the item-count check. It walks
+  the round's questions in order. For each question whose `lookOf` is not null, it compares the parsed `title` with
+  the titles of the earlier look questions. The first repeat throws a `RoundError` at the repeat's item path
+  (`{ at: 'item', kind: BUILT_IN_KIND_SPECS.question.id, number: n }`), verbatim:
+  problem `` `has the same title as look question ${first}, ${JSON.stringify(title)}; each look question in one form needs its own title.` ``
+  detail `Send-backs are counted by look title, so give each look question its own title.`
+  `${first}` is the 1-based number of the earlier question. A question without `look` can have the same title as a
+  look question. `round.ts` imports `lookOf` from `kinds/question/question-format.ts`; that file imports nothing from
+  `round.ts`, so no import cycle occurs.
+- **`lookOf`** reads `look` only from an item of the built-in question kind. A question without `look`, a finding, a
+  notice and an item of a registered kind (also one with a `look` key) each give null. 05's guard and 06's hand-off
+  lines depend on these null cases.
 - **Fingerprint**: `look` joins `fingerprintContent` only when sent, as `{ look: { sign_off } }`, after
   `settle_audit`, so a question without it hashes as before and `pass_round`'s re-parse (`reviewedItem` in `round.ts`)
   keeps the look.
@@ -98,10 +120,17 @@ Tests:
   finding's from `finding` only (none from impact or proof), the notice's from `context` only (none from title).
 - `question-format.test.ts`: a row `look` added to the table `reads each optional field as sent, and leaves it off when
   not sent: $case` (its question fixture gains the two images); a new `it.each` table `refuses a look with $case,
-  naming the fix`, a row per refusal above, each asserting the exact refusal text through `parseError`; and a row in the
-  image-count table for a reference in the summary with the render in the context, accepted.
+  naming the fix`, a row per refusal above, each asserting the exact refusal text through `parseError`. The accepted
+  case (a reference in the summary, the render in the context) is the `look` row of the optional-field table: its
+  fixture puts the Reference image in `summary` and the render in `context`.
+- `question-format.test.ts`, a new `it.each` table `lookOf_ReadsOnlyABuiltInQuestionsLook: $case`, rows: a question
+  with `look: { sign_off: 1 }` → `{ sign_off: 1 }`; a question without `look` → null; a finding → null; a notice →
+  null; an item of `pollKind` (`kinds/poll-kind.test-support.ts`) that carries a `look` key → null.
 - `round.test.ts`: a look question added to the items `fingerprintContent_ParsesBackToTheItem` iterates, so a look
   that drops out of `fingerprintContent` fails it.
+- `round.test.ts`, in `describe('parseRound')`, a new `it.each` table `parseRound_LookTitles: $case`, rows: two look
+  questions with one title → the exact refusal above at question 2; two look questions with two titles → parses; a
+  look question and a question without `look` with one title → parses.
 - `forms-tools.golden.txt` regenerated with `npm test -- src/plugins/forms/main/mcp-wording.test.ts -u`; its diff holds
   only the `look` schema entry.
 

@@ -33,23 +33,32 @@ Decisions:
     `images` contributes no line.
   - `Looks:` then, per look question (`lookOf` not null), in question order:
     `` `- question ${n} "${title}": sign off is choice ${look.sign_off}; send-backs used ${used} of ${MAX_SEND_BACKS}. Record the critic's verdict in pass_round or send_back_round looks.` ``
-    `used` from `sendBacksUsed.get(title) ?? 0`.
+    `used` from `sendBacksUsed.get(title) ?? 0` (03 caps each count at `MAX_SEND_BACKS`). The map is keyed by title;
+    this is safe because 01's `parseRound` refuses two look questions with one title.
 - **The Next line** of a round holding a look question names the tools that take a verdict, since `answer_round`
   refuses it (05):
   `` `Next: call ${ROUND_PASS_TOOL} or ${ROUND_SEND_BACK_TOOL} with round_id ${id}, with the look critic's verdict for each look in looks.` ``
   Any other round keeps today's line.
 - **The length cap** (`HAND_OFF_MAX_POINTS`, 4000) still picks the full form or the pointer form. When the pointer form
-  still passes it, image lines of items that are not look questions are dropped from the end of the `Images:` block,
-  whole, until it fits, and one line takes their place:
+  still passes it, the `Images:` block is cut as follows:
+  1. Drop the last image line that belongs to an item that is not a look question. Look lines between non-look lines
+     stay where they are.
+  2. Measure the whole message with the replacement line below at the end of the `Images:` block (its length counts).
+  3. Repeat 1 and 2 while the message is over 4000 code points and a non-look line is left.
+  When at least one line was dropped, write the replacement line as the last line of the `Images:` block:
   `` `- ${count} more item${count === 1 ? '' : 's'} with images: read them in the saved round ${hand.savedPath}.` ``
+  `count` is the number of lines dropped (one line per item). When no line was dropped, write no replacement line.
   The look questions' image lines and the `Looks:` block are never cut, since the critic judges from them: a hand-off
   whose look lines alone pass the cap is sent over it.
-- **The hold waits for the counts.** `holdAt` still writes the `held` entry and its `Hold` at once. For a round holding a
-  look question, the hand-off text is built once every look's `sendBacksOf(ownerSessionId, title)` settles, and sent
-  only when the hold is still the same (`holds.get(formId) === hold`); a round with no look question builds and sends
-  at once, as today. A count read that rejects logs
-  `` `look verdicts not read for the hand-off of ${formId}: ${errorText(error)}` `` and counts 0. The after-user
-  hand-off (`answersHandOffText`) is unchanged.
+- **The hold waits for the counts, at the before-user stop only.** `holdAt` still writes the `held` entry and its
+  `Hold` at once. For a before-user round (`heldRound`) holding a look question, the hand-off text is built once one
+  `Promise.all` over every look's `sendBacksOf(ownerSessionId, title)` settles, and sent only when the hold is still
+  the same (`holds.get(formId) === hold`); a round with no look question builds and sends at once, as today. A count
+  read that rejects logs `` `look verdicts not read for the hand-off of ${formId}: ${errorText(error)}` `` and counts
+  0; the other looks keep their counts. The wait has no time bound: the store read is a local file read behind 03's
+  serial queue, and a manager process stop still releases the hold. The after-user stop (`answersHeld`) reads no
+  count: it passes an empty `sendBacksUsed` map and sends at once, since `answersHandOffText` writes no `Looks:`
+  block. The after-user hand-off text is unchanged.
 - **Wiring** (`start.ts`): `createReviewHold` gets `homeDir: services.homeDir` and
   `sendBacksOf: (row, look) => lookVerdicts.sendBacksOf(row, look)`, `lookVerdicts` being the store 05 builds in
   `createForms` beside the saved-round store, above the hold.
@@ -67,14 +76,20 @@ GIVEN a look round whose hold ends before the count read settles WHEN the read s
 Tests:
 - `review.test.ts`, rows added to `handOffText_Round_WritesEachItem: $case`: a look question with a reference and two
   renders plus a finding and a notice with one image each (the whole message, line by line); a round with no images (no
-  `Images:` or `Looks:` line, today's Next line); a plugin-kind item with no title.
+  `Images:` or `Looks:` line, today's Next line); a plugin-kind item with no title; two look questions with different
+  titles and counts 0 and 1 (each `Looks:` line its own count); a look question with no entry in `sendBacksUsed`
+  (`used 0`).
 - `review.test.ts`, `handOffText_Over4000_PointsToTheSavedRound` extended: the pointer form still carries both blocks.
-- `review.test.ts`, `handOffText_ImageBlockOverCap_CutsNonLookLines` — the pointer form over the cap drops non-look
-  image lines from the end, writes the `more items` line, keeps every look line, and comes in at or under 4000 code
-  points.
+- `review.test.ts`, `handOffText_ImageBlockOverCap_CutsNonLookLines` — a pointer form over the cap with a look line
+  between two non-look lines: the test asserts the whole message. The last non-look lines go first, the look line
+  stays in place, the `more items` line is last in the `Images:` block with the dropped count, and the message is at
+  or under 4000 code points.
 - `review.test.ts`, in `describe('createReviewHold')`: `hold_LookRound_WaitsForTheCountThenSends` (a deferred
   `sendBacksOf`: nothing sent before it resolves; the text then holds `send-backs used 1 of 2`);
-  `hold_LookRoundEndsBeforeTheCount_SendsNothing`; `hold_CountReadFails_LogsAndCountsZero` (the exact log line).
+  `hold_LookRoundEndsBeforeTheCount_SendsNothing`; `hold_CountReadFails_LogsAndCountsZero` (the exact log line);
+  `hold_LookRoundMovesBeforeTheCount_OnlyTheNewHoldSends` (the route moves the hold to another session while the
+  first read is pending: the first hold's text is never sent, and the new hold sends one hand-off);
+  `hold_AfterUser_SendsAtOnce` (an after-user hold of a look round calls no `sendBacksOf` and sends at once).
 - `start.test.ts`, `heldRound_RunningPresenter_SendsHandOffAndShowsNothing` keeps passing unchanged (a round with no
   look still sends at once).
 

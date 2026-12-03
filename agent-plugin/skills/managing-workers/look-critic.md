@@ -75,7 +75,8 @@ also counts the send-backs, so the count survives a compaction.
 
 The app is the one writer of the record. Each `looks` entry of an accepted `pass_round` or `send_back_round` call adds
 one line to `~/.agents/wigley-forms/look-verdicts.jsonl`: `at`, `round`, `worker`, `worker_row`, `look` (the item's
-title), `verdict`, `regions` and `action` (`pass` from `pass_round`, `send_back` from `send_back_round`). A line with no
+title), `verdict`, `regions` and `action` (`send_back` for a fail entry of a `send_back_round` call, `pass` for every
+other entry). A line with no
 `action`, written before the field existed, reads as `pass`. The send-backs of a look are the fail lines with action
 `send_back` for that worker row and look title, across rounds; the hand-off's Looks line shows the count, and two is
 the most. A title reused by a worker in another session starts again at 0.
@@ -90,7 +91,8 @@ base directory. It reports only the last verdict for each round and look, one li
   changed, so this agrees with a critic fail
 - `rework`: the manager sent the round back with `send_back_round`, so the user never saw it
 - `reviewer`: the manager or an auto answer answered the item, so it says nothing of the user
-- `open`: the round is unanswered, its file is missing, or the item has no answer or is marked not applicable
+- `open`: the round is unanswered, its file is missing, the item has no answer, is marked not applicable or has
+  neither a choice nor notes, or the question has no `look` field
 
 The last line reads `agreed <n> of <m> answered · open <o> · reviewer <r> · rework <w> · skipped lines <s>`. `<m>`
 counts the `approved` and `changes asked` lines. `<n>` counts the lines where the critic passed and the user approved,

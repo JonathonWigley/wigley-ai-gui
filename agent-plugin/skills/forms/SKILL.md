@@ -73,16 +73,18 @@ on the card. Each field reads naturally after the one above it.
     one exists. People pick a look by seeing it. Build each mock per the `visuals` skill's Mocking a decision.
   - A question that asks the user to **sign off a look** built in the run shows the reference beside each render:
     the artist's screen, the reference image, or the layout mock drawn from it, as an image whose alt text starts
-    with `Reference` or `Mock` (`![Reference: shop popup](/abs/ref.png)`), or as an html mock holding an
-    html comment that starts `<!-- Mock`. A render alone gives
+    with `Reference` or `Mock` (`![Reference: shop popup](/abs/ref.png)`). A layout mock drawn in html is saved as
+    an image first: a look sign-off counts only images. (A `design` question with no `look` field may show an html
+    mock holding an html comment that starts `<!-- Mock` instead.) A render alone gives
     the user nothing to judge it against. Game UI is shown as the whole screen once and a readable crop of each
     region; app UI as the element cropped tight, captured at the live app's window size (`visuals` skill, Mocking a
     decision). The plugin's `ask_round` hook refuses a `design` question whose images include no reference or mock,
     and an image that is missing, blank, tiny, older than the session or mostly empty margin.
   - A look sign-off carries `look: { sign_off: <choice number> }`, the 1-based choice that approves the look. The
     field tells a manager to run its look critic before the user sees the form, and tells the critic's record which
-    pick is the approval. The app refuses a look question that shows no reference or mock image beside a render, or
-    whose `sign_off` names no choice.
+    pick is the approval. The app refuses a look question that shows no reference or mock image, or no render image,
+    in its summary and context; whose `sign_off` names no choice, or a choice that approves an action; or whose title
+    another look question in the same form has, since send-backs are counted by title.
   - Any other question adds a visual only when it is about a shape: a flow, or a structure prose would need a
     paragraph to describe.
   - A question weighing options may carry a decision lens in its `context` instead (`explain` skill), its tabs in

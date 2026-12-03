@@ -175,7 +175,8 @@ Looks:
 - question 1 "Shop popup": sign off is choice 1; send-backs used 0 of 2. Record the critic's verdict in pass_round or send_back_round looks.
 ```
 
-- **Images** names every image an item shows, by absolute path, each marked `reference` (alt text starting
+- **Images** names each image an item shows by absolute path in a question's summary or context, a finding's text
+  or a notice's context, each marked `reference` (alt text starting
   `Reference` or `Mock`) or `render`. The message carries paths, not the images: read an image only when you need to
   see it.
 - **Looks** names each look sign-off: the choice that signs it off and the send-backs used so far.
@@ -213,7 +214,8 @@ carries. A look item is a question with a `look` field; the hand-off's Looks blo
    an optional `note` for the worker. The form ends unanswered and the user never sees it. The worker's `ask_round`
    returns the checklist and reference paths of each failed item, and the worker renders again and asks again; its
    next hand-off counts one more send-back. The tool carries everything the worker needs, so no chatroom post goes
-   with it.
+   with it. When one failing look has used its two send-backs and another has not, send the form back: it goes back
+   whole, and the spent look's count stays at two.
 5. **fail, send-backs used 2**: call `pass_round` with the fail verdict in `looks`. The app adds the verdict line and
    its checklist to the item's rationale, and the user judges the render with the critic's view of it.
 

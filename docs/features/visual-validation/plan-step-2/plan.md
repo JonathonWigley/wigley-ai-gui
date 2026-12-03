@@ -26,14 +26,15 @@ A form marks a look sign-off with a structured question field, `look: { sign_off
 Systems touched, all in the app repo unless named:
 
 - **forms plugin, main** (`src/plugins/forms/main/`): the question kind's `look` field and its validation; a shared
-  markdown image reader; each built-in kind's `images(item)`; the verdict store module over
+  markdown image reader; each built-in kind's `images(item, homeDir)`; the verdict store module over
   `~/.agents/wigley-forms/look-verdicts.jsonl`; the review tools (`pass_round` guard and `looks` argument,
   `send_back_round`, `answer_round` refusal); the hand-off text's image and look lines; tool definitions and wording.
 - **shared agent-forms service** (`src/shared/agent-forms/`, `src/contracts/agent-forms.ts`): a third end kind,
   `rework`, reached only through a new `AgentFormHolds.sendBack`; the saved file's `rework` record.
 - **agent plugin scripts**: `look-critic/record.py` loses `verdict` (the app writes the store) and classifies the
   user's answer by `look.sign_off`.
-- **managers plugin**: the worker note's text (`worker-note.ts`).
+- **managers plugin**: the worker note's text (`worker-note.ts`); the review reminder and the Answers forms switch
+  lines name `send_back_round` (`review-reminder.ts`, `hooks.ts`).
 - **ai repo**: `wigley-ai-marketplace/plugins/wigley/skills/unity-playtest/SKILL.md` line on sign-off choices.
 
 ## Preconditions
@@ -85,7 +86,8 @@ Committed on `visual-validation-2` in 287f06523 before the hand-off, each descri
 
 ```
 worker ask_round(question with look: {sign_off: 1}, render + Reference images)
-  │  app validation: a look question shows ≥1 Reference/Mock image and ≥1 render image, sign_off in range
+  │  app validation: a look question shows ≥1 Reference/Mock image and ≥1 render image, sign_off in range and
+  │  approving no action, no two look questions with one title
   ▼
 review hold → manager hand-off message
   "A form from "<worker>" (row <id>) waits …"
@@ -137,7 +139,8 @@ Decided notices (shown to Work Harness, standing):
   look-checks hook keeps its `kind: design` reference gate and pixel checks unchanged.
 - The verdict reaches the user as a line the app appends to the look item's rationale, in the shown round only (the
   saved `args` keep the worker's text). No new control; the wording and look are signed off once by a render with the
-  plan hand-off.
+  plan hand-off: the crops in `renders/` in this plan folder (`today.png`, `verdict-pass.png`, `verdict-fail.png`),
+  which task 09 compares with the built card.
 - Out of scope, as follow-ups: the stub's G9 (plan-ready hold) and V4 (reference paths in `start_session` and
   `set_worker_rules`; the popup drawing reference beside render); step 1's follow-up "one per-session state helper for
   look-checks and recall" (step 2 leaves look-checks' state untouched).
@@ -150,7 +153,9 @@ Decided notices (shown to Work Harness, standing):
   owner's title as `ownerTitle` reads it), `worker_row` (the owner session id: the app row id), `look` (the
   question's title), `verdict` (`pass` | `fail`), `regions` (the critic's REGIONS line as sent), `action` (`pass` |
   `send_back`). Step 1's lines have no `action`; readers treat a missing `action` as `pass`.
-- Send-back cap: `MAX_SEND_BACKS = 2`.
+- Send-back cap: `MAX_SEND_BACKS = 2`. `sendBacksOf` returns `Math.min(count, MAX_SEND_BACKS)`, so a look's count never
+  reads above 2. A form with one failing look at the cap and another below it goes back whole; each failing look
+  gets a `send_back` line.
 - Verdict lines appended to the shown rationale, after one blank line (`\n\n`):
   - pass: `**Look critic:** pass — <regions>`
   - fail with send-backs spent: `**Look critic:** fail after 2 send-backs — <regions>` then, one per line,
@@ -163,18 +168,19 @@ Decided notices (shown to Work Harness, standing):
   Both blocks sit after the items (or the saved-file pointer) and before the hook lines; a block with no entries is
   left out.
 - `looks` argument entry: `{ index: number (1-based question index), verdict: 'pass' | 'fail', regions: string,
-  checklist: string[] }`; `checklist` required non-empty on `fail`, ignored on `pass`.
+  checklist: string[] }`; `checklist` required non-empty on `fail`, ignored on `pass`; `regions` refused when blank
+  after the leading `REGIONS:` is removed.
 - `rework` payload field: `{ items: [{ index, title, checklist: string[], references: string[] }], note: string |
-  null, send_backs: { used: number, of: 2 } }`, `items` holding only the fail entries; `used` the highest per-look
-  count after this send-back.
+  null, send_backs: { used: number, of: 2 } }`, `items` holding only the fail entries; `used` the highest of
+  `min(count + 1, 2)` over the failing looks.
 
 ## File Structure
 
 New:
 
 - `src/plugins/forms/main/images.ts` — `markdownImages(text, homeDir)`: the absolute-path images in markdown and
-  `<img>` tags, with `isReference`; mirrors `agent-plugin/scripts/look-checks/looks.py` `_images`. One reader for the
-  kinds and the hand-off.
+  `<img>` tags, with `isReference`; mirrors `agent-plugin/scripts/look-checks/looks.py` `_images` except that a
+  `~user` path does not expand (task 01). One reader for the kinds' `images(item, homeDir)` and the hand-off.
 - `src/plugins/forms/main/look-verdicts.ts` — the verdict store: `appendVerdicts`, `sendBacksOf(workerRow, look)`, over
   `services.files`. One writer of the store.
 - tests beside each.
@@ -183,7 +189,8 @@ Modified: `src/contracts/agent-forms.ts`, `src/shared/agent-forms/form-service.t
 `memory-form-store.ts`; `src/plugins/forms/contract.ts`; `kinds/question/question-format.ts`,
 `kinds/finding/finding-format.ts`, `kinds/notice/notice-format.ts`; `round.ts`; `review.ts`; `review-tools.ts`;
 `mcp-wording.ts`; `tool-definitions.ts`; `forms-tools.golden.txt`; `start.ts`;
-`src/plugins/managers/main/worker-note.ts`; `agent-plugin/scripts/look-critic/record.py` and its test.
+`src/plugins/managers/main/worker-note.ts`, `review-reminder.ts`, `hooks.ts`;
+`agent-plugin/scripts/look-critic/record.py` and its test.
 
 Boundary rules: the shared agent-forms service names no round, look or verdict — it ends a held form `rework` with
 an opaque payload field the form type builds. Only the forms plugin reads the store. No new view, layout or key.

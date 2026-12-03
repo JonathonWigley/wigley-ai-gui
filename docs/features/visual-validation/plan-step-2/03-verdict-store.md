@@ -34,6 +34,11 @@ Decisions:
   is skipped. A line counts when `worker_row === workerRow`, `look === look`, `verdict === 'fail'` and its `action` is
   `'send_back'`; a line with no `action` reads as `pass` (step 1's lines), so it never counts. Values are compared as
   strings exactly as stored.
+- **The count is capped.** `sendBacksOf` returns `Math.min(count, MAX_SEND_BACKS)`. A form with two failing looks, one
+  at the cap and one below it, goes back whole (05), so the spent look gains a third `send_back` line. The cap keeps
+  its count at 2 everywhere: 05's guard and `used`, and 06's `Looks:` line.
+- **A line that is valid JSON but not an object** (`null`, `[1]`, `"x"`, `3`) is skipped like a line that is not JSON.
+  Check the parsed value is a non-null, non-array object before any property read.
 - **The cap's value** lives here as `MAX_SEND_BACKS`; 05's guard and texts and 06's hand-off line read it.
 
 GIVEN an empty store WHEN `sendBacksOf('row-1', 'Shop popup')` runs THEN it resolves 0
@@ -46,9 +51,13 @@ Tests (`look-verdicts.test.ts`, over `createMemoryFiles`):
 - `appendVerdicts_WritesOneJsonLinePerVerdict` — the file text equals the expected lines exactly, keys in the pinned
   order, one trailing newline each; an empty list leaves no file.
 - `sendBacksOf_CountsOnlySendBackFails: $case` — table: missing file → 0; another row's line; another look's line; a
-  fail with no `action`; a fail with `action: 'pass'`; a pass with `action: 'send_back'`; a malformed line and a blank
-  line between two counted lines → 2.
+  fail with no `action`; a fail with `action: 'pass'`; a pass with `action: 'send_back'`; a line that is not JSON, a
+  `null` line, a `[1]` line and a blank line between two counted lines → 2; three counted lines → 2 (the cap).
 - `appendVerdicts_TwoCallsUnawaited_KeepCallOrder` — the second call's lines follow the first's.
+- `sendBacksOf_StartedAfterAppend_SeesTheLines` — start `appendVerdicts` with one counted line, then start
+  `sendBacksOf` without awaiting the append: it resolves 1.
+- `appendVerdicts_Rejects_NextCallStillWrites` — a files double whose first `append` rejects: that call rejects with
+  the error; a second `appendVerdicts` writes its lines, and a later `sendBacksOf` counts them.
 - `sendBacksOf_ReadFails_Rejects` — a files fake whose `read` rejects with a non-missing error: the promise rejects
   with that error.
 

@@ -100,6 +100,14 @@ type gains a `reworkPayload` returning `{ outcome: 'rework', rework, formId }`):
   a second collect returns it again.
 - `sendBack_ResendSameFingerprint_GetsReworkOnceThenOpens` — an open of the same form after an unwaited send-back
   returns the rework payload; the next open shows the form.
+- `sendBack_ResendOtherFingerprint_GetsReworkAndNothingOpens` — send back with no call waiting, then open a form with
+  another fingerprint (the common case: the worker rendered again, so the paths differ). The open returns the rework
+  payload, not `handedBackPayload`; `lastFinished.handedBack` stays false; the presenter shows nothing. The next open
+  of that second form shows it.
+- `sendBack_ReworkFromSavedFile_ReturnsReworkThenAgain` — a fresh service over a store seeded with one record:
+  `outcome: 'rework'`, `rework: { items: ['x'] }`, `returned: false`. Collect by id returns the type's rework payload
+  holding that `rework` value and marks the record returned; a second collect returns it again
+  (`returnedAgainPayload`). This pins that `finishedFromRecord` reads `record.rework`.
 - `sendBack_NotHeld: $case` — table: a shown form, an unknown id, after `detach`; each returns `'not-held'` and writes
   nothing.
 - `sendBack_TypeWithoutReworkPayload_Throws` — the exact error text; the form stays held.

@@ -7,7 +7,9 @@ Wave: 1 · Depends on: none
 Plan: [plan.md](plan.md)
 
 Files (app): modify `src/plugins/managers/main/worker-note.ts` · test `src/plugins/managers/main/worker-note.test.ts`
-Files (ai): modify `wigley-ai-marketplace/plugins/wigley/skills/unity-playtest/SKILL.md`
+Files (ai): modify `wigley-ai-marketplace/plugins/wigley/skills/unity-playtest/SKILL.md` · modify
+           `wigley-ai-marketplace/plugins/wigley/.claude-plugin/plugin.json` · modify
+           `wigley-ai-marketplace/plugins/wigley/.codex-plugin/plugin.json`
 Consumes:  none
 Produces:  the worker note's second line, verbatim below
 Decisions:
@@ -17,9 +19,21 @@ Decisions:
   `- each beside its reference or layout mock, labelled, in a question carrying \`look: { sign_off: <choice number> }\` per \`auri:forms\` § Questions`
 - The ai change is its own commit in the `ai` repo, in a worktree off `ai` main per `~/wigley-agents/WigleyRepos.md`
   § Commit and push step 1, and lands with the app change at close (one commit in each repo).
+- **The ai commit bumps the wigley plugin's version.** `wigley-ai-marketplace/AGENTS.md` § Changing a plugin: every
+  change to a plugin bumps `version` in both manifests (`plugins/wigley/.claude-plugin/plugin.json` and
+  `plugins/wigley/.codex-plugin/plugin.json`) in the same commit, and the pre-push hook refuses a push without it.
+  The bump is a patch bump above the version on `origin/main` of `ai` at commit time (a doc-only skill change; the
+  repo names no other level). Both manifests get the same version.
 GIVEN a worker of a manager WHEN its note is built THEN the line above holds the manager's title and the words `send_back_round` and `look: { sign_off`
-Tests:     `worker-note.test.ts` — its expected note text updated to the line above (no new test).
-Done when: `npm test -- src/plugins/managers/main/worker-note.test.ts` passes (run with `source ~/.nvm/nvm.sh && nvm use` first); the ai diff is the one line.
+Tests:     `worker-note.test.ts`, `workerNote_FormLine` rewritten: the note contains `send_back_round`,
+           `outcome "rework"` and `look: { sign_off`; the `send-back choice` and `not.toContain('send them back')`
+           asserts go. Its comment becomes: `// Breaks if the note stops telling a worker how a manager sends a look
+           sign-off back, or how to mark one.` Rename the test to `workerNote_FormLine: names send_back_round and the
+           look field`.
+Done when: `npm test -- src/plugins/managers/main/worker-note.test.ts` passes (run with `source ~/.nvm/nvm.sh && nvm use` first).
+           In the ai worktree's `wigley-ai-marketplace/` folder: `python3 scripts/check_manifests.py`,
+           `python3 scripts/check_manifests.py --against origin/main`, `python3 scripts/check_pointers.py` and
+           `claude plugin validate .` pass; the ai diff is the skill line and the version in the two manifests.
 Commit:    one commit in the app repo; one in the ai repo
 
 ## Proof
