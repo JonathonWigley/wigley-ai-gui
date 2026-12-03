@@ -82,7 +82,7 @@ claude-code adapter: stat <folder>/claude.settings.json → --settings <path> (w
 - App commit `31b591ff` on `plan/roles`:
   - `docs/features/roles/design.md` (new)
   - `docs/features/agent-harnesses/design.md` § Profiles and the agent of a session (the Role step bullet)
-- `ai` commit `65bb888fa` (branch `plan/roles`, pushed to `main` at hand-off): `wigley-agents/AgentsStandardMapping.md` (the roles row, marked planned).
+- `ai` commit `cdbdca3d6` on `main`: `wigley-agents/AgentsStandardMapping.md` (the roles row, marked planned).
 - Written by tasks instead, because unpushed branches rewrite these files (P1):
   - `docs/features/managers/design.md` (06, 07)
   - `docs/features/agent-chat/design.md` (04)
