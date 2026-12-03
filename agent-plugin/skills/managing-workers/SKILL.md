@@ -413,7 +413,7 @@ hold through clears and compaction:
 
 - The worker's forms go to its manager first. The manager may answer them or pass them to the user. To send a look
   back, it changes the recommendation to the form's send-back choice and posts the reasons to the worker.
-- A look sign-off carries its reference beside each render, and a send-back choice (the `forms` skill, Questions).
+- A look sign-off carries its reference beside each render, an approving choice that starts `Sign off`, and a send-back choice (the `forms` skill, Questions).
 - Send questions, blockers and results to the manager with `chatroom_post`, `to` naming the manager's title. Address no
   other manager. A `question`, `blocker` or `handoff` post reaches the manager in full, also mid-turn; use that kind
   when the manager must act. A `progress` post does not interrupt it.

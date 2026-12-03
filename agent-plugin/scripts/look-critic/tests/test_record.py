@@ -11,7 +11,8 @@ import unittest
 import record
 
 LOOK = "Overlay look"
-CHOICES = ["Signed off: the look stands as rendered.", "Send back: render again", "Make the bar narrower."]
+CHOICES = ["Signed off: the look stands as rendered.", "Send back: render again", "Make the bar narrower.",
+           "Sign off: the look stands."]
 
 
 def saved_round(answer=None, outcome="submitted", title=LOOK, **extra):
@@ -78,6 +79,7 @@ class RecordTests(unittest.TestCase):
     def test_report_classifies_answers(self):
         rows = [
             ("sign-off choice", saved_round({"choice": 1}), "approved"),
+            ("sign off choice", saved_round({"choice": 4}), "approved"),
             ("send-back choice", saved_round({"choice": 2}), "rejected"),
             ("other choice", saved_round({"choice": 3}), "changes asked"),
             ("no choice with notes", saved_round({"choice": 0, "notes": "this is a mess"}), "changes asked"),
