@@ -69,10 +69,12 @@ review tools). The skill is `agent-plugin/skills/managing-workers/SKILL.md`.
   - the fold chevron and the title at full width, and while the user must act a solid Needs you Tag at the end, with
     the attention edge;
   - the card line, `text-12` `fg-tertiary`: the manager's state, `compacting`, `working`, `reviewing a worker's
-    form`, `idle` or `error` (in `status-error`), then ` · N need you` while any open initiative waits on the user
-    (Initiatives). The state is left out while Needs you shows, unless it is `compacting`, and the line is absent when
-    empty. Compacting wins over every other state, then error over reviewing over working (`page/card-line.ts`);
-    compacting is the manager's chat session holding a `compaction`.
+    form`, `idle`, `held · N waiting` (`held` at 0) or `error` (in `status-error`), then ` · N need you` while any
+    open initiative waits on the user (Initiatives). The state is left out while Needs you shows, unless it is
+    `compacting`, and the line is absent when empty. Compacting wins over every other state, then error over held over
+    reviewing over working (`page/card-line.ts`); compacting is the manager's chat session holding a `compaction`. A
+    held line ends on a quiet accent `Move on` button that keeps its width while the text ellipsizes; its click runs
+    `managers.moveOn` without selecting the row (The stop hold).
 
   No Manager flow chip, context meter, run time, profile, worker counts, `Manager` tag or initiatives, and no nested tag for a size
   run the manager runs. The section sets sessions' `briefTopRows`, so a manager row draws **brief**
@@ -312,6 +314,19 @@ A stop report carries a notice (`docs/features/agent-chat/design.md` § Notices)
 kind `stopped`, and as its summary how it stopped, `finished its turn` or `its process ended`. Its id is
 `stop:<worker row id>:<epoch ms>:<n>`, `n` counting the reports sent in the app run, the same for the `send` that follows a `sendIntoTurn` that resolved false.
 
+## The stop hold
+
+When the user stops a real manager's turn (chat's `turnFinished` with `stopped`), main holds the manager's deliveries
+through chat's `hold` (`docs/features/agent-chat/design.md` § Delivery hold): stop reports, form hand-offs, chatroom
+wakes and posts and the review reminder wait, so the manager answers the user first. The user's own messages and form
+answers still reach it. A demo manager or a worker is never held, and a stop while held changes nothing. The card
+reads `held · N waiting` (The side bar). The hold ends when the manager's `move_on` tool or the card's Move on
+(`managers.moveOn`) calls chat's `release`, which resolves with how many messages waited; the queue then writes them
+oldest first, from the end of the manager's current turn. The managing-workers skill has the manager ask
+`Good to move on?` and call `move_on` only on the user's yes. The hold and what waits survive an app quit. A process
+end of the manager keeps the hold, but only notice messages still wait: a held form hand-off settles null and its form
+goes to the user, and a plain message returns to the box. A close of the manager ends the hold.
+
 ## The manager's chat and notifications
 
 The user talks to the manager, and the manager speaks for its workers as extensions of itself. A manager's chat holds
@@ -388,6 +403,7 @@ session):
   takes a string: `''` opens the picker, `'none'` detaches the row, any other value is the manager's row id (an
   agent's usual call).
 - `managers.toggleAnswers` — `<Leader>bf`: flip the manager's answers switch.
+- `managers.moveOn` — no key: let a held manager move on (The stop hold); the card's Move on runs it.
 
 `managers.toggleHubFold` (a fold's click) and `managers.showAllWorkerChat` (the Worker chat's `Show <n> earlier`)
 take no key and act on their run's target, else the focused pane's session (The manager's side pane).

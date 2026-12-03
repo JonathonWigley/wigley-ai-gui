@@ -330,6 +330,7 @@ function record(
     headless: false,
     instructions: [],
     owner: null,
+    deliveryHeld: false,
     ...fields,
   };
 }
@@ -353,6 +354,7 @@ function keptSessionInfo(rowId: string): ChatSessionInfo {
     headless: false,
     userStopped: false,
     chatOnly: false,
+    held: null,
   };
 }
 
@@ -1024,6 +1026,7 @@ describe('createChatSessions', () => {
         headless: false,
         userStopped: false,
         chatOnly: false,
+        held: null,
       },
     ]);
     expect(test.sent('sessionRunning')).toEqual([{ sessionId: ROW_ID }]);
@@ -4376,6 +4379,7 @@ describe('createChatSessions saved sessions', () => {
         headless: false,
         instructions: [],
         owner: null,
+        deliveryHeld: false,
       },
     ]);
   });
@@ -5848,6 +5852,7 @@ describe('createChatSessions clear', () => {
           headless: false,
           instructions: [],
           owner: null,
+          deliveryHeld: false,
         },
       ],
       selectedHostSessionId: 'fake-session-2',
@@ -7217,7 +7222,7 @@ describe('createChatSessions restoring hosted processes', () => {
     { given: 'the start succeeding', startFails: false },
     { given: 'the start throwing', startFails: true },
   ])(
-    'restore_SkippedRecord_ANewHeldRowTakesOverItsMessages given $given',
+    'restore_SkippedRecord_ANewHeldRowTakesOverItsMessagesAndHold given $given',
     async ({ startFails }) => {
       const test = setUp();
       const hostId = PAST_ONE.sessionId;
@@ -7226,7 +7231,7 @@ describe('createChatSessions restoring hosted processes', () => {
       test.chat.recordOpenHostId(connected('row-relay', hostId));
       test.chat.restore(
         {
-          sessions: [record(hostId, { queued, returned })],
+          sessions: [record(hostId, { queued, returned, deliveryHeld: true })],
           selectedHostSessionId: null,
         },
         [],
@@ -7255,21 +7260,29 @@ describe('createChatSessions restoring hosted processes', () => {
       const saved = test.saved.last()?.sessions ?? [];
       expect(saved.map((each) => each.hostSessionId)).toEqual([hostId]);
       expect(saved[0].returned).toEqual(returned);
+      expect(saved[0].deliveryHeld).toBe(true);
       if (startFails) {
         expect(test.chat.sessions()).toEqual([]);
         expect(saved[0].queued).toEqual(queued);
+      } else {
+        expect(test.chat.sessions()[0].held).toEqual([{ summary: 'saved' }]);
       }
     },
   );
 
-  it('restore_RecordOfAHeldRow_TheRowTakesOverItsQueued', () => {
+  // Breaks if a held record merged into the open row loses its hold, so its
+  // messages are written at the row's next idle with no release.
+  it('restore_RecordOfAHeldRow_TheRowTakesOverItsQueuedAndHold', () => {
     const test = setUp();
 
     test.chat.restore(
       {
         sessions: [
           record('host-a', { queued: [{ text: 'first', images: [] }] }),
-          record('host-a', { queued: [{ text: 'second', images: [] }] }),
+          record('host-a', {
+            queued: [{ text: 'second', images: [] }],
+            deliveryHeld: true,
+          }),
         ],
         selectedHostSessionId: null,
       },
@@ -7281,6 +7294,11 @@ describe('createChatSessions restoring hosted processes', () => {
     expect(saved[0].queued.map((message) => message.text)).toEqual([
       'first',
       'second',
+    ]);
+    expect(saved[0].deliveryHeld).toBe(true);
+    expect(test.chat.sessions()[0].held).toEqual([
+      { summary: 'first' },
+      { summary: 'second' },
     ]);
   });
 });
@@ -9856,6 +9874,46 @@ describe('createChatSessions send prefix', () => {
     });
   });
 
+  // Breaks if the user's message to a held row or the agent's own turn takes
+  // the owed texts, or the texts stay held once the hold ends.
+  it.each([
+    {
+      given: "the user's send",
+      act: (test: Silent) =>
+        test.chat.send(ROW_ID, { text: 'hi', images: [], byUser: true }),
+      writtenWhileHeld: ['hi'],
+    },
+    {
+      given: "the agent's own turn",
+      act: async (test: Silent) => {
+        test.processes[0].events.activity('working');
+        test.processes[0].events.activity('idle');
+      },
+      writtenWhileHeld: [],
+    },
+  ])('sendPrefix_HeldRow_OwedUntilTheHoldEnds: $given', async (row) => {
+    const test = await startedSilent();
+    const note = owedText('NOTE');
+    test.chat.addSendPrefix(note.read);
+    test.chat.hold(ROW_ID);
+
+    await row.act(test);
+    await flush();
+    const writtenWhileHeld = test.written.map(({ text }) => text);
+    await test.chat.release(ROW_ID);
+    await test.chat.send(ROW_ID, { text: 'again', images: [] });
+
+    expect({
+      writtenWhileHeld,
+      last: test.written.at(-1)?.text,
+      delivered: note.counts.delivered,
+    }).toEqual({
+      writtenWhileHeld: row.writtenWhileHeld,
+      last: 'NOTE\n\nagain',
+      delivered: 1,
+    });
+  });
+
   it('sendPrefix_ReaderThrows_LoggedAndOthersStillWrite', async () => {
     const test = await startedSilent();
     test.chat.addSendPrefix(() => {
@@ -11032,12 +11090,14 @@ describe('createChatSessions message and turn events', () => {
     how: 'idle' | 'rested',
     turn: number,
     activeTime: ActiveTime,
+    stopped = false,
   ) => ({
     event: 'turnFinished',
     data: {
       sessionId: ROW_ID,
       how,
       turn,
+      stopped,
       noticesOnly: false,
       noticeTurnReply: null,
     },
@@ -11077,6 +11137,50 @@ describe('createChatSessions message and turn events', () => {
       case: '/clear mid-turn',
       act: (test) => test.chat.clear(ROW_ID),
       rest: [finishedHeard('rested', 1, { totalMs: 3000, since: null })],
+    },
+    {
+      case: 'an interrupt, then idle',
+      act: (test) => {
+        test.chat.interrupt(ROW_ID);
+        test.activity('idle');
+      },
+      rest: [finishedHeard('idle', 1, { totalMs: 3000, since: null }, true)],
+    },
+    {
+      case: 'an interrupt, then the exit',
+      act: (test) => {
+        test.chat.interrupt(ROW_ID);
+        test.process.events.ended({ code: 1, error: 'gone' });
+      },
+      rest: [finishedHeard('rested', 1, { totalMs: 3000, since: null })],
+    },
+    {
+      case: 'an interrupted turn, then a turn of its own',
+      act: (test) => {
+        test.chat.interrupt(ROW_ID);
+        test.activity('idle');
+        test.activity('working');
+        test.activity('idle');
+      },
+      rest: [
+        finishedHeard('idle', 1, { totalMs: 3000, since: null }, true),
+        startedHeard(2, { totalMs: 3000, since: 5000 }),
+        finishedHeard('idle', 2, { totalMs: 3000, since: null }),
+      ],
+    },
+    {
+      case: 'an interrupt while idle, then a turn',
+      act: (test) => {
+        test.activity('idle');
+        test.chat.interrupt(ROW_ID);
+        test.activity('working');
+        test.activity('idle');
+      },
+      rest: [
+        finishedHeard('idle', 1, { totalMs: 3000, since: null }),
+        startedHeard(2, { totalMs: 3000, since: 5000 }),
+        finishedHeard('idle', 2, { totalMs: 3000, since: null }),
+      ],
     },
     {
       case: 'two turns',
@@ -11204,6 +11308,7 @@ describe('createChatSessions message and turn events', () => {
         sessionId: test.chat.sessions()[0].sessionId,
         how: 'idle',
         turn: 1,
+        stopped: false,
         noticesOnly: false,
         noticeTurnReply: null,
       },
@@ -13185,5 +13290,43 @@ describe('createChatSessions prepare and adopt', () => {
     expect(test.chat.sessions().map((session) => session.sessionId)).toEqual([
       'row-1',
     ]);
+  });
+});
+
+describe('createChatSessions delivery hold', () => {
+  // Breaks if a message the harness drops after the hold went up is written
+  // again at the next idle instead of waiting with the hold.
+  it('hold_DroppedAfterTheHold_WaitsAgain', async () => {
+    const test = await startedSilent();
+    const message: UserMessage = {
+      text: 'from the planner',
+      images: [],
+      notice: { id: 'n-1', from: 'Planner', kind: 'note', summary: 'go' },
+    };
+    await test.chat.send(ROW_ID, message);
+    test.chat.hold(ROW_ID);
+
+    test.processes[0].events.messageDropped('user-1', message);
+    test.processes[0].events.activity('working');
+    test.processes[0].events.activity('idle');
+    await flush();
+    const writtenWhileHeld = test.written.length;
+    const heldWhileHeld = test.chat.sessions()[0].held;
+    const released = await test.chat.release(ROW_ID);
+    await flush();
+
+    expect({
+      writtenWhileHeld,
+      heldWhileHeld,
+      released,
+      written: test.written.map(({ text }) =>
+        text.includes('from the planner'),
+      ),
+    }).toEqual({
+      writtenWhileHeld: 1,
+      heldWhileHeld: [{ summary: 'go' }],
+      released: 1,
+      written: [true, true],
+    });
   });
 });

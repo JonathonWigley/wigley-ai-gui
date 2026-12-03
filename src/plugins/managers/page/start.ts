@@ -18,6 +18,7 @@ import type {
 import { createLayoutParts } from '../../../shared/page/layout-host/layout-parts';
 import { listPickerCommands } from '../../../shared/page/list-picker';
 import { createPendingTick } from '../../../shared/pending-tick';
+import { qualify } from '../../../shared/plugin-manifests';
 import {
   chatControlsSlot,
   chatPageKey,
@@ -82,6 +83,7 @@ const LINE_TICK_MS = 1000;
 const DETACH_ARG = 'none';
 const PICKER_TITLE = 'Pick a manager';
 const NO_MANAGER_LABEL = 'No manager';
+const MOVE_ON_COMMAND = qualify(managersManifest.id, 'moveOn');
 
 // What the section's `claims` and `parentOf` answer from: the managers, the links, and which of those rows
 // `sessions.rows` holds. A change of it adds the section again.
@@ -378,9 +380,11 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         loggedCards.delete(sessionId);
         return;
       }
+      const held = chatSessions.get(sessionId)?.held ?? null;
       const input = managerCardLine({
         activities: activities.get(sessionId) ?? [],
         marked: rows.get(sessionId)?.marked ?? false,
+        held: held?.map(({ summary }) => summary) ?? null,
         reviewing: reviewsHeldRound(heldRounds.all().values(), sessionId),
         working: isWorkingRow(sessionId),
         compacting: (chatSessions.get(sessionId)?.compaction ?? null) !== null,
@@ -390,7 +394,27 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         holder.drawn = layoutParts.draw(
           'cardLine',
           holder.wrapper,
-          (part, slot, rollback) => part(slot, input, kitFor(rollback)),
+          (part, slot, rollback) =>
+            part(slot, input, {
+              ...kitFor(rollback),
+              moveOn(element) {
+                element.addEventListener('mousedown', (event) =>
+                  event.preventDefault(),
+                );
+                element.addEventListener('click', (event) => {
+                  event.stopPropagation();
+                  api.commands
+                    .runFor(MOVE_ON_COMMAND, undefined, {
+                      targetSessionId: sessionId,
+                    })
+                    .catch((error: unknown) => {
+                      log(
+                        `command ${MOVE_ON_COMMAND} failed: ${errorText(error)}`,
+                      );
+                    });
+                });
+              },
+            }),
         );
       }
       if (loggedCards.get(sessionId) !== input.text) {
@@ -711,6 +735,12 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
           const rowId = rowOf(run);
           if (rowId !== null) {
             await invoked(api.channel.invoke('toggleAnswers', rowId));
+          }
+        },
+        moveOn: async (run) => {
+          const rowId = rowOf(run);
+          if (rowId !== null) {
+            await invoked(api.channel.invoke('moveOn', rowId));
           }
         },
         attach: async (run) => {

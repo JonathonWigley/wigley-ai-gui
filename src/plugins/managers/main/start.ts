@@ -81,6 +81,7 @@ import {
   type ManagerNotifications,
   type ManagersFile,
 } from './managers-store';
+import { createMoveOnTool, MOVE_ON, MOVE_ON_TOOLS } from './move-on-tool';
 import { withNotice, withReply, withTakenIn } from './notifications';
 import { createReviewReminder } from './review-reminder';
 import { createRulesTool, RULES_TOOLS, SET_WORKER_RULES } from './rules-tool';
@@ -523,6 +524,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         (outcome) => {
           if (Object.hasOwn(outcome.state.managers, rowId)) {
             managerControls.tagged(rowId);
+          } else {
+            // An untagged manager's hold has no Move on left: what waits is delivered.
+            void chat.release(rowId);
           }
         },
       );
@@ -588,6 +592,31 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }),
       { mainAgentOnly: true, turnRoles: { [SET_WORKER_RULES]: 'reports' } },
     );
+
+    // Ends the hold a user's stop put on a real manager, resolving with how many messages wait to be written oldest
+    // first from its turn's end; null when no hold was up.
+    const moveOn = async (managerId: string): Promise<number | null> => {
+      const waiting = await chat.release(managerId);
+      log(
+        waiting === null
+          ? `move on: ${titleOf(managerId)} not held`
+          : `moved on: ${titleOf(managerId)}, ${waiting} waiting`,
+      );
+      return waiting;
+    };
+
+    sessions.contributeTools(
+      MOVE_ON_TOOLS,
+      createMoveOnTool({ isManager: isRealManager, release: moveOn }),
+      { mainAgentOnly: true, turnRoles: { [MOVE_ON]: 'reports' } },
+    );
+
+    api.channel.handle('moveOn', async (rowId) => {
+      if (!isRealManager(rowId)) {
+        refuse('moveOn', `${titleOf(rowId)} is not a manager`);
+      }
+      await moveOn(rowId);
+    });
 
     api.events.on('chat.sessionOpened', (opened) => {
       const { sessionId, startedBy } = opened;
@@ -714,6 +743,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
     });
     api.events.on('chat.turnFinished', (event) => {
+      // The user stopped a real manager: its workers' deliveries, the reminder below included, wait until it moves on.
+      if (event.stopped && isRealManager(event.sessionId)) {
+        chat.hold(event.sessionId);
+        log(`held on stop: ${titleOf(event.sessionId)}`);
+      }
       reports.finished(event);
       reminder.finished(event);
       managerControls.finished(event);

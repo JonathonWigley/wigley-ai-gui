@@ -48,19 +48,21 @@ export interface InitiativeWorkerInput {
 }
 
 // What a manager is doing, as its card says it: `compacting` while its session compacts, ahead of every other state,
-// `error` while its row shows an error, `reviewing` while a worker's form waits on its review, `working` while its
-// agent runs, else `idle`.
+// `error` while its row shows an error, `held` while the user's stop holds what its workers send it until it moves on,
+// `reviewing` while a worker's form waits on its review, `working` while its agent runs, else `idle`.
 export type ManagerState =
   | 'compacting'
   | 'error'
+  | 'held'
   | 'reviewing'
   | 'working'
   | 'idle';
 
 // A manager's card line: `state` null while the card shows Needs you, which says it, unless it is `compacting`; `word`
-// the state's words (`compacting`, `error`, `reviewing a worker's form`, `working`, `idle`), null with it; `needYou`
-// how many of its initiatives wait on the user; `text` the line the default draws, the state's words and `<needYou>
-// need you` while `needYou` is above 0, joined by ` · ` (`working · 2 need you`, `2 need you`).
+// the state's words (`compacting`, `error`, `held · <n> waiting` or `held` with none waiting, `reviewing a worker's
+// form`, `working`, `idle`), null with it; `needYou` how many of its initiatives wait on the user; `text` the line the
+// default draws, the state's words and `<needYou> need you` while `needYou` is above 0, joined by ` · ` (`working · 2
+// need you`, `2 need you`).
 export interface ManagerCardLineInput {
   state: ManagerState | null;
   word: string | null;
@@ -139,6 +141,12 @@ export interface WorkerChatInput {
 // The kit every managers part gets.
 export interface ManagersKit extends BaseKit {}
 
+// The kit of a manager's card line. `moveOn` makes a click on `element` let this card's held manager move on
+// (`managers.moveOn`), without selecting its row.
+export interface CardLineKit extends ManagersKit {
+  moveOn(element: HTMLElement): void;
+}
+
 // The kit of a part in the manager's hub. `openWorker` makes a click on `element` open the worker's row
 // (`sessions.selectRow`).
 export interface HubKit extends ManagersKit {
@@ -176,7 +184,7 @@ export interface Layout {
   cardLine?(
     parent: HTMLElement,
     input: ManagerCardLineInput,
-    kit: ManagersKit,
+    kit: CardLineKit,
   ): ManagersPart;
   initiatives?(
     parent: HTMLElement,

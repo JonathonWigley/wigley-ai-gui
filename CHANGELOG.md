@@ -11,6 +11,12 @@ changes for the user.
 - A manager's Initiatives section shows only the items that wait on the user, grouped by answer, review and input under each item's short title; the section, the manager card and the Manager flow tag count them (`2 need you`). Managers set the title and what an item waits on with `intake --title` and `--waits`.
 - A manager's composer is the chat box alone; its border turns accent and it reads `Compacting… 0:42` while empty as the session compacts. Its context line, workflow strip, agent strip, build offer card and status line are gone (the model and mode keys still work). The manager card drops its context meter and shows `compacting` while the manager compacts.
 
+## 1.42.0 — 2026-12-03
+
+### Added
+
+- Stopping a manager's turn now holds everything its workers send it until you say it can move on: the card reads `held · N waiting` with a Move on button, and the manager answers you first, then asks. The hold and what waits survive an app quit. A restart of the manager's process keeps the hold and its waiting notices; a held form goes to you instead, and a plain message returns to the box.
+
 ## 1.41.0 — 2026-12-03
 
 ### Added

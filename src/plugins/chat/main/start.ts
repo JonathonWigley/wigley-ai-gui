@@ -485,9 +485,10 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       chat.setArchived(hostSessionId, archived),
     );
     api.channel.handle('resume', (request) => chat.resume(request));
+    // The page sends the user's own words, which a delivery hold lets pass.
     api.channel.handle('send', async (sessionId, message) => {
       if (!ignoredInPreview('send', sessionId)) {
-        await chat.send(sessionId, message);
+        await chat.send(sessionId, { ...message, byUser: true });
       }
     });
     api.channel.handle('loadHistory', async (sessionId) => {
@@ -537,7 +538,10 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
     });
     api.channel.handle('sendAllNow', async (sessionId, message) => {
       if (!ignoredInPreview('sendAllNow', sessionId)) {
-        await chat.sendAllNow(sessionId, message);
+        await chat.sendAllNow(
+          sessionId,
+          message === null ? null : { ...message, byUser: true },
+        );
       }
     });
     api.channel.handle('setControl', (sessionId, controlId, value) => {
@@ -731,6 +735,11 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         requireHeld(sessionId);
         return chat.sendForReview(sessionId, message);
       },
+      hold: (sessionId) => {
+        requireHeld(sessionId);
+        chat.hold(sessionId);
+      },
+      release: (sessionId) => chat.release(sessionId),
       pickControl: (sessionId, controlId, value) =>
         chat.pickControl(sessionId, controlId, value),
       clear: async (sessionId) => {
@@ -806,7 +815,8 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       commands: {
         // Sends as chat's own send does, so it queues behind a running turn;
         // an agent's run opens the text with the frame line naming its
-        // session and carries a `note` notice from it. It never runs an app
+        // session and carries a `note` notice from it, and waits on a held
+        // row as the `send` export's message does. It never runs an app
         // slash command.
         sendTo: async ({ arg, callerSessionId }) => {
           const { sessionId, text } = arg;
@@ -820,7 +830,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
             throw new Error(`chat.sendTo: no chat session ${sessionId}`);
           }
           if (callerSessionId === undefined) {
-            await chat.send(sessionId, { text, images: [] });
+            await chat.send(sessionId, { text, images: [], byUser: true });
             return;
           }
           const from = senderDisplayNameOf(callerSessionId);

@@ -140,12 +140,14 @@ export interface ManagersMainEvents extends EventShape {
 // Each invoke acts on a row in `sessions.rows` and rejects with the reason in words when it refuses.
 // `toggleManager` tags the row as a manager, detaching it from its own manager first, or untags it, releasing its
 // workers. `attach` links the row to the manager `managerId`, or detaches it for null. `toggleAnswers` flips a
-// manager's answers switch. `released` tells the page each manager that ended, as the main event does.
+// manager's answers switch. `moveOn` ends the hold a user's stop put on a real manager, as its `move_on` tool does;
+// nothing for a manager not held. `released` tells the page each manager that ended, as the main event does.
 export interface ManagersChannel extends ChannelShape {
   invoke: {
     toggleManager(rowId: string): Promise<void>;
     attach(rowId: string, managerId: string | null): Promise<void>;
     toggleAnswers(rowId: string): Promise<void>;
+    moveOn(rowId: string): Promise<void>;
   };
   messages: { released: ManagersReleased };
 }

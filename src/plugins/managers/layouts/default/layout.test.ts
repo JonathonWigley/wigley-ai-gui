@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type {
+  CardLineKit,
   InitiativeFoldInput,
   ManagerCardLineInput,
-  ManagersKit,
   InitiativesInput,
   InitiativesKit,
   WorkerChatInput,
@@ -17,10 +17,15 @@ class FakeElement {
   className = '';
   title = '';
   children: FakeElement[] = [];
-  // What a click on it runs, from the kit's `openWorker`, `toggleFold` or `showAll`.
+  // What a click on it runs, from the kit's `openWorker`, `toggleFold`, `showAll` or `moveOn`.
   click = '';
+  attributes: Record<string, string> = {};
 
   constructor(readonly part: string) {}
+
+  setAttribute(name: string, value: string): void {
+    this.attributes[name] = value;
+  }
 }
 
 function asFake(element: HTMLElement): FakeElement {
@@ -53,6 +58,9 @@ const fakeParts = {
   },
   showAll(element: HTMLElement) {
     asFake(element).click = 'show all';
+  },
+  moveOn(element: HTMLElement) {
+    asFake(element).click = 'move on';
   },
 };
 const fakeKit = fakeParts as unknown as InitiativesKit;
@@ -131,8 +139,8 @@ const GROUPS: InitiativesInput['groups'] = [
 ];
 
 describe('default managers layout', () => {
-  // Breaks if the state loses its own class (the error colour), the count shows at 0, or the separator leads a line
-  // with no state.
+  // Breaks if the state loses its own class (the error colour), the count shows at 0, the separator leads a line
+  // with no state, a held line loses its Move on button and click, or another state gets either.
   it.each<{ case: string; input: ManagerCardLineInput; expected: string[] }>([
     {
       case: 'error and need you',
@@ -169,20 +177,51 @@ describe('default managers layout', () => {
       input: { state: 'idle', word: 'idle', needYou: 0, text: 'idle' },
       expected: ['managers-card-state managers-card-state--idle span:idle'],
     },
+    {
+      case: 'held with two waiting',
+      input: {
+        state: 'held',
+        word: 'held · 2 waiting',
+        needYou: 1,
+        text: 'held · 2 waiting · 1 need you',
+      },
+      expected: [
+        'managers-card-state managers-card-state--held span:held · 2 waiting',
+        ' span: · 1 need you',
+        'managers-move-on button:Move on (move on) type=button',
+      ],
+    },
+    {
+      case: 'held with none waiting',
+      input: { state: 'held', word: 'held', needYou: 0, text: 'held' },
+      expected: [
+        'managers-card-state managers-card-state--held span:held',
+        'managers-move-on button:Move on (move on) type=button',
+      ],
+    },
   ])('cardLine ($case)', ({ input, expected }) => {
     const parent = new FakeElement('parent') as unknown as HTMLElement;
 
     const { element } = layout.cardLine(
       parent,
       input,
-      fakeParts as unknown as ManagersKit,
+      fakeParts as unknown as CardLineKit,
     );
 
-    expect(
-      asFake(element).children.map(
-        (child) => `${child.className} ${child.part}`,
+    const [text, ...after] = asFake(element).children;
+    expect(text.className).toBe('managers-card-text');
+    expect([
+      ...text.children.map((child) => `${child.className} ${child.part}`),
+      ...after.map((child) =>
+        [
+          `${child.className} ${child.part}`,
+          `(${child.click})`,
+          ...Object.entries(child.attributes).map(
+            ([name, value]) => `${name}=${value}`,
+          ),
+        ].join(' '),
       ),
-    ).toEqual(expected);
+    ]).toEqual(expected);
   });
 
   // Breaks if a group head joins its label and count or counts wrong, a card loses the request as its tooltip, waits

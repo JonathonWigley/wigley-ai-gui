@@ -238,4 +238,5 @@ Review base: d9f7d43ff
 - Log scan: typecheck clean; lint fails check-styles on raw px in chat.css .chat-box-compacting-hint (6px, 4px, task 07) — handed to review as a determined finding; oxlint warnings all pre-existing; oxfmt clean.
 ### Review rounds
 - Round 1 (implementation review, head e8351628a): NEEDS FIXES — 0 Critical, 3 Important (1 open: chat-only drops agent strip/build offer → Work Harness Q1), 15 Minor; report scratchpad/review-e8351628a.md
+- Round 1 fix range: app 1b9453819 88469b7e1 8e3375e2e, ai 25fc3a759 5da7b18cd. Risk Medium: the composer now offers the parts its last draw placed (placedParts) and pins CodeMirror padding on every chat box, and intake refuses waits on parked items; re-review, correctness lane, on these commits.
 ### Test gate

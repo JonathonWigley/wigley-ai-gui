@@ -18,6 +18,7 @@ description: "Running worker sessions as a manager session in the Auri app: the 
 - **Held forms and the reminder** — a held form waits for your review, and the one reminder a turn end sends.
 - **Your own forms** — sends that return at once, and collecting each form when the wake names it.
 - **When a worker stops** — the stop report, a nudge with `chat.sendTo`, or a form to the user.
+- **When the user stops you** — the hold on worker deliveries, and `move_on` only on the user's yes.
 - **Moving a worker from plan to make** — reading the plan, then the stage action a manager runs on its own worker.
 - **Closing a worker** — `sessions.closeSession` on a finished worker, which queues its retro.
 - **Follow-ups** — the next work, suggested to the user after each result.
@@ -327,6 +328,16 @@ Read the lines, then do one of these:
 - **The worker's work is done**, in this order: take in its result; record the evidence in intake (`intake close
   --evidence`, or `intake update` while the item stays open); close the worker (Closing a worker); then go on to its
   follow-ups (Follow-ups, below). Keep the worker open only when a follow-up change is already owed to it.
+
+## When the user stops you
+
+When the user stops one of your turns, the app holds every worker delivery for you until you call `move_on`: stop
+reports, form hand-offs, chatroom posts and reminders. The user's own messages and form answers still reach you at once.
+Your card reads `held · N waiting`, and the user can let you move on from it too.
+
+1. Answer the user's message first.
+2. When you believe it is resolved, end your reply with `Good to move on? Held items are waiting.`
+3. Call `move_on` only after the user says yes. It delivers the waiting items oldest first. Never call it on your own.
 
 ## Moving a worker from plan to make
 

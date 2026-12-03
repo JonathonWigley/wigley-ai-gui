@@ -1264,12 +1264,14 @@ function startRouted(setup: RoutedSetup = {}) {
   const sent: { sessionId: string; text: string; into: boolean }[] = [];
   const notices: { sessionId: string; notice: MessageNotice | undefined }[] =
     [];
+  const byUser: boolean[] = [];
   const reviewTurns = [...(setup.reviewTurns ?? [])];
   const harness = startMainPart(formsMainPart, {
     dependencies: [
       fakeChat(undefined, {
         sent,
         notices,
+        byUser,
         reviewTurn: () => {
           const [turn = 1] = reviewTurns.splice(0, 1);
           return Promise.resolve(turn);
@@ -1292,6 +1294,7 @@ function startRouted(setup: RoutedSetup = {}) {
     sessions,
     sent,
     notices,
+    byUser,
     chatRows,
     held: harness.state.read(formsHeldSlot, 'test'),
     worker: sessions.connect(WORKER),
@@ -2157,7 +2160,7 @@ describe('presenter route', () => {
   );
 
   // Breaks if the copy goes on a cancel, or to an owner answering its own
-  // round.
+  // round, or is not marked the user's, which a held manager takes at once.
   it.each([
     {
       case: 'a routed round the user submits',
@@ -2192,6 +2195,7 @@ describe('presenter route', () => {
     await asked.result;
 
     expect(routed.sent.slice(sentBefore)).toEqual(copies);
+    expect(routed.byUser.slice(sentBefore)).toEqual(copies.map(() => true));
     expect(routed.notices.slice(sentBefore)).toEqual(
       copies.map(() => ({
         sessionId: PRESENTER,

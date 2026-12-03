@@ -62,6 +62,7 @@ import {
   type SessionCloseReason,
   type SessionOrigin,
 } from '../contract';
+import { HELD_SUMMARY_MAX } from './chat-sessions';
 import { chatHarnessesOfRegistry } from './lookups.test-support';
 import { OPEN_SESSIONS_FILE } from './open-sessions';
 import { addDriveActions, chatMainPart, createHarnessFollower } from './start';
@@ -519,6 +520,7 @@ function startChatPart(
       return held === undefined ? null : { ...held };
     },
     label: (sessionId: string) => labels.get(sessionId) ?? null,
+    mark: () => undefined,
   };
   const startSettings = {
     keepIdleMinutes: 60,
@@ -697,6 +699,19 @@ const PLANNER_NOTICE: MessageNotice = {
   kind: 'note',
   summary: 'go',
 };
+
+// `row-1`'s waiting messages, as `ChatSessionInfo.held` lists them.
+function heldOf(chat: ReturnType<typeof startChatPart>) {
+  return chat.sessionsInSlots().find((info) => info.sessionId === 'row-1')
+    ?.held;
+}
+
+// Each written message's `*-message` marker, in write order.
+function writtenMarkers(chat: ReturnType<typeof startChatPart>) {
+  return chat.processSends.mock.calls.map(
+    ([message]) => /\w+-message/u.exec((message as UserMessage).text)?.[0],
+  );
+}
 
 describe('chat main part', () => {
   const RESUME_ROW = {
@@ -1030,6 +1045,474 @@ describe('chat main part', () => {
       expect(chat.starts.count).toBe(2);
     },
   );
+
+  // Breaks if a held row lets another plugin's message through, holds the
+  // user's own words, or loses a waiting message at release.
+  it.each<{
+    sender: string;
+    send: (chat: ReturnType<typeof startChatPart>) => Promise<unknown>;
+    // `waits`: written at release; `passes`: written at once; `refused`:
+    // never written.
+    outcome: 'waits' | 'passes' | 'refused';
+    resolvesWhileHeld: unknown;
+  }>([
+    {
+      sender: 'the send export',
+      send: (chat) => chat.exports.send('row-1', { text: 'hi', images: [] }),
+      outcome: 'waits',
+      resolvesWhileHeld: undefined,
+    },
+    {
+      sender: 'the sendIntoTurn export',
+      send: (chat) =>
+        chat.exports.sendIntoTurn('row-1', { text: 'hi', images: [] }),
+      outcome: 'refused',
+      resolvesWhileHeld: false,
+    },
+    {
+      sender: 'the sendForReview export',
+      send: (chat) =>
+        chat.exports.sendForReview('row-1', { text: 'hi', images: [] }),
+      outcome: 'waits',
+      resolvesWhileHeld: 'pending',
+    },
+    {
+      sender: 'the send export marked byUser',
+      send: (chat) =>
+        chat.exports.send('row-1', { text: 'hi', images: [], byUser: true }),
+      outcome: 'passes',
+      resolvesWhileHeld: undefined,
+    },
+    {
+      sender: "the page's send",
+      send: async (chat) =>
+        chat.invoke('send', 'row-1', { text: 'hi', images: [] }),
+      outcome: 'passes',
+      resolvesWhileHeld: undefined,
+    },
+    {
+      sender: "an agent's sendTo",
+      send: async (chat) =>
+        chat.part.commands.sendTo({
+          arg: { sessionId: 'row-1', text: 'hi' },
+          callerSessionId: 'row-2',
+        }),
+      outcome: 'waits',
+      resolvesWhileHeld: undefined,
+    },
+  ])(
+    'a held row: $sender $outcome',
+    async ({ send, outcome, resolvesWhileHeld }) => {
+      const chat = startChatPart();
+      for (let opened = 0; opened < 2; opened++) {
+        chat.invoke('start', {
+          projectDir: '/p',
+          harness: 'claude',
+          profile: 'work',
+        });
+      }
+      await flushMicrotasks();
+      chat.exports.hold('row-1');
+      let result: unknown = 'pending';
+
+      void send(chat).then((value) => {
+        result = value;
+      });
+      await flushMicrotasks();
+
+      const released = outcome === 'waits' ? 1 : 0;
+      const passed = outcome === 'passes' ? 1 : 0;
+
+      expect(result).toEqual(resolvesWhileHeld);
+      expect(chat.processSends).toHaveBeenCalledTimes(passed);
+      expect(await chat.exports.release('row-1')).toBe(released);
+      expect(chat.processSends).toHaveBeenCalledTimes(passed + released);
+    },
+  );
+
+  // Breaks if a held message's notice waits for its delivery, a held message
+  // is written, or `held` lists the wrong summaries.
+  it('hold_ThreeMessagesWait_ListsTheirSummaries', async () => {
+    const chat = startChatPart();
+    chat.invoke('start', {
+      projectDir: '/p',
+      harness: 'claude',
+      profile: 'work',
+    });
+    await flushMicrotasks();
+    const longLine = 'x'.repeat(HELD_SUMMARY_MAX + 5);
+
+    chat.exports.hold('row-1');
+    const heldAtHold = heldOf(chat);
+    await chat.exports.send('row-1', {
+      text: 'first-message',
+      images: [],
+      notice: PLANNER_NOTICE,
+    });
+    void chat.exports.sendForReview('row-1', {
+      text: `\n${longLine}\nsecond-message`,
+      images: [],
+    });
+    await chat.exports.send('row-1', { text: 'third-message', images: [] });
+    await flushMicrotasks();
+
+    expect({
+      heldAtHold,
+      held: heldOf(chat),
+      notices: chat.noticesSent(),
+      written: chat.processSends.mock.calls.length,
+    }).toEqual({
+      heldAtHold: [],
+      held: [
+        { summary: PLANNER_NOTICE.summary },
+        { summary: `${'x'.repeat(HELD_SUMMARY_MAX - 1)}…` },
+        { summary: 'third-message' },
+      ],
+      notices: [{ sessionId: 'row-1', notice: PLANNER_NOTICE }],
+      written: 0,
+    });
+  });
+
+  // Breaks if release reorders the waiting messages, writes more than one per
+  // idle, deadlocks or writes into the turn when it runs inside the row's own
+  // turn, as `move_on`'s release does, leaves a resting row unstarted, or lets
+  // a user's earlier stop keep the released messages back.
+  it.each<{
+    given: string;
+    isTurnRunning: boolean;
+    beforeSends: (chat: ReturnType<typeof startChatPart>) => void;
+  }>([
+    {
+      given: 'idle at release',
+      isTurnRunning: false,
+      beforeSends: () => undefined,
+    },
+    {
+      given: 'a turn running at release',
+      isTurnRunning: true,
+      beforeSends: () => undefined,
+    },
+    {
+      given: 'a resting row at release',
+      isTurnRunning: false,
+      beforeSends: (chat) =>
+        chat.processEvents[0].ended({ code: 0, error: null }),
+    },
+    {
+      given: "a user's stop before the messages",
+      isTurnRunning: false,
+      beforeSends: (chat) => {
+        chat.processEvents[0].activity('working');
+        chat.invoke('interrupt', 'row-1');
+        chat.processEvents[0].activity('idle');
+      },
+    },
+  ])('hold_Release_WritesInArrivalOrder: $given', async (row) => {
+    const { isTurnRunning } = row;
+    const chat = startChatPart();
+    chat.invoke('start', {
+      projectDir: '/p',
+      harness: 'claude',
+      profile: 'work',
+    });
+    await flushMicrotasks();
+    chat.exports.hold('row-1');
+    row.beforeSends(chat);
+    await flushMicrotasks();
+    await chat.exports.send('row-1', { text: 'first-message', images: [] });
+    void chat.exports.sendForReview('row-1', {
+      text: 'second-message',
+      images: [],
+    });
+    await chat.exports.send('row-1', { text: 'third-message', images: [] });
+    await flushMicrotasks();
+    if (isTurnRunning) {
+      chat.processEvents[0].activity('working');
+    }
+
+    const released = await chat.exports.release('row-1');
+    await flushMicrotasks();
+    const writtenAtRelease = writtenMarkers(chat);
+    const process = chat.processEvents.at(-1);
+    for (let turn = 0; turn < 3; turn++) {
+      if (turn > 0 || isTurnRunning) {
+        process?.activity('idle');
+        await flushMicrotasks();
+      }
+      process?.activity('working');
+    }
+
+    expect({
+      released,
+      writtenAtRelease,
+      written: writtenMarkers(chat),
+      held: heldOf(chat),
+    }).toEqual({
+      released: 3,
+      writtenAtRelease: isTurnRunning ? [] : ['first-message'],
+      written: ['first-message', 'second-message', 'third-message'],
+      held: null,
+    });
+  });
+
+  // Breaks if a message another plugin queued before the hold went up, behind
+  // the turn or held for a compaction, is written while the row is held, or is
+  // not counted with it.
+  it.each<{
+    given: string;
+    queueAhead: (chat: ReturnType<typeof startChatPart>) => void;
+    endWait: (chat: ReturnType<typeof startChatPart>) => void;
+  }>([
+    {
+      given: 'behind a running turn',
+      queueAhead: (chat) => chat.processEvents[0].activity('working'),
+      endWait: (chat) => chat.processEvents[0].activity('idle'),
+    },
+    {
+      given: 'held for a compaction',
+      queueAhead: (chat) =>
+        chat.exports.addSendGate(() => ({ action: 'compact', reason: 'r' })),
+      endWait: (chat) =>
+        chat.processEvents[0].agentEvent({
+          type: 'compactionEnded',
+          at: 0,
+          trigger: 'app',
+          outcome: 'done',
+          beforeTokens: null,
+          durationMs: null,
+        }),
+    },
+  ])('hold_MessageQueuedBefore_WaitsWithTheHold: $given', async (row) => {
+    const chat = startChatPart();
+    chat.invoke('start', {
+      projectDir: '/p',
+      harness: 'claude',
+      profile: 'work',
+    });
+    await flushMicrotasks();
+    row.queueAhead(chat);
+    await chat.exports.send('row-1', {
+      text: 'queued-message',
+      images: [],
+      notice: PLANNER_NOTICE,
+    });
+
+    chat.exports.hold('row-1');
+    row.endWait(chat);
+    await flushMicrotasks();
+
+    expect({
+      held: heldOf(chat),
+      written: chat.processSends.mock.calls.length,
+    }).toEqual({ held: [{ summary: PLANNER_NOTICE.summary }], written: 0 });
+    expect(await chat.exports.release('row-1')).toBe(1);
+    expect(chat.processSends).toHaveBeenCalledTimes(1);
+  });
+
+  // Breaks if the user's own message waits on the hold, or is written behind
+  // the waiting ones, at idle or into a running turn.
+  it.each<{
+    given: string;
+    act: (chat: ReturnType<typeof startChatPart>) => Promise<unknown>;
+  }>([
+    {
+      given: 'a send at idle',
+      act: (chat) =>
+        chat.exports.send('row-1', { text: 'mine', images: [], byUser: true }),
+    },
+    {
+      given: 'a send behind a running turn',
+      act: async (chat) => {
+        chat.processEvents[0].activity('working');
+        await chat.exports.send('row-1', {
+          text: 'mine',
+          images: [],
+          byUser: true,
+        });
+        chat.processEvents[0].activity('idle');
+      },
+    },
+    {
+      given: 'a sendIntoTurn into a running turn',
+      act: async (chat) => {
+        chat.processEvents[0].activity('working');
+        await chat.exports.sendIntoTurn('row-1', {
+          text: 'mine',
+          images: [],
+          byUser: true,
+        });
+      },
+    },
+  ])('hold_UserMessage_WrittenAheadOfTheWaitingOnes: $given', async (row) => {
+    const chat = startChatPart();
+    chat.invoke('start', {
+      projectDir: '/p',
+      harness: 'claude',
+      profile: 'work',
+    });
+    await flushMicrotasks();
+    chat.exports.hold('row-1');
+    await chat.exports.send('row-1', { text: 'waiting', images: [] });
+
+    await row.act(chat);
+    await flushMicrotasks();
+
+    expect({
+      written: chat.processSends.mock.calls.map(
+        ([message]) => (message as UserMessage).text,
+      ),
+      held: heldOf(chat),
+    }).toEqual({ written: ['mine'], held: [{ summary: 'waiting' }] });
+  });
+
+  // Breaks if a quit while held loses the waiting messages or the hold, so
+  // the restored row writes them before its release.
+  it('hold_AppQuitWhileHeld_TheRowComesBackHeldWithItsMessages', async () => {
+    const data = createMemoryFiles();
+    const before = startChatPart({ data });
+    before.invoke('start', {
+      projectDir: '/p',
+      harness: 'claude',
+      profile: 'work',
+    });
+    await flushMicrotasks();
+    before.exports.hold('row-1');
+    await before.exports.send('row-1', { text: 'waiting', images: [] });
+    await before.part.dispose?.('end');
+
+    const after = startChatPart({ data });
+    await settle();
+    const heldAfterQuit = heldOf(after);
+    const writtenBeforeRelease = after.processSends.mock.calls.length;
+    const released = await after.exports.release('row-1');
+    await settle();
+
+    expect({
+      heldAfterQuit,
+      writtenBeforeRelease,
+      released,
+      written: after.processSends.mock.calls.map(
+        ([message]) => (message as UserMessage).text,
+      ),
+    }).toEqual({
+      heldAfterQuit: [{ summary: 'waiting' }],
+      writtenBeforeRelease: 0,
+      released: 1,
+      written: ['waiting'],
+    });
+  });
+
+  // Breaks if a release of a row not held, or a second release, writes
+  // anything or resolves a count.
+  it.each<{
+    given: string;
+    act: (chat: ReturnType<typeof startChatPart>) => Promise<unknown>;
+  }>([
+    { given: 'never held', act: async () => undefined },
+    {
+      given: 'released already',
+      act: (chat) => {
+        chat.exports.hold('row-1');
+        return chat.exports.release('row-1');
+      },
+    },
+  ])('release_NotHeld_ResolvesNull: $given', async (row) => {
+    const chat = startChatPart();
+    chat.invoke('start', {
+      projectDir: '/p',
+      harness: 'claude',
+      profile: 'work',
+    });
+    await flushMicrotasks();
+    await row.act(chat);
+
+    expect(await chat.exports.release('row-1')).toBeNull();
+    expect(chat.processSends).not.toHaveBeenCalled();
+  });
+
+  // Breaks if a hold put up again while released messages are still being
+  // written lets the rest through, or loses them from `held`.
+  it('hold_UpAgainBeforeTheReleasedAreWritten_HoldsTheRest', async () => {
+    const chat = startChatPart();
+    chat.invoke('start', {
+      projectDir: '/p',
+      harness: 'claude',
+      profile: 'work',
+    });
+    await flushMicrotasks();
+    chat.exports.hold('row-1');
+    await chat.exports.send('row-1', { text: 'first-message', images: [] });
+    await chat.exports.send('row-1', { text: 'second-message', images: [] });
+
+    await chat.exports.release('row-1');
+    chat.exports.hold('row-1');
+    chat.processEvents[0].activity('working');
+    chat.processEvents[0].activity('idle');
+    await flushMicrotasks();
+
+    expect({
+      written: writtenMarkers(chat),
+      held: heldOf(chat),
+    }).toEqual({
+      written: ['first-message'],
+      held: [{ summary: 'second-message' }],
+    });
+  });
+
+  // Breaks if a close, a process end or a clear leaves a held review hanging,
+  // drops a waiting notice message, or ends the hold before the row closes.
+  it.each<{
+    end: string;
+    endHold: (chat: ReturnType<typeof startChatPart>) => Promise<unknown>;
+    held: unknown;
+  }>([
+    {
+      end: 'the row closes',
+      endHold: async (chat) =>
+        chat.listeners.get('sessions.closed')?.({ sessionId: 'row-1' }),
+      held: undefined,
+    },
+    {
+      end: 'the process ends',
+      endHold: async (chat) =>
+        chat.processEvents[0].ended({ code: 0, error: null }),
+      held: [{ summary: PLANNER_NOTICE.summary }],
+    },
+    {
+      end: 'the row clears',
+      endHold: (chat) => chat.exports.clear('row-1'),
+      held: [{ summary: PLANNER_NOTICE.summary }],
+    },
+  ])('a held review when $end settles null', async ({ endHold, held }) => {
+    const chat = startChatPart();
+    chat.invoke('start', {
+      projectDir: '/p',
+      harness: 'claude',
+      profile: 'work',
+    });
+    await flushMicrotasks();
+    chat.exports.hold('row-1');
+    let taken: number | null | 'pending' = 'pending';
+    void chat.exports
+      .sendForReview('row-1', { text: 'review me', images: [] })
+      .then((turn) => {
+        taken = turn;
+      });
+    await chat.exports.send('row-1', {
+      text: 'from the planner',
+      images: [],
+      notice: PLANNER_NOTICE,
+    });
+
+    await endHold(chat);
+    await flushMicrotasks();
+
+    expect({
+      taken,
+      held: heldOf(chat),
+      written: chat.processSends.mock.calls.length,
+    }).toEqual({ taken: null, held, written: 0 });
+  });
 
   // Breaks if two agent sends in one millisecond share a notice id, which
   // would leave the second one unrecorded.

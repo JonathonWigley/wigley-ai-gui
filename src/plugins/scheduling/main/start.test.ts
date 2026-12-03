@@ -194,6 +194,7 @@ function sessionInfo(
     headless: true,
     userStopped: false,
     chatOnly: false,
+    held: null,
     ...session,
   };
 }

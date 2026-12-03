@@ -177,6 +177,7 @@ function sessionInfo(
     headless: false,
     userStopped: false,
     chatOnly: false,
+    held: null,
   };
 }
 

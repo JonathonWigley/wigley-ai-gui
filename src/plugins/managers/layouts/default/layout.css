@@ -16,14 +16,39 @@
   display: none;
 }
 
-/* A manager card's line: quiet, on one line, ellipsized; an error in the error colour. */
+/* A manager card's line: quiet, on one line, its text ellipsized and a held manager's Move on button keeping its
+   width after it; an error in the error colour. */
 [data-layout-owner='managers'][data-layout='default'].managers-card-line {
-  overflow: hidden;
+  display: flex;
+  align-items: baseline;
+  gap: var(--wg-space-1_5);
+  min-width: 0;
   color: var(--wg-fg-tertiary);
   font-size: var(--wg-text-12);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+[data-layout-owner='managers'][data-layout='default'] .managers-card-text {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Move on: a quiet link-style button in the accent colour. */
+[data-layout-owner='managers'][data-layout='default'] .managers-move-on {
+  flex: none;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--wg-accent);
+  font: inherit;
+  font-size: var(--wg-text-12);
+  cursor: pointer;
+}
+
+[data-layout-owner='managers'][data-layout='default'] .managers-move-on:hover {
+  text-decoration: underline;
 }
 
 [data-layout-owner='managers'][data-layout='default']

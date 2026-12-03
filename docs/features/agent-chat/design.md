@@ -373,6 +373,22 @@ interview on 2026-10-23; this file is the record of both.
     row closes or clears, its write into the turn throws, or its queued row leaves the queue unsent (returned to the box or removed). The call rejects for a session chat does not hold at the call (`send`'s refusals), and resolves null when the row closes while the call waits on its attach. A message whose call resolved null because the agent dropped it, its process ended or its row cleared comes back nowhere, neither queue nor box: the user holds the round (a drop logs `sent message <id> dropped: its review went to the user`); an interrupt or pull-back of a review row with no notice returns it to the box. A message the CLI takes
     in at a turn's tail and runs as a turn of its own keeps the same number: the row shows working while any message
     it wrote is still open (claude-stream.md § Message lifecycle), so no `idle` crossing comes between the two.
+  - **Delivery hold**: another plugin can hold a row's deliveries (`hold`); managers holds a manager the user
+    stopped. The hold is a flag on the row in `main/chat-sessions.ts`, saved with the row in `open-sessions.json`
+    (`deliveryHeld`), and the waiting messages are the row's own queued rows: while it is up, no queued row that is
+    not the user's own is written. Every `send`, `sendForReview` and agent `chat.sendTo` to the row queues, even at
+    idle or on a resting row, `send` resolving at once and `sendForReview` once the message is taken in after the
+    release; `sendIntoTurn` resolves false, so a caller that falls back to `send` waits too. Rows queued before the
+    hold and rows the agent drops while it is up wait with it; the send gate's held row keeps its own rules. A message
+    marked as the user's own (`UserMessage.byUser`: the page's sends, a form's answers) is written at once, ahead of
+    the waiting ones, and a saved queue keeps the mark. The row publishes one summary per waiting message, oldest
+    first, as `ChatSessionInfo.held` (the notice's summary, else the first line cut to 60 characters), null while no
+    hold is up, and send prefixes stay owed while it is up. `release` clears the flag and resolves with the count, or
+    null when no hold was up; the queue then writes the waiting rows oldest first, one per idle, at once on an idle
+    or resting row and from the turn's end when one runs. An app quit keeps the hold and its queue. A clear or a
+    process end keeps the hold and applies the queue's rules: each waiting review settles null, a notice message stays
+    queued and a plain one returns to the box. A close ends it. `turnFinished` carries `stopped`, true when the turn
+    ended idle after the user interrupted it.
   - **Send prefix**: a plugin that owes a row text which should lead the row's next turn, not start a turn of its
     own, registers a reader through `addSendPrefix` (managers' link notes, the chatroom's owed posts). At each write
     that starts a turn — an idle `send` once its gates let it through, the next queued message at a turn's end, a

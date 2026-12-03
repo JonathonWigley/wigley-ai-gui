@@ -481,6 +481,7 @@ export function createReviewHold(deps: {
         .send(form.sessionId, {
           text,
           images: [],
+          byUser: true,
           notice: notice(form.formId, 'copy', title, form.form.heading),
         })
         .catch((error: unknown) =>

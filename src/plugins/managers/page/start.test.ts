@@ -427,6 +427,44 @@ describe('managersPagePart', () => {
     });
   });
 
+  // Breaks if a held manager's card misses its waiting count or Move on, or the button selects the row, takes focus,
+  // or runs the command on another row or none.
+  it('cardLine_HeldManager_MoveOnRunsTheCommandForItsRow', async () => {
+    const test = startOnHarness();
+    test.setRows(['m1', 'w1']);
+    test.setState(LINKED);
+    test.chatSessions.set('m1', {
+      ...chatRow('m1', true),
+      held: [{ summary: 'first' }, { summary: 'second' }],
+    });
+    const manager = document.createElement('div');
+    test.parts.get('managers.cardLine')?.briefBuild?.(manager, 'm1');
+    const [button] = findAll(asFake(manager), 'managers-move-on');
+    let stopped = false;
+
+    const mousedown = button.fire('mousedown');
+    button.fire('click', {
+      stopPropagation: () => {
+        stopped = true;
+      },
+    });
+    await vi.waitFor(() => expect(test.invoked).not.toEqual([]));
+
+    expect({
+      text: findAll(asFake(manager), 'managers-card-text').map(
+        (text) => text.textContent,
+      ),
+      focusKept: mousedown.defaultPrevented,
+      stopped,
+      invoked: test.invoked,
+    }).toEqual({
+      text: ['held · 2 waiting'],
+      focusKept: true,
+      stopped: true,
+      invoked: [['moveOn', 'm1']],
+    });
+  });
+
   // Breaks on the line missing, drawn on a manager or a plain row, or a slot it reads left unwired.
   it.each([
     { rowId: 'w1', text: '3s · 126k · Opus · High' },

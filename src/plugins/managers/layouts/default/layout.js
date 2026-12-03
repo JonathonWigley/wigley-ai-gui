@@ -2,8 +2,9 @@
 
 // The built-in managers look: a worker's slim line with its running time,
 // context, model and effort, a manager card's quiet line with its state (an
-// error in the error colour) and need-you count, and a manager hub's
-// initiatives that need the user, as cards under group heads, and worker chat.
+// error in the error colour; a held manager's Move on button after the line)
+// and need-you count, and a manager hub's initiatives that need the user, as
+// cards under group heads, and worker chat.
 
 /** @type {import('../layout').CompleteLayout} */
 const layout = {
@@ -13,9 +14,10 @@ const layout = {
   },
   cardLine(parent, input, kit) {
     const element = kit.el(parent, 'div', 'managers-card-line');
+    const text = kit.el(element, 'span', 'managers-card-text');
     if (input.state !== null && input.word !== null) {
       kit.el(
-        element,
+        text,
         'span',
         `managers-card-state managers-card-state--${input.state}`,
         input.word,
@@ -23,7 +25,12 @@ const layout = {
     }
     if (input.needYou > 0) {
       const separator = input.word === null ? '' : ' · ';
-      kit.el(element, 'span', '', `${separator}${input.needYou} need you`);
+      kit.el(text, 'span', '', `${separator}${input.needYou} need you`);
+    }
+    if (input.state === 'held') {
+      const button = kit.el(element, 'button', 'managers-move-on', 'Move on');
+      button.setAttribute('type', 'button');
+      kit.moveOn(button);
     }
     return { element };
   },
