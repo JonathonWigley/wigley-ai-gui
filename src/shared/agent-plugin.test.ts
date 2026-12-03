@@ -146,6 +146,13 @@ describe('the agent plugin folder', () => {
       timeout: 5,
     },
     {
+      event: 'PreCompact',
+      matcher: undefined,
+      script: 'scripts/precompact/hook.py',
+      mode: '',
+      timeout: 5,
+    },
+    {
       event: 'SessionStart',
       matcher: 'compact',
       script: 'scripts/checklist/hook.py',
