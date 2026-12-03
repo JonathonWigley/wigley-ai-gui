@@ -39,8 +39,17 @@ review tools). The skill is `agent-plugin/skills/managing-workers/SKILL.md`.
 
 ## Roles and links
 
-- **Manager** is a role on one row. The user tags a row from the side bar, or the session tags itself by running the
-  tag command through `run_command`. Untagging ends every link to it.
+- **Manager** is a row whose chat role is the `managers.role` setting (default `manager`, a role folder in chat's
+  roles folder). The tag command sets that role on the row, or chat's default role on a manager; the user runs it from
+  the side bar, or the session tags itself by running it through `run_command`. Picking the role in the start
+  prompt's Role step, or passing it to `start_session`, starts the session as a manager. Main keeps the managers
+  record in line with the roles: at each role change, at a session's open, once chat's restore settles, and when the
+  setting changes. A manager saved before roles existed, with no role, takes the setting's role and keeps its workers.
+  Untagging ends every link to it.
+- **The role note**: a row tagged or untagged mid-session is told once, in its running turn at once, else as its next
+  turn starts, never by a message that wakes a resting row. The tag's note carries the role's rules, which the row's
+  next process start pins; a change back before the note goes cancels it. A launch, the restore's reconcile, a
+  setting change, a clear and a close owe no note.
 - **Worker** is a row linked to one manager. A session a manager starts with `start_session` is linked at launch:
   chat's `LaunchRequest.startedBy` carries the caller's row id to the `sessionOpened` event, and the `managers` plugin
   links the new row when the starter is a manager. A row action attaches any other row to a manager, or detaches it.
@@ -350,7 +359,8 @@ Page commands with `targets: true`, acting on the target, else the caller (an ag
 row), else the row in focus (the side bar's cursor row while the side bar holds the keys, else the focused pane's
 session):
 
-- `managers.toggleManager` — `<Leader>bm`: tag or untag a manager.
+- `managers.toggleManager` — `<Leader>bm`: tag or untag a manager, by setting the row's chat role (Roles and links).
+  It refuses a demo row and a row `sessions.rows` does not hold; a connected row, which has no chat role, is left as it is.
 - `managers.attach` — `<Leader>ba`: pick a manager for the row from the list picker, or No manager. The command
   takes a string: `''` opens the picker, `'none'` detaches the row, any other value is the manager's row id (an
   agent's usual call).

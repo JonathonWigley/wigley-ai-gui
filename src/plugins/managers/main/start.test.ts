@@ -72,6 +72,7 @@ import {
   managersStateSlot,
 } from '../contract';
 import { MANAGERS_FILE } from './managers-store';
+import { taggedNote } from './role-notes';
 import { managersMainPart } from './start';
 import { workerNote } from './worker-note';
 
@@ -143,6 +144,11 @@ type RowReader = Parameters<ChatMainExports['addRowInstructions']>[0];
 type PrefixReader = Parameters<ChatMainExports['addSendPrefix']>[0];
 
 type HidingReader = Parameters<ChatMainExports['addNoticeHiding']>[0];
+
+type RoleListener = Parameters<ChatMainExports['onRoleChanged']>[0];
+
+// The fake chat's rules of the `manager` role.
+const MANAGER_RULES = 'Review every worker form.';
 
 const flush = () => new Promise<void>((settle) => setImmediate(settle));
 
@@ -229,6 +235,8 @@ interface PartOptions {
   holdsRead?: boolean;
   // Starts with a drive, whose `seed` launches a row with no host session id.
   drive?: boolean;
+  // Each row's saved chat role at the start; a row named nowhere here has none.
+  roles?: Record<string, string>;
 }
 
 // The part on the harness over a fake sessions that records each presenter route, counts each `changed()`, answers
@@ -239,6 +247,9 @@ interface PartOptions {
 // agent-commands that holds each exemption added until its registration's dispose, and a fake workflow that records
 // each `setBase` call in `baseCalls`, and a fake forms that records each `sendsAtOnce` rule in `atOnceRules`, with
 // whether its registration was disposed. `riskyReason` asks them in the order added, the first reason winning. Both `changed()` counts start at 0 after a restart.
+// The fake chat keeps each row's role, records each `setRole` call in `setRoles` and tells the role listeners of a
+// change, as `setRole` does for a change another path makes, defaults to `worker`, and gives `MANAGER_RULES` as the
+// `manager` role's rules.
 // `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, ….
 // `lines` leaves out the initiatives watch's `intake` lines, which a start with no `intake` run scripted logs.
 async function startPart(options: PartOptions = {}) {
@@ -256,6 +267,20 @@ async function startPart(options: PartOptions = {}) {
   const prefixReaders: PrefixReader[] = [];
   const hidingReaders: HidingReader[] = [];
   let hidingChanges = 0;
+  const roles = new Map<string, string | null>(
+    Object.entries(options.roles ?? {}),
+  );
+  const roleListeners: RoleListener[] = [];
+  const setRoles: [string, string | null][] = [];
+  const setRole = (rowId: string, role: string | null): void => {
+    if ((roles.get(rowId) ?? null) === role) {
+      return;
+    }
+    roles.set(rowId, role);
+    for (const listener of [...roleListeners]) {
+      listener(rowId, role);
+    }
+  };
   const contributed: {
     tools: ToolDefinition[];
     start: (session: AgentSession) => ToolSession;
@@ -352,6 +377,22 @@ async function startPart(options: PartOptions = {}) {
             ) => {
               picks.push([sessionId, controlId, value]);
             },
+            setRole(rowId: string, role: string | null) {
+              setRoles.push([rowId, role]);
+              setRole(rowId, role);
+            },
+            roleOf: (rowId: string) => roles.get(rowId) ?? null,
+            defaultRole: () => 'worker',
+            roleRules: async (role: string) =>
+              role === 'manager' ? MANAGER_RULES : null,
+            onRoleChanged(listener: RoleListener) {
+              roleListeners.push(listener);
+              return consumer.track({
+                dispose: () => {
+                  roleListeners.splice(roleListeners.indexOf(listener), 1);
+                },
+              });
+            },
           }) as unknown as ChatMainExports,
       ),
       fakeDependency(
@@ -421,6 +462,13 @@ async function startPart(options: PartOptions = {}) {
     restored,
     intoTurn,
     picks,
+    setRoles,
+    // A role change another path makes, the start prompt's or `start_session`'s.
+    changeRole: async (rowId: string, role: string | null) => {
+      setRole(rowId, role);
+      await flush();
+    },
+    roleOf: (rowId: string) => roles.get(rowId) ?? null,
     exemptions,
     riskyReason: (run: RiskyRun): string | null => {
       for (const exemption of exemptions) {
@@ -960,6 +1008,7 @@ describe('managersMainPart', () => {
       model: '',
       effort: '',
       stallMinutes: 30,
+      role: 'manager',
     });
 
     await test.run(part);
@@ -1509,6 +1558,7 @@ describe('managersMainPart', () => {
       part.harness.pushSettings({
         layout: 'default',
         stallMinutes: 30,
+        role: 'manager',
         ...row.settings,
       });
     }
@@ -1636,6 +1686,199 @@ describe('managersMainPart', () => {
     });
   });
 
+  // Breaks if the toggle sets a role before its guards refuse the row.
+  it.each([
+    {
+      given: 'a demo row',
+      rowId: 'd1',
+      text: 'Auri Build Master is a demo session',
+    },
+    {
+      given: 'a row sessions does not hold',
+      rowId: 'x',
+      text: 'no session row x',
+    },
+  ])('toggle_RefusedRow_SetsNoRole: $given', async ({ rowId, text }) => {
+    const part = await startPart({ rows: [...ROWS, ...DEMO_ROWS] });
+    await part.enterDemo();
+
+    await expect(part.call('toggleManager', rowId)).rejects.toThrow(text);
+
+    expect(part.setRoles).toEqual([]);
+  });
+
+  // Breaks if the toggle sets no role or the wrong one, or the tag its role change makes leaves the manager model and
+  // effort out.
+  it('toggle_SetsTheRole_TheRoleChangeTagsWithControls', async () => {
+    const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
+    await flush();
+    publishChat(part, { m: BOTH_ROLES, p: BOTH_ROLES });
+
+    await part.call('toggleManager', 'p');
+    await part.call('toggleManager', 'm');
+
+    expect({
+      setRoles: part.setRoles,
+      slot: part.slot(),
+      picks: part.picks,
+    }).toEqual({
+      setRoles: [
+        ['p', 'manager'],
+        ['m', 'worker'],
+      ],
+      slot: {
+        managers: { p: { answersForms: false, workerRules: '' } },
+        workers: {},
+      },
+      picks: [
+        ['p', 'model', 'fable'],
+        ['p', 'effort', 'medium'],
+      ],
+    });
+  });
+
+  // Breaks if a role change another path makes leaves the entry or its line out, or a change to a role other than the
+  // setting's leaves the row a manager.
+  it('roleChanged_TagsThenUntagsWithTheirLines', async () => {
+    const part = await startPart({ rows: ROWS });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+      role: 'manager',
+    });
+
+    await part.changeRole('p', 'manager');
+    const tagged = part.slot();
+    await part.changeRole('p', 'reviewer');
+
+    expect({ tagged, untagged: part.slot(), lines: part.lines() }).toEqual({
+      tagged: {
+        managers: { p: { answersForms: false, workerRules: '' } },
+        workers: {},
+      },
+      untagged: EMPTY_MANAGERS_STATE,
+      lines: ['manager tagged: Plain', 'manager untagged: Plain, released 0'],
+    });
+  });
+
+  // Breaks if the restore keeps the entry of a row holding another role, drops a manager saved before roles or its
+  // workers, misses a row whose role is the setting's, or owes a reconciled row a role note.
+  it.each<{
+    given: string;
+    roles: Record<string, string>;
+    state: ManagersState;
+    roleOfM: string;
+  }>([
+    {
+      given: 'a manager saved with role worker loses its entry',
+      roles: { m: 'worker' },
+      state: EMPTY_MANAGERS_STATE,
+      roleOfM: 'worker',
+    },
+    {
+      given: 'a manager saved with no role takes the role and keeps its worker',
+      roles: {},
+      state: LINKED,
+      roleOfM: 'manager',
+    },
+    {
+      given: 'a row whose role is manager and has no entry gets one',
+      roles: { m: 'manager', p: 'manager' },
+      state: {
+        managers: {
+          m: { answersForms: false, workerRules: '' },
+          p: { answersForms: false, workerRules: '' },
+        },
+        workers: { w: 'm' },
+      },
+      roleOfM: 'manager',
+    },
+  ])('restore_ReconcilesEachRowWithItsRole: $given', async (test) => {
+    const part = await startPart({
+      rows: ROWS,
+      file: JSON.stringify(LINKED),
+      roles: test.roles,
+    });
+    await flush();
+    publishChat(part, { m: [], w: [], p: [] });
+
+    part.restored.resolve();
+    await flush();
+    await part.emit('chat.turnStarted', { sessionId: 'm', turn: 1 });
+    await part.emit('chat.turnStarted', { sessionId: 'p', turn: 1 });
+
+    expect({
+      slot: part.slot(),
+      roleOfM: part.roleOf('m'),
+      intoTurn: part.intoTurn,
+    }).toEqual({ slot: test.state, roleOfM: test.roleOfM, intoTurn: [] });
+  });
+
+  // Breaks if a change of the `role` setting leaves the entries on the old role.
+  it('roleSetting_ChangeReconcilesEveryRow', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      file: JSON.stringify(LINKED),
+      roles: { m: 'manager', p: 'lead' },
+    });
+    await flush();
+    publishChat(part, { m: [], p: [] });
+
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+      role: 'lead',
+    });
+    await flush();
+
+    expect(part.slot()).toEqual({
+      managers: { p: { answersForms: false, workerRules: '' } },
+      workers: {},
+    });
+  });
+
+  // Breaks if a row started as a manager is not one at its open, or is owed the role note its start carried.
+  it('sessionOpened_ManagerRole_TagsWithNoNote', async () => {
+    const part = await startPart({ rows: ROWS, roles: { n: 'manager' } });
+
+    await part.emit('chat.sessionOpened', openedEvent('n', {}));
+    await part.emit('chat.turnStarted', { sessionId: 'n', turn: 1 });
+
+    expect({
+      slot: part.slot(),
+      setRoles: part.setRoles,
+      intoTurn: part.intoTurn,
+    }).toEqual({
+      slot: {
+        managers: { n: { answersForms: false, workerRules: '' } },
+        workers: {},
+      },
+      setRoles: [],
+      intoTurn: [],
+    });
+  });
+
+  // Breaks if the role notes miss chat's turn start, or a resting row's note goes before its turn starts or twice.
+  it('roleNote_RestingTaggedRow_HearsAtItsNextTurnStart', async () => {
+    const part = await startPart({ rows: ROWS });
+    publishChat(part, { p: [] });
+
+    await part.call('toggleManager', 'p');
+    await flush();
+    const beforeTurn = [...part.intoTurn];
+    await part.emit('chat.turnStarted', { sessionId: 'p', turn: 1 });
+    await part.emit('chat.turnStarted', { sessionId: 'p', turn: 2 });
+
+    expect({ beforeTurn, atTurn: part.intoTurn }).toEqual({
+      beforeTurn: [],
+      atTurn: [['p', taggedNote(MANAGER_RULES)]],
+    });
+  });
+
   // Breaks if the reader misses a linked worker or its manager's rules, misses a launch before its link lands, or
   // gives a manager or an unlinked row a note.
   it.each([
@@ -1712,6 +1955,7 @@ describe('managersMainPart', () => {
       model: '',
       effort: '',
       stallMinutes: 30,
+      role: 'manager',
     });
     const chatSessions = part.state.publish(chatSessionSlot);
     for (const rowId of ['w', 'n']) {
@@ -1752,6 +1996,7 @@ describe('managersMainPart', () => {
       model: '',
       effort: '',
       stallMinutes: 30,
+      role: 'manager',
     });
     part.state
       .publish(chatSessionSlot)
@@ -1776,6 +2021,7 @@ describe('managersMainPart', () => {
       model: '',
       effort: '',
       stallMinutes: 30,
+      role: 'manager',
     });
 
     await part.call('toggleManager', 'm');
@@ -1801,6 +2047,7 @@ describe('managersMainPart', () => {
       model: '',
       effort: '',
       stallMinutes: 30,
+      role: 'manager',
     });
     await scriptDocsLedger(part, [ledgerItem('I1', 'in progress')]);
     const initiatives = part.harness.state.read(
@@ -1952,6 +2199,7 @@ describe('managersMainPart', () => {
       model: '',
       effort: '',
       stallMinutes: 30,
+      role: 'manager',
     });
     await flush();
 
@@ -2053,6 +2301,7 @@ describe('managersMainPart', () => {
       model: '',
       effort: '',
       stallMinutes: 30,
+      role: 'manager',
     });
     await flush();
     const activities = part.state.publish(sessionsActivitySlot);

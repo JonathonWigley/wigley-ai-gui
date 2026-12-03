@@ -70,10 +70,11 @@ import {
   type ManagersRefusal,
   managerAtStart,
   publishedState,
+  reconciled,
+  roleApplied,
   rowClosed,
   setWorkerRules,
   toggleAnswers,
-  toggleManager,
   workerCount,
 } from './managers-state';
 import {
@@ -83,6 +84,7 @@ import {
 } from './managers-store';
 import { withNotice, withTakenIn } from './notifications';
 import { createReviewReminder } from './review-reminder';
+import { createRoleNotes } from './role-notes';
 import { createRulesTool, RULES_TOOLS, SET_WORKER_RULES } from './rules-tool';
 import { managersSelfTestScript } from './selftest-script';
 import { createStopReports } from './stop-reports';
@@ -123,7 +125,9 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 // flow base, a demo manager's with no initiatives, its stage read from the row's top activity in `sessions.activity`
 // among the rest, set only when it changed and taken off when the row stops being a manager or the part stops. A
 // worker's note at its process start reads the published state, the launching manager's before the launch link lands.
-// Model and effort are set at the page's tag alone, never at a restore or any other change.
+// A real row holds a manager entry exactly while its chat role is the `role` setting: every tag and untag runs through
+// `applyRole`, from a role change, a launch's start or the reconcile, never from the page's toggle, which only sets
+// the role. Model and effort are set at a tag alone, never for a manager the file already held.
 export const managersMainPart: MainPart<typeof managersManifest> = {
   manifest: managersManifest,
   start(api: ManagersApi) {
@@ -209,13 +213,27 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       isRealManager(rowId),
     );
 
+    const turnRuns = (rowId: string): boolean => {
+      const session = chatSessions.get(rowId);
+      return session?.running === true && session.activity !== 'idle';
+    };
+
     const linkNotes = createLinkNotes({
       chat,
       state: () => real,
-      turnRuns: (rowId) => {
-        const session = chatSessions.get(rowId);
-        return session?.running === true && session.activity !== 'idle';
-      },
+      turnRuns,
+      title: titleOf,
+      log,
+    });
+
+    const roleNotes = createRoleNotes({
+      chat,
+      managerRole: () => api.settings().role,
+      turnRuns,
+      onTurnStarted: (listener) =>
+        api.events.on('chat.turnStarted', ({ sessionId }) =>
+          listener(sessionId),
+        ),
       title: titleOf,
       log,
     });
@@ -475,59 +493,119 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const isDemoRow = (rowId: string): boolean =>
       demo !== null && isHeld(demo, rowId);
 
-    // Runs the page's call on the chain: refuses a demo row, then a row `sessions.rows` does not hold, then the
-    // reducer's refusal, and applies a change with the lines `linesOf` gives for it, read before the change, then runs
-    // `afterChange` on it. `managerId` is the row a `not-a-manager` refusal names.
+    // Refuses a page call naming a demo row, then one whose row `sessions.rows` does not hold.
+    const refuseDemoOrUnknownRow = (
+      method: ManagersMethod,
+      rowId: string,
+      managerId: string,
+    ): void => {
+      const demoRowId = [rowId, managerId].find(isDemoRow);
+      if (demoRowId !== undefined) {
+        refuse(method, `${titleOf(demoRowId)} is a demo session`);
+      }
+      if (rows.get(rowId) === undefined) {
+        refuse(method, `no session row ${rowId}`);
+      }
+    };
+
+    // Runs the page's call on the chain: refuses a demo or unknown row, then the reducer's refusal, and applies a
+    // change with the lines `linesOf` gives for it. `managerId` is the row a `not-a-manager` refusal names.
     const invoked = (
       method: ManagersMethod,
       rowId: string,
       managerId: string,
       reduce: (state: ManagersState) => ManagersOutcome,
       linesOf: (outcome: ChangedOutcome) => string[],
-      afterChange?: (outcome: ChangedOutcome) => void,
     ): Promise<void> =>
       queued(() => {
-        const demoRowId = [rowId, managerId].find(isDemoRow);
-        if (demoRowId !== undefined) {
-          refuse(method, `${titleOf(demoRowId)} is a demo session`);
-        }
-        if (rows.get(rowId) === undefined) {
-          refuse(method, `no session row ${rowId}`);
-        }
+        refuseDemoOrUnknownRow(method, rowId, managerId);
         const outcome = reduce(real);
         if (outcome.kind === 'refused') {
           refuse(method, refusalText(outcome.refusal, rowId, managerId));
         }
         if (outcome.kind === 'changed') {
           applied(outcome, linesOf(outcome));
-          afterChange?.(outcome);
         }
       });
 
-    // The page's calls, which the drive's `managers.seed` runs too.
-    const pageToggleManager = (rowId: string): Promise<void> =>
-      invoked(
-        'toggleManager',
-        rowId,
-        rowId,
-        (state) => toggleManager(state, rowId),
-        (outcome) => {
-          const title = titleOf(rowId);
-          if (outcome.released !== null) {
-            return [
-              `manager untagged: ${title}, released ${outcome.released.workers}`,
-            ];
-          }
-          const wasWorker = Object.hasOwn(real.workers, rowId);
-          const detachedLines = wasWorker ? [`worker detached: ${title}`] : [];
-          return [...detachedLines, `manager tagged: ${title}`];
-        },
-        (outcome) => {
-          if (Object.hasOwn(outcome.state.managers, rowId)) {
-            managerControls.tagged(rowId);
-          }
-        },
-      );
+    // Brings the row's entry in line with its role: the tag or untag with its lines, a tagged row's model and effort,
+    // and the role note, which `quiet` cancels: a launch's first start, whose start carried the role, and the
+    // reconcile.
+    const applyRole = (
+      rowId: string,
+      role: string | null,
+      quiet: boolean,
+    ): void => {
+      const outcome = roleApplied(real, rowId, role, api.settings().role);
+      if (outcome.kind !== 'changed') {
+        return;
+      }
+      const title = titleOf(rowId);
+      const wasWorker = Object.hasOwn(real.workers, rowId);
+      if (outcome.released !== null) {
+        applied(outcome, [
+          `manager untagged: ${title}, released ${outcome.released.workers}`,
+        ]);
+      } else {
+        const detachedLines = wasWorker ? [`worker detached: ${title}`] : [];
+        applied(outcome, [...detachedLines, `manager tagged: ${title}`]);
+        managerControls.tagged(rowId);
+      }
+      roleNotes.changed(rowId, role, quiet);
+    };
+
+    // One row of the reconcile, quiet: a manager saved with no role takes the `role` setting, which the role listener
+    // then finds applied already; every other real row's entry follows its role.
+    const reconcileRow = (rowId: string): void => {
+      if (isDemoRow(rowId)) {
+        return;
+      }
+      const role = chat.roleOf(rowId);
+      const managerRole = api.settings().role;
+      if (reconciled(real, rowId, role, managerRole).kind === 'takes-role') {
+        chat.setRole(rowId, managerRole);
+        return;
+      }
+      applyRole(rowId, role, true);
+    };
+
+    const reconcile = (): void => {
+      for (const rowId of chatSessions.all().keys()) {
+        reconcileRow(rowId);
+      }
+    };
+
+    // Each role change, the toggle's, the start prompt's or `start_session`'s, applied on the chain.
+    const roleChanges = chat.onRoleChanged((rowId, role) => {
+      void queued(() => {
+        if (!isDemoRow(rowId)) {
+          applyRole(rowId, role, false);
+        }
+      });
+    });
+
+    // A change of the `role` setting reconciles every row against the new one.
+    let managerRoleSetting = api.settings().role;
+    api.onSettingsChanged((settings) => {
+      if (settings.role === managerRoleSetting) {
+        return;
+      }
+      managerRoleSetting = settings.role;
+      void queued(reconcile);
+    });
+
+    // The page's tag, which the drive's `managers.seed` runs too: sets the row's role to the `role` setting, or to
+    // chat's default role on a manager, and resolves once the role listener's change has run.
+    const pageToggleManager = async (rowId: string): Promise<void> => {
+      await queued(() => {
+        refuseDemoOrUnknownRow('toggleManager', rowId, rowId);
+        const role = isRealManager(rowId)
+          ? chat.defaultRole()
+          : api.settings().role;
+        chat.setRole(rowId, role);
+      });
+      await queued(() => undefined);
+    };
 
     const pageAttach = (
       rowId: string,
@@ -591,12 +669,17 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       { mainAgentOnly: true, turnRoles: { [SET_WORKER_RULES]: 'reports' } },
     );
 
+    // An opened row's role is reconciled quietly, since its start carried it; a launch by a manager then links the row.
     api.events.on('chat.sessionOpened', (opened) => {
       const { sessionId, startedBy } = opened;
-      if (startedBy === undefined || opened.ephemeral !== undefined) {
+      if (opened.ephemeral !== undefined) {
         return;
       }
       void queued(() => {
+        reconcileRow(sessionId);
+        if (startedBy === undefined) {
+          return;
+        }
         const outcome = launched(real, sessionId, startedBy);
         if (outcome.kind === 'changed') {
           applied(
@@ -612,11 +695,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     // A user close, a connected row's included, chat's own closes and a session's end, which is how a connected
     // session's row goes; the second event of one close finds nothing.
-    // The closed row hears no link note and is owed none. A worker's close is told before its link is dropped, so a
-    // listener reading `managers.state` still finds the link.
+    // The closed row hears no link or role note and is owed none. A worker's close is told before its link is dropped,
+    // so a listener reading `managers.state` still finds the link.
     const closed = ({ sessionId }: { sessionId: string }): void => {
       void queued(() => {
         linkNotes.forget(sessionId);
+        roleNotes.forget(sessionId);
         const outcome = rowClosed(real, sessionId);
         if (outcome.kind !== 'changed') {
           return;
@@ -644,10 +728,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     api.events.on('sessions.ended', closed);
     api.events.on('chat.sessionClosed', closed);
 
-    // A cleared worker's fresh process carried the current note in its row instructions, so it is owed none.
-    api.events.on('chat.sessionCleared', ({ sessionId }) =>
-      linkNotes.forget(sessionId),
-    );
+    // A cleared row's fresh process carried its current note in its row instructions and its role's rules, so it is
+    // owed neither.
+    api.events.on('chat.sessionCleared', ({ sessionId }) => {
+      linkNotes.forget(sessionId);
+      roleNotes.forget(sessionId);
+    });
 
     // Recorded on the chain, so a notice heard before the load lands on the loaded lists.
     api.events.on('chat.noticeSent', ({ sessionId, notice }) => {
@@ -733,15 +819,16 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       route.changed();
     });
 
-    // Once the load and chat's restore both settle, drops what names a row `sessions.rows` no longer holds.
+    // Once the load and chat's restore both settle, drops what names a row `sessions.rows` no longer holds, then
+    // reconciles every row chat holds.
     void Promise.all([loaded, chat.restored()]).then(() =>
       queued(() => {
         const kept = keepRows(real, (rowId) => rows.get(rowId) !== undefined);
-        if (kept.dropped === 0) {
-          return;
+        if (kept.dropped > 0) {
+          commit(kept.state);
+          log(`dropped ${kept.dropped} links of rows gone since the last run`);
         }
-        commit(kept.state);
-        log(`dropped ${kept.dropped} links of rows gone since the last run`);
+        reconcile();
       }),
     );
 
@@ -847,7 +934,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         controlsHeard.dispose();
         rowInstructions.dispose();
         noticeHiding.dispose();
+        roleChanges.dispose();
         linkNotes.dispose();
+        roleNotes.dispose();
         reminder.dispose();
         await changes.settled();
         await store.settled();

@@ -10,7 +10,11 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // manager, with the rules the manager set with its `set_worker_rules` tool, at each of the worker's process starts, and
 // tells a worker once when its link or its manager's rules change: at once while it runs, else the worker is owed the
 // note, which leads its next turn-starting message through chat's send prefix, never as a message of its own, and a
-// clear of the worker drops. A tag sets the session's model and effort from the `model` and `effort` settings. Every
+// clear of the worker drops. A row is a manager exactly while its chat role is the `role` setting: the tag command sets
+// that role, or chat's default role on a manager, and each role change, a launch's start, the restore and a change of
+// the setting bring the record in line, a manager saved with no role taking the setting's. A row tagged or untagged
+// mid-session is told once, in its running turn or the next one as it starts, never by a message that wakes it. A tag
+// sets the session's model and effort from the `model` and `effort` settings. Every
 // manager row hides notices, so its chat draws only the user and the manager, and main records each notice chat reports
 // sent to a manager, and when its agent took it in, in the `managers.notifications` keyed slot, the newest 50 per
 // manager saved in `managers.json`; a row that stops being a manager loses its list. Main also reads each tagged
@@ -28,8 +32,8 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // connected sessions, and `chat` for the launch, close, clear and turn-end events, the end of chat's restore, a
 // worker's replies, a manager's running and the report's send, a manager's controls and their pick, the row
 // instructions that carry a worker's note, the send prefix that carries a worker's owed link note, the agent that
-// called `set_worker_rules`, the notice hiding on manager rows, and the `noticeSent` and `noticeTakenIn` events the
-// notifications record. It names `agent-commands` for the exemptions that let a manager run its worker's stage action,
+// called `set_worker_rules`, the notice hiding on manager rows, the `noticeSent` and `noticeTakenIn` events the
+// notifications record, a row's role, its change and its rules, and the turn starts a role note waits for. It names `agent-commands` for the exemptions that let a manager run its worker's stage action,
 // and close its idle worker, with no Allow. Main names `workflow` for a manager's Manager flow base and a worker's
 // stage and its workflow's declared stages, and `forms` for the send rule its `sendsAtOnce` takes and the `forms.held`
 // slot: the held rounds of a worker and of a manager's review, which the reminder reads; the page names `sessions` too
@@ -93,6 +97,7 @@ export const managersManifest = definePlugin({
     model: 'fable',
     effort: 'medium',
     stallMinutes: 30,
+    role: 'manager',
   },
   settingControls: { layout: 'layout' },
   settingInfo: {
@@ -115,6 +120,11 @@ export const managersManifest = definePlugin({
       label: 'Worker stall minutes',
       description:
         'How long a worker whose turn ended may wait on its own subagents or background tasks before its manager gets a stall report; until then such a turn end sends the manager nothing. 0 sends no stall report.',
+    },
+    role: {
+      label: 'Manager role',
+      description:
+        "The role that makes a session a manager: a role folder name in chat's roles folder. Tagging a session sets this role; picking it at start tags the session.",
     },
   },
   themeTokens: {},

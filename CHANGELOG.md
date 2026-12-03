@@ -13,6 +13,7 @@ changes for the user.
 
 ### Changed
 
+- The manager tag is the session's role: tagging sets the `managers.role` setting's role (`manager` by default), untagging sets chat's default role, picking that role at start or in `start_session` makes the session a manager, and a session tagged or untagged mid-session is told once, in its running turn or its next one.
 - A session starts as its role: each process start passes the role's `claude.settings.json` as `--settings` and adds the role's rules to its instructions, and the role is kept across `/clear`, a restart and a relaunch.
 
 ## 1.34.0 — 2026-12-03
