@@ -259,7 +259,7 @@ Critical path: 01 → 02 → 03 → 05 → 07 → 08
 - [x] ~~[Row mark follows popup order](06-row-mark-popup-order.md)~~ — dropped: built on managers-gaps (122a57e0: firstFormShownIn picks the newest leading form, else the oldest; show marks from it; rowMark_LeadingFormOpen_NamesIt tests)
 
 ### Wave 3
-- [ ] [Sends that return at once, collect by round_id, the wake](03-send-at-once.md) — after 02
+- [x] [Sends that return at once, collect by round_id, the wake](03-send-at-once.md) — after 02
 
 ### Wave 4
 - [ ] [Forms tools: wait, round_id, outcome open, sendsAtOnce](05-forms-tools.md) — after 03, 04
@@ -279,6 +279,7 @@ Review base: 1c2197cfd9b5a4cc644b81ff47a16054d62dc157
 - 01 · hard; active-tab scroll fix standard · 1338cef6 bded57bd 748156d8 b71e418d · diff read; typecheck, lint, 2933 tests; selftest form-tabs group clean under caffeinate; drive renders at the live 2292x1329 window, signed off by the user (tabs, look, four keys); drive steps: Allow call by row id, a wide window for the third-tab click · concerns: possible anchor leak in FormsView.dispose; first scroll lost if the strip draws detached; min-width live check of the scroll rides wave 2's drive run
 - 02 · deep · 062422d8 · diff read; Produces present (AgentFormOpenOptions, open options?, openOwned, SessionContext.openForms); wave typecheck; full suite 22381 pass, 2 node-files watch tests flaked under load and pass alone (file untouched by the run); drive: three forms open in one popup at 900px · concerns: third-form test follows the table (oldest finished handed back first: A, then B, then C shows) over the spec prose; unparseable-file test proves B through a new connection; no-replay test rebuilt from the GIVEN line; older same-fingerprint file stays closed when the newer is held; options not threaded to startSession.open (task 03 owns it); AGENTS.md:101 and the changelog line left for task 08; openOwned sort pinned only against reversed order
 - 04 · deep · c18249c3 · diff read; HeldRound matches Produces; stale hand-off guard (isStillHeld) keeps a replaced hold's entry; wave typecheck and full suite as task 02 · concerns: review.test.ts edited outside Files (its harness passed onTurnFinished; forced by the task); late-settle test renamed KeepsTurnOrReleases; AGENTS.md 437-439 stale, left for task 08
+- 03 · deep · 694583da · diff read of the at-once, collect-by-id and collect-oldest paths; Produces present ('open' outcome, AgentFormPayloadContext, takesRoundIds, collect roundId, sendsAtOnce); typecheck; full suite 22434 pass, 1 node-files watch flake (passes alone, untouched) · concerns: typecheck forced call-site edits outside Files (round-type.ts payload annotation, round/mcp-wording/primer/picker/preview tests); collectFormById may reopen a file whose fingerprint another open form already holds (duplicate show); auto-answered record sets finished = created; ChatFormWakeTarget drops send, gains sendForReview; chat-wake has 4 rows (running vs idle turn indistinguishable in the fake); seven wait-false collects now expect 'open'
 ### Contract changes
 ### Rulings
 - Plan built on managers-gaps local tip 8f90837e (rebased from f5dc1d89; docs-written-ahead commit is now 1105bfdb) at Work Harness's word, since managers-gaps is not on origin yet; rebase onto origin/main once it pushes — D-h — wrong base costs a rebase · main agent
@@ -287,5 +288,7 @@ Review base: 1c2197cfd9b5a4cc644b81ff47a16054d62dc157
 - Sign-off renders crop to the pixels of the thing judged, at the live app's window size (user's rule via Work Harness) · group 01
 - Several finished forms in a session's map hand back oldest first, one per call (takeUnreturnedFinished); task 03 expects this when a send returns at once · group 02
 - handedOffTurn is written by replacing the owner's forms.held entry of the same roundId; a hold moved to a new presenter starts again at null. Task 07 reads null -> number as a turn taking the hand-off in · group 04
+- D-c read as written in plan.md: a waiting call for another form waits until no unfinished form of the session is open, at-once forms included; the task's 'until A finishes' test row is the narrower GIVEN · group 03
+- Task 05: round payload outcome stays AgentFormEndKind | 'draft' until 05 maps 'open' through RoundOutcome and answersResult; finishedWaiting arrives on payload's context, nonzero only for a collect with no round id · group 03
 ### Review rounds
 ### Test gate

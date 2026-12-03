@@ -1,6 +1,6 @@
 # 05 — Forms tools: wait, round_id, outcome open, sendsAtOnce
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · a new export another task consumes, the tool contract the agent reads, and payload shapes across many outcomes
 Wave: 4 · Depends on: 03, 04 (03: the service's open, collect and payload builder; 04: shares `src/plugins/forms/contract.ts`)

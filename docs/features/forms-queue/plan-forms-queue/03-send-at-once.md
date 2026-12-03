@@ -1,6 +1,6 @@
 # 03 — Sends that return at once, collect by round_id, the wake
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · adds a second open path beside the call queue, and changes collect, the wake and the approval posting under concurrent calls
 Wave: 3 · Depends on: 02
@@ -344,3 +344,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit 694583da · proof: diff read of the at-once, collect-by-id and collect-oldest paths; Produces present ('open' outcome, AgentFormPayloadContext, takesRoundIds, collect roundId, sendsAtOnce); typecheck; full suite 22434 pass, 1 node-files watch flake (passes alone, untouched) · concerns: typecheck forced call-site edits outside Files (round-type.ts payload annotation, round/mcp-wording/primer/picker/preview tests); collectFormById may reopen a file whose fingerprint another open form already holds (duplicate show); auto-answered record sets finished = created; ChatFormWakeTarget drops send, gains sendForReview; chat-wake has 4 rows (running vs idle turn indistinguishable in the fake); seven wait-false collects now expect 'open'
