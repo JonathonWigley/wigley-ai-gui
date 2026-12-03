@@ -90,7 +90,7 @@ Chat settings:
   `pt-platform-skills@synced`, `pf-data@synced`, `pf-platform@synced` and the pf-data-mcp connector for every session there, terminal ones
   included.
 - `wigley-ai-marketplace/scripts/check_roles.py` fails when a role's settings use a key it does not know, turn off a
-  plugin no marketplace on this Mac lists, or a loose skill that does not exist, or when every role turns one plugin
+  plugin no marketplace on this Mac lists (synced plugin ids are read from bucket folders, `synced/<bucket>/<name>[~gN]/`, and dot-named role folders are skipped, as the app's catalog does), or a loose skill that does not exist, or when every role turns one plugin
   off.
 
 ## Rejected

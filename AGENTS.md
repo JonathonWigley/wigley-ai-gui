@@ -93,7 +93,8 @@ reaches the app only through the plugin API, so a new tool has the same reach as
 
 ```
 agent-plugin/    the `auri` agent plugin, passed to Claude Code with `--plugin-dir` and listed in
-                 `.claude-plugin/marketplace.json`
+                 `.claude-plugin/marketplace.json`; its `rules/` folder holds the pinned manager
+                 rules (`manager.md`, `worker-of-manager.md`) the managers plugin reads
 src/contracts/   interfaces and records crossing a seam, the plugin API among them (`active-time.ts`: the `ActiveTime`
                  record of a clock that counts only while something runs; `state.ts`: the `SlotKey` records, writers and
                  readers behind `api.state`, with `JsonSafe`; `core-state.ts`: the core's own slots;
@@ -592,10 +593,10 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
   chat/          manifest.ts, contract.ts, main/ (owned sessions' agent processes and chat entries, written to the
                  `chat.session`, `chat.entries`, `chat.controls`, `chat.commands`, `chat.queued` and `chat.returned`
                  slots through `chat-slots.ts`, the start_session and set_headless MCP tools (start_session records
-                 its caller as the launch's `startedBy`, which the new row's `sessionOpened` carries, and takes an optional `role`, checked against the refreshed roles catalog), recent folders,
+                 its caller as the launch's `startedBy`, which the new row's `sessionOpened` carries, and takes an optional `role`, checked against the refreshed roles catalog), `roles.ts` (the roles catalog, read from the `rolesFolder` setting and served through the `roles` channel), recent folders,
                  archived sessions, resume, sign-in, preview/: the layout preview's sample session, held with no
                  process), page/ (the Chat tab with its attached images and image viewer, app slash commands and the
-                 sign-in dialog, the start prompt with its project, folder, profile, sign-in and session steps),
+                 sign-in dialog, the start prompt with its project, folder, profile, role, sign-in and session steps),
                  layouts/ (the chat Layout contract and the built-in `default` chat layout, which draws its step lines and tool rows through the shared kit's `stepLine` and `toolRow`); `image-rules.ts` at the
                  root holds the attach rules both parts share; `agent-frame.ts` at the root holds the frame line an
                  agent's `chat.sendTo` opens its text with and the page reads back as a "from" tag, and `notice-frame.ts` the
@@ -683,23 +684,23 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  page/ (Chatroom mode and the layout preview; it draws nothing on session rows),
                  layouts/ (its Layout contract and `default` layout); `docs/features/chatroom/design.md`
   managers/      manifest.ts (the `managers.toggleManager`, `managers.attach` and `managers.toggleAnswers` commands,
-                 keys `<Leader>bm`, `<Leader>ba` and `<Leader>bf`, the page commands `managers.toggleHubFold` (the parked or done initiatives fold) and `managers.showAllWorkerChat` (every held message of the Worker chat), which act on their run's target, else the focused pane's session, and the `layout`, `model` and `effort` settings),
+                 keys `<Leader>bm`, `<Leader>ba` and `<Leader>bf`, the page commands `managers.toggleHubFold` (the parked or done initiatives fold) and `managers.showAllWorkerChat` (every held message of the Worker chat), which act on their run's target, else the focused pane's session, and the `layout`, `model`, `effort` and `role` settings),
                  contract.ts (`ManagersState`: each manager with its Answers forms switch and worker rules, each
                  worker's manager; the `managers.state` slot; `Initiative` and the `managers.initiatives` slot; `ManagerNotification` and the `managers.notifications` slot; the
                  `released` event and `ManagersChannel`), main/ (the initiatives reader (`intake-state.ts`: the pure parse of
                  `intake ledgers --json` and `intake show --json`; `initiatives-watch.ts`: runs them and watches the ledgers,
                  read only, as unity-pool's pool watch; the ledger keyed to the manager row by session title), the
                  Manager flow set on each manager row through workflow's `setBase` (`manager-flow.ts`: its stage and open count; main reads each manager row's top activity from `sessions.activity` for the stage's Waiting on you), the
-                 roles and links in `managers.json` (`managers-state.ts`, `managers-store.ts`), a launch's
+                 managers, their workers' links and notifications in `managers.json` (`managers-state.ts`, `managers-store.ts`); a row is a manager exactly while its chat role is the `role` setting, so the tag sets that role (chat's default role on an untag) and each role change brings the record in line; a launch's
                  `startedBy` linking the new row as its starter's worker, the end of a link at the close of either
                  row, the presenter route that sends a worker's forms to its running manager for review, with its
-                 hooks (`hooks.ts`: the switch line and `review-note.ts`'s skill pointer at `before-user`, the answer
+                 hooks (`hooks.ts`: the switch line and `review-note.ts`'s pointer to the pinned manager rules at `before-user`, the answer
                  review at `after-user`, the nudge at `turn-end`, a worker's turn end); the worker stop report
                  (`stop-reports.ts`: a running manager hears each worker turn end that owns no open form, each report carrying a `stopped` notice; a turn end while the worker's own subagents or background tasks run is held, with a stall report at each `stallMinutes` mark it still runs, and a turn-end report that repeats the worker's last to its manager is dropped);
                  the review reminder (`review-reminder.ts`: one message when a manager's turn took in held worker forms and left them unreviewed, naming each once); the send rule (`start.ts` registers `isRealManager` with forms' `sendsAtOnce`, so a manager's own forms return at once);
                  the manager's notifications (`notifications.ts`: each notice chat's `noticeSent` reports to a manager row, taken in at
                  `noticeTakenIn`, the newest 50 per manager saved in `managers.json`; every real manager row hides notices through chat's `addNoticeHiding`);
-                 the manager controls (`manager-controls.ts`: the tag sets the row's model and effort from
+                 the role note (`role-notes.ts`: a running row whose role changed is told once, in its running turn or its next one, a tag's note carrying the role's rules and the pinned manager rules); the pinned manager rules (`agent-plugin/rules/manager.md` and `worker-of-manager.md`, read at plugin start and again for a tag's note, `manager.md` carried through chat's `addRowInstructions` for a manager-role row); the manager controls (`manager-controls.ts`: the tag sets the row's model and effort from
                  `managers.model` and `managers.effort` through chat's `pickControl`); the clear-and-make and close exemptions
                  (`make-exemption.ts` and `close-exemption.ts`, through agent-commands' `addRiskyExemption`: a manager's
                  main agent runs its own worker's stage `auto` action, and closes it while idle with no open form,

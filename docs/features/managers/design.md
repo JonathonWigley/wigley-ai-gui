@@ -334,7 +334,7 @@ command a manager runs still asks the user.
 A manager's main agent closes its own linked worker with `sessions.closeSession`, with no Allow, when chat holds the
 worker's row, the worker is idle (its process rests, or it is idle with no background task and no compaction) and it
 owns no open form, held or shown (`closeExemption`). Any other close asks the user. The close is the user's own
-close: it ends the link and queues the worker's retro. The skill's § Closing a worker holds the manager's steps.
+close: it ends the link and queues the worker's retro. The pinned manager rules' § Closing a worker (`agent-plugin/rules/manager.md`) holds the manager's steps.
 
 ## Worker rules and manager posts
 
