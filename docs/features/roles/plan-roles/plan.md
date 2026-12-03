@@ -239,4 +239,7 @@ Review base: 08b4615fc
 - ai worktree rebased onto ai main 9dda61da3 before 07 (40 commits behind); the ai review range is now 9dda61da3..roles
 - Log scan after wave 5: typecheck and lint clean; one caused lint warning, no-useless-spread at src/plugins/managers/main/start.test.ts:280 (deliberate copy while listeners remove themselves)
 ### Review rounds
+- Round 1 fix range: app 7586f5c88 (docs), a9ef7f34e (managers notes, toggle), 13f1837b3 (chat refresh ownership, resting-row send order); ai 102b33452 (check_roles buckets, role docs). Risk: High — 13f1837b3 changes the send and start path concurrency (async start/clear, per-row resting start, queue-before-wait). Re-review: correctness on a9ef7f34e and 13f1837b3.
+- Round 2 fix range: app 1dfb2ec02 (managers: Q1 connected rows, R1 process-end forget, R2 role notices out of notifications, re-review #3/#5/#6). Risk: Medium (lifecycle listeners and a load-time untag in one plugin). Re-review: correctness on 1dfb2ec02 (cycle 2).
+- Round 2 fix range: app 029bfcfaf (chat: R3 resting-start reshape, re-review #1/#3/#4/#5/#6). Risk: High (send queue concurrency). Re-review: correctness on 029bfcfaf (cycle 2). Typecheck clean, lint exit 0 over 1dfb2ec02 and 029bfcfaf.
 ### Test gate
