@@ -935,7 +935,7 @@ export function createReviewTools(deps: {
     const body = readFormBody(kinds, round, { note: '', ...entries });
     const review = reviewOf(
       caller,
-      { roundId, items: [], note: '' },
+      { items: [], note: '' },
       answers.map((answer) => reviewAnswerOf(kinds, body, answer)),
     );
     if (service.finishHeld(roundId, body, review) === 'not-held') {
