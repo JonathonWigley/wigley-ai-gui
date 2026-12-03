@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.41.0 — 2026-12-03
+
 ### Added
 
 - A form that asks the user to sign off a look is refused before it opens when its design question shows a render with no reference or mock beside it, or an image that is missing, blank, tiny, older than the session or mostly empty margin; the agent fixes the form and sends it again.
