@@ -112,7 +112,11 @@ describe('managerBase', () => {
       needYou: 0,
     },
   ])('managerBase ($case)', ({ input, stage, needYou }) => {
-    const expected: FlowBase = { workflow: MANAGER_WORKFLOW_ID, stage, needYou };
+    const expected: FlowBase = {
+      workflow: MANAGER_WORKFLOW_ID,
+      stage,
+      needYou,
+    };
 
     expect(managerBase(input)).toEqual(expected);
   });

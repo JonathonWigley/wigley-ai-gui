@@ -265,17 +265,14 @@ describe('default managers layout', () => {
       },
       expected: ['managers-initiatives-empty div:Nothing needs you'],
     },
-  ])(
-    'initiatives_DrawsEachGroupAndFold ($case)',
-    ({ input, expected }) => {
-      const parent = new FakeElement('parent') as unknown as HTMLElement;
+  ])('initiatives_DrawsEachGroupAndFold ($case)', ({ input, expected }) => {
+    const parent = new FakeElement('parent') as unknown as HTMLElement;
 
-      const { element } = layout.initiatives(parent, input, fakeKit);
+    const { element } = layout.initiatives(parent, input, fakeKit);
 
-      expect(asFake(element).className).toBe('managers-initiatives');
-      expect(treeLines(asFake(element))).toEqual(expected);
-    },
-  );
+    expect(asFake(element).className).toBe('managers-initiatives');
+    expect(treeLines(asFake(element))).toEqual(expected);
+  });
 
   // Breaks if the earlier link draws at 0 or loses its click, a marker lands beside the wrong message, a day line
   // repeats within a day, a warning kind loses its class, a new message loses its mark, a sender with no worker gets a

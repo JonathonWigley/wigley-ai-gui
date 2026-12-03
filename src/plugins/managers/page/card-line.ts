@@ -29,10 +29,7 @@ const STATE_WORDS: Record<ManagerState, string> = {
 export function managerCardLine(facts: ManagerCardFacts): ManagerCardLineInput {
   const state = managerState(facts);
   const word = state === null ? null : STATE_WORDS[state];
-  const pieces = [
-    word,
-    facts.needYou > 0 ? `${facts.needYou} need you` : null,
-  ];
+  const pieces = [word, facts.needYou > 0 ? `${facts.needYou} need you` : null];
   return {
     state,
     word,

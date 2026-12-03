@@ -88,8 +88,7 @@
 }
 
 /* A card's second line: its waits text, or a row per worker. */
-[data-layout-owner='managers'][data-layout='default']
-  .managers-initiative-line,
+[data-layout-owner='managers'][data-layout='default'] .managers-initiative-line,
 [data-layout-owner='managers'][data-layout='default']
   .managers-initiative-worker {
   margin-top: var(--wg-space-1);
