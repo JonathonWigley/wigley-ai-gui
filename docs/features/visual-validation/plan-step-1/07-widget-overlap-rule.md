@@ -1,6 +1,6 @@
 # 07 — widget-overlap lint rule (pending the user's answer)
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · new pairwise geometry in a per-element rule framework, with dedup across a pair
 Wave: 1 · Depends on: none (Unity phase: it needs the editor for its `.meta` and its test run; the pending answer is a precondition)

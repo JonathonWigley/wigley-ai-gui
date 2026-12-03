@@ -170,5 +170,6 @@ Review base: 51c1caf4
 - HOOK_ROWS lacked the checklist bash row; added with the PreCompact row · group 02 · group 02
 - a valid-JSON non-object store line counts as skipped; blank lines ignored · group 03 · group 03
 - crop tests sit in a new CropTests class · group 05 · group 05
+- 07: the user answered 5043 Q1 choice 1 (Warn, buttons and non-empty text) and Q2 MINOR 2.1.0 → 2.2.0, the assumed picks; worked in pool clone 1 on main a7c1fdacc2
 ### Review rounds
 ### Test gate
