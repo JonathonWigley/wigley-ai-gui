@@ -1,6 +1,6 @@
 # 07 — Managers: send rule and review reminder
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses chat turn ends, `forms.held` changes and the hand-off settle through async ordering, and wires a new cross-plugin dependency
 Wave: 5 · Depends on: 04, 05 (04: `HeldRound.handedOffTurn` and `heading`; 05: `FormsMainExports.sendsAtOnce`)

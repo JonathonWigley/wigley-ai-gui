@@ -1,6 +1,6 @@
 # 05 — Forms tools: wait, round_id, outcome open, sendsAtOnce
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · a new export another task consumes, the tool contract the agent reads, and payload shapes across many outcomes
 Wave: 4 · Depends on: 03, 04 (03: the service's open, collect and payload builder; 04: shares `src/plugins/forms/contract.ts`)
@@ -190,3 +190,5 @@ and a `round_id`, and `collect_last_round` takes a `round_id` to collect one for
 Commit: one commit for the group
 
 ## Proof
+
+Commit 9b64abd1 · proof: diff read (golden diff: two descriptions and the wait and round_id schemas only; sendsAtOnce export present); typecheck; worker's forms main 740 pass and full suite 22454 pass with the known watch flake · concerns: roundPayload takes a required context param; ask_round.wait has default true; same-questions at-once sends with different headings share one form (fingerprint ignores heading, today's behaviour); RESERVED_KEYS.resultKey does not reserve answered_by (pre-existing)
