@@ -70,8 +70,9 @@ review tools). The skill is `agent-plugin/skills/managing-workers/SKILL.md`.
   - the card line, `text-12` `fg-tertiary`: the manager's state, `working`, `reviewing a worker's form`, `idle`,
     `held · N waiting` (`held` at 0) or `error` (in `status-error`), then ` · N open` while any initiative is open. The
     state is left out while Needs you shows, and the line is absent when empty. Error wins over held, which wins over
-    reviewing, which wins over working (`page/card-line.ts`). A held line ends on a quiet accent `Move on` button that keeps its width while the text ellipsizes; its click runs
-    `managers.moveOn` without selecting the row (The stop hold);
+    reviewing, which wins over working (`page/card-line.ts`). A held line ends on a quiet accent `Move on` button that
+    keeps its width while the text ellipsizes; its click runs `managers.moveOn` without selecting the row (The stop
+    hold);
   - the context meter and its tokens.
 
   No Manager flow chip, run time, profile, worker counts, `Manager` tag or initiatives, and no nested tag for a size

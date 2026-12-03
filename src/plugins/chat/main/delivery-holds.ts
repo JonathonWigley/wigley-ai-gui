@@ -15,6 +15,9 @@ export interface DeliveryHoldsDeps {
     sessionId: string,
     message: UserMessage,
   ): Promise<{ taken: Promise<number | null> }>;
+  // Takes out of chat's queue the messages other plugins sent the row that
+  // wait there unsent, oldest first.
+  takeQueued(sessionId: string): UserMessage[];
   oweNotice(sessionId: string, notice: MessageNotice): void;
   setHeld(sessionId: string, held: readonly HeldMessage[] | null): void;
   log: PluginLog;
@@ -47,50 +50,57 @@ type Waiting =
       taken: PromiseWithResolvers<number | null>;
     };
 
+// A row's hold: its waiting messages, oldest first, and whether a release is
+// delivering them, during which new messages join the end of the list.
+interface Hold {
+  waiting: Waiting[];
+  isReleasing: boolean;
+}
+
 export function createDeliveryHolds(deps: DeliveryHoldsDeps): DeliveryHolds {
-  // Row id → its waiting messages, oldest first, while the row is held.
-  const holds = new Map<string, Waiting[]>();
+  const holds = new Map<string, Hold>();
 
-  const publish = (sessionId: string, waiting: readonly Waiting[]) =>
-    deps.setHeld(sessionId, waiting.map(heldMessageOf));
+  const publish = (sessionId: string, hold: Hold) =>
+    deps.setHeld(sessionId, hold.waiting.map(heldMessageOf));
 
-  // The row's waiting list when it is held and `message` is not the user's.
+  // The row's hold when it is held and `message` is not the user's.
   const holdFor = (sessionId: string, message: UserMessage) =>
     message.byUser === true ? undefined : holds.get(sessionId);
 
-  const wait = (sessionId: string, waiting: Waiting[], item: Waiting) => {
+  const wait = (sessionId: string, hold: Hold, item: Waiting) => {
     if (item.message.notice !== undefined) {
       deps.oweNotice(sessionId, item.message.notice);
     }
-    waiting.push(item);
-    publish(sessionId, waiting);
+    hold.waiting.push(item);
+    if (!hold.isReleasing) {
+      publish(sessionId, hold);
+    }
   };
 
   // Resolves once the message's call started, so the next starts after it.
+  // Every kind starts as a review does, written into a running turn or else
+  // sent, so a send and a review keep their order.
   const deliver = async (sessionId: string, item: Waiting) => {
-    if (item.kind === 'send') {
-      try {
-        await deps.send(sessionId, item.message);
-      } catch (error) {
-        deps.log(`held message to ${sessionId} not sent: ${errorText(error)}`);
-      }
-      return;
-    }
     try {
       const { taken } = await deps.startForReview(sessionId, item.message);
-      void taken.then(item.taken.resolve, item.taken.reject);
+      if (item.kind === 'review') {
+        void taken.then(item.taken.resolve, () => item.taken.resolve(null));
+      }
     } catch (error) {
-      item.taken.reject(error);
+      deps.log(`held message to ${sessionId} not sent: ${errorText(error)}`);
+      if (item.kind === 'review') {
+        item.taken.resolve(null);
+      }
     }
   };
 
   const end = (sessionId: string, isOpen: boolean) => {
-    const waiting = holds.get(sessionId);
-    if (waiting === undefined) {
+    const hold = holds.get(sessionId);
+    if (hold === undefined) {
       return;
     }
     holds.delete(sessionId);
-    for (const item of waiting) {
+    for (const item of hold.waiting) {
       if (item.kind === 'send') {
         deps.log(
           `held message to ${sessionId} dropped: ${heldMessageOf(item).summary}`,
@@ -106,35 +116,54 @@ export function createDeliveryHolds(deps: DeliveryHoldsDeps): DeliveryHolds {
 
   return {
     hold(sessionId) {
-      if (holds.has(sessionId)) {
+      const current = holds.get(sessionId);
+      if (current !== undefined) {
+        // Held again mid-release: what is not yet delivered waits again.
+        if (current.isReleasing) {
+          current.isReleasing = false;
+          publish(sessionId, current);
+        }
         return;
       }
-      const waiting: Waiting[] = [];
-      holds.set(sessionId, waiting);
-      publish(sessionId, waiting);
+      const hold: Hold = {
+        waiting: deps
+          .takeQueued(sessionId)
+          .map((message) => ({ kind: 'send', message })),
+        isReleasing: false,
+      };
+      holds.set(sessionId, hold);
+      publish(sessionId, hold);
     },
     async release(sessionId) {
-      const waiting = holds.get(sessionId);
-      if (waiting === undefined) {
+      const hold = holds.get(sessionId);
+      if (hold === undefined || hold.isReleasing) {
         return null;
       }
-      holds.delete(sessionId);
+      hold.isReleasing = true;
       deps.setHeld(sessionId, null);
-      for (const item of waiting) {
+      const isReleasing = () =>
+        holds.get(sessionId) === hold && hold.isReleasing;
+      let delivered = 0;
+      while (isReleasing() && hold.waiting.length > 0) {
+        const item = hold.waiting.shift() as Waiting;
         await deliver(sessionId, item);
+        delivered += 1;
       }
-      return waiting.length;
+      if (isReleasing()) {
+        holds.delete(sessionId);
+      }
+      return delivered;
     },
     async send(sessionId, message) {
-      const waiting = holdFor(sessionId, message);
-      if (waiting === undefined) {
+      const hold = holdFor(sessionId, message);
+      if (hold === undefined) {
         return deps.send(sessionId, message);
       }
-      wait(sessionId, waiting, { kind: 'send', message });
+      wait(sessionId, hold, { kind: 'send', message });
     },
     async sendIntoTurn(sessionId, message) {
-      const waiting = holdFor(sessionId, message);
-      if (waiting === undefined) {
+      const hold = holdFor(sessionId, message);
+      if (hold === undefined) {
         return deps.sendIntoTurn(sessionId, message);
       }
       if (message.notice !== undefined) {
@@ -143,13 +172,13 @@ export function createDeliveryHolds(deps: DeliveryHoldsDeps): DeliveryHolds {
       return false;
     },
     async sendForReview(sessionId, message) {
-      const waiting = holdFor(sessionId, message);
-      if (waiting === undefined) {
+      const hold = holdFor(sessionId, message);
+      if (hold === undefined) {
         const { taken } = await deps.startForReview(sessionId, message);
         return taken;
       }
       const taken = Promise.withResolvers<number | null>();
-      wait(sessionId, waiting, { kind: 'review', message, taken });
+      wait(sessionId, hold, { kind: 'review', message, taken });
       return taken.promise;
     },
     end,

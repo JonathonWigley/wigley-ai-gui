@@ -11,8 +11,8 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // tells a worker once when its link or its manager's rules change: at once while it runs, else the worker is owed the
 // note, which leads its next turn-starting message through chat's send prefix, never as a message of its own, and a
 // clear of the worker drops. A user's stop of a real manager's turn holds every delivery to it through chat's `hold`
-// until its `move_on` tool or the `moveOn` command releases them. A tag sets the session's model and effort from the `model` and `effort` settings. Every
-// manager row hides notices, so its chat draws only the user and the manager, and main records each notice chat reports
+// until its `move_on` tool or the `moveOn` command releases them, or the row stops being a manager. A tag sets the
+// session's model and effort from the `model` and `effort` settings. Every manager row hides notices, so its chat draws only the user and the manager, and main records each notice chat reports
 // sent to a manager, and when its agent took it in, in the `managers.notifications` keyed slot, the newest 50 per
 // manager saved in `managers.json`; a row that stops being a manager loses its list. Main also reads each tagged
 // manager's initiatives from the intake tool's ledgers (`intake ledgers` and `intake show`, read only) into the
@@ -20,8 +20,8 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // the row's top activity in `sessions.activity` is Needs you, else Reviewing while it holds a worker's form, else
 // Managing, with its open initiatives counted, and offers a drive run the `managers.seed` and `managers.setRules`
 // fixtures. Its page part draws the Managers section at the top of the side bar, each manager drawn as a brief card
-// with its card line (its state, a held manager's waiting count and Move on, and its open count) and each worker nested under its manager with its slim line (its
-// running time or idle, context, model and effort), sets
+// with its card line (its state, a held manager's waiting count and Move on, and its open count) and each worker
+// nested under its manager with its slim line (its running time or idle, context, model and effort), sets
 // `Answers forms` on a manager's hub header, draws a tagged manager session's hub sections Initiatives (each open ask
 // with the workers that have it, and its Parked and Done folds) and Worker chat (its notifications as a running
 // conversation, folded until the user opens it), and runs the commands. It names `sessions` for the rows, their

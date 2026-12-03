@@ -3,8 +3,7 @@
 // The built-in managers look: a worker's slim line with its running time,
 // context, model and effort, a manager card's quiet line with its state (an
 // error in the error colour; a held manager's Move on button after the line)
-// and open count, and a manager
-// hub's initiatives and worker chat.
+// and open count, and a manager hub's initiatives and worker chat.
 
 /** @type {import('../layout').CompleteLayout} */
 const layout = {

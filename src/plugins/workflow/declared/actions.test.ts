@@ -20,6 +20,8 @@ const PLANNED: SessionFlow = {
 };
 const NO_PLAN: SessionFlow = { ...PLANNED, plan: null };
 const MAKE = { text: `/wigley:make ${SAMPLE_PLAN_DIR}`, images: [] };
+// MAKE sent into the row the user ran the action on, marked the user's.
+const SENT_MAKE = { ...MAKE, byUser: true };
 
 // The short command id of the Large example's action `actionId`.
 const large = (actionId: string) => actionCommandShortId(LARGE.id, actionId);
@@ -79,7 +81,7 @@ describe('createDeclaredActions', () => {
       action: large('clearAndMake'),
       calls: [
         ['clear', 's1'],
-        ['send', 's1', MAKE],
+        ['send', 's1', SENT_MAKE],
       ],
       signals: [],
     },
@@ -87,7 +89,7 @@ describe('createDeclaredActions', () => {
       action: large('resumeMake'),
       calls: [
         ['clear', 's1'],
-        ['send', 's1', MAKE],
+        ['send', 's1', SENT_MAKE],
       ],
       signals: [],
     },
@@ -108,7 +110,9 @@ describe('createDeclaredActions', () => {
     },
     {
       action: large('retro'),
-      calls: [['send', 's1', { text: '/wigley:retro', images: [] }]],
+      calls: [
+        ['send', 's1', { text: '/wigley:retro', images: [], byUser: true }],
+      ],
       signals: [],
     },
     {

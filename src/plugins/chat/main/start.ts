@@ -444,6 +444,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         chat.sendIntoTurn(sessionId, message),
       startForReview: (sessionId, message) =>
         chat.startForReview(sessionId, message),
+      takeQueued: (sessionId) => chat.takeQueuedForHold(sessionId),
       oweNotice: (sessionId, notice) => chat.oweNotice(sessionId, notice),
       setHeld: (sessionId, held) => chat.setHeld(sessionId, held),
       log: services.log,

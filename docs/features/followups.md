@@ -1325,13 +1325,6 @@ because the earlier items rewrite many of these tests anyway.
 - **`agentPluginHooks_CommandsNameExistingScripts` fails on `main`** — *agent-ready*: 4059dd9e added a hook to
   `agent-plugin/hooks/hooks.json` (7 hooks) without its row in `HOOK_ROWS` (6) in `src/shared/agent-plugin.test.ts`.
   Add the row. Found by the forms-queue test gate.
-- **A user stop holds a manager until the user's next message is resolved** — *needs a look call*: chat reports a
-  stopped turn as a finished one, so a manager whose stopped turn took in a worker's form gets the review reminder,
-  which starts a turn and undoes the stop (`src/plugins/managers/main/review-reminder.ts`). The user's answer: a stop
-  means wait for the user. Queue everything workers send the manager (stop reports, form hand-offs, chatroom wakes,
-  reminders) until the user's next message is resolved; the manager then asks whether it may move on, and the queue
-  is released in order on the user's yes. Open: the hold's start and end, where the move-on ask lives (a skill rule
-  or an app control), and what the user sees while held. Source: the forms-queue review, Q1.
 - **An approval in a manager's form does not reach the worker that makes the gated call** — *needs a look call*: the
   user approved a gated action in a manager's form (its choice tagged `approves`, `approval_posted` true), the manager
   relayed it to the worker with `chat.sendTo`, and the worker's auto-mode classifier still blocked the call, since the

@@ -403,6 +403,11 @@ export interface ChatSessions {
   // row, so owed texts wait for the first write after it returns to null.
   // Logs and does nothing for a row chat does not hold.
   setHeld(sessionId: string, held: readonly HeldMessage[] | null): void;
+  // Takes out of the row's queue, oldest first, each unsent message another
+  // plugin sent: one with a notice, not the user's, and followed by no
+  // `sendForReview`. Its notice stays reported sent. Logs and returns none for
+  // a row chat does not hold.
+  takeQueuedForHold(sessionId: string): UserMessage[];
   // Calls `listener` at each row's close and at each process end of a row
   // still open, after the events chat emits for them, until the handle is
   // disposed. A listener that throws is logged.
@@ -5652,6 +5657,31 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         return;
       }
       session.slots.setInfo({ held: heldMessages });
+    },
+    takeQueuedForHold(sessionId) {
+      const session = held.get(sessionId);
+      if (session === undefined) {
+        log(`takeQueuedForHold for unknown session ${sessionId} ignored`);
+        return [];
+      }
+      const queued = session.slots.queued();
+      const taken = queued.filter(
+        (row) =>
+          isUnsent(row) &&
+          !isHeldRow(row) &&
+          hasNotice(row) &&
+          row.byUser !== true &&
+          !session.reviewWaiters.has(row.id),
+      );
+      if (taken.length === 0) {
+        return [];
+      }
+      for (const row of taken) {
+        session.rowOrders.delete(row.id);
+      }
+      session.slots.setQueued(queued.filter((row) => !taken.includes(row)));
+      save();
+      return taken.map(userMessageOf);
     },
     onRowEnded(listener) {
       return rowEndListeners.add((end) => {

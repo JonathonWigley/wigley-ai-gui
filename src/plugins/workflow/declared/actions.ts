@@ -55,12 +55,12 @@ export function createDeclaredActions(
     const text = renderTemplate(action.text ?? '', flow);
     switch (action.kind) {
       case 'send':
-        await chat.send(sessionId, message(text));
+        await chat.send(sessionId, userMessage(text));
         return;
       case 'clearAndSend':
         await chat.clear(sessionId);
         if (!deps.isStopped()) {
-          await chat.send(sessionId, message(text));
+          await chat.send(sessionId, userMessage(text));
         }
         return;
       case 'launch':
@@ -148,4 +148,10 @@ function findAction(
 
 function message(text: string): UserMessage {
   return { text, images: [] };
+}
+
+// A stage action's text sent into the row the user ran it on: the user's own
+// words, which a held row takes at once.
+function userMessage(text: string): UserMessage {
+  return { ...message(text), byUser: true };
 }

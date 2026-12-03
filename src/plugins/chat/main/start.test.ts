@@ -520,6 +520,7 @@ function startChatPart(
       return held === undefined ? null : { ...held };
     },
     label: (sessionId: string) => labels.get(sessionId) ?? null,
+    mark: () => undefined,
   };
   const startSettings = {
     keepIdleMinutes: 60,
@@ -1163,6 +1164,69 @@ describe('chat main part', () => {
       ),
     ).toEqual(markers);
     expect(await chat.exports.release('row-1')).toBeNull();
+  });
+
+  // Breaks if a release inside the row's running turn, as `move_on`'s is,
+  // writes a waiting review ahead of a send that waited before it.
+  it('hold_TurnRunsAtRelease_KeepsTheOrder', async () => {
+    const chat = startChatPart();
+    chat.invoke('start', {
+      projectDir: '/p',
+      harness: 'claude',
+      profile: 'work',
+    });
+    await flushMicrotasks();
+    chat.exports.hold('row-1');
+    await chat.exports.send('row-1', { text: 'first-message', images: [] });
+    void chat.exports.sendForReview('row-1', {
+      text: 'second-message',
+      images: [],
+    });
+    await chat.exports.send('row-1', { text: 'third-message', images: [] });
+    chat.processEvents[0].activity('working');
+
+    expect(await chat.exports.release('row-1')).toBe(3);
+    chat.processEvents[0].activity('idle');
+    await flushMicrotasks();
+
+    const markers = ['first-message', 'second-message', 'third-message'];
+    expect(
+      chat.processSends.mock.calls.map(([message]) =>
+        markers.find((marker) =>
+          (message as UserMessage).text.includes(marker),
+        ),
+      ),
+    ).toEqual(markers);
+  });
+
+  // Breaks if a message another plugin queued behind the turn before the hold
+  // went up is written while the row is held, or is not counted with it.
+  it('hold_MessageQueuedBefore_WaitsWithTheHold', async () => {
+    const chat = startChatPart();
+    chat.invoke('start', {
+      projectDir: '/p',
+      harness: 'claude',
+      profile: 'work',
+    });
+    await flushMicrotasks();
+    chat.processEvents[0].activity('working');
+    await chat.exports.send('row-1', {
+      text: 'queued-message',
+      images: [],
+      notice: PLANNER_NOTICE,
+    });
+
+    chat.exports.hold('row-1');
+    chat.processEvents[0].activity('idle');
+    await flushMicrotasks();
+
+    expect({
+      held: chat.sessionsInSlots().find((info) => info.sessionId === 'row-1')
+        ?.held,
+      written: chat.processSends.mock.calls.length,
+    }).toEqual({ held: [{ summary: PLANNER_NOTICE.summary }], written: 0 });
+    expect(await chat.exports.release('row-1')).toBe(1);
+    expect(chat.processSends).toHaveBeenCalledTimes(1);
   });
 
   // Breaks if a close or a process end leaves a held review hanging, or a

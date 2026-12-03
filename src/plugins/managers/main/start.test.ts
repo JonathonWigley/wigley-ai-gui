@@ -326,6 +326,10 @@ async function startPart(options: PartOptions = {}) {
               sessionId: string,
               message: { text: string },
             ) => {
+              // A held row refuses it, as chat's hold does.
+              if (holds.includes(sessionId)) {
+                return false;
+              }
               intoTurn.push([sessionId, message.text]);
               return true;
             },
@@ -1093,8 +1097,12 @@ describe('managersMainPart', () => {
     ]);
   });
 
-  // Breaks if `chat.turnFinished` is not wired to the review reminder.
-  it('reviewReminder_TurnFinishedOfAManager_SendsIt', async () => {
+  // Breaks if `chat.turnFinished` is not wired to the review reminder, or a user's stop does not hold the manager
+  // before the reminder is sent, so the reminder undoes the stop.
+  it.each<{ given: string; stopped: boolean; reminded: number }>([
+    { given: 'a finished turn', stopped: false, reminded: 1 },
+    { given: 'a stopped turn', stopped: true, reminded: 0 },
+  ])('reviewReminder_TurnFinishedOfAManager: $given', async (row) => {
     const part = await startPart({
       rows: ['m', 'w'],
       file: JSON.stringify(LINKED),
@@ -1114,16 +1122,17 @@ describe('managersMainPart', () => {
       sessionId: 'm',
       how: 'idle',
       turn: 4,
+      stopped: row.stopped,
     });
 
-    expect(part.intoTurn).toEqual([
-      [
+    expect(part.intoTurn).toEqual(
+      Array.from({ length: row.reminded }, () => [
         'm',
         expect.stringMatching(
           /^Worker forms wait for your review: "Pick a name" from [^(]+\(round_id r1\)\./,
         ),
-      ],
-    ]);
+      ]),
+    );
   });
 
   // Breaks if the start does not seed the review reminder once the load and chat's restore settle.
@@ -1775,8 +1784,8 @@ describe('managersMainPart', () => {
     expect(part.holds).toEqual(row.holds);
   });
 
-  // Breaks if the page's Move on or the move_on tool does not release the manager's hold, or the page's releases a row
-  // that is no manager.
+  // Breaks if the page's Move on, the move_on tool or untagging the manager does not release the manager's hold, or the
+  // page's releases a row that is no manager.
   it.each<{
     given: string;
     moveOn: (part: Part) => Promise<unknown>;
@@ -1800,6 +1809,12 @@ describe('managersMainPart', () => {
           },
         ],
       },
+      releases: ['m'],
+    },
+    {
+      given: 'untagging the manager',
+      moveOn: (part) => part.call('toggleManager', 'm'),
+      resolves: undefined,
       releases: ['m'],
     },
     {
