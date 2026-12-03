@@ -1,6 +1,6 @@
 # 08 — Manager card: compacting, no context meter
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: standard · one state added along `card-line.ts`'s existing `managerState` chain (error, reviewing, working),
 one row part's brief build removed
@@ -56,3 +56,4 @@ Commit:    one commit for the group.
 
 ## Proof
 
+Commit 4d0b7b02e · proof: diff read: ManagerState compacting, ManagerCardFacts.compacting present; usage.rowLine briefBuild removed; typecheck pass · concerns: start.test compacting row unrun (activeTime assumption); managers page start.test rowParts test still passes briefBuild fixtures

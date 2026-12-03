@@ -63,7 +63,7 @@ function sampleInitiative(
 
 // The first manager's sample initiatives: three open, the first two owned by its first two workers (no one's when it
 // has fewer) and the third by no one, the first waiting on the user's review, the second on an answer it names and the
-// third on nothing; then one parked and two done.
+// third on nothing; then one parked.
 function sampleInitiatives(workerTitles: readonly string[]): Initiative[] {
   const ownerAt = (index: number) => workerTitles.at(index) ?? null;
   return [
@@ -89,22 +89,6 @@ function sampleInitiatives(workerTitles: readonly string[]): Initiative[] {
       'Theme the settings page',
       'Theme the settings page',
       'parked',
-      null,
-      null,
-    ),
-    sampleInitiative(
-      'i5',
-      'Fix the login retry',
-      'Fix the login retry',
-      'done',
-      null,
-      null,
-    ),
-    sampleInitiative(
-      'i6',
-      'Count the chatroom badge',
-      'Count the chatroom badge',
-      'done',
       null,
       null,
     ),

@@ -199,7 +199,7 @@ Critical path: 02 → 03 → 07 → 08 → 05
 - [x] [Chat-only rows: the manager's composer](07-chat-only-composer.md) — after 03, 04
 
 ### Wave 4
-- [ ] [Manager card: compacting, no context meter](08-card-compacting.md) — after 03, 07
+- [x] [Manager card: compacting, no context meter](08-card-compacting.md) — after 03, 07
 
 ### Wave 5
 - [ ] [Doc re-read](05-doc-re-read.md) — after 01, 03, 04, 07, 08
@@ -217,6 +217,7 @@ Review base: d9f7d43ff
 - 03 · hard · 2e8d29251 · diff read: layout.d.ts Produces, hub-sections groups/summary/log, default layout cards, card line needYou present; wave 2 tsc passed; oxfmt fixes b640e7de3 · concerns: manifest.ts Manager flow comment reworded (task 04's count); CHANGELOG adds a new Changed heading
 - 04 · standard · 7f0f16816 · diff read: FlowBase.needYou, base.needYou template, managerBase needYouCount present; wave 2 tsc passed · concerns: workflow/layouts/default/layout.test.ts keeps opaque ' · 2 open' progress strings
 - 07 · hard · 3e53863ca · diff read: addChatOnly/ChatOnlyHandle/ChatSessionInfo.chatOnly/ComposerInput.chatOnly present; typecheck pass; oxfmt fixed in follow-up commit · concerns: chat-view.test harness moved to fakeTimers + settable clock (unrun); hint offset adds CodeMirror default padding 4px/6px (live check 6); transcript turn line and hub activity dock still draw on chat-only rows
+- 08 · standard · 4d0b7b02e · diff read: ManagerState compacting, ManagerCardFacts.compacting present; usage.rowLine briefBuild removed; typecheck pass · concerns: start.test compacting row unrun (activeTime assumption); managers page start.test rowParts test still passes briefBuild fixtures
 ### Contract changes
 ### Rulings
 - Preflight: app plan branch rebased onto app main da2f6b26d (agent-chat design.md conflict merged: main's notice-turns text kept, the plan's addChatOnly/chatOnly wording applied); ai plan branch rebased onto origin/main, ai review base a0717fe67 — main moved; builds on origin's latest — a stale plan line in 07 would show in its diff read · main agent
@@ -231,5 +232,6 @@ Review base: d9f7d43ff
 - Wave 3 (07) starts before task 03's look sign-off answer — 07 shares only CHANGELOG.md with 03, and a sign-off change lands in managers layout files 07 never touches — a sign-off change to CHANGELOG would need a merge by hand · main agent
 - 07: no onTextChange in composer-input.ts; EditorEvents.changed and boxChanged already report every edit · group 07
 - 07: status parts also skipped on chat-only rows (no part build runs) · group 07
+- 03 sign-off (user, via Work Harness #5496): look signed off as built; the Done fold and its list are removed from the Initiatives section (the side bar shows current work, not a log); Parked stays. Built by a fix subagent after 08.
 ### Review rounds
 ### Test gate

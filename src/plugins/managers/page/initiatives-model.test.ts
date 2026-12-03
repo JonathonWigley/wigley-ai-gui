@@ -75,14 +75,13 @@ describe('initiativesModel', () => {
     expected: {
       groups: [InitiativeWaitsKind, [string, string[]][]][];
       parked: string[];
-      done: string[];
     };
   }>([
     {
       case: 'a worker owns one',
       initiatives: [initiative('a', 'in progress', 'Fix login')],
       workers: [DOCS, LOGIN],
-      expected: { groups: [['answer', [['a', ['w1']]]]], parked: [], done: [] },
+      expected: { groups: [['answer', [['a', ['w1']]]]], parked: [] },
     },
     {
       case: 'two workers share an owner title',
@@ -91,20 +90,19 @@ describe('initiativesModel', () => {
       expected: {
         groups: [['answer', [['a', ['w2', 'w1']]]]],
         parked: [],
-        done: [],
       },
     },
     {
       case: 'no owner: no workers',
       initiatives: [initiative('a', 'new')],
       workers: [LOGIN, DOCS],
-      expected: { groups: [['answer', [['a', []]]]], parked: [], done: [] },
+      expected: { groups: [['answer', [['a', []]]]], parked: [] },
     },
     {
       case: 'owner names no present worker',
       initiatives: [initiative('a', 'in progress', 'Gone worker')],
       workers: [LOGIN, DOCS],
-      expected: { groups: [['answer', [['a', []]]]], parked: [], done: [] },
+      expected: { groups: [['answer', [['a', []]]]], parked: [] },
     },
     {
       case: 'open without waits, parked, done and dropped are in no group',
@@ -123,7 +121,6 @@ describe('initiativesModel', () => {
           ['review', [['c', []]]],
         ],
         parked: ['d'],
-        done: ['e'],
       },
     },
     {
@@ -148,7 +145,6 @@ describe('initiativesModel', () => {
           ['input', [['c', ['w3']]]],
         ],
         parked: [],
-        done: [],
       },
     },
     {
@@ -158,7 +154,7 @@ describe('initiativesModel', () => {
         initiative('b', 'parked'),
       ],
       workers: [LOGIN],
-      expected: { groups: [], parked: ['b'], done: [] },
+      expected: { groups: [], parked: ['b'] },
     },
   ])('initiativesModel ($case)', ({ initiatives, workers, expected }) => {
     const model = initiativesModel(initiatives, workers);
@@ -172,7 +168,6 @@ describe('initiativesModel', () => {
         ]),
       ]),
       parked: model.parked.map(({ id }) => id),
-      done: model.done.map(({ id }) => id),
     }).toEqual(expected);
   });
 });

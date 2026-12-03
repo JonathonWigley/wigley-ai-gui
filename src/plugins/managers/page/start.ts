@@ -106,7 +106,7 @@ interface HeldWrapper {
 }
 
 function isHubFoldId(arg: string): arg is HubFoldId {
-  return arg === 'parked' || arg === 'done';
+  return arg === 'parked';
 }
 
 function rowTitle(row: SessionRow): string {
@@ -729,7 +729,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
             return;
           }
           if (!isHubFoldId(run.arg)) {
-            throw new Error(`no fold ${run.arg}: parked or done`);
+            throw new Error(`no fold ${run.arg}: parked`);
           }
           hub.toggleFold(sessionId, run.arg);
         },

@@ -5,7 +5,7 @@
 // `managers.cardLine`, the app draws one `cardLine`: what the manager is doing and how many of its initiatives need the
 // user, the usage context line under it. In a tagged manager session's hub,
 // as the body of its Initiatives section (chat's side part `managers.initiatives`), the app draws one `initiatives`:
-// the initiatives that need the user, grouped by what they wait on, then the Parked and Done folds; as the body of its Worker chat
+// the initiatives that need the user, grouped by what they wait on, then the Parked fold; as the body of its Worker chat
 // section (`managers.workerChat`, folded until the user opens it), one `workerChat`: what reached the manager, oldest
 // at the top and newest at the bottom. The app sets
 // `data-layout-owner="managers"` and `data-layout="<name>"` on the element each part returns, `<name>` being the
@@ -90,10 +90,10 @@ export interface InitiativeGroupInput {
   items: readonly InitiativeInput[];
 }
 
-// The Parked or Done fold: its title (`Parked`, `Done`), how many it holds, whether it is open, and each held
+// The Parked fold: its title (`Parked`), how many it holds, whether it is open, and each held
 // initiative's title.
 export interface InitiativeFoldInput {
-  id: 'parked' | 'done';
+  id: 'parked';
   title: string;
   count: number;
   open: boolean;
@@ -101,7 +101,7 @@ export interface InitiativeFoldInput {
 }
 
 // A manager's initiatives: a group per kind that any initiative needing the user waits on, in the order answer, review,
-// input, then both folds, Parked first, each also at a count of 0.
+// input, then the Parked fold, also at a count of 0.
 export interface InitiativesInput {
   groups: readonly InitiativeGroupInput[];
   folds: readonly InitiativeFoldInput[];
@@ -151,7 +151,7 @@ export interface HubKit extends ManagersKit {
 // `id` (`managers.toggleHubFold`).
 export interface InitiativesKit extends HubKit {
   workerChip(parent: HTMLElement, rowId: string): HTMLElement;
-  toggleFold(element: HTMLElement, id: 'parked' | 'done'): void;
+  toggleFold(element: HTMLElement, id: 'parked'): void;
 }
 
 // `showAll` makes a click on `element` show every held message of this manager's worker chat for the app run

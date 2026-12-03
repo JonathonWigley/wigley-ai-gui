@@ -119,8 +119,8 @@ initiative whose `waits` is set **needs you**.
   from `show` shows nothing for that ledger; no `intake` program, or a `ledgers` run that fails, shows nothing and is
   tried again once a minute.
 - **Where they show**: the needs-you count on the manager's Manager flow tag and its card line, the initiatives that
-  need you in the Initiatives section of the manager session's hub, and the parked and done ones as counts there (The
-  manager's side pane). An open initiative that waits on nothing shows nowhere. The sessions side bar shows none.
+  need you in the Initiatives section of the manager session's hub, and the parked ones as a count there (The
+  manager's side pane); done ones are not shown, since the side bar shows current work, not a log. An open initiative that waits on nothing shows nowhere. The sessions side bar shows none.
 - **What counts as one** is the manager's rule, in `auri:managing-workers` § Intake.
 
 ## The Manager flow
@@ -158,9 +158,10 @@ Context are off by default (`plugins.disabled`).
   manager's workers whose session title equals its `owner`, as the worker's status dot, title and compact workflow
   chip (`L Make 4/9`, the chip's `slimBuild`, drawn through sessions' `drawSlimParts`, so managers never imports
   workflow), a click on it running `sessions.selectRow` for it; else nothing. With none that needs you, a dim
-  `Nothing needs you` line. Then a dim `Parked · <n>` fold and a dim `Done · <n>` fold, each left out at 0, folded at
-  first, opened by a click (`managers.toggleHubFold`) and kept open per session for the app run; opened, each lists
-  its initiatives' titles. Open initiatives that wait on nothing, and dropped ones, are not shown.
+  `Nothing needs you` line. Then a dim `Parked · <n>` fold, left out at 0, folded at
+  first, opened by a click (`managers.toggleHubFold`) and kept open per session for the app run; opened, it lists
+  its initiatives' titles. There is no Done fold: the side bar shows current work, not a log. Open initiatives that
+  wait on nothing, done ones and dropped ones are not shown.
 - **Worker chat** (`managers.workerChat`, summary `<n> not taken in` set with `setSummary(text, 'accent')`, so chat draws it in the accent, empty at 0): the manager's
   notifications (`managers.notifications`, The manager's chat and notifications) as a running conversation, oldest at
   the top and newest at the bottom. It starts folded (chat's `ChatSidePart.startsCollapsed`), so the folded head shows

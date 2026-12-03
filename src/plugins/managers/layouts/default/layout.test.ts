@@ -91,14 +91,9 @@ function treeLines(root: FakeElement): string[] {
   return lines;
 }
 
-function fold(
-  id: 'parked' | 'done',
-  count: number,
-  open: boolean,
-): InitiativeFoldInput {
-  const title = id === 'parked' ? 'Parked' : 'Done';
-  const items = Array.from({ length: count }, (_, index) => `${id} ${index}`);
-  return { id, title, count, open, items };
+function fold(count: number, open: boolean): InitiativeFoldInput {
+  const items = Array.from({ length: count }, (_, index) => `parked ${index}`);
+  return { id: 'parked', title: 'Parked', count, open, items };
 }
 
 // An answer item with waits text and a worker, then a review group of an item with a worker and one with neither.
@@ -196,7 +191,7 @@ describe('default managers layout', () => {
   it.each<{ case: string; input: InitiativesInput; expected: string[] }>([
     {
       case: 'groups of cards: waits text, worker rows, or neither',
-      input: { groups: GROUPS, folds: [fold('parked', 0, false)] },
+      input: { groups: GROUPS, folds: [fold(0, false)] },
       expected: [
         'managers-initiative-group div:',
         '  managers-initiative-group-head div:',
@@ -220,61 +215,32 @@ describe('default managers layout', () => {
       ],
     },
     {
-      case: 'nothing needs you, then folds closed with no items',
-      input: {
-        groups: [],
-        folds: [fold('parked', 1, false), fold('done', 6, false)],
-      },
+      case: 'nothing needs you, then the fold closed with no items',
+      input: { groups: [], folds: [fold(1, false)] },
       expected: [
         'managers-initiatives-empty div:Nothing needs you',
         'managers-initiative-folds div:',
         '  managers-initiative-fold div: (toggle parked)',
         '    managers-initiative-chevron span:▸',
         '     span:Parked · 1',
-        '  managers-initiative-fold div: (toggle done)',
-        '    managers-initiative-chevron span:▸',
-        '     span:Done · 6',
       ],
     },
     {
       case: 'an open fold lists its items under the foot',
-      input: {
-        groups: [],
-        folds: [fold('parked', 1, false), fold('done', 2, true)],
-      },
+      input: { groups: [], folds: [fold(2, true)] },
       expected: [
         'managers-initiatives-empty div:Nothing needs you',
         'managers-initiative-folds div:',
         '  managers-initiative-fold div: (toggle parked)',
-        '    managers-initiative-chevron span:▸',
-        '     span:Parked · 1',
-        '  managers-initiative-fold div: (toggle done)',
         '    managers-initiative-chevron span:▾',
-        '     span:Done · 2',
-        'managers-initiative-folded div:done 0',
-        'managers-initiative-folded div:done 1',
+        '     span:Parked · 2',
+        'managers-initiative-folded div:parked 0',
+        'managers-initiative-folded div:parked 1',
       ],
     },
     {
-      case: 'a zero-count fold left out',
-      input: {
-        groups: [],
-        folds: [fold('parked', 0, true), fold('done', 1, false)],
-      },
-      expected: [
-        'managers-initiatives-empty div:Nothing needs you',
-        'managers-initiative-folds div:',
-        '  managers-initiative-fold div: (toggle done)',
-        '    managers-initiative-chevron span:▸',
-        '     span:Done · 1',
-      ],
-    },
-    {
-      case: 'none at all',
-      input: {
-        groups: [],
-        folds: [fold('parked', 0, false), fold('done', 0, false)],
-      },
+      case: 'none at all: a zero-count fold left out',
+      input: { groups: [], folds: [fold(0, true)] },
       expected: ['managers-initiatives-empty div:Nothing needs you'],
     },
   ])('initiatives_DrawsEachGroupAndFold ($case)', ({ input, expected }) => {

@@ -22,7 +22,7 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // as a brief card with its card line (its state, `compacting` included, and need-you count) and each worker nested under its manager with its
 // slim line (its running time or idle, context, model and effort), sets `Answers forms` on a manager's hub header,
 // draws a tagged manager session's hub sections Initiatives (the initiatives that need the user, grouped by what they
-// wait on, with the workers that have them, and its Parked and Done folds) and Worker chat (its notifications as a
+// wait on, with the workers that have them, and its Parked fold) and Worker chat (its notifications as a
 // running conversation, folded until the user opens it), and runs the commands. It names `sessions` for the rows, their
 // section, tags, close, end, close guards, projects, the presenter route, the `set_worker_rules` tool and the seed's
 // connected sessions, and `chat` for the launch, close, clear and turn-end events, the end of chat's restore, a
@@ -73,7 +73,7 @@ export const managersManifest = definePlugin({
       targets: true,
     },
     toggleHubFold: {
-      label: 'fold parked or done initiatives',
+      label: 'fold parked initiatives',
       group: 'sessions',
       runsIn: 'page',
       arg: 'string',

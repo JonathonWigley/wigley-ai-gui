@@ -61,7 +61,7 @@ export interface HubSectionsDeps {
 // other session, so chat hides it there. `initiatives` draws the manager's initiatives (the `initiatives` part);
 // `workerChat` its notifications as a running conversation (the `workerChat` part), folded until the user opens it,
 // and nothing for a manager with none. `changed` redraws each built section whose input or layout changed since its
-// last draw; `toggleFold` opens or folds one manager session's Parked or Done fold for the app run, and
+// last draw; `toggleFold` opens or folds one manager session's Parked fold for the app run, and
 // `showAllWorkerChat` shows every held message of one manager session's worker chat for the app run, each doing
 // nothing on a session that is no manager; `dispose` disposes every draw.
 export interface HubSections {
@@ -104,10 +104,6 @@ interface HeldSection {
 }
 
 const HIDDEN_INPUT = 'hidden';
-const FOLDS: readonly { id: HubFoldId; title: string }[] = [
-  { id: 'parked', title: 'Parked' },
-  { id: 'done', title: 'Done' },
-];
 const GROUP_TITLES: Record<InitiativeWaitsKind, string> = {
   answer: 'Needs your answer',
   review: 'Needs your review',
@@ -187,16 +183,15 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
           })),
         })),
       })),
-      folds: FOLDS.map(({ id, title }) => {
-        const items = id === 'parked' ? model.parked : model.done;
-        return {
-          id,
-          title,
-          count: items.length,
-          open: isOpen(id),
-          items: items.map(initiativeTitle),
-        };
-      }),
+      folds: [
+        {
+          id: 'parked',
+          title: 'Parked',
+          count: model.parked.length,
+          open: isOpen('parked'),
+          items: model.parked.map(initiativeTitle),
+        },
+      ],
     };
   };
 

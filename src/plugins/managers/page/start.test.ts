@@ -823,14 +823,14 @@ describe('managersPagePart', () => {
       managers: { m1: MANAGER_ENTRY, m2: MANAGER_ENTRY },
       workers: {},
     });
-    test.initiatives.set('m1', [initiative('d1', 'done')]);
-    test.initiatives.set('m2', [initiative('d2', 'done')]);
+    test.initiatives.set('m1', [initiative('d1', 'parked')]);
+    test.initiatives.set('m2', [initiative('d2', 'parked')]);
     const m1 = buildHub(test, 'm1');
     const m2 = buildHub(test, 'm2');
 
     void test.harness
       .started()
-      .commands.toggleHubFold({ arg: 'done', targetSessionId: 'm1' });
+      .commands.toggleHubFold({ arg: 'parked', targetSessionId: 'm1' });
 
     expect({ m1: foldedTexts(m1), m2: foldedTexts(m2) }).toEqual({
       m1: ['ask d1'],

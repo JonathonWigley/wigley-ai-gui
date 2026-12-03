@@ -121,7 +121,7 @@
   text-overflow: ellipsis;
 }
 
-/* The Parked and Done folds: a dim foot row of each fold with its chevron, and the titles an open fold lists under it. */
+/* The Parked fold: a dim foot row with its chevron, and the titles an open fold lists under it. */
 [data-layout-owner='managers'][data-layout='default']
   .managers-initiative-folds {
   display: flex;

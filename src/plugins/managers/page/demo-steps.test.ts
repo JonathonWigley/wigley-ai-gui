@@ -94,7 +94,7 @@ function startManagersStep(workers: Readonly<Record<string, string[]>> = {}) {
 describe('managers demo steps', () => {
   // Breaks on a step that shows every section, shows another session, keeps a hold or a sample past its end, leaves
   // a worker with no sample flow to draw its chip, leaves the hub's Initiatives without a review item with its
-  // worker's row, an answer item, an open item that waits on nothing or either fold, or leaves the Worker chat folded, or without the seven samples (more than five,
+  // worker's row, an answer item, an open item that waits on nothing or a parked one, or leaves the Worker chat folded, or without the seven samples (more than five,
   // for its earlier link) of which only the newest is not taken in (its divider, with the seen mark above).
   it('enter_HoldsTheSectionAndShowsEachWorkersSample', async () => {
     const {
@@ -143,8 +143,6 @@ describe('managers demo steps', () => {
           'b1: routed Title w2 Transport to relay answer',
           'b1: new - - none',
           'b1: parked - Theme the settings page none',
-          'b1: done - Fix the login retry none',
-          'b1: done - Count the chatroom badge none',
         ],
       ],
       shownNotifications: [

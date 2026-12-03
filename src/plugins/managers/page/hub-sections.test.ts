@@ -49,6 +49,12 @@ function doneOnes(count: number): Initiative[] {
   );
 }
 
+function parkedOnes(count: number): Initiative[] {
+  return Array.from({ length: count }, (_, index) =>
+    initiative(`p${index + 1}`, 'parked'),
+  );
+}
+
 // What the fakes answer: the manager sessions, each manager's workers, initiatives and notifications (newest first),
 // and each row's tone.
 interface World {
@@ -115,7 +121,7 @@ function setUp(
       runs.push([id, arg, sessions]);
       const target = sessions.targetSessionId;
       if (id === 'managers.toggleHubFold' && target !== undefined) {
-        hub.toggleFold(target, arg as 'parked' | 'done');
+        hub.toggleFold(target, arg as 'parked');
       }
       if (id === 'managers.showAllWorkerChat' && target !== undefined) {
         hub.showAllWorkerChat(target);
@@ -343,7 +349,7 @@ describe('createHubSections', () => {
       expected: [
         {
           sections: { m1: { summary: '2 need you', body: MANAGER_BODY } },
-          logs: ['initiatives m1: 2 need you, 1 parked, 0 done'],
+          logs: ['initiatives m1: 2 need you, 1 parked'],
         },
       ],
     },
@@ -386,10 +392,10 @@ describe('createHubSections', () => {
       expected: [{ sections: { m1: { summary: null, body: [] } } }],
     },
     {
-      case: 'none needing you: summary null, the empty line, then the folds',
+      case: 'none needing you: summary null, the empty line, then the Parked fold alone',
       world: worldOf({
         initiatives: new Map([
-          ['m1', [initiative('C', 'in progress'), ...doneOnes(2)]],
+          ['m1', [initiative('C', 'in progress'), ...parkedOnes(2)]],
         ]),
       }),
       steps: [],
@@ -398,9 +404,24 @@ describe('createHubSections', () => {
           sections: {
             m1: {
               summary: null,
-              body: ['Nothing needs you', 'fold ▸Done · 2'],
+              body: ['Nothing needs you', 'fold ▸Parked · 2'],
             },
           },
+        },
+      ],
+    },
+    {
+      case: 'done initiatives draw no fold and no count',
+      world: worldOf({
+        initiatives: new Map([
+          ['m1', [initiative('C', 'in progress'), ...doneOnes(2)]],
+        ]),
+      }),
+      steps: [],
+      expected: [
+        {
+          sections: { m1: { summary: null, body: ['Nothing needs you'] } },
+          logs: ['initiatives m1: 0 need you, 0 parked'],
         },
       ],
     },
@@ -431,17 +452,16 @@ describe('createHubSections', () => {
           [
             'm1',
             [
-              initiative('P', 'parked'),
-              initiative('d1', 'done', null, null, 'First done'),
-              initiative('d2', 'done'),
+              initiative('p1', 'parked', null, null, 'First parked'),
+              initiative('p2', 'parked'),
             ],
           ],
-          ['m2', doneOnes(1)],
+          ['m2', parkedOnes(1)],
         ]),
       }),
       sessionIds: ['m1', 'm2'],
       steps: [
-        (hub) => first(hub, 'm1', 'managers-initiative-fold', 'Done').click(),
+        (hub) => first(hub, 'm1', 'managers-initiative-fold', 'Parked').click(),
       ],
       expected: [
         {},
@@ -451,15 +471,14 @@ describe('createHubSections', () => {
               summary: null,
               body: [
                 'Nothing needs you',
-                'fold ▸Parked · 1',
-                'fold ▾Done · 2',
-                'item First done',
-                'item ask d2',
+                'fold ▾Parked · 2',
+                'item First parked',
+                'item ask p2',
               ],
             },
             m2: {
               summary: null,
-              body: ['Nothing needs you', 'fold ▸Done · 1'],
+              body: ['Nothing needs you', 'fold ▸Parked · 1'],
             },
           },
         },
@@ -486,8 +505,8 @@ describe('createHubSections', () => {
             },
           },
           logs: [
-            'initiatives m1: 2 need you, 1 parked, 0 done',
-            'initiatives m1: 1 need you, 0 parked, 0 done',
+            'initiatives m1: 2 need you, 1 parked',
+            'initiatives m1: 1 need you, 0 parked',
           ],
         },
       ],

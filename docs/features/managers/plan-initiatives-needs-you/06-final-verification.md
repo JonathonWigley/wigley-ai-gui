@@ -24,7 +24,7 @@ The look sign-off ran at the end of task 03, on the demo samples.
 
 1. A capture of the section on the real ledger, cropped as in 03's sign-off, shown in the wrap-up. Expected: three
    groups in order answer, review, input; the text line on the item with waits text; worker rows or no line on the
-   others; titles one line each; Parked and Done folds at the foot.
+   others; titles one line each; the Parked fold alone at the foot (no Done fold, by the user's sign-off ruling).
 2. The section summary reads `5 need you`; the manager card line ends with `5 need you` (`<word> · 5 need you`); the
    Manager flow tag in the hub header reads `Managing · 5 need you` (expected; low-confidence only if the seeded
    manager draws a size-run tag first).

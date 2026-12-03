@@ -85,7 +85,7 @@ The manager session's hub (design.md § The manager's side pane). Cards under gr
 - Card (one per item): padding `var(--wg-space-2) var(--wg-space-3)`, background `var(--wg-block-background)`, border `1px solid var(--wg-border-subtle)`, radius `var(--wg-radius-md)`. Its title in `var(--wg-fg)`, one line, ellipsis; the full request as the card's tooltip.
 - Second line inside the card: margin-top `var(--wg-space-1)`, `var(--wg-text-12)`, colour `var(--wg-fg-tertiary)`. The waits' text as plain text; else each worker as a row, gap `var(--wg-space-1_5)`, items centred, pointer cursor: status dot (`calc(var(--wg-space-2) - 1px)` round, in the worker's activity tone), title (`flex: 1`, min width 0, one line, ellipsis), then the workflow row part's `slimBuild` chip, not managers'; else no second line.
 - Empty: one dim line `Nothing needs you`, colour `var(--wg-fg-tertiary)`, `var(--wg-text-12)`.
-- Folds (`▸` closed or `▾` open, then `Parked · <n>` or `Done · <n>`): a foot row, gap `var(--wg-space-4)`, margin-top `var(--wg-space-2)`, `var(--wg-text-12)`, colour `var(--wg-fg-tertiary)`; each fold a row, gap `var(--wg-space-1)`, pointer cursor. An open fold lists its initiatives' titles beneath the foot in the same dim colour, one line each, ellipsis.
+- Fold (`▸` closed or `▾` open, then `Parked · <n>`; the foot row holds the Parked fold alone): a foot row, gap `var(--wg-space-4)`, margin-top `var(--wg-space-2)`, `var(--wg-text-12)`, colour `var(--wg-fg-tertiary)`; each fold a row, gap `var(--wg-space-1)`, pointer cursor. An open fold lists its initiatives' titles beneath the foot in the same dim colour, one line each, ellipsis.
 
 ## Worker chat section
 

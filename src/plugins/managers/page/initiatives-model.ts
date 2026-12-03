@@ -16,11 +16,10 @@ export interface InitiativeGroup {
   entries: readonly InitiativeEntry[];
 }
 
-// A manager's initiatives as its hub shows them; an open one that waits on nothing, and a dropped one, are in none.
+// A manager's initiatives as its hub shows them; an open one that waits on nothing, a done one and a dropped one are in none.
 export interface InitiativesModel {
   groups: readonly InitiativeGroup[];
   parked: readonly Initiative[];
-  done: readonly Initiative[];
 }
 
 const GROUP_ORDER: readonly InitiativeWaitsKind[] = [
@@ -30,8 +29,8 @@ const GROUP_ORDER: readonly InitiativeWaitsKind[] = [
 ];
 
 // `initiatives` in ledger order: those that need the user grouped by what they wait on, a kind with none left out,
-// each with the rows of `workers` (the manager's own, in their order) whose title equals its owner; then the parked
-// and the done.
+// each with the rows of `workers` (the manager's own, in their order) whose title equals its owner; then the parked.
+// A done initiative is in none: the side bar shows current work, not a log.
 export function initiativesModel(
   initiatives: readonly Initiative[],
   workers: readonly { rowId: string; title: string }[],
@@ -46,7 +45,6 @@ export function initiativesModel(
   return {
     groups,
     parked: initiatives.filter(({ state }) => state === 'parked'),
-    done: initiatives.filter(({ state }) => state === 'done'),
   };
 }
 
