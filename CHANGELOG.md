@@ -8,7 +8,7 @@ changes for the user.
 
 ### Added
 
-- Before a form opens, the agent is shown the research findings that bear on its questions once, so a question the research already answers is settled or cited instead of asked.
+- A recall hook is wired for form opens with its research-findings step off, since its relevance gate denied every form in measurement; turned on, it shows the agent the findings that bear on a form's questions once.
 
 ### Changed
 

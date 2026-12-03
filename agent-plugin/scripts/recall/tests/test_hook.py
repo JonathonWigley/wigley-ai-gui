@@ -90,7 +90,8 @@ class MainTests(unittest.TestCase):
                  clock: FakeClock | None = None) -> str:
         stdout = io.StringIO()
         code = hook.main(io.StringIO(json.dumps(hook_input)), stdout, self.env if env is None else env,
-                         run_search=search, state_dir=self.state_dir, clock=clock or FakeClock())
+                         run_search=search, state_dir=self.state_dir, clock=clock or FakeClock(),
+                         recall_enabled=True)
         self.assertEqual(code, 0)
         return stdout.getvalue()
 
@@ -122,6 +123,19 @@ class MainTests(unittest.TestCase):
                 self.assertEqual(self.run_hook(hook_input, search, env), "")
                 if name == "a question with an empty query":
                     self.assertEqual(search.calls, [])
+
+    def test_main_ships_off(self):
+        search = FakeSearch({"q": [finding("R1.1")]})
+        stdout = io.StringIO()
+
+        code = hook.main(io.StringIO(json.dumps(form("q"))), stdout, self.env, run_search=search,
+                         state_dir=self.state_dir)
+
+        self.assertFalse(hook.RECALL_ENABLED)
+        self.assertEqual(code, 0)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertEqual(search.calls, [])
+        self.assertFalse(os.path.exists(self.state_dir))
 
     def test_main_keeps_hits(self):
         many = [finding(f"R1.{index}") for index in range(1, hook.PER_QUESTION + 2)]

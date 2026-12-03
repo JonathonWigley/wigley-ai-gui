@@ -20,6 +20,8 @@ PER_QUESTION = 3
 SEARCH_LIMIT = 10
 # Claude Code's cap on one hook's text.
 CONTEXT_CAP = 10_000
+# The gate denied every form in measurement on 27 real forms; on again when a query redesign passes.
+RECALL_ENABLED = False
 SESSION_ID = re.compile(r"[A-Za-z0-9_-]+")
 
 OPENING = (
@@ -37,9 +39,12 @@ def run_research_search(research_path: str, query: str, timeout: float) -> subpr
 
 
 def main(stdin, stdout, env, run_search=run_research_search, state_dir: Path | None = None,
-         clock=time.monotonic) -> int:
+         clock=time.monotonic, recall_enabled: bool = RECALL_ENABLED) -> int:
     """Prints the deny line for an `ask_round` call whose questions match new current findings, and nothing otherwise;
-    always returns 0, an exception reported on stderr only."""
+    always returns 0, an exception reported on stderr only. With `recall_enabled` false it prints nothing, reading no
+    state and running no search."""
+    if not recall_enabled:
+        return 0
     try:
         output = _hook_output(stdin, env, run_search, state_dir, clock)
     except Exception as error:
