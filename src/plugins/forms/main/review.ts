@@ -90,7 +90,8 @@ function imageLinesOf(
         return [];
       }
       const parts = images.map(
-        (image) => `${image.isReference ? 'reference' : 'render'} ${image.path}`,
+        (image) =>
+          `${image.isReference ? 'reference' : 'render'} ${image.path}`,
       );
       const title = isJsonObject(item) ? item.title : undefined;
       const label =
@@ -241,32 +242,44 @@ function answerParts(
     });
 }
 
-// The one-line copy of the user's answers the reviewing session gets when they
-// are not held for its review: one part per item of each answerable kind, in
-// kind then item order.
-export function answerCopyText(
+// The user's answers as `answerParts` writes them, or null after logging
+// `<failure>: <error>` when a kind throws while they are read.
+export function answerPartsOrNull(
   kinds: readonly MainItemKind[],
-  ownerTitle: string,
   round: Round,
   body: FormBody,
+  failure: string,
+  log: PluginLog,
+): string[] | null {
+  try {
+    return answerParts(kinds, round, body);
+  } catch (error: unknown) {
+    log(`${failure}: ${errorText(error)}`);
+    return null;
+  }
+}
+
+// The one-line copy of the user's answers the reviewing session gets when they
+// are not held for its review: `parts`, one per item of each answerable kind,
+// in kind then item order.
+export function answerCopyText(
+  ownerTitle: string,
+  round: Round,
+  parts: readonly string[],
 ): string {
-  const parts = answerParts(kinds, round, body);
   const head = `The user answered "${ownerTitle}"'s form "${round.heading}"`;
   return parts.length === 0 ? `${head}.` : `${head}: ${parts.join(', ')}.`;
 }
 
 // The message a reviewing session gets when the user's answers to the owner's
-// round are held for it, the `after-user` hand-off: the user's picks as the
-// answer copy reads them, the form note, the route's `after-user` hook lines
-// and the tools to call next.
+// round are held for it, the `after-user` hand-off: the user's picks `parts`
+// as the answer copy reads them, the form note, the route's `after-user` hook
+// lines and the tools to call next.
 export function answersHandOffText(
-  kinds: readonly MainItemKind[],
-  hand: HandOff & { body: FormBody },
+  hand: HandOff & { parts: readonly string[]; note: string },
 ): string {
-  const answerLines = answerParts(kinds, hand.round, hand.body).map(
-    (part) => `- ${part}`,
-  );
-  const { note } = hand.body;
+  const answerLines = hand.parts.map((part) => `- ${part}`);
+  const { note } = hand;
   const write = (answers: readonly string[]) =>
     [
       `The user answered the form from "${hand.ownerTitle}" (row ` +
@@ -319,6 +332,11 @@ export function reviewNotice(
   };
 }
 
+// The head of the log line of a hand-off of `formId` that was not built.
+function handOffFailure(formId: string): string {
+  return `review hand-off of ${formId} not built`;
+}
+
 // One held round or held answers: its owner, the session it is held for, and
 // its stop.
 interface Hold {
@@ -348,9 +366,10 @@ interface Hold {
 // still the same. `homeDir` expands `~` in the hand-off's image paths.
 // `presenter` wraps the service's presenter: a round leaves `held` when it
 // shows or closes, and a routed round the user submits whose answers are not
-// held sends the presenting session the answer copy, with its notice. A
-// release that throws logs and leaves the other holds to release. `held`
-// starts empty; `holds` is read only when a hand-off settles or throws.
+// held sends the presenting session the answer copy, with its notice; a copy
+// a kind throws on while it is built logs and sends nothing. A release that
+// throws logs and leaves the other holds to release. `held` starts empty;
+// `holds` is read only when a hand-off settles or throws.
 export function createReviewHold(deps: {
   sessions: Pick<
     SessionsMainExports,
@@ -491,13 +510,14 @@ export function createReviewHold(deps: {
   // `held` entry and its Hold, and returns the Hold with `sendHandOff`, which
   // sends that session the hand-off `write` makes with the route's hook lines
   // for `stop` and the send-backs used it is given; a hand-off that throws
-  // logs and releases the hold while it is still the same. An owner with no
-  // route logs `noRoute`, holds nothing and returns null.
+  // logs and releases the hold while it is still the same, and a `write`
+  // that returns null, having logged, releases it the same way. An owner with
+  // no route logs `noRoute`, holds nothing and returns null.
   const holdAt = (
     form: HeldAgentForm<Round>,
     stop: HoldStop,
     noRoute: string,
-    write: (hand: HandOff) => string,
+    write: (hand: HandOff) => string | null,
   ): {
     hold: Hold;
     sendHandOff(sendBacksUsed: ReadonlyMap<string, number>): void;
@@ -535,6 +555,11 @@ export function createReviewHold(deps: {
       },
       log,
     );
+    const releaseIfStillHeld = () => {
+      if (holds.get(form.formId) === hold) {
+        release(form.formId, hold);
+      }
+    };
     const sendHandOff = (sendBacksUsed: ReadonlyMap<string, number>) => {
       try {
         const text = write({
@@ -547,16 +572,18 @@ export function createReviewHold(deps: {
           homeDir: deps.homeDir,
           sendBacksUsed,
         });
+        if (text === null) {
+          releaseIfStillHeld();
+          return;
+        }
         handOff(form.formId, hold, {
           text,
           images: [],
           notice: notice(form.formId, stop, title, form.form.heading),
         });
       } catch (error: unknown) {
-        log(`review hand-off of ${form.formId} not built: ${errorText(error)}`);
-        if (holds.get(form.formId) === hold) {
-          release(form.formId, hold);
-        }
+        log(`${handOffFailure(form.formId)}: ${errorText(error)}`);
+        releaseIfStillHeld();
       }
     };
     return { hold, sendHandOff };
@@ -617,8 +644,18 @@ export function createReviewHold(deps: {
       answers,
       'after-user',
       `held answers ${answers.formId} have no route`,
-      (hand) =>
-        answersHandOffText(deps.kinds(), { ...hand, body: answers.body }),
+      (hand) => {
+        const parts = answerPartsOrNull(
+          deps.kinds(),
+          answers.form,
+          answers.body,
+          handOffFailure(answers.formId),
+          log,
+        );
+        return parts === null
+          ? null
+          : answersHandOffText({ ...hand, parts, note: answers.body.note });
+      },
     )?.sendHandOff(new Map());
 
   // The service holds a submit for review inside `finish`, before it
@@ -640,8 +677,18 @@ export function createReviewHold(deps: {
       if (hasNoCopy) {
         return;
       }
+      const parts = answerPartsOrNull(
+        deps.kinds(),
+        form.form,
+        end.body,
+        `answer copy of ${form.formId} not built`,
+        log,
+      );
+      if (parts === null) {
+        return;
+      }
       const title = ownerTitle(sessions, form.ownerSessionId);
-      const text = answerCopyText(deps.kinds(), title, form.form, end.body);
+      const text = answerCopyText(title, form.form, parts);
       chat
         .send(form.sessionId, {
           text,

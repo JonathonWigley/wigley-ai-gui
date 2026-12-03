@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { UserMessage } from '../../../contracts/agent';
-import type { AgentFormHolds } from '../../../contracts/agent-forms';
+import type {
+  AgentFormHolds,
+  AgentFormListener,
+  AgentFormPresenter,
+} from '../../../contracts/agent-forms';
 import type { PresenterRoute } from '../../../contracts/presenter-route';
 import type { ChatMainExports } from '../../chat/contract';
 import type { SessionsMainExports } from '../../sessions/contract';
@@ -18,6 +22,7 @@ import { markdownImages } from './images';
 import { BUILT_IN_KINDS } from './kinds/formats';
 import {
   answerCopyText,
+  answerPartsOrNull,
   answersHandOffText,
   createReviewHold,
   handOffText,
@@ -481,6 +486,21 @@ function body(
   };
 }
 
+// The answer parts of `body` to `round` with the built-in kinds.
+function partsOf(round: Round, answers: FormBody): string[] {
+  const parts = answerPartsOrNull(
+    BUILT_IN_KINDS,
+    round,
+    answers,
+    'answer parts not built',
+    () => undefined,
+  );
+  if (parts === null) {
+    throw new Error('answer parts not built');
+  }
+  return parts;
+}
+
 const SAVED_PATH = '/home/user/.agents/wigley-forms/rounds/r-1.json';
 
 const ANSWERS_HEAD =
@@ -544,12 +564,14 @@ describe('answersHandOffText', () => {
       ],
     },
   ])('answersHandOffText_ $case', ({ round, body, hookLines, lines }) => {
-    const text = answersHandOffText(BUILT_IN_KINDS, {
+    const built = round();
+    const text = answersHandOffText({
       ownerTitle: 'Worker title',
       ownerId: 'row-w',
       roundId: 'r-1',
-      round: round(),
-      body,
+      round: built,
+      parts: partsOf(built, body),
+      note: body.note,
       hookLines,
       savedPath: SAVED_PATH,
       homeDir: '/home/user',
@@ -613,7 +635,8 @@ describe('answerCopyText', () => {
       text: 'The user answered "Worker title"\'s form "Pick".',
     },
   ])('answerCopyText_Picks_WritesEachPart: $case', ({ round, body, text }) => {
-    expect(answerCopyText(BUILT_IN_KINDS, 'Worker title', round(), body)).toBe(
+    const built = round();
+    expect(answerCopyText('Worker title', built, partsOf(built, body))).toBe(
       text,
     );
   });
@@ -675,8 +698,8 @@ const PRESENT_IN = 'row-mgr';
 // A review hold over one route from OWNER to PRESENT_IN whose hand-offs each
 // resolve with `reviewTurn`'s turn, over `service`'s holds, reading send-backs
 // used through `sendBacksOf`, with `kinds` registered; `notices` records each
-// hand-off's notice id, `sent` each hand-off's session and text, and `moveTo`
-// moves the route.
+// hand-off's notice id, `sent` each hand-off's session and text, `copies` each
+// answer copy's session and text, and `moveTo` moves the route.
 function reviewHoldOf(
   service: Partial<AgentFormHolds<Round, FormBody>>,
   startHex = 'run1',
@@ -688,6 +711,7 @@ function reviewHoldOf(
   const held = new Map<string, readonly HeldRound[]>();
   const notices: string[] = [];
   const sent: { sessionId: string; text: string }[] = [];
+  const copies: { sessionId: string; text: string }[] = [];
   const logs: string[] = [];
   let route: PresenterRoute = {
     presentIn: PRESENT_IN,
@@ -713,7 +737,10 @@ function reviewHoldOf(
     },
     chat: {
       profileOf: () => 'p',
-      send: () => Promise.resolve(),
+      send: (sessionId: string, message: UserMessage) => {
+        copies.push({ sessionId, text: message.text });
+        return Promise.resolve();
+      },
       sendForReview: (sessionId: string, message: UserMessage) => {
         notices.push(message.notice?.id ?? '');
         sent.push({ sessionId, text: message.text });
@@ -769,11 +796,30 @@ function reviewHoldOf(
     held,
     notices,
     sent,
+    copies,
     logs,
     holdRound,
     holdAnswers,
     moveTo,
   };
+}
+
+// The built-in kinds with a question kind whose review text and result throw
+// `bad item`.
+function throwingKinds(): MainItemKind[] {
+  return BUILT_IN_KINDS.map((kind) =>
+    kind.spec.id === 'question'
+      ? {
+          ...kind,
+          reviewText: () => {
+            throw new Error('bad item');
+          },
+          result: () => {
+            throw new Error('bad item');
+          },
+        }
+      : kind,
+  );
 }
 
 // A round of one look question titled `Shop popup`.
@@ -904,6 +950,90 @@ describe('createReviewHold', () => {
     expect(new Set(hold.notices).size).toBe(2);
   });
 
+  // Breaks if a submit whose answers a kind throws on escapes the presenter's
+  // listener, logs at the wrong site, sends a copy, or leaves its hold held.
+  it.each([
+    {
+      case: 'held answers released after the hand-off fails',
+      holdsOnSubmit: true,
+      logs: [
+        'review hand-off of f-1 not built: bad item',
+        'answer copy of f-1 not built: bad item',
+      ],
+      releases: ['releaseAnswers f-1'],
+    },
+    {
+      case: 'answers not held',
+      holdsOnSubmit: false,
+      logs: ['answer copy of f-1 not built: bad item'],
+      releases: [],
+    },
+  ])(
+    'presenterSubmit_KindThrows_LogsAndSendsNoCopy: $case',
+    ({ holdsOnSubmit, logs, releases }) => {
+      const released: string[] = [];
+      const ends: string[] = [];
+      let presenter: AgentFormPresenter<Round, FormBody> | null = null;
+      const hold = reviewHoldOf(
+        {
+          releaseAnswers: (formId) => {
+            released.push(`releaseAnswers ${formId}`);
+            presenter?.close(formId);
+            return 'released';
+          },
+        },
+        'run1',
+        undefined,
+        undefined,
+        throwingKinds(),
+      );
+      const shown: { listener?: AgentFormListener<FormBody> } = {};
+      presenter = hold.review.presenter({
+        show: (_form, listener) => {
+          shown.listener = listener;
+        },
+        close() {},
+      });
+      presenter.show(
+        {
+          formId: 'f-1',
+          sessionId: PRESENT_IN,
+          ownerSessionId: OWNER,
+          label: 'Form from Worker title',
+          ownerLabel: 'Pick',
+          form: roundOf({ questions: [question()] }),
+          draft: null,
+        },
+        {
+          draft: () => Promise.resolve(),
+          cancel() {},
+          finish: (end) => {
+            ends.push(end.kind);
+            if (holdsOnSubmit) {
+              hold.holdAnswers('f-1');
+            }
+          },
+        },
+      );
+
+      expect(() =>
+        shown.listener?.finish({
+          kind: 'submitted',
+          body: body([answer({ choice: 1 })]),
+        }),
+      ).not.toThrow();
+
+      expect(ends).toEqual(['submitted']);
+      expect(hold.logs.filter((line) => line.includes('not built'))).toEqual(
+        logs,
+      );
+      expect(released).toEqual(releases);
+      expect(hold.held.has(OWNER)).toBe(false);
+      expect(hold.sent).toEqual([]);
+      expect(hold.copies).toEqual([]);
+    },
+  );
+
   // Breaks if a look round's hand-off goes before its count settles, skips
   // the count, reads another row or title, or holds late.
   it('hold_LookRound_WaitsForTheCountThenSends', async () => {
@@ -991,19 +1121,6 @@ describe('createReviewHold', () => {
     'hold_HandOffThrows_LogsAndReleases: $case',
     async ({ holdIt, releases }) => {
       const released: string[] = [];
-      const kinds = BUILT_IN_KINDS.map((kind) =>
-        kind.spec.id === 'question'
-          ? {
-              ...kind,
-              reviewText: () => {
-                throw new Error('bad item');
-              },
-              result: () => {
-                throw new Error('bad item');
-              },
-            }
-          : kind,
-      );
       const hold = reviewHoldOf(
         {
           present: (formId) => {
@@ -1018,7 +1135,7 @@ describe('createReviewHold', () => {
         'run1',
         undefined,
         undefined,
-        kinds,
+        throwingKinds(),
       );
 
       holdIt(hold);
