@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.33.0 — 2026-12-03
+
 ### Added
 
 - A session popup that holds several forms shows a tab per form in its header, with the form's heading and, for a form from another session, its sender; click a tab, or press `gt` / `gT` or `Alt+Shift+n` / `Alt+Shift+p`, to move between the forms.
