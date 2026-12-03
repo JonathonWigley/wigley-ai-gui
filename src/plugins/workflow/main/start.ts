@@ -439,7 +439,11 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     };
 
     addWorkflow(buildMainWorkflow(CHECKLIST_DECLARED, planFold));
-    addWorkflow(buildMainWorkflow(MANAGER_DECLARED, planFold));
+    // A manager's list is its intake ledger: no edit gate, reminder or re-show.
+    addWorkflow({
+      ...buildMainWorkflow(MANAGER_DECLARED, planFold),
+      tracksChecklist: false,
+    });
     contributions.onChanged('workflows', syncDeclared);
     contributions.onChanged('planFormat', syncDeclared);
 
@@ -539,6 +543,10 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         workflowOf: (flow) => enabled.workflowOf(flow),
         // The claimed run's workflow, else the Checklist flow's.
         trackingWorkflowOf: (flow) => workflowOf(flow) ?? null,
+        baseWorkflowOf: (flow) =>
+          workflows.all().find((held) => held.id === flow.base?.workflow) ??
+          null,
+        runFinished: (flow) => stageFinishes(flow),
         planFormatOf,
         reminderDue: (sessionId) => turnWork.reminderDue(sessionId),
         refreshTasks: (sessionId) => taskLedger.refresh(sessionId),

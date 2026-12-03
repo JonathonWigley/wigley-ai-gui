@@ -109,8 +109,9 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
 4. **Replies** carry no intake block. The user sees the open items in the app, and asks you for status when they want
    it: then print `intake show <ledger>`.
 5. **No task list of its own.** A manager with a domain keeps no session task list: its initiatives are its list. A
-   manager with no domain keeps its initiatives as session items. This is the manager line in the
-   `workflows-and-checklist` skill.
+   manager with no domain keeps its initiatives as session items. The app gives a manager no turn-end reminder and,
+   outside a workflow run, no edit gate or list re-show after a compaction: run `intake task show` when you need the
+   list back. This is the manager line in the `workflows-and-checklist` skill.
 6. **Parked items** go to the user at each worker finish, with the follow-up suggestions (Follow-ups). A parked item
    becomes work only when the user picks it.
 

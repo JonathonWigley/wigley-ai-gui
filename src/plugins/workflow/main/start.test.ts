@@ -2184,6 +2184,62 @@ describe('workflowMainPart › declared workflows', () => {
       });
     },
   );
+
+  // Breaks if the hook stops reaching the Manager flow through the base, or
+  // the Manager flow stops turning tracking off: a manager gets the edit gate
+  // and the reminder again.
+  it.each<{
+    name: string;
+    managing: boolean;
+    claim: string | null;
+    tracked: boolean;
+    remind: boolean;
+  }>([
+    {
+      name: 'a manager with no claimed run',
+      managing: true,
+      claim: null,
+      tracked: false,
+      remind: false,
+    },
+    {
+      name: 'a manager under a claimed run',
+      managing: true,
+      claim: 'x:small',
+      tracked: true,
+      remind: false,
+    },
+    {
+      name: 'a claimed run with no base',
+      managing: false,
+      claim: 'x:small',
+      tracked: true,
+      remind: true,
+    },
+  ])(
+    'ChecklistHook_ManagerBase_Tracks ($name)',
+    async ({ managing, claim, tracked, remind }) => {
+      const workflow = startSmallAndMedium();
+      workflow.scriptTasks([]);
+      if (managing) {
+        workflow.exported().setBase('s1', MANAGING);
+      }
+      await workflow.openS1();
+      if (claim !== null) {
+        await workflow.agentEvent(skill(claim, ''));
+      }
+      await workflow.changeTasks([T1_PENDING]);
+      await workflow.agentEvent({ type: 'turnStarted', at: 1 });
+      await workflow.agentEvent(EDIT_STARTED);
+
+      const reply = await workflow.hooks.get(CHECKLIST_HOOK)?.(
+        session('s1', 'h1'),
+        { mode: 'stop' },
+      );
+
+      expect(reply).toMatchObject({ tracked, remind });
+    },
+  );
 });
 
 const PLAN_DIR = '/r/docs/features/x/plan-a';

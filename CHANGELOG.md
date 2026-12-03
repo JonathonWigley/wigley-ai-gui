@@ -14,6 +14,12 @@ changes for the user.
 
 - A worker's stop report no longer reaches its manager twice when the worker's next turn wrote no new reply.
 
+## 1.31.0 — 2026-12-03
+
+### Changed
+
+- A manager session gets no turn-end task-list reminder, and outside a workflow run no edit gate or list re-show after a compaction: its list is its intake ledger.
+
 ## 1.30.0 — 2026-12-03
 
 ### Added
