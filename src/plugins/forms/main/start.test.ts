@@ -3124,42 +3124,55 @@ describe('presenter route', () => {
     await routed.harness.stop();
   });
 
-  // Breaks if send_back_round acts on a hold that moved to another
-  // presenter while it read the store.
-  it('sendBackRound_HoldMovesDuringTheRead_RefusesAndWritesNothing', async () => {
-    const routed = startRouted();
-    routed.chatRows.set('row-mgr2', chatRow('row-mgr2', true));
-    const asked = callAskRound(routed.worker, LOOK_ROUND_ARGS);
-    await flush();
-    const roundId = heldRoundId(routed);
-    const gate = Promise.withResolvers<void>();
-    const read = routed.harness.files.read;
-    vi.spyOn(routed.harness.files, 'read').mockImplementation(async (path) => {
-      if (path === VERDICTS_PATH) {
-        await gate.promise;
-      }
-      return read(path);
-    });
+  // Breaks if a review tool acts on a hold that moved to another presenter
+  // while it read the store.
+  it.each([
+    { tool: 'pass_round', seededSendBacks: 2 },
+    { tool: 'send_back_round', seededSendBacks: 0 },
+  ])(
+    'reviewTools_HoldMovesDuringTheRead_RefusesAndWritesNothing: $tool',
+    async ({ tool, seededSendBacks }) => {
+      const routed = startRouted();
+      routed.chatRows.set('row-mgr2', chatRow('row-mgr2', true));
+      const seeds = Array.from({ length: seededSendBacks }, () =>
+        sendBackLine('Shop popup'),
+      );
+      await seedVerdicts(routed, seeds);
+      const asked = callAskRound(routed.worker, LOOK_ROUND_ARGS);
+      await flush();
+      const roundId = heldRoundId(routed);
+      const gate = Promise.withResolvers<void>();
+      const read = routed.harness.files.read;
+      vi.spyOn(routed.harness.files, 'read').mockImplementation(
+        async (path) => {
+          if (path === VERDICTS_PATH) {
+            await gate.promise;
+          }
+          return read(path);
+        },
+      );
 
-    const result = callTool(routed.presenter, 'send_back_round', {
-      round_id: roundId,
-      looks: [failOf(1)],
-    });
-    await flush();
-    routed.sessions.routes.set(WORKER, { ...ROUTE, presentIn: 'row-mgr2' });
-    routed.sessions.changed();
-    await flush();
-    gate.resolve();
+      const result = callTool(routed.presenter, tool, {
+        round_id: roundId,
+        looks: [failOf(1)],
+      });
+      await flush();
+      routed.sessions.routes.set(WORKER, { ...ROUTE, presentIn: 'row-mgr2' });
+      routed.sessions.changed();
+      await flush();
+      gate.resolve();
 
-    expect(await result).toEqual(
-      errorResult(`Round ${roundId} is held for another session's review.`),
-    );
-    expect(heldRoundId(routed)).toBe(roundId);
-    expect(asked.settled()).toBe(false);
-    vi.restoreAllMocks();
-    expect(await storedVerdicts(routed)).toEqual([]);
-    await routed.harness.stop();
-  });
+      expect(await result).toEqual(
+        errorResult(`Round ${roundId} is held for another session's review.`),
+      );
+      expect(heldRoundId(routed)).toBe(roundId);
+      expect(shownIn(routed)).toEqual([]);
+      expect(asked.settled()).toBe(false);
+      vi.restoreAllMocks();
+      expect((await storedVerdicts(routed)).slice(seeds.length)).toEqual([]);
+      await routed.harness.stop();
+    },
+  );
 });
 
 describe('forms layouts registration', () => {

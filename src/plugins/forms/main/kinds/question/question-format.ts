@@ -485,15 +485,6 @@ function parseQuestion(item: unknown, at: RoundItemPath): Question {
   return question;
 }
 
-// The item's look when `kind` is the built-in question kind and the question
-// carries one; null for every other item, a registered kind's included.
-export function lookOf(kind: MainItemKind, item: unknown): QuestionLook | null {
-  if (kind.spec.id !== BUILT_IN_KIND_SPECS.question.id) {
-    return null;
-  }
-  return (item as Question).look ?? null;
-}
-
 // The actions the question's tagged choice approves, when the entry answers
 // it with that choice.
 function questionApprovedActions(

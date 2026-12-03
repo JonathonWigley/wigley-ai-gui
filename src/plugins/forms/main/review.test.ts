@@ -674,14 +674,16 @@ const PRESENT_IN = 'row-mgr';
 
 // A review hold over one route from OWNER to PRESENT_IN whose hand-offs each
 // resolve with `reviewTurn`'s turn, over `service`'s holds, reading send-backs
-// used through `sendBacksOf`; `notices` records each hand-off's notice id,
-// `sent` each hand-off's session and text, and `moveTo` moves the route.
+// used through `sendBacksOf`, with `kinds` registered; `notices` records each
+// hand-off's notice id, `sent` each hand-off's session and text, and `moveTo`
+// moves the route.
 function reviewHoldOf(
   service: Partial<AgentFormHolds<Round, FormBody>>,
   startHex = 'run1',
   reviewTurn: () => Promise<number | null> = () => Promise.resolve(1),
   sendBacksOf: (workerRow: string, look: string) => Promise<number> = () =>
     Promise.resolve(0),
+  kinds: readonly MainItemKind[] = BUILT_IN_KINDS,
 ) {
   const held = new Map<string, readonly HeldRound[]>();
   const notices: string[] = [];
@@ -738,7 +740,7 @@ function reviewHoldOf(
       dispose() {},
     },
     holds: () => holds,
-    kinds: () => BUILT_IN_KINDS,
+    kinds: () => kinds,
     randomHex: () => startHex,
     savedPath: (roundId) => `/saved/${roundId}.json`,
     homeDir: '/home/user',
@@ -963,6 +965,43 @@ describe('createReviewHold', () => {
     expect(hold.sent[0]?.text).toContain(
       [lookLine(1, 'Shop popup', 0), lookLine(2, 'Shop banner', 1)].join('\n'),
     );
+  });
+
+  // Breaks if a look round's hand-off that throws while it is built escapes
+  // unlogged or leaves the round held with no hand-off.
+  it('hold_LookRoundHandOffThrows_LogsAndReleases', async () => {
+    const presented: string[] = [];
+    const kinds = BUILT_IN_KINDS.map((kind) =>
+      kind.spec.id === 'question'
+        ? {
+            ...kind,
+            reviewText: () => {
+              throw new Error('bad item');
+            },
+          }
+        : kind,
+    );
+    const hold = reviewHoldOf(
+      {
+        present: (formId) => {
+          presented.push(formId);
+          return 'shown';
+        },
+      },
+      'run1',
+      undefined,
+      undefined,
+      kinds,
+    );
+
+    hold.holdRound('f-1', lookRound());
+    await settle();
+
+    expect(
+      hold.logs.filter((line) => line.startsWith('review hand-off')),
+    ).toEqual(['review hand-off of f-1 not built: bad item']);
+    expect(hold.sent).toEqual([]);
+    expect(presented).toEqual(['f-1']);
   });
 
   // Breaks if a count read for a hold that moved sends to the old session,

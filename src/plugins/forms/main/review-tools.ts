@@ -27,8 +27,11 @@ import {
   roundErrorOf,
   type RoundRework,
 } from '../contract';
-import { BUILT_IN_KIND_SPECS } from '../item-kinds';
-import { lookOf } from './kinds/question/question-format';
+import {
+  type LookQuestion,
+  lookQuestions,
+  questionKindOf,
+} from './kinds/question/question-look';
 import {
   type LookVerdictLine,
   type LookVerdicts,
@@ -107,15 +110,6 @@ interface SendBackArgs {
   looks: LookEntry[];
   // '' when the call sent none.
   note: string;
-}
-
-// A question of the round with a look field; `index` is 1-based among the
-// round's questions.
-interface LookQuestion {
-  index: number;
-  title: string;
-  item: unknown;
-  kind: MainItemKind;
 }
 
 // The round's question count and its look questions, in question order.
@@ -465,20 +459,11 @@ function trimmedCallouts(
 
 // The round's questions of the built-in question kind that carry a look.
 function roundLooks(kinds: readonly MainItemKind[], round: Round): RoundLooks {
-  const kind = kinds.find(
-    (each) => each.spec.id === BUILT_IN_KIND_SPECS.question.id,
-  );
-  if (kind === undefined) {
-    return { questionCount: 0, looks: [] };
-  }
-  const questions = itemsOf(round, kind);
-  const looks: LookQuestion[] = [];
-  questions.forEach((item, i) => {
-    if (lookOf(kind, item) !== null) {
-      looks.push({ index: i + 1, title: (item as Question).title, item, kind });
-    }
-  });
-  return { questionCount: questions.length, looks };
+  const kind = questionKindOf(kinds);
+  return {
+    questionCount: kind === undefined ? 0 : itemsOf(round, kind).length,
+    looks: lookQuestions(kinds, round),
+  };
 }
 
 // The critic's REGIONS line without a leading `REGIONS:`, trimmed.

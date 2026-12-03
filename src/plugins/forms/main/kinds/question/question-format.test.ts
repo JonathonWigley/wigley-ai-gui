@@ -5,11 +5,8 @@ import { BUILT_IN_KINDS } from '../formats';
 import { findingKind } from '../finding/finding-format';
 import { noticeKind } from '../notice/notice-format';
 import { POLL, pollKind } from '../poll-kind.test-support';
-import {
-  lookOf,
-  questionAnswerSubject,
-  questionKind,
-} from './question-format';
+import { questionAnswerSubject, questionKind } from './question-format';
+import { lookOf } from './question-look';
 
 const QUESTION_1: RoundItemPath = { at: 'item', kind: 'question', number: 1 };
 

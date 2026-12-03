@@ -2492,32 +2492,40 @@ describe('reviewedRound', () => {
 });
 
 // Breaks if a kind's fingerprint stops being args-shaped, which pass_round
-// relies on to build a reviewed item.
+// relies on to build a reviewed item, or a built-in kind has no fixture here.
 describe('fingerprintContent', () => {
-  const fixtures: { name: string; id: string; args: object }[] = [
-    {
-      name: 'question',
-      id: 'question',
-      args: question({ approves: [{ choice: 1, action: 'push main' }] }),
-    },
-    { name: 'look question', id: 'question', args: lookQuestion() },
-    {
-      name: 'finding',
-      id: 'finding',
-      args: finding({ action_reasons: { follow_up: 'Later is fine.' } }),
-    },
-    { name: 'notice', id: 'notice', args: notice({ badge: 'Decided' }) },
-  ];
+  const fixtures: Record<string, { name: string; args: object }[]> = {
+    question: [
+      {
+        name: 'question',
+        args: question({ approves: [{ choice: 1, action: 'push main' }] }),
+      },
+      { name: 'look question', args: lookQuestion() },
+    ],
+    finding: [
+      {
+        name: 'finding',
+        args: finding({ action_reasons: { follow_up: 'Later is fine.' } }),
+      },
+    ],
+    notice: [{ name: 'notice', args: notice({ badge: 'Decided' }) }],
+  };
+  const rows = BUILT_IN_KINDS.flatMap((kind) => {
+    const named: { name: string; args: object | null }[] = fixtures[
+      kind.spec.id
+    ] ?? [{ name: `${kind.spec.id} (no fixture)`, args: null }];
+    return named.flatMap(({ name, args }) =>
+      [null, 'compact'].map((layout) => ({ kind, name, args, layout })),
+    );
+  });
 
-  it.each(
-    fixtures.flatMap((fixture) =>
-      [null, 'compact'].map((layout) => ({ ...fixture, layout })),
-    ),
-  )(
+  it.each(rows)(
     'fingerprintContent_ParsesBackToTheItem: $name, layout $layout',
-    ({ id, args, layout }) => {
-      const kind = builtInKind(id);
-      const at = { at: 'item', kind: id, number: 1 } as const;
+    ({ kind, args, layout }) => {
+      if (args === null) {
+        throw new Error(`no fixture for built-in kind ${kind.spec.id}`);
+      }
+      const at = { at: 'item', kind: kind.spec.id, number: 1 } as const;
       const withLayout = (fields: object) =>
         layout === null ? fields : { ...fields, layout };
       const item = kind.parse(withLayout(args), at);

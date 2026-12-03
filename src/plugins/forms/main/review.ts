@@ -25,15 +25,8 @@ import {
   editableTitle,
   type SessionsMainExports,
 } from '../../sessions/contract';
-import type {
-  FormBody,
-  HeldRound,
-  MainItemKind,
-  Question,
-  QuestionLook,
-  Round,
-} from '../contract';
-import { lookOf } from './kinds/question/question-format';
+import type { FormBody, HeldRound, MainItemKind, Round } from '../contract';
+import { lookOf, lookQuestions } from './kinds/question/question-look';
 import { MAX_SEND_BACKS } from './look-verdicts';
 import {
   ROUND_ANSWER_TOOL,
@@ -75,28 +68,6 @@ interface HandOff {
   savedPath: string;
   homeDir: string;
   sendBacksUsed: ReadonlyMap<string, number>;
-}
-
-// One look question of a round, numbered among the questions.
-interface LookQuestion {
-  number: number;
-  title: string;
-  look: QuestionLook;
-}
-
-// The round's look questions, in question order.
-function lookQuestionsOf(
-  kinds: readonly MainItemKind[],
-  round: Round,
-): LookQuestion[] {
-  return kinds.flatMap((kind) =>
-    itemsOf(round, kind).flatMap((item, i) => {
-      const look = lookOf(kind, item);
-      return look === null
-        ? []
-        : [{ number: i + 1, title: (item as Question).title, look }];
-    }),
-  );
 }
 
 // One `Images:` line of an item, and whether the item is a look question.
@@ -154,9 +125,9 @@ export function handOffText(
     }),
   );
   const imageLines = imageLinesOf(kinds, round, hand.homeDir);
-  const lookLines = lookQuestionsOf(kinds, round).map(
-    ({ number, title, look }) =>
-      `- question ${number} "${title}": sign off is choice ${look.sign_off}; ` +
+  const lookLines = lookQuestions(kinds, round).map(
+    ({ index, title, look }) =>
+      `- question ${index} "${title}": sign off is choice ${look.sign_off}; ` +
       `send-backs used ${hand.sendBacksUsed.get(title) ?? 0} of ` +
       `${MAX_SEND_BACKS}. Record the critic's verdict in ${ROUND_PASS_TOOL} ` +
       `or ${ROUND_SEND_BACK_TOOL} looks.`,
@@ -372,12 +343,14 @@ interface Hold {
 // to that session, with no hand-off turn yet). A held round with a look
 // question sends its hand-off once `sendBacksOf` read each look's send-backs
 // used, and only while its hold is still the same; a read that rejects logs
-// and counts 0. `homeDir` expands `~` in the hand-off's image paths.
-// `presenter` wraps the service's presenter: a round leaves `held` when it
-// shows or closes, and a routed round the user submits whose answers are not
-// held sends the presenting session the answer copy, with its notice. A
-// release that throws logs and leaves the other holds to release. `held` starts empty; `holds` is read only when a
-// hand-off settles.
+// and counts 0, and a hand-off that throws while it is built logs and
+// releases its hold while the hold is still the same. `homeDir` expands `~`
+// in the hand-off's image paths. `presenter` wraps the service's presenter: a
+// round leaves `held` when it shows or closes, and a routed round the user
+// submits whose answers are not held sends the presenting session the answer
+// copy, with its notice. A release that throws logs and leaves the other
+// holds to release. `held` starts empty; `holds` is read only when a hand-off
+// settles.
 export function createReviewHold(deps: {
   sessions: Pick<
     SessionsMainExports,
@@ -614,17 +587,24 @@ export function createReviewHold(deps: {
     if (holding === null) {
       return;
     }
-    const titles = lookQuestionsOf(deps.kinds(), form.form).map(
+    const titles = lookQuestions(deps.kinds(), form.form).map(
       (look) => look.title,
     );
     if (titles.length === 0) {
       holding.sendHandOff(new Map());
       return;
     }
+    const isStillHeld = () => holds.get(form.formId) === holding.hold;
     void sendBacksUsedOf(form.formId, form.ownerSessionId, titles).then(
       (sendBacksUsed) => {
-        if (holds.get(form.formId) === holding.hold) {
+        if (isStillHeld()) {
           holding.sendHandOff(sendBacksUsed);
+        }
+      },
+      (error: unknown) => {
+        log(`review hand-off of ${form.formId} not built: ${errorText(error)}`);
+        if (isStillHeld()) {
+          release(form.formId, holding.hold);
         }
       },
     );
