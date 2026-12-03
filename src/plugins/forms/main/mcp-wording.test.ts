@@ -688,7 +688,10 @@ const PAYLOAD_ROWS: PayloadRow[] = [
   {
     name: 'a submitted round',
     payload: () =>
-      roundType.payload(sampleRound(), 'submitted', ANSWERED, false, 'user'),
+      roundType.payload(sampleRound(), 'submitted', ANSWERED, false, 'user', {
+        formId: 'round-1',
+        finishedWaiting: 0,
+      }),
     expected: {
       outcome: 'submitted',
       summary: ANSWERED_SUMMARY,
@@ -707,6 +710,7 @@ const PAYLOAD_ROWS: PayloadRow[] = [
         ANSWERED,
         false,
         'reviewer',
+        { formId: 'round-1', finishedWaiting: 0 },
       ),
     expected: {
       outcome: 'submitted',
@@ -719,7 +723,10 @@ const PAYLOAD_ROWS: PayloadRow[] = [
   {
     name: 'answered by the user',
     payload: () =>
-      roundType.payload(sampleRound(), 'submitted', ANSWERED, false, 'user'),
+      roundType.payload(sampleRound(), 'submitted', ANSWERED, false, 'user', {
+        formId: 'round-1',
+        finishedWaiting: 0,
+      }),
     expected: {
       outcome: 'submitted',
       summary: ANSWERED_SUMMARY,
@@ -730,7 +737,10 @@ const PAYLOAD_ROWS: PayloadRow[] = [
   {
     name: 'a cancelled round',
     payload: () =>
-      roundType.payload(sampleRound(), 'cancelled', ANSWERED, false, 'user'),
+      roundType.payload(sampleRound(), 'cancelled', ANSWERED, false, 'user', {
+        formId: 'round-1',
+        finishedWaiting: 0,
+      }),
     expected: {
       outcome: 'cancelled',
       summary: ANSWERED_SUMMARY,
@@ -747,6 +757,7 @@ const PAYLOAD_ROWS: PayloadRow[] = [
         readFormBody(BUILT_IN_KINDS, sampleRound(), {}),
         false,
         'user',
+        { formId: 'round-1', finishedWaiting: 0 },
       ),
     expected: {
       outcome: 'draft',
@@ -767,6 +778,7 @@ const PAYLOAD_ROWS: PayloadRow[] = [
         ANSWERED,
         false,
         'user',
+        { formId: 'round-1', finishedWaiting: 0 },
       ),
     expected: {
       outcome: 'submitted',
@@ -883,6 +895,7 @@ const PAYLOAD_ROWS: PayloadRow[] = [
         readFormBody(BUILT_IN_KINDS, NOTICES_ROUND, {}),
         false,
         'user',
+        { formId: 'round-1', finishedWaiting: 0 },
       ),
     expected: {
       outcome: 'submitted',

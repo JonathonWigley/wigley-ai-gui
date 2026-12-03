@@ -709,6 +709,7 @@ describe('readFormBody', () => {
         readFormBody(BUILT_IN_KINDS, round, saved),
         false,
         'user',
+        { formId: 'round-1', finishedWaiting: 0 },
       ),
     };
 
@@ -723,6 +724,7 @@ describe('readFormBody', () => {
         readFormBody(BUILT_IN_KINDS, round, saved),
         false,
         'user',
+        { formId: 'round-1', finishedWaiting: 0 },
       ),
     ).toEqual(before.payload);
   });
@@ -879,6 +881,7 @@ describe('roundType.payload', () => {
       ]),
       false,
       'user',
+      { formId: 'round-1', finishedWaiting: 0 },
     );
 
     expect(payload).toEqual({
@@ -944,6 +947,7 @@ describe('roundType.payload', () => {
       ]),
       false,
       'user',
+      { formId: 'round-1', finishedWaiting: 0 },
     );
 
     expect(payload.answers.map((each) => each.index)).toEqual([1, 2]);
@@ -957,6 +961,7 @@ describe('roundType.payload', () => {
       body([answer({ choice: 1 })]),
       false,
       'user',
+      { formId: 'round-1', finishedWaiting: 0 },
     );
 
     expect(
@@ -975,6 +980,7 @@ describe('roundType.payload', () => {
       body([answer({ not_applicable: true })]),
       false,
       'user',
+      { formId: 'round-1', finishedWaiting: 0 },
     );
 
     expect(payload.answers[0].status).toBe('not_applicable');
@@ -989,6 +995,7 @@ describe('roundType.payload', () => {
       body([answer({ choice: 2, not_applicable: true })]),
       false,
       'user',
+      { formId: 'round-1', finishedWaiting: 0 },
     );
 
     expect(payload.answers[0]).toMatchObject({
@@ -1008,6 +1015,7 @@ describe('roundType.payload', () => {
       body([answer({ choice: 2 }), answer({ index: 2 })]),
       false,
       'user',
+      { formId: 'round-1', finishedWaiting: 0 },
     );
 
     expect(payload.answers.map((each) => each.choice_text)).toEqual([
@@ -1025,6 +1033,7 @@ describe('roundType.payload', () => {
       body([answer({ choice: 1 }), answer({ index: 2, choice: 2 })]),
       false,
       'user',
+      { formId: 'round-1', finishedWaiting: 0 },
     );
 
     expect(payload.answers.map((each) => each.took_recommendation)).toEqual([
@@ -1144,6 +1153,7 @@ describe('roundType.payload', () => {
         ),
         false,
         'user',
+        { formId: 'round-1', finishedWaiting: 0 },
       );
 
       expect(Object.entries(payload.answers[at])).toEqual(
@@ -1159,6 +1169,7 @@ describe('roundType.payload', () => {
       body([]),
       false,
       'user',
+      { formId: 'round-1', finishedWaiting: 0 },
     );
 
     expect(payload.next).toContain('collect_last_round');
@@ -1173,6 +1184,7 @@ describe('roundType.payload', () => {
       body([answer({ choice: 99 }), answer({ index: 2, choice: 1 })]),
       false,
       'user',
+      { formId: 'round-1', finishedWaiting: 0 },
     );
 
     expect(payload.answers[0]).toMatchObject({
@@ -1199,6 +1211,7 @@ describe('roundType.payload', () => {
       }),
       false,
       'user',
+      { formId: 'round-1', finishedWaiting: 0 },
     );
 
     expect(payload.findings[0]).toMatchObject({
@@ -1218,6 +1231,7 @@ describe('roundType.payload', () => {
       body([answer({ notes: 'neither name' })]),
       false,
       'user',
+      { formId: 'round-1', finishedWaiting: 0 },
     );
 
     expect(payload.answers[0]).toMatchObject({
@@ -1229,7 +1243,10 @@ describe('roundType.payload', () => {
 
   it('carries no earlier_heading on an ordinary payload', () => {
     expect(
-      roundType.payload(roundOf(1), 'submitted', body([]), false, 'user'),
+      roundType.payload(roundOf(1), 'submitted', body([]), false, 'user', {
+        formId: 'round-1',
+        finishedWaiting: 0,
+      }),
     ).not.toHaveProperty('earlier_heading');
   });
 });
@@ -1270,6 +1287,7 @@ describe('roundType.payload findings', () => {
       }),
       false,
       'user',
+      { formId: 'round-1', finishedWaiting: 0 },
     );
 
     expect(payload.findings).toEqual([
@@ -1320,6 +1338,7 @@ describe('roundType.payload findings', () => {
       }),
       false,
       'user',
+      { formId: 'round-1', finishedWaiting: 0 },
     );
 
     expect(payload.findings[0]).toMatchObject({
@@ -1388,6 +1407,7 @@ describe('roundType.payload findings', () => {
         body([...answers], { finding_answers: [...findingAnswers] }),
         false,
         'user',
+        { formId: 'round-1', finishedWaiting: 0 },
       );
 
       expect(payload.summary).toBe(summary);
@@ -1419,6 +1439,7 @@ describe('roundType.payload finding actions', () => {
       body([], { finding_answers: [findingAnswer(entry)] }),
       false,
       'user',
+      { formId: 'round-1', finishedWaiting: 0 },
     );
     return payload.findings[0];
   }
@@ -1552,6 +1573,7 @@ describe('roundType.payload notices', () => {
       body([]),
       false,
       'user',
+      { formId: 'round-1', finishedWaiting: 0 },
     );
 
     expect(payload.notices).toEqual([
@@ -1572,6 +1594,7 @@ describe('roundType.payload notices', () => {
       }),
       false,
       'user',
+      { formId: 'round-1', finishedWaiting: 0 },
     );
 
     expect(payload.notices.map((each) => each.comment)).toEqual([
@@ -1587,7 +1610,10 @@ describe('roundType.payload notices', () => {
     });
 
     expect(
-      roundType.payload(round, 'submitted', body([]), false, 'user').notices,
+      roundType.payload(round, 'submitted', body([]), false, 'user', {
+        formId: 'round-1',
+        finishedWaiting: 0,
+      }).notices,
     ).toEqual([{ index: 1, title: 'Kept it in config', badge: 'Decided' }]);
   });
 
@@ -1600,6 +1626,7 @@ describe('roundType.payload notices', () => {
       }),
       false,
       'user',
+      { formId: 'round-1', finishedWaiting: 0 },
     );
 
     expect(payload.answers).toHaveLength(1);
@@ -1620,6 +1647,7 @@ describe('roundType.payload notices', () => {
       body([]),
       false,
       'user',
+      { formId: 'round-1', finishedWaiting: 0 },
     );
 
     expect(payload.outcome).toBe('submitted');
@@ -1636,6 +1664,7 @@ describe('roundType.payload free text', () => {
       body([answer(entry)]),
       false,
       'user',
+      { formId: 'round-1', finishedWaiting: 0 },
     ).answers[0];
   }
 
@@ -1653,7 +1682,10 @@ describe('roundType.payload free text', () => {
     const round = roundOf(1);
 
     expect(
-      roundType.payload(round, 'submitted', body([]), false, 'user'),
+      roundType.payload(round, 'submitted', body([]), false, 'user', {
+        formId: 'round-1',
+        finishedWaiting: 0,
+      }),
     ).not.toHaveProperty('note');
     expect(
       roundType.payload(
@@ -1662,6 +1694,7 @@ describe('roundType.payload free text', () => {
         body([], { note: 'hello' }),
         false,
         'user',
+        { formId: 'round-1', finishedWaiting: 0 },
       ).note,
     ).toBe('hello');
   });
@@ -2152,11 +2185,15 @@ describe('roundType.handedBackPayload', () => {
       saved,
       false,
       'user',
+      { formId: 'round-1', finishedWaiting: 0 },
     );
 
     expect(payload.earlier_heading).toBe('Earlier round');
     expect(payload.answers).toEqual(
-      roundType.payload(round, 'submitted', saved, false, 'user').answers,
+      roundType.payload(round, 'submitted', saved, false, 'user', {
+        formId: 'round-1',
+        finishedWaiting: 0,
+      }).answers,
     );
     expect(payload.next).toContain('ask_round');
   });

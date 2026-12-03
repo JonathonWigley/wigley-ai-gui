@@ -94,7 +94,7 @@ function record(
 
 const fakeFormsSession: FormsSession = {
   open: (args, _toolUseId, signal) => record('open', args, signal),
-  collect: (_wait, signal) => record('collect', undefined, signal),
+  collect: (_wait, _roundId, signal) => record('collect', undefined, signal),
   end: () => undefined,
 };
 

@@ -74,7 +74,7 @@ export function createAgentFormPreview<
           return;
         }
         if (payload.outcome === 'draft') {
-          settle(shown, signal, shown.form.collect(true, signal));
+          settle(shown, signal, shown.form.collect(true, null, signal));
           return;
         }
         end(shown);

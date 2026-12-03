@@ -24,7 +24,15 @@ export function createMemoryFormStore(
   };
   return {
     load: () => Promise.resolve(),
-    create: (owner, fingerprint, args, body, toolUseId, fields = {}) => {
+    create: (
+      owner,
+      fingerprint,
+      args,
+      body,
+      toolUseId,
+      fields = {},
+      atOnce = false,
+    ) => {
       const record = openRecord(
         owner,
         fingerprint,
@@ -34,6 +42,7 @@ export function createMemoryFormStore(
         fields,
         clock,
         randomHex,
+        atOnce,
       );
       records.push(record);
       return record;
@@ -72,10 +81,15 @@ export function createMemoryFormStore(
       record.body = body;
       record.outcome = outcome;
       record.answered_by = answeredBy;
+      record.finished = clock.now() / 1000;
       stamp(record);
     },
     markReturned: (record) => {
       record.returned = true;
+      stamp(record);
+    },
+    markMessagePosted: (record) => {
+      record.message_posted = true;
       stamp(record);
     },
     sentBack: (record, body, callouts) => {

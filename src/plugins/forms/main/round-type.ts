@@ -1,4 +1,5 @@
 import type {
+  AgentFormEndKind,
   AgentFormOpenContext,
   AgentFormType,
 } from '../../../contracts/agent-forms';
@@ -100,7 +101,13 @@ export function createRoundType(
     readBody: (round, raw) => readFormBody(kinds(), round, raw),
     prefill: (_round, saved, finished) =>
       prefillDraft(kinds(), saved, finished),
-    payload: (round, outcome, body, messagePosted, answeredBy) =>
+    payload: (
+      round,
+      outcome: AgentFormEndKind | 'draft',
+      body,
+      messagePosted,
+      answeredBy,
+    ) =>
       roundPayload(
         kinds(),
         answersResult(kinds(), round, outcome, body, messagePosted, answeredBy),
@@ -550,16 +557,17 @@ export function withKnownLayouts(
     startSession: (owner) => {
       const session = service.startSession(owner);
       return {
-        open: (args, toolUseId, signal) => {
+        open: (args, toolUseId, signal, options) => {
           try {
             const known = kinds();
             requireKnownLayouts(known, parseRound(known, args), layoutNames());
           } catch (error) {
             return Promise.reject(error);
           }
-          return session.open(args, toolUseId, signal);
+          return session.open(args, toolUseId, signal, options);
         },
-        collect: (wait, signal) => session.collect(wait, signal),
+        collect: (wait, roundId, signal) =>
+          session.collect(wait, roundId, signal),
         end: () => session.end(),
       };
     },

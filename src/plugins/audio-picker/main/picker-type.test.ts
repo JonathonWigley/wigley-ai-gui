@@ -157,7 +157,7 @@ describe('the audio picker type through the agent form service', () => {
 
     const draft = await pending;
     presenter.submit(shown.formId, ANSWERED);
-    const collected = await session.collect(true, live());
+    const collected = await session.collect(true, null, live());
 
     expect(draft.outcome).toBe('draft');
     expect(draft.next).toContain('collect_last_audio_picker');

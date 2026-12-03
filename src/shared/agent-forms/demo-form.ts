@@ -48,9 +48,10 @@ export function openSampleForm<Payload extends { outcome: string }>(
     startSession: (formOwner) => {
       const session = deps.forms.startSession(formOwner);
       return {
-        open: (formArgs, toolUseId, signal) =>
-          loggingFinal(session.open(formArgs, toolUseId, signal)),
-        collect: (wait, signal) => loggingFinal(session.collect(wait, signal)),
+        open: (formArgs, toolUseId, signal, options) =>
+          loggingFinal(session.open(formArgs, toolUseId, signal, options)),
+        collect: (wait, roundId, signal) =>
+          loggingFinal(session.collect(wait, roundId, signal)),
         end: () => session.end(),
       };
     },

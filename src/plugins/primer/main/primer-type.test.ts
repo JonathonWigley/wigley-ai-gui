@@ -105,7 +105,7 @@ describe('primerType through the agent form service', () => {
 
     const draft = await pending;
     presenter.submit(shown.formId, answeredBody());
-    const collected = await session.collect(true, live());
+    const collected = await session.collect(true, null, live());
 
     expect(draft.outcome).toBe('draft');
     expect(draft.next).toContain('collect_last_primer');
@@ -141,7 +141,7 @@ describe('primerType through the agent form service', () => {
   });
 
   it('answers collect_last_primer with no_primer when nothing is open', async () => {
-    const payload = await startSession().collect(true, live());
+    const payload = await startSession().collect(true, null, live());
 
     expect(payload.outcome).toBe('no_primer');
     expect(payload).not.toHaveProperty('feature');
