@@ -147,7 +147,8 @@ const PREVIEW_SAVED_ROUNDS = 20;
 // which writes the rounds and the answers it holds into `held`; `agents` is
 // that service before the load wait and the layout check wrap it, for the
 // review tools. Only the agents' service reads `sendsAtOnce`. `lookVerdicts`
-// is the look critic's verdict store under the home, for the review tools.
+// is the look critic's verdict store under the home, for the review tools;
+// `hold` reads its send-back counts for a look round's hand-off.
 function createForms(
   api: FormsApi,
   sessions: SessionsMainExports,
@@ -210,6 +211,8 @@ function createForms(
         SAVED_ROUNDS_FOLDER,
         `${roundId}.json`,
       ),
+    homeDir: services.homeDir,
+    sendBacksOf: (row, look) => lookVerdicts.sendBacksOf(row, look),
     log: services.log,
   });
   const agentsShows = withShownWaits(tracker.presenter(presenter));

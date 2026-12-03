@@ -4,14 +4,17 @@ import type { AgentFormHolds } from '../../../contracts/agent-forms';
 import type { PresenterRoute } from '../../../contracts/presenter-route';
 import type { ChatMainExports } from '../../chat/contract';
 import type { SessionsMainExports } from '../../sessions/contract';
+import { isJsonObject } from '../../../shared/json';
 import type {
   AnswerEntry,
   FindingAnswerEntry,
   FormBody,
   HeldRound,
+  MainItemKind,
   Round,
 } from '../contract';
 import { useBuiltInFindingOrigins } from '../finding-origins.test-support';
+import { markdownImages } from './images';
 import { BUILT_IN_KINDS } from './kinds/formats';
 import {
   answerCopyText,
@@ -55,27 +58,91 @@ function finding(overrides: Record<string, unknown> = {}) {
   };
 }
 
+// A look question titled `title` showing a reference and a render.
+function lookQuestion(title: string, overrides: Record<string, unknown> = {}) {
+  return question({
+    title,
+    summary: 'Match the mock. ![Reference](/r/ref.png)',
+    context: '![render](/r/whole.png)',
+    look: { sign_off: 1 },
+    ...overrides,
+  });
+}
+
 function roundOf(args: Record<string, unknown>): Round {
   return parseRound(BUILT_IN_KINDS, { heading: 'Pick', ...args });
 }
+
+interface Sketch {
+  caption: string;
+}
+
+// A registered kind whose items have no title, showing the images of their
+// caption.
+const sketchKind: MainItemKind<Sketch, object, object> = {
+  spec: {
+    id: 'sketch',
+    argsKey: 'sketches',
+    bodyKey: 'sketch_answers',
+    resultKey: 'sketches',
+    fingerprintJoinsWhenEmpty: false,
+    answerable: false,
+  },
+  noun: 'sketch',
+  describe: () => ({ type: 'array' }),
+  parse: (raw) => ({
+    caption:
+      isJsonObject(raw) && typeof raw.caption === 'string' ? raw.caption : '',
+  }),
+  layout: () => null,
+  fingerprintContent: (sketch) => ({ caption: sketch.caption }),
+  readEntry: () => ({}),
+  recommendedEntry: () => ({}),
+  result: () => ({}),
+  images: (sketch, homeDir) => markdownImages(sketch.caption, homeDir),
+};
 
 const HOOK_LINE = 'Read the review guide first.';
 
 const NEXT_LINE =
   'Next: call pass_round with round_id r-1, or answer_round when you are sure of every item.';
 
+const LOOK_NEXT_LINE =
+  "Next: call pass_round or send_back_round with round_id r-1, with the look critic's verdict for each look in looks.";
+
+const HAND_OFF_SAVED_PATH = '/home/user/.agents/wigley-forms/rounds/r-1.json';
+
+const HAND_OFF_FIRST_LINE =
+  'A form from "Worker title" (row row-w) waits for your review: round r-1, "Pick".';
+
+// The `Looks:` line of question `n` titled `title`, sign-off choice 1.
+function lookLine(n: number, title: string, used: number): string {
+  return `- question ${n} "${title}": sign off is choice 1; send-backs used ${used} of 2. Record the critic's verdict in pass_round or send_back_round looks.`;
+}
+
+// The `Items:` line of question `n` built by `question` with `title`.
+function questionLine(n: number, title: string): string {
+  return `- question ${n}: "${title}" — choices: 1) A 2) B; recommended 2: B fits.`;
+}
+
 // The hand-off of `round` from `Worker title`'s row `row-w` as round `r-1`.
 function handOff(
   round: Round,
-  hookLines: readonly string[] = [HOOK_LINE],
+  options: {
+    hookLines?: readonly string[];
+    kinds?: readonly MainItemKind[];
+    sendBacksUsed?: ReadonlyMap<string, number>;
+  } = {},
 ): string {
-  return handOffText(BUILT_IN_KINDS, {
+  return handOffText(options.kinds ?? BUILT_IN_KINDS, {
     ownerTitle: 'Worker title',
     ownerId: 'row-w',
     roundId: 'r-1',
     round,
-    hookLines,
-    savedPath: '/home/user/.agents/wigley-forms/rounds/r-1.json',
+    hookLines: options.hookLines ?? [HOOK_LINE],
+    savedPath: HAND_OFF_SAVED_PATH,
+    homeDir: '/home/user',
+    sendBacksUsed: options.sendBacksUsed ?? new Map(),
   });
 }
 
@@ -99,23 +166,146 @@ describe('handOffText', () => {
     });
 
   // Breaks if a line is dropped or reordered, a hook line lands outside the
-  // items and the Next line, or no hook line leaves a blank line.
-  it.each([
+  // items and the Next line, no hook line leaves a blank line, an image takes
+  // the wrong role or order, an empty block still writes its heading, a look
+  // takes another look's count or a missing count is not 0, an untitled item
+  // writes a title, or a look round keeps the answer_round Next line.
+  it.each<{
+    case: string;
+    round: () => Round;
+    kinds?: readonly MainItemKind[];
+    hookLines: readonly string[];
+    sendBacksUsed?: ReadonlyMap<string, number>;
+    lines: readonly string[];
+  }>([
     {
-      case: 'a hook line',
+      case: 'a round with no images and a hook line',
+      round,
       hookLines: [HOOK_LINE],
-      tail: [HOOK_LINE, NEXT_LINE],
+      lines: [...HAND_OFF_HEAD, HOOK_LINE, NEXT_LINE],
     },
     {
       case: 'no hook lines',
+      round,
       hookLines: [],
-      tail: [NEXT_LINE],
+      lines: [...HAND_OFF_HEAD, NEXT_LINE],
     },
-  ])('handOffText_Round_WritesEachItem: $case', ({ hookLines, tail }) => {
-    expect(handOff(round(), hookLines)).toBe(
-      [...HAND_OFF_HEAD, ...tail].join('\n'),
-    );
-  });
+    {
+      case: 'a look question with two renders, a finding and a notice with one image each',
+      round: () =>
+        roundOf({
+          questions: [
+            lookQuestion('Shop popup', {
+              context: '![render](/r/whole.png) ![render crop](/r/crop-1.png)',
+            }),
+          ],
+          findings: [
+            finding({
+              finding: 'The cache keeps entries. ![render](/r/cache.png)',
+            }),
+          ],
+          notices: [
+            {
+              title: 'Renamed',
+              context: 'Done. ![render](/r/renamed.png)',
+              badge: 'Decided',
+            },
+          ],
+        }),
+      hookLines: [HOOK_LINE],
+      sendBacksUsed: new Map([['Shop popup', 1]]),
+      lines: [
+        HAND_OFF_FIRST_LINE,
+        'Items:',
+        '- notice 1: "Renamed" (Decided)',
+        '- finding 1: "Stale cache" (caused, important) — choices: 1) [fix_now] Fix it 2) [follow_up] Later; recommended 1 (fix_now)',
+        questionLine(1, 'Shop popup'),
+        'Images:',
+        '- notice 1 "Renamed": render /r/renamed.png',
+        '- finding 1 "Stale cache": render /r/cache.png',
+        '- question 1 "Shop popup": reference /r/ref.png · render /r/whole.png · render /r/crop-1.png',
+        'Looks:',
+        lookLine(1, 'Shop popup', 1),
+        HOOK_LINE,
+        LOOK_NEXT_LINE,
+      ],
+    },
+    {
+      case: 'a registered kind item with no title',
+      round: () =>
+        parseRound([...BUILT_IN_KINDS, sketchKind], {
+          heading: 'Pick',
+          sketches: [{ caption: 'A sketch. ![render](/r/sketch.png)' }],
+        }),
+      kinds: [...BUILT_IN_KINDS, sketchKind],
+      hookLines: [HOOK_LINE],
+      lines: [
+        HAND_OFF_FIRST_LINE,
+        'Items:',
+        '- sketch 1',
+        'Images:',
+        '- sketch 1: render /r/sketch.png',
+        HOOK_LINE,
+        NEXT_LINE,
+      ],
+    },
+    {
+      case: 'two look questions with counts 0 and 1',
+      round: () =>
+        roundOf({
+          questions: [
+            lookQuestion('Shop popup'),
+            lookQuestion('Shop banner', {
+              summary: '![Mock](/r/mock.png)',
+              context: '![render](/r/banner.png)',
+            }),
+          ],
+        }),
+      hookLines: [HOOK_LINE],
+      sendBacksUsed: new Map([
+        ['Shop popup', 0],
+        ['Shop banner', 1],
+      ]),
+      lines: [
+        HAND_OFF_FIRST_LINE,
+        'Items:',
+        questionLine(1, 'Shop popup'),
+        questionLine(2, 'Shop banner'),
+        'Images:',
+        '- question 1 "Shop popup": reference /r/ref.png · render /r/whole.png',
+        '- question 2 "Shop banner": reference /r/mock.png · render /r/banner.png',
+        'Looks:',
+        lookLine(1, 'Shop popup', 0),
+        lookLine(2, 'Shop banner', 1),
+        HOOK_LINE,
+        LOOK_NEXT_LINE,
+      ],
+    },
+    {
+      case: 'a look question with no count',
+      round: () => roundOf({ questions: [lookQuestion('Shop popup')] }),
+      hookLines: [HOOK_LINE],
+      sendBacksUsed: new Map([['Shop banner', 2]]),
+      lines: [
+        HAND_OFF_FIRST_LINE,
+        'Items:',
+        questionLine(1, 'Shop popup'),
+        'Images:',
+        '- question 1 "Shop popup": reference /r/ref.png · render /r/whole.png',
+        'Looks:',
+        lookLine(1, 'Shop popup', 0),
+        HOOK_LINE,
+        LOOK_NEXT_LINE,
+      ],
+    },
+  ])(
+    'handOffText_Round_WritesEachItem: $case',
+    ({ round, kinds, hookLines, sendBacksUsed, lines }) => {
+      expect(
+        handOff(round(), { kinds, hookLines, sendBacksUsed }).split('\n'),
+      ).toEqual(lines);
+    },
+  );
 
   // Breaks if a cut counts UTF-16 units or drops the `…`.
   it.each([
@@ -157,25 +347,71 @@ describe('handOffText', () => {
     },
   );
 
-  // Breaks if a long hand-off still writes its items, points nowhere, or
-  // drops its hook lines.
+  // Breaks if a long hand-off still writes its items, points nowhere, drops
+  // its hook lines, or drops its Images or Looks block with the items.
   it('handOffText_Over4000_PointsToTheSavedRound', () => {
+    const choices = ['a'.repeat(80), 'b'.repeat(80)];
     const many = roundOf({
-      questions: Array.from({ length: 60 }, (_, i) =>
-        question({
-          title: `Question ${i + 1}`,
-          choices: ['a'.repeat(80), 'b'.repeat(80)],
-        }),
-      ),
+      questions: [
+        lookQuestion('Question 1', { choices }),
+        ...Array.from({ length: 59 }, (_, i) =>
+          question({ title: `Question ${i + 2}`, choices }),
+        ),
+      ],
     });
 
-    const lines = handOff(many).split('\n');
+    expect(handOff(many).split('\n')).toEqual([
+      HAND_OFF_FIRST_LINE,
+      `Items: 60 items; read them in the saved round ${HAND_OFF_SAVED_PATH}.`,
+      'Images:',
+      '- question 1 "Question 1": reference /r/ref.png · render /r/whole.png',
+      'Looks:',
+      lookLine(1, 'Question 1', 0),
+      HOOK_LINE,
+      LOOK_NEXT_LINE,
+    ]);
+  });
 
-    expect(lines).toContain(
-      'Items: 60 items; read them in the saved round /home/user/.agents/wigley-forms/rounds/r-1.json.',
-    );
-    expect(lines.filter((line) => line.startsWith('- '))).toEqual([]);
-    expect(lines.slice(-2)).toEqual([HOOK_LINE, NEXT_LINE]);
+  // Breaks if the cut drops the first non-look line before the last, drops a
+  // look question's line, misplaces or miscounts the `more items` line, or
+  // stops while the message is still over the cap.
+  it('handOffText_ImageBlockOverCap_CutsNonLookLines', () => {
+    const many = roundOf({
+      notices: [
+        {
+          title: 'Renamed',
+          context: 'Done. ![render](/r/renamed.png)',
+          badge: 'Decided',
+        },
+      ],
+      questions: [
+        lookQuestion('Shop popup'),
+        question({
+          title: 'Banner',
+          context: `![render](/r/${'b'.repeat(3600)}.png)`,
+        }),
+        question({
+          title: 'Badge',
+          context: `![render](/r/${'c'.repeat(2500)}.png)`,
+        }),
+      ],
+    });
+
+    const text = handOff(many);
+
+    expect(text.split('\n')).toEqual([
+      HAND_OFF_FIRST_LINE,
+      `Items: 4 items; read them in the saved round ${HAND_OFF_SAVED_PATH}.`,
+      'Images:',
+      '- notice 1 "Renamed": render /r/renamed.png',
+      '- question 1 "Shop popup": reference /r/ref.png · render /r/whole.png',
+      `- 2 more items with images: read them in the saved round ${HAND_OFF_SAVED_PATH}.`,
+      'Looks:',
+      lookLine(1, 'Shop popup', 0),
+      HOOK_LINE,
+      LOOK_NEXT_LINE,
+    ]);
+    expect(Array.from(text).length).toBeLessThanOrEqual(4000);
   });
 });
 
@@ -316,6 +552,8 @@ describe('answersHandOffText', () => {
       body,
       hookLines,
       savedPath: SAVED_PATH,
+      homeDir: '/home/user',
+      sendBacksUsed: new Map(),
     });
 
     expect(text.split('\n')).toEqual(lines);
@@ -435,17 +673,21 @@ const OWNER = 'row-w';
 const PRESENT_IN = 'row-mgr';
 
 // A review hold over one route from OWNER to PRESENT_IN whose hand-offs each
-// resolve with `reviewTurn`'s turn, over `service`'s holds; `notices` records
-// each hand-off's notice id, `presented` each form `present` showed.
+// resolve with `reviewTurn`'s turn, over `service`'s holds, reading send-backs
+// used through `sendBacksOf`; `notices` records each hand-off's notice id,
+// `sent` each hand-off's session and text, and `moveTo` moves the route.
 function reviewHoldOf(
   service: Partial<AgentFormHolds<Round, FormBody>>,
   startHex = 'run1',
   reviewTurn: () => Promise<number | null> = () => Promise.resolve(1),
+  sendBacksOf: (workerRow: string, look: string) => Promise<number> = () =>
+    Promise.resolve(0),
 ) {
   const held = new Map<string, readonly HeldRound[]>();
   const notices: string[] = [];
+  const sent: { sessionId: string; text: string }[] = [];
   const logs: string[] = [];
-  const route: PresenterRoute = {
+  let route: PresenterRoute = {
     presentIn: PRESENT_IN,
     reviews: true,
     hooks: [],
@@ -470,8 +712,9 @@ function reviewHoldOf(
     chat: {
       profileOf: () => 'p',
       send: () => Promise.resolve(),
-      sendForReview: (_sessionId: string, message: UserMessage) => {
+      sendForReview: (sessionId: string, message: UserMessage) => {
         notices.push(message.notice?.id ?? '');
+        sent.push({ sessionId, text: message.text });
         return reviewTurn();
       },
     } as unknown as Pick<
@@ -498,29 +741,42 @@ function reviewHoldOf(
     kinds: () => BUILT_IN_KINDS,
     randomHex: () => startHex,
     savedPath: (roundId) => `/saved/${roundId}.json`,
+    homeDir: '/home/user',
+    sendBacksOf,
     log: (message) => logs.push(message),
   });
-  const holdRound = (formId: string) =>
-    review.routing.held({
-      formId,
-      ownerSessionId: OWNER,
-      form: roundOf({ questions: [question()] }),
-    });
-  const holdAnswers = (formId: string) =>
+  const holdRound = (
+    formId: string,
+    form: Round = roundOf({ questions: [question()] }),
+  ) => review.routing.held({ formId, ownerSessionId: OWNER, form });
+  const holdAnswers = (
+    formId: string,
+    form: Round = roundOf({ questions: [question()] }),
+  ) =>
     review.routing.answersHeld({
       formId,
       ownerSessionId: OWNER,
-      form: roundOf({ questions: [question()] }),
+      form,
       body: body([answer({ choice: 1 })]),
     });
+  const moveTo = (presentIn: string) => {
+    route = { ...route, presentIn };
+  };
   return {
     review,
     held,
     notices,
+    sent,
     logs,
     holdRound,
     holdAnswers,
+    moveTo,
   };
+}
+
+// A round of one look question titled `Shop popup`.
+function lookRound(): Round {
+  return roundOf({ questions: [lookQuestion('Shop popup')] });
 }
 
 function settle(): Promise<void> {
@@ -644,5 +900,110 @@ describe('createReviewHold', () => {
 
     expect(hold.notices).toHaveLength(2);
     expect(new Set(hold.notices).size).toBe(2);
+  });
+
+  // Breaks if a look round's hand-off goes before its count settles, skips
+  // the count, reads another row or title, or holds late.
+  it('hold_LookRound_WaitsForTheCountThenSends', async () => {
+    const count = Promise.withResolvers<number>();
+    const reads: [string, string][] = [];
+    const hold = reviewHoldOf({}, 'run1', undefined, (row, look) => {
+      reads.push([row, look]);
+      return count.promise;
+    });
+
+    hold.holdRound('f-1', lookRound());
+    await settle();
+
+    expect(hold.held.get(OWNER)).toHaveLength(1);
+    expect(hold.sent).toEqual([]);
+
+    count.resolve(1);
+    await settle();
+
+    expect(reads).toEqual([[OWNER, 'Shop popup']]);
+    expect(hold.sent.map(({ sessionId }) => sessionId)).toEqual([PRESENT_IN]);
+    expect(hold.sent[0]?.text).toContain(lookLine(1, 'Shop popup', 1));
+  });
+
+  // Breaks if a count that settles after its hold ended still sends.
+  it('hold_LookRoundEndsBeforeTheCount_SendsNothing', async () => {
+    const count = Promise.withResolvers<number>();
+    const hold = reviewHoldOf({}, 'run1', undefined, () => count.promise);
+    hold.holdRound('f-1', lookRound());
+
+    hold.review.presenter({ show() {}, close() {} }).close('f-1');
+    count.resolve(1);
+    await settle();
+
+    expect(hold.sent).toEqual([]);
+  });
+
+  // Breaks if a failed read escapes unlogged, sends nothing, or zeroes the
+  // other looks' counts.
+  it('hold_CountReadFails_LogsAndCountsZero', async () => {
+    const hold = reviewHoldOf({}, 'run1', undefined, (_row, look) =>
+      look === 'Shop popup'
+        ? Promise.reject(new Error('disk gone'))
+        : Promise.resolve(1),
+    );
+
+    hold.holdRound(
+      'f-1',
+      roundOf({
+        questions: [lookQuestion('Shop popup'), lookQuestion('Shop banner')],
+      }),
+    );
+    await settle();
+
+    expect(
+      hold.logs.filter((line) => line.startsWith('look verdicts')),
+    ).toEqual(['look verdicts not read for the hand-off of f-1: disk gone']);
+    expect(hold.sent).toHaveLength(1);
+    expect(hold.sent[0]?.text).toContain(
+      [lookLine(1, 'Shop popup', 0), lookLine(2, 'Shop banner', 1)].join('\n'),
+    );
+  });
+
+  // Breaks if a count read for a hold that moved sends to the old session,
+  // or the moved hold sends twice or not at all.
+  it('hold_LookRoundMovesBeforeTheCount_OnlyTheNewHoldSends', async () => {
+    const counts = [
+      Promise.withResolvers<number>(),
+      Promise.withResolvers<number>(),
+    ];
+    let reads = 0;
+    const hold = reviewHoldOf({}, 'run1', undefined, () => {
+      const count = counts[reads];
+      reads += 1;
+      return count === undefined ? Promise.resolve(0) : count.promise;
+    });
+    hold.holdRound('f-1', lookRound());
+
+    hold.moveTo('row-mgr-2');
+    hold.holdRound('f-1', lookRound());
+    counts[0]?.resolve(0);
+    await settle();
+
+    expect(hold.sent).toEqual([]);
+
+    counts[1]?.resolve(1);
+    await settle();
+
+    expect(hold.sent.map(({ sessionId }) => sessionId)).toEqual(['row-mgr-2']);
+  });
+
+  // Breaks if the after-user stop reads counts or waits to send.
+  it('hold_AfterUser_SendsAtOnce', () => {
+    const reads: string[] = [];
+    const hold = reviewHoldOf({}, 'run1', undefined, (_row, look) => {
+      reads.push(look);
+      return Promise.resolve(0);
+    });
+
+    hold.holdAnswers('f-1', lookRound());
+
+    expect(reads).toEqual([]);
+    expect(hold.sent.map(({ sessionId }) => sessionId)).toEqual([PRESENT_IN]);
   });
 });
