@@ -233,6 +233,8 @@ Review base: 18571a36f
 - 06 · deep · 9811f597a · diff read: every Produces present (HandOff.homeDir, sendBacksUsed; createReviewHold deps homeDir, sendBacksOf); wave 3 typecheck passed; tests at the gate · concerns: count wait uses void .then, so a throw from handOffText there goes unhandled; cut test path lengths rest on a code-point estimate, unrun; start.test.ts unchanged
 - 08 · standard · 9b221c306 · diff read: four doc fixes true to the code; readme-coverage passed after TOOL_COUNT 40->41; lint:changelog passed · concerns: README.md:378 look-checks row says the hook refuses a look sign-off with no reference, but the hook still gates only kind design (pre-existing)
 ### Contract changes
+- fix 98d60f249: lookOf moved from question-format.ts to kinds/question/question-look.ts beside lookQuestions(kinds, Pick<Round,'items'>) → {index,title,item,kind,look}[]
+- fix 72a74d41b: AgentFormStore.saveRework removed; finish(..., answeredBy?, rework?) writes the rework with the finish
 ### Rulings
 - 01: a ~ path with homeDir null stays in the image list as written, so the parse-time count keeps ~ renders · group 01
 - 01: an expanded ~ path is normalized by node:path join; an absolute path is kept as trimmed · group 01
@@ -243,4 +245,5 @@ Review base: 18571a36f
 - 05: a fail with no checklist gets the no-checklist refusal; a mistyped checklist gets the args text · group 05
 - 05: both tools re-run reach after the store read, so a hold that ended or moved meanwhile is refused and nothing is written; added test sendBackRound_HoldMovesDuringTheRead_RefusesAndWritesNothing · group 05
 ### Review rounds
+- Round 1 (3ada89ce5): NEEDS FIXES — 0 critical, 0 important, 11 minor; lead-applied c7a67880b (prose); fixes ddcce5cf8, 72a74d41b, 98d60f249; open 9 (plan alignment), 10 (leave it), 11 (follow-up). Risk tier: Medium (store interface change, look-walker refactor across three modules, a new rejection path) → correctness re-review over the fix commits.
 ### Test gate
