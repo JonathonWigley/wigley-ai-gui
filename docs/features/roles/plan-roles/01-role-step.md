@@ -1,6 +1,6 @@
 # 01 — Role step and roles catalog, with the look signed off
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · adds the roles catalog and the request fields 04 and 05 consume, and a new start-prompt step
 Wave: 1 · Depends on: none
@@ -35,7 +35,7 @@ Produces:
   - `export function parseRulesFile(text: string): { description: string | null; body: string | null }`
 - the chat channel `roles`, which answers `RoleEntry[]` (in `src/plugins/chat/main/start.ts`)
 - `export function roleRowInput(role: RoleEntry): PickerItemInput` in `src/plugins/chat/page/picker-row.ts`
-- the `PickerItemInput` member `{ list: 'role'; name: string; description: string | null }` in `src/plugins/chat/layouts/layout.d.ts`
+- the `PickerItemInput` member `{ list: 'role'; name: string }` in `src/plugins/chat/layouts/layout.d.ts`
 Decisions:
 - **Spec.** `docs/features/roles/design.md` § What a role is and § Picking a role is the spec. Follow it exactly.
 - **Settings.** Chat settings `rolesFolder: ''` and `defaultRole: 'worker'`, each with a `settingInfo` label and
@@ -43,7 +43,7 @@ Decisions:
   - `rolesFolder` label `Roles folder`: "The folder of role folders, each a role a new session can start as (its
     rules.md and harness settings files). `~` expands. Empty, sessions start with no role and the start prompt shows
     no Role step."
-  - `defaultRole` label `Default role`: "The role the Role step's cursor starts on, and the role a session takes when
+  - `defaultRole` label `Default role`: "The role a session takes when
     nothing picks one."
 - **The catalog reads through `Files`, never `node:fs`.** Chat's `startProcess` is synchronous, and plugin main code
   reads disk only through the injected `Files`, whose calls are async. So `RoleCatalog` reads the folder in
@@ -57,7 +57,7 @@ Decisions:
   - Its `rules.md`, when present, goes through `parseRulesFile`.
   - An empty setting or a missing folder leaves no roles. Any other read error is logged
     (`roles not read from <folder>: <error>`) and leaves no roles; `refresh()` never rejects.
-- **`list()`**: the `defaultRole` entry first when it is a role, then the rest by name.
+- **`list()`**: the roles by name, so `manager` lists before `worker`.
 - **`resolve(name)`**: null for a null name, a name that is not one plain folder name (holds `/`, `\`, or is `.` or
   `..`), or a name that is not a role at the last refresh. Otherwise `{ name, folder: <expanded folder>/<name>,
   rules: <body> }`.
@@ -71,8 +71,8 @@ Decisions:
     after the await, `isStale(context.isCurrent, …)` ends a superseded prompt as `checkAccount` does.
   - With one or more roles it opens a step titled `Role` (the `openStep` pattern the Profile step uses), before
     `checkAccount`. With none it goes on as today, role null.
-  - The cursor starts on the `defaultRole` row; the catalog lists it first, so that is row 0. When `defaultRole` is
-    not among the roles the cursor still starts on row 0, and the main side has logged it at refresh
+  - The cursor starts on row 0, the first role by name. `defaultRole` does not order the list; when it is not among
+    the roles the main side logs it at refresh
     (`defaultRole <name> not found in <folder>`).
   - Every path that reaches `checkProfile` gets the step, the `Ctrl+n` open included. A project's pinned profile does
     not skip it. A saved-session row picked at the top of the prompt (`resumeSectionRow`, which goes straight to
@@ -83,10 +83,10 @@ Decisions:
 - **The `start` handler** in `chat/main/start.ts` forwards `role` unchanged; 04 makes chat act on it.
 - **Constructors.** Every `StartRequest` literal outside `contract.ts`, test builders included, gains `role: null`
   (measured at plan time: `start-prompt.test.ts` builds them; re-check with `grep -rn "StartRequest" src`).
-- **The row look.** `roleRowInput` gives `{ list: 'role', name, description }`. The default layout's `pickerRow`
-  draws a role row the way it draws a profile row: the title-cased name where the profile's name goes, the
-  description in the dim second column where the profile's config folder goes. A null description draws nothing
-  there. Title case: first letter upper-cased, `-` and `_` shown as spaces.
+- **The row look.** `roleRowInput` gives `{ list: 'role', name }`. The default layout's `pickerRow`
+  draws a role row the way it draws a profile row: the title-cased name where the profile's name goes and no
+  second column: the row draws no description (`RoleEntry.description` stays in the contract and catalog for agents).
+  Title case: first letter upper-cased, `-` and `_` shown as spaces.
 - **Release notes.** README's chat section names `chat.rolesFolder` and `chat.defaultRole` (the readme-coverage test
   fails without them, `AGENTS.md` § the README rule). CHANGELOG `## Unreleased` `### Added`: the Role step and the two
   settings.
@@ -99,8 +99,8 @@ Decisions:
   - Open the start prompt to the Role step. `screenshot role-step <the start prompt's element selector>` crops it.
   - Post the PNG's absolute path to Work Harness as a `question` (choices: `approve the look`, `change it: say how`).
   - Wait for the answer. A change is made and rendered again before the commit.
-GIVEN a roles folder holding `worker/`, `manager/`, `.git/` and the file `notes.txt`, with defaultRole `worker` WHEN the catalog refreshes THEN `list()` answers worker then manager, with each one's description
-GIVEN defaultRole `manager` WHEN the catalog refreshes THEN manager comes first
+GIVEN a roles folder holding `worker/`, `manager/`, `.git/` and the file `notes.txt`, with defaultRole `worker` WHEN the catalog refreshes THEN `list()` answers manager then worker, with each one's description
+GIVEN defaultRole `worker` WHEN the catalog refreshes THEN `list()` is by name, so manager comes before worker
 GIVEN defaultRole `boss` that is no role WHEN the catalog refreshes THEN `list()` answers by name and the log names `boss`
 GIVEN rolesFolder `~/roles` WHEN the catalog refreshes THEN it reads `<homeDir>/roles`
 GIVEN a role name `../x` WHEN `resolve` runs THEN it answers null
@@ -122,8 +122,8 @@ Tests:
   - a past conversation resumes with no `role`
   - a pinned profile still opens the step
   - a rejecting `roles` channel → no step, role null
-- `picker-row.test.ts`: `roleRowInput` maps an entry with and without a description.
-- `layout.test.ts`: a role row draws its title-cased name and description.
+- `picker-row.test.ts`: `roleRowInput` maps an entry to its name alone, with or without a description.
+- `layout.test.ts`: a role row draws its title-cased name and no detail.
 - `start.test.ts`: the `roles` channel refreshes then answers the catalog's list, a settings change refreshes, and
   `start` forwards role.
 Done when:

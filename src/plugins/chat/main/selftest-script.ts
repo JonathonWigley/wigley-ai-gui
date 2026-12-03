@@ -1775,13 +1775,19 @@ export function chatSelfTestScript(deps: ChatSelfTestDeps): SelfTestScript {
     harnessReturn: HarnessReturnRun,
   ): Promise<ChatSelfTestResult> {
     const harness = defaultHarness();
-    chat.start({ projectDir: second, harness, profile: 'work' });
+    chat.start({ projectDir: second, harness, profile: 'work', role: null });
     const imagesId = chat.start({
       projectDir: images,
       harness,
       profile: 'work',
+      role: null,
     });
-    const id = chat.start({ projectDir: selftest, harness, profile: 'work' });
+    const id = chat.start({
+      projectDir: selftest,
+      harness,
+      profile: 'work',
+      role: null,
+    });
     const rowHarness =
       chat.sessions().find((held) => held.sessionId === id)?.harness ?? null;
     await attachImages(imagesId);

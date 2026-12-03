@@ -92,8 +92,20 @@ export interface NoticeHidingHandle extends Disposable {
 export type StartTarget = { projectDir: string } | { project: string };
 
 // `harness` is the id of the harness the session runs on, and `profile` one of
-// that harness's profiles.
-export type StartRequest = StartTarget & { harness: string; profile: string };
+// that harness's profiles. `role` is the role picked in the Role step, null
+// when the prompt showed none.
+export type StartRequest = StartTarget & {
+  harness: string;
+  profile: string;
+  role: string | null;
+};
+
+// A role folder under chat's `rolesFolder` setting, as the Role step lists
+// it: `description` is its `rules.md` frontmatter's, null when it has none.
+export interface RoleEntry {
+  name: string;
+  description: string | null;
+}
 
 // `unattended`: true for a session nobody answers: chat denies each permission
 // prompt at once. Kept with the row across a relaunch.
@@ -118,11 +130,13 @@ export type StartRequest = StartTarget & { harness: string; profile: string };
 // mode, so the agent acts with no permission prompt. Left out, the harness's
 // normal launch. Kept with the row across a clear, a process restart and a
 // relaunch.
+// `role`: the name of the role folder the session runs as.
 export type LaunchRequest = StartTarget & {
   profile: string;
   message: UserMessage;
   unattended?: boolean;
   permissions?: 'auto';
+  role?: string;
   headless?: boolean;
   instructions?: readonly string[];
   owner?: string;
@@ -208,6 +222,8 @@ export interface ProjectPastSessionRow extends PastSessionRow {
 // them; a resume with `owner` opens its row unselected. True `headless` opens
 // the row headless, as a stashed session that was headless resumes. With no
 // `harness` the session resumes on the harness that declares `profile`.
+// `role` is the name of the role folder the session runs as; left out, a
+// resumed row keeps its saved role.
 export interface ResumeRequest {
   projectDir: string;
   harness?: string;
@@ -217,6 +233,7 @@ export interface ResumeRequest {
   instructions?: readonly string[];
   owner?: string;
   headless?: boolean;
+  role?: string;
 }
 
 // A message sent while its session's turn ran, held by chat main until the
@@ -479,6 +496,8 @@ export interface ChatChannel extends ChannelShape {
     start(request: StartRequest): string;
     // Chat's checked projects, in settings order.
     projects(): ChatProject[];
+    // The roles folder read again: by name; [] with no `rolesFolder`.
+    roles(): Promise<RoleEntry[]>;
     // The saved sessions of every folder the project covers under the
     // profile, newest first, each with its folder.
     projectPastSessions(

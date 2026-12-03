@@ -1,6 +1,6 @@
 # 02 — Role check script
 
-Status: not started
+Status: done
 Type: Task
 Rung: standard · a check script in the `check_pointers.py` pattern, every rule pinned below
 Wave: 1 · Depends on: none
@@ -67,3 +67,5 @@ once 03's files exist.
 Commit: one commit for the group in the `ai` repo.
 
 ## Proof
+
+Commit a7fce7dd1 · proof: diff read against every Decision and test row; py_compile clean; check_pointers' one failure is a pre-existing ~/wigley-agents/learning/candidates line outside this change; unit tests wait for the test gate · concerns: nothing run by the worker; the synced file-beside-folders row also fires the single-role off line, unasserted

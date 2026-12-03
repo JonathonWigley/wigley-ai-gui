@@ -6,6 +6,7 @@ import {
   controlRowInput,
   folderRowInput,
   profileRowInput,
+  roleRowInput,
   sessionRowInput,
 } from './picker-row';
 import { sessionTime } from './resume-items';
@@ -108,6 +109,16 @@ describe('picker row inputs', () => {
         name: 'work',
         configDir: '/home/me/.claude',
       },
+    },
+    {
+      row: 'a role',
+      input: roleRowInput({ name: 'game-worker', description: 'Builds.' }),
+      expected: { list: 'role', name: 'game-worker' },
+    },
+    {
+      row: 'a role with no description',
+      input: roleRowInput({ name: 'manager', description: null }),
+      expected: { list: 'role', name: 'manager' },
     },
     {
       row: 'the new-session line',

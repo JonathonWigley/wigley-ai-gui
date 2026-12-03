@@ -4,6 +4,7 @@ import type {
   SessionControl,
 } from '../../../contracts/agent';
 import type { Paths } from '../../../contracts/paths';
+import type { RoleEntry } from '../contract';
 import type { PickerItemInput } from '../layouts/layout';
 import { valueLabel } from './chat-state';
 import { type SessionItem, sessionTime, withNote } from './resume-items';
@@ -55,6 +56,10 @@ export function projectRowInput(
 
 export function profileRowInput(profile: HarnessProfile): PickerItemInput {
   return { list: 'profile', name: profile.name, configDir: profile.configDir };
+}
+
+export function roleRowInput(role: RoleEntry): PickerItemInput {
+  return { list: 'role', name: role.name };
 }
 
 export function sessionRowInput(item: SessionItem): PickerItemInput {

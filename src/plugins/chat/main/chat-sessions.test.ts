@@ -707,6 +707,7 @@ async function started(options?: Parameters<typeof setUp>[0]) {
     harness: FAKE_HARNESS_ID,
     projectDir: PROJECT_DIR,
     profile: 'personal',
+    role: null,
   });
   await flush();
   const process = test.harness.processes[0];
@@ -811,6 +812,7 @@ async function startedRefusing() {
     harness: FAKE_HARNESS_ID,
     projectDir: PROJECT_DIR,
     profile: 'personal',
+    role: null,
   });
   await flush();
   const process = fake.processes[0];
@@ -853,6 +855,7 @@ async function startedSilent() {
     harness: FAKE_HARNESS_ID,
     projectDir: PROJECT_DIR,
     profile: 'personal',
+    role: null,
   });
   await flush();
   return {
@@ -915,6 +918,7 @@ describe('createChatSessions', () => {
           harness: FAKE_HARNESS_ID,
           projectDir: PROJECT_DIR,
           profile: 'personal',
+          role: null,
         });
         await flush();
       },
@@ -927,6 +931,7 @@ describe('createChatSessions', () => {
           harness: FAKE_HARNESS_ID,
           projectDir: PROJECT_DIR,
           profile: 'personal',
+          role: null,
         });
         await flush();
         test.chat.send(ROW_ID, { text: FAKE_END_TEXT, images: [] });
@@ -973,6 +978,7 @@ describe('createChatSessions', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
     await flush();
 
@@ -1064,6 +1070,7 @@ describe('createChatSessions', () => {
         harness: FAKE_HARNESS_ID,
         projectDir: PROJECT_DIR,
         profile: 'personal',
+        role: null,
       });
       if (reported) {
         await flush();
@@ -1082,6 +1089,7 @@ describe('createChatSessions', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
     await flush();
     expect(test.harness.processes[0].request.instructions).toEqual([
@@ -1181,6 +1189,7 @@ describe('createChatSessions', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
     await flush();
     expect(
@@ -1333,6 +1342,7 @@ describe('createChatSessions', () => {
           harness: FAKE_HARNESS_ID,
           projectDir: PROJECT_DIR,
           profile: 'home',
+          role: null,
         }),
     },
   ])(
@@ -1962,6 +1972,7 @@ describe('createChatSessions', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
 
     expect(test.openOptions).toEqual([{ select: true }]);
@@ -2021,6 +2032,7 @@ describe('createChatSessions', () => {
         projectDir: PROJECT_DIR,
         harness: 'claude',
         profile: 'work',
+        role: null,
       }),
     ).toThrow('no agent harness "claude"');
     expect(test.opened).toEqual([]);
@@ -2034,6 +2046,7 @@ describe('createChatSessions', () => {
         projectDir: PROJECT_DIR,
         harness: FAKE_HARNESS_ID,
         profile: 'other',
+        role: null,
       }),
     ).toThrow('other');
     expect(test.opened).toEqual([]);
@@ -2092,6 +2105,7 @@ describe('createChatSessions', () => {
           harness: FAKE_HARNESS_ID,
           projectDir: PROJECT_DIR,
           profile: 'work',
+          role: null,
         }),
       ).toThrow('spawn failed');
       expect(test.ownedEnds()).toBe(1);
@@ -2787,11 +2801,13 @@ describe('createChatSessions', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'work',
+      role: null,
     });
     test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'work',
+      role: null,
     });
     await flush();
     const [heldProcess, closedProcess, exitedProcess] = test.harness.processes;
@@ -2852,6 +2868,7 @@ describe('createChatSessions', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
     await flush();
 
@@ -2881,6 +2898,7 @@ describe('createChatSessions', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
     await flush();
 
@@ -3076,6 +3094,7 @@ describe('createChatSessions', () => {
       projectDir: PROJECT_DIR,
       harness: FAKE_HARNESS_ID,
       profile: 'personal',
+      role: null,
     });
     await flush();
     const process = fake.processes[0];
@@ -3620,6 +3639,7 @@ describe('createChatSessions', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
     await flush();
     const first = test.harness.processes[0];
@@ -3989,6 +4009,7 @@ describe('createChatSessions saved sessions', () => {
           harness: FAKE_HARNESS_ID,
           projectDir: PROJECT_DIR,
           profile: 'personal',
+          role: null,
         });
         await flush();
       },
@@ -4270,6 +4291,7 @@ describe('createChatSessions saved sessions', () => {
           harness: FAKE_HARNESS_ID,
           projectDir: PROJECT_DIR,
           profile: 'personal',
+          role: null,
         });
         chat.send(ROW_ID, { text: 'hi', images: [] });
       },
@@ -4292,6 +4314,7 @@ describe('createChatSessions saved sessions', () => {
           harness: FAKE_HARNESS_ID,
           projectDir: PROJECT_DIR,
           profile: 'personal',
+          role: null,
         }),
       sent: false,
     },
@@ -4352,6 +4375,7 @@ describe('createChatSessions saved sessions', () => {
         harness: FAKE_HARNESS_ID,
         projectDir: PROJECT_DIR,
         profile: 'personal',
+        role: null,
       });
       await flush();
       if (clear) {
@@ -4445,6 +4469,7 @@ describe('createChatSessions saved sessions', () => {
           harness: FAKE_HARNESS_ID,
           projectDir: PROJECT_DIR,
           profile: 'personal',
+          role: null,
         }),
       expected: false,
     },
@@ -4525,6 +4550,7 @@ describe('createChatSessions saved sessions', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
     await flush();
 
@@ -4653,6 +4679,7 @@ describe('createChatSessions saved sessions', () => {
         harness: FAKE_HARNESS_ID,
         projectDir: PROJECT_DIR,
         profile: 'personal',
+        role: null,
       });
       await flush();
 
@@ -4802,6 +4829,7 @@ describe('createChatSessions saved sessions', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
     test.chat.send(ROW_ID, { text: 'hi', images: [] });
     await flush();
@@ -4871,6 +4899,7 @@ describe('createChatSessions saved sessions', () => {
           harness: FAKE_HARNESS_ID,
           projectDir: PROJECT_DIR,
           profile: 'personal',
+          role: null,
         });
       },
     },
@@ -4892,6 +4921,7 @@ describe('createChatSessions saved sessions', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
     await flush();
     const { events } = test.harness.processes[0];
@@ -4920,6 +4950,7 @@ describe('createChatSessions saved sessions', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
     await flush();
     const { events } = test.harness.processes[0];
@@ -5375,6 +5406,7 @@ describe('createChatSessions saved sessions', () => {
           harness: FAKE_HARNESS_ID,
           projectDir: PROJECT_DIR,
           profile: 'personal',
+          role: null,
         }),
       selected: 'fake-session-1',
     },
@@ -5745,6 +5777,7 @@ describe('createChatSessions clear', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
     await flush();
     const old = test.harness.processes[0];
@@ -5939,6 +5972,7 @@ describe('createChatSessions clear', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
     await flush();
     await test.chat.send(ROW_ID, IDLE_SEND);
@@ -6304,6 +6338,7 @@ describe('createChatSessions active time', () => {
         harness: FAKE_HARNESS_ID,
         projectDir: PROJECT_DIR,
         profile: 'personal',
+        role: null,
       });
     }
     await flush();
@@ -6777,6 +6812,7 @@ describe('createChatSessions titles', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
     await flush();
     const renamed = { ...NO_TITLES, agent: 'Named by agent' };
@@ -6796,6 +6832,7 @@ describe('createChatSessions titles', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
     await flush();
     const savesBefore = test.saved.saves();
@@ -6862,6 +6899,7 @@ describe('createChatSessions process ids and the saved queue', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
     await flush();
     const firstSaved = test.saved.last()?.sessions[0];
@@ -6888,6 +6926,7 @@ describe('createChatSessions process ids and the saved queue', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
     await flush();
     test.harness.processes[0].events.activity('working');
@@ -7116,6 +7155,7 @@ describe('createChatSessions restoring hosted processes', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
     await flush();
     const controls = [
@@ -8058,11 +8098,13 @@ describe('createChatSessions stopAll', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'work',
+      role: null,
     });
     test.chat.start({
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
     await flush();
 
@@ -9378,6 +9420,7 @@ describe('createChatSessions send gate and hold', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
     await flush();
     const { calls, events } = fake.processes[0];
@@ -9458,6 +9501,7 @@ describe('createChatSessions send gate and hold', () => {
         harness: FAKE_HARNESS_ID,
         projectDir: PROJECT_DIR,
         profile: 'personal',
+        role: null,
       });
 
       expect(test.harness.processes[0].request.idleCompactMinTokens).toBe(
@@ -10099,6 +10143,7 @@ describe('createChatSessions notices', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
 
   // Breaks if `hidesNotices` goes stale after `changed()` or `dispose`, or a
@@ -10497,6 +10542,7 @@ describe('createChatSessions compact', () => {
       harness: FAKE_HARNESS_ID,
       projectDir: PROJECT_DIR,
       profile: 'personal',
+      role: null,
     });
     await flush();
     test.setFocused(false);
@@ -10549,11 +10595,12 @@ const AGENT_TITLES: SessionTitles = {
 };
 
 describe('createChatSessions lifecycle events', () => {
-  const START = {
+  const TARGET = {
     projectDir: PROJECT_DIR,
     harness: FAKE_HARNESS_ID,
     profile: 'personal',
   };
+  const START = { ...TARGET, role: null };
   const OPENED_NEW = {
     sessionId: ROW_ID,
     profileDir: '~/.claude-personal',
@@ -10580,7 +10627,7 @@ describe('createChatSessions lifecycle events', () => {
       given: 'a launch',
       list: [],
       open: (test: ReturnType<typeof setUp>) =>
-        test.chat.launch({ ...START, message: IDLE_SEND }),
+        test.chat.launch({ ...TARGET, message: IDLE_SEND }),
       opened: [{ ...OPENED_NEW, origin: 'launched' }],
     },
     {
@@ -10588,7 +10635,7 @@ describe('createChatSessions lifecycle events', () => {
       list: [],
       open: (test: ReturnType<typeof setUp>) =>
         test.chat.launch({
-          ...START,
+          ...TARGET,
           message: IDLE_SEND,
           startedBy: 'row-starter',
         }),
@@ -11251,6 +11298,7 @@ describe('createChatSessions resume sections', () => {
     projectDir: PROJECT_DIR,
     harness: FAKE_HARNESS_ID,
     profile: 'personal',
+    role: null,
   };
 
   function rowFor(hostSessionId: string) {
@@ -11541,6 +11589,7 @@ describe('createChatSessions projects', () => {
       harness: FAKE_HARNESS_ID,
       project: 'AI Dev',
       profile: 'personal',
+      role: null,
     });
     await flush();
 
@@ -11608,7 +11657,12 @@ describe('createChatSessions projects', () => {
       });
 
       expect(() =>
-        test.chat.start({ harness: FAKE_HARNESS_ID, project, profile }),
+        test.chat.start({
+          harness: FAKE_HARNESS_ID,
+          project,
+          profile,
+          role: null,
+        }),
       ).toThrow(fragment);
       expect(test.opened).toEqual([]);
     },
@@ -11627,6 +11681,7 @@ describe('createChatSessions projects', () => {
       harness: FAKE_HARNESS_ID,
       project: 'New Games',
       profile: 'work',
+      role: null,
     });
     await flush();
 
@@ -11727,6 +11782,7 @@ describe('createChatSessions host session ids', () => {
     projectDir: PROJECT_DIR,
     harness: FAKE_HARNESS_ID,
     profile: 'personal',
+    role: null,
   };
 
   // Breaks if a new row starts under an id chat made up, or fires
@@ -12017,6 +12073,7 @@ const START_ON_FAKE = {
   harness: FAKE_HARNESS_ID,
   projectDir: PROJECT_DIR,
   profile: 'personal',
+  role: null,
 };
 
 // A row resumed on the fake from `PAST_ONE`, whose history the fake reads, with

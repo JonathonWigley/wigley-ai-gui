@@ -472,10 +472,10 @@ export interface AttachmentsKit extends BaseKit {
   removeButton(parent: HTMLElement, index: number): HTMLButtonElement;
 }
 
-// One row of a list chat opens, by list: the start prompt's Folder, Profile and Session steps, the Controls list and a
-// control's choices. A recent folder's `path` is spelled as the row shows it, the home folder as `~`; a control's
-// `value` as its chip shows it. A `section` row sits under a heading: `title` is its name, `detail` the rest of its
-// line (the section's note on the row first, when it has one), and `at` the time `detail` spells.
+// One row of a list chat opens, by list: the start prompt's Folder, Profile, Role and Session steps, the Controls list
+// and a control's choices. A recent folder's `path` is spelled as the row shows it, the home folder as `~`; a control's
+// `value` as its chip shows it. A role's `name` is its folder's name. A `section` row sits under a heading: `title` is its name, `detail` the rest of its line (the
+// section's note on the row first, when it has one), and `at` the time `detail` spells.
 export type PickerItemInput =
   | {
       list: 'folder';
@@ -486,6 +486,7 @@ export type PickerItemInput =
     }
   | { list: 'folder'; kind: 'choose' }
   | { list: 'profile'; name: string; configDir: string }
+  | { list: 'role'; name: string }
   | { list: 'session'; kind: 'new' }
   | {
       list: 'session';

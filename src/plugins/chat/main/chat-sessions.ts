@@ -4518,7 +4518,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     requireAttachableImages(request.message);
     const harness = requireHarnessOfProfile(deps.harnesses, request.profile);
     const { sessionId } = startNew(
-      { ...request, harness: harness.id },
+      { ...request, harness: harness.id, role: request.role ?? null },
       'launched',
       { select: false },
       {
@@ -4562,7 +4562,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       deps.harnesses.profilesOf(harness.id),
       request.profile,
     );
-    const { projectDir } = resolveTarget({ ...request, harness: harness.id });
+    const { projectDir } = resolveTarget({
+      ...request,
+      harness: harness.id,
+      role: request.role ?? null,
+    });
     const controls = request.controls ?? {};
     requireDeclaredControls(harness.startControls(), controls);
     const hostSessionId = deps.randomUuid();

@@ -76,6 +76,7 @@ function fakeChat(running = true) {
         projectDir: string;
         harness: string;
         profile: string;
+        role: string | null;
       }) => string
     >(() => 'started'),
     hostSessionIdSettled: () => Promise.resolve('host-started'),
@@ -335,6 +336,8 @@ function startChatPart(
     publishedProfiles?: { name: string; configDir: string }[];
     unlistedProfiles?: { name: string; configDir: string }[];
     projects?: ProjectSetting[];
+    files?: Pick<Files, 'list' | 'stat' | 'read'>;
+    roleSettings?: { rolesFolder: string; defaultRole: string };
   } = {},
 ) {
   const handlers = new Map<string, (...args: unknown[]) => unknown>();
@@ -524,7 +527,11 @@ function startChatPart(
     keepIdleMinutes: 60,
     projects: options.projects ?? [],
     defaultHarness: 'claude',
+    rolesFolder: '',
+    defaultRole: 'worker',
+    ...options.roleSettings,
   };
+  let currentSettings = startSettings;
   const api = {
     channel: {
       handle: (name: string, handler: (...args: unknown[]) => unknown) =>
@@ -542,7 +549,7 @@ function startChatPart(
       read: (key: KeyedSlotKey<unknown>) => store.read(key, 'chat'),
       publish: (key: KeyedSlotKey<unknown>) => store.publish(key),
     },
-    settings: () => startSettings,
+    settings: () => currentSettings,
     onSettingsChanged: (listener: (settings: unknown) => void) => {
       settingsListener = listener;
       return { dispose: () => undefined };
@@ -557,10 +564,11 @@ function startChatPart(
       timers,
       sessionHost,
       window: { isFocused: () => true },
-      files: {
+      files: options.files ?? {
         stat: () => Promise.resolve({ isFolder: true, isLink: false }),
       },
       paths: {
+        join: posixPaths.join,
         samePath: (a: string, b: string) =>
           a.replace(/\/$/, '') === b.replace(/\/$/, ''),
         isAbsolute: () => true,
@@ -645,8 +653,10 @@ function startChatPart(
     preparedRuns,
     contributions,
     toolCallGuards,
-    settingsChange: (settings: object) =>
-      settingsListener({ ...startSettings, ...settings }),
+    settingsChange: (settings: object) => {
+      currentSettings = { ...startSettings, ...settings };
+      settingsListener(currentSettings);
+    },
     namers,
     namerChanges,
     titles,
@@ -722,6 +732,7 @@ describe('chat main part', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
     chat.invoke('openPreview');
 
@@ -784,6 +795,7 @@ describe('chat main part', () => {
         projectDir: '/p',
         harness: 'claude',
         profile: 'work',
+        role: null,
       });
       chat.invoke('openPreview');
       const startsBefore = chat.starts.count;
@@ -805,6 +817,7 @@ describe('chat main part', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
 
     expect(chat.exports.activeTime('row-1')).toEqual({
@@ -823,6 +836,7 @@ describe('chat main part', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
     await settle();
     chat.processEvents[0].agentEvent({
@@ -861,6 +875,7 @@ describe('chat main part', () => {
         projectDir: '/p',
         harness: 'claude',
         profile: 'work',
+        role: null,
       }),
     ).toThrow('chat has no profile "work"');
     expect(chat.starts.count).toBe(0);
@@ -878,6 +893,7 @@ describe('chat main part', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
     const message = { text: '/wigley:make /p', images: [] };
 
@@ -986,6 +1002,7 @@ describe('chat main part', () => {
           projectDir: '/p',
           harness: 'claude',
           profile: 'work',
+          role: null,
         });
       }
       await flushMicrotasks();
@@ -1040,6 +1057,7 @@ describe('chat main part', () => {
         projectDir: '/p',
         harness: 'claude',
         profile: 'work',
+        role: null,
       });
     }
     await flushMicrotasks();
@@ -1100,6 +1118,7 @@ describe('chat main part', () => {
           projectDir: '/p',
           harness: 'claude',
           profile: 'second',
+          role: null,
         });
       }
 
@@ -1138,6 +1157,7 @@ describe('chat main part', () => {
           projectDir: '/p',
           harness: 'claude',
           profile: callerProfile,
+          role: null,
         });
       }
       const contribution = chat.contributions.find(({ tools }) =>
@@ -1214,6 +1234,7 @@ describe('chat main part', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
     const contribution = chat.contributions.find(({ tools }) =>
       tools.some((tool) => tool.name === 'set_headless'),
@@ -1268,6 +1289,7 @@ describe('chat main part', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
     // The gates skip a row until its harness reports a host id.
     await flushMicrotasks();
@@ -1295,6 +1317,7 @@ describe('chat main part', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
 
     expect(chat.startIdleCompactMinTokens).toEqual([150_000]);
@@ -1308,6 +1331,7 @@ describe('chat main part', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
 
     expect(chat.startInstructions).toEqual([
@@ -1323,6 +1347,7 @@ describe('chat main part', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
     await chat.exports.send('row-1', { text: 'hi', images: [] });
     await settle();
@@ -1339,6 +1364,7 @@ describe('chat main part', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
     await settle();
     chat.processEvents[0].agentEvent({
@@ -1381,16 +1407,19 @@ describe('chat main part', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
     chat.invoke('start', {
       projectDir: '/q',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
     chat.invoke('start', {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
     chat.processEvents[2]?.ended({ code: 0, error: null });
     const releaseEnds = chat.holdProcessEnds();
@@ -1416,11 +1445,13 @@ describe('chat main part', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
     chat.invoke('start', {
       projectDir: '/q',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
     await settle();
 
@@ -1435,11 +1466,13 @@ describe('chat main part', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
     chat.invoke('start', {
       projectDir: '/q',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
     await settle();
     const releaseEnds = chat.holdProcessEnds();
@@ -1476,6 +1509,7 @@ describe('chat main part', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
     await settle();
 
@@ -1491,6 +1525,7 @@ describe('chat main part', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
     await settle();
 
@@ -1512,6 +1547,7 @@ describe('chat main part', () => {
         projectDir: '/p',
         harness: 'claude',
         profile: 'work',
+        role: null,
       });
 
       await chat.part.dispose?.(stop);
@@ -1526,6 +1562,7 @@ describe('chat main part', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
     chat.holdProcessEnds();
     const closing = chat.exports.closeSessionsIn('/p');
@@ -1551,6 +1588,7 @@ describe('chat main part', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
 
     await chat.part.dispose?.('end');
@@ -1567,6 +1605,7 @@ describe('chat main part', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
     await settle();
     // The harness's data folder refuses every write, so each save logs this.
@@ -1619,6 +1658,7 @@ describe('chat main part', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
 
     await chat.part.dispose?.('end');
@@ -1635,6 +1675,7 @@ describe('chat main part', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
     chat.holdProcessEnds();
     const closing = chat.exports.closeSessionsIn('/p');
@@ -1675,6 +1716,7 @@ describe('chat main part', () => {
         projectDir: '/p',
         harness: 'claude',
         profile: 'work',
+        role: null,
       });
       await settle();
       const [guard] = chat.toolCallGuards;
@@ -1722,6 +1764,7 @@ describe('chat main part', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
 
     chat.invoke('stopAll');
@@ -1943,6 +1986,60 @@ describe('chat main part', () => {
     expect(after.map((project) => project.name)).toEqual(['AI Dev', 'Other']);
   });
 
+  it('roles_RoleAddedSinceStart_AnswersItAfterReadingTheFolderAgain', async () => {
+    const files = createMemoryFiles();
+    await files.write(
+      '/roles/worker/rules.md',
+      '---\ndescription: Builds.\n---\n',
+    );
+    const chat = startChatPart({
+      files,
+      roleSettings: { rolesFolder: '/roles', defaultRole: 'worker' },
+    });
+    await settle();
+    await files.makeFolder('/roles/manager');
+
+    const roles = await chat.invoke('roles');
+
+    expect(roles).toEqual([
+      { name: 'manager', description: null },
+      { name: 'worker', description: 'Builds.' },
+    ]);
+  });
+
+  it.each([
+    {
+      when: 'chat starts',
+      startSettings: { rolesFolder: '/roles', defaultRole: 'boss' },
+      change: null,
+    },
+    {
+      when: 'rolesFolder changes',
+      startSettings: { rolesFolder: '', defaultRole: 'boss' },
+      change: { rolesFolder: '/roles', defaultRole: 'boss' },
+    },
+    {
+      when: 'defaultRole changes',
+      startSettings: { rolesFolder: '/roles', defaultRole: 'worker' },
+      change: { rolesFolder: '/roles', defaultRole: 'boss' },
+    },
+  ])(
+    'roleCatalog_$when_ReadsTheRolesFolder',
+    async ({ startSettings, change }) => {
+      const files = createMemoryFiles();
+      await files.makeFolder('/roles/worker');
+      const chat = startChatPart({ files, roleSettings: startSettings });
+      await settle();
+
+      if (change !== null) {
+        chat.settingsChange(change);
+        await settle();
+      }
+
+      expect(chat.logged).toContain('defaultRole boss not found in /roles');
+    },
+  );
+
   it('restore_SessionHostListFails_LogsAndRestsEveryRow given a list that resolves first', async () => {
     const chat = startChatPart({ list: () => Promise.resolve([]) });
 
@@ -1960,6 +2057,7 @@ describe('chat main part', () => {
           projectDir: '/p',
           harness: 'claude',
           profile: 'work',
+          role: null,
         });
         return chat.startInstructions.at(-1);
       },
@@ -1974,6 +2072,7 @@ describe('chat main part', () => {
           projectDir: '/p',
           harness: 'claude',
           profile: 'work',
+          role: null,
         });
         await chat.exports.send('row-1', { text: 'hi', images: [] });
         return chat.processSends.mock.calls;
@@ -1989,6 +2088,7 @@ describe('chat main part', () => {
           projectDir: '/p',
           harness: 'claude',
           profile: 'work',
+          role: null,
         });
         await chat.exports.send('row-1', { text: 'hi', images: [] });
         return chat.processSends.mock.calls;
@@ -2004,6 +2104,7 @@ describe('chat main part', () => {
           projectDir: '/p',
           harness: 'claude',
           profile: 'work',
+          role: null,
         });
         return chat.startIdleCompactMinTokens.at(-1);
       },
@@ -2030,6 +2131,7 @@ describe('chat main part', () => {
             project: 'New Games',
             harness: 'claude',
             profile: 'work',
+            role: null,
           });
         } catch (error) {
           return (error as Error).message;
@@ -2129,6 +2231,7 @@ describe('chat main part', () => {
       project: 'New Games',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
 
     expect(chat.namerChanges.count).toBe(before + 1);
@@ -2291,6 +2394,7 @@ describe('chat main part on the harness', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
     await settleFiles();
 
@@ -2322,6 +2426,7 @@ describe('chat main part on the harness', () => {
       projectDir: '/p',
       harness: 'claude',
       profile: 'work',
+      role: null,
     });
     await settleFiles();
     const writesBeforeStop = openSessionsWrites();

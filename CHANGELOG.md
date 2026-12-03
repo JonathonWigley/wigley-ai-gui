@@ -6,6 +6,11 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- The start prompt shows a Role step after the Profile step whenever the roles folder holds a role: its rows are the roles by name, each drawing its name, with the cursor on the first.
+- Chat settings `rolesFolder`, the folder of role folders a new session can start as, and `defaultRole`, the role a session takes when nothing picks one (`worker` by default).
+
 ## 1.34.0 — 2026-12-03
 
 ### Added

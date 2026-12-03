@@ -73,6 +73,7 @@ import { registerDemoSteps } from './demo-steps';
 import { createChatPreview } from './preview/chat-preview';
 import { createPoolProviders, projectOf, readProjects } from './projects';
 import { createRecentFolders } from './recent-folders';
+import { createRoleCatalog } from './roles';
 import { chatSelfTestScript, RETURN_FIXTURE_IDENTITY } from './selftest-script';
 import {
   SET_HEADLESS_OFFLINE,
@@ -134,6 +135,17 @@ function listHostedProcesses(
   });
 }
 
+// The settings the roles catalog reads.
+function rolesSettingsOf(settings: {
+  rolesFolder: string;
+  defaultRole: string;
+}): { rolesFolder: string; defaultRole: string } {
+  return {
+    rolesFolder: settings.rolesFolder,
+    defaultRole: settings.defaultRole,
+  };
+}
+
 const DEFAULT_PERMISSION_TOOL = 'Bash';
 const DEFAULT_PERMISSION_INPUT = { command: 'ls' };
 
@@ -188,7 +200,12 @@ export function addDriveActions(drive: DriveHost, deps: ChatDriveDeps): void {
       }
       const harness = requireHarnessOfProfile(harnesses, profile).id;
       await services.files.makeFolder(projectDir);
-      const sessionId = chat.start({ projectDir, harness, profile });
+      const sessionId = chat.start({
+        projectDir,
+        harness,
+        profile,
+        role: null,
+      });
       try {
         sessions.activate(sessionId);
       } catch (error) {
@@ -393,6 +410,17 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
     let projects = readProjects(projectSettings, services.log);
     // The page's list and the `projects` export's, read at each call.
     const projectList = () => [...projects];
+    // Read again at chat start, at each change of `rolesFolder` or
+    // `defaultRole`, and at each `roles` call.
+    const roles = createRoleCatalog({
+      files: services.files,
+      paths: services.paths,
+      homeDir: services.homeDir,
+      settings: () => api.settings(),
+      log: services.log,
+    });
+    void roles.refresh();
+    let roleSettings = rolesSettingsOf(api.settings());
     const accounts = createAccounts({
       harnesses,
       send: (message, data) => api.channel.send(message, data),
@@ -474,6 +502,10 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
     api.channel.handle('loaded', () => accounts.cancelRunning());
     api.channel.handle('start', (request) => chat.start(request));
     api.channel.handle('projects', projectList);
+    api.channel.handle('roles', async () => {
+      await roles.refresh();
+      return roles.list();
+    });
     api.channel.handle('projectPastSessions', (project, profile) =>
       chat.projectPastSessions(project, profile),
     );
@@ -634,6 +666,11 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
     passKeepIdle(api.settings().keepIdleMinutes);
     api.onSettingsChanged((settings) => {
       passKeepIdle(settings.keepIdleMinutes);
+      const nextRoleSettings = rolesSettingsOf(settings);
+      if (!isSameJson(nextRoleSettings, roleSettings)) {
+        roleSettings = nextRoleSettings;
+        void roles.refresh();
+      }
       if (isSameJson(settings.projects, projectSettings)) {
         return;
       }

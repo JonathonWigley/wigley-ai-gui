@@ -303,6 +303,8 @@ export const chatManifest = definePlugin({
     keepIdleMinutes: 60,
     completionDescriptions: true,
     defaultHarness: 'claude',
+    rolesFolder: '',
+    defaultRole: 'worker',
   },
   settingControls: { layout: 'layout' },
   settingInfo: {
@@ -330,6 +332,15 @@ export const chatManifest = definePlugin({
       label: 'Default harness',
       description:
         "The id of the agent harness a new session runs on: claude for Claude Code. A project that names a profile runs on that profile's harness, and a resumed session on the harness it was saved with.",
+    },
+    rolesFolder: {
+      label: 'Roles folder',
+      description:
+        'The folder of role folders, each a role a new session can start as (its rules.md and harness settings files). `~` expands. Empty, sessions start with no role and the start prompt shows no Role step.',
+    },
+    defaultRole: {
+      label: 'Default role',
+      description: 'The role a session takes when nothing picks one.',
     },
   },
   themeTokens: {

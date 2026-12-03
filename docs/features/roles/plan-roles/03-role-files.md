@@ -1,6 +1,6 @@
 # 03 — Role files and the ai project's settings
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · settings files in the shape of `~/Documents/ai/.claude/settings.local.json`, whose every value is pinned below and was verified live at plan time (plan.md P3)
 Wave: 1 · Depends on: none

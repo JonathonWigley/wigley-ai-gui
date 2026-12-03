@@ -190,7 +190,7 @@ Critical path: 01 → 04 → 06 → 07 → 08 → 09
 
 ### Wave 1
 - [ ] [Role step and roles catalog, with the look signed off](01-role-step.md)
-- [ ] [Role check script](02-check-roles.md)
+- [x] [Role check script](02-check-roles.md)
 - [ ] [Role files and the ai project's settings](03-role-files.md)
 
 ### Wave 2
@@ -211,10 +211,14 @@ Critical path: 01 → 04 → 06 → 07 → 08 → 09
 
 ## Run log
 
-Review base: <sha, written by wigley:make at preflight>
+Review base: 08b4615fc
 
 ### Groups
+- 02 · standard · a7fce7dd1 · diff read against every Decision and test row; py_compile clean; check_pointers' one failure is a pre-existing ~/wigley-agents/learning/candidates line outside this change; unit tests wait for the test gate · concerns: nothing run by the worker; the synced file-beside-folders row also fires the single-role off line, unasserted
 ### Contract changes
 ### Rulings
+- ai review base 2f88b9fd6; <ai> = /Users/jonathonwigley/Documents/.worktrees/ai-roles; app worktree /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-roles — main agent
+- 02: clean run prints nothing; a missing roles root exits 0 before the config dir is read · group 02
+- 02: off-in-every-role is the intersection of each role's false plugins; a role with no or invalid settings keeps every plugin on · group 02
 ### Review rounds
 ### Test gate

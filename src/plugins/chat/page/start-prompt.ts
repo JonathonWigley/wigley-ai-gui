@@ -21,6 +21,7 @@ import type {
   RecentFolder,
   ResumeSectionRow,
   ResumeSectionRows,
+  RoleEntry,
   StartTarget,
 } from '../contract';
 import type { SessionRow } from '../../sessions/contract';
@@ -29,6 +30,7 @@ import {
   folderRowInput,
   profileRowInput,
   projectRowInput,
+  roleRowInput,
   sessionRowInput,
 } from './picker-row';
 import {
@@ -93,7 +95,8 @@ export const JOIN_WAIT_MS = 10_000;
 
 // `open` asks for a project — or, through `Other folder…` or with no
 // projects, a folder — then a profile of the target's harness unless the
-// project fixes one or that harness has one, then signs a signed-out profile
+// project fixes one or that harness has one, then a role when chat lists any
+// (the cursor on the first), then signs a signed-out profile
 // in through the sign-in dialog, then asks for a new session or one of the
 // project's or folder's saved sessions, and starts or resumes a chat session
 // there, revealing its Chat tab. With no saved sessions to list, archived
@@ -158,10 +161,13 @@ type PromptTarget =
 
 // The session step: its saved sessions, each resuming in its own folder, the
 // lines last opened, and the picker handle of the request showing them.
+// `role` is the Role step's pick a new session starts as; a resume carries
+// none, so a resumed row keeps its saved role.
 interface SessionStep {
   context: PromptContext;
   target: PromptTarget;
   profile: RegisteredProfile;
+  role: string | null;
   rows: ProjectPastSessionRow[];
   showArchived: boolean;
   items: SessionItem<ProjectPastSessionRow>[];
@@ -350,6 +356,15 @@ export function createStartPrompt(deps: StartPromptDeps): StartPrompt {
     channel.invoke('projects').catch((error: unknown) => {
       if (!deps.isStopped()) {
         log(`projects not read: ${errorText(error)}`);
+      }
+      return [];
+    });
+
+  // Chat's roles, the default first; none when they cannot be read.
+  const readRoles = (): Promise<RoleEntry[]> =>
+    channel.invoke('roles').catch((error: unknown) => {
+      if (!deps.isStopped()) {
+        log(`roles not read: ${errorText(error)}`);
       }
       return [];
     });
@@ -637,7 +652,8 @@ export function createStartPrompt(deps: StartPromptDeps): StartPrompt {
     return preselectedIn(deps.paths.expandTilde(project.folder, deps.homeDir));
   };
 
-  // Once the profile picked for `target` — or the one its project fixes — is
+  // Once the profile picked for `target` — or the one its project fixes — has
+  // a role picked in the Role step (none when chat lists no roles) and is
   // signed in, lists its saved sessions for the session step when the prompt
   // offers them, and otherwise starts a new session at once.
   const checkProfile = (
@@ -645,12 +661,30 @@ export function createStartPrompt(deps: StartPromptDeps): StartPrompt {
     target: PromptTarget,
     profile: RegisteredProfile,
   ) => {
-    checkAccount(context, profile, () => {
-      if (context.offersSavedSessions) {
-        listSessions(context, target, profile);
-      } else {
-        openSessionStepOn(context, target, profile, []);
+    const goOnAs = (role: string | null) =>
+      checkAccount(context, profile, () => {
+        if (context.offersSavedSessions) {
+          listSessions(context, target, profile, role);
+        } else {
+          openSessionStepOn(context, target, profile, role, []);
+        }
+      });
+    void readRoles().then((roles) => {
+      if (isStale(context.isCurrent, 'roles')) {
+        return;
       }
+      if (roles.length === 0) {
+        goOnAs(null);
+        return;
+      }
+      openStep<RoleEntry>(context, {
+        title: 'Role',
+        items: roles,
+        label: (role) => role.name,
+        rowInput: roleRowInput,
+        selected: 0,
+        picked: (role) => goOnAs(role.name),
+      });
     });
   };
 
@@ -704,17 +738,19 @@ export function createStartPrompt(deps: StartPromptDeps): StartPrompt {
     context: PromptContext,
     target: PromptTarget,
     profile: RegisteredProfile,
+    role: string | null,
     rows: ProjectPastSessionRow[],
   ) => {
     if (rows.length === 0) {
       step = null;
-      startSession(context, target, profile);
+      startSession(context, target, profile, role);
       return;
     }
     const opened: SessionStep = {
       context,
       target,
       profile,
+      role,
       rows,
       showArchived: false,
       items: [],
@@ -734,9 +770,10 @@ export function createStartPrompt(deps: StartPromptDeps): StartPrompt {
     context: PromptContext,
     target: PromptTarget,
     profile: RegisteredProfile,
+    role: string | null,
   ) => {
     const openWith = (rows: ProjectPastSessionRow[]) =>
-      openSessionStepOn(context, target, profile, rows);
+      openSessionStepOn(context, target, profile, role, rows);
     void readSavedSessions(target, profile).then(
       (rows) => {
         if (isStale(context.isCurrent, 'saved sessions')) {
@@ -815,7 +852,12 @@ export function createStartPrompt(deps: StartPromptDeps): StartPrompt {
         picked: (item) => {
           step = null;
           if (item.kind === 'new') {
-            startSession(opened.context, opened.target, opened.profile);
+            startSession(
+              opened.context,
+              opened.target,
+              opened.profile,
+              opened.role,
+            );
           } else {
             resumeSession(
               opened.context,
@@ -969,12 +1011,13 @@ function resumeSession(
     );
 }
 
-// Starts a session at `target`: a folder, or a project, handing the new row to
-// the open's draft.
+// Starts a session at `target`: a folder, or a project, as `role`, handing the
+// new row to the open's draft.
 function startSession(
   context: PromptContext,
   target: PromptTarget,
   profile: RegisteredProfile,
+  role: string | null,
 ) {
   const { deps } = context;
   deps.log(
@@ -985,6 +1028,7 @@ function startSession(
       ...startTargetOf(target),
       harness: profile.harnessId,
       profile: profile.name,
+      role,
     })
     .then(
       (sessionId) => {
