@@ -18,6 +18,12 @@ changes for the user.
 - After an app quit, a collect reopens every form the session left open, not only the newest one.
 - A worker form held for a manager's review now stays held until the manager reviews it or the manager's process stops; the end of the manager's turn no longer shows it to the user.
 
+## 1.32.1 — 2026-12-03
+
+### Fixed
+
+- A worker whose turns keep ending while a long-lived background task runs, such as a dev server, now reaches its manager within `managers.stallMinutes` of the wait's start: later turns no longer restart the stall clock.
+
 ## 1.32.0 — 2026-12-03
 
 ### Changed

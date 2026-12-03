@@ -1161,8 +1161,8 @@ describe('managersMainPart', () => {
     expect(part.intoTurn.length).toBe(2);
   });
 
-  // Breaks if `chat.turnStarted` is not wired to drop a held worker's stall timer.
-  it('stopReport_TurnStartedAfterAHeldEnd_SendsNoStallReport', async () => {
+  // Breaks if a held worker's stall timer is not wired to the plugin's timers or the `stallMinutes` setting.
+  it('stopReport_HeldEndPastTheStallTime_SendsAStallReport', async () => {
     const part = await startPart({
       rows: ['m', 'w'],
       file: JSON.stringify(LINKED),
@@ -1170,14 +1170,23 @@ describe('managersMainPart', () => {
     await flush();
     const sessions = part.state.publish(chatSessionSlot);
     sessions.set('m', { running: true } as ChatSessionInfo);
-    sessions.set('w', { running: true, background: 1 } as ChatSessionInfo);
+    sessions.set('w', {
+      running: true,
+      activity: 'idle',
+      background: 1,
+    } as ChatSessionInfo);
 
     await part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle' });
-    await part.emit('chat.turnStarted', { sessionId: 'w', turn: 2 });
-    part.harness.advance(30 * 60_000);
+    part.harness.advance(30 * 60_000 - 1);
+    await flush();
+    const sentBeforeTheStallTime = part.intoTurn.length;
+    part.harness.advance(1);
     await flush();
 
-    expect(part.intoTurn).toEqual([]);
+    expect({ sentBeforeTheStallTime, intoTurn: part.intoTurn }).toEqual({
+      sentBeforeTheStallTime: 0,
+      intoTurn: [['m', expect.stringContaining('waits past the stall time')]],
+    });
   });
 
   // Manager `m` with worker `w`, as `LINKED` saved with `savedList` as m's list; `saved` is the notifications the file

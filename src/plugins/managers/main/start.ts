@@ -689,9 +689,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       reminder.finished(event);
       managerControls.finished(event);
     });
-    api.events.on('chat.turnStarted', ({ sessionId }) =>
-      reports.turnStarted(sessionId),
-    );
     const reportsForget = ({ sessionId }: { sessionId: string }): void =>
       reports.forget(sessionId);
     api.events.on('sessions.closed', reportsForget);

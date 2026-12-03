@@ -263,11 +263,14 @@ report goes when the worker owns an open form (the form already reaches the mana
 running (the worker keeps its own `Turn finished` mark). A turn end while the worker's own subagents or background
 tasks still run (chat's `ChatSessionInfo.background` above 0) sends nothing either: that wait ends in a turn of the
 worker's own, whose end reports, so a manager is no longer woken to hear a worker wait (R26.3: 89 of 113 stop reports
-in one manager said the worker waited on its own work). Such a held end arms a stall timer of the `managers.stallMinutes`
-setting (30 by default; 0 arms none): at its time, a worker that still waits gets a report, `… waits past the stall
+in one manager said the worker waited on its own work). The first held end of a wait arms a stall timer of the
+`managers.stallMinutes` setting (30 by default; 0 arms none), and later held ends keep it, so a worker whose turns keep
+ending held — a long-lived background task such as a dev server — is still heard within that time of the wait's start.
+At its time a worker in a turn is left to that turn's end and the timer armed again; a worker idle and still waiting
+gets a report, `… waits past the stall
 time.`, with a line naming the minutes since the wait began and how many subagents or tasks still run, and the timer
 is armed again for the next mark; a worker whose wait ended with no turn after it gets its finished-turn report then.
-The worker's next turn start, its next turn end, its process end, its close and its clear drop the timer. A turn-end or
+A turn end that is not held, its process end, its close and its clear drop the timer. A turn-end or
 stall report that would repeat the worker's last one to the same manager — the same way of stopping, the same stage,
 the same last reply entry and the same last message sent to the worker — is dropped, so a turn that wrote no new reply
 does not send the manager the same report again, while a nudged turn that wrote nothing still reports. A process end
