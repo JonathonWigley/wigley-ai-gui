@@ -1054,6 +1054,44 @@ describe('managersMainPart', () => {
     ]);
   });
 
+  // Breaks if a worker's clear is not wired to drop its last report, so the same stop after it is taken for a repeat.
+  // A close also unlinks the worker, so only the clear shows here.
+  it('stopReport_AfterAClear_SendsTheSameStopAgain', async () => {
+    const part = await startPart({
+      rows: ['m', 'w'],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    part.state
+      .publish(chatSessionSlot)
+      .set('m', { running: true } as ChatSessionInfo);
+
+    await part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle' });
+    await part.emit('chat.sessionCleared', { sessionId: 'w' });
+    await part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle' });
+
+    expect(part.intoTurn.length).toBe(2);
+  });
+
+  // Breaks if `chat.turnStarted` is not wired to drop a held worker's stall timer.
+  it('stopReport_TurnStartedAfterAHeldEnd_SendsNoStallReport', async () => {
+    const part = await startPart({
+      rows: ['m', 'w'],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    const sessions = part.state.publish(chatSessionSlot);
+    sessions.set('m', { running: true } as ChatSessionInfo);
+    sessions.set('w', { running: true, background: 1 } as ChatSessionInfo);
+
+    await part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle' });
+    await part.emit('chat.turnStarted', { sessionId: 'w', turn: 2 });
+    part.harness.advance(30 * 60_000);
+    await flush();
+
+    expect(part.intoTurn).toEqual([]);
+  });
+
   // Manager `m` with worker `w`, as `LINKED` saved with `savedList` as m's list; `saved` is the notifications the file
   // holds after the stop, `unwritten` when nothing rewrote the file. The harness clock reads 0.
   it.each<{

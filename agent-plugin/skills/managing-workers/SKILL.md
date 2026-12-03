@@ -188,7 +188,8 @@ No report comes while the worker owns an open form, nor while the manager's proc
 the worker's own subagents or background tasks still run sends no report: the worker reports when that wait ends in a
 turn of its own. A wait past the app's stall time (the `managers.stallMinutes` setting) sends one report ending
 `… waits past the stall time.`, with a line saying how long it has waited and on how many; look at what it waits on
-before nudging it. A turn that wrote no new reply sends no second report.
+before nudging it. The app keeps checking at each stall mark and sends the `finished its turn` report once the wait
+ends. A turn that wrote no new reply, with no message sent to the worker since its last report, sends no second report.
 
 Read the lines, then do one of these:
 

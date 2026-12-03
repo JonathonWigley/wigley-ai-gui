@@ -40,6 +40,11 @@ function lastMainReply(
   );
 }
 
+// The id of the last message the session was sent; '' when it was sent none.
+function lastUserEntryId(entries: readonly ChatEntry[]): string {
+  return entries.findLast((entry) => entry.kind === 'user')?.id ?? '';
+}
+
 // The last `count` non-empty lines of the session's own agent's last reply, each without trailing white space and
 // cut to `STOP_REPORT_LINE_MAX` code points; [] when the main agent wrote no reply.
 export function lastReplyLines(
@@ -72,7 +77,14 @@ function stopWords(how: StopHow): string {
 
 // The line a stall report adds: how long the worker has waited and on how many of its own subagents or tasks.
 function stallLine(stall: { minutes: number; running: number }): string {
-  return `It finished its turn ${stall.minutes} minutes ago and still waits on ${stall.running} subagents or background tasks of its own.`;
+  return `It finished its turn ${stall.minutes} minutes ago and still waits on ${waitedOnWork(stall.running)}.`;
+}
+
+// `count` of the worker's own subagents or background tasks, in words.
+function waitedOnWork(count: number): string {
+  return count === 1
+    ? '1 subagent or background task of its own'
+    : `${count} subagents or background tasks of its own`;
 }
 
 // The message a manager gets when its worker stops, the `turn-end` hand-off: the worker, its workflow, its last reply
@@ -134,10 +146,11 @@ export interface StopReportsDeps {
 
 // Sends a worker's manager a report each time the worker's turn finishes or its process ends, by `sendIntoTurn`,
 // else `send`, with the `turn-end` lines of the worker's presenter route and a `stopped` notice, one per report;
-// skips a manager that is not running, a worker that owns an open form, held or shown, and a report that would repeat
-// the worker's last one (the same stop, stage and last reply). A turn that ends while the worker's own subagents or
-// background tasks still run sends nothing: that wait ends in another turn, whose end reports. A wait that lasts past
-// `stallMinutes` with no turn started sends one stall report.
+// skips a manager that is not running, a worker that owns an open form, held or shown, and a turn-end report that
+// would repeat the worker's last one to that manager (the same stop, stage, last reply and last message sent to it).
+// A turn that ends while the worker's own subagents or background tasks still run sends nothing: that wait ends in
+// another turn, whose end reports. A wait still running at each `stallMinutes` mark with no turn started sends a
+// stall report, the repeats dropped, and a wait found ended there sends the finished-turn report.
 export function createStopReports(deps: StopReportsDeps): {
   finished(event: { sessionId: string; how: 'idle' | 'rested' }): void;
   turnStarted(sessionId: string): void;
@@ -146,15 +159,15 @@ export function createStopReports(deps: StopReportsDeps): {
   const { chat, log } = deps;
   // Reports made so far, so two in one millisecond keep two notice ids.
   let reportCount = 0;
-  // Each waiting worker's stall timer, by worker row id.
-  const stallTimers = new Map<string, number>();
-  // What each worker's last sent report said, by worker row id, so the same report is not sent twice.
+  // Each waiting worker's stall timer and the clock's ms when its wait began, by worker row id.
+  const stallTimers = new Map<string, { handle: number; heldAt: number }>();
+  // What each worker's last sent turn-end report said, by worker row id, so the same report is not sent twice.
   const lastReported = new Map<string, string>();
 
   function clearStallTimer(workerId: string): void {
     const timer = stallTimers.get(workerId);
     if (timer !== undefined) {
-      deps.timers.clear(timer);
+      deps.timers.clear(timer.handle);
       stallTimers.delete(workerId);
     }
   }
@@ -188,9 +201,17 @@ export function createStopReports(deps: StopReportsDeps): {
     const managerTitle = deps.title(managerId);
     const flow = deps.flows.get(workerId) ?? null;
     const entries = deps.entries.get(workerId);
-    const sameAs = [how, flow?.stage ?? '', lastMainReply(entries)?.id ?? ''];
+    const sameAs = [
+      managerId,
+      how,
+      flow?.stage ?? '',
+      lastMainReply(entries)?.id ?? '',
+      lastUserEntryId(entries),
+    ];
     const reportKey = JSON.stringify(sameAs);
-    if (lastReported.get(workerId) === reportKey) {
+    const repeatsTheLastReport =
+      how !== 'rested' && lastReported.get(workerId) === reportKey;
+    if (repeatsTheLastReport) {
       log(
         `stop report skipped: ${workerTitle} wrote nothing new since its last report`,
       );
@@ -222,20 +243,27 @@ export function createStopReports(deps: StopReportsDeps): {
       kind: 'stopped',
       summary: stopWords(how),
     };
-    lastReported.set(workerId, reportKey);
+    if (how !== 'rested') {
+      lastReported.set(workerId, reportKey);
+    }
     log(`stop report: ${workerTitle} → ${managerTitle}`);
     sendIntoTurnOrSend(
       chat,
       managerId,
       text,
-      (reason) => log(`stop report not sent to ${managerTitle}: ${reason}`),
+      (reason) => {
+        log(`stop report not sent to ${managerTitle}: ${reason}`);
+        if (lastReported.get(workerId) === reportKey) {
+          lastReported.delete(workerId);
+        }
+      },
       notice,
     );
   }
 
-  // At the stall time: the worker still waits, so its manager hears of the wait; a wait that ended with no turn after
-  // it is the worker's real stop, reported as a finished turn.
-  function stallTimeReached(workerId: string, minutes: number): void {
+  // At a stall mark: the worker still waits, so its manager hears of the wait and the timer is armed for the next
+  // mark; a wait that ended with no turn after it is the worker's real stop, reported as a finished turn.
+  function stallTimeReached(workerId: string, heldAt: number): void {
     stallTimers.delete(workerId);
     const managerId = reportableManager(workerId);
     if (managerId === undefined) {
@@ -246,19 +274,21 @@ export function createStopReports(deps: StopReportsDeps): {
       report(workerId, managerId, 'idle');
       return;
     }
+    const minutes = Math.round((deps.now() - heldAt) / MS_PER_MINUTE);
     report(workerId, managerId, 'stalled', { minutes, running });
+    armStallTimer(workerId, heldAt);
   }
 
-  function armStallTimer(workerId: string): void {
+  function armStallTimer(workerId: string, heldAt: number): void {
     const minutes = deps.stallMinutes();
     if (minutes <= 0) {
       return;
     }
-    const timer = deps.timers.set(
-      () => stallTimeReached(workerId, minutes),
+    const handle = deps.timers.set(
+      () => stallTimeReached(workerId, heldAt),
       minutes * MS_PER_MINUTE,
     );
-    stallTimers.set(workerId, timer);
+    stallTimers.set(workerId, { handle, heldAt });
   }
 
   return {
@@ -272,9 +302,9 @@ export function createStopReports(deps: StopReportsDeps): {
       const waitsOnItsOwnWork = how === 'idle' && running > 0;
       if (waitsOnItsOwnWork) {
         log(
-          `stop report held: ${deps.title(workerId)} waits on ${running} subagents or background tasks of its own`,
+          `stop report held: ${deps.title(workerId)} waits on ${waitedOnWork(running)}`,
         );
-        armStallTimer(workerId);
+        armStallTimer(workerId, deps.now());
         return;
       }
       report(workerId, managerId, how);

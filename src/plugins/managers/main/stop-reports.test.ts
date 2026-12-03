@@ -148,6 +148,9 @@ function stopNotice(summary: string): MessageNotice {
 
 const IDLE_NOTICE = stopNotice('finished its turn');
 
+// The notice id of a report sent at the first stall mark, 30 minutes after `NOW`.
+const STALL_NOTICE_ID = `stop:row-w:${NOW + 30 * 60_000}:0`;
+
 interface FinishedRow {
   given: string;
   event: { sessionId: string; how: 'idle' | 'rested' };
@@ -222,9 +225,13 @@ function reportsFixture(
   const log: string[] = [];
   const titles: Record<string, string> = {
     'row-m': 'Boss',
+    'row-n': 'Lead',
     'row-w': 'Docs audit',
   };
   const fake = {
+    // The worker's manager.
+    managerId: 'row-m',
+    now: NOW,
     background: 0,
     entries: [assistant(MAIN_AGENT_ID, 'Done.')] as ChatEntry[],
     stallMinutes: 30,
@@ -234,8 +241,11 @@ function reportsFixture(
   let nextHandle = 1;
   const reports = createStopReports({
     state: () => ({
-      managers: { 'row-m': { answersForms: false, workerRules: '' } },
-      workers: { 'row-w': 'row-m' },
+      managers: {
+        'row-m': { answersForms: false, workerRules: '' },
+        'row-n': { answersForms: false, workerRules: '' },
+      },
+      workers: { 'row-w': fake.managerId },
     }),
     chat: {
       sendIntoTurn: async (sessionId, message) => {
@@ -251,7 +261,7 @@ function reportsFixture(
     },
     chatSessions: {
       get: (key) => {
-        if (key === 'row-m') {
+        if (key === 'row-m' || key === 'row-n') {
           return {
             running: options.managerRunning ?? true,
           } as ChatSessionInfo;
@@ -288,7 +298,7 @@ function reportsFixture(
             },
     },
     title: (rowId) => titles[rowId] ?? rowId,
-    now: () => NOW,
+    now: () => fake.now,
     timers: {
       set: (run, ms) => {
         const handle = nextHandle++;
@@ -429,34 +439,73 @@ describe('createStopReports', () => {
     ]);
   });
 
-  // Breaks if a worker's turn that wrote no new reply sends its manager the same report again.
-  it.each([
-    {
-      given: 'no new reply',
-      newReply: false,
-      sent: 1,
-      log: ['stop report: Docs audit → Boss', NOTHING_NEW_LINE],
-    },
+  // Breaks if a worker's turn that wrote no new reply sends its manager the same report again, or if a report that
+  // differs by its reply, a message sent to the worker, its manager or a process end is taken for a repeat.
+  it.each<{
+    given: string;
+    how?: 'idle' | 'rested';
+    between?: (fake: ReturnType<typeof reportsFixture>['fake']) => void;
+    sent: number;
+  }>([
+    { given: 'no new reply', sent: 1 },
     {
       given: 'a new reply with the same text',
-      newReply: true,
+      between: (fake) => {
+        fake.entries = [{ ...assistant(MAIN_AGENT_ID, 'Done.'), id: 'next' }];
+      },
       sent: 2,
-      log: ['stop report: Docs audit → Boss', 'stop report: Docs audit → Boss'],
     },
+    {
+      given: 'a message sent to the worker and no new reply',
+      between: (fake) => {
+        fake.entries = [...fake.entries, user('Status?')];
+      },
+      sent: 2,
+    },
+    {
+      given: 'a new manager',
+      between: (fake) => {
+        fake.managerId = 'row-n';
+      },
+      sent: 2,
+    },
+    { given: 'two process ends', how: 'rested', sent: 2 },
   ])('finished_Again_SendsOnlyANewReport: $given', async (row) => {
-    const { reports, sends, log, fake } = reportsFixture();
+    const { reports, sends, fake } = reportsFixture();
+    const event = { sessionId: 'row-w', how: row.how ?? 'idle' } as const;
+
+    reports.finished(event);
+    row.between?.(fake);
+    reports.finished(event);
+    await flush();
+
+    expect(sends.length).toBe(row.sent);
+  });
+
+  // Breaks if a repeat's skip is not logged.
+  it('finished_Again_LogsTheSkip', async () => {
+    const { reports, log } = reportsFixture();
 
     reports.finished(WORKER_IDLE);
-    if (row.newReply) {
-      fake.entries = [{ ...assistant(MAIN_AGENT_ID, 'Done.'), id: 'next' }];
-    }
     reports.finished(WORKER_IDLE);
     await flush();
 
-    expect({ sent: sends.length, log }).toEqual({
-      sent: row.sent,
-      log: row.log,
+    expect(log).toEqual(['stop report: Docs audit → Boss', NOTHING_NEW_LINE]);
+  });
+
+  // Breaks if a report that never reached the manager counts as sent, so the same stop is dropped as a repeat.
+  it('finished_AfterASendThatRejects_SendsTheSameStopAgain', async () => {
+    const { reports, sends } = reportsFixture({
+      intoTurn: 'not joined',
+      sendRejects: true,
     });
+
+    reports.finished(WORKER_IDLE);
+    await flush();
+    reports.finished(WORKER_IDLE);
+    await flush();
+
+    expect(sends.filter(([, , mode]) => mode === 'into').length).toBe(2);
   });
 
   // Breaks if a forgotten worker's next report is taken for a repeat.
@@ -487,8 +536,8 @@ describe('createStopReports', () => {
     );
   });
 
-  // Breaks if the stall time sends the wrong report, or one after the worker's next turn started or its process
-  // ended.
+  // Breaks if the stall time sends the wrong report, or one after the worker's next turn started, it was forgotten or
+  // its process ended.
   it.each([
     {
       given: 'the worker still waits',
@@ -508,7 +557,7 @@ describe('createStopReports', () => {
             hookLines: [NOTE_LINE],
           }),
           'into',
-          stopNotice('waits past the stall time'),
+          { ...stopNotice('waits past the stall time'), id: STALL_NOTICE_ID },
         ],
       ] as SendCall[],
     },
@@ -516,7 +565,9 @@ describe('createStopReports', () => {
       given: 'its wait ended with no turn after it',
       backgroundAtStallTime: 0,
       before: 'nothing',
-      sends: [['row-m', REPORT, 'into', IDLE_NOTICE]] as SendCall[],
+      sends: [
+        ['row-m', REPORT, 'into', { ...IDLE_NOTICE, id: STALL_NOTICE_ID }],
+      ] as SendCall[],
     },
     {
       given: 'its next turn started',
@@ -530,6 +581,14 @@ describe('createStopReports', () => {
       before: 'forgotten',
       sends: [] as SendCall[],
     },
+    {
+      given: 'its process ended',
+      backgroundAtStallTime: 1,
+      before: 'rested',
+      sends: [
+        ['row-m', RESTED_REPORT, 'into', stopNotice('its process ended')],
+      ] as SendCall[],
+    },
   ])('stallTime_SendsWhatTheWaitCameTo: $given', async (row) => {
     const { reports, sends, fake, fireTimers } = reportsFixture();
     fake.background = 2;
@@ -540,12 +599,38 @@ describe('createStopReports', () => {
     if (row.before === 'forgotten') {
       reports.forget('row-w');
     }
+    if (row.before === 'rested') {
+      reports.finished({ sessionId: 'row-w', how: 'rested' });
+    }
     fake.background = row.backgroundAtStallTime;
+    fake.now = NOW + 30 * 60_000;
 
     fireTimers();
     await flush();
 
     expect(sends).toEqual(row.sends);
+  });
+
+  // Breaks if a wait still running past its stall report stops being watched, so its end never reaches the manager,
+  // or if each later stall mark repeats the stall report.
+  it('stallTime_AfterAStallReport_ReportsTheWaitsEndOnce', async () => {
+    const { reports, sends, fake, fireTimers } = reportsFixture();
+    fake.background = 2;
+    reports.finished(WORKER_IDLE);
+
+    fireTimers();
+    fireTimers();
+    fake.background = 0;
+    fireTimers();
+    await flush();
+
+    expect({
+      summaries: sends.map(([, , , notice]) => notice?.summary),
+      timers: fake.timers.size,
+    }).toEqual({
+      summaries: ['waits past the stall time', 'finished its turn'],
+      timers: 0,
+    });
   });
 
   // Breaks if a turn end after a held one leaves the first wait's timer armed.
