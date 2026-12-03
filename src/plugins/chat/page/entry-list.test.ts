@@ -1561,7 +1561,7 @@ describe('pending rows', () => {
     ]);
   });
 
-  it('pending_NoticeOnAHidingList_DrawsNoRow', () => {
+  it('pending_NoticeOnAChatOnlyList_DrawsNoRow', () => {
     const { list, put } = setUpList(defaultShown());
     list.setChatOnly(true);
     put(user('u1'));
@@ -3634,65 +3634,66 @@ describe('notices', () => {
   it.each<{
     given: string;
     entry: ChatEntry;
-    hides: boolean;
+    chatOnly: boolean;
     expected: ChatEntry | null;
   }>([
     {
-      given: 'no hiding, a plain entry',
+      given: 'full row, a plain entry',
       entry: userText('u1', 'go'),
-      hides: false,
+      chatOnly: false,
       expected: userText('u1', 'go'),
     },
     {
-      given: 'no hiding, a framed entry',
+      given: 'full row, a framed entry',
       entry: noticeEntry('u1', 'tests pass'),
-      hides: false,
+      chatOnly: false,
       expected: userText('u1', 'tests pass'),
     },
     {
-      given: 'no hiding, a framed chat.sendTo message',
+      given: 'full row, a framed chat.sendTo message',
       entry: noticeEntry('u1', frameAgentMessage('Planner', 'go')),
-      hides: false,
+      chatOnly: false,
       expected: userText('u1', frameAgentMessage('Planner', 'go')),
     },
     {
-      given: 'hiding, a plain user entry',
+      given: 'chat-only row, a plain user entry',
       entry: userText('u1', 'go'),
-      hides: true,
+      chatOnly: true,
       expected: userText('u1', 'go'),
     },
     {
-      given: 'hiding, a framed entry with no images',
+      given: 'chat-only row, a framed entry with no images',
       entry: noticeEntry('u1', 'tests pass'),
-      hides: true,
+      chatOnly: true,
       expected: null,
     },
     {
-      given: 'hiding, a framed entry with images',
+      given: 'chat-only row, a framed entry with images',
       entry: noticeEntry('u1', 'tests pass', { images: [IMAGE] }),
-      hides: true,
+      chatOnly: true,
       expected: userWith('u1', '', { images: [IMAGE] }),
     },
     {
-      given: "hiding, a noticed prefix then the user's text",
+      given: "chat-only row, a noticed prefix then the user's text",
       entry: userText('u1', `${frameNotice(RESULT, 'tests pass')}\n\nship it`),
-      hides: true,
+      chatOnly: true,
       expected: userText('u1', 'ship it'),
     },
     {
-      given: 'hiding, a framed entry as a history read at app start builds it',
+      given:
+        'chat-only row, a framed entry as a history read at app start builds it',
       entry: noticeEntry('history-3', 'tests pass'),
-      hides: true,
+      chatOnly: true,
       expected: null,
     },
     {
-      given: 'hiding, an assistant entry',
+      given: 'chat-only row, an assistant entry',
       entry: assistant('done'),
-      hides: true,
+      chatOnly: true,
       expected: assistant('done'),
     },
-  ])('shownEntry_ByRowAndEntry: $given', ({ entry, hides, expected }) => {
-    expect(shownEntry(entry, hides)).toEqual(expected);
+  ])('shownEntry_ByRowAndEntry: $given', ({ entry, chatOnly, expected }) => {
+    expect(shownEntry(entry, chatOnly)).toEqual(expected);
   });
 
   // Breaks if a turn notices alone started draws its steps, reply or end on a chat-only row.

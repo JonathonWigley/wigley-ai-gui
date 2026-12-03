@@ -4,7 +4,7 @@ import type { WorkingInput } from '../layouts/layout';
 import { dockSummary } from './working-turn';
 
 // A chat-only row's compacting mark on its message box: while the session
-// compacts the box takes `chat-box--compacting`, and while the box also holds
+// compacts the box takes `is-compacting`, and while the box also holds
 // no text, its `chat-box-compacting-hint` reads `Compacting… <m:ss>` where the
 // draft starts. A full row draws neither.
 export interface CompactingMark {
@@ -24,7 +24,7 @@ export function createCompactingMark(box: HTMLElement): CompactingMark {
   return {
     show(state, dock, text) {
       const isCompacting = state.chatOnly && state.compaction !== null;
-      box.classList.toggle('chat-box--compacting', isCompacting);
+      box.classList.toggle('is-compacting', isCompacting);
       const time = isCompacting ? dockSummary(dock) : null;
       const isHintShown = time !== null && text === '';
       hint.hidden = !isHintShown;

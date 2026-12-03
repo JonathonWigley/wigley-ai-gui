@@ -2306,7 +2306,7 @@ describe('createChatSessions', () => {
     {
       given: 'a notice turn on a chat-only row',
       text: frameNotice({ from: 'Docs audit', kind: 'stopped' }, 'done'),
-      hides: true,
+      chatOnly: true,
       noticesOnly: true,
       reply: 'noted' as string | null,
       marked: [] as string[],
@@ -2314,7 +2314,7 @@ describe('createChatSessions', () => {
     {
       given: 'a notice turn on a full row',
       text: frameNotice({ from: 'Docs audit', kind: 'stopped' }, 'done'),
-      hides: false,
+      chatOnly: false,
       noticesOnly: true,
       reply: 'noted',
       marked: [ROW_ID],
@@ -2322,16 +2322,16 @@ describe('createChatSessions', () => {
     {
       given: "the user's turn on a chat-only row",
       text: 'go on',
-      hides: true,
+      chatOnly: true,
       noticesOnly: false,
       reply: null,
       marked: [ROW_ID],
     },
   ])(
     'turnFinished_NoticeTurn_ReportsItAndMarksByTheRow ($given)',
-    async ({ text, hides, noticesOnly, reply, marked }) => {
+    async ({ text, chatOnly, noticesOnly, reply, marked }) => {
       const test = await started();
-      test.chat.addChatOnly(() => hides);
+      test.chat.addChatOnly(() => chatOnly);
       test.setFocused(false);
 
       test.activity('working');
@@ -10155,13 +10155,13 @@ describe('createChatSessions notices', () => {
   it.each<{
     given: string;
     act(test: ReturnType<typeof setUp>): void;
-    hides: boolean[];
+    chatOnly: boolean[];
     logged?: string;
   }>([
     {
       given: 'no reader',
       act: startRow,
-      hides: [false],
+      chatOnly: [false],
     },
     {
       given: 'a reader marking the row',
@@ -10169,7 +10169,7 @@ describe('createChatSessions notices', () => {
         startRow(test);
         test.chat.addChatOnly(() => true);
       },
-      hides: [true],
+      chatOnly: [true],
     },
     {
       given: 'a reader that throws',
@@ -10179,7 +10179,7 @@ describe('createChatSessions notices', () => {
           throw new Error('state gone');
         });
       },
-      hides: [false],
+      chatOnly: [false],
       logged: 'chat-only reader threw: state gone',
     },
     {
@@ -10191,7 +10191,7 @@ describe('createChatSessions notices', () => {
         isChatOnly = true;
         handle.changed();
       },
-      hides: [true],
+      chatOnly: [true],
     },
     {
       given: 'dispose',
@@ -10199,7 +10199,7 @@ describe('createChatSessions notices', () => {
         startRow(test);
         test.chat.addChatOnly(() => true).dispose();
       },
-      hides: [false],
+      chatOnly: [false],
     },
     {
       given: 'changed() after dispose',
@@ -10209,7 +10209,7 @@ describe('createChatSessions notices', () => {
         handle.dispose();
         handle.changed();
       },
-      hides: [false],
+      chatOnly: [false],
     },
     {
       given: 'a row opened after the registration',
@@ -10217,7 +10217,7 @@ describe('createChatSessions notices', () => {
         test.chat.addChatOnly(({ rowId }) => rowId === ROW_ID);
         startRow(test);
       },
-      hides: [true],
+      chatOnly: [true],
     },
     {
       given: 'a row restored after the registration',
@@ -10228,7 +10228,7 @@ describe('createChatSessions notices', () => {
           [],
         );
       },
-      hides: [true],
+      chatOnly: [true],
     },
   ])('chatOnly_ReadersAndChanged: $given', async (row) => {
     const test = setUp();
@@ -10236,8 +10236,8 @@ describe('createChatSessions notices', () => {
     row.act(test);
     await flush();
 
-    const hides = test.chat.sessions().map((session) => session.chatOnly);
-    expect(hides).toEqual(row.hides);
+    const chatOnly = test.chat.sessions().map((session) => session.chatOnly);
+    expect(chatOnly).toEqual(row.chatOnly);
     if (row.logged !== undefined) {
       expect(test.logged).toContain(row.logged);
     }

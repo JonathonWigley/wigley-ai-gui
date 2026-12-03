@@ -3,7 +3,6 @@ import {
   INITIATIVE_WAITS_KINDS,
   type Initiative,
   type InitiativeWaits,
-  type InitiativeWaitsKind,
 } from '../contract';
 
 // One ledger `intake ledgers --json` lists: `path` is its `intake.jsonl`, and `managerSession` is null when the

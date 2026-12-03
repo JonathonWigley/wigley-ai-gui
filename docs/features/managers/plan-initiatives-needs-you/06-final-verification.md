@@ -36,7 +36,7 @@ The look sign-off ran at the end of task 03, on the demo samples.
 6. The manager's composer (I68), at the window above with the shell fitted to 2292×1329 at zoom 2 and cropped to
    `.chat-composer`: idle, the box alone (no context line, strip, status line). Run `chat.holdCompactions`, then send
    the manager `fake: compact` (`i`, `type`, `Enter`; without the hold the fake compaction ends in the same tick).
-   While held: the box has `chat-box--compacting` (accent border) and the hint `.chat-box-compacting-hint` reads
+   While held: the box has `is-compacting` (accent border) and the hint `.chat-box-compacting-hint` reads
    `Compacting… 0:<ss>`; a second capture a second or more later shows the time moved on; `type x` hides the hint
    and keeps the border. `query` the manager card: `.managers-card-line` text starts `compacting`, a
    `managers-card-state--compacting` span is there, and no usage row line draws under the card. Then

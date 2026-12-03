@@ -237,4 +237,5 @@ Review base: d9f7d43ff
 - 05: ai repo needed no doc commit (README already matched); task 01 landed on ai main via wigley-push, rebased to 91c90c33b · group 05
 - Log scan: typecheck clean; lint fails check-styles on raw px in chat.css .chat-box-compacting-hint (6px, 4px, task 07) — handed to review as a determined finding; oxlint warnings all pre-existing; oxfmt clean.
 ### Review rounds
+- Round 1 (implementation review, head e8351628a): NEEDS FIXES — 0 Critical, 3 Important (1 open: chat-only drops agent strip/build offer → Work Harness Q1), 15 Minor; report scratchpad/review-e8351628a.md
 ### Test gate

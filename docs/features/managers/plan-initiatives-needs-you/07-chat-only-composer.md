@@ -48,7 +48,7 @@ Decisions:
   today.
 - The compacting mark is the user's pick (option 2, Work Harness #5386), on a chat-only row only, while
   `tab.state.compaction` is set:
-  - the box (`boxElement`, `chat-view.ts` `createTab`, class `chat-box`) takes the class `chat-box--compacting`, whose
+  - the box (`boxElement`, `chat-view.ts` `createTab`, class `chat-box`) takes the class `is-compacting`, whose
     `chat.css` rule sets `border-color: var(--wg-accent)`, also under `:focus-within` (the focus rule
     `.ui-input.chat-box:focus-within` must not win over it). The border is the mark that stays while the user types;
   - a hint element `chat-box-compacting-hint` inside the box, absolutely placed where the draft's first character
@@ -73,9 +73,9 @@ Decisions:
 GIVEN a row a chat-only reader marks WHEN its composer draws THEN it holds the box and no composer part, working line
 or status line, and no part's `build` ran
 GIVEN that row compacting since 42 s ago and an empty box WHEN its composer draws THEN the box has
-`chat-box--compacting` and the hint reads `Compacting… 0:42`; WHEN the user types a character THEN the hint is gone
+`is-compacting` and the hint reads `Compacting… 0:42`; WHEN the user types a character THEN the hint is gone
 and the class stays; WHEN the compaction ends THEN both are gone
-GIVEN a full row compacting WHEN its composer draws THEN the box has no `chat-box--compacting` and no hint
+GIVEN a full row compacting WHEN its composer draws THEN the box has no `is-compacting` and no hint
 GIVEN a manager row untagged WHEN `chatOnly` turns false THEN the composer redraws with every part and the status line
 Tests:
 - `composer-kit.test.ts`: a chat-only row places no contributed part and draws no status line or working line, and no

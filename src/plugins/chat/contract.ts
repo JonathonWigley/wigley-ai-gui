@@ -957,10 +957,10 @@ export interface ChatMainExports {
     read: (row: { rowId: string }) => SendPrefix | null,
   ): Disposable;
   // A row is chat-only (`ChatSessionInfo.chatOnly`: no notices, a bare
-  // composer) while any reader still registered returns true for it. Chat asks at the row's open, at each
-  // registration, at a handle's `changed()` and at its `dispose`; `changed()`
-  // after `dispose` does nothing. A reader that throws is logged and counts as
-  // false.
+  // composer) while any reader still registered returns true for it. Chat asks
+  // at the row's open, at each registration, at a handle's `changed()` and at
+  // its `dispose`; `changed()` after `dispose` does nothing. A reader that
+  // throws is logged and counts as false.
   addChatOnly(read: (row: { rowId: string }) => boolean): ChatOnlyHandle;
   // Tells chat the sender owes the row `notice` through a send prefix:
   // `noticeSent` fires now. Logs and does nothing for a session chat does not

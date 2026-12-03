@@ -517,7 +517,7 @@ export function mountChatView(deps: ChatViewDeps): ChatTabs {
       tab.placedReturned.add(id);
     }
     // `tabs` holds a tab once `createTab` mounted its box.
-    const session = sessionOf(tab, tab.box!, deps.composerParts);
+    const session = sessionOf(tab, tab.box!);
     placeReturned(
       { tabs: view, channel, log, isStopped: () => isDisposed },
       session,
@@ -788,9 +788,7 @@ export function mountChatView(deps: ChatViewDeps): ChatTabs {
   };
 
   const asSession = (tab: HeldTab | undefined): ChatSession | undefined =>
-    tab === undefined || tab.box === null
-      ? undefined
-      : sessionOf(tab, tab.box, deps.composerParts);
+    tab === undefined || tab.box === null ? undefined : sessionOf(tab, tab.box);
 
   const view: ChatTabs = {
     hub,
@@ -1192,17 +1190,10 @@ function askHistory(
     });
 }
 
-// The commands' view of a held tab, reading its state live; `enterStop`
-// offers the cursor to the composer parts held now, none on a chat-only row,
-// which draws none.
-function sessionOf(
-  tab: HeldTab,
-  box: TextEditor,
-  composerParts: Pick<PartStore<ChatComposerPart>, 'parts'>,
-): ChatSession {
+// The commands' view of a held tab, reading its state live.
+function sessionOf(tab: HeldTab, box: TextEditor): ChatSession {
   return {
-    enterStop: () =>
-      tab.stop.offer(tab.state.chatOnly ? [] : composerParts.parts()),
+    enterStop: () => tab.stop.offer(tab.composer.placedParts()),
     sessionId: tab.sessionId,
     name: tab.name,
     get state() {

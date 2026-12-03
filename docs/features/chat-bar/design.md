@@ -198,6 +198,8 @@ The sidebar's working line (shown while a session runs a subagent or task) and t
   hub is not visible, the composer's activity line shows the same time and state (`1:05 Working…`), or the finished line
   with its counts once the turn ends (`Done · 1m 05s · $0.57 · Bash 6 · Read 2`). While the hub is visible, the transcript's turn line shows that time and state under the last
   entry, ahead of any pending rows, and hides once the turn ends. All of them read one dock, so they cannot disagree.
+  A chat-only row's composer has no activity line, so while its hub is not visible no line shows the turn, and a
+  compaction shows only as the box's compacting mark (§ The composer, top to bottom).
   CSS alone picks which line shows, so no code measures the Chat tab.
 - **The transcript shows messages and turn dividers:** the default chat layout sets `activityInTranscript` to `false`,
   so the activity lines and their steps leave the transcript and the entry cursor. A user layout that sets it `true`

@@ -1148,15 +1148,22 @@ describe('mountChatView chat-only rows', () => {
     vi.unstubAllGlobals();
   });
 
-  // Breaks if a tag or untag leaves the composer as last drawn.
+  // Breaks if a tag or untag leaves the composer as last drawn, or `enterStop` offers a part the composer did not place.
   it('chatOnly_Change_RedrawsTheComposer', () => {
     const view = mounted();
-    view.composerParts.add({ id: 'strip', order: 10, build: () => ({}) });
+    view.composerParts.add({
+      id: 'strip',
+      order: 10,
+      build: () => ({}),
+      stop: { enter: () => true, leave: () => undefined },
+    });
     view.pageLoad([stateOf([], { running: true })]);
     const root = view.tab.element as FakeElement;
+    const session = () => view.view.session('row-1') as ChatSession;
     const drawn = () => ({
       parts: findAll(root, 'chat-composer-part').length,
       statusLines: findAll(root, 'chat-status-line').length,
+      stop: session().enterStop(),
     });
 
     const full = drawn();
@@ -1166,9 +1173,9 @@ describe('mountChatView chat-only rows', () => {
     const untagged = drawn();
 
     expect({ full, chatOnly, untagged }).toEqual({
-      full: { parts: 1, statusLines: 1 },
-      chatOnly: { parts: 0, statusLines: 0 },
-      untagged: { parts: 1, statusLines: 1 },
+      full: { parts: 1, statusLines: 1, stop: 'strip' },
+      chatOnly: { parts: 0, statusLines: 0, stop: null },
+      untagged: { parts: 1, statusLines: 1, stop: 'strip' },
     });
   });
 
@@ -1180,7 +1187,7 @@ describe('mountChatView chat-only rows', () => {
   };
 
   // Breaks if the mark shows on a full row, stays past the compaction, keeps the hint over a draft or after it is
-  // cleared, or its time does not tick.
+  // cleared, misses a row tagged mid-compaction, or its time does not tick.
   it.each<{
     case: string;
     chatOnly: boolean;
@@ -1236,6 +1243,13 @@ describe('mountChatView chat-only rows', () => {
       marked: false,
       hint: null,
     },
+    {
+      case: 'FullRowTaggedChatOnly_MarksAndReadsTheTime',
+      chatOnly: false,
+      act: (view) => view.setInfo('row-1', { chatOnly: true }),
+      marked: true,
+      hint: 'Compacting… 0:42',
+    },
   ])('compactingMark_$case', ({ chatOnly, act, marked, hint }) => {
     const view = mounted();
     view.clockNow.value = NOW;
@@ -1249,7 +1263,7 @@ describe('mountChatView chat-only rows', () => {
     const [box] = findAll(root, 'chat-box');
     const [shownHint] = findAll(root, 'chat-box-compacting-hint');
     expect({
-      marked: box.classList.contains('chat-box--compacting'),
+      marked: box.classList.contains('is-compacting'),
       hint: shownHint.hidden ? null : shownHint.textContent,
     }).toEqual({ marked, hint });
   });
