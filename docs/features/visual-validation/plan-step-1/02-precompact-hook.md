@@ -1,6 +1,6 @@
 # 02 — PreCompact steering hook
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · follows the hook pattern of `agent-plugin/scripts/ask-user-question/hook.py`, no seam another task consumes
 Wave: 1 · Depends on: none

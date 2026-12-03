@@ -1,6 +1,6 @@
 # 04 — Worker note: a true line on what a manager does with a form
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · a copy change in `src/plugins/managers/main/worker-note.ts` with its test rows, no new seam
 Wave: 1 · Depends on: none

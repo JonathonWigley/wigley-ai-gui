@@ -1,6 +1,6 @@
 # 03 — Critic verdict record
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · a new command-line script with a join over the saved round files; no existing script to copy
 Wave: 1 · Depends on: none

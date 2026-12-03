@@ -1,6 +1,6 @@
 # 01 — Look checks module for the ask_round hook
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · a new module with several rules and the `denial` contract that 06 consumes
 Wave: 1 · Depends on: none

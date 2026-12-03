@@ -1,6 +1,6 @@
 # 05 — capture.py crop
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · follows `still_argv` and `Media.extract_still` in `capturelib/media.py` and the `render-prefab` subcommand wiring in `capture.py`
 Wave: 1 · Depends on: none

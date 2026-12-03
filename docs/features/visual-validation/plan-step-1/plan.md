@@ -154,10 +154,11 @@ Critical path: 01 → 06 → 08
 
 ## Run log
 
-Review base: <sha, written by wigley:make at preflight>
+Review base: 51c1caf4
 
 ### Groups
 ### Contract changes
 ### Rulings
+- Review bases: wigley-ai-gui 51c1caf4 (plan/visual-validation rebased onto local main 62436bc9), ai a837e7a30 (rebased onto local main d71e1ab27), ngp origin/main 6fed1c27; research-recall is not merged yet: its branch sits on an old base and conflicts in 4 files, so wave 1 runs on main and wave 2 (06) waits for recall to land on main — origin fetch refused (SSH agent), local refs used — main agent
 ### Review rounds
 ### Test gate
