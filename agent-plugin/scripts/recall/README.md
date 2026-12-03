@@ -47,7 +47,8 @@ subagent does not send forms.
 The session's state is a JSON file per session id in the system temp folder (`<tempdir>/auri-recall/<session id>.json`)
 holding `shown`, the finding ids shown, and `denied`, the headings denied. A lost or unreadable file reads as empty
 and only means a form may stop once more. A hook input whose `session_id` is missing or is not a plain file name
-(letters, digits, `_`, `-`) keeps no state.
+(letters, digits, `_`, `-`) keeps no state, so the hook never denies it: a denial that cannot be remembered would repeat
+on every resend. The state file is written to a temporary file in the same folder and renamed into place.
 
 ## Failing open
 

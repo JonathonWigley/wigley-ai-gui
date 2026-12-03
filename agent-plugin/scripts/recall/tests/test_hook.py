@@ -194,8 +194,12 @@ class MainTests(unittest.TestCase):
         many_questions = {f"q{index}": long_hits(f"R{index}", question_sized) for index in range(1, 4)}
         # One cite line fits and two do not.
         one_question = {"q1": long_hits("R1", hook.CONTEXT_CAP // 2)}
+        # The first question alone passes the cap and a second one follows.
+        first_over_cap = {"q1": long_hits("R1", hook.CONTEXT_CAP // 2), "q2": [finding("R2.1")]}
+        both_cut = f"… {hook.PER_QUESTION - 1} more findings cut\n… 1 more questions cut"
         rows = [
             ("questions pass the cap", many_questions, "… 2 more questions cut", "q2"),
+            ("first question and later questions pass the cap", first_over_cap, both_cut, "q2"),
             ("one question passes the cap", one_question, f"… {hook.PER_QUESTION - 1} more findings cut", "q1"),
         ]
         for name, outcomes, trailer, cut_title in rows:
@@ -223,12 +227,19 @@ class MainTests(unittest.TestCase):
                 self.run_hook(form("q1", "q2", session=name.replace(" ", "-")), search, clock=clock)
                 self.assertEqual(search.calls, expected_calls)
 
-    def test_main_bad_session_id_keeps_no_state(self):
-        output = self.run_hook(form("q", session="../escape"), FakeSearch({"q": [finding("R1.1")]}))
+    def test_main_without_a_usable_session_id_keeps_no_state_and_never_denies(self):
+        for session in ("../escape", None, ""):
+            with self.subTest(repr(session)):
+                hook_input = form("q")
+                if session is None:
+                    del hook_input["session_id"]
+                else:
+                    hook_input["session_id"] = session
+                output = self.run_hook(hook_input, FakeSearch({"q": [finding("R1.1")]}))
 
-        self.assertNotEqual(output, "")
-        self.assertEqual([path for path in self.root.rglob("*") if path.suffix == ".json"], [])
-        self.assertFalse(os.path.exists(self.state_dir))
+                self.assertEqual(output, "")
+                self.assertEqual([path for path in self.root.rglob("*") if path.suffix == ".json"], [])
+                self.assertFalse(os.path.exists(self.state_dir))
 
 
 if __name__ == "__main__":

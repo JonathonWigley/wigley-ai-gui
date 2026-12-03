@@ -1,10 +1,4 @@
-"""The ask_round recall hook: searches the research store once per form question with `research search` and denies the
-call once when current findings match that this session has not been shown, listing each question's cite lines, so the
-agent settles or cites them before the form opens. It never denies one form heading twice, and keeps the finding ids
-shown and the headings denied in a JSON file per session id under the system temp folder. It prints one JSON line or
-nothing, and always exits 0; a subagent's call, a form with no questions, a session with no `research` on PATH, a
-search that fails or runs late, and any error get nothing. Standard library only.
-"""
+"""The ask_round recall hook: denies a form once when its questions match new research findings; see README.md."""
 
 from __future__ import annotations
 
@@ -69,9 +63,12 @@ def _hook_output(stdin, env, run_search, state_dir: Path | None, clock) -> dict 
     if research_path is None:
         return None
     state_file = _state_file(state_dir, hook_input.get("session_id"))
+    if state_file is None:
+        return None
     state = _read_state(state_file)
     heading = tool_input.get("heading")
-    if heading and heading in state["denied"]:
+    heading_already_denied = bool(heading) and heading in state["denied"]
+    if heading_already_denied:
         return None
 
     sections = _sections_with_new_hits(questions, research_path, run_search, set(state["shown"]), start, clock)
@@ -142,8 +139,7 @@ def _kept_hits(hits: list) -> list[dict]:
 
 
 def _reason(sections: list[tuple[int, str, list[dict]]]) -> tuple[str, list[str]]:
-    """The deny reason within CONTEXT_CAP and the finding ids its cite lines print: whole questions dropped from the
-    end when the reason would pass the cap, then the first question's cite lines when it alone still does."""
+    """The deny reason within CONTEXT_CAP and the finding ids its cite lines print."""
     for kept_count in range(len(sections), 0, -1):
         kept = sections[:kept_count]
         reason = _render(kept, questions_cut=len(sections) - kept_count, findings_cut=0)
@@ -151,11 +147,15 @@ def _reason(sections: list[tuple[int, str, list[dict]]]) -> tuple[str, list[str]
             return reason, [hit["id"] for _, _, hits in kept for hit in hits]
     number, title, hits = sections[0]
     hit_count = len(hits) - 1
-    while hit_count > 0 and len(_render([(number, title, hits[:hit_count])], len(sections) - 1,
-                                        len(hits) - hit_count)) > CONTEXT_CAP:
+    while hit_count > 0 and _first_question_over_cap(number, title, hits, hit_count, len(sections) - 1):
         hit_count -= 1
     reason = _render([(number, title, hits[:hit_count])], len(sections) - 1, len(hits) - hit_count)
     return reason, [hit["id"] for hit in hits[:hit_count]]
+
+
+def _first_question_over_cap(number: int, title: str, hits: list[dict], hit_count: int, questions_cut: int) -> bool:
+    reason = _render([(number, title, hits[:hit_count])], questions_cut, len(hits) - hit_count)
+    return len(reason) > CONTEXT_CAP
 
 
 def _render(sections: list[tuple[int, str, list[dict]]], questions_cut: int, findings_cut: int) -> str:
@@ -173,17 +173,15 @@ def _render(sections: list[tuple[int, str, list[dict]]], questions_cut: int, fin
 
 
 def _state_file(state_dir: Path | None, session_id) -> Path | None:
-    """`<state_dir>/<session id>.json`, or None for a session id that is not a plain file name."""
+    """`<state_dir>/<session id>.json`, or None for a missing session id or one that is not a plain file name."""
     if not isinstance(session_id, str) or not SESSION_ID.fullmatch(session_id):
         return None
     folder = state_dir if state_dir is not None else Path(tempfile.gettempdir()) / "auri-recall"
     return folder / f"{session_id}.json"
 
 
-def _read_state(state_file: Path | None) -> dict:
+def _read_state(state_file: Path) -> dict:
     """The session's shown finding ids and denied headings; empty when there is no file or it cannot be read."""
-    if state_file is None:
-        return {"shown": [], "denied": []}
     try:
         state = json.loads(state_file.read_text(encoding="utf-8"))
         return {"shown": list(state["shown"]), "denied": list(state["denied"])}
@@ -191,11 +189,12 @@ def _read_state(state_file: Path | None) -> dict:
         return {"shown": [], "denied": []}
 
 
-def _write_state(state_file: Path | None, state: dict) -> None:
-    if state_file is None:
-        return
+def _write_state(state_file: Path, state: dict) -> None:
     state_file.parent.mkdir(parents=True, exist_ok=True)
-    state_file.write_text(json.dumps(state), encoding="utf-8")
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=state_file.parent, suffix=".tmp",
+                                     delete=False) as temp:
+        temp.write(json.dumps(state))
+    os.replace(temp.name, state_file)
 
 
 if __name__ == "__main__":
