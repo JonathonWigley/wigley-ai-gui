@@ -7,12 +7,9 @@ describe('coreDefaultSettings', () => {
     'unity-pool',
     'agent-skills',
     'context-sources',
-  ])(
-    'coreDefaultSettings_PluginsDisabled_Holds: %s',
-    (plugin) => {
-      expect(coreDefaultSettings().plugins.disabled).toContain(plugin);
-    },
-  );
+  ])('coreDefaultSettings_PluginsDisabled_Holds: %s', (plugin) => {
+    expect(coreDefaultSettings().plugins.disabled).toContain(plugin);
+  });
 
   // A non-empty default makes the merge check each user group against the
   // default's element, and the bar stops following plugin places out of the box.
