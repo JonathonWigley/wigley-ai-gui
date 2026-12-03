@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.40.0 — 2026-12-03
+
 ### Changed
 
 - A manager never fills an answer in a worker's form that reaches you: `answer_round` now answers every item or none, and a manager that leaves items to you passes its picks as recommendations, so every answer filled in your form is your own.
