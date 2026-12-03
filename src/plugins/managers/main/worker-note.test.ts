@@ -24,11 +24,12 @@ describe('workerNote', () => {
     expect(fixedNote).not.toContain('Rules from');
   });
 
-  // Breaks if a later edit puts back the claim that a manager sends a form back: no manager tool does.
-  it('workerNote_FormLine: states what the manager does with a form, without claiming a send back', () => {
+  // Breaks if the note stops telling a worker how a manager sends a look sign-off back, or how to mark one.
+  it('workerNote_FormLine: names send_back_round and the look field', () => {
     const note = workerNote({ title: 'Docs', rowId: 'row-m', rules: '' });
 
-    expect(note).toContain('send-back choice');
-    expect(note).not.toContain('send them back');
+    expect(note).toContain('send_back_round');
+    expect(note).toContain('outcome "rework"');
+    expect(note).toContain('look: { sign_off');
   });
 });

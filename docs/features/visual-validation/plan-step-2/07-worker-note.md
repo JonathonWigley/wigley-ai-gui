@@ -1,6 +1,6 @@
 # 07 — Worker note and the ai skill line
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: standard · a text change in `worker-note.ts` and its existing test, and one skill line
 Wave: 1 · Depends on: none

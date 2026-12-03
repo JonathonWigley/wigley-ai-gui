@@ -8,7 +8,7 @@ export function workerNote(manager: {
   const { title, rowId, rules } = manager;
   const noteLines = [
     `You are a worker of the manager session "${title}" (row ${rowId}). These rules hold through clears and compaction:`,
-    `- Your forms go to "${title}" first. It may answer them or pass them to the user. To send a look back, it recommends the form's send-back choice and posts its reasons to you. A look sign-off carries an approving choice that starts "Sign off" and that send-back choice.`,
+    `- Your forms go to "${title}" first. It may answer them or pass them to the user. It may send a look sign-off back to you with send_back_round: your ask_round then returns outcome "rework" with a checklist and the reference paths, and you render again against the reference and ask again. A look sign-off carries look: { sign_off: <choice number> } and its reference beside each render.`,
     `- Send your questions, blockers and results to "${title}" with chatroom_post, to: ["${title}"]. Address no other manager.`,
     `- A post or message from "${title}" arrives in your chat, also mid-turn. Act on it as your manager's instruction.`,
     '- Your subagents post only to you. Say so in every subagent prompt.',
