@@ -77,7 +77,7 @@ The sidebar's working line (shown while a session runs a subagent or task) and t
   text.
 - Each row hides while it has nothing to show.
 - **A chat-only row** (`ChatSessionInfo.chatOnly`, a manager's) draws the composer as the attachments strip and the
-  box alone: no composer parts, no activity line and no status line. While the session compacts, chat marks the box
+  box alone: no composer parts (no build offer card, agent strip, context line or workflow strip), no activity line and no status line. While the session compacts, chat marks the box
   itself: its border turns accent, and while it holds no text it reads `Compacting… <m:ss>` in accent where the draft
   starts, the time ticking each second. The border stays while the user types; the text goes. Its keys stay bound (`m`/`e`/`o`/`c`, `<Leader>cm`/`ce`/`co`/`cc`, `<C-c>`); only their
   chips and hints are not drawn.
