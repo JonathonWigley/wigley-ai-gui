@@ -31,3 +31,18 @@ export function withTakenIn(
     itemIndex === index ? { ...item, takenIn: true } : item,
   );
 }
+
+// `list` with `reply` on its newest item of id `noticeId`; `list` itself when it has none.
+export function withReply(
+  list: readonly ManagerNotification[],
+  noticeId: string,
+  reply: string,
+): readonly ManagerNotification[] {
+  const index = list.findIndex((item) => item.id === noticeId);
+  if (index === -1) {
+    return list;
+  }
+  return list.map((item, itemIndex) =>
+    itemIndex === index ? { ...item, reply } : item,
+  );
+}

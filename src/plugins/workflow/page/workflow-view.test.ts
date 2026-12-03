@@ -1095,6 +1095,26 @@ describe('workflow view on a base', () => {
     expect(pane.children).toHaveLength(0);
     expect(section.summaries.at(-1)).toBeNull();
   });
+
+  // Breaks: a manager's own Checklist drawn above its Initiatives, which the
+  // user does not want on a manager.
+  it('sidePane_BaseOverARunWithAList_DrawsNoSection', () => {
+    const { view, put, small } = setUpBase();
+    const pane = new FakeElement('div');
+    const section = recordingSection();
+    view.sidePartFor(small.workflow).build(asHtml(pane), 'a', section);
+
+    put(
+      flowOf('small', {
+        base: MANAGING,
+        checklist: [{ text: 'a', done: false }],
+      }),
+    );
+
+    expect(small.sidePanes).toHaveLength(0);
+    expect(pane.children).toHaveLength(0);
+    expect(section.summaries.at(-1)).toBeNull();
+  });
 });
 
 describe('workflow kit', () => {

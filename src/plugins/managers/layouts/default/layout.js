@@ -132,6 +132,11 @@ const layout = {
       if (message.text !== '') {
         kit.el(item, 'div', 'managers-worker-chat-bubble', message.text);
       }
+      if (message.reply !== null) {
+        const reply = kit.el(item, 'div', 'managers-worker-chat-reply');
+        kit.el(reply, 'span', 'managers-worker-chat-reply-label', 'manager');
+        kit.el(reply, 'span', 'managers-worker-chat-reply-text', message.reply);
+      }
       if (message.id === input.lastTakenIn) {
         kit.el(
           element,

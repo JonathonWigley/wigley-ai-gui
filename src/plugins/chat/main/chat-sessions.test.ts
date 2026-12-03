@@ -71,6 +71,7 @@ import {
   type SessionCompaction,
 } from '../contract';
 import { MAX_IMAGE_BASE64 } from '../image-rules';
+import { frameNotice } from '../notice-frame';
 import {
   ARCHIVED_SESSIONS_FILE,
   createArchivedSessions,
@@ -2302,6 +2303,54 @@ describe('createChatSessions', () => {
 
     expect(test.marked).toEqual([ROW_ID]);
   });
+
+  // Breaks if a turn notices alone started is not reported as such, or still marks a row that hides notices.
+  it.each([
+    {
+      given: 'a notice turn on a row that hides notices',
+      text: frameNotice({ from: 'Docs audit', kind: 'stopped' }, 'done'),
+      hides: true,
+      noticesOnly: true,
+      reply: 'noted' as string | null,
+      marked: [] as string[],
+    },
+    {
+      given: 'a notice turn on a row that shows notices',
+      text: frameNotice({ from: 'Docs audit', kind: 'stopped' }, 'done'),
+      hides: false,
+      noticesOnly: true,
+      reply: 'noted',
+      marked: [ROW_ID],
+    },
+    {
+      given: "the user's turn on a row that hides notices",
+      text: 'go on',
+      hides: true,
+      noticesOnly: false,
+      reply: null,
+      marked: [ROW_ID],
+    },
+  ])(
+    'turnFinished_NoticeTurn_ReportsItAndMarksByTheRow ($given)',
+    async ({ text, hides, noticesOnly, reply, marked }) => {
+      const test = await started();
+      test.chat.addNoticeHiding(() => hides);
+      test.setFocused(false);
+
+      test.activity('working');
+      test.process.events.entry(userEntry('u1', text));
+      test.process.events.entry(assistant('a1', 'noted'));
+      test.activity('idle');
+
+      expect({
+        ends: emittedOf(test, 'turnFinished').map((event) => [
+          event.noticesOnly,
+          event.noticeTurnReply,
+        ]),
+        marked: test.marked,
+      }).toEqual({ ends: [[noticesOnly, reply]], marked });
+    },
+  );
 
   it.each([
     { label: null, text: 'Turn finished in app' },
@@ -11044,7 +11093,14 @@ describe('createChatSessions message and turn events', () => {
     stopped = false,
   ) => ({
     event: 'turnFinished',
-    data: { sessionId: ROW_ID, how, turn, stopped },
+    data: {
+      sessionId: ROW_ID,
+      how,
+      turn,
+      stopped,
+      noticesOnly: false,
+      noticeTurnReply: null,
+    },
     activity: 'idle',
     activeTime,
   });
@@ -11253,6 +11309,8 @@ describe('createChatSessions message and turn events', () => {
         how: 'idle',
         turn: 1,
         stopped: false,
+        noticesOnly: false,
+        noticeTurnReply: null,
       },
     ]);
   });

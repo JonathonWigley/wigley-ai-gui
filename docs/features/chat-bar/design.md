@@ -89,8 +89,8 @@ The sidebar's working line (shown while a session runs a subagent or task) and t
       ▾ Plan         5/7      workflow: the side pane (`workflow/design.md` § Where it draws); Checklist for Small and Medium
       ▾ Initiatives  4 open   managers: a manager's open asks and their workers, on a manager's session only
       ▸ Worker chat  1 not taken in   managers: what reached a manager as a chat, folded by default, on a manager's session only
-      ▾ Skills       4        agent-skills: each skill the main agent started
-      ▾ Context  128k · 13%   context-sources: where the main agent's context comes from
+      ▾ Skills       4        agent-skills: each skill the main agent started (off by default)
+      ▾ Context  128k · 13%   context-sources: where the main agent's context comes from (off by default)
 ```
 
 - **A side part** declares a `title` and an `order`. Chat sorts the sections by `order` and draws each one's frame
@@ -235,7 +235,8 @@ Only the Claude adapter knows Claude's shapes, so it alone fills these into agen
 ## Optional plugins
 
 - The core setting `plugins.disabled` lists plugin ids the plugin host does not run. Its default lists
-  `agent-lines`, `usage-tab-line` and `docs-session-tab`. Settings mode shows it as the Plugins section, one switch per plugin.
+  `agent-lines`, `agent-skills`, `context-sources`, `usage-tab-line`, `docs-session-tab` and `unity-pool`, so the hub's
+  Skills and Context sections are off until the user switches them on. Settings mode shows it as the Plugins section, one switch per plugin.
 - Turning a plugin off or on takes effect at once, for both its parts, through the switch in main
   (`docs/features/plugin-framework/design.md` § Hot reload (Wave 4)). Main serves the applied list as
   `plugins.disabled`, without a disabled plugin's commands, binds and key scopes, and the page runs the parts that applied list

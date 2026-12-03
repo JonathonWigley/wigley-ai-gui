@@ -146,11 +146,11 @@ export interface AgentFormHolds<Form, Body> {
   heldForm(formId: string): HeldAgentForm<Form> | null;
   // Saves `review`, unless null, in the held form's file, then shows the held
   // form as `form` where its route says now, or in its owner with no route,
-  // with `draft`, or the draft it opened with when that is null.
+  // with the draft it opened with. A reviewer never fills an answer in: a
+  // filled answer in the user's form is always the user's own.
   present(
     formId: string,
     form: Form,
-    draft: Body | null,
     review: AgentFormReview | null,
   ): 'shown' | 'not-held';
   // Saves `review` in the held form's file, then ends the held form submitted

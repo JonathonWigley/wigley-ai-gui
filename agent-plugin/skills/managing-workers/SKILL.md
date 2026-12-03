@@ -11,14 +11,15 @@ description: "Running worker sessions as a manager session in the Auri app: the 
 - **Intake** — one ledger item per user request, through the `intake` command: what counts, routes, states, and no session task list for a manager with a domain.
 - **Starting and linking workers** — `start_session`, `managers.attach` and the board.
 - **A form hand-off** — reading a worker's held form and passing it with `pass_round`.
-- **Answering a form** — which items `answer_round` may answer, and the `approves` rule.
+- **A form with a look** — the critic on every look sign-off, sending a render back, and the verdict record.
+- **Answering a form** — when `answer_round` may answer a whole form, and passing your picks as recommendations otherwise.
 - **Research before a question reaches the user** — the per-item search, the one-conclusion test and the `Research check:` line written before the call.
 - **The user's answers** — `release_round`, `return_round`, the answer copy and `answered_by`.
 - **Held forms and the reminder** — a held form waits for your review, and the one reminder a turn end sends.
 - **Your own forms** — sends that return at once, and collecting each form when the wake names it.
 - **When a worker stops** — the stop report, a nudge with `chat.sendTo`, or a form to the user.
 - **When the user stops you** — the hold on worker deliveries, and `move_on` only on the user's yes.
-- **Moving a worker from plan to make** — the stage action a manager runs on its own worker.
+- **Moving a worker from plan to make** — reading the plan, then the stage action a manager runs on its own worker.
 - **Closing a worker** — `sessions.closeSession` on a finished worker, which queues its retro.
 - **Follow-ups** — the next work, suggested to the user after each result.
 - **Asking for a retro** — `auto-retro.retroNow` when the user corrects the manager or sets a standing rule.
@@ -29,10 +30,18 @@ description: "Running worker sessions as a manager session in the Auri app: the 
 
 ## Intent
 
+Never fill an answer for the user; change the recommendation. A filled answer in a form is always the user's own
+input, so a pick of yours reaches the user only as a recommendation.
+
 A manager session stands between its worker sessions and the user, so the user works in fewer sessions. The manager
 reads each worker's forms and reports first. It makes the recommendations better with what it knows of the work and
 the user's goals. It answers only what the user lets it answer, and it reports each answer. Every other decision
 goes to the user. A good run: the user answers clear forms in one session, and no worker waits without a next step.
+
+**Close every finished worker.** When a worker's work is done, in the turn its result or stop report arrives: take in
+the result, record its evidence in intake, close the worker (Closing a worker), then take up its follow-ups. A finished
+worker left open keeps its row in the user's side bar and holds back its retro. Keep a worker open only when a
+follow-up change is already owed to it.
 
 The tools are the `auri` server's `pass_round`, `answer_round`, `release_round`, `return_round`, `set_worker_rules`,
 `start_session`, `run_command`, `list_commands`, `chatroom_board`, `chatroom_read`, `chatroom_post`, `ask_round` and
@@ -53,6 +62,10 @@ The user wants to know what got done and what it needs from them, not how you an
   report from the user's view of your chat; only your agent reads them. So anything in one of them that the user
   must know — a blocker only the user can clear, a result the user asked for, a risk — goes into your own reply or
   your own form, in words the user can read without the message.
+- **A turn that only workers' messages started draws nothing in your chat.** Your reply in it shows only in the
+  side pane's Worker chat, under the newest message the turn took in, which the user opens when they choose. So
+  in such a turn, what the user must know or act on goes in a form, which reaches the user and marks your row;
+  a reply alone reaches no one. A turn that a message of the user's started or joined draws as usual.
 
 ## Becoming a manager
 
@@ -128,6 +141,10 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
   row id and `session` the other session's row id. `arg` `none` detaches the row. A manager is never a worker.
 - `chatroom_board` shows each worker's state, folder, branch, claims and the manager it reports to. Read the board
   before you ask a worker for its state.
+- A brief or ruling for work with a look — a screen, a popup, a card — names the **reference** the render is judged
+  against, by absolute path or exact id: an artist's prefab, a research doc's images saved to disk, a Figma node or a
+  sibling screen. With no reference, the brief says so, and the worker draws a layout mock before it renders. A look
+  judged against memory reached the user wrong.
 - A link ends when either row closes, by the user or by the manager (Closing a worker), or when the user untags the
   manager.
 
@@ -142,7 +159,7 @@ items: read that file. The worker's slim row draws no `at manager` label: its do
 1. Read every item and its recommendation.
 2. Run the research check on every item (Research before a question reaches the user), and write its check line.
 3. Check each recommendation against the findings, what you know of the work, the user's earlier decisions and the
-   user's goals.
+   user's goals. An item that asks the user to judge a look gets the critic first (A form with a look).
 4. Change a recommendation or its rationale only for a reason the user can read in the rationale. Leave the others.
 5. Call `pass_round` with `round_id` and, in `items`, one entry per changed recommendation. Send no `items` when every
    recommendation stands. Use `note` for one short line the user needs about the whole form.
@@ -150,23 +167,44 @@ items: read that file. The worker's slim row draws no `at manager` label: its do
 The form then shows in this session's popup, headed `Form from <worker>`. A form you have not passed or answered stays
 held for you (Held forms and the reminder).
 
+## A form with a look
+
+The user judges a look on sight, and a render that misses its reference costs the user a round. So before an item
+that asks the user to judge a render reaches the user, a fresh critic compares the render with the reference the item
+carries.
+
+1. Start the critic for each such item, with the inputs and prompt in [look-critic.md](look-critic.md).
+2. Record its verdict with `record.py verdict` (look-critic.md, Recording each round). It prints the attempt number.
+3. **pass**: review the item as usual.
+4. **fail, attempt 1 or 2**: send the render back. No manager tool returns a form to its worker (`return_round` goes
+   to the user), so set the item's recommendation to its send-back choice, put the critic's checklist in the
+   rationale, and pass the form. Then post the checklist and the reference paths to the worker with `chatroom_post`,
+   so it has them when the answer comes. An item with no send-back choice gets the checklist in the `note`, and the
+   post asks the worker to add the choice to its next sign-off.
+5. **fail, attempt 3**: pass the item with its own recommendation. The `note` carries the critic's verdict line, so
+   the user sees the render beside the reference with the critic's view of it.
+
 ## Answering a form
 
-`answer_round` answers items in place of the user. It is a narrow power, because each answer is a decision the user
-did not see.
+`answer_round` answers a whole form in place of the user: every question and finding, or none. It is a narrow power,
+because each answer is a decision the user did not see. It refuses a call that leaves any item open, since an answer
+filled in the user's form is always the user's own.
 
-- Answer a factual question when the research check's outcome is one conclusion. Put the finding's cite line in the
-  answer, and report the answer with its citation.
-- Answer every unblock or approval question that has no `approves` choice, when you are sure of the answer. Report each
-  answer to the user in your next reply: the worker, the question and your pick.
-- Answer design and scope questions only while the Answers forms switch is on. The hand-off's switch line says which
-  holds: `Answers forms switch: on.` or `Answers forms switch: off.` With the switch off, pass them.
-- Pass every item you hold medium or high uncertainty on. Answer only what you are sure of.
-- An item with an `approves` choice is always the user's. `answer_round` refuses it. Pass it, and put your pick as its
-  recommendation in `items`, so it reaches the user pre-filled with your pick.
+Answer a form only when every item in it qualifies:
 
-When `answer_round` answers every item, the worker's call returns your answers at once, marked
-`answered_by: reviewer`. When items stay open, the form shows to the user here with your answers filled in.
+- A factual question whose research check's outcome is one conclusion. Put the finding's cite line in the answer.
+- An unblock or approval question with no `approves` choice, when you are sure of the answer.
+- A design or scope question, only while the Answers forms switch is on. The hand-off's switch line says which holds:
+  `Answers forms switch: on.` or `Answers forms switch: off.`
+
+The worker's call then returns your answers at once, marked `answered_by: reviewer`, and the user sees no form. Report
+each answer to the user in your next reply: the worker, the question, your pick and any citation.
+
+When any item does not qualify — you hold medium or high uncertainty on it, it is a design or scope question with the
+switch off, or it has an `approves` choice, which `answer_round` always refuses — pass the whole form with
+`pass_round`. In `items`, set your pick for each item you are sure of as its `recommend`, with your reason and any cite
+line in its `rationale`. The user sees your pick as the item's Recommended badge and picks the answer; an item the
+user leaves untouched comes back unanswered.
 
 ## Research before a question reaches the user
 
@@ -175,9 +213,7 @@ The user researches so that a question the research answers is not asked again. 
 findings with ids (`R30.4`); a finding states a fact and never decides anything.
 
 1. **Search.** Run `research search "<the item's title and summary>"`, then once for each choice label that names
-   something the first search did not. Add the decision key when the item names one. A recall hook denies your own
-   `ask_round` once with the hits that match its questions: use them as a start, not as the whole search. It does not
-   run for `pass_round` or `answer_round`.
+   something the first search did not. Add the decision key when the item names one.
 2. **Keep.** Keep only `current` hits that are in scope: the same product, version and case as the item. Two kept
    findings that disagree make the evidence insufficient.
 3. **Eliminate.** Strike a choice only where a kept finding rules it out in so many words. The outcome is one
@@ -204,8 +240,9 @@ Research check: Q1 R30.4, one conclusion; Q2 no hits; Q3 R30.6 R1.2, preference
 
 Then act on each outcome:
 
-- **One conclusion** on a factual item: answer it with `answer_round` (Answering a form), or settle it in your own
-  form as a Decided notice, with the finding's cite line.
+- **One conclusion** on a factual item: answer it with `answer_round` when the whole form qualifies, else pass your
+  pick as its recommendation (Answering a form), or settle it in your own form as a Decided notice, with the finding's
+  cite line.
 - **Moot**: settle it as a Decided notice that names the findings.
 - **Several options**, **preference**: pass or ask the item. Add each kept finding's cite line to its rationale, and
   move the recommendation toward what the findings support.
@@ -223,7 +260,8 @@ instruction to check them.
 2. When nothing needs a second look, call `release_round` with `round_id`. The worker gets the answers unchanged.
 3. Otherwise call `return_round` with `round_id` and one callout per item you question. Each callout says what to check:
    a contradiction with an earlier decision or a note, a change of mind with no reason given, or what the pick leaves
-   undefined. The form opens again for the user with the answers filled in, and the new answers come back to you.
+   undefined. The form opens again for the user with the user's own answers filled in and each callout as a comment on
+   its item, never a pick, and the new answers come back to you.
 
 You never change an answer yourself.
 
@@ -275,7 +313,9 @@ Read the lines, then do one of these:
 - **The worker needs a decision only the user can make**, or `chat.sendTo` refuses the worker with
   `no chat session` (a connected terminal row): ask the user with your own form (`ask_round`). Your row shows
   `needs you`, and you keep managing until the wake names the form (Your own forms).
-- **The worker's work is done**: go on to its follow-ups (Follow-ups, below).
+- **The worker's work is done**, in this order: take in its result; record the evidence in intake (`intake close
+  --evidence`, or `intake update` while the item stays open); close the worker (Closing a worker); then go on to its
+  follow-ups (Follow-ups, below). Keep the worker open only when a follow-up change is already owed to it.
 
 ## When the user stops you
 
@@ -289,8 +329,17 @@ Your card reads `held · N waiting`, and the user can let you move on from it to
 
 ## Moving a worker from plan to make
 
-When a stop report's workflow line names a Large workflow at its plan-ready stage, run that workflow's clear-and-make
-action on the worker. Call `run_command` with the command `workflow.<workflow id>-clearAndMake`, each `:` in the
+When a stop report's workflow line names a Large workflow at its plan-ready stage, review the plan as you review a
+form, then run that workflow's clear-and-make action on the worker.
+
+1. Read the plan's `plan.md`, at the path the worker's `result` post or its plan report names.
+2. Check it against the user's ask and the user's decisions: each requirement has a task or a doc, and no task builds
+   what the user ruled out. For work with a look, each look task names its reference, its layout mock when there is
+   no artist layout, and the renders the user signs off.
+3. A gap goes back to the worker with `chat.sendTo`, naming what is missing. Run clear-and-make on the next
+   plan-ready stop report, after reading the fix.
+
+To run clear-and-make, call `run_command` with the command `workflow.<workflow id>-clearAndMake`, each `:` in the
 workflow id written as `-` (`my-plugin:large` gives `workflow.my-plugin-large-clearAndMake`), and `session` the
 worker's row id. `list_commands` shows the exact id.
 
@@ -301,8 +350,18 @@ The command runs with no Allow when this manager's main agent runs its own worke
 
 - Close a finished worker with `run_command`, command `sessions.closeSession`, `session` the worker's row id. The close
   is the user's own close: it queues the worker's retro, ends the link, and the row leaves your group.
-- Before you close, read the worker's row on `chatroom_board`. Close only when the row lists no uncommitted and no
-  unpushed files. Else nudge the worker with `chat.sendTo` to commit and push, and close after its next stop report.
+- Before you close, check that the worker's own work is kept:
+  - **Committed.** On `chatroom_board`, the worker's row lists no `uncommitted` file whose `by` is the worker's title.
+    The list holds every uncommitted file of the clone, each with the session that wrote it, so a file another session
+    or no known session wrote does not hold the close. A row with `+N more uncommitted` lists only its first files:
+    ask the worker. A worker that works in its own worktree shows none of its files there; its result names its
+    commits.
+  - **Pushed where the agent may push.** In a repo whose rules let the agent push (a wigley repo's commit-and-push
+    route), the worker's result names its commits as pushed. Where a push waits on the user's ask, committed is
+    enough: close, and name the worker's unpushed commits in your reply so the user can ask for the push. The row's
+    `unpushedPaths` is the whole clone's, shared by every session there, so it does not hold the close.
+  - Otherwise nudge the worker with `chat.sendTo` to commit, and to push where its repo lets it, and close after its
+    next stop report. Never push for a worker to clear the close.
 - A close of your own idle worker with no open form needs no Allow, and the reply names the reason. A worker that is
   working, runs a subagent or background task, compacts, or owns an open form gets the user's Allow first.
 - The reply says that the command ran, not that the row closed. A close guard keeps a worker that shows a form, and the
@@ -393,13 +452,16 @@ When no domain exists, read the user's earlier answers from this session's own c
 A worker session carries a note at every process start that names its manager and gives the rules below. These rules
 hold through clears and compaction:
 
-- The worker's forms go to its manager first. The manager may answer them, pass them to the user, or send them back.
+- The worker's forms go to its manager first. The manager may answer them or pass them to the user. To send a look
+  back, it changes the recommendation to the form's send-back choice and posts the reasons to the worker.
+- A look sign-off carries its reference beside each render, an approving choice that starts `Sign off`, and a send-back choice (the `forms` skill, Questions).
 - Send questions, blockers and results to the manager with `chatroom_post`, `to` naming the manager's title. Address no
   other manager. A `question`, `blocker` or `handoff` post reaches the manager in full, also mid-turn; use that kind
   when the manager must act. A `progress` post does not interrupt it.
 - A post or message from the manager arrives in the worker's chat in full, also mid-turn. Act on it as the manager's
   instruction.
 - The worker's subagents post only to the worker. Say so in every subagent prompt.
-- A worker never closes its own session.
+- A worker never closes its own session. Its `result` post names its commits and whether each is pushed, so the
+  manager can close it.
 - A round result marked `answered_by: reviewer` holds the manager's answers, not the user's.
 - When the note holds a `Rules from "<manager>":` block, those rules bind as the note's own do.
