@@ -1,12 +1,238 @@
-/* The default managers look: the manager's foot line under its row and the worker's line under its slim row. */
-
-[data-layout-owner='managers'][data-layout='default'].managers-foot {
-  font-size: var(--wg-text-12);
-  color: var(--wg-fg-tertiary);
-  white-space: nowrap;
-}
+/* The default managers look: the worker's line under its slim row, and the bodies of a manager hub's Initiatives and
+   Worker chat sections. */
 
 /* The slim row's line sets its size, colour and ellipsis; its numbers change. */
 [data-layout-owner='managers'][data-layout='default'].managers-worker-line {
   font-variant-numeric: tabular-nums;
+}
+
+/* The card line takes the brief card's second line to itself; with nothing to say it gives its room back. */
+.session-row-part[data-part='managers.cardLine'] {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.session-row-part[data-part='managers.cardLine']:empty {
+  display: none;
+}
+
+/* A manager card's line: quiet, on one line, ellipsized; an error in the error colour. */
+[data-layout-owner='managers'][data-layout='default'].managers-card-line {
+  overflow: hidden;
+  color: var(--wg-fg-tertiary);
+  font-size: var(--wg-text-12);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+[data-layout-owner='managers'][data-layout='default']
+  .managers-card-state--error {
+  color: var(--wg-status-error);
+}
+
+[data-layout-owner='managers'][data-layout='default'].managers-initiatives {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--wg-space-0_5) + 1px);
+  padding: var(--wg-space-1_5) 0 var(--wg-space-0_5) var(--wg-space-4);
+  font-size: var(--wg-text-12);
+}
+
+/* An open initiative's label: small caps on one line. */
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiative-label {
+  margin-top: var(--wg-space-1_5);
+  font-size: var(--wg-text-11);
+  letter-spacing: calc(var(--wg-text-11) * 0.05);
+  text-transform: uppercase;
+  color: var(--wg-fg-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiative-label:first-child {
+  margin-top: var(--wg-space-0_5);
+}
+
+/* A worker line under a label: its dot, its title taking the rest, then its chip. */
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiative-worker {
+  display: flex;
+  align-items: center;
+  gap: var(--wg-space-1_5);
+  padding: 1px 0;
+  cursor: pointer;
+}
+
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiative-worker
+  .ui-dot {
+  width: calc(var(--wg-space-2) - 1px);
+  height: calc(var(--wg-space-2) - 1px);
+}
+
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiative-worker-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiative-worker.is-dim {
+  color: var(--wg-fg-tertiary);
+  cursor: default;
+}
+
+/* The Parked and Done folds: a dim row with its chevron, and the texts an open fold lists. */
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiative-fold {
+  display: flex;
+  align-items: center;
+  gap: var(--wg-space-1_5);
+  margin-top: var(--wg-space-1_5);
+  color: var(--wg-fg-tertiary);
+  cursor: pointer;
+}
+
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiative-folded,
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiatives-empty {
+  color: var(--wg-fg-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The Worker chat: a column of inbound messages, every bubble on the left. */
+[data-layout-owner='managers'][data-layout='default'].managers-worker-chat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--wg-space-2);
+  padding: var(--wg-space-2) 0 var(--wg-space-0_5) var(--wg-space-1);
+  font-size: var(--wg-text-12);
+}
+
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-earlier {
+  align-self: center;
+  font-size: var(--wg-text-11);
+  color: var(--wg-fg-link);
+  cursor: pointer;
+}
+
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-day {
+  align-self: center;
+  font-size: calc(var(--wg-text-11) * 21 / 22);
+  color: var(--wg-fg-tertiary);
+}
+
+/* The `not taken in` divider: its words between two accent rules. */
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-divider {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  gap: var(--wg-space-1_5);
+  font-size: calc(var(--wg-text-11) * 21 / 22);
+  color: var(--wg-accent);
+}
+
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-divider::before,
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-divider::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--wg-accent);
+}
+
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-message {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-0_5);
+  align-self: stretch;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+/* A message's head: the sender, its kind, and the time at its end. */
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-head {
+  display: flex;
+  align-self: stretch;
+  align-items: baseline;
+  gap: var(--wg-space-1_5);
+  font-size: var(--wg-text-11);
+}
+
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-from {
+  min-width: 0;
+  font-weight: var(--wg-weight-semibold);
+  color: var(--wg-fg-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-from.is-link {
+  cursor: pointer;
+}
+
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-kind {
+  font-size: calc(var(--wg-text-11) - 1px);
+  color: var(--wg-fg-tertiary);
+}
+
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-kind.is-warn {
+  color: var(--wg-status-warning);
+}
+
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-time {
+  margin-left: auto;
+  font-size: calc(var(--wg-text-11) * 21 / 22);
+  color: var(--wg-fg-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-bubble {
+  max-width: 88%;
+  padding: calc(var(--wg-space-1) + 1px) var(--wg-space-2);
+  border: 1px solid var(--wg-card-border);
+  border-radius: var(--wg-radius-md);
+  background: var(--wg-card-background);
+  font-size: var(--wg-text-12);
+  line-height: var(--wg-leading-ui);
+  color: var(--wg-fg-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* A message the manager has not taken in: its text in full colour, an accent border. */
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-message.is-new
+  .managers-worker-chat-bubble {
+  border-color: var(--wg-accent);
+  color: var(--wg-fg);
+}
+
+[data-layout-owner='managers'][data-layout='default']
+  .managers-worker-chat-seen {
+  font-size: calc(var(--wg-text-11) * 21 / 22);
+  color: var(--wg-fg-tertiary);
 }

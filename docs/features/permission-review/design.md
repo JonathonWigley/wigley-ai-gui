@@ -5,6 +5,7 @@
 - **Intent** — what the review is for, and what it never does.
 - **What the reviewer sees** — the subject, and everything kept out.
 - **Where requests come from** — chat's permission entries and agent-commands' confirm rounds.
+- **The confirm round's slot** — its own form session, where it shows, and who may answer it.
 - **The one-shot ask** — the harness seam the review runs on, and Claude Code's isolated `claude -p`.
 - **The reply** — the reviewer's JSON, its parsing, and the review record.
 - **The card** — chat's permission entry, the verdict part, and the confirm round.
@@ -52,6 +53,25 @@ off, the permission card still draws its target line and its folded full call, j
 - **Chat's layout preview session** (`Space z l c`, its row's host id `CHAT_PREVIEW_HOST_ID`) is never reviewed. Its
   permission entries take one sample review per verdict state (`permission-review/main/preview-reviews.ts`), and
   the samples are deleted when the session ends.
+
+## The confirm round's slot
+
+- **Its own form session.** Forms runs every confirm round on a confirm service of its own, apart from the agents'
+  service that serves `ask_round`. The confirm service keeps its forms in memory, wakes no session, and uses the
+  plain round type, so the round draws no probe card and writes no settle-audit line. Each `confirm` call starts a
+  fresh form session for the calling session and ends it once the round settles, as `confirmSample` does. The
+  round is saved nowhere, so the saved-round folder and the retro that reads it never hold a confirm.
+- **An open form keeps its slot.** The agent's open form stays where it is while an Allow waits: the Allow never
+  queues behind it, never hands it back, and never takes its answers. The user's submit of that form wakes the agent
+  to collect it, and `collect_last_round` returns its answers.
+- **Where the Allow shows.** In the popup of the calling session's presenter route: a manager's linked worker's
+  Allow shows in the manager's popup, under `Form from <worker>`, and any other session's Allow shows in its own
+  popup. It goes first in that popup, ahead of every form already open there, and is the form the popup shows
+  while it is open. The form it moved behind keeps the user's edits and shows again once the Allow is answered.
+- **Only the user answers it.** The Allow is never held for review, and the confirm service is not the service the
+  review tools act on, so a manager's `pass_round`, `answer_round`, `release_round` and `return_round` cannot reach
+  it. A submit of it sends the manager no answer copy. A headless session's Allow is still answered Deny at once by
+  the auto-answer.
 
 ## The one-shot ask
 

@@ -2,6 +2,7 @@ import type { PluginLog } from '../../../contracts/log';
 import type { FocusTarget, ResizeTarget } from '../../../contracts/panes';
 import type { CommandsRunIn, PageChannel } from '../../../contracts/plugin';
 import { callEach } from '../../../shared/call-each';
+import { clockTime } from '../../../shared/clock-text';
 import { errorText } from '../../../shared/error-text';
 import { element } from '../../../shared/page/dom';
 import { appSlot } from '../../../shared/page/layout-host/app-slot';
@@ -40,7 +41,6 @@ import {
   type ComposerIntent,
   type CursorMove,
   canReplyTo,
-  clockTime,
   isQuietKind,
   movedIndex,
   parseThreadKey,
@@ -65,7 +65,7 @@ export type ChatroomScope = 'threads' | 'log' | 'composer';
 // preview and the clicks, which take an arg.
 export type ChatroomViewCommand = Exclude<
   CommandsRunIn<typeof chatroomManifest, 'page'>,
-  'showMode' | 'preview' | 'openThreadRow' | 'openRowRoom'
+  'showMode' | 'preview' | 'openThreadRow'
 >;
 
 export interface ChatroomViewDeps {
@@ -122,8 +122,6 @@ export interface ChatroomView {
   // Opens the thread a `threadKey` names, as Enter on its row does; text that
   // is no key logs `no thread <text>`.
   openThreadRow(key: string): void;
-  // Opens `thread` of `room` and puts the list cursor on it.
-  openRoomThread(room: string, thread: string): void;
   showPreview(): void;
   dispose(): void;
 }
@@ -797,7 +795,6 @@ export function createChatroomView(deps: ChatroomViewDeps): ChatroomView {
       }
       openFromList(parsed.room, parsed.thread);
     },
-    openRoomThread: (room, thread) => openReal(room, thread),
     showPreview() {
       if (!deps.isShown()) {
         deps.showMode();

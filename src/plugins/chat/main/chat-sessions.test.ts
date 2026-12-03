@@ -12,6 +12,7 @@ import {
   type CompactionTrigger,
   type HarnessProfile,
   MAIN_AGENT_ID,
+  type MessageNotice,
   type PermissionDecision,
   type ProcessActivity,
   type SessionControl,
@@ -66,6 +67,7 @@ import {
   type ReturnedMessage,
   type SendGate,
   type SendGateInput,
+  type SendPrefix,
   type SessionCompaction,
 } from '../contract';
 import { MAX_IMAGE_BASE64 } from '../image-rules';
@@ -348,6 +350,8 @@ function keptSessionInfo(rowId: string): ChatSessionInfo {
     branch: null,
     worktrees: [],
     headless: false,
+    userStopped: false,
+    hidesNotices: false,
   };
 }
 
@@ -816,13 +820,16 @@ async function startedRefusing() {
 
 // A started session whose processes emit nothing on a write and return
 // `user-<n>`, numbered from 1 in each process, so a test drives each user
-// entry itself through `processes`.
+// entry itself through `processes`. `written` holds every message written, in
+// every process; a write throws while `refuseWrites(true)` holds.
 async function startedSilent() {
   const fake = createFakeAgentHarness(
     { now: () => 1000 },
     createMemoryFiles(),
     FAKE_MICROTASK_TIMERS,
   );
+  const written: UserMessage[] = [];
+  let isRefusing = false;
   const silent: FakeAgentHarness = {
     ...fake,
     start: (request, events) => {
@@ -830,7 +837,11 @@ async function startedSilent() {
       let writes = 0;
       return {
         ...process,
-        send: () => {
+        send: (message) => {
+          if (isRefusing) {
+            throw new Error('write refused');
+          }
+          written.push(message);
           writes += 1;
           return `user-${writes}`;
         },
@@ -844,7 +855,16 @@ async function startedSilent() {
     profile: 'personal',
   });
   await flush();
-  return { ...test, processes: fake.processes };
+  return {
+    ...test,
+    processes: fake.processes,
+    written,
+    // The registered harness, to register again once it left.
+    silentHarness: silent,
+    refuseWrites: (isRefused: boolean) => {
+      isRefusing = isRefused;
+    },
+  };
 }
 
 // Each message the process was sent, as its text and whether it went `now`.
@@ -1001,6 +1021,8 @@ describe('createChatSessions', () => {
         branch: null,
         worktrees: [],
         headless: false,
+        userStopped: false,
+        hidesNotices: false,
       },
     ]);
     expect(test.sent('sessionRunning')).toEqual([{ sessionId: ROW_ID }]);
@@ -7351,6 +7373,8 @@ describe('createChatSessions attaching', () => {
   );
 
   const WRITTEN_BEFORE_QUIT: UserMessage = { text: 'dropped', images: [] };
+  const NOTICE_OPEN =
+    '[Notice from "Worker b": result — sent by the app, not typed by the user]';
 
   it.each([
     {
@@ -7466,6 +7490,42 @@ describe('createChatSessions attaching', () => {
 
       expect(heldTexts()).toEqual(texts.slice(1));
       expect(savedTexts()).toEqual(texts.slice(1));
+    },
+  );
+
+  // Breaks if the app's notice blocks reach the box from a drop chat holds no
+  // record of.
+  it.each([
+    { given: 'plain text', text: 'run it', box: ['run it'] },
+    {
+      given: "a notice block before the user's text",
+      text: `${NOTICE_OPEN}\nfyi\n[End of notice]\n\nrun it`,
+      box: ['fyi\n\nrun it'],
+    },
+    {
+      given: 'only a notice block',
+      text: `${NOTICE_OPEN}\nfyi\n[End of notice]`,
+      box: [],
+    },
+  ])(
+    'attach_DroppedMessageWithNoRecord_ReachesTheBoxUnwrapped: $given',
+    async ({ text, box }) => {
+      const test = setUp();
+      test.harness.scriptAttach('p1', {
+        outcome: 'process',
+        turns: 0,
+        replay: (events) =>
+          events.messageDropped('user-1', { text, images: [] }),
+      });
+
+      restoreOne(test, hostedRecord(), [hostedP1()]);
+      await flush();
+
+      const [session] = test.chat.sessions();
+      expect({
+        box: session.returned.map((held) => held.text),
+        queued: session.queued,
+      }).toEqual({ box, queued: [] });
     },
   );
 
@@ -8061,6 +8121,50 @@ describe('createChatSessions stopAll', () => {
     expect(test.logged).toContain('stopped 1 session process(es)');
     expect(attachedOf(test)[0].calls).toEqual([]);
   });
+
+  it.each([
+    {
+      given: 'stopAll then the exit',
+      act: async (test: Awaited<ReturnType<typeof started>>) => {
+        test.chat.stopAll();
+        await flush();
+      },
+      userStopped: true,
+    },
+    {
+      given: "the row's next start after stopAll",
+      act: async (test: Awaited<ReturnType<typeof started>>) => {
+        test.chat.stopAll();
+        await flush();
+        await test.chat.send(ROW_ID, { text: 'go on', images: [] });
+        await flush();
+      },
+      userStopped: false,
+    },
+    {
+      given: 'a crash exit',
+      act: async (test: Awaited<ReturnType<typeof started>>) => {
+        test.process.events.ended({ code: 1, error: 'crashed' });
+        await flush();
+      },
+      userStopped: false,
+    },
+  ])('stopAll_ProcessExit_UserStopped: $given', async (row) => {
+    const test = await started();
+
+    await row.act(test);
+
+    expect(test.chat.sessions()[0].userStopped).toBe(row.userStopped);
+  });
+
+  it('stopAll_RestoredRow_NotUserStopped', async () => {
+    const test = setUp();
+
+    restoreOne(test, record('host-a'), []);
+    await flush();
+
+    expect(test.chat.sessions()[0].userStopped).toBe(false);
+  });
 });
 
 const answerA: SendGate = () => ({ action: 'compact', reason: 'a' });
@@ -8639,6 +8743,240 @@ describe('createChatSessions send gate and hold', () => {
     },
   );
 
+  const REVIEW: UserMessage = { text: 'review', images: [] };
+  const runTurnOne = (_: Silent, events: AgentProcessEvents) =>
+    events.activity('working');
+  const endTurnOne = (_: Silent, events: AgentProcessEvents) => {
+    events.activity('working');
+    events.activity('idle');
+  };
+  // Turn 1 runs with a compaction, so the call queues `queued-1`.
+  const compactTurnOne = (_: Silent, events: AgentProcessEvents) => {
+    events.activity('working');
+    events.agentEvent(compactionStartedEvent('harness'));
+  };
+  const reviewEntry = (delivery: UserDelivery | null) =>
+    userEntry('user-1', 'review', delivery);
+
+  // Breaks if the call resolves at the write or at `messageQueued` rather than
+  // at the take-in, names the turn before the one that took the message in, or
+  // never settles once the message cannot be taken in.
+  it.each<{
+    given: string;
+    before: (test: Silent, events: AgentProcessEvents) => void;
+    after: (test: Silent, events: AgentProcessEvents) => void;
+    sessionId?: string;
+    queues: boolean;
+    turn: number | null;
+    finished?: number[];
+    // The user's own route takes the message back into the box; every other
+    // route returns it nowhere.
+    boxed?: true;
+  }>([
+    {
+      given: 'the running turn takes it in',
+      before: runTurnOne,
+      after: (_, events) => events.entry(reviewEntry('sent')),
+      queues: false,
+      turn: 1,
+    },
+    {
+      given: 'the turn takes it in, then goes idle',
+      before: runTurnOne,
+      after: (_, events) => {
+        events.entry(reviewEntry('received'));
+        events.activity('idle');
+      },
+      queues: false,
+      turn: 1,
+      finished: [1],
+    },
+    {
+      given: 'an idle row: the write starts the next turn',
+      before: endTurnOne,
+      after: (_, events) => {
+        events.activity('working');
+        events.entry(reviewEntry('sent'));
+      },
+      queues: false,
+      turn: 2,
+    },
+    {
+      given: 'a compaction runs: it queues and goes out in that turn',
+      before: compactTurnOne,
+      after: (_, events) => {
+        events.agentEvent(compactionEndedEvent('done', 'harness'));
+        events.activity('idle');
+        events.entry(reviewEntry('sent'));
+      },
+      queues: true,
+      turn: 1,
+    },
+    {
+      given: 'its entry has no delivery while the row is idle',
+      before: endTurnOne,
+      after: (_, events) => {
+        events.entry(reviewEntry(null));
+        events.activity('working');
+      },
+      queues: false,
+      turn: 2,
+    },
+    {
+      given: 'the agent drops it',
+      before: runTurnOne,
+      after: (_, events) => events.messageDropped('user-1', REVIEW),
+      queues: false,
+      turn: null,
+    },
+    {
+      given: 'the process ends first',
+      before: runTurnOne,
+      after: (_, events) => events.ended({ code: 0, error: null }),
+      queues: false,
+      turn: null,
+    },
+    {
+      given: 'the agent drops its idle write',
+      before: endTurnOne,
+      after: (_, events) => events.messageDropped('user-1', REVIEW),
+      queues: false,
+      turn: null,
+    },
+    {
+      given: 'the process ends before its idle write is taken in',
+      before: endTurnOne,
+      after: (_, events) => events.ended({ code: 0, error: null }),
+      queues: false,
+      turn: null,
+    },
+    {
+      given: 'the process ends while it is queued',
+      before: compactTurnOne,
+      after: (_, events) => events.ended({ code: 0, error: null }),
+      queues: true,
+      turn: null,
+    },
+    {
+      given: 'a clear before its idle write is taken in',
+      before: endTurnOne,
+      after: (test) => test.chat.clear(ROW_ID),
+      queues: false,
+      turn: null,
+    },
+    {
+      given: 'a clear while it is queued',
+      before: compactTurnOne,
+      after: (test) => test.chat.clear(ROW_ID),
+      queues: true,
+      turn: null,
+    },
+    {
+      given: 'its queued row returns to the box',
+      before: compactTurnOne,
+      after: (test) => test.chat.interrupt(ROW_ID),
+      queues: true,
+      turn: null,
+      boxed: true,
+    },
+    {
+      given: 'its queued row is removed by the user',
+      before: compactTurnOne,
+      after: (test) => test.chat.pullBack(ROW_ID, 'queued-1'),
+      queues: true,
+      turn: null,
+      boxed: true,
+    },
+    {
+      given: 'the row closes while it is queued',
+      before: compactTurnOne,
+      after: (test) => test.chat.closed(ROW_ID, 'user'),
+      queues: true,
+      turn: null,
+    },
+    {
+      given: 'the process ends while it waits for the next turn',
+      before: endTurnOne,
+      after: (_, events) => {
+        events.entry(reviewEntry(null));
+        events.ended({ code: 0, error: null });
+      },
+      queues: false,
+      turn: null,
+    },
+    {
+      given: 'the write throws',
+      before: (test, events) => {
+        events.activity('working');
+        test.refuseWrites(true);
+      },
+      after: () => undefined,
+      queues: false,
+      turn: null,
+    },
+    {
+      given: 'an unknown session',
+      before: () => undefined,
+      after: () => undefined,
+      sessionId: 'row-9',
+      queues: false,
+      turn: null,
+    },
+    {
+      given: 'the agent queues it, then its entry arrives as not received',
+      before: runTurnOne,
+      after: (_, events) => {
+        events.messageQueued('user-1');
+        events.entry(reviewEntry('notReceived'));
+      },
+      queues: false,
+      turn: null,
+    },
+  ])(
+    'sendForReview_ResolvesWithTheTurnThatTookItIn: $given',
+    async ({
+      before,
+      after,
+      sessionId = ROW_ID,
+      queues,
+      turn,
+      finished,
+      boxed,
+    }) => {
+      const test = await startedSilent();
+      const [process] = test.processes;
+      before(test, process.events);
+
+      const taken = test.chat.sendForReview(sessionId, REVIEW);
+      await flush();
+      const { queued } = test.chat.sessions()[0];
+      const isQueued = queued.some(
+        (row) => row.text === 'review' && row.sentEntryId === null,
+      );
+      after(test, process.events);
+      const row = test.chat
+        .sessions()
+        .find((session) => session.sessionId === ROW_ID);
+      const heldTexts = [...(row?.queued ?? []), ...(row?.returned ?? [])]
+        .map((held) => held.text)
+        .filter((text) => text === 'review');
+
+      expect(isQueued).toBe(queues);
+      expect(await taken).toBe(turn);
+      expect(heldTexts).toEqual(boxed === true ? ['review'] : []);
+      expect(
+        test.logged.filter(
+          (line) => line === `review message to ${sessionId} not taken in`,
+        ),
+      ).toHaveLength(turn === null ? 1 : 0);
+      if (finished !== undefined) {
+        expect(
+          emittedOf(test, 'turnFinished').map((event) => event.turn),
+        ).toEqual(finished);
+      }
+    },
+  );
+
   it('sendIntoTurn_WriteThrows_QueuesNothingAndResolvesFalse', async () => {
     const test = await startedRefusing();
     test.activity('working');
@@ -9140,6 +9478,881 @@ function emittedOf<K extends Emitted['event']>(
     emitted.event === event ? [emitted.data as ChatMainEvents[K]] : [],
   );
 }
+
+type Silent = Awaited<ReturnType<typeof startedSilent>>;
+
+// A reader owing `text` to every row until a write delivers it, and again once
+// that write comes back to the box, counting each call.
+function owedText(text: string) {
+  const counts = { asked: 0, delivered: 0, returned: 0 };
+  let isOwed = true;
+  const read = (): SendPrefix | null => {
+    counts.asked += 1;
+    if (!isOwed) {
+      return null;
+    }
+    return {
+      text,
+      delivered: () => {
+        counts.delivered += 1;
+        isOwed = false;
+      },
+      returned: () => {
+        counts.returned += 1;
+        isOwed = true;
+      },
+    };
+  };
+  return { read, counts };
+}
+
+// Registers an `owedText` reader of `text` on the row under test.
+type Owe = (text: string) => void;
+
+describe('createChatSessions send prefix', () => {
+  const FRAME_LINE =
+    '[Message from the agent in session "Planner" — not typed by the user]';
+  const IMAGES_ONLY: UserMessage = {
+    text: '',
+    images: [{ mediaType: 'image/png', data: 'iVBORw0K' }],
+  };
+
+  it.each([
+    {
+      given: 'an idle send',
+      act: async (test: Silent, owe: Owe) => {
+        owe('NOTE');
+        await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+      },
+      written: [{ text: 'NOTE\n\nhi', images: [] }],
+      asked: 1,
+      delivered: 1,
+    },
+    {
+      given: 'a queued message written at idle',
+      act: async (test: Silent, owe: Owe) => {
+        test.processes[0].events.activity('working');
+        owe('NOTE');
+        await test.chat.send(ROW_ID, { text: 'q', images: [] });
+        test.processes[0].events.activity('idle');
+      },
+      written: [{ text: 'NOTE\n\nq', images: [] }],
+      asked: 1,
+      delivered: 1,
+    },
+    {
+      given: 'a held row released after its compaction',
+      act: async (test: Silent, owe: Owe) => {
+        test.chat.addSendGate(answerA);
+        owe('NOTE');
+        await test.chat.send(ROW_ID, { text: 'held', images: [] });
+        await flush();
+      },
+      written: [{ text: 'NOTE\n\nheld', images: [] }],
+      asked: 1,
+      delivered: 1,
+    },
+    {
+      given: "a message from another session's agent",
+      act: async (test: Silent, owe: Owe) => {
+        owe('NOTE');
+        await test.chat.send(ROW_ID, {
+          text: `${FRAME_LINE}\nrun the tests`,
+          images: [],
+        });
+      },
+      written: [{ text: `${FRAME_LINE}\nNOTE\n\nrun the tests`, images: [] }],
+      asked: 1,
+      delivered: 1,
+    },
+    {
+      given: 'two readers',
+      act: async (test: Silent, owe: Owe) => {
+        owe('A');
+        owe('B');
+        await test.chat.send(ROW_ID, { text: 'q', images: [] });
+      },
+      written: [{ text: 'A\n\nB\n\nq', images: [] }],
+      asked: 2,
+      delivered: 2,
+    },
+    {
+      given: 'an images-only message',
+      act: async (test: Silent, owe: Owe) => {
+        owe('NOTE');
+        await test.chat.send(ROW_ID, IMAGES_ONLY);
+      },
+      written: [{ text: 'NOTE', images: IMAGES_ONLY.images }],
+      asked: 1,
+      delivered: 1,
+    },
+    {
+      given: 'slash text, then a message',
+      act: async (test: Silent, owe: Owe) => {
+        owe('NOTE');
+        await test.chat.send(ROW_ID, { text: ' /compact', images: [] });
+        await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+      },
+      written: [
+        { text: ' /compact', images: [] },
+        { text: 'NOTE\n\nhi', images: [] },
+      ],
+      asked: 1,
+      delivered: 1,
+    },
+    {
+      given: 'send now',
+      act: async (test: Silent, owe: Owe) => {
+        test.processes[0].events.activity('working');
+        await test.chat.send(ROW_ID, { text: 'q', images: [] });
+        owe('NOTE');
+        test.chat.sendNow(ROW_ID, 'queued-1');
+      },
+      written: [{ text: 'q', images: [] }],
+      asked: 0,
+      delivered: 0,
+    },
+    {
+      given: 'sendIntoTurn',
+      act: async (test: Silent, owe: Owe) => {
+        test.processes[0].events.activity('working');
+        owe('NOTE');
+        void test.chat.sendIntoTurn(ROW_ID, { text: 'approved', images: [] });
+        await flush();
+      },
+      written: [{ text: 'approved', images: [] }],
+      asked: 0,
+      delivered: 0,
+    },
+    {
+      given: "a launch's first message",
+      act: async (test: Silent, owe: Owe) => {
+        owe('NOTE');
+        test.chat.launch({
+          projectDir: PROJECT_DIR,
+          profile: 'personal',
+          message: { text: 'go', images: [] },
+        });
+        await flush();
+      },
+      written: [{ text: 'go', images: [] }],
+      asked: 0,
+      delivered: 0,
+    },
+  ])('sendPrefix_TurnStartingWrites_LeadTheMessage: $given', async (row) => {
+    const test = await startedSilent();
+    const counts: ReturnType<typeof owedText>['counts'][] = [];
+    const owe = (text: string) => {
+      const reader = owedText(text);
+      test.chat.addSendPrefix(reader.read);
+      counts.push(reader.counts);
+    };
+
+    await row.act(test, owe);
+
+    expect({
+      written: test.written,
+      asked: counts.reduce((sum, each) => sum + each.asked, 0),
+      delivered: counts.reduce((sum, each) => sum + each.delivered, 0),
+    }).toEqual({
+      written: row.written,
+      asked: row.asked,
+      delivered: row.delivered,
+    });
+  });
+
+  it('sendPrefix_WriteThrows_NothingDelivered', async () => {
+    const test = await startedSilent();
+    const note = owedText('NOTE');
+    test.chat.addSendPrefix(note.read);
+    test.refuseWrites(true);
+
+    await expect(
+      test.chat.send(ROW_ID, { text: 'hi', images: [] }),
+    ).rejects.toThrow('write refused');
+    const deliveredAtTheThrow = note.counts.delivered;
+    test.refuseWrites(false);
+    await test.chat.send(ROW_ID, { text: 'again', images: [] });
+
+    expect({
+      deliveredAtTheThrow,
+      written: test.written,
+      counts: note.counts,
+    }).toEqual({
+      deliveredAtTheThrow: 0,
+      written: [{ text: 'NOTE\n\nagain', images: [] }],
+      counts: { asked: 2, delivered: 1, returned: 0 },
+    });
+  });
+
+  it.each([
+    {
+      path: 'the harness drops it',
+      act: (test: Silent) =>
+        test.processes[0].events.messageDropped('user-1', {
+          text: 'NOTE\n\nhi',
+          images: [],
+        }),
+    },
+    {
+      path: 'the process exits before its entry arrives',
+      act: (test: Silent) =>
+        test.processes[0].events.ended({ code: 0, error: null }),
+    },
+    {
+      path: 'a clear before its entry arrives',
+      act: (test: Silent) => test.chat.clear(ROW_ID),
+    },
+  ])(
+    'sendPrefix_Returned_UnprefixedInTheBoxAndOwedAgain: $path',
+    async (row) => {
+      const test = await startedSilent();
+      const note = owedText('NOTE');
+      test.chat.addSendPrefix(note.read);
+      await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+
+      row.act(test);
+      await flush();
+
+      expect({
+        box: test.chat.sessions()[0].returned.map(({ text }) => text),
+        returned: note.counts.returned,
+      }).toEqual({ box: ['hi'], returned: 1 });
+    },
+  );
+
+  it('sendPrefix_Title_FromTheUnprefixedText', async () => {
+    const test = await startedSilent();
+    test.chat.addSendPrefix(owedText('NOTE').read);
+
+    await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+    test.processes[0].events.entry(
+      userEntry('user-1', 'NOTE\n\nhi', 'received'),
+    );
+
+    expect(test.titleCalls).toEqual([[ROW_ID, 'firstMessage', 'hi']]);
+  });
+
+  it.each([
+    {
+      given: "the agent's own turn, its write queued",
+      act: (test: Silent) => {
+        test.processes[0].events.activity('working');
+        test.processes[0].events.messageQueued('user-1');
+      },
+      written: ['NOTE'],
+      asked: 1,
+      delivered: 1,
+    },
+    {
+      given: "the agent's own turn, its write dropped",
+      act: (test: Silent) => {
+        test.processes[0].events.activity('working');
+        test.processes[0].events.messageDropped('user-1', {
+          text: 'NOTE',
+          images: [],
+        });
+      },
+      written: ['NOTE'],
+      asked: 1,
+      delivered: 0,
+    },
+    {
+      given: "the agent's own turn ending while its write is unsettled",
+      act: async (test: Silent) => {
+        test.processes[0].events.activity('working');
+        await test.chat.send(ROW_ID, { text: 'q', images: [] });
+        test.processes[0].events.activity('idle');
+      },
+      written: ['NOTE', 'q'],
+      asked: 1,
+      delivered: 0,
+    },
+    {
+      given: 'an app compaction',
+      act: async (test: Silent) => {
+        test.chat.compact(ROW_ID, 'tidy');
+        await flush();
+      },
+      written: [],
+      asked: 0,
+      delivered: 0,
+    },
+    {
+      given: 'a turn started by a write',
+      act: async (test: Silent) => {
+        await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+        test.processes[0].events.activity('working');
+      },
+      written: ['NOTE\n\nhi'],
+      asked: 1,
+      delivered: 1,
+    },
+  ])('sendPrefix_TurnWithNoWrite: $given', async (row) => {
+    const test = await startedSilent();
+    const note = owedText('NOTE');
+    test.chat.addSendPrefix(note.read);
+
+    await row.act(test);
+    await flush();
+
+    expect({
+      written: test.written.map(({ text }) => text),
+      asked: note.counts.asked,
+      delivered: note.counts.delivered,
+    }).toEqual({
+      written: row.written,
+      asked: row.asked,
+      delivered: row.delivered,
+    });
+  });
+
+  it('sendPrefix_ReaderThrows_LoggedAndOthersStillWrite', async () => {
+    const test = await startedSilent();
+    test.chat.addSendPrefix(() => {
+      throw new Error('state gone');
+    });
+    test.chat.addSendPrefix(owedText('NOTE').read);
+
+    await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+
+    expect({
+      written: test.written,
+      failures: test.logged.filter((line) => line.startsWith('send prefix')),
+    }).toEqual({
+      written: [{ text: 'NOTE\n\nhi', images: [] }],
+      failures: ['send prefix reader threw: state gone'],
+    });
+  });
+});
+
+describe('createChatSessions notices', () => {
+  const NOTICE: MessageNotice = {
+    id: 'n-1',
+    from: 'Worker b',
+    kind: 'result',
+    summary: 'tests pass',
+  };
+  const BLOCKER: MessageNotice = {
+    id: 'n-2',
+    from: 'Worker b',
+    kind: 'blocker',
+    summary: 'no clone',
+  };
+  const OPEN =
+    '[Notice from "Worker b": result — sent by the app, not typed by the user]';
+  const OPEN_BLOCKER =
+    '[Notice from "Worker b": blocker — sent by the app, not typed by the user]';
+  const CLOSE = '[End of notice]';
+  const FRAME_LINE =
+    '[Message from the agent in session "Planner" — not typed by the user]';
+
+  const noticed = (text: string): UserMessage => ({
+    text,
+    images: [],
+    notice: NOTICE,
+  });
+  const framed = (text: string) => `${OPEN}\n${text}\n${CLOSE}`;
+  const FYI: Pick<SendPrefix, 'text' | 'noticed'> = {
+    text: '',
+    noticed: [{ notice: NOTICE, text: 'fyi' }],
+  };
+
+  // Each notice event as `sent <id> w<n>` or `takenIn <id> w<n>`, `n` being
+  // how many messages the processes were written when it fired.
+  const logNoticeEvents = (test: Silent, steps: string[]) => {
+    test.setOnEmit((emitted) => {
+      if (emitted.event === 'noticeSent') {
+        steps.push(`sent ${emitted.data.notice.id} w${test.written.length}`);
+      }
+      if (emitted.event === 'noticeTakenIn') {
+        steps.push(`takenIn ${emitted.data.noticeId} w${test.written.length}`);
+      }
+    });
+  };
+
+  // A reader owing `prefix` to every row until a write delivers it, pushing
+  // `delivered` to `steps` then.
+  const owedPrefix = (
+    prefix: Pick<SendPrefix, 'text' | 'noticed'>,
+    steps: string[] = [],
+  ) => {
+    let isOwed = true;
+    return (): SendPrefix | null =>
+      isOwed
+        ? {
+            ...prefix,
+            delivered: () => {
+              steps.push('delivered');
+              isOwed = false;
+            },
+          }
+        : null;
+  };
+
+  // Breaks if an event fires twice for one id, before the write, or on a
+  // false resolve.
+  it.each<{
+    route: string;
+    act(test: Silent, steps: string[]): Promise<void> | void;
+    expected: string[];
+  }>([
+    {
+      route: 'an idle send',
+      act: async (test) => {
+        await test.chat.send(ROW_ID, noticed('tell'));
+      },
+      expected: ['sent n-1 w0', 'takenIn n-1 w1'],
+    },
+    {
+      route: 'a send queued, then written at idle',
+      act: async (test) => {
+        test.processes[0].events.activity('working');
+        await test.chat.send(ROW_ID, noticed('tell'));
+        test.processes[0].events.activity('idle');
+      },
+      expected: ['sent n-1 w0', 'takenIn n-1 w1'],
+    },
+    {
+      route: 'sendIntoTurn queued',
+      act: async (test) => {
+        test.processes[0].events.activity('working');
+        void test.chat.sendIntoTurn(ROW_ID, noticed('tell'));
+        await flush();
+        test.processes[0].events.messageQueued('user-1');
+      },
+      expected: ['sent n-1 w0', 'takenIn n-1 w1'],
+    },
+    {
+      route: 'sendIntoTurn resolving false, then send',
+      act: async (test) => {
+        await test.chat.sendIntoTurn(ROW_ID, noticed('tell'));
+        await test.chat.send(ROW_ID, noticed('tell'));
+      },
+      expected: ['sent n-1 w0', 'takenIn n-1 w1'],
+    },
+    {
+      route: 'sendForReview into the turn',
+      act: async (test) => {
+        test.processes[0].events.activity('working');
+        void test.chat.sendForReview(ROW_ID, noticed('tell'));
+        await flush();
+        test.processes[0].events.entry(
+          userEntry('user-1', framed('tell'), 'sent'),
+        );
+      },
+      expected: ['sent n-1 w0', 'takenIn n-1 w1'],
+    },
+    {
+      route: 'oweNotice, then the prefix delivered',
+      act: async (test, steps) => {
+        test.chat.oweNotice(ROW_ID, NOTICE);
+        test.chat.addSendPrefix(owedPrefix(FYI, steps));
+        await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+      },
+      expected: ['sent n-1 w0', 'delivered', 'takenIn n-1 w1'],
+    },
+    {
+      route: 'oweNotice, then takeInNotice twice',
+      act: (test) => {
+        test.chat.oweNotice(ROW_ID, NOTICE);
+        test.chat.takeInNotice(ROW_ID, NOTICE.id);
+        test.chat.takeInNotice(ROW_ID, NOTICE.id);
+      },
+      expected: ['sent n-1 w0', 'takenIn n-1 w0'],
+    },
+    {
+      route: 'a write that throws',
+      act: async (test) => {
+        test.refuseWrites(true);
+        await test.chat.send(ROW_ID, noticed('tell')).catch(() => undefined);
+      },
+      expected: ['sent n-1 w0'],
+    },
+    {
+      route: 'a prefix delivered with a notice never owed',
+      act: async (test, steps) => {
+        test.chat.addSendPrefix(owedPrefix(FYI, steps));
+        await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+      },
+      expected: ['delivered', 'sent n-1 w1', 'takenIn n-1 w1'],
+    },
+  ])('notices_SentAndTakenIn: $route', async (row) => {
+    const test = await startedSilent();
+    const steps: string[] = [];
+    logNoticeEvents(test, steps);
+
+    await row.act(test, steps);
+    await flush();
+
+    expect(steps).toEqual(row.expected);
+  });
+
+  // Breaks if the frame or its order moves, the `notice` field reaches the
+  // harness, or the title takes the frame.
+  it.each<{
+    given: string;
+    act(test: Silent): Promise<void> | void;
+    written: UserMessage[];
+    // The first-message title the write gives the untitled row, null for
+    // none; left out, the row is not checked.
+    title?: string | null;
+  }>([
+    {
+      given: 'a message with a notice',
+      act: async (test) => {
+        await test.chat.send(ROW_ID, noticed('tell'));
+      },
+      written: [{ text: framed('tell'), images: [] }],
+      title: 'tell',
+    },
+    {
+      given: "a message from another session's agent with a notice",
+      act: async (test) => {
+        await test.chat.send(ROW_ID, noticed(`${FRAME_LINE}\nrun the tests`));
+      },
+      written: [{ text: framed(`${FRAME_LINE}\nrun the tests`), images: [] }],
+      title: 'run the tests',
+    },
+    {
+      given: 'a user message under a prefix with two noticed items',
+      act: async (test) => {
+        test.chat.addSendPrefix(
+          owedPrefix({
+            text: '',
+            noticed: [
+              { notice: NOTICE, text: 'one' },
+              { notice: BLOCKER, text: 'two' },
+            ],
+          }),
+        );
+        await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+      },
+      written: [
+        {
+          text: `${framed('one')}\n\n${OPEN_BLOCKER}\ntwo\n${CLOSE}\n\nhi`,
+          images: [],
+        },
+      ],
+      title: 'hi',
+    },
+    {
+      given: 'a prefix with text and a noticed item',
+      act: async (test) => {
+        test.chat.addSendPrefix(
+          owedPrefix({
+            text: 'NOTE',
+            noticed: [{ notice: NOTICE, text: 'one' }],
+          }),
+        );
+        await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+      },
+      written: [{ text: `NOTE\n\n${framed('one')}\n\nhi`, images: [] }],
+      title: 'hi',
+    },
+    {
+      given: 'the write into a turn the agent began on its own',
+      act: (test) => {
+        test.chat.addSendPrefix(owedPrefix(FYI));
+        test.processes[0].events.activity('working');
+      },
+      written: [{ text: framed('fyi'), images: [] }],
+      title: null,
+    },
+    {
+      given: 'a queued message with a notice written at idle',
+      act: async (test) => {
+        test.processes[0].events.activity('working');
+        await test.chat.send(ROW_ID, noticed('q'));
+        test.processes[0].events.activity('idle');
+      },
+      written: [{ text: framed('q'), images: [] }],
+      title: 'q',
+    },
+    {
+      given: 'slash text',
+      act: async (test) => {
+        test.chat.addSendPrefix(owedPrefix(FYI));
+        await test.chat.send(ROW_ID, { text: ' /compact', images: [] });
+      },
+      written: [{ text: ' /compact', images: [] }],
+    },
+  ])('notices_WrittenText: $given', async (row) => {
+    const test = await startedSilent();
+
+    await row.act(test);
+    await flush();
+
+    expect(test.written).toStrictEqual(row.written);
+    if (row.title !== undefined) {
+      test.processes[0].events.entry(
+        userEntry('user-1', test.written[0].text, 'received'),
+      );
+      expect(test.titleCalls).toEqual(
+        row.title === null ? [] : [[ROW_ID, 'firstMessage', row.title]],
+      );
+    }
+  });
+
+  const startRow = (test: ReturnType<typeof setUp>) =>
+    test.chat.start({
+      harness: FAKE_HARNESS_ID,
+      projectDir: PROJECT_DIR,
+      profile: 'personal',
+    });
+
+  // Breaks if `hidesNotices` goes stale after `changed()` or `dispose`, or a
+  // row opened or restored later misses the readers.
+  it.each<{
+    given: string;
+    act(test: ReturnType<typeof setUp>): void;
+    hides: boolean[];
+    logged?: string;
+  }>([
+    {
+      given: 'no reader',
+      act: startRow,
+      hides: [false],
+    },
+    {
+      given: 'a reader hiding the row',
+      act: (test) => {
+        startRow(test);
+        test.chat.addNoticeHiding(() => true);
+      },
+      hides: [true],
+    },
+    {
+      given: 'a reader that throws',
+      act: (test) => {
+        startRow(test);
+        test.chat.addNoticeHiding(() => {
+          throw new Error('state gone');
+        });
+      },
+      hides: [false],
+      logged: 'notice hiding reader threw: state gone',
+    },
+    {
+      given: "changed() once the reader's answer flips",
+      act: (test) => {
+        startRow(test);
+        let isHiding = false;
+        const handle = test.chat.addNoticeHiding(() => isHiding);
+        isHiding = true;
+        handle.changed();
+      },
+      hides: [true],
+    },
+    {
+      given: 'dispose',
+      act: (test) => {
+        startRow(test);
+        test.chat.addNoticeHiding(() => true).dispose();
+      },
+      hides: [false],
+    },
+    {
+      given: 'changed() after dispose',
+      act: (test) => {
+        startRow(test);
+        const handle = test.chat.addNoticeHiding(() => true);
+        handle.dispose();
+        handle.changed();
+      },
+      hides: [false],
+    },
+    {
+      given: 'a row opened after the registration',
+      act: (test) => {
+        test.chat.addNoticeHiding(({ rowId }) => rowId === ROW_ID);
+        startRow(test);
+      },
+      hides: [true],
+    },
+    {
+      given: 'a row restored after the registration',
+      act: (test) => {
+        test.chat.addNoticeHiding(() => true);
+        test.chat.restore(
+          { sessions: [record('host-a')], selectedHostSessionId: null },
+          [],
+        );
+      },
+      hides: [true],
+    },
+  ])('noticeHiding_ReadersAndChanged: $given', async (row) => {
+    const test = setUp();
+
+    row.act(test);
+    await flush();
+
+    const hides = test.chat.sessions().map((session) => session.hidesNotices);
+    expect(hides).toEqual(row.hides);
+    if (row.logged !== undefined) {
+      expect(test.logged).toContain(row.logged);
+    }
+  });
+
+  // Breaks if the app's text lands in the user's box, or a notice taken in
+  // reports so again when written again. The queue is read at the return: a
+  // clear's new process writes it at its first idle.
+  it.each<{
+    route: string;
+    // Sends the two messages; left out, both are written at idle.
+    send?(test: Silent): Promise<void>;
+    act(test: Silent): void;
+    // Runs once the queue and the box are read.
+    settle?(test: Silent): void;
+    steps?: string[];
+  }>([
+    {
+      route: 'the harness drops both, sent now',
+      send: async (test) => {
+        test.processes[0].events.activity('working');
+        await test.chat.send(ROW_ID, noticed('tell'));
+        await test.chat.send(ROW_ID, { text: 'plain', images: [] });
+        await test.chat.sendAllNow(ROW_ID, null);
+      },
+      act: (test) => {
+        test.processes[0].events.messageDropped('user-1', {
+          text: framed('tell'),
+          images: [],
+        });
+        test.processes[0].events.messageDropped('user-2', {
+          text: 'plain',
+          images: [],
+        });
+      },
+      settle: (test) => test.processes[0].events.activity('idle'),
+      steps: ['sent n-1 w0', 'takenIn n-1 w3'],
+    },
+    {
+      route: 'the harness drops both',
+      act: (test) => {
+        test.processes[0].events.messageDropped('user-1', {
+          text: framed('tell'),
+          images: [],
+        });
+        test.processes[0].events.messageDropped('user-2', {
+          text: 'plain',
+          images: [],
+        });
+      },
+    },
+    {
+      route: 'the process exits before their entries arrive',
+      act: (test) => test.processes[0].events.ended({ code: 0, error: null }),
+    },
+    {
+      route: 'a clear before their entries arrive',
+      act: (test) => test.chat.clear(ROW_ID),
+    },
+  ])('notices_ReturnedToQueue: $route', async (row) => {
+    const test = await startedSilent();
+    const steps: string[] = [];
+    logNoticeEvents(test, steps);
+    if (row.send === undefined) {
+      await test.chat.send(ROW_ID, noticed('tell'));
+      await test.chat.send(ROW_ID, { text: 'plain', images: [] });
+    } else {
+      await row.send(test);
+    }
+
+    row.act(test);
+    const [returned] = test.chat.sessions();
+    const queue = returned.queued.map(({ text, notice }) => ({ text, notice }));
+    const box = returned.returned.map(({ text }) => text);
+    row.settle?.(test);
+    await flush();
+    await test.chat.send(ROW_ID, { text: 'next', images: [] });
+    await flush();
+
+    expect({
+      queue,
+      box,
+      rewritten: test.written[2],
+      steps,
+    }).toStrictEqual({
+      queue: [{ text: 'tell', notice: NOTICE }],
+      box: ['plain'],
+      rewritten: { text: framed('tell'), images: [] },
+      steps: row.steps ?? ['sent n-1 w0', 'takenIn n-1 w1'],
+    });
+  });
+
+  // Breaks if the idle a user's interrupt causes, or a compaction after it,
+  // writes the app's queued text, or the text never goes out after a send or
+  // a turn the agent ran.
+  it.each<{
+    route: string;
+    next(test: Silent): Promise<void> | void;
+    writes: boolean;
+  }>([
+    {
+      route: "the user's next send",
+      next: async (test) => {
+        await test.chat.send(ROW_ID, { text: 'next', images: [] });
+      },
+      writes: true,
+    },
+    {
+      route: 'the idle ending a turn the agent began',
+      next: (test) => {
+        test.processes[0].events.activity('working');
+        test.processes[0].events.activity('idle');
+      },
+      writes: true,
+    },
+    {
+      route: "a harness's auto compaction at the idle, then its end",
+      next: (test) => {
+        const { events } = test.processes[0];
+        events.agentEvent(compactionStartedEvent('harness'));
+        events.agentEvent(compactionEndedEvent('done', 'harness'));
+      },
+      writes: false,
+    },
+    {
+      route: "an app compaction's stretch",
+      next: async (test) => {
+        expect(test.chat.compact(ROW_ID, 'r')).toBe(true);
+        await flush();
+        expect(test.chat.sessions()[0].compaction).toBeNull();
+      },
+      writes: false,
+    },
+  ])(
+    'notices_QueuedThroughAnInterrupt_WaitForTheNextSendOrIdle: $route',
+    async (row) => {
+      const test = await startedSilent();
+      const [process] = test.processes;
+      process.events.activity('working');
+      await test.chat.send(ROW_ID, noticed('tell'));
+      test.chat.interrupt(ROW_ID);
+      process.events.activity('idle');
+      const [{ queued }] = test.chat.sessions();
+      test.chat.pullBack(ROW_ID, queued[0].id);
+      const writtenAtTheIdle = test.written.length;
+
+      await row.next(test);
+      await flush();
+
+      expect({
+        writtenAtTheIdle,
+        queued: queued.map(({ text }) => text),
+        first: test.written[0],
+      }).toStrictEqual({
+        writtenAtTheIdle: 0,
+        queued: ['tell'],
+        first: row.writes ? { text: framed('tell'), images: [] } : undefined,
+      });
+      expect(test.logged).toContain(
+        `queued message ${queued[0].id} carries a notice; not pulled back`,
+      );
+    },
+  );
+});
 
 describe('createChatSessions compact', () => {
   const REASON = 'auto · agents running · 214k';
@@ -9760,15 +10973,19 @@ describe('createChatSessions message and turn events', () => {
     return heard;
   }
 
-  const startedHeard = (since: number) => ({
+  const startedHeard = (turn: number, activeTime: ActiveTime) => ({
     event: 'turnStarted',
-    data: { sessionId: ROW_ID },
+    data: { sessionId: ROW_ID, turn },
     activity: 'working',
-    activeTime: { totalMs: 0, since },
+    activeTime,
   });
-  const finishedHeard = (how: 'idle' | 'rested', activeTime: ActiveTime) => ({
+  const finishedHeard = (
+    how: 'idle' | 'rested',
+    turn: number,
+    activeTime: ActiveTime,
+  ) => ({
     event: 'turnFinished',
-    data: { sessionId: ROW_ID, how },
+    data: { sessionId: ROW_ID, how, turn },
     activity: 'idle',
     activeTime,
   });
@@ -9777,7 +10994,7 @@ describe('createChatSessions message and turn events', () => {
     {
       case: 'start and idle',
       act: (test) => test.activity('idle'),
-      rest: [finishedHeard('idle', { totalMs: 3000, since: null })],
+      rest: [finishedHeard('idle', 1, { totalMs: 3000, since: null })],
     },
     {
       case: 'waiting then idle',
@@ -9785,12 +11002,12 @@ describe('createChatSessions message and turn events', () => {
         test.activity('waiting');
         test.activity('idle');
       },
-      rest: [finishedHeard('idle', { totalMs: 3000, since: null })],
+      rest: [finishedHeard('idle', 1, { totalMs: 3000, since: null })],
     },
     {
       case: 'rest, the process exiting mid-turn',
       act: (test) => test.process.events.ended({ code: 1, error: 'gone' }),
-      rest: [finishedHeard('rested', { totalMs: 3000, since: null })],
+      rest: [finishedHeard('rested', 1, { totalMs: 3000, since: null })],
     },
     {
       case: 'stop all, then the exit',
@@ -9799,12 +11016,38 @@ describe('createChatSessions message and turn events', () => {
         test.activity('idle');
         test.process.events.ended({ code: 0, error: null });
       },
-      rest: [finishedHeard('idle', { totalMs: 3000, since: null })],
+      rest: [finishedHeard('idle', 1, { totalMs: 3000, since: null })],
     },
     {
       case: '/clear mid-turn',
       act: (test) => test.chat.clear(ROW_ID),
-      rest: [finishedHeard('rested', { totalMs: 3000, since: null })],
+      rest: [finishedHeard('rested', 1, { totalMs: 3000, since: null })],
+    },
+    {
+      case: 'two turns',
+      act: (test) => {
+        test.activity('idle');
+        test.activity('working');
+        test.activity('idle');
+      },
+      rest: [
+        finishedHeard('idle', 1, { totalMs: 3000, since: null }),
+        startedHeard(2, { totalMs: 3000, since: 5000 }),
+        finishedHeard('idle', 2, { totalMs: 3000, since: null }),
+      ],
+    },
+    {
+      case: 'rested',
+      act: (test) => {
+        test.activity('idle');
+        test.activity('working');
+        test.process.events.ended({ code: 1, error: 'gone' });
+      },
+      rest: [
+        finishedHeard('idle', 1, { totalMs: 3000, since: null }),
+        startedHeard(2, { totalMs: 3000, since: 5000 }),
+        finishedHeard('rested', 2, { totalMs: 3000, since: null }),
+      ],
     },
     {
       case: 'idle with background work running',
@@ -9819,7 +11062,7 @@ describe('createChatSessions message and turn events', () => {
         });
         test.activity('idle');
       },
-      rest: [finishedHeard('idle', { totalMs: 0, since: 2000 })],
+      rest: [finishedHeard('idle', 1, { totalMs: 0, since: 2000 })],
     },
     {
       case: 'the user looking at the row',
@@ -9828,7 +11071,7 @@ describe('createChatSessions message and turn events', () => {
         test.setSelected(ROW_ID);
         test.activity('idle');
       },
-      rest: [finishedHeard('idle', { totalMs: 3000, since: null })],
+      rest: [finishedHeard('idle', 1, { totalMs: 3000, since: null })],
     },
   ])(
     'turnEvents_ActivityCrossesIdle_FireOncePerCrossing ($case)',
@@ -9842,7 +11085,10 @@ describe('createChatSessions message and turn events', () => {
       act(test);
       await flush();
 
-      expect(heard).toEqual([startedHeard(2000), ...rest]);
+      expect(heard).toEqual([
+        startedHeard(1, { totalMs: 0, since: 2000 }),
+        ...rest,
+      ]);
     },
   );
 
@@ -9899,9 +11145,105 @@ describe('createChatSessions message and turn events', () => {
     test.harness.processes[0].events.activity('idle');
 
     expect(emittedOf(test, 'turnFinished')).toEqual([
-      { sessionId: test.chat.sessions()[0].sessionId, how: 'idle' },
+      { sessionId: test.chat.sessions()[0].sessionId, how: 'idle', turn: 1 },
     ]);
   });
+
+  // Breaks if a relaunch's replayed crossing does not count toward the turn
+  // number, or a re-attach's replay counts turns already counted live.
+  it.each<{
+    given: string;
+    arrange(): Promise<{
+      test: ReturnType<typeof setUp>;
+      events: AgentProcessEvents;
+    }>;
+    turn: number;
+  }>([
+    {
+      given: 'a relaunch replays one turn',
+      arrange: async () => {
+        const test = setUp();
+        test.harness.scriptAttach('p1', {
+          outcome: 'process',
+          replay: (events) => {
+            events.activity('working');
+            events.activity('idle');
+          },
+        });
+        restoreOne(test, hostedRecord(), [hostedP1()]);
+        await flush();
+        return { test, events: test.harness.processes[0].events };
+      },
+      turn: 2,
+    },
+    {
+      given: 'the harness left after two turns and its return replays them',
+      arrange: async () => {
+        const test = await resumedOnFake();
+        const runTwoTurns = (events: AgentProcessEvents) => {
+          for (let turn = 0; turn < 2; turn += 1) {
+            events.activity('working');
+            events.activity('idle');
+          }
+        };
+        runTwoTurns(test.process.events);
+        const { processId } = test.process.request;
+        test.leave(FAKE_HARNESS_ID);
+        test.sessionHost.setList([
+          { id: processId, startedAt: 5000, running: true, current: true },
+        ]);
+        test.harness.scriptAttach(processId, {
+          outcome: 'process',
+          replay: runTwoTurns,
+        });
+        test.register(test.harness);
+        await test.chat.harnessReturned(FAKE_HARNESS_ID);
+        await flush();
+        return { test, events: attachedOf(test)[0].events };
+      },
+      turn: 3,
+    },
+    ...[0, 1].map((failedTurns) => ({
+      given: `a failed attach replays ${failedTurns} of the process's two turns, then a send's attach replays both and runs its own`,
+      arrange: async () => {
+        const test = setUp();
+        const runTurns = (events: AgentProcessEvents, turns: number) => {
+          for (let turn = 0; turn < turns; turn += 1) {
+            events.activity('working');
+            events.activity('idle');
+          }
+        };
+        test.harness.scriptAttach('p1', {
+          outcome: 'reject',
+          message: 'defs failed',
+          replay: (events) => runTurns(events, failedTurns),
+        });
+        restoreOne(test, hostedRecord({ sent: true }), [hostedP1()]);
+        await flush();
+        test.sessionHost.setList([hostedP1()]);
+        test.harness.scriptAttach('p1', {
+          outcome: 'process',
+          replay: (events) => runTurns(events, 2),
+        });
+        await test.chat.send(ROW_ID, { text: 'c', images: [] });
+        await flush();
+        return { test, events: attachedOf(test)[0].events };
+      },
+      turn: 4,
+    })),
+  ])(
+    'turnEvents_ReplayedTurns_NumberTheFirstLiveTurn: $given',
+    async ({ arrange, turn }) => {
+      const { test, events } = await arrange();
+
+      events.activity('working');
+
+      expect(emittedOf(test, 'turnStarted').at(-1)).toEqual({
+        sessionId: test.chat.sessions()[0].sessionId,
+        turn,
+      });
+    },
+  );
 });
 
 describe('createChatSessions resume sections', () => {
@@ -10837,7 +12179,9 @@ describe('createChatSessions harness leave and return', () => {
   });
 
   // Breaks if a process whose conversation has no settled host id is kept
-  // unheld, which the return would attach with no session id or the old one.
+  // unheld, which the return would attach with no session id or the old one,
+  // or if the ended process takes its held texts with it: a plain one returns
+  // to the box, and a reviewed one settles null and goes nowhere.
   // `arrange` may wait; `act` starts the process and must not, since the fake
   // reports the session id a microtask after the start.
   it.each([
@@ -10867,6 +12211,13 @@ describe('createChatSessions harness leave and return', () => {
       await arrange(test);
       const process = act(test);
       const settling = test.chat.hostSessionIdSettled(ROW_ID);
+      let review: number | null | 'waiting' = 'waiting';
+      void test.chat.send(ROW_ID, { text: 'plain', images: [] });
+      void test.chat
+        .sendForReview(ROW_ID, { text: 'review', images: [] })
+        .then((turn) => {
+          review = turn;
+        });
 
       test.leave(FAKE_HARNESS_ID);
 
@@ -10874,6 +12225,13 @@ describe('createChatSessions harness leave and return', () => {
         `session ${ROW_ID} ended before its harness reported a session id`,
       );
       await flush();
+      expect({
+        review,
+        returned: test
+          .sentReturned()
+          .flatMap(({ messages }) => messages.map(({ text }) => text)),
+        queued: test.chat.sessions()[0].queued.map(({ text }) => text),
+      }).toEqual({ review: null, returned: ['plain'], queued: [] });
       expect(process.calls).toContainEqual({ method: 'end' });
       expect(process.detached).toBe(false);
       expect(test.logged).toContain(
@@ -10887,6 +12245,44 @@ describe('createChatSessions harness leave and return', () => {
       expect(test.harness.processes.at(-1)?.request.sessionId).toBeNull();
     },
   );
+
+  // Breaks if letting go of the process leaves a call waiting on it: the next
+  // process's `user-1` would settle it, and the owed text would not lead.
+  it('harnessLeft_CallsWaitingOnTheProcess_SettleAndTheOwedTextLeadsTheNextWrite', async () => {
+    const test = await startedSilent();
+    const owed = owedText('NOTE');
+    test.chat.addSendPrefix(owed.read);
+    test.processes[0].events.activity('working');
+    let review: number | null | 'waiting' = 'waiting';
+    void test.chat
+      .sendForReview(ROW_ID, { text: 'review', images: [] })
+      .then((turn) => {
+        review = turn;
+      });
+    await flush();
+
+    test.leave(FAKE_HARNESS_ID);
+    test.sessionHost.setList([]);
+    test.register(test.silentHarness);
+    await test.chat.harnessReturned(FAKE_HARNESS_ID);
+    await flush();
+    await test.chat.send(ROW_ID, { text: 'next', images: [] });
+    await flush();
+    test.processes
+      .at(-1)
+      ?.events.entry(userEntry('user-1', 'NOTE\n\nnext', 'received'));
+    await flush();
+
+    expect({
+      review,
+      written: test.written.map(({ text }) => text),
+      delivered: owed.counts.delivered,
+    }).toEqual({
+      review: null,
+      written: ['NOTE', 'review', 'NOTE\n\nnext'],
+      delivered: 1,
+    });
+  });
 
   it('harnessLeft_AfterDetachAll_ChangesNoRow', async () => {
     const test = await started();

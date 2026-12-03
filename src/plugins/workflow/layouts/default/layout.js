@@ -3,9 +3,12 @@
 // The built-in workflow look: a one-line chip under the session row (the
 // level's badge, the stage's tag with its progress (`Make 3/8`), coloured and
 // pulsing by its status, unless the
-// row's label says it, and the countdown), a strip above the
+// row's label says it, a base's claimed run as a smaller badge and tag after it,
+// and the countdown; on a slim row's title line the badge and tag alone), a
+// strip above the
 // composer (the stepper's trail while it shows the stage; for a stage outside
-// it, the status mark and line, with the trail until a checklist exists; the
+// it, the status mark and line, with the trail, when it has steps, until a
+// checklist exists; the
 // countdown, the main action and the Headless chip), and the
 // side pane beside the transcript (the
 // status mark and line, the detail, the progress bar, the
@@ -90,10 +93,31 @@ function drawChecklist(parent, input, kit) {
 /** @type {import('../layout').CompleteLayout} */
 const layout = {
   chip(parent, input, kit) {
-    const chip = kit.el(parent, 'div', 'workflow-chip');
+    const chip = kit.el(
+      parent,
+      'div',
+      input.slim ? 'workflow-chip workflow-chip--slim' : 'workflow-chip',
+    );
     kit.badge(chip, input.badge, input.workflowLabel);
     if (!input.onRowLabel) {
       kit.stageTag(chip, input.label + input.progress, input.status);
+    }
+    if (input.slim) {
+      return { element: chip };
+    }
+    if (input.nested !== null) {
+      const nested = kit.el(chip, 'span', 'workflow-chip-nested');
+      kit.badge(
+        nested,
+        input.nested.badge,
+        input.nested.workflowLabel,
+        input.nested.badgeColor,
+      );
+      kit.stageTag(
+        nested,
+        input.nested.label + input.nested.progress,
+        input.nested.status,
+      );
     }
     if (input.countdown !== null) {
       kit.countdown(chip, input.countdown);
@@ -109,7 +133,9 @@ const layout = {
     if (!stepperShowsStage) {
       drawStatusLine(strip, input, kit);
     }
-    if (stepperShowsStage || !input.hasChecklist) {
+    const drawsStepper =
+      input.steps.length > 0 && (stepperShowsStage || !input.hasChecklist);
+    if (drawsStepper) {
       kit.stepper(strip, input.steps);
     }
     if (input.countdown !== null) {

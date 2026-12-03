@@ -1,15 +1,18 @@
+import type { Disposable } from '../../../../contracts/disposable';
 import type { PluginLog } from '../../../../contracts/log';
 import {
   PANE_FOCUS_COMMANDS,
   type PaneDirection,
 } from '../../../../contracts/panes';
 import type { ShownLayouts } from '../../../../contracts/plugin';
+import { callEach } from '../../../../shared/call-each';
 import { errorText } from '../../../../shared/error-text';
 import type {
   DialogFrameInput,
   DialogFramePart,
 } from '../../../../shared/page/layout-host/kit';
 import {
+  type ContributedPart,
   type ContributedPartsPlace,
   type PartStore,
   placeContributedPart,
@@ -136,8 +139,10 @@ export interface SessionsParts {
   group(parent: HTMLElement, input: GroupInput): DrawnPart<DrawnGroup>;
   // Draws in the `sessions.sidebar` scope, so the hints of `input.prompt` hide
   // while the Sessions list does not hold the keys. `line` is the section's
-  // `nestedLine` on a slim row, which `kit.slimLine` builds; null on every
-  // other row.
+  // `nestedLine` on a slim row, which `kit.slimLine` builds, null on every
+  // other row; a slim row builds the row parts' `slimBuild`s where
+  // `kit.slimParts` places them, and a brief row their `briefBuild`s where
+  // `kit.contributedParts` places them.
   row(
     parent: HTMLElement,
     input: SessionRowInput,
@@ -295,7 +300,15 @@ export function createSessionsParts(deps: SessionsPartsDeps): SessionsParts {
       parts.draw('row', parent, (builder, into, rollback) => {
         let isPlaced = false;
         let isLinePlaced = false;
+        let isSlimPlaced = false;
+        let placedLine: HTMLElement | null = null;
         let foldToggle: HTMLElement | null = null;
+        const rowParts = deps.rowParts.parts();
+        // A brief row's foot holds only the parts' brief builds.
+        const footParts: readonly ContributedPart[] = input.brief
+          ? buildsOf(rowParts, 'briefBuild')
+          : rowParts;
+        const slimBuilds = buildsOf(rowParts, 'slimBuild');
         const kit: RowKit = {
           ...sessionsKit(rollback, 'sidebar'),
           foldToggle(toggleParent) {
@@ -327,7 +340,7 @@ export function createSessionsParts(deps: SessionsPartsDeps): SessionsParts {
             return placeContributedParts(
               partsParent,
               input.sessionId,
-              deps.rowParts.parts(),
+              footParts,
               ROW_PARTS,
               deps.log,
               rollback,
@@ -341,7 +354,7 @@ export function createSessionsParts(deps: SessionsPartsDeps): SessionsParts {
               throw new Error('slimLine on a row that is not slim');
             }
             isLinePlaced = true;
-            const placed = placeContributedPart(
+            placedLine = placeContributedPart(
               lineParent,
               input.sessionId,
               line,
@@ -350,15 +363,38 @@ export function createSessionsParts(deps: SessionsPartsDeps): SessionsParts {
               rollback,
             );
             // A build that threw left no div in `lineParent`.
-            return placed ?? element('div', ROW_LINE.wrapperClass);
+            return placedLine ?? element('div', ROW_LINE.wrapperClass);
+          },
+          slimParts(partsParent) {
+            if (isSlimPlaced) {
+              throw new Error('slimParts placed twice');
+            }
+            if (line === null) {
+              throw new Error('slimParts on a row that is not slim');
+            }
+            isSlimPlaced = true;
+            return placeContributedParts(
+              partsParent,
+              input.sessionId,
+              slimBuilds,
+              ROW_SLIM_PARTS,
+              deps.log,
+              rollback,
+            );
           },
         };
         const row = builder(into, input, kit);
         if (line !== null) {
+          const rowElement = requireElementIn(into, row.element, 'row');
           if (!isLinePlaced) {
-            kit.slimLine(requireElementIn(into, row.element, 'row'));
+            kit.slimLine(rowElement);
           }
-        } else if (!isPlaced && deps.rowParts.parts().length > 0) {
+          if (!isSlimPlaced && slimBuilds.length > 0) {
+            placeSlimPartsBefore(placedLine, rowElement, kit);
+          }
+          return { element: row.element, foldToggle };
+        }
+        if (!isPlaced && footParts.length > 0) {
           kit.contributedParts(requireElementIn(into, row.element, 'row'));
         }
         return { element: row.element, foldToggle };
@@ -613,6 +649,70 @@ const ROW_LINE: ContributedPartsPlace = {
   holderClass: 'session-row-lines',
   wrapperClass: 'session-row-line',
 };
+
+// The row parts' `slimBuild`s on a slim row's title line.
+const ROW_SLIM_PARTS: ContributedPartsPlace = {
+  noun: 'row part',
+  holderClass: 'session-row-slim-parts',
+  wrapperClass: 'session-row-slim-part',
+};
+
+// Each of `parts` that has the `form` build, in order, as a part that builds
+// it.
+function buildsOf(
+  parts: readonly SessionPart[],
+  form: 'slimBuild' | 'briefBuild',
+): ContributedPart[] {
+  return parts.flatMap((part) => {
+    const build = part[form];
+    return build === undefined
+      ? []
+      : [
+          {
+            id: part.id,
+            build: (parent: HTMLElement, sessionId: string) =>
+              build.call(part, parent, sessionId),
+          },
+        ];
+  });
+}
+
+// Each of `rowParts`' `slimBuild`s for `sessionId`, in a holder at the end of
+// `parent`, as a slim row's `slimParts` places them; the result disposes every
+// build.
+export function drawSlimParts(
+  parent: HTMLElement,
+  sessionId: string,
+  rowParts: readonly SessionPart[],
+  log: PluginLog,
+): Disposable {
+  const disposes: (() => void)[] = [];
+  placeContributedParts(
+    parent,
+    sessionId,
+    buildsOf(rowParts, 'slimBuild'),
+    ROW_SLIM_PARTS,
+    log,
+    { recordBox: (dispose) => disposes.push(dispose) },
+  );
+  return {
+    dispose: () => callEach(disposes.splice(0), (dispose) => dispose()),
+  };
+}
+
+// A slim row's parts for a layout that left `slimParts` out: just before its
+// line while the line is in the row, else at the row's end.
+function placeSlimPartsBefore(
+  line: HTMLElement | null,
+  row: HTMLElement,
+  kit: Pick<RowKit, 'slimParts'>,
+) {
+  const holder = kit.slimParts(row);
+  const lineParent = line?.parentNode ?? null;
+  if (line !== null && lineParent !== null) {
+    lineParent.insertBefore(holder, line);
+  }
+}
 
 // The one part a plugin section draws at its header's end.
 const SECTION_PART: ContributedPartsPlace = {

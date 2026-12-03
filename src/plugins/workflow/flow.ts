@@ -1,11 +1,12 @@
 // The one place a flow changes: the running state, the claim, the checklist,
-// then the current workflow's fields and stage rules. Pure: no I/O, no
-// clock, no DOM.
+// then the current workflow's fields and stage rules, or the base alone. Pure:
+// no I/O, no clock, no DOM.
 
 import {
   CHECKLIST_STAGE,
   CHECKLIST_WORKFLOW_ID,
   type ChecklistItem,
+  type FlowBase,
   type MainWorkflow,
   type SessionFlow,
   type WorkflowSignal,
@@ -29,6 +30,7 @@ export function newFlow(sessionId: string, projectDir: string): SessionFlow {
     unclaimedWork: false,
     turnRunning: false,
     runningSubagents: [],
+    base: null,
   };
 }
 
@@ -37,13 +39,17 @@ export function newFlow(sessionId: string, projectDir: string): SessionFlow {
 // checklist, then, of the current workflow alone, `foldFields`, each stage's `enter` in array order, the first non-null answer winning, and
 // `afterStage`. A flow whose workflow has no entry in `workflows` takes the
 // running state, the claim and the checklist only, so a ledger read never
-// waits on a workflow. Returns `flow` itself when no field changed, otherwise a
-// new flow; never mutates `flow`.
+// waits on a workflow. A `baseSet` moves the base and nothing else, and no other
+// signal moves it. Returns `flow` itself when no field changed, otherwise a new
+// flow; never mutates `flow`.
 export function foldFlow(
   flow: SessionFlow,
   signal: WorkflowSignal,
   workflows: readonly MainWorkflow[],
 ): SessionFlow {
+  if (signal.type === 'baseSet') {
+    return foldBase(flow, signal.base);
+  }
   const next: SessionFlow = { ...flow };
   applyBookkeeping(next, signal);
   applyClaim(next, signal, workflows);
@@ -71,15 +77,23 @@ export function foldRunningState(
   return sameFlow(flow, next) ? flow : next;
 }
 
-// A copy with `unclaimedWork` set when the flow is on the Checklist flow while
-// `isFlagged` (a registered workflow `flagsUnclaimedWork`); otherwise `flow`.
+// A copy with `unclaimedWork` set when the flow is on the Checklist flow with no
+// base while `isFlagged` (a registered workflow `flagsUnclaimedWork`);
+// otherwise `flow`.
 export function markUnclaimedWork(
   flow: SessionFlow,
   isFlagged: boolean,
 ): SessionFlow {
+  const isOnTheChecklistFlow = flow.workflow === CHECKLIST_WORKFLOW_ID;
+  const hasNoBase = flow.base === null;
   const isUnclaimed =
-    flow.workflow === CHECKLIST_WORKFLOW_ID && isFlagged && !flow.unclaimedWork;
+    isOnTheChecklistFlow && hasNoBase && isFlagged && !flow.unclaimedWork;
   return isUnclaimed ? { ...flow, unclaimedWork: true } : flow;
+}
+
+function foldBase(flow: SessionFlow, base: FlowBase | null): SessionFlow {
+  const next: SessionFlow = { ...flow, base };
+  return sameFlow(flow, next) ? flow : next;
 }
 
 function applyRunningState(next: SessionFlow, signal: WorkflowSignal): void {
@@ -241,7 +255,8 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((id, index) => id === b[index]);
 }
 
-// `checklist` and `taskLedger` compare by reference, `plan` and `counters` by JSON.
+// `checklist` and `taskLedger` compare by reference, `plan`, `counters` and
+// `base` by their JSON.
 function sameFlow(a: SessionFlow, b: SessionFlow): boolean {
   return (
     a.sessionId === b.sessionId &&
@@ -259,6 +274,7 @@ function sameFlow(a: SessionFlow, b: SessionFlow): boolean {
     a.countdownEndsAt === b.countdownEndsAt &&
     a.unclaimedWork === b.unclaimedWork &&
     a.turnRunning === b.turnRunning &&
-    sameIds(a.runningSubagents, b.runningSubagents)
+    sameIds(a.runningSubagents, b.runningSubagents) &&
+    JSON.stringify(a.base) === JSON.stringify(b.base)
   );
 }

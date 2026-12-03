@@ -46,6 +46,7 @@ import { cutTitle, titleLimit } from '../session-title';
 import { sessionsPageView } from './consumer-view';
 import { registerDemoSteps } from './demo-steps';
 import { readSessionsLayout } from './layout/read-sessions-layout';
+import { drawSlimParts } from './layout/sessions-parts';
 import {
   isPressSelection,
   pickerRows,
@@ -177,6 +178,8 @@ function createExports(
     cutToTitleLimit: (text) =>
       cutTitle(text, titleLimit(api.settings().titleMaxLength)),
     addRowPart: (part) => rowParts.add(part),
+    drawSlimParts: (parent, sessionId) =>
+      drawSlimParts(parent, sessionId, rowParts.parts(), api.services.log),
     addBarPart: (part) => barParts.add(part),
     addSection(section) {
       if (RESERVED_SECTION_IDS.includes(section.id)) {

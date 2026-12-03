@@ -1,3 +1,4 @@
+import type { AgentFormPayloadContext } from '../../../contracts/agent-forms';
 import type {
   AnswersPayload,
   AnswerStatus,
@@ -25,8 +26,13 @@ export const REVIEW_CHOICE_MAX = 80;
 export const REVIEW_RATIONALE_MAX = 200;
 
 const NEXT_ON_DRAFT =
-  `The user has not submitted yet. Call ${ROUND_COLLECT_TOOL} to keep ` +
-  'waiting. Do not re-ask these questions and do not open a second form.';
+  `The user has not submitted yet. Call ${ROUND_COLLECT_TOOL} with this ` +
+  'round_id to keep waiting. Do not re-ask these questions.';
+
+const NEXT_ON_OPEN =
+  'Carry on with work no answer can change. When the user submits or ' +
+  'cancels, the app wakes this session with the round_id; then call ' +
+  `${ROUND_COLLECT_TOOL} with that round_id.`;
 
 const NEXT_ON_AUTO_ANSWERED =
   'This session is headless until a tool result says the session is no ' +
@@ -139,17 +145,38 @@ function summaryOf(
         `This form, '${reason.heading}', was not shown: ` +
         `${blockingRound(reason.blockingHeading)} is still open in the app.`
       );
+    case 'open':
+      return `The form '${reason.heading}' is open in the user's popup.`;
     case 'noRound':
       return 'No form is open.';
   }
 }
 
-function nextOf(reason: RoundReason): string {
+// The sentence a collect's `next` ends with while `finishedWaiting` more
+// finished forms wait: 'forms wait' from 2, 'form waits' at 1; '' at 0.
+function moreFinishedOf(finishedWaiting: number): string {
+  if (finishedWaiting === 0) {
+    return '';
+  }
+  const waiting =
+    finishedWaiting === 1 ? 'finished form waits' : 'finished forms wait';
+  return `${finishedWaiting} more ${waiting}: call ${ROUND_COLLECT_TOOL} again.`;
+}
+
+function nextOf(reason: RoundReason, finishedWaiting: number): string {
+  return [reasonNextOf(reason), moreFinishedOf(finishedWaiting)]
+    .filter((part) => part !== '')
+    .join(' ');
+}
+
+function reasonNextOf(reason: RoundReason): string {
   switch (reason.kind) {
     case 'finished':
       return '';
     case 'stillOpen':
       return NEXT_ON_DRAFT;
+    case 'open':
+      return NEXT_ON_OPEN;
     case 'autoAnswered':
       return NEXT_ON_AUTO_ANSWERED;
     case 'handedBack':
@@ -177,21 +204,23 @@ function nextOf(reason: RoundReason): string {
 }
 
 // The tool result for a round result. Its keys keep this order, since the
-// tool text is the payload's JSON: each registered kind's results at its
-// resultKey in reverse registration order, so a payload of the built-ins
-// alone reads `answers, findings, notices`; `note` only when the user wrote
-// one, `answered_by` only on the reviewing session's answers,
-// `earlier_heading` only on an earlier round's answers. The one place main
-// builds an AnswersPayload.
+// tool text is the payload's JSON: `round_id` only when `context` names the
+// saved form; each registered kind's results at its resultKey in reverse
+// registration order, so a payload of the built-ins alone reads `answers,
+// findings, notices`; `note` only when the user wrote one, `answered_by` only
+// on the reviewing session's answers, `earlier_heading` only on an earlier
+// round's answers. The one place main builds an AnswersPayload.
 export function roundPayload(
   kinds: readonly MainItemKind[],
   result: RoundResult,
+  context: AgentFormPayloadContext | null,
 ): AnswersPayload {
-  const payload: Record<string, unknown> = {
-    outcome: result.outcome,
-    summary: summaryOf(kinds, result),
-    next: nextOf(result.reason),
-  };
+  const payload: Record<string, unknown> = { outcome: result.outcome };
+  if (context !== null) {
+    payload.round_id = context.formId;
+  }
+  payload.summary = summaryOf(kinds, result);
+  payload.next = nextOf(result.reason, context?.finishedWaiting ?? 0);
   for (const kind of kinds.toReversed()) {
     payload[kind.spec.resultKey] = result.results[kind.spec.id] ?? [];
   }

@@ -1,7 +1,9 @@
-import type {
-  AgentStart,
-  SessionControl,
-  UserMessage,
+import {
+  type AgentStart,
+  type MessageNotice,
+  NOTICE_KINDS,
+  type SessionControl,
+  type UserMessage,
 } from '../../../contracts/agent';
 import { type Files, readIfPresent } from '../../../contracts/files';
 import { isJsonObject } from '../../../shared/json';
@@ -26,10 +28,11 @@ export interface SavedSession {
   // The id of the row's last process start, which the session host knows it
   // by; null when the row never started one.
   processId: string | null;
-  // The row's queued messages not yet sent, oldest first, images included.
+  // The row's queued messages not yet sent, oldest first, images and notices
+  // included. A message saved with a malformed notice reads without it.
   queued: UserMessage[];
   // The messages returned to the box that the page had not placed, oldest
-  // first, images included.
+  // first, images included, read as `queued` is.
   returned: UserMessage[];
   // The `AgentStart.controls` the row's last process start passed; {} when
   // the row never started one.
@@ -145,6 +148,22 @@ function isSavedMessage(value: unknown): boolean {
     Array.isArray(value.images) &&
     value.images.every(isSavedImage)
   );
+}
+
+function isMessageNotice(value: unknown): value is MessageNotice {
+  return (
+    isJsonObject(value) &&
+    typeof value.id === 'string' &&
+    typeof value.from === 'string' &&
+    typeof value.summary === 'string' &&
+    NOTICE_KINDS.some((kind) => kind === value.kind)
+  );
+}
+
+// A saved message as chat holds it, without a notice that is not one.
+function savedMessageOf(stored: UserMessage): UserMessage {
+  const { text, images, notice } = stored;
+  return isMessageNotice(notice) ? { text, images, notice } : { text, images };
 }
 
 function isOptionalId(value: unknown): boolean {
@@ -268,8 +287,8 @@ function parseSavedSessions(text: string): SavedSessions {
       busy: stored.busy,
       titles: stored.titles ?? NO_TITLES,
       processId: stored.processId ?? null,
-      queued: stored.queued ?? [],
-      returned: stored.returned ?? [],
+      queued: (stored.queued ?? []).map(savedMessageOf),
+      returned: (stored.returned ?? []).map(savedMessageOf),
       launchControls: stored.launchControls ?? {},
       launchResume: stored.launchResume ?? false,
       launchHeadless: stored.launchHeadless ?? stored.headless ?? false,

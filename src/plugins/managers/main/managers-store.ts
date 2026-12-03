@@ -1,17 +1,37 @@
+import { NOTICE_KINDS } from '../../../contracts/agent';
 import { type Files, readIfPresent } from '../../../contracts/files';
 import { isJsonObject } from '../../../shared/json';
 import { createSerialQueue } from '../../../shared/serial-queue';
-import { EMPTY_MANAGERS_STATE, type ManagersState } from '../contract';
+import {
+  EMPTY_MANAGERS_STATE,
+  type ManagerNotification,
+  type ManagersState,
+} from '../contract';
+import { MANAGER_NOTIFICATIONS_KEPT } from './notifications';
 
 export const MANAGERS_FILE = 'managers.json';
 
+// Each manager row's notifications, newest first.
+export type ManagerNotifications = Record<
+  string,
+  readonly ManagerNotification[]
+>;
+
+// What `managers.json` holds: the managers and links, and each manager's notifications.
+export interface ManagersFile {
+  state: ManagersState;
+  notifications: ManagerNotifications;
+}
+
 export interface ManagersStore {
-  // The saved state; the empty state when the file is missing. Rejects, naming the file, when it holds anything but a
-  // managers state. Drops, without error, each link to a row that is no manager and each link of a manager row. A
-  // manager saved before worker rules reads `''`.
-  load(): Promise<ManagersState>;
-  // Writes `state` whole, after every earlier write has settled.
-  save(state: ManagersState): Promise<void>;
+  // The saved file; the empty state with no notifications when the file is missing. Rejects, naming the file, when it
+  // holds anything but a managers state. Drops, without error, each link to a row that is no manager, each link of a
+  // manager row and each notification list of a row that is no manager, and cuts a list to the newest
+  // `MANAGER_NOTIFICATIONS_KEPT`. A manager saved before worker rules reads `''`; a file saved before notifications
+  // reads none.
+  load(): Promise<ManagersFile>;
+  // Writes `file` whole, after every earlier write has settled.
+  save(file: ManagersFile): Promise<void>;
   // Resolves once every write asked so far has settled.
   settled(): Promise<void>;
 }
@@ -22,9 +42,11 @@ interface SavedManager {
   workerRules?: string;
 }
 
+// The file as saved: a file written before notifications has none.
 interface SavedState {
   managers: Record<string, SavedManager>;
   workers: Record<string, string>;
+  notifications?: Record<string, ManagerNotification[]>;
 }
 
 function isManagerEntry(value: unknown): boolean {
@@ -36,17 +58,44 @@ function isManagerEntry(value: unknown): boolean {
   return typeof value.answersForms === 'boolean' && hasRulesOrNone;
 }
 
+function isNotification(value: unknown): boolean {
+  if (!isJsonObject(value)) {
+    return false;
+  }
+  const hasTexts = [value.id, value.from, value.summary].every(
+    (text) => typeof text === 'string',
+  );
+  const hasKind = NOTICE_KINDS.some((kind) => kind === value.kind);
+  return (
+    hasTexts &&
+    hasKind &&
+    typeof value.at === 'number' &&
+    typeof value.takenIn === 'boolean'
+  );
+}
+
+function isNotificationLists(value: unknown): boolean {
+  return (
+    isJsonObject(value) &&
+    Object.values(value).every(
+      (list) => Array.isArray(list) && list.every(isNotification),
+    )
+  );
+}
+
 function isSavedState(value: unknown): value is SavedState {
   if (!isJsonObject(value)) {
     return false;
   }
-  const { managers, workers } = value;
+  const { managers, workers, notifications } = value;
   const hasManagers =
     isJsonObject(managers) && Object.values(managers).every(isManagerEntry);
   const hasWorkers =
     isJsonObject(workers) &&
     Object.values(workers).every((managerId) => typeof managerId === 'string');
-  return hasManagers && hasWorkers;
+  const hasNotificationsOrNone =
+    notifications === undefined || isNotificationLists(notifications);
+  return hasManagers && hasWorkers && hasNotificationsOrNone;
 }
 
 // The saved state with only `answersForms` and `workerRules` on each manager, `''` for rules it lacks, and only links
@@ -70,7 +119,22 @@ function withValidLinks(saved: SavedState): ManagersState {
   return { managers, workers };
 }
 
-function parseState(text: string): ManagersState {
+// The saved lists of `state`'s managers only, each cut to the newest `MANAGER_NOTIFICATIONS_KEPT`.
+function managersNotifications(
+  saved: SavedState,
+  state: ManagersState,
+): ManagerNotifications {
+  return Object.fromEntries(
+    Object.entries(saved.notifications ?? {})
+      .filter(([rowId]) => Object.hasOwn(state.managers, rowId))
+      .map(([rowId, list]) => [
+        rowId,
+        list.slice(0, MANAGER_NOTIFICATIONS_KEPT),
+      ]),
+  );
+}
+
+function parseFile(text: string): ManagersFile {
   const unreadable = new Error(`${MANAGERS_FILE} is not a managers state`);
   let parsed: unknown;
   try {
@@ -81,21 +145,35 @@ function parseState(text: string): ManagersState {
   if (!isSavedState(parsed)) {
     throw unreadable;
   }
-  return withValidLinks(parsed);
+  const state = withValidLinks(parsed);
+  return { state, notifications: managersNotifications(parsed, state) };
 }
 
-// The managers and links in `managers.json` in the plugin's data folder, written by one writer, the main part. A
-// file `load` cannot read is the user's state: the part saves nothing after such a load.
+// The managers, links and notifications in `managers.json` in the plugin's data folder, written by one writer, the
+// main part. A file `load` cannot read is the user's state: the part saves nothing after such a load.
 export function createManagersStore(data: Files): ManagersStore {
   const writes = createSerialQueue();
   return {
     async load() {
       const text = await readIfPresent(data, MANAGERS_FILE);
-      return text === null ? EMPTY_MANAGERS_STATE : parseState(text);
+      return text === null
+        ? { state: EMPTY_MANAGERS_STATE, notifications: {} }
+        : parseFile(text);
     },
-    save: (state) =>
+    save: ({ state, notifications }) =>
       writes.run(() =>
-        data.write(MANAGERS_FILE, JSON.stringify(state, null, 2)),
+        data.write(
+          MANAGERS_FILE,
+          JSON.stringify(
+            {
+              managers: state.managers,
+              workers: state.workers,
+              notifications,
+            },
+            null,
+            2,
+          ),
+        ),
       ),
     settled: () => writes.settled(),
   };

@@ -28,10 +28,10 @@ import {
 } from './form-state.test-support';
 import { BUILT_IN_PAGE_KINDS } from './kinds/formats';
 import { isRevealed } from './blind-probe';
-import { createPageKinds } from './kinds/page-kinds';
+import { createPageKinds, pageKindTable } from './kinds/page-kinds';
 import { poll, pollPageKind } from './kinds/plugin-page-kind.test-support';
 import { answerStatus } from './round-answers';
-import { buildBody } from './round-draft';
+import { buildBody, restoreRound } from './round-draft';
 import { answerableItems, focusedItem, railItems } from './round-model';
 import {
   apply,
@@ -42,6 +42,7 @@ import {
   nit,
   NO_LOG,
   noticeComments,
+  presentedRound,
   questionAnswers,
 } from './test-rounds';
 
@@ -56,6 +57,21 @@ const untouched = {
 };
 
 describe('restoring a draft', () => {
+  // Breaks if the restore drops `leads`: the Allow would keep the old popup
+  // order.
+  it.each([
+    { case: 'a leading round', leads: { leads: true as const }, kept: true },
+    { case: 'a round that does not lead', leads: {}, kept: undefined },
+  ])('carries leads onto the round state: $case', ({ leads, kept }) => {
+    const restored = restoreRound(
+      { ...presentedRound('r1'), ...leads },
+      pageKindTable(BUILT_IN_PAGE_KINDS),
+      NO_LOG,
+    );
+
+    expect(restored.leads).toBe(kept);
+  });
+
   it('restores choices, text, dont ask, notice comments and the note', () => {
     const round = active(
       mixedRound(

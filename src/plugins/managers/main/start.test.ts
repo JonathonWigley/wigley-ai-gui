@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DemoMainContext, DemoMainStep } from '../../../contracts/demo';
 import { readIfPresent } from '../../../contracts/files';
 import type { PresenterHookEvent } from '../../../contracts/presenter-route';
+import type { KeyedSlotWriter } from '../../../contracts/state';
 import { createDemoStepRegistry } from '../../../shared/demo-step-registry';
 import {
   dataEmitted,
@@ -13,7 +14,11 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import { hookLines } from '../../../shared/presenter-hooks';
 import { createSlotStore } from '../../../shared/state/slot-store';
-import { MAIN_AGENT_ID, type SessionControl } from '../../../contracts/agent';
+import {
+  MAIN_AGENT_ID,
+  type MessageNotice,
+  type SessionControl,
+} from '../../../contracts/agent';
 import type { WorkflowDecl } from '../../../contracts/contributions';
 import {
   agentCommandsMainKey,
@@ -30,25 +35,40 @@ import {
   chatSessionSlot,
 } from '../../chat/contract';
 import {
+  type FormsMainExports,
+  formsHeldSlot,
+  formsMainKey,
+} from '../../forms/contract';
+import {
   type AgentSession,
   type ContributeToolsOptions,
+  NEEDS_YOU_ACTIVITY,
   type PresenterRoute,
+  type RowActivitySource,
   type SessionInfo,
   type SessionRow,
   type SessionsMainExports,
+  sessionsActivitySlot,
   sessionsMainKey,
   sessionsRowsSlot,
   type ToolDefinition,
   type ToolSession,
 } from '../../sessions/contract';
 import {
+  type FlowBase,
+  MANAGER_WORKFLOW_ID,
   type SessionFlow,
+  type WorkflowMainExports,
   workflowDeclaredSlot,
   workflowFlowsSlot,
+  workflowMainKey,
 } from '../../workflow/contract';
 import {
   EMPTY_MANAGERS_STATE,
+  type ManagerNotification,
   type ManagersState,
+  managersInitiativesSlot,
+  managersNotificationsSlot,
   managersStateSlot,
 } from '../contract';
 import { MANAGERS_FILE } from './managers-store';
@@ -88,7 +108,41 @@ const LINKED_WITH_RULES: ManagersState = {
   managers: { m: { answersForms: false, workerRules: RULES } },
 };
 
+// A worker's question to manager `m`, and the item it records.
+const NOTICE: MessageNotice = {
+  id: 'chatroom:app#1',
+  from: 'Fix login',
+  kind: 'question',
+  summary: 'Which branch?',
+};
+const NOTICE_TO_M = { sessionId: 'm', notice: NOTICE };
+const SENT_ITEM: ManagerNotification = { ...NOTICE, at: 0, takenIn: false };
+
+const MANAGING: FlowBase = {
+  workflow: MANAGER_WORKFLOW_ID,
+  stage: 'managing',
+  open: 0,
+};
+const REVIEWING: FlowBase = { ...MANAGING, stage: 'reviewing' };
+const WAITING: FlowBase = { ...MANAGING, stage: 'waiting' };
+
+const NEEDS_YOU_SOURCE: RowActivitySource = {
+  sourceId: 'chat',
+  activity: NEEDS_YOU_ACTIVITY,
+};
+const AT_MANAGER_SOURCE: RowActivitySource = {
+  sourceId: 'managers',
+  activity: { word: 'at manager', tone: 'idle', rank: 25 },
+};
+
+// A `setBase` call, as [session id, base].
+type BaseCall = [string, FlowBase | null];
+
 type RowReader = Parameters<ChatMainExports['addRowInstructions']>[0];
+
+type PrefixReader = Parameters<ChatMainExports['addSendPrefix']>[0];
+
+type HidingReader = Parameters<ChatMainExports['addNoticeHiding']>[0];
 
 const flush = () => new Promise<void>((settle) => setImmediate(settle));
 
@@ -173,14 +227,20 @@ interface PartOptions {
   file?: string;
   // Holds the restart's read of `managers.json` until `heldRead.resolve()`.
   holdsRead?: boolean;
+  // Starts with a drive, whose `seed` launches a row with no host session id.
+  drive?: boolean;
 }
 
 // The part on the harness over a fake sessions that records each presenter route, counts each `changed()`, answers
 // `presenterOf` from the last route and records each tool contribution for `callTool`, and a fake chat whose
 // `restored()` settles at `restored.resolve()`, whose `sendIntoTurn` records each message and joins the turn, whose
-// `pickControl` records each call in `picks`, whose row readers `rowNote` asks, and a fake
-// agent-commands that holds each exemption added until its registration's dispose. `riskyReason` asks them in the order added, the first reason winning. The `changed()` count starts at 0 after a restart.
+// `pickControl` records each call in `picks`, whose row readers `rowNote` asks, whose send prefix readers
+// `sendPrefix` asks, whose notice hiding readers `hides` asks, counting each `changed()` in `hidingChanges`, and a fake
+// agent-commands that holds each exemption added until its registration's dispose, and a fake workflow that records
+// each `setBase` call in `baseCalls`, and a fake forms that records each `sendsAtOnce` rule in `atOnceRules`, with
+// whether its registration was disposed. `riskyReason` asks them in the order added, the first reason winning. Both `changed()` counts start at 0 after a restart.
 // `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, ….
+// `lines` leaves out the initiatives watch's `intake` lines, which a start with no `intake` run scripted logs.
 async function startPart(options: PartOptions = {}) {
   const state = createSlotStore(() => undefined);
   const rows = state.publish(sessionsRowsSlot);
@@ -193,17 +253,26 @@ async function startPart(options: PartOptions = {}) {
   const picks: PickCall[] = [];
   const exemptions: RiskyExemption[] = [];
   const readers: RowReader[] = [];
+  const prefixReaders: PrefixReader[] = [];
+  const hidingReaders: HidingReader[] = [];
+  let hidingChanges = 0;
   const contributed: {
     tools: ToolDefinition[];
     start: (session: AgentSession) => ToolSession;
     options: ContributeToolsOptions | undefined;
   }[] = [];
   let changes = 0;
+  const baseCalls: BaseCall[] = [];
+  const atOnceRules: {
+    rule: (sessionId: string) => boolean;
+    disposed: boolean;
+  }[] = [];
   const restored = deferred<void>();
   const heldRead = deferred<void>();
   const demoSteps = createDemoStepRegistry<DemoMainStep>();
   const harness = startMainPart(managersMainPart, {
     state,
+    drive: options.drive,
     services: { demoSteps },
     dependencies: [
       fakeDependency(
@@ -240,6 +309,8 @@ async function startPart(options: PartOptions = {}) {
         (consumer) =>
           ({
             restored: () => restored.promise,
+            launch: async () => 'launched',
+            closeSessionsIn: async () => undefined,
             addRowInstructions(read: RowReader) {
               readers.push(read);
               return consumer.track({
@@ -254,6 +325,25 @@ async function startPart(options: PartOptions = {}) {
             ) => {
               intoTurn.push([sessionId, message.text]);
               return true;
+            },
+            addSendPrefix(read: PrefixReader) {
+              prefixReaders.push(read);
+              return consumer.track({
+                dispose: () => {
+                  prefixReaders.splice(prefixReaders.indexOf(read), 1);
+                },
+              });
+            },
+            addNoticeHiding(read: HidingReader) {
+              hidingReaders.push(read);
+              return consumer.track({
+                changed: () => {
+                  hidingChanges++;
+                },
+                dispose: () => {
+                  hidingReaders.splice(hidingReaders.indexOf(read), 1);
+                },
+              });
             },
             pickControl: (
               sessionId: string,
@@ -277,6 +367,30 @@ async function startPart(options: PartOptions = {}) {
           },
         }),
       ),
+      fakeDependency(
+        workflowMainKey,
+        () =>
+          ({
+            setBase(sessionId: string, base: FlowBase | null) {
+              baseCalls.push([sessionId, base]);
+            },
+          }) as unknown as WorkflowMainExports,
+      ),
+      fakeDependency(
+        formsMainKey,
+        (consumer) =>
+          ({
+            sendsAtOnce(rule: (sessionId: string) => boolean) {
+              const registration = { rule, disposed: false };
+              atOnceRules.push(registration);
+              return consumer.track({
+                dispose: () => {
+                  registration.disposed = true;
+                },
+              });
+            },
+          }) as unknown as FormsMainExports,
+      ),
     ],
   });
   await flush();
@@ -293,8 +407,13 @@ async function startPart(options: PartOptions = {}) {
     }
     await harness.restart();
     changes = 0;
+    hidingChanges = 0;
   }
   const slot = harness.state.read(managersStateSlot, 'test');
+  const notificationsSlot = harness.state.read(
+    managersNotificationsSlot,
+    'test',
+  );
   return {
     harness,
     state,
@@ -321,14 +440,30 @@ async function startPart(options: PartOptions = {}) {
       return latest(ownerSessionId);
     },
     changes: () => changes,
+    baseCalls: () => baseCalls,
     toolOptions: () => contributed.at(-1)?.options,
+    atOnceRules,
     slot: () => slot.get(),
+    notifications: () => Object.fromEntries(notificationsSlot.all()),
+    // Whether some live hiding reader hides the row's notices.
+    hides: (rowId: string) => hidingReaders.some((read) => read({ rowId })),
+    hidingChanges: () => hidingChanges,
     rowNote: (row: { rowId: string; startedBy: string | null }) => {
       const read = readers.at(-1);
       if (read === undefined) {
         throw new Error('managers added no row instructions');
       }
       return read(row);
+    },
+    // The send prefix text the latest reader owes the row's next turn-starting write, delivered once read.
+    sendPrefix: (rowId: string): string | null => {
+      const read = prefixReaders.at(-1);
+      if (read === undefined) {
+        throw new Error('managers added no send prefix reader');
+      }
+      const prefix = read({ rowId });
+      prefix?.delivered();
+      return prefix?.text ?? null;
     },
     callTool: (rowId: string, name: string, args: unknown) => {
       const contribution = contributed.findLast(({ tools }) =>
@@ -367,7 +502,8 @@ async function startPart(options: PartOptions = {}) {
     lines: () =>
       harness.logs
         .filter(({ source }) => source !== 'plugin-host')
-        .map(({ message }) => message),
+        .map(({ message }) => message)
+        .filter((message) => !message.startsWith('intake ')),
     released: () => ({
       events: dataEmitted(harness, 'managers.released'),
       messages: harness.sent
@@ -398,8 +534,71 @@ function publishChat(part: Part, controlsOf: Record<string, SessionControl[]>) {
   return controls;
 }
 
-function parsed(text: string | null): unknown {
-  return text === null ? null : (JSON.parse(text) as unknown);
+// Scripts `intake` to list the `docs` ledger, whose manager session is `Docs` (row `m`'s title), holding `items`,
+// then runs the minute's rescan a start with no `intake` run scripted waits for.
+async function scriptDocsLedger(
+  part: Part,
+  items: readonly Record<string, unknown>[],
+) {
+  const { processes } = part.harness;
+  processes.script('intake', ['ledgers', '--json'], {
+    code: 0,
+    stdout: JSON.stringify({
+      version: 1,
+      ledgers: [
+        {
+          ledger: 'docs',
+          kind: 'domain',
+          manager_session: 'Docs',
+          path: '/domains/docs/intake.jsonl',
+        },
+      ],
+    }),
+    stderr: '',
+    timedOut: false,
+  });
+  processes.script('intake', ['show', 'docs', '--json'], {
+    code: 0,
+    stdout: JSON.stringify({
+      version: 1,
+      ledger: 'docs',
+      manager_session: 'Docs',
+      items,
+    }),
+    stderr: '',
+    timedOut: false,
+  });
+  part.harness.advance(60_000);
+  await flush();
+}
+
+// One ledger item owned by `Fix login`, in `state`.
+function ledgerItem(id: string, state: string) {
+  return {
+    id,
+    request: 'Write the guide',
+    owner: 'Fix login',
+    state,
+    updated: '2026-12-02T10:00:00Z',
+  };
+}
+
+// The managers and links a saved `managers.json` holds, its notifications left out.
+function savedState(text: string | null): unknown {
+  if (text === null) {
+    return null;
+  }
+  const saved = JSON.parse(text) as Record<string, unknown>;
+  return Object.fromEntries(
+    Object.entries(saved).filter(([key]) => key !== 'notifications'),
+  );
+}
+
+// The notifications a saved `managers.json` holds; undefined for a file written before notifications.
+function savedNotifications(text: string | null): unknown {
+  return text === null
+    ? null
+    : (JSON.parse(text) as { notifications?: unknown }).notifications;
 }
 
 describe('managersMainPart', () => {
@@ -449,6 +648,18 @@ describe('managersMainPart', () => {
       run: async (part: Part) => {
         part.rows.delete('w');
         await part.emit('sessions.closed', { sessionId: 'w' });
+      },
+      state: { ...LINKED, workers: {} },
+      released: [],
+      workerClosed: [
+        { workerRowId: 'w', managerRowId: 'm', managerTitle: 'Docs' },
+      ],
+    },
+    {
+      given: "a connected worker's session ended loses its link",
+      run: async (part: Part) => {
+        part.rows.delete('w');
+        await part.emit('sessions.ended', { sessionId: 'w' });
       },
       state: { ...LINKED, workers: {} },
       released: [],
@@ -509,7 +720,7 @@ describe('managersMainPart', () => {
     const slot = part.slot();
     const released = part.released();
     const workerClosed = dataEmitted(part.harness, 'managers.workerClosed');
-    const file = parsed(await part.fileAfterStop());
+    const file = savedState(await part.fileAfterStop());
     expect({ slot, released, workerClosed, file }).toEqual({
       slot: test.state,
       released: { events: test.released, messages: test.released },
@@ -587,7 +798,7 @@ describe('managersMainPart', () => {
 
     const expected = { managers: LINKED.managers, workers: { n: 'm' } };
     expect(part.slot()).toEqual(expected);
-    expect(parsed(await part.fileAfterStop())).toEqual(expected);
+    expect(savedState(await part.fileAfterStop())).toEqual(expected);
   });
 
   // Breaks if a step queued before the stop runs after the teardown.
@@ -639,7 +850,7 @@ describe('managersMainPart', () => {
         .length,
       slot: part.slot(),
     }).toEqual({ failures: 1, slot: both });
-    expect(parsed(await part.fileAfterStop())).toEqual(both);
+    expect(savedState(await part.fileAfterStop())).toEqual(both);
   });
 
   it.each([
@@ -744,20 +955,44 @@ describe('managersMainPart', () => {
   ])('channel_Success: $given', async (test) => {
     const part = await startPart({ rows: ROWS });
     // A tag then sets no model or effort, so the log holds the managers lines alone.
-    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+    });
 
     await test.run(part);
 
     expect(part.lines()).toEqual(test.lines);
   });
 
-  it('restore_DropsGoneRows', async () => {
-    const part = await startPart({
+  it.each([
+    {
+      given: 'a manager, its row gone',
       rows: ['r1'],
-      file: JSON.stringify({
+      file: {
         managers: { gone: { answersForms: false, workerRules: '' } },
         workers: {},
-      }),
+      },
+      state: EMPTY_MANAGERS_STATE,
+    },
+    {
+      given: "a connected worker's link, its row gone",
+      rows: ['m'],
+      file: {
+        managers: { m: { answersForms: false, workerRules: '' } },
+        workers: { c: 'm' },
+      },
+      state: {
+        managers: { m: { answersForms: false, workerRules: '' } },
+        workers: {},
+      },
+    },
+  ])('restore_DropsGoneRows: $given', async (test) => {
+    const part = await startPart({
+      rows: test.rows,
+      file: JSON.stringify(test.file),
     });
     await flush();
 
@@ -765,10 +1000,10 @@ describe('managersMainPart', () => {
     await flush();
 
     expect({ slot: part.slot(), lines: part.lines() }).toEqual({
-      slot: EMPTY_MANAGERS_STATE,
+      slot: test.state,
       lines: ['dropped 1 links of rows gone since the last run'],
     });
-    expect(parsed(await part.fileAfterStop())).toEqual(EMPTY_MANAGERS_STATE);
+    expect(savedState(await part.fileAfterStop())).toEqual(test.state);
   });
 
   // Breaks if the demo's links reach the file, the demo shows a real manager, a page call changes a demo row, a demo
@@ -814,7 +1049,7 @@ describe('managersMainPart', () => {
       },
       afterDispose: LINKED,
     });
-    expect(parsed(await part.fileAfterStop())).toEqual(LINKED);
+    expect(savedState(await part.fileAfterStop())).toEqual(LINKED);
   });
 
   // Breaks if `chat.turnFinished` is not wired to the stop report.
@@ -842,6 +1077,241 @@ describe('managersMainPart', () => {
     expect(part.intoTurn).toEqual([
       ['m', expect.stringMatching(/^Worker "[\s\S]*\n> Done\.\n/)],
     ]);
+  });
+
+  // Breaks if `chat.turnFinished` is not wired to the review reminder.
+  it('reviewReminder_TurnFinishedOfAManager_SendsIt', async () => {
+    const part = await startPart({
+      rows: ['m', 'w'],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    part.state.publish(formsHeldSlot).set('w', [
+      {
+        roundId: 'r1',
+        presentIn: 'm',
+        stop: 'before-user',
+        heading: 'Pick a name',
+        handedOffTurn: 4,
+      },
+    ]);
+
+    await part.emit('chat.turnFinished', {
+      sessionId: 'm',
+      how: 'idle',
+      turn: 4,
+    });
+
+    expect(part.intoTurn).toEqual([
+      [
+        'm',
+        expect.stringMatching(
+          /^Worker forms wait for your review: "Pick a name" from [^(]+\(round_id r1\)\./,
+        ),
+      ],
+    ]);
+  });
+
+  // Breaks if the send rule is not registered, names a worker or a demo manager, or outlives the part.
+  it('sendsAtOnce_ManagerRow_RuleTrue', async () => {
+    const part = await startPart({
+      rows: [...ROWS, ...DEMO_ROWS],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    await part.enterDemo();
+    const rules = part.atOnceRules.filter(({ disposed }) => !disposed);
+    const sendsAtOnce = (rowId: string) =>
+      rules.some(({ rule }) => rule(rowId));
+    const rows = {
+      manager: sendsAtOnce('m'),
+      worker: sendsAtOnce('w'),
+      demoManager: sendsAtOnce('d1'),
+    };
+
+    await part.harness.stop();
+
+    expect({
+      registered: rules.length,
+      rows,
+      disposedAtStop: rules.every(({ disposed }) => disposed),
+    }).toEqual({
+      registered: 1,
+      rows: { manager: true, worker: false, demoManager: false },
+      disposedAtStop: true,
+    });
+  });
+
+  // Breaks if a worker's clear is not wired to drop its last report, so the same stop after it is taken for a repeat.
+  // A close also unlinks the worker, so only the clear shows here.
+  it('stopReport_AfterAClear_SendsTheSameStopAgain', async () => {
+    const part = await startPart({
+      rows: ['m', 'w'],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    part.state
+      .publish(chatSessionSlot)
+      .set('m', { running: true } as ChatSessionInfo);
+
+    await part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle' });
+    await part.emit('chat.sessionCleared', { sessionId: 'w' });
+    await part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle' });
+
+    expect(part.intoTurn.length).toBe(2);
+  });
+
+  // Breaks if a held worker's stall timer is not wired to the plugin's timers or the `stallMinutes` setting.
+  it('stopReport_HeldEndPastTheStallTime_SendsAStallReport', async () => {
+    const part = await startPart({
+      rows: ['m', 'w'],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    const sessions = part.state.publish(chatSessionSlot);
+    sessions.set('m', { running: true } as ChatSessionInfo);
+    sessions.set('w', {
+      running: true,
+      activity: 'idle',
+      background: 1,
+    } as ChatSessionInfo);
+
+    await part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle' });
+    part.harness.advance(30 * 60_000 - 1);
+    await flush();
+    const sentBeforeTheStallTime = part.intoTurn.length;
+    part.harness.advance(1);
+    await flush();
+
+    expect({ sentBeforeTheStallTime, intoTurn: part.intoTurn }).toEqual({
+      sentBeforeTheStallTime: 0,
+      intoTurn: [['m', expect.stringContaining('waits past the stall time')]],
+    });
+  });
+
+  // Manager `m` with worker `w`, as `LINKED` saved with `savedList` as m's list; `saved` is the notifications the file
+  // holds after the stop, `unwritten` when nothing rewrote the file. The harness clock reads 0.
+  it.each<{
+    given: string;
+    savedList?: ManagerNotification[];
+    run: (part: Part) => Promise<unknown>;
+    slot: Record<string, ManagerNotification[]>;
+    saved: Record<string, ManagerNotification[]> | 'unwritten';
+  }>([
+    {
+      given: 'a notice to a manager',
+      run: (part) => part.emit('chat.noticeSent', NOTICE_TO_M),
+      slot: { m: [SENT_ITEM] },
+      saved: { m: [SENT_ITEM] },
+    },
+    {
+      given: 'a notice to a worker',
+      run: (part) =>
+        part.emit('chat.noticeSent', { ...NOTICE_TO_M, sessionId: 'w' }),
+      slot: {},
+      saved: 'unwritten',
+    },
+    {
+      given: 'a notice taken in',
+      run: async (part) => {
+        await part.emit('chat.noticeSent', NOTICE_TO_M);
+        await part.emit('chat.noticeTakenIn', {
+          sessionId: 'm',
+          noticeId: NOTICE.id,
+        });
+      },
+      slot: { m: [{ ...SENT_ITEM, takenIn: true }] },
+      saved: { m: [{ ...SENT_ITEM, takenIn: true }] },
+    },
+    {
+      given: 'a take-in of a notice the list lacks',
+      savedList: [SENT_ITEM],
+      run: (part) =>
+        part.emit('chat.noticeTakenIn', { sessionId: 'm', noticeId: 'other' }),
+      slot: { m: [SENT_ITEM] },
+      saved: 'unwritten',
+    },
+    {
+      given: 'a notice to a demo manager',
+      run: async (part) => {
+        await part.enterDemo();
+        await part.emit('chat.noticeSent', { ...NOTICE_TO_M, sessionId: 'd1' });
+      },
+      slot: {},
+      saved: 'unwritten',
+    },
+    {
+      given: 'the manager untagged',
+      run: async (part) => {
+        await part.emit('chat.noticeSent', NOTICE_TO_M);
+        await part.call('toggleManager', 'm');
+      },
+      slot: {},
+      saved: {},
+    },
+    {
+      given: 'a load with a saved list',
+      savedList: [SENT_ITEM],
+      run: async () => undefined,
+      slot: { m: [SENT_ITEM] },
+      saved: 'unwritten',
+    },
+  ])('notifications_RecordedForManagerRows: $given', async (row) => {
+    const fileText = JSON.stringify(
+      row.savedList === undefined
+        ? LINKED
+        : { ...LINKED, notifications: { m: row.savedList } },
+    );
+    const part = await startPart({
+      rows: [...ROWS, ...DEMO_ROWS],
+      file: fileText,
+    });
+    await flush();
+
+    await row.run(part);
+
+    const slot = part.notifications();
+    const text = await part.fileAfterStop();
+    expect({
+      slot,
+      saved: text === fileText ? 'unwritten' : savedNotifications(text),
+    }).toEqual({ slot: row.slot, saved: row.saved });
+  });
+
+  // Breaks if a manager's chat shows notices, a worker's or a demo manager's hides them, an untag keeps hiding, or a
+  // publish leaves chat's answers stale.
+  it('noticeHiding_FollowsTheManagers', async () => {
+    const part = await startPart({
+      rows: [...ROWS, ...DEMO_ROWS],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    const loaded = {
+      m: part.hides('m'),
+      w: part.hides('w'),
+      changed: part.hidingChanges() > 0,
+    };
+
+    let changes = part.hidingChanges();
+    const stage = await part.enterDemo();
+    const inDemo = {
+      d1: part.hides('d1'),
+      changed: part.hidingChanges() > changes,
+    };
+    stage.dispose();
+
+    changes = part.hidingChanges();
+    await part.call('toggleManager', 'm');
+    const untagged = {
+      m: part.hides('m'),
+      changed: part.hidingChanges() > changes,
+    };
+
+    expect({ loaded, inDemo, untagged }).toEqual({
+      loaded: { m: true, w: false, changed: true },
+      inDemo: { d1: false, changed: true },
+      untagged: { m: false, changed: true },
+    });
   });
 
   // Breaks if the exemption is not added, reads the demo step's links, or outlives the stop.
@@ -1036,7 +1506,11 @@ describe('managersMainPart', () => {
       p: row.controlsOfP ?? BOTH_ROLES,
     });
     if (row.settings !== undefined) {
-      part.harness.pushSettings({ layout: 'default', ...row.settings });
+      part.harness.pushSettings({
+        layout: 'default',
+        stallMinutes: 30,
+        ...row.settings,
+      });
     }
 
     await row.run(part);
@@ -1225,15 +1699,20 @@ describe('managersMainPart', () => {
       slot: LINKED_WITH_RULES,
       lastLine: 'worker rules set: Docs',
     });
-    expect(parsed(await part.fileAfterStop())).toEqual(LINKED_WITH_RULES);
+    expect(savedState(await part.fileAfterStop())).toEqual(LINKED_WITH_RULES);
   });
 
   // Breaks if a change does not reach the link notes, the launch link sends the note its start already carried, a
-  // resting worker's note waits for a turn start that is not heard, or a closed worker, running or resting, is sent or
-  // kept a release line.
+  // resting worker's note is not owed to its next turn-starting write, or a closed worker, running or resting, is sent
+  // or kept a release line.
   it('linkNotes_WorkersHearAttachAndRulesNotTheLaunchLinkOrTheirClose', async () => {
     const part = await startPart({ rows: ROWS });
-    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+    });
     const chatSessions = part.state.publish(chatSessionSlot);
     for (const rowId of ['w', 'n']) {
       chatSessions.set(rowId, { running: true } as ChatSessionInfo);
@@ -1245,30 +1724,35 @@ describe('managersMainPart', () => {
     await part.callTool('m', 'set_worker_rules', { rules: RULES });
     await part.call('attach', 'p', 'm');
     await flush();
-    const beforeTurn = part.intoTurn.length;
-    await part.emit('chat.turnStarted', { sessionId: 'p' });
+    const owedAtAttach = part.sendPrefix('p');
     // `p` rests, owed a release line, then closes; `n` runs and closes.
     await part.call('attach', 'p', null);
     await part.emit('sessions.closed', { sessionId: 'p' });
     await part.emit('sessions.closed', { sessionId: 'n' });
-    await part.emit('chat.turnStarted', { sessionId: 'p' });
 
-    expect({ beforeTurn, sent: part.intoTurn }).toEqual({
-      beforeTurn: 3,
+    expect({
+      sent: part.intoTurn,
+      owed: [owedAtAttach, part.sendPrefix('p')],
+    }).toEqual({
       sent: [
         ['w', workerNote({ title: 'Docs', rowId: 'm', rules: '' })],
         ['n', workerNote({ title: 'Docs', rowId: 'm', rules: RULES })],
         ['w', workerNote({ title: 'Docs', rowId: 'm', rules: RULES })],
-        ['p', workerNote({ title: 'Docs', rowId: 'm', rules: RULES })],
       ],
+      owed: [workerNote({ title: 'Docs', rowId: 'm', rules: RULES }), null],
     });
   });
 
   // Breaks if an idle worker whose process runs is sent the note as a message that wakes it, instead of owed it for
-  // its next turn start.
+  // its next turn-starting write.
   it('linkNotes_IdleWorkerWithProcessUpHearsAtItsNextTurn', async () => {
     const part = await startPart({ rows: ROWS });
-    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+    });
     part.state
       .publish(chatSessionSlot)
       .set('p', { running: true, activity: 'idle' } as ChatSessionInfo);
@@ -1276,12 +1760,319 @@ describe('managersMainPart', () => {
     await part.call('toggleManager', 'm');
     await part.call('attach', 'p', 'm');
     await flush();
-    const atOnce = [...part.intoTurn];
-    await part.emit('chat.turnStarted', { sessionId: 'p' });
 
-    expect({ atOnce, sent: part.intoTurn }).toEqual({
+    expect({ atOnce: part.intoTurn, owed: part.sendPrefix('p') }).toEqual({
       atOnce: [],
-      sent: [['p', workerNote({ title: 'Docs', rowId: 'm', rules: '' })]],
+      owed: workerNote({ title: 'Docs', rowId: 'm', rules: '' }),
     });
+  });
+
+  // Breaks if the wiring drops the send prefix reader, or a `/clear` leaves the worker owed the note its fresh
+  // process already carried in its row instructions.
+  it('linkNotes_ClearDropsWhatIsOwed', async () => {
+    const part = await startPart({ rows: ROWS });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+    });
+
+    await part.call('toggleManager', 'm');
+    await part.call('attach', 'p', 'm');
+    await part.emit('chat.sessionCleared', {
+      sessionId: 'p',
+      oldHostSessionId: 'host-p',
+      newHostSessionId: 'host-p-2',
+      projectDir: '/projects/p',
+      profile: 'work',
+      titles: { user: TITLES.p ?? null, agent: null, firstMessage: null },
+      sent: true,
+    });
+
+    expect(part.sendPrefix('p')).toBeNull();
+  });
+
+  // Breaks if the slot misses a tagged manager's ledger, or keeps its key after the untag.
+  it('initiatives_TaggedManagerGetsItsLedgerUntilUntagged', async () => {
+    const part = await startPart({ rows: ROWS });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+    });
+    await scriptDocsLedger(part, [ledgerItem('I1', 'in progress')]);
+    const initiatives = part.harness.state.read(
+      managersInitiativesSlot,
+      'test',
+    );
+
+    await part.call('toggleManager', 'm');
+    const tagged = [...initiatives.all()];
+    await part.call('toggleManager', 'm');
+
+    expect({ tagged, untagged: [...initiatives.all()] }).toEqual({
+      tagged: [
+        [
+          'm',
+          [
+            {
+              id: 'I1',
+              text: 'Write the guide',
+              state: 'in progress',
+              owner: 'Fix login',
+              updated: '2026-12-02T10:00:00Z',
+            },
+          ],
+        ],
+      ],
+      untagged: [],
+    });
+  });
+
+  // Breaks if a manager loses its base after a restart, an untagged row keeps it, a worker gets one, a round another
+  // row reviews moves it, an unchanged base is set again, or the demo's managers keep theirs after the demo.
+  it.each<{
+    given: string;
+    rows?: readonly string[];
+    file?: ManagersState;
+    run: (part: Part) => Promise<unknown> | void;
+    calls: BaseCall[];
+  }>([
+    {
+      given: 'managers.json read sets it on every manager',
+      file: {
+        managers: {
+          m: { answersForms: false, workerRules: '' },
+          n: { answersForms: false, workerRules: '' },
+        },
+        workers: { w: 'm' },
+      },
+      run: () => undefined,
+      calls: [
+        ['m', MANAGING],
+        ['n', MANAGING],
+      ],
+    },
+    {
+      given: 'tag sets the base',
+      run: (part) => part.call('toggleManager', 'n'),
+      calls: [
+        ['m', MANAGING],
+        ['n', MANAGING],
+      ],
+    },
+    {
+      given: 'untag clears it',
+      run: (part) => part.call('toggleManager', 'm'),
+      calls: [
+        ['m', MANAGING],
+        ['m', null],
+      ],
+    },
+    {
+      given: 'an initiatives change resets it',
+      run: (part) =>
+        scriptDocsLedger(part, [
+          ledgerItem('I1', 'in progress'),
+          ledgerItem('I2', 'done'),
+        ]),
+      calls: [
+        ['m', MANAGING],
+        ['m', { ...MANAGING, open: 1 }],
+      ],
+    },
+    {
+      given: 'a round it reviews moves it to reviewing',
+      run: (part) =>
+        part.state.publish(formsHeldSlot).set('w', [
+          {
+            roundId: 'r1',
+            presentIn: 'm',
+            stop: 'after-user',
+            heading: 'Pick a name',
+            handedOffTurn: null,
+          },
+        ]),
+      calls: [
+        ['m', MANAGING],
+        ['m', REVIEWING],
+      ],
+    },
+    {
+      given: 'a held round for another row does not move it',
+      run: (part) =>
+        part.state.publish(formsHeldSlot).set('p', [
+          {
+            roundId: 'r1',
+            presentIn: 'n',
+            stop: 'before-user',
+            heading: 'Pick a name',
+            handedOffTurn: null,
+          },
+        ]),
+      calls: [['m', MANAGING]],
+    },
+    {
+      given: 'an unchanged base is not set again',
+      run: (part) => {
+        part.rows.set('w', sessionRow('w', 'Renamed'));
+        part.rows.set('m', sessionRow('m', 'Docs'));
+      },
+      calls: [['m', MANAGING]],
+    },
+    {
+      given: 'a worker row gets none',
+      run: (part) => part.call('attach', 'p', 'm'),
+      calls: [['m', MANAGING]],
+    },
+    {
+      given: 'a demo manager gets one and loses it with the demo state',
+      rows: [...ROWS, ...DEMO_ROWS],
+      run: async (part) => {
+        const stage = await part.enterDemo();
+        stage.dispose();
+      },
+      calls: [
+        ['m', MANAGING],
+        ['d1', MANAGING],
+        ['d5', MANAGING],
+        ['d1', null],
+        ['d5', null],
+      ],
+    },
+  ])('managerBase_SetOnItsChanges: $given', async (test) => {
+    const part = await startPart({
+      rows: test.rows ?? ROWS,
+      file: JSON.stringify(test.file ?? LINKED),
+    });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+    });
+    await flush();
+
+    await test.run(part);
+
+    expect(part.baseCalls()).toEqual(test.calls);
+  });
+
+  // Breaks if a manager whose row needs the user is not on `waiting`, a row that stops needing the user stays there, an
+  // activity ranked under Needs you hides it or another top activity counts as it, a worker's Needs you moves a base,
+  // a row tagged or re-tagged while it needs the user misses it, or a restart misses a Needs you already held.
+  it.each<{
+    given: string;
+    run: (
+      part: Part,
+      activities: KeyedSlotWriter<RowActivitySource[]>,
+    ) => Promise<unknown>;
+    calls: BaseCall[];
+  }>([
+    {
+      given: 'Needs you moves the manager to waiting and its end back',
+      run: async (_part, activities) => {
+        activities.set('m', [NEEDS_YOU_SOURCE]);
+        activities.delete('m');
+      },
+      calls: [
+        ['m', MANAGING],
+        ['m', WAITING],
+        ['m', MANAGING],
+      ],
+    },
+    {
+      given: 'a lower activity set later leaves it waiting',
+      run: async (_part, activities) => {
+        activities.set('m', [NEEDS_YOU_SOURCE, AT_MANAGER_SOURCE]);
+      },
+      calls: [
+        ['m', MANAGING],
+        ['m', WAITING],
+      ],
+    },
+    {
+      given: 'another top activity is not waiting',
+      run: async (_part, activities) => {
+        activities.set('m', [AT_MANAGER_SOURCE]);
+      },
+      calls: [['m', MANAGING]],
+    },
+    {
+      given: "a worker's Needs you moves no base",
+      run: async (_part, activities) => {
+        activities.set('w', [NEEDS_YOU_SOURCE]);
+      },
+      calls: [['m', MANAGING]],
+    },
+    {
+      given: 'a row tagged while it needs you starts on waiting',
+      run: async (part, activities) => {
+        activities.set('p', [NEEDS_YOU_SOURCE]);
+        await part.call('toggleManager', 'p');
+      },
+      calls: [
+        ['m', MANAGING],
+        ['p', WAITING],
+      ],
+    },
+    {
+      given: 'an untag takes the base off and a re-tag reads the row again',
+      run: async (part, activities) => {
+        activities.set('m', [NEEDS_YOU_SOURCE]);
+        await part.call('toggleManager', 'm');
+        await part.call('toggleManager', 'm');
+      },
+      calls: [
+        ['m', MANAGING],
+        ['m', WAITING],
+        ['m', null],
+        ['m', WAITING],
+      ],
+    },
+    {
+      given: 'a restart reads the held Needs you with no new write',
+      run: async (part, activities) => {
+        activities.set('m', [NEEDS_YOU_SOURCE]);
+        await part.harness.restart();
+        await flush();
+      },
+      calls: [
+        ['m', MANAGING],
+        ['m', WAITING],
+        ['m', null],
+        ['m', WAITING],
+      ],
+    },
+  ])('waiting_FollowsTheManagerRowsActivity: $given', async (test) => {
+    const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+    });
+    await flush();
+    const activities = part.state.publish(sessionsActivitySlot);
+
+    await test.run(part, activities);
+
+    expect(part.baseCalls()).toEqual(test.calls);
+  });
+
+  // Breaks if a stop leaves `managers.seed` waiting on a row's host session id, so the drive's run never ends.
+  it('seed_StopWhileItWaitsOnAHostSessionId_Rejects', async () => {
+    const part = await startPart({ drive: true });
+    const seeded = Promise.resolve(part.harness.drive!.run('seed', {})).then(
+      () => 'resolved',
+      (error: Error) => error.message,
+    );
+    await flush();
+
+    await part.harness.stop();
+
+    expect(await seeded).toBe('managers stopped');
   });
 });

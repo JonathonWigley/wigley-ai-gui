@@ -2,35 +2,56 @@ import { definePlugin } from '../../shared/define-plugin';
 import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 
 // Manager sessions: a row tagged as a manager holds worker rows, linked when the manager starts them with
-// `start_session` or attached by hand, and a worker's forms go to its manager first through sessions' presenter
-// route. Its main part keeps the roles and links in `managers.json` and the `managers.state` slot, ends a link at the
-// close of either row, sends a running manager a report each time one of its workers stops, gives each worker a note
-// naming its manager, with the rules the manager set with its `set_worker_rules` tool, at each of the worker's process
-// starts, and tells a worker once when its link or its manager's rules change, at once while it runs, else at its next
-// turn start. A tag sets the session's model and effort from the `model` and `effort` settings. Its page part draws
-// the Managers section at the top of the side bar, each worker nested under its manager, with the row tags, a
-// manager's foot line and a worker's slim line (its running time or idle, context, project, model and effort), and
-// runs the commands. It names `sessions` for the rows, their section, tags, close, close guards, projects, the
-// presenter route and the `set_worker_rules` tool, and `chat` for the launch, close, turn-start and turn-end events,
-// the end of chat's restore, a worker's replies, a manager's running and the report's send, a manager's controls and
-// their pick, the row instructions that carry a worker's note, a worker's link notes, and the agent that called
-// `set_worker_rules`. It names `agent-commands` for the exemptions that let a manager run its worker's stage action,
-// and close its idle worker, with no Allow. Main reads `forms` and `workflow` for a worker's held rounds, its stage
-// and its workflow's declared stages; the page reads `forms` for the rounds held for a manager's review, `chat` for a
-// worker's clock and controls, and `usage` for its context and spend, which a missing `usage` leaves out.
-// Each command acts on its run's target, else its caller's session, else the row in focus. `attach` always takes a
-// string, since a `'string'` argument cannot be left out: `''` opens the manager picker, `'none'` detaches the row,
-// any other value is the manager's row id.
+// `start_session` or attached by hand, and a worker's forms go to its manager first through sessions' presenter route.
+// Its main part keeps the roles and links in `managers.json` and the `managers.state` slot, ends a link at the close of
+// either row or the end of a connected session, sends a running manager a report each time one of its workers stops,
+// makes each manager's forms return at once without waiting for the user, reminds a manager once of each worker form
+// held for its review that a finished turn of it took in and left unreviewed, gives each worker a note naming its
+// manager, with the rules the manager set with its `set_worker_rules` tool, at each of the worker's process starts, and
+// tells a worker once when its link or its manager's rules change: at once while it runs, else the worker is owed the
+// note, which leads its next turn-starting message through chat's send prefix, never as a message of its own, and a
+// clear of the worker drops. A tag sets the session's model and effort from the `model` and `effort` settings. Every
+// manager row hides notices, so its chat draws only the user and the manager, and main records each notice chat reports
+// sent to a manager, and when its agent took it in, in the `managers.notifications` keyed slot, the newest 50 per
+// manager saved in `managers.json`; a row that stops being a manager loses its list. Main also reads each tagged
+// manager's initiatives from the intake tool's ledgers (`intake ledgers` and `intake show`, read only) into the
+// `managers.initiatives` keyed slot, puts each manager row on workflow's Manager flow, its stage Waiting on you while
+// the row's top activity in `sessions.activity` is Needs you, else Reviewing while it holds a worker's form, else
+// Managing, with its open initiatives counted, and offers a drive run the `managers.seed` and `managers.setRules`
+// fixtures. Its page part draws the Managers section at the top of the side bar, each manager drawn as a brief card
+// with its card line (its state and open count) and each worker nested under its manager with its slim line (its
+// running time or idle, context, model and effort), sets
+// `Answers forms` on a manager's hub header, draws a tagged manager session's hub sections Initiatives (each open ask
+// with the workers that have it, and its Parked and Done folds) and Worker chat (its notifications as a running
+// conversation, folded until the user opens it), and runs the commands. It names `sessions` for the rows, their
+// section, tags, close, end, close guards, projects, the presenter route, the `set_worker_rules` tool and the seed's
+// connected sessions, and `chat` for the launch, close, clear and turn-end events, the end of chat's restore, a
+// worker's replies, a manager's running and the report's send, a manager's controls and their pick, the row
+// instructions that carry a worker's note, the send prefix that carries a worker's owed link note, the agent that
+// called `set_worker_rules`, the notice hiding on manager rows, and the `noticeSent` and `noticeTakenIn` events the
+// notifications record. It names `agent-commands` for the exemptions that let a manager run its worker's stage action,
+// and close its idle worker, with no Allow. Main names `workflow` for a manager's Manager flow base and a worker's
+// stage and its workflow's declared stages, and `forms` for the send rule its `sendsAtOnce` takes and the `forms.held`
+// slot: the held rounds of a worker and of a manager's review, which the reminder reads; the page names `sessions` too
+// for the rows' slim parts that draw a worker's chip in the hub (`drawSlimParts`), `workflow` for the demo step's
+// sample flows on the workers, and `chat` for the hub sections (`addSidePart`), the demo's hub holds, the hub header's
+// `Answers forms` tag (`setHeaderTag`), and a worker's clock and controls, and reads `forms` for the rounds held for a
+// manager's review and `usage` for a worker's context and spend, which a missing `usage` leaves out.
+// Each command but `toggleHubFold` and `showAllWorkerChat` acts on its run's target, else its caller's session, else
+// the row in focus; those two act on their run's target, else the focused pane's session: `toggleHubFold` flips that
+// manager session's `parked` or `done` fold, and `showAllWorkerChat` shows every held message of its Worker chat, each
+// for the app run. `attach` always takes a string, since a `'string'` argument cannot be left out: `''` opens the
+// manager picker, `'none'` detaches the row, any other value is the manager's row id.
 export const managersManifest = definePlugin({
   id: 'managers',
   label: 'Managers',
   description:
     "Manager sessions: each holds worker sessions, and a worker's forms go to its manager first.",
   dependsOn: {
-    main: ['sessions', 'chat', 'agent-commands'],
-    page: ['sessions'],
+    main: ['sessions', 'chat', 'agent-commands', 'workflow', 'forms'],
+    page: ['sessions', 'workflow', 'chat'],
   },
-  reads: { main: ['forms', 'workflow'], page: ['forms', 'chat', 'usage'] },
+  reads: { main: [], page: ['forms', 'usage'] },
   commands: {
     toggleManager: {
       label: 'tag or untag a manager',
@@ -51,16 +72,34 @@ export const managersManifest = definePlugin({
       runsIn: 'page',
       targets: true,
     },
+    toggleHubFold: {
+      label: 'fold parked or done initiatives',
+      group: 'sessions',
+      runsIn: 'page',
+      arg: 'string',
+      targets: true,
+    },
+    showAllWorkerChat: {
+      label: 'show the whole worker chat',
+      group: 'sessions',
+      runsIn: 'page',
+      targets: true,
+    },
     ...LIST_PICKER_COMMANDS,
   },
   scopes: { picker: 'In the manager picker' },
-  settings: { layout: 'default', model: 'fable', effort: 'medium' },
+  settings: {
+    layout: 'default',
+    model: 'fable',
+    effort: 'medium',
+    stallMinutes: 30,
+  },
   settingControls: { layout: 'layout' },
   settingInfo: {
     layout: {
       label: 'Layout',
       description:
-        "The managers layout the manager's foot line and a worker's slim line (its running time or idle, context, project, model and effort) draw in: a folder name in managers' layouts folder, or default.",
+        "The managers layout a worker's slim line (its running time or idle, context, model and effort) and a manager hub's Initiatives and Worker chat draw in: a folder name in managers' layouts folder, or default.",
     },
     model: {
       label: 'Manager model',
@@ -71,6 +110,11 @@ export const managersManifest = definePlugin({
       label: 'Manager effort',
       description:
         "The effort a session takes when it is tagged a manager: a value of its harness's effort picker. Empty, the tag leaves the effort as it is.",
+    },
+    stallMinutes: {
+      label: 'Worker stall minutes',
+      description:
+        'How long a worker whose turn ended may wait on its own subagents or background tasks before its manager gets a stall report; until then such a turn end sends the manager nothing. 0 sends no stall report.',
     },
   },
   themeTokens: {},

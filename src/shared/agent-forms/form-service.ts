@@ -8,6 +8,7 @@ import {
   type AgentFormOpenContext,
   type AgentFormOwner,
   type AgentFormOwnerInfo,
+  type AgentFormPayloadContext,
   type AgentFormPresenter,
   type AgentFormRoute,
   type AgentFormRouting,
@@ -25,6 +26,8 @@ import type { PluginLog } from '../../contracts/log';
 import { errorText } from '../error-text';
 import {
   type AgentFormStore,
+  type FinishedSavedAgentForm,
+  finishedAt,
   isFinished,
   type SavedAgentForm,
   savedFormJson,
@@ -41,8 +44,9 @@ export interface AgentFormServiceDeps<Form, Body, Payload> {
   wake: AgentFormWake;
   // Reads the soft deadline when the host names none, at each use.
   defaultDeadlineSeconds(): number;
-  // A plugin's timers cap a long delay at the longest a timer takes, and its stop
-  // clears them with no wake, so its part ends each session before they clear.
+  // A plugin's timers cap a long delay at the longest a timer takes, and its
+  // stop clears them with no wake, so its part ends each session before they
+  // clear.
   timers: Timers;
   // Answers a session's forms with no window while its `isOn` holds; none
   // shows every form.
@@ -58,6 +62,9 @@ export interface AgentFormServiceDeps<Form, Body, Payload> {
   // `openFields`, `shownForm`, `fieldsAfterSave`, `submitMessage` or
   // `submitMessageSent`.
   log?: PluginLog;
+  // Whether every open call of the session, by the app's id, returns at once
+  // and no collect waits; read at each open and collect. Absent means never.
+  sendsAtOnce?: (sessionId: string) => boolean;
 }
 
 // Who ended a form: the user in a popup, the closing session's cancel, or the
@@ -106,14 +113,15 @@ interface OpenForm<Form, Body> {
   // and re-sends of it queued behind an earlier call. A call queued for
   // another form is not one.
   callers: number;
-  // Opened by an aside call (`AgentFormOpenOptions.aside`): its finish never
-  // becomes the session's last finished form.
-  aside: boolean;
+  // A call that returned at once opened it, so no host cancel abandons it and
+  // no waiting call hands it back.
+  atOnce: boolean;
 }
 
 // The last form to finish, kept because the reply that carried its answers
 // may never have reached the agent.
 interface FinishedForm<Form, Body> {
+  formId: string;
   form: Form;
   outcome: AgentFormEndKind;
   body: Body;
@@ -133,7 +141,8 @@ interface DetachState {
   detached: boolean;
 }
 
-// One connected session: at most one open form, and the last finished one.
+// One connected session: the open forms by id, oldest first, and the last
+// finished one.
 interface SessionContext<Form, Body, Payload> {
   // The app's id for the session, which every form it opens carries as its
   // owner.
@@ -149,11 +158,12 @@ interface SessionContext<Form, Body, Payload> {
   timers: Timers;
   autoAnswer: AgentFormAutoAnswer<Form, Body, Payload> | null;
   routing: AgentFormRouting<Form, Body> | null;
+  sendsAtOnce: (sessionId: string) => boolean;
   // Null when the deps carry none, which only a type with no
   // `fieldsAfterSave` or `submitMessageSent` may.
   clock: Clock | null;
   log: PluginLog;
-  open: OpenForm<Form, Body> | null;
+  openForms: Map<string, OpenForm<Form, Body>>;
   lastFinished: FinishedForm<Form, Body> | null;
   // Settles once every open call already made has returned; null when none
   // is pending.
@@ -305,9 +315,19 @@ function prefillDraft<Form, Body, Payload>(
   );
 }
 
+// The payload context of the form `formId`, with `finishedWaiting` other
+// finished forms waiting for a collect.
+function payloadContext(
+  formId: string,
+  finishedWaiting = 0,
+): AgentFormPayloadContext {
+  return { formId, finishedWaiting };
+}
+
 function finishedPayload<Form, Body, Payload>(
   type: AgentFormType<Form, Body, Payload>,
   finished: FinishedForm<Form, Body>,
+  finishedWaiting = 0,
 ): Payload {
   return type.payload(
     finished.form,
@@ -315,6 +335,7 @@ function finishedPayload<Form, Body, Payload>(
     finished.body,
     finished.messagePosted,
     finished.answeredBy,
+    payloadContext(finished.formId, finishedWaiting),
   );
 }
 
@@ -339,7 +360,11 @@ function lastFinishedPayload<Form, Body, Payload>(
 ): Payload {
   const { autoAnswer } = session;
   if (last.autoAnswered && autoAnswer !== null) {
-    return autoAnswer.payload(last.form, last.body);
+    return autoAnswer.payload(
+      last.form,
+      last.body,
+      payloadContext(last.formId),
+    );
   }
   return last.handedBack
     ? handedBackFinishedPayload(session.type, last)
@@ -356,6 +381,7 @@ function handedBackFinishedPayload<Form, Body, Payload>(
     finished.body,
     finished.messagePosted,
     finished.answeredBy,
+    payloadContext(finished.formId),
   );
 }
 
@@ -413,6 +439,46 @@ function wakeWaiters<Form, Body>(open: OpenForm<Form, Body>): void {
   }
 }
 
+// The form that opened first of those still open; null when none is.
+function oldestOpenForm<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+): OpenForm<Form, Body> | null {
+  return session.openForms.values().next().value ?? null;
+}
+
+// The open form with `formFingerprint`; null when none is open.
+function openFormWithFingerprint<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  formFingerprint: string,
+): OpenForm<Form, Body> | null {
+  for (const open of session.openForms.values()) {
+    if (open.record.fingerprint === formFingerprint) {
+      return open;
+    }
+  }
+  return null;
+}
+
+// Whether a form a hand-back takes before a replay is open: any open form but
+// one a call that returned at once opened.
+function holdsFormAheadOfReplay<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+): boolean {
+  for (const open of session.openForms.values()) {
+    if (!open.atOnce) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function holdsOpenForm<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  open: OpenForm<Form, Body>,
+): boolean {
+  return session.openForms.get(open.record.id) === open;
+}
+
 // The open form's answers reach a tool reply: keep them for replay and mark
 // the file returned.
 function settle<Form, Body, Payload>(
@@ -421,6 +487,7 @@ function settle<Form, Body, Payload>(
   end: FormFinish<Body>,
 ): FinishedForm<Form, Body> {
   const finished: FinishedForm<Form, Body> = {
+    formId: open.record.id,
     form: open.form,
     outcome: end.kind,
     body: end.body,
@@ -430,10 +497,8 @@ function settle<Form, Body, Payload>(
     handedBack: false,
     autoAnswered: false,
   };
-  if (!open.aside) {
-    session.lastFinished = finished;
-  }
-  session.open = null;
+  session.lastFinished = finished;
+  session.openForms.delete(open.record.id);
   session.store.markReturned(open.record);
   return finished;
 }
@@ -447,26 +512,30 @@ function sessionEndedUnansweredError<Form, Body, Payload>(
   );
 }
 
-// A session that ended took its unfinished form out of the window, so a call
-// it woke has no draft to report.
+// The open form's answers once it finished, else its answers so far as
+// `unfinished`. A session that ended took its unfinished form out of the
+// window, so a call it woke has no draft to report.
 function openFormPayload<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   open: OpenForm<Form, Body>,
+  unfinished: 'draft' | 'open' = 'draft',
 ): Payload {
   const end = open.end;
+  const context = payloadContext(open.record.id);
   if (end === null) {
     if (session.ended) {
       throw sessionEndedUnansweredError(session.type);
     }
     return session.type.payload(
       open.form,
-      'draft',
+      unfinished,
       open.latestBody,
       false,
       'user',
+      context,
     );
   }
-  if (session.open === open) {
+  if (holdsOpenForm(session, open)) {
     settle(session, open, end);
   }
   return session.type.payload(
@@ -475,6 +544,28 @@ function openFormPayload<Form, Body, Payload>(
     end.body,
     end.messagePosted,
     end.answeredBy,
+    context,
+  );
+}
+
+// Whether the session's calls never wait: `sendsAtOnce` names it.
+function sendsAtOnce<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+): boolean {
+  return session.sendsAtOnce(session.sessionId);
+}
+
+// The open form's payload for a call that does not wait on it: its answers
+// once finished, else `open` for a type that takes round ids and a draft for
+// any other.
+function unwaitedPayload<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  open: OpenForm<Form, Body>,
+): Payload {
+  return openFormPayload(
+    session,
+    open,
+    session.type.takesRoundIds ? 'open' : 'draft',
   );
 }
 
@@ -499,14 +590,16 @@ function waitForEndOrDeadline<Form, Body>(
 
 // No call is left to collect the form's answers: it leaves the window as on
 // a disconnect, its file still open, so a re-send opens it pre-filled. A form
-// the user already finished stays for the next call to collect.
+// the user already finished stays for the next call to collect, and so does a
+// form opened at once, which the agent sent to stay open.
 function abandonForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   open: OpenForm<Form, Body>,
 ): void {
-  const isUnfinishedOpenForm = session.open === open && open.end === null;
-  if (isUnfinishedOpenForm) {
-    closeOpenForm(session);
+  const isUnfinishedOpenForm =
+    holdsOpenForm(session, open) && open.end === null;
+  if (isUnfinishedOpenForm && !open.atOnce) {
+    closeForm(session, open);
   }
 }
 
@@ -551,56 +644,98 @@ async function presentOpen<Form, Body, Payload>(
   }
 }
 
-// A finished form whose answers no tool reply has carried: the open form,
-// when the user finished it after its last reply, or else the newest such
-// file this session left on disk before an app restart, passing over the
-// files already reported unreadable. Throws when that file no longer parses.
-function takeUnreturnedFinished<Form, Body, Payload>(
+// The finished saved form as the session returns it. Throws when it no
+// longer parses.
+function finishedFromRecord<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
-): FinishedForm<Form, Body> | null {
-  const open = session.open;
-  if (open !== null) {
-    return open.end === null ? null : settle(session, open, open.end);
-  }
-  const record = session.store.newestUnreturnedFinished(
-    session.info,
-    session.reportedUnreadable,
-  );
-  if (record === null) {
-    return null;
-  }
+  record: FinishedSavedAgentForm,
+): FinishedForm<Form, Body> {
   const form = shownFormOf(
     session,
     formFromRecord(session, record),
     record.fields,
   );
-  const finished: FinishedForm<Form, Body> = {
+  return {
+    formId: record.id,
     form,
     outcome: record.outcome,
     body: session.type.readBody(form, record.body),
-    messagePosted: false,
+    messagePosted: record.message_posted,
     answeredBy: record.answered_by,
     fingerprint: record.fingerprint,
     handedBack: false,
-    autoAnswered: false,
+    autoAnswered: record.auto_answered,
   };
+}
+
+// The finished saved form no reply has carried, now returned: marked returned
+// and kept as the last finished form. Throws when it no longer parses.
+function returnFinishedRecord<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  record: FinishedSavedAgentForm,
+): FinishedForm<Form, Body> {
+  const finished = finishedFromRecord(session, record);
   session.store.markReturned(record);
   session.lastFinished = finished;
   return finished;
 }
 
-function closeOpenForm<Form, Body, Payload>(
+// The finished form in the session's open forms that finished first, of
+// those `isCandidate` holds for; null when none is.
+function firstFinishedOpenForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
-): void {
-  const open = session.open;
-  if (open === null) {
-    return;
+  isCandidate: (open: OpenForm<Form, Body>) => boolean,
+): OpenForm<Form, Body> | null {
+  let first: OpenForm<Form, Body> | null = null;
+  for (const open of session.openForms.values()) {
+    const finishedEarlier =
+      first === null || finishedAt(open.record) < finishedAt(first.record);
+    if (open.end !== null && isCandidate(open) && finishedEarlier) {
+      first = open;
+    }
   }
+  return first;
+}
+
+// A finished form whose answers no tool reply has carried, for a waiting
+// call to hand back: the open form, not opened at once, the user finished
+// first after its last reply, else the newest such file not opened at once
+// this session left on disk before an app restart, passing over the files
+// already reported unreadable. A form opened at once is never one: it reaches
+// the agent through its wake and a collect. Throws when that file no longer
+// parses.
+function takeUnreturnedFinished<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+): FinishedForm<Form, Body> | null {
+  const open = firstFinishedOpenForm(session, (candidate) => !candidate.atOnce);
+  if (open !== null && open.end !== null) {
+    return settle(session, open, open.end);
+  }
+  const record = session.store
+    .unreturnedFinished(session.info, session.reportedUnreadable)
+    .findLast((candidate) => !candidate.at_once);
+  return record === undefined ? null : returnFinishedRecord(session, record);
+}
+
+// Takes `open` out of the window and the session's open forms, and wakes the
+// calls waiting on it; its file and the last finished form stay as they are.
+function closeForm<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  open: OpenForm<Form, Body>,
+): void {
   if (!open.closed) {
     closeInWindow(open, session.presenter);
   }
-  session.open = null;
+  session.openForms.delete(open.record.id);
   wakeWaiters(open);
+}
+
+function closeOpenForms<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+): void {
+  for (const open of session.openForms.values()) {
+    closeForm(session, open);
+  }
 }
 
 // After the host moves the session to a new id, as `/clear` does, the forms
@@ -615,25 +750,36 @@ function leaveFormsOfPastHost<Form, Body, Payload>(
   }
   session.formsHostId = hostId;
   session.lastFinished = null;
-  closeOpenForm(session);
+  closeOpenForms(session);
 }
 
-// The message that points the session at the collect tool for a form the
-// user finished while no call waited on it.
+// The message that points the session at the collect tool for the open form
+// the user finished while no call waited on it, naming its round id when the
+// type takes round ids.
 function formFinishedUnheardText<Form, Body, Payload>(
   type: AgentFormType<Form, Body, Payload>,
-  form: Form,
+  open: OpenForm<Form, Body>,
   kind: AgentFormEndKind,
 ): string {
-  return `The user ${kind} the ${type.noun} "${type.heading(form)}" in the forms app. Call ${type.collectTool} for its answers.`;
+  const { noun, collectTool } = type;
+  const heading = type.heading(open.form);
+  const id = open.record.id;
+  return type.takesRoundIds
+    ? `The user ${kind} the ${noun} "${heading}" (round_id ${id}) in the forms app. Call ${collectTool} with round_id "${id}" for its answers.`
+    : `The user ${kind} the ${noun} "${heading}" in the forms app. Call ${collectTool} for its answers.`;
 }
 
 // The same pointer for a form the reviewer answered.
 function formAnsweredUnheardText<Form, Body, Payload>(
   type: AgentFormType<Form, Body, Payload>,
-  form: Form,
+  open: OpenForm<Form, Body>,
 ): string {
-  return `Your ${type.noun} "${type.heading(form)}" was answered in the forms app. Call ${type.collectTool} for its answers.`;
+  const { noun, collectTool } = type;
+  const heading = type.heading(open.form);
+  const id = open.record.id;
+  return type.takesRoundIds
+    ? `Your ${noun} "${heading}" (round_id ${id}) was answered in the forms app. Call ${collectTool} with round_id "${id}" for its answers.`
+    : `Your ${noun} "${heading}" was answered in the forms app. Call ${collectTool} for its answers.`;
 }
 
 // The type's message for the user's submit of the open form, or null for a
@@ -697,9 +843,10 @@ function saveSubmitMessageFields<Form, Body, Payload>(
 // (claude-stream.md § Message lifecycle); past this the answers go without it.
 export const MESSAGE_QUEUE_TIMEOUT_MS = 3000;
 
-// Whether the agent queued `message` in its running turn, false once
-// `MESSAGE_QUEUE_TIMEOUT_MS` passes first.
+// What `send` resolved for `message`, false once `MESSAGE_QUEUE_TIMEOUT_MS`
+// passes first.
 function sendAheadOfAnswers<Form, Body, Payload>(
+  send: (sessionId: string, text: string) => Promise<boolean>,
   session: SessionContext<Form, Body, Payload>,
   message: string,
 ): Promise<boolean> {
@@ -708,12 +855,10 @@ function sendAheadOfAnswers<Form, Body, Payload>(
       () => resolve(false),
       MESSAGE_QUEUE_TIMEOUT_MS,
     );
-    void session.wake
-      .sendBeforeAnswers(session.sessionId, message)
-      .then((isQueued) => {
-        session.timers.clear(timer);
-        resolve(isQueued);
-      });
+    void send(session.sessionId, message).then((isQueued) => {
+      session.timers.clear(timer);
+      resolve(isQueued);
+    });
   });
 }
 
@@ -731,19 +876,54 @@ function holdAnswersUntil<Form, Body, Payload>(
   session.answersHeld = held;
 }
 
+// The wake for a form no call will return, with the type's submit `message`
+// on the lines after it when there is one. With a message every call's return
+// is held until the wake send settles or times out, and the answers say
+// whether a turn took it in; a plain wake holds nothing.
+function wakeForFinishedForm<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  open: OpenForm<Form, Body>,
+  end: FormFinish<Body>,
+  endedBy: FormEndedBy,
+  message: string | null,
+): void {
+  const wakeLine =
+    endedBy === 'reviewer'
+      ? formAnsweredUnheardText(session.type, open)
+      : formFinishedUnheardText(session.type, open, end.kind);
+  if (message === null) {
+    void session.wake.formFinishedUnheard(session.sessionId, wakeLine);
+    return;
+  }
+  const sendWake = (sessionId: string, text: string) =>
+    session.wake.formFinishedUnheard(sessionId, text);
+  holdAnswersUntil(
+    session,
+    sendAheadOfAnswers(sendWake, session, `${wakeLine}\n${message}`).then(
+      (isPosted) => {
+        if (isPosted) {
+          end.messagePosted = true;
+          session.store.markMessagePosted(open.record);
+        }
+        saveSubmitMessageFields(session, open, end.body, isPosted);
+      },
+    ),
+  );
+}
+
 // The user's submit or cancel, the reviewer's submit, or a cancel for the
 // closing session: the form ends with `body`, leaves the window and wakes its
 // waiting calls. A form the user or the reviewer finished that no call will
 // return, made under the session's current host id, wakes the session; the
-// closing session's cancel wakes none. With a
+// closing session's cancel wakes none. A call queued for another form keeps
+// the wake of a form opened at once, which that call never hands back. With a
 // call waiting, the type's submit message is sent into the session's running
 // turn first, and the waiting calls wake, and every call returns, only once
 // the agent queued it or the send gave up; the answers say which, and the
 // type's `submitMessageSent` fields are merged into the file before the calls
-// wake. With no call waiting the message is neither made nor sent: a wake
-// runs as a turn of its own, too late to approve anything. The store logs a
-// failed finish write rather than throwing, so the answers still reach the
-// waiting calls. The type's `fieldsAfterSave` updates the file's fields
+// wake. With no call waiting the message rides the wake instead. The store
+// logs a failed finish write rather than throwing, so the answers still reach
+// the waiting calls. The type's `fieldsAfterSave` updates the file's fields
 // first.
 function endForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
@@ -765,15 +945,21 @@ function endForm<Form, Body, Payload>(
   updateFieldsForSave(session, open, body);
   session.store.finish(open.record, kind, body, answeredBy);
   closeInWindow(open, session.presenter);
-  const noCallWaits = open.callers === 0 && session.askTurn === null;
+  const noCallWaits =
+    open.callers === 0 && (open.atOnce || session.askTurn === null);
   const madeUnderCurrentHost = session.formsHostId === session.info.sessionId;
-  const message = noCallWaits
-    ? null
-    : submitMessageOf(session, open, kind, body, endedBy);
-  if (message !== null) {
+  const wakesSession =
+    noCallWaits && madeUnderCurrentHost && endedBy !== 'sessionClose';
+  const message =
+    noCallWaits && !wakesSession
+      ? null
+      : submitMessageOf(session, open, kind, body, endedBy);
+  if (!noCallWaits && message !== null) {
+    const sendIntoTurn = (sessionId: string, text: string) =>
+      session.wake.sendBeforeAnswers(sessionId, text);
     holdAnswersUntil(
       session,
-      sendAheadOfAnswers(session, message).then((isQueued) => {
+      sendAheadOfAnswers(sendIntoTurn, session, message).then((isQueued) => {
         end.messagePosted = isQueued;
         saveSubmitMessageFields(session, open, body, isQueued);
         wakeWaiters(open);
@@ -782,13 +968,8 @@ function endForm<Form, Body, Payload>(
   } else {
     wakeWaiters(open);
   }
-  if (noCallWaits && madeUnderCurrentHost && endedBy !== 'sessionClose') {
-    session.wake.formFinishedUnheard(
-      session.sessionId,
-      endedBy === 'reviewer'
-        ? formAnsweredUnheardText(session.type, open.form)
-        : formFinishedUnheardText(session.type, open.form, kind),
-    );
+  if (wakesSession) {
+    wakeForFinishedForm(session, open, end, endedBy, message);
   }
 }
 
@@ -934,8 +1115,13 @@ function holdSubmit<Form, Body, Payload>(
   open.latestBody = body;
   open.heldSubmit = { presentIn, body };
   open.shownIn = null;
-  // The release's finish writes the same body again and logs its own failure.
-  void session.store.saveBody(open.record, body).catch(() => undefined);
+  // Answers never released (an app quit, or the session ending, while they are
+  // held) would otherwise be lost with no trace.
+  void session.store.saveBody(open.record, body).catch((error: unknown) => {
+    session.log(
+      `${session.type.noun} held answers not saved: ${errorText(error)}`,
+    );
+  });
   session.presenter.close(open.record.id);
   session.routing?.answersHeld(heldAnswersOf(session, open, body));
 }
@@ -961,7 +1147,7 @@ function holdFor<Form, Body, Payload>(
   session.routing?.held(heldFormOf(session, open));
 }
 
-// Makes the form of `record` the session's open form with `draft`, then
+// Adds the form of `record` to the session's open forms with `draft`, then
 // holds it when its route holds, or else shows it where its route says.
 function openForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
@@ -981,10 +1167,10 @@ function openForm<Form, Body, Payload>(
     closed: false,
     waiters: new Set(),
     callers: 0,
-    aside: false,
+    atOnce: record.at_once,
   };
   session.shownIds.add(record.id);
-  session.open = open;
+  session.openForms.set(record.id, open);
   const route = routeOf(session, form);
   if (route !== null && route.hold) {
     holdFor(session, open, route.presentIn);
@@ -1041,13 +1227,15 @@ function followRoute<Form, Body, Payload>(
 // Saves and shows a new form: its draft pre-filled from the newest save with
 // its fingerprint, read as the form this owner's newest copy showed, and its
 // file's fields from the type's `openFields`, which only this path runs. The
-// window and every payload get the form as those fields show it.
+// window and every payload get the form as those fields show it. `atOnce`:
+// a call that returns at once opens it.
 function openNewForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   form: Form,
   formFingerprint: string,
   args: unknown,
   toolUseId: string | null,
+  atOnce: boolean,
 ): OpenForm<Form, Body> {
   const { store } = session;
   const resent =
@@ -1067,6 +1255,7 @@ function openNewForm<Form, Body, Payload>(
     draft,
     toolUseId,
     fields,
+    atOnce,
   );
   return openForm(session, shownFormOf(session, form, fields), record, draft);
 }
@@ -1075,39 +1264,54 @@ function isOpenInLiveSession<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   formId: string,
 ): boolean {
-  return [...session.liveSessions].some(
-    (live) => live.open?.record.id === formId,
+  return [...session.liveSessions].some((live) => live.openForms.has(formId));
+}
+
+// The newest of each fingerprint among `records`, kept in their order.
+function newestOfEachFingerprint(
+  records: readonly SavedAgentForm[],
+): SavedAgentForm[] {
+  const newestByFingerprint = new Map<string, SavedAgentForm>();
+  for (const record of records) {
+    newestByFingerprint.set(record.fingerprint, record);
+  }
+  return records.filter(
+    (record) => newestByFingerprint.get(record.fingerprint) === record,
   );
 }
 
-// The session's newest saved form, open again with its saved answers, shown or
-// held as its route says, when an earlier connection left it with no answer
-// and no live session holds it: what an app quit leaves for the collect the
-// relay sends again. Throws when that form no longer parses.
-function reopenFormLeftOpen<Form, Body, Payload>(
+// The session's saved forms an earlier connection left with no answer, open
+// again oldest first with their saved answers, shown or held as each route
+// says: what an app quit leaves for the collect the relay sends again. Of two
+// files with one fingerprint only the newer reopens, and only a file no live
+// session holds and whose fingerprint no open form has. Throws when a file no
+// longer parses, the forms before it staying open.
+function reopenFormsLeftOpen<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
-): OpenForm<Form, Body> | null {
-  const record = session.store.newestOwned(session.info);
-  const isLeftOpenEarlier =
-    record !== null &&
-    record.outcome === 'open' &&
-    !session.shownIds.has(record.id) &&
-    !session.reportedUnreadable.has(record.id) &&
-    !isOpenInLiveSession(session, record.id);
-  if (!isLeftOpenEarlier) {
-    return null;
+): OpenForm<Form, Body>[] {
+  const reopened: OpenForm<Form, Body>[] = [];
+  const records = newestOfEachFingerprint(
+    session.store.openOwned(session.info),
+  );
+  for (const record of records) {
+    const isLeftOpenEarlier =
+      !session.shownIds.has(record.id) &&
+      !session.reportedUnreadable.has(record.id) &&
+      !isOpenInLiveSession(session, record.id) &&
+      openFormWithFingerprint(session, record.fingerprint) === null;
+    if (!isLeftOpenEarlier) {
+      continue;
+    }
+    const form = shownFormOf(
+      session,
+      formFromRecord(session, record),
+      record.fields,
+    );
+    reopened.push(
+      openForm(session, form, record, session.type.readBody(form, record.body)),
+    );
   }
-  const form = shownFormOf(
-    session,
-    formFromRecord(session, record),
-    record.fields,
-  );
-  return openForm(
-    session,
-    form,
-    record,
-    session.type.readBody(form, record.body),
-  );
+  return reopened;
 }
 
 // The draft a call returns when its form was never shown, so its answers are
@@ -1154,13 +1358,10 @@ function requireCallerHostId<Form, Body, Payload>(
 
 // The answers of a finished form no reply has carried, which win over the
 // call's own form: as its answers when it is the call's form, or else handed
-// back so the agent sends its form again. An aside call's hand-back is not
-// the agent's, so the form stays the last finished one, returned to the next
-// collect as plain answers.
+// back so the agent sends its form again.
 function unreturnedFinishedPayload<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   formFingerprint: string,
-  aside: boolean,
 ): Payload | null {
   const handed = takeUnreturnedFinished(session);
   if (handed === null) {
@@ -1169,7 +1370,7 @@ function unreturnedFinishedPayload<Form, Body, Payload>(
   if (handed.fingerprint === formFingerprint) {
     return finishedPayload(session.type, handed);
   }
-  handed.handedBack = !aside;
+  handed.handedBack = true;
   return handedBackFinishedPayload(session.type, handed);
 }
 
@@ -1181,14 +1382,13 @@ async function openParsedForm<Form, Body, Payload>(
   formFingerprint: string,
   args: unknown,
   toolUseId: string | null,
-  aside: boolean,
   signal: AbortSignal,
   host: AbortSignal = signal,
 ): Promise<Payload> {
   requireLiveCaller(session, signal);
   leaveFormsOfPastHost(session);
-  const open = session.open;
-  if (open !== null && open.record.fingerprint === formFingerprint) {
+  const open = openFormWithFingerprint(session, formFingerprint);
+  if (open !== null) {
     return presentOpen(
       session,
       open,
@@ -1200,27 +1400,31 @@ async function openParsedForm<Form, Body, Payload>(
   const last = session.lastFinished;
   // A cancelled form the agent already received opens again, pre-filled, as
   // does an auto-answered one once the auto-answer is off.
-  if (
-    open === null &&
+  const replaysLast =
+    !holdsFormAheadOfReplay(session) &&
     last !== null &&
-    isSubmittedAnswersOf(last, formFingerprint)
-  ) {
+    isSubmittedAnswersOf(last, formFingerprint);
+  if (replaysLast) {
     return finishedPayload(session.type, last);
   }
-  const unreturned = unreturnedFinishedPayload(session, formFingerprint, aside);
+  const unreturned = unreturnedFinishedPayload(session, formFingerprint);
   if (unreturned !== null) {
     return unreturned;
   }
-  // One open form per session: an unfinished form is never replaced.
-  const unfinished = session.open;
+  // An unfinished form is never replaced.
+  const unfinished = otherUnfinishedForm(session, formFingerprint);
   if (unfinished !== null) {
     return formNotShownPayload(session.type, form, unfinished.form);
   }
-  if (!aside) {
-    session.lastFinished = null;
-  }
-  const opened = openNewForm(session, form, formFingerprint, args, toolUseId);
-  opened.aside = aside;
+  session.lastFinished = null;
+  const opened = openNewForm(
+    session,
+    form,
+    formFingerprint,
+    args,
+    toolUseId,
+    false,
+  );
   return presentOpen(
     session,
     opened,
@@ -1230,17 +1434,20 @@ async function openParsedForm<Form, Body, Payload>(
   );
 }
 
-// The form the user is still answering, when it is not this call's own form.
+// The oldest form the user is still answering that is not this call's own
+// form.
 function otherUnfinishedForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   formFingerprint: string,
 ): OpenForm<Form, Body> | null {
-  const open = session.open;
-  const blocks =
-    open !== null &&
-    open.end === null &&
-    open.record.fingerprint !== formFingerprint;
-  return blocks ? open : null;
+  for (const open of session.openForms.values()) {
+    const blocks =
+      open.end === null && open.record.fingerprint !== formFingerprint;
+    if (blocks) {
+      return open;
+    }
+  }
+  return null;
 }
 
 function settledOrAborted(
@@ -1260,7 +1467,7 @@ function settledOrAborted(
   });
 }
 
-// Waits for the earlier calls to return, then for any other form still open
+// Waits for the earlier calls to return, then for every other form still open
 // to finish: the user's submit or cancel, or the session ending.
 async function waitForOtherFormToFinish<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
@@ -1282,25 +1489,27 @@ async function waitForOtherFormToFinish<Form, Body, Payload>(
 }
 
 // A queued call whose deadline passed before it ran: the open form's answers
-// so far when that form is its own, or else a not-shown draft naming the open
-// form. Neither waits again.
+// so far when one is its own, or else a not-shown draft naming the oldest
+// unfinished open form, else the oldest open form. Neither waits again.
 function queuedDeadlinePayload<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   form: Form,
   formFingerprint: string,
 ): Payload {
   leaveFormsOfPastHost(session);
-  const open = session.open;
-  if (open !== null && open.record.fingerprint === formFingerprint) {
-    return openFormPayload(session, open);
+  const own = openFormWithFingerprint(session, formFingerprint);
+  if (own !== null) {
+    return openFormPayload(session, own);
   }
-  return formNotShownPayload(session.type, form, open?.form ?? null);
+  const blocking =
+    otherUnfinishedForm(session, formFingerprint) ?? oldestOpenForm(session);
+  return formNotShownPayload(session.type, form, blocking?.form ?? null);
 }
 
-// Opens this call's form only once every earlier call has returned and the
-// form the user is answering has finished. Its own deadline bounds the whole
-// call: passing first returns without opening a form and leaves the open
-// form be. A re-send of the open form waits on that form while queued, so
+// Opens this call's form only once every earlier call has returned and every
+// other form the user is answering has finished. Its own deadline bounds the
+// whole call: passing first returns without opening a form and leaves the
+// open forms be. A re-send of the open form waits on that form while queued, so
 // the host cancelling the call ahead of it leaves the form open.
 async function openFormWhenFree<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
@@ -1309,7 +1518,6 @@ async function openFormWhenFree<Form, Body, Payload>(
   formFingerprint: string,
   args: unknown,
   toolUseId: string | null,
-  aside: boolean,
   callerHostId: string | null,
   signal: AbortSignal,
 ): Promise<Payload> {
@@ -1319,8 +1527,7 @@ async function openFormWhenFree<Form, Body, Payload>(
     sessionDeadlineSeconds(session) * 1000,
   );
   const callSignal = AbortSignal.any([signal, deadline.signal]);
-  const resentOpen =
-    session.open?.record.fingerprint === formFingerprint ? session.open : null;
+  const resentOpen = openFormWithFingerprint(session, formFingerprint);
   if (resentOpen !== null) {
     resentOpen.callers += 1;
   }
@@ -1346,7 +1553,6 @@ async function openFormWhenFree<Form, Body, Payload>(
       formFingerprint,
       args,
       toolUseId,
-      aside,
       callSignal,
       signal,
     );
@@ -1364,7 +1570,6 @@ async function openFormQueuedOrNow<Form, Body, Payload>(
   earlier: Promise<void> | null,
   args: unknown,
   toolUseId: string | null,
-  aside: boolean,
   signal: AbortSignal,
 ): Promise<Payload> {
   const form = session.type.parse(args);
@@ -1380,7 +1585,6 @@ async function openFormQueuedOrNow<Form, Body, Payload>(
       formFingerprint,
       args,
       toolUseId,
-      aside,
       signal,
     );
   }
@@ -1391,7 +1595,6 @@ async function openFormQueuedOrNow<Form, Body, Payload>(
     formFingerprint,
     args,
     toolUseId,
-    aside,
     callerHostId,
     signal,
   );
@@ -1426,18 +1629,10 @@ function openFormInTurn<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   args: unknown,
   toolUseId: string | null,
-  aside: boolean,
   signal: AbortSignal,
 ): Promise<Payload> {
   const earlier = session.askTurn;
-  const asking = openFormQueuedOrNow(
-    session,
-    earlier,
-    args,
-    toolUseId,
-    aside,
-    signal,
-  );
+  const asking = openFormQueuedOrNow(session, earlier, args, toolUseId, signal);
   const endTurn = () => {
     if (session.askTurn === turn) {
       session.askTurn = null;
@@ -1448,35 +1643,197 @@ function openFormInTurn<Form, Body, Payload>(
   return asking;
 }
 
+// A collect's payload for the open form: at once when `wait` is false or the
+// session sends at once, else waiting on it up to the deadline.
+function attachToOpenForm<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  open: OpenForm<Form, Body>,
+  wait: boolean,
+  signal: AbortSignal,
+): Promise<Payload> {
+  if (!wait || sendsAtOnce(session)) {
+    return Promise.resolve(unwaitedPayload(session, open));
+  }
+  return presentOpen(session, open, sessionDeadlineSeconds(session), signal);
+}
+
+// The answers of the owner's saved finished form again, as its first return
+// framed them: the auto-answer's payload for an auto-answered one.
+function returnedAgainPayload<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  record: FinishedSavedAgentForm,
+): Payload {
+  const finished = finishedFromRecord(session, record);
+  const { autoAnswer } = session;
+  if (finished.autoAnswered && autoAnswer !== null) {
+    return autoAnswer.payload(
+      finished.form,
+      finished.body,
+      payloadContext(finished.formId),
+    );
+  }
+  return finishedPayload(session.type, finished);
+}
+
+// The form `formId` names: one in the session's open forms, the last
+// finished one, then the owner's saved file of that id, reopening a file left
+// open that no live session holds, or attaching to the open form with its
+// fingerprint when one is; no form for any other id.
+async function collectFormById<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  formId: string,
+  wait: boolean,
+  signal: AbortSignal,
+): Promise<Payload> {
+  const open = session.openForms.get(formId);
+  if (open !== undefined) {
+    return attachToOpenForm(session, open, wait, signal);
+  }
+  const last = session.lastFinished;
+  if (last?.formId === formId) {
+    return lastFinishedPayload(session, last);
+  }
+  const record = session.store.ownedForm(session.info, formId);
+  if (record === null) {
+    return session.type.noFormPayload();
+  }
+  if (isFinished(record)) {
+    return record.returned
+      ? returnedAgainPayload(session, record)
+      : finishedPayload(session.type, returnFinishedRecord(session, record));
+  }
+  const isLeftOpen =
+    !session.reportedUnreadable.has(formId) &&
+    !isOpenInLiveSession(session, formId);
+  if (!isLeftOpen) {
+    return session.type.noFormPayload();
+  }
+  // One form per fingerprint is open, as reopenFormsLeftOpen keeps it.
+  const sameForm = openFormWithFingerprint(session, record.fingerprint);
+  if (sameForm !== null) {
+    return attachToOpenForm(session, sameForm, wait, signal);
+  }
+  const form = shownFormOf(
+    session,
+    formFromRecord(session, record),
+    record.fields,
+  );
+  const reopened = openForm(
+    session,
+    form,
+    record,
+    session.type.readBody(form, record.body),
+  );
+  return attachToOpenForm(session, reopened, wait, signal);
+}
+
+// The finished form that finished first and no reply has carried, in the
+// session's open forms or on disk, now returned, counting the finished forms
+// still waiting after it; null when none waits.
+function returnFirstUnreturnedFinished<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+): Payload | null {
+  const unreturned = () =>
+    session.store.unreturnedFinished(session.info, session.reportedUnreadable);
+  const [first] = unreturned();
+  if (first === undefined) {
+    return null;
+  }
+  const open = session.openForms.get(first.id);
+  const end = open?.end ?? null;
+  const finished =
+    open !== undefined && end !== null
+      ? settle(session, open, end)
+      : returnFinishedRecord(session, first);
+  return finishedPayload(session.type, finished, unreturned().length);
+}
+
+// With no form named: the finished form that finished first and no reply
+// carried, the oldest open form, the last finished form again, then the
+// forms an earlier connection left open, reopened; else no form.
 async function collectLastForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   wait: boolean,
   signal: AbortSignal,
 ): Promise<Payload> {
-  leaveFormsOfPastHost(session);
-  const open = session.open;
+  const finished = returnFirstUnreturnedFinished(session);
+  if (finished !== null) {
+    return finished;
+  }
+  const open = oldestOpenForm(session);
   if (open !== null) {
-    const seconds = wait ? sessionDeadlineSeconds(session) : 0;
-    return presentOpen(session, open, seconds, signal);
+    return attachToOpenForm(session, open, wait, signal);
   }
   const last = session.lastFinished;
   if (last !== null) {
     return lastFinishedPayload(session, last);
   }
-  const handed = takeUnreturnedFinished(session);
-  if (handed !== null) {
-    return finishedPayload(session.type, handed);
-  }
-  const reopened = reopenFormLeftOpen(session);
-  if (reopened === null) {
+  const [firstReopened] = reopenFormsLeftOpen(session);
+  if (firstReopened === undefined) {
     return session.type.noFormPayload();
   }
-  return presentOpen(
+  return attachToOpenForm(session, firstReopened, wait, signal);
+}
+
+function collectForm<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  wait: boolean,
+  roundId: string | null,
+  signal: AbortSignal,
+): Promise<Payload> {
+  leaveFormsOfPastHost(session);
+  return roundId === null
+    ? collectLastForm(session, wait, signal)
+    : collectFormById(session, roundId, wait, signal);
+}
+
+// The checks a call outside the call queue runs first: its args parsed and
+// fingerprinted, a live caller, and the host id the session's forms were made
+// under; with its own form when that is open, else null.
+function startUnqueuedCall<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  args: unknown,
+  signal: AbortSignal,
+): { form: Form; formFingerprint: string; own: OpenForm<Form, Body> | null } {
+  const form = session.type.parse(args);
+  const formFingerprint = session.type.fingerprint(form);
+  requireLiveCaller(session, signal);
+  leaveFormsOfPastHost(session);
+  const own = openFormWithFingerprint(session, formFingerprint);
+  return { form, formFingerprint, own };
+}
+
+// A call that returns at once, outside the call queue, after the checks
+// every call runs: its own form already open (its answers once finished, else
+// `open`), the user's last submitted answers to its form, else its form
+// opened beside the open ones. It never hands back and never waits.
+async function openFormAtOnce<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  args: unknown,
+  toolUseId: string | null,
+  signal: AbortSignal,
+): Promise<Payload> {
+  const { form, formFingerprint, own } = startUnqueuedCall(
     session,
-    reopened,
-    wait ? sessionDeadlineSeconds(session) : 0,
+    args,
     signal,
   );
+  if (own !== null) {
+    return openFormPayload(session, own, 'open');
+  }
+  const last = session.lastFinished;
+  if (last !== null && isSubmittedAnswersOf(last, formFingerprint)) {
+    return finishedPayload(session.type, last);
+  }
+  const opened = openNewForm(
+    session,
+    form,
+    formFingerprint,
+    args,
+    toolUseId,
+    true,
+  );
+  return openFormPayload(session, opened, 'open');
 }
 
 // Answers the call's form with `autoAnswer` at once, outside the call queue,
@@ -1488,27 +1845,32 @@ async function collectLastForm<Form, Body, Payload>(
 // gets those answers again. A form open in the window stays, unless the host
 // moved. A re-send of the form last auto-answered returns its answers again;
 // any other form, a re-send of one the user cancelled included, is saved
-// answered and returned, and shows nowhere.
+// answered and returned, and shows nowhere. A call that returns at once
+// (`atOnce`) never waits and never hands back: its own form still open
+// returns `open`, or its answers once finished.
 async function autoAnswerForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   autoAnswer: AgentFormAutoAnswer<Form, Body, Payload>,
   args: unknown,
   toolUseId: string | null,
   signal: AbortSignal,
+  atOnce: boolean,
 ): Promise<Payload> {
-  const form = session.type.parse(args);
-  const formFingerprint = session.type.fingerprint(form);
-  requireLiveCaller(session, signal);
-  leaveFormsOfPastHost(session);
-  const open = session.open;
-  const resendsUnfinishedOpen =
-    open !== null &&
-    open.end === null &&
-    open.record.fingerprint === formFingerprint;
-  if (resendsUnfinishedOpen) {
-    return openFormInTurn(session, args, toolUseId, false, signal);
+  const {
+    form,
+    formFingerprint,
+    own: open,
+  } = startUnqueuedCall(session, args, signal);
+  if (atOnce && open !== null) {
+    return openFormPayload(session, open, 'open');
   }
-  const unreturned = unreturnedFinishedPayload(session, formFingerprint, false);
+  const resendsUnfinishedOpen = open !== null && open.end === null;
+  if (resendsUnfinishedOpen) {
+    return openFormInTurn(session, args, toolUseId, signal);
+  }
+  const unreturned = atOnce
+    ? null
+    : unreturnedFinishedPayload(session, formFingerprint);
   if (unreturned !== null) {
     return unreturned;
   }
@@ -1519,10 +1881,14 @@ async function autoAnswerForm<Form, Body, Payload>(
   const replaysLastAutoAnswered =
     last !== null && last.autoAnswered && last.fingerprint === formFingerprint;
   if (replaysLastAutoAnswered) {
-    return autoAnswer.payload(last.form, last.body);
+    return autoAnswer.payload(
+      last.form,
+      last.body,
+      payloadContext(last.formId),
+    );
   }
   const body = autoAnswer.body(form);
-  session.store.createAutoAnswered(
+  const record = session.store.createAutoAnswered(
     session.info,
     formFingerprint,
     args,
@@ -1530,6 +1896,7 @@ async function autoAnswerForm<Form, Body, Payload>(
     toolUseId,
   );
   session.lastFinished = {
+    formId: record.id,
     form,
     outcome: 'submitted',
     body,
@@ -1539,7 +1906,7 @@ async function autoAnswerForm<Form, Body, Payload>(
     handedBack: false,
     autoAnswered: true,
   };
-  return autoAnswer.payload(form, body);
+  return autoAnswer.payload(form, body, payloadContext(record.id));
 }
 
 // `call`'s answer, started and returned only while no message a submit sends
@@ -1555,14 +1922,14 @@ async function afterHeldAnswers<Form, Body, Payload>(
   return payload;
 }
 
-// After a detach the open form stays as it is, in the window and on disk.
+// After a detach the open forms stay as they are, in the window and on disk.
 function endSession<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
 ): void {
   session.ended = true;
   session.liveSessions.delete(session);
   if (!session.detach.detached) {
-    closeOpenForm(session);
+    closeOpenForms(session);
   }
 }
 
@@ -1611,11 +1978,12 @@ function startSession<Form, Body, Payload>(
     timers: deps.timers,
     autoAnswer: deps.autoAnswer ?? null,
     routing: deps.routing ?? null,
+    sendsAtOnce: deps.sendsAtOnce ?? (() => false),
     clock: deps.clock ?? null,
     // Only a hook's failure logs, and requireHookDeps refuses such hooks
     // without a log, so the no-op is never reached.
     log: deps.log ?? (() => {}),
-    open: null,
+    openForms: new Map(),
     lastFinished: null,
     askTurn: null,
     answersHeld: null,
@@ -1630,16 +1998,28 @@ function startSession<Form, Body, Payload>(
     open: (args, toolUseId, signal, options) =>
       answerUnlessDetached(detach, () => {
         const { autoAnswer } = session;
-        const aside = options?.aside === true;
-        return afterHeldAnswers(session, () =>
-          autoAnswer?.isOn(session.sessionId)
-            ? autoAnswerForm(session, autoAnswer, args, toolUseId, signal)
-            : openFormInTurn(session, args, toolUseId, aside, signal),
-        );
+        return afterHeldAnswers(session, () => {
+          const atOnce = options?.wait === false || sendsAtOnce(session);
+          if (autoAnswer?.isOn(session.sessionId)) {
+            return autoAnswerForm(
+              session,
+              autoAnswer,
+              args,
+              toolUseId,
+              signal,
+              atOnce,
+            );
+          }
+          return atOnce
+            ? openFormAtOnce(session, args, toolUseId, signal)
+            : openFormInTurn(session, args, toolUseId, signal);
+        });
       }),
-    collect: (wait, signal) =>
+    collect: (wait, roundId, signal) =>
       answerUnlessDetached(detach, () =>
-        afterHeldAnswers(session, () => collectLastForm(session, wait, signal)),
+        afterHeldAnswers(session, () =>
+          collectForm(session, wait, roundId, signal),
+        ),
       ),
     end: () => endSession(session),
   };
@@ -1659,10 +2039,9 @@ function findOpenForm<Form, Body, Payload>(
   isInState: (open: OpenForm<Form, Body>) => boolean,
 ): OwnedOpenForm<Form, Body, Payload> | null {
   for (const session of liveSessions) {
-    const open = session.open;
+    const open = session.openForms.get(formId);
     const isMatchingOpenForm =
-      open !== null &&
-      open.record.id === formId &&
+      open !== undefined &&
       open.end === null &&
       !open.closed &&
       isInState(open);
@@ -1730,7 +2109,7 @@ function returnSubmit<Form, Body, Payload>(
 // The reviewer's copy of the held form shows where its route says now, also
 // under a holding route; the saved record keeps the owner's args and
 // fingerprint, so the owner's re-send still re-attaches. It writes no file:
-// the service's `present` saved the review just before.
+// the service's `present` saved any review just before.
 function presentHeld<Form, Body, Payload>(
   held: OwnedOpenForm<Form, Body, Payload>,
   form: Form,
@@ -1758,10 +2137,11 @@ function followRoutes<Form, Body, Payload>(
     return;
   }
   for (const session of liveSessions) {
-    const open = session.open;
-    const isUnfinished = open !== null && open.end === null && !open.closed;
-    if (isUnfinished) {
-      followRoute(session, open);
+    for (const open of session.openForms.values()) {
+      const isUnfinished = open.end === null && !open.closed;
+      if (isUnfinished) {
+        followRoute(session, open);
+      }
     }
   }
 }
@@ -1825,7 +2205,9 @@ export function createAgentFormService<Form, Body, Payload>(
       if (held === null) {
         return 'not-held';
       }
-      held.session.store.reviewed(held.open.record, review);
+      if (review !== null) {
+        held.session.store.reviewed(held.open.record, review);
+      }
       presentHeld(held, form, draft);
       return 'shown';
     },
@@ -1882,8 +2264,8 @@ export function afterLoad<Payload>(
       return {
         open: (args, toolUseId, signal, options) =>
           loaded.then(() => session.open(args, toolUseId, signal, options)),
-        collect: (wait, signal) =>
-          loaded.then(() => session.collect(wait, signal)),
+        collect: (wait, roundId, signal) =>
+          loaded.then(() => session.collect(wait, roundId, signal)),
         end: () => session.end(),
       };
     },

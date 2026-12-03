@@ -21,6 +21,8 @@ export function chatInfo(
     branch: null,
     worktrees: [],
     headless: false,
+    userStopped: false,
+    hidesNotices: false,
     ...fields,
   };
 }
@@ -44,6 +46,7 @@ export function flow(fields: Partial<SessionFlow> = {}): SessionFlow {
     unclaimedWork: false,
     turnRunning: false,
     runningSubagents: [],
+    base: null,
     ...fields,
   };
 }

@@ -165,20 +165,6 @@ describe('confirm', () => {
     expect(collect).not.toHaveBeenCalled();
   });
 
-  // Breaks: an Allow opened as one of the agent's own forms, which drops a
-  // finished form's answers it is handed back.
-  it('askConfirm opens every round as an aside call', async () => {
-    const draft = payload({ outcome: 'draft' }, { status: 'untouched' });
-    const { session, opens } = fakeSession(answering(draft, payload()));
-
-    await askConfirm(session, REQUEST, 'n1', live(), null);
-
-    expect(opens.mock.calls.map((call) => call[3])).toEqual([
-      { aside: true },
-      { aside: true },
-    ]);
-  });
-
   it("askConfirm re-opens when the open returns another round's answer", async () => {
     const { session, opens, collect } = fakeSession(
       answering(

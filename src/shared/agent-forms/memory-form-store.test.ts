@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { posixPaths } from '../paths/posix-paths';
-import type { AgentFormOwnerRef, AgentFormStore } from './form-store';
+import type {
+  AgentFormOwnerRef,
+  AgentFormStore,
+  SavedAgentForm,
+} from './form-store';
 import { createMemoryFormStore } from './memory-form-store';
 
 const MINE: AgentFormOwnerRef = { sessionId: 's1', projectDir: '/p' };
@@ -112,7 +116,7 @@ describe('createMemoryFormStore', () => {
       auto_answered: true,
       tool_use_id: 'tu-1',
     });
-    expect(subject.newestUnreturnedFinished(MINE, NONE)).toBeNull();
+    expect(subject.unreturnedFinished(MINE, NONE)).toEqual([]);
     expect(subject.newestFor('f1')).toBeNull();
   });
 
@@ -156,16 +160,46 @@ describe('createMemoryFormStore', () => {
     ]);
   });
 
-  it("newestOwned_FindsTheOwner'sNewestFormInAnyState", () => {
+  // Breaks if the reopen after an app quit reads a finished or foreign form,
+  // or reopens the forms newest first.
+  it.each<{
+    case: string;
+    save: (subject: AgentFormStore) => SavedAgentForm[];
+  }>([
+    {
+      case: "the owner's open forms, oldest first, not in save order",
+      save: (subject) => {
+        nowMs = 2_000_000;
+        const newer = subject.create(MINE, 'f2', {}, null, null);
+        nowMs = 1_000_000;
+        const older = subject.create(MINE, 'f1', {}, null, null);
+        return [older, newer];
+      },
+    },
+    {
+      case: "never another owner's",
+      save: (subject) => {
+        const mine = subject.create(MINE, 'f1', {}, null, null);
+        nowMs = 2_000_000;
+        subject.create(THEIRS, 'f2', {}, null, null);
+        return [mine];
+      },
+    },
+    {
+      case: 'never a finished one',
+      save: (subject) => {
+        const open = subject.create(MINE, 'f1', {}, null, null);
+        nowMs = 2_000_000;
+        const finished = subject.create(MINE, 'f2', {}, null, null);
+        subject.finish(finished, 'cancelled', withNote('x'));
+        return [open];
+      },
+    },
+  ])("openOwned_ListsTheOwner'sOpenForms: $case", ({ save }) => {
     const subject = store();
-    subject.create(MINE, 'f1', {}, null, null);
-    nowMs = 2_000_000;
-    const newer = subject.create(MINE, 'f2', {}, null, null);
-    subject.finish(newer, 'cancelled', withNote('x'));
-    nowMs = 3_000_000;
-    subject.create({ sessionId: 's2', projectDir: '/p' }, 'f3', {}, null, null);
+    const expected = save(subject);
 
-    expect(subject.newestOwned(MINE)).toBe(newer);
+    expect(subject.openOwned(MINE)).toEqual(expected);
   });
 
   // Breaks if a return overwrites the one before, or goes unstamped.
@@ -234,12 +268,38 @@ describe('createMemoryFormStore', () => {
     const subject = store();
     const record = subject.create(MINE, 'f1', {}, null, null);
     subject.finish(record, 'submitted', withNote('final'));
-    expect(subject.newestUnreturnedFinished(MINE, NONE)).toBe(record);
+    expect(subject.unreturnedFinished(MINE, NONE)).toEqual([record]);
 
     nowMs = 2_000_000;
     subject.markReturned(record);
 
-    expect(subject.newestUnreturnedFinished(MINE, NONE)).toBeNull();
+    expect(subject.unreturnedFinished(MINE, NONE)).toEqual([]);
     expect(record.updated).toBe(2000);
+  });
+
+  // Breaks if a form opened at once, its finish time or its posted approval
+  // is not stamped, so a collect orders or reports it wrong.
+  it('stamps at_once on create, finished on finish and message_posted when marked', () => {
+    const subject = store();
+    const record = subject.create(MINE, 'f1', {}, null, null, {}, true);
+    expect(record).toMatchObject({
+      at_once: true,
+      finished: null,
+      message_posted: false,
+    });
+
+    nowMs = 2_000_000;
+    subject.finish(record, 'submitted', withNote('final'));
+    nowMs = 3_000_000;
+    subject.markMessagePosted(record);
+
+    expect(record).toMatchObject({
+      at_once: true,
+      finished: 2000,
+      message_posted: true,
+      updated: 3000,
+    });
+    expect(subject.ownedForm(MINE, record.id)).toBe(record);
+    expect(subject.ownedForm(THEIRS, record.id)).toBeNull();
   });
 });

@@ -30,6 +30,18 @@ export const POST_KINDS: readonly PostKind[] = [
   'note',
 ];
 
+// The kinds that wake the agent a post names in `to`.
+export const WAKING_KINDS: readonly PostKind[] = [
+  'question',
+  'blocker',
+  'handoff',
+];
+
+// Whether a message of `kind` wakes the agent its post names in `to`.
+export function isWakingKind(kind: PostKind | EntryKind): boolean {
+  return WAKING_KINDS.some((waking) => waking === kind);
+}
+
 export const ENTRY_KINDS: readonly EntryKind[] = [
   'dispatch',
   'hand-back',
@@ -283,26 +295,12 @@ export interface ThreadView {
   readonly userMentions: number;
 }
 
-// The user's unread posts from one session row's agents, main and subagents:
-// `mentions` counts those addressed to `you`, and `newestThread` is the
-// thread of the newest one, null when none is unread.
-export interface RowUnread {
-  readonly rowId: string;
-  readonly unread: number;
-  readonly mentions: number;
-  readonly newestThread: string | null;
-}
-
-// A room as the page draws it. `rowUnread` holds one item per board row;
-// `userAsks` holds each `question` and `blocker` addressed to `you` that no
-// `answer` replies to, oldest first.
+// A room as the page draws it.
 export interface RoomView {
   readonly room: string;
   readonly threads: readonly ThreadView[];
   readonly board: readonly BoardRow[];
   readonly claims: readonly Claim[];
-  readonly rowUnread: readonly RowUnread[];
-  readonly userAsks: readonly RoomMessage[];
 }
 
 // Main's view of each room, keyed by the room's name: every room holding a

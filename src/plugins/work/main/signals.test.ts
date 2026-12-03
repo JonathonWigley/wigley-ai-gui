@@ -156,6 +156,8 @@ function chatSession(
     branch,
     worktrees: [],
     headless: false,
+    userStopped: false,
+    hidesNotices: false,
     ...overrides,
   };
 }

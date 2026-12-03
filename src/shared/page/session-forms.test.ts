@@ -3,9 +3,11 @@ import { createReducerStore } from './reducer-store';
 import {
   createSessionFormsReducer,
   finishActiveForm,
+  formAfter,
   formClosesAtOnce,
   mayCloseSessionForm,
   ownersShownElsewhere,
+  popupFormOf,
   type SessionForm,
   type SessionFormsAction,
   type SessionFormsState,
@@ -56,6 +58,15 @@ function state(
   };
 }
 
+// `state` with b's session focused and a2 picked in a's.
+function pickedA2State(): SessionFormsState<SessionForm, 'edit'> {
+  return {
+    ...state('review', 'b-session'),
+    activeFormId: 'b',
+    forms: [form('a'), form('b'), form('a2', 'a-session', { picked: true })],
+  };
+}
+
 describe('sessionPaneView', () => {
   it.each<{
     name: string;
@@ -99,6 +110,18 @@ describe('sessionPaneView', () => {
       formId: 'c',
       drawn: 'idle',
     },
+    {
+      name: "an unfocused session's picked form",
+      given: pickedA2State(),
+      formId: 'a2',
+      drawn: 'edit',
+    },
+    {
+      name: "an unfocused session's form behind its pick",
+      given: pickedA2State(),
+      formId: 'a',
+      drawn: 'idle',
+    },
   ])('draws $name', ({ given, formId, drawn }) => {
     expect(sessionPaneView(given, formId, 'edit')).toBe(drawn);
   });
@@ -138,13 +161,22 @@ describe('the session form queue', () => {
   const a1 = form('a1', 's');
   const a2 = form('a2', 's');
   const b1 = form('b1', 't');
+  const leadingA2 = form('a2', 's', { leads: true });
+  const leadingA3 = form('a3', 's', { leads: true });
+  const leadingB2 = form('b2', 't', { leads: true });
+  const sendingA1 = form('a1', 's', { sending: { kind: 'submitted' } });
+  const a3 = form('a3', 's');
+  const b2 = form('b2', 't');
+  const pickedA2 = form('a2', 's', { picked: true });
 
-  // Breaks: a second form replacing the active one, or a close leaving a
-  // waiting form unreachable.
+  // Breaks: a second form replacing the active one, a close leaving a
+  // waiting form unreachable, a leading form waiting behind an open form, a
+  // form without `leads` jumping the queue, a pick ignored, kept past its
+  // form, or taken while the form sends or the cancel prompt is up.
   it.each<{
     case: string;
     before: QueueState;
-    action: SessionFormsAction<TestForm>;
+    actions: SessionFormsAction<TestForm>[];
     activeFormId: string | null;
     view: QueueState['view'];
     forms: string[];
@@ -152,7 +184,7 @@ describe('the session form queue', () => {
     {
       case: 'a second form waits behind the active one',
       before: queueState([a1], 'a1', 's'),
-      action: { type: 'formShown', form: a2 },
+      actions: [{ type: 'formShown', form: a2 }],
       activeFormId: 'a1',
       view: 'edit',
       forms: ['a1', 'a2'],
@@ -160,7 +192,7 @@ describe('the session form queue', () => {
     {
       case: 'the active form closing makes the waiting one active',
       before: queueState([a1, a2], 'a1', 's'),
-      action: { type: 'formClosed', formId: 'a1' },
+      actions: [{ type: 'formClosed', formId: 'a1' }],
       activeFormId: 'a2',
       view: 'edit',
       forms: ['a2'],
@@ -168,7 +200,7 @@ describe('the session form queue', () => {
     {
       case: 'the active form closing from its review opens the next in the form view',
       before: queueState([a1, a2], 'a1', 's', 'review'),
-      action: { type: 'formClosed', formId: 'a1' },
+      actions: [{ type: 'formClosed', formId: 'a1' }],
       activeFormId: 'a2',
       view: 'edit',
       forms: ['a2'],
@@ -176,7 +208,7 @@ describe('the session form queue', () => {
     {
       case: 'the waiting form closing keeps the active one',
       before: queueState([a1, a2], 'a1', 's', 'review'),
-      action: { type: 'formClosed', formId: 'a2' },
+      actions: [{ type: 'formClosed', formId: 'a2' }],
       activeFormId: 'a1',
       view: 'review',
       forms: ['a1'],
@@ -184,7 +216,7 @@ describe('the session form queue', () => {
     {
       case: 'the last form closing leaves the state idle',
       before: queueState([a1], 'a1', 's'),
-      action: { type: 'formClosed', formId: 'a1' },
+      actions: [{ type: 'formClosed', formId: 'a1' }],
       activeFormId: null,
       view: 'idle',
       forms: [],
@@ -192,13 +224,166 @@ describe('the session form queue', () => {
     {
       case: 'activating a session makes its oldest form active',
       before: queueState([b1, a1, a2], 'b1', 't'),
-      action: { type: 'sessionActivated', sessionId: 's' },
+      actions: [{ type: 'sessionActivated', sessionId: 's' }],
       activeFormId: 'a1',
       view: 'edit',
       forms: ['b1', 'a1', 'a2'],
     },
-  ])('$case', ({ before, action, activeFormId, view, forms }) => {
-    const after = applyQueue(before, action);
+    {
+      case: 'a leading form goes first and becomes active',
+      before: queueState([a1], 'a1', 's'),
+      actions: [{ type: 'formShown', form: leadingA2 }],
+      activeFormId: 'a2',
+      view: 'edit',
+      forms: ['a2', 'a1'],
+    },
+    {
+      case: 'a leading form takes over from the review',
+      before: queueState([a1], 'a1', 's', 'review'),
+      actions: [{ type: 'formShown', form: leadingA2 }],
+      activeFormId: 'a2',
+      view: 'edit',
+      forms: ['a2', 'a1'],
+    },
+    {
+      case: 'a leading form takes over from the cancel prompt',
+      before: queueState([a1], 'a1', 's', 'confirm'),
+      actions: [{ type: 'formShown', form: leadingA2 }],
+      activeFormId: 'a2',
+      view: 'edit',
+      forms: ['a2', 'a1'],
+    },
+    {
+      case: 'a leading form takes over from a sending form',
+      before: queueState([sendingA1], 'a1', 's', 'review'),
+      actions: [{ type: 'formShown', form: leadingA2 }],
+      activeFormId: 'a2',
+      view: 'edit',
+      forms: ['a2', 'a1'],
+    },
+    {
+      case: 'a second leading form goes ahead of the first',
+      before: queueState([leadingA2, a1], 'a2', 's'),
+      actions: [{ type: 'formShown', form: leadingA3 }],
+      activeFormId: 'a3',
+      view: 'edit',
+      forms: ['a3', 'a2', 'a1'],
+    },
+    {
+      case: 'closing the second leading form makes the first active again',
+      before: queueState([leadingA2, a1], 'a2', 's'),
+      actions: [
+        { type: 'formShown', form: leadingA3 },
+        { type: 'formClosed', formId: 'a3' },
+      ],
+      activeFormId: 'a2',
+      view: 'edit',
+      forms: ['a2', 'a1'],
+    },
+    {
+      case: 'a leading form of an unfocused session goes first in its session only',
+      before: queueState([a1, b1], 'a1', 's'),
+      actions: [{ type: 'formShown', form: leadingB2 }],
+      activeFormId: 'a1',
+      view: 'edit',
+      forms: ['a1', 'b2', 'b1'],
+    },
+    {
+      case: 'closing the leading form makes the form behind it active again',
+      before: queueState([leadingA2, a1], 'a2', 's'),
+      actions: [{ type: 'formClosed', formId: 'a2' }],
+      activeFormId: 'a1',
+      view: 'edit',
+      forms: ['a1'],
+    },
+    {
+      case: 'a pick in the focused session opens that form in the form view',
+      before: queueState([a1, a2], 'a1', 's', 'review'),
+      actions: [{ type: 'formSelected', formId: 'a2' }],
+      activeFormId: 'a2',
+      view: 'edit',
+      forms: ['a1', 'a2'],
+    },
+    {
+      case: 'a pick in an unfocused session is the form its activation opens',
+      before: queueState([a1, b1, b2], 'a1', 's'),
+      actions: [
+        { type: 'formSelected', formId: 'b2' },
+        { type: 'sessionActivated', sessionId: 't' },
+      ],
+      activeFormId: 'b2',
+      view: 'edit',
+      forms: ['a1', 'b1', 'b2'],
+    },
+    {
+      case: 'picking the active form keeps its view',
+      before: queueState([a1, a2], 'a1', 's', 'review'),
+      actions: [{ type: 'formSelected', formId: 'a1' }],
+      activeFormId: 'a1',
+      view: 'review',
+      forms: ['a1', 'a2'],
+    },
+    {
+      case: 'a pick under the cancel prompt is refused',
+      before: queueState([a1, a2], 'a1', 's', 'confirm'),
+      actions: [{ type: 'formSelected', formId: 'a2' }],
+      activeFormId: 'a1',
+      view: 'confirm',
+      forms: ['a1', 'a2'],
+    },
+    {
+      case: 'a pick while the active form sends is refused',
+      before: queueState([sendingA1, a2], 'a1', 's', 'review'),
+      actions: [{ type: 'formSelected', formId: 'a2' }],
+      activeFormId: 'a1',
+      view: 'review',
+      forms: ['a1', 'a2'],
+    },
+    {
+      case: 'a pick of a form not open changes nothing',
+      before: queueState([a1, a2], 'a1', 's'),
+      actions: [{ type: 'formSelected', formId: 'gone' }],
+      activeFormId: 'a1',
+      view: 'edit',
+      forms: ['a1', 'a2'],
+    },
+    {
+      case: 'the picked form closing makes the first form active',
+      before: queueState([a1, pickedA2, a3], 'a2', 's'),
+      actions: [{ type: 'formClosed', formId: 'a2' }],
+      activeFormId: 'a1',
+      view: 'edit',
+      forms: ['a1', 'a3'],
+    },
+    {
+      case: 'another form closing keeps the pick',
+      before: queueState([a1, pickedA2, a3], 'a2', 's'),
+      actions: [{ type: 'formClosed', formId: 'a1' }],
+      activeFormId: 'a2',
+      view: 'edit',
+      forms: ['a2', 'a3'],
+    },
+    {
+      case: 'a leading form takes over from a pick',
+      before: queueState([a1, pickedA2], 'a2', 's'),
+      actions: [{ type: 'formShown', form: leadingA3 }],
+      activeFormId: 'a3',
+      view: 'edit',
+      forms: ['a3', 'a1', 'a2'],
+    },
+    {
+      case: 'closing a leading form that took over from a pick opens the first form',
+      before: queueState([a1, pickedA2], 'a2', 's'),
+      actions: [
+        { type: 'formShown', form: leadingA3 },
+        { type: 'formClosed', formId: 'a3' },
+      ],
+      activeFormId: 'a1',
+      view: 'edit',
+      forms: ['a1', 'a2'],
+    },
+  ])('$case', ({ before, actions, activeFormId, view, forms }) => {
+    const after = actions.reduce(applyQueue, before);
 
     expect({
       activeFormId: after.activeFormId,
@@ -269,6 +454,16 @@ describe('the session form queue', () => {
       closedUnsaved: [],
     },
     {
+      case: 'a pick does not come back with the edits',
+      before: { ...unsaved, picked: true },
+      actions: [
+        { type: 'formClosed', formId: 'a1' },
+        { type: 'formShown', form: movedA1 },
+      ],
+      forms: [{ ...unsaved, sessionId: 't', ownerSessionId: 't' }],
+      closedUnsaved: [],
+    },
+    {
       case: 'a close alone keeps the unsaved form',
       before: unsaved,
       actions: [{ type: 'formClosed', formId: 'a1' }],
@@ -297,6 +492,123 @@ describe('the session form queue', () => {
       }).toEqual({ forms, closedUnsaved });
     },
   );
+});
+
+// Breaks: a popup naming the first form active over a pick, a tab for
+// another session's form, a sender on an own form, or a lost tab order.
+describe('popupFormOf', () => {
+  const own = form('a1', 's');
+  const routed = form('r1', 's', { ownerSessionId: 'w', label: 'Form from w' });
+  const other = form('b1', 't');
+  const tabs = [
+    { formId: 'a1', heading: 'a1 heading', sender: null },
+    { formId: 'r1', heading: 'r1 heading', sender: 'Form from w' },
+  ];
+
+  it.each([
+    {
+      case: 'no pick makes the first form active',
+      forms: [own, routed, other],
+      sessionId: 's',
+      popup: { formId: 'a1', status: 'a1 status', count: 2, tabs },
+    },
+    {
+      case: 'a pick makes its form active',
+      forms: [own, { ...routed, picked: true as const }, other],
+      sessionId: 's',
+      popup: { formId: 'r1', status: 'r1 status', count: 2, tabs },
+    },
+    {
+      case: 'a leading form is first and active, tabs in popup order',
+      forms: [{ ...form('c1', 's'), leads: true as const }, own, routed],
+      sessionId: 's',
+      popup: {
+        formId: 'c1',
+        status: 'c1 status',
+        count: 3,
+        tabs: [{ formId: 'c1', heading: 'c1 heading', sender: null }, ...tabs],
+      },
+    },
+    {
+      case: 'a session with no form has no popup',
+      forms: [own, routed],
+      sessionId: 't',
+      popup: null,
+    },
+  ])('popupFormOf: $case', ({ forms, sessionId, popup }) => {
+    expect(
+      popupFormOf(
+        queueState(forms, null, 's'),
+        sessionId,
+        (each) => `${each.formId} status`,
+        (each) => `${each.formId} heading`,
+      ),
+    ).toEqual(popup);
+  });
+});
+
+// Breaks: no wrap at either end, a step counted from the first form rather
+// than the pick, or another session's forms in the ring.
+describe('formAfter', () => {
+  const a1 = form('a1', 's');
+  const a2 = form('a2', 's');
+  const a3 = form('a3', 's');
+  const b1 = form('b1', 't');
+
+  it.each<{
+    case: string;
+    forms: TestForm[];
+    sessionId: string;
+    step: 1 | -1;
+    after: string | null;
+  }>([
+    {
+      case: 'the next form',
+      forms: [a1, b1, a2, a3],
+      sessionId: 's',
+      step: 1,
+      after: 'a2',
+    },
+    {
+      case: 'the previous form wraps to the last',
+      forms: [a1, b1, a2, a3],
+      sessionId: 's',
+      step: -1,
+      after: 'a3',
+    },
+    {
+      case: 'the next form after a pick on the last wraps to the first',
+      forms: [a1, b1, a2, { ...a3, picked: true }],
+      sessionId: 's',
+      step: 1,
+      after: 'a1',
+    },
+    {
+      case: 'the previous form before a pick',
+      forms: [a1, b1, { ...a2, picked: true }, a3],
+      sessionId: 's',
+      step: -1,
+      after: 'a1',
+    },
+    {
+      case: 'none in a session with one form',
+      forms: [a1, b1, a2],
+      sessionId: 't',
+      step: 1,
+      after: null,
+    },
+    {
+      case: 'none in a session with no form',
+      forms: [a1, a2],
+      sessionId: 'u',
+      step: -1,
+      after: null,
+    },
+  ])('formAfter: $case', ({ forms, sessionId, step, after }) => {
+    expect(
+      formAfter(queueState(forms, null, 's'), sessionId, step)?.formId ?? null,
+    ).toBe(after);
+  });
 });
 
 // Breaks: the owner of a form shown in its own popup marked as shown

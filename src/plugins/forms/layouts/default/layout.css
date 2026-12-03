@@ -55,6 +55,33 @@
   font-family: var(--wg-font-mono);
 }
 
+/* Tab strip: a tab per form in the popup, between the form keys. */
+:where(.form-tab) .form-tabs {
+  align-items: center;
+  border-bottom: 1px solid var(--wg-border-default);
+  display: flex;
+  gap: var(--wg-space-2);
+  padding: 0 var(--wg-space-2);
+}
+
+:where(.form-tab) .ui-tabs.form-tabs-list {
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+}
+
+:where(.form-tab) .form-tab-edge {
+  color: var(--wg-fg-secondary);
+  flex: none;
+  font-size: var(--wg-text-12);
+}
+
+:where(.form-tab) .form-tab-sender {
+  color: var(--wg-fg-secondary);
+  margin-left: var(--wg-space-2);
+  white-space: nowrap;
+}
+
 /* Round head */
 :where(.form-tab) .round-head {
   margin-bottom: var(--wg-space-4);

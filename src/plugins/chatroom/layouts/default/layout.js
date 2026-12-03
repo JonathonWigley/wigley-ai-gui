@@ -5,8 +5,8 @@
 // resolved threads dim; the sheet's head with one line per board session and
 // the thread's heading carrying the log's key hints; one block per message
 // (sender, kind tag, time, `to` names and `↪ #id`, then the markdown body and
-// ref chips), entries and progress dim; the composer's frame, box and Send
-// button; and the row badge, a tag the click opens the row's room with.
+// ref chips), entries and progress dim; and the composer's frame, box and
+// Send button.
 
 /** @type {import('../layout').CompleteLayout} */
 const layout = {
@@ -96,18 +96,6 @@ const layout = {
     if (input.error !== null) {
       kit.el(element, 'span', 'chatroom-error', input.error);
     }
-    return { element };
-  },
-  rowBadge(parent, input, kit) {
-    const element = kit.tag(
-      parent,
-      input.text,
-      input.isMention ? 'attention' : 'accent',
-    );
-    element.classList.add('chatroom-badge');
-    const open = kit.command('chatroom.openRowRoom', input.rowId);
-    element.addEventListener('mousedown', (event) => event.preventDefault());
-    element.addEventListener('click', () => open());
     return { element };
   },
 };

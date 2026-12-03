@@ -4,6 +4,7 @@ import type {
   DialogFramePart,
   DotStatus,
   PromptActionInput,
+  TagTone,
 } from '../../../shared/page/layout-host/kit';
 
 // The status dot's states and the base kit, for a layout's JSDoc to import from here.
@@ -229,7 +230,9 @@ export type WorkingInput = LiveWorkingInput | DoneWorkingInput;
 // turn, so it waits only for the agent to take it in. `holdReason` is the send gate's reason while the message waits
 // on a compaction it asked for, else null. `skipKey` is the keys that skip that compaction, formatted for the
 // platform; empty when the interrupt command is unbound. `from` is the sending session's name when another session's
-// agent sent the message, else null; `text` is then the message without its frame line.
+// agent sent the message, else null; `text` is then the message without its frame line. `pullsBack` is false for a
+// message carrying the app's notice, which main keeps queued: a click or Enter on its row pulls nothing back, and a
+// layout draws no pull-back affordance for it.
 export interface QueuedMessageInput {
   from: string | null;
   text: string;
@@ -237,6 +240,7 @@ export interface QueuedMessageInput {
   sent: boolean;
   holdReason: string | null;
   skipKey: string;
+  pullsBack: boolean;
 }
 
 // A session's run time under its side-bar row: `text` is the time already formatted, and `isRunning` holds while its
@@ -253,19 +257,22 @@ export interface RowProfileInput {
 }
 
 // One session hub section's frame: `partId` is the side part's id (`chat.session`, `chat.mainAgent`), for a layout that
-// frames one part its own way; `summary` is the text its part set, null for none; `collapsed` holds while its body is
-// hidden.
+// frames one part its own way; `summary` is the text its part set, null for none; `summaryTone` is the tone its part
+// set with it, `accent` for a summary that calls for the user's eye (the default layout draws it in `accent`), null
+// for none; `collapsed` holds while its body is hidden.
 export interface SideSectionInput {
   partId: string;
   title: string;
   summary: string | null;
+  summaryTone: 'accent' | null;
   collapsed: boolean;
 }
 
 // The session hub's Session facts: `folder` shows the home folder as `~`; `worktrees` are the names of the worktrees
 // the agents wrote in, empty for none; `harness` is the harness's id and `harnessLabel` its label (for a harness
 // no adapter registered, the shared `harnessLabel` helper's stand-in label, else the id); `branch` is null outside
-// a git repo and `modelEffort` (`Opus 5 · high`) null when the harness declares no model control.
+// a git repo and `modelEffort` (`Opus 5 · high`) null when the harness declares no model control; `tags` are the
+// tags other plugins put on the header (chat's `setHeaderTag`), in the order each source first set one, empty for none.
 export interface SessionFactsInput {
   repo: string;
   branch: string | null;
@@ -274,6 +281,13 @@ export interface SessionFactsInput {
   harness: string;
   harnessLabel: string;
   modelEffort: string | null;
+  tags: readonly RowTag[];
+}
+
+// A tag another plugin puts on a session: its text and tone.
+export interface RowTag {
+  text: string;
+  tone: TagTone;
 }
 
 // A `/` completion row's description, never empty.
@@ -700,7 +714,7 @@ export interface ChatLayout {
     kit: SideSectionKit,
   ): PartView<SideSectionInput>;
   // The session hub's Session facts, the body of the hub's first part. The app sends the input again after each
-  // status line draw; a part with no `update` draws again.
+  // status line draw and each change of the header's tags; a part with no `update` draws again.
   sessionFacts?(
     parent: HTMLElement,
     input: SessionFactsInput,

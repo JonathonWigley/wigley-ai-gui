@@ -116,9 +116,8 @@ export const PREVIEW_ROUND_ARGS: Record<string, unknown> = {
       summary:
         'Choose which form the popup shows when the user comes back to a session that has several forms waiting.',
       context:
-        'Each session keeps at most one open form. A form waiting behind it opens only once the open one finishes, so ' +
-        'the form popup never holds two forms of one session. The user can still switch to another session halfway ' +
-        'through an answer and come back.\n\n' +
+        'A session can hold several open forms at once, each a tab in the header of its one popup. The user can ' +
+        'switch to another session halfway through an answer and come back.\n\n' +
         'Switching sessions keeps every answer typed so far, and a re-sent form is pre-filled from its saved answers. So ' +
         'nothing is lost either way; the choice is only which form greets the user on the way back.\n\n' +
         ':::details Sources\n' +
@@ -126,7 +125,7 @@ export const PREVIEW_ROUND_ARGS: Record<string, unknown> = {
         '- `FormsSession.open`:\n\n' +
         '```ts\n' +
         'interface FormsSession {\n' +
-        '  open(args: unknown, toolUseId: string | null, signal: AbortSignal): Promise<AnswersPayload>;\n' +
+        '  open(args: unknown, toolUseId: string | null, signal: AbortSignal, options?: AgentFormOpenOptions): Promise<AnswersPayload>;\n' +
         '}\n' +
         '```\n' +
         ':::',

@@ -164,6 +164,7 @@ function startChatroom(
   options: {
     state?: ReturnType<typeof createSlotStore>;
     heldRooms?: Promise<string[]>;
+    drive?: boolean;
   } = {},
 ) {
   const projects: Record<string, string | null> = {
@@ -235,6 +236,7 @@ function startChatroom(
             send: async (rowId: string, message: UserMessage) => {
               sends.push([rowId, message]);
             },
+            addSendPrefix: () => ({ dispose() {} }),
             toolCaller: async () => null,
           }) as unknown as ChatMainExports,
       ),
@@ -250,6 +252,7 @@ function startChatroom(
     ],
     services: { git: git as unknown as Git, demoSteps },
     state: options.state,
+    drive: options.drive,
   });
   const callTool = (
     sessionId: string,
@@ -770,6 +773,58 @@ describe('chatroomMainPart', () => {
     await settle();
 
     expect(leadThread()?.userUnread).toBe(0);
+  });
+
+  it("drive_Post: posts as the row's main agent", async () => {
+    const { harness, thread } = startChatroom({ drive: true });
+    for (const rowId of ['rA', 'rB']) {
+      harness.emit('sessions.connected', {
+        ...agentSession(rowId),
+        owned: true,
+      });
+    }
+
+    const posted = await harness.drive!.run('post', {
+      from: 'rA',
+      kind: 'question',
+      to: ['Peer'],
+      body: 'Which branch?',
+    });
+    await settle();
+
+    const question = (await thread('game', sessionThread('rA'))).find(
+      ({ kind }) => kind === 'question',
+    );
+    expect(posted).toEqual({ room: 'game', id: question?.id });
+    expect(question).toEqual(
+      expect.objectContaining({
+        from: expect.objectContaining({
+          kind: 'agent',
+          rowId: 'rA',
+          agentId: null,
+          name: 'Lead',
+        }),
+        to: [expect.objectContaining({ rowId: 'rB', agentId: null })],
+        body: 'Which branch?',
+      }),
+    );
+  });
+
+  it("drive_Read: reads as the row's main agent and moves its cursor", async () => {
+    const { harness, callTool } = startChatroom({ drive: true });
+    harness.emit('sessions.connected', { ...agentSession('rA'), owned: true });
+    const result = await callTool('rB', 'chatroom_post', {
+      kind: 'question',
+      body: 'Which branch?',
+      to: ['Lead'],
+    });
+    const { id } = result.structuredContent as { id: number };
+
+    const firstRead = await harness.drive!.run('read', { row: 'rA' });
+    const secondRead = await harness.drive!.run('read', { row: 'rA' });
+
+    expect(firstRead).toEqual([id]);
+    expect(secondRead).toEqual([]);
   });
 
   it('dispose_StopsTimers', async () => {

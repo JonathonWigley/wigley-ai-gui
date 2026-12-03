@@ -83,21 +83,26 @@ The sidebar's working line (shown while a session runs a subagent or task) and t
 .chat-tab  (inline-size container)
 ├── .chat-main        entries + floating composer
 └── .chat-side-parts  264 px wide until the user drags it
-      repo ⎇ branch           chat: the Session header — folder, then worktree, harness and model · effort tags
+      repo ⎇ branch           chat: the Session header — folder, then worktree, harness and model · effort tags, then other plugins' tags
       ▾ Main agent   2:05     chat: the activity dock
       ▾ Live  Game View · game   live-view: the Unity Game View the agent streams (`live-view/design.md`)
       ▾ Plan         5/7      workflow: the side pane (`workflow/design.md` § Where it draws); Checklist for Small and Medium
+      ▾ Initiatives  4 open   managers: a manager's open asks and their workers, on a manager's session only
+      ▸ Worker chat  1 not taken in   managers: what reached a manager as a chat, folded by default, on a manager's session only
       ▾ Skills       4        agent-skills: each skill the main agent started
       ▾ Context  128k · 13%   context-sources: where the main agent's context comes from
 ```
 
 - **A side part** declares a `title` and an `order`. Chat sorts the sections by `order` and draws each one's frame
   through the chat layout's `sideSection` part, which gets the part's id. The orders: Session 0, Main agent 10, Live 15,
-  Plan 20, Skills 30, Context 35. The default layout frames Session as the hub's header: its body alone, with no head, so it
+  Plan 20, Initiatives 21, Worker chat 22 (`managers/design.md` § The manager's side pane), Skills 30, Context 35. The default layout frames Session as the hub's header: its body alone, with no head, so it
   never collapses and the hub's cursor passes over it.
 - **A section's frame:** its title, the summary its part sets (the turn's time, `5/7`, the skill count), and a chevron
-  that collapses it. A click on the title toggles the section. Collapsed sections are kept in `uiState` by part id and
-  apply to every session. A section takes no key and no focus.
+  that collapses it. A part sets the summary with `setSummary(text, tone?)`: the tone `'accent'` draws it in the accent (Worker chat's count), and a call without a tone clears it. A click on the title toggles the section. Collapsed sections are kept in `uiState` by part id and
+  apply to every session. A part marked `startsCollapsed` (Worker chat) starts collapsed instead: `uiState` keeps the
+  ids of those the user opened (`expanded-sections`), so it stays open or folded across tabs and restarts as the user
+  left it. A section takes no key and no focus.
+- **The Session header** (`chat.session`, order 0) holds the repo with its branch, the folder, then Tags: each worktree (`accent`), the harness and the model · effort (neutral), then the Tags other plugins set through chat's `setHeaderTag` (the manager's `Answers forms`), one per source, in the order each source first set one. A session's header tags leave with its row: a row id that comes back starts with none.
 - **Height:** the Session header and Main agent always show whole at their own heights, Main agent's bounded by the
   dock: about 60 px idle, about 155 px running. Plan, Skills and Context each take their content's height. When the column is too short they share what is
   left by their content's height, and each scrolls in its own body and keeps its whole head, down to the head alone.

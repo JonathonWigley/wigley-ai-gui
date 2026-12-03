@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PartStore } from '../../../../shared/page/contributed-parts';
+import {
+  createPartStore,
+  type PartStore,
+} from '../../../../shared/page/contributed-parts';
 import type { PromptActionInput } from '../../../../shared/page/layout-host/kit';
 import { withUser } from '../../../../shared/page/layout-host/test-layouts';
 import {
@@ -9,7 +12,12 @@ import {
   findAll,
   installFakeDom,
 } from '../../../../shared/page/test-dom';
-import type { SectionPart, SessionPart, SessionTabView } from '../../contract';
+import {
+  rowNeedsYou,
+  type SectionPart,
+  type SessionPart,
+  type SessionTabView,
+} from '../../contract';
 import defaultLayout from '../../layouts/default/layout.js';
 import type {
   GroupInput,
@@ -28,7 +36,7 @@ import {
   sessionsViewSetup,
   stateOf,
 } from '../sessions-view-fakes';
-import type { SessionsParts } from './sessions-parts';
+import { drawSlimParts, type SessionsParts } from './sessions-parts';
 
 type Setup = ReturnType<typeof sessionsViewSetup>;
 
@@ -169,6 +177,54 @@ function textPart(id: string, text: string): SessionPart {
       return {};
     },
   };
+}
+
+// A row part whose `build` writes `full <id>` and whose `slimBuild` writes
+// `slim <id>`.
+function slimPart(id: string): SessionPart {
+  return {
+    id,
+    build(parent) {
+      parent.textContent = `full ${id}`;
+      return {};
+    },
+    slimBuild(parent) {
+      parent.textContent = `slim ${id}`;
+      return {};
+    },
+  };
+}
+
+// A row part whose `slimBuild` writes `slim <id>` and records
+// `<id>:<session>` in `record` at its dispose.
+function disposingSlimPart(id: string, record: string[]): SessionPart {
+  return {
+    id,
+    build: () => ({}),
+    slimBuild(parent, sessionId) {
+      parent.textContent = `slim ${id}`;
+      return { dispose: () => record.push(`${id}:${sessionId}`) };
+    },
+  };
+}
+
+// Where a drawn row's slim parts holder sits: `trailing` in the title line's
+// trailing cell, `before line` just before the slim line, `none` with no
+// holder, else `elsewhere`.
+function slimPartsPlace(row: FakeElement): string {
+  const [holder] = findAll(row, 'session-row-slim-parts');
+  if (holder === undefined) {
+    return 'none';
+  }
+  const parent = holder.parentNode;
+  if (parent?.classList.contains('ui-row-trailing')) {
+    return 'trailing';
+  }
+  const siblings = parent?.children ?? [];
+  const next = siblings[siblings.indexOf(holder) + 1];
+  return next?.classList.contains('session-row-line')
+    ? 'before line'
+    : 'elsewhere';
 }
 
 // A session part recording `build:<id>:<sessionId>` and
@@ -325,6 +381,7 @@ function slimRowInput({
     harness: '',
     marked,
     activity,
+    needsYou: rowNeedsYou(activity, marked),
     onScreen: false,
     section: 'nest',
     depth: 1,
@@ -333,6 +390,37 @@ function slimRowInput({
     isPrompted: false,
     prompt: [],
     slim: true,
+    brief: false,
+  };
+}
+
+// A top row's input in a section that draws its top rows brief, with `activity`, `marked` and `tags`.
+function briefRowInput({
+  activity,
+  marked,
+  tags,
+}: Pick<SessionRowInput, 'activity' | 'marked' | 'tags'>): SessionRowInput {
+  return {
+    ...slimRowInput({ activity, marked }),
+    sessionId: 'm1',
+    title: 'Docs',
+    label: 'm1',
+    depth: 0,
+    fold: 'open',
+    tags,
+    slim: false,
+    brief: true,
+  };
+}
+
+// A row part whose `build` writes `full <id>`, `slimBuild` `slim <id>` and `briefBuild` `brief <id>`.
+function briefPart(id: string): SessionPart {
+  return {
+    ...slimPart(id),
+    briefBuild(parent) {
+      parent.textContent = `brief ${id}`;
+      return {};
+    },
   };
 }
 
@@ -881,6 +969,7 @@ describe('sessions parts', () => {
           harness: '',
           marked: false,
           activity: null,
+          needsYou: false,
           onScreen: false,
           section: null,
           depth: 0,
@@ -889,6 +978,7 @@ describe('sessions parts', () => {
           isPrompted: prompt.length > 0,
           prompt,
           slim: false,
+          brief: false,
         },
         null,
       );
@@ -1167,6 +1257,395 @@ describe('sessions parts', () => {
       logged: ['row line nest.line failed: broken part'],
     });
   });
+
+  // Breaks if a part without `slimBuild` leaks onto a slim row, a full row
+  // draws a slim build, a layout that skips `slimParts` loses the chip, a
+  // misplaced `slimParts` goes unrefused, or one throwing slim build drops the
+  // others.
+  it.each<{
+    case: string;
+    row?: Layout['row'];
+    rowParts: SessionPart[];
+    slim?: boolean;
+    expected: {
+      drawnBy: string;
+      slimParts: string[];
+      fullParts: string[];
+      place: string;
+      failures: string[];
+    };
+  }>([
+    {
+      case: 'placed by the layout',
+      rowParts: [slimPart('a'), slimPart('b')],
+      expected: {
+        drawnBy: 'default',
+        slimParts: ['slim a', 'slim b'],
+        fullParts: [],
+        place: 'trailing',
+        failures: [],
+      },
+    },
+    {
+      case: 'left out: appended before the line',
+      row: (parent, input, kit) => {
+        const element = kit.el(parent, 'div', 'bare');
+        kit.el(element, 'span', 'bare-label', input.label);
+        return { element };
+      },
+      rowParts: [slimPart('a')],
+      expected: {
+        drawnBy: 'mine',
+        slimParts: ['slim a'],
+        fullParts: [],
+        place: 'before line',
+        failures: [],
+      },
+    },
+    {
+      case: 'a part with no slimBuild',
+      rowParts: [textPart('plain', 'full plain'), slimPart('a')],
+      expected: {
+        drawnBy: 'default',
+        slimParts: ['slim a'],
+        fullParts: [],
+        place: 'trailing',
+        failures: [],
+      },
+    },
+    {
+      case: 'placed twice throws',
+      row: (parent, input, kit) => {
+        const element = kit.el(parent, 'div', 'bare', input.label);
+        kit.slimParts(element);
+        kit.slimParts(element);
+        return { element };
+      },
+      rowParts: [slimPart('a')],
+      expected: {
+        drawnBy: 'default',
+        slimParts: ['slim a'],
+        fullParts: [],
+        place: 'trailing',
+        failures: ['layout mine row failed: slimParts placed twice'],
+      },
+    },
+    {
+      case: 'on a full row throws',
+      row: (parent, input, kit) => {
+        const element = kit.el(parent, 'div', 'bare', input.label);
+        kit.slimParts(element);
+        return { element };
+      },
+      rowParts: [slimPart('a')],
+      slim: false,
+      expected: {
+        drawnBy: 'default',
+        slimParts: [],
+        fullParts: ['full a'],
+        place: 'none',
+        failures: [
+          'layout mine row failed: slimParts on a row that is not slim',
+        ],
+      },
+    },
+    {
+      case: 'slimBuild throws: logged, others draw',
+      rowParts: [
+        { id: 'bad', build: () => ({}), slimBuild: fail },
+        slimPart('a'),
+      ],
+      expected: {
+        drawnBy: 'default',
+        slimParts: ['slim a'],
+        fullParts: [],
+        place: 'trailing',
+        failures: ['row part bad failed: broken part'],
+      },
+    },
+  ])(
+    'slimParts_PartsWithSlimBuild_DrawOnTheSlimRow ($case)',
+    ({ row, rowParts, slim = true, expected }) => {
+      const store = createPartStore<SessionPart>();
+      for (const part of rowParts) {
+        store.add(part);
+      }
+      const { parts, logged } = sessionsPartsSetup(store);
+      if (row !== undefined) {
+        parts.setLayouts(withUser<Layout>(defaultLayout, { row }));
+      }
+      const slimInput = slimRowInput({ activity: null, marked: false });
+
+      const drawn = parts.row(
+        document.createElement('div'),
+        slim ? slimInput : { ...slimInput, slim: false, depth: 0 },
+        slim ? textPart('nest.line', 'the line') : null,
+      );
+
+      const element = asFake(drawn.built.element);
+      expect({
+        drawnBy: drawn.layoutName,
+        slimParts: findAll(element, 'session-row-slim-part').map(
+          (wrapper) => wrapper.textContent,
+        ),
+        fullParts: findAll(element, 'session-row-part').map(
+          (wrapper) => wrapper.textContent,
+        ),
+        place: slimPartsPlace(element),
+        failures: logged.filter((line) => line.includes(' failed: ')),
+      }).toEqual(expected);
+    },
+  );
+
+  // Breaks if a brief row draws a part's full or slim build (the workflow chip on a manager's card), loses its brief
+  // builds, takes `slimParts`, or one throwing brief build drops the others.
+  it.each<{
+    case: string;
+    row?: Layout['row'];
+    rowParts: SessionPart[];
+    brief?: boolean;
+    expected: {
+      drawnBy: string;
+      slimParts: string[];
+      rowParts: string[];
+      failures: string[];
+    };
+  }>([
+    {
+      case: 'default: brief builds in the foot, no slim builds',
+      rowParts: [briefPart('a'), slimPart('b')],
+      expected: {
+        drawnBy: 'default',
+        slimParts: [],
+        rowParts: ['brief a'],
+        failures: [],
+      },
+    },
+    {
+      case: 'a part with only build draws nothing',
+      rowParts: [textPart('plain', 'full plain'), briefPart('a')],
+      expected: {
+        drawnBy: 'default',
+        slimParts: [],
+        rowParts: ['brief a'],
+        failures: [],
+      },
+    },
+    {
+      case: 'slimParts from a user layout throws',
+      row: (parent, input, kit) => {
+        const element = kit.el(parent, 'div', 'bare', input.label);
+        kit.slimParts(element);
+        kit.contributedParts(element);
+        return { element };
+      },
+      rowParts: [briefPart('a')],
+      expected: {
+        drawnBy: 'default',
+        slimParts: [],
+        rowParts: ['brief a'],
+        failures: [
+          'layout mine row failed: slimParts on a row that is not slim',
+        ],
+      },
+    },
+    {
+      case: 'parts left out: brief builds appended',
+      row: (parent, input, kit) => {
+        const element = kit.el(parent, 'div', 'bare');
+        kit.el(element, 'span', 'bare-label', input.label);
+        return { element };
+      },
+      rowParts: [briefPart('a')],
+      expected: {
+        drawnBy: 'mine',
+        slimParts: [],
+        rowParts: ['brief a'],
+        failures: [],
+      },
+    },
+    {
+      case: 'a full row still draws build',
+      rowParts: [briefPart('a')],
+      brief: false,
+      expected: {
+        drawnBy: 'default',
+        slimParts: [],
+        rowParts: ['full a'],
+        failures: [],
+      },
+    },
+    {
+      case: 'briefBuild throws: logged, others draw',
+      rowParts: [
+        { id: 'bad', build: () => ({}), briefBuild: fail },
+        briefPart('a'),
+      ],
+      expected: {
+        drawnBy: 'default',
+        slimParts: [],
+        rowParts: ['brief a'],
+        failures: ['row part bad failed: broken part'],
+      },
+    },
+  ])(
+    'briefRow_PartsWithBriefBuild ($case)',
+    ({ row, rowParts, brief = true, expected }) => {
+      const store = createPartStore<SessionPart>();
+      for (const part of rowParts) {
+        store.add(part);
+      }
+      const { parts, logged } = sessionsPartsSetup(store);
+      if (row !== undefined) {
+        parts.setLayouts(withUser<Layout>(defaultLayout, { row }));
+      }
+      const briefInput = briefRowInput({
+        activity: null,
+        marked: false,
+        tags: [],
+      });
+
+      const drawn = parts.row(
+        document.createElement('div'),
+        brief ? briefInput : { ...briefInput, brief: false },
+        null,
+      );
+
+      const element = asFake(drawn.built.element);
+      expect({
+        drawnBy: drawn.layoutName,
+        slimParts: findAll(element, 'session-row-slim-part').map(
+          (wrapper) => wrapper.textContent,
+        ),
+        rowParts: findAll(element, 'session-row-part').map(
+          (wrapper) => wrapper.textContent,
+        ),
+        failures: logged.filter((line) => line.includes(' failed: ')),
+      }).toEqual(expected);
+    },
+  );
+
+  // Breaks if a brief card loses its row tags, shows a Tag or edge for an activity that does not need the user, or
+  // loses the Needs you Tag.
+  it.each<{
+    case: string;
+    activity: SessionRowInput['activity'];
+    marked: boolean;
+    tags: string[];
+    edge: boolean;
+  }>([
+    {
+      case: 'working',
+      activity: { word: 'working', tone: 'running', emphasis: null },
+      marked: false,
+      tags: ['Review'],
+      edge: false,
+    },
+    {
+      case: 'turn finished',
+      activity: { word: 'Turn finished', tone: 'idle', emphasis: null },
+      marked: false,
+      tags: ['Review'],
+      edge: false,
+    },
+    {
+      case: 'marked with no activity',
+      activity: null,
+      marked: true,
+      tags: ['Review', 'Needs you'],
+      edge: true,
+    },
+  ])(
+    'row_BriefRow_TagOnlyWhenItNeedsYou ($case)',
+    ({ activity, marked, tags, edge }) => {
+      const { parts } = sessionsPartsSetup();
+
+      const drawn = parts.row(
+        document.createElement('div'),
+        briefRowInput({
+          activity,
+          marked,
+          tags: [{ text: 'Review', tone: 'info' }],
+        }),
+        null,
+      );
+
+      const row = asFake(drawn.built.element);
+      expect({
+        drawnBy: drawn.layoutName,
+        brief: row.classList.contains('session-row--brief'),
+        tags: findAll(row, 'ui-tag').map((each) => each.textContent),
+        edge: row.className.includes('session-row-edge--'),
+        feet: findAll(row, 'session-row-foot').length,
+      }).toEqual({ drawnBy: 'default', brief: true, tags, edge, feet: 1 });
+    },
+  );
+
+  // Breaks if a part without `slimBuild` draws in the hub, one throwing slim
+  // build drops the others, or the dispose misses a build.
+  it.each<{
+    case: string;
+    rowParts: (record: string[]) => SessionPart[];
+    dispose: boolean;
+    expected: { slimParts: string[]; disposed: string[]; failures: string[] };
+  }>([
+    {
+      case: 'drawn outside a row',
+      rowParts: (record) => [
+        textPart('plain', 'full plain'),
+        { id: 'bad', build: () => ({}), slimBuild: fail },
+        disposingSlimPart('a', record),
+        disposingSlimPart('b', record),
+      ],
+      dispose: false,
+      expected: {
+        slimParts: ['slim a', 'slim b'],
+        disposed: [],
+        failures: ['row part bad failed: broken part'],
+      },
+    },
+    {
+      case: 'no part has a slimBuild',
+      rowParts: () => [textPart('plain', 'full plain')],
+      dispose: false,
+      expected: { slimParts: [], disposed: [], failures: [] },
+    },
+    {
+      case: 'disposed',
+      rowParts: (record) => [
+        disposingSlimPart('a', record),
+        disposingSlimPart('b', record),
+      ],
+      dispose: true,
+      expected: {
+        slimParts: ['slim a', 'slim b'],
+        disposed: ['a:w1', 'b:w1'],
+        failures: [],
+      },
+    },
+  ])(
+    'drawSlimParts_PartsWithSlimBuild_DrawOutsideARow ($case)',
+    ({ rowParts, dispose, expected }) => {
+      const disposed: string[] = [];
+      const logged: string[] = [];
+      const parent = document.createElement('div');
+
+      const drawn = drawSlimParts(parent, 'w1', rowParts(disposed), (line) =>
+        logged.push(line),
+      );
+      if (dispose) {
+        drawn.dispose();
+      }
+
+      expect({
+        slimParts: findAll(asFake(parent), 'session-row-slim-part').map(
+          (wrapper) => wrapper.textContent,
+        ),
+        disposed,
+        failures: logged,
+      }).toEqual(expected);
+    },
+  );
 
   it('sessionsParts_RowDrawnByUserLayout_KeepsClickAndSelection', () => {
     const { view, sideBar, activated } = sessionsViewSetup();

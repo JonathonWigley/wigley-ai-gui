@@ -1,22 +1,11 @@
-import type { RowActivity, SessionRow } from '../../sessions/contract';
 import {
   type BoardRow,
   ENTRY_KINDS,
   type RoomMessage,
   type RoomView,
-  type RowUnread,
   sessionThreadRowId,
   type UserPost,
 } from '../contract';
-
-// What a row shows while its agents asked the user a question or blocker no
-// answer replies to: over error (30) and working (20), under needs you (40).
-export const ASKS_YOU_ACTIVITY: RowActivity = {
-  word: 'asks you',
-  tone: 'attention',
-  rank: 35,
-  emphasis: 'raised',
-};
 
 function boardNameOf(
   board: readonly BoardRow[],
@@ -25,45 +14,9 @@ function boardNameOf(
   return board.find((row) => row.rowId === rowId)?.name ?? null;
 }
 
-// `@<mentions>` while any unread post is addressed to the user, else
-// `<unread> new` while any is unread, else null: nothing draws.
-export function badgeText(
-  unread: Pick<RowUnread, 'unread' | 'mentions'> | undefined,
-): string | null {
-  if (unread === undefined) {
-    return null;
-  }
-  if (unread.mentions > 0) {
-    return `@${unread.mentions}`;
-  }
-  return unread.unread > 0 ? `${unread.unread} new` : null;
-}
-
-// The room a session row sits in, and the row's unread posts there.
-export function rowUnreadOf(
-  rooms: readonly RoomView[],
-  row: Pick<SessionRow, 'sessionId' | 'project'>,
-): RowUnread | undefined {
-  return rooms
-    .find((view) => view.room === row.project)
-    ?.rowUnread.find((unread) => unread.rowId === row.sessionId);
-}
-
-// Each row's activity: `asks you` while any room's `userAsks` holds a post by
-// one of the row's agents, else null.
-export function rowActivities(
-  rooms: readonly RoomView[],
-  rowIds: readonly string[],
-): Map<string, RowActivity | null> {
-  const askingRows = new Set(
-    rooms.flatMap((view) => view.userAsks.map((ask) => ask.from.rowId)),
-  );
-  return new Map(
-    rowIds.map((rowId) => [
-      rowId,
-      askingRows.has(rowId) ? ASKS_YOU_ACTIVITY : null,
-    ]),
-  );
+// The user's unread posts in a room: its threads' `userUnread` summed.
+export function roomUnread(view: RoomView): number {
+  return view.threads.reduce((sum, thread) => sum + thread.userUnread, 0);
 }
 
 // A thread as the side bar lists it: `label` is a `session:<row id>`
@@ -218,11 +171,4 @@ export function userPostFor(
 // The sender a message shows: `you` for the user's word.
 export function senderName(message: RoomMessage): string {
   return message.userWord ? 'you' : message.from.name;
-}
-
-// `HH:MM` in local time.
-export function clockTime(at: number): string {
-  const date = new Date(at);
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }

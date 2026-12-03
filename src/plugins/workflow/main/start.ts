@@ -28,8 +28,10 @@ import {
   CHECKLIST_DECLARED,
   type ChecklistItem,
   type DeclaredWorkflow,
+  type FlowBase,
   type FoldEvent,
   isClaimed,
+  MANAGER_DECLARED,
   type MainWorkflow,
   type SessionFlow,
   type SignalOrigin,
@@ -113,8 +115,10 @@ type WorkflowApi = MainApi<
 // whether a flow sits in a stage that finishes its run. Under the self-test,
 // hands the four sample workflows' scripts, each adding its sample declaration.
 // Registers the `workflows` and `planFormat` readers with contributions, runs
-// the built-in Checklist flow and every declared workflow `workflow.off` leaves
-// on (published in `workflow.declared`), folds a `/clear` (chat's
+// the built-in Checklist and Manager flows and every declared workflow
+// `workflow.off` leaves on (published in `workflow.declared`), holds each
+// session's `setBase` base for the app run, folding it into every flow the
+// session opens until its flow goes, folds a `/clear` (chat's
 // `sessionCleared`) as `conversationCleared`, answers the `workflow.checklist`
 // hook, runs declared actions for the page and the auto-start countdown, and
 // logs the `autoStart` setting on each settings change. Folds each declared
@@ -201,6 +205,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       },
     });
     const observers: WorkflowObserver[] = [];
+    const bases = new Map<string, FlowBase>();
 
     const putFlow = (next: SessionFlow, origin: SignalOrigin) => {
       if (origin === 'live') {
@@ -434,6 +439,11 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     };
 
     addWorkflow(buildMainWorkflow(CHECKLIST_DECLARED, planFold));
+    // A manager's list is its intake ledger: no edit gate, reminder or re-show.
+    addWorkflow({
+      ...buildMainWorkflow(MANAGER_DECLARED, planFold),
+      tracksChecklist: false,
+    });
     contributions.onChanged('workflows', syncDeclared);
     contributions.onChanged('planFormat', syncDeclared);
 
@@ -533,6 +543,10 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         workflowOf: (flow) => enabled.workflowOf(flow),
         // The claimed run's workflow, else the Checklist flow's.
         trackingWorkflowOf: (flow) => workflowOf(flow) ?? null,
+        baseWorkflowOf: (flow) =>
+          workflows.all().find((held) => held.id === flow.base?.workflow) ??
+          null,
+        runFinished: (flow) => stageFinishes(flow),
         planFormatOf,
         reminderDue: (sessionId) => turnWork.reminderDue(sessionId),
         refreshTasks: (sessionId) => taskLedger.refresh(sessionId),
@@ -559,6 +573,21 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       const flow = store.open(sessionId, hostSessionId, projectDir);
       ledgerWatches.set(sessionId, taskLedger.watch(sessionId));
       tellObservers((observer) => observer.opened(flow));
+      const base = bases.get(sessionId);
+      if (base !== undefined) {
+        apply(sessionId, { type: 'baseSet', base }, 'observed');
+      }
+    };
+
+    // Folds at once into an open flow; a flow that opens later takes it from
+    // `bases`.
+    const setBase = (sessionId: string, base: FlowBase | null) => {
+      if (base === null) {
+        bases.delete(sessionId);
+      } else {
+        bases.set(sessionId, base);
+      }
+      apply(sessionId, { type: 'baseSet', base }, 'observed');
     };
 
     // A start while chat runs hears no `sessionOpened` for the rows it already
@@ -624,6 +653,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       void whenReady(() => {
         turnWork.forget(sessionId);
         runMeter.forget(sessionId);
+        bases.delete(sessionId);
         closeLedgerWatch(sessionId);
         tellObservers((observer) => observer.closed(sessionId));
         store.drop(sessionId);
@@ -683,6 +713,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         for (const sessionId of store.forgetFlows(projectDir)) {
           turnWork.forget(sessionId);
           runMeter.forget(sessionId);
+          bases.delete(sessionId);
           closeLedgerWatch(sessionId);
           tellObservers((observer) => observer.closed(sessionId));
         }
@@ -762,6 +793,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         signal: (sessionId, signal, origin) => apply(sessionId, signal, origin),
         flowOf: (sessionId) => store.get(sessionId),
         flows: () => store.all(),
+        setBase,
         stageFinishes,
         ready,
         addWorkflow: (workflow) => consumer.track(addWorkflow(workflow)),

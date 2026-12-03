@@ -26,7 +26,9 @@ import {
 } from '../../../shared/page/editor-boxes';
 import {
   createSessionFormPopups,
+  type PopupForm,
   type SessionFormPopups,
+  type TabsDraw,
 } from '../../../shared/page/session-form-popups';
 import {
   activeForm,
@@ -53,6 +55,7 @@ import {
   drawFormsConfirmBody,
   drawFormsDialogFrame,
 } from './layout/layout-dialog';
+import { type DrawnTabStrip, drawTabStrip } from './layout/layout-panes';
 import {
   isSamePick,
   type LayoutDialogPart,
@@ -125,20 +128,27 @@ interface ConfirmDraws {
   body: PickedDraw<{ element: HTMLElement }> | null;
 }
 
+// A session popup's tab strip draw, with the strip it drew into and the popup
+// form it drew, kept so a layout change can draw it again.
+interface TabStripDraw extends PickedDraw<DrawnTabStrip> {
+  strip: HTMLElement;
+  form: PopupForm;
+}
+
 // `forgetSession` drops a session's form popup entry and destroys its round
 // views once sessions dropped the popup, so the next render rebuilds a round
 // still open for the session in a new form popup. `setLayouts` draws the
-// cancel prompt again when `shown` picks another layout for its frame or body,
-// then hands `shown` to every open round view, which draws again each part
-// whose layout changed, and rounds that open later are built with it. A round
-// view's throw does not skip the rest; the first is rethrown once all have
-// run. `rebuild` rebuilds every open round view with the layouts it holds,
-// keeping its answers, as after a card part or review column is added or
-// removed.
+// cancel prompt and each popup's tab strip again when `shown` picks another
+// layout for them, then hands `shown` to every open round view, which draws
+// again each part whose layout changed, and rounds that open later are built
+// with it. A round view's throw does not skip the rest; the first is rethrown
+// once all have run. `rebuild` rebuilds every open round view with the
+// layouts it holds, keeping its answers, as after a card part or review column
+// is added or removed.
 // `scrollBy` scrolls the active round's main column by `step`, down for 1 and
 // up for -1; null when no round is active or it has no view yet. `dispose`
 // destroys every open round view and disposes the cancel prompt's last frame
-// and body draws.
+// and body draws and each popup's tab strip draw.
 export interface FormsView {
   forgetSession(sessionId: string): void;
   setLayouts(shown: ShownLayouts<Layout>): void;
@@ -154,10 +164,11 @@ export interface FormsView {
 // visible surface the key scope follows the view; the cancel prompt pushes its
 // own scope over it and is dismissed when another view sets the scope. While
 // the round sends, that dismiss waits: a failed send dismisses the prompt, and
-// a sent round closes it with the round. Round views and the cancel prompt
-// start on the default layout alone.
+// a sent round closes it with the round. Round views, the tab strips and the
+// cancel prompt start on the default layout alone.
 export function mountFormsView(deps: FormsViewDeps): FormsView {
   const { areas, store, boxes } = deps;
+  const tabStrips = new Map<string, TabStripDraw>();
   const popups = createSessionFormPopups({
     addPopup: (sessionId, popup, options) =>
       deps.sessions.addPopup(sessionId, popup, options),
@@ -175,6 +186,8 @@ export function mountFormsView(deps: FormsViewDeps): FormsView {
         'forms',
         shown ? NEEDS_YOU_ACTIVITY : null,
       ),
+    drawTabs: (sessionId, strip, form) =>
+      drawSessionTabStrip(sessionId, strip, form, tabStrips, active, deps),
   });
   const statusPart = deps.sessions.addRowPart(popups.statusPart);
   const dispatch = (action: FormsAction) => store.dispatch(action);
@@ -234,7 +247,13 @@ export function mountFormsView(deps: FormsViewDeps): FormsView {
     const state = store.get();
     syncRoundViews(state, shownRounds, popups, active, deps);
     popups.sync(
-      (sessionId) => popupFormOf(state, sessionId, sessionTitle),
+      (sessionId) =>
+        popupFormOf(
+          state,
+          sessionId,
+          sessionTitle,
+          (round) => round.round.heading,
+        ),
       ownersShownElsewhere(state),
     );
     for (const round of state.forms) {
@@ -264,6 +283,7 @@ export function mountFormsView(deps: FormsViewDeps): FormsView {
       if (isConfirmPickChanged(confirmDraws, shown)) {
         confirm.redraw();
       }
+      redrawChangedTabStrips(tabStrips, active, deps);
       callEach(store.get().forms, (round) =>
         roundViews.get(round.formId)?.setLayouts(shown, round),
       );
@@ -286,12 +306,16 @@ export function mountFormsView(deps: FormsViewDeps): FormsView {
           () => storeSubscription.dispose(),
           () => confirmDraws.body?.draw.dispose(),
           () => confirmDraws.frame?.draw.dispose(),
+          ...[...tabStrips.values()].map(
+            (kept) => () => disposeTabStripDraw(kept),
+          ),
           ...[...roundViews.keys()].map(
             (roundId) => () => destroyRoundView(roundId, shownRounds, deps),
           ),
         ],
         (step) => step(),
       );
+      tabStrips.clear();
     },
   };
 }
@@ -409,6 +433,86 @@ function isConfirmPickChanged(
     !isSameAsDrawn(draws.frame, 'dialogFrame') ||
     !isSameAsDrawn(draws.body, 'confirmBody')
   );
+}
+
+// The pick for the popups' tab strip: the `forms.layout` setting's layout,
+// then `default`. The strip spans the session's rounds, so a round's or item's
+// `layout` never picks it.
+function pickTabStrip(shown: ShownLayouts<Layout>): LayoutPick {
+  return pickLayout(
+    { popup: 'tabStrip' },
+    layoutChain(null, null, shown.user),
+    shown.layouts,
+  );
+}
+
+// Draws `form`'s tabs into the session popup's `strip` and keeps the draw by
+// session. Disposing it disposes the session's current draw, a redraw after a
+// layout change included, removes what it drew and forgets it.
+function drawSessionTabStrip(
+  sessionId: string,
+  strip: HTMLElement,
+  form: PopupForm,
+  tabStrips: Map<string, TabStripDraw>,
+  active: ActiveLayouts,
+  deps: FormsViewDeps,
+): TabsDraw {
+  keepTabStripDraw(sessionId, strip, form, tabStrips, active, deps);
+  return {
+    reveal: () => tabStrips.get(sessionId)?.draw.built.revealActive(),
+    dispose() {
+      const kept = tabStrips.get(sessionId);
+      tabStrips.delete(sessionId);
+      if (kept !== undefined) {
+        disposeTabStripDraw(kept);
+      }
+    },
+  };
+}
+
+function keepTabStripDraw(
+  sessionId: string,
+  strip: HTMLElement,
+  form: PopupForm,
+  tabStrips: Map<string, TabStripDraw>,
+  active: ActiveLayouts,
+  deps: FormsViewDeps,
+) {
+  const pick = pickTabStrip(active.shown);
+  const draw = drawTabStrip(
+    pick,
+    strip,
+    {
+      tabs: form.tabs.map((tab) => ({
+        ...tab,
+        active: tab.formId === form.formId,
+      })),
+    },
+    deps,
+  );
+  tabStrips.set(sessionId, { draw, pick, strip, form });
+}
+
+function disposeTabStripDraw(kept: TabStripDraw) {
+  kept.draw.dispose();
+  kept.draw.built.element.remove();
+}
+
+// Draws again each kept tab strip whose pick `active` now changes, from the
+// popup form it last drew.
+function redrawChangedTabStrips(
+  tabStrips: Map<string, TabStripDraw>,
+  active: ActiveLayouts,
+  deps: FormsViewDeps,
+) {
+  const pick = pickTabStrip(active.shown);
+  const changed = [...tabStrips].filter(
+    ([, kept]) => !isSamePick(kept.pick, pick),
+  );
+  callEach(changed, ([sessionId, kept]) => {
+    disposeTabStripDraw(kept);
+    keepTabStripDraw(sessionId, kept.strip, kept.form, tabStrips, active, deps);
+  });
 }
 
 function showRound(

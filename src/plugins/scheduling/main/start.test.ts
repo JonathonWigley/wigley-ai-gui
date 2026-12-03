@@ -192,6 +192,8 @@ function sessionInfo(
     branch: null,
     worktrees: [],
     headless: true,
+    userStopped: false,
+    hidesNotices: false,
     ...session,
   };
 }

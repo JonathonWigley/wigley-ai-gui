@@ -5,8 +5,8 @@
 - **Intent** — why a form is a popup over the session rather than a tab.
 - **The popup surface** — what sessions owns, and what a plugin hands it.
 - **Open, hidden and gone** — the three states, and what moves between them.
-- **Keys and focus** — which surface holds the key scope, and the toggle key.
-- **Look** — height, scrim, motion, the hidden bar.
+- **Keys and focus** — which surface holds the key scope, the toggle key, and the next and previous form keys.
+- **Look** — height, scrim, motion, the hidden bar, and the form tab strip.
 - **Forms and the primer** — how the shared form helper uses popups, for forms, the primer and the audio picker.
 - **The session Docs tab** — why it moved to a plugin that starts off.
 - **Decisions** — what was settled and rejected.
@@ -81,6 +81,8 @@ away while the form waits.
   from the bar or with `<Leader>bp`. A box that only holds focus, with no key for 2 seconds, lets the popup open and
   take focus as before.
 - **Tab keys still step tabs.** `Alt+o` / `Alt+i` change the selected tab under an open popup; the popup stays in front.
+- **The next and previous form commands** (forms) make the next or the previous form of the focused session's popup
+  the active one, in popup order, as a click on its tab does. Keys: `gt` and `<A-S-n>` for the next form, `gT` and `<A-S-p>` for the previous, in the forms and review scopes (`src/plugins/keymap.ts`).
 
 ## Look
 
@@ -97,8 +99,14 @@ away while the form waits.
   below, the bar sits above the pane's down prompt, as the sheet does.
 - Both draw through the sessions layout: the `popup` part (the frame around the plugin's element) and the
   `popupBar` part (the hidden bar), in the built-in `default` layout.
-- **A popup holds several forms, one at a time.** The popup's status is the active form's status followed by
-  `· <n> more` when other forms wait (`Naming decisions 0/2 · 2 more`); the next form shows when one ends.
+- **A popup holds several forms, one active at a time.** Popup order: an Allow prompt leads, then the forms oldest
+  first, the session's own forms and the forms routed to it in one order. The popup's status is the active form's
+  status followed by `· <n> more` when other forms wait (`Naming decisions 0/2 · 2 more`).
+- **The tab strip.** While the popup holds two or more forms, its header draws a tab strip: one tab per form, in
+  popup order, the active form's tab marked. A click on a tab makes that form the active one (`selectForm` on the
+  session-forms state), and so do the next and previous form commands (Keys and focus). With one form the strip is
+  hidden. When the active form ends, the first form in popup order becomes active; a new form joins the strip in
+  its place in that order and leaves the active form as it is, except an Allow prompt, which becomes active.
 - **A form can show in a session other than its owner.** A presenter route (`docs/features/managers/design.md`
   § Forms through a manager) moves the popup to another session. The owner's row still shows `needs you`.
 - **The scrim and the layer belong to the app.** The scrim is an app-drawn element under the popup, and the layer's

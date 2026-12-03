@@ -6,24 +6,26 @@ const TEXT = 'The user submitted the round "Naming" in the forms app.';
 const APPROVAL = 'Approved in form: push main past PR protection';
 
 // A chat whose `profileOf` answers `profile` for every session, recording
-// each send and settling it with `sendResult`; `sent` holds plain sends and
-// `sentIntoTurn` the sends into a running turn.
+// each send: `sentForReview` holds the wakes, settled with `reviewResult`,
+// and `sentIntoTurn` the sends into a running turn, settled with
+// `sendResult`.
 function fakeChat(
   profile: string | null,
   sendResult: () => Promise<void> = () => Promise.resolve(),
+  reviewResult: () => Promise<number | null> = () => Promise.resolve(1),
 ): ChatFormWakeTarget & {
-  sent: [string, UserMessage][];
+  sentForReview: [string, UserMessage][];
   sentIntoTurn: [string, UserMessage][];
 } {
-  const sent: [string, UserMessage][] = [];
+  const sentForReview: [string, UserMessage][] = [];
   const sentIntoTurn: [string, UserMessage][] = [];
   return {
-    sent,
+    sentForReview,
     sentIntoTurn,
     profileOf: () => profile,
-    send: (sessionId, message) => {
-      sent.push([sessionId, message]);
-      return sendResult();
+    sendForReview: (sessionId, message) => {
+      sentForReview.push([sessionId, message]);
+      return reviewResult();
     },
     sendIntoTurn: async (sessionId, message) => {
       sentIntoTurn.push([sessionId, message]);
@@ -34,38 +36,67 @@ function fakeChat(
 }
 
 describe('createChatFormWake', () => {
-  it.each([
+  // Breaks if the wake reports a send no turn took in as heard, so an
+  // approval is marked posted the agent never saw, or if it reaches a
+  // session chat does not own.
+  it.each<{
+    case: string;
+    profile: string | null;
+    reviewResult: () => Promise<number | null>;
+    isHeard: boolean;
+    sent: [string, UserMessage][];
+    isLogged: boolean;
+  }>([
     {
-      session: 'owned by chat',
+      case: 'a turn took it in',
       profile: 'claude',
-      expected: [['s1', { text: TEXT, images: [] }]],
+      reviewResult: () => Promise.resolve(3),
+      isHeard: true,
+      sent: [['s1', { text: TEXT, images: [] }]],
+      isLogged: false,
     },
-    { session: 'chat does not own', profile: null, expected: [] },
-  ])('sends the wake text to a session $session', ({ profile, expected }) => {
-    const chat = fakeChat(profile);
+    {
+      case: 'no turn took it in',
+      profile: 'claude',
+      reviewResult: () => Promise.resolve(null),
+      isHeard: false,
+      sent: [['s1', { text: TEXT, images: [] }]],
+      isLogged: false,
+    },
+    {
+      case: 'the send rejects',
+      profile: 'claude',
+      reviewResult: () => Promise.reject(new Error('process gone')),
+      isHeard: false,
+      sent: [['s1', { text: TEXT, images: [] }]],
+      isLogged: true,
+    },
+    {
+      case: 'chat does not own the session',
+      profile: null,
+      reviewResult: () => Promise.resolve(3),
+      isHeard: false,
+      sent: [],
+      isLogged: false,
+    },
+  ])(
+    'a wake reports whether it was heard when $case',
+    async ({ profile, reviewResult, isHeard, sent, isLogged }) => {
+      const chat = fakeChat(profile, undefined, reviewResult);
+      const logged: string[] = [];
 
-    createChatFormWake(chat, () => {}).formFinishedUnheard('s1', TEXT);
+      const heard = await createChatFormWake(chat, (message: string) =>
+        logged.push(message),
+      ).formFinishedUnheard('s1', TEXT);
 
-    expect(chat.sent).toEqual(expected);
-  });
-
-  it('logs a send that rejects, without throwing', async () => {
-    const chat = fakeChat('claude', () =>
-      Promise.reject(new Error('process gone')),
-    );
-    const logged: string[] = [];
-    const wake = createChatFormWake(chat, (message: string) =>
-      logged.push(message),
-    );
-
-    expect(() => wake.formFinishedUnheard('s1', TEXT)).not.toThrow();
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(logged).toHaveLength(1);
-    expect(logged[0]).toContain('s1');
-    expect(logged[0]).toContain('process gone');
-  });
+      expect(heard).toBe(isHeard);
+      expect(chat.sentForReview).toEqual(sent);
+      expect(chat.sentIntoTurn).toEqual([]);
+      expect(logged.some((line) => line.includes('process gone'))).toBe(
+        isLogged,
+      );
+    },
+  );
 
   it.each([
     {
@@ -92,7 +123,7 @@ describe('createChatFormWake', () => {
 
       expect(queued).toBe(isQueued);
       expect(chat.sentIntoTurn).toEqual(expected);
-      expect(chat.sent).toEqual([]);
+      expect(chat.sentForReview).toEqual([]);
     },
   );
 

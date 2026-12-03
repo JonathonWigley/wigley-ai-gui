@@ -81,7 +81,8 @@ Defects seen in a drive run, a transcript or the user's own use.
   12 live check a note typed into a round that was then cancelled showed up in a later round's question of the same
   title. Not reproduced; `openNewForm` pre-fills a new form from the newest save with the same whole-round fingerprint,
   cancelled saves included (`prefillDraft`), and nothing on the page keys a note by title, so the later round was
-  most likely the same round sent again. The decision above settles both.
+  most likely the same round sent again. The decision above settles both. The forms-queue review found the same
+  seam shares one form between two at-once sends with the same items and different headings.
 - **The demo's manager title is cut at the default width** — *needs a look call*: the managers demo step shows "Agent
   Docs Audit" as "A…" at the drive's default window width.
 - **Inbox detail pane stacks under the cards at common window widths** — *needs a look call*: the Inbox split's least
@@ -550,47 +551,25 @@ User-facing features, those other work builds on first.
   peer session or the user), so the text need not say it. Settled by the user on 2026-12-01: the mark replaces the
   sender wording. Open: how the mark reaches the agent (the harness gets text only, so the agent may still need a
   short prefix the chat view hides), and how the chat layout draws it.
-- **App support for manager intake** — *needs a feature plan*: a manager session keeps an intake ledger, one row per
-  user request with a route and a state (`auri:managing-workers` § Intake); today the manager writes it by hand. Add
-  an intake panel that shows the ledger's rows and states, and a hook that captures each user message to a manager
-  into its ledger, so a busy manager cannot skip the write. Settled by the user on 2026-12-01: the rule and the skill
-  come first, and the app part waits a few weeks of use. The ledger is the `intake.md` file in the manager's decisions
-  domain, beside its decisions. Open: whether the hook writes rows or only reminds the manager when a turn added none,
-  and whether the panel is a session tab or part of the manager's row.
-- **A row mark for a waiting chatroom message** — *needs a feature plan*: a question, blocker or handoff addressed to a
-  session that it has not read shows nowhere but the chatroom. Mark the session's side bar row while one waits, and
-  clear it on `chatroom_read`. From the user's "things that can't be missed" (Harness 3850, 3876, 2026-12-01); a
-  worker's ask to its manager already reaches a running manager in full (`src/plugins/chatroom/main/delivery.ts`).
-- **A manager's forms as a queue, not a block** — *needs a feature plan*: the user wants a manager's own form to be a
-  queue, not a block: `ask_round` and `collect_last_round` hold the manager's turn until the user answers, while its
-  workers' hand-offs and stop reports wait. Wanted (Harness 3901, 2026-12-02): a form send that returns at once, and
-  several forms open at once in the manager's popup. Then the managing-workers skill can say a manager never waits in
-  `collect_last_round`: it keeps managing and collects between rounds of work. That line cannot go in first: the relay
-  README's draft rule says to call `collect_last_round` again after every draft, and ending the turn instead releases
-  the worker forms handed off into it to the user unreviewed (`src/plugins/forms/main/review.ts` turn-end release).
-  A risky command's Allow round meets the same block: it opens as an aside call (`AgentFormOpenOptions.aside`), so
-  the open form's answers stay collectable, but it still shows only once the user finishes the open form.
-- **Research hits in a worker's form hand-off** — *needs a feature plan*, after the manager forms-queue build lands:
-  when the app holds a worker's form for its manager, run `research search --json` on each item's title, summary and
-  choices, and put the current findings' cite lines into the hand-off message, so the manager reads them before it
-  passes, answers or returns the form. Research R30 gap G1, app half; the hook half (a `PreToolUse` hook on
-  `ask_round`, `agent-plugin/scripts/recall/`) is built by plan-recall-first-slice. Reuse that hook's search and
-  filter rather than a second copy.
+- **Capture each user message to a manager into its intake ledger** — *needs a feature plan*: the manager writes
+  its `intake.jsonl` ledger through the `intake` command (`auri:managing-workers` § Intake), and a busy manager can
+  still skip the write. A hook that captures each user message to a manager, or reminds the manager when a turn added
+  no item. The app reads the ledger as the manager pane's Initiatives section (plan-managers-gaps). Open: whether the
+  hook writes items or only reminds.
+- **The manager's own messages in its Worker chat** — *needs a feature plan*: the Worker chat section of a manager's
+  hub (`src/plugins/managers/page/hub-sections.ts`, `managers.workerChat`) shows only what reached the manager. The
+  manager's messages to its workers belong in it too, as right-hand bubbles, once the mailbox plan (decision D36)
+  records them; the user signed off the look with them (Harness #400, 2026-12-02).
+- **Research hits in a worker's form hand-off** — *needs a feature plan*, after the ai repo's **research: recall
+  retrieval** follow-up: when the app holds a worker's form for its manager, put the cite lines of the current
+  findings that answer each item into the hand-off message, so the manager reads them before it passes, answers or
+  returns the form. Research R30 gap G1, app half; the hook half (a `PreToolUse` hook on `ask_round`,
+  `agent-plugin/scripts/recall/`) ships with its recall step off, because search on a form's text did not separate
+  answered forms from unrelated ones. Reuse the retrieval that follow-up settles rather than a second copy.
 - **Recent topics pushed at manager start** — *needs a feature plan*: a manager recalls past conversations only by
   pulling them (`transcript-search`). Keep one dated topic line per session (its title, plus the research ids and
   decisions it touched), and push a short recent-topics list into a manager at start and after compaction, beside
   `decision show` and `research cards`. Research R30 gap G11.
-- **A `managers.seed` drive action** — *agent-ready*: no drive action sets up a manager, a worker and a held round, so
-  a live check of managers fakes its fixture by hand (task 09's render held a round with a fake cold start and
-  `chat.holdCompactions`). AGENTS.md § Running and testing says a plugin offers its fixtures through `api.drive`. One
-  `managers.seed` action (tag a manager, attach a worker, hold a round) would make the managers live checks repeatable.
-- **Wake a resting manager on its worker's ask** — *needs a feature plan*: a worker's question, blocker or handoff to a
-  manager whose process is not running waits for the manager's next turn; nothing starts it. Open: whether the app
-  resumes the manager's process for it, and how that meets the user's cost and the resting rule in
-  `docs/features/chatroom/design.md` § Delivery. Source: Harness 3876, 2026-12-01. The forms answer copy
-  (`withAnswerCopy` in `src/plugins/forms/main/review.ts`) wakes a resting manager today through `chat.send`, by the
-  user's choice (Harness 3933, 2026-12-02: a manager misses nothing): a queue that holds messages for a resting
-  manager's next wake replaces that wake.
 - **Read-only Chat tab for terminal sessions** — *needs a feature plan*: a Chat tab for sessions started in a
   terminal, following the session's transcript file.
 - **"Always allow" on a chat permission card** — *needs a feature plan*: writes the rule to the project's local Claude
@@ -635,10 +614,11 @@ User-facing features, those other work builds on first.
   (`src/plugins/chatroom/main/room-service.ts:1147`) but nothing calls it, so a thread stays open for good. Plan the
   viewer action (key, confirm, how a resolved thread lists and whether a new post reopens it) and an agent tool if
   agents should resolve their own. Source session: Claude Code ae5bbb7a-62aa-4437-8d30-93cd8c0132e0 in ai.
-- **Chatroom: wake a restored session that has not started** — *needs a feature plan*: delivery counts a row as idle
-  only when its process runs (`src/plugins/chatroom/main/delivery.ts`), so a row restored at app start and never
-  started rests, and a message to it waits until the user starts it. Waking it means starting its process, which needs
-  chat to expose "never started since the app opened" apart from "stopped by the user" (a stopped row must stay
+- **Chatroom: wake a restored session that has not started** — *needs a feature plan*: delivery starts a resting row
+  only for a worker's question, blocker, handoff or result to its manager (`src/plugins/chatroom/main/delivery.ts`).
+  A restored row that is not a manager (a worker or a plain session), and a restored manager owed the user's word or
+  a heads-up, still rests, and its message is owed to its next message. Waking it means starting its process, which
+  needs chat to expose "never started since the app opened" apart from "stopped by the user" (a stopped row must stay
   resting). Source session: Claude Code ae5bbb7a-62aa-4437-8d30-93cd8c0132e0 in ai.
 - **Wrap-up action chips act on click** — *needs a feature plan*: the wrap-up card (`wigley:wrap-up` § Your move)
   draws standard actions — `push`, `install`, `/clear`, `restart`, `make`, `device build` — as chips, but a visual's
@@ -683,7 +663,10 @@ User-facing features, those other work builds on first.
   asynchronously (`request_user_input_async`) while working on other parts, and stops only for scope changes,
   blockers, user decisions or destructive actions. Proposed shape:
   `auri:forms` names when an agent may work between collects: work no open question can change, never an edit an
-  answer could undo. The wake already tells the session when the user submits. Test: run three Medium sessions
+  answer could undo. The wake already tells the session when the user submits. The seam it tests is built (forms-queue plan,
+  `docs/features/forms-queue/`): `ask_round` with `wait: false` returns at once with outcome `open` and a `round_id`,
+  and the wake names that `round_id` for `collect_last_round`. Not built: the `auri:forms` rule that tells ordinary
+  sessions when to send with `wait: false`, and the trial. Test: run three Medium sessions
   whose rounds leave independent work, and compare their wall time and any work an answer undid against runs that
   wait. Adopt it when the time saved holds and nothing needs redoing. Accepted in planning-execution watch
   2026-11-24 (`~/wigley-agents/factories/planning-execution-watch/ledger/INDEX.md`).
@@ -797,18 +780,43 @@ Duplication and drift with no user-visible defect.
   unity-pool and session-stash (grep `editableTitle(`). Managers keeps a closed row's last title in its own map
   because `SessionsMainExports.titles()` returns null once the row is gone; a helper that keeps it would let that map
   go.
-- **An owed link note leads the turn's first message** — *needs a feature plan*: a worker with no turn running is owed
-  its link note or release line until its next turn starts (`src/plugins/managers/main/link-notes.ts`), and the note
-  then goes in through `sendIntoTurn`. A resumed real-Claude worker queues it behind the user's message, so it answers
-  its first reply under the old rules and takes the note in after (task 12 live check, step 21, 2026-12-02). Pending
-  chatroom line posts to a resting session show the same timing (`src/plugins/chatroom/main/delivery.ts`). Wanted: a
-  chat send seam that puts owed text at the start of the next message sent into a session. Three fixes stacked on
-  this mechanism (Harness 3992, 4131).
 - **A managers state module out of the managers main part** — *agent-ready*: `start()` in
   `src/plugins/managers/main/start.ts` is one long closure over the real, demo and published states, the change chain,
   the route, link notes, the rules tool, the exemptions, controls, stop reports and the demo. Eight tasks edited it, and
   its chain is testable only through the whole-part harness. Extract the state (`load`, `queued`, `commit`, `applied`,
-  `publish`, prune, `titleOf`) into `main/managers-model.ts`, and let `start.ts` compose collaborators over it.
+  `publish`, prune, `titleOf`) into `main/managers-model.ts`, and let `start.ts` compose collaborators over it. It grew
+  about 330 lines in the managers-gaps plan, so also lift the bases (`wantedBases`, `setBases` and the `sessions.activity`
+  read behind the Waiting on you stage) into `main/manager-bases.ts` and the notification recording (`noticeSent` and
+  `noticeTakenIn` into `managers.notifications`) into a notifications recorder.
+- **Chat write-shaping as a pure module** — *agent-ready*: `withSendPrefix`, `writtenMessageOf`, `sendPrefixTextOf`
+  and `tellPrefixes` in `src/plugins/chat/main/chat-sessions.ts` shape what a write carries and read no session state.
+  A pure module beside `notice-frame.ts` with a table test would hold them, and shrink the 5,800-line file.
+- **A restored noticed row never fires its notice events** — *needs a feature plan*: a row with a notice restored from
+  the saved queue after a relaunch writes later, but chat's once-per-row-and-id bookkeeping starts empty and the row's
+  `noticeSent` and `noticeTakenIn` do not fire for it, so a manager's notification for it stays not taken in. Decide
+  whether the restore reports the notice sent, or the write does.
+- **Windows candidates for the `intake` program** — *agent-ready*: `INTAKE_CANDIDATES` in `src/shared/platform.ts`
+  lists the same two names on every OS and no `.exe` or `.cmd` candidate. Check that Windows finds an installed
+  `intake` through the PATH × PATHEXT lookup (unchecked), else a manager's Initiatives show none there; add candidates
+  as the other Windows programs' lists do.
+- **Claude adapter idle compaction against owed send prefixes** — *needs a feature plan*: unchecked theory. An idle
+  harness compaction opens no turn, so a send prefix owed to the row may be asked for and written in a different order
+  than the compaction's end releases the held rows. Measure the order under the app's flags
+  (`docs/features/agent-chat/claude-stream.md` § Idle compaction) before changing it.
+- **Work-inbox and factory on the shared clock text** — *agent-ready*: `MONTHS` and the clock helpers in
+  `src/plugins/work-inbox/page/inbox-state.ts` and `src/plugins/factory/page/factory-model.ts` copy
+  `src/shared/clock-text.ts` (`clockTime`, `monthDayText`), which managers and the chatroom now use.
+- **Export the initiatives watch's run helper** — *agent-ready*: task 12 of the managers-gaps plan says the parse and
+  run helpers of `src/plugins/managers/main/initiatives-watch.ts` stay exported for the Checklist Fix plan's `session`
+  ledgers, but the `run` over `intake` is a closure inside `createInitiativesWatch`. The Checklist Fix plan exports it
+  when it needs it.
+- **Page pull-back routes match main's refusals** — *agent-ready*: a sent row still pulls back by click and Enter on
+  the page though main refuses it with a log (`already sent`). Every route already goes through `pullBackQueued`, whose
+  gate `canPullBack` (`chat-state.ts`) tests only a row with a notice. `<Leader>cp` already skips sent rows. Refusing
+  sent rows takes `canPullBack` also testing `sentEntryId`, which also moves `pullsBack` and `is-kept` for sent rows.
+- **Managers layout font nudges** — *agent-ready*: besides the worker chat's signed-off sizes, `layout.css` in
+  `src/plugins/managers/layouts/default/` keeps other `± 1px` size and spacing nudges (about lines 12, 21,
+  43-44, 173). Check each against the signed-off look in `docs/features/managers/mock.md`.
 - **One token-count formatter for layouts** — *agent-ready*: `tokenCount` in
   `src/plugins/managers/page/worker-line.ts` copies the agent box layout's formatter
   (`src/plugins/agent-strip/layouts/default/layout.js`). A `kit.tokenCount(tokens)` beside `BaseKit.duration` in
@@ -883,15 +891,19 @@ because the earlier items rewrite many of these tests anyway.
   --plugin forms` fails one step, `␣zg fits the minimum width: pre.md-diff.ui-finding-card-diff holds 376px in 294px;
   code ends at 455px`, in the gallery group. It fails the same on base 6159400d (auri 1.24.0). Make the finding card's
   diff block wrap or scroll inside the card at the minimum width.
+- **Forms self-test's cancelled preview fails after a mid-run page reload** — *agent-ready*: the forms self-test's
+  cancelled-preview step assumes main's forms state is fresh on each page load, so it fails only when an earlier step
+  reloaded the page (seen in the managers-gaps final verification). Have the step set up its own state, or reset it.
+  Code: `src/plugins/forms/main/selftest-script.ts`.
+- **`managers.seed` after an app restart collides on fake host ids** — *agent-ready*: the fake harness numbers host
+  ids from `fake-session-1` in each app run, so the first seed after a restart fails `row <id> has no host session id`
+  (`Host session fake-session-1 is already open`) and a second seed works. The seed also remembers its earlier rows in
+  memory only, so after a restart it leaves the previous run's seed rows open. Number fake host ids past the restored
+  ones and keep the seed's rows across a restart. Code: `src/shared/fake-agent-harness.ts`, managers `drive-actions.ts`.
+- **No drive route stops one session's process** — *agent-ready*: the drive can stop every process (`Space b X`) or
+  have the fake end its own (`fake: end`), but not stop one session as the user would, so a check like "a stopped
+  manager holds no form" needs the stop-all. Add a drive action for one session's stop.
 
-- **A turn end releases every held form in the session** — *agent-ready*: `onTurnFinished` in
-  `src/plugins/forms/main/review.ts` releases every hold presented in the session once any armed hold exists, so a
-  hold whose hand-off fell back to `send` (its turn not yet started) shows to the user unreviewed while the hand-off
-  waits. It needs `sendIntoTurn` to decline while a turn is finishing. Release per form, not per session.
-- **A line post read before delivery arrives once more** — *agent-ready*: an empty-`to` line post in a worker's own
-  thread skips the unread check (`tracksUnread` in `src/plugins/chatroom/main/delivery.ts`), so a post the worker reads
-  with `chatroom_read` before its next turn start still arrives in full once (ruling 22 accepted this). A read-only
-  `RoomService.isUnread(reader, room, id)` against the agent cursor would close it and drop `tracksUnread`.
 - **Nested card rows draw their edge past the rounded corners** — *needs a look call*: `.session-row--nested {
   overflow: visible }` (`src/plugins/sessions/layouts/default/layout.css`) lifts the card's clip so the rail can draw,
   and a nested card row (a section with no `nestedLine`) with an emphasis edge then draws the square `::before` past
@@ -1297,3 +1309,35 @@ because the earlier items rewrite many of these tests anyway.
   its mark stored but its enqueue not yet in the queue, so it is marked lost ("…Its job was lost in a restart.") and
   then runs. Fix: run the clear inside the runner's chain, or count unapplied enqueues in `pending()`. Source session:
   Claude Code 8fcdd4ae-9a57-46be-b14f-8983301cd442 in /Users/jonathonwigley/Documents/ai.
+- **The two form stores' tests are duplicated** — *agent-ready*: `src/shared/agent-forms/form-store.test.ts` and
+  `memory-form-store.test.ts` hold the same rows for the file store and the memory store. Share one table run over
+  both stores. Source: the forms-queue review.
+- **`takeUnreturnedFinished` hands forms back in two orders** — *agent-ready*: in
+  `src/shared/agent-forms/form-service.ts` the unreturned finished forms come back oldest first from one path and in
+  store order from the other. Pick one order and pin it with a row. Source: the forms-queue review.
+- **An at-once wake to an idle session can report `approval_posted: false`** — *needs a look call*: a form sent with
+  `wait: false` whose wake reaches an idle session after the queue timeout settles its approval as not posted though
+  the wake later starts a turn (`src/shared/agent-forms/chat-wake.ts`). Decide whether the wait should cover a turn
+  start at idle. Source: the forms-queue review.
+- **A reconnect overlap can settle a finished form twice** — *agent-ready*: two relay connections for one host id
+  that overlap can each settle the same finished form (`src/shared/agent-forms/form-service.ts`). It predates the
+  forms queue. Guard the settle by form state, with a row for the overlap. Source: the forms-queue review.
+- **`agentPluginHooks_CommandsNameExistingScripts` fails on `main`** — *agent-ready*: 4059dd9e added a hook to
+  `agent-plugin/hooks/hooks.json` (7 hooks) without its row in `HOOK_ROWS` (6) in `src/shared/agent-plugin.test.ts`.
+  Add the row. Found by the forms-queue test gate.
+- **The review reminder after the user stops a manager's turn** — *needs a look call*: chat reports a stopped turn
+  as a finished one, so a manager whose stopped turn took in a worker's form gets the review reminder, which starts
+  a turn and undoes the stop (`src/plugins/managers/main/review-reminder.ts`). Options: skip it on a user stop (chat
+  adds the end reason to its turn-finished event; recommended), keep it, or remind at the next turn that ends by
+  itself. Source: the forms-queue review, Q1, unanswered at merge.
+- **A held worker form can wait with nothing to prompt it** — *needs a look call*: the reminder remembers only in
+  memory, so after the managers plugin restarts an idle manager is never reminded and the worker's `ask_round` can
+  wait with no end, and forms already reminded can be reminded again. A manager that ignores its one reminder holds
+  the form until its process stops. Options: seed the reminder from `forms.held` at start, one reminder per form
+  (recommended); that plus a timed second reminder; or leave it. Source: the forms-queue review, Q2, unanswered at
+  merge.
+- **Primer and audio-picker wakes now reach a running turn** — *needs a look call*: forms-queue task 03 moved the
+  shared wake from `chat.send` to `chat.sendForReview`, which writes into a running turn, so the primer and the audio
+  picker wake their agent sooner, though their plan said they would not change. Options: keep the one route and note
+  it in the changelog (recommended), or give those two the old queued send. Source: the forms-queue review, Q3,
+  unanswered at merge.

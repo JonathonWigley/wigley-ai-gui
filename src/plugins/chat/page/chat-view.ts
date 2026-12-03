@@ -603,6 +603,9 @@ export function mountChatView(deps: ChatViewDeps): ChatTabs {
   const applyInfo = (tab: HeldTab, info: ChatSessionInfo) => {
     const before = tab.state;
     tab.state = { ...before, ...info };
+    if (info.hidesNotices !== before.hidesNotices) {
+      tab.entries.setHidesNotices(info.hidesNotices);
+    }
     if (info.running !== before.running) {
       showRunning(tab, before.running, log);
     }
@@ -1426,6 +1429,7 @@ function createTab(
       hubToEntries(tab, deps);
     }
   });
+  entries.setHidesNotices(state.hidesNotices);
   entries.rebuild(state.entries);
   entries.setQueued(state.queued);
   entries.setWorking(isWorking(state));

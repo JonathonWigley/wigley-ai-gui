@@ -20,6 +20,8 @@ import { isScrolledToEnd, scrollContent } from '../../../shared/content-scroll';
 import type { ChatPlace, EntryFocus, QueuedMessage } from '../contract';
 import { readAgentFrame } from '../agent-frame';
 import { chatCommand, chatScope } from '../ids';
+import { canPullBack } from './chat-state';
+import { readNotices, unwrapNotices } from '../notice-frame';
 import defaultLayout from '../layouts/default/layout.js';
 import type {
   ActivityInput,
@@ -184,6 +186,10 @@ export interface EntryList {
   setQueued(queued: readonly QueuedMessage[]): void;
   // Whether the session works on its turn: only then is a last run live.
   setWorking(working: boolean): void;
+  // Whether the row hides notices: `shownEntry` draws each entry, and a pending
+  // row whose message has a notice draws only while false. A change rebuilds
+  // the list from the entries last given; before any, it is only kept.
+  setHidesNotices(hides: boolean): void;
   // Moves one stop, a block being a stop of its own; the focused stop after the
   // move, null with no stops. A move onto the last stop scrolls to the bottom and
   // follows, unless the stop is too tall for the visible band: then it scrolls
@@ -396,8 +402,14 @@ export function createEntryList(deps: EntryListDeps): EntryList {
     deps,
   };
   let activityInTranscript = isActivityInTranscript(deps.layouts.shown());
-  // The session's entries that get a slot.
+  // The session's entries that get a slot, as `shownEntry` draws them.
   let entries: readonly ChatEntry[] = [];
+  // The session's whole list as the last `put` or `rebuild` gave it; null
+  // before either.
+  let lastEntries: readonly ChatEntry[] | null = null;
+  // The pending messages as last given, those drawn no row included.
+  let queuedMessages: readonly QueuedMessage[] = [];
+  let hidesNotices = false;
   let working = false;
   let rows: ListRow[] = [];
   let order: string[] = [];
@@ -682,12 +694,17 @@ export function createEntryList(deps: EntryListDeps): EntryList {
     scrollToFocus();
   };
 
-  // Draws `messages` as the pending rows, in order, after the entries.
+  // Draws `messages` as the pending rows, in order, after the entries, but for
+  // a message with a notice on a row that hides notices.
   const putQueued = (messages: readonly QueuedMessage[]) => {
+    queuedMessages = messages;
     const next = new Map<string, QueuedSlot>();
     const skipKey =
       deps.kit.keys.keysFor(chatCommand('interrupt'), chatScope('chat')) ?? '';
-    for (const message of messages) {
+    const drawn = hidesNotices
+      ? messages.filter((message) => message.notice === undefined)
+      : messages;
+    for (const message of drawn) {
       const id = queuedStopId(message.id);
       const input = queuedInput(message, skipKey);
       const held = queuedSlots.get(id);
@@ -880,72 +897,89 @@ export function createEntryList(deps: EntryListDeps): EntryList {
   list.append(deps.turnLine);
   observeSlot(deps.turnLine);
 
+  const rebuild = (next: readonly ChatEntry[]) => {
+    lastEntries = next;
+    activityInTranscript = isActivityInTranscript(deps.layouts.shown());
+    const shown = shownEntries(next, hidesNotices);
+    entries = transcriptEntries(shown, activityInTranscript);
+    const openStates = new Map(
+      [...slots].map(([id, slot]) => [id, slot.kit.expanders.openStates()]),
+    );
+    disposeSlots(slots);
+    slots.clear();
+    blockCounts.clear();
+    openExpanders.clear();
+    placeMoved('list');
+    disposePartSlots(runSlots);
+    runSlots.clear();
+    disposePartSlots(queuedSlots);
+    queuedSlots.clear();
+    slotSizes.disconnect();
+    list.replaceChildren();
+    for (const [index, entry] of shown.entries()) {
+      if (!isInTranscript(entry, activityInTranscript)) {
+        continue;
+      }
+      const created = buildSlot(entry, entryInput(entry, shown, index), deps);
+      created.kit.expanders.restore(openStates.get(entry.id) ?? []);
+      readSlot(created);
+      slots.set(entry.id, created);
+      observeSlot(created.element);
+      list.append(created.element);
+    }
+    list.append(deps.turnLine);
+    observeSlot(deps.turnLine);
+    putQueued(queuedMessages);
+    changed();
+    if (savedPlace === null) {
+      scrollToFocus();
+    } else {
+      applySavedPlace();
+    }
+  };
+
   return {
     element: list,
     put(entry, next) {
-      entries = transcriptEntries(next, activityInTranscript);
+      lastEntries = next;
+      const shown = shownEntries(next, hidesNotices);
+      entries = transcriptEntries(shown, activityInTranscript);
+      const drawn = shownEntry(entry, hidesNotices);
       const slot = slots.get(entry.id);
-      const index = next.findIndex((held) => held.id === entry.id);
+      const index = shown.findIndex((held) => held.id === entry.id);
       const isNewSlot =
-        slot === undefined && isInTranscript(entry, activityInTranscript);
+        slot === undefined &&
+        drawn !== null &&
+        isInTranscript(drawn, activityInTranscript);
       if (isNewSlot) {
-        const created = buildSlot(entry, entryInput(entry, next, index), deps);
+        const created = buildSlot(drawn, entryInput(drawn, shown, index), deps);
         readSlot(created);
         slots.set(entry.id, created);
         observeSlot(created.element);
         list.insertBefore(created.element, deps.turnLine);
-      } else if (slot !== undefined) {
-        redrawSlot(slot, entry, entryInput(entry, next, index), deps);
+      } else if (slot !== undefined && drawn !== null) {
+        redrawSlot(slot, drawn, entryInput(drawn, shown, index), deps);
         readSlot(slot);
       }
       if (entry.kind === 'user') {
-        redrawChangedUserEntries(next);
+        redrawChangedUserEntries(shown);
       }
       // An entry with no slot before this put is new to the list, or one the
       // transcript leaves out, either of which may end a drawn step.
       const mayEndAStep = activityInTranscript && slot === undefined;
       if (mayEndAStep) {
-        redrawEndedSteps(next);
+        redrawEndedSteps(shown);
       }
       changed();
     },
-    rebuild(next) {
-      activityInTranscript = isActivityInTranscript(deps.layouts.shown());
-      entries = transcriptEntries(next, activityInTranscript);
-      const openStates = new Map(
-        [...slots].map(([id, slot]) => [id, slot.kit.expanders.openStates()]),
-      );
-      const queued = [...queuedSlots.values()].map((slot) => slot.message);
-      disposeSlots(slots);
-      slots.clear();
-      blockCounts.clear();
-      openExpanders.clear();
-      placeMoved('list');
-      disposePartSlots(runSlots);
-      runSlots.clear();
-      disposePartSlots(queuedSlots);
-      queuedSlots.clear();
-      slotSizes.disconnect();
-      list.replaceChildren();
-      for (const [index, entry] of next.entries()) {
-        if (!isInTranscript(entry, activityInTranscript)) {
-          continue;
-        }
-        const created = buildSlot(entry, entryInput(entry, next, index), deps);
-        created.kit.expanders.restore(openStates.get(entry.id) ?? []);
-        readSlot(created);
-        slots.set(entry.id, created);
-        observeSlot(created.element);
-        list.append(created.element);
+    rebuild,
+    setHidesNotices(hides) {
+      if (hides === hidesNotices) {
+        return;
       }
-      list.append(deps.turnLine);
-      observeSlot(deps.turnLine);
-      putQueued(queued);
-      changed();
-      if (savedPlace === null) {
-        scrollToFocus();
-      } else {
-        applySavedPlace();
+      hidesNotices = hides;
+      if (lastEntries !== null) {
+        rebuild(lastEntries);
       }
     },
     setQueued(queued) {
@@ -1173,6 +1207,38 @@ function transcriptEntries(
   activityInTranscript: boolean,
 ): readonly ChatEntry[] {
   return entries.filter((entry) => isInTranscript(entry, activityInTranscript));
+}
+
+// `entry` as the list draws it. A user entry holding notice blocks loses them
+// on a row that hides notices, and is null when no text or image is left; on
+// any other row each block's body takes its place. Every other entry is as is.
+export function shownEntry(
+  entry: ChatEntry,
+  hidesNotices: boolean,
+): ChatEntry | null {
+  if (entry.kind !== 'user') {
+    return entry;
+  }
+  const { notices, rest } = readNotices(entry.text);
+  if (notices.length === 0) {
+    return entry;
+  }
+  if (!hidesNotices) {
+    return { ...entry, text: unwrapNotices(entry.text) };
+  }
+  const isLeftEmpty = rest.trim() === '' && entry.images.length === 0;
+  return isLeftEmpty ? null : { ...entry, text: rest };
+}
+
+// `entries` as `shownEntry` draws them, those it draws as null left out.
+function shownEntries(
+  entries: readonly ChatEntry[],
+  hidesNotices: boolean,
+): ChatEntry[] {
+  return entries.flatMap((entry) => {
+    const shown = shownEntry(entry, hidesNotices);
+    return shown === null ? [] : [shown];
+  });
 }
 
 // What a layout draws `entry` from: the entry, a harness kind's included; a
@@ -1453,6 +1519,7 @@ function queuedInput(
     sent: message.sentEntryId !== null,
     holdReason: message.holdReason,
     skipKey,
+    pullsBack: canPullBack(message),
   };
 }
 
@@ -1466,12 +1533,14 @@ function isQueuedChanged(
     last.imageCount !== next.imageCount ||
     last.sent !== next.sent ||
     last.holdReason !== next.holdReason ||
-    last.skipKey !== next.skipKey
+    last.skipKey !== next.skipKey ||
+    last.pullsBack !== next.pullsBack
   );
 }
 
-// A pending row's slot, its row drawn, a click on it pulling the message
-// back; main refuses a row already sent.
+// A pending row's slot, its row drawn, a click on it asking to pull the
+// message back (the command decides, see `pullBackQueued`). A row that does
+// not pull back is marked `is-kept`, which draws no pointer.
 function buildQueuedSlot(
   message: QueuedMessage,
   input: QueuedMessageInput,
@@ -1479,13 +1548,15 @@ function buildQueuedSlot(
 ): QueuedSlot {
   const slot = element('li', 'chat-entry-slot chat-queued-slot');
   slot.dataset.chatEntry = queuedStopId(message.id);
-  slot.addEventListener('click', () => queuedPart.deps.pullBack(message.id));
-  return {
+  slot.classList.toggle('is-kept', !input.pullsBack);
+  const queued: QueuedSlot = {
     element: slot,
     message,
     input,
     drawn: drawSlotPart(slot, input, queuedPart),
   };
+  slot.addEventListener('click', () => queuedPart.deps.pullBack(message.id));
+  return queued;
 }
 
 // Runs the slot's part update with `input`; a slot whose part has no update,

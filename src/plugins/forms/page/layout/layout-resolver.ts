@@ -30,12 +30,16 @@ export type LayoutPane =
 // A part of the cancel prompt's dialog.
 export type LayoutDialogPart = 'dialogFrame' | 'confirmBody';
 
-// The card of a kind, a pane of the forms view, or a part of the cancel
-// prompt's dialog: what one layout in a chain draws.
+// A part of a session's form popup that spans its rounds.
+export type LayoutPopupPart = 'tabStrip';
+
+// The card of a kind, a pane of the forms view, a part of the cancel prompt's
+// dialog, or a part of the form popup: what one layout in a chain draws.
 export type LayoutPart =
   | { card: ItemKind }
   | { pane: LayoutPane }
-  | { dialog: LayoutDialogPart };
+  | { dialog: LayoutDialogPart }
+  | { popup: LayoutPopupPart };
 
 // The layout that draws a part, and its name.
 export type LayoutPick = PartPick<Layout>;
@@ -75,10 +79,12 @@ const PANES: readonly LayoutPane[] = [
   'notices',
 ];
 
-// What each pane and dialog part reads from a layout; a layout defines the
-// part when the read is a function.
+// What each pane, dialog part and popup part reads from a layout; a layout
+// defines the part when the read is a function.
 const PART_READS: {
-  [P in LayoutPane | LayoutDialogPart]: (layout: Layout) => unknown;
+  [P in LayoutPane | LayoutDialogPart | LayoutPopupPart]: (
+    layout: Layout,
+  ) => unknown;
 } = {
   head: (layout) => layout.head,
   rail: (layout) => layout.rail,
@@ -89,6 +95,7 @@ const PART_READS: {
   notices: (layout) => layout.notices,
   dialogFrame: (layout) => layout.dialogFrame,
   confirmBody: (layout) => layout.confirmBody,
+  tabStrip: (layout) => layout.tabStrip,
 };
 
 // The names to look a part up in, first to last: the item's layout, the
@@ -114,7 +121,7 @@ export function pickLayout(
   loaded: ReadonlyMap<string, Layout>,
 ): LayoutPick {
   if (!('card' in part)) {
-    const read = PART_READS['pane' in part ? part.pane : part.dialog];
+    const read = PART_READS[nonCardPartName(part)];
     return pickHostLayout(
       chain,
       loaded,
@@ -133,6 +140,15 @@ export function pickLayout(
     picks.find((pick) => pick.name !== DEFAULT_LAYOUT_NAME) ??
     picks[picks.length - 1]
   );
+}
+
+function nonCardPartName(
+  part: Exclude<LayoutPart, { card: ItemKind }>,
+): LayoutPane | LayoutDialogPart | LayoutPopupPart {
+  if ('pane' in part) {
+    return part.pane;
+  }
+  return 'dialog' in part ? part.dialog : part.popup;
 }
 
 // The layout's builder for a card of `kind`, from the first of the kind's

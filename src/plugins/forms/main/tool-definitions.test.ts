@@ -26,6 +26,28 @@ describe('formsTools', () => {
     });
   });
 
+  // Breaks if a forms tool's optional flag becomes required or takes the
+  // wrong type.
+  it.each([
+    { name: 'ask_round', key: 'wait', type: 'boolean' },
+    { name: 'collect_last_round', key: 'wait', type: 'boolean' },
+    { name: 'collect_last_round', key: 'round_id', type: 'string' },
+  ])(
+    'formsTools_OptionalArgument_IsTypedAndNotRequired: $name $key',
+    ({ name, key, type }) => {
+      const tool = formsTools(BUILT_IN_KINDS).find(
+        (each) => each.name === name,
+      );
+      const properties = tool?.inputSchema.properties as Record<
+        string,
+        { type: string }
+      >;
+
+      expect(properties[key].type).toBe(type);
+      expect(tool?.inputSchema.required ?? []).not.toContain(key);
+    },
+  );
+
   // Breaks if a review tool's schema lets a call leave out the round or the
   // callouts its handler refuses without.
   it.each([

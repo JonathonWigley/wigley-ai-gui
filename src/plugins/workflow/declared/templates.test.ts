@@ -82,6 +82,17 @@ describe('renderTemplate', () => {
     },
     { template: ' {checklist}', fields: { checklist: null }, text: '' },
     { template: ' {checklist}', fields: { checklist: [] }, text: '' },
+    {
+      template: ' · {base.open} open',
+      fields: { base: { workflow: 'manager', stage: 'managing', open: 3 } },
+      text: ' · 3 open',
+    },
+    {
+      template: ' · {base.open} open',
+      fields: { base: { workflow: 'manager', stage: 'managing', open: 0 } },
+      text: '',
+    },
+    { template: ' · {base.open} open', fields: {}, text: '' },
   ])('$template over $fields → "$text"', ({ template, fields, text }) => {
     expect(renderTemplate(template, flowWith(fields))).toBe(text);
   });

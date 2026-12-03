@@ -25,7 +25,7 @@ A good outcome: the user picks by ear, in one sitting, for the whole feature, an
 did not choose. A session with no app keeps the skill's chat list.
 
 The audio picker is the third agent form type, after forms' round and the feature primer. It runs on the shared
-form stack in `src/shared/agent-forms/` (one open form per session, deadline, re-attach, hand-back), so it behaves
+form stack in `src/shared/agent-forms/` (several open forms per session, with a waiting call queued behind them; the picker only waits, so it shows one; deadline, re-attach, hand-back), so it behaves
 like a round in every lifecycle respect. A session can hold a round and a picker at once.
 
 ## Tool contract

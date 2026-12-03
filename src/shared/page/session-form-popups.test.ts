@@ -47,10 +47,12 @@ function fakeAddPopup() {
   return { addPopup, added, calls };
 }
 
-// Form popups over `addPopup`, recording every `formShown` call.
+// Form popups over `addPopup`, recording every `formShown` call, with
+// `drawTabs` when given.
 function popupsSetup(
   fake = fakeAddPopup(),
   popupId = 'form',
+  drawTabs?: SessionFormPopupsDeps['drawTabs'],
 ): ReturnType<typeof fakeAddPopup> & {
   popups: ReturnType<typeof createSessionFormPopups>;
   formShown: [string, boolean][];
@@ -72,6 +74,7 @@ function popupsSetup(
     beforeClose,
     shown,
     formShown: (sessionId, isShown) => formShown.push([sessionId, isShown]),
+    drawTabs,
   });
   return { ...fake, popups, formShown, beforeClose, shown };
 }
@@ -82,7 +85,26 @@ function root(): HTMLElement {
 
 // Form `formId` active alone in its popup, with `status`.
 function single(status: string, formId = 'f1'): PopupForm {
-  return { formId, status, count: 1 };
+  return {
+    formId,
+    status,
+    count: 1,
+    tabs: [{ formId, heading: `${formId} heading`, sender: null }],
+  };
+}
+
+// Forms f1 and f2 in one popup, `formId` active, with `status`; f2 came from
+// session w.
+function pair(status: string, formId = 'f1'): PopupForm {
+  return {
+    formId,
+    status,
+    count: 2,
+    tabs: [
+      { formId: 'f1', heading: 'f1 heading', sender: null },
+      { formId: 'f2', heading: 'f2 heading', sender: 'Form from w' },
+    ],
+  };
 }
 
 const NO_OWNERS: ReadonlySet<string> = new Set();
@@ -189,21 +211,14 @@ describe('session form popups', () => {
   }>([
     {
       case: 'the oldest form active with one waiting',
-      act: (popups) =>
-        popups.sync(
-          () => ({ formId: 'f1', status: 'Feature 0/2', count: 2 }),
-          NO_OWNERS,
-        ),
+      act: (popups) => popups.sync(() => pair('Feature 0/2'), NO_OWNERS),
       hidden: { f1: false, f2: true },
       status: 'Feature 0/2 · 1 more',
     },
     {
       case: 'the waiting form active once the first left',
       act: (popups, roots) => {
-        popups.sync(
-          () => ({ formId: 'f1', status: 'Feature 0/2', count: 2 }),
-          NO_OWNERS,
-        );
+        popups.sync(() => pair('Feature 0/2'), NO_OWNERS);
         roots.get('f1')?.remove();
         popups.sync(() => single('Feature 0/1', 'f2'), NO_OWNERS);
       },
@@ -256,25 +271,19 @@ describe('session form popups', () => {
     const roots = { f1: root(), f2: root(), f3: root() };
     popups.mount('s1', 'f1', roots.f1, false);
     popups.mount('s1', 'f2', roots.f2, false);
-    popups.sync(
-      () => ({ formId: 'f1', status: 'Feature', count: 2 }),
-      NO_OWNERS,
-    );
+    popups.sync(() => pair('Feature'), NO_OWNERS);
 
     roots.f1.remove();
     popups.sync(() => single('Feature', 'f2'), NO_OWNERS);
     popups.mount('s1', 'f3', roots.f3, false);
-    popups.sync(
-      () => ({ formId: 'f3', status: 'Feature', count: 2 }),
-      NO_OWNERS,
-    );
+    popups.sync(() => ({ ...pair('Feature'), formId: 'f3' }), NO_OWNERS);
 
     expect({
       f1: roots.f1.hidden,
       f2: roots.f2.hidden,
       f3: roots.f3.hidden,
     }).toEqual({ f1: false, f2: true, f3: false });
-    expect(asFake(added[0].view.element).childNodes).toEqual([
+    expect(asFake(added[0].view.element).childNodes.slice(1)).toEqual([
       asFake(roots.f2),
       asFake(roots.f3),
     ]);
@@ -336,7 +345,7 @@ describe('session form popups', () => {
     },
   );
 
-  it('mounts each root into the session popup, in mount order', () => {
+  it('mounts each root into the session popup after its tab strip, in mount order', () => {
     const { popups, added } = popupsSetup();
     const first = root();
     const second = root();
@@ -350,10 +359,147 @@ describe('session form popups', () => {
       title: 'Form',
       icon: 'checklist',
     });
-    expect(asFake(added[0].view.element).childNodes).toEqual([
-      asFake(first),
-      asFake(second),
-    ]);
+    const [strip, ...rest] = asFake(added[0].view.element).childNodes;
+    expect(strip.className).toBe('session-form-tabs');
+    expect(rest).toEqual([asFake(first), asFake(second)]);
+  });
+
+  // Breaks: a strip shown over a lone form, a strip drawn again on every sync,
+  // a strip left stale after the pick moved, or a draw whose anchors outlive
+  // its popup.
+  it.each<{
+    case: string;
+    drawsTabs: boolean;
+    act: (popups: Popups) => void;
+    tabCalls: string[];
+    stripHidden: boolean;
+  }>([
+    {
+      case: 'a lone form hides the strip and draws nothing',
+      drawsTabs: true,
+      act: (popups) => popups.sync(() => single('Feature'), NO_OWNERS),
+      tabCalls: [],
+      stripHidden: true,
+    },
+    {
+      case: 'two forms show the strip and draw it once',
+      drawsTabs: true,
+      act: (popups) => popups.sync(() => pair('Feature'), NO_OWNERS),
+      tabCalls: ['draw s1 f1 f1,f2'],
+      stripHidden: false,
+    },
+    {
+      case: 'an unchanged pair draws nothing again',
+      drawsTabs: true,
+      act: (popups) => {
+        popups.sync(() => pair('Feature'), NO_OWNERS);
+        popups.sync(() => pair('Feature 1/2'), NO_OWNERS);
+      },
+      tabCalls: ['draw s1 f1 f1,f2'],
+      stripHidden: false,
+    },
+    {
+      case: 'another active form draws again after disposing the last draw',
+      drawsTabs: true,
+      act: (popups) => {
+        popups.sync(() => pair('Feature'), NO_OWNERS);
+        popups.sync(() => pair('Feature', 'f2'), NO_OWNERS);
+      },
+      tabCalls: ['draw s1 f1 f1,f2', 'dispose f1', 'draw s1 f2 f1,f2'],
+      stripHidden: false,
+    },
+    {
+      case: 'a pair down to one form disposes the draw and hides the strip',
+      drawsTabs: true,
+      act: (popups) => {
+        popups.sync(() => pair('Feature'), NO_OWNERS);
+        popups.sync(() => single('Feature'), NO_OWNERS);
+      },
+      tabCalls: ['draw s1 f1 f1,f2', 'dispose f1'],
+      stripHidden: true,
+    },
+    {
+      case: 'a popup closing disposes its draw',
+      drawsTabs: true,
+      act: (popups) => {
+        popups.sync(() => pair('Feature'), NO_OWNERS);
+        popups.sync(() => null, NO_OWNERS);
+      },
+      tabCalls: ['draw s1 f1 f1,f2', 'dispose f1'],
+      stripHidden: false,
+    },
+    {
+      case: 'a popup forgotten disposes its draw',
+      drawsTabs: true,
+      act: (popups) => {
+        popups.sync(() => pair('Feature'), NO_OWNERS);
+        popups.forget('s1');
+      },
+      tabCalls: ['draw s1 f1 f1,f2', 'dispose f1'],
+      stripHidden: false,
+    },
+    {
+      case: 'a pair without drawTabs keeps the strip hidden',
+      drawsTabs: false,
+      act: (popups) => popups.sync(() => pair('Feature'), NO_OWNERS),
+      tabCalls: [],
+      stripHidden: true,
+    },
+  ])(
+    'draws the tab strip for two or more forms: $case',
+    ({ drawsTabs, act, tabCalls, stripHidden }) => {
+      const drawn: string[] = [];
+      const drawTabs: SessionFormPopupsDeps['drawTabs'] = (
+        sessionId,
+        strip,
+        form,
+      ) => {
+        const tabIds = form.tabs.map((tab) => tab.formId).join(',');
+        drawn.push(`draw ${sessionId} ${form.formId} ${tabIds}`);
+        expect(asFake(strip).className).toBe('session-form-tabs');
+        return {
+          dispose: () => drawn.push(`dispose ${form.formId}`),
+          reveal: () => undefined,
+        };
+      };
+      const { popups, added } = popupsSetup(
+        fakeAddPopup(),
+        'form',
+        drawsTabs ? drawTabs : undefined,
+      );
+      popups.mount('s1', 'f1', root(), false);
+      popups.mount('s1', 'f2', root(), false);
+
+      act(popups);
+
+      expect(drawn).toEqual(tabCalls);
+      expect(asFake(added[0].view.element).childNodes[0].hidden).toBe(
+        stripHidden,
+      );
+    },
+  );
+
+  // Breaks: a strip drawn while the popup was hidden left scrolled to its
+  // start when the popup shows, or a popup with no strip revealing one.
+  it('revealsTheStripsActiveTab_WhenItsPopupIsShown', () => {
+    const revealed: string[] = [];
+    const drawTabs: SessionFormPopupsDeps['drawTabs'] = (sessionId) => ({
+      dispose: () => undefined,
+      reveal: () => revealed.push(sessionId),
+    });
+    const { popups, added } = popupsSetup(fakeAddPopup(), 'form', drawTabs);
+    popups.mount('s1', 'f1', root(), false);
+    popups.mount('s1', 'f2', root(), false);
+    popups.mount('s2', 'g1', root(), false);
+    popups.sync(
+      (sessionId) => (sessionId === 's1' ? pair('Feature') : single('Feature')),
+      NO_OWNERS,
+    );
+
+    added[0].view.shown();
+    added[1].view.shown();
+
+    expect(revealed).toEqual(['s1']);
   });
 
   it('asks beforeClose and closesAtOnce about the popup session and passes shown on', () => {

@@ -7,18 +7,15 @@ import {
 import { activeMsAt } from '../../../shared/active-time';
 import type { WorkerLineInput } from '../layouts/layout';
 
-// A worker's line facts: its project; the shown choice of its model and effort controls; its context tokens and
-// spend from its usage, null for none; and its active ms at `now` while its clock runs, null while paused or with no
-// clock.
+// A worker's line facts: the shown choice of its model and effort controls; its context tokens and spend from its
+// usage, null for none; and its active ms at `now` while its clock runs, null while paused or with no clock.
 export function workerLineFacts(
-  project: string,
   controls: readonly SessionControl[],
   usage: UsageAgentEvent | null,
   activeTime: ActiveTime | null,
   now: number,
 ): Omit<WorkerLineInput, 'text'> {
   return {
-    project,
     model: controlText(controls, CONTROL_ROLES.model),
     effort: controlText(controls, CONTROL_ROLES.effort),
     contextTokens: usage?.contextTokens ?? null,
@@ -30,8 +27,8 @@ export function workerLineFacts(
   };
 }
 
-// The line the default draws: running time or `idle`, context tokens, project, model and effort, the pieces that
-// change first, each known piece joined by ` · `. Spend is a fact for a custom layout, never in this text.
+// The line the default draws: running time or `idle`, context tokens, model and effort, the pieces that change
+// first, each known piece joined by ` · `. Spend is a fact for a custom layout, never in this text.
 export function workerLineText(
   facts: Omit<WorkerLineInput, 'text'>,
   duration: (ms: number) => string,
@@ -39,7 +36,6 @@ export function workerLineText(
   const pieces = [
     facts.activeMs === null ? 'idle' : duration(facts.activeMs),
     facts.contextTokens === null ? null : tokenCount(facts.contextTokens),
-    facts.project,
     facts.model,
     facts.effort,
   ];

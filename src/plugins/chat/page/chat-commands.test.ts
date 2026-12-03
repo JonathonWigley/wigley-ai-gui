@@ -148,6 +148,8 @@ function session(
     branch: 'main',
     worktrees: [],
     headless: false,
+    userStopped: false,
+    hidesNotices: false,
     ...stateFields,
   };
   const entries = {
@@ -595,25 +597,66 @@ describe('chat commands', () => {
     expect(run.logs).toEqual(['expanded activity line']);
   });
 
-  it('toggleEntry_pendingRow_pullsItBack', () => {
-    const entries = focusedOnStop({
-      kind: 'queued',
-      message: {
+  // Breaks if Enter or the named command stops pulling a pending row back, or
+  // pulls back a row with the app's notice, which main keeps queued:
+  // `pullBackQueued` is the one gate of both routes.
+  it.each([
+    {
+      case: 'Enter on a plain row pulls back',
+      route: 'toggleEntry',
+      notice: undefined,
+      invoked: [['pullBack', 'row-1', 'q-2']],
+      logs: ['pulling back a pending message in app'],
+    },
+    {
+      case: 'Enter on a notice row stays',
+      route: 'toggleEntry',
+      notice: { id: 'n-1', from: 'Worker b', kind: 'result', summary: 's' },
+      invoked: [],
+      logs: ['a pending notice stays queued in app'],
+    },
+    {
+      case: 'pullBackMessage on a notice row stays',
+      route: 'pullBackMessage',
+      notice: { id: 'n-1', from: 'Worker b', kind: 'result', summary: 's' },
+      invoked: [],
+      logs: ['a pending notice stays queued in app'],
+    },
+  ] as const)(
+    'toggleEntry_pendingRow ($case)',
+    ({ route, notice, invoked, logs }) => {
+      const message = {
         id: 'q-2',
         text: 'later',
         images: [],
         sentEntryId: null,
         holdReason: null,
-      },
-    });
-    const shown = Object.assign(session(true), { entries });
-    const run = setUp(shown);
+        ...(notice === undefined ? {} : { notice }),
+      };
+      const entries = focusedOnStop({ kind: 'queued', message });
+      const shown = session(true);
+      const run = setUp(
+        Object.assign(shown, {
+          entries,
+          state: { ...shown.state, queued: [message] },
+        }),
+      );
 
-    run.handlers.toggleEntry({ arg: undefined });
+      if (route === 'toggleEntry') {
+        run.handlers.toggleEntry({ arg: undefined });
+      } else {
+        run.handlers.pullBackMessage({
+          arg: { sessionId: 'row-1', queuedId: 'q-2' },
+        });
+      }
 
-    expect(run.invoked).toEqual([['pullBack', 'row-1', 'q-2']]);
-    expect(entries.counts.toggles).toBe(0);
-  });
+      expect({ invoked: run.invoked, logs: run.logs }).toEqual({
+        invoked,
+        logs,
+      });
+      expect(entries.counts.toggles).toBe(0);
+    },
+  );
 
   it.each([
     {

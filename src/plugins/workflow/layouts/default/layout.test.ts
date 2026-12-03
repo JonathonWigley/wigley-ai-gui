@@ -57,7 +57,13 @@ function fakeKit(): WorkflowKit {
     actionButton: (parent, action) =>
       part(parent, `action:${action.label}`) as HTMLButtonElement,
     tag: (parent, text) => part(parent, `tag:${text}`),
-    badge: (parent, letter, label) => part(parent, `badge:${letter}:${label}`),
+    badge: (parent, letter, label, color) =>
+      part(
+        parent,
+        color === undefined
+          ? `badge:${letter}:${label}`
+          : `badge:${letter}:${label}:${color}`,
+      ),
     stageTag: (parent, label, status) =>
       part(parent, `stage:${label}:${status}`),
     meter: (parent, percent) => part(parent, `meter:${percent}`),
@@ -97,6 +103,8 @@ function chipInput(): ChipInput {
     countdown: null,
     mainAction: null,
     onRowLabel: false,
+    slim: false,
+    nested: null,
   };
 }
 
@@ -186,6 +194,69 @@ describe('default layout chip', () => {
       expect(drawn(chip)).toEqual(parts);
     },
   );
+
+  // Breaks: the claimed run drawn before its base, after the countdown,
+  // outside its own smaller wrapper, or in the base's badge colour.
+  it('chip_Nested_DrawsAfterTheBaseTag', () => {
+    const parent = new FakeElement('parent');
+
+    const chip = layout.chip(
+      asHtml(parent),
+      {
+        ...chipInput(),
+        badge: 'Mg',
+        workflowLabel: 'Manager',
+        label: 'Managing',
+        progress: ' · 2 open',
+        countdown: '9s',
+        nested: {
+          badge: 'S',
+          badgeColor: 'var(--small)',
+          workflowLabel: 'Small',
+          label: 'Build',
+          progress: '',
+          status: 'running',
+        },
+      },
+      fakeKit(),
+    );
+
+    expect(drawn(chip)).toEqual([
+      'badge:Mg:Manager',
+      'stage:Managing · 2 open:running',
+      'el:workflow-chip-nested',
+      'badge:S:Small:var(--small)',
+      'stage:Build:running',
+      'countdown:9s',
+    ]);
+  });
+
+  // Breaks if a countdown, a nested tag or the main action draws on a slim
+  // row's compact chip.
+  it('chip_Slim_DrawsTheBadgeAndStageTagOnly', () => {
+    const parent = new FakeElement('parent');
+
+    const chip = layout.chip(
+      asHtml(parent),
+      {
+        ...chipInput(),
+        slim: true,
+        countdown: '9s',
+        mainAction: MAIN_ACTION,
+        nested: {
+          badge: 'S',
+          badgeColor: 'var(--small)',
+          workflowLabel: 'Small',
+          label: 'Build',
+          progress: '',
+          status: 'running',
+        },
+      },
+      fakeKit(),
+    );
+
+    expect(drawn(chip)).toEqual(['badge:L:Large', 'stage:Make 3/8:running']);
+  });
 });
 
 describe('default layout strip', () => {
@@ -214,11 +285,20 @@ describe('default layout strip', () => {
       stepId: 'review',
       parts: ['mark:running', 'el:workflow-status-line'],
     },
+    {
+      name: 'no plan, no steps (a base alone)',
+      hasChecklist: false,
+      stepId: null,
+      parts: ['mark:running', 'el:workflow-status-line'],
+    },
   ])('strip_DrawsThePinnedParts ($name)', ({ hasChecklist, stepId, parts }) => {
     const parent = new FakeElement('parent');
     const input: StripInput = {
       ...stripInput(hasChecklist),
-      steps: [{ id: stepId, label: stepId, state: 'running', progress: '' }],
+      steps:
+        stepId === null
+          ? []
+          : [{ id: stepId, label: stepId, state: 'running', progress: '' }],
     };
 
     const drawnParts = drawn(layout.strip(asHtml(parent), input, fakeKit()));

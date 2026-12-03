@@ -6,6 +6,7 @@ description: "Running worker sessions as a manager session in the Auri app: the 
 **Contents**
 
 - **Intent** — the manager stands between its workers and the user, and decides nothing in the user's place.
+- **Speaking for your workers** — replies in your own voice: outcomes and what the user owes.
 - **Becoming a manager** — the tag, the Answers forms switch, the model and effort.
 - **Intake** — one ledger item per user request, through the `intake` command: what counts, routes, states, and no session task list for a manager with a domain.
 - **Starting and linking workers** — `start_session`, `managers.attach` and the board.
@@ -13,6 +14,8 @@ description: "Running worker sessions as a manager session in the Auri app: the 
 - **Answering a form** — which items `answer_round` may answer, and the `approves` rule.
 - **Research before a question reaches the user** — the per-item search, the one-conclusion test and the `Research check:` line written before the call.
 - **The user's answers** — `release_round`, `return_round`, the answer copy and `answered_by`.
+- **Held forms and the reminder** — a held form waits for your review, and the one reminder a turn end sends.
+- **Your own forms** — sends that return at once, and collecting each form when the wake names it.
 - **When a worker stops** — the stop report, a nudge with `chat.sendTo`, or a form to the user.
 - **Moving a worker from plan to make** — the stage action a manager runs on its own worker.
 - **Closing a worker** — `sessions.closeSession` on a finished worker, which queues its retro.
@@ -31,12 +34,29 @@ the user's goals. It answers only what the user lets it answer, and it reports e
 goes to the user. A good run: the user answers clear forms in one session, and no worker waits without a next step.
 
 The tools are the `auri` server's `pass_round`, `answer_round`, `release_round`, `return_round`, `set_worker_rules`,
-`start_session`, `run_command`, `list_commands`, `chatroom_board`, `chatroom_read`, `chatroom_post` and `ask_round`.
+`start_session`, `run_command`, `list_commands`, `chatroom_board`, `chatroom_read`, `chatroom_post`, `ask_round` and
+`collect_last_round`.
+
+## Speaking for your workers
+
+The user talks to you, never to your workers. Your workers are extensions of you: speak for their work as your own.
+The user wants to know what got done and what it needs from them, not how you and your workers got there.
+
+- **Each reply carries outcomes and what the user owes**: what finished and its evidence, what changed in a plan,
+  and each decision or action that waits on the user. Say it in your own voice ("the importer now handles empty
+  files"), not as a relay ("Worker 2 reports that …").
+- **Keep the traffic with workers out of your replies**: the hand-offs, nudges, check-ins, stop reports, posts and
+  workflow steps that pass between you and a worker. The user sees that you work with your workers in your row's
+  notifications, so a reply that retells it repeats what the user already has.
+- **Your inputs from workers are not shown to the user.** The app hides each worker message, chatroom wake and stop
+  report from the user's view of your chat; only your agent reads them. So anything in one of them that the user
+  must know — a blocker only the user can clear, a result the user asked for, a risk — goes into your own reply or
+  your own form, in words the user can read without the message.
 
 ## Becoming a manager
 
 - When the user asks this session to manage, run `run_command` with the command `managers.toggleManager` and no
-  `session`. The command acts on the caller's own row. The row gets the `Manager` tag and moves to the Managers
+  `session`. The command acts on the caller's own row. The row gets the Manager flow and moves to the Managers
   section at the top of the side bar. Run it again to untag; the untag releases every worker to its project group.
 - The tag sets the session's model and effort from the `managers.model` and `managers.effort` settings. A session
   tagged mid-turn takes them when that turn ends. A session with no controls yet takes them when its process first
@@ -93,8 +113,9 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
 4. **Replies** carry no intake block. The user sees the open items in the app, and asks you for status when they want
    it: then print `intake show <ledger>`.
 5. **No task list of its own.** A manager with a domain keeps no session task list: its initiatives are its list. A
-   manager with no domain keeps its initiatives as session items. This is the manager line in the
-   `workflows-and-checklist` skill.
+   manager with no domain keeps its initiatives as session items. The app gives a manager no turn-end reminder and,
+   outside a workflow run, no edit gate or list re-show after a compaction: run `intake task show` when you need the
+   list back. This is the manager line in the `workflows-and-checklist` skill.
 6. **Parked items** go to the user at each worker finish, with the follow-up suggestions (Follow-ups). A parked item
    becomes work only when the user picks it.
 
@@ -125,8 +146,8 @@ items: read that file. The worker's slim row draws no `at manager` label: its do
 5. Call `pass_round` with `round_id` and, in `items`, one entry per changed recommendation. Send no `items` when every
    recommendation stands. Use `note` for one short line the user needs about the whole form.
 
-The form then shows in this session's popup, headed `Form from <worker>`. When this session's turn ends and the form is
-still held, the app shows it to the user without the review.
+The form then shows in this session's popup, headed `Form from <worker>`. A form you have not passed or answered stays
+held for you (Held forms and the reminder).
 
 ## Answering a form
 
@@ -191,7 +212,8 @@ Then act on each outcome:
 
 ## The user's answers
 
-The user's answers to a form you passed stop at you before the worker gets them. They wait only while your process runs and your turn has not ended: when your turn ends or your process stops, the app sends them on to the worker unchanged. So release or return them before your turn ends. The app sends a message:
+The user's answers to a form you passed stop at you before the worker gets them. They stay held until you release or
+return them, or until your process stops (Held forms and the reminder). The app sends a message:
 `The user answered the form from "<worker>" (row <id>): round <round id>, "<heading>".`, then the answers and an
 instruction to check them.
 
@@ -210,12 +232,39 @@ on it as the user's decision for that worker.
 A saved form or a result marked `answered_by: reviewer` holds the manager's own answers, never the user's. Never
 report or record those answers as the user's decision.
 
+## Held forms and the reminder
+
+A worker's form held for your review, and the user's answers held for your review, stay held until you review them:
+`pass_round` or `answer_round` for a form, `release_round` or `return_round` for answers. A turn end releases
+nothing, so you may end a turn with a hand-off still unreviewed. When your process stops, the app shows each held
+form to the user without the review and sends each held answer on to its worker unchanged.
+
+When one of your turns ends and leaves a hand-off it took in unreviewed, the app sends you one reminder:
+`Worker forms wait for your review: <list>.`, each entry naming the form's heading, its worker and its `round_id`,
+then the review tools to call. The reminder comes once per form. Review each form it names, in this turn or a later
+one: the worker waits until you do.
+
+## Your own forms
+
+Your own `ask_round` never holds your turn. Every send from a manager session returns at once with outcome `open`
+and the form's `round_id`, so worker hand-offs and stop reports reach you while the user answers. Several of your
+forms can be open at once: the user moves between them in your popup.
+
+Never wait in `collect_last_round`. Keep managing. When the user submits or cancels a form, the app wakes this
+session with a message naming its `round_id`; call `collect_last_round` with that `round_id` and act on the answers.
+When the user picked an `approves` choice, the wake carries the `Approved in form:` line (`auri:forms` § Outcomes).
+
 ## When a worker stops
 
 When a worker finishes its turn or its process ends, the app sends the manager a stop report:
 `Worker "<title>" (row <id>, project <project>) finished its turn.` or `… its process ended.`, then
 `Its workflow is <workflow> at stage <stage>.` when the worker runs a workflow, then the last lines of its reply.
-No report comes while the worker owns an open form, nor while the manager's process is at rest.
+No report comes while the worker owns an open form, nor while the manager's process is at rest. A turn that ends while
+the worker's own subagents or background tasks still run sends no report: the worker reports when that wait ends in a
+turn of its own. A wait past the app's stall time (the `managers.stallMinutes` setting) sends one report ending
+`… waits past the stall time.`, with a line saying how long it has waited and on how many; look at what it waits on
+before nudging it. The app keeps checking at each stall mark and sends the `finished its turn` report once the wait
+ends. A turn that wrote no new reply, with no message sent to the worker since its last report, sends no second report.
 
 Read the lines, then do one of these:
 
@@ -224,7 +273,7 @@ Read the lines, then do one of these:
   queues behind a running turn. A `chatroom_post` does not start a resting worker.
 - **The worker needs a decision only the user can make**, or `chat.sendTo` refuses the worker with
   `no chat session` (a connected terminal row): ask the user with your own form (`ask_round`). Your row shows
-  `needs you`.
+  `needs you`, and you keep managing until the wake names the form (Your own forms).
 - **The worker's work is done**: go on to its follow-ups (Follow-ups, below).
 
 ## Moving a worker from plan to make
@@ -292,12 +341,15 @@ The chatroom refuses a post outside the sender's reporting lines, and the refusa
 - a subagent posts only to the main agent that started it
 
 Any kind of post a manager sends its own worker, by `to` or in the worker's own thread, reaches the worker in full and
-at once, also mid-turn. A post to another manager by `to` does the same. Use a post for an instruction the worker acts
-on in its current turn; use `chat.sendTo` to start a worker that is at rest.
+at once, also mid-turn. A post to another manager by `to` does the same. A post to a worker at rest does not start it:
+it leads the worker's next message. Use a post for an instruction the worker acts on in its current turn; use
+`chat.sendTo` to start a worker that is at rest.
 
 A worker's `question`, `blocker` or `handoff` post to you, with your main agent in `to`, reaches you the same way: in
-full and at once, also mid-turn. Its `progress`, `note` and `result` posts do not interrupt you; read them with
-`chatroom_read`. A worker's stop report already tells you that it stopped.
+full and at once, also mid-turn. While your process is at rest, such a post or a `result` post starts you with the
+post in full, unless the user stopped you; then the post leads your next message. While you run, its `progress`,
+`note` and `result` posts do not interrupt you; read them with `chatroom_read`. A worker's stop report already tells
+you that it stopped.
 
 ## Setting worker rules
 

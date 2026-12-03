@@ -282,6 +282,70 @@ describe('createOpenSessions', () => {
         selectedHostSessionId: null,
       },
     },
+    {
+      file: 'a queued message with a notice',
+      text: withSessions([
+        {
+          ...TWO_SESSIONS.sessions[0],
+          queued: [
+            {
+              text: 'worker done',
+              images: [],
+              notice: {
+                id: 'n-4',
+                from: 'Worker "b"',
+                kind: 'result',
+                summary: 'tests pass',
+              },
+            },
+          ],
+        },
+      ]),
+      expected: {
+        sessions: [
+          {
+            ...TWO_SESSIONS.sessions[0],
+            queued: [
+              {
+                text: 'worker done',
+                images: [],
+                notice: {
+                  id: 'n-4',
+                  from: 'Worker "b"',
+                  kind: 'result',
+                  summary: 'tests pass',
+                },
+              },
+            ],
+          },
+        ],
+        selectedHostSessionId: null,
+      },
+    },
+    {
+      file: 'a queued message with a malformed notice',
+      text: withSessions([
+        {
+          ...TWO_SESSIONS.sessions[0],
+          queued: [
+            {
+              text: 'worker done',
+              images: [],
+              notice: { id: 'n-4', from: 'Worker', kind: 'shout', summary: 1 },
+            },
+          ],
+        },
+      ]),
+      expected: {
+        sessions: [
+          {
+            ...TWO_SESSIONS.sessions[0],
+            queued: [{ text: 'worker done', images: [] }],
+          },
+        ],
+        selectedHostSessionId: null,
+      },
+    },
   ])('load_FileShape_ReadsOrRejects: $file → snapshot', async (row) => {
     const test = setUp();
     if (row.text !== null) {

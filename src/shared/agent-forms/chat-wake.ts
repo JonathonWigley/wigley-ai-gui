@@ -8,25 +8,35 @@ import { errorText } from '../error-text';
 export interface ChatFormWakeTarget {
   // Null for a session chat does not own.
   profileOf(sessionId: string): string | null;
-  send(sessionId: string, message: UserMessage): Promise<void>;
   sendIntoTurn(sessionId: string, message: UserMessage): Promise<boolean>;
+  // The turn that took the message in; null when none did.
+  sendForReview(
+    sessionId: string,
+    message: UserMessage,
+  ): Promise<number | null>;
 }
 
 // Sends each message as a user message to a session chat owns; any other
-// session gets nothing. A send that rejects is logged. A message sent before
-// the answers goes into the running turn, so the agent takes it in with them.
+// session gets nothing. A send that rejects is logged. A wake goes into the
+// running turn, or starts a turn when none runs, and reports whether a turn
+// took it in. A message sent before the answers goes into the running turn,
+// so the agent takes it in with them.
 export function createChatFormWake(
   chat: ChatFormWakeTarget,
   log: PluginLog,
 ): AgentFormWake {
   return {
-    formFinishedUnheard: (sessionId, text) => {
+    formFinishedUnheard: async (sessionId, text) => {
       if (chat.profileOf(sessionId) === null) {
-        return;
+        return false;
       }
-      chat.send(sessionId, { text, images: [] }).catch((error: unknown) => {
+      try {
+        const turn = await chat.sendForReview(sessionId, { text, images: [] });
+        return turn !== null;
+      } catch (error) {
         log(`form wake not sent to ${sessionId}: ${errorText(error)}`);
-      });
+        return false;
+      }
     },
     sendBeforeAnswers: async (sessionId, text) => {
       if (chat.profileOf(sessionId) === null) {
@@ -44,6 +54,6 @@ export function createChatFormWake(
 
 // A wake that tells no one, for the layout previews and tests.
 export const NO_FORM_WAKE: AgentFormWake = {
-  formFinishedUnheard: () => {},
+  formFinishedUnheard: () => Promise.resolve(false),
   sendBeforeAnswers: () => Promise.resolve(false),
 };

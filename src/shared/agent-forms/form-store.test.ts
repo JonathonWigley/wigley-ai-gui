@@ -81,6 +81,9 @@ function foreignForm(
     tool_use_id: null,
     created: 9,
     updated: 9,
+    at_once: false,
+    finished: null,
+    message_posted: false,
   };
 }
 
@@ -170,6 +173,9 @@ describe('createFolderFormStore', () => {
       tool_use_id: 'toolu_1',
       created: 1000,
       updated: 1000,
+      at_once: false,
+      finished: null,
+      message_posted: false,
     });
   });
 
@@ -612,62 +618,211 @@ describe('createFolderFormStore', () => {
     ]);
   });
 
-  it('finds a finished form as unreturned until it is marked returned', () => {
+  // A finished file another app run saved, mine, with `finished` left out
+  // when null, as a file written before the field existed holds it.
+  async function writeFinished(
+    id: string,
+    updated: number,
+    finished: number | null,
+  ): Promise<void> {
+    const { finished: _finished, ...legacy } = foreignForm(id, `fp-${id}`);
+    const form = {
+      ...legacy,
+      outcome: 'submitted',
+      updated,
+      ...(finished === null ? {} : { finished }),
+    };
+    await files.write(formPath(id), JSON.stringify(form));
+  }
+
+  // Breaks if a collect hands out finished forms in open or write order, or
+  // takes a returned, excluded or foreign form.
+  it.each<{
+    case: string;
+    excluding?: string[];
+    save: (store: AgentFormStore) => Promise<string[]>;
+  }>([
+    {
+      case: 'oldest first by finish time, not by open order',
+      save: async (store) => {
+        const opensFirst = store.create(MINE, 'fp', ARGS, null, null);
+        const opensLater = store.create(MINE, 'fp2', ARGS, null, null);
+        nowMs = 2_000_000;
+        store.finish(opensLater, 'submitted', withNote(''));
+        nowMs = 3_000_000;
+        store.finish(opensFirst, 'cancelled', withNote(''));
+        return [opensLater.id, opensFirst.id];
+      },
+    },
+    {
+      case: 'by finish time where a later write re-stamps updated',
+      save: async (store) => {
+        const first = store.create(MINE, 'fp', ARGS, null, null);
+        const second = store.create(MINE, 'fp2', ARGS, null, null);
+        nowMs = 2_000_000;
+        store.finish(first, 'submitted', withNote(''));
+        nowMs = 3_000_000;
+        store.finish(second, 'submitted', withNote(''));
+        nowMs = 4_000_000;
+        store.markMessagePosted(first);
+        return [first.id, second.id];
+      },
+    },
+    {
+      case: 'a file with no finish time placed by its updated',
+      save: async (store) => {
+        await writeFinished('9-late', 9, null);
+        await writeFinished('8-stamped', 20, 8);
+        await writeFinished('7-early', 7, null);
+        await store.load();
+        return ['7-early', '8-stamped', '9-late'];
+      },
+    },
+    {
+      case: 'passing over excluded ids',
+      excluding: ['excluded'],
+      save: async () => {
+        await writeFinished('excluded', 5, 5);
+        await writeFinished('kept', 6, 6);
+        return ['kept'];
+      },
+    },
+    {
+      case: 'only those not returned',
+      save: async (store) => {
+        const returned = store.create(MINE, 'fp', ARGS, null, null);
+        store.finish(returned, 'submitted', withNote(''));
+        store.markReturned(returned);
+        store.create(MINE, 'fp-open', ARGS, null, null);
+        const unreturned = store.create(MINE, 'fp2', ARGS, null, null);
+        store.finish(unreturned, 'cancelled', withNote(''));
+        return [unreturned.id];
+      },
+    },
+    {
+      case: "only the owner's",
+      save: async (store) => {
+        const theirs = store.create(THEIRS, 'fp', ARGS, null, null);
+        store.finish(theirs, 'submitted', withNote(''));
+        return [];
+      },
+    },
+  ])('unreturnedFinished lists $case', async ({ excluding, save }) => {
     const store = storeIn(formsDir);
-    const record = store.create(MINE, 'fp', ARGS, null, null);
-    expect(store.newestUnreturnedFinished(MINE, NONE)).toBeNull();
+    const expected = await save(store);
+    await store.flushed();
+    await store.load();
 
-    store.finish(record, 'cancelled', withNote(''));
-    expect(store.newestUnreturnedFinished(MINE, NONE)?.id).toBe(record.id);
+    const listed = store.unreturnedFinished(MINE, new Set(excluding ?? []));
 
-    store.markReturned(record);
-    expect(store.newestUnreturnedFinished(MINE, NONE)).toBeNull();
+    expect(listed.map((record) => record.id)).toEqual(expected);
   });
 
-  it("finds the owner's newest form in any state, never another owner's", () => {
+  // Breaks if a collect by round id reaches another owner's form.
+  it.each<{ case: string; owner: AgentFormOwnerRef; isFound: boolean }>([
+    { case: 'its own form', owner: MINE, isFound: true },
+    { case: "null for another owner's form", owner: THEIRS, isFound: false },
+  ])('ownedForm finds $case', ({ owner, isFound }) => {
     const store = storeIn(formsDir);
-    store.create(MINE, 'fp', ARGS, null, null);
-    nowMs = 2_000_000;
-    const newer = store.create(MINE, 'fp2', ARGS, null, null);
-    store.finish(newer, 'submitted', withNote('done'));
-    nowMs = 3_000_000;
-    store.create(
-      { sessionId: 's2', projectDir: '/p' },
-      'fp3',
-      ARGS,
-      null,
-      null,
-    );
+    const record = store.create(owner, 'fp', ARGS, null, null);
+    store.finish(record, 'submitted', withNote(''));
 
-    expect(store.newestOwned(MINE)?.id).toBe(newer.id);
+    expect(store.ownedForm(MINE, record.id)).toBe(isFound ? record : null);
+    expect(store.ownedForm(MINE, 'no-such-id')).toBeNull();
   });
 
-  it('passes over an excluded form to the older one behind it', () => {
+  // Breaks if a form opened at once, its finish time or its posted approval
+  // is lost at an app quit, or an older file reads them wrong.
+  it.each<{
+    case: string;
+    write: () => Promise<string>;
+    expected: Pick<SavedAgentForm, 'at_once' | 'finished' | 'message_posted'>;
+  }>([
+    {
+      case: 'written with them',
+      write: async () => {
+        const writer = storeIn(formsDir);
+        const record = writer.create(MINE, 'fp', ARGS, null, null, {}, true);
+        nowMs = 2_000_000;
+        writer.finish(record, 'submitted', withNote('done'));
+        writer.markMessagePosted(record);
+        await writer.flushed();
+        return record.id;
+      },
+      expected: { at_once: true, finished: 2000, message_posted: true },
+    },
+    {
+      case: 'written before they existed',
+      write: async () => {
+        const {
+          at_once: _atOnce,
+          finished: _finished,
+          message_posted: _messagePosted,
+          ...legacy
+        } = foreignForm('9-0000000a', 'fp');
+        await files.write(formPath(legacy.id), JSON.stringify(legacy));
+        return legacy.id;
+      },
+      expected: { at_once: false, finished: null, message_posted: false },
+    },
+  ])(
+    'reads at_once, finished and message_posted back from a file $case',
+    async ({ write, expected }) => {
+      const id = await write();
+      const store = storeIn(formsDir);
+
+      await store.load();
+
+      expect(store.ownedForm(MINE, id)).toMatchObject(expected);
+    },
+  );
+
+  // Breaks if the reopen after an app quit reads a finished or foreign file,
+  // or reopens the forms newest first.
+  it.each<{
+    case: string;
+    save: (store: AgentFormStore) => SavedAgentForm[];
+  }>([
+    {
+      case: "the owner's open forms, oldest first, not in save order",
+      save: (store) => {
+        nowMs = 2_000_000;
+        const newer = store.create(MINE, 'fp2', ARGS, null, null);
+        nowMs = 1_000_000;
+        const older = store.create(MINE, 'fp', ARGS, null, null);
+        return [older, newer];
+      },
+    },
+    {
+      case: "never another owner's",
+      save: (store) => {
+        const mine = store.create(MINE, 'fp', ARGS, null, null);
+        nowMs = 2_000_000;
+        store.create(
+          { sessionId: 's2', projectDir: '/p' },
+          'fp2',
+          ARGS,
+          null,
+          null,
+        );
+        return [mine];
+      },
+    },
+    {
+      case: 'never a finished one',
+      save: (store) => {
+        const open = store.create(MINE, 'fp', ARGS, null, null);
+        nowMs = 2_000_000;
+        const finished = store.create(MINE, 'fp2', ARGS, null, null);
+        store.finish(finished, 'submitted', withNote('done'));
+        return [open];
+      },
+    },
+  ])('openOwned lists $case', ({ save }) => {
     const store = storeIn(formsDir);
-    const older = store.create(MINE, 'fp', ARGS, null, null);
-    store.finish(older, 'submitted', withNote(''));
-    nowMs = 2_000_000;
-    const newer = store.create(MINE, 'fp', ARGS, null, null);
-    store.finish(newer, 'submitted', withNote(''));
+    const expected = save(store).map((record) => record.id);
 
-    expect(store.newestUnreturnedFinished(MINE, NONE)?.id).toBe(newer.id);
-    expect(store.newestUnreturnedFinished(MINE, new Set([newer.id]))?.id).toBe(
-      older.id,
-    );
-  });
-
-  it("never finds another session's form as this session's", () => {
-    const store = storeIn(formsDir);
-    const theirs = store.create(
-      { sessionId: 's2', projectDir: '/p' },
-      'fp',
-      ARGS,
-      null,
-      null,
-    );
-    store.finish(theirs, 'submitted', withNote(''));
-
-    expect(store.newestUnreturnedFinished(MINE, NONE)).toBeNull();
+    expect(store.openOwned(MINE).map((record) => record.id)).toEqual(expected);
   });
 
   it('lets the project folder decide when there is no session id', () => {
@@ -690,11 +845,10 @@ describe('createFolderFormStore', () => {
     store.finish(theirs, 'submitted', withNote(''));
 
     expect(
-      store.newestUnreturnedFinished(
-        { sessionId: null, projectDir: '/p' },
-        NONE,
-      )?.id,
-    ).toBe(mine.id);
+      store
+        .unreturnedFinished({ sessionId: null, projectDir: '/p' }, NONE)
+        .map((record) => record.id),
+    ).toEqual([mine.id]);
   });
 
   it('isOwnedBy_WindowsCaseDiffers_Owned', () => {
@@ -709,11 +863,13 @@ describe('createFolderFormStore', () => {
     store.finish(record, 'submitted', withNote(''));
 
     expect(
-      store.newestUnreturnedFinished(
-        { sessionId: null, projectDir: 'c:\\dev\\app' },
-        NONE,
-      )?.id,
-    ).toBe(record.id);
+      store
+        .unreturnedFinished(
+          { sessionId: null, projectDir: 'c:\\dev\\app' },
+          NONE,
+        )
+        .map((found) => found.id),
+    ).toEqual([record.id]);
   });
 
   it('finds nothing as mine with neither a session id nor a project folder, yet still pre-fills', () => {
@@ -722,7 +878,7 @@ describe('createFolderFormStore', () => {
     const record = store.create(nobody, 'fp', ARGS, null, null);
     store.finish(record, 'submitted', withNote(''));
 
-    expect(store.newestUnreturnedFinished(nobody, NONE)).toBeNull();
+    expect(store.unreturnedFinished(nobody, NONE)).toEqual([]);
     expect(store.newestFor('fp')?.id).toBe(record.id);
   });
 
@@ -843,7 +999,7 @@ describe('createFolderFormStore', () => {
 
     await store.load();
 
-    expect(store.newestUnreturnedFinished(MINE, NONE)).toMatchObject({
+    expect(store.unreturnedFinished(MINE, NONE)[0]).toMatchObject({
       id: '1700000000-0a1b2c3d',
       fingerprint: 'fp-python',
       outcome: 'submitted',
@@ -1046,7 +1202,7 @@ describe('createFolderFormStore', () => {
     store.markReturned(record);
     await store.flushed();
 
-    expect(store.newestUnreturnedFinished(MINE, NONE)).toBeNull();
+    expect(store.unreturnedFinished(MINE, NONE)).toEqual([]);
     expect(logLines.some((line) => line.includes(record.id))).toBe(true);
   });
 

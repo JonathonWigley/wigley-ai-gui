@@ -53,7 +53,8 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
 - **`ask_round`** — takes `heading` (one line naming what the form settles), `overview`
   (one or two short, low-detail sentences: the work underway, then what this form
   focuses on), an optional `layout` (a layout name, see [Layouts](#layouts)), `questions`,
-  `findings` and `notices` (lists of any length), opens the form in the app, and waits for the answers. The overview
+  `findings` and `notices` (lists of any length) and an optional `wait` boolean (`true` when left out), opens the form
+  in the app, and waits for the answers; with `wait: false` it returns at once (below). The overview
   draws under the heading, through inline markdown only. A form needs at least one
   question, finding or notice, and may carry any mix of the three; the app shows findings
   first, then questions, then every notice together on one page. How each item's text is
@@ -69,11 +70,12 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   agent has queued it, or after a few seconds without that, so the agent takes the approval in as
   the user's own message before its next call. Each answered question with a tagged pick
   carries `approval_posted`: false when nothing reached the running turn (a headless form, a
-  session the app did not start, a compaction, a form finished while no call waited, a failed
+  session the app did not start, a compaction, a failed
   or timed-out send, a Claude Code that reports no message lifecycle), and then the agent asks
   for the approval in chat. A message that cannot join the running turn is never written later, but
   a line the CLI already holds may still fold in after a timeout, or run as its own turn after
-  an interrupt. A cancel sends none. An action must be one line, and a
+  an interrupt. A form finished while no call waits on it posts its `Approved in form:` lines in the wake instead
+  (The wake, under [Outcomes](#outcomes)), and its answers carry `approval_posted`: true once a turn of the session takes the wake in. A cancel sends none. An action must be one line, and a
   choice number outside the question's choices fails the call. Each tagged choice's card shows
   `Posts as you: Approved in form: <action>` under it. The card draws the summary, the context, then the choices with the rationale under the
   recommended one, and labels none of them, unless the app draws it as a probe ([Probes](#probes)).
@@ -171,10 +173,15 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   findings still open, `questions` for any other open decision, and `notices` for what is
   already handled, a fix the agent made or a decision it took alone included.
 
-- **`collect_last_round`** — takes no required arguments (an optional `wait` boolean;
-  `false` returns the current draft at once instead of waiting) and re-attaches to the
-  form already open, or returns the last finished form's answers again. When to call it
-  is under [Outcomes](#outcomes).
+- **`collect_last_round`** — takes no required arguments: an optional `round_id` and an
+  optional `wait` boolean (`false` returns at once instead of waiting: an open form
+  returns outcome 'open'). With `round_id` it re-attaches to that form while it is open, or
+  returns its answers once it is finished. Without `round_id` it returns the oldest finished
+  form of the session not yet returned, one form per call; when more finished forms wait,
+  its `next` ends with `<n> more finished forms wait: call collect_last_round again.`
+  (`1 more finished form waits: …` at one). With none waiting, it re-attaches to the form
+  already open, or returns the last finished form's answers again.
+  When to call it is under [Outcomes](#outcomes).
 
 - **`pass_round`** — takes `round_id`, optional `items` (per item `kind`, `index`, and a
   changed `recommend`, `rationale` or `recommend_action`) and optional `note`, and shows a
@@ -207,9 +214,17 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   and each callout on its item, and the user's new answers come back to the reviewing
   session the same way. The reviewing agent never changes an answer itself.
 
-One form is open per session at a time. While the user is still answering a form, an
-`ask_round` for a different form — queued behind another call, a re-send, or a fresh
-call — waits until the user submits or cancels the open form in the app, then opens. When
+A session may hold several open forms. An `ask_round` sent with `wait: false` opens its
+form at once beside the session's open forms and returns outcome `open` with the form's
+`round_id`; it never waits and never hands back an earlier form. A session the app marks
+as sending at once — a manager session, through the managers plugin — gets that for every
+`ask_round`, whatever `wait` says. The user moves between the open forms in the session's
+popup, and each one the user finishes wakes the session (The wake, under
+[Outcomes](#outcomes)).
+
+A call that waits keeps the queue. While the user is still answering a form of the
+session, an `ask_round` that waits for a different form — queued behind another call, a
+re-send, or a fresh call — waits until no form of the session is open, then opens. When
 no call has returned the open form's answers yet, the woken call returns them instead,
 with `earlier_heading`, and opens nothing; the caller sends its form again (see
 [Saved forms](#saved-forms)). If its own deadline passes first, it returns a `draft` that
@@ -217,7 +232,8 @@ opened nothing (see [Outcomes](#outcomes)). A new form never closes an unfinishe
 form the agent left open after a draft. A call the host cancels closes its own form (see
 [Saved forms](#saved-forms)), so the session's next form opens at once.
 
-Both tools return the same payload shape: `outcome`, `summary`, `note`, `next`, an
+Both tools return the same payload shape: `outcome`, `round_id` (the form's id, on every
+payload that names a form), `summary`, `note`, `next`, an
 `answers` array that is index-parallel with the questions sent, a `findings` array that
 is index-parallel with the findings sent, and a `notices` array that is index-parallel
 with the notices sent. Each answer, and each entry in `findings`, carries `index`, `title`,
@@ -283,31 +299,38 @@ and notices panes come the same way without the item. A name with no folder hold
 
 ### Outcomes
 
-`outcome` holds one of six values, and each tells the caller what to do next:
+`outcome` holds one of seven values, and each tells the caller what to do next:
 
-| `outcome`           | Means                                                                                                                                                                    | The caller                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `submitted`         | The user sent the form.                                                                                                                                                  | Reads the answers.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `draft`             | The user is still answering; the deadline handed back the answers so far.                                                                                                | Calls `collect_last_round`, again after every `draft`, however many come back in a row. The deadline hands back a draft every few minutes by design: a wait is the user still writing, so the caller never stops the call, and a caller that stops leaves the user to announce the submission by hand. A `draft` whose `next` says the form was not opened (another form is still open) has no answers: the caller sends the same form again with `ask_round`, never `collect_last_round`, which would return the other form's answers. |
-| `cancelled`         | The user stopped the form on purpose.                                                                                                                                    | Leaves the form closed and reports what it settled.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `needs_manual_open` | The relay could not start the app, so no form exists; `summary` gives the reason.                                                                                        | Sends the same form again with `ask_round` once — the relay tries the start again. On a second `needs_manual_open`, tells the user the reason in `summary` and asks the form's questions and findings in the reply. Never calls `collect_last_round` for it.                                                                                                                                                                                                                                                                            |
-| `auto_answered`     | The session is headless: the app showed no form and answered every question and finding with its recommendation.                                                         | Reads the answers as its own picks, lists each as a Decided notice in the reply, and sends no more forms while the session stays headless (the `auri` plugin's forms skill § Headless). `collect_last_round` returns the same result again.                                                                                                                                                                                                                                                                                             |
-| `no_round`          | No form is open for this session and no finished answers wait for it: the form was never sent, a restart lost it, or its call was cancelled. A draft may still be saved. | Sends the same form again with `ask_round`; the user's saved answers fill in. Never calls `collect_last_round` for it, which holds nothing to return, and never tells the user a form is open that was not sent.                                                                                                                                                                                                                                                                                                                        |
+| `outcome`           | Means                                                                                                                                                                      | The caller                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `submitted`         | The user sent the form.                                                                                                                                                    | Reads the answers.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `open`              | The form is open in the user's popup and no call waits on it: the call carried `wait: false`, or the session sends at once. `round_id` names it; there are no answers yet. | Carries on with work no answer can change. When the wake names the form's `round_id`, calls `collect_last_round` with that `round_id`. Never waits in `collect_last_round` for it.                                                                                                                                                                                                                                                                                                                                                      |
+| `draft`             | The user is still answering; the deadline handed back the answers so far. Only a call that waits gets one.                                                                 | Calls `collect_last_round`, again after every `draft`, however many come back in a row. The deadline hands back a draft every few minutes by design: a wait is the user still writing, so the caller never stops the call, and a caller that stops leaves the user to announce the submission by hand. A `draft` whose `next` says the form was not opened (another form is still open) has no answers: the caller sends the same form again with `ask_round`, never `collect_last_round`, which would return the other form's answers. |
+| `cancelled`         | The user stopped the form on purpose.                                                                                                                                      | Leaves the form closed and reports what it settled.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `needs_manual_open` | The relay could not start the app, so no form exists; `summary` gives the reason.                                                                                          | Sends the same form again with `ask_round` once — the relay tries the start again. On a second `needs_manual_open`, tells the user the reason in `summary` and asks the form's questions and findings in the reply. Never calls `collect_last_round` for it.                                                                                                                                                                                                                                                                            |
+| `auto_answered`     | The session is headless: the app showed no form and answered every question and finding with its recommendation.                                                           | Reads the answers as its own picks, lists each as a Decided notice in the reply, and sends no more forms while the session stays headless (the `auri` plugin's forms skill § Headless). `collect_last_round` returns the same result again.                                                                                                                                                                                                                                                                                             |
+| `no_round`          | No form is open for this session and no finished answers wait for it: the form was never sent, a restart lost it, or its call was cancelled. A draft may still be saved.   | Sends the same form again with `ask_round`; the user's saved answers fill in. Never calls `collect_last_round` for it, which holds nothing to return, and never tells the user a form is open that was not sent.                                                                                                                                                                                                                                                                                                                        |
 
-No hook holds the `draft` rule: the prose does, for forms and primers alike
+The `draft` rule binds every call that waits. No hook holds it: the prose does, for forms and primers alike
 ([The feature primer](#the-feature-primer) gives the primer's names). The user may end a session
 while a form is open, and a re-sent form re-attaches to the same form file.
 
 **The wake.** In a session the wigley-ai-gui app started from its chat, a submit or cancel that no
-call is waiting for — the agent ended its turn after a `draft` — sends the session a message:
-`The user submitted the form "<heading>" in the forms app. Call collect_last_round for its answers.`
-(`cancelled` in place of `submitted` after a cancel; a primer says `primer` and names
-`collect_last_primer`). The caller calls the named tool, which returns the finished answers, and
-when it already holds them the call replays them and nothing changes. A wake naming a form the
-caller already read, after a newer form opened, is ignored: calling the tool then would return the
-newer form. A session whose conversation was cleared after the form opened gets no wake. The wake is a safety net:
-the `draft` rule above still holds, and a session the app did not start, such as a terminal
-session, gets no message.
+call is waiting for sends the session a message:
+`The user submitted the form "<heading>" (round_id <id>) in the forms app. Call collect_last_round with round_id "<id>" for its answers.`
+(`cancelled` in place of `submitted` after a cancel). A reviewing session's wake keeps its own
+first words and adds the same `(round_id <id>)` and collect sentence. A primer's wake says
+`primer`, names `collect_last_primer` and carries no round id. When the user picked a choice
+tagged with `approves`, the message adds the `Approved in form:` lines after the wake's text, so
+the approval reaches the session as the user's own message. The caller calls
+`collect_last_round` with that `round_id`, which returns the finished answers; when it already
+holds them the call replays them and nothing changes.
+
+The wake is the main path for a form sent at once (outcome `open`): it is how its answers
+arrive. For a call that waits it is a safety net for an agent that ended its turn after a
+`draft`: the `draft` rule above still holds. A session whose conversation was cleared after the
+form opened gets no wake, and a session the app did not start, such as a terminal session, gets
+no message.
 
 **The settle-audit line.** When a submitted form's Decided notices draw a settle audit ([Probes](#probes)) while a
 call waits on the form, the app posts one line into the session's running turn, in the same message as any
@@ -320,7 +343,7 @@ the line.
 
 A result carrying `earlier_heading` holds the answers to that earlier form, not to the
 form just sent: the caller reads them as the earlier form's answers, then sends its
-form again.
+form again. Only a call that waits gets one.
 
 A result carrying `answered_by` (`"reviewer"`) holds answers the reviewing session gave
 through `answer_round`, not the user's.
@@ -454,10 +477,11 @@ only when the form holds no questions.
 - **Re-send of the form just submitted** — returns its answers again, as
   `collect_last_round` does, until a new form opens. A re-send of the form just
   cancelled opens a fresh form pre-filled from it; `collect_last_round` still replays it.
-- **A new form while a finished one was never returned** — the call returns that
+- **A new form while a finished one was never returned** — a call that waits returns that
   finished form (submitted or cancelled) with `earlier_heading` and a `next` line, and
   opens nothing; the caller sends its form again. A draft left open after its call
-  returned stays open, and the new form waits for the user to finish it.
+  returned stays open, and a new form that waits waits for the user to finish it. A send
+  that returns at once opens beside both and returns `open`.
 - **Any other form** — opens pre-filled from the newest file with its fingerprint, open
   or finished. A finished file's Don't ask me this presses are left out: a press belongs
   to the form it was made in.
@@ -577,7 +601,8 @@ user ticks the tasks the feature needs and edits the work items, and the edited 
 back as the tool result. The primer shares the forms' lifecycle: the deadline, re-send,
 hand-back, restart and the saved files behave as [Outcomes](#outcomes) and
 [Saved forms](#saved-forms) say, with the primer's names in place of the form's. A
-session holds one open primer and one open form at the same time, each in its own popup.
+session holds one open primer beside its open forms, each kind in its own popup. A primer
+send always waits: `open_primer` takes no `wait` argument.
 
 - **`open_primer`** — takes `feature` (`name` and `slug` required; `spec` and `summary`
   optional; `slug` is lowercase letters, digits and dashes) and `entries` (1 to 60
@@ -643,8 +668,8 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
   app joins the relay to that row), each `null` when unset, and `harness`: `claude` when
   `CLAUDECODE` is `1`, else `codex`. It waits up to 10 s for the app's reply line.
   `harness`, `config_dir` and `row_id` are optional to the app, which reads an older relay
-  that leaves them out as no harness, the default config folder and no row. The app keeps one
-  open form, one open primer and one open audio picker per connection.
+  that leaves them out as no harness, the default config folder and no row. The app keeps the
+  open forms, one open primer and one open audio picker per connection.
 - **Hook calls.** A hello with a `hook` field (the hook's name) and protocol 2 (`endpoint.py`'s `HOOK_PROTOCOL`) is
   one request, not an MCP session; the relay's own hello keeps protocol 1. An app that predates hook calls knows only
   protocol 1, so it refuses a hook hello at once rather than opening a session for it; this app also refuses a hello
@@ -838,7 +863,7 @@ call being killed:
   aborts a stdio tool call that sends nothing for 30 min, so any value under that is
   safe. A short one hands back a draft every 5 min: at 1770 s a call sat silent for up to
   29 min, and agents stopped it as hung. Each draft wakes one short turn that calls
-  `collect_last_round` again. Claude Code moves the call to the background after 2 min,
+  `collect_last_round` again. A send that returns at once has no deadline. Claude Code moves the call to the background after 2 min,
   so the session stays free between drafts.
 - **Codex** — the variable is unset, so the deadline is the app's 240 s default. The
   entry sets `"tool_timeout_sec": 330`, which covers a drop at the call's start: the

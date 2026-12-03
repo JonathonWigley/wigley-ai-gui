@@ -36,6 +36,7 @@ import {
   type SidePaneInput,
   shownRowActivity,
   type StageActionSpec,
+  type StageId,
   type StageStatus,
   statusLine,
   statusText,
@@ -84,11 +85,19 @@ export interface WorkflowViewDeps {
 // session's side pane only while its flow is of that workflow. A flow with no
 // stage to draw draws nothing, but for the chip's `No workflow` tag on
 // unclaimed work; a workflow or stage with no page half does the same and logs
-// its name once. While the session has a `runningActivity`, the chip ends on a
-// running tag reading its word (`Working`, `Building`) unless its stage is
-// running, which its stage tag already says. While the session `isHeadless`,
+// its name once. A flow with a base draws the chip through the base's workflow:
+// the base's tag, then the claimed run's as its `nested` tag while the run draws
+// a stage, the run's countdown, main action and detail kept; its strip is the
+// run's while the run draws a stage, else the base's status line; a base draws
+// no side pane and no `No workflow` tag. While the session has a
+// `runningActivity`, the chip ends on a running tag reading its word (`Working`,
+// `Building`) unless the claimed run's stage is running, which its tag already
+// says. While the session `isHeadless`,
 // the chip ends on an accent `Headless` tag in every stage, and the strip input
-// says so.
+// says so. The chip part's `slimBuild` draws the compact chip on a slim row's
+// title line: the chip's input with `slim` set and no nested tag, countdown or
+// main action, so the base's alone on a base, and nothing beside it: no
+// `No workflow`, running or Headless tag; it never ticks.
 // `activityChanged` draws the session's chip again. A turn that ends in a stage
 // with an `unseenActivity` while another session is active sets that activity
 // on the row until `activeChanged` names the session or its flow is busy again.
@@ -130,7 +139,13 @@ export interface WorkflowView {
   runFor(sessionId: string, command: string): Promise<void>;
 }
 
-type PartKind = 'chip' | 'strip' | 'sidePane';
+type PartKind = 'chip' | 'slimChip' | 'strip' | 'sidePane';
+
+// A workflow's page half and the stage of it a flow draws.
+interface DrawnStage {
+  workflow: PageWorkflow;
+  stage: PageStage;
+}
 
 // One wrapper a part was built into, and what it drew there last. A side pane
 // also holds the workflow it draws for, its section, the scroll its list last
@@ -195,41 +210,51 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
   let isSidePaneHidden = false;
   const ticker = createPendingTick(timers, TICK_MS, () => tick());
 
-  // The workflow that draws `flow`; null for a flow of one no plugin holds.
-  const pageWorkflowOf = (flow: SessionFlow): PageWorkflow | null => {
-    const workflow = deps.workflows
-      .all()
-      .find((each) => each.id === flow.workflow);
+  // The page half of workflow `id`; null for one no plugin holds.
+  const pageWorkflowById = (id: WorkflowId): PageWorkflow | null => {
+    const workflow = deps.workflows.all().find((each) => each.id === id);
     if (workflow !== undefined) {
       return workflow;
     }
-    logOnce(
-      missingWorkflowsLogged,
-      flow.workflow,
-      `no page workflow ${flow.workflow}`,
-      log,
-    );
+    logOnce(missingWorkflowsLogged, id, `no page workflow ${id}`, log);
     return null;
   };
+
+  // The page half of stage `id` in `workflow`; null when it has no such stage.
+  const pageStageIn = (
+    workflow: PageWorkflow,
+    id: StageId,
+  ): PageStage | null => {
+    const stage = workflow.stages.find((each) => each.id === id);
+    if (stage !== undefined) {
+      return stage;
+    }
+    logOnce(missingStagesLogged, id, `no page stage ${id}`, log);
+    return null;
+  };
+
+  // The workflow that draws `flow`'s claimed run; null for a flow of one no
+  // plugin holds.
+  const pageWorkflowOf = (flow: SessionFlow): PageWorkflow | null =>
+    pageWorkflowById(flow.workflow);
 
   // The page half of `flow`'s stage in its workflow; null when pageWorkflowOf is,
   // or the workflow has no such stage.
   const pageStageOf = (flow: SessionFlow): PageStage | null => {
     const workflow = pageWorkflowOf(flow);
-    if (workflow === null) {
+    return workflow === null ? null : pageStageIn(workflow, flow.stage);
+  };
+
+  // The page half and stage of `flow`'s base; null with no base, or one whose
+  // workflow or stage no plugin holds.
+  const baseOf = (flow: SessionFlow): DrawnStage | null => {
+    if (flow.base === null) {
       return null;
     }
-    const stage = workflow.stages.find((each) => each.id === flow.stage);
-    if (stage !== undefined) {
-      return stage;
-    }
-    logOnce(
-      missingStagesLogged,
-      flow.stage,
-      `no page stage ${flow.stage}`,
-      log,
-    );
-    return null;
+    const workflow = pageWorkflowById(flow.base.workflow);
+    const stage =
+      workflow === null ? null : pageStageIn(workflow, flow.base.stage);
+    return workflow === null || stage === null ? null : { workflow, stage };
   };
 
   const availableActions = (flow: SessionFlow) =>
@@ -286,7 +311,63 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
       countdown: countdown(flow),
       mainAction: actionInputs(flow)[0] ?? null,
       onRowLabel: shownRowActivity(stage, flow) !== null,
+      slim: false,
+      nested: null,
     };
+  };
+
+  // The base's tag, with the claimed run's as `nested` while `run` draws a
+  // stage, whose countdown, main action and detail the chip keeps.
+  const baseChipInput = (
+    base: DrawnStage,
+    run: DrawnStage | null,
+    flow: SessionFlow,
+  ): ChipInput => {
+    const status = base.stage.status(flow);
+    const runInput =
+      run === null
+        ? null
+        : {
+            ...chipInput(run.workflow, run.stage, flow),
+            badgeColor: run.workflow.draw.badgeColor,
+          };
+    return {
+      badge: base.workflow.badge,
+      workflowLabel: base.workflow.label,
+      stage: base.stage.id,
+      label: base.stage.label,
+      progress: base.stage.chipProgress?.(flow) ?? '',
+      status,
+      statusText: statusText(base.stage.label, status),
+      detail: runInput?.detail ?? '',
+      countdown: runInput?.countdown ?? null,
+      mainAction: runInput?.mainAction ?? null,
+      onRowLabel: false,
+      slim: false,
+      nested:
+        runInput === null
+          ? null
+          : {
+              badge: runInput.badge,
+              badgeColor: runInput.badgeColor,
+              workflowLabel: runInput.workflowLabel,
+              label: runInput.label,
+              progress: runInput.progress,
+              status: runInput.status,
+            },
+    };
+  };
+
+  // The chip's input: the base's over `run`, else `run`'s; null with neither.
+  const chipInputFor = (
+    base: DrawnStage | null,
+    run: DrawnStage | null,
+    flow: SessionFlow,
+  ): ChipInput | null => {
+    if (base !== null) {
+      return baseChipInput(base, run, flow);
+    }
+    return run === null ? null : chipInput(run.workflow, run.stage, flow);
   };
 
   const followUnseen = (flow: SessionFlow) => {
@@ -341,6 +422,83 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
     };
   };
 
+  // The base's status line: a base has no steps, countdown, action or
+  // checklist.
+  const baseStripInput = (base: DrawnStage, flow: SessionFlow): StripInput => {
+    const { stage } = base;
+    const status = stage.status(flow);
+    return {
+      stage: stage.id,
+      label: stage.label,
+      status,
+      statusText: statusText(stage.label, status),
+      statusLine: statusLine(stage, flow),
+      detail: stage.detail(flow),
+      countdown: null,
+      steps: [],
+      actions: [],
+      hasChecklist: false,
+      headless: deps.isHeadless(flow.sessionId),
+    };
+  };
+
+  // Draws the chip of `part`, whose claimed run draws `run` (null for no
+  // stage), then the running and Headless tags; returns whether a countdown
+  // shows there.
+  const drawChip = (
+    part: HeldPart,
+    flow: SessionFlow,
+    run: DrawnStage | null,
+    isHeadless: boolean,
+  ): boolean => {
+    const base = baseOf(flow);
+    const input = chipInputFor(base, run, flow);
+    const owner = base ?? run;
+    if (input !== null && owner !== null) {
+      part.drawn = owner.workflow.draw.chip(
+        part.wrapper,
+        input,
+        part.sessionId,
+      );
+    } else if (flow.workflow === CHECKLIST_WORKFLOW_ID && flow.unclaimedWork) {
+      part.wrapper.append(tag(NO_WORKFLOW_TEXT, 'error'));
+    }
+    const running = deps.runningActivity(part.sessionId);
+    const runStatus = run === null ? null : run.stage.status(flow);
+    if (running !== null && runStatus !== 'running') {
+      part.wrapper.append(runningTag(running, clock));
+    }
+    if (isHeadless) {
+      part.wrapper.append(headlessTag());
+    }
+    return input !== null && input.countdown !== null;
+  };
+
+  // Draws the compact chip of `part` on a slim row's title line: the chip's
+  // badge and tag alone, the base's on a base, and nothing with neither.
+  const drawSlimChip = (
+    part: HeldPart,
+    flow: SessionFlow,
+    run: DrawnStage | null,
+  ) => {
+    const base = baseOf(flow);
+    const input = chipInputFor(base, run, flow);
+    const owner = base ?? run;
+    if (input !== null && owner !== null) {
+      part.drawn = owner.workflow.draw.chip(
+        part.wrapper,
+        {
+          ...input,
+          slim: true,
+          nested: null,
+          countdown: null,
+          mainAction: null,
+        },
+        part.sessionId,
+      );
+    }
+  };
+
   // What the side pane draws for `flow`; null while it draws nothing: no stage,
   // idle, no checklist, or hidden.
   const sidePaneInput = (flow: SessionFlow): SidePaneInput | null => {
@@ -381,37 +539,28 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
     const drawsStage =
       workflow !== null && stage !== null && !isStageless(flow, stage);
     switch (part.kind) {
-      case 'chip': {
-        const running = deps.runningActivity(part.sessionId);
-        if (!drawsStage) {
-          if (flow.workflow === CHECKLIST_WORKFLOW_ID && flow.unclaimedWork) {
-            part.wrapper.append(tag(NO_WORKFLOW_TEXT, 'error'));
-          }
-          if (running !== null) {
-            part.wrapper.append(runningTag(running, clock));
-          }
-          if (isHeadless) {
-            part.wrapper.append(headlessTag());
-          }
-          return false;
-        }
-        const input = chipInput(workflow, stage, flow);
-        part.drawn = workflow.draw.chip(part.wrapper, input, sessionId);
-        if (running !== null && input.status !== 'running') {
-          part.wrapper.append(runningTag(running, clock));
-        }
-        if (isHeadless) {
-          part.wrapper.append(headlessTag());
-        }
-        return input.countdown !== null;
-      }
+      case 'chip':
+        return drawChip(
+          part,
+          flow,
+          drawsStage ? { workflow, stage } : null,
+          isHeadless,
+        );
+      case 'slimChip':
+        drawSlimChip(part, flow, drawsStage ? { workflow, stage } : null);
+        return false;
       case 'strip': {
-        if (!drawsStage) {
-          return false;
+        if (drawsStage) {
+          const input = stripInput(workflow, stage, flow);
+          part.drawn = workflow.draw.strip(part.wrapper, input, sessionId);
+          return input.countdown !== null;
         }
-        const input = stripInput(workflow, stage, flow);
-        part.drawn = workflow.draw.strip(part.wrapper, input, sessionId);
-        return input.countdown !== null;
+        const base = baseOf(flow);
+        if (base !== null) {
+          const input = baseStripInput(base, flow);
+          part.drawn = base.workflow.draw.strip(part.wrapper, input, sessionId);
+        }
+        return false;
       }
       case 'sidePane': {
         const input =
@@ -602,6 +751,8 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
     chipPart: {
       id: 'workflow.chip',
       build: (wrapper, sessionId) => hold('chip', wrapper, sessionId, null),
+      slimBuild: (wrapper, sessionId) =>
+        hold('slimChip', wrapper, sessionId, null),
     },
     stripPart: {
       id: 'workflow.strip',
@@ -664,7 +815,7 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
     redraw() {
       const rowSessions = new Set(
         [...held]
-          .filter((part) => part.kind === 'chip')
+          .filter((part) => part.kind === 'chip' || part.kind === 'slimChip')
           .map((part) => part.sessionId),
       );
       for (const sessionId of rowSessions) {

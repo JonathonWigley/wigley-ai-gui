@@ -20,6 +20,10 @@ import {
   activeForm,
   closeFormFromMain,
   finishActiveForm,
+  formAfter,
+  formById,
+  formOfSession,
+  formsOfSession,
   mayCloseSessionForm,
   type SessionFormWords,
 } from '../../../shared/page/session-forms';
@@ -268,6 +272,16 @@ export function formsCommandHandlers(
       boxes.leave();
       log('left the box');
     },
+    selectForm: ({ arg }) => {
+      const form = formById(store.get(), arg);
+      if (form === undefined) {
+        log(`no form ${arg}`);
+        return;
+      }
+      pickForm(deps, form);
+    },
+    nextForm: () => stepForm(deps, 1),
+    prevForm: () => stepForm(deps, -1),
     lineDown: () => scrollForm(deps, 'line', 1),
     lineUp: () => scrollForm(deps, 'line', -1),
     halfPageDown: () => scrollForm(deps, 'halfPage', 1),
@@ -299,6 +313,41 @@ export function formsCommandHandlers(
     confirmCancel: () => finishActiveRound(deps, 'confirm', 'cancelled'),
     openPreview: layoutCommand(() => deps.layouts.openPreview()),
   };
+}
+
+// Picks the form `step` places after (1) or before (-1) the focused session's
+// active form in its popup; logs when the session holds no other form.
+function stepForm(deps: FormsCommandDeps, step: 1 | -1) {
+  const state = deps.store.get();
+  const { activeSessionId } = state;
+  const form =
+    activeSessionId === null ? null : formAfter(state, activeSessionId, step);
+  if (form === null) {
+    deps.log('no other form in the popup');
+    return;
+  }
+  pickForm(deps, form);
+}
+
+// Makes `form` its session's active form, logging its place in the popup only
+// when the reducer took the pick: it refuses one while the active form sends
+// or the cancel prompt is up, and a form already active changes nothing. It
+// leaves the DOM focus where it is.
+function pickForm(deps: FormsCommandDeps, form: RoundState) {
+  const { store } = deps;
+  const { formId, sessionId } = form;
+  const before = formOfSession(store.get(), sessionId);
+  store.dispatch({ type: 'formSelected', formId });
+  const after = store.get();
+  const isPicked =
+    before?.formId !== formId &&
+    formOfSession(after, sessionId)?.formId === formId;
+  if (!isPicked) {
+    return;
+  }
+  const forms = formsOfSession(after, sessionId);
+  const place = forms.findIndex((each) => each.formId === formId) + 1;
+  deps.log(`form ${place} of ${forms.length}: ${form.round.heading}`);
 }
 
 // The forms box the command's editor edits. A key with no editor in its

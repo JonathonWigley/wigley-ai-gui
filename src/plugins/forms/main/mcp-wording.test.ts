@@ -685,12 +685,18 @@ interface PayloadRow {
 }
 
 const PAYLOAD_ROWS: PayloadRow[] = [
+  // With no other finished form waiting (finishedWaiting 0), next adds
+  // nothing.
   {
-    name: 'a submitted round',
+    name: 'a submitted round with its round_id',
     payload: () =>
-      roundType.payload(sampleRound(), 'submitted', ANSWERED, false, 'user'),
+      roundType.payload(sampleRound(), 'submitted', ANSWERED, false, 'user', {
+        formId: 'round-1',
+        finishedWaiting: 0,
+      }),
     expected: {
       outcome: 'submitted',
+      round_id: 'round-1',
       summary: ANSWERED_SUMMARY,
       next: '',
       ...ANSWERED_LISTS,
@@ -707,9 +713,11 @@ const PAYLOAD_ROWS: PayloadRow[] = [
         ANSWERED,
         false,
         'reviewer',
+        { formId: 'round-1', finishedWaiting: 0 },
       ),
     expected: {
       outcome: 'submitted',
+      round_id: 'round-1',
       summary: ANSWERED_SUMMARY,
       next: '',
       ...ANSWERED_LISTS,
@@ -719,9 +727,13 @@ const PAYLOAD_ROWS: PayloadRow[] = [
   {
     name: 'answered by the user',
     payload: () =>
-      roundType.payload(sampleRound(), 'submitted', ANSWERED, false, 'user'),
+      roundType.payload(sampleRound(), 'submitted', ANSWERED, false, 'user', {
+        formId: 'round-1',
+        finishedWaiting: 0,
+      }),
     expected: {
       outcome: 'submitted',
+      round_id: 'round-1',
       summary: ANSWERED_SUMMARY,
       next: '',
       ...ANSWERED_LISTS,
@@ -730,16 +742,20 @@ const PAYLOAD_ROWS: PayloadRow[] = [
   {
     name: 'a cancelled round',
     payload: () =>
-      roundType.payload(sampleRound(), 'cancelled', ANSWERED, false, 'user'),
+      roundType.payload(sampleRound(), 'cancelled', ANSWERED, false, 'user', {
+        formId: 'round-1',
+        finishedWaiting: 0,
+      }),
     expected: {
       outcome: 'cancelled',
+      round_id: 'round-1',
       summary: ANSWERED_SUMMARY,
       next: '',
       ...ANSWERED_LISTS,
     },
   },
   {
-    name: 'a draft',
+    name: 'a draft with its round_id',
     payload: () =>
       roundType.payload(
         sampleRound(),
@@ -747,19 +763,72 @@ const PAYLOAD_ROWS: PayloadRow[] = [
         readFormBody(BUILT_IN_KINDS, sampleRound(), {}),
         false,
         'user',
+        { formId: 'round-1', finishedWaiting: 0 },
       ),
     expected: {
       outcome: 'draft',
+      round_id: 'round-1',
       summary: DRAFT_SUMMARY,
       next:
-        'The user has not submitted yet. Call collect_last_round to keep ' +
-        'waiting. Do not re-ask these questions and do not open a second ' +
-        'form.',
+        'The user has not submitted yet. Call collect_last_round with this ' +
+        'round_id to keep waiting. Do not re-ask these questions.',
       ...DRAFT_LISTS,
     },
   },
+  // Breaks if a saved draft's answers leak into a result that claims none.
   {
-    name: "an earlier round's answers",
+    name: 'an open round',
+    payload: () =>
+      roundType.payload(sampleRound(), 'open', ANSWERED, false, 'user', {
+        formId: 'f1',
+        finishedWaiting: 0,
+      }),
+    expected: {
+      outcome: 'open',
+      round_id: 'f1',
+      summary: "The form 'Cache review' is open in the user's popup.",
+      next:
+        'Carry on with work no answer can change. When the user submits or ' +
+        'cancels, the app wakes this session with the round_id; then call ' +
+        'collect_last_round with that round_id.',
+      answers: [],
+      findings: [],
+      notices: [],
+    },
+  },
+  // The submitted rows above pin that finishedWaiting 0 adds nothing.
+  {
+    name: 'a finished round with 1 more waiting',
+    payload: () =>
+      roundType.payload(sampleRound(), 'submitted', ANSWERED, false, 'user', {
+        formId: 'round-2',
+        finishedWaiting: 1,
+      }),
+    expected: {
+      outcome: 'submitted',
+      round_id: 'round-2',
+      summary: ANSWERED_SUMMARY,
+      next: '1 more finished form waits: call collect_last_round again.',
+      ...ANSWERED_LISTS,
+    },
+  },
+  {
+    name: 'a finished round with 2 more waiting',
+    payload: () =>
+      roundType.payload(sampleRound(), 'cancelled', ANSWERED, false, 'user', {
+        formId: 'round-3',
+        finishedWaiting: 2,
+      }),
+    expected: {
+      outcome: 'cancelled',
+      round_id: 'round-3',
+      summary: ANSWERED_SUMMARY,
+      next: '2 more finished forms wait: call collect_last_round again.',
+      ...ANSWERED_LISTS,
+    },
+  },
+  {
+    name: "an earlier round's answers with its round_id",
     payload: () =>
       roundType.handedBackPayload(
         sampleRound(),
@@ -767,9 +836,11 @@ const PAYLOAD_ROWS: PayloadRow[] = [
         ANSWERED,
         false,
         'user',
+        { formId: 'round-1', finishedWaiting: 0 },
       ),
     expected: {
       outcome: 'submitted',
+      round_id: 'round-1',
       summary: ANSWERED_SUMMARY,
       next:
         "These answers are for an earlier form, 'Cache review', that you " +
@@ -827,9 +898,11 @@ const PAYLOAD_ROWS: PayloadRow[] = [
         BUILT_IN_KINDS,
         sampleRound(),
         recommendedBody(BUILT_IN_KINDS, sampleRound()),
+        { formId: 'f1', finishedWaiting: 0 },
       ),
     expected: {
       outcome: 'auto_answered',
+      round_id: 'f1',
       summary:
         '1 finding, 2 questions: 3 answered, 0 not applicable, 0 untouched.',
       next:
@@ -883,9 +956,11 @@ const PAYLOAD_ROWS: PayloadRow[] = [
         readFormBody(BUILT_IN_KINDS, NOTICES_ROUND, {}),
         false,
         'user',
+        { formId: 'round-1', finishedWaiting: 0 },
       ),
     expected: {
       outcome: 'submitted',
+      round_id: 'round-1',
       summary: '0 questions: 0 answered, 0 not applicable, 0 untouched.',
       next: '',
       answers: [],

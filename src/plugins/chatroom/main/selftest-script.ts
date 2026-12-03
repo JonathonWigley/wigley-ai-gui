@@ -14,10 +14,6 @@ import {
 const SELFTEST_PROJECT_NAME = 'chatroom-selftest';
 const SELFTEST_ROOM = SELFTEST_PROJECT_NAME;
 
-// The peer's side-bar label: launched second in the lead's folder, it takes the
-// folder's name with a counter. The badge and activity lines name it.
-const PEER_LABEL = `${SELFTEST_PROJECT_NAME} 2`;
-
 // `fixtureDeps` is the fixture's deps for a project folder.
 export interface ChatroomSelfTestDeps {
   homeDir: string;
@@ -54,7 +50,7 @@ export function chatroomSelfTestScript(
     },
     {
       name: 'thread',
-      why: "j walks the side bar to plan-demo, and Enter opens it on its three posts, which marks them read and clears the peer's @1 badge.",
+      why: "j walks the side bar to plan-demo, and Enter opens it on its three posts, which marks them read: the room's unread count drops to 0, since a progress post never counts.",
       steps: [
         {
           keys: ['j'],
@@ -69,14 +65,14 @@ export function chatroomSelfTestScript(
           expect: line(
             `thread shown: ${SELFTEST_ROOM}/${FIXTURE_THREAD} (3 messages)`,
           ),
-          alsoExpect: [exactLine(`badge in ${PEER_LABEL}: none`)],
+          alsoExpect: [exactLine(`unread in ${SELFTEST_ROOM}: 0`)],
           screenshot: 'thread',
         },
       ],
     },
     {
       name: 'reply',
-      why: "In the log, k moves from the newest post to the peer's question, r opens the composer on an answer to it, and the typed answer posted with Enter ends the peer's `asks you`.",
+      why: "In the log, k moves from the newest post to the peer's question, r opens the composer on an answer to it, and the typed answer posts with Enter.",
       steps: [
         { keys: ['<A-l>'], expect: '[page] <A-l> ran panes.focusRight' },
         {
@@ -93,7 +89,7 @@ export function chatroomSelfTestScript(
         },
         {
           keys: [...'yes, take it', 'Enter'],
-          expect: line(`activity in ${PEER_LABEL}: none`),
+          expect: '[page] Enter ran chatroom.send',
           alsoExpect: [/^\[chatroom\] posted #\d+ to .+\/plan-demo$/],
           screenshot: 'reply',
         },
@@ -145,8 +141,7 @@ export function chatroomSelfTestScript(
         return fixture;
       })();
       return {
-        shownLine: line(`badge in ${PEER_LABEL}: @1`),
-        alsoShown: [exactLine(`activity in ${PEER_LABEL}: asks you`)],
+        shownLine: line(`unread in ${SELFTEST_ROOM}: 3`),
         result,
       };
     },

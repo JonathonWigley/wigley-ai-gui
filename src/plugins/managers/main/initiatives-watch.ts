@@ -1,0 +1,519 @@
+import type { Timers } from '../../../contracts/ambient';
+import type { Files, FileWatch } from '../../../contracts/files';
+import type { PluginLog } from '../../../contracts/log';
+import type { Paths } from '../../../contracts/paths';
+import type { ProgramCandidate } from '../../../contracts/platform';
+import type {
+  ProcessResult,
+  ProcessRunner,
+} from '../../../contracts/processes';
+import type { KeyedSlotWriter } from '../../../contracts/state';
+import { errorText, lastNonEmptyLine } from '../../../shared/error-text';
+import { isSameJson } from '../../../shared/json';
+import { programNotFoundMessage } from '../../../shared/program-lookup';
+import { editableTitle, type SessionRow } from '../../sessions/contract';
+import type { Initiative, ManagersState } from '../contract';
+import { type IntakeLedger, readLedgerShow, readLedgers } from './intake-state';
+
+// The kind of ledger a manager session keeps; the watch shows no other kind.
+const DOMAIN_LEDGER = 'domain';
+const RUN_TIMEOUT_MS = 30_000;
+const RETRY_MS = 60_000;
+// `intake show`'s exit for a ledger it does not know or cannot read.
+const UNKNOWN_LEDGER_EXIT = 2;
+
+// One domain ledger's last good read.
+export interface LedgerInitiatives {
+  ledger: string;
+  kind: string;
+  managerSession: string | null;
+  initiatives: readonly Initiative[];
+}
+
+// Every domain ledger with a good read, in `intake ledgers`' order.
+export interface InitiativesSnapshot {
+  ledgers: readonly LedgerInitiatives[];
+}
+
+// Holds the items of every domain ledger the `intake` tool lists, from `intake ledgers --json` and one
+// `intake show <ledger> --json` per ledger, and calls `changed` with the new snapshot after each change. Only runs the
+// two commands: it never writes a ledger and never reads its files. It watches each folder holding the ledgers'
+// folders: a change under a ledger's folder shows that ledger again, the folder itself changing or a change naming a
+// folder no ledger has lists the ledgers again, a watch error rescans, and missed changes list and show every ledger
+// again. One `show` runs per ledger at a time, and a change during it runs one more after it. A ledger whose `show`
+// exits 2 or answers an unknown version shows nothing; any other failed `show` keeps the ledger's last good read. No
+// `intake` program, a failed `ledgers` run or no ledger to watch shows nothing and scans again a minute later. Each
+// line is logged once. Every run is killed at `dispose`, and `rescan` after it does nothing.
+export interface InitiativesWatch {
+  snapshot(): InitiativesSnapshot;
+  rescan(): void;
+  dispose(): void;
+}
+
+// One scan's runs: a rescan starts a new one, and what settles under an older one is dropped.
+interface Scan {
+  program: ProgramCandidate;
+  // `ledgers` runs one at a time; a request during a run runs it once more after.
+  listing: boolean;
+  listAgain: boolean;
+  // What the next `ledgers` run shows: every domain ledger, or those new to the list and these.
+  next: { every: boolean; ledgers: Set<string> };
+  // Each ledger whose `show` runs now, true once a change asked for one more run after it.
+  showing: Map<string, boolean>;
+}
+
+// What one `show` found: the ledger's read, nothing to show, or a passing failure that keeps the last good read.
+// `logKey` is what a line is logged once by.
+type ShowOutcome =
+  | {
+      kind: 'read';
+      managerSession: string | null;
+      initiatives: Initiative[];
+      skipped: string[];
+    }
+  | { kind: 'nothing'; line: string; logKey: string }
+  | { kind: 'kept'; line: string };
+
+export function createInitiativesWatch(deps: {
+  processes: Pick<ProcessRunner, 'run' | 'resolveProgram'>;
+  files: Pick<Files, 'watch'>;
+  paths: Pick<Paths, 'parent' | 'join' | 'samePath'>;
+  timers: Timers;
+  log: PluginLog;
+  changed(snapshot: InitiativesSnapshot): void;
+}): InitiativesWatch {
+  const { processes, files, paths, timers, log } = deps;
+  const stopRuns = new AbortController();
+  // The last `intake ledgers` list, in its order.
+  let ledgers: readonly IntakeLedger[] = [];
+  // Each domain ledger's last good read, by ledger name.
+  const shown = new Map<
+    string,
+    { managerSession: string | null; initiatives: readonly Initiative[] }
+  >();
+  const logged = new Set<string>();
+  let watches: FileWatch[] = [];
+  let watchedRoots: readonly string[] = [];
+  let retryTimer: number | null = null;
+  // Bumped by each rescan and by dispose: a program lookup started under an earlier one stops.
+  let scanNumber = 0;
+  let scan: Scan | null = null;
+  let disposed = false;
+
+  const snapshot = (): InitiativesSnapshot => ({
+    ledgers: ledgers.flatMap((entry) => {
+      const read = shown.get(entry.ledger);
+      return isDomain(entry) && read !== undefined
+        ? [{ ledger: entry.ledger, kind: entry.kind, ...read }]
+        : [];
+    }),
+  });
+
+  const publish = () => {
+    deps.changed(snapshot());
+  };
+
+  const logOnce = (line: string, key = line) => {
+    if (!logged.has(key)) {
+      logged.add(key);
+      log(line);
+    }
+  };
+
+  const isListedDomain = (ledger: string): boolean =>
+    ledgers.some((entry) => entry.ledger === ledger && isDomain(entry));
+
+  const run = (current: Scan, args: string[]): Promise<ProcessResult> =>
+    processes.run(current.program.command, [...current.program.args, ...args], {
+      timeoutMs: RUN_TIMEOUT_MS,
+      signal: stopRuns.signal,
+    });
+
+  // Logs `reason`, shows nothing, and scans again a minute later.
+  const showNothingAndRetry = (reason: string) => {
+    logOnce(`${reason}; trying again in a minute`);
+    ledgers = [];
+    if (shown.size > 0) {
+      shown.clear();
+      publish();
+    }
+    retryTimer ??= timers.set(rescan, RETRY_MS);
+  };
+
+  // The list, or why it was not read.
+  const readLedgerList = async (
+    current: Scan,
+  ): Promise<IntakeLedger[] | string> => {
+    let result: ProcessResult;
+    try {
+      result = await run(current, ['ledgers', '--json']);
+    } catch (error) {
+      return `intake ledgers not run: ${errorText(error)}`;
+    }
+    if (result.code !== 0) {
+      return `intake ledgers ${exitText(result)}`;
+    }
+    const read = readLedgers(result.stdout);
+    switch (read.kind) {
+      case 'ok':
+        return read.ledgers;
+      case 'unknownVersion':
+        return `intake ledgers has version ${String(read.version)}`;
+      case 'invalid':
+        return `intake ledgers not read: ${read.reason}`;
+    }
+  };
+
+  // Takes the new list, forgetting the read of each ledger it no longer lists.
+  const takeLedgers = (read: readonly IntakeLedger[]) => {
+    ledgers = read;
+    let dropped = false;
+    for (const ledger of [...shown.keys()]) {
+      if (!isListedDomain(ledger)) {
+        shown.delete(ledger);
+        dropped = true;
+      }
+    }
+    if (dropped) {
+      publish();
+    }
+  };
+
+  // Runs `intake ledgers` and takes its list: opens the watches at a scan's first list, rescans when the ledgers'
+  // roots moved, and shows what the request asked for.
+  const list = async (current: Scan): Promise<void> => {
+    const request = current.next;
+    current.next = { every: false, ledgers: new Set() };
+    current.listing = true;
+    const read = await readLedgerList(current);
+    if (scan !== current) {
+      return;
+    }
+    current.listing = false;
+    if (typeof read === 'string') {
+      showNothingAndRetry(read);
+      return;
+    }
+    const roots = rootsOf(read, paths);
+    if (roots.length === 0) {
+      showNothingAndRetry('intake lists no domain ledger to watch');
+      return;
+    }
+    if (watches.length === 0) {
+      openWatches(current, roots);
+    } else if (!isSameFolders(roots, watchedRoots, paths)) {
+      rescan();
+      return;
+    }
+    const held = new Set(ledgers.filter(isDomain).map((entry) => entry.ledger));
+    takeLedgers(read);
+    for (const { ledger } of read.filter(isDomain)) {
+      const isAsked =
+        request.every || !held.has(ledger) || request.ledgers.has(ledger);
+      if (isAsked) {
+        requestShow(current, ledger);
+      }
+    }
+    if (current.listAgain) {
+      current.listAgain = false;
+      relist(current);
+    }
+  };
+
+  const relist = (
+    current: Scan,
+    ask: { every?: boolean; ledger?: string } = {},
+  ) => {
+    if (scan !== current) {
+      return;
+    }
+    current.next.every ||= ask.every === true;
+    if (ask.ledger !== undefined) {
+      current.next.ledgers.add(ask.ledger);
+    }
+    if (current.listing) {
+      current.listAgain = true;
+      return;
+    }
+    list(current).catch((error: unknown) => {
+      if (scan === current) {
+        showNothingAndRetry(`intake ledgers not watched: ${errorText(error)}`);
+      }
+    });
+  };
+
+  const readShow = async (
+    current: Scan,
+    ledger: string,
+  ): Promise<ShowOutcome> => {
+    const name = `intake show ${ledger}`;
+    let result: ProcessResult;
+    try {
+      result = await run(current, ['show', ledger, '--json']);
+    } catch (error) {
+      return { kind: 'kept', line: `${name} not run: ${errorText(error)}` };
+    }
+    if (result.code === UNKNOWN_LEDGER_EXIT) {
+      return {
+        kind: 'nothing',
+        line: `${name} ${exitText(result)}; showing nothing`,
+        logKey: `${name} exited ${UNKNOWN_LEDGER_EXIT}`,
+      };
+    }
+    if (result.code !== 0) {
+      return { kind: 'kept', line: `${name} ${exitText(result)}` };
+    }
+    const read = readLedgerShow(result.stdout);
+    switch (read.kind) {
+      case 'ok':
+        return {
+          kind: 'read',
+          managerSession: read.managerSession,
+          initiatives: read.initiatives,
+          skipped: read.skipped,
+        };
+      case 'unknownVersion': {
+        const version = String(read.version);
+        const line = `${name} has version ${version}; showing nothing`;
+        return { kind: 'nothing', line, logKey: line };
+      }
+      case 'invalid':
+        return { kind: 'kept', line: `${name} not read: ${read.reason}` };
+    }
+  };
+
+  const applyShow = (ledger: string, outcome: ShowOutcome) => {
+    switch (outcome.kind) {
+      case 'read':
+        for (const reason of outcome.skipped) {
+          logOnce(`intake show ${ledger} skipped an item: ${reason}`);
+        }
+        shown.set(ledger, {
+          managerSession: outcome.managerSession,
+          initiatives: outcome.initiatives,
+        });
+        publish();
+        return;
+      case 'nothing':
+        logOnce(outcome.line, outcome.logKey);
+        if (shown.delete(ledger)) {
+          publish();
+        }
+        return;
+      case 'kept':
+        logOnce(outcome.line);
+        return;
+    }
+  };
+
+  // Runs `intake show` for the ledger, or, while one runs for it, once more after that one.
+  const requestShow = (current: Scan, ledger: string) => {
+    if (current.showing.has(ledger)) {
+      current.showing.set(ledger, true);
+      return;
+    }
+    current.showing.set(ledger, false);
+    void showLedger(current, ledger);
+  };
+
+  const showLedger = async (current: Scan, ledger: string) => {
+    const outcome = await readShow(current, ledger);
+    if (scan !== current) {
+      return;
+    }
+    const runsAgain = current.showing.get(ledger) === true;
+    current.showing.delete(ledger);
+    if (isListedDomain(ledger)) {
+      applyShow(ledger, outcome);
+    }
+    if (runsAgain) {
+      requestShow(current, ledger);
+    }
+  };
+
+  const onChange = (current: Scan, root: string, changedPath: string) => {
+    const segments = changedPath.split('/');
+    const folder = segments[0];
+    if (scan !== current || folder === '') {
+      return;
+    }
+    const entry = ledgers.find((each) =>
+      paths.samePath(paths.parent(each.path), paths.join(root, folder)),
+    );
+    if (entry === undefined) {
+      relist(current);
+    } else if (segments.length === 1) {
+      relist(current, { ledger: entry.ledger });
+    } else if (isDomain(entry)) {
+      requestShow(current, entry.ledger);
+    }
+  };
+
+  const openWatches = (current: Scan, roots: readonly string[]) => {
+    watchedRoots = roots;
+    for (const root of roots) {
+      watches.push(
+        files.watch(root, (changed) => onChange(current, root, changed), {
+          recursive: true,
+          onError: () => rescan(),
+          onMissed: () => relist(current, { every: true }),
+        }),
+      );
+    }
+  };
+
+  // Closes the watches, clears the minute's retry and drops every run in flight.
+  const stop = () => {
+    scanNumber++;
+    scan = null;
+    for (const watch of watches) {
+      watch.dispose();
+    }
+    watches = [];
+    watchedRoots = [];
+    if (retryTimer !== null) {
+      timers.clear(retryTimer);
+      retryTimer = null;
+    }
+  };
+
+  const start = async (number: number) => {
+    const program = await processes.resolveProgram('intake');
+    if (number !== scanNumber) {
+      return;
+    }
+    if (program === null) {
+      showNothingAndRetry(programNotFoundMessage('intake'));
+      return;
+    }
+    const current: Scan = {
+      program,
+      listing: false,
+      listAgain: false,
+      next: { every: true, ledgers: new Set() },
+      showing: new Map(),
+    };
+    scan = current;
+    await list(current);
+  };
+
+  function rescan() {
+    if (disposed) {
+      return;
+    }
+    stop();
+    const number = scanNumber;
+    start(number).catch((error: unknown) => {
+      if (number === scanNumber) {
+        showNothingAndRetry(`intake ledgers not watched: ${errorText(error)}`);
+      }
+    });
+  }
+
+  rescan();
+
+  return {
+    snapshot,
+    rescan,
+    dispose() {
+      disposed = true;
+      stop();
+      stopRuns.abort();
+    },
+  };
+}
+
+// Each tagged manager row's initiatives by row id: the domain ledger whose manager session equals the row's title
+// (its editable title, else its label), taken only by the first manager row in `rows`' order with that title; `[]`
+// when no ledger matches. A row `managers` does not tag gets no key.
+export function initiativesByRow(
+  snapshot: InitiativesSnapshot,
+  managers: ManagersState,
+  rows: readonly SessionRow[],
+): Record<string, readonly Initiative[]> {
+  const byRow: Record<string, readonly Initiative[]> = {};
+  const titlesTaken = new Set<string>();
+  for (const row of rows) {
+    if (!Object.hasOwn(managers.managers, row.sessionId)) {
+      continue;
+    }
+    const title = editableTitle(row.titles) || row.label;
+    byRow[row.sessionId] = titlesTaken.has(title)
+      ? []
+      : initiativesOf(snapshot, title);
+    titlesTaken.add(title);
+  }
+  return byRow;
+}
+
+// The items of the first domain ledger whose manager session is `title`; `[]` when none is.
+function initiativesOf(
+  snapshot: InitiativesSnapshot,
+  title: string,
+): readonly Initiative[] {
+  for (const each of snapshot.ledgers) {
+    if (isDomain(each) && each.managerSession === title) {
+      return each.initiatives;
+    }
+  }
+  return [];
+}
+
+// Writes `byRow` to the slot: deletes each key it no longer holds and sets each one whose value changed.
+export function writeInitiatives(
+  slot: KeyedSlotWriter<readonly Initiative[]>,
+  byRow: Record<string, readonly Initiative[]>,
+): void {
+  for (const rowId of slot.all().keys()) {
+    if (!Object.hasOwn(byRow, rowId)) {
+      slot.delete(rowId);
+    }
+  }
+  for (const [rowId, initiatives] of Object.entries(byRow)) {
+    const held = slot.get(rowId);
+    if (held === undefined || !isSameJson(held, initiatives)) {
+      slot.set(rowId, initiatives);
+    }
+  }
+}
+
+function isDomain(entry: { kind: string }): boolean {
+  return entry.kind === DOMAIN_LEDGER;
+}
+
+// Each distinct folder holding a domain ledger's folder, in the ledgers' order.
+function rootsOf(
+  ledgers: readonly IntakeLedger[],
+  paths: Pick<Paths, 'parent' | 'samePath'>,
+): string[] {
+  const roots: string[] = [];
+  for (const entry of ledgers.filter(isDomain)) {
+    const root = paths.parent(paths.parent(entry.path));
+    if (!roots.some((each) => paths.samePath(each, root))) {
+      roots.push(root);
+    }
+  }
+  return roots;
+}
+
+function isSameFolders(
+  a: readonly string[],
+  b: readonly string[],
+  paths: Pick<Paths, 'samePath'>,
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every((folder, index) => paths.samePath(folder, b[index]))
+  );
+}
+
+// `timed out`, or `exited <code>` with the last stderr line, which carries a failed program's cause.
+function exitText(result: ProcessResult): string {
+  if (result.timedOut) {
+    return 'timed out';
+  }
+  const cause = lastNonEmptyLine(result.stderr);
+  return cause === null
+    ? `exited ${result.code}`
+    : `exited ${result.code}: ${cause}`;
+}

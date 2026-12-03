@@ -1,6 +1,7 @@
 import type {
   AgentFormAnsweredBy,
   AgentFormOpenContext,
+  AgentFormPayloadContext,
   AgentFormType,
 } from '../../contracts/agent-forms';
 import { isJsonObject, isStringArray } from '../json';
@@ -31,6 +32,11 @@ export interface TestPayload {
   blockingHeading?: string | null;
   // Present only on answers the reviewer gave.
   answeredBy?: 'reviewer';
+  // From the payload context, on every payload that names a form.
+  formId?: string;
+  finishedWaiting?: number;
+  // Set only by a test type that reports its submit message posted.
+  messagePosted?: boolean;
 }
 
 export function testFormError(message: string): Error {
@@ -60,11 +66,14 @@ function testPayload(
   outcome: string,
   body: TestBody,
   answeredBy: AgentFormAnsweredBy,
+  context: AgentFormPayloadContext,
 ): TestPayload {
   const payload: TestPayload = {
     outcome,
     heading: form.heading,
     note: body.note,
+    formId: context.formId,
+    finishedWaiting: context.finishedWaiting,
   };
   return answeredBy === 'reviewer' ? { ...payload, answeredBy } : payload;
 }
@@ -73,6 +82,7 @@ export const TEST_FORM_TYPE: AgentFormType<TestForm, TestBody, TestPayload> = {
   openTool: 'open_form',
   collectTool: 'collect_last_form',
   noun: 'form',
+  takesRoundIds: true,
   // The prefix shows a test that the shared code words an args error with
   // this text, not the error's message.
   argsErrorText: (error) =>
@@ -98,10 +108,17 @@ export const TEST_FORM_TYPE: AgentFormType<TestForm, TestBody, TestPayload> = {
     ...saved,
     note: finished ? `finished: ${saved.note}` : saved.note,
   }),
-  payload: (form, outcome, body, _messagePosted, answeredBy) =>
-    testPayload(form, outcome, body, answeredBy),
-  handedBackPayload: (form, outcome, body, _messagePosted, answeredBy) => ({
-    ...testPayload(form, outcome, body, answeredBy),
+  payload: (form, outcome, body, _messagePosted, answeredBy, context) =>
+    testPayload(form, outcome, body, answeredBy, context),
+  handedBackPayload: (
+    form,
+    outcome,
+    body,
+    _messagePosted,
+    answeredBy,
+    context,
+  ) => ({
+    ...testPayload(form, outcome, body, answeredBy, context),
     earlier_heading: form.heading,
   }),
   noFormPayload: () => ({ outcome: 'no_form', heading: '', note: '' }),

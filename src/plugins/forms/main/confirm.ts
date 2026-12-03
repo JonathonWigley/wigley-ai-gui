@@ -72,12 +72,11 @@ export function confirmAllowed(
   );
 }
 
-// Opens the confirm round in `session`, as an aside call, until it returns
-// this round's own answer, re-sending the same args after a draft or another
-// round's answers, and never collecting. A round of the agent's it meets
-// finished stays for the agent's next collect. Resolves false once `signal`
-// aborts, an Allow that lands after the abort included; rejects with the
-// open's error when the open fails unaborted (the session ended).
+// Opens the confirm round in `session` until it returns this round's own
+// answer, re-sending the same args after a draft or another round's answers,
+// and never collecting. Resolves false once `signal` aborts, an Allow that
+// lands after the abort included; rejects with the open's error when the open
+// fails unaborted (the session ended).
 export async function askConfirm(
   session: FormsSession,
   request: ConfirmRequest,
@@ -89,7 +88,7 @@ export async function askConfirm(
   while (!signal.aborted) {
     let payload: AnswersPayload;
     try {
-      payload = await session.open(args, toolUseId, signal, { aside: true });
+      payload = await session.open(args, toolUseId, signal);
     } catch (error) {
       if (signal.aborted) {
         return false;

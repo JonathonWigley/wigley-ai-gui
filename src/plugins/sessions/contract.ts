@@ -651,10 +651,18 @@ export interface SessionsPlace {
 // changes between those draws redraws into its wrapper itself. A row part's
 // `tooltip` joins the row's tooltip, null adding nothing; it is read at each
 // row draw and each time the pointer enters the row, so a change needs no
-// redraw.
+// redraw. A slim row (`SidebarSection.nestedLine`) builds no row part's
+// `build`; it builds each row part's `slimBuild` instead, on its title line
+// after the tags, under `build`'s rules for a throw and the dispose, a part
+// with none drawing nothing there; `drawSlimParts` builds the same on another
+// plugin's surface. A brief row (`SidebarSection.briefTopRows`) builds no row
+// part's `build` or `slimBuild`; it builds each part's `briefBuild` in its
+// foot instead, under the same rules, a part with none drawing nothing there.
 export interface SessionPart {
   id: string;
   build(parent: HTMLElement, sessionId: string): { dispose?(): void };
+  slimBuild?(parent: HTMLElement, sessionId: string): { dispose?(): void };
+  briefBuild?(parent: HTMLElement, sessionId: string): { dispose?(): void };
   tooltip?(sessionId: string): string | null;
 }
 
@@ -671,11 +679,16 @@ export interface SidebarSection {
   parentOf?(row: SessionRow): string | null;
   header?: SectionPart; // drawn at the header's end
   // Set, the section's nested rows draw slim: two lines and no card, the
-  // first the row's state dot, title, tags and a Tag for an activity that
-  // needs the user, the second this part, built for the row; no other
-  // plugin's row part draws on a slim row. Left out, nested rows draw as every
-  // other row.
+  // first the row's state dot, title, tags, each row part's `slimBuild` and a
+  // Tag for an activity that needs the user, the second this part, built for
+  // the row; no row part's `build` draws on a slim row. Left out, nested rows
+  // draw as every other row.
   nestedLine?: SessionPart;
+  // Set, the section's top rows draw brief: a card whose title line holds
+  // only the row's title, its tags and a Tag for an activity that needs the
+  // user, over a foot holding only the row parts' `briefBuild`s. Left out,
+  // top rows draw as every other row; nested rows are never brief.
+  briefTopRows?: true;
 }
 
 // What a section draws at its header's end: `build` draws into `parent`, its
@@ -800,6 +813,11 @@ export interface SessionsPageExports {
   // another plugin's short title.
   cutToTitleLimit(text: string): string;
   addRowPart(part: SessionPart): Disposable;
+  // Draws each row part's `slimBuild` for the session into `parent`, in the
+  // parts' order, as a slim row's title line does, a snapshot of the row parts
+  // added at the draw: a part added or disposed later does not reach it. The
+  // `Disposable` runs every build's dispose.
+  drawSlimParts(parent: HTMLElement, sessionId: string): Disposable;
   addBarPart(part: SessionPart): Disposable;
   addSection(section: SidebarSection): Disposable;
   showOnly(sectionId: string): Disposable;
@@ -852,6 +870,34 @@ export const sessionsActivitySlot: KeyedSlotKey<
   'page',
   'sessions'
 > = { id: 'sessions.activity', process: 'page', kind: 'keyed' };
+
+// Whether the side bar draws a row with Needs you: its activity needs the user
+// (tone `attention` or emphasis `urgent`), else, with no activity, the row is
+// marked.
+export function rowNeedsYou(
+  activity: { readonly tone: string; readonly emphasis?: string | null } | null,
+  marked: boolean,
+): boolean {
+  if (activity === null) {
+    return marked;
+  }
+  return activity.tone === 'attention' || activity.emphasis === 'urgent';
+}
+
+// The activity a row shows of `sources` in last-set order, as
+// `sessionsActivitySlot` holds them: the highest rank, the later source winning
+// a tie; null with no source.
+export function topActivity(
+  sources: readonly RowActivitySource[],
+): RowActivity | null {
+  let top: RowActivity | null = null;
+  for (const { activity } of sources) {
+    if (top === null || activity.rank >= top.rank) {
+      top = activity;
+    }
+  }
+  return top;
+}
 
 // Each session's place, by the session id, written on each change to its tabs,
 // their selection or which of its popups are hidden; a row leaving deletes its

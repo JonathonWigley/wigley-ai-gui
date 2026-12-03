@@ -12,5 +12,6 @@ export function presentedRoundOf(
     label: form.label,
     round: form.form,
     draft: form.draft,
+    ...(form.leads === true ? { leads: form.leads } : {}),
   };
 }

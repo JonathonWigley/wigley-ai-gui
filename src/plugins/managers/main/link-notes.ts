@@ -1,20 +1,17 @@
-import type { Disposable } from '../../../contracts/disposable';
 import type { PluginLog } from '../../../contracts/log';
+import { errorText } from '../../../shared/error-text';
 import type { ChatMainExports } from '../../chat/contract';
 import type { ManagersState } from '../contract';
-import { sendIntoTurnOrSend } from './send-into-turn-or-send';
 import { releaseLine, workerNote } from './worker-note';
 
 export interface LinkNotesDeps {
-  chat: Pick<ChatMainExports, 'send' | 'sendIntoTurn'>;
-  // The real state, read at a resting worker's turn start.
+  chat: Pick<ChatMainExports, 'sendIntoTurn' | 'addSendPrefix'>;
+  // The real state, read when a write asks for a worker's owed note.
   state(): ManagersState;
   // Whether a turn runs on the row now: false for a resting worker and for an idle one whose process runs.
   turnRuns(rowId: string): boolean;
   // The row's title, asked before the change commits, so a manager that ends keeps its name.
   title(rowId: string): string;
-  // Calls `listener` with the row of each turn that starts, until the handle is disposed.
-  onTurnStarted(listener: (rowId: string) => void): Disposable;
   log: PluginLog;
 }
 
@@ -29,15 +26,30 @@ function managerOf(state: ManagersState, rowId: string): string | null {
   return Object.hasOwn(state.workers, rowId) ? state.workers[rowId] : null;
 }
 
+function generationOf(
+  generations: ReadonlyMap<string, number>,
+  rowId: string,
+): number {
+  return generations.get(rowId) ?? 0;
+}
+
+function raiseGeneration(
+  generations: Map<string, number>,
+  rowId: string,
+): void {
+  generations.set(rowId, generationOf(generations, rowId) + 1);
+}
+
 // Tells each worker of a change to its link once: the new manager's note on a new link or a move, the old manager's
 // release line on a dropped link, and the note again when its manager's rules changed. A worker whose turn runs gets
-// it into that turn at once, worked out from what it was last told: the state before the change, or what a spell
-// without a turn left it owed against. A worker with no turn running, resting or idle with its process up, gets it at
-// its next turn start, never as a new message that would wake it and send its stop report to the manager; a resume
-// keeps the system prompt of the conversation's first request. It is worked out from what it was last told against
-// the state then, so a worker whose link went back to what it was told hears nothing. Sends by `sendIntoTurn`, else
-// `send`. The row `quietRowId` hears nothing of the change: a launch's row, whose start carried the note, or a closed
-// row. `forget` drops what a closed row is owed. `dispose` stops hearing turn starts.
+// it into that turn at once by `sendIntoTurn`, worked out from what it was last told: the state before the change, or
+// what it was still owed against. A worker with no turn running, resting or idle with its process up, and one whose
+// running turn did not take the note, is owed it instead: the note leads the worker's next turn-starting message
+// through chat's send prefix, never a message of its own that would wake it and send its stop report to the manager.
+// It is worked out at that write from what the worker was last told against the state then, so a worker whose link
+// went back to what it was told hears nothing. The row `quietRowId` hears nothing of the change: a launch's row, whose
+// start carried the note, or a closed row. `forget` drops what a row is owed: a closed row, or a cleared one whose
+// fresh process carried the note. `dispose` removes the send prefix reader.
 export function createLinkNotes(deps: LinkNotesDeps): {
   changed(
     before: ManagersState,
@@ -48,9 +60,14 @@ export function createLinkNotes(deps: LinkNotesDeps): {
   dispose(): void;
 } {
   const { chat, log } = deps;
-  // Row id → what a worker with no turn was last told, null for no link, while it is owed a message at its next turn
-  // start.
+  // Row id → what a worker owed a note was last told, null for no link, until a write delivers the note.
   const pending = new Map<string, Told | null>();
+  // Row id → raised by each change that gives the worker a newer note and by each forget: a `sendIntoTurn` that
+  // settles untaken re-owes its note only while the generation it began at holds.
+  const noteGenerations = new Map<string, number>();
+  // Row id → raised by each forget: a note that returns to the box is owed again only while the generation it was
+  // read at holds.
+  const forgetGenerations = new Map<string, number>();
 
   // What `state` links the worker to, as it would be told; null for no link.
   const toldOf = (state: ManagersState, workerId: string): Told | null => {
@@ -90,11 +107,32 @@ export function createLinkNotes(deps: LinkNotesDeps): {
     });
   };
 
-  const sendNote = (workerId: string, text: string): void => {
+  // Writes `text` into the worker's running turn; a turn that does not take it leaves the worker owed against `told`,
+  // unless a newer note or a forget came while the write was unsettled.
+  const sendIntoTurn = (
+    workerId: string,
+    told: Told | null,
+    text: string,
+  ): void => {
     const workerTitle = deps.title(workerId);
-    log(`link note: ${workerTitle}`);
-    sendIntoTurnOrSend(chat, workerId, text, (reason) =>
-      log(`link note not sent to ${workerTitle}: ${reason}`),
+    const generationAtSend = generationOf(noteGenerations, workerId);
+    const oweUnlessSuperseded = (): void => {
+      if (generationOf(noteGenerations, workerId) === generationAtSend) {
+        pending.set(workerId, told);
+      }
+    };
+    chat.sendIntoTurn(workerId, { text, images: [] }).then(
+      (joined) => {
+        if (joined) {
+          log(`link note: ${workerTitle}`);
+          return;
+        }
+        oweUnlessSuperseded();
+      },
+      (error: unknown) => {
+        log(`link note not sent to ${workerTitle}: ${errorText(error)}`);
+        oweUnlessSuperseded();
+      },
     );
   };
 
@@ -113,21 +151,37 @@ export function createLinkNotes(deps: LinkNotesDeps): {
     const told = lastTold(before, workerId);
     if (messageOf(told, after, workerId) === null) {
       pending.delete(workerId);
-    } else {
-      pending.set(workerId, told);
-    }
-  };
-
-  const turnsHeard = deps.onTurnStarted((rowId) => {
-    if (!pending.has(rowId)) {
       return;
     }
-    const told = pending.get(rowId) ?? null;
-    pending.delete(rowId);
-    const text = messageOf(told, deps.state(), rowId);
-    if (text !== null) {
-      sendNote(rowId, text);
+    pending.set(workerId, told);
+    raiseGeneration(noteGenerations, workerId);
+  };
+
+  const prefixes = chat.addSendPrefix(({ rowId }) => {
+    if (!pending.has(rowId)) {
+      return null;
     }
+    const told = pending.get(rowId) ?? null;
+    const text = messageOf(told, deps.state(), rowId);
+    if (text === null) {
+      pending.delete(rowId);
+      return null;
+    }
+    const forgetGenerationAtRead = generationOf(forgetGenerations, rowId);
+    return {
+      text,
+      delivered() {
+        pending.delete(rowId);
+        log(`link note: ${deps.title(rowId)}`);
+      },
+      returned() {
+        const isForgottenSinceRead =
+          generationOf(forgetGenerations, rowId) !== forgetGenerationAtRead;
+        if (!isForgottenSinceRead) {
+          pending.set(rowId, told);
+        }
+      },
+    };
   });
 
   return {
@@ -148,15 +202,18 @@ export function createLinkNotes(deps: LinkNotesDeps): {
         pending.delete(workerId);
         const text = messageOf(told, after, workerId);
         if (text !== null) {
-          sendNote(workerId, text);
+          raiseGeneration(noteGenerations, workerId);
+          sendIntoTurn(workerId, told, text);
         }
       }
     },
     forget(rowId) {
       pending.delete(rowId);
+      raiseGeneration(noteGenerations, rowId);
+      raiseGeneration(forgetGenerations, rowId);
     },
     dispose() {
-      turnsHeard.dispose();
+      prefixes.dispose();
     },
   };
 }

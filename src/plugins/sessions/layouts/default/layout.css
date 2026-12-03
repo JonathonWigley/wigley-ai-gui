@@ -295,6 +295,16 @@
   height: 0;
 }
 
+/* A brief card's foot lines up with its title, after the fold chevron's
+   column, and its third line sits a step further from the second. */
+.session-row--brief.session-row--foldable > .session-row-foot {
+  grid-column: 2 / -1;
+}
+
+.session-row--brief > .session-row-foot > .session-row-parts::before {
+  height: var(--wg-space-2);
+}
+
 .ui-row.session-row:not(.is-selected) {
   background: var(--wg-card-background);
 }
@@ -482,6 +492,20 @@
 
 .session-row--slim > .ui-row-trailing {
   grid-column: 3;
+}
+
+/* Other plugins' slim parts (the workflow chip) sit in a slim row's trailing
+   cell, between the tags and a Needs you Tag; a part with nothing to draw
+   gives its room back. */
+.session-row-slim-parts {
+  display: flex;
+  align-items: center;
+  gap: var(--wg-space-1);
+}
+
+.session-row-slim-part:empty,
+.session-row-slim-parts:not(:has(.session-row-slim-part:not(:empty))) {
+  display: none;
 }
 
 /* A slim row's second line: faint metadata on one line, ellipsized. */

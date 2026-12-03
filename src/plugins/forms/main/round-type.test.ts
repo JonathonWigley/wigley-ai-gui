@@ -236,7 +236,10 @@ describe('roundType', () => {
     {
       case: "the reviewer's answers",
       payload: (round: Round, body: FormBody) =>
-        roundType.payload(round, 'submitted', body, false, 'reviewer'),
+        roundType.payload(round, 'submitted', body, false, 'reviewer', {
+          formId: 'round-1',
+          finishedWaiting: 0,
+        }),
       answeredBy: 'reviewer',
       handedBack: false,
     },
@@ -249,6 +252,7 @@ describe('roundType', () => {
           body,
           false,
           'reviewer',
+          { formId: 'round-1', finishedWaiting: 0 },
         ),
       answeredBy: 'reviewer',
       handedBack: true,
@@ -256,7 +260,10 @@ describe('roundType', () => {
     {
       case: "the user's answers",
       payload: (round: Round, body: FormBody) =>
-        roundType.payload(round, 'submitted', body, false, 'user'),
+        roundType.payload(round, 'submitted', body, false, 'user', {
+          formId: 'round-1',
+          finishedWaiting: 0,
+        }),
       answeredBy: undefined,
       handedBack: false,
     },
@@ -280,6 +287,32 @@ describe('roundType', () => {
       expect(result.earlier_heading !== undefined).toBe(handedBack);
     },
   );
+
+  // Breaks if a saved partial draft leaks into a result that claims no
+  // answers.
+  it('payload_OutcomeOpen_ReturnsNoAnswersWhateverTheDraftHolds', () => {
+    const round = parseRound(BUILT_IN_KINDS, NAMING_ARGS);
+    const body: FormBody = {
+      note: 'half done',
+      answers: [answer({ choice: 2 })],
+      finding_answers: [],
+      notice_comments: [],
+    };
+
+    const payload = roundType.payload(round, 'open', body, false, 'user', {
+      formId: 'round-1',
+      finishedWaiting: 0,
+    });
+
+    expect(payload).toMatchObject({
+      outcome: 'open',
+      round_id: 'round-1',
+      answers: [],
+      findings: [],
+      notices: [],
+    });
+    expect(payload).not.toHaveProperty('note');
+  });
 
   it('notShownPayload names the blocking round', () => {
     const payload = roundType.notShownPayload(
@@ -396,8 +429,9 @@ describe('open', () => {
   });
 });
 
-// A wake that records each message and each send ahead of the answers, and
-// holds each such send until `release` says whether the agent queued it.
+// A wake that records each message, reporting each wake heard, and each send
+// ahead of the answers, holding each such send until `release` says whether
+// the agent queued it.
 function recordingWake() {
   const sentAhead: [string, string][] = [];
   const unheard: [string, string][] = [];
@@ -405,6 +439,7 @@ function recordingWake() {
   const wake: AgentFormWake = {
     formFinishedUnheard: (sessionId, text) => {
       unheard.push([sessionId, text]);
+      return Promise.resolve(true);
     },
     sendBeforeAnswers: (sessionId, text) => {
       sentAhead.push([sessionId, text]);
@@ -542,7 +577,7 @@ describe('approval message on submit', () => {
     },
   );
 
-  it('sends no approval when no call waits on the round, and its collect says none was posted', async () => {
+  it('posts the approval in the wake when no call waits on the round, and its collect says it was posted', async () => {
     const recorded = recordingWake();
     const session = startSession({}, recorded.wake);
     const pending = session.open(APPROVAL_ARGS, null, live());
@@ -550,12 +585,14 @@ describe('approval message on submit', () => {
     await pending;
 
     presenter.submit(presenter.latest().formId, twoAnswers({ choice: 1 }));
-    const collected = await session.collect(false, live());
+    const collected = await session.collect(false, null, live());
 
     expect(recorded.sentAhead).toEqual([]);
     expect(recorded.unheard).toHaveLength(1);
-    expect(recorded.unheard[0][1]).not.toContain('Approved in form');
-    expect(collected.answers[0]).toMatchObject({ approval_posted: false });
+    expect(recorded.unheard[0][1]).toContain(
+      `Approved in form: ${PUSH_ACTION}`,
+    );
+    expect(collected.answers[0]).toMatchObject({ approval_posted: true });
   });
 });
 
@@ -629,7 +666,7 @@ describe('layouts a round names', () => {
   it('returns the answers of a saved round whose layout left the folder', async () => {
     saveEarlier({ ...NAMING_ARGS, layout: 'gone' }, 'submitted', HALF_BODY);
 
-    const payload = await startSession().collect(true, live());
+    const payload = await startSession().collect(true, null, live());
 
     expect(payload.outcome).toBe('submitted');
   });
@@ -654,7 +691,7 @@ describe('saved rounds from an earlier app run', () => {
     store.finish(record, 'submitted', HALF_BODY);
     const session = startSession();
 
-    const failed = session.collect(true, live());
+    const failed = session.collect(true, null, live());
 
     await expect(failed).rejects.toThrow('Old review');
     await expect(failed).rejects.toThrow(`${record.id}.json`);

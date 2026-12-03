@@ -44,7 +44,12 @@ describe('workflow kit badge', () => {
   beforeEach(() => installFakeDom(vi.stubGlobal));
   afterEach(() => vi.unstubAllGlobals());
 
-  it('badge_BadgeColor_SetsTheBadgeColour', () => {
+  // Breaks if the badge drops the drawing plugin's colour, or a nested run's
+  // colour the layout passes.
+  it.each([
+    { case: 'no colour', color: undefined, shown: 'var(--wg-status-info)' },
+    { case: 'a colour', color: 'var(--run)', shown: 'var(--run)' },
+  ])('badge_BadgeColor_SetsTheBadgeColour: $case', ({ color, shown }) => {
     const { kit } = testWorkflowKit(
       KIT_MANIFEST,
       0,
@@ -53,10 +58,10 @@ describe('workflow kit badge', () => {
     );
     const parent = new FakeElement('div');
 
-    kit.badge(asHtml(parent), 'S', 'Small');
+    kit.badge(asHtml(parent), 'S', 'Small', color);
 
     const [badge] = findAll(parent, 'workflow-badge');
-    expect(badge.style['--workflow-badge-color']).toBe('var(--wg-status-info)');
+    expect(badge.style['--workflow-badge-color']).toBe(shown);
   });
 });
 

@@ -10,13 +10,14 @@ import {
   type ReorderDrop,
 } from '../../../shared/page/ui/drag-reorder';
 import { rowAction } from '../../../shared/page/ui/row';
-import type {
-  RowActivity,
-  RowTag,
-  SessionPart,
-  SessionRow,
-  SessionsState,
-  SidebarSection,
+import {
+  type RowActivity,
+  type RowTag,
+  rowNeedsYou,
+  type SessionPart,
+  type SessionRow,
+  type SessionsState,
+  type SidebarSection,
 } from '../contract';
 import type {
   ActivityInput,
@@ -142,7 +143,10 @@ const SECTION_TEXT: Record<SectionKind, { label: string; dropHint: string }> = {
 // then a `section` per other registered section that claimed a row. A
 // registered section holds its `row`s directly, with its header part, a nested
 // row after its parent and a folded parent's nested rows left out; a nested
-// row of a section with a `nestedLine` draws slim, over that line. The rows box carries
+// row of a section with a `nestedLine` draws slim, with the row parts'
+// `slimBuild`s and over that line, and a top row of a section with
+// `briefTopRows` draws brief, with only the row parts' `briefBuild`s under its
+// title line. The rows box carries
 // `has-favorites` while Favorites holds a group, and `is-reordering` while a
 // group header drags; it takes focus by script alone (`tabIndex` -1) while the
 // list holds the keys, drawing no outline of its own. The view keeps each row's
@@ -265,6 +269,7 @@ export function mountSidebarView(
           null,
           GROUP_ROW_NEST,
           null,
+          false,
           events,
           promptOf(cursor, session, isFavorite, null),
           harnesses,
@@ -341,6 +346,7 @@ export function mountSidebarView(
           section.id,
           nest,
           nest.depth > 0 ? (section.nestedLine ?? null) : null,
+          nest.depth === 0 && section.briefTopRows === true,
           events,
           promptOf(
             cursor,
@@ -463,6 +469,7 @@ function drawRow(
   section: string | null,
   { depth, fold }: RowNest,
   line: SessionPart | null,
+  brief: boolean,
   events: Pick<SidebarEvents, 'activate' | 'toggleFold'>,
   {
     isPrompted,
@@ -479,6 +486,7 @@ function drawRow(
       harness: harnessInput(harnesses(), session.harness),
       marked: session.marked && !isSelected,
       activity: activityInput(activity),
+      needsYou: rowNeedsYou(activity, session.marked && !isSelected),
       onScreen,
       section,
       depth,
@@ -487,6 +495,7 @@ function drawRow(
       isPrompted,
       prompt,
       slim: line !== null,
+      brief,
     },
     line,
   );

@@ -1,5 +1,6 @@
 import type {
   AgentFormOpenContext,
+  AgentFormPayloadContext,
   AgentFormType,
 } from '../../../contracts/agent-forms';
 import type { Clock } from '../../../contracts/ambient';
@@ -42,6 +43,7 @@ import {
   handedBackResult,
   noRoundResult,
   notShownResult,
+  openResult,
   parseRound,
   readFormBody,
   requireKnownLayouts,
@@ -80,8 +82,8 @@ function savedHeading(args: unknown): string | null {
 
 // Forms' review round over the registered kinds as an agent form type, the
 // round logic's results worded by the MCP wording: `ROUND_OPEN_TOOL` opens one
-// and `ROUND_COLLECT_TOOL` collects it. Each member reads `kinds()` when
-// called.
+// and `ROUND_COLLECT_TOOL` collects it, each payload that names a saved form
+// carrying its `round_id`. Each member reads `kinds()` when called.
 export function createRoundType(
   kinds: () => readonly MainItemKind[],
 ): AgentFormType<Round, FormBody, AnswersPayload> {
@@ -89,6 +91,7 @@ export function createRoundType(
     openTool: ROUND_OPEN_TOOL,
     collectTool: ROUND_COLLECT_TOOL,
     noun: 'form',
+    takesRoundIds: true,
     argsErrorText: (error) => {
       const roundError = roundErrorOf(error);
       return roundError === null ? null : roundErrorText(kinds(), roundError);
@@ -100,12 +103,29 @@ export function createRoundType(
     readBody: (round, raw) => readFormBody(kinds(), round, raw),
     prefill: (_round, saved, finished) =>
       prefillDraft(kinds(), saved, finished),
-    payload: (round, outcome, body, messagePosted, answeredBy) =>
+    payload: (round, outcome, body, messagePosted, answeredBy, context) =>
       roundPayload(
         kinds(),
-        answersResult(kinds(), round, outcome, body, messagePosted, answeredBy),
+        outcome === 'open'
+          ? openResult(kinds(), round)
+          : answersResult(
+              kinds(),
+              round,
+              outcome,
+              body,
+              messagePosted,
+              answeredBy,
+            ),
+        context,
       ),
-    handedBackPayload: (round, outcome, body, messagePosted, answeredBy) =>
+    handedBackPayload: (
+      round,
+      outcome,
+      body,
+      messagePosted,
+      answeredBy,
+      context,
+    ) =>
       roundPayload(
         kinds(),
         handedBackResult(
@@ -116,10 +136,15 @@ export function createRoundType(
           messagePosted,
           answeredBy,
         ),
+        context,
       ),
-    noFormPayload: () => roundPayload(kinds(), noRoundResult(kinds())),
+    noFormPayload: () => roundPayload(kinds(), noRoundResult(kinds()), null),
     notShownPayload: (round, blockingHeading) =>
-      roundPayload(kinds(), notShownResult(kinds(), round, blockingHeading)),
+      roundPayload(
+        kinds(),
+        notShownResult(kinds(), round, blockingHeading),
+        null,
+      ),
     submitMessage: (round, body) => approvalMessage(kinds(), round, body),
   };
 }
@@ -129,10 +154,12 @@ export function autoAnsweredPayload(
   kinds: readonly MainItemKind[],
   round: Round,
   body: FormBody,
+  context: AgentFormPayloadContext,
 ): AnswersPayload {
   return roundPayload(
     kinds,
     answersResult(kinds, round, 'auto_answered', body, false, 'user'),
+    context,
   );
 }
 
@@ -559,7 +586,8 @@ export function withKnownLayouts(
           }
           return session.open(args, toolUseId, signal, options);
         },
-        collect: (wait, signal) => session.collect(wait, signal),
+        collect: (wait, roundId, signal) =>
+          session.collect(wait, roundId, signal),
         end: () => session.end(),
       };
     },

@@ -1,9 +1,11 @@
+import type { Disposable } from '../../../contracts/disposable';
 import type {
   MainApi,
   MainPart,
   QualifiedEvents,
 } from '../../../contracts/plugin';
 import { errorText } from '../../../shared/error-text';
+import { isSameJson } from '../../../shared/json';
 import { createSerialQueue } from '../../../shared/serial-queue';
 import { agentCommandsMainKey } from '../../agent-commands/contract';
 import {
@@ -13,35 +15,53 @@ import {
   chatMainKey,
   chatSessionSlot,
 } from '../../chat/contract';
-import { formsHeldSlot } from '../../forms/contract';
+import { formsHeldSlot, formsMainKey } from '../../forms/contract';
 import {
   editableTitle,
+  NEEDS_YOU_ACTIVITY,
   type SessionRow,
   type SessionsMainEvents,
+  sessionsActivitySlot,
   sessionsMainKey,
   sessionsRowsSlot,
+  topActivity,
 } from '../../sessions/contract';
 import {
+  type FlowBase,
   workflowDeclaredSlot,
   workflowFlowsSlot,
+  workflowMainKey,
 } from '../../workflow/contract';
 import {
   EMPTY_MANAGERS_STATE,
+  type Initiative,
   type ManagersChannel,
   type ManagersMainEvents,
   type ManagersReleased,
   type ManagersState,
+  type ManagerNotification,
   type ManagersWorkerClosed,
+  managersInitiativesSlot,
+  managersNotificationsSlot,
   managersStateSlot,
+  reviewsHeldRound,
 } from '../contract';
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import { managersManifest } from '../manifest';
 import { closeExemption } from './close-exemption';
 import { registerDemoSteps } from './demo-steps';
+import { addDriveActions } from './drive-actions';
 import { createManagerHooks } from './hooks';
+import {
+  createInitiativesWatch,
+  type InitiativesSnapshot,
+  initiativesByRow,
+  writeInitiatives,
+} from './initiatives-watch';
 import { createLinkNotes } from './link-notes';
 import { makeExemption } from './make-exemption';
 import { createManagerControls } from './manager-controls';
+import { managerBase } from './manager-flow';
 import {
   attach,
   keepRows,
@@ -56,7 +76,13 @@ import {
   toggleManager,
   workerCount,
 } from './managers-state';
-import { createManagersStore } from './managers-store';
+import {
+  createManagersStore,
+  type ManagerNotifications,
+  type ManagersFile,
+} from './managers-store';
+import { withNotice, withTakenIn } from './notifications';
+import { createReviewReminder } from './review-reminder';
 import { createRulesTool, RULES_TOOLS, SET_WORKER_RULES } from './rules-tool';
 import { managersSelfTestScript } from './selftest-script';
 import { createStopReports } from './stop-reports';
@@ -72,6 +98,9 @@ type ManagersApi = MainApi<
 
 type ManagersMethod = keyof ManagersChannel['invoke'] & string;
 
+// How long `managers.seed` waits for a row's host session id.
+const HOST_SESSION_ID_WAIT_MS = 10_000;
+
 type ChangedOutcome = Extract<ManagersOutcome, { kind: 'changed' }>;
 
 function rowTitle(row: SessionRow): string {
@@ -84,13 +113,17 @@ function isHeld(state: ManagersState, rowId: string): boolean {
   );
 }
 
-// Keeps the managers and their workers' links in `managers.json` and `managers.state`; the manifest names what the
-// part does. Its invariants: every change runs one at a time after the file's load, so none lands on the empty state
-// and is lost to the load, and a file it cannot read is never written in that run. The demo step's managers and links
-// replace the real ones in the slot and the presenter route until the step ends, never in the file: a close, the prune, a stop report, a link
-// note and the exemptions act on the real state only, and a page call naming a demo row is refused. A worker's note
-// at its process start reads the published state, the launching manager's before the launch link lands. Model and
-// effort are set at the page's tag alone, never at a restore or any other change.
+// Keeps the managers and their workers' links, and each manager's notifications, in `managers.json`, `managers.state`
+// and `managers.notifications`; the manifest names what the part does. Its invariants: every change, a notification's
+// included, runs one at a time after the file's load, so none lands on the empty state and is lost to the load, and a
+// file it cannot read is never written in that run. The demo step's managers and links replace the real ones in the
+// slot and the presenter route until the step ends, never in the file: a close, the prune, a stop report, a link
+// note, the exemptions, notice hiding, notifications, the forms send rule and the review reminder act on the real
+// state only, and a page call naming a demo row is refused. Each real manager and each demo manager is on the Manager
+// flow base, a demo manager's with no initiatives, its stage read from the row's top activity in `sessions.activity`
+// among the rest, set only when it changed and taken off when the row stops being a manager or the part stops. A
+// worker's note at its process start reads the published state, the launching manager's before the launch link lands.
+// Model and effort are set at the page's tag alone, never at a restore or any other change.
 export const managersMainPart: MainPart<typeof managersManifest> = {
   manifest: managersManifest,
   start(api: ManagersApi) {
@@ -99,11 +132,13 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     api.layouts.register({ layoutTypes });
     const chat = api.dependency(chatMainKey);
     const sessions = api.dependency(sessionsMainKey);
+    const workflow = api.dependency(workflowMainKey);
     const rows = api.state.read(sessionsRowsSlot);
     const chatSessions = api.state.read(chatSessionSlot);
     const chatControls = api.state.read(chatControlsSlot);
     const flows = api.state.read(workflowFlowsSlot);
     const held = api.state.read(formsHeldSlot);
+    const activities = api.state.read(sessionsActivitySlot);
     const stateSlot = api.state.publish(managersStateSlot);
     const store = createManagersStore(api.data);
     // Every change, in arrival order; the load is its first step.
@@ -112,13 +147,25 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // The demo step's managers and links, published in place of the real ones, which return when it ends, and never saved.
     let demo: ManagersState | null = null;
     let published: ManagersState = EMPTY_MANAGERS_STATE;
+    // Each real manager's notifications, newest first; a row no longer a manager loses its list.
+    let notifications: ManagerNotifications = {};
+    const notificationsSlot = api.state.publish(managersNotificationsSlot);
     // Set by a load that failed: the file is the user's state, so this run writes none.
     let savesNothing = false;
     let isStopped = false;
     // Row id → the title its row last had, so a row that left `sessions.rows` keeps its name.
     const titles = new Map<string, string>();
+    // Each manager row's Manager flow base, as last set.
+    const bases = new Map<string, FlowBase>();
 
     stateSlot.set(EMPTY_MANAGERS_STATE);
+
+    // A row in the real state's managers; demo managers are left out.
+    const isRealManager = (rowId: string): boolean =>
+      Object.hasOwn(real.managers, rowId);
+
+    // A real manager's forms return at once; before the file loads, none do.
+    api.dependency(formsMainKey).sendsAtOnce(isRealManager);
 
     // The Answers forms switch line reads the published state when a hand-off is written.
     const hooks = createManagerHooks({
@@ -157,6 +204,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       });
     });
 
+    // Every real manager's chat draws no notice; `publish` re-asks each row.
+    const noticeHiding = chat.addNoticeHiding(({ rowId }) =>
+      isRealManager(rowId),
+    );
+
     const linkNotes = createLinkNotes({
       chat,
       state: () => real,
@@ -165,10 +217,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         return session?.running === true && session.activity !== 'idle';
       },
       title: titleOf,
-      onTurnStarted: (listener) =>
-        api.events.on('chat.turnStarted', ({ sessionId }) =>
-          listener(sessionId),
-        ),
       log,
     });
 
@@ -193,7 +241,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     const managerControls = createManagerControls({
       settings: () => api.settings(),
-      isManager: (rowId) => Object.hasOwn(real.managers, rowId),
+      isManager: isRealManager,
       chat,
       chatSessions,
       controls: chatControls,
@@ -217,21 +265,155 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
     };
 
+    const initiativesSlot = api.state.publish(managersInitiativesSlot);
+    let initiatives: InitiativesSnapshot = { ledgers: [] };
+    const publishInitiatives = (): void => {
+      writeInitiatives(
+        initiativesSlot,
+        initiativesByRow(initiatives, published, [...rows.all().values()]),
+      );
+    };
+
+    const reviews = (rowId: string): boolean =>
+      reviewsHeldRound(held.all().values(), rowId);
+
+    // Whether the row's top activity in `sessions.activity` is Needs you.
+    const needsYou = (rowId: string): boolean =>
+      topActivity(activities.get(rowId) ?? [])?.word ===
+      NEEDS_YOU_ACTIVITY.word;
+
+    // Each real manager's base, its initiatives read over the real state so a demo leaves them be, then each demo
+    // manager's, which has no ledger.
+    const wantedBases = (): Map<string, FlowBase> => {
+      const realInitiatives = initiativesByRow(initiatives, real, [
+        ...rows.all().values(),
+      ]);
+      const wanted = new Map<string, FlowBase>();
+      const add = (
+        rowId: string,
+        managerInitiatives: readonly Initiative[],
+      ): void => {
+        wanted.set(
+          rowId,
+          managerBase({
+            initiatives: managerInitiatives,
+            reviewing: reviews(rowId),
+            waiting: needsYou(rowId),
+          }),
+        );
+      };
+      for (const rowId of Object.keys(real.managers)) {
+        add(rowId, realInitiatives[rowId] ?? []);
+      }
+      for (const rowId of Object.keys(demo?.managers ?? {})) {
+        add(rowId, []);
+      }
+      return wanted;
+    };
+
+    // Sets each manager row's base that changed, and takes it off each row that is no manager now.
+    const setBases = (): void => {
+      if (isStopped) {
+        return;
+      }
+      const wanted = wantedBases();
+      for (const rowId of [...bases.keys()]) {
+        if (!wanted.has(rowId)) {
+          bases.delete(rowId);
+          workflow.setBase(rowId, null);
+        }
+      }
+      for (const [rowId, base] of wanted) {
+        const last = bases.get(rowId);
+        if (last === undefined || !isSameJson(last, base)) {
+          bases.set(rowId, base);
+          workflow.setBase(rowId, base);
+        }
+      }
+    };
+
+    const initiativesWatch = createInitiativesWatch({
+      processes: services.processes,
+      files: services.files,
+      paths: services.paths,
+      timers: services.timers,
+      log,
+      changed: (snapshot) => {
+        initiatives = snapshot;
+        publishInitiatives();
+        setBases();
+      },
+    });
+    rows.on(() => {
+      publishInitiatives();
+      setBases();
+    });
+    held.on(setBases);
+    activities.on(setBases);
+
     const publish = (): void => {
       published = publishedState(real, demo);
       stateSlot.set(published);
       rememberTitles();
+      publishInitiatives();
+      setBases();
+      noticeHiding.changed();
+    };
+
+    const saveFile = (): void => {
+      if (savesNothing) {
+        return;
+      }
+      store.save({ state: real, notifications }).catch((error: unknown) => {
+        log(`managers.json not written: ${errorText(error)}`);
+      });
+    };
+
+    // Drops the list of each row the real state no longer holds as a manager, with its slot key.
+    const dropFormerManagersNotifications = (): void => {
+      const isManager = (rowId: string): boolean =>
+        Object.hasOwn(real.managers, rowId);
+      const formerIds = Object.keys(notifications).filter(
+        (rowId) => !isManager(rowId),
+      );
+      if (formerIds.length === 0) {
+        return;
+      }
+      notifications = Object.fromEntries(
+        Object.entries(notifications).filter(([rowId]) => isManager(rowId)),
+      );
+      for (const rowId of formerIds) {
+        notificationsSlot.delete(rowId);
+      }
     };
 
     const commit = (state: ManagersState): void => {
       real = state;
+      dropFormerManagersNotifications();
       publish();
       route.changed();
-      if (!savesNothing) {
-        store.save(real).catch((error: unknown) => {
-          log(`managers.json not written: ${errorText(error)}`);
-        });
+      saveFile();
+    };
+
+    // Sets a real manager's notifications to what `change` makes of them, then publishes and saves them; a row that is
+    // no real manager, or a list `change` returns unchanged, changes nothing.
+    const changeNotifications = (
+      rowId: string,
+      change: (
+        list: readonly ManagerNotification[],
+      ) => readonly ManagerNotification[],
+    ): void => {
+      if (!Object.hasOwn(real.managers, rowId)) {
+        return;
       }
+      const list = notifications[rowId] ?? [];
+      const changed = change(list);
+      if (changed === list) {
+        return;
+      }
+      notifications = { ...notifications, [rowId]: changed };
+      notificationsSlot.set(rowId, changed);
+      saveFile();
     };
 
     // Commits a changed outcome and writes its lines; tells every reader of a manager that ended, by the title its
@@ -322,7 +504,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         }
       });
 
-    api.channel.handle('toggleManager', (rowId) =>
+    // The page's calls, which the drive's `managers.seed` runs too.
+    const pageToggleManager = (rowId: string): Promise<void> =>
       invoked(
         'toggleManager',
         rowId,
@@ -344,10 +527,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
             managerControls.tagged(rowId);
           }
         },
-      ),
-    );
+      );
 
-    api.channel.handle('attach', (rowId, managerId) =>
+    const pageAttach = (
+      rowId: string,
+      managerId: string | null,
+    ): Promise<void> =>
       invoked(
         'attach',
         rowId,
@@ -358,8 +543,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
             ? `worker detached: ${titleOf(rowId)}`
             : `worker attached: ${titleOf(rowId)} → ${titleOf(managerId)}`,
         ],
-      ),
-    );
+      );
+
+    api.channel.handle('toggleManager', pageToggleManager);
+    api.channel.handle('attach', pageAttach);
 
     api.channel.handle('toggleAnswers', (rowId) =>
       invoked(
@@ -398,7 +585,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     sessions.contributeTools(
       RULES_TOOLS,
       createRulesTool({
-        isManager: (rowId) => Object.hasOwn(real.managers, rowId),
+        isManager: isRealManager,
         setRules: rulesSet,
       }),
       { mainAgentOnly: true, turnRoles: { [SET_WORKER_RULES]: 'reports' } },
@@ -423,7 +610,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       });
     });
 
-    // A user close, a connected row's included, and chat's own closes; the second event of one close finds nothing.
+    // A user close, a connected row's included, chat's own closes and a session's end, which is how a connected
+    // session's row goes; the second event of one close finds nothing.
     // The closed row hears no link note and is owed none. A worker's close is told before its link is dropped, so a
     // listener reading `managers.state` still finds the link.
     const closed = ({ sessionId }: { sessionId: string }): void => {
@@ -453,7 +641,26 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       });
     };
     api.events.on('sessions.closed', closed);
+    api.events.on('sessions.ended', closed);
     api.events.on('chat.sessionClosed', closed);
+
+    // A cleared worker's fresh process carried the current note in its row instructions, so it is owed none.
+    api.events.on('chat.sessionCleared', ({ sessionId }) =>
+      linkNotes.forget(sessionId),
+    );
+
+    // Recorded on the chain, so a notice heard before the load lands on the loaded lists.
+    api.events.on('chat.noticeSent', ({ sessionId, notice }) => {
+      const at = services.clock.now();
+      void queued(() =>
+        changeNotifications(sessionId, (list) => withNotice(list, notice, at)),
+      );
+    });
+    api.events.on('chat.noticeTakenIn', ({ sessionId, noticeId }) => {
+      void queued(() =>
+        changeNotifications(sessionId, (list) => withTakenIn(list, noticeId)),
+      );
+    });
 
     const reports = createStopReports({
       state: () => real,
@@ -464,12 +671,30 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       flows,
       sessions,
       title: titleOf,
+      now: () => services.clock.now(),
+      timers: services.timers,
+      stallMinutes: () => api.settings().stallMinutes,
+      log,
+    });
+    const reminder = createReviewReminder({
+      isManager: isRealManager,
+      held,
+      chat,
+      title: titleOf,
+      now: () => services.clock.now(),
       log,
     });
     api.events.on('chat.turnFinished', (event) => {
       reports.finished(event);
+      reminder.finished(event);
       managerControls.finished(event);
     });
+    const reportsForget = ({ sessionId }: { sessionId: string }): void =>
+      reports.forget(sessionId);
+    api.events.on('sessions.closed', reportsForget);
+    api.events.on('sessions.ended', reportsForget);
+    api.events.on('chat.sessionClosed', reportsForget);
+    api.events.on('chat.sessionCleared', reportsForget);
     const controlsHeard = chatControls.on((rowId) =>
       managerControls.controlsChanged(rowId),
     );
@@ -484,9 +709,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       if (isStopped) {
         return;
       }
-      let state: ManagersState;
+      let file: ManagersFile;
       try {
-        state = await store.load();
+        file = await store.load();
       } catch (error) {
         if (!isStopped) {
           savesNothing = true;
@@ -499,7 +724,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       if (isStopped) {
         return;
       }
-      real = state;
+      real = file.state;
+      notifications = file.notifications;
+      for (const [rowId, list] of Object.entries(notifications)) {
+        notificationsSlot.set(rowId, list);
+      }
       publish();
       route.changed();
     });
@@ -537,13 +766,89 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }),
     );
 
+    // Each pending `hostSessionIdOf` wait's failure, which the stop runs.
+    const hostSessionIdWaits = new Set<(error: Error) => void>();
+
+    // Resolves to the row's host session id once `sessions.rows` holds one; rejects past the wait or at the stop.
+    const hostSessionIdOf = (rowId: string): Promise<string> =>
+      new Promise((resolve, reject) => {
+        let timer: number | null = null;
+        let heard: Disposable | null = null;
+        const end = (): void => {
+          if (timer !== null) {
+            services.timers.clear(timer);
+          }
+          heard?.dispose();
+          hostSessionIdWaits.delete(fail);
+        };
+        const fail = (error: Error): void => {
+          end();
+          reject(error);
+        };
+        const settled = (): boolean => {
+          const hostSessionId = rows.get(rowId)?.hostSessionId ?? null;
+          if (hostSessionId === null) {
+            return false;
+          }
+          end();
+          resolve(hostSessionId);
+          return true;
+        };
+        if (settled()) {
+          return;
+        }
+        heard = rows.on((changedRowId) => {
+          if (changedRowId === rowId) {
+            settled();
+          }
+        });
+        timer = services.timers.set(() => {
+          timer = null;
+          fail(new Error(`row ${rowId} has no host session id`));
+        }, HOST_SESSION_ID_WAIT_MS);
+        hostSessionIdWaits.add(fail);
+      });
+
+    let driveActions: Disposable | null = null;
+    if (api.drive !== null) {
+      driveActions = addDriveActions(api.drive, {
+        homeDir: services.homeDir,
+        paths: services.paths,
+        files: services.files,
+        launch: (projectDir, title) =>
+          chat.launch({
+            projectDir,
+            profile: 'work',
+            message: { text: title, images: [] },
+          }),
+        closeSessionsIn: (projectDir) => chat.closeSessionsIn(projectDir),
+        connect: (info) => sessions.connect(info),
+        activate: (rowId) => sessions.activate(rowId),
+        hostSessionIdOf,
+        setRules: rulesSet,
+        tagManager: pageToggleManager,
+        attach: pageAttach,
+      });
+    }
+
     return {
       commands: {},
       async dispose() {
         isStopped = true;
+        for (const rowId of bases.keys()) {
+          workflow.setBase(rowId, null);
+        }
+        bases.clear();
+        for (const fail of [...hostSessionIdWaits]) {
+          fail(new Error('managers stopped'));
+        }
+        driveActions?.dispose();
+        initiativesWatch.dispose();
         controlsHeard.dispose();
         rowInstructions.dispose();
+        noticeHiding.dispose();
         linkNotes.dispose();
+        reminder.dispose();
         await changes.settled();
         await store.settled();
       },

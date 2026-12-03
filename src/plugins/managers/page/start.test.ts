@@ -4,14 +4,25 @@ import type {
   ListPicker,
   ListPickerRequest,
 } from '../../../contracts/list-picker';
-import { installFakeDom } from '../../../shared/page/test-dom';
+import {
+  asFake,
+  type FakeElement,
+  findAll,
+  installFakeDom,
+} from '../../../shared/page/test-dom';
 import {
   fakeDependency,
   noCounts,
   startPagePart,
 } from '../../../shared/plugin-part-harness.test-support';
 import { chatRow } from '../../agent-form-fakes.test-support';
-import { chatControlsSlot, chatSessionSlot } from '../../chat/contract';
+import {
+  type ChatPageExports,
+  type ChatSidePart,
+  chatControlsSlot,
+  chatPageKey,
+  chatSessionSlot,
+} from '../../chat/contract';
 import { formsHeldSlot } from '../../forms/contract';
 import {
   type RowActivity,
@@ -19,12 +30,22 @@ import {
   type SessionPart,
   type SessionsPageExports,
   type SidebarSection,
+  sessionsActivitySlot,
   sessionsPageKey,
   sessionsRowsSlot,
 } from '../../sessions/contract';
 import { sessionRow } from '../../sessions/contract.test-support';
 import { usageSnapshotSlot } from '../../usage/contract';
-import { type ManagersState, managersStateSlot } from '../contract';
+import {
+  type WorkflowPageExports,
+  workflowPageKey,
+} from '../../workflow/contract';
+import {
+  type Initiative,
+  type ManagersState,
+  managersInitiativesSlot,
+  managersStateSlot,
+} from '../contract';
 import { managersPagePart } from './start';
 
 // The literal the part marks a worker with while its form waits on the manager.
@@ -33,7 +54,6 @@ const AT_MANAGER_ACTIVITY: RowActivity = {
   tone: 'idle',
   rank: 25,
 };
-const MANAGER_TAG: RowTag = { text: 'Manager', tone: 'accent-outline' };
 const ANSWERS_TAG: RowTag = { text: 'Answers forms', tone: 'accent-outline' };
 
 // Each row's user title.
@@ -55,6 +75,22 @@ function titledRow(sessionId: string) {
   });
 }
 
+const MANAGER_ENTRY = { answersForms: false, workerRules: '' };
+
+function initiative(
+  id: string,
+  state: Initiative['state'],
+  owner: string | null = null,
+): Initiative {
+  return {
+    id,
+    text: `ask ${id}`,
+    state,
+    owner,
+    updated: '2026-12-02T10:00:00Z',
+  };
+}
+
 // Manager `m1` with worker `w1`.
 const LINKED: ManagersState = {
   managers: { m1: { answersForms: false, workerRules: '' } },
@@ -62,16 +98,19 @@ const LINKED: ManagersState = {
 };
 
 // The part on the harness over a fake sessions that records each section added, each row tag and activity by
-// `<row>|<source>`, each row part by id, and answers `rowInFocus` with `focus`; a fake picker that records each
-// request opened. `invoke` answers main's channel, each call recorded in `invoked`.
+// `<row>|<source>`, each row part by id, and answers `rowInFocus` with `focus`; a fake chat that records each side
+// part by id and each header tag by `<session>|<source>`; a fake picker that records each request opened. `invoke` answers main's channel, each call recorded in
+// `invoked`.
 function startOnHarness(
   invoke: (method: string, ...args: unknown[]) => Promise<unknown> = () =>
     Promise.resolve(),
 ) {
   const sections: SidebarSection[] = [];
   const tags = new Map<string, RowTag | null>();
+  const headerTags = new Map<string, RowTag | null>();
   const activities = new Map<string, RowActivity | null>();
   const parts = new Map<string, SessionPart>();
+  const sideParts = new Map<string, ChatSidePart>();
   const opened: ListPickerRequest<unknown>[] = [];
   const invoked: unknown[][] = [];
   const fake = { focus: null as string | null };
@@ -110,7 +149,33 @@ function startOnHarness(
             rowInFocus: () => fake.focus,
             showOnly: () => consumer.track({ dispose() {} }),
             activate: () => undefined,
+            drawSlimParts: () => ({ dispose() {} }),
           }) as unknown as SessionsPageExports,
+      ),
+      fakeDependency(
+        chatPageKey,
+        (consumer) =>
+          ({
+            addSidePart(part: ChatSidePart) {
+              sideParts.set(part.id, part);
+              return consumer.track({ dispose() {} });
+            },
+            showHubForNow: () => consumer.track({ dispose() {} }),
+            setHeaderTag(
+              sessionId: string,
+              sourceId: string,
+              tag: RowTag | null,
+            ) {
+              headerTags.set(`${sessionId}|${sourceId}`, tag);
+            },
+          }) as unknown as ChatPageExports,
+      ),
+      fakeDependency(
+        workflowPageKey,
+        (consumer) =>
+          ({
+            showSample: () => consumer.track({ dispose() {} }),
+          }) as unknown as WorkflowPageExports,
       ),
     ],
   });
@@ -120,10 +185,16 @@ function startOnHarness(
   const chatSessions = harness.state.publish(chatSessionSlot);
   const controls = harness.state.publish(chatControlsSlot);
   const usage = harness.state.publish(usageSnapshotSlot);
+  const initiatives = harness.state.publish(managersInitiativesSlot);
+  const activitySlot = harness.state.publish(sessionsActivitySlot);
   return {
     harness,
+    activitySlot,
     sections,
+    sideParts,
+    initiatives,
     tags,
+    headerTags,
     activities,
     parts,
     opened,
@@ -175,6 +246,23 @@ function buildLine(test: Test, rowId: string): HTMLElement {
   return wrapper;
 }
 
+// The hub's Initiatives section built for `sessionId` in a fresh frame.
+function buildHub(test: Test, sessionId: string): FakeElement {
+  const part = test.sideParts.get('managers.initiatives');
+  if (part === undefined) {
+    throw new Error('managers added no Initiatives section');
+  }
+  const parent = document.createElement('div');
+  part.build(parent, sessionId, { setSummary: () => undefined });
+  return asFake(parent);
+}
+
+function foldedTexts(frame: FakeElement): string[] {
+  return findAll(frame, 'managers-initiative-folded').map(
+    (item) => item.textContent,
+  );
+}
+
 describe('managersPagePart', () => {
   beforeEach(() => {
     installFakeDom(vi.stubGlobal);
@@ -192,13 +280,18 @@ describe('managersPagePart', () => {
       managers: { m1: { answersForms: true, workerRules: '' } },
     });
     test.held.set('w1', [
-      { roundId: 'r1', presentIn: 'm1', stop: 'before-user' },
+      {
+        roundId: 'r1',
+        presentIn: 'm1',
+        stop: 'before-user',
+        heading: 'Pick a name',
+        handedOffTurn: null,
+      },
     ]);
     publishClock(test, { totalMs: 0, since: 0 });
     buildLine(test, 'w1');
     const before = {
-      manager: test.tags.get('m1|managers'),
-      answers: test.tags.get('m1|managers.answers'),
+      answers: test.headerTags.get('m1|managers.answers'),
       atManager: test.activities.get('w1|managers'),
     };
 
@@ -207,47 +300,95 @@ describe('managersPagePart', () => {
     expect({
       before,
       after: {
-        manager: test.tags.get('m1|managers'),
-        answers: test.tags.get('m1|managers.answers'),
+        answers: test.headerTags.get('m1|managers.answers'),
         atManager: test.activities.get('w1|managers'),
       },
       counts: test.harness.counts(),
     }).toEqual({
-      before: {
-        manager: MANAGER_TAG,
-        answers: ANSWERS_TAG,
-        atManager: AT_MANAGER_ACTIVITY,
-      },
-      after: { manager: null, answers: null, atManager: null },
+      before: { answers: ANSWERS_TAG, atManager: AT_MANAGER_ACTIVITY },
+      after: { answers: null, atManager: null },
       counts: noCounts,
     });
   });
 
-  // Breaks on a part that draws an empty box on a row it does not serve, or draws nothing on the row it does.
-  it.each([
-    { part: 'managers.foot', rowId: 'p1', children: 0 },
-    { part: 'managers.foot', rowId: 'w1', children: 0 },
-    { part: 'managers.foot', rowId: 'm1', children: 1 },
-  ])(
-    'rowParts_DeclineOtherRows: $part on $rowId',
-    ({ part, rowId, children }) => {
-      const test = startOnHarness();
-      test.setRows(['m1', 'w1', 'p1']);
-      test.setState(LINKED);
-      const wrapper = document.createElement('div');
+  // Breaks if the page adds a part that draws on a plain row or a slim worker row, or a second part onto the card.
+  it('rowParts_OnlyTheCardLine_BriefOnly', () => {
+    const test = startOnHarness();
+    test.setRows(['m1', 'w1', 'p1']);
+    test.setState(LINKED);
+    const wrapper = document.createElement('div');
 
-      test.parts.get(part)?.build(wrapper, rowId);
+    const part = test.parts.get('managers.cardLine');
+    part?.build(wrapper, 'p1');
 
-      expect({
-        children: wrapper.children.length,
-        order: wrapper.style.order,
-      }).toEqual({ children, order: '-2' });
-    },
-  );
+    expect({
+      ids: [...test.parts.keys()],
+      slim: part?.slimBuild,
+      plain: wrapper.textContent,
+    }).toEqual({ ids: ['managers.cardLine'], slim: undefined, plain: '' });
+  });
+
+  // Breaks if the card line draws off a manager, misses a slot it is drawn from, or keeps an old text after a change.
+  it('cardLine_DrawsAManagersStateAndRedrawsOnChange', () => {
+    const test = startOnHarness();
+    test.setRows(['m1', 'w1']);
+    test.setState(LINKED);
+    test.initiatives.set('m1', [
+      initiative('1', 'new'),
+      initiative('2', 'in progress'),
+      initiative('3', 'done'),
+    ]);
+    test.chatSessions.set('m1', {
+      ...chatRow('m1', true),
+      activeTime: { totalMs: 0, since: 0 },
+    });
+    test.held.set('w1', [
+      {
+        roundId: 'r1',
+        presentIn: 'm1',
+        stop: 'before-user',
+        heading: 'Pick a name',
+        handedOffTurn: null,
+      },
+    ]);
+    const part = test.parts.get('managers.cardLine');
+    const manager = document.createElement('div');
+    const worker = document.createElement('div');
+    part?.briefBuild?.(manager, 'm1');
+    part?.briefBuild?.(worker, 'w1');
+    const reviewing = manager.textContent;
+
+    test.held.set('w1', []);
+    const working = manager.textContent;
+    test.activitySlot.set('m1', [
+      {
+        sourceId: 'chat',
+        activity: { word: 'error', tone: 'error', rank: 30 },
+      },
+    ]);
+
+    expect({
+      reviewing,
+      working,
+      error: manager.textContent,
+      worker: worker.textContent,
+      logged: test.lines().filter((line) => line.startsWith('card ')),
+    }).toEqual({
+      reviewing: "reviewing a worker's form · 2 open",
+      working: 'working · 2 open',
+      error: 'error · 2 open',
+      worker: '',
+      logged: [
+        "card Docs: reviewing a worker's form · 2 open",
+        'card Docs: working · 2 open',
+        'card Docs: error · 2 open',
+      ],
+    });
+  });
 
   // Breaks on the line missing, drawn on a manager or a plain row, or a slot it reads left unwired.
   it.each([
-    { rowId: 'w1', text: '3s · 126k · project · Opus · High' },
+    { rowId: 'w1', text: '3s · 126k · Opus · High' },
     { rowId: 'm1', text: null },
     { rowId: 'p1', text: null },
   ])('nestedLine_DrawsOnlyAWorkersLine: $rowId', ({ rowId, text }) => {
@@ -324,9 +465,9 @@ describe('managersPagePart', () => {
       afterPause: wrapper.textContent,
       timers: test.harness.counts().timers,
     }).toEqual({
-      ticked: { text: '1s · project', logs: 1 },
-      paused: 'idle · project',
-      afterPause: 'idle · project',
+      ticked: { text: '1s', logs: 1 },
+      paused: 'idle',
+      afterPause: 'idle',
       timers: 0,
     });
   });
@@ -363,7 +504,8 @@ describe('managersPagePart', () => {
       claims: section.claims(row),
       parentOf: section.parentOf?.(row),
       placement: section.placement,
-    }).toEqual({ claims, parentOf, placement: 'top' });
+      briefTopRows: section.briefTopRows,
+    }).toEqual({ claims, parentOf, placement: 'top', briefTopRows: true });
   });
 
   it.each([
@@ -422,17 +564,19 @@ describe('managersPagePart', () => {
     },
   );
 
+  // Breaks if the switch misses the hub header, the tag outlives the switch or the manager, a row tag comes back on the
+  // side bar, or the log misses a change.
   it.each<{
     given: string;
     states: ManagersState[];
-    manager: RowTag | null;
     answers: RowTag | null;
+    logged: string[];
   }>([
     {
       given: 'switch off',
       states: [LINKED],
-      manager: MANAGER_TAG,
       answers: null,
+      logged: [],
     },
     {
       given: 'switch on',
@@ -443,8 +587,8 @@ describe('managersPagePart', () => {
           managers: { m1: { answersForms: true, workerRules: '' } },
         },
       ],
-      manager: MANAGER_TAG,
       answers: ANSWERS_TAG,
+      logged: ['tags Docs: Answers forms'],
     },
     {
       given: 'untagged',
@@ -455,10 +599,10 @@ describe('managersPagePart', () => {
         },
         { managers: {}, workers: {} },
       ],
-      manager: null,
       answers: null,
+      logged: ['tags Docs: Answers forms', 'tags Docs: none'],
     },
-  ])('tags_FollowTheState: $given', ({ states, manager, answers }) => {
+  ])('tags_FollowTheState: $given', ({ states, answers, logged }) => {
     const test = startOnHarness();
     test.setRows(['m1', 'w1']);
 
@@ -467,9 +611,10 @@ describe('managersPagePart', () => {
     }
 
     expect({
-      manager: test.tags.get('m1|managers'),
-      answers: test.tags.get('m1|managers.answers'),
-    }).toEqual({ manager, answers });
+      answers: test.headerTags.get('m1|managers.answers'),
+      rowTags: test.tags.size,
+      logged: test.lines().filter((line) => line.startsWith('tags ')),
+    }).toEqual({ answers, rowTags: 0, logged });
   });
 
   // Breaks if the activity misses a form held at either stop.
@@ -480,7 +625,15 @@ describe('managersPagePart', () => {
       test.setRows(['m1', 'w1']);
       test.setState(LINKED);
 
-      test.held.set('w1', [{ roundId: 'r1', presentIn: 'm1', stop }]);
+      test.held.set('w1', [
+        {
+          roundId: 'r1',
+          presentIn: 'm1',
+          stop,
+          heading: 'Pick a name',
+          handedOffTurn: null,
+        },
+      ]);
       const whileHeld = test.activities.get('w1|managers');
       test.held.delete('w1');
 
@@ -619,6 +772,56 @@ describe('managersPagePart', () => {
       picker: test.picker,
       toasted: test.toasted,
     });
+  });
+
+  // Breaks on a fold toggle that reaches another manager's session or none.
+  it('toggleHubFold_WithATarget_FlipsOnlyThatSessionsFold', () => {
+    const test = startOnHarness();
+    test.setRows(['m1', 'm2']);
+    test.setState({
+      managers: { m1: MANAGER_ENTRY, m2: MANAGER_ENTRY },
+      workers: {},
+    });
+    test.initiatives.set('m1', [initiative('d1', 'done')]);
+    test.initiatives.set('m2', [initiative('d2', 'done')]);
+    const m1 = buildHub(test, 'm1');
+    const m2 = buildHub(test, 'm2');
+
+    void test.harness
+      .started()
+      .commands.toggleHubFold({ arg: 'done', targetSessionId: 'm1' });
+
+    expect({ m1: foldedTexts(m1), m2: foldedTexts(m2) }).toEqual({
+      m1: ['ask d1'],
+      m2: [],
+    });
+  });
+
+  // Breaks on the hub matching a worker of another manager by its title, drawing on a session that is no manager, or
+  // missing a change of `managers.initiatives`.
+  it('initiativesHub_MatchesOnlyTheManagersWorkers', () => {
+    const test = startOnHarness();
+    test.setRows(['m1', 'm2', 'w1', 'w2', 'p1']);
+    test.setState({
+      managers: { m1: MANAGER_ENTRY, m2: MANAGER_ENTRY },
+      workers: { w1: 'm1', w2: 'm2' },
+    });
+    const m1 = buildHub(test, 'm1');
+    const p1 = buildHub(test, 'p1');
+
+    test.initiatives.set('m1', [
+      initiative('a', 'in progress', 'Fix login'),
+      initiative('b', 'routed', 'Gone boss work'),
+    ]);
+
+    expect({
+      m1: findAll(m1, 'managers-initiative-worker').map((line) =>
+        line.classList.contains('is-dim')
+          ? line.textContent
+          : findAll(line, 'managers-initiative-worker-title')[0].textContent,
+      ),
+      p1: p1.children.length,
+    }).toEqual({ m1: ['Fix login', 'not started'], p1: 0 });
   });
 
   it('refusal_ToastsAndRejects', async () => {

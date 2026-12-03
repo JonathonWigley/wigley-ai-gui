@@ -1,37 +1,38 @@
 // The managers layout contract: what a layout in `layouts/managers/<name>/layout.js` draws under the side bar's
-// session rows with. Under a manager's row, in the `managers.foot` row part's wrapper, the app draws one
-// `managerFoot`: its worker count and their states. Under each worker's row, as its section's nested line
-// (`SidebarSection.nestedLine`, part id `managers.workerLine`), the app draws one `workerLine`: its running time or
-// `idle`, context tokens, project, model and effort. Every other row's wrappers stay empty. The app sets
+// session rows with. Under each worker's row, as its section's nested line (`SidebarSection.nestedLine`, part id
+// `managers.workerLine`), the app draws one `workerLine`: its running time or `idle`, context tokens, model and effort.
+// A manager's row is a brief card sessions draws; under its title, as the brief build of the row part
+// `managers.cardLine`, the app draws one `cardLine`: what the manager is doing and its open initiatives, the usage
+// context line under it. In a tagged manager session's hub,
+// as the body of its Initiatives section (chat's side part `managers.initiatives`), the app draws one `initiatives`:
+// each open initiative with the workers that have it, then the Parked and Done folds; as the body of its Worker chat
+// section (`managers.workerChat`, folded until the user opens it), one `workerChat`: what reached the manager, oldest
+// at the top and newest at the bottom. The app sets
 // `data-layout-owner="managers"` and `data-layout="<name>"` on the element each part returns, `<name>` being the
 // layout that drew it, so `[data-layout-owner="managers"][data-layout="<name>"] …` in a layout's CSS selects only its
 // own parts.
 //
 // The app keeps:
-// - the foot's row part wrapper, ordered before chat's profile on the row's foot line, and the worker line's wrapper,
-//   on the slim worker row's second line;
-// - which rows get a part: a manager's row the foot, a worker's row the line;
+// - the worker line's wrapper, on the slim worker row's second line, and the card line's, in the brief card's foot;
+// - which rows get a part: a worker's row the line, a manager's card the card line, drawn only while its `text` is not
+//   empty; which sessions get the initiatives and the worker chat: a tagged
+//   manager's, every other session's section drawing nothing and so hidden, and the worker chat drawing nothing too
+//   for a manager no notice reached;
+// - each section's frame, title and summary (`<n> open`, `<n> not taken in`), and each worker chip's content, which
+//   is the row parts' `slimBuild`s;
 // - every redraw: on each change of the managers and their links, of the session rows, of the layouts, and of the
-//   rows' activities (the foot); of a worker's chat session and controls, and of the usage snapshot (the line); and
-//   a one-second tick while a worker's clock runs (the line).
-import type { BaseKit } from '../../../shared/page/layout-host/kit';
+//   rows' activities (the initiatives and the card line); of the held rounds, a manager's chat session and its
+//   initiatives (the card line); of a worker's chat session and controls, and of the usage
+//   snapshot (the line); of the manager's initiatives and of a fold's toggle (the initiatives); of the manager's
+//   notifications and of `managers.showAllWorkerChat` (the worker chat); and a one-second tick while a worker's clock
+//   runs (the line). The worker chat has no timer: its times and day lines change only at a redraw.
+import type { BaseKit, DotStatus } from '../../../shared/page/layout-host/kit';
 
-// A manager's foot line. `workers` is how many workers it holds; `states` groups them by the top activity word each
-// shows, `needs you` first, then by rank, highest first, a worker with no activity counted in none; `text` is the
-// line the default draws: `3 workers · 1 needs you · 1 at manager · 1 working`.
-export interface ManagerFootInput {
-  workers: number;
-  states: { word: string; count: number }[];
-  text: string;
-}
-
-// A worker's line, each field but `project` null while unknown: `project` is the name its row's project group would
-// show; `model` and `effort` the shown choices of its controls; `contextTokens` its context; `activeMs` its active
-// time, null while the worker is not working; `spendUsd` its spend, which the default line leaves out; `text` the line
-// the default draws, the known pieces joined by ` · `: `3m 05s · 126k · ai · Opus · High`, `idle` in place of the time
-// while it is not working.
+// A worker's line, each field null while unknown: `model` and `effort` the shown choices of its controls;
+// `contextTokens` its context; `activeMs` its active time, null while the worker is not working; `spendUsd` its spend,
+// which the default line leaves out; `text` the line the default draws, the known pieces joined by ` · `:
+// `3m 05s · 126k · Opus · High`, `idle` in place of the time while it is not working.
 export interface WorkerLineInput {
-  project: string;
   model: string | null;
   effort: string | null;
   contextTokens: number | null;
@@ -40,8 +41,100 @@ export interface WorkerLineInput {
   text: string;
 }
 
+// A worker that has an initiative: its row, its title, and the tone of the activity its row shows, `idle` for none.
+export interface InitiativeWorkerInput {
+  rowId: string;
+  title: string;
+  tone: DotStatus;
+}
+
+// What a manager is doing, as its card says it: `error` while its row shows an error, `reviewing` while a worker's form
+// waits on its review, `working` while its agent runs, else `idle`.
+export type ManagerState = 'error' | 'reviewing' | 'working' | 'idle';
+
+// A manager's card line: `state` null while the card shows Needs you, which says it; `word` the state's words
+// (`error`, `reviewing a worker's form`, `working`, `idle`), null with it; `open` how many of its initiatives are open;
+// `text` the line the default draws, the state's words and `<open> open` while `open` is above 0, joined by ` · `
+// (`working · 3 open`, `3 open`).
+export interface ManagerCardLineInput {
+  state: ManagerState | null;
+  word: string | null;
+  open: number;
+  text: string;
+}
+
+// An open initiative: its text and the manager's workers whose title is its owner, none when no one has it.
+export interface InitiativeInput {
+  text: string;
+  workers: readonly InitiativeWorkerInput[];
+}
+
+// The Parked or Done fold: its title (`Parked`, `Done`), how many it holds, whether it is open, and each held
+// initiative's text.
+export interface InitiativeFoldInput {
+  id: 'parked' | 'done';
+  title: string;
+  count: number;
+  open: boolean;
+  items: readonly string[];
+}
+
+// A manager's initiatives: the open ones in ledger order, then both folds, Parked first, each also at a count of 0.
+export interface InitiativesInput {
+  open: readonly InitiativeInput[];
+  folds: readonly InitiativeFoldInput[];
+}
+
+// One message of the worker chat, from a notification: its `from`, `kind` (`question`, `blocker`, `handoff`,
+// `result`, `stopped` or `note`), whether that kind warns (`question` and `blocker`), its summary as `text` (`''` for
+// none), `time` the local `HH:MM` and `day` the day line it falls under (`Today`, `Yesterday`, else `Dec 1`).
+// `workerRowId` is the row of the manager's first worker, in the side bar's order, whose title is `from`, null when
+// none is.
+export interface WorkerChatMessage {
+  id: string;
+  takenIn: boolean;
+  kind: string;
+  warn: boolean;
+  from: string;
+  text: string;
+  time: string;
+  day: string;
+  workerRowId: string | null;
+}
+
+// The worker chat: the messages shown, oldest first, and `earlier` how many older ones are held back. `firstNotTakenIn`
+// is the id of the oldest shown message not taken in, which the `not taken in` divider goes above; `lastTakenIn` the
+// id of the newest shown message taken in when it is older than that one or none is, which the `seen by manager`
+// mark goes under; each null for none.
+export interface WorkerChatInput {
+  messages: readonly WorkerChatMessage[];
+  earlier: number;
+  firstNotTakenIn: string | null;
+  lastTakenIn: string | null;
+}
+
 // The kit every managers part gets.
 export interface ManagersKit extends BaseKit {}
+
+// The kit of a part in the manager's hub. `openWorker` makes a click on `element` open the worker's row
+// (`sessions.selectRow`).
+export interface HubKit extends ManagersKit {
+  openWorker(element: HTMLElement, rowId: string): void;
+}
+
+// `workerChip` appends a holder to `parent` with the worker's compact chip, the row parts' `slimBuild`s, and returns
+// it; it holds nothing when no row part has one. `toggleFold` makes a click on `element` open or fold the hub's fold
+// `id` (`managers.toggleHubFold`).
+export interface InitiativesKit extends HubKit {
+  workerChip(parent: HTMLElement, rowId: string): HTMLElement;
+  toggleFold(element: HTMLElement, id: 'parked' | 'done'): void;
+}
+
+// `showAll` makes a click on `element` show every held message of this manager's worker chat for the app run
+// (`managers.showAllWorkerChat`).
+export interface WorkerChatKit extends HubKit {
+  showAll(element: HTMLElement): void;
+}
 
 // What a part returns: its root, appended to `parent`.
 export interface ManagersPart {
@@ -52,15 +145,25 @@ export interface ManagersPart {
 // that throws, returns no element appended to `parent`, or appends other nodes beside it is drawn by `default`
 // instead.
 export interface Layout {
-  managerFoot?(
-    parent: HTMLElement,
-    input: ManagerFootInput,
-    kit: ManagersKit,
-  ): ManagersPart;
   workerLine?(
     parent: HTMLElement,
     input: WorkerLineInput,
     kit: ManagersKit,
+  ): ManagersPart;
+  cardLine?(
+    parent: HTMLElement,
+    input: ManagerCardLineInput,
+    kit: ManagersKit,
+  ): ManagersPart;
+  initiatives?(
+    parent: HTMLElement,
+    input: InitiativesInput,
+    kit: InitiativesKit,
+  ): ManagersPart;
+  workerChat?(
+    parent: HTMLElement,
+    input: WorkerChatInput,
+    kit: WorkerChatKit,
   ): ManagersPart;
 }
 // Every member of Layout, required: the built-in `default` defines them all.

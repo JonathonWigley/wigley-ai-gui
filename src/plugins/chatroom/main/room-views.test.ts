@@ -61,18 +61,6 @@ function message(
 
 describe('buildRoomView', () => {
   it('buildRoomView_Counts', () => {
-    const question = message(1, {
-      thread: 'plan-x',
-      from: lead,
-      kind: 'question',
-      to: [USER_PARTICIPANT],
-    });
-    const answer = message(2, {
-      thread: 'plan-x',
-      from: USER_PARTICIPANT,
-      kind: 'answer',
-      replyTo: 1,
-    });
     const blocker = message(3, {
       thread: 'session:rA',
       from: leadWorker,
@@ -122,7 +110,6 @@ describe('buildRoomView', () => {
       board: rows,
       claims: [claim],
       userUnread: [blocker, leadNote, leadMention, peerNote],
-      messages: [question, answer, blocker, leadNote, leadMention, peerNote],
     });
 
     expect(view).toEqual({
@@ -152,12 +139,6 @@ describe('buildRoomView', () => {
       ],
       board: rows,
       claims: [claim],
-      rowUnread: [
-        { rowId: 'rA', unread: 3, mentions: 2, newestThread: 'plan-x' },
-        { rowId: 'rB', unread: 1, mentions: 0, newestThread: 'general' },
-        { rowId: 'rC', unread: 0, mentions: 0, newestThread: null },
-      ],
-      userAsks: [blocker],
     });
   });
 });

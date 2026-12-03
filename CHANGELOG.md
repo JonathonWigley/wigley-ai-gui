@@ -14,6 +14,69 @@ changes for the user.
 
 - A manager searches the research store for every form item before passing, answering or sending it, writes one check line per item, and answers a question of fact only when a current finding settles it.
 
+## 1.33.0 — 2026-12-03
+
+### Added
+
+- A session popup that holds several forms shows a tab per form in its header, with the form's heading and, for a form from another session, its sender; click a tab, or press `gt` / `gT` or `Alt+Shift+n` / `Alt+Shift+p`, to move between the forms.
+- A session can send a form that returns at once and stays open beside its other forms. When the user finishes it, the app wakes the session with the form's round_id, and the wake carries any `Approved in form:` line.
+- Agents can send a form without waiting (`wait: false`); the call returns at once with outcome `open` and a `round_id`, and `collect_last_round` takes a `round_id` to collect one form.
+- Manager sessions send forms without waiting, and a manager gets one reminder for each worker form that waits for its review.
+
+### Changed
+
+- After an app quit, a collect reopens every form the session left open, not only the newest one.
+- A worker form held for a manager's review now stays held until the manager reviews it or the manager's process stops; the end of the manager's turn no longer shows it to the user.
+
+## 1.32.1 — 2026-12-03
+
+### Fixed
+
+- A worker whose turns keep ending while a long-lived background task runs, such as a dev server, now reaches its manager within `managers.stallMinutes` of the wait's start: later turns no longer restart the stall clock.
+
+## 1.32.0 — 2026-12-03
+
+### Changed
+
+- A manager gets no stop report for a worker whose turn ended while its own subagents or background tasks still run; it hears from the worker when that wait ends in a turn of its own, or once the wait passes the new `managers.stallMinutes` setting (30 minutes by default, 0 for never).
+
+### Fixed
+
+- A worker's stop report no longer reaches its manager twice when the worker's next turn wrote no new reply.
+
+## 1.31.0 — 2026-12-03
+
+### Changed
+
+- A manager session gets no turn-end task-list reminder, and outside a workflow run no edit gate or list re-show after a compaction: its list is its intake ledger.
+
+## 1.30.0 — 2026-12-03
+
+### Added
+
+- The app reads each manager's initiatives from the `intake` tool's ledger, read only, and keeps them current as the ledger changes.
+- A manager session runs on a built-in Manager flow: its tag in the session's header reads `Mg Managing · N open` with its open initiatives, Reviewing while it reviews a worker's form, and Waiting on you while it needs the user.
+- A worker under its manager shows its workflow tag on its slim row, and its line no longer names its project.
+- A manager session's side pane shows its Initiatives: each open ask the manager took on, with the worker that has it, its workflow size and step, a click opening that worker, and folded Parked and Done counts.
+- A manager session's side pane shows its Worker chat: what its workers and the chatroom sent it as a running conversation, newest at the bottom, folded shut by default with the count its manager has not taken in, a click on a sender opening that worker.
+
+### Changed
+
+- A worker's chatroom question, blocker, handoff or result now starts its resting manager, unless the user stopped it; a chatroom post or wake held for a busy or resting session now opens that session's next message.
+- A manager session's chat now shows only the user and the manager: the chatroom posts and wakes, worker stop reports, form hand-offs and worker messages the app sends the manager still reach its agent but no longer draw in its chat, also after a restart, and the auri:managing-workers skill has the manager report outcomes and what the user owes in its own words.
+- A manager's card in the side bar is high level, three rows: its title with Needs you at the end, a quiet line saying whether it is working, reviewing a worker's form, idle or in error and how many initiatives are open, and its context. Its run time, profile, worker counts, Manager tag and workflow tag are gone, the Answers forms tag moves to its session's header, and a size run inside it shows only in its session.
+
+### Fixed
+
+- A risky command's Allow prompt no longer hides an open form or loses its answers: it shows first in the popup beside the form, a linked worker's Allow shows in its manager's popup for the user alone, and the form's answers still reach the agent.
+- A resting or idle worker told of a new manager link or rules now reads the note at the start of its next message, so its first reply already follows them; a note never wakes a worker.
+- A chatroom post a session read before it was delivered no longer arrives once more.
+- A manager's turn end releases only the held forms whose hand-off that turn took in; another worker's held form or answers, and a hand-off that a later turn takes in, stay held for review.
+
+### Removed
+
+- Session rows no longer show the chatroom's unread badge (`@2`, `3 new`) or the `asks you` activity: unread chatroom posts show only in Chatroom mode and a manager's Worker chat.
+
 ## 1.29.0 — 2026-12-03
 
 ### Changed

@@ -22,7 +22,8 @@ export const FLOWS_FILE = 'flows.json';
 // lacks, and sits on the Checklist flow, keeping only its checklist, settled
 // ids and running state, when it was saved with no workflow or on a retired
 // level id.
-// A flow saved on any other workflow keeps it, registered or not.
+// A flow saved on any other workflow keeps it, registered or not. No flow's
+// base is saved: every flow opens with none, and its setter sets it again.
 // `put`, `putKeepingSavedAt`, `rekey`, `drop`, `open` and `forgetFlows` each
 // write the whole file, one write after another in call order; a write that
 // fails is logged and the next change writes again. `flushed` resolves once
@@ -74,9 +75,11 @@ interface SavedFlow {
   savedAt: number;
 }
 
-// A flow as `flows.json` holds it: a file written before the Checklist flow
-// saves a flow of no workflow as null.
-type FileFlow = Omit<SessionFlow, 'workflow'> & { workflow: WorkflowId | null };
+// A flow as `flows.json` holds it, with no base: a file written before the
+// Checklist flow saves a flow of no workflow as null.
+type FileFlow = Omit<SessionFlow, 'workflow' | 'base'> & {
+  workflow: WorkflowId | null;
+};
 
 // `savedAt` is left out of a file written before the field.
 interface SavedEntry {
@@ -108,7 +111,7 @@ export function createFlowStore(deps: {
     const entries: SavedEntry[] = [...saved].map(
       ([hostSessionId, { flow, savedAt }]) => ({
         hostSessionId,
-        flow: { ...flow, taskLedger: null },
+        flow: fileFlowOf(flow),
         savedAt,
       }),
     );
@@ -181,7 +184,7 @@ export function createFlowStore(deps: {
       const flow =
         savedFlow === undefined
           ? newFlow(sessionId, projectDir)
-          : { ...savedFlow, sessionId, projectDir };
+          : { ...savedFlow, sessionId, projectDir, base: null };
       hold(sessionId, hostSessionId, flow, savedAtOfHost(hostSessionId));
       write();
       return flow;
@@ -234,17 +237,27 @@ export function createFlowStore(deps: {
   };
 }
 
+function fileFlowOf(flow: SessionFlow): FileFlow {
+  const { base: _base, ...fields } = flow;
+  return { ...fields, taskLedger: null };
+}
+
 // A saved flow with the new flow's value for each field a file written before
 // that field lacks, without the `state` and `missedLevel` fields a file written
-// before their removal holds, and a flow saved with no workflow or on a
-// retired level id on the Checklist flow.
+// before their removal holds or a `base` a file may carry, and a flow saved
+// with no workflow or on a retired level id on the Checklist flow.
 function loadedFlow(saved: FileFlow): SessionFlow {
   const {
     state: _removedState,
     missedLevel: _removedMissedLevel,
+    base: _base,
     workflow,
     ...fields
-  } = saved as FileFlow & { state?: unknown; missedLevel?: unknown };
+  } = saved as FileFlow & {
+    state?: unknown;
+    missedLevel?: unknown;
+    base?: unknown;
+  };
   const flow: SessionFlow = {
     ...newFlow(saved.sessionId, saved.projectDir),
     ...fields,

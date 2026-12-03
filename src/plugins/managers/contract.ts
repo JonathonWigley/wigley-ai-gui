@@ -1,5 +1,7 @@
+import type { NoticeKind } from '../../contracts/agent';
 import type { ChannelShape, EventShape } from '../../contracts/plugin';
-import type { SlotKey } from '../../contracts/state';
+import type { KeyedSlotKey, SlotKey } from '../../contracts/state';
+import type { HeldRound } from '../forms/contract';
 
 // Every manager and every link, by app row id. `managers` holds each manager row with its answers switch and the
 // rules its workers carry at each process start (`''` for none); `workers` maps a worker row to its manager's row. A
@@ -19,6 +21,73 @@ export const managersStateSlot: SlotKey<ManagersState, 'main', 'managers'> = {
   id: 'managers.state',
   process: 'main',
   kind: 'value',
+};
+
+// One ask a manager took on from the user: an item of the intake tool's ledger, `text` being the item's request and
+// `owner` the session title of who has it, null when no one does. `updated` is the tool's ISO time.
+export interface Initiative {
+  id: string;
+  text: string;
+  state: 'new' | 'routed' | 'in progress' | 'done' | 'parked' | 'dropped';
+  owner: string | null;
+  updated: string;
+}
+
+export function isOpenInitiative(initiative: Initiative): boolean {
+  return (
+    initiative.state === 'new' ||
+    initiative.state === 'routed' ||
+    initiative.state === 'in progress'
+  );
+}
+
+// Whether `held`, the values of the `forms.held` slot, holds a round `rowId` reviews, at either stop.
+export function reviewsHeldRound(
+  held: Iterable<readonly HeldRound[]>,
+  rowId: string,
+): boolean {
+  for (const rounds of held) {
+    if (rounds.some((round) => round.presentIn === rowId)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Each tagged manager row's initiatives, in its ledger's order: the `domain` ledger whose manager session is the row's
+// title, taken by the first manager row in row order that has the title; `[]` when none matches. A row that is no
+// manager has no key. Main republishes a row's key only when its value changed.
+export const managersInitiativesSlot: KeyedSlotKey<
+  readonly Initiative[],
+  'main',
+  'managers'
+> = {
+  id: 'managers.initiatives',
+  process: 'main',
+  kind: 'keyed',
+};
+
+// A notice chat reported sent to a manager row (chat's `noticeSent`), with the time main heard it; `takenIn` turns
+// true once chat reports the manager's agent took it in.
+export interface ManagerNotification {
+  id: string;
+  at: number;
+  from: string;
+  kind: NoticeKind;
+  summary: string;
+  takenIn: boolean;
+}
+
+// Each real manager row's notifications, newest first, the newest 50 kept, saved in `managers.json`. A row that is no
+// manager, or a demo step's manager, has no key, and neither has a manager no notice reached.
+export const managersNotificationsSlot: KeyedSlotKey<
+  readonly ManagerNotification[],
+  'main',
+  'managers'
+> = {
+  id: 'managers.notifications',
+  process: 'main',
+  kind: 'keyed',
 };
 
 // A manager that ended, by the user's untag or the close of its row, with the title its row last had and how many
@@ -44,10 +113,10 @@ export interface ManagersMainEvents extends EventShape {
   workerClosed: ManagersWorkerClosed;
 }
 
-// Each invoke acts on a row in `sessions.rows` and rejects with the reason in words when it refuses. `toggleManager`
-// tags the row as a manager, detaching it from its own manager first, or untags it, releasing its workers.
-// `attach` links the row to the manager `managerId`, or detaches it for null. `toggleAnswers` flips a manager's
-// answers switch. `released` tells the page each manager that ended, as the main event does.
+// Each invoke acts on a row in `sessions.rows` and rejects with the reason in words when it refuses.
+// `toggleManager` tags the row as a manager, detaching it from its own manager first, or untags it, releasing its
+// workers. `attach` links the row to the manager `managerId`, or detaches it for null. `toggleAnswers` flips a
+// manager's answers switch. `released` tells the page each manager that ended, as the main event does.
 export interface ManagersChannel extends ChannelShape {
   invoke: {
     toggleManager(rowId: string): Promise<void>;

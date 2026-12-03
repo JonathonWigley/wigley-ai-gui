@@ -76,6 +76,15 @@ export interface SavedAgentForm {
   // Epoch seconds.
   created: number;
   updated: number;
+  // A call that returned at once opened the form. A file written before the
+  // field existed reads false.
+  at_once: boolean;
+  // Epoch seconds the form finished; null while it is open, or in a file
+  // written before the field existed.
+  finished: number | null;
+  // The approval message the user's submit made reached a turn of the
+  // session. A file written before the field existed reads false.
+  message_posted: boolean;
   // The form type's own fields, each written as a top-level key of the file
   // after the shared ones; a key named like a shared field is never written.
   // A file read back holds here every top-level key outside the shared ones.
@@ -101,6 +110,9 @@ const SHARED_FIELDS = [
   'tool_use_id',
   'created',
   'updated',
+  'at_once',
+  'finished',
+  'message_posted',
 ] as const satisfies readonly (keyof SavedAgentForm)[];
 
 function isSharedField(key: string): boolean {
@@ -122,7 +134,7 @@ export interface AgentFormStore {
   // past retention, settling once the read and the prune have. Never rejects:
   // a failure is logged. A second call returns the first call's promise.
   load(): Promise<void>;
-  // `fields` defaults to `{}`.
+  // `fields` defaults to `{}`; `atOnce`, saved as `at_once`, to false.
   create(
     owner: AgentFormOwnerRef,
     fingerprint: string,
@@ -130,6 +142,7 @@ export interface AgentFormStore {
     body: unknown,
     toolUseId: string | null,
     fields?: Readonly<Record<string, unknown>>,
+    atOnce?: boolean,
   ): SavedAgentForm;
   // A form the service answered itself, saved whole: submitted with `body`,
   // returned and auto-answered. A failed write is logged, never thrown.
@@ -146,7 +159,7 @@ export interface AgentFormStore {
   // and the promise resolves. Rejects with an Error naming the form and the
   // disk's reason when the write fails.
   saveBody(record: SavedAgentForm, body: unknown): Promise<void>;
-  // `answeredBy` defaults to `'user'`.
+  // `answeredBy` defaults to `'user'`; `finished` is stamped now.
   finish(
     record: SavedAgentForm,
     outcome: AgentFormEndKind,
@@ -154,6 +167,8 @@ export interface AgentFormStore {
     answeredBy?: AgentFormAnsweredBy,
   ): void;
   markReturned(record: SavedAgentForm): void;
+  // Sets `message_posted`. A failed write is logged, never thrown.
+  markMessagePosted(record: SavedAgentForm): void;
   // Adds a return of the held answers `body` with `callouts` to `sent_back`,
   // stamped now. A failed write is logged, never thrown.
   sentBack(record: SavedAgentForm, body: unknown, callouts: unknown): void;
@@ -177,14 +192,17 @@ export interface AgentFormStore {
   ): SavedAgentForm | null;
   // Every form the store holds, in any state.
   all(): readonly SavedAgentForm[];
-  // The newest finished form of this owner that no tool reply has carried,
-  // passing over the forms whose ids are in `excluding`.
-  newestUnreturnedFinished(
+  // The finished forms of this owner that no tool reply has carried, oldest
+  // first by `finishedAt`, passing over the forms whose ids are in
+  // `excluding`.
+  unreturnedFinished(
     owner: AgentFormOwnerRef,
     excluding: ReadonlySet<string>,
-  ): FinishedSavedAgentForm | null;
-  // The newest by `updated` of this owner's forms, in any state.
-  newestOwned(owner: AgentFormOwnerRef): SavedAgentForm | null;
+  ): FinishedSavedAgentForm[];
+  // This owner's form with this id, in any state; null for none.
+  ownedForm(owner: AgentFormOwnerRef, formId: string): SavedAgentForm | null;
+  // This owner's forms still open, oldest first by `created`.
+  openOwned(owner: AgentFormOwnerRef): SavedAgentForm[];
   // The args of the newest forms by `updated` that were not auto-answered,
   // newest first: one per fingerprint, at most `limit`.
   recentArgs(limit: number): unknown[];
@@ -201,6 +219,12 @@ export function isFinished(
   record: SavedAgentForm,
 ): record is FinishedSavedAgentForm {
   return record.outcome !== 'open';
+}
+
+// When the form finished: `updated` for a file written before `finished`
+// existed, since every write re-stamps `updated`.
+export function finishedAt(record: SavedAgentForm): number {
+  return record.finished ?? record.updated;
 }
 
 // With no session id the project folder decides, compared as the same path;
@@ -362,6 +386,9 @@ function savedFormFrom(data: unknown): SavedAgentForm | null {
     tool_use_id: stringOrNull(data.tool_use_id),
     created: numberOrZero(data.created),
     updated: numberOrZero(data.updated),
+    at_once: data.at_once === true,
+    finished: typeof data.finished === 'number' ? data.finished : null,
+    message_posted: data.message_posted === true,
     fields: ownFieldsOf(data),
   };
 }
@@ -434,8 +461,9 @@ export function formQueries(
   | 'newestFor'
   | 'newestOwnedFor'
   | 'all'
-  | 'newestUnreturnedFinished'
-  | 'newestOwned'
+  | 'unreturnedFinished'
+  | 'ownedForm'
+  | 'openOwned'
   | 'recentArgs'
 > {
   const isPrefillSource = (record: SavedAgentForm, fingerprint: string) =>
@@ -454,20 +482,27 @@ export function formQueries(
         ),
       ),
     all: () => [...readAll()],
-    newestUnreturnedFinished: (owner, excluding) =>
-      newestUpdated(
-        readAll().filter(
+    unreturnedFinished: (owner, excluding) =>
+      readAll()
+        .filter(
           (record): record is FinishedSavedAgentForm =>
             isFinished(record) &&
             !record.returned &&
             isOwnedBy(record, owner, paths) &&
             !excluding.has(record.id),
-        ),
-      ),
-    newestOwned: (owner) =>
-      newestUpdated(
-        readAll().filter((record) => isOwnedBy(record, owner, paths)),
-      ),
+        )
+        .toSorted((a, b) => finishedAt(a) - finishedAt(b)),
+    ownedForm: (owner, formId) =>
+      readAll().find(
+        (record) => record.id === formId && isOwnedBy(record, owner, paths),
+      ) ?? null,
+    openOwned: (owner) =>
+      readAll()
+        .filter(
+          (record) =>
+            record.outcome === 'open' && isOwnedBy(record, owner, paths),
+        )
+        .toSorted((a, b) => a.created - b.created),
     recentArgs: (limit) => recentArgsOf(readAll(), limit),
   };
 }
@@ -482,6 +517,7 @@ export function openRecord(
   fields: Readonly<Record<string, unknown>>,
   clock: Clock,
   randomHex: RandomHex,
+  atOnce = false,
 ): SavedAgentForm {
   const now = clock.now() / 1000;
   return {
@@ -501,6 +537,9 @@ export function openRecord(
     tool_use_id: toolUseId,
     created: now,
     updated: now,
+    at_once: atOnce,
+    finished: null,
+    message_posted: false,
     fields,
   };
 }
@@ -513,6 +552,7 @@ export function autoAnsweredRecord(record: SavedAgentForm): SavedAgentForm {
     outcome: 'submitted',
     returned: true,
     auto_answered: true,
+    finished: record.created,
   };
 }
 
@@ -697,7 +737,15 @@ export function createFolderFormStore(deps: {
       loading ??= startLoad();
       return loading;
     },
-    create: (owner, fingerprint, args, body, toolUseId, fields = {}) => {
+    create: (
+      owner,
+      fingerprint,
+      args,
+      body,
+      toolUseId,
+      fields = {},
+      atOnce = false,
+    ) => {
       const record = openRecord(
         owner,
         fingerprint,
@@ -707,6 +755,7 @@ export function createFolderFormStore(deps: {
         fields,
         clock,
         randomHex,
+        atOnce,
       );
       saveOrLog(record);
       return record;
@@ -745,10 +794,15 @@ export function createFolderFormStore(deps: {
       record.body = body;
       record.outcome = outcome;
       record.answered_by = answeredBy;
+      record.finished = clock.now() / 1000;
       saveOrLog(record);
     },
     markReturned: (record) => {
       record.returned = true;
+      saveOrLog(record);
+    },
+    markMessagePosted: (record) => {
+      record.message_posted = true;
       saveOrLog(record);
     },
     sentBack: (record, body, callouts) => {

@@ -97,7 +97,8 @@ type ChatApi = PageApi<typeof chatManifest, ChatChannel>;
 // composer and sections to every tab's session hub, which `toggleSideParts` hides or shows in every tab and whose
 // keys (`nextSection` to `hubHalfPageUp`) walk, fold and scroll its sections; chat's own
 // Main agent section holds the activity dock, and its Session section the
-// session's facts. Images
+// session's facts with the tags other plugins put on its header
+// (`setHeaderTag`). Images
 // pasted or dropped into a Chat tab attach to its next message, other files go
 // into the box as file chips, and a sent message's images open full size in
 // the image viewer. The picker, the deny
@@ -310,6 +311,7 @@ export const chatPagePart: PagePart<typeof chatManifest> = {
           removed: (sessionId) => {
             listener(sessionId);
             forgetPlace(sessionId);
+            sessionPart.forget(sessionId);
           },
         }),
       onActiveChanged: (listener) =>
@@ -375,12 +377,11 @@ export const chatPagePart: PagePart<typeof chatManifest> = {
         surfaceOf: (sessionId) => view.composerOf(sessionId),
       }),
     );
-    sideParts.add(
-      createSessionPart({
-        ...partDeps,
-        sourceOf: (sessionId) => view.sessionFactsSource(sessionId),
-      }),
-    );
+    const sessionPart = createSessionPart({
+      ...partDeps,
+      sourceOf: (sessionId) => view.sessionFactsSource(sessionId),
+    });
+    sideParts.add(sessionPart.part);
     api.layouts.show<ChatLayout>({
       defaultLayout,
       defaultStylesheet,
@@ -460,6 +461,8 @@ export const chatPagePart: PagePart<typeof chatManifest> = {
           },
         });
       },
+      setHeaderTag: (sessionId, sourceId, tag) =>
+        sessionPart.setHeaderTag(sessionId, sourceId, tag),
     });
     return {
       commands: {

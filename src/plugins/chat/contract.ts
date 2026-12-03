@@ -6,6 +6,7 @@ import type {
   ChatEntry,
   ChatImage,
   CompactionTrigger,
+  MessageNotice,
   PlanRowUpdate,
   ProcessActivity,
   SessionControl,
@@ -21,7 +22,7 @@ import type {
 import type { HostedSpawn } from '../../contracts/session-host';
 import type { KeyedSlotKey, ListSlotKey, SlotKey } from '../../contracts/state';
 import { isJsonObject, isStringArray } from '../../shared/json';
-import type { SessionTitles } from '../sessions/contract';
+import type { RowTag, SessionTitles } from '../sessions/contract';
 import type { AnyEntryKind, EntryBuilder, EntryInput } from './layouts/layout';
 
 // The layout preview's row host session id; no harness holds a session by it.
@@ -77,6 +78,12 @@ export interface PoolProvider {
 // `changed()` says the provider's `folders` changed, so chat re-asks every
 // row's project; `dispose` removes the provider.
 export interface PoolProviderHandle extends Disposable {
+  changed(): void;
+}
+
+// `changed()` says the reader's answers changed, so chat asks it about every
+// row again; `dispose` removes the reader.
+export interface NoticeHidingHandle extends Disposable {
   changed(): void;
 }
 
@@ -256,6 +263,24 @@ export interface SendGateVerdict {
 // the write go on.
 export type SendGate = (input: SendGateInput) => SendGateVerdict | null;
 
+// A text owed with a notice, written as `frameNotice(notice, text)`.
+export interface NoticedText {
+  notice: MessageNotice;
+  text: string;
+}
+
+// Text a plugin owes a row's next turn, which leads the message that starts it:
+// `text` when not '', then each `noticed` item framed, joined by a blank line;
+// a prefix with neither counts as none. Chat calls `delivered` once the write
+// carrying them returns, and `returned` when that message comes back to the
+// box untaken; until `delivered`, the owner still owes them.
+export interface SendPrefix {
+  text: string;
+  noticed?: readonly NoticedText[];
+  delivered(): void;
+  returned?(): void;
+}
+
 // A saved session a resume section lists. `note` is the section's word about
 // the session, drawn after its title. True `headless` resumes it headless.
 // `harness` is as `ResumeRequest` has it.
@@ -339,6 +364,13 @@ export interface ChatSessionInfo {
   // relaunch, and a stashed row's resume; any other resumed saved session
   // starts with it off.
   headless: boolean;
+  // The user stopped the row's last process (`chat.stopAll`): true from its
+  // exit until the row's next process starts. False for every other rest, a
+  // row restored at app start included. Not saved.
+  userStopped: boolean;
+  // Some `addNoticeHiding` reader still registered says the row hides
+  // notices: its page draws no notice block. Not saved.
+  hidesNotices: boolean;
 }
 
 // What the slots add up to for one session.
@@ -477,7 +509,10 @@ export interface ChatChannel extends ChannelShape {
     // queues nothing. The same goes while a compaction runs or a hold is up. An
     // idle send can be held by a send gate: it shows in `chat.queued` as the held
     // row, and the session compacts first. A written message the agent never
-    // takes in comes back in `chat.returned`.
+    // takes in comes back in `chat.returned`, or to the front of the queue when
+    // it carries a notice. One written before a relaunch or a re-attach comes
+    // back with each notice block unwrapped, and not at all when it holds only
+    // notice blocks.
     send(sessionId: string, message: UserMessage): Promise<void>;
     // Reads a restored session's earlier conversation into `chat.entries`.
     // While its profile is missing a call reads nothing and a later call
@@ -500,25 +535,31 @@ export interface ChatChannel extends ChannelShape {
     // is not the running sign-in.
     cancelLogIn(id: number): void;
     logOut(profile: string): Promise<void>;
-    // Returns every queued message not sent now, into `chat.returned`, then
-    // interrupts the running turn; messages sent now stay queued. While a hold
-    // is up it skips the compaction and returns nothing: the held row is written
-    // when the compaction ends, then the rows behind it.
+    // Returns every queued message not sent now and carrying no notice, into
+    // `chat.returned`, then interrupts the running turn; messages sent now and
+    // those with a notice stay queued, and neither the idle the interrupt
+    // causes nor a compaction's end writes them: they go out with the next send,
+    // or at the idle ending a later stretch in which the agent ran a turn (one
+    // that ran only an app compaction does not count). While a hold is up it
+    // skips the compaction and returns nothing: the held row is written when
+    // the compaction ends, then the rows behind it.
     interrupt(sessionId: string): void;
     // Ends the session's process and starts a fresh one as a new conversation,
     // whose host session id the harness reports; the entries become one
     // `Conversation cleared` notice in
     // `chat.entries`, the active time returns to 0 in `chat.session`, and
     // every message written but not taken in, then every queued message,
-    // goes into `chat.returned`. Rejects when the fresh process cannot start,
-    // leaving the row resting.
+    // goes into `chat.returned`, one with a notice to the front of the queue
+    // and one a `sendForReview` call followed nowhere. Rejects when the fresh
+    // process cannot start, leaving the row resting.
     clear(sessionId: string): void;
     // Writes the row's headless flag into `chat.session` and saves it; a
     // session chat does not hold is logged and left alone.
     setHeadless(sessionId: string, headless: boolean): void;
     // Takes the queued message out of the queue, into `chat.returned`; does
-    // nothing for one already written to the agent or sent now. On the held row
-    // the compaction goes on, and the rows behind wait for its end.
+    // nothing for one already written to the agent or sent now, or for one
+    // carrying a notice, the app's text. On the held row the compaction goes
+    // on, and the rows behind wait for its end.
     pullBack(sessionId: string, queuedId: string): void;
     // The page put these messages from `chat.returned` into the session's box, so
     // main holds them no longer.
@@ -527,9 +568,10 @@ export interface ChatChannel extends ChannelShape {
     // queue, and while a turn runs asks the agent to take it in now (not during
     // a compaction, for slash text, or behind a message written plainly and not
     // yet taken in); its row stays in `chat.queued` with `sentEntryId` set, until
-    // the agent takes it in. Does nothing for one already written or sent now.
-    // On the held row it skips the compaction, as `interrupt` does, and the row
-    // is written when the compaction ends.
+    // the agent takes it in, and comes back as `send` says if the agent drops
+    // it. Does nothing for one already written or sent now. On the held row it
+    // skips the compaction, as `interrupt` does, and the row is written when
+    // the compaction ends.
     sendNow(sessionId: string, queuedId: string): void;
     // While the agent reports the session's turn running, writes every queued
     // message not sent now, oldest first, then `message` as a new last row,
@@ -652,10 +694,20 @@ export type HistoryLoad =
 // idle outside a replay, once per crossing. Hear these for "the row's work began
 // or ended": they cover a compaction with no harness turn, a stopped turn, and an
 // exit with no `turnEnded` (`how: 'rested'`). They do not pair, since a crossing
-// in a replay fires none: `chatSessionSlot` holds the state. `agentEvent`'s
-// `turnStarted` and `turnEnded` report the harness stream instead, replays
-// included. A listener reading `chatSessionSlot` finds the new `activity` and a
-// current `activeTime`.
+// in a replay fires none: `chatSessionSlot` holds the state. `turn` numbers the
+// row's turns in this app run from 1, each crossing of a process counted once:
+// a replay counts only its crossings past those already counted for that
+// process, and `turnFinished` carries the number of the turn it ends; a working stretch with no idle between harness turns is one turn.
+// `agentEvent`'s `turnStarted` and `turnEnded` report the harness stream
+// instead, replays included. A listener reading `chatSessionSlot` finds the new
+// `activity` and a current `activeTime`.
+// `noticeSent`: once per row and notice id in the app run, at the first `send`,
+// `sendIntoTurn` or `sendForReview` call carrying it, its `oweNotice`, or a
+// send prefix delivering it unowed.
+// `noticeTakenIn`: once per row and notice id, after its `noticeSent`, when
+// the agent took it in: a turn-starting write carrying it returned, a write
+// into a running turn was confirmed, a send prefix holding it was delivered,
+// or `takeInNotice` named it. A queued message's notice waits for its write.
 export interface ChatMainEvents extends EventShape {
   agentEvent: ChatAgentEvent;
   planUsage: { profileDir: string | null; update: PlanRowUpdate };
@@ -700,8 +752,10 @@ export interface ChatMainEvents extends EventShape {
   };
   sessionArchived: { hostSessionId: string; archived: boolean };
   messageSent: { sessionId: string; entryId: string };
-  turnStarted: { sessionId: string };
-  turnFinished: { sessionId: string; how: 'idle' | 'rested' };
+  turnStarted: { sessionId: string; turn: number };
+  turnFinished: { sessionId: string; how: 'idle' | 'rested'; turn: number };
+  noticeSent: { sessionId: string; notice: MessageNotice };
+  noticeTakenIn: { sessionId: string; noticeId: string };
 }
 
 // The main part's exports.
@@ -770,8 +824,8 @@ export interface ChatMainExports {
   // true); false for any other session id.
   isUnattended(sessionId: string): boolean;
   // The name a frame line from this session's agent gives it, by
-  // `frameSenderName`: its title as a rename starts from, else its side-bar
-  // label, else its id.
+  // `senderDisplayName`, escaped: its title as a rename starts from, else its
+  // side-bar label, else its id.
   senderName(sessionId: string): string;
   // Whether the harness process of a session chat owns started with the
   // headless note, which is the flag at its last process start (a `/clear`
@@ -811,8 +865,24 @@ export interface ChatMainExports {
   // and resolves false: chat never writes the message late. A line the agent
   // already holds may still fold into the turn after a caller's timeout, or run
   // as a turn of its own after an interrupt. Rejects for a session chat does
-  // not hold.
+  // not hold at the call; resolves false for one that closes while the call
+  // waits on its attach.
   sendIntoTurn(sessionId: string, message: UserMessage): Promise<boolean>;
+  // Writes `message` into the session's turn as `sendIntoTurn` does when one
+  // takes it in, and otherwise sends it as `send` does. Resolves with the
+  // `turn` of the `turnStarted` that took it in: the running turn's when its
+  // entry arrives with a delivery, else the next turn to start. Resolves null
+  // when the agent drops it or never sends it to the model, its process ends
+  // first, it leaves the queue unsent, its row closes or clears, or its write
+  // into the turn fails. A message that resolved null as the agent dropped it,
+  // its process ended or its row cleared comes back nowhere, neither queue nor
+  // box: the user holds the round. `send`'s refusals reject, and so does a
+  // session chat does not hold at the call; one that closes while the call
+  // waits on its attach resolves null.
+  sendForReview(
+    sessionId: string,
+    message: UserMessage,
+  ): Promise<number | null>;
   // Sets a control of a session chat holds as the user's pick in the chat picker does. A row whose process runs:
   // as the channel's setControl, its throws included, and the pick is the user's once a controls report holds it.
   // A row with no running process: sets the control's value in chat.controls and keeps the value as a confirmed
@@ -861,6 +931,32 @@ export interface ChatMainExports {
   // that throws is logged and counts as null. Disposing the handle removes the
   // gate.
   addSendGate(gate: SendGate): Disposable;
+  // Asked in registration order at each write that starts a row's turn: an idle
+  // send once its gates let it through, the next queued message at a turn's
+  // end, a held row's release. The kept texts, joined by a blank line, lead the
+  // message, after an agent frame line; slash text asks no reader. Writes into
+  // a running turn and a launch's first message ask none. A turn that starts
+  // with no write since the row went idle gets the texts by `sendIntoTurn`
+  // alone. A reader that throws is logged and counts as null. Disposing the
+  // handle removes only this reader.
+  addSendPrefix(
+    read: (row: { rowId: string }) => SendPrefix | null,
+  ): Disposable;
+  // A row hides notices (`ChatSessionInfo.hidesNotices`) while any reader
+  // still registered returns true for it. Chat asks at the row's open, at each
+  // registration, at a handle's `changed()` and at its `dispose`; `changed()`
+  // after `dispose` does nothing. A reader that throws is logged and counts as
+  // false.
+  addNoticeHiding(
+    read: (row: { rowId: string }) => boolean,
+  ): NoticeHidingHandle;
+  // Tells chat the sender owes the row `notice` through a send prefix:
+  // `noticeSent` fires now. Logs and does nothing for a session chat does not
+  // hold.
+  oweNotice(sessionId: string, notice: MessageNotice): void;
+  // The agent took in a sent notice some other way: `noticeTakenIn` fires,
+  // once. Does nothing for a notice the row has not sent or already took in.
+  takeInNotice(sessionId: string, noticeId: string): void;
   // At each process start chat asks the newest reader still registered for the
   // context size above which the harness may compact the idle session on its
   // own; with none, or when it throws (logged), the harness keeps its default. A
@@ -952,10 +1048,10 @@ export interface ChatStatusPart {
 }
 
 // A side part's handle on its section's frame in one Chat tab. `setSummary` sets
-// the text at the frame's end, null for none; after the build's dispose it does
-// nothing.
+// the text at the frame's end, null for none, drawn in the colour `tone` names
+// when one is given; after the build's dispose it does nothing.
 export interface ChatSideSection {
-  setSummary(text: string | null): void;
+  setSummary(text: string | null, tone?: 'accent'): void;
 }
 
 // What a plugin draws in the session hub beside every Chat tab's entries and
@@ -970,13 +1066,16 @@ export interface ChatSideSection {
 // marked `shrinksLast` keeps its height while the other sections give theirs up,
 // down to a few lines each, and gives up its own only down to a larger floor. A
 // part marked `keepsHeight` never gives up height. Once every section is down to
-// its floor, the whole hub scrolls.
+// its floor, the whole hub scrolls. A part marked `startsCollapsed` draws its
+// section folded until the user opens it; the user's open or fold is kept as
+// every section's is, across tabs and restarts.
 export interface ChatSidePart {
   id: string;
   title: string;
   order: number;
   shrinksLast?: true;
   keepsHeight?: true;
+  startsCollapsed?: true;
   build(
     parent: HTMLElement,
     sessionId: string,
@@ -1055,6 +1154,13 @@ export type CompletionRowDraw = (
 // without writing `uiState`. Holds stack: the hub stays shown while any hold
 // lives. Each dispose after the first does nothing. The last dispose shows the
 // hub and the section as `uiState` holds them then.
+// `setHeaderTag` sets the tag `sourceId` holds on the session hub's Session
+// header, null removing it, as sessions' `setRowTag` does on a row: the header
+// draws its tags after the model and effort, in the order each source first
+// set a non-null tag in this page's life; an equal tag draws nothing new. A tag
+// set before the session's hub exists shows once it does. Chat forgets a
+// session's header tags when its row leaves `sessions.rows`, as sessions'
+// `setRowTag` drops a leaving row's tags, and every page load starts with none.
 // `newSessionWithDraft` opens the new-session prompt as the `startNewSession`
 // command does, and once the session it starts has its Chat tab (its
 // `chat.session` key and its `sessions.rows` row both on the page), puts `text`
@@ -1082,6 +1188,7 @@ export interface ChatPageExports {
   ): Disposable;
   addEntryPart<K extends AnyEntryKind>(part: ChatEntryPart<K>): Disposable;
   showHubForNow(sectionId: string): Disposable;
+  setHeaderTag(sessionId: string, sourceId: string, tag: RowTag | null): void;
 }
 
 // Draws entries of `kind`, a known kind or a harness's own

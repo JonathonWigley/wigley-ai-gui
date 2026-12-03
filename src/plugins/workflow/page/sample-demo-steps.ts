@@ -17,6 +17,7 @@ import {
   type PageWorkflow,
   type PlanState,
   type PlanTaskLine,
+  qualifiedWorkflowId,
   type SessionFlow,
   sampleChecklist,
   sampleFlow,
@@ -272,15 +273,14 @@ export function registerSampleDemoSteps(
   };
 }
 
-// Adds the step's demo page half, then shows each beat's sample on the demo
-// session; the dispose takes the sample down before the half and its draw.
-function sampleStage(
+// Adds the demo page half of sample `id` (`demo:<id>`) with its own draw; the
+// dispose takes the half down before the draw.
+export function addDemoHalf(
   services: PageServices,
   deps: SampleDemoDeps,
-  step: SampleStep,
-  context: DemoPageContext,
-): DemoStage {
-  const workflow = sampleDeclared(step.id, DEMO_PLUGIN_NAME);
+  id: SampleWorkflowId,
+): Disposable {
+  const workflow = sampleDeclared(id, DEMO_PLUGIN_NAME);
   const draw = deps.createDraw(workflow);
   const half = deps.addWorkflow(
     buildPageWorkflow(workflow, {
@@ -291,14 +291,29 @@ function sampleStage(
       paths: services.paths,
     }),
   );
+  return {
+    dispose: () => callEach<Disposable>([half, draw], (each) => each.dispose()),
+  };
+}
+
+// Adds the step's demo page half, then shows each beat's sample on the demo
+// session; the dispose takes the sample down before the half and its draw.
+function sampleStage(
+  services: PageServices,
+  deps: SampleDemoDeps,
+  step: SampleStep,
+  context: DemoPageContext,
+): DemoStage {
+  const workflowId = qualifiedWorkflowId(DEMO_PLUGIN_NAME, step.id);
+  const half = addDemoHalf(services, deps, step.id);
   const sessionId = context.sessions.session;
   const shown = createSampleSequence(deps.showSample);
   return {
     beats: step.beats.map(({ name, flow }): DemoBeat => ({
       name,
-      show: () => shown.show(flow(workflow.id, sessionId, context)),
+      show: () => shown.show(flow(workflowId, sessionId, context)),
     })),
     dispose: () =>
-      callEach<Disposable>([shown, half, draw], (each) => each.dispose()),
+      callEach<Disposable>([shown, half], (each) => each.dispose()),
   };
 }

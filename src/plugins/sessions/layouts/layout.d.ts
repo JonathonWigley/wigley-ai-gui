@@ -24,8 +24,9 @@ import type {
 // parent are left out. It fills each tab
 // bar's `strip` with one `tab` per tab of its session, replacing their children on each draw. A `row` places other plugins'
 // row parts and a `tabBar` their bar parts, each through its kit's `contributedParts`; a slim `row` (`slim`) places its
-// section's line through `slimLine` instead. The side bar's rows are the
-// Sessions list, which holds the keys in scope `sessions.sidebar` once Alt+h moves past the leftmost pane; the row
+// section's line through `slimLine` and the row parts' slim builds through `slimParts` instead; a brief `row` (`brief`)
+// places only the parts' brief builds through `contributedParts`, and no slim builds. The side bar's rows
+// are the Sessions list, which holds the keys in scope `sessions.sidebar` once Alt+h moves past the leftmost pane; the row
 // under its cursor ends in the cursor prompt, which its input's `prompt` lists. A part whose `rows`, `groups`,
 // `header` or `strip` is not a child of its `element` is drawn by `default` instead.
 //
@@ -110,7 +111,7 @@ export interface RowTag {
 // the harness's name, '' for none; `marked` is true while something marked the row waits unviewed, and never on the selected row; `activity` is what the session is
 // doing, its word, its tone and its emphasis, null for none; `default` draws the word as a label, a Tag for attention, warning and
 // error or any emphasis, solid for `urgent`, gives a row with an emphasis a status edge in its tone,
-// and draws a needs you label for `marked` only while no activity is set; the contributed parts fill the row's second line, where `default` puts the parts ordered 2 and later on a third line of their own; `onScreen` is true while the session shows in a pane other than
+// and draws a needs you label for `marked` only while no activity is set; `needsYou` is true while the row needs the user, its activity of tone `attention` or emphasis `urgent`, or marked with no activity (sessions' `rowNeedsYou`), and `default` draws a slim or brief row's Needs you Tag by it; the contributed parts fill the row's second line, where `default` puts the parts ordered 2 and later on a third line of their own; `onScreen` is true while the session shows in a pane other than
 // the focused one; `isPrompted` is true on the list cursor's row while the list holds the keys; no row is prompted while
 // the list does not hold the keys. `prompt` is the cursor prompt's actions, in order, empty on every row but the
 // prompted one: `s favorite  r rename  d close`, with `K up  J down` after the favorite key on a favorite project's row,
@@ -120,9 +121,13 @@ export interface RowTag {
 // The hints fire in `sessions.sidebar` and hide, keeping their space, in every other scope. `slim` is true on a nested
 // row whose section sets `nestedLine`, false on every other row; `default` draws a slim row with no card and no status
 // edge: a status dot in its activity's tone (`attention` for a marked row with no activity, `idle` with neither), the
-// title in regular weight, its tags, and a Tag only for an activity that needs the user (tone `attention` or emphasis
-// `urgent`), over the line `slimLine` places. A slim row draws no contributed parts: `contributedParts` throws on it,
-// and a slim row that leaves `slimLine` out gets the line appended at its element's end instead of the parts.
+// title in regular weight, its tags, the slim parts `slimParts` places, and a Tag only for an activity that needs the
+// user (tone `attention` or emphasis `urgent`), over the line `slimLine` places. A slim row draws no contributed parts:
+// `contributedParts` throws on it, and a slim row that leaves `slimLine` out gets the line appended at its element's
+// end instead of the parts. `brief` is true on a top row of a section that sets `briefTopRows`, false on every other
+// row; `default` draws a brief row as a card whose title line holds the title, its tags and a Tag only for an activity
+// that needs the user, at the line's end, with a status edge only with that Tag and no other activity label, over a foot
+// lined up with the title of the contributed parts, which on a brief row are only the parts' brief builds.
 export interface SessionRowInput {
   sessionId: string;
   title: string | null;
@@ -130,6 +135,7 @@ export interface SessionRowInput {
   harness: string;
   marked: boolean;
   activity: ActivityInput | null;
+  needsYou: boolean;
   onScreen: boolean;
   section: string | null;
   depth: number;
@@ -138,6 +144,7 @@ export interface SessionRowInput {
   isPrompted: boolean;
   prompt: readonly PromptActionInput[];
   slim: boolean;
+  brief: boolean;
 }
 
 // One side bar section: each plugin section placed at the top that claims a row, Favorites and Recent, which always
@@ -303,8 +310,10 @@ export interface RowKit extends SessionsKit {
   // for every row, in the order they were added; returns the `div.session-row-parts`. Call it once, where the parts
   // go: a row that leaves it out gets the parts appended at the end of its element. A part that throws is logged and
   // draws nothing. A second call throws `row placed contributed parts twice`, and a call on a slim row throws
-  // `contributedParts on a slim row`, so the row draws with `default`; a slim row that leaves it out gets no parts. The
-  // holder lays its parts on one line, each part keeping its content's width.
+  // `contributedParts on a slim row`, so the row draws with `default`; a slim row that leaves it out gets no parts. On
+  // a brief row it holds one wrapper per part that has a `briefBuild` (`SessionPart.briefBuild`), each built with it, a
+  // part with none drawing nothing there; a brief row that leaves it out, while any part has one, gets them appended at
+  // the end of its element. The holder lays its parts on one line, each part keeping its content's width.
   contributedParts(parent: HTMLElement): HTMLElement;
   // `div.session-row-line` (`data-part="<part id>"`) appended to `parent`, holding the line the row's section draws
   // (`SidebarSection.nestedLine`); returns it. A slim row that leaves it out gets it appended at the end of its
@@ -312,6 +321,13 @@ export interface RowKit extends SessionsKit {
   // `slimLine placed twice`, and a call on a row that is not slim throws `slimLine on a row that is not slim`, so the
   // row draws with `default`.
   slimLine(parent: HTMLElement): HTMLElement;
+  // `div.session-row-slim-parts`, holding one `div.session-row-slim-part` (`data-part="<id>"`) per row part that has a
+  // `slimBuild` (`SessionPart.slimBuild`), in the row parts' order, each built with it, appended to `parent`; returns
+  // the holder. A part with no `slimBuild` draws nothing on a slim row. A slim row that leaves it out, while any part
+  // has a `slimBuild`, gets the holder just before its `slimLine` element. A part that throws is logged and draws
+  // nothing. A second call throws `slimParts placed twice`, and a call on a row that is not slim (a brief row
+  // included) throws `slimParts on a row that is not slim`, so the row draws with `default`.
+  slimParts(parent: HTMLElement): HTMLElement;
   // `button.session-row-fold`: the fold toggle, `chevron-down` labelled `Fold` on an open row, `chevron-right` labelled
   // `Unfold` on a folded one, appended to `parent`. A row that leaves it out has no chevron to click. A second call
   // throws `foldToggle placed twice`, and a call on a row whose `fold` is null throws `foldToggle on a row with no

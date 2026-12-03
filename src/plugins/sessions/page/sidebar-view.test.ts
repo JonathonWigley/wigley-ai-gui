@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPartStore } from '../../../shared/page/contributed-parts';
 import { installFakeDom } from '../../../shared/page/test-dom';
+import type { SessionPart } from '../contract';
 import { sessionRow } from '../contract.test-support';
 import { sessionsPartsSetup } from './sessions-view-fakes';
+import type { RowNest } from './sidebar-order';
 import { mountSidebarView } from './sidebar-view';
 
 beforeEach(() => {
@@ -134,5 +137,155 @@ describe('sidebar view', () => {
     view.dispose();
 
     expect(disposes).toEqual(['a1', 'a2']);
+  });
+
+  // Breaks on a slim row's part left built when the row draws again.
+  it('render_SlimRowAgain_DisposesThePreviousSlimBuild', () => {
+    const record: string[] = [];
+    const rowParts = createPartStore<SessionPart>();
+    rowParts.add({
+      id: 'chip',
+      build: () => ({}),
+      slimBuild(_parent, sessionId) {
+        record.push(`build:${sessionId}`);
+        return { dispose: () => record.push(`dispose:${sessionId}`) };
+      },
+    });
+    const { parts } = sessionsPartsSetup(rowParts);
+    const view = mountSidebarView(
+      {
+        activate: () => undefined,
+        toggleFavorite: () => undefined,
+        toggleFold: () => undefined,
+        dropped: () => undefined,
+      },
+      parts,
+      { set: () => 0, clear: () => undefined },
+      () => new Map(),
+    );
+    const boss = sessionRow('m1', { project: 'alpha' });
+    const worker = sessionRow('w1', { project: 'alpha' });
+    const render = () =>
+      view.render(
+        { rows: [boss, worker], selectedSessionId: null },
+        {
+          top: [
+            {
+              section: {
+                id: 'nest',
+                label: 'Nest',
+                order: 0,
+                placement: 'top',
+                claims: () => true,
+                nestedLine: { id: 'nest.line', build: () => ({}) },
+              },
+              rows: [boss, worker],
+              nests: new Map<string, RowNest>([
+                ['m1', { depth: 0, parentId: null, fold: 'open' }],
+                ['w1', { depth: 1, parentId: 'm1', fold: null }],
+              ]),
+            },
+          ],
+          favorites: [],
+          recent: [],
+          plugins: [],
+        },
+        () => ({
+          title: null,
+          activity: null,
+          tags: [],
+          partTooltips: () => [],
+          onScreen: false,
+        }),
+        new Set(),
+        { sessionId: null, hasKeys: false },
+      );
+
+    render();
+    render();
+
+    expect(record).toEqual(['build:w1', 'dispose:w1', 'build:w1']);
+  });
+
+  // Breaks if a section's nested row, another section's row, or a section without `briefTopRows` draws brief, or its
+  // top row does not.
+  it('render_BriefTopRows_OnlyTheSectionsTopRowsDrawBrief', () => {
+    const { parts } = sessionsPartsSetup();
+    const brief = new Map<string, boolean>();
+    const view = mountSidebarView(
+      {
+        activate: () => undefined,
+        toggleFavorite: () => undefined,
+        toggleFold: () => undefined,
+        dropped: () => undefined,
+      },
+      {
+        ...parts,
+        row(parent, input, line) {
+          brief.set(input.sessionId, input.brief);
+          return parts.row(parent, input, line);
+        },
+      },
+      { set: () => 0, clear: () => undefined },
+      () => new Map(),
+    );
+    const boss = sessionRow('m1', { project: 'alpha' });
+    const worker = sessionRow('w1', { project: 'alpha' });
+    const other = sessionRow('o1', { project: 'alpha' });
+    const plain = sessionRow('r1', { project: 'alpha' });
+
+    view.render(
+      { rows: [boss, worker, other, plain], selectedSessionId: null },
+      {
+        top: [
+          {
+            section: {
+              id: 'nest',
+              label: 'Nest',
+              order: 0,
+              placement: 'top',
+              claims: () => true,
+              nestedLine: { id: 'nest.line', build: () => ({}) },
+              briefTopRows: true,
+            },
+            rows: [boss, worker],
+            nests: new Map<string, RowNest>([
+              ['m1', { depth: 0, parentId: null, fold: 'open' }],
+              ['w1', { depth: 1, parentId: 'm1', fold: null }],
+            ]),
+          },
+          {
+            section: {
+              id: 'flat',
+              label: 'Flat',
+              order: 1,
+              placement: 'top',
+              claims: () => true,
+            },
+            rows: [other],
+            nests: new Map<string, RowNest>(),
+          },
+        ],
+        favorites: [],
+        recent: [{ project: 'alpha', isFavorite: false, rows: [plain] }],
+        plugins: [],
+      },
+      () => ({
+        title: null,
+        activity: null,
+        tags: [],
+        partTooltips: () => [],
+        onScreen: false,
+      }),
+      new Set(),
+      { sessionId: null, hasKeys: false },
+    );
+
+    expect(Object.fromEntries(brief)).toEqual({
+      m1: true,
+      w1: false,
+      o1: false,
+      r1: false,
+    });
   });
 });

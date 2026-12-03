@@ -62,6 +62,7 @@ function fakeExports() {
         disposes.rowPart++;
       },
     }),
+    drawSlimParts: () => ({ dispose: () => undefined }),
     addBarPart: () => ({
       dispose: () => {
         disposes.barPart++;

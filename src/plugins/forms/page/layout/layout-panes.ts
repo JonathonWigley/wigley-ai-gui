@@ -27,9 +27,14 @@ import {
   type CollapsibleCard,
   createCollapsibleCard,
 } from '../../../../shared/page/ui/card';
-import { keyChevron, keyEdge } from '../../../../shared/page/ui/key-anchors';
+import {
+  keyChevron,
+  keyEdge,
+  keyStack,
+} from '../../../../shared/page/ui/key-anchors';
 import { row as rowPart } from '../../../../shared/page/ui/row';
 import { setDotStatus, statusDot } from '../../../../shared/page/ui/status-dot';
+import { tab as tabPart } from '../../../../shared/page/ui/tabs';
 import { tag } from '../../../../shared/page/ui/tag';
 import type { KeyHints } from '../../../../contracts/plugin';
 import type { FormsItemRef, FormsScreen, Notice } from '../../contract';
@@ -50,6 +55,8 @@ import type {
   RailKit,
   ReviewInput,
   ReviewKit,
+  TabStripInput,
+  TabStripKit,
 } from '../../layouts/layout';
 import { answerStatus, progress } from '../round-answers';
 import {
@@ -318,6 +325,145 @@ export function drawPager(
     log: deps.log,
     partName: 'pager',
   });
+}
+
+// A drawn tab strip, with the scroll that brings its active tab into view.
+export interface DrawnTabStrip extends DrawnStrip {
+  revealActive(): void;
+}
+
+// Scrolls `tab`'s parent, the strip's own tab list, sideways just far enough
+// to show `tab`, as `scrollIntoView`'s `nearest` does but without scrolling any
+// ancestor, the popup layer included. Nothing while the list has no layout.
+function scrollTabIntoItsList(tab: HTMLElement | undefined) {
+  const list = tab?.parentNode as HTMLElement | null | undefined;
+  if (tab === undefined || list === null || list === undefined) {
+    return;
+  }
+  const width = list.clientWidth;
+  if (width === 0) {
+    return;
+  }
+  const start = tab.offsetLeft - list.offsetLeft;
+  const end = start + tab.offsetWidth;
+  if (start < list.scrollLeft) {
+    list.scrollLeft = start;
+  } else if (end > list.scrollLeft + width) {
+    list.scrollLeft = end - width;
+  }
+}
+
+// What the popup's tab strip reaches outside itself: a pane's, less the
+// round's boxes, commands run and review columns, since the strip spans
+// rounds; it records its anchors and mounts itself.
+export type TabStripDeps = Pick<
+  PaneDeps,
+  'markdown' | 'platform' | 'log' | 'keys' | 'commands' | 'state'
+>;
+
+// The scopes the form edges' keys show in: the form and its review, where
+// the next and previous form keys fire.
+const FORM_EDGE_SCOPES = [formsScope('forms'), formsScope('review')];
+
+// The form popup's tab strip, drawn into `parent` (the popup's strip) by
+// drawPart with the picked layout's `tabStrip`, or with `default`'s when the
+// pick lacks it or its strip throws. Each tab is marked `is-active` when its
+// input says so, and runs `forms.selectForm` with its form's id on a click.
+// The active tab is brought into view in its own tab list each time the strip
+// draws, and again on `revealActive`, which the popup runs when it is shown: a
+// strip drawn while the popup is hidden has no layout to scroll by.
+// `dispose` disposes the anchors and mounts it made and leaves its element in
+// place; its `noTargets` is always empty, as the edges always have a form to
+// move to.
+export function drawTabStrip(
+  pick: LayoutPick,
+  parent: HTMLElement,
+  input: TabStripInput,
+  deps: TabStripDeps,
+): DrawnPart<DrawnTabStrip> {
+  return drawPart({
+    owner: 'forms',
+    parent,
+    pick,
+    defaultLayout,
+    part: (layout) => layout.tabStrip,
+    build: (tabStrip, stripParent, rollback) => {
+      const base = createFormsBaseKit(
+        baseKitDepsFor(
+          {
+            ...deps,
+            recordAnchor: (anchor) => rollback.recordAnchor(anchor),
+            recordMount: (mount) => rollback.recordAnchor(mount),
+          },
+          formsScope('forms'),
+        ),
+      );
+      let activeTab: HTMLElement | undefined;
+      const kit: TabStripKit = {
+        ...base,
+        tab(tabParent, tab) {
+          const node = tabPart(
+            tab.heading,
+            base.command(formsCommand('selectForm'), tab.formId),
+          );
+          node.classList.add('form-tab-button');
+          node.classList.toggle('is-active', tab.active);
+          node.dataset.formId = tab.formId;
+          node.title =
+            tab.sender === null
+              ? tab.heading
+              : `${tab.heading} · ${tab.sender}`;
+          if (tab.sender !== null) {
+            node.append(element('span', 'form-tab-sender', tab.sender));
+          }
+          tabParent.append(node);
+          if (tab.active) {
+            activeTab = node;
+          }
+          return node;
+        },
+        formEdge: (edgeParent, side) => {
+          const edge = formEdge(side, (anchorElement, command, scope) =>
+            rollback.recordAnchor(
+              deps.keys.anchor(anchorElement, command, { scope }),
+            ),
+          );
+          edgeParent.append(edge);
+          return edge;
+        },
+      };
+      const strip = requireElementIn(
+        stripParent,
+        (tabStrip(stripParent, input, kit) as LayoutPane | undefined)?.element,
+        'tabStrip',
+      );
+      const revealActive = () => scrollTabIntoItsList(activeTab);
+      revealActive();
+      return { element: strip, noTargets: [], revealActive };
+    },
+    log: deps.log,
+    partName: 'tabStrip',
+  });
+}
+
+// `⌥⇧P ‹` at the start or `› ⌥⇧N` at the end: a form key with its chevron,
+// its anchors stacked over the scopes it fires in, each named by `anchor`.
+function formEdge(
+  side: 'start' | 'end',
+  anchor: (element: HTMLElement, command: CommandId, scope: string) => void,
+): HTMLElement {
+  const command = formsCommand(side === 'start' ? 'prevForm' : 'nextForm');
+  const keys = keyStack(
+    'form-tab-keys',
+    FORM_EDGE_SCOPES.map((scope) => {
+      const key = element('span');
+      anchor(key, command, scope);
+      return key;
+    }),
+  );
+  return side === 'start'
+    ? keyEdge('form-tab-edge', [keys, keyChevron('‹')])
+    : keyEdge('form-tab-edge', [keyChevron('›'), keys]);
 }
 
 // A chrome strip's base kit, its keys firing in the forms scope.

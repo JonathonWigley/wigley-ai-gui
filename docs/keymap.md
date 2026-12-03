@@ -59,7 +59,7 @@ hjkl is the direction in every layer; the modifier picks the verb.
 - **Raw key** acts on the focused scope: `j`/`k` move, `Enter` acts (on a docs tree row it opens
   the doc and focuses it), `Esc` backs out or closes (in a box's normal mode it leaves the box, on a
   doc it focuses the docs tree, and in the doc editor it closes the editor as `:q` does), `/` filters, `gg`/`G` first and last,
-  `y`/`n` confirm (in chat `y` copies with a range open, else allows the waiting permission under the cursor, else the oldest waiting one, else copies; `n` denies the same one), `i`/`a` enter the box (in forms `o` too), `za` opens or closes a forms notice line, as vim's fold toggle, `e` edits the doc's section at the top of sight. `gh` opens Docs mode's Main page, from any docs view. On a docs list page `j`/`k` move the row and `l`/`Enter` open it. Letters are mnemonic verbs.
+  `y`/`n` confirm (in chat `y` copies with a range open, else allows the waiting permission under the cursor, else the oldest waiting one, else copies; `n` denies the same one), `i`/`a` enter the box (in forms `o` too), `za` opens or closes a forms notice line, as vim's fold toggle, `e` edits the doc's section at the top of sight. `gh` opens Docs mode's Main page, from any docs view. `gt`/`gT` step to the next and previous form in a form popup, as vim's tab keys. On a docs list page `j`/`k` move the row and `l`/`Enter` open it. Letters are mnemonic verbs.
 - **Shift or uppercase** is a variant or a bigger step of the lowercase key: `G` beside `gg`, `A`
   create by path beside `a`, `J`/`K` by message beside `j`/`k` by block, `R` rescan. Chat's `V` is vim's line select
   instead, since `v` opens visuals, and on a blind question card in forms `K` (also `<Leader>ak`) is Keep, holding the
@@ -175,7 +175,8 @@ hjkl is the direction in every layer; the modifier picks the verb.
 - **Alt+o / Alt+i** next and previous tab: the shown mode's own tabs when it has them (Practice's problem pane or
   console, through the mode's `stepTab`), else the session tabs in Sessions mode; **Alt+Shift+o / Alt+Shift+i** next
   and previous session, Shift being the bigger scope. **Alt+n / Alt+p** next and previous thing waiting on the
-  user (forms' unanswered items).
+  user (forms' unanswered items); **Alt+Shift+n / Alt+Shift+p** next and previous form in the session's form popup,
+  wrapping, with `gt` / `gT` the same on the page.
 - **A key bound in every scope acts on the shown mode only.** A session key (`Alt+o`/`Alt+i` with no mode tabs,
   `Alt+Shift+o`/`Alt+Shift+i`, the pane keys, `<Leader>bp`, `bt`, `br`, `bd`, `bs`, `;`, `'`, and the `<Leader>w` and
   `<Leader>p` keys) does nothing outside Sessions mode, and a mode's

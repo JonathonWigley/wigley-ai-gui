@@ -98,6 +98,7 @@ export class FakeProcesses implements ProcessRunner {
     ['python', { command: 'python3', args: [] }],
     ['claude', { command: 'claude', args: [] }],
     ['unity', { command: 'unity', args: [] }],
+    ['intake', { command: 'intake', args: [] }],
     ['shell', { command: '/bin/zsh', args: ['-l'] }],
     ['intake', { command: 'intake', args: [] }],
   ]);

@@ -55,7 +55,8 @@ const CONTEXT_LINE_ORDER = 30;
 // Draws the usage status-bar line at the status bar's end until the part
 // stops, each session's context line above its Chat box (a chat composer part),
 // its spend in its Chat status line (a chat status part), its context and its
-// cache mark under its side-bar row (two sessions row parts), and the usage
+// cache mark under its side-bar row (two sessions row parts, the context also
+// on a brief row through its `briefBuild`), and the usage
 // details in the right bar while they are open (`toggleDetails`, kept in
 // `uiState`), all through the `usage.layout` layout. Exports `sessionLinePart`,
 // the whole session line as a part for a tab bar; every part it made redraws
@@ -139,11 +140,10 @@ export const usagePagePart: PagePart<typeof usageManifest> = {
     chat.addStatusPart(
       ownLinePart('usage.spend', spendLineKind(parts), services.log),
     );
-    sessions.addRowPart(
-      ownLinePart('usage.rowLine', rowLineKind(parts), (line) =>
-        services.log(`row ${line}`),
-      ),
+    const rowLine = ownLinePart('usage.rowLine', rowLineKind(parts), (line) =>
+      services.log(`row ${line}`),
     );
+    sessions.addRowPart({ ...rowLine, briefBuild: rowLine.build });
     sessions.addRowPart(
       ownLinePart('usage.rowCache', rowCacheKind(parts), (line) =>
         services.log(`row cache ${line}`),

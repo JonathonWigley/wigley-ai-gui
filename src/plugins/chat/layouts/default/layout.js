@@ -531,6 +531,7 @@ function showSideSection(chevron, summary, section, input, kit) {
   chevron.replaceChildren();
   kit.icon(chevron, input.collapsed ? 'chevron-right' : 'chevron-down');
   summary.textContent = input.summary ?? '';
+  summary.classList.toggle('is-accent', input.summaryTone === 'accent');
 }
 
 /**
@@ -561,6 +562,9 @@ function fillSessionHeader(header, input, kit) {
   if (input.modelEffort !== null) {
     kit.tag(tags, input.modelEffort);
   }
+  for (const tag of input.tags) {
+    kit.tag(tags, tag.text, tag.tone);
+  }
   header.append(title, folder, tags);
 }
 
@@ -579,7 +583,13 @@ function sameSessionFacts(a, b) {
   const sameWorktrees =
     a.worktrees.length === b.worktrees.length &&
     a.worktrees.every((worktree, index) => worktree === b.worktrees[index]);
-  return sameFields && sameWorktrees;
+  const sameTags =
+    a.tags.length === b.tags.length &&
+    a.tags.every(
+      (tag, index) =>
+        tag.text === b.tags[index].text && tag.tone === b.tags[index].tone,
+    );
+  return sameFields && sameWorktrees && sameTags;
 }
 
 const WAITING_TEXT = 'Waiting for the sign-in link…';
@@ -894,7 +904,8 @@ const layout = {
     };
   },
   // The session hub's header: the repo with its branch, the folder, then a tag
-  // per worktree, the harness's label and the model · effort. An update that
+  // per worktree, the harness's label, the model · effort and each tag other
+  // plugins put on the header, in its tone. An update that
   // changes nothing draws nothing, keeping an open tooltip and a selection.
   sessionFacts(parent, input, kit) {
     const header = el('div', 'chat-session-header');

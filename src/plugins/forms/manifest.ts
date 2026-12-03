@@ -163,6 +163,22 @@ export const formsManifest = definePlugin({
       group: 'view',
       runsIn: 'page',
     },
+    selectForm: {
+      label: 'show the form',
+      group: 'view',
+      runsIn: 'page',
+      arg: 'string',
+    },
+    nextForm: {
+      label: 'next form in the popup',
+      group: 'view',
+      runsIn: 'page',
+    },
+    prevForm: {
+      label: 'previous form in the popup',
+      group: 'view',
+      runsIn: 'page',
+    },
     openReview: { label: 'review', group: 'review', runsIn: 'page' },
     closeReview: {
       label: 'back to the form',

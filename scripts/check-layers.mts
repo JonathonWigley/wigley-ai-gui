@@ -238,6 +238,7 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
           'src/plugins/managers/page',
           'src/plugins/sessions/contract.ts',
           'src/plugins/usage/contract.ts',
+          'src/plugins/workflow/contract.ts',
         ],
         packages: [],
       },

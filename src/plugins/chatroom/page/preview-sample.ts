@@ -199,9 +199,4 @@ export const PREVIEW_ROOM_VIEW: RoomView = {
   ],
   board: BOARD,
   claims: [CLAIM],
-  rowUnread: [
-    { rowId: LEAD_ROW, unread: 2, mentions: 1, newestThread: PREVIEW_THREAD },
-    { rowId: PEER_ROW, unread: 0, mentions: 0, newestThread: null },
-  ],
-  userAsks: [PREVIEW_MESSAGES[4]],
 };

@@ -8,6 +8,7 @@ Workflows are declared in an agent plugin's `auri.json`, which the `workflow` pl
 - **Vocabulary** — workflow, level, flow, stage, status, signal, checklist, run log, main action.
 - **Large's stages** — each Large stage: when a session enters it, what it shows, and its actions.
 - **Small's stages**, **Medium's stages** and **Spike's stages** — the same columns for the other three workflows.
+- **Base flows** — a flow another plugin sets on a session over its claimed run, and the built-in Manager flow.
 - **Declared workflows** — how an `auri.json` entry becomes a workflow, and how to change or add one.
 - **Signals** — the agent events, session events and reported steps the flow folds, the two tools, the claim rule and the run log.
 - **Where it draws** — the row chip, the composer strip with its trail, and the side pane.
@@ -29,7 +30,8 @@ the short why of the levels.
 ## Status
 
 Built. The engine is `src/plugins/workflow/`: `declared/` turns each `auri.json` workflow into its main and page halves,
-`plan/` is the plan capability, and the built-in Checklist flow is the fallback. It builds on the clear, the agent events
+`plan/` is the plan capability, the built-in Checklist flow is the fallback, and the built-in Manager flow is the one base
+flow (§ Base flows). It builds on the clear, the agent events
 and the row parts that earlier plans landed (`chat.agentEvent`, `sessions.hostSessionChanged`, `addRowPart`). The fake
 agent harness runs the sample workflows from `main/sample-large-selftest-script.ts` and `main/sample-selftest-scripts.ts`,
 and the level-skill checks from `main/level-selftest-script.ts`.
@@ -44,6 +46,8 @@ and the level-skill checks from `main/level-selftest-script.ts`.
   workflow keeps (`flow.plan`: the plan folder and its progress; `flow.counters`; `flow.countdownEndsAt`). Main holds one flow per
   session and keeps it in the plugin data. A session starts on the Checklist flow, and a flow stays there until a workflow
   claims a skill.
+- **Base** — a flow another plugin sets on a session (`setBase`), drawn over the session's claimed run, which then
+  runs nested under it: the Manager flow on a manager row (§ Base flows).
 - **Stage** — one step of a workflow, one entry of a workflow's `stages` (§ Declared workflows). Chat's **step** (a tool, thinking or raw
   entry) and the tower's **plan step** are different things.
 - **Status** — what a stage is doing now: running, paused, ready or done. A step not reached is pending.
@@ -168,6 +172,39 @@ A session on the Checklist flow draws nothing but the `No workflow` tag, after a
 no level skill has started (`flow.unclaimedWork`). The tag is the wigley plugin's choice: each of its four declarations
 sets `flagsUnclaimedWork`, and a plugin that leaves it out never tags a session.
 
+## Base flows
+
+A **base** is a flow another plugin puts a session on, over whatever run the session's skills claim:
+`setBase(sessionId, base)` on the engine's main exports, with `base` a `FlowBase` — `{ workflow, stage, open }`,
+`open` being a count the setter keeps — or null to take it off. The engine's one base workflow is the built-in **Manager flow**, beside the Checklist flow in
+`src/plugins/workflow/contract.ts`; the `managers` plugin sets it on each manager row
+(`docs/features/managers/design.md` § The Manager flow). The engine names no plugin that sets a base.
+
+- **The base holds the row; claims still run.** A skill the session loads is claimed and folded as in any session.
+  That claimed run is the session's flow proper (`flow.workflow`, its stage, checklist, plan, counters and run log
+  line), and it runs nested under the base. A claim never moves the row off its base.
+- **The setter owns the base.** No agent event, report or claim moves the base's stage or count; only `setBase` does,
+  folded as a `baseSet` signal. The engine holds each session's base for the app run, gives it to a flow that opens
+  later, and never saves it in `flows.json`, so the setter sets it again at each start.
+- **No `No workflow` tag.** A session with a base never marks unclaimed work.
+- **No pane of its own.** A base draws its tag and, with no claimed stage, the strip's status line; it draws no side
+  pane section. What the setter lists draws through the setter's own hub section (the managers plugin's Initiatives,
+  `docs/features/managers/design.md` § The manager's side pane).
+
+The Manager flow (`manager`, badge `Mg`) claims no skill and never finishes. The `managers`
+plugin picks its stage, the first that applies:
+
+| Stage | Set when | Label and status | Chip |
+|---|---|---|---|
+| waiting | the manager's row shows Needs you: its own form, a worker's form it passed, a primer or a permission prompt waits on the user | Waiting on you, no status: a neutral tag | `Waiting on you · 4 open` |
+| reviewing | a worker's round is held for this manager's review, before the user sees it or after the user answered | Reviewing, running or paused | `Reviewing · 4 open` |
+| managing | neither | Managing, running or paused | `Managing · 4 open` |
+
+Its `open` is the count of the manager's open initiatives. Each stage's progress, ` · {base.open} open`, reads it, so
+with none open the tag reads the label alone. Its stages sit outside the stepper. Its declaration's `sidePane`
+(`checklist`, titled `Manager`) never draws, since the pane draws only for a session's claimed workflow and no skill
+claims this one.
+
 ## Declared workflows
 
 A workflow is one entry of the `workflows` array in an agent plugin's `auri.json`: its claims, stages, triggers,
@@ -227,6 +264,7 @@ Main folds these, for owned sessions only:
 | tasks changed | the task ledger watch (`main/task-ledger-watch.ts`) | `tasksChanged`: the ledger's items as `ChecklistItem`s (`id`, `text`, `done`, `running`, `note`), dropped items left out, and `live`, false for the read a watch makes when it opens |
 | plan | the plan capability | `planChanged` with the plan's progress, `planGone`, and `planReported` with a reported folder |
 | event | a declared `event` action, or a `launch` action's `then` | the event name, which a stage's `event` trigger reads (Large's `handedOff` and `dismissed`) |
+| base set | `setBase` | the session's `FlowBase`, or null (§ Base flows) |
 
 `skillStarted`, `fileWritten`, `turnStarted` and `turnEnded` are members of `AgentEvent` (`src/contracts/agent.ts`) that
 the Claude adapter and the fake harness emit, so the fold never reads a harness's JSON. A subagent's `skillStarted` is
@@ -280,9 +318,12 @@ leaves the flow in its last step.
   the flow, and reads the ledger again first when its `mode` is `stop` on a tracked list, or `edit` while the tracked
   list is not reported (`declared/checklist-hook.ts`):
   - The list it reads is the read plan's tasks once a plan is read, else the shown checklist.
-  - The workflow that decides whether the list is tracked is the claimed run's, else the flow's own. One that sets
-    `tracksChecklist: false` gets no edit gate, reminder or re-show. No workflow sets it yet: the Manager flow and
-    `SessionFlow.base` (a manager's overlay) come with the Managers Gaps Plan.
+  - The workflow that decides whether the list is tracked is the claimed run's while it runs (a run in a stage that
+    finishes it counts as none), else the base's (`SessionFlow.base`), else the flow's own. One that sets `tracksChecklist: false` gets no edit gate, reminder or re-show. The Manager
+    flow sets it, since a manager's list is its intake ledger: a manager on no claimed run gets none of the three, and
+    a manager under a claimed run keeps the gate and re-show of that run's list.
+  - A base whose workflow tracks no list turns the reminder off under a claimed run too, so a manager never gets a
+    turn-end reminder (D44: the reminder cost about 9% of a manager's spend for no work).
   - While the app cannot read the session's ledger (`intake` missing or failing, from the failed read until one
     succeeds), a list that is not a read plan answers `tracked: false`, so the edit gate fails open rather than deny
     every edit.
@@ -290,7 +331,7 @@ leaves the flow in its last step.
     (`touchList`: a ledger read that changed the list while no plan is the list, a plan read that changed its tasks),
     and did not end waiting on the user (`reminderDue`, from `main/turn-work.ts`), and only when the turn ends with
     none of the main agent's subagents still running (`runningSubagents` empty): a turn that ends waiting on its own
-    subagents leaves the reminder to the turn after them. Work is a main-agent tool call whose
+    subagents gets none, and the next turn that does work gets it. Work is a main-agent tool call whose
     contributed `TurnRole` is `work` (the default, and any tool with no app tool name, such as Bash). The app's
     reporting tools (step, plan, title, chatroom reads and posts, state reads) are `reports`, and the tools that open
     or collect what the user answers (forms, the primer, the audio picker, their `collect_last_*` tools included) are
@@ -353,7 +394,7 @@ plugin, or a user's override in `layouts/workflow/<name>/`, set by the plugin's 
   turn and its subagents; those tasks' Working outranks it while they run.
 - **Paused run** — sets nothing of its own. Needs you comes only from what blocks on the user: an open round or primer,
   and a permission prompt.
-- **Row chip** — a row part (sessions' `addRowPart`): the built-in layouts draw the workflow's badge (one letter, such as S, M or L,
+- **Row chip** — a row part (sessions' `addRowPart`): the built-in layouts draw the workflow's badge (a short code, such as S, M, L or Mg,
   in the workflow's `badgeColor`, default `accent`, with the full word in its tooltip), then the stage's label and
   the progress its stage gives the chip (`chipProgress`: make's build count, `Make 3/8`) as one tag toned by its status (`running`, pulsing, while running; `success` with a check when done; neutral while
   paused or ready), unless the row label says it, and the countdown. The row's own label shows no Working: this tag
@@ -365,10 +406,19 @@ plugin, or a user's override in `layouts/workflow/<name>/`, set by the plugin's 
   working, which counts background tasks too, or builds' building while a linked build runs), the chip ends on a
   running tag reading the highest-ranked running activity's word (`Working`, `Building`), pulsing, unless its stage tag
   is already running: so a busy session with no stage, or at a done or ready stage, still says what it does.
+  A session with a base draws the base's badge and stage tag first, then the claimed run's badge, in that run's own workflow's `badgeColor`, and stage tag as a
+  second, smaller tag while that run draws a stage (`Mg Managing · 4 open  S Make 2/5`), then the running and
+  Headless tags.
+- **Slim row chip** — on a row a section draws slim (a manager's worker), the chip part draws on the title line, after
+  the tags: the badge and the stage tag with its chip progress (`S Make 2/5`), and nothing else: no second tag,
+  countdown, `No workflow`, running or Headless tag. A flow with no stage to draw draws nothing there. It is the chip
+  part's `slimBuild` (sessions' `SessionPart`).
+  A row a section draws brief (a manager's card) draws no chip: the card stays high level, and the Manager flow and a
+  size run show only in the session's hub and strip.
 - **Composer strip** — a part above the Chat composer (chat's `addComposerPart`): the trail, the countdown, the main
   action and last the Headless chip, a toggle Tag reading `Headless` (accent while on, muted while off) that runs
   `workflow.toggleHeadless` (`Space w h`) on its session. While the session is headless its row's chip ends on an accent
-  `Headless` tag in every stage, idle and no workflow included. A stage outside the stepper keeps the status mark and line, since the trail does not show it. Once a plan is
+  `Headless` tag in every stage, idle and no workflow included. A stage outside the stepper keeps the status mark and line, since the trail does not show it. A session with a base draws its claimed run's strip while that run draws a stage, and otherwise the base's status mark and line (`Managing · 4 open`), with no stepper. Once a plan is
   read the side pane holds the detail and the other actions, so a hidden pane leaves the trail, the main action and the
   `Space w` keys. Idle draws nothing.
 - **Side pane** — one section of the session hub beside the Chat tab's transcript (chat's `addSidePart`,
@@ -380,6 +430,8 @@ plugin, or a user's override in `layouts/workflow/<name>/`, set by the plugin's 
     A task in any wave whose task document reads `Status: in progress` shows the flow's state — running while a turn or subagent runs, paused otherwise; every other open task shows pending.
   - Small's, Medium's and Spike's pane shows once the session's ledger holds a list: the status line, a `<checked>/<total>` line, a
     progress bar and the list as one flat list.
+  - A base draws no section. The claimed run's own section draws as in any session, so a Small run inside a manager
+    session keeps its `Checklist`.
   - Each checklist row leads with its number, counted from 1 down the whole list across every group, then its mark, so
     an agent's "task 3" names one row. A plan's tasks, numbered `01`, `02`… in plan order, keep the same numbers.
   - The trail stays on the strip alone.
@@ -460,6 +512,11 @@ The layout preview opens on `<Leader>zlw`.
 - **Only scroll events move the side list's kept scroll.** A draw writes the kept value and never reads the list. A
   list with no box drops the write and reads 0, so a draw that read it back jumped the list to the top. A list that
   shrinks until it stops overflowing keeps its old value and returns there when it grows.
+- **A base over the run, not a sticky workflow.** A manager loads size skills for its own edits, and a claim empties
+  the checklist and moves the flow; a declared manager workflow would need an engine rule that holds against claims.
+  A base leaves the claim fold as it is: the run behaves as in any session, the run log and the plan capability read
+  it unchanged, and the manager's list lives apart from it. The setter, not an `auri.json` claim, puts a row on it,
+  so the engine names no manager and the workflow gate counts no manager claim.
 - **The pane's width follows the theme, the 640 px rule does not.** The width is a spacing token times a number, because
   the style check rejects a raw length. Only a theme that rescales spacing can make them disagree, and none ships.
 

@@ -31,8 +31,8 @@ The tool contract, the payload and the outcomes are stated once, in wigley-ai-ma
                                                      primer main: tool session
                                                                │
                                      src/shared/agent-forms: AgentFormService(primerType)
-                                       │ one open form per session, deadline, re-attach,
-                                       │ hand-back, pre-fill, saved files
+                                       │ open forms per session (the primer's send waits, so one shows),
+                                       │ deadline, re-attach, hand-back, pre-fill, saved files
                          ┌─────────────┴──────────────┐
                 folder store                    channel presenter
      ~/.agents/wigley-primer/primers/      formShown / formClosed ──▶ primer page: popup

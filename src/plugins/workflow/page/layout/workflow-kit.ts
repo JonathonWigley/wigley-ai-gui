@@ -78,7 +78,7 @@ export function stageTagElement(
 // names is recorded in `rollback`. Each status mark, stage tag and running step
 // carries `clock`'s time, which places its pulse. A short name the manifest
 // lacks names the plugin's command registered at runtime under it, as a
-// declared action's is. The badge takes `badgeColor`.
+// declared action's is. The badge takes `badgeColor` unless given a colour.
 export function createWorkflowKit(
   services: OwnerKitServices,
   rollback: RollbackDeps,
@@ -138,10 +138,10 @@ export function createWorkflowKit(
     },
     countdown: (parent, text) =>
       appended(parent, element('span', 'workflow-countdown', text)),
-    badge(parent, letter, label) {
+    badge(parent, letter, label, color = badgeColor) {
       const badge = appended(parent, element('span', 'workflow-badge', letter));
       badge.title = label;
-      badge.style.setProperty('--workflow-badge-color', badgeColor);
+      badge.style.setProperty('--workflow-badge-color', color);
       return badge;
     },
     stageTag(parent, label, status) {

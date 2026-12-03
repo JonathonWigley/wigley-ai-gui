@@ -25,6 +25,18 @@ export interface AgentFormOwner {
 
 export type AgentFormEndKind = 'submitted' | 'cancelled';
 
+// `draft`: a waiting call's deadline passed with the form open. `open`: the
+// form is open and the call returned at once without its answers.
+export type AgentFormPayloadOutcome = AgentFormEndKind | 'draft' | 'open';
+
+// `formId` is the form's saved id, the forms `round_id`. `finishedWaiting` is
+// how many other finished forms of the session wait for a collect; above 0
+// only on a collect that names no form.
+export interface AgentFormPayloadContext {
+  formId: string;
+  finishedWaiting: number;
+}
+
 export interface AgentFormEnd<Body> {
   kind: AgentFormEndKind;
   body: Body;
@@ -46,6 +58,8 @@ export interface PresentedAgentForm<Form, Body> {
   ownerLabel: string;
   form: Form;
   draft: Body | null;
+  // Set on a form that goes first in its popup, ahead of the forms open there.
+  leads?: true;
 }
 
 // Where an owner's form shows: in `presentIn`'s popup under `label`, or, with
@@ -127,16 +141,17 @@ export interface AgentFormReview {
 // the same session releases them. After the service's `detach`, `heldForm` and
 // `heldAnswers` still answer, while every other method returns `not-held`.
 export interface AgentFormHolds<Form, Body> {
-  // The held form with this id while it is open and its session live, else null.
+  // The held form with this id while it is open and its session live, else
+  // null.
   heldForm(formId: string): HeldAgentForm<Form> | null;
-  // Saves `review` in the held form's file, then shows the held form as `form`
-  // where its route says now, or in its owner with no route, with `draft`, or
-  // the draft it opened with when that is null.
+  // Saves `review`, unless null, in the held form's file, then shows the held
+  // form as `form` where its route says now, or in its owner with no route,
+  // with `draft`, or the draft it opened with when that is null.
   present(
     formId: string,
     form: Form,
     draft: Body | null,
-    review: AgentFormReview,
+    review: AgentFormReview | null,
   ): 'shown' | 'not-held';
   // Saves `review` in the held form's file, then ends the held form submitted
   // with `body`, answered by the reviewer.
@@ -183,15 +198,17 @@ export interface AgentFormPresenter<Form, Body> {
 }
 
 // Tells a session what the user did in one of its forms. `formFinishedUnheard`:
-// the user finished a form while no call waited to return it; it must not
-// throw and must return at once, since delivery is fire-and-forget.
+// the user finished a form while no call waited to return it; true once a
+// turn of the session took `text` in (the running turn, or the turn the wake
+// starts), false for a session the wake cannot reach, a send dropped, or a
+// send that failed (logged). It never rejects.
 // `sendBeforeAnswers`: sends `text` as the user's own message into the
 // session's running turn, so the agent takes it in ahead of its next step
 // after the answers return; true once the agent queued it, false when it
 // could not join the running turn and was not sent, or the send failed
 // (logged). It never rejects.
 export interface AgentFormWake {
-  formFinishedUnheard(sessionId: string, text: string): void;
+  formFinishedUnheard(sessionId: string, text: string): Promise<boolean>;
   sendBeforeAnswers(sessionId: string, text: string): Promise<boolean>;
 }
 
@@ -202,7 +219,8 @@ export interface AgentFormClosed {
   byFinish: boolean;
 }
 
-// Type aliases, not interfaces: ChannelShape needs index signatures an interface lacks.
+// Type aliases, not interfaces: ChannelShape needs index signatures an
+// interface lacks.
 export type AgentFormInvoke<Form, Body> = {
   openForms(): PresentedAgentForm<Form, Body>[];
   draft(formId: string, body: Body): Promise<void>;
@@ -223,45 +241,57 @@ export interface AgentFormChannel<Form, Body> extends ChannelShape {
   messages: AgentFormMessages<Form, Body>;
 }
 
-// `aside` marks a call the app makes beside the agent's own forms, as a risky
-// command's Allow: it queues as any call does, but its form never becomes the
-// one a collect or a re-send replays, and a finished form it meets, though
-// handed back to it, stays the session's last finished form, so the agent's
-// next collect still returns those answers.
+// `wait` false returns the call at once with its form open; absent means true.
 export interface AgentFormOpenOptions {
-  aside?: boolean;
+  wait?: boolean;
 }
 
-// One connected session; the app keeps at most one open form of a type per
-// owning session, wherever that form shows.
+// One connected session; a session can hold several open forms of a type; a
+// call that waits opens its form only once no other form of the session is
+// unfinished.
 export interface AgentFormSession<Payload> {
   // `args` is the raw tool input; invalid input rejects with the error the
-  // type's `parse` threw. A call runs only after every earlier call has returned, and
-  // a call for a form other than the one the user is answering opens its form
-  // only once that form finishes. Its own deadline passing first returns,
-  // without a second wait, the open form's draft when that form is its own, or
-  // else a draft that opens nothing and names the open form. A new form never
-  // closes or replaces an unfinished one. A call that waits on its form, in the
-  // open tool or the collect tool, and that the host cancels when no other call
-  // waits on that form, closes the unfinished form in the window as end does,
-  // so the session's next form shows; a re-send of that form queued behind the
+  // type's `parse` threw. A call runs only after every earlier call has
+  // returned, and opens its form only once every other form the user is
+  // answering finishes. Its own deadline passing first returns, without a
+  // second wait, the open form's draft when that form is its own, or else a
+  // draft that opens nothing and names the oldest unfinished open form, else
+  // the oldest open form. A new form never closes or replaces an unfinished
+  // one. A call that waits on its form, in the open tool or the collect tool,
+  // and that the host cancels when no other call waits on that form, closes
+  // the unfinished form in the window as end does, unless a call that returned at once opened it, so the
+  // session's next form shows; a re-send of that form queued behind the
   // call counts as waiting on it. While the service's auto-answer is on for
   // the session, a call shows no form and waits on no earlier call: it saves
   // and returns the auto-answer's answers at once, and an open form stays.
   // After a user's submit whose type sends a message ahead of the answers
   // (`submitMessage`), every call of the session starts and returns only once
-  // the agent queued that message or the send gave up.
+  // the agent queued that message or the send gave up. A call with `wait`
+  // false, or any call of a session `sendsAtOnce` names, opens its form beside
+  // the open ones and returns at once with outcome `open`: it waits on no
+  // earlier call and no other form, never hands back, and never counts as
+  // waiting on its form.
   open(
     args: unknown,
     toolUseId: string | null,
     signal: AbortSignal,
     options?: AgentFormOpenOptions,
   ): Promise<Payload>;
-  // With no form of its own, a collect reopens the session's newest saved form
-  // when an earlier connection left it unanswered, as an app quit does, and no
-  // live session holds it, and waits on it as on the open form.
-  collect(wait: boolean, signal: AbortSignal): Promise<Payload>;
-  // The session disconnected: its open form closes, and every call waiting to
+  // With `roundId`, the form of that id: one open in the session (waited on,
+  // or returned at once with `wait` false or in a `sendsAtOnce` session), the
+  // last finished one, then the owner's saved form of that id (finished: its
+  // answers, again once returned; left open and held by no live session:
+  // reopened); else no form. Without it: the oldest finished form not yet
+  // returned, by finish time, counting the rest; else the oldest open form;
+  // else the last finished form again; else every saved form an earlier
+  // connection left unanswered and no live session holds, reopened, the oldest
+  // attached to as an open form.
+  collect(
+    wait: boolean,
+    roundId: string | null,
+    signal: AbortSignal,
+  ): Promise<Payload>;
+  // The session disconnected: its open forms close, and every call waiting to
   // open a form or on an unanswered one rejects; answers stay saved.
   end(): void;
 }
@@ -282,6 +312,9 @@ export interface AgentFormType<Form, Body, Payload> {
   collectTool: string;
   // The word for one form in texts and logs: 'form', 'primer'.
   noun: string;
+  // The open tool takes `wait` and the collect tool takes `round_id`, and the
+  // wake names the form's `round_id`.
+  takesRoundIds?: true;
   // The model-facing text of an error `parse` threw for a malformed call, or
   // null when `error` is not one; the tool session returns the text as the
   // tool error.
@@ -293,17 +326,19 @@ export interface AgentFormType<Form, Body, Payload> {
   savedHeading(args: unknown): string | null;
   // Never throws: a missing or malformed field keeps the form's own value.
   readBody(form: Form, raw: unknown): Body;
-  // A new form's draft from the newest saved body with its fingerprint; `finished` is true when that save finished.
+  // A new form's draft from the newest saved body with its fingerprint;
+  // `finished` is true when that save finished.
   prefill(form: Form, saved: Body, finished: boolean): Body;
   // `messagePosted`: the agent queued the form's `submitMessage` in its
   // running turn; false for a form that sent none. `answeredBy`: who gave
   // `body`, `'user'` for a draft.
   payload(
     form: Form,
-    outcome: AgentFormEndKind | 'draft',
+    outcome: AgentFormPayloadOutcome,
     body: Body,
     messagePosted: boolean,
     answeredBy: AgentFormAnsweredBy,
+    context: AgentFormPayloadContext,
   ): Payload;
   handedBackPayload(
     form: Form,
@@ -311,14 +346,15 @@ export interface AgentFormType<Form, Body, Payload> {
     body: Body,
     messagePosted: boolean,
     answeredBy: AgentFormAnsweredBy,
+    context: AgentFormPayloadContext,
   ): Payload;
   noFormPayload(): Payload;
   notShownPayload(form: Form, blockingHeading: string | null): Payload;
   // The message the user's submit of `form` with `body` sends into the
   // session's running turn as the user's own before any call returns the
   // answers; null, or absent, for none. Run only while a call waits on the
-  // form, since only then is the message sent. The service logs a throw and
-  // sends no message.
+  // form or as its wake is sent, since only then is the message sent. The
+  // service logs a throw and sends no message.
   submitMessage?(
     form: Form,
     body: Body,
@@ -389,7 +425,7 @@ export interface AgentFormAutoAnswer<Form, Body, Payload> {
   isOn(sessionId: string): boolean;
   // The answers the form is saved and returned with.
   body(form: Form): Body;
-  payload(form: Form, body: Body): Payload;
+  payload(form: Form, body: Body, context: AgentFormPayloadContext): Payload;
 }
 
 // The sessions plugin's `MarkOptions`: the toast's text and what its keys do.
@@ -414,7 +450,8 @@ export interface AgentFormSessions {
   label(sessionId: string): string | null;
 }
 
-// The sessions contract's ToolResult and ToolSession, restated: the contracts layer imports no plugin.
+// The sessions contract's ToolResult and ToolSession, restated: the contracts
+// layer imports no plugin.
 export interface AgentFormToolResult {
   content: { type: 'text'; text: string }[];
   structuredContent?: Record<string, unknown>;

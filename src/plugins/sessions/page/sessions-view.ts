@@ -21,6 +21,7 @@ import {
   type SplitAxis,
 } from '../../../shared/page/pane-tree/pane-tree';
 import { createPaneTreeView } from '../../../shared/page/pane-tree/pane-tree-view';
+import { createSessionTags } from '../../../shared/page/session-tags';
 import {
   type RowActivity,
   type RowActivitySource,
@@ -44,7 +45,6 @@ import { PREVIEW_STATE, previewRowState, previewSections } from './preview';
 import type { ProjectFavorites } from './project-favorites';
 import { createRowActivities } from './row-activities';
 import type { RowFolds } from './row-folds';
-import { createRowTags } from './row-tags';
 import type { SessionRecency } from './session-recency';
 import {
   mountSessionTabsView,
@@ -337,7 +337,7 @@ export function mountSessionsView(deps: SessionsViewDeps): SessionsView {
   // The session ids the last side bar draw drew, in order.
   let drawnOrder: string[] = [];
   const activities = createRowActivities(deps.activities);
-  const rowTags = createRowTags();
+  const rowTags = createSessionTags();
   const assigned = new Map<string, string | null>();
   let paneCount = 1;
 

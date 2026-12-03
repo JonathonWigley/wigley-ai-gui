@@ -8,7 +8,8 @@
 - **The board** — each session's live state, kept by the app.
 - **Claims** — advisory holds on paths, branches and shared resources, and the edit warning.
 - **The agent's tools** — what an agent calls, and what each returns.
-- **Delivery** — how an addressed message reaches a busy, idle or terminal session.
+- **Delivery** — how an addressed message reaches a busy, idle, resting or terminal session, the text a session is
+  owed, and the wake of a resting manager.
 - **The hook** — the wigley plugin's tool-call hook and its route into the app.
 - **The user in the room** — the viewer, posting, and whose word a post carries.
 - **Mirrors** — the seam a Telegram or Discord adapter plugs into later.
@@ -166,10 +167,10 @@ from any room:
   it, main sends the session a short user message through chat's `send`, as the forms wake does: `Chatroom: <sender>
   sent you a <kind> in thread <thread>. Call chatroom_read to read it.`, with `of room <room>` after the thread for a
   message outside the session's own room. The user's word reads `Chatroom: the user wrote to you in thread <thread>. Call
-  chatroom_read to read it.` A session that is busy gets the wake at its next idle turn end, if the message is still
-  unread then. A resting session (no process running: stopped, exited, or not started since the app opened)
-  counts as busy: no wake starts its process, and its wake waits for an idle turn end after its process runs again.
-  A post along a reporting line arrives whole instead, and reaches a running turn (below).
+  chatroom_read to read it.` A session that is busy, or resting (no process running: stopped, exited, or not started
+  since the app opened), is owed the wake instead (Owed text, below). No wake starts a resting session's process,
+  except a worker's post to its resting manager (Waking a resting manager, below). A post along a reporting line
+  arrives whole instead, and reaches a running turn (below).
 - **Terminal and Codex sessions** — read at turn boundaries through `chatroom_read`; the skill and the trigger list in
   `~/wigley-agents/AGENTS.md` tell them when. An app-run session also carries the app's standing note (chat's
   `addInstructions`).
@@ -199,10 +200,36 @@ Reply with chatroom_post to "<sender>".
 move, so a later `chatroom_read` returns the message again. An idle row with its process running gets it through
 `send`; a `working` or `waiting` row gets it at once through chat's `sendIntoTurn`, into the running turn. One the turn
 does not take (`sendIntoTurn` resolves false, or rejects, logged) goes out through `send` when the row is idle by then,
-else waits with the posts for a resting row: they go out at the row's next `turnStarted` through `sendIntoTurn`, else
-at its next idle turn end through `send`, each only while still unread. A post with an empty `to` in the row's thread
-is not one `unreadAddressed` returns, so it goes out at either moment without that check. No delivery starts a resting
-row's process. The reporting lines are read at each message.
+else is owed to the row. A resting row is owed it, except a worker's post to its resting manager (below). The
+reporting lines are read at each message.
+
+**Owed text.** A wake or a post held for a busy or resting row is owed to that row, oldest first. Delivery registers a
+send prefix with chat (`addSendPrefix`, `docs/features/agent-chat/design.md` § Send prefix), so every text owed to the
+row leads the next message chat writes to start a turn there: the user's message, a queued message at a turn's end, a
+manager's nudge, a forms hand-off, or the message that starts a resting row's process. The texts join with a blank
+line, in the order owed, and leave the owed list once chat has written them; a message that comes back to the box owes
+them again. A turn Claude starts on its own takes them into that turn. What is still owed at the row's next idle turn
+end goes out through `send`, one message per text, as a busy row's wake always has. A read by the row's main agent that
+moves its cursor drops each owed text whose message is no longer unread (`RoomService.isUnread`, against the agent's
+cursor), so a post read before it was delivered never arrives, one with an empty `to` included. The row's end drops
+everything it is owed.
+
+**Waking a resting manager.** A worker's `question`, `blocker`, `handoff` or `result` addressed to its manager, while
+the manager rests, starts the manager through `send` with the post's whole text, any other text owed to it leading. A
+manager whose process the user stopped in this app run (chat's `ChatSessionInfo.userStopped`) stays resting and is
+owed the post instead. A start whose send rejects owes the post too while the manager's session lives, and owes nothing once that session ended. A row restored at app start and not started since counts as not stopped, so it wakes. A
+`result` reaches a manager only this way: a running manager gets the worker's stop report instead
+(`docs/features/managers/design.md` § Worker stop reports). No other post wakes a resting row: a resting worker is
+never woken, and what is held for it leads its next message. The forms answer copy wakes a resting manager on its own
+(`docs/features/managers/design.md` § Forms through a manager).
+
+**Notices.** Every wake and every post delivery fills chat's notice (`docs/features/agent-chat/design.md` § Notices),
+for every row: the row decides whether to draw it. The notice's id is `chatroom:<room>#<message id>`, the same for
+each route that message takes to that row. `from` is the sender's name (its session title, `you` for the user's
+word). `kind` is the post's kind when it is `question`, `blocker`, `handoff` or `result`, and `note` for every other
+kind and for the user's word. `summary` is the body's first non-empty line, trimmed and cut to 200 code points. Text
+owed to a row tells chat its notice when it is owed (`oweNotice`), and the send prefix hands each owed text to chat
+with its notice (`SendPrefix.noticed`), so chat frames each one. An owed text a read drops reports its notice taken in (`takeInNotice`), since the agent read the post.
 
 Nothing else is pushed: other progress, results and notes wait for a read.
 
@@ -225,8 +252,8 @@ With no app, or no answer within 3 seconds (the entries in `hooks.json` allow 5)
 **Chatroom mode** lists rooms and their threads in its side bar with unread counts, and shows the selected thread's
 log under the room's board, with a composer. `Space k c` opens Chatroom mode (again, it toggles the side bar). In the
 log, `i` opens the composer for a note and `r` replies to the selected message with an answer; Enter sends and Esc
-leaves the composer. A session row shows a badge, `@2` for messages addressed to `you` or `3 new` for the rest, and a
-question or blocker addressed to the user with no answer raises the row's activity to `asks you`. A post from the
+leaves the composer. A session row shows no chatroom mark, badge or activity: the user sees unread posts only where
+they go looking, in Chatroom mode's thread list and, for a manager, its Worker chat. A post from the
 composer is stamped `from: you` by main; an
 agent cannot forge it, since agents post only through the tool. A stamped post counts as the user's word, the same as
 a chat message, and an idle app-run session receives it through chat's `send`. Every other post, a mirror's included,

@@ -113,7 +113,13 @@ describe('closeExemption', () => {
         heldRound === true
           ? {
               'row-w': [
-                { roundId: 'round-1', presentIn: 'row-m', stop: 'before-user' },
+                {
+                  roundId: 'round-1',
+                  presentIn: 'row-m',
+                  stop: 'before-user',
+                  heading: 'Pick a name',
+                  handedOffTurn: null,
+                },
               ],
             }
           : {};

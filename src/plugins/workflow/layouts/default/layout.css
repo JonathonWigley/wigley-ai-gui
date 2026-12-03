@@ -1,5 +1,6 @@
-/* The default layout's workflow parts: the chip under a session row, the
-   strip above the Chat composer and the side pane beside the transcript. */
+/* The default layout's workflow parts: the chip under a session row (on a
+   slim row's title line, compact), the strip above the Chat composer and the
+   side pane beside the transcript. */
 
 [data-layout-owner='workflow'].workflow-chip {
   display: flex;
@@ -14,6 +15,28 @@
     > [data-layout-owner='workflow'].workflow-chip:empty
   ) {
   display: none;
+}
+
+/* The compact chip on a slim row's title line: the badge and the stage tag,
+   close together. */
+[data-layout-owner='workflow'].workflow-chip--slim {
+  gap: var(--wg-space-1);
+}
+
+/* A base's claimed run, one step smaller than the base's badge and tag. */
+[data-layout-owner='workflow'] .workflow-chip-nested {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--wg-space-1);
+  min-width: 0;
+  font-size: var(--wg-text-11);
+}
+
+[data-layout-owner='workflow'] .workflow-chip-nested > .ui-tag {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: var(--wg-weight-regular);
 }
 
 [data-layout-owner='workflow'].workflow-strip {

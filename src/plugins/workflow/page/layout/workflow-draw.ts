@@ -76,6 +76,7 @@ export function createWorkflowDrawShow(
   return {
     dispose: () => show.dispose(),
     sideTitle: options.sideTitle,
+    badgeColor: options.badgeColor,
     chip: (parent, input, sessionId) =>
       toDrawn(
         layoutParts.draw('chip', parent, (chip, slot, rollback) =>

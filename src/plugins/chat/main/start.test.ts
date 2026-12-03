@@ -5,6 +5,7 @@ import {
   type AgentStart,
   type ChatEntry,
   MAIN_AGENT_ID,
+  type MessageNotice,
   type PermissionRequest,
   type ProcessActivity,
   type UserMessage,
@@ -618,6 +619,12 @@ function startChatPart(
           ? [(data as { newHostSessionId: string }).newHostSessionId]
           : [],
       ),
+    noticesSent: () =>
+      emitted.flatMap(({ event, data }) =>
+        event === 'noticeSent'
+          ? [data as { sessionId: string; notice: MessageNotice }]
+          : [],
+      ),
     logged,
     starts,
     startInstructions,
@@ -682,6 +689,14 @@ async function dataWithSavedRow(sent = false): Promise<Files> {
   );
   return data;
 }
+
+// The notice of `row-1`'s first `chat.sendTo` of `go`, as "Planner", at 5000.
+const PLANNER_NOTICE: MessageNotice = {
+  id: 'sendTo:row-1:5000:0',
+  from: 'Planner',
+  kind: 'note',
+  summary: 'go',
+};
 
 describe('chat main part', () => {
   const RESUME_ROW = {
@@ -872,7 +887,7 @@ describe('chat main part', () => {
   });
 
   // Rows `row-1` (the caller) and `row-2` (the target) are open; `relay-row`
-  // stands for a terminal row, which chat does not hold.
+  // stands for a terminal row, which chat does not hold. The clock reads 5000.
   it.each<{
     given: string;
     callerSessionId?: string;
@@ -882,6 +897,7 @@ describe('chat main part', () => {
     text: string;
     isTargetRunning?: true;
     sent?: string;
+    notice?: MessageNotice;
     error?: string;
   }>([
     {
@@ -891,7 +907,8 @@ describe('chat main part', () => {
       callerLabel: 'alpha 2',
       target: 'row-2',
       text: 'go',
-      sent: '[Message from the agent in session "Planner" — not typed by the user]\ngo',
+      sent: '[Notice from "Planner": note — sent by the app, not typed by the user]\n[Message from the agent in session "Planner" — not typed by the user]\ngo\n[End of notice]',
+      notice: PLANNER_NOTICE,
     },
     {
       given: 'an untitled caller',
@@ -899,7 +916,21 @@ describe('chat main part', () => {
       callerLabel: 'alpha 2',
       target: 'row-2',
       text: 'go',
-      sent: '[Message from the agent in session "alpha 2" — not typed by the user]\ngo',
+      sent: '[Notice from "alpha 2": note — sent by the app, not typed by the user]\n[Message from the agent in session "alpha 2" — not typed by the user]\ngo\n[End of notice]',
+      notice: { ...PLANNER_NOTICE, from: 'alpha 2' },
+    },
+    {
+      given: 'a title holding a quote and a text opening on a blank line',
+      callerSessionId: 'row-1',
+      callerTitle: 'Say "hi"',
+      target: 'row-2',
+      text: '\n  Rebase first.  \nThen push.',
+      sent: '[Notice from "Say \\"hi\\"": note — sent by the app, not typed by the user]\n[Message from the agent in session "Say \\"hi\\"" — not typed by the user]\n\n  Rebase first.  \nThen push.\n[End of notice]',
+      notice: {
+        ...PLANNER_NOTICE,
+        from: 'Say "hi"',
+        summary: 'Rebase first.',
+      },
     },
     { given: 'no caller', target: 'row-2', text: ' go ', sent: ' go ' },
     {
@@ -915,7 +946,8 @@ describe('chat main part', () => {
       target: 'row-2',
       text: 'go',
       isTargetRunning: true,
-      sent: '[Message from the agent in session "Planner" — not typed by the user]\ngo',
+      sent: '[Notice from "Planner": note — sent by the app, not typed by the user]\n[Message from the agent in session "Planner" — not typed by the user]\ngo\n[End of notice]',
+      notice: PLANNER_NOTICE,
     },
     {
       given: 'a self-send',
@@ -978,6 +1010,7 @@ describe('chat main part', () => {
       if (row.error !== undefined) {
         await expect(run).rejects.toThrow(row.error);
         expect(chat.processSends).not.toHaveBeenCalled();
+        expect(chat.noticesSent()).toEqual([]);
         return;
       }
       await run;
@@ -989,9 +1022,40 @@ describe('chat main part', () => {
         text: row.sent,
         images: [],
       });
+      expect(chat.noticesSent()).toEqual(
+        row.notice === undefined
+          ? []
+          : [{ sessionId: row.target, notice: row.notice }],
+      );
       expect(chat.starts.count).toBe(2);
     },
   );
+
+  // Breaks if two agent sends in one millisecond share a notice id, which
+  // would leave the second one unrecorded.
+  it('sendTo_TwoAgentRunsInOneMillisecond_KeepTwoIds', async () => {
+    const chat = startChatPart();
+    for (let opened = 0; opened < 2; opened++) {
+      chat.invoke('start', {
+        projectDir: '/p',
+        harness: 'claude',
+        profile: 'work',
+      });
+    }
+    await flushMicrotasks();
+
+    for (const text of ['one', 'two']) {
+      await chat.part.commands.sendTo({
+        arg: { sessionId: 'row-2', text },
+        callerSessionId: 'row-1',
+      });
+    }
+
+    expect(chat.noticesSent().map(({ notice }) => notice.id)).toEqual([
+      'sendTo:row-1:5000:0',
+      'sendTo:row-1:5000:1',
+    ]);
+  });
 
   it.each([
     {
@@ -1905,6 +1969,21 @@ describe('chat main part', () => {
       contribution: 'a send gate',
       contribute: (view: ChatMainExports) =>
         view.addSendGate(() => ({ action: 'compact', reason: 'r' })),
+      observe: async (chat: ReturnType<typeof startChatPart>) => {
+        chat.invoke('start', {
+          projectDir: '/p',
+          harness: 'claude',
+          profile: 'work',
+        });
+        await chat.exports.send('row-1', { text: 'hi', images: [] });
+        return chat.processSends.mock.calls;
+      },
+      expected: [[{ text: 'hi', images: [] }]],
+    },
+    {
+      contribution: 'a send prefix',
+      contribute: (view: ChatMainExports) =>
+        view.addSendPrefix(() => ({ text: 'NOTE', delivered: () => {} })),
       observe: async (chat: ReturnType<typeof startChatPart>) => {
         chat.invoke('start', {
           projectDir: '/p',

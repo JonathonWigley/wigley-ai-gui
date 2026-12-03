@@ -52,8 +52,8 @@ the app sets.
   turn-end reminder and the compaction re-show read them, and the plan's runner ticks them in `plan.md`. Write no session
   items then; the pane does not show them.
 - **A manager session with a domain** keeps no task list of its own: its intake ledger's initiatives are its list (the
-  `managing-workers` skill's Intake section). While the edit gate still reaches a manager session, write the edit in
-  hand as one session item before it, and mark it done after.
+  `managing-workers` skill's Intake section). A manager gets no turn-end reminder, and no edit gate or re-show after
+  a compaction unless it runs a workflow such as Small; then that run's list is gated and re-shown as in any session.
 - **Only the main agent writes the list.** A subagent writes no session items: only the main agent runs `intake task`.
   A subagent's shell inherits the main agent's `WIGLEY_SESSION_ROW`, so the checklist hook denies a subagent's Bash
   call that writes with `intake task`; `intake task show` and `path` still pass.
@@ -64,7 +64,8 @@ the app sets.
 - **Turn end.** After a turn that did work and left the list as it was, while the list holds open items, the hook
   reminds the agent once: run `intake task done <id>` on each item that finished, or leave the list as it is when the
   work waits on the user or a later turn. The reminder names the item in progress. A turn that only read a subagent's
-  or worker's result, ended on a form, or ended while its own subagents still run gets no reminder.
+  or worker's result, ended on a form, or ended while its own subagents still run gets no reminder; the next turn that
+  does work gets it.
 - **After a compaction**, the hook shows the last step and list again: the step when the session is on a stage
   `set_workflow_step` names, then each item as `- [<id> <state>] <text>` with its note on the next line (or the plan's
   tasks). Report the step that matches the work in hand, and change the list with `intake task`, in the same message
