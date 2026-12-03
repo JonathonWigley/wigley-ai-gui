@@ -592,7 +592,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
   chat/          manifest.ts, contract.ts, main/ (owned sessions' agent processes and chat entries, written to the
                  `chat.session`, `chat.entries`, `chat.controls`, `chat.commands`, `chat.queued` and `chat.returned`
                  slots through `chat-slots.ts`, the start_session and set_headless MCP tools (start_session records
-                 its caller as the launch's `startedBy`, which the new row's `sessionOpened` carries), recent folders,
+                 its caller as the launch's `startedBy`, which the new row's `sessionOpened` carries, and takes an optional `role`, checked against the refreshed roles catalog), recent folders,
                  archived sessions, resume, sign-in, preview/: the layout preview's sample session, held with no
                  process), page/ (the Chat tab with its attached images and image viewer, app slash commands and the
                  sign-in dialog, the start prompt with its project, folder, profile, sign-in and session steps),

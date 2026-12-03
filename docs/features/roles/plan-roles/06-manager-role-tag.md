@@ -1,6 +1,6 @@
 # 06 — The manager tag is the row's role
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · the managers plugin's saved state, the row lifecycle and a message timed to turn starts, on code `managers-gaps` rewrote
 Wave: 3 · Depends on: 04

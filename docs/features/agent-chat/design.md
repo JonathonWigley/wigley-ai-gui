@@ -679,8 +679,9 @@ interview on 2026-10-23; this file is the record of both.
   prompt offers no headless line.
 - **Starting a session from an agent**: the `start_session` MCP tool opens a chat session through the same background
   launch Notes and Workflow use, so the row appears without taking focus. It takes `prompt`, then `folder` or
-  `project` (not both), and `profile`
-  (`docs/features/projects/design.md` § Starting from an agent). The tool is the only route from outside
+  `project` (not both), `profile` and `role`
+  (`docs/features/projects/design.md` § Starting from an agent). A session started before `role` landed keeps the old
+  schema, without it (`AGENTS.md`'s MCP tool paragraph). The tool is the only route from outside
   the window. A command-line route was rejected because it returns nothing to the caller, needs its own check of who
   is calling, and has no caller that lacks the relay. The app adds no approval and no cap: the calling session's
   permission mode gates the call, which has been checked on Claude only since a Codex caller's gate has had no live

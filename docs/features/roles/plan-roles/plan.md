@@ -194,7 +194,7 @@ Critical path: 01 → 04 → 06 → 07 → 08 → 09
 - [x] [Role files and the ai project's settings](03-role-files.md)
 
 ### Wave 2
-- [ ] [The role reaches the launch](04-role-launch.md) — after 01
+- [x] [The role reaches the launch](04-role-launch.md) — after 01
 
 ### Wave 3
 - [ ] [start_session takes a role](05-start-session-role.md) — after 01, 04
@@ -217,6 +217,7 @@ Review base: 08b4615fc
 - 02 · standard · a7fce7dd1 · diff read against every Decision and test row; py_compile clean; check_pointers' one failure is a pre-existing ~/wigley-agents/learning/candidates line outside this change; unit tests wait for the test gate · concerns: nothing run by the worker; the synced file-beside-folders row also fires the single-role off line, unasserted
 - 01 · hard · 4997c3170 · Diff read; typecheck 0, lint 0, chat tests 2953/2953. Look signed off by the user with a change (name-only rows, Manager first); re-rendered at 2x (.drive/roles-look2/screenshots/role-step.png) and checked against the Project step. · concerns: Role mapped at the launch sites with ?? null; roles list by name (code-unit order), not default-first
 - 03 · standard · 1be275b74 (ai) · Live check 1 (cwd ai worktree): no pt-platform-skills, pf-data, pf-platform plugins, no claude.ai pf-data-mcp. Check 2 (--settings manager): no Artifact tool, seven connectors blocked, five skills absent (exit 1 was error_max_turns of the 1-turn probe). check_roles.py clean. · concerns: pt-platform-skills also loads as the org-synced copy pt-platform-skills@synced; both ids turned off
+- 04 · deep · 4583981f2 · Diff read: every Produces signature present (AgentStart.role, AdoptRequest.role, ChatSessionsDeps.roles, the five ChatMainExports members); typecheck 0, lint 0, 10 touched test files pass (1456). · concerns: readRunRecord returns the raw record (adoptedRecordOf uses run.role ?? null); start_session's launch calls sync chat.launch with no refresh (handed to 05); a missing role logs at every start of its row; resume role paths have no dedicated test
 ### Contract changes
 ### Rulings
 - ai review base 2f88b9fd6; <ai> = /Users/jonathonwigley/Documents/.worktrees/ai-roles; app worktree /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-roles — main agent
@@ -224,5 +225,7 @@ Review base: 08b4615fc
 - 02: off-in-every-role is the intersection of each role's false plugins; a role with no or invalid settings keeps every plugin on · group 02
 - Manager first by name order; defaultRole only names the role a session takes when nothing picks one (user's look sign-off) · group 01
 - Added pt-platform-skills@synced: false beside the planned @peoplefun-platform line: plugin P3 found only the marketplace copy · group 03
+- Channel start stays sync without refresh: the Role step's roles call refreshes just before it · group 04
+- ChatChannel.clear returns Promise<void> and chat-sessions gains roleSettingsChanged(), beyond the Produces list · group 04
 ### Review rounds
 ### Test gate

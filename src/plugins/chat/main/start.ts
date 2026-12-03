@@ -625,7 +625,14 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
     sessions.contributeTools(
       [START_SESSION_TOOL],
       startSessionToolSession({
-        launch: (request) => chat.launch(request),
+        launch: async (request) => {
+          await roles.refresh();
+          return chat.launch(request);
+        },
+        roles: async () => {
+          await roles.refresh();
+          return roles.list();
+        },
         isHeadless: (sessionId) => chat.isHeadless(sessionId),
         defaultProfile,
         profileNames,

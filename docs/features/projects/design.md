@@ -89,7 +89,7 @@ Sessions started through Other folder, sessions already open, and saved ones all
 
 `start_session` and chat's `launch` take `project` in place of `projectDir`; the profile is the project's, else the
 one the caller names, else the caller's own; a named profile that differs from the project's is refused. The start
-runs the same path as the prompt. A call names `folder` or `project`, not both. A pool project's session claims no
+runs the same path as the prompt. A call names `folder` or `project`, not both. It may also name a `role` (a folder of the roles folder, such as worker or manager); an unknown name is refused, and left out the session takes the default role. A pool project's session claims no
 clone, so a caller whose work needs a branch names it in the prompt it sends.
 
 ## Decisions

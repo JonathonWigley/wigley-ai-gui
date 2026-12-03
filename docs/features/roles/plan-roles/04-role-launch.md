@@ -1,6 +1,6 @@
 # 04 — The role reaches the launch
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses chat's row lifecycle, the saved open-sessions record, scheduling's saved runs and the claude-code launch on every process start
 Wave: 2 · Depends on: 01
@@ -120,3 +120,5 @@ Done when:
 Commit: one commit for the group.
 
 ## Proof
+
+Commit 4583981f2 · proof: Diff read: every Produces signature present (AgentStart.role, AdoptRequest.role, ChatSessionsDeps.roles, the five ChatMainExports members); typecheck 0, lint 0, 10 touched test files pass (1456). · concerns: readRunRecord returns the raw record (adoptedRecordOf uses run.role ?? null); start_session's launch calls sync chat.launch with no refresh (handed to 05); a missing role logs at every start of its row; resume role paths have no dedicated test

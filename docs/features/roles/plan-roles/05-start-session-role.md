@@ -1,6 +1,6 @@
 # 05 — start_session takes a role
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · one new optional property on an existing tool, in the pattern of its `profile` property
 Wave: 3 · Depends on: 01, 04 (both list `src/plugins/chat/main/start.ts`)

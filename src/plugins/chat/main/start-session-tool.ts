@@ -8,12 +8,12 @@ import {
   type ToolResult,
   type ToolSession,
 } from '../../sessions/contract';
-import type { ChatProject, LaunchRequest } from '../contract';
+import type { ChatProject, LaunchRequest, RoleEntry } from '../contract';
 
 export const START_SESSION_TOOL: ToolDefinition = {
   name: 'start_session',
   description:
-    "Start a new, independent chat session in the Auri app with `prompt` as its first message. It opens in the background as a new row in the side bar, without taking focus. It is a full agent session running the user's whole agent setup, not a lightweight subagent: even a one-word prompt spends tens of thousands of tokens of the user's plan, so start one only when the work needs its own session. It runs on the agent harness of the profile it starts under: this session's harness when the app started this session, else the app's default harness. It runs on its own: its output does not come back here, and this tool cannot message or end it. Name where it starts with `folder` or `project`, not both; with neither it starts in this session's folder when there is one. `folder` must be an absolute path to a folder that exists. `project` names one of the app's projects: a folder project starts in its folder, and a Unity pool project starts in the pool's lowest-numbered clone and claims no clone, so name the branch in `prompt` when the work needs one. `profile` defaults to the project's own profile when it has one, else to this session's when the app started this session, else to the first profile of the app's default harness; a project with its own profile refuses any other. Returns the new session's id.",
+    "Start a new, independent chat session in the Auri app with `prompt` as its first message. It opens in the background as a new row in the side bar, without taking focus. It is a full agent session running the user's whole agent setup, not a lightweight subagent: even a one-word prompt spends tens of thousands of tokens of the user's plan, so start one only when the work needs its own session. It runs on the agent harness of the profile it starts under: this session's harness when the app started this session, else the app's default harness. It runs on its own: its output does not come back here, and this tool cannot message or end it. Name where it starts with `folder` or `project`, not both; with neither it starts in this session's folder when there is one. `folder` must be an absolute path to a folder that exists. `project` names one of the app's projects: a folder project starts in its folder, and a Unity pool project starts in the pool's lowest-numbered clone and claims no clone, so name the branch in `prompt` when the work needs one. `profile` defaults to the project's own profile when it has one, else to this session's when the app started this session, else to the first profile of the app's default harness; a project with its own profile refuses any other. `role` picks the role the new session starts as; left out, it takes the default role. Returns the new session's id.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -36,6 +36,11 @@ export const START_SESSION_TOOL: ToolDefinition = {
         description:
           "The name of the chat profile to start under. Defaults to this session's when the app started this session, else to the first profile of the app's default harness.",
       },
+      role: {
+        type: 'string',
+        description:
+          "The role the new session starts as: a role folder name in the app's roles folder, such as worker or manager. Left out, the default role.",
+      },
     },
     required: ['prompt'],
     additionalProperties: false,
@@ -43,7 +48,8 @@ export const START_SESSION_TOOL: ToolDefinition = {
 };
 
 export interface StartSessionToolDeps {
-  launch(request: LaunchRequest): string;
+  // Resolves once the roles catalog is refreshed and the session launched.
+  launch(request: LaunchRequest): Promise<string>;
   // Whether the calling session is headless; its launch copies the flag.
   isHeadless(sessionId: string): boolean;
   // The profile of the calling session when chat owns it, else the first
@@ -53,6 +59,8 @@ export interface StartSessionToolDeps {
   profileNames(): string[];
   // Chat's checked projects, read at each call for a project's own profile.
   projects(): readonly ChatProject[];
+  // The roles folder's roles, read afresh, default role first.
+  roles(): Promise<RoleEntry[]>;
   isAbsolute(path: string): boolean;
   stat(path: string): Promise<FileStat | null>;
   log(line: string): void;
@@ -63,6 +71,7 @@ interface StartSessionArgs {
   folder?: unknown;
   profile?: unknown;
   project?: unknown;
+  role?: unknown;
 }
 
 // The project the args name, null when absent.
@@ -103,6 +112,35 @@ function chooseProfile(
     return { problem: `Unknown profile "${named}". Profiles: ${known}.` };
   }
   return { value: named };
+}
+
+// The named role, or null when left out so the launch's default role applies.
+async function chooseRole(
+  deps: StartSessionToolDeps,
+  named: unknown,
+): Promise<{ role: string | null } | { problem: string }> {
+  if (isAbsent(named)) {
+    return { role: null };
+  }
+  if (!isNonBlankString(named)) {
+    return { problem: 'role must be a non-empty string.' };
+  }
+  let entries: RoleEntry[];
+  try {
+    entries = await deps.roles();
+  } catch (error) {
+    deps.log(`roles not read: ${errorText(error)}`);
+    return { problem: `Roles not read: ${errorText(error)}` };
+  }
+  const names = entries.map((entry) => entry.name);
+  if (!names.includes(named)) {
+    const known =
+      names.length === 0
+        ? 'No roles folder is set.'
+        : `Roles: ${names.join(', ')}.`;
+    return { problem: `Unknown role "${named}". ${known}` };
+  }
+  return { role: named };
 }
 
 function chooseProject(named: StartSessionArgs): ProjectChoice {
@@ -168,8 +206,13 @@ async function startSession(
   if ('problem' in profile) {
     return errorResult(profile.problem);
   }
+  const role = await chooseRole(deps, named.role);
+  if ('problem' in role) {
+    return errorResult(role.problem);
+  }
   const fields = {
     profile: profile.value,
+    ...(role.role === null ? {} : { role: role.role }),
     message: { text: named.prompt, images: [] },
     headless: deps.isHeadless(session.id),
     startedBy: session.id,
@@ -191,7 +234,7 @@ async function startSession(
   }
   let id: string;
   try {
-    id = deps.launch(request);
+    id = await deps.launch(request);
   } catch (error) {
     deps.log(`session not started: ${errorText(error)}`);
     return errorResult(`Session not started: ${errorText(error)}`);
