@@ -1,7 +1,7 @@
 import type {
   AgentFormClosed,
   AgentFormEnd,
-  AgentFormEndKind,
+  AgentFormAnswerEndKind,
 } from '../../contracts/agent-forms';
 import type { Disposable } from '../../contracts/disposable';
 import type { PluginLog } from '../../contracts/log';
@@ -18,7 +18,7 @@ import type { PopupForm } from './session-form-popups';
 
 // A finish handed to main and not yet answered by it.
 export interface FormSend {
-  kind: AgentFormEndKind;
+  kind: AgentFormAnswerEndKind;
 }
 
 // What the lifecycle reads of one open form; a plugin's form state extends it.
@@ -78,7 +78,7 @@ export type SessionFormsAction<Presented> =
   | { type: 'askCancel' }
   | { type: 'dismissConfirm' }
   // The form's finish went to main; it closes on main's formClosed.
-  | { type: 'sendStarted'; formId: string; kind: AgentFormEndKind }
+  | { type: 'sendStarted'; formId: string; kind: AgentFormAnswerEndKind }
   // The finish never reached the agent: main refused it, or closed the form
   // on its own first.
   | { type: 'sendFailed'; formId: string }
@@ -653,7 +653,7 @@ export interface FinishFormDeps<
 export function finishActiveForm<Form extends SessionForm, Body>(
   deps: FinishFormDeps<Form, Body>,
   from: string,
-  kind: AgentFormEndKind,
+  kind: AgentFormAnswerEndKind,
 ): void {
   const { words } = deps;
   const state = deps.store.get();

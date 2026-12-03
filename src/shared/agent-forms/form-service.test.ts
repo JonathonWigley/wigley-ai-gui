@@ -2507,6 +2507,186 @@ describe('routing', () => {
       }
     },
   );
+
+  describe('send back', () => {
+    const REWORK = { items: [{ index: 1, checklist: ['crop the header'] }] };
+
+    // The test type's rework payload for the naming form `id`.
+    function reworkOf(id: string, rework: unknown = REWORK): TestPayload {
+      return {
+        outcome: 'rework',
+        heading: 'Naming decisions',
+        note: '',
+        rework,
+        formId: id,
+      };
+    }
+
+    // The naming form sent back after its open call returned a draft, so no
+    // call waits on it.
+    async function sentBackUnwaited() {
+      const held = openHeld();
+      await expireDeadline();
+      expect((await held.asking).outcome).toBe('draft');
+      held.service.sendBack(held.id, REVIEW, REWORK);
+      return held;
+    }
+
+    // Breaks if the waiting call gets answers instead of the rework, the held
+    // form is left in the window, or the file misses the end, review or rework.
+    it('sendBack_CallWaiting_ReturnsTheReworkPayload', async () => {
+      const { service, asking, id } = openHeld();
+
+      expect(service.sendBack(id, REVIEW, REWORK)).toBe('sent-back');
+
+      expect(await asking).toEqual(reworkOf(id));
+      expect(presenter.closed).toEqual([id]);
+      expect(await savedFile(id)).toMatchObject({
+        outcome: 'rework',
+        answered_by: 'reviewer',
+        ...SAVED_REVIEW,
+        rework: REWORK,
+        returned: true,
+      });
+      expect(wakes).toEqual([]);
+    });
+
+    it('sendBack_NoCallWaiting_WakesWithTheSentBackText', async () => {
+      const { id } = await sentBackUnwaited();
+
+      expect(wakes).toEqual([
+        [
+          'app-1',
+          `Your form "Naming decisions" (round_id ${id}) was sent back unanswered by its reviewer. Call collect_last_form with round_id "${id}" for what to fix.`,
+        ],
+      ]);
+    });
+
+    // Breaks if a collect reads a rework end through the answer hooks, leaves
+    // it unreturned, or a replay loses the rework.
+    it('sendBack_CollectAfterWake_ReturnsReworkThenAgain', async () => {
+      const { session, id } = await sentBackUnwaited();
+
+      expect(await session.collect(true, id, live())).toEqual(reworkOf(id));
+      expect(store.ownedForm(SESSION, id)?.returned).toBe(true);
+      expect(await session.collect(true, id, live())).toEqual(reworkOf(id));
+    });
+
+    // Breaks if a re-send after the rework was returned replays it forever
+    // instead of opening the form again.
+    it('sendBack_ResendSameFingerprint_GetsReworkOnceThenOpens', async () => {
+      const { session, change, id } = await sentBackUnwaited();
+      change(null);
+
+      expect(await session.open(NAMING_ARGS, null, live())).toEqual(
+        reworkOf(id),
+      );
+      expect(presenter.shown).toEqual([]);
+      void session.open(NAMING_ARGS, null, live());
+
+      expect(presenter.shown).toHaveLength(1);
+      expect(presenter.latest()).toMatchObject({
+        form: { heading: 'Naming decisions' },
+      });
+      expect(presenter.latest().formId).not.toBe(id);
+    });
+
+    // Breaks if the re-rendered form, whose fingerprint differs, gets the
+    // rework handed back as an earlier form's answers, or opens unseen.
+    it('sendBack_ResendOtherFingerprint_GetsReworkAndNothingOpens', async () => {
+      const { session, change, id } = await sentBackUnwaited();
+      change(null);
+
+      expect(await session.open(PLACEMENT_ARGS, null, live())).toEqual(
+        reworkOf(id),
+      );
+      expect(presenter.shown).toEqual([]);
+      void session.open(PLACEMENT_ARGS, null, live());
+
+      expect(presenter.shown).toHaveLength(1);
+      expect(presenter.latest()).toMatchObject({
+        form: { heading: 'Placement decisions' },
+      });
+    });
+
+    // Breaks if a rework file read after an app restart loses its `rework`,
+    // or a collect of it once returned stops returning it.
+    it('sendBack_ReworkFromSavedFile_ReturnsReworkThenAgain', async () => {
+      const rework = { items: ['x'] };
+      const record = saveEarlier(
+        NAMING_ARGS,
+        'rework',
+        body(''),
+        SESSION,
+        'reviewer',
+      );
+      store.saveRework(record, rework);
+
+      expect(await startSession().collect(true, record.id, live())).toEqual(
+        reworkOf(record.id, rework),
+      );
+      expect(store.ownedForm(SESSION, record.id)?.returned).toBe(true);
+      expect(await startSession().collect(true, record.id, live())).toEqual(
+        reworkOf(record.id, rework),
+      );
+    });
+
+    it.each<{
+      case: string;
+      route: AgentFormRoute;
+      idOf: (service: RoutedService, heldIds: string[]) => string;
+    }>([
+      {
+        case: 'a shown form',
+        route: SHOWN_ROUTE,
+        idOf: () => presenter.latest().formId,
+      },
+      { case: 'an unknown id', route: HELD_ROUTE, idOf: () => 'nope' },
+      {
+        case: 'after a detach',
+        route: HELD_ROUTE,
+        idOf: (service, heldIds) => {
+          service.detach();
+          return heldIds[0];
+        },
+      },
+    ])('sendBack_NotHeld: $case', ({ route, idOf }) => {
+      const { service, session, held } = startRouted(route);
+      void session.open(NAMING_ARGS, null, live());
+      const id = idOf(
+        service,
+        held.map((each) => each.formId),
+      );
+      const closed = [...presenter.closed];
+      const records = store.all().map((record) => structuredClone(record));
+
+      expect(service.sendBack(id, REVIEW, REWORK)).toBe('not-held');
+
+      expect(presenter.closed).toEqual(closed);
+      expect(store.all()).toEqual(records);
+      expect(wakes).toEqual([]);
+    });
+
+    it('sendBack_TypeWithoutReworkPayload_Throws', () => {
+      const { service, session, held } = startRouted(HELD_ROUTE, {
+        type: { ...TEST_FORM_TYPE, reworkPayload: undefined },
+      });
+      void session.open(NAMING_ARGS, null, live());
+      const id = held[0].formId;
+
+      expect(() => service.sendBack(id, REVIEW, REWORK)).toThrow(
+        new Error(
+          'The form type has no reworkPayload, so its forms cannot be sent back.',
+        ),
+      );
+      expect(service.heldForm(id)).not.toBeNull();
+      expect(store.ownedForm(SESSION, id)).toMatchObject({
+        outcome: 'open',
+        review: null,
+        rework: null,
+      });
+    });
+  });
 });
 
 describe('a call made while another form is open', () => {

@@ -1,7 +1,7 @@
 import type {
   AgentFormClosed,
   AgentFormEnd,
-  AgentFormEndKind,
+  AgentFormAnswerEndKind,
 } from '../../../contracts/agent-forms';
 import type {
   ContentScroll,
@@ -330,7 +330,7 @@ export function mayClosePicker(
 function finishActivePicker(
   deps: PickerCommandDeps,
   from: 'list' | 'confirm',
-  kind: AgentFormEndKind,
+  kind: AgentFormAnswerEndKind,
 ) {
   finishActiveForm(
     { ...deps, bodyOf: buildBody, words: PICKER_WORDS },

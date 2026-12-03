@@ -1,7 +1,7 @@
 import type {
   AgentFormClosed,
   AgentFormEnd,
-  AgentFormEndKind,
+  AgentFormAnswerEndKind,
 } from '../../../contracts/agent-forms';
 import type {
   ContentScroll,
@@ -644,7 +644,7 @@ export function mayClosePrimer(
 function finishActivePrimer(
   deps: PrimerCommandDeps,
   from: PrimerView,
-  kind: AgentFormEndKind,
+  kind: AgentFormAnswerEndKind,
 ) {
   finishActiveForm(
     { ...deps, bodyOf: buildBody, words: PRIMER_WORDS },

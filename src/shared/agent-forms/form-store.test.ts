@@ -76,6 +76,7 @@ function foreignForm(
     reviewed_by: null,
     review: null,
     sent_back: [],
+    rework: null,
     session_id: 's1',
     project_dir: '/p',
     tool_use_id: null,
@@ -168,6 +169,7 @@ describe('createFolderFormStore', () => {
       reviewed_by: null,
       review: null,
       sent_back: [],
+      rework: null,
       session_id: 's1',
       project_dir: '/p',
       tool_use_id: 'toolu_1',
@@ -390,6 +392,52 @@ describe('createFolderFormStore', () => {
       expect(loaded?.review).toEqual(review);
     },
   );
+
+  // Breaks if the rework never reaches the disk, lands out of the file order
+  // retro's readers share, or a finished `rework` file fails to load.
+  it('saveRework_WritesReworkAfterSentBackAndReadsItBack', async () => {
+    const rework = { items: [{ index: 1, checklist: ['crop'] }], note: null };
+    const store = storeIn(formsDir);
+    const record = store.create(MINE, 'fp', ARGS, withNote('n'), null);
+    store.saveRework(record, rework);
+    store.finish(record, 'rework', withNote('n'), 'reviewer');
+    await store.flushed();
+    const reloaded = storeIn(formsDir);
+
+    await reloaded.load();
+
+    const keys = Object.keys(await savedForm(record.id));
+    expect(keys.indexOf('rework')).toBe(keys.indexOf('sent_back') + 1);
+    expect(reloaded.unreturnedFinished(MINE, NONE)).toMatchObject([
+      { id: record.id, outcome: 'rework', answered_by: 'reviewer', rework },
+    ]);
+  });
+
+  // Breaks if a file from before the field fails to load or reads anything
+  // but null, or a value the key holds is reshaped on the way in.
+  it.each<{ case: string; file: Record<string, unknown>; rework: unknown }>([
+    { case: 'no rework key', file: {}, rework: null },
+    {
+      case: 'an object',
+      file: { rework: { items: ['x'], note: 'n' } },
+      rework: { items: ['x'], note: 'n' },
+    },
+    { case: 'a string', file: { rework: 'redo' }, rework: 'redo' },
+  ])('rework_ReadsAFileOfAnyShape: $case', async ({ file, rework }) => {
+    const { rework: _absent, ...older } = foreignForm('900-older', 'fp-older');
+    await files.write(
+      formPath('900-older'),
+      JSON.stringify({ ...older, outcome: 'rework', ...file }),
+    );
+    const store = storeIn(formsDir);
+
+    await store.load();
+
+    expect(store.newestFor('fp-older')).toMatchObject({
+      outcome: 'rework',
+      rework,
+    });
+  });
 
   it("writes a form's fields at the top level after the shared ones, and reads them back as fields", async () => {
     const fields = { probes: [{ index: 0 }], settle_audit_due: false };

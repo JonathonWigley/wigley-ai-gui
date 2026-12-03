@@ -100,6 +100,10 @@ export function createMemoryFormStore(
       setReview(record, review);
       stamp(record);
     },
+    saveRework: (record, rework) => {
+      record.rework = rework;
+      stamp(record);
+    },
     saveFields: (record, fields) => {
       record.fields = { ...record.fields, ...fields };
       stamp(record);

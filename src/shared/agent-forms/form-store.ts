@@ -70,6 +70,10 @@ export interface SavedAgentForm {
   // oldest first; the final answers stay in `body`. A file written before the
   // field existed reads `[]`.
   sent_back: SentBackAnswers[];
+  // What the reviewer sent the form back with, as the form type gave it, on
+  // a form whose outcome is `rework`; null on every other form, and in a file
+  // written before the field existed.
+  rework: unknown;
   session_id: string | null;
   project_dir: string | null;
   tool_use_id: string | null;
@@ -105,6 +109,7 @@ const SHARED_FIELDS = [
   'reviewed_by',
   'review',
   'sent_back',
+  'rework',
   'session_id',
   'project_dir',
   'tool_use_id',
@@ -175,6 +180,8 @@ export interface AgentFormStore {
   // Sets `reviewed_by` and `review` from `review`, replacing an earlier
   // review. A failed write is logged, never thrown.
   reviewed(record: SavedAgentForm, review: AgentFormReview): void;
+  // Sets `rework`. A failed write is logged, never thrown.
+  saveRework(record: SavedAgentForm, rework: unknown): void;
   // Merges `fields` over a finished form's fields and writes its file again.
   // A failed write is logged, never thrown.
   saveFields(
@@ -257,7 +264,12 @@ function numberOrZero(value: unknown): number {
 }
 
 function isSavedOutcome(value: unknown): value is SavedOutcome {
-  return value === 'open' || value === 'submitted' || value === 'cancelled';
+  return (
+    value === 'open' ||
+    value === 'submitted' ||
+    value === 'cancelled' ||
+    value === 'rework'
+  );
 }
 
 // The returns a file lists, dropping any entry that is not an object; `[]`
@@ -381,6 +393,7 @@ function savedFormFrom(data: unknown): SavedAgentForm | null {
     reviewed_by: stringOrNull(data.reviewed_by),
     review: reviewFrom(data.review),
     sent_back: sentBackFrom(data.sent_back),
+    rework: data.rework ?? null,
     session_id: stringOrNull(data.session_id),
     project_dir: stringOrNull(data.project_dir),
     tool_use_id: stringOrNull(data.tool_use_id),
@@ -532,6 +545,7 @@ export function openRecord(
     reviewed_by: null,
     review: null,
     sent_back: [],
+    rework: null,
     session_id: owner.sessionId,
     project_dir: owner.projectDir,
     tool_use_id: toolUseId,
@@ -811,6 +825,10 @@ export function createFolderFormStore(deps: {
     },
     reviewed: (record, review) => {
       setReview(record, review);
+      saveOrLog(record);
+    },
+    saveRework: (record, rework) => {
+      record.rework = rework;
       saveOrLog(record);
     },
     saveFields: (record, fields) => {

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { AgentFormEndKind } from '../../../contracts/agent-forms';
+import type { AgentFormAnswerEndKind } from '../../../contracts/agent-forms';
 import type { Paths } from '../../../contracts/paths';
 import { isJsonObject, type JsonObject } from '../../../shared/json';
 import {
@@ -58,7 +58,7 @@ const NEXT_ON_NO_AUDIO_PICKER =
   "the same picker again with open_audio_picker: the user's saved answers " +
   'fill in.';
 
-const NEXT_BY_OUTCOME: Record<AgentFormEndKind | 'draft', string> = {
+const NEXT_BY_OUTCOME: Record<AgentFormAnswerEndKind | 'draft', string> = {
   submitted: NEXT_ON_SUBMITTED,
   draft: NEXT_ON_DRAFT,
   cancelled: NEXT_ON_CANCELLED,
@@ -359,7 +359,7 @@ function summarise(picks: AudioPick[], stillOpen: boolean): string {
 // The tool result for a picker that ran: one pick per moment, in form order.
 export function audioPickerPayload(
   form: AudioPickerForm,
-  outcome: AgentFormEndKind | 'draft',
+  outcome: AgentFormAnswerEndKind | 'draft',
   body: AudioPickerBody,
 ): AudioPickerPayload {
   const picks = picksOf(form, body);
@@ -387,7 +387,7 @@ export function autoAnsweredPayload(
 // did not open its own picker.
 export function audioPickerHandedBackPayload(
   form: AudioPickerForm,
-  outcome: AgentFormEndKind,
+  outcome: AgentFormAnswerEndKind,
   body: AudioPickerBody,
 ): AudioPickerPayload {
   const { heading } = form;

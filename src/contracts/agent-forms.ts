@@ -23,11 +23,18 @@ export interface AgentFormOwner {
   info: AgentFormOwnerInfo;
 }
 
-export type AgentFormEndKind = 'submitted' | 'cancelled';
+// The ends a window or a reviewer gives with answers.
+export type AgentFormAnswerEndKind = 'submitted' | 'cancelled';
+
+// `rework`: a reviewer sent the held form back to its owner unanswered.
+export type AgentFormEndKind = AgentFormAnswerEndKind | 'rework';
 
 // `draft`: a waiting call's deadline passed with the form open. `open`: the
 // form is open and the call returned at once without its answers.
-export type AgentFormPayloadOutcome = AgentFormEndKind | 'draft' | 'open';
+export type AgentFormPayloadOutcome =
+  | AgentFormAnswerEndKind
+  | 'draft'
+  | 'open';
 
 // `formId` is the form's saved id, the forms `round_id`. `finishedWaiting` is
 // how many other finished forms of the session wait for a collect; above 0
@@ -38,7 +45,7 @@ export interface AgentFormPayloadContext {
 }
 
 export interface AgentFormEnd<Body> {
-  kind: AgentFormEndKind;
+  kind: AgentFormAnswerEndKind;
   body: Body;
 }
 
@@ -101,7 +108,7 @@ export interface AgentFormRouting<Form, Body = unknown> {
 }
 
 // Who gave a finished form's answers: the user in a popup, or the reviewer
-// through `finishHeld`.
+// through `finishHeld` or `sendBack`.
 export type AgentFormAnsweredBy = 'user' | 'reviewer';
 
 // One item a reviewer passed on: its kind and 1-based index, with each
@@ -160,6 +167,16 @@ export interface AgentFormHolds<Form, Body> {
     body: Body,
     review: AgentFormReview,
   ): 'finished' | 'not-held';
+  // Saves `review` and `rework` in the held form's file, then ends the held
+  // form `rework` with the body it holds, answered by the reviewer: the
+  // waiting call returns the type's `reworkPayload`, and a session with no
+  // waiting call gets the wake. Throws, changing nothing, when the type has no
+  // `reworkPayload`.
+  sendBack(
+    formId: string,
+    review: AgentFormReview,
+    rework: unknown,
+  ): 'sent-back' | 'not-held';
   // The form whose submit waits for review, with the submitted body, while it
   // is open and its session live, else null.
   heldAnswers(formId: string): HeldAgentAnswers<Form, Body> | null;
@@ -342,10 +359,18 @@ export interface AgentFormType<Form, Body, Payload> {
   ): Payload;
   handedBackPayload(
     form: Form,
-    outcome: AgentFormEndKind,
+    outcome: AgentFormAnswerEndKind,
     body: Body,
     messagePosted: boolean,
     answeredBy: AgentFormAnsweredBy,
+    context: AgentFormPayloadContext,
+  ): Payload;
+  // The payload of a form a reviewer sent back, with the `rework` the
+  // reviewer gave, every time a call returns it; absent for a type whose forms
+  // are never sent back.
+  reworkPayload?(
+    form: Form,
+    rework: unknown,
     context: AgentFormPayloadContext,
   ): Payload;
   noFormPayload(): Payload;

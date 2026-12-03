@@ -264,6 +264,18 @@ describe('createMemoryFormStore', () => {
     });
   });
 
+  // Breaks if the memory store drops the rework or leaves it unstamped.
+  it('saveRework_SetsTheReworkAndStamps', () => {
+    const subject = store();
+    const record = subject.create(MINE, 'f1', {}, null, null);
+    expect(record.rework).toBeNull();
+    nowMs = 2_000_000;
+
+    subject.saveRework(record, { items: ['x'] });
+
+    expect(record).toMatchObject({ rework: { items: ['x'] }, updated: 2000 });
+  });
+
   it('markReturned_RemovesFromUnreturnedFinished', () => {
     const subject = store();
     const record = subject.create(MINE, 'f1', {}, null, null);

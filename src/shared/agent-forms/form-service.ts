@@ -1,5 +1,6 @@
 import path from 'node:path';
 import {
+  type AgentFormAnswerEndKind,
   type AgentFormAnsweredBy,
   type AgentFormAutoAnswer,
   type AgentFormEndKind,
@@ -68,7 +69,7 @@ export interface AgentFormServiceDeps<Form, Body, Payload> {
 }
 
 // Who ended a form: the user in a popup, the closing session's cancel, or the
-// reviewer through `finishHeld`.
+// reviewer through `finishHeld` or `sendBack`.
 type FormEndedBy = 'user' | 'sessionClose' | 'reviewer';
 
 interface FormFinish<Body> {
@@ -77,6 +78,9 @@ interface FormFinish<Body> {
   // The agent queued the type's submit message in its running turn.
   messagePosted: boolean;
   answeredBy: AgentFormAnsweredBy;
+  // What the reviewer sent the form back with on a `rework` end; null on an
+  // answer end.
+  rework: unknown;
 }
 
 // A user's submit held for review: the session it waits for, and the answers.
@@ -127,6 +131,8 @@ interface FinishedForm<Form, Body> {
   body: Body;
   messagePosted: boolean;
   answeredBy: AgentFormAnsweredBy;
+  // As the end that finished it held it.
+  rework: unknown;
   fingerprint: string;
   // An open call for another form returned it with `earlier_heading`, so a
   // replay keeps that framing.
@@ -324,18 +330,46 @@ function payloadContext(
   return { formId, finishedWaiting };
 }
 
+function noReworkPayloadError<Form, Body, Payload>(
+  type: AgentFormType<Form, Body, Payload>,
+): Error {
+  return new Error(
+    `The ${type.noun} type has no reworkPayload, so its forms cannot be sent back.`,
+  );
+}
+
+// The type's payload for a form a reviewer sent back with `rework`. Throws
+// when the type has no `reworkPayload`, as for a saved `rework` file of a type
+// whose forms are never sent back.
+function reworkPayloadOf<Form, Body, Payload>(
+  type: AgentFormType<Form, Body, Payload>,
+  form: Form,
+  rework: unknown,
+  context: AgentFormPayloadContext,
+): Payload {
+  const { reworkPayload } = type;
+  if (reworkPayload === undefined) {
+    throw noReworkPayloadError(type);
+  }
+  return reworkPayload(form, rework, context);
+}
+
 function finishedPayload<Form, Body, Payload>(
   type: AgentFormType<Form, Body, Payload>,
   finished: FinishedForm<Form, Body>,
   finishedWaiting = 0,
 ): Payload {
+  const context = payloadContext(finished.formId, finishedWaiting);
+  if (finished.outcome === 'rework') {
+    return reworkPayloadOf(type, finished.form, finished.rework, context);
+  }
   return type.payload(
     finished.form,
     finished.outcome,
     finished.body,
     finished.messagePosted,
     finished.answeredBy,
-    payloadContext(finished.formId, finishedWaiting),
+    context,
   );
 }
 
@@ -375,13 +409,17 @@ function handedBackFinishedPayload<Form, Body, Payload>(
   type: AgentFormType<Form, Body, Payload>,
   finished: FinishedForm<Form, Body>,
 ): Payload {
+  const context = payloadContext(finished.formId);
+  if (finished.outcome === 'rework') {
+    return reworkPayloadOf(type, finished.form, finished.rework, context);
+  }
   return type.handedBackPayload(
     finished.form,
     finished.outcome,
     finished.body,
     finished.messagePosted,
     finished.answeredBy,
-    payloadContext(finished.formId),
+    context,
   );
 }
 
@@ -493,6 +531,7 @@ function settle<Form, Body, Payload>(
     body: end.body,
     messagePosted: end.messagePosted,
     answeredBy: end.answeredBy,
+    rework: end.rework,
     fingerprint: open.record.fingerprint,
     handedBack: false,
     autoAnswered: false,
@@ -537,6 +576,9 @@ function openFormPayload<Form, Body, Payload>(
   }
   if (holdsOpenForm(session, open)) {
     settle(session, open, end);
+  }
+  if (end.kind === 'rework') {
+    return reworkPayloadOf(session.type, open.form, end.rework, context);
   }
   return session.type.payload(
     open.form,
@@ -662,6 +704,7 @@ function finishedFromRecord<Form, Body, Payload>(
     body: session.type.readBody(form, record.body),
     messagePosted: record.message_posted,
     answeredBy: record.answered_by,
+    rework: record.rework,
     fingerprint: record.fingerprint,
     handedBack: false,
     autoAnswered: record.auto_answered,
@@ -759,7 +802,7 @@ function leaveFormsOfPastHost<Form, Body, Payload>(
 function formFinishedUnheardText<Form, Body, Payload>(
   type: AgentFormType<Form, Body, Payload>,
   open: OpenForm<Form, Body>,
-  kind: AgentFormEndKind,
+  kind: AgentFormAnswerEndKind,
 ): string {
   const { noun, collectTool } = type;
   const heading = type.heading(open.form);
@@ -782,10 +825,39 @@ function formAnsweredUnheardText<Form, Body, Payload>(
     : `Your ${noun} "${heading}" was answered in the forms app. Call ${collectTool} for its answers.`;
 }
 
+// The same pointer for a form the reviewer sent back.
+function formSentBackUnheardText<Form, Body, Payload>(
+  type: AgentFormType<Form, Body, Payload>,
+  open: OpenForm<Form, Body>,
+): string {
+  const { noun, collectTool } = type;
+  const heading = type.heading(open.form);
+  const id = open.record.id;
+  return type.takesRoundIds
+    ? `Your ${noun} "${heading}" (round_id ${id}) was sent back unanswered by its reviewer. Call ${collectTool} with round_id "${id}" for what to fix.`
+    : `Your ${noun} "${heading}" was sent back unanswered by its reviewer. Call ${collectTool} for what to fix.`;
+}
+
+// The pointer the wake for the open form's `end` sends.
+function wakeLineOf<Form, Body, Payload>(
+  type: AgentFormType<Form, Body, Payload>,
+  open: OpenForm<Form, Body>,
+  end: FormFinish<Body>,
+  endedBy: FormEndedBy,
+): string {
+  if (end.kind === 'rework') {
+    return formSentBackUnheardText(type, open);
+  }
+  if (endedBy === 'reviewer') {
+    return formAnsweredUnheardText(type, open);
+  }
+  return formFinishedUnheardText(type, open, end.kind);
+}
+
 // The type's message for the user's submit of the open form, or null for a
-// cancel, a closing session's cancel, the reviewer's finish, a submit the type
-// sends nothing for, or a `submitMessage` that throws, logged. Its context's
-// saved forms leave the open form's own file out.
+// cancel, a closing session's cancel, the reviewer's finish or send-back, a
+// submit the type sends nothing for, or a `submitMessage` that throws, logged.
+// Its context's saved forms leave the open form's own file out.
 function submitMessageOf<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   open: OpenForm<Form, Body>,
@@ -887,10 +959,7 @@ function wakeForFinishedForm<Form, Body, Payload>(
   endedBy: FormEndedBy,
   message: string | null,
 ): void {
-  const wakeLine =
-    endedBy === 'reviewer'
-      ? formAnsweredUnheardText(session.type, open)
-      : formFinishedUnheardText(session.type, open, end.kind);
+  const wakeLine = wakeLineOf(session.type, open, end, endedBy);
   if (message === null) {
     void session.wake.formFinishedUnheard(session.sessionId, wakeLine);
     return;
@@ -911,9 +980,9 @@ function wakeForFinishedForm<Form, Body, Payload>(
   );
 }
 
-// The user's submit or cancel, the reviewer's submit, or a cancel for the
-// closing session: the form ends with `body`, leaves the window and wakes its
-// waiting calls. A form the user or the reviewer finished that no call will
+// The user's submit or cancel, the reviewer's submit or send-back, or a cancel
+// for the closing session: the form ends with `body`, and with `rework` on a
+// send-back, leaves the window and wakes its waiting calls. A form the user or the reviewer finished that no call will
 // return, made under the session's current host id, wakes the session; the
 // closing session's cancel wakes none. A call queued for another form keeps
 // the wake of a form opened at once, which that call never hands back. With a
@@ -931,6 +1000,7 @@ function endForm<Form, Body, Payload>(
   kind: AgentFormEndKind,
   body: Body,
   endedBy: FormEndedBy,
+  rework: unknown = null,
 ): void {
   const answeredBy: AgentFormAnsweredBy =
     endedBy === 'reviewer' ? 'reviewer' : 'user';
@@ -939,6 +1009,7 @@ function endForm<Form, Body, Payload>(
     body,
     messagePosted: false,
     answeredBy,
+    rework,
   };
   open.end = end;
   open.latestBody = body;
@@ -1358,7 +1429,9 @@ function requireCallerHostId<Form, Body, Payload>(
 
 // The answers of a finished form no reply has carried, which win over the
 // call's own form: as its answers when it is the call's form, or else handed
-// back so the agent sends its form again.
+// back so the agent sends its form again. A form a reviewer sent back returns
+// its rework plainly whatever form the call sends, never marked handed back:
+// the agent sends its form again after any rework.
 function unreturnedFinishedPayload<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   formFingerprint: string,
@@ -1367,7 +1440,9 @@ function unreturnedFinishedPayload<Form, Body, Payload>(
   if (handed === null) {
     return null;
   }
-  if (handed.fingerprint === formFingerprint) {
+  const isCallsOwnForm = handed.fingerprint === formFingerprint;
+  const isSentBack = handed.outcome === 'rework';
+  if (isCallsOwnForm || isSentBack) {
     return finishedPayload(session.type, handed);
   }
   handed.handedBack = true;
@@ -1902,6 +1977,7 @@ async function autoAnswerForm<Form, Body, Payload>(
     body,
     messagePosted: false,
     answeredBy: 'user',
+    rework: null,
     fingerprint: formFingerprint,
     handedBack: false,
     autoAnswered: true,
@@ -2175,7 +2251,8 @@ function requireHookDeps<Form, Body, Payload>(
 // with the type's own fields, the wake for a form no call will return, the
 // type's submit message sent ahead of the answers, the optional auto-answer,
 // the optional routing that shows a form in another session or holds it, or
-// the user's submit of it, for review, and the detach at an app quit. The
+// the user's submit of it, for review, the reviewer's send-back of a held form
+// with the type's opaque rework, and the detach at an app quit. The
 // routing's owner drops the route-change listener at its own stop. Throws
 // when the type has a hook and `deps` lacks what it needs: a log for any hook
 // the service logs a throw from, a clock for `fieldsAfterSave` and
@@ -2226,6 +2303,20 @@ export function createAgentFormService<Form, Body, Payload>(
         'reviewer',
       );
       return 'finished';
+    },
+    sendBack: (formId, review, rework) => {
+      const held = heldUnlessDetached(formId);
+      if (held === null) {
+        return 'not-held';
+      }
+      const { session, open } = held;
+      if (session.type.reworkPayload === undefined) {
+        throw noReworkPayloadError(session.type);
+      }
+      session.store.reviewed(open.record, review);
+      session.store.saveRework(open.record, rework);
+      endForm(session, open, 'rework', open.latestBody, 'reviewer', rework);
+      return 'sent-back';
     },
     heldAnswers: (formId) => {
       const owned = findHeldSubmit(liveSessions, formId);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type {
   AgentFormEnd,
-  AgentFormEndKind,
+  AgentFormAnswerEndKind,
 } from '../../../contracts/agent-forms';
 import type {
   FocusOptions,
@@ -394,7 +394,7 @@ describe('pickerCommandHandlers', () => {
     },
   );
 
-  it.each<[string, PickerCommand[], AgentFormEndKind | null, string, string[]]>(
+  it.each<[string, PickerCommand[], AgentFormAnswerEndKind | null, string, string[]]>(
     [
       ['submit from the list', ['submit'], 'submitted', 'list', []],
       [
@@ -466,7 +466,7 @@ describe('openPreview', () => {
 });
 
 describe('closePickerFromMain', () => {
-  it.each<[string, AgentFormEndKind, boolean, string[]]>([
+  it.each<[string, AgentFormAnswerEndKind, boolean, string[]]>([
     ["a submit's close", 'submitted', true, ['submitted']],
     ["a cancel's close", 'cancelled', true, ['cancelled']],
     ['a close main made on its own', 'submitted', false, []],

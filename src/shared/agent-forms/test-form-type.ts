@@ -37,6 +37,8 @@ export interface TestPayload {
   finishedWaiting?: number;
   // Set only by a test type that reports its submit message posted.
   messagePosted?: boolean;
+  // Present only on a form the reviewer sent back.
+  rework?: unknown;
 }
 
 export function testFormError(message: string): Error {
@@ -120,6 +122,13 @@ export const TEST_FORM_TYPE: AgentFormType<TestForm, TestBody, TestPayload> = {
   ) => ({
     ...testPayload(form, outcome, body, answeredBy, context),
     earlier_heading: form.heading,
+  }),
+  reworkPayload: (form, rework, context) => ({
+    outcome: 'rework',
+    heading: form.heading,
+    note: '',
+    rework,
+    formId: context.formId,
   }),
   noFormPayload: () => ({ outcome: 'no_form', heading: '', note: '' }),
   notShownPayload: (form, blockingHeading) => ({

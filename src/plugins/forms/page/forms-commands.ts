@@ -11,7 +11,7 @@ import type {
 } from '../../../contracts/plugin';
 import type {
   AgentFormClosed,
-  AgentFormEndKind,
+  AgentFormAnswerEndKind,
 } from '../../../contracts/agent-forms';
 import { errorText } from '../../../shared/error-text';
 import { scrollText } from '../../../shared/content-scroll';
@@ -718,7 +718,7 @@ export function mayCloseRound(
 function finishActiveRound(
   deps: FormsCommandDeps,
   from: FormsScreen,
-  kind: AgentFormEndKind,
+  kind: AgentFormAnswerEndKind,
 ) {
   finishActiveForm(
     { ...deps, bodyOf: buildBody, words: ROUND_WORDS },

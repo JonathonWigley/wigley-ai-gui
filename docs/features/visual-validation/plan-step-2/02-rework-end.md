@@ -1,6 +1,6 @@
 # 02 — Rework end in the agent-forms service
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses the shared form lifecycle (end, settle, wake, hand-back, replay) and the saved-form file format every form type and retro read
 Wave: 1 · Depends on: none

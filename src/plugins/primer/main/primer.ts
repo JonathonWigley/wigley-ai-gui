@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { AgentFormEndKind } from '../../../contracts/agent-forms';
+import type { AgentFormAnswerEndKind } from '../../../contracts/agent-forms';
 import { isJsonObject, type JsonObject } from '../../../shared/json';
 import {
   MAX_PRIMER_ENTRIES,
@@ -311,7 +311,7 @@ function summarise(entries: PrimerEntry[], stillOpen: boolean): string {
   return stillOpen ? `${line} The form is still open.` : line;
 }
 
-const NEXT_BY_OUTCOME: Record<AgentFormEndKind | 'draft', string> = {
+const NEXT_BY_OUTCOME: Record<AgentFormAnswerEndKind | 'draft', string> = {
   draft: NEXT_ON_DRAFT,
   cancelled: NEXT_ON_CANCELLED,
   submitted: '',
@@ -320,7 +320,7 @@ const NEXT_BY_OUTCOME: Record<AgentFormEndKind | 'draft', string> = {
 // The tool result for a primer that ran: the user's feature and entries.
 export function primerPayload(
   primer: Primer,
-  outcome: AgentFormEndKind | 'draft',
+  outcome: AgentFormAnswerEndKind | 'draft',
   body: PrimerBody,
 ): PrimerPayload {
   const read = readPrimerBody(primer, body);
@@ -337,7 +337,7 @@ export function primerPayload(
 // not open its own primer.
 export function primerHandedBackPayload(
   primer: Primer,
-  outcome: AgentFormEndKind,
+  outcome: AgentFormAnswerEndKind,
   body: PrimerBody,
 ): PrimerPayload {
   const { name } = primer.feature;
