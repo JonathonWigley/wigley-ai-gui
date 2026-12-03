@@ -1,6 +1,6 @@
 # 05 — capture.py crop
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · follows `still_argv` and `Media.extract_still` in `capturelib/media.py` and the `render-prefab` subcommand wiring in `capture.py`
 Wave: 1 · Depends on: none
@@ -72,3 +72,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit ca437f48a · proof: diff read: Produces present; wave 1 compile (py_compile, tsc, boundary) passed (ai) · concerns: none

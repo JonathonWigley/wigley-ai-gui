@@ -1,6 +1,6 @@
 # 02 — PreCompact steering hook
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · follows the hook pattern of `agent-plugin/scripts/ask-user-question/hook.py`, no seam another task consumes
 Wave: 1 · Depends on: none
@@ -58,3 +58,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit 923802fc · proof: diff read: Produces present; wave 1 compile (py_compile, tsc, boundary) passed · concerns: none

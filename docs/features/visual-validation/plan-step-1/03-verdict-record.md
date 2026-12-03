@@ -1,6 +1,6 @@
 # 03 — Critic verdict record
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · a new command-line script with a join over the saved round files; no existing script to copy
 Wave: 1 · Depends on: none
@@ -88,3 +88,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit e8a8eade · proof: diff read: Produces present; wave 1 compile (py_compile, tsc, boundary) passed · concerns: look-critic.md § Recording each round disagrees with the task on agreement count, rejected classes, reviewer and skipped lines (task 08 fixes the doc)

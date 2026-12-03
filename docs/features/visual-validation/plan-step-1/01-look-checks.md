@@ -1,6 +1,6 @@
 # 01 — Look checks module for the ask_round hook
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · a new module with several rules and the `denial` contract that 06 consumes
 Wave: 1 · Depends on: none
@@ -129,3 +129,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit e6d96512 · proof: diff read: Produces present; wave 1 compile (py_compile, tsc, boundary) passed · concerns: state-file helpers duplicate recall hook.py (locality, for review); pure-Python decode of 600px test PNGs slows the suite

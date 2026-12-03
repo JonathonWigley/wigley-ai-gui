@@ -138,11 +138,11 @@ Shared names: `looks.denial(hook_input: dict, state_dir: Path | None, budget_sec
 Critical path: 01 → 06 → 08
 
 ### Wave 1
-- [ ] [Look checks module](01-look-checks.md)
-- [ ] [PreCompact steering hook](02-precompact-hook.md)
-- [ ] [Critic verdict record](03-verdict-record.md)
-- [ ] [Worker note line](04-worker-note.md)
-- [ ] [capture.py crop](05-capture-crop.md)
+- [x] [Look checks module](01-look-checks.md)
+- [x] [PreCompact steering hook](02-precompact-hook.md)
+- [x] [Critic verdict record](03-verdict-record.md)
+- [x] [Worker note line](04-worker-note.md)
+- [x] [capture.py crop](05-capture-crop.md)
 - [ ] [widget-overlap lint rule](07-widget-overlap-rule.md)
 
 ### Wave 2
@@ -157,8 +157,18 @@ Critical path: 01 → 06 → 08
 Review base: 51c1caf4
 
 ### Groups
+- 01 · hard · e6d96512 · diff read: Produces present; wave 1 compile (py_compile, tsc, boundary) passed · concerns: state-file helpers duplicate recall hook.py (locality, for review); pure-Python decode of 600px test PNGs slows the suite
+- 02 · standard · 923802fc · diff read: Produces present; wave 1 compile (py_compile, tsc, boundary) passed · concerns: none
+- 03 · hard · e8a8eade · diff read: Produces present; wave 1 compile (py_compile, tsc, boundary) passed · concerns: look-critic.md § Recording each round disagrees with the task on agreement count, rejected classes, reviewer and skipped lines (task 08 fixes the doc)
+- 04 · standard · c7c1f4bf · diff read: Produces present; wave 1 compile (py_compile, tsc, boundary) passed · concerns: send-back wording in managing-workers SKILL.md:161, forms SKILL.md:75, relay README:205 for task 08; return_round sends a form back to the user, not the worker
+- 05 · standard · ca437f48a · diff read: Produces present; wave 1 compile (py_compile, tsc, boundary) passed (ai) · concerns: none
 ### Contract changes
 ### Rulings
 - Review bases: wigley-ai-gui 51c1caf4 (plan/visual-validation rebased onto local main 62436bc9), ai a837e7a30 (rebased onto local main d71e1ab27), ngp origin/main 6fed1c27; research-recall is not merged yet: its branch sits on an old base and conflicts in 4 files, so wave 1 runs on main and wave 2 (06) waits for recall to land on main — origin fetch refused (SSH agent), local refs used — main agent
+- tiny detail reads under 64 on its long edge (task text said 200, a slip) · group 01 · group 01
+- a deny mixing every-time and once-per-heading lines still records the heading · group 01 · group 01
+- HOOK_ROWS lacked the checklist bash row; added with the PreCompact row · group 02 · group 02
+- a valid-JSON non-object store line counts as skipped; blank lines ignored · group 03 · group 03
+- crop tests sit in a new CropTests class · group 05 · group 05
 ### Review rounds
 ### Test gate

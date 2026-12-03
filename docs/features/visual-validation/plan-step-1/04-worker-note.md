@@ -1,6 +1,6 @@
 # 04 — Worker note: a true line on what a manager does with a form
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · a copy change in `src/plugins/managers/main/worker-note.ts` with its test rows, no new seam
 Wave: 1 · Depends on: none
@@ -38,3 +38,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit c7c1f4bf · proof: diff read: Produces present; wave 1 compile (py_compile, tsc, boundary) passed · concerns: send-back wording in managing-workers SKILL.md:161, forms SKILL.md:75, relay README:205 for task 08; return_round sends a form back to the user, not the worker
