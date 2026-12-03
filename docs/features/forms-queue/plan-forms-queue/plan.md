@@ -251,7 +251,7 @@ Every name below is used by more than one task. Write it word for word.
 Critical path: 01 → 02 → 03 → 05 → 07 → 08
 
 ### Wave 1
-- [ ] [Popup tab strip, sign-off render](01-popup-tab-strip.md)
+- [x] [Popup tab strip, sign-off render](01-popup-tab-strip.md)
 
 ### Wave 2
 - [ ] [Several open forms per session](02-open-forms-map.md) — after 01 (sign-off)
@@ -276,9 +276,12 @@ Critical path: 01 → 02 → 03 → 05 → 07 → 08
 Review base: 1c2197cfd9b5a4cc644b81ff47a16054d62dc157
 
 ### Groups
+- 01 · hard; active-tab scroll fix standard · 1338cef6 bded57bd 748156d8 b71e418d · diff read; typecheck, lint, 2933 tests; selftest form-tabs group clean under caffeinate; drive renders at the live 2292x1329 window, signed off by the user (tabs, look, four keys); drive steps: Allow call by row id, a wide window for the third-tab click · concerns: possible anchor leak in FormsView.dispose; first scroll lost if the strip draws detached; min-width live check of the scroll rides wave 2's drive run
 ### Contract changes
 ### Rulings
 - Plan built on managers-gaps local tip 8f90837e (rebased from f5dc1d89; docs-written-ahead commit is now 1105bfdb) at Work Harness's word, since managers-gaps is not on origin yet; rebase onto origin/main once it pushes — D-h — wrong base costs a rebase · main agent
 - Task 06 struck: managers-gaps 122a57e0 built its Decisions; its uncovered GIVEN rows (L1,L2 with L2 closing → L1; A,B with A closing → B) go to the review as a concern — the plan's test shape is a table refactor of the same rule — a missing row lets a leads-order regression through · main agent
+- Selftest 'forms result outcome draft' FAIL was the Mac's idle sleep past the 120 s ask deadline (pmset Sleep/Wake), not a regression: run selftests under /usr/bin/caffeinate -s -i · group 01
+- Sign-off renders crop to the pixels of the thing judged, at the live app's window size (user's rule via Work Harness) · group 01
 ### Review rounds
 ### Test gate

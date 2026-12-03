@@ -1,6 +1,6 @@
 # 01 — Popup tab strip, sign-off render
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds `selectForm`, `formAfter` and the `PopupForm.tabs` shape in shared page code, and a new forms layout part with its kit
 Wave: 1 · Depends on: none
@@ -321,4 +321,4 @@ Commit: one commit for the group.
 
 ## Proof
 
-<written by wigley:make: commit sha, proof result, concerns; empty until the group is done>
+Commit 1338cef6 bded57bd 748156d8 b71e418d · proof: diff read; typecheck, lint, 2933 tests; selftest form-tabs group clean under caffeinate; drive renders at the live 2292x1329 window, signed off by the user (tabs, look, four keys); drive steps: Allow call by row id, a wide window for the third-tab click · concerns: possible anchor leak in FormsView.dispose; first scroll lost if the strip draws detached; min-width live check of the scroll rides wave 2's drive run
