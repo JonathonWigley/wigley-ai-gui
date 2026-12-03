@@ -5,7 +5,8 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // `start_session` or attached by hand, and a worker's forms go to its manager first through sessions' presenter route.
 // Its main part keeps the roles and links in `managers.json` and the `managers.state` slot, ends a link at the close of
 // either row or the end of a connected session, sends a running manager a report each time one of its workers stops,
-// gives each worker a note naming its manager, with the rules the manager set with its `set_worker_rules` tool, at each
+// makes each manager's forms return at once without waiting for the user, reminds a manager once of each worker form
+// held for its review that a finished turn of it took in and left unreviewed, gives each worker a note naming its manager, with the rules the manager set with its `set_worker_rules` tool, at each
 // of the worker's process starts, and tells a worker once when its link or its manager's rules change: at once while it
 // runs, else the worker is owed the note, which leads its next turn-starting message through chat's send prefix, never
 // as a message of its own, and a clear of the worker drops. A tag sets the session's model and effort from the `model`
@@ -28,8 +29,8 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // that called `set_worker_rules`, the notice hiding on manager rows, and the `noticeSent` and `noticeTakenIn` events
 // the notifications record. It names `agent-commands` for the exemptions that let a manager run its worker's stage
 // action, and close its idle worker, with no Allow. Main names `workflow` for a manager's Manager flow base and a
-// worker's stage and its workflow's declared stages, and reads `forms` for the held rounds of a worker and of a
-// manager's review; the page names `sessions` too for the rows' slim parts that draw a worker's chip in the hub
+// worker's stage and its workflow's declared stages, and `forms` for the send rule its `sendsAtOnce` takes and the
+// `forms.held` slot, the held rounds of a worker and of a manager's review and the reminder; the page names `sessions` too for the rows' slim parts that draw a worker's chip in the hub
 // (`drawSlimParts`), `workflow` for the demo step's sample flows on the workers, and `chat` for the hub sections
 // (`addSidePart`), the demo's hub holds, the hub header's `Answers forms` tag (`setHeaderTag`), and a worker's clock
 // and controls, and reads `forms` for the rounds held for a manager's review and `usage` for a worker's context and
@@ -45,10 +46,10 @@ export const managersManifest = definePlugin({
   description:
     "Manager sessions: each holds worker sessions, and a worker's forms go to its manager first.",
   dependsOn: {
-    main: ['sessions', 'chat', 'agent-commands', 'workflow'],
+    main: ['sessions', 'chat', 'agent-commands', 'workflow', 'forms'],
     page: ['sessions', 'workflow', 'chat'],
   },
-  reads: { main: ['forms'], page: ['forms', 'usage'] },
+  reads: { main: [], page: ['forms', 'usage'] },
   commands: {
     toggleManager: {
       label: 'tag or untag a manager',

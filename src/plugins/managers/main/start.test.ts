@@ -34,7 +34,11 @@ import {
   chatMainKey,
   chatSessionSlot,
 } from '../../chat/contract';
-import { formsHeldSlot } from '../../forms/contract';
+import {
+  type FormsMainExports,
+  formsHeldSlot,
+  formsMainKey,
+} from '../../forms/contract';
 import {
   type AgentSession,
   type ContributeToolsOptions,
@@ -233,7 +237,8 @@ interface PartOptions {
 // `pickControl` records each call in `picks`, whose row readers `rowNote` asks, whose send prefix readers
 // `sendPrefix` asks, whose notice hiding readers `hides` asks, counting each `changed()` in `hidingChanges`, and a fake
 // agent-commands that holds each exemption added until its registration's dispose, and a fake workflow that records
-// each `setBase` call in `baseCalls`. `riskyReason` asks them in the order added, the first reason winning. Both `changed()` counts start at 0 after a restart.
+// each `setBase` call in `baseCalls`, and a fake forms that records each `sendsAtOnce` rule in `atOnceRules`, with
+// whether its registration was disposed. `riskyReason` asks them in the order added, the first reason winning. Both `changed()` counts start at 0 after a restart.
 // `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, ….
 // `lines` leaves out the initiatives watch's `intake` lines, which a start with no `intake` run scripted logs.
 async function startPart(options: PartOptions = {}) {
@@ -258,6 +263,10 @@ async function startPart(options: PartOptions = {}) {
   }[] = [];
   let changes = 0;
   const baseCalls: BaseCall[] = [];
+  const atOnceRules: {
+    rule: (sessionId: string) => boolean;
+    disposed: boolean;
+  }[] = [];
   const restored = deferred<void>();
   const heldRead = deferred<void>();
   const demoSteps = createDemoStepRegistry<DemoMainStep>();
@@ -367,6 +376,21 @@ async function startPart(options: PartOptions = {}) {
             },
           }) as unknown as WorkflowMainExports,
       ),
+      fakeDependency(
+        formsMainKey,
+        (consumer) =>
+          ({
+            sendsAtOnce(rule: (sessionId: string) => boolean) {
+              const registration = { rule, disposed: false };
+              atOnceRules.push(registration);
+              return consumer.track({
+                dispose: () => {
+                  registration.disposed = true;
+                },
+              });
+            },
+          }) as unknown as FormsMainExports,
+      ),
     ],
   });
   await flush();
@@ -418,6 +442,7 @@ async function startPart(options: PartOptions = {}) {
     changes: () => changes,
     baseCalls: () => baseCalls,
     toolOptions: () => contributed.at(-1)?.options,
+    atOnceRules,
     slot: () => slot.get(),
     notifications: () => Object.fromEntries(notificationsSlot.all()),
     // Whether some live hiding reader hides the row's notices.
@@ -1047,6 +1072,69 @@ describe('managersMainPart', () => {
     expect(part.intoTurn).toEqual([
       ['m', expect.stringMatching(/^Worker "[\s\S]*\n> Done\.\n/)],
     ]);
+  });
+
+  // Breaks if `chat.turnFinished` is not wired to the review reminder.
+  it('reviewReminder_TurnFinishedOfAManager_SendsIt', async () => {
+    const part = await startPart({
+      rows: ['m', 'w'],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    part.state.publish(formsHeldSlot).set('w', [
+      {
+        roundId: 'r1',
+        presentIn: 'm',
+        stop: 'before-user',
+        heading: 'Pick a name',
+        handedOffTurn: 4,
+      },
+    ]);
+
+    await part.emit('chat.turnFinished', {
+      sessionId: 'm',
+      how: 'idle',
+      turn: 4,
+    });
+
+    expect(part.intoTurn).toEqual([
+      [
+        'm',
+        expect.stringMatching(
+          /^Worker forms wait for your review: "Pick a name" from [^(]+\(round_id r1\)\./,
+        ),
+      ],
+    ]);
+  });
+
+  // Breaks if the send rule is not registered, names a worker or a demo manager, or outlives the part.
+  it('sendsAtOnce_ManagerRow_RuleTrue', async () => {
+    const part = await startPart({
+      rows: [...ROWS, ...DEMO_ROWS],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    await part.enterDemo();
+    const rules = part.atOnceRules.filter(({ disposed }) => !disposed);
+    const sendsAtOnce = (rowId: string) =>
+      rules.some(({ rule }) => rule(rowId));
+    const rows = {
+      manager: sendsAtOnce('m'),
+      worker: sendsAtOnce('w'),
+      demoManager: sendsAtOnce('d1'),
+    };
+
+    await part.harness.stop();
+
+    expect({
+      registered: rules.length,
+      rows,
+      disposedAtStop: rules.every(({ disposed }) => disposed),
+    }).toEqual({
+      registered: 1,
+      rows: { manager: true, worker: false, demoManager: false },
+      disposedAtStop: true,
+    });
   });
 
   // Manager `m` with worker `w`, as `LINKED` saved with `savedList` as m's list; `saved` is the notifications the file

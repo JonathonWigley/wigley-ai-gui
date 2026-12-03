@@ -15,7 +15,7 @@ import {
   chatMainKey,
   chatSessionSlot,
 } from '../../chat/contract';
-import { formsHeldSlot } from '../../forms/contract';
+import { formsHeldSlot, formsMainKey } from '../../forms/contract';
 import {
   editableTitle,
   NEEDS_YOU_ACTIVITY,
@@ -82,6 +82,7 @@ import {
   type ManagersFile,
 } from './managers-store';
 import { withNotice, withTakenIn } from './notifications';
+import { createReviewReminder } from './review-reminder';
 import { createRulesTool, RULES_TOOLS, SET_WORKER_RULES } from './rules-tool';
 import { managersSelfTestScript } from './selftest-script';
 import { createStopReports } from './stop-reports';
@@ -117,8 +118,8 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 // included, runs one at a time after the file's load, so none lands on the empty state and is lost to the load, and a
 // file it cannot read is never written in that run. The demo step's managers and links replace the real ones in the
 // slot and the presenter route until the step ends, never in the file: a close, the prune, a stop report, a link
-// note, the exemptions, notice hiding and notifications act on the real state only, and a page call naming a demo row
-// is refused. Each real manager and each demo manager is on the Manager flow base, a demo manager's with no
+// note, the exemptions, notice hiding, notifications, the forms send rule and the review reminder act on the real
+// state only, and a page call naming a demo row is refused. Each real manager and each demo manager is on the Manager flow base, a demo manager's with no
 // initiatives, its stage read from the row's top activity in `sessions.activity` among the rest, set only when it
 // changed and taken off when the row stops being a manager or the part stops. A worker's note
 // at its process start reads the published state, the launching manager's before the launch link lands. Model and
@@ -159,6 +160,13 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     stateSlot.set(EMPTY_MANAGERS_STATE);
 
+    // A row in the real state's managers; demo managers are left out.
+    const isRealManager = (rowId: string): boolean =>
+      Object.hasOwn(real.managers, rowId);
+
+    // A real manager's forms return at once; before the file loads, none do.
+    api.dependency(formsMainKey).sendsAtOnce(isRealManager);
+
     // The Answers forms switch line reads the published state when a hand-off is written.
     const hooks = createManagerHooks({
       answersForms: (managerId) =>
@@ -198,7 +206,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     // Every real manager's chat draws no notice; `publish` re-asks each row.
     const noticeHiding = chat.addNoticeHiding(({ rowId }) =>
-      Object.hasOwn(real.managers, rowId),
+      isRealManager(rowId),
     );
 
     const linkNotes = createLinkNotes({
@@ -233,7 +241,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     const managerControls = createManagerControls({
       settings: () => api.settings(),
-      isManager: (rowId) => Object.hasOwn(real.managers, rowId),
+      isManager: isRealManager,
       chat,
       chatSessions,
       controls: chatControls,
@@ -577,7 +585,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     sessions.contributeTools(
       RULES_TOOLS,
       createRulesTool({
-        isManager: (rowId) => Object.hasOwn(real.managers, rowId),
+        isManager: isRealManager,
         setRules: rulesSet,
       }),
       { mainAgentOnly: true, turnRoles: { [SET_WORKER_RULES]: 'reports' } },
@@ -666,8 +674,17 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       now: () => services.clock.now(),
       log,
     });
+    const reminder = createReviewReminder({
+      isManager: isRealManager,
+      held,
+      chat,
+      title: titleOf,
+      now: () => services.clock.now(),
+      log,
+    });
     api.events.on('chat.turnFinished', (event) => {
       reports.finished(event);
+      reminder.finished(event);
       managerControls.finished(event);
     });
     const controlsHeard = chatControls.on((rowId) =>
@@ -823,6 +840,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         rowInstructions.dispose();
         noticeHiding.dispose();
         linkNotes.dispose();
+        reminder.dispose();
         await changes.settled();
         await store.settled();
       },

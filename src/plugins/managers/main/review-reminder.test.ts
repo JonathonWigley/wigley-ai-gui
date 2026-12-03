@@ -1,0 +1,239 @@
+import { describe, expect, it } from 'vitest';
+import type { UserMessage } from '../../../contracts/agent';
+import { createSlotStore } from '../../../shared/state/slot-store';
+import { formsHeldSlot, type HeldRound } from '../../forms/contract';
+import { createReviewReminder, reviewReminderText } from './review-reminder';
+
+const flush = () => new Promise<void>((settle) => setImmediate(settle));
+
+const TITLES: Record<string, string> = {
+  m: 'Boss',
+  w: 'Docs audit',
+  v: 'Fix login',
+};
+
+function round(
+  roundId: string,
+  handedOffTurn: number | null,
+  presentIn = 'm',
+): HeldRound {
+  return {
+    roundId,
+    presentIn,
+    stop: 'before-user',
+    heading: `Heading ${roundId}`,
+    handedOffTurn,
+  };
+}
+
+function due(roundId: string, workerId: string) {
+  return {
+    heading: `Heading ${roundId}`,
+    workerTitle: TITLES[workerId],
+    roundId,
+  };
+}
+
+// The reminder over a real slot store's `forms.held`, with row `m` its only manager, a fake chat whose `sendIntoTurn`
+// records each message and joins the turn, rejecting the first `rejects` calls, and a clock reading 7.
+function startReminder(options: { rejects?: number } = {}) {
+  const store = createSlotStore(() => undefined);
+  const held = store.publish(formsHeldSlot);
+  const sent: [string, string][] = [];
+  const lines: string[] = [];
+  let rejects = options.rejects ?? 0;
+  const reminder = createReviewReminder({
+    isManager: (rowId) => rowId === 'm',
+    held: store.read(formsHeldSlot, 'test'),
+    chat: {
+      sendIntoTurn: async (rowId: string, message: UserMessage) => {
+        sent.push([rowId, message.text]);
+        if (rejects > 0) {
+          rejects--;
+          throw new Error('boom');
+        }
+        return true;
+      },
+      send: async () => undefined,
+    },
+    title: (rowId) => TITLES[rowId] ?? rowId,
+    now: () => 7,
+    log: (line) => lines.push(line),
+  });
+  return {
+    held,
+    sent,
+    lines,
+    finish: async (sessionId: string, turn: number) => {
+      reminder.finished({ sessionId, how: 'idle', turn });
+      await flush();
+    },
+    rested: async (sessionId: string, turn: number) => {
+      reminder.finished({ sessionId, how: 'rested', turn });
+      await flush();
+    },
+  };
+}
+
+type Reminder = ReturnType<typeof startReminder>;
+
+describe('reviewReminderText', () => {
+  // Breaks if the wording or the `; ` join drifts; the managing-workers skill reads it.
+  it.each([
+    {
+      given: 'one form',
+      forms: [
+        { heading: 'Pick a name', workerTitle: 'Docs audit', roundId: 'r1' },
+      ],
+      text: 'Worker forms wait for your review: "Pick a name" from Docs audit (round_id r1). Review each with pass_round or answer_round (before the user) or release_round or return_round (after the user). This reminder comes once per form.',
+    },
+    {
+      given: 'two forms',
+      forms: [
+        { heading: 'Pick a name', workerTitle: 'Docs audit', roundId: 'r1' },
+        { heading: 'Ship it?', workerTitle: 'Fix login', roundId: 'r2' },
+      ],
+      text: 'Worker forms wait for your review: "Pick a name" from Docs audit (round_id r1); "Ship it?" from Fix login (round_id r2). Review each with pass_round or answer_round (before the user) or release_round or return_round (after the user). This reminder comes once per form.',
+    },
+  ])('$given', ({ forms, text }) => {
+    expect(reviewReminderText(forms)).toEqual(text);
+  });
+});
+
+describe('createReviewReminder', () => {
+  // Breaks if a reminder repeats, is missed, is lost after a failed send, names an untaken form, or reaches a worker, a
+  // demo manager or a stopped manager.
+  it.each<{
+    given: string;
+    rejects?: number;
+    run: (reminder: Reminder) => Promise<void>;
+    sent: [string, string][];
+    lines?: string[];
+  }>([
+    {
+      given:
+        'two forms taken in at turn 4, turn 4 ends: one message names both',
+      run: async ({ held, finish }) => {
+        held.set('w', [round('r1', 4)]);
+        held.set('v', [round('r2', 3), round('r3', null)]);
+        await finish('m', 4);
+      },
+      sent: [['m', reviewReminderText([due('r1', 'w'), due('r2', 'v')])]],
+      lines: ['review reminder: 2 forms → Boss'],
+    },
+    {
+      given: 'turn 5 ends with the same holds: no second message',
+      run: async ({ held, finish }) => {
+        held.set('w', [round('r1', 4), round('r2', 4)]);
+        await finish('m', 4);
+        await finish('m', 5);
+      },
+      sent: [['m', reviewReminderText([due('r1', 'w'), due('r2', 'w')])]],
+    },
+    {
+      given: 'a hold no turn took in',
+      run: async ({ held, finish }) => {
+        held.set('w', [round('r1', null)]);
+        await finish('m', 4);
+      },
+      sent: [],
+    },
+    {
+      given: 'a hold a later, running turn took in',
+      run: async ({ held, finish }) => {
+        held.set('w', [round('r1', 5)]);
+        await finish('m', 4);
+      },
+      sent: [],
+    },
+    {
+      given: 'a hold another manager reviews',
+      run: async ({ held, finish }) => {
+        held.set('w', [round('r1', 4, 'n')]);
+        await finish('m', 4);
+      },
+      sent: [],
+    },
+    {
+      given:
+        'a hand-off that resolves with turn 4 after turn 4 ended: sent at once',
+      run: async ({ held, finish }) => {
+        held.set('w', [round('r1', null)]);
+        await finish('m', 4);
+        held.set('w', [round('r1', 4)]);
+        await flush();
+      },
+      sent: [['m', reviewReminderText([due('r1', 'w')])]],
+    },
+    {
+      given: 'a reminded round that leaves and comes back: reminded again',
+      run: async ({ held, finish }) => {
+        held.set('w', [round('r1', 4)]);
+        await finish('m', 4);
+        held.delete('w');
+        held.set('w', [round('r1', 5)]);
+        await finish('m', 5);
+      },
+      sent: [
+        ['m', reviewReminderText([due('r1', 'w')])],
+        ['m', reviewReminderText([due('r1', 'w')])],
+      ],
+    },
+    {
+      given: "a worker's turn end",
+      run: async ({ held, finish }) => {
+        held.set('w', [round('r1', 4, 'w')]);
+        await finish('w', 4);
+      },
+      sent: [],
+    },
+    {
+      given: "a demo manager's turn end",
+      run: async ({ held, finish }) => {
+        held.set('w', [round('r1', 4, 'd1')]);
+        await finish('d1', 4);
+      },
+      sent: [],
+    },
+    {
+      given: 'a process end, then a hold change',
+      run: async ({ held, rested }) => {
+        held.set('w', [round('r1', 4)]);
+        await rested('m', 4);
+        held.set('w', [round('r1', 4), round('r2', 4)]);
+        await flush();
+      },
+      sent: [],
+    },
+    {
+      given: 'a send that fails, then the next turn end',
+      rejects: 1,
+      run: async ({ held, finish }) => {
+        held.set('w', [round('r1', 4)]);
+        await finish('m', 4);
+        await finish('m', 5);
+      },
+      sent: [
+        ['m', reviewReminderText([due('r1', 'w')])],
+        ['m', reviewReminderText([due('r1', 'w')])],
+      ],
+      lines: [
+        'review reminder: 1 forms → Boss',
+        'review reminder not sent to Boss: boom',
+        'review reminder: 1 forms → Boss',
+      ],
+    },
+  ])(
+    'reviewReminder_TurnFinished: $given',
+    async ({ rejects, run, sent, lines }) => {
+      const reminder = startReminder({ rejects });
+
+      await run(reminder);
+
+      expect(reminder.sent).toEqual(sent);
+      if (lines !== undefined) {
+        expect(reminder.lines).toEqual(lines);
+      }
+    },
+  );
+});
