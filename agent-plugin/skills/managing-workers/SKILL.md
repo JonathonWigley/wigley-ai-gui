@@ -153,8 +153,9 @@ The user researches so that a question the research answers is not asked again. 
 findings with ids (`R30.4`); a finding states a fact and never decides anything.
 
 1. **Search.** Run `research search "<the item's title and summary>"`, then once for each choice label that names
-   something the first search did not. Add the decision key when the item names one. A recall hook may already have
-   listed hits for the item in the call's result: use them as a start, not as the whole search.
+   something the first search did not. Add the decision key when the item names one. A recall hook denies your own
+   `ask_round` once with the hits that match its questions: use them as a start, not as the whole search. It does not
+   run for `pass_round` or `answer_round`.
 2. **Keep.** Keep only `current` hits that are in scope: the same product, version and case as the item. Two kept
    findings that disagree make the evidence insufficient.
 3. **Eliminate.** Strike a choice only where a kept finding rules it out in so many words. The outcome is one

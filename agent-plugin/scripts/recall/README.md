@@ -15,7 +15,7 @@ the research answers, or cite the findings and move its recommendation, before t
 
 `hook.py` runs on `PreToolUse` for the `auri` server's `ask_round` tool (`hooks/hooks.json`). It searches the research
 store once per question in the form. When current findings match and this session has not been shown them yet, it
-denies the call once. The deny reason is short: one line naming what to do, then each matching question's cite lines.
+denies the call once. The deny reason is short: one line naming what to do, then each matching question's number and title with its cite lines.
 The agent weighs them by the `managing-workers` skill's Research before a question reaches the user, revises the
 form, and sends it again. The hook never denies one form twice.
 
@@ -25,31 +25,41 @@ subagent does not send forms.
 ## When it stops a form
 
 1. A form whose `heading` this session's hook already denied passes at once, with no search: the resend of a denied
-   form never stops again, however its questions changed.
-2. For each question, the query is its `title`, `summary` and `choices` joined. The long `context` is left out: it
-   matches too much.
-3. The hook runs `research search --json --limit <n>` with that query.
-4. It keeps a finding only when its `status` is `current` and its `matched` list holds at least `MIN_MATCHED` words.
-   It keeps at most `PER_QUESTION` findings per question. Both constants are set in `hook.py` from runs against past
-   forms.
+   form never stops again, however its questions changed. A form with no `heading`, or an empty one, is never
+   recorded as denied; its resend passes only because the findings already shown are dropped (step 5).
+2. For each question, the query is its `title`, `summary` and `choices` joined into one argument. The long `context`
+   is left out: it matches too much. A question with an empty query is skipped.
+3. The hook runs `research search --json --limit 10` (`SEARCH_LIMIT`) with that query. Each search may take
+   `SEARCH_DEADLINE_SECONDS` (3); all of a form's searches share `TOTAL_BUDGET_SECONDS` (7), inside the hook's
+   10-second timeout, and the questions after the budget runs out are not searched.
+4. It keeps a finding only when its `status` is `current` and its `matched` list holds at least `MIN_MATCHED` (2)
+   distinct words. It keeps the first `PER_QUESTION` (3) such findings per question, in search order. Both constants
+   are set in `hook.py` from runs against past forms.
 5. It drops the findings whose ids are in this session's shown set. When no question keeps a new finding, it prints
    nothing and the form goes out.
 6. Otherwise it prints the deny line, then adds the ids it printed and the form's `heading` to the session's state.
-   The reason keeps under Claude Code's 10,000-character cap on hook text: it cuts the last questions' lines and says
-   how many it cut. A finding cut from the reason is not marked shown.
+   The reason keeps under Claude Code's 10,000-character cap on hook text (`CONTEXT_CAP`): it drops whole questions
+   from the end and ends on `… <k> more questions cut`. When the first question alone passes the cap, it drops that
+   question's last findings and ends on `… <j> more findings cut`, and also on `… <k> more questions cut` when
+   other questions were dropped, both after a blank line, the findings line first. A finding cut from the reason is
+   not marked shown.
 
-The session's state is a JSON file per session id in the system temp folder (`auri-recall/<session id>.json`): the
-finding ids shown and the headings denied. A lost file only means a form may stop once more.
+The session's state is a JSON file per session id in the system temp folder (`<tempdir>/auri-recall/<session id>.json`)
+holding `shown`, the finding ids shown, and `denied`, the headings denied. A lost or unreadable file reads as empty
+and only means a form may stop once more. A hook input whose `session_id` is missing or is not a plain file name
+(letters, digits, `_`, `-`) keeps no state.
 
 ## Failing open
 
 The hook always exits 0, and prints nothing when:
 
 - the `research` command is not on PATH
-- the search runs past `SEARCH_DEADLINE_SECONDS`, exits non-zero, or prints JSON the hook cannot read
-- the hook input is not the `ask_round` call it expects, or has no questions
+- every question's search runs past `SEARCH_DEADLINE_SECONDS`, exits non-zero, or prints JSON the hook cannot read:
+  one such search only leaves its question without hits
+- every question's hits are already shown, or none is `current` with `MIN_MATCHED` words
+- the hook input is not JSON, or is not the `ask_round` call it expects, or has no `questions` list or an empty one
 - the call comes from a subagent (the input holds an `agent_id`)
-- any other error occurs
+- any other error occurs, a failed write of the state file included, with one line on stderr
 
 ## What it reads from `research`
 

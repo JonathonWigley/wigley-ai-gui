@@ -374,7 +374,7 @@ app, only the `research` command, and does nothing without it.
 | `Stop`         | —                                            | `scripts/checklist/`         | In an app session, reminds the agent after a turn that did work and left open items unchanged.    |
 | `SessionStart` | `compact`                                    | `scripts/checklist/`         | In an app session, shows the last step and checklist again after a compaction.                    |
 | `PreToolUse`   | `AskUserQuestion`                            | `scripts/ask-user-question/` | Denies the call and points the agent at the `auri` server's `ask_round` tool.                     |
-| `PreToolUse`   | `ask_round`                                  | `scripts/recall/`            | Denies a form once when current research findings match its questions, listing their cite lines.  |
+| `PreToolUse`   | `mcp__plugin_auri_auri__ask_round`           | `scripts/recall/`            | Denies a form once when current research findings match its questions, listing their cite lines.  |
 
 An app session is one whose environment holds `WIGLEY_SESSION_ROW`, which the app sets on every session it starts.
 
