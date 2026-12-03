@@ -70,9 +70,10 @@ or output format. Every decision below serves that.
 - A project that pins a profile pins it within that profile's harness: the step still shows the other harnesses'
   profiles, the pinned profile is the only row under its own harness, and the cursor starts on it.
 - A resumed or re-attached session runs on the harness it was saved with.
-- The start prompt's steps and rows stay open to more kinds: a further step (such as a choice between starting a
-  manager and a worker) goes between the Profile step and sign-in, through `openProfileStep`'s continuation, and a
-  further row kind is a new member of `PickerItemInput` that the chat layout's `pickerRow` draws.
+- The start prompt's steps and rows stay open to more kinds: a further step goes between the Profile step and
+  sign-in, through `openProfileStep`'s continuation, and a further row kind is a new member of `PickerItemInput` that
+  the chat layout's `pickerRow` draws. The Role step (`../roles/design.md`, planned in `plan-roles`, not built yet)
+  is the first such step.
 - Every adapter reports its session id after start (`events.sessionId`); `AgentStart.sessionId` is null for a new
   session. Claude's adapter mints the uuid itself, because Claude takes it on the command line and Codex mints its own.
 
