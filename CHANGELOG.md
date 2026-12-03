@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.36.0 — 2026-12-03
+
 ### Removed
 
 - The recall hook no longer runs on form opens: its research-findings step was off, and no relevance design tried yet tells the forms research answers from unrelated ones.
