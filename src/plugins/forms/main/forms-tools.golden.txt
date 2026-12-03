@@ -314,7 +314,7 @@
         "wait": {
           "type": "boolean",
           "default": true,
-          "description": "false returns the current draft at once instead of waiting."
+          "description": "false returns at once instead of waiting: an open form returns outcome 'open'."
         },
         "round_id": {
           "type": "string",

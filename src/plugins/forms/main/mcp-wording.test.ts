@@ -786,7 +786,7 @@ const PAYLOAD_ROWS: PayloadRow[] = [
     expected: {
       outcome: 'open',
       round_id: 'f1',
-      summary: 'The form "Cache review" is open in the user\'s popup.',
+      summary: "The form 'Cache review' is open in the user's popup.",
       next:
         'Carry on with work no answer can change. When the user submits or ' +
         'cancels, the app wakes this session with the round_id; then call ' +
@@ -808,7 +808,7 @@ const PAYLOAD_ROWS: PayloadRow[] = [
       outcome: 'submitted',
       round_id: 'round-2',
       summary: ANSWERED_SUMMARY,
-      next: '1 more finished forms wait: call collect_last_round again.',
+      next: '1 more finished form waits: call collect_last_round again.',
       ...ANSWERED_LISTS,
     },
   },

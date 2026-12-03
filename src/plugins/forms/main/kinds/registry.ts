@@ -30,6 +30,7 @@ const RESERVED_KEYS: Readonly<Record<WireKey, readonly string[]>> = {
     'next',
     'note',
     'earlier_heading',
+    'answered_by',
   ],
 };
 

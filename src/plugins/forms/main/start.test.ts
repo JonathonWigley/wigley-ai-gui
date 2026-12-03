@@ -707,7 +707,7 @@ describe('forms main part', () => {
     expect(oldest).toMatchObject({
       outcome: 'submitted',
       round_id: shown[0]?.formId,
-      next: '1 more finished forms wait: call collect_last_round again.',
+      next: '1 more finished form waits: call collect_last_round again.',
     });
     expect(named).toMatchObject({
       outcome: 'submitted',

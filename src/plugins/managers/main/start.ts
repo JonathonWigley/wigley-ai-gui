@@ -119,11 +119,11 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 // file it cannot read is never written in that run. The demo step's managers and links replace the real ones in the
 // slot and the presenter route until the step ends, never in the file: a close, the prune, a stop report, a link
 // note, the exemptions, notice hiding, notifications, the forms send rule and the review reminder act on the real
-// state only, and a page call naming a demo row is refused. Each real manager and each demo manager is on the Manager flow base, a demo manager's with no
-// initiatives, its stage read from the row's top activity in `sessions.activity` among the rest, set only when it
-// changed and taken off when the row stops being a manager or the part stops. A worker's note
-// at its process start reads the published state, the launching manager's before the launch link lands. Model and
-// effort are set at the page's tag alone, never at a restore or any other change.
+// state only, and a page call naming a demo row is refused. Each real manager and each demo manager is on the Manager
+// flow base, a demo manager's with no initiatives, its stage read from the row's top activity in `sessions.activity`
+// among the rest, set only when it changed and taken off when the row stops being a manager or the part stops. A
+// worker's note at its process start reads the published state, the launching manager's before the launch link lands.
+// Model and effort are set at the page's tag alone, never at a restore or any other change.
 export const managersMainPart: MainPart<typeof managersManifest> = {
   manifest: managersManifest,
   start(api: ManagersApi) {

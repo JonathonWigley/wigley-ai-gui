@@ -174,11 +174,11 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   already handled, a fix the agent made or a decision it took alone included.
 
 - **`collect_last_round`** — takes no required arguments: an optional `round_id` and an
-  optional `wait` boolean (`false` returns the current draft at once instead of waiting).
+  optional `wait` boolean (`false` returns at once instead of waiting: an open form returns outcome 'open').
   With `round_id` it re-attaches to that form while it is open, or returns its answers once
   it is finished. Without `round_id` it returns the oldest finished form of the session not
   yet returned, one form per call; when more finished forms wait, its `next` ends with
-  `<n> more finished forms wait: call collect_last_round again.` With none waiting, it
+  `<n> more finished forms wait: call collect_last_round again.` (`1 more finished form waits: …` at one) With none waiting, it
   re-attaches to the form already open, or returns the last finished form's answers again.
   When to call it is under [Outcomes](#outcomes).
 

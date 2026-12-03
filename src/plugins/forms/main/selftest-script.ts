@@ -1668,7 +1668,7 @@ export function formsSelfTestScript(
       },
       {
         name: 'form tabs',
-        why: 'A popup with two forms shows a tab per form; a click, gt, gT and Alt+Shift+n move the active form and wrap.',
+        why: 'A popup with two forms shows a tab per form; a click, gt, gT, Alt+Shift+n and Alt+Shift+p move the active form and wrap.',
         steps: FORM_TABS_STEPS,
       },
       {

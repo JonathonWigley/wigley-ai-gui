@@ -292,7 +292,7 @@ export function formsTools(kinds: readonly MainItemKind[]): ToolDefinition[] {
             type: 'boolean',
             default: true,
             description:
-              'false returns the current draft at once instead of waiting.',
+              "false returns at once instead of waiting: an open form returns outcome 'open'.",
           },
           round_id: {
             type: 'string',

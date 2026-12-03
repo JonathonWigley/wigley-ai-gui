@@ -146,19 +146,21 @@ function summaryOf(
         `${blockingRound(reason.blockingHeading)} is still open in the app.`
       );
     case 'open':
-      return `The form "${reason.heading}" is open in the user's popup.`;
+      return `The form '${reason.heading}' is open in the user's popup.`;
     case 'noRound':
       return 'No form is open.';
   }
 }
 
 // The sentence a collect's `next` ends with while `finishedWaiting` more
-// finished forms wait; '' at 0.
+// finished forms wait: 'forms wait' from 2, 'form waits' at 1; '' at 0.
 function moreFinishedOf(finishedWaiting: number): string {
-  return finishedWaiting === 0
-    ? ''
-    : `${finishedWaiting} more finished forms wait: call ` +
-        `${ROUND_COLLECT_TOOL} again.`;
+  if (finishedWaiting === 0) {
+    return '';
+  }
+  const waiting =
+    finishedWaiting === 1 ? 'finished form waits' : 'finished forms wait';
+  return `${finishedWaiting} more ${waiting}: call ${ROUND_COLLECT_TOOL} again.`;
 }
 
 function nextOf(reason: RoundReason, finishedWaiting: number): string {

@@ -35,8 +35,8 @@ export function reviewReminderText(forms: readonly DueForm[]): string {
   return `Worker forms wait for your review: ${list}. Review each with pass_round or answer_round (before the user) or release_round or return_round (after the user). This reminder comes once per form.`;
 }
 
-// The rounds `held` holds for `managerId` that a turn up to `lastTurn` took in and `reminded` does not hold, by worker
-// key in `held` order, then each worker's rounds in order.
+// The rounds `held` holds for `managerId` that a turn up to `lastTurn` took in and `reminded` does not hold for it, by
+// worker key in `held` order, then each worker's rounds in order.
 function dueForms(
   held: KeyedSlotReader<readonly HeldRound[]>,
   managerId: string,
@@ -52,7 +52,7 @@ function dueForms(
       const isDue =
         round.presentIn === managerId &&
         isTakenIn &&
-        !reminded.has(round.roundId);
+        !reminded.has(reminderKey(managerId, round.roundId));
       if (isDue) {
         due.push({
           heading: round.heading,
@@ -65,11 +65,16 @@ function dueForms(
   return due;
 }
 
+// The `reminded` key of a round held for a manager: a hold that moves to another manager is a new key, reminded again.
+function reminderKey(managerId: string, roundId: string): string {
+  return `${managerId}\n${roundId}`;
+}
+
 // Reminds a real manager once of each held worker form a turn of it took in and it has not reviewed: at the idle end
 // of the turn, or at once when the hand-off lands after that turn already ended. A process end (`rested`) reminds of
-// nothing and forgets the turn, as it releases the holds. Reminded round ids live in memory, dropped once they leave
-// `held`, so a round that comes back is named again; a send that fails forgets its ids, so the next turn end or `held`
-// change sends them again.
+// nothing and forgets the turn, as it releases the holds. Reminded manager and round pairs live in memory, dropped once
+// they leave `held`, so a round that comes back, or a hold that moves to another manager, is named again; a send that
+// fails forgets its ids, so the next turn end or `held` change sends them again.
 export function createReviewReminder(deps: ReviewReminderDeps): {
   finished(event: {
     sessionId: string;
@@ -88,7 +93,7 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
   const remind = (managerId: string, forms: readonly DueForm[]): void => {
     const roundIds = forms.map((form) => form.roundId);
     for (const roundId of roundIds) {
-      reminded.add(roundId);
+      reminded.add(reminderKey(managerId, roundId));
     }
     const managerTitle = deps.title(managerId);
     const notice: MessageNotice = {
@@ -105,7 +110,7 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
       (reason) => {
         log(`review reminder not sent to ${managerTitle}: ${reason}`);
         for (const roundId of roundIds) {
-          reminded.delete(roundId);
+          reminded.delete(reminderKey(managerId, roundId));
         }
       },
       notice,
@@ -120,15 +125,15 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
   };
 
   const forgetLeftRounds = (): void => {
-    const heldIds = new Set<string>();
+    const heldKeys = new Set<string>();
     for (const rounds of held.all().values()) {
       for (const round of rounds) {
-        heldIds.add(round.roundId);
+        heldKeys.add(reminderKey(round.presentIn, round.roundId));
       }
     }
-    for (const roundId of reminded) {
-      if (!heldIds.has(roundId)) {
-        reminded.delete(roundId);
+    for (const key of reminded) {
+      if (!heldKeys.has(key)) {
+        reminded.delete(key);
       }
     }
   };

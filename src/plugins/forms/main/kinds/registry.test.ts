@@ -43,6 +43,7 @@ describe('createKindRegistry', () => {
       case: 'resultKey earlier_heading',
       kind: poll({ resultKey: 'earlier_heading' }),
     },
+    { case: 'resultKey answered_by', kind: poll({ resultKey: 'answered_by' }) },
     {
       case: 'an answerable kind with no status',
       kind: { ...pollKind, status: undefined } as MainItemKind,
