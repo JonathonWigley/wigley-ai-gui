@@ -167,11 +167,12 @@ describe('createMemoryFormStore', () => {
     save: (subject: AgentFormStore) => SavedAgentForm[];
   }>([
     {
-      case: "the owner's open forms, oldest first",
+      case: "the owner's open forms, oldest first, not in save order",
       save: (subject) => {
-        const older = subject.create(MINE, 'f1', {}, null, null);
         nowMs = 2_000_000;
         const newer = subject.create(MINE, 'f2', {}, null, null);
+        nowMs = 1_000_000;
+        const older = subject.create(MINE, 'f1', {}, null, null);
         return [older, newer];
       },
     },

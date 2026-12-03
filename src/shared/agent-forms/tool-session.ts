@@ -65,9 +65,9 @@ function callFormTool<Payload>(
 
 // A form type's two MCP tools, `type.openTool` and `type.collectTool`, over
 // one session; with `type.takesRoundIds` the open tool reads `wait` and the
-// collect tool `round_id`. A malformed call, an error `type.argsErrorText` has text for,
-// comes back as an error result holding that text alone; any other error
-// rejects the call.
+// collect tool `round_id`. A malformed call, an error `type.argsErrorText` has
+// text for, comes back as an error result holding that text alone; any other
+// error rejects the call.
 export function createAgentFormToolSession<Payload extends object>(
   session: AgentFormSession<Payload>,
   type: AgentFormTools,

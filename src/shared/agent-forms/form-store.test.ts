@@ -784,11 +784,12 @@ describe('createFolderFormStore', () => {
     save: (store: AgentFormStore) => SavedAgentForm[];
   }>([
     {
-      case: "the owner's open forms, oldest first",
+      case: "the owner's open forms, oldest first, not in save order",
       save: (store) => {
-        const older = store.create(MINE, 'fp', ARGS, null, null);
         nowMs = 2_000_000;
         const newer = store.create(MINE, 'fp2', ARGS, null, null);
+        nowMs = 1_000_000;
+        const older = store.create(MINE, 'fp', ARGS, null, null);
         return [older, newer];
       },
     },

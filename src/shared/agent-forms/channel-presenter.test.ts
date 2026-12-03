@@ -438,12 +438,32 @@ describe('createAgentFormChannelPresenter', () => {
       closes: ['fc'],
       marked: ['alpha', 'alpha', 'lead', 'lead'],
     },
+    {
+      case: 'a close of the newer of two leading forms',
+      shows: [
+        { formId: 'fl1', owner: 'app-l', leads: true },
+        { formId: 'fl2', owner: 'app-m', leads: true },
+        { formId: 'fa', owner: 'app-a', leads: false },
+      ],
+      closes: ['fl2'],
+      marked: ['lead', 'second lead', 'second lead', 'lead'],
+    },
+    {
+      case: 'a close of the oldest form with no leading one',
+      shows: [
+        { formId: 'fa', owner: 'app-a', leads: false },
+        { formId: 'fc', owner: 'app-c', leads: false },
+      ],
+      closes: ['fa'],
+      marked: ['alpha', 'alpha', 'gamma'],
+    },
   ])('rowMark_LeadingFormOpen_NamesIt: $case', ({ shows, closes, marked }) => {
     const { marks, presenter } = setUp(
       new Map([
         ['app-a', 'alpha'],
         ['app-c', 'gamma'],
         ['app-l', 'lead'],
+        ['app-m', 'second lead'],
       ]),
     );
     for (const { formId, owner, leads } of shows) {

@@ -44,8 +44,9 @@ export interface AgentFormServiceDeps<Form, Body, Payload> {
   wake: AgentFormWake;
   // Reads the soft deadline when the host names none, at each use.
   defaultDeadlineSeconds(): number;
-  // A plugin's timers cap a long delay at the longest a timer takes, and its stop
-  // clears them with no wake, so its part ends each session before they clear.
+  // A plugin's timers cap a long delay at the longest a timer takes, and its
+  // stop clears them with no wake, so its part ends each session before they
+  // clear.
   timers: Timers;
   // Answers a session's forms with no window while its `isOn` holds; none
   // shows every form.
@@ -456,6 +457,19 @@ function openFormWithFingerprint<Form, Body, Payload>(
     }
   }
   return null;
+}
+
+// Whether a form a hand-back takes before a replay is open: any open form but
+// one a call that returned at once opened.
+function holdsFormAheadOfReplay<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+): boolean {
+  for (const open of session.openForms.values()) {
+    if (!open.atOnce) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function holdsOpenForm<Form, Body, Payload>(
@@ -1387,7 +1401,7 @@ async function openParsedForm<Form, Body, Payload>(
   // A cancelled form the agent already received opens again, pre-filled, as
   // does an auto-answered one once the auto-answer is off.
   const replaysLast =
-    session.openForms.size === 0 &&
+    !holdsFormAheadOfReplay(session) &&
     last !== null &&
     isSubmittedAnswersOf(last, formFingerprint);
   if (replaysLast) {
@@ -1492,10 +1506,10 @@ function queuedDeadlinePayload<Form, Body, Payload>(
   return formNotShownPayload(session.type, form, blocking?.form ?? null);
 }
 
-// Opens this call's form only once every earlier call has returned and the
-// form the user is answering has finished. Its own deadline bounds the whole
-// call: passing first returns without opening a form and leaves the open
-// form be. A re-send of the open form waits on that form while queued, so
+// Opens this call's form only once every earlier call has returned and every
+// other form the user is answering has finished. Its own deadline bounds the
+// whole call: passing first returns without opening a form and leaves the
+// open forms be. A re-send of the open form waits on that form while queued, so
 // the host cancelling the call ahead of it leaves the form open.
 async function openFormWhenFree<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
@@ -1663,7 +1677,8 @@ function returnedAgainPayload<Form, Body, Payload>(
 
 // The form `formId` names: one in the session's open forms, the last
 // finished one, then the owner's saved file of that id, reopening a file left
-// open that no live session holds; no form for any other id.
+// open that no live session holds, or attaching to the open form with its
+// fingerprint when one is; no form for any other id.
 async function collectFormById<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   formId: string,
@@ -1692,6 +1707,11 @@ async function collectFormById<Form, Body, Payload>(
     !isOpenInLiveSession(session, formId);
   if (!isLeftOpen) {
     return session.type.noFormPayload();
+  }
+  // One form per fingerprint is open, as reopenFormsLeftOpen keeps it.
+  const sameForm = openFormWithFingerprint(session, record.fingerprint);
+  if (sameForm !== null) {
+    return attachToOpenForm(session, sameForm, wait, signal);
   }
   const form = shownFormOf(
     session,
@@ -1767,6 +1787,22 @@ function collectForm<Form, Body, Payload>(
     : collectFormById(session, roundId, wait, signal);
 }
 
+// The checks a call outside the call queue runs first: its args parsed and
+// fingerprinted, a live caller, and the host id the session's forms were made
+// under; with its own form when that is open, else null.
+function startUnqueuedCall<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  args: unknown,
+  signal: AbortSignal,
+): { form: Form; formFingerprint: string; own: OpenForm<Form, Body> | null } {
+  const form = session.type.parse(args);
+  const formFingerprint = session.type.fingerprint(form);
+  requireLiveCaller(session, signal);
+  leaveFormsOfPastHost(session);
+  const own = openFormWithFingerprint(session, formFingerprint);
+  return { form, formFingerprint, own };
+}
+
 // A call that returns at once, outside the call queue, after the checks
 // every call runs: its own form already open (its answers once finished, else
 // `open`), the user's last submitted answers to its form, else its form
@@ -1777,11 +1813,11 @@ async function openFormAtOnce<Form, Body, Payload>(
   toolUseId: string | null,
   signal: AbortSignal,
 ): Promise<Payload> {
-  const form = session.type.parse(args);
-  const formFingerprint = session.type.fingerprint(form);
-  requireLiveCaller(session, signal);
-  leaveFormsOfPastHost(session);
-  const own = openFormWithFingerprint(session, formFingerprint);
+  const { form, formFingerprint, own } = startUnqueuedCall(
+    session,
+    args,
+    signal,
+  );
   if (own !== null) {
     return openFormPayload(session, own, 'open');
   }
@@ -1820,11 +1856,11 @@ async function autoAnswerForm<Form, Body, Payload>(
   signal: AbortSignal,
   atOnce: boolean,
 ): Promise<Payload> {
-  const form = session.type.parse(args);
-  const formFingerprint = session.type.fingerprint(form);
-  requireLiveCaller(session, signal);
-  leaveFormsOfPastHost(session);
-  const open = openFormWithFingerprint(session, formFingerprint);
+  const {
+    form,
+    formFingerprint,
+    own: open,
+  } = startUnqueuedCall(session, args, signal);
   if (atOnce && open !== null) {
     return openFormPayload(session, open, 'open');
   }

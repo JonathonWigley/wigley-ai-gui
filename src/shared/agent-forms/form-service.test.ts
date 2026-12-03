@@ -664,6 +664,16 @@ describe('collect', () => {
       expected: (formId) => ({ outcome: 'open', note: 'half done', formId }),
     },
     {
+      case: 'the open re-send of a form an earlier app run left open, not that file reopened',
+      collect: async () => {
+        const leftOpen = saveEarlier(NAMING_ARGS, 'open', HALF_BODY).id;
+        const session = startSession();
+        const formId = await sendAtOnce(session, NAMING_ARGS);
+        return { call: session.collect(false, leftOpen, live()), formId };
+      },
+      expected: (formId) => ({ outcome: 'open', formId }),
+    },
+    {
       case: 'no form for an open file another live session holds',
       collect: async () => {
         const service = newService();
@@ -996,14 +1006,32 @@ describe('re-sending a form', () => {
     expect((await savedFile(shown.formId)).tool_use_id).toBe('toolu_first');
   });
 
-  it('replays the form just submitted', async () => {
+  // Breaks if the re-send opens the form again for a second answer, as when a
+  // finished form opened at once, which no hand-back takes, blocks the replay.
+  it.each<{
+    case: string;
+    beside: (session: AgentFormSession<TestPayload>) => Promise<void>;
+  }>([
+    { case: 'alone', beside: async () => {} },
+    {
+      case: 'beside a finished, uncollected form opened at once',
+      beside: async (session) => {
+        const placement = await sendAtOnce(session, PLACEMENT_ARGS);
+        presenter.submit(placement, body('later'));
+      },
+    },
+  ])('replays the form just submitted: $case', async ({ beside }) => {
     const session = startSession();
     const pending = session.open(NAMING_ARGS, null, live());
     presenter.submit(presenter.latest().formId, body('choice 2'));
     const first = await pending;
+    await beside(session);
 
     expect(await session.open(NAMING_ARGS, null, live())).toEqual(first);
-    expect(presenter.shown).toHaveLength(1);
+    const namingShown = presenter.shown.filter(
+      (shown) => shown.form.heading === 'Naming decisions',
+    );
+    expect(namingShown).toHaveLength(1);
   });
 
   it('opens a fresh form pre-filled from the form just cancelled', async () => {
