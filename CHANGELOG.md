@@ -18,6 +18,22 @@ changes for the user.
 - After an app quit, a collect reopens every form the session left open, not only the newest one.
 - A worker form held for a manager's review now stays held until the manager reviews it or the manager's process stops; the end of the manager's turn no longer shows it to the user.
 
+## 1.32.0 — 2026-12-03
+
+### Changed
+
+- A manager gets no stop report for a worker whose turn ended while its own subagents or background tasks still run; it hears from the worker when that wait ends in a turn of its own, or once the wait passes the new `managers.stallMinutes` setting (30 minutes by default, 0 for never).
+
+### Fixed
+
+- A worker's stop report no longer reaches its manager twice when the worker's next turn wrote no new reply.
+
+## 1.31.0 — 2026-12-03
+
+### Changed
+
+- A manager session gets no turn-end task-list reminder, and outside a workflow run no edit gate or list re-show after a compaction: its list is its intake ledger.
+
 ## 1.30.0 — 2026-12-03
 
 ### Added

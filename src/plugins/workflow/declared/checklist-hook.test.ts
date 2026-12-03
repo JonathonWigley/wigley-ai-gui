@@ -42,6 +42,15 @@ const ONE_OPEN = {
 
 const LARGE = sampleDeclared('large');
 
+const MANAGER_BASE = {
+  base: { workflow: 'manager', stage: 'managing', open: 3 },
+};
+
+const UNTRACKED_BASE = trackingWorkflow({
+  id: 'manager',
+  tracksChecklist: false,
+});
+
 const FORMAT: PlanFormat = {
   groupHeading: { pattern: '^### Wave (\\d+)', title: 'Wave {1}' },
   taskDocs: {
@@ -70,6 +79,8 @@ const PLAN_NONE_RUNNING = samplePlan(
 const DUE: ChecklistHookContext = {
   workflow: null,
   tracking: null,
+  base: null,
+  runFinished: false,
   planFormat: FORMAT,
   reminderDue: true,
   tasksReadable: true,
@@ -215,6 +226,43 @@ describe('checklistHookReply', () => {
       reply: { ...CHECKLIST_REPLY, remind: false },
     },
     {
+      name: 'a manager base with no claimed run turns tracking off',
+      flow: flowWith({ ...REPORTED_CHECKLIST, ...MANAGER_BASE }),
+      context: { ...DUE, tracking: trackingWorkflow(), base: UNTRACKED_BASE },
+      reply: { ...CHECKLIST_REPLY, tracked: false, remind: false },
+    },
+    {
+      name: 'a manager base under a claimed run keeps tracking but never reminds',
+      flow: flowWith({
+        ...REPORTED_CHECKLIST,
+        ...MANAGER_BASE,
+        workflow: 'claimed',
+      }),
+      context: { ...DUE, tracking: trackingWorkflow(), base: UNTRACKED_BASE },
+      reply: { ...CHECKLIST_REPLY, remind: false },
+    },
+    {
+      name: 'a manager base under a finished run turns tracking off',
+      flow: flowWith({
+        ...REPORTED_CHECKLIST,
+        ...MANAGER_BASE,
+        workflow: 'claimed',
+      }),
+      context: {
+        ...DUE,
+        tracking: trackingWorkflow(),
+        base: UNTRACKED_BASE,
+        runFinished: true,
+      },
+      reply: { ...CHECKLIST_REPLY, tracked: false, remind: false },
+    },
+    {
+      name: 'a base that tracks leaves the reminder on',
+      flow: flowWith({ ...REPORTED_CHECKLIST, ...MANAGER_BASE }),
+      context: { ...DUE, base: trackingWorkflow() },
+      reply: CHECKLIST_REPLY,
+    },
+    {
       name: 'a list with every item done',
       flow: flowWith({
         checklistReported: true,
@@ -246,6 +294,8 @@ describe('checklistHookHandler', () => {
       flowOf: (sessionId) => flows.get(sessionId) ?? null,
       workflowOf: (flow) => (flow.workflow === LARGE.id ? LARGE : null),
       trackingWorkflowOf: () => null,
+      baseWorkflowOf: () => null,
+      runFinished: () => false,
       planFormatOf: () => FORMAT,
       reminderDue: (sessionId) => sessionId === 's1',
       refreshTasks: async () => undefined,
@@ -273,6 +323,7 @@ describe('checklistHookHandler', () => {
     mode: string;
     before: SessionFlow | null;
     tracksChecklist?: false;
+    baseTracksChecklist?: false;
     refreshes: boolean;
     open: number;
   }>([
@@ -314,6 +365,14 @@ describe('checklistHookHandler', () => {
       open: 1,
     },
     {
+      name: 'a stop under a manager base',
+      mode: 'stop',
+      before: flowWith({ ...ONE_OPEN, ...MANAGER_BASE }),
+      baseTracksChecklist: false,
+      refreshes: false,
+      open: 1,
+    },
+    {
       name: 'an edit on a read plan',
       mode: 'edit',
       before: flowWith({ plan: PLAN_NONE_RUNNING }),
@@ -336,7 +395,14 @@ describe('checklistHookHandler', () => {
     },
   ])(
     'Handler_ReadsTheLedgerFirst_OnlyWhenTheAnswerTurnsOnIt ($name)',
-    async ({ mode, before, tracksChecklist, refreshes, open }) => {
+    async ({
+      mode,
+      before,
+      tracksChecklist,
+      baseTracksChecklist,
+      refreshes,
+      open,
+    }) => {
       let flow = before;
       const refreshed: string[] = [];
       const handler = checklistHookHandler({
@@ -344,6 +410,11 @@ describe('checklistHookHandler', () => {
         flowOf: () => flow,
         workflowOf: () => null,
         trackingWorkflowOf: () => trackingWorkflow({ tracksChecklist }),
+        baseWorkflowOf: (held) =>
+          held.base === null
+            ? null
+            : trackingWorkflow({ tracksChecklist: baseTracksChecklist }),
+        runFinished: () => false,
         planFormatOf: () => FORMAT,
         reminderDue: () => true,
         refreshTasks: async (sessionId) => {
@@ -371,6 +442,8 @@ describe('checklistHookHandler', () => {
       flowOf: () => flowWith({}),
       workflowOf: () => null,
       trackingWorkflowOf: () => null,
+      baseWorkflowOf: () => null,
+      runFinished: () => false,
       planFormatOf: () => FORMAT,
       reminderDue: () => true,
       refreshTasks: async () => {

@@ -260,7 +260,18 @@ Each time a worker's turn ends or its process exits (chat main's `turnFinished`)
 manager a report — into the manager's running turn, else queued — naming the worker, its project, how it stopped,
 its workflow stage and the closing lines of its last reply, then the `turn-end` hook lines of the worker's route. No
 report goes when the worker owns an open form (the form already reaches the manager) or when the manager is not
-running (the worker keeps its own `Turn finished` mark). The manager nudges the worker with `run_command`
+running (the worker keeps its own `Turn finished` mark). A turn end while the worker's own subagents or background
+tasks still run (chat's `ChatSessionInfo.background` above 0) sends nothing either: that wait ends in a turn of the
+worker's own, whose end reports, so a manager is no longer woken to hear a worker wait (R26.3: 89 of 113 stop reports
+in one manager said the worker waited on its own work). Such a held end arms a stall timer of the `managers.stallMinutes`
+setting (30 by default; 0 arms none): at its time, a worker that still waits gets a report, `… waits past the stall
+time.`, with a line naming the minutes since the wait began and how many subagents or tasks still run, and the timer
+is armed again for the next mark; a worker whose wait ended with no turn after it gets its finished-turn report then.
+The worker's next turn start, its next turn end, its process end, its close and its clear drop the timer. A turn-end or
+stall report that would repeat the worker's last one to the same manager — the same way of stopping, the same stage,
+the same last reply entry and the same last message sent to the worker — is dropped, so a turn that wrote no new reply
+does not send the manager the same report again, while a nudged turn that wrote nothing still reports. A process end
+always reports, and a report whose send failed is not counted as sent. The manager nudges the worker with `run_command`
 `chat.sendTo` (arg `{ sessionId, text }`), which sends through chat's `send` and so starts a worker whose process
 ended; the chatroom never wakes a resting worker, so it does not serve here. Or the manager forwards the blocker to
 the user in a form of its own, so its row shows `needs you`.

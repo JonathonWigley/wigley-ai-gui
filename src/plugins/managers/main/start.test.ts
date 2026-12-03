@@ -955,7 +955,12 @@ describe('managersMainPart', () => {
   ])('channel_Success: $given', async (test) => {
     const part = await startPart({ rows: ROWS });
     // A tag then sets no model or effort, so the log holds the managers lines alone.
-    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+    });
 
     await test.run(part);
 
@@ -1135,6 +1140,44 @@ describe('managersMainPart', () => {
       rows: { manager: true, worker: false, demoManager: false },
       disposedAtStop: true,
     });
+  });
+
+  // Breaks if a worker's clear is not wired to drop its last report, so the same stop after it is taken for a repeat.
+  // A close also unlinks the worker, so only the clear shows here.
+  it('stopReport_AfterAClear_SendsTheSameStopAgain', async () => {
+    const part = await startPart({
+      rows: ['m', 'w'],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    part.state
+      .publish(chatSessionSlot)
+      .set('m', { running: true } as ChatSessionInfo);
+
+    await part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle' });
+    await part.emit('chat.sessionCleared', { sessionId: 'w' });
+    await part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle' });
+
+    expect(part.intoTurn.length).toBe(2);
+  });
+
+  // Breaks if `chat.turnStarted` is not wired to drop a held worker's stall timer.
+  it('stopReport_TurnStartedAfterAHeldEnd_SendsNoStallReport', async () => {
+    const part = await startPart({
+      rows: ['m', 'w'],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    const sessions = part.state.publish(chatSessionSlot);
+    sessions.set('m', { running: true } as ChatSessionInfo);
+    sessions.set('w', { running: true, background: 1 } as ChatSessionInfo);
+
+    await part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle' });
+    await part.emit('chat.turnStarted', { sessionId: 'w', turn: 2 });
+    part.harness.advance(30 * 60_000);
+    await flush();
+
+    expect(part.intoTurn).toEqual([]);
   });
 
   // Manager `m` with worker `w`, as `LINKED` saved with `savedList` as m's list; `saved` is the notifications the file
@@ -1454,7 +1497,11 @@ describe('managersMainPart', () => {
       p: row.controlsOfP ?? BOTH_ROLES,
     });
     if (row.settings !== undefined) {
-      part.harness.pushSettings({ layout: 'default', ...row.settings });
+      part.harness.pushSettings({
+        layout: 'default',
+        stallMinutes: 30,
+        ...row.settings,
+      });
     }
 
     await row.run(part);
@@ -1651,7 +1698,12 @@ describe('managersMainPart', () => {
   // or kept a release line.
   it('linkNotes_WorkersHearAttachAndRulesNotTheLaunchLinkOrTheirClose', async () => {
     const part = await startPart({ rows: ROWS });
-    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+    });
     const chatSessions = part.state.publish(chatSessionSlot);
     for (const rowId of ['w', 'n']) {
       chatSessions.set(rowId, { running: true } as ChatSessionInfo);
@@ -1686,7 +1738,12 @@ describe('managersMainPart', () => {
   // its next turn-starting write.
   it('linkNotes_IdleWorkerWithProcessUpHearsAtItsNextTurn', async () => {
     const part = await startPart({ rows: ROWS });
-    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+    });
     part.state
       .publish(chatSessionSlot)
       .set('p', { running: true, activity: 'idle' } as ChatSessionInfo);
@@ -1705,7 +1762,12 @@ describe('managersMainPart', () => {
   // process already carried in its row instructions.
   it('linkNotes_ClearDropsWhatIsOwed', async () => {
     const part = await startPart({ rows: ROWS });
-    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+    });
 
     await part.call('toggleManager', 'm');
     await part.call('attach', 'p', 'm');
@@ -1725,7 +1787,12 @@ describe('managersMainPart', () => {
   // Breaks if the slot misses a tagged manager's ledger, or keeps its key after the untag.
   it('initiatives_TaggedManagerGetsItsLedgerUntilUntagged', async () => {
     const part = await startPart({ rows: ROWS });
-    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+    });
     await scriptDocsLedger(part, [ledgerItem('I1', 'in progress')]);
     const initiatives = part.harness.state.read(
       managersInitiativesSlot,
@@ -1871,7 +1938,12 @@ describe('managersMainPart', () => {
       rows: test.rows ?? ROWS,
       file: JSON.stringify(test.file ?? LINKED),
     });
-    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+    });
     await flush();
 
     await test.run(part);
@@ -1967,7 +2039,12 @@ describe('managersMainPart', () => {
     },
   ])('waiting_FollowsTheManagerRowsActivity: $given', async (test) => {
     const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
-    part.harness.pushSettings({ layout: 'default', model: '', effort: '' });
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+    });
     await flush();
     const activities = part.state.publish(sessionsActivitySlot);
 

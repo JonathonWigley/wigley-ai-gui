@@ -112,8 +112,9 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
 4. **Replies** carry no intake block. The user sees the open items in the app, and asks you for status when they want
    it: then print `intake show <ledger>`.
 5. **No task list of its own.** A manager with a domain keeps no session task list: its initiatives are its list. A
-   manager with no domain keeps its initiatives as session items. This is the manager line in the
-   `workflows-and-checklist` skill.
+   manager with no domain keeps its initiatives as session items. The app gives a manager no turn-end reminder and,
+   outside a workflow run, no edit gate or list re-show after a compaction: run `intake task show` when you need the
+   list back. This is the manager line in the `workflows-and-checklist` skill.
 6. **Parked items** go to the user at each worker finish, with the follow-up suggestions (Follow-ups). A parked item
    becomes work only when the user picks it.
 
@@ -210,7 +211,12 @@ When the user picked an `approves` choice, the wake carries the `Approved in for
 When a worker finishes its turn or its process ends, the app sends the manager a stop report:
 `Worker "<title>" (row <id>, project <project>) finished its turn.` or `… its process ended.`, then
 `Its workflow is <workflow> at stage <stage>.` when the worker runs a workflow, then the last lines of its reply.
-No report comes while the worker owns an open form, nor while the manager's process is at rest.
+No report comes while the worker owns an open form, nor while the manager's process is at rest. A turn that ends while
+the worker's own subagents or background tasks still run sends no report: the worker reports when that wait ends in a
+turn of its own. A wait past the app's stall time (the `managers.stallMinutes` setting) sends one report ending
+`… waits past the stall time.`, with a line saying how long it has waited and on how many; look at what it waits on
+before nudging it. The app keeps checking at each stall mark and sends the `finished its turn` report once the wait
+ends. A turn that wrote no new reply, with no message sent to the worker since its last report, sends no second report.
 
 Read the lines, then do one of these:
 
