@@ -66,9 +66,12 @@ function isNotification(value: unknown): boolean {
     (text) => typeof text === 'string',
   );
   const hasKind = NOTICE_KINDS.some((kind) => kind === value.kind);
+  const hasReplyOrNone =
+    value.reply === undefined || typeof value.reply === 'string';
   return (
     hasTexts &&
     hasKind &&
+    hasReplyOrNone &&
     typeof value.at === 'number' &&
     typeof value.takenIn === 'boolean'
   );

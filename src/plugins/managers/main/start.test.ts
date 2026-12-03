@@ -1258,6 +1258,44 @@ describe('managersMainPart', () => {
       saved: { m: [{ ...SENT_ITEM, takenIn: true }] },
     },
     {
+      given: 'a turn notices alone started, ended with a reply',
+      run: async (part) => {
+        await part.emit('chat.noticeSent', NOTICE_TO_M);
+        await part.emit('chat.noticeTakenIn', {
+          sessionId: 'm',
+          noticeId: NOTICE.id,
+        });
+        await part.emit('chat.turnFinished', {
+          sessionId: 'm',
+          how: 'idle',
+          turn: 1,
+          noticesOnly: true,
+          noticeTurnReply: 'Merged it.',
+        });
+      },
+      slot: { m: [{ ...SENT_ITEM, takenIn: true, reply: 'Merged it.' }] },
+      saved: { m: [{ ...SENT_ITEM, takenIn: true, reply: 'Merged it.' }] },
+    },
+    {
+      given: "a turn the user's message joined, ended with a reply",
+      run: async (part) => {
+        await part.emit('chat.noticeSent', NOTICE_TO_M);
+        await part.emit('chat.noticeTakenIn', {
+          sessionId: 'm',
+          noticeId: NOTICE.id,
+        });
+        await part.emit('chat.turnFinished', {
+          sessionId: 'm',
+          how: 'idle',
+          turn: 1,
+          noticesOnly: false,
+          noticeTurnReply: null,
+        });
+      },
+      slot: { m: [{ ...SENT_ITEM, takenIn: true }] },
+      saved: { m: [{ ...SENT_ITEM, takenIn: true }] },
+    },
+    {
       given: 'a take-in of a notice the list lacks',
       savedList: [SENT_ITEM],
       run: (part) =>

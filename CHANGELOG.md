@@ -21,6 +21,25 @@ changes for the user.
 
 - The worker note and `auri:managing-workers` no longer say a manager can send a form back to its worker: the manager recommends the send-back choice and posts its reasons to the worker.
 
+## 1.39.0 — 2026-12-03
+
+### Changed
+
+- A manager turn that only a worker's report or post started draws nothing in the manager's chat and no longer marks the row: the manager's reply shows in the hub's Worker chat under the newest worker message the turn took in. A message of the user's that joins the turn draws the whole turn as before.
+
+## 1.38.0 — 2026-12-03
+
+### Changed
+
+- The session hub's Skills and Context sections are off by default (`agent-skills` and `context-sources` join `plugins.disabled`); Settings' Plugins section turns either back on.
+- A manager's hub no longer shows its own Checklist or Plan section: it holds the Session header, Main agent, Initiatives and Worker chat.
+
+## 1.37.0 — 2026-12-03
+
+### Changed
+
+- A manager now closes each worker as soon as its work is done and committed, instead of leaving finished workers open; in a repo where pushes wait on the user, it closes them and names the unpushed commits.
+
 ## 1.36.0 — 2026-12-03
 
 ### Removed

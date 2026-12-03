@@ -430,8 +430,8 @@ plugin, or a user's override in `layouts/workflow/<name>/`, set by the plugin's 
     A task in any wave whose task document reads `Status: in progress` shows the flow's state — running while a turn or subagent runs, paused otherwise; every other open task shows pending.
   - Small's, Medium's and Spike's pane shows once the session's ledger holds a list: the status line, a `<checked>/<total>` line, a
     progress bar and the list as one flat list.
-  - A base draws no section. The claimed run's own section draws as in any session, so a Small run inside a manager
-    session keeps its `Checklist`.
+  - A flow with a base draws no section, its claimed run's included, so a manager's hub holds no `Checklist` or
+    `Plan`: the user reads a manager's work in its Initiatives.
   - Each checklist row leads with its number, counted from 1 down the whole list across every group, then its mark, so
     an agent's "task 3" names one row. A plan's tasks, numbered `01`, `02`… in plan order, keep the same numbers.
   - The trail stays on the strip alone.

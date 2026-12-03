@@ -68,7 +68,8 @@ export const managersInitiativesSlot: KeyedSlotKey<
 };
 
 // A notice chat reported sent to a manager row (chat's `noticeSent`), with the time main heard it; `takenIn` turns
-// true once chat reports the manager's agent took it in.
+// true once chat reports the manager's agent took it in. `reply` is the manager's last reply in a turn that notices
+// alone started, set on the newest notice that turn took in; absent for every other notice.
 export interface ManagerNotification {
   id: string;
   at: number;
@@ -76,6 +77,7 @@ export interface ManagerNotification {
   kind: NoticeKind;
   summary: string;
   takenIn: boolean;
+  reply?: string;
 }
 
 // Each real manager row's notifications, newest first, the newest 50 kept, saved in `managers.json`. A row that is no

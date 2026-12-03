@@ -81,7 +81,7 @@ import {
   type ManagerNotifications,
   type ManagersFile,
 } from './managers-store';
-import { withNotice, withTakenIn } from './notifications';
+import { withNotice, withReply, withTakenIn } from './notifications';
 import { createReviewReminder } from './review-reminder';
 import { createRulesTool, RULES_TOOLS, SET_WORKER_RULES } from './rules-tool';
 import { managersSelfTestScript } from './selftest-script';
@@ -656,17 +656,48 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         changeNotifications(sessionId, (list) => withNotice(list, notice, at)),
       );
     });
+    // The notices each real manager took in since its last turn end, oldest first.
+    const takenInThisTurn = new Map<string, string[]>();
     api.events.on('chat.noticeTakenIn', ({ sessionId, noticeId }) => {
+      if (isRealManager(sessionId)) {
+        takenInThisTurn.set(sessionId, [
+          ...(takenInThisTurn.get(sessionId) ?? []),
+          noticeId,
+        ]);
+      }
       void queued(() =>
         changeNotifications(sessionId, (list) => withTakenIn(list, noticeId)),
       );
     });
+    const chatEntries = api.state.read(chatEntriesSlot);
+    // A manager turn that notices alone started draws nothing in its chat, so its reply joins the newest notice it
+    // took in, where the hub's Worker chat shows it.
+    const keepNoticeTurnReply = ({
+      sessionId,
+      how,
+      noticeTurnReply,
+    }: ChatMainEvents['turnFinished']): void => {
+      const noticeId = takenInThisTurn.get(sessionId)?.at(-1);
+      takenInThisTurn.delete(sessionId);
+      if (
+        how !== 'idle' ||
+        noticeTurnReply === null ||
+        noticeId === undefined
+      ) {
+        return;
+      }
+      void queued(() =>
+        changeNotifications(sessionId, (list) =>
+          withReply(list, noticeId, noticeTurnReply),
+        ),
+      );
+    };
 
     const reports = createStopReports({
       state: () => real,
       chat,
       chatSessions,
-      entries: api.state.read(chatEntriesSlot),
+      entries: chatEntries,
       held,
       flows,
       sessions,
@@ -688,9 +719,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       reports.finished(event);
       reminder.finished(event);
       managerControls.finished(event);
+      keepNoticeTurnReply(event);
     });
-    const reportsForget = ({ sessionId }: { sessionId: string }): void =>
+    const reportsForget = ({ sessionId }: { sessionId: string }): void => {
       reports.forget(sessionId);
+      takenInThisTurn.delete(sessionId);
+    };
     api.events.on('sessions.closed', reportsForget);
     api.events.on('sessions.ended', reportsForget);
     api.events.on('chat.sessionClosed', reportsForget);

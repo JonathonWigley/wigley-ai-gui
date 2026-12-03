@@ -258,6 +258,15 @@ describe('default managers layout', () => {
         'managers-worker-chat-head div: [span:Fix login | span:result | span:09:05]',
       ],
     },
+    {
+      case: 'a stop report the manager replied to',
+      message: chatMessage('a', { kind: 'stopped', reply: 'Merged it.' }),
+      expected: [
+        'managers-worker-chat-head div: [span:Fix login | span:stopped | span:09:05]',
+        'managers-worker-chat-bubble div:text a',
+        'managers-worker-chat-reply div: [span:manager | span:Merged it.]',
+      ],
+    },
   ])('workerChat_DrawsAMessage ($case)', ({ message, expected }) => {
     const parent = new FakeElement('parent') as unknown as HTMLElement;
 
@@ -305,6 +314,7 @@ function chatMessage(
     time: '09:05',
     day: 'Today',
     workerRowId: 'w1',
+    reply: null,
     ...overrides,
   };
 }

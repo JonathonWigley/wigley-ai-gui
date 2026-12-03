@@ -42,6 +42,7 @@ import { createListeners } from '../../../shared/listeners';
 import { readAgentFrame } from '../agent-frame';
 import { refusalOf } from '../image-rules';
 import { frameNotice, readNotices, unwrapNotices } from '../notice-frame';
+import { noticeTurnReply, tookInNoticesOnly } from '../notice-turns';
 import { isWorkRunning } from '../session-work';
 import {
   type AgentSession,
@@ -703,6 +704,9 @@ interface HeldSession {
   // A message was written to the process since the row's shown activity last
   // went idle, so a turn starting now is not one the agent began on its own.
   wroteSinceIdle: boolean;
+  // The id of the row's last entry when its shown activity last went idle;
+  // null before that.
+  lastFinishedEntryId: string | null;
   // The send prefix texts written by `sendIntoTurn` into a turn the agent
   // began on its own have not settled; no reader is asked for the row.
   isPrefixIntoTurnUnsettled: boolean;
@@ -1521,10 +1525,25 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return true;
   }
 
+  // The `turnFinished` notice fields of the turn ending now, read from the
+  // entries since the row's last turn end, which this end then becomes.
+  function readTurnEnd(
+    session: HeldSession,
+  ): Pick<ChatMainEvents['turnFinished'], 'noticesOnly' | 'noticeTurnReply'> {
+    const entries = session.slots.entries();
+    const since = session.lastFinishedEntryId;
+    session.lastFinishedEntryId = entries.at(-1)?.id ?? null;
+    return {
+      noticesOnly: tookInNoticesOnly(entries, since),
+      noticeTurnReply: noticeTurnReply(entries, since),
+    };
+  }
+
   // A replayed turn's end marks nothing, since it ended while the app was
   // closed, and neither does one `stopAll` caused, an idle with a hold up, whose
   // row is still to go out, the end of a stretch that ran only an app
-  // compaction, or any turn of an unattended row or a row with an owner. A
+  // compaction, a turn notices alone started on a row that hides notices, or
+  // any turn of an unattended row or a row with an owner. A
   // live turn that starts with no write since idle and no compaction takes the
   // owed send prefix texts. A crossing from idle that `countsCrossing` counts
   // numbers the row's next turn.
@@ -1542,6 +1561,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     // Read before the emit: a `turnFinished` listener may start the next
     // stretch's compaction.
     const ranATurn = !isHoldUp(session) && !session.isOnlyAppCompaction;
+    const turnEnd = turnFinished ? readTurnEnd(session) : null;
+    const noticesOnly = turnEnd?.noticesOnly ?? false;
     if (turnFinished) {
       session.isOnlyAppCompaction = false;
       session.wroteSinceIdle = false;
@@ -1560,23 +1581,26 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         sendPrefixIntoTurn(session);
       }
     }
-    if (turnFinished && !isReplayed) {
+    if (turnEnd !== null && !isReplayed) {
       deps.emit('turnFinished', {
         sessionId,
         how: 'idle',
         turn: session.turnCount,
+        ...turnEnd,
       });
     }
     const userIsElsewhere =
       !deps.window.isFocused() || deps.selectedSessionId() !== sessionId;
     const workIsOver = session.backgroundIds.size === 0;
     const isTheTurnsOwnEnd = !isReplayed && !session.isStopRequested;
+    const isHiddenNoticeTurn = noticesOnly && session.slots.info().hidesNotices;
     if (
       turnFinished &&
       userIsElsewhere &&
       workIsOver &&
       isTheTurnsOwnEnd &&
       ranATurn &&
+      !isHiddenNoticeTurn &&
       !session.unattended &&
       session.owner === null
     ) {
@@ -1598,11 +1622,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.wroteSinceIdle = false;
     session.slots.setInfo({ activity: 'idle' });
     updateActiveTime(session);
+    const turnEnd = readTurnEnd(session);
     if (!session.replay.isReplaying) {
       deps.emit('turnFinished', {
         sessionId: session.sessionId,
         how: 'rested',
         turn: session.turnCount,
+        ...turnEnd,
       });
     }
   }
@@ -2680,6 +2706,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       pendingPicks: new Map(),
       isOnlyAppCompaction: false,
       wroteSinceIdle: false,
+      lastFinishedEntryId: null,
       isPrefixIntoTurnUnsettled: false,
       interruptHold: null,
       messageNotices: new Map(),
