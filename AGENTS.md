@@ -700,7 +700,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  (`stop-reports.ts`: a running manager hears each worker turn end that owns no open form, each report carrying a `stopped` notice; a turn end while the worker's own subagents or background tasks run is held, with a stall report at each `stallMinutes` mark it still runs, and a turn-end report that repeats the worker's last to its manager is dropped);
                  the review reminder (`review-reminder.ts`: one message when a manager's turn took in held worker forms and left them unreviewed, naming each once, and at the part's start, once the load and chat's restore settle, one message per manager naming the taken-in forms already held for it); the send rule (`start.ts` registers `isRealManager` with forms' `sendsAtOnce`, so a manager's own forms return at once);
                  the manager's notifications (`notifications.ts`: each notice chat's `noticeSent` reports to a manager row, taken in at
-                 `noticeTakenIn`, the newest 50 per manager saved in `managers.json`; every real manager row hides notices through chat's `addNoticeHiding`);
+                 `noticeTakenIn`, the newest 50 per manager saved in `managers.json`; every real manager row is chat-only through chat's `addChatOnly`: no notices, the composer's box alone);
                  the manager controls (`manager-controls.ts`: the tag sets the row's model and effort from
                  `managers.model` and `managers.effort` through chat's `pickControl`); the clear-and-make and close exemptions
                  (`make-exemption.ts` and `close-exemption.ts`, through agent-commands' `addRiskyExemption`: a manager's
@@ -997,7 +997,7 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   `addComposerPart`, the same shape as a session part: chat hands each part a wrapper and the session id. The workflow
   plugin's strip and the agent strip are two. A part may offer a **stop**: `j` on the entry cursor's last stop (the
   newest pending row, else the last block of the last entry or an open last run's last step) hands the cursor to it, and the part holds
-  its own key scope until it hands the cursor back.
+  its own key scope until it hands the cursor back. A chat-only row (a manager's) draws no composer part.
 - **A side part** is what a plugin draws in the session hub beside the Chat tab's transcript, through the `chat` page
   export `addSidePart`: a composer part's shape plus a `title` and an `order`, and `build` also gets a handle that sets
   the section's summary. Chat draws each part's section frame, with the summary the part sets (`setSummary(text, 'accent')` draws it in the accent), keeps its collapse (a part marked `startsCollapsed` starts folded, and `uiState`'s `expanded-sections` keeps the part ids the user opened) and sizes the hub by a drag on its start edge or by Alt+Shift+h/l while the hub has the keys. The workflow plugin's side pane (one section per workflow, a plan pane or a checklist as the workflow's `sidePane` declares),
@@ -1005,7 +1005,8 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   own (Alt+l from the transcript or the box), whose cursor walks the section heads chat draws, `Enter` or `l`
   folding one.
 - **A status part** is what a plugin draws in the Chat status line under the box, through the `chat` page export
-  `addStatusPart`, the same shape; the usage plugin's spend is one. Usage's context line is a composer part.
+  `addStatusPart`, the same shape; the usage plugin's spend is one. Usage's context line is a composer part. A
+  chat-only row draws no status line.
 - **A send gate** is a rule a plugin runs before chat main writes a message to an idle session, through the `chat`
   main export `addSendGate`. A gate answers a hold (`{ action: 'compact', reason }`) or nothing, and the first hold
   wins; chat does the holding, so a new pre-send rule is a gate in its own plugin. The `auto-compact` plugin's is the first

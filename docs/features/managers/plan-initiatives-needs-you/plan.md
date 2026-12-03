@@ -1,6 +1,6 @@
 # Initiatives needs-you — plan
 
-Feature: managers (Initiatives section) · Implements: none · Ticket: none (intake I64, I66 in the `harness` ledger)
+Feature: managers (Initiatives section) · Implements: none · Ticket: none (intake I64, I66, I68 in the `harness` ledger)
 Target: `main` of `wigley-ai-gui` and `main` of `ai` · Written: 2026-12-03
 
 REQUIRED SUB-SKILL: Use wigley:make to implement this plan
@@ -11,6 +11,9 @@ A manager's Initiatives section shows only what the user owes: the open intake i
 review or input, grouped by that kind, each under a short title. Items under way with nothing owed are not shown.
 The section summary, the manager's card line and its Manager flow tag count those items (`2 need you`) in place of
 the open count.
+
+I68: a manager's composer becomes the chat box alone, with a compacting line while the manager compacts, and the
+manager card drops its context meter and shows `compacting` as its state.
 
 ## Architecture
 
@@ -26,6 +29,10 @@ Two repos, one data flow:
 - App repo, `src/plugins/workflow`: `FlowBase.open` becomes `FlowBase.needYou`, its template variable `{base.needYou}`,
   and the Manager flow's progress reads ` · {base.needYou} need you`; `managers/main/manager-flow.ts` sets it.
 - The manager writes the fields, per `auri:managing-workers` § Intake (written ahead). The app only reads.
+- App repo, `src/plugins/chat` (I68): the `addNoticeHiding` reader seam becomes `addChatOnly`, published as
+  `ChatSessionInfo.chatOnly`; a chat-only row hides notices as today and its composer draws the box alone plus chat's
+  compacting line. Managers registers its real manager rows, as it does now. Usage's row meter loses its `briefBuild`;
+  the manager card line gains the `compacting` state.
 
 ## Preconditions
 
@@ -44,6 +51,8 @@ Each re-run by `wigley:make` before the first subagent:
   push (`store_git.write_and_commit`): check `git -C /private/tmp rev-parse` fails before task 06 writes there. Never
   run an `intake` write against `~/wigley-agents/domains` from this run: each write there commits and pushes `ai`.
 - Q1 (the look) is answered: cards, option 2; `docs/features/managers/mock.md` § Initiatives section holds it.
+- The compacting-line look (I68, message #5373 to Work Harness) is answered and task 07's look paragraph and
+  `docs/features/chat-bar/design.md` § The composer match the pick; until then make does not start task 07.
 
 ## Docs written ahead
 
@@ -51,6 +60,10 @@ Each re-run by `wigley:make` before the first subagent:
   pane, card line), `docs/features/managers/mock.md` (§ Initiatives section, card line), `docs/features/workflow/design.md`
   (Manager flow table and progress, strip example), `docs/features/feature-contributions/design.md` (`{base.needYou}`),
   `agent-plugin/skills/managing-workers/SKILL.md` § Intake (step 1 `--title`, new step 6 What the user owes).
+- App, I68 commit: `docs/features/chat-bar/design.md` (chat-only row, context line), `docs/features/managers/design.md`
+  (card line `compacting`, brief foot, § The manager's composer, Hiding), `docs/features/agent-chat/design.md`
+  (`addChatOnly`, `chatOnly`), `docs/features/usage/design.md` (row meter, composer part), `AGENTS.md` (composer part,
+  status part, managers entry).
 - `ai`, commit `23da548ed`: `wigley-agents/tools/intake/README.md` (Items `title` and `waits`, add and update flags,
   refusals, Waits column).
 
@@ -96,12 +109,20 @@ Decisions (from Work Harness, message #5282, and the agent's Decided notices it 
   version 1 with the two fields added (null when unset); `history` prints a waits as `waits=<kind>: <text>`,
   `waits=<kind>` or `waits=none`; an item whose `waits` the app cannot read is skipped and logged, like an unknown
   state; `FlowBase.open` is renamed `needYou` rather than kept with a new meaning (local tools, no compatibility kept).
+- I68, from the user via Work Harness: a manager's composer is the box alone plus one compacting mark; the context
+  meter, cache, workflow strip with its Headless chip, repo, branch, model and mode chips and spend go. Workers keep
+  theirs. Settled by the agent (Decided, sent with #5373): the agent strip, build offer, type hint and running-key
+  hints go too, attachments stay; one chat seam (`addNoticeHiding` → `addChatOnly`, one flag for both behaviours)
+  rather than a second reader or four plugins reading managers; the pickers stay on their keys with no new command;
+  the manager card drops usage's meter row and ranks `compacting` first. Headless keeps its routes (`<Leader>wh`,
+  `set_headless`, inheritance) but shows nowhere on a manager row: a card tag is a follow-up for Work Harness.
 
 Out of scope:
 
 - Backfilling titles and waits on the live `harness` ledger's open items: the manager's job once this ships, named in
   the hand-off for Work Harness.
 - Worker chat parts of the same layout files (Stop Report Filter's area): leave `workerChat` and its CSS untouched.
+- A Headless mark for a manager row (I68 follow-up).
 
 ## File Structure
 
@@ -125,6 +146,11 @@ App repo (`/Users/jonathonwigley/Documents/wigley-ai-gui`, run from its worktree
   `declared/templates.test.ts`, `declared/checklist-hook.test.ts`, `main/start.test.ts`, `main/flow-store.test.ts`.
 - modify `src/plugins/managers/manifest.ts` — comments that name the open count.
 - modify `CHANGELOG.md` (Unreleased).
+- I68 (task 07): modify `src/plugins/chat/contract.ts`, `main/chat-sessions.ts`, `main/start.ts`,
+  `main/preview/chat-preview.ts`, `page/entry-list.ts`, `page/chat-view.ts`, `page/composer-kit.ts`,
+  `page/composer-input.ts`, `page/chat.css`, `layouts/layout.d.ts`, `layouts/default/layout.js`;
+  `src/plugins/managers/main/start.ts`; the test supports and tests that name the renamed seam (task 07's Files).
+- I68 (task 08): modify `src/plugins/usage/page/start.ts` and its test; the card files of task 03 again.
 
 `ai` repo (`/Users/jonathonwigley/Documents/.worktrees/ai-initiatives-needs-you`):
 
@@ -141,6 +167,10 @@ export function needsYou(initiative: Initiative): boolean;            // open an
 export function needYouCount(initiatives: readonly Initiative[]): number;
 // src/plugins/workflow/contract.ts
 export interface FlowBase { workflow: WorkflowId; stage: StageId; needYou: number; }
+// src/plugins/chat/contract.ts (task 07)
+ChatSessionInfo.chatOnly: boolean;   chat.addChatOnly(read: (row: { rowId: string }) => boolean): ChatOnlyHandle;
+// src/plugins/managers/layouts/layout.d.ts (task 08)
+export type ManagerState = 'compacting' | 'error' | 'reviewing' | 'working' | 'idle';
 ```
 
 JSON item from `intake show --json` (task 01 writes it, task 02 reads it): every field in the README's Items table,
@@ -154,7 +184,7 @@ Boundary: the app never writes the ledger; managers never imports workflow (the 
 > `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
 > task document in the same change. The run is done when every box is ticked.
 
-Critical path: 02 → 03 → 05
+Critical path: 02 → 03 → 08 → 05
 
 ### Wave 1
 - [ ] [Intake title and waits](01-intake-title-and-waits.md)
@@ -165,7 +195,11 @@ Critical path: 02 → 03 → 05
 - [ ] [Manager flow need-you count](04-manager-flow-need-you.md) — after 02
 
 ### Wave 3
-- [ ] [Doc re-read](05-doc-re-read.md) — after 01, 03, 04
+- [ ] [Chat-only rows: the manager's composer](07-chat-only-composer.md) — after 04
+- [ ] [Manager card: compacting, no context meter](08-card-compacting.md) — after 03
+
+### Wave 4
+- [ ] [Doc re-read](05-doc-re-read.md) — after 01, 03, 04, 07, 08
 - [ ] [Final verification](06-final-verification.md)
 
 ## Run log

@@ -98,7 +98,7 @@ profile's `settings.json`, which is why the configured limit is read there.
  usage page ──▶ status bar line (the shown session's profile's plan rows)
             ──▶ chat.addComposerPart: each Chat session's context line (context bar and cache countdown) above its box
             ──▶ chat.addStatusPart: each Chat session's spend in its status line
-            ──▶ sessions.addRowPart (usage.rowLine): each session's context meter and used tokens under its side-bar row
+            ──▶ sessions.addRowPart (usage.rowLine): each session's context meter and used tokens under its side-bar row (no briefBuild, so not on a manager's card)
             ──▶ sessions.addRowPart (usage.rowCache): each session's cache mark, warm or cold, under its side-bar row
  usage-tab-line page (optional) ──▶ sessions.addBarPart: the whole session line (context, cache and spend) in each session's tab bar
             ──▶ right bar details (every profile, the shown session)   toggled by Space v u
@@ -157,7 +157,8 @@ In `src/contracts/agent.ts`, beside `AgentHarness`:
     only while used, and extra usage shows last only while on and spent, dropped in a window 640 px wide or less. Each meter is tinted by its severity. A stale profile's rows draw muted. The input also carries
     the shown session's profile's plan rows (the default profile while no session shows), for a layout that shows
     one profile.
-  - each Chat session's context line, a composer part (chat's `addComposerPart`) above its box, holding the context bar
+  - each Chat session's context line, a composer part (chat's `addComposerPart`) above its box (a chat-only row, a
+    manager's, draws no composer part or status line), holding the context bar
     and cache countdown, and its spend, a status part (chat's `addStatusPart`) in its Chat status line; the optional
     `usage-tab-line` plugin (in `plugins.disabled` by default) draws the whole session line as a bar part (sessions'
     `addBarPart`) in each session's tab bar. The whole line: its context bar

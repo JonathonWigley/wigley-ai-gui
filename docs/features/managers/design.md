@@ -67,16 +67,17 @@ review tools). The skill is `agent-plugin/skills/managing-workers/SKILL.md`.
 - **The manager card is high level**, three rows and nothing else:
   - the fold chevron and the title at full width, and while the user must act a solid Needs you Tag at the end, with
     the attention edge;
-  - the card line, `text-12` `fg-tertiary`: the manager's state, `working`, `reviewing a worker's form`, `idle` or
-    `error` (in `status-error`), then ` · N need you` while any open initiative waits on the user (Initiatives). The state is left out while Needs you
-    shows, and the line is absent when empty. Error wins over reviewing, which wins over working (`page/card-line.ts`);
-  - the context meter and its tokens.
+  - the card line, `text-12` `fg-tertiary`: the manager's state, `compacting`, `working`, `reviewing a worker's
+    form`, `idle` or `error` (in `status-error`), then ` · N need you` while any open initiative waits on the user
+    (Initiatives). The state is left out while Needs you shows, unless it is `compacting`, and the line is absent when
+    empty. Compacting wins over every other state, then error over reviewing over working (`page/card-line.ts`);
+    compacting is the manager's chat session holding a `compaction`.
 
   No Manager flow chip, run time, profile, worker counts, `Manager` tag or initiatives, and no nested tag for a size
   run the manager runs. The section sets sessions' `briefTopRows`, so a manager row draws **brief**
   (`docs/features/session-groups/design.md`): its title line holds the title and a Tag only for an activity that
-  needs the user, over a foot of the row parts with a `briefBuild`: managers' card line (`managers.cardLine`) and
-  usage's context line. Working is the chat clock running, reviewing is `forms.held` holding a round this manager
+  needs the user, over a foot of the row parts with a `briefBuild`: managers' card line (`managers.cardLine`) alone; usage's
+  context meter has no `briefBuild`. Working is the chat clock running, reviewing is `forms.held` holding a round this manager
   reviews, and error is any activity of tone `error` in `sessions.activity`. Managers sets no row tag on it. `Answers forms`
   (outlined accent, while the switch is on) draws in the manager session's hub header beside its other tags, through
   chat's `setHeaderTag`. The detail lives in the manager's own session (The manager's side pane).
@@ -178,6 +179,15 @@ Context are off by default (`plugins.disabled`).
   manager's workers runs `sessions.selectRow` for the first such worker in the side bar's order; any other sender takes
   no click. The times and day lines change only at a redraw, with no timer. The manager's own messages to its workers
   are not shown: they come with the mailbox plan (D36).
+
+## The manager's composer
+
+A real manager row is chat-only (`ChatSessionInfo.chatOnly`, `docs/features/chat-bar/design.md` § The composer):
+its composer is the box alone, with chat's compacting line above it while the session compacts. No context line or
+cache countdown, no workflow strip or Headless chip, no agent strip or build offer, and no status line (repo, branch,
+model and mode chips, spend, key hints). The model and mode stay on their keys, and the hub's Session header shows
+model · effort. Headless still turns on and off through `<Leader>wh` and `set_headless`, though nothing on a manager
+row shows it. The demo step's managers are not chat-only.
 
 ## Forms through a manager
 
@@ -308,7 +318,7 @@ the manager's agent as before, but is not drawn there. The user still sees that 
 through the manager's notifications, and never has to act on a worker directly. The manager's skill holds the other
 half: its replies carry outcomes and what the user owes (`auri:managing-workers` § Speaking for your workers).
 
-- **Hiding**: the `managers` plugin tells chat, through `addNoticeHiding`, that every real manager row hides notices (the demo step's managers hide none). A
+- **Hiding**: the `managers` plugin tells chat, through `addChatOnly`, that every real manager row is chat-only, so it hides notices (the demo step's managers hide none). A
   row tagged a manager hides them from the tag on, and an untagged row draws them
   again. The senders fill a notice on every message they send any row, so a worker's chat draws them as before. A
   hiding row also draws nothing of a turn notices alone started, and its end marks nothing (`agent-chat/design.md`
@@ -409,7 +419,7 @@ its workers.
 - **No Allow only for two narrow runs**: a manager's own worker's `auto` stage action, and the close of its idle
   worker with no open form, each one exemption; every other risky command asks.
 - **Hidden, not withheld**: the manager's agent still gets every worker message in full, and only the drawing leaves
-  it out, since the manager acts on them. Chat holds no idea of a manager: a reader tells it which rows hide notices.
+  it out, since the manager acts on them. Chat holds no idea of a manager: a reader tells it which rows are chat-only (no notices, the composer's box alone).
 - **A worker's stop is a report, not a post**: the manager gets a stop report for each stopped worker, so a worker's
   `progress` post does not wake it; only a `question`, `blocker` or `handoff` post does, and a `result` while the
   manager rests, since a resting manager gets no stop report.

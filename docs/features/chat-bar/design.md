@@ -76,6 +76,11 @@ The sidebar's working line (shown while a session runs a subagent or task) and t
 - The box hides vim's mode line through `EditorOptions.hidesModeLine`; vim's `:` and `/` prompts still open under its
   text.
 - Each row hides while it has nothing to show.
+- **A chat-only row** (`ChatSessionInfo.chatOnly`, a manager's) draws the composer as the attachments strip and the
+  box alone: no composer parts, no activity line and no status line. While the session compacts, chat draws its own
+  compacting line above the box: an accent bar pulsing across the width with `compacting · <m:ss>` at its right, the
+  time ticking each second. Its keys stay bound (`m`/`e`/`o`/`c`, `<Leader>cm`/`ce`/`co`/`cc`, `<C-c>`); only their
+  chips and hints are not drawn.
 
 ## The session hub
 
@@ -200,8 +205,8 @@ The sidebar's working line (shown while a session runs a subagent or task) and t
 
 ## The context line
 
-The usage plugin's composer part: the context bar stretched across the composer against the autocompact limit, its
-`used/limit` text and the cache countdown. While the session compacts, it opens with the `compacting` chip and its bar
+The usage plugin's composer part (on every row but a chat-only one): the context bar stretched across the composer
+against the autocompact limit, its `used/limit` text and the cache countdown. While the session compacts, it opens with the `compacting` chip and its bar
 pulses. A session with no usage draws its zero line, `0k`.
 
 ## The status line

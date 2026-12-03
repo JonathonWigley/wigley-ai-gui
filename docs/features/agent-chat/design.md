@@ -383,7 +383,7 @@ interview on 2026-10-23; this file is the record of both.
     (an interrupt, a process end, a clear, a drop) puts it back without the prefix and calls each text's `returned`. A
     drop that a re-attach's replay finds has no record of its prefix and returns as written. A reader that throws
     counts as null; it, and a `delivered` or `returned` that throws, is logged. The transcript draws the prefix as part
-    of the user's message, except a text that carries a notice on a row that hides notices (Notices, below).
+    of the user's message, except a text that carries a notice on a chat-only row (Notices, below).
     A turn that starts with no write — Claude's own turn after a background task ends, with no write since the row
     last went idle — asks the readers at its `turnStarted` and writes their texts by `sendIntoTurn` alone, never by
     `send`: `delivered` runs only when it resolves true, and the texts stay owed otherwise. While that write is
@@ -401,7 +401,7 @@ interview on 2026-10-23; this file is the record of both.
       agent knows the app sent it, and a transcript that a history read rebuilds at the next app start still knows
       every notice: a manager's chat stays clean across a restart. The id, the summary and `notice` itself never
       reach the harness.
-    - **A row that hides notices** draws each user entry with its notice blocks taken out, with its images; an entry
+    - **A chat-only row** draws each user entry with its notice blocks taken out, with its images; an entry
       left with no text and no images draws nothing, and neither does a pending row whose message carries a notice.
       Every other row draws each block's body in its place (`unwrapNotices`), so it reads as it did before notices,
       an agent frame's "from" tag included. A harness turn that notices alone started (`notice-turns.ts`: its first
@@ -409,8 +409,9 @@ interview on 2026-10-23; this file is the record of both.
       or image) draws nothing there from that message on: no steps, no reply, no result, an error notice excepted. A message of the user's that joins such a turn draws the whole
       turn, and the list rebuilds when one does. Every other turn a notice started draws as before. `Received` goes
       on the latest drawn user message. Chat knows no reason
-      to hide: another plugin decides through `addNoticeHiding`, a reader asked per row, and chat publishes the
-      answer as `ChatSessionInfo.hidesNotices`, true when any reader says so. Chat asks again at the row's open, at a
+      for it: another plugin decides through `addChatOnly`, a reader asked per row, and chat publishes the
+      answer as `ChatSessionInfo.chatOnly`, true when any reader says so; the same flag draws the row's composer as
+      the box alone (`docs/features/chat-bar/design.md` § The composer). Chat asks again at the row's open, at a
       registration or its disposal, and at a handle's `changed()`.
     - **Sent and taken in.** Chat emits `noticeSent` once per row and notice id in the app run: at the `send`,
       `sendIntoTurn` or `sendForReview` call whose message carries it, or at `oweNotice`. It emits `noticeTakenIn`
