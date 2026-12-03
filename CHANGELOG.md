@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.38.0 — 2026-12-03
+
 ### Changed
 
 - The session hub's Skills and Context sections are off by default (`agent-skills` and `context-sources` join `plugins.disabled`); Settings' Plugins section turns either back on.
