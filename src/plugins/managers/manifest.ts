@@ -12,8 +12,8 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // note, which leads its next turn-starting message through chat's send prefix, never as a message of its own, and a
 // clear of the worker drops. A user's stop of a real manager's turn holds every delivery to it through chat's `hold`
 // until its `move_on` tool or the `moveOn` command releases them, or the row stops being a manager. A tag sets the
-// session's model and effort from the `model` and `effort` settings. Every manager row hides notices, so its chat draws only the user and the manager, and main records each notice chat reports
-// sent to a manager, and when its agent took it in, in the `managers.notifications` keyed slot, the newest 50 per
+// session's model and effort from the `model` and `effort` settings. Every manager row hides notices, so its chat
+// draws only the user and the manager, and main records each notice chat reports sent to a manager, and when its agent took it in, in the `managers.notifications` keyed slot, the newest 50 per
 // manager saved in `managers.json`; a row that stops being a manager loses its list. Main also reads each tagged
 // manager's initiatives from the intake tool's ledgers (`intake ledgers` and `intake show`, read only) into the
 // `managers.initiatives` keyed slot, puts each manager row on workflow's Manager flow, its stage Waiting on you while
