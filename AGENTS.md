@@ -142,7 +142,7 @@ src/shared/      implementation both processes use (CommandRegistry, the plugin 
                  import; `docs/features/acp-adapter/design.md` § Shared hosted-session parts
   agent-forms/   the agent form lifecycle every agent form type shares (forms' rounds, the primer, the audio
                  picker): the service with
-                 its per-session open form, deadline, re-attach and hand-back, its optional auto-answer
+                 its per-session open forms (a send can return at once and stay open beside the rest), deadline, re-attach and hand-back, its optional auto-answer
                  (`AgentFormAutoAnswer`: while `isOn` holds for a session, an open call shows no form and saves and
                  returns the type's own answers at once, the file marked `auto_answered`; answers the user gave come
                  first — a re-send of the form still unfinished in the window waits on it, a finished form no reply
@@ -444,7 +444,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  review hold (`review.ts`): a round whose presenter route reviews is held, published in the
                  `forms.held` slot, and its presenting session gets a hand-off message by chat's `sendForReview`,
                  with the route's `before-user` hook lines; each hold records the turn that took its hand-off in, and
-                 that turn's end releases that one form (a held round shows, held answers go on), while a hand-off
+                 stays until a review tool ends it or the presenting session's process stops (a held round shows, held answers go on), while a hand-off
                  chat drops releases its form at once; `review-tools.ts`: `pass_round` (shows the held round to
                  the user there, with changed recommendations) and `answer_round` (answers the items the reviewer is
                  sure of, refusing an item with an `approves` choice, its answers saved `answered_by: reviewer`); the
@@ -970,7 +970,7 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   added through the `sessions` page export `addPopup` (`SessionPopupView` in, `SessionPopupHandle` out; one per id per
   session). Forms adds one for a session's rounds, primer for its primer and audio-picker for its pickers, through the
   shared `src/shared/page/session-form-popups.ts`, and disposes it when the last form leaves. A popup holds several
-  forms and shows them one at a time, oldest first, a form shown with `leads` (forms' Allow prompt) ahead of the rest; closing one shows the next, and its status reads `<n> more` while
+  forms and shows one of them: the popup order puts a form shown with `leads` (forms' Allow prompt) first, then the rest oldest first; with two or more forms a tab per form heads the popup, and the user picks the active one (click, or `gt`/`gT`, `<A-S-n>`/`<A-S-p>`); closing the active form shows the next in that order, and its status reads `<n> more` while
   others wait. `<Leader>bp`
   (`sessions.togglePopup`, scope `any`) hides and shows it; hidden, it leaves a bar at the bottom of the session's frame.
   An open popup is the visible surface and holds the key scope, and its `beforeClose` joins the tabs' close guards.
@@ -1226,7 +1226,7 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   picker — is an `AgentFormType` (`src/contracts/agent-forms.ts`): how to parse the agent's args, fingerprint them, read
   the page's body back and build each reply payload, and optionally its submit message (`submitMessage`,
   `submitMessageSent`) and its own saved fields (`openFields`, `shownForm`, `fieldsAfterSave`). Its plugin hands the type to the shared service in
-  `src/shared/agent-forms/`, which owns the one open form per session, the deadline, re-attach, hand-back and the
+  `src/shared/agent-forms/`, which owns the open forms of a session, the deadline, re-attach, hand-back and the
   saved-form files, and adds only its own MCP tools and page.
 - **An agent form source** — MCP today, the wigley harness next — is an adapter that calls the form type's
   `AgentFormService`; it never reaches the store, the deadline or the window directly. It reads saved forms only
@@ -1370,8 +1370,8 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   `addEntryPart({ id, kinds, build })`, placed by a layout's `kit.entryParts(parent)`: permission-review's verdict.
 - **A forms layout** draws the forms view: the three named cards (`question`, `finding`, `notice`), `cards.kinds` (a
   builder per plugin kind id), `cards.other` (the card of a plugin kind no layout in the chain has a `kinds` builder
-  for), the `head`, `rail`, `review` and `notices` panes, the rail's `railHead` and `railFoot` and the `pager` over
-  the cards, and the cancel prompt's frame and body (`dialogFrame`, `confirmBody`), which the `forms.layout` setting
+  for), the `head`, `rail`, `review` and `notices` panes, the rail's `railHead` and `railFoot`, the `pager` over
+  the cards and the popup's `tabStrip`, and the cancel prompt's frame and body (`dialogFrame`, `confirmBody`), which the `forms.layout` setting
   picks, never a round. A finding's card, origin, action and severity are strings,
   since a plugin may register more. The `notices` pane is the round's one notices page, after every other rail
   stop, plugin kinds' included: a line per notice that opens to that notice's card. Its contract is `src/plugins/forms/layouts/layout.d.ts`: the input for each card and

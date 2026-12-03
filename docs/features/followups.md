@@ -555,13 +555,6 @@ User-facing features, those other work builds on first.
   still skip the write. A hook that captures each user message to a manager, or reminds the manager when a turn added
   no item. The app reads the ledger as the manager pane's Initiatives section (plan-managers-gaps). Open: whether the
   hook writes items or only reminds.
-- **A manager's forms as a queue, not a block** — *needs a feature plan*: the user wants a manager's own form to be a
-  queue, not a block: `ask_round` and `collect_last_round` hold the manager's turn until the user answers, while its
-  workers' hand-offs and stop reports wait. Wanted (Harness 3901, 2026-12-02): a form send that returns at once, and
-  several forms open at once in the manager's popup. Then the managing-workers skill can say a manager never waits in
-  `collect_last_round`: it keeps managing and collects between rounds of work. That line cannot go in first: the relay
-  README's draft rule says to call `collect_last_round` again after every draft, and ending the turn instead releases
-  the worker forms handed off into it to the user unreviewed (`src/plugins/forms/main/review.ts` turn-end release).
 - **The manager's own messages in its Worker chat** — *needs a feature plan*: the Worker chat section of a manager's
   hub (`src/plugins/managers/page/hub-sections.ts`, `managers.workerChat`) shows only what reached the manager. The
   manager's messages to its workers belong in it too, as right-hand bubbles, once the mailbox plan (decision D36)
@@ -659,9 +652,10 @@ User-facing features, those other work builds on first.
   asynchronously (`request_user_input_async`) while working on other parts, and stops only for scope changes,
   blockers, user decisions or destructive actions. Proposed shape:
   `auri:forms` names when an agent may work between collects: work no open question can change, never an edit an
-  answer could undo. The wake already tells the session when the user submits. The seam it tests is `wait: false`
-  on `ask_round`, built by the forms-queue plan (`docs/features/forms-queue/`): the call returns at once with outcome
-  `open` and a `round_id`, and the wake names that `round_id` for `collect_last_round`. Test: run three Medium sessions
+  answer could undo. The wake already tells the session when the user submits. The seam it tests is built (forms-queue plan,
+  `docs/features/forms-queue/`): `ask_round` with `wait: false` returns at once with outcome `open` and a `round_id`,
+  and the wake names that `round_id` for `collect_last_round`. Not built: the `auri:forms` rule that tells ordinary
+  sessions when to send with `wait: false`, and the trial. Test: run three Medium sessions
   whose rounds leave independent work, and compare their wall time and any work an answer undid against runs that
   wait. Adopt it when the time saved holds and nothing needs redoing. Accepted in planning-execution watch
   2026-11-24 (`~/wigley-agents/factories/planning-execution-watch/ledger/INDEX.md`).

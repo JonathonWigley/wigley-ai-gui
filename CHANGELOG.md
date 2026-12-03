@@ -6,6 +6,18 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- A session popup that holds several forms shows a tab per form in its header, with the form's heading and, for a form from another session, its sender; click a tab, or press `gt` / `gT` or `Alt+Shift+n` / `Alt+Shift+p`, to move between the forms.
+- A session can send a form that returns at once and stays open beside its other forms. When the user finishes it, the app wakes the session with the form's round_id, and the wake carries any `Approved in form:` line.
+- Agents can send a form without waiting (`wait: false`); the call returns at once with outcome `open` and a `round_id`, and `collect_last_round` takes a `round_id` to collect one form.
+- Manager sessions send forms without waiting, and a manager gets one reminder for each worker form that waits for its review.
+
+### Changed
+
+- After an app quit, a collect reopens every form the session left open, not only the newest one.
+- A worker form held for a manager's review now stays held until the manager reviews it or the manager's process stops; the end of the manager's turn no longer shows it to the user.
+
 ## 1.30.0 — 2026-12-03
 
 ### Added

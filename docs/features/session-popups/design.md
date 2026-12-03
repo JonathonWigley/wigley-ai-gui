@@ -82,7 +82,7 @@ away while the form waits.
   take focus as before.
 - **Tab keys still step tabs.** `Alt+o` / `Alt+i` change the selected tab under an open popup; the popup stays in front.
 - **The next and previous form commands** (forms) make the next or the previous form of the focused session's popup
-  the active one, in popup order, as a click on its tab does. Keys: set by task 01's sign-off.
+  the active one, in popup order, as a click on its tab does. Keys: `gt` and `<A-S-n>` for the next form, `gT` and `<A-S-p>` for the previous, in the forms and review scopes (`src/plugins/keymap.ts`).
 
 ## Look
 
