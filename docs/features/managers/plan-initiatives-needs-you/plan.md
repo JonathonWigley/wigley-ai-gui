@@ -1,0 +1,174 @@
+# Initiatives needs-you — plan
+
+Feature: managers (Initiatives section) · Implements: none · Ticket: none (intake I64, I66 in the `harness` ledger)
+Target: `main` of `wigley-ai-gui` and `main` of `ai` · Written: 2026-12-03
+
+REQUIRED SUB-SKILL: Use wigley:make to implement this plan
+
+## Goal
+
+A manager's Initiatives section shows only what the user owes: the open intake items that wait on the user's answer,
+review or input, grouped by that kind, each under a short title. Items under way with nothing owed are not shown.
+The section summary, the manager's card line and its Manager flow tag count those items (`2 need you`) in place of
+the open count.
+
+## Architecture
+
+Two repos, one data flow:
+
+- `ai` repo, `wigley-agents/tools/intake/intake` (Python): the ledger gains two item fields, `title` and `waits`,
+  set by `intake add --title`, `intake update --title` and `intake update --waits <kind> [<text>] | none`, and shown in
+  `show --json` (still version 1, two added fields), the `show` table's Waits column and `history`.
+- App repo, `src/plugins/managers`: main parses the two fields (`intake-state.ts`) into `Initiative`
+  (`contract.ts`); the page groups the initiatives that need you (`initiatives-model.ts`), builds the reshaped
+  layout input (`hub-sections.ts`, `layouts/layout.d.ts`) and the default layout draws it (`layouts/default/`); the
+  card line counts need-you (`card-line.ts`, `start.ts`).
+- App repo, `src/plugins/workflow`: `FlowBase.open` becomes `FlowBase.needYou`, its template variable `{base.needYou}`,
+  and the Manager flow's progress reads ` · {base.needYou} need you`; `managers/main/manager-flow.ts` sets it.
+- The manager writes the fields, per `auri:managing-workers` § Intake (written ahead). The app only reads.
+
+## Preconditions
+
+Each re-run by `wigley:make` before the first subagent:
+
+- App docs ahead are on branch `plan/initiatives-needs-you` at `29a2d9554` (plus this plan's commit), based on app
+  `main` `1ebee3828`: `git -C /Users/jonathonwigley/Documents/wigley-ai-gui log --oneline -3 plan/initiatives-needs-you`.
+- `ai` docs ahead are on branch `plan/initiatives-needs-you` of the `ai` clone at `23da548ed`, based on
+  `origin/main` `1122c5500`, in worktree `/Users/jonathonwigley/Documents/.worktrees/ai-initiatives-needs-you`:
+  `git -C /Users/jonathonwigley/Documents/ai log --oneline -2 plan/initiatives-needs-you`. Task 01 works on this branch;
+  `wigley-push` on that worktree lands it.
+- `FlowBase.open` is read only where the File Structure lists (measured at plan time, re-verify):
+  `grep -rn "base.open\|base\.open" src --include='*.ts'` in the app worktree lists `workflow/contract.ts`,
+  `workflow/declared/templates.ts` and `templates.test.ts`; `tsc` finds every `open:` literal of a `FlowBase`.
+- An `intake` write under a `DECISION_DOMAINS_ROOT` outside any git work tree writes the file without a commit or
+  push (`store_git.write_and_commit`): check `git -C /private/tmp rev-parse` fails before task 06 writes there. Never
+  run an `intake` write against `~/wigley-agents/domains` from this run: each write there commits and pushes `ai`.
+- Q1 (the look) is answered: `docs/features/managers/mock.md` § Initiatives section names the picked option. At plan
+  time it holds option 1, pending the user's pick.
+
+## Docs written ahead
+
+- App, commit `29a2d9554`: `docs/features/managers/design.md` (Initiatives, The Manager flow, The manager's side
+  pane, card line), `docs/features/managers/mock.md` (§ Initiatives section, card line), `docs/features/workflow/design.md`
+  (Manager flow table and progress, strip example), `docs/features/feature-contributions/design.md` (`{base.needYou}`),
+  `agent-plugin/skills/managing-workers/SKILL.md` § Intake (step 1 `--title`, new step 6 What the user owes).
+- `ai`, commit `23da548ed`: `wigley-agents/tools/intake/README.md` (Items `title` and `waits`, add and update flags,
+  refusals, Waits column).
+
+## Mandatory Reads
+
+- `/Users/jonathonwigley/Documents/wigley-ai-gui/AGENTS.md` (whole) — every app task.
+- `~/wigley-agents/AGENTS.md`, `~/wigley-agents/WigleyRepos.md` § Commit and push — task 01 and the close.
+- `wigley:writing-code`, `wigley:writing-tests` (read from
+  `/Users/jonathonwigley/Documents/ai/wigley-ai-marketplace/plugins/wigley/skills/`).
+
+## Design Overview
+
+```
+manager ──intake add --title / update --waits──▶ intake.jsonl (ai tool, sole writer)
+                                                     │ show --json  {…, title, waits}
+                                                     ▼
+main: intake-state.readLedgerShow ─▶ Initiative{…, title, waits} ─▶ managers.initiatives slot
+                                                     │
+page: initiativesModel ─▶ groups answer│review│input (open ∧ waits≠null), parked, done
+        ├─ hub-sections ─▶ InitiativesInput{groups, folds} ─▶ layout.initiatives (default: rows under group heads)
+        │                   summary `<n> need you`
+        └─ start.drawCard ─▶ managerCardLine{needYou} ─▶ `working · 2 need you`
+main: managerBase ─▶ FlowBase{needYou} ─▶ Manager flow tag `Managing · 2 need you`
+```
+
+Decisions (from Work Harness, message #5282, and the agent's Decided notices it accepted):
+
+- Short title: a ledger `title` field the manager writes (Q2 option 1); an item without one shows its request, cut to
+  one line. The full request is the item's tooltip.
+- What the user owes: a ledger `waits` field, kind `answer`, `review` or `input` plus an optional short text
+  (Q3 option 1). Its text, when set, replaces the worker line; with no text the item shows its workers. No signal is
+  derived in the app.
+- Under-way items with nothing owed are not shown at all (Q4 option 1). Parked and Done stay as folded counts.
+- Group order answer, review, input; an empty group is left out; with none, a dim `Nothing needs you` line.
+- `N need you` replaces `N open` on the section summary, the card line and the Manager flow tag.
+- The look: option 1, rows under group heads (Q1, pending the user's pick; `mock.md` holds the spec).
+- Settled by the agent: `--waits none` clears; `--waits` only on `update` (an item starts owing later than its add);
+  a title is at most 40 characters; title and waits text are one line (a newline is refused); `show --json` stays
+  version 1 with the two fields added (null when unset); `history` prints a waits as `waits=<kind>: <text>`,
+  `waits=<kind>` or `waits=none`; an item whose `waits` the app cannot read is skipped and logged, like an unknown
+  state; `FlowBase.open` is renamed `needYou` rather than kept with a new meaning (local tools, no compatibility kept).
+
+Out of scope:
+
+- Backfilling titles and waits on the live `harness` ledger's open items: the manager's job once this ships, named in
+  the hand-off for Work Harness.
+- Worker chat parts of the same layout files (Stop Report Filter's area): leave `workerChat` and its CSS untouched.
+
+## File Structure
+
+App repo (`/Users/jonathonwigley/Documents/wigley-ai-gui`, run from its worktree):
+
+- modify `src/plugins/managers/contract.ts` — `Initiative.title`, `Initiative.waits`, `InitiativeWaits`,
+  `needsYou`, `needYouCount`.
+- modify `src/plugins/managers/main/intake-state.ts`, test `intake-state.test.ts` — parse `title`, `waits`.
+- modify `src/plugins/managers/page/initiatives-model.ts`, test `initiatives-model.test.ts` — groups.
+- modify `src/plugins/managers/layouts/layout.d.ts` — `InitiativesInput` reshaped, `ManagerCardLineInput.needYou`.
+- modify `src/plugins/managers/layouts/default/layout.js`, `layout.css`, test `layout.test.ts` — the new
+  `initiatives` and the card line's count.
+- modify `src/plugins/managers/page/hub-sections.ts`, test `hub-sections.test.ts`.
+- modify `src/plugins/managers/page/card-line.ts`, `start.ts`, tests `card-line.test.ts`, `start.test.ts`.
+- modify `src/plugins/managers/page/demo-steps.ts`, test `demo-steps.test.ts` — sample initiatives with titles and
+  waits.
+- modify `src/plugins/managers/main/manager-flow.ts`, tests `manager-flow.test.ts`, `main/start.test.ts`.
+- modify `src/plugins/workflow/contract.ts`, `declared/templates.ts`, `page/demo-steps.ts`, and the tests holding a
+  `FlowBase` literal: `flow.test.ts`, `page/workflow-view.test.ts`, `page/demo-steps.test.ts`,
+  `declared/templates.test.ts`, `declared/checklist-hook.test.ts`, `main/start.test.ts`, `main/flow-store.test.ts`.
+- modify `CHANGELOG.md` (Unreleased).
+
+`ai` repo (`/Users/jonathonwigley/Documents/.worktrees/ai-initiatives-needs-you`):
+
+- modify `wigley-agents/tools/intake/intake`, test `wigley-agents/tools/intake/tests/test_intake.py`.
+
+Shared names (more than one task uses them, spelled exactly):
+
+```ts
+// src/plugins/managers/contract.ts
+export type InitiativeWaitsKind = 'answer' | 'review' | 'input';
+export interface InitiativeWaits { kind: InitiativeWaitsKind; text: string | null; }
+export interface Initiative { id; text; title: string | null; state; owner; waits: InitiativeWaits | null; updated; }
+export function needsYou(initiative: Initiative): boolean;            // open and waits !== null
+export function needYouCount(initiatives: readonly Initiative[]): number;
+// src/plugins/workflow/contract.ts
+export interface FlowBase { workflow: WorkflowId; stage: StageId; needYou: number; }
+```
+
+JSON item from `intake show --json` (task 01 writes it, task 02 reads it): every field in the README's Items table,
+`title` a string or null, `waits` `{"kind": "answer"|"review"|"input", "text": <string or null>}` or null.
+
+Boundary: the app never writes the ledger; managers never imports workflow (the chip still comes through
+`drawSlimParts`).
+
+## Tasks
+
+> `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
+> task document in the same change. The run is done when every box is ticked.
+
+Critical path: 02 → 03 → 05
+
+### Wave 1
+- [ ] [Intake title and waits](01-intake-title-and-waits.md)
+- [ ] [Initiative title, waits and groups](02-initiative-fields-and-groups.md)
+
+### Wave 2
+- [ ] [Initiatives section and card line](03-initiatives-section-and-card.md) — after 02
+- [ ] [Manager flow need-you count](04-manager-flow-need-you.md) — after 02
+
+### Wave 3
+- [ ] [Doc re-read](05-doc-re-read.md) — after 01, 03, 04
+- [ ] [Final verification](06-final-verification.md)
+
+## Run log
+
+Review base: <sha, written by wigley:make at preflight>
+
+### Groups
+### Contract changes
+### Rulings
+### Review rounds
+### Test gate
