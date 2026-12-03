@@ -343,7 +343,13 @@ describe('managersPagePart', () => {
       activeTime: { totalMs: 0, since: 0 },
     });
     test.held.set('w1', [
-      { roundId: 'r1', presentIn: 'm1', stop: 'before-user' },
+      {
+        roundId: 'r1',
+        presentIn: 'm1',
+        stop: 'before-user',
+        heading: 'Pick a name',
+        handedOffTurn: null,
+      },
     ]);
     const part = test.parts.get('managers.cardLine');
     const manager = document.createElement('div');
