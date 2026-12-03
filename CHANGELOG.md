@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.44.0 — 2026-12-03
+
 ### Added
 
 - The start prompt shows a Role step after the Profile step whenever the roles folder holds a role: its rows are the roles by name, each drawing its name, with the cursor on the first.
