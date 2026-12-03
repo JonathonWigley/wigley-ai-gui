@@ -3,6 +3,7 @@ import {
   type ChatEntry,
   MAIN_AGENT_ID,
   type MessageNotice,
+  type ProcessActivity,
 } from '../../../contracts/agent';
 import type { KeyedSlotReader } from '../../../contracts/state';
 import type { ChatSessionInfo } from '../../chat/contract';
@@ -233,6 +234,7 @@ function reportsFixture(
     managerId: 'row-m',
     now: NOW,
     background: 0,
+    activity: 'idle' as ProcessActivity,
     entries: [assistant(MAIN_AGENT_ID, 'Done.')] as ChatEntry[],
     stallMinutes: 30,
     // Each set timer not yet cleared or fired, by handle.
@@ -267,7 +269,11 @@ function reportsFixture(
           } as ChatSessionInfo;
         }
         return key === 'row-w'
-          ? ({ running: true, background: fake.background } as ChatSessionInfo)
+          ? ({
+              running: true,
+              activity: fake.activity,
+              background: fake.background,
+            } as ChatSessionInfo)
           : undefined;
       },
       all: () => new Map(),
@@ -570,7 +576,7 @@ describe('createStopReports', () => {
       ] as SendCall[],
     },
     {
-      given: 'its next turn started',
+      given: 'it is in a turn',
       backgroundAtStallTime: 1,
       before: 'turn started',
       sends: [] as SendCall[],
@@ -594,7 +600,7 @@ describe('createStopReports', () => {
     fake.background = 2;
     reports.finished(WORKER_IDLE);
     if (row.before === 'turn started') {
-      reports.turnStarted('row-w');
+      fake.activity = 'working';
     }
     if (row.before === 'forgotten') {
       reports.forget('row-w');
@@ -634,6 +640,44 @@ describe('createStopReports', () => {
   });
 
   // Breaks if a turn end after a held one leaves the first wait's timer armed.
+  // Breaks if a later held end restarts the wait's clock, so a worker whose turns keep ending held is never reported.
+  it('finished_HeldAgain_KeepsTheWaitsClock', async () => {
+    const { reports, sends, fake, fireTimers } = reportsFixture();
+    fake.background = 2;
+    reports.finished(WORKER_IDLE);
+    const firstTimers = [...fake.timers.keys()];
+    fake.now = NOW + 20 * 60_000;
+    reports.finished(WORKER_IDLE);
+    const timersAfterTheSecondEnd = [...fake.timers.keys()];
+    fake.now = NOW + 30 * 60_000;
+
+    fireTimers();
+    await flush();
+
+    expect({
+      timersAfterTheSecondEnd,
+      text: sends.map(([, text]) => text),
+    }).toEqual({
+      timersAfterTheSecondEnd: firstTimers,
+      text: [expect.stringContaining('It finished its turn 30 minutes ago')],
+    });
+  });
+
+  // Breaks if a worker in a turn at a stall mark gets a stall report, or its wait stops being watched.
+  it('stallTime_WhileInATurn_WaitsForTheNextMark', () => {
+    const { reports, sends, fake, fireTimers } = reportsFixture();
+    fake.background = 2;
+    reports.finished(WORKER_IDLE);
+    fake.activity = 'working';
+
+    fireTimers();
+
+    expect({ sent: sends.length, timers: fake.timers.size }).toEqual({
+      sent: 0,
+      timers: 1,
+    });
+  });
+
   it('finished_AfterAHeldEnd_ClearsItsStallTimer', () => {
     const { reports, fake } = reportsFixture();
     fake.background = 2;

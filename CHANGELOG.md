@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- A worker whose turns keep ending while a long-lived background task runs, such as a dev server, now reaches its manager within `managers.stallMinutes` of the wait's start: later turns no longer restart the stall clock.
+
 ## 1.32.0 — 2026-12-03
 
 ### Changed

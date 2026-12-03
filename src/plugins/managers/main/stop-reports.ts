@@ -149,11 +149,11 @@ export interface StopReportsDeps {
 // skips a manager that is not running, a worker that owns an open form, held or shown, and a turn-end report that
 // would repeat the worker's last one to that manager (the same stop, stage, last reply and last message sent to it).
 // A turn that ends while the worker's own subagents or background tasks still run sends nothing: that wait ends in
-// another turn, whose end reports. A wait still running at each `stallMinutes` mark with no turn started sends a
-// stall report, the repeats dropped, and a wait found ended there sends the finished-turn report.
+// another turn, whose end reports. The wait's clock starts at its first held end and runs across later held turns: at
+// each `stallMinutes` mark a worker idle and still waiting sends a stall report, the repeats dropped, and a wait found
+// ended there sends the finished-turn report.
 export function createStopReports(deps: StopReportsDeps): {
   finished(event: { sessionId: string; how: 'idle' | 'rested' }): void;
-  turnStarted(sessionId: string): void;
   forget(sessionId: string): void;
 } {
   const { chat, log } = deps;
@@ -261,15 +261,21 @@ export function createStopReports(deps: StopReportsDeps): {
     );
   }
 
-  // At a stall mark: the worker still waits, so its manager hears of the wait and the timer is armed for the next
-  // mark; a wait that ended with no turn after it is the worker's real stop, reported as a finished turn.
+  // At a stall mark: a worker in a turn is left to that turn's end, and one still waiting gets its manager a stall
+  // report, the timer armed for the next mark either way; a wait that ended with no turn after it is the worker's real
+  // stop, reported as a finished turn.
   function stallTimeReached(workerId: string, heldAt: number): void {
     stallTimers.delete(workerId);
     const managerId = reportableManager(workerId);
     if (managerId === undefined) {
       return;
     }
-    const running = deps.chatSessions.get(workerId)?.background ?? 0;
+    const info = deps.chatSessions.get(workerId);
+    if (info !== undefined && info.activity !== 'idle') {
+      armStallTimer(workerId, heldAt);
+      return;
+    }
+    const running = info?.background ?? 0;
     if (running === 0) {
       report(workerId, managerId, 'idle');
       return;
@@ -293,24 +299,24 @@ export function createStopReports(deps: StopReportsDeps): {
 
   return {
     finished({ sessionId: workerId, how }) {
-      clearStallTimer(workerId);
       const managerId = reportableManager(workerId);
       if (managerId === undefined) {
+        clearStallTimer(workerId);
         return;
       }
       const running = deps.chatSessions.get(workerId)?.background ?? 0;
       const waitsOnItsOwnWork = how === 'idle' && running > 0;
-      if (waitsOnItsOwnWork) {
-        log(
-          `stop report held: ${deps.title(workerId)} waits on ${waitedOnWork(running)}`,
-        );
-        armStallTimer(workerId, deps.now());
+      if (!waitsOnItsOwnWork) {
+        clearStallTimer(workerId);
+        report(workerId, managerId, how);
         return;
       }
-      report(workerId, managerId, how);
-    },
-    turnStarted(workerId) {
-      clearStallTimer(workerId);
+      log(
+        `stop report held: ${deps.title(workerId)} waits on ${waitedOnWork(running)}`,
+      );
+      if (!stallTimers.has(workerId)) {
+        armStallTimer(workerId, deps.now());
+      }
     },
     forget(workerId) {
       clearStallTimer(workerId);
