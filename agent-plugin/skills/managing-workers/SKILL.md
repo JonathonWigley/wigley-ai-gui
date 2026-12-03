@@ -11,7 +11,7 @@ description: "Running worker sessions as a manager session in the Auri app: the 
 - **Starting and linking workers** — `start_session`, `managers.attach` and the board.
 - **A form hand-off** — reading a worker's held form and passing it with `pass_round`.
 - **Answering a form** — which items `answer_round` may answer, and the `approves` rule.
-- **Research before a question reaches the user** — the per-item search, the one-conclusion test and the check line written before the call.
+- **Research before a question reaches the user** — the per-item search, the one-conclusion test and the `Research check:` line written before the call.
 - **The user's answers** — `release_round`, `return_round`, the answer copy and `answered_by`.
 - **When a worker stops** — the stop report, a nudge with `chat.sendTo`, or a form to the user.
 - **Moving a worker from plan to make** — the stage action a manager runs on its own worker.
@@ -118,7 +118,7 @@ items: read that file. The worker's slim row draws no `at manager` label: its do
 `at manager` while the form waits.
 
 1. Read every item and its recommendation.
-2. Run the research check on every item (Research before a question reaches the user), and write its check lines.
+2. Run the research check on every item (Research before a question reaches the user), and write its check line.
 3. Check each recommendation against the findings, what you know of the work, the user's earlier decisions and the
    user's goals.
 4. Change a recommendation or its rationale only for a reason the user can read in the rationale. Leave the others.
@@ -166,22 +166,27 @@ findings with ids (`R30.4`); a finding states a fact and never decides anything.
    item the user owns) has the outcome preference, whatever the findings say.
 6. **Unsure.** When you cannot tell one conclusion from several options, the outcome is several options.
 
-Before the call, write one check line per item in your turn's text, in this shape:
+Before the call, write one research check line for the whole form in your turn's text, in this exact shape, so the
+user reads it at a glance and a script can find it:
 
 ```text
-2. searched "hook context timing" — R30.4 — one conclusion → answered
-3. searched "card fields" — nothing — nothing found → passed
+Research check: Q1 R30.4, one conclusion; Q2 no hits; Q3 R30.6 R1.2, preference
 ```
 
-The outcome is `one conclusion`, `several options`, `moot`, `preference` or `nothing found`, and the arrow names what
-you did. Then act on each outcome:
+- The line starts `Research check: ` and lists every item in the form's order, separated by `; `.
+- Each item is `Q<n>` (its 1-based number in the form), then the kept finding ids separated by spaces and a comma
+  when there are any, then the outcome.
+- The outcome is `one conclusion`, `several options`, `moot`, `preference` or `no hits`. `no hits` stands alone,
+  with no ids.
+
+Then act on each outcome:
 
 - **One conclusion** on a factual item: answer it with `answer_round` (Answering a form), or settle it in your own
   form as a Decided notice, with the finding's cite line.
 - **Moot**: settle it as a Decided notice that names the findings.
 - **Several options**, **preference**: pass or ask the item. Add each kept finding's cite line to its rationale, and
   move the recommendation toward what the findings support.
-- **Nothing found**: pass or ask the item as it is.
+- **No hits**: pass or ask the item as it is.
 
 ## The user's answers
 
