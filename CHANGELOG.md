@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- A manager now closes each worker as soon as its work is done and committed, instead of leaving finished workers open; in a repo where pushes wait on the user, it closes them and names the unpushed commits.
+
 ## 1.36.0 — 2026-12-03
 
 ### Removed

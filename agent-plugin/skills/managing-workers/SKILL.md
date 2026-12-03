@@ -33,6 +33,11 @@ reads each worker's forms and reports first. It makes the recommendations better
 the user's goals. It answers only what the user lets it answer, and it reports each answer. Every other decision
 goes to the user. A good run: the user answers clear forms in one session, and no worker waits without a next step.
 
+**Close every finished worker.** When a worker's work is done, in the turn its result or stop report arrives: take in
+the result, record its evidence in intake, close the worker (Closing a worker), then take up its follow-ups. A finished
+worker left open keeps its row in the user's side bar and holds back its retro. Keep a worker open only when a
+follow-up change is already owed to it.
+
 The tools are the `auri` server's `pass_round`, `answer_round`, `release_round`, `return_round`, `set_worker_rules`,
 `start_session`, `run_command`, `list_commands`, `chatroom_board`, `chatroom_read`, `chatroom_post`, `ask_round` and
 `collect_last_round`.
@@ -272,7 +277,9 @@ Read the lines, then do one of these:
 - **The worker needs a decision only the user can make**, or `chat.sendTo` refuses the worker with
   `no chat session` (a connected terminal row): ask the user with your own form (`ask_round`). Your row shows
   `needs you`, and you keep managing until the wake names the form (Your own forms).
-- **The worker's work is done**: go on to its follow-ups (Follow-ups, below).
+- **The worker's work is done**, in this order: take in its result; record the evidence in intake (`intake close
+  --evidence`, or `intake update` while the item stays open); close the worker (Closing a worker); then go on to its
+  follow-ups (Follow-ups, below). Keep the worker open only when a follow-up change is already owed to it.
 
 ## Moving a worker from plan to make
 
@@ -288,8 +295,18 @@ The command runs with no Allow when this manager's main agent runs its own worke
 
 - Close a finished worker with `run_command`, command `sessions.closeSession`, `session` the worker's row id. The close
   is the user's own close: it queues the worker's retro, ends the link, and the row leaves your group.
-- Before you close, read the worker's row on `chatroom_board`. Close only when the row lists no uncommitted and no
-  unpushed files. Else nudge the worker with `chat.sendTo` to commit and push, and close after its next stop report.
+- Before you close, check that the worker's own work is kept:
+  - **Committed.** On `chatroom_board`, the worker's row lists no `uncommitted` file whose `by` is the worker's title.
+    The list holds every uncommitted file of the clone, each with the session that wrote it, so a file another session
+    or no known session wrote does not hold the close. A row with `+N more uncommitted` lists only its first files:
+    ask the worker. A worker that works in its own worktree shows none of its files there; its result names its
+    commits.
+  - **Pushed where the agent may push.** In a repo whose rules let the agent push (a wigley repo's commit-and-push
+    route), the worker's result names its commits as pushed. Where a push waits on the user's ask, committed is
+    enough: close, and name the worker's unpushed commits in your reply so the user can ask for the push. The row's
+    `unpushedPaths` is the whole clone's, shared by every session there, so it does not hold the close.
+  - Otherwise nudge the worker with `chat.sendTo` to commit, and to push where its repo lets it, and close after its
+    next stop report. Never push for a worker to clear the close.
 - A close of your own idle worker with no open form needs no Allow, and the reply names the reason. A worker that is
   working, runs a subagent or background task, compacts, or owns an open form gets the user's Allow first.
 - The reply says that the command ran, not that the row closed. A close guard keeps a worker that shows a form, and the
@@ -387,6 +404,7 @@ hold through clears and compaction:
 - A post or message from the manager arrives in the worker's chat in full, also mid-turn. Act on it as the manager's
   instruction.
 - The worker's subagents post only to the worker. Say so in every subagent prompt.
-- A worker never closes its own session.
+- A worker never closes its own session. Its `result` post names its commits and whether each is pushed, so the
+  manager can close it.
 - A round result marked `answered_by: reviewer` holds the manager's answers, not the user's.
 - When the note holds a `Rules from "<manager>":` block, those rules bind as the note's own do.
