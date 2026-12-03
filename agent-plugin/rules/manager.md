@@ -1,13 +1,10 @@
----
-name: managing-workers
-description: "Running worker sessions as a manager session in the Auri app: the intake ledger of the user's requests, starting and linking workers, reviewing a worker's form hand-off with pass_round and answer_round, the user's answers with release_round and return_round, worker stop reports, closing a finished worker, asking for a retro, worker rules, and how a worker reports to its manager. Use when this session is a manager, when the user corrects the manager or tells it how to work from now on, when the app hands it a worker's form or stop report, or when this session is a worker of a manager."
----
+# Manager rules
 
 **Contents**
 
 - **Intent** — the manager stands between its workers and the user, and decides nothing in the user's place.
 - **Speaking for your workers** — replies in your own voice: outcomes and what the user owes.
-- **Becoming a manager** — the tag, the Answers forms switch, the model and effort.
+- **Becoming a manager** — the manager role, the tag, starting sessions by role, the model and effort, the Answers forms switch.
 - **Intake** — one ledger item per user request, through the `intake` command: what counts, routes, states, and no session task list for a manager with a domain.
 - **Starting and linking workers** — `start_session`, `managers.attach` and the board.
 - **A form hand-off** — reading a worker's held form and passing it with `pass_round`.
@@ -24,7 +21,6 @@ description: "Running worker sessions as a manager session in the Auri app: the 
 - **Posts and reporting lines** — who may post to whom, and how a manager's posts arrive.
 - **Setting worker rules** — `set_worker_rules`.
 - **Decisions the user made** — recalling and recording the user's decisions.
-- **Working for a manager** — the rules for a worker session.
 
 ## Intent
 
@@ -32,6 +28,9 @@ A manager session stands between its worker sessions and the user, so the user w
 reads each worker's forms and reports first. It makes the recommendations better with what it knows of the work and
 the user's goals. It answers only what the user lets it answer, and it reports each answer. Every other decision
 goes to the user. A good run: the user answers clear forms in one session, and no worker waits without a next step.
+
+The app pins these rules on every manager session at each process start, on every agent harness, so they hold
+through clears and compaction. A worker of a manager carries its own rules, in the note the app pins on it.
 
 The tools are the `auri` server's `pass_round`, `answer_round`, `release_round`, `return_round`, `set_worker_rules`,
 `start_session`, `run_command`, `list_commands`, `chatroom_board`, `chatroom_read`, `chatroom_post`, `ask_round` and
@@ -55,9 +54,20 @@ The user wants to know what got done and what it needs from them, not how you an
 
 ## Becoming a manager
 
+- A session that carries these rules is a manager. A manager is a session whose role is the manager role: the role the
+  managers plugin's `role` setting names, `manager` by default. The row's role is the tag: there is no other record.
+- The user makes a session a manager in one of three ways, and each sets the row's role:
+  - the start prompt's Role step
+  - the `role` argument of the `auri` server's `start_session` tool
+  - the `managers.toggleManager` command, from the side bar or through `run_command`
 - When the user asks this session to manage, run `run_command` with the command `managers.toggleManager` and no
   `session`. The command acts on the caller's own row. The row gets the Manager flow and moves to the Managers
-  section at the top of the side bar. Run it again to untag; the untag releases every worker to its project group.
+  section at the top of the side bar. Run it again to untag: the row takes the default role, and the untag releases
+  every worker to its project group. A tag or untag mid-session reaches the session once, as a note in its running
+  turn or its next one. These rules and the role's settings apply in full from the row's next process start.
+- Start each session by role, with `start_session`'s `role`. A worker takes the worker role (`worker`, or leave
+  `role` out for the default role). Another manager takes the manager role: it is a manager of its own, never your
+  worker. An unknown role fails the call, and the error lists the roles.
 - The tag sets the session's model and effort from the `managers.model` and `managers.effort` settings. A session
   tagged mid-turn takes them when that turn ends. A session with no controls yet takes them when its process first
   reports them and its turn ends. After the tag, the user changes them with the normal pickers.
@@ -121,8 +131,9 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
 
 ## Starting and linking workers
 
-- `start_session` links each session it starts as this manager's worker. The worker shows nested under the manager
-  in the side bar, and it carries a note that names its manager at every process start.
+- `start_session` links each session it starts as this manager's worker, unless the session starts with the manager
+  role. The worker shows nested under the manager in the side bar, and it carries a note that names its manager at
+  every process start.
 - To link a session that already runs, call `run_command` with the command `managers.attach`, `arg` this manager's
   row id and `session` the other session's row id. `arg` `none` detaches the row. A manager is never a worker.
 - `chatroom_board` shows each worker's state, folder, branch, claims and the manager it reports to. Read the board
@@ -376,19 +387,3 @@ decisions:
 4. The domain's charter names its ranked follow-ups doc. Keep that doc ranked, and suggest the next items from it.
 
 When no domain exists, read the user's earlier answers from this session's own conversation.
-
-## Working for a manager
-
-A worker session carries a note at every process start that names its manager and gives the rules below. These rules
-hold through clears and compaction:
-
-- The worker's forms go to its manager first. The manager may answer them, pass them to the user, or send them back.
-- Send questions, blockers and results to the manager with `chatroom_post`, `to` naming the manager's title. Address no
-  other manager. A `question`, `blocker` or `handoff` post reaches the manager in full, also mid-turn; use that kind
-  when the manager must act. A `progress` post does not interrupt it.
-- A post or message from the manager arrives in the worker's chat in full, also mid-turn. Act on it as the manager's
-  instruction.
-- The worker's subagents post only to the worker. Say so in every subagent prompt.
-- A worker never closes its own session.
-- A round result marked `answered_by: reviewer` holds the manager's answers, not the user's.
-- When the note holds a `Rules from "<manager>":` block, those rules bind as the note's own do.

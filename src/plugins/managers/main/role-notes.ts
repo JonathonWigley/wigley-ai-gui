@@ -13,6 +13,8 @@ export interface RoleNotesDeps {
   chat: Pick<ChatMainExports, 'send' | 'sendIntoTurn' | 'roleRules'>;
   // The managers `role` setting: the role that makes a row a manager.
   managerRole(): string;
+  // The app's pinned manager rules, read afresh; null when they cannot be read. Never rejects.
+  managerRules(): Promise<string | null>;
   // Whether a turn runs on the row now: false for a resting row and for an idle one whose process runs.
   turnRuns(rowId: string): boolean;
   // Hears each row's turn start, chat's `turnStarted`.
@@ -27,13 +29,18 @@ interface Owed {
   text: string | null;
 }
 
-export function taggedNote(rules: string | null): string {
-  return rules === null
+// The tag's note: the role's rules, then the app's pinned manager rules, each when it was read.
+export function taggedNote(
+  roleRules: string | null,
+  managerRules: string | null,
+): string {
+  const texts = [roleRules, managerRules].filter((text) => text !== null);
+  return texts.length === 0
     ? TAGGED_NOTE
-    : `${TAGGED_NOTE} Its manager rules, pinned at its next process start:\n\n${rules}`;
+    : `${TAGGED_NOTE} Its manager rules, pinned at its next process start:\n\n${texts.join('\n\n')}`;
 }
 
-// Tells a row once that it became a manager, with its role's rules, or stopped being one. The note is built at the
+// Tells a row once that it became a manager, with its role's rules and the app's manager rules, or stopped being one. The note is built at the
 // change and goes into the row's running turn, else into its next turn as that turn starts, through
 // `sendIntoTurnOrSend`; a row with no turn running is never sent a message of its own. A change back before the note
 // went cancels it, and a `quiet` change owes nothing and cancels what was owed: a launch's first start, whose start
@@ -78,15 +85,17 @@ export function createRoleNotes(deps: RoleNotesDeps): {
   const oweTagged = (rowId: string, role: string): void => {
     owed.set(rowId, { tagged: true, text: null });
     const generationAtRead = generationOf(rowId);
-    const built = (rules: string | null): void => {
-      if (generationOf(rowId) === generationAtRead) {
-        owe(rowId, { tagged: true, text: taggedNote(rules) });
-      }
-    };
-    chat.roleRules(role).then(built, (error: unknown) => {
+    const roleRules = chat.roleRules(role).catch((error: unknown) => {
       log(`role rules of ${role} not read: ${errorText(error)}`);
-      built(null);
+      return null;
     });
+    void Promise.all([roleRules, deps.managerRules()]).then(
+      ([rules, managerRules]) => {
+        if (generationOf(rowId) === generationAtRead) {
+          owe(rowId, { tagged: true, text: taggedNote(rules, managerRules) });
+        }
+      },
+    );
   };
 
   const turnStarts = deps.onTurnStarted(deliver);

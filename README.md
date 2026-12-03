@@ -362,7 +362,9 @@ The `auri` plugin's skills, in `agent-plugin/skills/<name>/`:
 | `auri:writing-auri-json`       | Writing a plugin's `auri.json`.                                                                    |
 | `auri:builds`                  | Queueing and offering builds, reading `builds.snapshot`, and tracking a game in `builds.backends`. |
 | `auri:terminal`                | Typing a command into the session's terminal for the user to run, and reading its output.          |
-| `auri:managing-workers`        | Running worker sessions as a manager: form hand-offs, answers, stop reports; working for one.      |
+
+The app pins two rules files from `agent-plugin/rules/` at each process start, in place of a skill: `manager.md` on
+every manager session, and `worker-of-manager.md` in the note a worker of a manager carries.
 
 ## Hooks
 

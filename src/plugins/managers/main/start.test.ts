@@ -150,6 +150,13 @@ type RoleListener = Parameters<ChatMainExports['onRoleChanged']>[0];
 // The fake chat's rules of the `manager` role.
 const MANAGER_RULES = 'Review every worker form.';
 
+// The app's pinned rules files under the harness's app folder, and the text `pinnedRules` writes to each.
+const PINNED_MANAGER_PATH = '/app/agent-plugin/rules/manager.md';
+const PINNED_WORKER_PATH = '/app/agent-plugin/rules/worker-of-manager.md';
+const PINNED_MANAGER = '# Manager rules\n\nPass each held form.';
+const PINNED_WORKER =
+  '# Working for a manager\n\nNever close your own session.';
+
 const flush = () => new Promise<void>((settle) => setImmediate(settle));
 
 // A `pickControl` call, as [session id, control id, value].
@@ -237,6 +244,8 @@ interface PartOptions {
   drive?: boolean;
   // Each row's saved chat role at the start; a row named nowhere here has none.
   roles?: Record<string, string>;
+  // Writes the app's two pinned rules files, each with a newline after its text, then restarts so the start reads them.
+  pinnedRules?: boolean;
 }
 
 // The part on the harness over a fake sessions that records each presenter route, counts each `changed()`, answers
@@ -435,8 +444,14 @@ async function startPart(options: PartOptions = {}) {
     ],
   });
   await flush();
-  if (options.file !== undefined) {
-    await harness.files.write(MANAGERS_PATH, options.file);
+  if (options.pinnedRules === true) {
+    await harness.files.write(PINNED_MANAGER_PATH, `${PINNED_MANAGER}\n`);
+    await harness.files.write(PINNED_WORKER_PATH, `${PINNED_WORKER}\n`);
+  }
+  if (options.file !== undefined || options.pinnedRules === true) {
+    if (options.file !== undefined) {
+      await harness.files.write(MANAGERS_PATH, options.file);
+    }
     if (options.holdsRead === true) {
       const realRead = harness.files.read.bind(harness.files);
       vi.spyOn(harness.files, 'read').mockImplementation(async (path) => {
@@ -496,12 +511,15 @@ async function startPart(options: PartOptions = {}) {
     // Whether some live hiding reader hides the row's notices.
     hides: (rowId: string) => hidingReaders.some((read) => read({ rowId })),
     hidingChanges: () => hidingChanges,
+    // Every live row reader's text for the row, joined as chat joins them; null when none gives one.
     rowNote: (row: { rowId: string; startedBy: string | null }) => {
-      const read = readers.at(-1);
-      if (read === undefined) {
+      if (readers.length === 0) {
         throw new Error('managers added no row instructions');
       }
-      return read(row);
+      const texts = readers
+        .map((read) => read(row))
+        .filter((text) => text !== null);
+      return texts.length === 0 ? null : texts.join('\n\n');
     },
     // The send prefix text the latest reader owes the row's next turn-starting write, delivered once read.
     sendPrefix: (rowId: string): string | null => {
@@ -551,7 +569,11 @@ async function startPart(options: PartOptions = {}) {
       harness.logs
         .filter(({ source }) => source !== 'plugin-host')
         .map(({ message }) => message)
-        .filter((message) => !message.startsWith('intake ')),
+        .filter(
+          (message) =>
+            !message.startsWith('intake ') &&
+            !message.startsWith('pinned rules '),
+        ),
     released: () => ({
       events: dataEmitted(harness, 'managers.released'),
       messages: harness.sent
@@ -1864,7 +1886,7 @@ describe('managersMainPart', () => {
 
   // Breaks if the role notes miss chat's turn start, or a resting row's note goes before its turn starts or twice.
   it('roleNote_RestingTaggedRow_HearsAtItsNextTurnStart', async () => {
-    const part = await startPart({ rows: ROWS });
+    const part = await startPart({ rows: ROWS, pinnedRules: true });
     publishChat(part, { p: [] });
 
     await part.call('toggleManager', 'p');
@@ -1875,42 +1897,92 @@ describe('managersMainPart', () => {
 
     expect({ beforeTurn, atTurn: part.intoTurn }).toEqual({
       beforeTurn: [],
-      atTurn: [['p', taggedNote(MANAGER_RULES)]],
+      atTurn: [['p', taggedNote(MANAGER_RULES, PINNED_MANAGER)]],
     });
   });
 
-  // Breaks if the reader misses a linked worker or its manager's rules, misses a launch before its link lands, or
-  // gives a manager or an unlinked row a note.
-  it.each([
-    { given: 'a linked worker', rowId: 'w', startedBy: null, noted: true },
+  // Breaks if the reader misses a linked worker, its manager's rules or the app's pinned worker rules, misses a launch
+  // before its link lands, or gives a manager, an unlinked row or a manager-role launch a worker note.
+  it.each<{
+    given: string;
+    rowId: string;
+    startedBy: string | null;
+    roles?: Record<string, string>;
+    note: 'worker' | 'manager rules' | null;
+  }>([
+    { given: 'a linked worker', rowId: 'w', startedBy: null, note: 'worker' },
     {
       given: 'a row a manager launched, before its link lands',
       rowId: 'n',
       startedBy: 'm',
-      noted: true,
+      note: 'worker',
+    },
+    {
+      given: 'a manager-role row a manager launched',
+      rowId: 'n',
+      startedBy: 'm',
+      roles: { m: 'manager', n: 'manager' },
+      note: 'manager rules',
     },
     {
       given: 'a row a plain row launched',
       rowId: 'n',
       startedBy: 'p',
-      noted: false,
+      note: null,
     },
-    { given: 'a manager', rowId: 'm', startedBy: null, noted: false },
-    { given: 'an unlinked row', rowId: 'p', startedBy: null, noted: false },
+    { given: 'a manager', rowId: 'm', startedBy: null, note: null },
+    { given: 'an unlinked row', rowId: 'p', startedBy: null, note: null },
   ])(
     'rowInstructions_WorkerNote: $given',
-    async ({ rowId, startedBy, noted }) => {
+    async ({ rowId, startedBy, roles, note }) => {
       const part = await startPart({
         rows: ROWS,
         file: JSON.stringify(LINKED_WITH_RULES),
+        roles,
+        pinnedRules: true,
       });
       await flush();
+      const expected = {
+        worker: workerNote(
+          { title: 'Docs', rowId: 'm', rules: RULES },
+          PINNED_WORKER,
+        ),
+        'manager rules': PINNED_MANAGER,
+      };
 
       expect(part.rowNote({ rowId, startedBy })).toBe(
-        noted ? workerNote({ title: 'Docs', rowId: 'm', rules: RULES }) : null,
+        note === null ? null : expected[note],
       );
     },
   );
+
+  // Breaks if a manager row starts without the app's manager rules, any other row starts with them, or an edit to the
+  // file never reaches a start after the next tag.
+  it('rowInstructions_ManagerRules_OnlyAManagerRoleRow', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', w: 'worker' },
+      pinnedRules: true,
+    });
+    await flush();
+    const atStart = {
+      manager: part.rowNote({ rowId: 'm', startedBy: null }),
+      worker: part.rowNote({ rowId: 'w', startedBy: null }),
+      noRole: part.rowNote({ rowId: 'p', startedBy: null }),
+    };
+
+    await part.harness.files.write(PINNED_MANAGER_PATH, 'Edited rules.\n');
+    await part.call('toggleManager', 'p');
+    await flush();
+
+    expect({
+      atStart,
+      afterTag: part.rowNote({ rowId: 'p', startedBy: null }),
+    }).toEqual({
+      atStart: { manager: PINNED_MANAGER, worker: null, noRole: null },
+      afterTag: 'Edited rules.',
+    });
+  });
 
   // Breaks if set_worker_rules loses its reporting mark, so a call counts as the turn's own work.
   it('start_MarksSetWorkerRulesAsReporting', async () => {
@@ -1979,11 +2051,14 @@ describe('managersMainPart', () => {
       owed: [owedAtAttach, part.sendPrefix('p')],
     }).toEqual({
       sent: [
-        ['w', workerNote({ title: 'Docs', rowId: 'm', rules: '' })],
-        ['n', workerNote({ title: 'Docs', rowId: 'm', rules: RULES })],
-        ['w', workerNote({ title: 'Docs', rowId: 'm', rules: RULES })],
+        ['w', workerNote({ title: 'Docs', rowId: 'm', rules: '' }, null)],
+        ['n', workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, null)],
+        ['w', workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, null)],
       ],
-      owed: [workerNote({ title: 'Docs', rowId: 'm', rules: RULES }), null],
+      owed: [
+        workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, null),
+        null,
+      ],
     });
   });
 
@@ -2008,7 +2083,7 @@ describe('managersMainPart', () => {
 
     expect({ atOnce: part.intoTurn, owed: part.sendPrefix('p') }).toEqual({
       atOnce: [],
-      owed: workerNote({ title: 'Docs', rowId: 'm', rules: '' }),
+      owed: workerNote({ title: 'Docs', rowId: 'm', rules: '' }, null),
     });
   });
 

@@ -7,11 +7,11 @@ const SWITCH_OFF =
   'Answers forms switch: off. You may answer unblock and approval questions with answer_round; pass design and scope questions to the user.';
 const SWITCH_ON =
   'Answers forms switch: on. You may answer design and scope questions you are sure of with answer_round, as well as unblock and approval questions.';
-const REVIEW = 'Load auri:managing-workers first.';
+const REVIEW = 'Follow your pinned manager rules.';
 const ANSWER_REVIEW =
-  "Load auri:managing-workers first. Before the worker gets these answers, check them against the user's earlier decisions, the notes in this form, and what each pick leaves undefined for the worker. Never change an answer yourself.";
+  "Follow your pinned manager rules. Before the worker gets these answers, check them against the user's earlier decisions, the notes in this form, and what each pick leaves undefined for the worker. Never change an answer yourself.";
 const NUDGE =
-  'Load auri:managing-workers first. Then nudge the worker with run_command chat.sendTo, arg { sessionId: "row-w", text }, or ask the user with your own form.';
+  'Follow your pinned manager rules. Then nudge the worker with run_command chat.sendTo, arg { sessionId: "row-w", text }, or ask the user with your own form.';
 
 function formStop(stop: 'before-user' | 'after-user'): PresenterHookEvent {
   return {

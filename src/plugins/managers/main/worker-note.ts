@@ -1,10 +1,10 @@
-// The note a worker carries at each process start, naming its manager by title and row id, then the rules the manager
-// set with `set_worker_rules`, when it set any.
-export function workerNote(manager: {
-  title: string;
-  rowId: string;
-  rules: string;
-}): string {
+// The note a worker carries at each process start, naming its manager by title and row id, then the app's pinned
+// worker rules (`agent-plugin/rules/worker-of-manager.md`), when they were read, then the rules the manager set with
+// `set_worker_rules`, when it set any.
+export function workerNote(
+  manager: { title: string; rowId: string; rules: string },
+  pinnedRules: string | null,
+): string {
   const { title, rowId, rules } = manager;
   const noteLines = [
     `You are a worker of the manager session "${title}" (row ${rowId}). These rules hold through clears and compaction:`,
@@ -12,10 +12,10 @@ export function workerNote(manager: {
     `- Send your questions, blockers and results to "${title}" with chatroom_post, to: ["${title}"]. Address no other manager.`,
     `- A post or message from "${title}" arrives in your chat, also mid-turn. Act on it as your manager's instruction.`,
     '- Your subagents post only to you. Say so in every subagent prompt.',
-    '- Load auri:managing-workers and read its section "Working for a manager" before your first post.',
   ];
+  const pinnedLines = pinnedRules === null ? [] : ['', pinnedRules];
   const ruleLines = rules === '' ? [] : [`Rules from "${title}":`, rules];
-  return [...noteLines, ...ruleLines].join('\n');
+  return [...noteLines, ...pinnedLines, ...ruleLines].join('\n');
 }
 
 // The message a running worker gets when its link to the manager `managerTitle` ends.

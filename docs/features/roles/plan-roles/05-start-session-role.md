@@ -1,6 +1,6 @@
 # 05 — start_session takes a role
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · one new optional property on an existing tool, in the pattern of its `profile` property
 Wave: 3 · Depends on: 01, 04 (both list `src/plugins/chat/main/start.ts`)
@@ -50,3 +50,5 @@ Done when: typecheck, lint and the tests above pass.
 Commit: one commit for the group.
 
 ## Proof
+
+Commit e1bf7d2c0 · proof: Diff read: role property, chooseRole validation, launch awaits refresh; wave typecheck 0, lint 0; start-session-tool tests 37/37. · concerns: StartSessionToolDeps.roles comment says default role first (stale since 01's by-name order); a call with a role refreshes the catalog twice

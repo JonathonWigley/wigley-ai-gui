@@ -4,6 +4,7 @@ import type {
   MainPart,
   QualifiedEvents,
 } from '../../../contracts/plugin';
+import { agentPluginDir } from '../../../shared/agent-plugin';
 import { errorText } from '../../../shared/error-text';
 import { isSameJson } from '../../../shared/json';
 import { createSerialQueue } from '../../../shared/serial-queue';
@@ -103,6 +104,11 @@ type ManagersMethod = keyof ManagersChannel['invoke'] & string;
 // How long `managers.seed` waits for a row's host session id.
 const HOST_SESSION_ID_WAIT_MS = 10_000;
 
+// The app's pinned manager rules: a folder of the `auri` agent plugin and its two files.
+const PINNED_RULES_FOLDER = 'rules';
+const MANAGER_RULES_FILE = 'manager.md';
+const WORKER_OF_MANAGER_RULES_FILE = 'worker-of-manager.md';
+
 type ChangedOutcome = Extract<ManagersOutcome, { kind: 'changed' }>;
 
 function rowTitle(row: SessionRow): string {
@@ -195,18 +201,64 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       return title;
     };
 
-    // Read from the published state: a demo worker shows the note in a demo, and the note grants nothing.
-    const rowInstructions = chat.addRowInstructions(({ rowId, startedBy }) => {
-      const managerId = managerAtStart(published, rowId, startedBy);
-      if (managerId === null) {
+    // The app's pinned rules as last read, null until read or when unreadable: `manager.md` for a manager row,
+    // `worker-of-manager.md` for a worker's note. Read at start and again before each tag's note, so an edit reaches
+    // the next process start after either.
+    const pinned: { manager: string | null; workerOfManager: string | null } = {
+      manager: null,
+      workerOfManager: null,
+    };
+    const rulesFolder = services.paths.join(
+      agentPluginDir(services.appDir, services.paths),
+      PINNED_RULES_FOLDER,
+    );
+    const readPinned = async (file: string): Promise<string | null> => {
+      try {
+        const text = await services.files.read(
+          services.paths.join(rulesFolder, file),
+        );
+        return text.trimEnd();
+      } catch (error) {
+        log(`pinned rules ${file} not read: ${errorText(error)}`);
         return null;
       }
-      return workerNote({
-        title: titleOf(managerId),
-        rowId: managerId,
-        rules: published.managers[managerId].workerRules,
-      });
+    };
+    // Never rejects: `readPinned` logs a failed read as null.
+    const readPinnedRules = async (): Promise<string | null> => {
+      const [manager, workerOfManager] = await Promise.all([
+        readPinned(MANAGER_RULES_FILE),
+        readPinned(WORKER_OF_MANAGER_RULES_FILE),
+      ]);
+      pinned.manager = manager;
+      pinned.workerOfManager = workerOfManager;
+      return manager;
+    };
+    void readPinnedRules();
+
+    const isManagerRole = (rowId: string): boolean =>
+      chat.roleOf(rowId) === api.settings().role;
+
+    // Read from the published state: a demo worker shows the note in a demo, and the note grants nothing. A row that
+    // starts with the manager role is never a worker, so a manager's launch of one carries no note.
+    const rowInstructions = chat.addRowInstructions(({ rowId, startedBy }) => {
+      const managerId = managerAtStart(published, rowId, startedBy);
+      if (managerId === null || isManagerRole(rowId)) {
+        return null;
+      }
+      return workerNote(
+        {
+          title: titleOf(managerId),
+          rowId: managerId,
+          rules: published.managers[managerId].workerRules,
+        },
+        pinned.workerOfManager,
+      );
     });
+
+    // A manager row carries the app's manager rules at each process start, after its role's own rules.
+    const managerRulesInstructions = chat.addRowInstructions(({ rowId }) =>
+      isManagerRole(rowId) ? pinned.manager : null,
+    );
 
     // Every real manager's chat draws no notice; `publish` re-asks each row.
     const noticeHiding = chat.addNoticeHiding(({ rowId }) =>
@@ -223,12 +275,14 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       state: () => real,
       turnRuns,
       title: titleOf,
+      pinnedRules: () => pinned.workerOfManager,
       log,
     });
 
     const roleNotes = createRoleNotes({
       chat,
       managerRole: () => api.settings().role,
+      managerRules: readPinnedRules,
       turnRuns,
       onTurnStarted: (listener) =>
         api.events.on('chat.turnStarted', ({ sessionId }) =>
@@ -933,6 +987,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         initiativesWatch.dispose();
         controlsHeard.dispose();
         rowInstructions.dispose();
+        managerRulesInstructions.dispose();
         noticeHiding.dispose();
         roleChanges.dispose();
         linkNotes.dispose();

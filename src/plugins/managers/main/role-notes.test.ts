@@ -3,7 +3,12 @@ import { createRoleNotes } from './role-notes';
 
 const RULES = 'Review every worker form.';
 
-const TAGGED_WITH_RULES = `This session is now a manager. Its manager rules, pinned at its next process start:\n\n${RULES}`;
+const PINNED = '# Manager rules\n\nPass each held form.';
+
+const TAGGED_HEAD =
+  'This session is now a manager. Its manager rules, pinned at its next process start:';
+
+const TAGGED_WITH_RULES = `${TAGGED_HEAD}\n\n${RULES}\n\n${PINNED}`;
 
 const UNTAGGED =
   'This session is no longer a manager: the manager rules above no longer apply.';
@@ -16,9 +21,9 @@ const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 type Notes = ReturnType<typeof createRoleNotes>;
 
 // Role notes over a fake chat whose `sendIntoTurn` joins a running turn and refuses otherwise, recording each message
-// it took or `send` got in `sent`; the `manager` role holds `rules`, every other role none. `turnStarts` runs chat's
-// turn start for a row, which marks its turn running.
-function roleNotesOver(rules: string | null) {
+// it took or `send` got in `sent`; the `manager` role holds `rules`, every other role none, and the app's manager
+// rules read as `pinned`. `turnStarts` runs chat's turn start for a row, which marks its turn running.
+function roleNotesOver(rules: string | null, pinned: string | null = PINNED) {
   const sent: Sent[] = [];
   const running = new Set<string>();
   let turnStarted: ((rowId: string) => void) | null = null;
@@ -37,6 +42,7 @@ function roleNotesOver(rules: string | null) {
       roleRules: async (role) => (role === 'manager' ? rules : null),
     },
     managerRole: () => 'manager',
+    managerRules: async () => pinned,
     turnRuns: (rowId) => running.has(rowId),
     onTurnStarted(listener) {
       turnStarted = listener;
@@ -66,17 +72,32 @@ describe('createRoleNotes', () => {
   it.each<{
     given: string;
     rules?: string | null;
+    pinned?: string | null;
     steps: (notes: Notes) => void;
     sent: Sent[];
   }>([
     {
-      given: 'a tag goes into the next turn once, with the rules',
+      given:
+        "a tag goes into the next turn once, with the role's rules then the app's",
       steps: (notes) => notes.changed('r', 'manager', false),
       sent: [['r', 'intoTurn', TAGGED_WITH_RULES]],
     },
     {
-      given: 'a role with no rules sends the first line alone',
+      given: "a role with no rules sends the app's rules alone",
       rules: null,
+      steps: (notes) => notes.changed('r', 'manager', false),
+      sent: [['r', 'intoTurn', `${TAGGED_HEAD}\n\n${PINNED}`]],
+    },
+    {
+      given: "unread app rules leave the role's rules alone",
+      pinned: null,
+      steps: (notes) => notes.changed('r', 'manager', false),
+      sent: [['r', 'intoTurn', `${TAGGED_HEAD}\n\n${RULES}`]],
+    },
+    {
+      given: 'no rules at all sends the first line alone',
+      rules: null,
+      pinned: null,
       steps: (notes) => notes.changed('r', 'manager', false),
       sent: [['r', 'intoTurn', 'This session is now a manager.']],
     },
@@ -115,7 +136,10 @@ describe('createRoleNotes', () => {
       sent: [],
     },
   ])('changed_SendsAtTheNextTurnStart: $given', async (test) => {
-    const fake = roleNotesOver(test.rules === undefined ? RULES : test.rules);
+    const fake = roleNotesOver(
+      test.rules === undefined ? RULES : test.rules,
+      test.pinned === undefined ? PINNED : test.pinned,
+    );
 
     test.steps(fake.notes);
     await settle();

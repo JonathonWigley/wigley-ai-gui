@@ -25,8 +25,9 @@ RECALL_ENABLED = False
 SESSION_ID = re.compile(r"[A-Za-z0-9_-]+")
 
 OPENING = (
-    "auri: research findings bear on this form. Settle or cite them (managing-workers skill, Research before a "
-    "question reaches the user), then send the form again; it will not stop twice."
+    "auri: research findings bear on this form. Settle or cite them (the manager rules in the auri plugin's "
+    "rules/manager.md, Research before a question reaches the user), then send the form again; it will not stop "
+    "twice."
 )
 QUESTIONS_CUT = "… {count} more questions cut"
 FINDINGS_CUT = "… {count} more findings cut"

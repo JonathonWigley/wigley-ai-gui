@@ -197,8 +197,8 @@ Critical path: 01 → 04 → 06 → 07 → 08 → 09
 - [x] [The role reaches the launch](04-role-launch.md) — after 01
 
 ### Wave 3
-- [ ] [start_session takes a role](05-start-session-role.md) — after 01, 04
-- [ ] [The manager tag is the row's role](06-manager-role-tag.md) — after 04
+- [x] [start_session takes a role](05-start-session-role.md) — after 01, 04
+- [x] [The manager tag is the row's role](06-manager-role-tag.md) — after 04
 
 ### Wave 4
 - [ ] [Manager rules pinned](07-manager-rules.md) — after 06
@@ -218,6 +218,8 @@ Review base: 08b4615fc
 - 01 · hard · 4997c3170 · Diff read; typecheck 0, lint 0, chat tests 2953/2953. Look signed off by the user with a change (name-only rows, Manager first); re-rendered at 2x (.drive/roles-look2/screenshots/role-step.png) and checked against the Project step. · concerns: Role mapped at the launch sites with ?? null; roles list by name (code-unit order), not default-first
 - 03 · standard · 1be275b74 (ai) · Live check 1 (cwd ai worktree): no pt-platform-skills, pf-data, pf-platform plugins, no claude.ai pf-data-mcp. Check 2 (--settings manager): no Artifact tool, seven connectors blocked, five skills absent (exit 1 was error_max_turns of the 1-turn probe). check_roles.py clean. · concerns: pt-platform-skills also loads as the org-synced copy pt-platform-skills@synced; both ids turned off
 - 04 · deep · 4583981f2 · Diff read: every Produces signature present (AgentStart.role, AdoptRequest.role, ChatSessionsDeps.roles, the five ChatMainExports members); typecheck 0, lint 0, 10 touched test files pass (1456). · concerns: readRunRecord returns the raw record (adoptedRecordOf uses run.role ?? null); start_session's launch calls sync chat.launch with no refresh (handed to 05); a missing role logs at every start of its row; resume role paths have no dedicated test
+- 05 · standard · e1bf7d2c0 · Diff read: role property, chooseRole validation, launch awaits refresh; wave typecheck 0, lint 0; start-session-tool tests 37/37. · concerns: StartSessionToolDeps.roles comment says default role first (stale since 01's by-name order); a call with a role refreshes the catalog twice
+- 06 · deep · 0f2228cc4 · Diff read: managers.role setting and createRoleNotes(deps) with changed/forget/dispose present; wave typecheck 0, lint 0; 4 test files 396 pass. · concerns: A connected (terminal) row can no longer be tagged manager (setRole ignores it); untag does nothing when chat.defaultRole equals managers.role; ManagersChannel.toggleManager comment in managers/contract.ts describes the old flip; role note carries no MessageNotice
 ### Contract changes
 ### Rulings
 - ai review base 2f88b9fd6; <ai> = /Users/jonathonwigley/Documents/.worktrees/ai-roles; app worktree /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-roles — main agent
@@ -227,5 +229,8 @@ Review base: 08b4615fc
 - Added pt-platform-skills@synced: false beside the planned @peoplefun-platform line: plugin P3 found only the marketplace copy · group 03
 - Channel start stays sync without refresh: the Role step's roles call refreshes just before it · group 04
 - ChatChannel.clear returns Promise<void> and chat-sessions gains roleSettingsChanged(), beyond the Produces list · group 04
+- StartSessionToolDeps gains roles() and launch returns Promise<string>; start.ts's start_session launch refreshes the catalog first (04's handover) · group 05
+- Role note goes into the running turn or at the next turn start via sendIntoTurnOrSend, never waking a resting row; forgotten on sessionCleared and close · group 06
+- managerControls.tagged runs on every real tag, not for a saved manager keeping its entry · group 06
 ### Review rounds
 ### Test gate

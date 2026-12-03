@@ -552,7 +552,7 @@ User-facing features, those other work builds on first.
   sender wording. Open: how the mark reaches the agent (the harness gets text only, so the agent may still need a
   short prefix the chat view hides), and how the chat layout draws it.
 - **Capture each user message to a manager into its intake ledger** — *needs a feature plan*: the manager writes
-  its `intake.jsonl` ledger through the `intake` command (`auri:managing-workers` § Intake), and a busy manager can
+  its `intake.jsonl` ledger through the `intake` command (the pinned manager rules § Intake, `agent-plugin/rules/manager.md`), and a busy manager can
   still skip the write. A hook that captures each user message to a manager, or reminds the manager when a turn added
   no item. The app reads the ledger as the manager pane's Initiatives section (plan-managers-gaps). Open: whether the
   hook writes items or only reminds.

@@ -113,7 +113,8 @@ Before a form goes out, search the research store for each question when the `re
 is not asked again. A `current` finding that answers a question of fact settles it: send it as a Decided notice with
 the finding's cite line instead. A finding that bears on a question without settling it, or bears on a design, scope
 or preference question, goes into the rationale as a cite line, with the recommendation moved toward it. The full
-per-item test is the `managing-workers` skill's Research before a question reaches the user.
+per-item test is § Research before a question reaches the user in the manager rules the app pins on manager
+sessions ([`../../rules/manager.md`](../../rules/manager.md)).
 
 ## Findings
 

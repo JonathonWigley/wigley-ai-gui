@@ -26,9 +26,14 @@ const UNLINKED: ManagersState = { managers: LINKED.managers, workers: {} };
 
 const ATTACHED: ManagersState = { ...UNLINKED, workers: { w: 'm' } };
 
-const DOCS_NOTE = workerNote({ title: 'Docs', rowId: 'm', rules: '' });
+const PINNED = 'Never close your own session.';
 
-const NEW_WORK_NOTE = workerNote({ title: 'New work', rowId: 'n', rules: '' });
+const DOCS_NOTE = workerNote({ title: 'Docs', rowId: 'm', rules: '' }, PINNED);
+
+const NEW_WORK_NOTE = workerNote(
+  { title: 'New work', rowId: 'n', rules: '' },
+  PINNED,
+);
 
 // A note, as [row id, text].
 type Note = [string, string];
@@ -78,6 +83,7 @@ function linkNotesOver(options: {
     state: options.state,
     turnRuns: (rowId) => options.running().includes(rowId),
     title: (rowId) => TITLES[rowId],
+    pinnedRules: () => PINNED,
     log: (line) => {
       lines.push(line);
     },
@@ -182,8 +188,8 @@ describe('createLinkNotes', () => {
       },
       running: ['w', 'v'],
       atOnce: [
-        ['w', workerNote({ title: 'Docs', rowId: 'm', rules: RULES })],
-        ['v', workerNote({ title: 'Docs', rowId: 'm', rules: RULES })],
+        ['w', workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, PINNED)],
+        ['v', workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, PINNED)],
       ],
     },
     {
@@ -206,8 +212,12 @@ describe('createLinkNotes', () => {
       },
       running: ['w', 'v'],
       intoTurn: ['refusesLate'],
-      atOnce: [['v', workerNote({ title: 'Docs', rowId: 'm', rules: RULES })]],
-      owed: [['w', workerNote({ title: 'Docs', rowId: 'm', rules: RULES })]],
+      atOnce: [
+        ['v', workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, PINNED)],
+      ],
+      owed: [
+        ['w', workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, PINNED)],
+      ],
     },
     {
       given: "a manager's answers switch flipped",

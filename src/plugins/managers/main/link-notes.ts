@@ -12,6 +12,8 @@ export interface LinkNotesDeps {
   turnRuns(rowId: string): boolean;
   // The row's title, asked before the change commits, so a manager that ends keeps its name.
   title(rowId: string): string;
+  // The app's pinned worker rules as last read, null when unread; the note carries them.
+  pinnedRules(): string | null;
   log: PluginLog;
 }
 
@@ -100,11 +102,10 @@ export function createLinkNotes(deps: LinkNotesDeps): {
     if (isToldAlready) {
       return null;
     }
-    return workerNote({
-      title: deps.title(managerId),
-      rowId: managerId,
-      rules: workerRules,
-    });
+    return workerNote(
+      { title: deps.title(managerId), rowId: managerId, rules: workerRules },
+      deps.pinnedRules(),
+    );
   };
 
   // Writes `text` into the worker's running turn; a turn that does not take it leaves the worker owed against `told`,

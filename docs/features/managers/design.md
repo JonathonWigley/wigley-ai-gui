@@ -35,7 +35,8 @@ Built. The `managers` plugin is `src/plugins/managers/`: its main part keeps the
 note and the exemptions, and its page part draws the Managers section, a manager session's hub sections, and runs
 the commands. The seams it uses are in
 sessions (nesting, folding, row tags, the presenter route and its hook points) and in forms (the review hold and the
-review tools). The skill is `agent-plugin/skills/managing-workers/SKILL.md`.
+review tools). The manager rules are `agent-plugin/rules/manager.md`, and a worker's rules are
+`agent-plugin/rules/worker-of-manager.md`; the app pins both (§ Roles and links, § Worker rules and manager posts).
 
 ## Roles and links
 
@@ -50,10 +51,15 @@ review tools). The skill is `agent-plugin/skills/managing-workers/SKILL.md`.
   turn starts, never by a message that wakes a resting row. The tag's note carries the role's rules, which the row's
   next process start pins; a change back before the note goes cancels it. A launch, the restore's reconcile, a
   setting change, a clear and a close owe no note.
+- **The manager rules are pinned**: a manager row carries `agent-plugin/rules/manager.md` at every process start, on
+  every harness, after its role's own rules (chat's row instructions), so they hold through `/clear` and compaction.
+  Main reads the file at start and again before each tag's note, which carries the text too; an edit reaches a
+  manager's next process start after either. An unreadable file is logged and leaves the rules out.
 - **Worker** is a row linked to one manager. A session a manager starts with `start_session` is linked at launch:
   chat's `LaunchRequest.startedBy` carries the caller's row id to the `sessionOpened` event, and the `managers` plugin
   links the new row when the starter is a manager. A row action attaches any other row to a manager, or detaches it.
-  A manager cannot be a worker, and a worker has one manager.
+  A manager cannot be a worker, and a worker has one manager: a session a manager starts with the manager role is
+  not linked, and carries no worker note.
 - **The link ends** at the close of either row (sessions' `closed` and `ended` events, `ended` being how a connected session's row goes, and chat's `sessionClosed`; the second event
   of one close finds nothing), and at the manager's untag. A worker whose link ends goes back to its project group,
   and its forms show in its own session again. A manager that ends toasts
@@ -125,7 +131,7 @@ has it, matched against the session titles of the manager's workers.
   tried again once a minute.
 - **Where they show**: the open count on the manager's Manager flow tag, and every initiative but the dropped ones in
   the Initiatives section of the manager session's hub (The manager's side pane). The sessions side bar shows none.
-- **What counts as one** is the manager's rule, in `auri:managing-workers` § Intake.
+- **What counts as one** is the manager's rule, in the pinned manager rules § Intake (`agent-plugin/rules/manager.md`).
 
 ## The Manager flow
 
@@ -183,7 +189,7 @@ other. They sit right after the workflow pane (order 21 and 22), before Skills a
 - **Hook points** (`src/contracts/presenter-route.ts`): `before-user` (a form reaches the presenter for review),
   `after-user` (the user's answers reach it) and `turn-end` (the owner's turn or process ended). Each hook adds one
   line to that point's message, in registration order. The `managers` route registers four: the answers switch's
-  state, then the pointer to `auri:managing-workers`, at `before-user`; the pointer and a check of the answers against
+  state, then the pointer to the pinned manager rules, at `before-user`; the pointer and a check of the answers against
   the user's earlier decisions at `after-user`; the pointer and the nudge command at `turn-end`. The pointer's text
   is `MANAGER_REVIEW_NOTE` (`src/plugins/managers/main/review-note.ts`); forms and the stop report only add each
   hook's line.
@@ -298,8 +304,9 @@ The user talks to the manager, and the manager speaks for its workers as extensi
 only the user and the manager: the user's messages and the manager's replies, with the manager's steps folded as in any
 chat. What the app sends the manager on its workers' behalf — chatroom wakes and posts, stop reports — still reaches
 the manager's agent as before, but is not drawn there. The user still sees that the manager works with its workers,
-through the manager's notifications, and never has to act on a worker directly. The manager's skill holds the other
-half: its replies carry outcomes and what the user owes (`auri:managing-workers` § Speaking for your workers).
+through the manager's notifications, and never has to act on a worker directly. The pinned manager rules hold the
+other half: its replies carry outcomes and what the user owes (`agent-plugin/rules/manager.md` § Speaking for your
+workers).
 
 - **Hiding**: the `managers` plugin tells chat, through `addNoticeHiding`, that every real manager row hides notices (the demo step's managers hide none). A
   row tagged a manager hides them from the tag on, and an untagged row draws them
@@ -331,9 +338,10 @@ close: it ends the link and queues the worker's retro. The skill's § Closing a 
 
 ## Worker rules and manager posts
 
-- **The worker note** names the worker's manager by title and row id and gives the worker its rules for forms, posts
-  and subagents. A worker carries it at every process start (chat's row instructions), so it holds through `/clear`
-  and compaction. The manager's own rules follow it, set with the `set_worker_rules` tool (the manager's main agent
+- **The worker note** names the worker's manager by title and row id, then carries the app's worker rules,
+  `agent-plugin/rules/worker-of-manager.md`, for forms, posts and subagents. A worker carries it at every process
+  start (chat's row instructions), so it holds through `/clear` and compaction. Main reads the file at start and
+  before each tag's note; an unreadable file is logged and leaves the rules out. The manager's own rules follow it, set with the `set_worker_rules` tool (the manager's main agent
   only, 6000 characters at most; an empty string clears them). The rules are kept with the manager in
   `managers.json`.
 - **A change reaches a worker once**: a new link or a changed rule sends the note at once, into the turn, to a worker

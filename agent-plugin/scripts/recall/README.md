@@ -20,7 +20,8 @@ recall off it prints nothing and runs no search. The rest of this file describes
 `hook.py` runs on `PreToolUse` for the `auri` server's `ask_round` tool (`hooks/hooks.json`). It searches the research
 store once per question in the form. When current findings match and this session has not been shown them yet, it
 denies the call once. The deny reason is short: one line naming what to do, then each matching question's number and title with its cite lines.
-The agent weighs them by the `managing-workers` skill's Research before a question reaches the user, revises the
+The agent weighs them by § Research before a question reaches the user in the pinned manager rules
+(`agent-plugin/rules/manager.md`), revises the
 form, and sends it again. The hook never denies one form twice.
 
 It runs in every session that loads the `auri` plugin, workers and managers alike, and in no subagent, since a

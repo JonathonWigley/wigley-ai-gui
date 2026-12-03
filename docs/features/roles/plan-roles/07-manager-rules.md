@@ -1,6 +1,6 @@
 # 07 — Manager rules pinned
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · moves the managers' procedure from an on-demand skill into pinned instructions, across the app plugin, the managers plugin and the `ai` repo's pointers
 Wave: 4 · Depends on: 06

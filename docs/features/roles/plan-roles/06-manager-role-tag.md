@@ -1,6 +1,6 @@
 # 06 — The manager tag is the row's role
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · the managers plugin's saved state, the row lifecycle and a message timed to turn starts, on code `managers-gaps` rewrote
 Wave: 3 · Depends on: 04
@@ -82,3 +82,5 @@ Done when:
 Commit: one commit for the group.
 
 ## Proof
+
+Commit 0f2228cc4 · proof: Diff read: managers.role setting and createRoleNotes(deps) with changed/forget/dispose present; wave typecheck 0, lint 0; 4 test files 396 pass. · concerns: A connected (terminal) row can no longer be tagged manager (setRole ignores it); untag does nothing when chat.defaultRole equals managers.role; ManagersChannel.toggleManager comment in managers/contract.ts describes the old flip; role note carries no MessageNotice
