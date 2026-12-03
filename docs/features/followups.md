@@ -1332,3 +1332,10 @@ because the earlier items rewrite many of these tests anyway.
   reminders) until the user's next message is resolved; the manager then asks whether it may move on, and the queue
   is released in order on the user's yes. Open: the hold's start and end, where the move-on ask lives (a skill rule
   or an app control), and what the user sees while held. Source: the forms-queue review, Q1.
+- **An approval in a manager's form does not reach the worker that makes the gated call** — *needs a look call*: the
+  user approved a gated action in a manager's form (its choice tagged `approves`, `approval_posted` true), the manager
+  relayed it to the worker with `chat.sendTo`, and the worker's auto-mode classifier still blocked the call, since the
+  relay is an agent's message, not the user's. The user had to approve a second time in the worker's own form: "i
+  shouldn't need to approve when i specifically asked for this/confirmed i." Fix: the approval reaches the worker
+  session that makes the call as the user's own message, either by the app posting the `Approved in form:` line into
+  that worker's turn, or by the manager's form naming the worker row the approval is for. Source: intake I61.
