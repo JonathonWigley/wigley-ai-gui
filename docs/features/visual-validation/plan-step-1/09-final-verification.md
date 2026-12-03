@@ -16,7 +16,7 @@ and a lint rule teammates see). Each check runs a real command; none needs the a
    - `part1-render-overlay-every-slot.png` alone → denied by the reference gate
    - the same render with `![Reference: Home](…/part1-ref-sled-surfers-home.png)` → passes the gate; record which
      image checks fire, if any
-   - a crop of the render made by check 4 → passes
+   - a crop of the render, made with `capture.py crop` as in check 4 (run that crop first) → passes
    An uncropped or blank verdict on a real render that a person would call fine is a threshold to fix before
    landing.
 2. **Timing** (low-confidence): the same run as check 1 with five images finishes the look checks inside the
@@ -25,9 +25,11 @@ and a lint rule teammates see). Each check runs a real command; none needs the a
    prints the steering text; without the variable it prints nothing.
 4. **Crop** (expected): `capture.py crop part1-render-overlay-every-slot.png --rect <a region> --scale 2 --out <scratch>/crop.png`
    writes a PNG of twice the rect's size; open it and see the region.
-5. **Verdict record** (expected): `record.py verdict` twice for one worker and look, with `--store` in the scratchpad,
-   prints attempt 1 then attempt 2; `record.py report --rounds ~/.agents/wigley-forms/rounds` with a store line for
-   round `1796321039-a0f8c92e` and look `Overlay look` prints `user rejected`.
+5. **Verdict record** (expected). With `S=<scratch>/verdicts.jsonl`:
+   - `record.py verdict --round 1796321039-a0f8c92e --worker W --look "Overlay look" --verdict pass --regions x --store "$S"`
+     prints attempt 1; the same command again prints attempt 2.
+   - `record.py report --store "$S" --rounds ~/.agents/wigley-forms/rounds` prints one row ending
+     `critic pass · user rejected`, and the total line `agreed 0 of 1 answered · open 0 · reviewer 0 · skipped lines 0`.
 6. **widget-overlap on shipped UI** (low-confidence: noise on layouts that overlap on purpose). In the leased clone,
    run `pf.ui render` on three prefabs under `NewGamesPrototypes/Assets/_NewGamesCommon` that hold buttons (found with
    `git grep -l m_OnClick -- '*.prefab'`). Open each `.lint.png`, and list each `widget-overlap` finding with whether

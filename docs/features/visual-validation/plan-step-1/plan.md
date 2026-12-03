@@ -109,21 +109,23 @@ wigley-ai-gui (branch `plan/visual-validation`):
   `agent-plugin/scripts/precompact/tests/test_hook.py` (02)
 - create `agent-plugin/scripts/look-critic/record.py`, `agent-plugin/scripts/look-critic/tests/__init__.py`,
   `agent-plugin/scripts/look-critic/tests/test_record.py` (03)
-- modify `src/plugins/managers/main/worker-note.ts` and the tests that pin its first rule line (04)
+- modify `src/plugins/managers/main/worker-note.ts`, test `src/plugins/managers/main/worker-note.test.ts` (04)
+- test `src/shared/agent-plugin.test.ts` (02 adds the PreCompact row; 06 sets the ask_round row's timeout)
 - modify `README.md` (06: the ask_round row's text), `CHANGELOG.md` (08)
 
 ai (branch `plan/visual-validation`):
 
 - modify `wigley-ai-marketplace/plugins/wigley/skills/unity-playtest/capture.py`,
-  `.../unity-playtest/capturelib/media.py`, `.../unity-playtest/tests/test_capture.py`, both wigley plugin
-  manifests (05)
+  `.../unity-playtest/capturelib/media.py`, `.../unity-playtest/capturelib/commands.py`,
+  `.../unity-playtest/tests/test_capture.py`, both wigley plugin manifests (05)
 
 new-games-prototypes (`main`, under a pool lease):
 
 - create `NewGamesPrototypes/Packages/com.peoplefun.unity-agent-tools/Editor/UiLint/Rules/WidgetOverlapRule.cs` and its
   `.meta` (Unity CLI)
-- modify `.../Editor/UiLint/UiLintRuleIds.cs`, `.../Editor/Tests/UiLintGeometryRuleTests.cs`, `.../CHANGELOG.md`,
-  `.../package.json` (07)
+- modify `.../Editor/UiLint/UiLintRuleIds.cs`, `.../Editor/UiLint/UiLint.cs`, `.../Editor/UiLint/UiLintGeometry.cs`,
+  `.../Editor/Tests/UiLintGeometryRuleTests.cs`, `.../CHANGELOG.md`, `.../package.json` (07)
+- modify `.agents/skills/prefab-authoring/SKILL.md`, `.agents/skills/playtesting/reference.md` (07)
 
 Shared names: `looks.denial(hook_input: dict, state_dir: Path | None, budget_seconds: float, clock, thumbnail) -> str | None`
 (01 produces, 06 consumes).
@@ -141,10 +143,10 @@ Critical path: 01 → 06 → 08
 - [ ] [Critic verdict record](03-verdict-record.md)
 - [ ] [Worker note line](04-worker-note.md)
 - [ ] [capture.py crop](05-capture-crop.md)
+- [ ] [widget-overlap lint rule](07-widget-overlap-rule.md)
 
 ### Wave 2
 - [ ] [Wire the look checks into the ask_round hook](06-hook-wiring.md) — after 01, 02
-- [ ] [widget-overlap lint rule](07-widget-overlap-rule.md)
 
 ### Wave 3
 - [ ] [Doc re-read and changelog](08-doc-re-read.md) — after 01–07

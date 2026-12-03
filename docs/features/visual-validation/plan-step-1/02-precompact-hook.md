@@ -6,7 +6,7 @@ Rung: standard · follows the hook pattern of `agent-plugin/scripts/ask-user-que
 Wave: 1 · Depends on: none
 Plan: [plan.md](plan.md)
 
-Files:     create `agent-plugin/scripts/precompact/hook.py` · create `agent-plugin/scripts/precompact/tests/__init__.py` · test `agent-plugin/scripts/precompact/tests/test_hook.py` · modify `agent-plugin/hooks/hooks.json`
+Files:     create `agent-plugin/scripts/precompact/hook.py` · create `agent-plugin/scripts/precompact/tests/__init__.py` · test `agent-plugin/scripts/precompact/tests/test_hook.py` · modify `agent-plugin/hooks/hooks.json` · test `src/shared/agent-plugin.test.ts`
 Consumes:  nothing
 Produces:  a `PreCompact` entry in `agent-plugin/hooks/hooks.json`; `main(stdin, stdout, env) -> int` in `agent-plugin/scripts/precompact/hook.py`
 
@@ -20,7 +20,7 @@ the summary keeps the state a manager or a worker needs after the compaction (R3
 - Otherwise print nothing and return 0.
 - Read stdin and ignore it, so the pipe never blocks. Any exception prints to stderr and returns 0.
 
-The text, verbatim:
+The text, verbatim, written as one string with one trailing newline (a module constant `STEERING_TEXT`):
 
 ```text
 Keep these in the summary, with every id and path exactly as written:
@@ -37,15 +37,23 @@ Keep these in the summary, with every id and path exactly as written:
   ask-user-question entry.
 - The hook never blocks a compaction: it never exits 2 and prints no JSON.
 - `README.md` already holds the PreCompact row (docs written ahead); this task does not edit it.
+- `src/shared/agent-plugin.test.ts` (`agentPluginHooks_CommandsNameExistingScripts`) pins every hooks.json entry in
+  `HOOK_ROWS` and asserts the count. Add the row `{event: 'PreCompact', matcher: undefined, script:
+  'scripts/precompact/hook.py', mode: '', timeout: 5}`. At plan time `HOOK_ROWS` held 6 rows and hooks.json 7: the
+  checklist `bash` PreToolUse entry (`matcher: 'Bash'`, mode `bash`, timeout 5) had no row. When the base still lacks
+  it, add that row too (measured at plan time, re-verify).
 
 ## Tests
 
-`test_hook.py`, one table test `test_prints_steering_only_in_an_app_session`: `WIGLEY_SESSION_ROW` set → the output
-starts with `Keep these in the summary` and holds `intake id` and `round id`; unset → empty output; set to `""` →
-empty output. Every row returns 0.
+`test_hook.py`, one table test `test_prints_steering_only_in_an_app_session`. Every row returns 0.
+
+- `WIGLEY_SESSION_ROW` set → the whole output equals `STEERING_TEXT`
+- unset → empty output
+- set to `""` → empty output
+- set, with a stdin object whose `read` raises → empty output, and stderr is not empty
 
 Done when: the test passes under `(cd agent-plugin/scripts/precompact && python3 -m unittest discover -s tests)`, and
-`npm test -- scripts/readme-coverage.test.mts` passes.
+`npm test -- scripts/readme-coverage.test.mts src/shared/agent-plugin.test.ts` passes.
 Commit: one commit for the group.
 
 ## Proof

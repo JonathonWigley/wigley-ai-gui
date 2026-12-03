@@ -27,15 +27,21 @@ A stdlib Python 3.9+ script with two subcommands (argparse). Both take `--store 
 **`report`**
 
 - Reads every store line. A line that is not valid JSON is skipped and counted.
-- For each line, reads `<rounds>/<round>.json` and classifies the user's answer to the item:
+- When several lines share one `round` and one `look`, only the last of them is reported. A send-back makes a new
+  round, so each attempt normally has its own round id.
+- For each reported line, reads `<rounds>/<round>.json` and classifies the user's answer to the item:
   - The item is the question in `args.questions` whose `title` equals the line's `look`. The answer is the entry in
     `body.answers` whose `index` equals that question's 1-based position. `index` and `choice` are 1-based in the
     saved file; `choice` 0 means no choice picked (contract: `KindDraftCodec` in `src/plugins/forms/contract.ts`).
-  - `open`: no round file, no `body`, no such question, or no such answer.
-  - `reviewer`: the round's `answered_by` is `reviewer` (the manager's answer, never the user's).
-  - `approved`: `choice` ≥ 1 and the chosen choice's text does not start with `Send back` (case-insensitive).
-  - `rejected`: any other answered state: `choice` 0, or a chosen text that starts with `Send back`, or a non-empty
-    `sent_back` list on the round.
+  - Apply the classes in this order; the first that matches wins:
+    1. `open`: no round file, a round file that is not valid JSON, an `outcome` other than `submitted` (`open` and
+       `cancelled` rounds carry draft bodies), no `body`, no such question, no such answer, or an answer with
+       `not_applicable` true.
+    2. `reviewer`: the round's `answered_by` is `reviewer`, or `auto_answered` is true (the manager's or the app's
+       answer, never the user's).
+    3. `rejected`: a non-empty `sent_back` list on the round, `choice` 0, or a chosen text that starts with
+       `Send back` (case-insensitive).
+    4. `approved`: every other answer.
 - Prints one line per verdict: `<round> · <worker> · <look> · critic <verdict> · user <class>`, then a total line:
   `agreed <a> of <n> answered · open <o> · reviewer <r> · skipped lines <s>`. `answered` counts `approved` and
   `rejected` rows. A row agrees when the critic said `pass` and the user `approved`, or `fail` and `rejected`.
@@ -47,6 +53,8 @@ A stdlib Python 3.9+ script with two subcommands (argparse). Both take `--store 
 - `report` reads round files only; it never writes them.
 - The real saved round `~/.agents/wigley-forms/rounds/1796321039-a0f8c92e.json` has the shape this task reads: its one
   question's answer is `{"index": 1, "choice": 0, "notes": "this is a mess, …"}` and `answered_by` is `user`.
+- Most saved rounds have no `answered_by` key. A missing key is not `reviewer`.
+- `--store` and `--rounds` expand a leading `~`.
 
 ## Tests
 
@@ -54,11 +62,26 @@ A stdlib Python 3.9+ script with two subcommands (argparse). Both take `--store 
 
 - `test_verdict_counts_attempts`: three `verdict` calls, two for worker A look X and one for worker A look Y, print
   attempt 1, attempt 2 and attempt 1, and the store holds three lines.
-- `test_report_classifies_answers`, one table: an answer with a plain choice → approved; a choice whose text is
-  `Send back: render again` → rejected; `choice` 0 with notes → rejected; a round with `sent_back` non-empty →
-  rejected; `answered_by` `reviewer` → reviewer; no round file → open; a question title that does not match → open.
-- `test_report_agreement_total`: a pass that was approved and a fail that was approved print `agreed 1 of 2 answered`.
+- `test_report_classifies_answers`, one table. Each row asserts the whole printed row line
+  (`<round> · <worker> · <look> · critic <verdict> · user <class>`). All rows have `outcome` `submitted` unless named.
+  - a plain choice → approved
+  - a choice whose text is `Send back: render again` → rejected
+  - `choice` 0 with notes → rejected
+  - `sent_back` non-empty → rejected
+  - `answered_by` `reviewer` with `sent_back` non-empty → reviewer
+  - `auto_answered` true → reviewer
+  - outcome `open` with a draft body → open
+  - outcome `cancelled` with a draft body → open
+  - an answer with `not_applicable` true → open
+  - no round file → open
+  - a round file that is not valid JSON → open
+  - a question title that does not match → open
+- `test_report_agreement_total`: rows for a pass that was approved, a fail that was approved, one open and one
+  reviewer print `agreed 1 of 2 answered · open 1 · reviewer 1 · skipped lines 0`.
+- `test_report_last_line_per_round`: a fail then a pass for one round and look report one row, `critic pass`.
 - `test_report_skips_bad_lines`: a store with one broken line prints `skipped lines 1`.
+- `test_report_missing_store`: prints `agreed 0 of 0 answered · open 0 · reviewer 0 · skipped lines 0` and exits 0.
+- `test_verdict_rejects_other_values`: `--verdict maybe` exits 2.
 
 Done when: the tests pass under `(cd agent-plugin/scripts/look-critic && python3 -m unittest discover -s tests)`.
 Commit: one commit for the group.

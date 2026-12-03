@@ -6,7 +6,7 @@ Rung: standard · a copy change in `src/plugins/managers/main/worker-note.ts` wi
 Wave: 1 · Depends on: none
 Plan: [plan.md](plan.md)
 
-Files:     modify `src/plugins/managers/main/worker-note.ts` · test `src/plugins/managers/main/worker-note.test.ts` · test `src/plugins/managers/main/start.test.ts` · test `src/plugins/managers/main/link-notes.test.ts`
+Files:     modify `src/plugins/managers/main/worker-note.ts` · test `src/plugins/managers/main/worker-note.test.ts`
 Consumes:  nothing
 Produces:  nothing another task consumes
 
@@ -25,12 +25,13 @@ This matches `auri:managing-workers` § Working for a manager (docs written ahea
 ## Decisions
 
 - Change only this line. The other note lines stay as they are.
-- Every test that pins the old text gets the new text. Find them with
-  `grep -rn "send them back" src` (three test files matched at plan time; re-verify).
+- At plan time no test pins this line: `start.test.ts` and `link-notes.test.ts` build their expectations by calling
+  `workerNote(...)`, and `worker-note.test.ts` asserts other lines.
 
 ## Tests
 
-The existing tests that assert the note's text, with their expected text updated. No new test.
+In `worker-note.test.ts`, one new test: the note contains the new line verbatim (`toContain`), and does not contain
+`send them back`. The break it catches: a later edit puts the untrue claim back.
 
 Done when: `npm test -- src/plugins/managers` passes and `grep -rn "send them back" src agent-plugin` prints nothing.
 Commit: one commit for the group.

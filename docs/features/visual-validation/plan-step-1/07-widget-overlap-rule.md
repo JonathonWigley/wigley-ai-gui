@@ -3,7 +3,7 @@
 Status: not started
 Type: Task
 Rung: hard · new pairwise geometry in a per-element rule framework, with dedup across a pair
-Wave: 2 · Depends on: none (Unity phase: it needs the editor for its `.meta` and its test run)
+Wave: 1 · Depends on: none (Unity phase: it needs the editor for its `.meta` and its test run; the pending answer is a precondition)
 Plan: [plan.md](plan.md)
 
 **Pending.** The rule's shape and the version part are the assumed picks (Work Harness question 5043: Q1 option 1,
@@ -14,8 +14,8 @@ Repo: new-games-prototypes, branch `main`, worked in the pool clone a `unity-poo
 (`~/.agents/AGENTS.local.md` § Projects). Commit on `main`, and do not push. `PKG` below is
 `NewGamesPrototypes/Packages/com.peoplefun.unity-agent-tools`.
 
-Files (new-games-prototypes):  create `PKG/Editor/UiLint/Rules/WidgetOverlapRule.cs` and its `.meta` (Unity CLI only) · modify `PKG/Editor/UiLint/UiLintRuleIds.cs` · test `PKG/Editor/Tests/UiLintGeometryRuleTests.cs` · modify `PKG/CHANGELOG.md` · modify `PKG/package.json`
-Consumes:  nothing from this plan. From the tree: `IUiLintRule` (`Id`, `Check(RectTransform, UiLintContext, ICollection<UiFinding>)`), `UiLintGeometry.ScreenRect`, `UiLintGeometry.IsClipped`, `UiLintGeometry.PathOf`, `UiLintRoles.IsContent`, `UiFinding`, `UiSeverity`.
+Files (new-games-prototypes):  create `PKG/Editor/UiLint/Rules/WidgetOverlapRule.cs` and its `.meta` (Unity CLI only) · modify `PKG/Editor/UiLint/UiLintRuleIds.cs` · modify `PKG/Editor/UiLint/UiLint.cs` · modify `PKG/Editor/UiLint/UiLintGeometry.cs` · test `PKG/Editor/Tests/UiLintGeometryRuleTests.cs` · modify `PKG/CHANGELOG.md` · modify `PKG/package.json` · modify `.agents/skills/prefab-authoring/SKILL.md` · modify `.agents/skills/playtesting/reference.md`
+Consumes:  nothing from this plan. From the tree: `IUiLintRule` (`Id`, `Check(RectTransform, UiLintContext, ICollection<UiFinding>)`), `UiLintGeometry.ScreenRect`, `UiLintGeometry.IsClipped`, `UiLintRoles.IsContent`, `UiFinding`, `UiSeverity`, and `UiLint.EffectiveAlpha` (private static at plan time; this task moves it).
 Produces:  `UiLintRuleIds.WidgetOverlap = "widget-overlap"` and `WidgetOverlapRule : IUiLintRule` in `PeopleFun.AgentTools`
 
 ## What it does
@@ -25,12 +25,13 @@ The rule flags two content widgets drawn over each other: the collision the R33 
 For the checked `element`:
 
 1. Skip it unless `UiLintRoles.IsContent(element)` and it is not clipped, the same entry test as
-   `OutsideParentRule`.
+   `OutsideParentRule`. Skip it too when one of its ancestors is content: a button's label never reports, so one
+   collision gives one finding, on the outer widget.
 2. Its canvas is `element.GetComponentInParent<Canvas>()`. The candidates are the active `RectTransform`s under that
    canvas (`canvas.GetComponentsInChildren<RectTransform>(false)`) that:
    - have the same nearest `Canvas` as `element`
-   - pass the same content and clip test
-   - have an effective alpha above 0 (the `CanvasGroup` product `UiLint.Run` already uses to skip elements)
+   - pass the same entry test as step 1 (content, not clipped, no content ancestor)
+   - have `UiLintGeometry.EffectiveAlpha(candidate) > 0`, the test `UiLint.Run` uses to skip elements
    - are neither an ancestor nor a descendant of `element`
 3. `element` is drawn on top of a candidate when it comes later in that `GetComponentsInChildren` order (the draw
    order of one canvas). The rule checks only candidates that come **before** `element`, so each pair is reported
@@ -39,11 +40,17 @@ For the checked `element`:
    height are more than 2 px (`OverlapTolerancePx = 2f`, the tolerance `UiLintOvershoot` uses).
 5. Among the overlaps that count, take the largest by area. Add one finding: `Rule` the id, `Severity` Warn,
    `ScreenRect` the intersection rect, `Message`
-   `overlaps <other path> by <w>x<h> px`, where `<other path>` is `UiLintGeometry.PathOf(other, other.root)` and `w`, `h`
-   are rounded to whole pixels.
+   `overlaps '<other name>' by <w>x<h> px`, where `<other name>` is `other.name` (the form `OutsideParentRule` uses:
+   a rule never sees the lint root, so a path would start from a different base than the finding's own `Path`) and
+   `w`, `h` are rounded to whole pixels.
 
 ## Decisions
 
+- Move `UiLint.EffectiveAlpha` to `UiLintGeometry` as `public static float EffectiveAlpha(Transform)`, unchanged, and
+  make `UiLint.Run` call it there. The rule then skips exactly what `Run` skips, from one source.
+- In the consuming repo, `.agents/skills/prefab-authoring/SKILL.md` and `.agents/skills/playtesting/reference.md` say
+  every other rule still runs below a mask (measured at plan time, re-verify). Add to each: `widget-overlap` also
+  skips clipped elements.
 - Pairs across two canvases are not compared. A nested canvas with its own sorting draws in an order this rule does
   not model, and `UiLint.Run` already skips an element covered by a higher canvas.
 - The finding's rect is the overlap, so the `.lint.png` box shows where the collision is.
@@ -66,7 +73,7 @@ One parameterised test in `UiLintGeometryRuleTests`, in the shape of
 
 | TestName | Setup | Checked element | Expected |
 |---|---|---|---|
-| `…_ButtonsOverlap10px_WarnsOnTheLaterOne` | button A at 100,100,200,80; button B at 280,100,200,80 | B | Warn, message names A |
+| `…_ButtonsOverlap20px_WarnsOnTheLaterOne` | button A at 100,100,200,80; button B at 280,100,200,80 | B | Warn; message contains `'A' by 20x80 px`; `ScreenRect` is the 20x80 intersection |
 | `…_EarlierOfThePair_ReportsNothing` | the same two buttons | A | Nothing |
 | `…_Touching2px_ReportsNothing` | A at 100,100,200,80; B at 298,100,200,80 | B | Nothing |
 | `…_LabelInsideItsButton_ReportsNothing` | a label child of button A, filling it | the label | Nothing |
@@ -74,6 +81,13 @@ One parameterised test in `UiLintGeometryRuleTests`, in the shape of
 | `…_ImageUnderAButton_ReportsNothing` | an image (no text, not a button) at 100,100,400,200; a button after it inside that area | the button | Nothing |
 | `…_ClippedUnderAMask_ReportsNothing` | the overlapping B inside a `RectMask2D` parent | B | Nothing |
 | `…_ViaRun_Warns` | the first row's setup through `UiLint.Run` (`viaRun: true`) | B | Warn |
+| `…_LabelOfTheTopButton_ReportsNothing` | the first row's buttons, B with a label child over the overlap | B's label | Nothing |
+| `…_VerticalTouching2px_ReportsNothing` | A at 100,100,200,80; B at 100,178,200,80 | B | Nothing |
+| `…_ClippedCandidate_ReportsNothing` | A inside a `RectMask2D` parent; B after it, overlapping | B | Nothing |
+| `…_CandidateAtAlpha0_ReportsNothing` | A under a `CanvasGroup` with alpha 0; B overlapping | B | Nothing |
+| `…_NestedCanvasPair_ReportsNothing` | A under a nested `Canvas`; B on the root canvas, overlapping | B | Nothing |
+| `…_NonInteractableButton_ReportsNothing` | A not interactable (not content); B overlapping | B | Nothing |
+| `…_LargestOfTwoOverlaps_NamesTheLarger` | A at 100,100,200,80; C at 100,190,200,40; B at 280,100,200,150 | B | Warn; message names A by 20x80, not C (20x40) |
 
 Run: `PKG/Tools~/pf-run-tests UiLintGeometryRuleTests` (the package's one sanctioned runner). Never run the whole
 `PhysicsFunCore.Sim.Tests` assembly.
