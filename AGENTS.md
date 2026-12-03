@@ -685,13 +685,13 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  page/ (Chatroom mode and the layout preview; it draws nothing on session rows),
                  layouts/ (its Layout contract and `default` layout); `docs/features/chatroom/design.md`
   managers/      manifest.ts (the `managers.toggleManager`, `managers.attach` and `managers.toggleAnswers` commands,
-                 keys `<Leader>bm`, `<Leader>ba` and `<Leader>bf`, the page commands `managers.toggleHubFold` (the parked or done initiatives fold) and `managers.showAllWorkerChat` (every held message of the Worker chat), which act on their run's target, else the focused pane's session, and the `layout`, `model` and `effort` settings),
+                 keys `<Leader>bm`, `<Leader>ba` and `<Leader>bf`, the page commands `managers.toggleHubFold` (the Parked initiatives fold) and `managers.showAllWorkerChat` (every held message of the Worker chat), which act on their run's target, else the focused pane's session, and the `layout`, `model` and `effort` settings),
                  contract.ts (`ManagersState`: each manager with its Answers forms switch and worker rules, each
                  worker's manager; the `managers.state` slot; `Initiative` and the `managers.initiatives` slot; `ManagerNotification` and the `managers.notifications` slot; the
                  `released` event and `ManagersChannel`), main/ (the initiatives reader (`intake-state.ts`: the pure parse of
                  `intake ledgers --json` and `intake show --json`; `initiatives-watch.ts`: runs them and watches the ledgers,
                  read only, as unity-pool's pool watch; the ledger keyed to the manager row by session title), the
-                 Manager flow set on each manager row through workflow's `setBase` (`manager-flow.ts`: its stage and open count; main reads each manager row's top activity from `sessions.activity` for the stage's Waiting on you), the
+                 Manager flow set on each manager row through workflow's `setBase` (`manager-flow.ts`: its stage and need-you count; main reads each manager row's top activity from `sessions.activity` for the stage's Waiting on you), the
                  roles and links in `managers.json` (`managers-state.ts`, `managers-store.ts`), a launch's
                  `startedBy` linking the new row as its starter's worker, the end of a link at the close of either
                  row, the presenter route that sends a worker's forms to its running manager for review, with its
@@ -713,8 +713,8 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  connected workers attached; `managers.setRules`, a manager's worker rules set as `set_worker_rules` does), page/ (the Managers section at the top of the side bar, each worker nested
                  under its manager on a slim row with its worker line (`worker-line.ts`), each manager row drawn brief
                  (`briefTopRows`: a high-level card) with its card line part `managers.cardLine` (`card-line.ts`: its
-                 state and open count), a manager session's hub sections through chat's `addSidePart`
-                 (`hub-sections.ts`: Initiatives, each open ask with its workers from `initiatives-model.ts`, and
+                 state and need-you count), a manager session's hub sections through chat's `addSidePart`
+                 (`hub-sections.ts`: Initiatives, the asks that need the user grouped by what they wait on, each with its workers, and a Parked fold, from `initiatives-model.ts`, and
                  Worker chat, the manager's notifications as a running conversation from `worker-chat-model.ts`, folded
                  by default), the `Answers forms` tag in the hub header through chat's `setHeaderTag`, the `at manager` row activity, the
                  commands and the manager picker, the toast of a manager's end, the demo step), layouts/ (its Layout
@@ -983,7 +983,7 @@ old path for one release, a script that exits 0 and prints nothing, and the next
 - **A session part** (`SessionPart`) is what a plugin draws for every session on a sessions surface: sessions hands
   it a wrapper and the session id, and the part draws through its own plugin's layout. It has the same shape as forms'
   `addCardPart`. A **row part** draws under every session row in the side bar, through the `sessions` page export
-  `addRowPart`; the agent-lines plugin's working line, workflow's chip (the level badge, the stage tag, and the `No workflow`, `Working` and `Headless` tags), chat's run time and profile, usage's context meter and cache mark, managers' card line (a manager card's state and open count, brief only), unity-pool's clone badge, and the round status that forms and primer draw (`forms.status`, `primer.status`) are among them. A row part's optional `tooltip` joins the row's tooltip. A **bar part** draws in every session's tab
+  `addRowPart`; the agent-lines plugin's working line, workflow's chip (the level badge, the stage tag, and the `No workflow`, `Working` and `Headless` tags), chat's run time and profile, usage's context meter and cache mark, managers' card line (a manager card's state and need-you count, brief only), unity-pool's clone badge, and the round status that forms and primer draw (`forms.status`, `primer.status`) are among them. A row part's optional `tooltip` joins the row's tooltip. A **bar part** draws in every session's tab
   bar, which moves with its session between panes, through `addBarPart`; the usage-tab-line plugin's per-session line
   is one.
   Information about one session goes in a session part, not on a shared bar.

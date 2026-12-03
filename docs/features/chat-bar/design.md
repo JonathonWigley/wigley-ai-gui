@@ -92,7 +92,7 @@ The sidebar's working line (shown while a session runs a subagent or task) and t
       ▾ Main agent   2:05     chat: the activity dock
       ▾ Live  Game View · game   live-view: the Unity Game View the agent streams (`live-view/design.md`)
       ▾ Plan         5/7      workflow: the side pane (`workflow/design.md` § Where it draws); Checklist for Small and Medium
-      ▾ Initiatives  4 open   managers: a manager's open asks and their workers, on a manager's session only
+      ▾ Initiatives  2 need you   managers: the asks that wait on the user, grouped, with their workers, on a manager's session only
       ▸ Worker chat  1 not taken in   managers: what reached a manager as a chat, folded by default, on a manager's session only
       ▾ Skills       4        agent-skills: each skill the main agent started (off by default)
       ▾ Context  128k · 13%   context-sources: where the main agent's context comes from (off by default)

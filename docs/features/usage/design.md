@@ -98,7 +98,7 @@ profile's `settings.json`, which is why the configured limit is read there.
  usage page ──▶ status bar line (the shown session's profile's plan rows)
             ──▶ chat.addComposerPart: each Chat session's context line (context bar and cache countdown) above its box
             ──▶ chat.addStatusPart: each Chat session's spend in its status line
-            ──▶ sessions.addRowPart (usage.rowLine): each session's context meter and used tokens under its side-bar row (no briefBuild, so not on a manager's card)
+            ──▶ sessions.addRowPart (usage.rowLine): each session's context meter and used tokens under its side-bar row (drawn on no brief row, so not on a manager's card)
             ──▶ sessions.addRowPart (usage.rowCache): each session's cache mark, warm or cold, under its side-bar row
  usage-tab-line page (optional) ──▶ sessions.addBarPart: the whole session line (context, cache and spend) in each session's tab bar
             ──▶ right bar details (every profile, the shown session)   toggled by Space v u

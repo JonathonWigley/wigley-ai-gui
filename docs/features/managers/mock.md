@@ -2,15 +2,14 @@
 
 Worker rows revised on 2026-12-01 after the first render (Harness 3588): slim rows. Revised on 2026-12-02 (managers-gaps):
 the manager card is high level, and a worker's line drops its project and gains its workflow chip. Revised on
-2026-12-03 (option B): the manager card is three rows, title, card line, context, with no Manager flow chip.
+2026-12-03 (option B): the manager card has no Manager flow chip. Revised again on 2026-12-03 (I64, I68): the card drops its context line, so it is two rows, title and card line, and the line counts the initiatives that need the user (`2 need you`).
 
 Approved by the user on 2026-12-01 and 2026-12-02. Sample data; counts and states are illustrative. The mock is html in the app's theme variables; a text form follows it.
 
 ```
 MANAGERS
 ▾ Auri Build Master                       [Needs you]
-  3 open
-  279k
+  2 need you
   │ ● Auri 1.1 Remove TUI                 L Make 4/9
   │   12m 04s · 126k · Opus · High
   │ ● Auri 1.6 Transport       S Review  [Needs you]
@@ -18,8 +17,7 @@ MANAGERS
   │ ○ ACP Adapter                         M Interview
   │   idle · 40k · Sonnet · Medium
 ▸ Agent Docs Audit
-  working · 2 open
-  96k
+  working · 1 need you
 RECENT
 Wigley AI Dev 1
   Factory Tab Make Run
@@ -27,10 +25,10 @@ Wigley AI Dev 1
 ```
 
 - The Managers section sits above Favorites and Recent, with the same section label style.
-- A manager row is a high-level card of three rows: a fold chevron and the title at full width, with a solid Needs you
-  Tag at the end only when one applies; a quiet `text-12` `fg-tertiary` line with its state (`working`, `reviewing a
+- A manager row is a high-level card of two rows: a fold chevron and the title at full width, with a solid Needs you
+  Tag at the end only when one applies; a quiet `text-12` `fg-tertiary` line with its state (`compacting`, `working`, `reviewing a
   worker's form`, `idle`, or `error` in `status-error`) and ` · N need you`, the state left out while Needs you shows and
-  the line absent when empty; and its context line. Nothing else: no Manager flow chip, run time, profile, worker
+  the line absent when empty. Nothing else: no Manager flow chip, context meter, run time, profile, worker
   counts, `Manager` tag, initiatives, or tag for a size run the manager runs. Its initiatives and worker chat show in
   the manager session's own side pane (design.md § The manager's side pane).
 - Workers draw slim, indented under the manager behind a vertical rule, newest first: no card, a status dot in the
@@ -63,13 +61,13 @@ body{margin:0;background:transparent;color:var(--wg-fg);font-family:var(--wg-fon
 .chev{color:var(--wg-fg-tertiary);margin-right:4px}
 </style></head><body><div class="bar">
 <div class="sec">Managers</div>
-<div class="row"><div class="l1"><span class="t"><span class="chev">▾</span>Auri Build Master</span><span class="tag n">Needs you</span></div><div class="foot">3 open</div><div class="foot">279k</div></div>
+<div class="row"><div class="l1"><span class="t"><span class="chev">▾</span>Auri Build Master</span><span class="tag n">Needs you</span></div><div class="foot">2 need you</div></div>
 <div class="kids">
 <div class="wrow"><div class="l1"><span class="t"><span class="dot run"></span>Auri 1.1 Remove TUI</span><span class="chip"><span class="badge">L</span> Make 4/9</span></div><div class="wline">12m 04s · 126k · Opus · High</div></div>
 <div class="wrow"><div class="l1"><span class="t"><span class="dot att"></span>Auri 1.6 Transport</span><span class="chip"><span class="badge">S</span> Review</span><span class="tag n">Needs you</span></div><div class="wline">idle · 84k · Opus · High</div></div>
 <div class="wrow"><div class="l1"><span class="t"><span class="dot idle"></span>ACP Adapter</span><span class="chip"><span class="badge">M</span> Interview</span></div><div class="wline">idle · 40k · Sonnet · Medium</div></div>
 </div>
-<div class="row"><div class="l1"><span class="t"><span class="chev">▸</span>Agent Docs Audit</span></div><div class="foot">working · 2 open</div><div class="foot">96k</div></div>
+<div class="row"><div class="l1"><span class="t"><span class="chev">▸</span>Agent Docs Audit</span></div><div class="foot">working · 1 need you</div></div>
 <div class="sec">Recent</div>
 <div class="grp"><b>Wigley AI Dev</b> 1</div>
 <div class="row"><div class="l1"><span class="t">Factory Tab Make Run</span></div><div class="foot">idle</div></div>

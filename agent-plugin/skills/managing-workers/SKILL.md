@@ -119,12 +119,12 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
    a guess.
 
 3. **States**: `new`, `routed`, `in progress`, then `done`, `parked` or `dropped`. A worker that has an item is its
-   `owner`, named by the worker's session title exactly: the app shows an item under a worker's entry by matching
+   `owner`, named by the worker's session title exactly: the app shows a worker on an item that waits on the user by matching
    `owner` to that title. Each change is its own call when it happens: `intake update` for the state, owner, route or a line of evidence, `intake close --evidence` for done,
    `intake reopen --why` when the user corrects work you closed. Close only with evidence: a reply, a commit, a
    follow-up line, a rule edit or a worker's `result`. A self-report of progress is not evidence. Only the user drops
    an item: `intake drop` takes the user's words and where they said them.
-4. **Replies** carry no intake block. The user sees the open items in the app, and asks you for status when they want
+4. **Replies** carry no intake block. The user sees the items that wait on them in the app, and asks you for status when they want
    it: then print `intake show <ledger>`.
 5. **No task list of its own.** A manager with a domain keeps no session task list: its initiatives are its list. A
    manager with no domain keeps its initiatives as session items. The app gives a manager no turn-end reminder and,

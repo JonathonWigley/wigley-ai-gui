@@ -408,7 +408,7 @@ plugin, or a user's override in `layouts/workflow/<name>/`, set by the plugin's 
   running tag reading the highest-ranked running activity's word (`Working`, `Building`), pulsing, unless its stage tag
   is already running: so a busy session with no stage, or at a done or ready stage, still says what it does.
   A session with a base draws the base's badge and stage tag first, then the claimed run's badge, in that run's own workflow's `badgeColor`, and stage tag as a
-  second, smaller tag while that run draws a stage (`Mg Managing · 4 open  S Make 2/5`), then the running and
+  second, smaller tag while that run draws a stage (`Mg Managing · 2 need you  S Make 2/5`), then the running and
   Headless tags.
 - **Slim row chip** — on a row a section draws slim (a manager's worker), the chip part draws on the title line, after
   the tags: the badge and the stage tag with its chip progress (`S Make 2/5`), and nothing else: no second tag,
