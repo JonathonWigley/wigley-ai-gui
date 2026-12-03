@@ -329,6 +329,7 @@ function record(
     headless: false,
     instructions: [],
     owner: null,
+    deliveryHeld: false,
     ...fields,
   };
 }
@@ -4329,6 +4330,7 @@ describe('createChatSessions saved sessions', () => {
         headless: false,
         instructions: [],
         owner: null,
+        deliveryHeld: false,
       },
     ]);
   });
@@ -5801,6 +5803,7 @@ describe('createChatSessions clear', () => {
           headless: false,
           instructions: [],
           owner: null,
+          deliveryHeld: false,
         },
       ],
       selectedHostSessionId: 'fake-session-2',
@@ -9809,12 +9812,13 @@ describe('createChatSessions send prefix', () => {
     });
   });
 
-  // Breaks if a held row's message or the agent's own turn takes the owed
-  // texts, or the texts stay held once the hold ends.
+  // Breaks if the user's message to a held row or the agent's own turn takes
+  // the owed texts, or the texts stay held once the hold ends.
   it.each([
     {
-      given: 'a send',
-      act: (test: Silent) => test.chat.send(ROW_ID, { text: 'hi', images: [] }),
+      given: "the user's send",
+      act: (test: Silent) =>
+        test.chat.send(ROW_ID, { text: 'hi', images: [], byUser: true }),
       writtenWhileHeld: ['hi'],
     },
     {
@@ -9829,12 +9833,12 @@ describe('createChatSessions send prefix', () => {
     const test = await startedSilent();
     const note = owedText('NOTE');
     test.chat.addSendPrefix(note.read);
-    test.chat.setHeld(ROW_ID, []);
+    test.chat.hold(ROW_ID);
 
     await row.act(test);
     await flush();
     const writtenWhileHeld = test.written.map(({ text }) => text);
-    test.chat.setHeld(ROW_ID, null);
+    await test.chat.release(ROW_ID);
     await test.chat.send(ROW_ID, { text: 'again', images: [] });
 
     expect({
@@ -13215,5 +13219,43 @@ describe('createChatSessions prepare and adopt', () => {
     expect(test.chat.sessions().map((session) => session.sessionId)).toEqual([
       'row-1',
     ]);
+  });
+});
+
+describe('createChatSessions delivery hold', () => {
+  // Breaks if a message the harness drops after the hold went up is written
+  // again at the next idle instead of waiting with the hold.
+  it('hold_DroppedAfterTheHold_WaitsAgain', async () => {
+    const test = await startedSilent();
+    const message: UserMessage = {
+      text: 'from the planner',
+      images: [],
+      notice: { id: 'n-1', from: 'Planner', kind: 'note', summary: 'go' },
+    };
+    await test.chat.send(ROW_ID, message);
+    test.chat.hold(ROW_ID);
+
+    test.processes[0].events.messageDropped('user-1', message);
+    test.processes[0].events.activity('working');
+    test.processes[0].events.activity('idle');
+    await flush();
+    const writtenWhileHeld = test.written.length;
+    const heldWhileHeld = test.chat.sessions()[0].held;
+    const released = await test.chat.release(ROW_ID);
+    await flush();
+
+    expect({
+      writtenWhileHeld,
+      heldWhileHeld,
+      released,
+      written: test.written.map(({ text }) =>
+        text.includes('from the planner'),
+      ),
+    }).toEqual({
+      writtenWhileHeld: 1,
+      heldWhileHeld: [{ summary: 'go' }],
+      released: 1,
+      written: [true, true],
+    });
   });
 });

@@ -294,8 +294,8 @@ wakes and posts and the review reminder wait, so the manager answers the user fi
 answers still reach it. A demo manager or a worker is never held, and a stop while held changes nothing. The card
 reads `held · N waiting` (The side bar). The hold ends when the manager's `move_on` tool or the card's Move on
 (`managers.moveOn`) calls chat's `release`, which delivers the waiting messages oldest first; the managing-workers
-skill has the manager ask `Good to move on?` and call `move_on` only on the user's yes. A close or process end of the
-manager drops what waits.
+skill has the manager ask `Good to move on?` and call `move_on` only on the user's yes. The hold and what waits survive
+an app quit and a process end of the manager; a close of the manager ends the hold.
 
 ## The manager's chat and notifications
 

@@ -66,8 +66,9 @@ export interface MessageNotice {
 // What the user sends: `images` go before `text`, in order; either may be
 // empty. A message with `notice` is one the app sends on another's behalf:
 // chat frames its text in a notice block, and `notice` never reaches the
-// harness. `byUser` marks the user's own words another plugin sends, such as a
-// form's answers: a held row takes it at once (`ChatMainExports.hold`).
+// harness. `byUser` marks the user's own words, such as the page's sends or a
+// form's answers: a held row writes it at once (`ChatMainExports.hold`), and
+// a saved queue keeps the mark.
 export interface UserMessage {
   text: string;
   images: ChatImage[];

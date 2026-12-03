@@ -61,7 +61,6 @@ import { createAccounts } from './accounts';
 import { createArchivedSessions } from './archived-sessions';
 import { type ChatSessions, createChatSessions } from './chat-sessions';
 import { createChatSlots } from './chat-slots';
-import { createDeliveryHolds } from './delivery-holds';
 import { askFixturePermission } from './fixtures';
 import { createFolderChoices } from './folder-choices';
 import {
@@ -436,22 +435,6 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       paths: services.paths,
     });
     harnessFollower.follow(chat);
-    // What other plugins send a held row waits there; the page's sends do not
-    // pass through it.
-    const deliveryHolds = createDeliveryHolds({
-      send: (sessionId, message) => chat.send(sessionId, message),
-      sendIntoTurn: (sessionId, message) =>
-        chat.sendIntoTurn(sessionId, message),
-      startForReview: (sessionId, message) =>
-        chat.startForReview(sessionId, message),
-      takeQueued: (sessionId) => chat.takeQueuedForHold(sessionId),
-      oweNotice: (sessionId, notice) => chat.oweNotice(sessionId, notice),
-      setHeld: (sessionId, held) => chat.setHeld(sessionId, held),
-      log: services.log,
-    });
-    chat.onRowEnded(({ sessionId, how }) =>
-      deliveryHolds.end(sessionId, how === 'rested'),
-    );
     registerDemoSteps(services, { chat });
     const namer = sessions.addProjectNamer(
       (projectDir) =>
@@ -502,9 +485,10 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       chat.setArchived(hostSessionId, archived),
     );
     api.channel.handle('resume', (request) => chat.resume(request));
+    // The page sends the user's own words, which a delivery hold lets pass.
     api.channel.handle('send', async (sessionId, message) => {
       if (!ignoredInPreview('send', sessionId)) {
-        await chat.send(sessionId, message);
+        await chat.send(sessionId, { ...message, byUser: true });
       }
     });
     api.channel.handle('loadHistory', async (sessionId) => {
@@ -554,7 +538,10 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
     });
     api.channel.handle('sendAllNow', async (sessionId, message) => {
       if (!ignoredInPreview('sendAllNow', sessionId)) {
-        await chat.sendAllNow(sessionId, message);
+        await chat.sendAllNow(
+          sessionId,
+          message === null ? null : { ...message, byUser: true },
+        );
       }
     });
     api.channel.handle('setControl', (sessionId, controlId, value) => {
@@ -738,21 +725,21 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         restored.then(() => chat.loadHistoryWhenReadable(sessionId)),
       send: async (sessionId, message) => {
         requireHeld(sessionId);
-        return deliveryHolds.send(sessionId, message);
+        return chat.send(sessionId, message);
       },
       sendIntoTurn: async (sessionId, message) => {
         requireHeld(sessionId);
-        return deliveryHolds.sendIntoTurn(sessionId, message);
+        return chat.sendIntoTurn(sessionId, message);
       },
       sendForReview: async (sessionId, message) => {
         requireHeld(sessionId);
-        return deliveryHolds.sendForReview(sessionId, message);
+        return chat.sendForReview(sessionId, message);
       },
       hold: (sessionId) => {
         requireHeld(sessionId);
-        deliveryHolds.hold(sessionId);
+        chat.hold(sessionId);
       },
-      release: (sessionId) => deliveryHolds.release(sessionId),
+      release: (sessionId) => chat.release(sessionId),
       pickControl: (sessionId, controlId, value) =>
         chat.pickControl(sessionId, controlId, value),
       clear: async (sessionId) => {
@@ -843,11 +830,11 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
             throw new Error(`chat.sendTo: no chat session ${sessionId}`);
           }
           if (callerSessionId === undefined) {
-            await chat.send(sessionId, { text, images: [] });
+            await chat.send(sessionId, { text, images: [], byUser: true });
             return;
           }
           const from = senderDisplayNameOf(callerSessionId);
-          await deliveryHolds.send(sessionId, {
+          await chat.send(sessionId, {
             text: frameAgentMessage(escapedSenderName(from), text),
             images: [],
             notice: {
@@ -879,7 +866,6 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
               },
               () => toolCallers.stop(),
               () => accounts.cancelRunning(),
-              () => deliveryHolds.endAll(),
             ],
             (step) => step(),
           );

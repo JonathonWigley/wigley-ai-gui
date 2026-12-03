@@ -371,8 +371,10 @@ export interface ChatSessionInfo {
   // Some `addNoticeHiding` reader still registered says the row hides
   // notices: its page draws no notice block. Not saved.
   hidesNotices: boolean;
-  // The messages waiting on the row's hold (`ChatMainExports.hold`), oldest
-  // first; null while no hold is up. Not saved.
+  // The queued messages waiting on the row's delivery hold
+  // (`ChatMainExports.hold`), oldest first; [] while held with none waiting,
+  // null while no hold is up. Read from the queue, which is saved with the
+  // hold.
   held: readonly HeldMessage[] | null;
 }
 
@@ -388,9 +390,9 @@ export interface ChatSessionState extends ChatSessionInfo {
   controls: SessionControl[];
   // The session's slash commands and skills; [] until the harness reports them.
   commands: AgentCommand[];
-  // The messages waiting for the running turn to end, the held row waiting on
-  // its compaction and the rows behind it, and those sent now not yet taken in,
-  // oldest first; [] while nothing waits.
+  // The messages waiting for the running turn to end or on the row's delivery
+  // hold, the held row waiting on its compaction and the rows behind it, and
+  // those sent now not yet taken in, oldest first; [] while nothing waits.
   queued: QueuedMessage[];
   // The messages returned to the box that the page has not placed yet, oldest
   // first; a page mounting the session's tab puts them in its box.
@@ -869,7 +871,8 @@ export interface ChatMainExports {
   loadHistory(sessionId: string): Promise<HistoryLoad>;
   // Sends as the composer does: queued while the session's turn or compaction
   // runs, and an idle send can be held by a send gate. While the row is held
-  // (`hold`) it waits there and resolves at once.
+  // (`hold`) a message not marked `byUser` queues, even at idle, and the call
+  // resolves at once.
   // Rejects for a session chat does not hold, the layout preview included.
   send(sessionId: string, message: UserMessage): Promise<void>;
   // While the session's turn runs, writes `message` to the agent at once, so
@@ -878,7 +881,8 @@ export interface ChatMainExports {
   // Resolves true once the agent confirms it queued or took in the message,
   // false once it drops it, its process ends, or its harness reports no
   // lifecycle to confirm it. With no turn running, while a compaction runs or a
-  // hold is up, while the row is held (`hold`), or when the write fails
+  // hold is up, while the row is held (`hold`) and the message is not marked
+  // `byUser` (its notice is still reported sent), or when the write fails
   // (logged), it writes and queues nothing and resolves false: chat never writes
   // the message late. A line the agent
   // already holds may still fold into the turn after a caller's timeout, or run
@@ -896,24 +900,34 @@ export interface ChatMainExports {
   // its process ended or its row cleared comes back nowhere, neither queue nor
   // box: the user holds the round. `send`'s refusals reject, and so does a
   // session chat does not hold at the call; one that closes while the call
-  // waits on its attach resolves null. While the row is held (`hold`) the
-  // message waits there, and the call settles only after `release` sends it.
+  // waits on its attach resolves null. While the row is held (`hold`) a
+  // message not marked `byUser` queues as `send` does, and the call settles
+  // once it is taken in after `release`, or null as a queued review does.
   sendForReview(
     sessionId: string,
     message: UserMessage,
   ): Promise<number | null>;
-  // Holds what other plugins send the row until `release`: `send` and
-  // `sendForReview` wait in the row's hold, oldest first, and `sendIntoTurn`
-  // resolves false. A message with `byUser` and the page's own sends pass at
-  // once. No send prefix leads a message to the held row, and
-  // `ChatSessionInfo.held` lists the waiting messages. The row's close or
-  // process end drops them, each waiting `sendForReview` resolving null, and
-  // ends the hold; a `/clear` keeps both. A row already held changes nothing.
-  // Throws for a session chat does not hold.
+  // Holds what other plugins send the row until `release`: a flag on the row
+  // that keeps every queued message not marked `byUser` from being written.
+  // `send` and `sendForReview` queue such a message even at idle or on a
+  // resting row, and `sendIntoTurn` resolves false. Rows queued before the
+  // hold and rows the agent drops while it is up wait too; the send gate's
+  // held row keeps its own rules. A `byUser` message (the page's sends are
+  // marked so) is written at once, ahead of the waiting ones. No send prefix
+  // leads a message to the held row, and `ChatSessionInfo.held` lists the
+  // waiting messages. The flag is saved with the row and its queue, so an app
+  // quit keeps both; a `/clear` or a process end keeps the hold and applies
+  // the queue's own rules: each waiting `sendForReview` resolves null, a notice
+  // message stays queued and a plain one returns to the box. The row's close
+  // ends the hold. A row already held changes nothing. Throws for a session
+  // chat does not hold.
   hold(sessionId: string): void;
-  // Ends the row's hold and sends its waiting messages oldest first, each
-  // through the call that queued it and each started before the next; resolves
-  // with how many it sent. Resolves null, doing nothing, for a row not held.
+  // Ends the row's hold and resolves with how many messages were waiting. The
+  // queue then writes them oldest first, one per idle: at once when the row is
+  // idle (a resting row's process starts first, and the call resolves after
+  // that first write), else from the running turn's end, so a release inside
+  // the row's own turn does not wait on it. Resolves null, doing nothing, for
+  // a row not held.
   release(sessionId: string): Promise<number | null>;
   // Sets a control of a session chat holds as the user's pick in the chat picker does. A row whose process runs:
   // as the channel's setControl, its throws included, and the pick is the user's once a controls report holds it.
