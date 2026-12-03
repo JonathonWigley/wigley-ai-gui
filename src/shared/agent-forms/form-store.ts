@@ -183,8 +183,8 @@ export interface AgentFormStore {
     owner: AgentFormOwnerRef,
     excluding: ReadonlySet<string>,
   ): FinishedSavedAgentForm | null;
-  // The newest by `updated` of this owner's forms, in any state.
-  newestOwned(owner: AgentFormOwnerRef): SavedAgentForm | null;
+  // This owner's forms still open, oldest first by `created`.
+  openOwned(owner: AgentFormOwnerRef): SavedAgentForm[];
   // The args of the newest forms by `updated` that were not auto-answered,
   // newest first: one per fingerprint, at most `limit`.
   recentArgs(limit: number): unknown[];
@@ -435,7 +435,7 @@ export function formQueries(
   | 'newestOwnedFor'
   | 'all'
   | 'newestUnreturnedFinished'
-  | 'newestOwned'
+  | 'openOwned'
   | 'recentArgs'
 > {
   const isPrefillSource = (record: SavedAgentForm, fingerprint: string) =>
@@ -464,10 +464,13 @@ export function formQueries(
             !excluding.has(record.id),
         ),
       ),
-    newestOwned: (owner) =>
-      newestUpdated(
-        readAll().filter((record) => isOwnedBy(record, owner, paths)),
-      ),
+    openOwned: (owner) =>
+      readAll()
+        .filter(
+          (record) =>
+            record.outcome === 'open' && isOwnedBy(record, owner, paths),
+        )
+        .toSorted((a, b) => a.created - b.created),
     recentArgs: (limit) => recentArgsOf(readAll(), limit),
   };
 }

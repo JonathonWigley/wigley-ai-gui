@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { posixPaths } from '../paths/posix-paths';
-import type { AgentFormOwnerRef, AgentFormStore } from './form-store';
+import type {
+  AgentFormOwnerRef,
+  AgentFormStore,
+  SavedAgentForm,
+} from './form-store';
 import { createMemoryFormStore } from './memory-form-store';
 
 const MINE: AgentFormOwnerRef = { sessionId: 's1', projectDir: '/p' };
@@ -156,16 +160,45 @@ describe('createMemoryFormStore', () => {
     ]);
   });
 
-  it("newestOwned_FindsTheOwner'sNewestFormInAnyState", () => {
+  // Breaks if the reopen after an app quit reads a finished or foreign form,
+  // or reopens the forms newest first.
+  it.each<{
+    case: string;
+    save: (subject: AgentFormStore) => SavedAgentForm[];
+  }>([
+    {
+      case: "the owner's open forms, oldest first",
+      save: (subject) => {
+        const older = subject.create(MINE, 'f1', {}, null, null);
+        nowMs = 2_000_000;
+        const newer = subject.create(MINE, 'f2', {}, null, null);
+        return [older, newer];
+      },
+    },
+    {
+      case: "never another owner's",
+      save: (subject) => {
+        const mine = subject.create(MINE, 'f1', {}, null, null);
+        nowMs = 2_000_000;
+        subject.create(THEIRS, 'f2', {}, null, null);
+        return [mine];
+      },
+    },
+    {
+      case: 'never a finished one',
+      save: (subject) => {
+        const open = subject.create(MINE, 'f1', {}, null, null);
+        nowMs = 2_000_000;
+        const finished = subject.create(MINE, 'f2', {}, null, null);
+        subject.finish(finished, 'cancelled', withNote('x'));
+        return [open];
+      },
+    },
+  ])("openOwned_ListsTheOwner'sOpenForms: $case", ({ save }) => {
     const subject = store();
-    subject.create(MINE, 'f1', {}, null, null);
-    nowMs = 2_000_000;
-    const newer = subject.create(MINE, 'f2', {}, null, null);
-    subject.finish(newer, 'cancelled', withNote('x'));
-    nowMs = 3_000_000;
-    subject.create({ sessionId: 's2', projectDir: '/p' }, 'f3', {}, null, null);
+    const expected = save(subject);
 
-    expect(subject.newestOwned(MINE)).toBe(newer);
+    expect(subject.openOwned(MINE)).toEqual(expected);
   });
 
   // Breaks if a return overwrites the one before, or goes unstamped.

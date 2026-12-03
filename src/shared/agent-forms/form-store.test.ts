@@ -624,22 +624,51 @@ describe('createFolderFormStore', () => {
     expect(store.newestUnreturnedFinished(MINE, NONE)).toBeNull();
   });
 
-  it("finds the owner's newest form in any state, never another owner's", () => {
+  // Breaks if the reopen after an app quit reads a finished or foreign file,
+  // or reopens the forms newest first.
+  it.each<{
+    case: string;
+    save: (store: AgentFormStore) => SavedAgentForm[];
+  }>([
+    {
+      case: "the owner's open forms, oldest first",
+      save: (store) => {
+        const older = store.create(MINE, 'fp', ARGS, null, null);
+        nowMs = 2_000_000;
+        const newer = store.create(MINE, 'fp2', ARGS, null, null);
+        return [older, newer];
+      },
+    },
+    {
+      case: "never another owner's",
+      save: (store) => {
+        const mine = store.create(MINE, 'fp', ARGS, null, null);
+        nowMs = 2_000_000;
+        store.create(
+          { sessionId: 's2', projectDir: '/p' },
+          'fp2',
+          ARGS,
+          null,
+          null,
+        );
+        return [mine];
+      },
+    },
+    {
+      case: 'never a finished one',
+      save: (store) => {
+        const open = store.create(MINE, 'fp', ARGS, null, null);
+        nowMs = 2_000_000;
+        const finished = store.create(MINE, 'fp2', ARGS, null, null);
+        store.finish(finished, 'submitted', withNote('done'));
+        return [open];
+      },
+    },
+  ])('openOwned lists $case', ({ save }) => {
     const store = storeIn(formsDir);
-    store.create(MINE, 'fp', ARGS, null, null);
-    nowMs = 2_000_000;
-    const newer = store.create(MINE, 'fp2', ARGS, null, null);
-    store.finish(newer, 'submitted', withNote('done'));
-    nowMs = 3_000_000;
-    store.create(
-      { sessionId: 's2', projectDir: '/p' },
-      'fp3',
-      ARGS,
-      null,
-      null,
-    );
+    const expected = save(store).map((record) => record.id);
 
-    expect(store.newestOwned(MINE)?.id).toBe(newer.id);
+    expect(store.openOwned(MINE).map((record) => record.id)).toEqual(expected);
   });
 
   it('passes over an excluded form to the older one behind it', () => {

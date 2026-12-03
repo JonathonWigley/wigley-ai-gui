@@ -1,6 +1,6 @@
 # 02 — Several open forms per session
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · changes the concurrency rules of queued calls and the reopen after an app quit in the shared service
 Wave: 2 · Depends on: 01 (the user's sign-off on the tab strip render comes before the rest is built; no code of

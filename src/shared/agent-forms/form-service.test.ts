@@ -137,6 +137,23 @@ function latestDraft(): TestBody {
   return draft as TestBody;
 }
 
+// The ids of the forms the presenter showed, in show order.
+function shownIds(): string[] {
+  return presenter.shown.map((shown) => shown.formId);
+}
+
+// Naming and placement forms an earlier app run left open, the placement one
+// later.
+function saveTwoLeftOpen(): {
+  naming: SavedAgentForm;
+  placement: SavedAgentForm;
+} {
+  const naming = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+  nowMs += 1_000_000;
+  const placement = saveEarlier(PLACEMENT_ARGS, 'open', HALF_BODY);
+  return { naming, placement };
+}
+
 // A form an earlier app run left on disk.
 function saveEarlier(
   args: unknown,
@@ -2037,6 +2054,119 @@ describe('a call made while another form is open', () => {
     expect(presenter.closed).toEqual([]);
     expect(store.newestFor(PLACEMENT_FINGERPRINT)).toBeNull();
   });
+
+  describe('with two forms reopened after an app quit', () => {
+    let autoAnswerOn: boolean;
+
+    beforeEach(() => {
+      autoAnswerOn = false;
+    });
+
+    // A session whose auto-answer `autoAnswerOn` turns on, with the naming
+    // and placement forms an earlier run left open reopened by one collect,
+    // both unfinished.
+    async function startWithTwoReopened() {
+      const { naming, placement } = saveTwoLeftOpen();
+      const session = createAgentFormService({
+        type: TEST_FORM_TYPE,
+        presenter,
+        store,
+        wake,
+        defaultDeadlineSeconds: () => DEFAULT_DEADLINE_SECONDS,
+        timers: globalTimers,
+        autoAnswer: {
+          isOn: () => autoAnswerOn,
+          body: (form) => body(`recommended for ${form.heading}`),
+          payload: (form, answered) => ({
+            outcome: 'auto_answered',
+            heading: form.heading,
+            note: answered.note,
+          }),
+        },
+      }).startSession({ id: 'app-1', info: SESSION });
+      expect((await session.collect(false, live())).outcome).toBe('draft');
+      expect(shownIds()).toEqual([naming.id, placement.id]);
+      return { session, naming, placement };
+    }
+
+    it('a re-send of the second open form re-attaches to it once the first is finished', async () => {
+      const { session, naming, placement } = await startWithTwoReopened();
+      const resend = session.open(PLACEMENT_ARGS, null, live());
+      const resent = watch(resend);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(resent.settled).toBe(false);
+      expect(shownIds()).toEqual([naming.id, placement.id]);
+
+      presenter.submit(naming.id, body('naming done'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(resent.settled).toBe(false);
+      expect(shownIds()).toEqual([naming.id, placement.id]);
+
+      presenter.submit(placement.id, body('placement done'));
+      expect(await resend).toMatchObject({
+        outcome: 'submitted',
+        heading: 'Placement decisions',
+        note: 'placement done',
+      });
+    });
+
+    it('a call for a third form waits until every open form is finished', async () => {
+      const { session, naming, placement } = await startWithTwoReopened();
+      const scope = session.open(SCOPE_ARGS, null, live());
+      const asked = watch(scope);
+
+      presenter.submit(naming.id, body('naming done'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(asked.settled).toBe(false);
+      expect(shownIds()).toEqual([naming.id, placement.id]);
+
+      presenter.submit(placement.id, body('placement done'));
+      expect(await scope).toMatchObject({
+        earlier_heading: 'Naming decisions',
+        note: 'naming done',
+      });
+      expect(await session.open(SCOPE_ARGS, null, live())).toMatchObject({
+        earlier_heading: 'Placement decisions',
+        note: 'placement done',
+      });
+      void session.open(SCOPE_ARGS, null, live());
+      expect(presenter.latest().form.heading).toBe('Scope decisions');
+    });
+
+    it('hands back the finished form while an older one is unfinished', async () => {
+      const { session, naming, placement } = await startWithTwoReopened();
+      presenter.submit(placement.id, body('placement done'));
+      autoAnswerOn = true;
+
+      const payload = await session.open(SCOPE_ARGS, null, live());
+
+      expect(payload).toMatchObject({
+        earlier_heading: 'Placement decisions',
+        note: 'placement done',
+      });
+      expect(presenter.closed).toEqual([placement.id]);
+      expect((await savedFile(naming.id)).outcome).toBe('open');
+    });
+
+    it('does not replay the last finished form while another form is open', async () => {
+      const { session, naming, placement } = await startWithTwoReopened();
+      presenter.submit(placement.id, body('placement done'));
+      autoAnswerOn = true;
+      expect(await session.open(PLACEMENT_ARGS, null, live())).toMatchObject({
+        outcome: 'submitted',
+        note: 'placement done',
+      });
+      autoAnswerOn = false;
+      const resend = session.open(PLACEMENT_ARGS, null, live());
+
+      presenter.submit(naming.id, body('naming done'));
+
+      expect(await resend).toMatchObject({
+        earlier_heading: 'Naming decisions',
+        note: 'naming done',
+      });
+    });
+  });
 });
 
 describe('saved forms from an earlier app run', () => {
@@ -2345,6 +2475,16 @@ describe('a session that ends', () => {
 
     expect(presenter.closed).toEqual([]);
   });
+
+  it('closes every open form', async () => {
+    const { naming, placement } = saveTwoLeftOpen();
+    const session = startSession();
+    await session.collect(false, live());
+
+    session.end();
+
+    expect(presenter.closed).toEqual([naming.id, placement.id]);
+  });
 });
 
 describe('a session moved to a new host id', () => {
@@ -2448,6 +2588,19 @@ describe('a session moved to a new host id', () => {
     await expect(queued).rejects.toThrow(/new host id.*open_form/);
     expect(presenter.shown).toHaveLength(1);
     expect(store.newestFor(fingerprintOf(PLACEMENT_ARGS))).toBeNull();
+  });
+
+  it('closes every reopened form, leaving each file open on disk', async () => {
+    const { naming, placement } = saveTwoLeftOpen();
+    const { session, moveHost } = startMovableSession();
+    await session.collect(false, live());
+    moveHost();
+
+    expect((await session.collect(false, live())).outcome).toBe('no_form');
+
+    expect(presenter.closed).toEqual([naming.id, placement.id]);
+    expect((await savedFile(naming.id)).outcome).toBe('open');
+    expect((await savedFile(placement.id)).outcome).toBe('open');
   });
 });
 
@@ -2808,15 +2961,87 @@ describe('a collect after an app quit', () => {
     expect(presenter.shown).toHaveLength(1);
   });
 
+  it('reopens every form an earlier run left open, and waits on the oldest', async () => {
+    const { naming, placement } = saveTwoLeftOpen();
+
+    const pending = startSession().collect(true, live());
+    const collected = watch(pending);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(shownIds()).toEqual([naming.id, placement.id]);
+    expect(collected.settled).toBe(false);
+    presenter.submit(naming.id, body('choice 1'));
+    expect(await pending).toMatchObject({
+      outcome: 'submitted',
+      heading: 'Naming decisions',
+      note: 'choice 1',
+    });
+    expect((await savedFile(placement.id)).outcome).toBe('open');
+  });
+
+  it('reopens an older open form a newer answered form left behind', async () => {
+    const older = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+    nowMs = 2_000_000;
+    store.markReturned(saveEarlier(PLACEMENT_ARGS, 'submitted', HALF_BODY));
+
+    const payload = await startSession().collect(false, live());
+
+    expect(payload).toMatchObject({
+      outcome: 'draft',
+      heading: 'Naming decisions',
+    });
+    expect(shownIds()).toEqual([older.id]);
+  });
+
+  it('reopens only the newer of two open files with one fingerprint', async () => {
+    const older = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+    nowMs = 2_000_000;
+    const newer = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+
+    await startSession().collect(false, live());
+
+    expect(shownIds()).toEqual([newer.id]);
+    expect((await savedFile(older.id)).outcome).toBe('open');
+  });
+
+  it('a file that no longer parses throws, and the forms before it stay open', async () => {
+    const first = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+    nowMs = 2_000_000;
+    const unreadable = store.create(
+      SESSION,
+      'unparseable',
+      { heading: 'Old review', items: [] },
+      HALF_BODY,
+      null,
+    );
+    nowMs = 3_000_000;
+    const last = saveEarlier(PLACEMENT_ARGS, 'open', HALF_BODY);
+    const session = startSession();
+
+    await expect(session.collect(true, live())).rejects.toThrow(
+      `${unreadable.id}.json) was left open with no answer`,
+    );
+    expect(shownIds()).toEqual([first.id]);
+    const waiting = session.collect(true, live());
+    const collected = watch(waiting);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(collected.settled).toBe(false);
+    expect(shownIds()).toEqual([first.id]);
+    presenter.submit(first.id, body('choice 1'));
+    expect(await waiting).toMatchObject({
+      outcome: 'submitted',
+      note: 'choice 1',
+    });
+
+    const nextConnection = startSession();
+    await expect(nextConnection.collect(true, live())).rejects.toThrow(
+      `${unreadable.id}.json)`,
+    );
+    void nextConnection.collect(true, live());
+    expect(shownIds()).toEqual([first.id, last.id]);
+  });
+
   it.each([
-    {
-      case: 'a newer form of the session was answered',
-      save: () => {
-        saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
-        nowMs = 2_000_000;
-        store.markReturned(saveEarlier(PLACEMENT_ARGS, 'submitted', HALF_BODY));
-      },
-    },
     {
       case: "the form is another session's",
       save: () => {

@@ -225,8 +225,14 @@ export interface AgentFormChannel<Form, Body> extends ChannelShape {
   messages: AgentFormMessages<Form, Body>;
 }
 
-// One connected session; the app keeps at most one open form of a type per
-// owning session, wherever that form shows.
+// `wait` false returns the call at once with its form open; absent means true.
+export interface AgentFormOpenOptions {
+  wait?: boolean;
+}
+
+// One connected session; a session can hold several open forms of a type; a
+// call that waits opens its form only once no other form of the session is
+// unfinished.
 export interface AgentFormSession<Payload> {
   // `args` is the raw tool input; invalid input rejects with the error the
   // type's `parse` threw. A call runs only after every earlier call has returned, and
@@ -248,12 +254,13 @@ export interface AgentFormSession<Payload> {
     args: unknown,
     toolUseId: string | null,
     signal: AbortSignal,
+    options?: AgentFormOpenOptions,
   ): Promise<Payload>;
-  // With no form of its own, a collect reopens the session's newest saved form
-  // when an earlier connection left it unanswered, as an app quit does, and no
-  // live session holds it, and waits on it as on the open form.
+  // With no form of its own, a collect reopens every saved form an earlier
+  // connection left unanswered, as an app quit does, and no live session
+  // holds, and waits on the oldest as on the open form.
   collect(wait: boolean, signal: AbortSignal): Promise<Payload>;
-  // The session disconnected: its open form closes, and every call waiting to
+  // The session disconnected: its open forms close, and every call waiting to
   // open a form or on an unanswered one rejects; answers stay saved.
   end(): void;
 }
