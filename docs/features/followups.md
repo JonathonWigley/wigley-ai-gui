@@ -939,7 +939,17 @@ because the earlier items rewrite many of these tests anyway.
 - **Forms self-test fails the minimum-width fit on a finding card's diff** — *agent-ready*: `npm run selftest --
   --plugin forms` fails one step, `␣zg fits the minimum width: pre.md-diff.ui-finding-card-diff holds 376px in 294px;
   code ends at 455px`, in the gallery group. It fails the same on base 6159400d (auri 1.24.0). Make the finding card's
-  diff block wrap or scroll inside the card at the minimum width.
+  diff block wrap or scroll inside the card at the minimum width. On auri 1.43.0 the same step also names
+  `pre.ui-tool-row-input holds 190px in 168px`, a tool row's input block.
+- **A look verdict that fails to save leaves its send-back uncounted** — *agent-ready*: `send_back_round` counts a
+  look's send-backs from `~/.agents/wigley-forms/look-verdicts.jsonl` alone, so when `appendVerdicts` fails the
+  rework still goes out and the cap (`MAX_SEND_BACKS = 2`) never sees it. Count from the saved rework rounds too,
+  or refuse the send-back when the line is not written.
+- **Look-image rules held twice: images.ts and the look-checks hook** — *needs a feature plan*: the app's
+  `src/plugins/forms/main/images.ts` and the hook's `agent-plugin/scripts/look-checks/looks.py` each hold the
+  image-path patterns, and nothing checks they agree. Their reference rules differ too: the hook takes an html
+  mock as a `design` question's reference, while the app requires an image. Settle one rule and one source, or add a
+  drift test that spans both.
 - **Forms self-test's cancelled preview fails after a mid-run page reload** — *agent-ready*: the forms self-test's
   cancelled-preview step assumes main's forms state is fresh on each page load, so it fails only when an earlier step
   reloaded the page (seen in the managers-gaps final verification). Have the step set up its own state, or reset it.

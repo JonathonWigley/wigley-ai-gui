@@ -217,7 +217,7 @@ Critical path: 02 → 05 → 06 → 08
 
 ### Wave 4
 - [x] [Doc re-read](08-doc-re-read.md) — after every code task
-- [ ] [Final verification](09-final-verification.md)
+- [x] [Final verification](09-final-verification.md)
 
 ## Run log
 
@@ -232,6 +232,7 @@ Review base: 18571a36f
 - 05 · deep · 2213e8880, 9d543966a, e5f25f7d8 (compile fixes) · diff read: every Produces present; wave 2 typecheck passed after two compile fixes (apostrophe in a single-quoted test string; answer_round passed roundId to the narrowed reviewOf); tests at the gate · concerns: resending a look form with the same fingerprint after a rework pre-fills from the held draft; two interleaved send-backs of one worker and look can read the same count; an empty rationale gets a leading blank pair before the verdict line; one start.test advances the clock 2.5 s for a non-zero at
 - 06 · deep · 9811f597a · diff read: every Produces present (HandOff.homeDir, sendBacksUsed; createReviewHold deps homeDir, sendBacksOf); wave 3 typecheck passed; tests at the gate · concerns: count wait uses void .then, so a throw from handOffText there goes unhandled; cut test path lengths rest on a code-point estimate, unrun; start.test.ts unchanged
 - 08 · standard · 9b221c306 · diff read: four doc fixes true to the code; readme-coverage passed after TOOL_COUNT 40->41; lint:changelog passed · concerns: README.md:378 look-checks row says the hook refuses a look sign-off with no reference, but the hook still gates only kind design (pre-existing)
+- 09 · opus-medium · b46895a03 · selftest presenter route 4/4 pass (gallery fit check fails on pre-existing tool-row and finding-card min-width, untouched by this branch); drive run live09: check 1 Images and Looks blocks verbatim with absolute paths; check 2 rework outcome, no popup, saved rework record, send_back store line; check 3 third send-back refused with pinned text, pass_round shows fail verdict line and checklist; check 4 both refusals; renders match verdict-fail, verdict-pass and today.png except the fixture's collapsed Images box (content) · concerns: none
 ### Contract changes
 - fix 98d60f249: lookOf moved from question-format.ts to kinds/question/question-look.ts beside lookQuestions(kinds, Pick<Round,'items'>) → {index,title,item,kind,look}[]
 - fix 72a74d41b: AgentFormStore.saveRework removed; finish(..., answeredBy?, rework?) writes the rework with the finish

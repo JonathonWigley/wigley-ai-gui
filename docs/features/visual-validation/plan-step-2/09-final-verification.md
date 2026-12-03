@@ -1,6 +1,6 @@
 # 09 — Final verification
 
-Status: not started
+Status: done
 Type: Task
 Wave: 4 · Depends on: 08 (runs last, after the test gate)
 Plan: [plan.md](plan.md)
@@ -29,3 +29,5 @@ Dropped: the store's line shape and the count (pinned by task 03's tests); the r
 Done when: each check's capture or log line is read and named in the Run log.
 
 ## Proof
+
+Commit b46895a03 · proof: selftest presenter route 4/4 pass (gallery fit check fails on pre-existing tool-row and finding-card min-width, untouched by this branch); drive run live09: check 1 Images and Looks blocks verbatim with absolute paths; check 2 rework outcome, no popup, saved rework record, send_back store line; check 3 third send-back refused with pinned text, pass_round shows fail verdict line and checklist; check 4 both refusals; renders match verdict-fail, verdict-pass and today.png except the fixture's collapsed Images box (content) · concerns: none
