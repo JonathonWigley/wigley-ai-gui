@@ -967,42 +967,70 @@ describe('createReviewHold', () => {
     );
   });
 
-  // Breaks if a look round's hand-off that throws while it is built escapes
-  // unlogged or leaves the round held with no hand-off.
-  it('hold_LookRoundHandOffThrows_LogsAndReleases', async () => {
-    const presented: string[] = [];
-    const kinds = BUILT_IN_KINDS.map((kind) =>
-      kind.spec.id === 'question'
-        ? {
-            ...kind,
-            reviewText: () => {
-              throw new Error('bad item');
-            },
-          }
-        : kind,
-    );
-    const hold = reviewHoldOf(
-      {
-        present: (formId) => {
-          presented.push(formId);
-          return 'shown';
+  // Breaks if a hand-off that throws while it is built escapes unlogged, or
+  // leaves its round or answers held with no hand-off.
+  it.each([
+    {
+      case: 'a look round',
+      holdIt: (hold: ReturnType<typeof reviewHoldOf>) =>
+        hold.holdRound('f-1', lookRound()),
+      releases: ['present f-1'],
+    },
+    {
+      case: 'a round with no look',
+      holdIt: (hold: ReturnType<typeof reviewHoldOf>) => hold.holdRound('f-1'),
+      releases: ['present f-1'],
+    },
+    {
+      case: 'held answers',
+      holdIt: (hold: ReturnType<typeof reviewHoldOf>) =>
+        hold.holdAnswers('f-1'),
+      releases: ['releaseAnswers f-1'],
+    },
+  ])(
+    'hold_HandOffThrows_LogsAndReleases: $case',
+    async ({ holdIt, releases }) => {
+      const released: string[] = [];
+      const kinds = BUILT_IN_KINDS.map((kind) =>
+        kind.spec.id === 'question'
+          ? {
+              ...kind,
+              reviewText: () => {
+                throw new Error('bad item');
+              },
+              result: () => {
+                throw new Error('bad item');
+              },
+            }
+          : kind,
+      );
+      const hold = reviewHoldOf(
+        {
+          present: (formId) => {
+            released.push(`present ${formId}`);
+            return 'shown';
+          },
+          releaseAnswers: (formId) => {
+            released.push(`releaseAnswers ${formId}`);
+            return 'released';
+          },
         },
-      },
-      'run1',
-      undefined,
-      undefined,
-      kinds,
-    );
+        'run1',
+        undefined,
+        undefined,
+        kinds,
+      );
 
-    hold.holdRound('f-1', lookRound());
-    await settle();
+      holdIt(hold);
+      await settle();
 
-    expect(
-      hold.logs.filter((line) => line.startsWith('review hand-off')),
-    ).toEqual(['review hand-off of f-1 not built: bad item']);
-    expect(hold.sent).toEqual([]);
-    expect(presented).toEqual(['f-1']);
-  });
+      expect(
+        hold.logs.filter((line) => line.startsWith('review hand-off')),
+      ).toEqual(['review hand-off of f-1 not built: bad item']);
+      expect(hold.sent).toEqual([]);
+      expect(released).toEqual(releases);
+    },
+  );
 
   // Breaks if a count read for a hold that moved sends to the old session,
   // or the moved hold sends twice or not at all.

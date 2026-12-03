@@ -47,6 +47,8 @@ export function lookQuestions(
       return [];
     }
     const question = item as Question;
-    return [{ index: i + 1, title: question.title, item: question, look, kind }];
+    return [
+      { index: i + 1, title: question.title, item: question, look, kind },
+    ];
   });
 }

@@ -343,14 +343,14 @@ interface Hold {
 // to that session, with no hand-off turn yet). A held round with a look
 // question sends its hand-off once `sendBacksOf` read each look's send-backs
 // used, and only while its hold is still the same; a read that rejects logs
-// and counts 0, and a hand-off that throws while it is built logs and
-// releases its hold while the hold is still the same. `homeDir` expands `~`
-// in the hand-off's image paths. `presenter` wraps the service's presenter: a
-// round leaves `held` when it shows or closes, and a routed round the user
-// submits whose answers are not held sends the presenting session the answer
-// copy, with its notice. A release that throws logs and leaves the other
-// holds to release. `held` starts empty; `holds` is read only when a hand-off
-// settles.
+// and counts 0. Any hand-off that throws while it is built or sent, a held
+// round's or held answers', logs and releases its hold while the hold is
+// still the same. `homeDir` expands `~` in the hand-off's image paths.
+// `presenter` wraps the service's presenter: a round leaves `held` when it
+// shows or closes, and a routed round the user submits whose answers are not
+// held sends the presenting session the answer copy, with its notice. A
+// release that throws logs and leaves the other holds to release. `held`
+// starts empty; `holds` is read only when a hand-off settles or throws.
 export function createReviewHold(deps: {
   sessions: Pick<
     SessionsMainExports,
@@ -490,8 +490,9 @@ export function createReviewHold(deps: {
   // Holds `form` at `stop` for its route's presenting session: writes its
   // `held` entry and its Hold, and returns the Hold with `sendHandOff`, which
   // sends that session the hand-off `write` makes with the route's hook lines
-  // for `stop` and the send-backs used it is given. An owner with no route
-  // logs `noRoute`, holds nothing and returns null.
+  // for `stop` and the send-backs used it is given; a hand-off that throws
+  // logs and releases the hold while it is still the same. An owner with no
+  // route logs `noRoute`, holds nothing and returns null.
   const holdAt = (
     form: HeldAgentForm<Round>,
     stop: HoldStop,
@@ -535,21 +536,28 @@ export function createReviewHold(deps: {
       log,
     );
     const sendHandOff = (sendBacksUsed: ReadonlyMap<string, number>) => {
-      const text = write({
-        ownerTitle: title,
-        ownerId: owner,
-        roundId: form.formId,
-        round: form.form,
-        hookLines: lines,
-        savedPath: deps.savedPath(form.formId),
-        homeDir: deps.homeDir,
-        sendBacksUsed,
-      });
-      handOff(form.formId, hold, {
-        text,
-        images: [],
-        notice: notice(form.formId, stop, title, form.form.heading),
-      });
+      try {
+        const text = write({
+          ownerTitle: title,
+          ownerId: owner,
+          roundId: form.formId,
+          round: form.form,
+          hookLines: lines,
+          savedPath: deps.savedPath(form.formId),
+          homeDir: deps.homeDir,
+          sendBacksUsed,
+        });
+        handOff(form.formId, hold, {
+          text,
+          images: [],
+          notice: notice(form.formId, stop, title, form.form.heading),
+        });
+      } catch (error: unknown) {
+        log(`review hand-off of ${form.formId} not built: ${errorText(error)}`);
+        if (holds.get(form.formId) === hold) {
+          release(form.formId, hold);
+        }
+      }
     };
     return { hold, sendHandOff };
   };
@@ -599,12 +607,6 @@ export function createReviewHold(deps: {
       (sendBacksUsed) => {
         if (isStillHeld()) {
           holding.sendHandOff(sendBacksUsed);
-        }
-      },
-      (error: unknown) => {
-        log(`review hand-off of ${form.formId} not built: ${errorText(error)}`);
-        if (isStillHeld()) {
-          release(form.formId, holding.hold);
         }
       },
     );
