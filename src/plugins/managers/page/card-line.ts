@@ -6,25 +6,27 @@ import {
 import type { ManagerCardLineInput, ManagerState } from '../layouts/layout';
 
 // What a manager's card line is drawn from: the row's activities in `sessions.activity`, whether its row is marked,
-// whether `forms.held` holds a round it reviews, whether its chat clock runs, and how many of its initiatives need the
-// user (`needYouCount`).
+// whether `forms.held` holds a round it reviews, whether its chat clock runs, whether its session compacts, and how many
+// of its initiatives need the user (`needYouCount`).
 export interface ManagerCardFacts {
   activities: readonly RowActivitySource[];
   marked: boolean;
   reviewing: boolean;
   working: boolean;
+  compacting: boolean;
   needYou: number;
 }
 
 const STATE_WORDS: Record<ManagerState, string> = {
+  compacting: 'compacting',
   error: 'error',
   reviewing: "reviewing a worker's form",
   working: 'working',
   idle: 'idle',
 };
 
-// The manager's card line: no state while the row needs the user (`rowNeedsYou`; its Needs you Tag says it), else
-// `error` while any source's activity is an error, else `reviewing`, else `working`, else `idle`; then
+// The manager's card line: `compacting` while its session compacts, else no state while the row needs the user
+// (`rowNeedsYou`; its Needs you Tag says it), else `error` while any source's activity is an error, else `reviewing`, else `working`, else `idle`; then
 // ` · <n> need you` while any initiative needs the user. `text` is `''` when both are left out.
 export function managerCardLine(facts: ManagerCardFacts): ManagerCardLineInput {
   const state = managerState(facts);
@@ -39,6 +41,9 @@ export function managerCardLine(facts: ManagerCardFacts): ManagerCardLineInput {
 }
 
 function managerState(facts: ManagerCardFacts): ManagerState | null {
+  if (facts.compacting) {
+    return 'compacting';
+  }
   if (rowNeedsYou(topActivity(facts.activities), facts.marked)) {
     return null;
   }

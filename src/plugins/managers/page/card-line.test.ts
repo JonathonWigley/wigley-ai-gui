@@ -22,14 +22,40 @@ const IDLE: ManagerCardFacts = {
   marked: false,
   reviewing: false,
   working: false,
+  compacting: false,
   needYou: 3,
 };
 
 describe('managerCardLine', () => {
-  // Breaks if a state wins out of turn, Needs you stops hiding the state, an error from a source under a higher-ranked
+  // Breaks if a state wins out of turn, compacting yields to Needs you, Needs you stops hiding the other states, an error from a source under a higher-ranked
   // activity is missed, or the count shows at 0 or a separator is left dangling.
   it.each<{ case: string; facts: ManagerCardFacts; text: string }>([
     { case: 'idle', facts: IDLE, text: 'idle · 3 need you' },
+    {
+      case: 'compacting alone',
+      facts: { ...IDLE, needYou: 0, compacting: true },
+      text: 'compacting',
+    },
+    {
+      case: 'compacting over needs you, with 2 need you',
+      facts: {
+        ...IDLE,
+        needYou: 2,
+        compacting: true,
+        activities: sources(NEEDS_YOU_ACTIVITY),
+      },
+      text: 'compacting · 2 need you',
+    },
+    {
+      case: 'compacting over error',
+      facts: { ...IDLE, compacting: true, activities: sources(ERROR) },
+      text: 'compacting · 3 need you',
+    },
+    {
+      case: 'compacting over working',
+      facts: { ...IDLE, compacting: true, working: true },
+      text: 'compacting · 3 need you',
+    },
     {
       case: 'working',
       facts: { ...IDLE, working: true, activities: sources(WORKING) },

@@ -25,6 +25,7 @@ import {
 } from '../../chat/contract';
 import { formsHeldSlot } from '../../forms/contract';
 import {
+  NEEDS_YOU_ACTIVITY,
   type RowActivity,
   type RowTag,
   type SessionPart,
@@ -389,6 +390,40 @@ describe('managersPagePart', () => {
         'card Docs: working · 2 need you',
         'card Docs: error · 2 need you',
       ],
+    });
+  });
+
+  // Breaks if a compaction does not show `compacting` on the card, the word stays after the compaction ends, or it yields
+  // to Needs you.
+  it('cardLine_ShowsCompactingWhileTheSessionCompacts', () => {
+    const test = startOnHarness();
+    test.setRows(['m1']);
+    test.setState(LINKED);
+    test.initiatives.set('m1', [initiative('1', 'new', null, REVIEW)]);
+    const compacting = {
+      ...chatRow('m1', true),
+      compaction: { trigger: 'manual' as const, reason: null, startedAt: 0 },
+    };
+    const manager = document.createElement('div');
+    test.parts.get('managers.cardLine')?.briefBuild?.(manager, 'm1');
+
+    test.chatSessions.set('m1', compacting);
+    const whileCompacting = manager.textContent;
+    test.chatSessions.set('m1', chatRow('m1', true));
+    const afterwards = manager.textContent;
+    test.activitySlot.set('m1', [
+      { sourceId: 'chat', activity: NEEDS_YOU_ACTIVITY },
+    ]);
+    test.chatSessions.set('m1', compacting);
+
+    expect({
+      whileCompacting,
+      afterwards,
+      needingYou: manager.textContent,
+    }).toEqual({
+      whileCompacting: 'compacting · 1 need you',
+      afterwards: 'idle · 1 need you',
+      needingYou: 'compacting · 1 need you',
     });
   });
 

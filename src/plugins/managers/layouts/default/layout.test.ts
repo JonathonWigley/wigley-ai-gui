@@ -153,6 +153,18 @@ describe('default managers layout', () => {
       ],
     },
     {
+      case: 'compacting',
+      input: {
+        state: 'compacting',
+        word: 'compacting',
+        needYou: 0,
+        text: 'compacting',
+      },
+      expected: [
+        'managers-card-state managers-card-state--compacting span:compacting',
+      ],
+    },
+    {
       case: 'needs you: the count alone',
       input: { state: null, word: null, needYou: 3, text: '3 need you' },
       expected: [' span:3 need you'],

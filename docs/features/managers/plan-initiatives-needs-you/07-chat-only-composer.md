@@ -1,6 +1,6 @@
 # 07 — Chat-only rows: the manager's composer
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: hard · renames a chat contract seam across plugins and reshapes the composer's layout contract
 Wave: 3 · Depends on: 03 (both modify `CHANGELOG.md`), 04 (both modify `src/plugins/managers/main/start.test.ts` and
@@ -94,3 +94,4 @@ Commit:    one commit for the group.
 
 ## Proof
 
+Commit 3e53863ca · proof: diff read: addChatOnly/ChatOnlyHandle/ChatSessionInfo.chatOnly/ComposerInput.chatOnly present; typecheck pass; oxfmt fixed in follow-up commit · concerns: chat-view.test harness moved to fakeTimers + settable clock (unrun); hint offset adds CodeMirror default padding 4px/6px (live check 6); transcript turn line and hub activity dock still draw on chat-only rows

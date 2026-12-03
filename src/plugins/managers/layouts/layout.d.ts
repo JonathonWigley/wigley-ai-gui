@@ -48,12 +48,18 @@ export interface InitiativeWorkerInput {
   tone: DotStatus;
 }
 
-// What a manager is doing, as its card says it: `error` while its row shows an error, `reviewing` while a worker's form
-// waits on its review, `working` while its agent runs, else `idle`.
-export type ManagerState = 'error' | 'reviewing' | 'working' | 'idle';
+// What a manager is doing, as its card says it: `compacting` while its session compacts, ahead of every other state,
+// `error` while its row shows an error, `reviewing` while a worker's form waits on its review, `working` while its
+// agent runs, else `idle`.
+export type ManagerState =
+  | 'compacting'
+  | 'error'
+  | 'reviewing'
+  | 'working'
+  | 'idle';
 
-// A manager's card line: `state` null while the card shows Needs you, which says it; `word` the state's words
-// (`error`, `reviewing a worker's form`, `working`, `idle`), null with it; `needYou` how many of its initiatives wait on
+// A manager's card line: `state` null while the card shows Needs you, which says it, unless it is `compacting`; `word`
+// the state's words (`compacting`, `error`, `reviewing a worker's form`, `working`, `idle`), null with it; `needYou` how many of its initiatives wait on
 // the user; `text` the line the default draws, the state's words and `<needYou> need you` while `needYou` is above 0,
 // joined by ` · ` (`working · 2 need you`, `2 need you`).
 export interface ManagerCardLineInput {

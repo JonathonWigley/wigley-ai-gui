@@ -9,7 +9,7 @@ changes for the user.
 ### Changed
 
 - A manager's Initiatives section shows only the items that wait on the user, grouped by answer, review and input under each item's short title; the section, the manager card and the Manager flow tag count them (`2 need you`). Managers set the title and what an item waits on with `intake --title` and `--waits`.
-- A manager's composer is the chat box alone; its border turns accent and it reads `Compacting… 0:42` while empty as the session compacts. Its context line, workflow strip and status line are gone (the model and mode keys still work).
+- A manager's composer is the chat box alone; its border turns accent and it reads `Compacting… 0:42` while empty as the session compacts. Its context line, workflow strip and status line are gone (the model and mode keys still work). The manager card drops its context meter and shows `compacting` while the manager compacts.
 
 ## 1.41.0 — 2026-12-03
 

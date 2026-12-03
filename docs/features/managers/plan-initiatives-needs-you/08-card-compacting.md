@@ -1,6 +1,6 @@
 # 08 — Manager card: compacting, no context meter
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: standard · one state added along `card-line.ts`'s existing `managerState` chain (error, reviewing, working),
 one row part's brief build removed
