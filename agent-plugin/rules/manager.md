@@ -154,8 +154,9 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
    Record it with `intake add <ledger> --route amend --owner "<worker title>" --covers "<the task, finding, form or
    plan it belongs to>"` and the answers as flags: `--same-spec --no-new-decision --no-new-task --stated-whole
    --worker-open` for stage `make` (the default), or `--stage spec --same-intent`. `intake update --route amend`
-   takes the same. The tool refuses an `amend` that lacks any of them, and a worker answers work that arrives
-   without one with a `question` and builds none of it.
+   takes the same. The tool refuses an `amend` that lacks any of them. A manager with no domain has no ledger: its
+   post to the worker names the change as `amend`, what it covers and the five answers. A worker answers work that
+   arrives with neither with a `question` and builds none of it.
 
    A third crop asked on a sign-off render the worker already sent passes. Ground textures and a new saved
    best-distance line for a worker one task from closing fail questions 1 to 3: route `worker`. A player-facing rule

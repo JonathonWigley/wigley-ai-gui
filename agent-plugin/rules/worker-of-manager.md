@@ -27,7 +27,7 @@ question it did not send.
 - A post or message from the manager arrives in the worker's chat in full, also mid-turn. Act on it as the manager's
   instruction.
 - Work the manager sends that the worker's plan or interview does not hold is new work. Two cases are not: a message
-  that names an `amend` row covering one of the worker's own tasks, findings or forms, and, before the plan is done,
+  that names an `amend` covering one of the worker's own tasks, findings or forms, and, before the plan is done,
   a change with the same intent as the worker's ask, which goes into its next form. For new work, post a `question`
   to the manager ("new work: needs its own spec, not built") and build none of it: the user's workflow is
   spec-driven, and work added mid-run skips the forms that are its spec.
