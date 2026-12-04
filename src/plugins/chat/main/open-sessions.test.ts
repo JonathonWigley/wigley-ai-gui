@@ -260,14 +260,6 @@ describe('createOpenSessions', () => {
       },
     },
     {
-      file: 'a session whose typed holds a number',
-      text: withSessions([{ ...TWO_SESSIONS.sessions[0], typed: [1] }]),
-      expected: {
-        sessions: [{ ...TWO_SESSIONS.sessions[0], typed: [] }],
-        selectedHostSessionId: null,
-      },
-    },
-    {
       file: 'a session without owner',
       text: withSessions([{ ...TWO_SESSIONS.sessions[0], owner: undefined }]),
       expected: {
@@ -513,6 +505,10 @@ describe('createOpenSessions', () => {
     {
       file: 'headless a string',
       text: withSessions([{ ...TWO_SESSIONS.sessions[0], headless: 'yes' }]),
+    },
+    {
+      file: 'typed holding a number',
+      text: withSessions([{ ...TWO_SESSIONS.sessions[0], typed: [1] }]),
     },
     {
       file: 'deliveryHeld a string',

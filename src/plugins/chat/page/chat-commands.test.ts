@@ -743,7 +743,7 @@ describe('chat commands', () => {
       boxFocused: true,
       typed: 'now',
       queued: [unsentRow],
-      invoked: [['sendAllNow', 'row-1', { text: 'now', images: [] }]],
+      invoked: [['sendAllNow', 'row-1', { text: 'now', images: [] }, true]],
       left: '',
       marked: ['row-1'],
       latests: 1,
@@ -755,7 +755,7 @@ describe('chat commands', () => {
       boxFocused: true,
       typed: '',
       queued: [unsentRow],
-      invoked: [['sendAllNow', 'row-1', null]],
+      invoked: [['sendAllNow', 'row-1', null, true]],
       left: '',
       marked: [],
       latests: 0,
@@ -779,7 +779,7 @@ describe('chat commands', () => {
       boxFocused: false,
       typed: 'now',
       queued: [],
-      invoked: [['sendAllNow', 'row-1', { text: 'now', images: [] }]],
+      invoked: [['sendAllNow', 'row-1', { text: 'now', images: [] }, true]],
       left: '',
       marked: ['row-1'],
       latests: 1,
@@ -1372,7 +1372,7 @@ describe('chat commands', () => {
     run.handlers.send({ arg: undefined });
 
     expect(run.invoked).toEqual([
-      ['send', 'row-1', { text: '/model opus', images: [] }],
+      ['send', 'row-1', { text: '/model opus', images: [] }, true],
     ]);
   });
 
@@ -1628,7 +1628,7 @@ describe('chat commands', () => {
     await flush();
 
     expect(run.invoked).toEqual([
-      ['send', 'row-1', { text: '', images: [png] }],
+      ['send', 'row-1', { text: '', images: [png] }, true],
     ]);
     expect(run.marked).toEqual(['row-1']);
   });
@@ -1708,7 +1708,7 @@ describe('chat commands', () => {
       await flush();
 
       expect(run.invoked).toEqual([
-        ['send', 'row-1', { text: 'hi', images: [png, jpeg] }],
+        ['send', 'row-1', { text: 'hi', images: [png, jpeg] }, true],
       ]);
       expect(shown.attachments.images()).toEqual([]);
       expect(shown.counts.latest).toBe(1);
@@ -1828,12 +1828,14 @@ describe('chat commands', () => {
   );
 
   // Breaks: a targeted run acting on the visible tab's session, or stopped by
-  // the fired-in-another-box check. B is `row-2`, held beside the shown A,
-  // each with its own box text and a pending permission.
+  // the fired-in-another-box check, or a send an agent's run started reaching
+  // main as the user's. B is `row-2`, held beside the shown A, each with its
+  // own box text and a pending permission.
   it.each<{
     case: string;
     command: 'send' | 'sendNow' | 'interrupt' | 'allowOrCopy';
     targetSessionId: string;
+    callerSessionId?: string;
     inShownBox?: boolean;
     isResting?: boolean;
     invoked: unknown[][];
@@ -1844,7 +1846,16 @@ describe('chat commands', () => {
       case: 'send',
       command: 'send',
       targetSessionId: 'row-2',
-      invoked: [['send', 'row-2', { text: 'for B', images: [] }]],
+      invoked: [['send', 'row-2', { text: 'for B', images: [] }, true]],
+      answered: [],
+      logs: ['sent a message in other'],
+    },
+    {
+      case: 'send run by an agent',
+      command: 'send',
+      targetSessionId: 'row-2',
+      callerSessionId: 'row-9',
+      invoked: [['send', 'row-2', { text: 'for B', images: [] }, false]],
       answered: [],
       logs: ['sent a message in other'],
     },
@@ -1852,7 +1863,16 @@ describe('chat commands', () => {
       case: 'sendNow',
       command: 'sendNow',
       targetSessionId: 'row-2',
-      invoked: [['sendAllNow', 'row-2', { text: 'for B', images: [] }]],
+      invoked: [['sendAllNow', 'row-2', { text: 'for B', images: [] }, true]],
+      answered: [],
+      logs: ['sending now in other'],
+    },
+    {
+      case: 'sendNow run by an agent',
+      command: 'sendNow',
+      targetSessionId: 'row-2',
+      callerSessionId: 'row-9',
+      invoked: [['sendAllNow', 'row-2', { text: 'for B', images: [] }, false]],
       answered: [],
       logs: ['sending now in other'],
     },
@@ -1903,6 +1923,7 @@ describe('chat commands', () => {
     ({
       command,
       targetSessionId,
+      callerSessionId,
       inShownBox = false,
       isResting = false,
       invoked,
@@ -1933,6 +1954,7 @@ describe('chat commands', () => {
         arg: undefined,
         editor: inShownBox ? shown.box : undefined,
         targetSessionId,
+        callerSessionId,
       });
 
       expect(run.invoked).toEqual(invoked);

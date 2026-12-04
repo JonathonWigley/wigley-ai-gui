@@ -1064,7 +1064,8 @@ describe('chat main part', () => {
     },
   );
 
-  // Breaks if a page send is not recorded, or a message from elsewhere is.
+  // Breaks if a page send the user started is not recorded, or one an agent's
+  // command run started, one chat refused, or a message from elsewhere is.
   it.each<{
     given: string;
     act: (chat: ReturnType<typeof startChatPart>) => Promise<unknown>;
@@ -1072,32 +1073,50 @@ describe('chat main part', () => {
     expected: string[];
   }>([
     {
-      given: "the page's send",
+      given: "the user's page send",
       act: async (chat) =>
-        chat.invoke('send', 'row-1', { text: 'yes', images: [] }),
+        chat.invoke('send', 'row-1', { text: 'yes', images: [] }, true),
       read: 'row-1',
       expected: ['yes'],
     },
     {
-      given: "the page's sendAllNow",
+      given: "the user's page sendAllNow",
       act: async (chat) =>
-        chat.invoke('sendAllNow', 'row-1', { text: 'yes', images: [] }),
+        chat.invoke('sendAllNow', 'row-1', { text: 'yes', images: [] }, true),
       read: 'row-1',
       expected: ['yes'],
     },
     {
-      given: "the page's sendAllNow with no message",
-      act: async (chat) => chat.invoke('sendAllNow', 'row-1', null),
+      given: "the user's page sendAllNow with no message",
+      act: async (chat) => chat.invoke('sendAllNow', 'row-1', null, true),
       read: 'row-1',
       expected: [],
     },
     {
-      given: "the page's send to the preview",
+      given: 'an agent-run page send',
+      act: async (chat) =>
+        chat.invoke('send', 'row-1', { text: 'yes', images: [] }, false),
+      read: 'row-1',
+      expected: [],
+    },
+    {
+      given: 'an agent-run page sendAllNow',
+      act: async (chat) =>
+        chat.invoke('sendAllNow', 'row-1', { text: 'yes', images: [] }, false),
+      read: 'row-1',
+      expected: [],
+    },
+    {
+      given: "the user's page send chat refuses",
       act: async (chat) => {
-        chat.invoke('openPreview');
-        return chat.invoke('send', 'row-2', { text: 'yes', images: [] });
+        chat.processSends.mockImplementation(() => {
+          throw new Error('write refused');
+        });
+        await expect(
+          chat.invoke('send', 'row-1', { text: 'yes', images: [] }, true),
+        ).rejects.toThrow('write refused');
       },
-      read: 'row-2',
+      read: 'row-1',
       expected: [],
     },
     {
@@ -1108,7 +1127,7 @@ describe('chat main part', () => {
       expected: [],
     },
   ])(
-    'userTyped_RecordsOnlyThePageSends: $given',
+    'userTyped_RecordsOnlyTheUsersPageSends: $given',
     async ({ act, read, expected }) => {
       const chat = startChatPart();
       await chat.invoke('start', {

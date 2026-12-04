@@ -558,8 +558,14 @@ export interface ChatChannel extends ChannelShape {
     // takes in comes back in `chat.returned`, or to the front of the queue when
     // it carries a notice. One written before a relaunch or a re-attach comes
     // back with each notice block unwrapped, and not at all when it holds only
-    // notice blocks.
-    send(sessionId: string, message: UserMessage): Promise<void>;
+    // notice blocks. `startedByUser`: the user's own key or click started the
+    // send, not an agent's run of the page command; only such a send that
+    // resolves goes into `userTyped`.
+    send(
+      sessionId: string,
+      message: UserMessage,
+      startedByUser: boolean,
+    ): Promise<void>;
     // Reads a restored session's earlier conversation into `chat.entries`.
     // While its profile is missing a call reads nothing and a later call
     // tries again; once read, or for a session with none pending, a call does
@@ -626,7 +632,12 @@ export interface ChatChannel extends ChannelShape {
     // a hold is up it queues `message` behind the held row and skips the
     // compaction, as `interrupt` does, writing nothing now. Otherwise sends
     // `message` as `send` does, and a null `message` does nothing.
-    sendAllNow(sessionId: string, message: UserMessage | null): Promise<void>;
+    // `startedByUser` as `send`'s.
+    sendAllNow(
+      sessionId: string,
+      message: UserMessage | null,
+      startedByUser: boolean,
+    ): Promise<void>;
     setControl(sessionId: string, controlId: string, value: string): void;
     answerPermission(
       sessionId: string,
@@ -976,10 +987,12 @@ export interface ChatMainExports {
   // the row's own turn does not wait on it. Resolves null, doing nothing, for
   // a row not held.
   release(sessionId: string): Promise<number | null>;
-  // The messages the user typed into the row's composer, oldest first, the
-  // newest USER_TYPED_LIMIT kept and saved with the row, those before a `/clear`
-  // included; [] for a row chat does not hold. Messages other plugins send,
-  // `byUser` ones included, are not in it.
+  // The messages the user sent from the row's composer by their own key or
+  // click, oldest first, the newest USER_TYPED_LIMIT kept and saved with the
+  // row, those before a `/clear` included; [] for a row chat does not hold. A
+  // send an agent's command run started, a send chat refused, a text longer
+  // than USER_TYPED_MAX_LENGTH and messages other plugins send, `byUser` ones
+  // included, are not in it.
   userTyped(sessionId: string): readonly string[];
   // Sets a control of a session chat holds as the user's pick in the chat picker does. A row whose process runs:
   // as the channel's setControl, its throws included, and the pick is the user's once a controls report holds it.

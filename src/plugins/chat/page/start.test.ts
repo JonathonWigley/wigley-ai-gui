@@ -548,6 +548,7 @@ describe('chat page part', () => {
       'send',
       's1',
       { text: 'typed before the reload', images: [PNG] },
+      true,
     ]);
     await harness.stop();
   });

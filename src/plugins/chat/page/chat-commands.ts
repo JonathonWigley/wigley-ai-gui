@@ -218,8 +218,12 @@ export function chatCommandHandlers(
       (context.editor ?? session.box).blur();
       log('left the box');
     }),
-    send: inSession((session) => send(deps, session)),
-    sendNow: inSession((session) => sendNow(deps, session)),
+    send: inSession((session, context) =>
+      send(deps, session, isUserRun(context)),
+    ),
+    sendNow: inSession((session, context) =>
+      sendNow(deps, session, isUserRun(context)),
+    ),
     interrupt: inRunningSession((session) => {
       const { activity, background, compaction, queued } = session.state;
       const isHoldUp = queued.some((row) => row.holdReason !== null);
@@ -496,8 +500,13 @@ function sessionFor(
 // `putBack`). Once main accepts the message, the done or error the session's
 // row shows clears; a refused one leaves it. A registered app slash command
 // runs in place of sending, clears the box, leaving the images attached, and
-// clears the row's done or error at once.
-function send(deps: ChatCommandDeps, session: ChatSession) {
+// clears the row's done or error at once. `startedByUser` tells main whether
+// the user's own key or click started the send.
+function send(
+  deps: ChatCommandDeps,
+  session: ChatSession,
+  startedByUser: boolean,
+) {
   const { log } = deps;
   const message = boxMessage(session);
   if (message === null) {
@@ -508,7 +517,7 @@ function send(deps: ChatCommandDeps, session: ChatSession) {
     return;
   }
   void deps.channel
-    .invoke('send', session.sessionId, message)
+    .invoke('send', session.sessionId, message, startedByUser)
     .then(() => {
       if (!deps.isStopped()) {
         deps.tabs.markSent(session.sessionId);
@@ -530,8 +539,13 @@ function send(deps: ChatCommandDeps, session: ChatSession) {
 // the compaction. The box is read, cleared and put back on a refusal as
 // `send` does, and an app slash command runs as there. An empty box sends the
 // unsent pending rows alone, leaving the box and entries as they are, and
-// with no unsent row sends nothing.
-function sendNow(deps: ChatCommandDeps, session: ChatSession) {
+// with no unsent row sends nothing. `startedByUser` goes to main as `send`'s
+// does.
+function sendNow(
+  deps: ChatCommandDeps,
+  session: ChatSession,
+  startedByUser: boolean,
+) {
   const focused = session.entries.focused();
   if (!session.isBoxFocused() && focused?.kind === 'queued') {
     sendQueuedNow(deps, session, focused.message.id);
@@ -549,7 +563,7 @@ function sendNow(deps: ChatCommandDeps, session: ChatSession) {
     return;
   }
   void deps.channel
-    .invoke('sendAllNow', session.sessionId, message)
+    .invoke('sendAllNow', session.sessionId, message, startedByUser)
     .then(() => {
       if (message !== null && !deps.isStopped()) {
         deps.tabs.markSent(session.sessionId);
@@ -560,6 +574,11 @@ function sendNow(deps: ChatCommandDeps, session: ChatSession) {
     clearBox(session);
   }
   deps.log(`sending now in ${session.name}`);
+}
+
+// A run no agent asked for: the user's own key or click.
+function isUserRun(context: PageCommandContext): boolean {
+  return context.callerSessionId === undefined;
 }
 
 // The box's text as typed with the attached images; null when both are empty.

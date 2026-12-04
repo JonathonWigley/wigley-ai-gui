@@ -519,12 +519,14 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       chat.setArchived(hostSessionId, archived),
     );
     api.channel.handle('resume', (request) => chat.resume(request));
-    // The page sends the user's own words, which a delivery hold lets pass and
-    // `userTyped` keeps.
-    api.channel.handle('send', async (sessionId, message) => {
+    // The page sends the row's box, which a delivery hold lets pass; once chat
+    // takes a send the user's own key or click started, `userTyped` keeps it.
+    api.channel.handle('send', async (sessionId, message, startedByUser) => {
       if (!ignoredInPreview('send', sessionId)) {
-        chat.recordTyped(sessionId, message.text);
         await chat.send(sessionId, { ...message, byUser: true });
+        if (startedByUser) {
+          chat.recordTyped(sessionId, message.text);
+        }
       }
     });
     api.channel.handle('loadHistory', async (sessionId) => {
@@ -572,17 +574,20 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         chat.sendNow(sessionId, queuedId);
       }
     });
-    api.channel.handle('sendAllNow', async (sessionId, message) => {
-      if (!ignoredInPreview('sendAllNow', sessionId)) {
-        if (message !== null) {
-          chat.recordTyped(sessionId, message.text);
+    api.channel.handle(
+      'sendAllNow',
+      async (sessionId, message, startedByUser) => {
+        if (!ignoredInPreview('sendAllNow', sessionId)) {
+          await chat.sendAllNow(
+            sessionId,
+            message === null ? null : { ...message, byUser: true },
+          );
+          if (message !== null && startedByUser) {
+            chat.recordTyped(sessionId, message.text);
+          }
         }
-        await chat.sendAllNow(
-          sessionId,
-          message === null ? null : { ...message, byUser: true },
-        );
-      }
-    });
+      },
+    );
     api.channel.handle('setControl', (sessionId, controlId, value) => {
       if (!ignoredInPreview('setControl', sessionId)) {
         chat.setControl(sessionId, controlId, value);

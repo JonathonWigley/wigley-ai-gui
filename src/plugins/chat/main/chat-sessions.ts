@@ -441,10 +441,10 @@ export interface ChatSessions {
   // at once when the row is idle, starting a resting row's process, else one
   // at each idle. A start that throws is logged and leaves them queued.
   release(sessionId: string): Promise<number | null>;
-  // Records `text` as a message the user typed into the row's composer,
-  // dropping the oldest past USER_TYPED_LIMIT, and saves the row. A text blank
-  // after trim records nothing; logs and does nothing for a row chat does not
-  // hold.
+  // Records `text` as a message the user sent from the row's composer by their
+  // own key or click, dropping the oldest past USER_TYPED_LIMIT, and saves the
+  // row. A text blank after trim or longer than USER_TYPED_MAX_LENGTH records
+  // nothing; logs and does nothing for a row chat does not hold.
   recordTyped(sessionId: string, text: string): void;
   // The texts `recordTyped` kept for the row, oldest first, those before a
   // clear included; [] for a row chat does not hold.
@@ -652,6 +652,9 @@ export const HELD_SUMMARY_MAX = 60;
 
 // How many of a row's typed texts `userTyped` keeps, the newest.
 export const USER_TYPED_LIMIT = 50;
+
+// The longest text, in UTF-16 code units, `recordTyped` records.
+export const USER_TYPED_MAX_LENGTH = 2000;
 
 export const UNATTENDED_REASON =
   'This session runs unattended: nobody answers its permission prompts, so the app denied this tool call. Work without it, and report what it would have done.';
@@ -862,8 +865,9 @@ interface HeldSession {
   // Texts the row's process starts carry after the global ones. Saved with the
   // row, kept across a clear.
   instructions: readonly string[];
-  // The texts the user typed into the row's composer, oldest first, at most
-  // USER_TYPED_LIMIT. Saved with the row, kept across a clear.
+  // The texts the user sent from the row's composer by their own key or click
+  // (`recordTyped`), oldest first, at most USER_TYPED_LIMIT. Saved with the
+  // row, kept across a clear.
   typed: readonly string[];
   // The plugin the row belongs to, passed to sessions at open; null for none.
   // Saved with the row, kept across a clear.
@@ -3014,14 +3018,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     takeSavedTyped(session, records);
   }
 
-  // Adds the typed texts `records` saved behind the session's own, keeping the
-  // newest USER_TYPED_LIMIT.
+  // Adds the typed texts `records` saved ahead of the session's own, keeping
+  // the newest USER_TYPED_LIMIT.
   function takeSavedTyped(
     session: HeldSession,
     records: readonly SavedSession[],
   ) {
     const savedTyped = records.flatMap((record) => record.typed);
-    session.typed = [...session.typed, ...savedTyped].slice(-USER_TYPED_LIMIT);
+    session.typed = [...savedTyped, ...session.typed].slice(-USER_TYPED_LIMIT);
   }
 
   // Adds the active time `records` saved to the session's clock.
@@ -6110,7 +6114,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         log(`recordTyped for unknown session ${sessionId} ignored`);
         return;
       }
-      if (text.trim() === '') {
+      const isBlank = text.trim() === '';
+      const isTooLong = text.length > USER_TYPED_MAX_LENGTH;
+      if (isBlank || isTooLong) {
         return;
       }
       session.typed = [...session.typed, text].slice(-USER_TYPED_LIMIT);

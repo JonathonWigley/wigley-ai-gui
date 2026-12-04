@@ -75,9 +75,9 @@ export interface SavedSession {
   // The texts the row carries to its harness after the global ones. A file
   // written without it reads as [].
   instructions: string[];
-  // The messages the user typed into the row's composer, oldest first, at most
-  // USER_TYPED_LIMIT. A file written without it, or with anything but a list of
-  // strings in it, reads as [].
+  // The messages the user sent from the row's composer by their own key or
+  // click, oldest first, at most USER_TYPED_LIMIT. A file written without it
+  // reads as [].
   typed: string[];
   // The plugin the row belongs to; null for a row with none, and in a file
   // written without it.
@@ -115,11 +115,12 @@ type LaterSavedField =
   | 'role'
   | 'headless'
   | 'instructions'
+  | 'typed'
   | 'owner'
   | 'deliveryHeld';
 
-type StoredSession = Omit<SavedSession, LaterSavedField | 'typed'> &
-  Partial<Pick<SavedSession, LaterSavedField>> & { typed?: unknown };
+type StoredSession = Omit<SavedSession, LaterSavedField> &
+  Partial<Pick<SavedSession, LaterSavedField>>;
 
 export interface SavedSessions {
   // In row order.
@@ -274,6 +275,7 @@ function isStoredSession(value: unknown): value is StoredSession {
     isOptionalId(value.role) &&
     (value.headless === undefined || typeof value.headless === 'boolean') &&
     isOptionalStrings(value.instructions) &&
+    isOptionalStrings(value.typed) &&
     isOptionalId(value.owner) &&
     (value.deliveryHeld === undefined ||
       typeof value.deliveryHeld === 'boolean')
@@ -326,7 +328,7 @@ function parseSavedSessions(text: string): SavedSessions {
       role: stored.role ?? null,
       headless: stored.headless ?? false,
       instructions: stored.instructions ?? [],
-      typed: isStrings(stored.typed) ? stored.typed : [],
+      typed: stored.typed ?? [],
       owner: stored.owner ?? null,
       deliveryHeld: stored.deliveryHeld ?? false,
     })),

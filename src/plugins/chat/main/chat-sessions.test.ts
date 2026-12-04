@@ -85,6 +85,7 @@ import {
   PERMISSION_CANCELLED_REASON,
   UNATTENDED_REASON,
   USER_TYPED_LIMIT,
+  USER_TYPED_MAX_LENGTH,
 } from './chat-sessions';
 import type {
   OpenSessions,
@@ -14067,10 +14068,13 @@ describe('createChatSessions typed texts', () => {
     { length: USER_TYPED_LIMIT + 1 },
     (_, index) => `typed ${index + 1}`,
   );
+  const atTheMaxLength = 'y'.repeat(USER_TYPED_MAX_LENGTH);
 
   // Breaks if the list keeps one past the limit or drops the newest, records a
-  // blank text, loses its texts at a clear, a save and restore or a merge of a
-  // second saved record, or records for a row chat does not hold.
+  // blank text or one past the length cap, loses its texts at a clear, a save
+  // and restore, a merge of a second saved record or a takeover of a skipped
+  // one, puts a saved record's texts after the row's own, or records for a row
+  // chat does not hold.
   it.each<{
     given: string;
     act: (test: Awaited<ReturnType<typeof started>>) => Promise<unknown>;
@@ -14095,6 +14099,16 @@ describe('createChatSessions typed texts', () => {
         return test.chat.userTyped(ROW_ID);
       },
       expected: ['first', 'second'],
+    },
+    {
+      given: 'texts at and past the length cap',
+      act: async (test) => {
+        for (const text of [atTheMaxLength, `${atTheMaxLength}y`]) {
+          test.chat.recordTyped(ROW_ID, text);
+        }
+        return test.chat.userTyped(ROW_ID);
+      },
+      expected: [atTheMaxLength],
     },
     {
       given: 'a clear of the row',
@@ -14132,7 +14146,36 @@ describe('createChatSessions typed texts', () => {
         );
         return next.chat.userTyped(next.chat.sessions()[0].sessionId);
       },
-      expected: ['first', 'second'],
+      expected: ['second', 'first'],
+    },
+    {
+      given: 'a skipped record of a row opened later',
+      act: async () => {
+        const next = setUp();
+        const hostId = PAST_ONE.sessionId;
+        next.chat.recordOpenHostId(connected('row-relay', hostId));
+        next.chat.restore(
+          {
+            sessions: [
+              record(hostId, {
+                queued: [{ text: 'saved', images: [] }],
+                typed: ['skipped'],
+              }),
+            ],
+            selectedHostSessionId: null,
+          },
+          [],
+        );
+        next.chat.sessionEnded('row-relay');
+        await next.chat.resume({
+          projectDir: '/w/app',
+          profile: 'work',
+          hostSessionId: hostId,
+          title: PAST_ONE.title,
+        });
+        return next.chat.userTyped(next.chat.sessions()[0].sessionId);
+      },
+      expected: ['skipped'],
     },
     {
       given: 'a row chat does not hold',
