@@ -1,6 +1,6 @@
 # 11 — Board hook in the agent plugin
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · follows `agent-plugin/scripts/chatroom/hook.py` line for line under new names; adds nothing another task consumes
 Wave: 1 · Depends on: none (it imports no app code: the hook names are strings pinned in plan.md, and its tests pin `hooks.json` and the Python script only; the app ships the whole plan in one install, so the hook never runs against a build without the board's handlers)
@@ -68,3 +68,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit f3c00cb14 · proof: diff read: Produces present; wave 1 typecheck and lint pass (after cd31f953f, a46d8c079 oxfmt) · concerns: none

@@ -1,6 +1,6 @@
 # 05 — Mailbox delivery, chat transport, hold and app events
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses chat's turn lifecycle, async delivery and returns, a restart rebuild from disk, and per-row concurrency
 Wave: 2 · Depends on: 04

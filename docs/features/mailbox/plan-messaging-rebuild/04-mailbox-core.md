@@ -1,6 +1,6 @@
 # 04 — Mailbox model, store and policy
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: deep · adds the mailbox contract, the `Transport` seam and the store interface that 05, 20, 06–10, 13 and 14 consume, and a new on-disk format with a crash-safe id allocator and one serial write queue
 Wave: 1 · Depends on: none
@@ -154,3 +154,4 @@ Commit: one commit for the group
 
 ## Proof
 
+Commit 45adc436b · proof: diff read: Produces present; wave 1 typecheck and lint pass (after cd31f953f, a46d8c079 oxfmt); compile fix cd31f953f · concerns: AGENTS.md mailbox entry names main/envelope.ts, but the envelope is src/shared/mail-envelope.ts (for 16); demo coverage may flag mailbox until 05 registers its demo step; 05 must call store.load before nextId

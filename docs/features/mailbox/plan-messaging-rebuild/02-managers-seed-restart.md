@@ -1,6 +1,6 @@
 # 02 — managers.seed survives a restart
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds a saved file to a drive fixture and reads it back across an app restart (save data)
 Wave: 1 · Depends on: none
@@ -67,3 +67,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit 480bc45f8 · proof: diff read: Produces present; wave 1 typecheck and lint pass (after cd31f953f, a46d8c079 oxfmt) · concerns: AGENTS.md managers entry does not name seed-store.ts / seed.json (for 16)

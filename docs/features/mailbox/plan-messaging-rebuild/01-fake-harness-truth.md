@@ -1,6 +1,6 @@
 # 01 — Fake harness tells the truth about delivery and ids
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: deep · crosses chat's host-id lifecycle and its async `hostSessionIdSettled` waiters
 Wave: 1 · Depends on: none
@@ -73,3 +73,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit da7dbd5c9 · proof: diff read: Produces present; wave 1 typecheck and lint pass (after cd31f953f, a46d8c079 oxfmt) · concerns: fake sends now confirm (sent then received), so other suites building the fake may change outcome at the gate; a refused host-id move leaves later hostSessionIdSettled calls waiting until close; followups.md auto-retro queue entry names the id collision this fixes

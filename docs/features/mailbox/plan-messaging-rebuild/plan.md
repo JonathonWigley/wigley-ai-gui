@@ -219,10 +219,10 @@ Shared names, signatures and types used by more than one task. Paths are relativ
 Critical path: 04 → 05 → 06 → 10 → 09 → 12 → 16 → 17
 
 ### Wave 1
-- [ ] [Fake harness tells the truth about delivery and ids](01-fake-harness-truth.md)
-- [ ] [managers.seed survives a restart](02-managers-seed-restart.md)
-- [ ] [Mailbox model, store and policy](04-mailbox-core.md)
-- [ ] [Board hook in the agent plugin](11-board-hook.md)
+- [x] [Fake harness tells the truth about delivery and ids](01-fake-harness-truth.md)
+- [x] [managers.seed survives a restart](02-managers-seed-restart.md)
+- [x] [Mailbox model, store and policy](04-mailbox-core.md)
+- [x] [Board hook in the agent plugin](11-board-hook.md)
 
 ### Wave 2
 - [ ] [Mailbox delivery, chat transport, hold and app events](05-mailbox-delivery.md) — after 04
@@ -258,8 +258,16 @@ Critical path: 04 → 05 → 06 → 10 → 09 → 12 → 16 → 17
 Review base: 1b1040461
 
 ### Groups
+- 01 · deep · da7dbd5c9 · diff read: Produces present; wave 1 typecheck and lint pass (after cd31f953f, a46d8c079 oxfmt) · concerns: fake sends now confirm (sent then received), so other suites building the fake may change outcome at the gate; a refused host-id move leaves later hostSessionIdSettled calls waiting until close; followups.md auto-retro queue entry names the id collision this fixes
+- 02 · hard · 480bc45f8 · diff read: Produces present; wave 1 typecheck and lint pass (after cd31f953f, a46d8c079 oxfmt) · concerns: AGENTS.md managers entry does not name seed-store.ts / seed.json (for 16)
+- 04 · deep · 45adc436b · diff read: Produces present; wave 1 typecheck and lint pass (after cd31f953f, a46d8c079 oxfmt); compile fix cd31f953f · concerns: AGENTS.md mailbox entry names main/envelope.ts, but the envelope is src/shared/mail-envelope.ts (for 16); demo coverage may flag mailbox until 05 registers its demo step; 05 must call store.load before nextId
+- 11 · standard · f3c00cb14 · diff read: Produces present; wave 1 typecheck and lint pass (after cd31f953f, a46d8c079 oxfmt) · concerns: none
 ### Contract changes
 ### Rulings
 - ai repo review base f0f098447 (messaging-rebuild rebased onto ai main 814beaadb at preflight; ai main = origin/main) — the plan's ai-side tasks diff against it — none · main agent
+- 01: the two named chat-sessions tests are rows in the existing owning tests, not new its — one test per rule — none · worker · group 01
+- 02: a read error other than a missing seed.json fails the seed; only bad JSON loads empty — loud failure over seeding beside stale rows — none · worker · group 02
+- 04: a manager's copy of a progress message stays record, not next-turn — spec: progress is never delivered and important never makes it deliver — a manager misses workers' progress copies; one line in deliveryByKind · worker · group 04
+- 04: contract adds EVENT_KINDS, RECEIPT_STATES, neutralisedBody, managerOf/isManager, test fixtures, manifest scopes {} — additive — none · worker · group 04
 ### Review rounds
 ### Test gate
