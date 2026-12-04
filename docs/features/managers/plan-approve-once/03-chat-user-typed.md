@@ -1,6 +1,6 @@
 # 03 — Chat keeps the user's typed messages
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · adds a field to chat's saved rows file and the `userTyped` export that 04 consumes
 Wave: 1 · Depends on: none
@@ -69,3 +69,4 @@ Commit:    one commit for the group.
 
 ## Proof
 
+Commit 7ee7de79a · proof: diff read: userTyped, recordTyped, USER_TYPED_LIMIT, saved typed field present; wave typecheck failed on 3 stripped test annotations, fixed in 56b76ca38 on the same rung, then passed · concerns: the preview send test row can never fail; chat.sendTo without a caller sends byUser but is not recorded; page sends chat later rejects are still recorded; root AGENTS.md chat exports list and agent-chat design.md saved sessions lack the new field (for 05)

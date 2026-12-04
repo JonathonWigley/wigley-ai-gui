@@ -1,6 +1,6 @@
 # 02 — Forms export of approved actions
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds the `approvedActions` export that 04 consumes
 Wave: 1 · Depends on: none
@@ -81,3 +81,4 @@ Commit:    one commit for the group.
 
 ## Proof
 
+Commit 2907a2118 · proof: diff read: approvedActionsOf, approvedActionsOfRecord, FormsMainExports.approvedActions present; wave typecheck passed · concerns: no direct approvalMessage tests exist; start.test seeds a literal JSON saved form

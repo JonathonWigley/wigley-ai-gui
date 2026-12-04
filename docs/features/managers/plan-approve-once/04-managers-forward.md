@@ -1,6 +1,6 @@
 # 04 — Managers forward commands
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · the two commands join three plugins' exports and own the source check
 Wave: 2 · Depends on: 02, 03

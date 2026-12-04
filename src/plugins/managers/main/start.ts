@@ -61,6 +61,7 @@ import {
 } from './initiatives-watch';
 import { createLinkNotes } from './link-notes';
 import { makeExemption } from './make-exemption';
+import { forwardApproval } from './forward-approval';
 import { createManagerControls } from './manager-controls';
 import { managerBase } from './manager-flow';
 import {
@@ -127,8 +128,8 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 // included, runs one at a time after the file's load, so none lands on the empty state and is lost to the load, and a
 // file it cannot read is never written in that run. The demo step's managers and links replace the real ones in the
 // slot and the presenter route until the step ends, never in the file: a close, the prune, a stop report, a link
-// note, the exemptions, the chat-only rows, notifications, the forms send rule and the review reminder act on the real
-// state only, and a page call naming a demo row is refused. Each real manager and each demo manager is on the Manager
+// note, the exemptions, the chat-only rows, notifications, the forms send rule, the review reminder and an approval's
+// forward act on the real state only, and a page call naming a demo row is refused. Each real manager and each demo manager is on the Manager
 // flow base, a demo manager's with no initiatives, its stage read from the row's top activity in `sessions.activity`
 // among the rest, set only when it changed and taken off when the row stops being a manager or the part stops. A
 // worker's note at its process start reads the published state, the launching manager's before the launch link lands.
@@ -176,8 +177,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const isRealManager = (rowId: string): boolean =>
       Object.hasOwn(real.managers, rowId);
 
+    const forms = api.dependency(formsMainKey);
     // A real manager's forms return at once; before the file loads, none do.
-    api.dependency(formsMainKey).sendsAtOnce(isRealManager);
+    forms.sendsAtOnce(isRealManager);
 
     // The Answers forms switch line reads the published state when a hand-off is written.
     const hooks = createManagerHooks({
@@ -202,6 +204,16 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       titles.set(rowId, title);
       return title;
     };
+
+    const forward = forwardApproval({
+      state: () => real,
+      hostSessionIdOf: (rowId) => rows.get(rowId)?.hostSessionId ?? null,
+      title: titleOf,
+      approvedActions: (hostSessionId, roundId) =>
+        forms.approvedActions(hostSessionId, roundId),
+      userTyped: (sessionId) => chat.userTyped(sessionId),
+      chat,
+    });
 
     // The app's pinned rules as last read, null until read or when unreadable: `manager.md` for a manager row,
     // `worker-of-manager.md` for a worker's note. Read at start and again at each tag, so an edit reaches the next
@@ -1102,7 +1114,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     }
 
     return {
-      commands: {},
+      commands: {
+        forwardFormApproval: ({ arg, callerSessionId }) =>
+          forward.forwardFormApproval({ arg, callerSessionId }),
+        forwardChatApproval: ({ arg, callerSessionId }) =>
+          forward.forwardChatApproval({ arg, callerSessionId }),
+      },
       async dispose() {
         isStopped = true;
         for (const rowId of bases.keys()) {

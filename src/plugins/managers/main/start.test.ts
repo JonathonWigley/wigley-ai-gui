@@ -276,7 +276,7 @@ const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 // `sendPrefix` asks, whose chat-only readers `isChatOnly` asks, counting each `changed()` in `chatOnlyChanges`, and a fake
 // agent-commands that holds each exemption added until its registration's dispose, and a fake workflow that records
 // each `setBase` call in `baseCalls`, and a fake forms that records each `sendsAtOnce` rule in `atOnceRules`, with
-// whether its registration was disposed. `riskyReason` asks them in the order added, the first reason winning. Both `changed()` counts start at 0 after a restart.
+// whether its registration was disposed, and whose `approvedActions` gives `push main` for form `r` of `host-m`. `riskyReason` asks them in the order added, the first reason winning. Both `changed()` counts start at 0 after a restart.
 // The fake chat keeps each row's role, records each `setRole` call in `setRoles` and tells the role listeners of a
 // change, as `setRole` does for a change another path makes, unless `rolesUnheard`, defaults to `defaultRole`, and gives
 // `MANAGER_RULES` as the `manager` role's rules.
@@ -481,6 +481,10 @@ async function startPart(options: PartOptions = {}) {
         formsMainKey,
         (consumer) =>
           ({
+            approvedActions: async (hostSessionId: string, roundId: string) =>
+              hostSessionId === 'host-m' && roundId === 'r'
+                ? ['push main']
+                : null,
             sendsAtOnce(rule: (sessionId: string) => boolean) {
               const registration = { rule, disposed: false };
               atOnceRules.push(registration);
@@ -1339,6 +1343,23 @@ describe('managersMainPart', () => {
       rows: { manager: true, worker: false, demoManager: false },
       disposedAtStop: true,
     });
+  });
+
+  // Breaks if the command is not wired, or is wired to other state than the real links, the rows' host ids or forms.
+  it('forwardFormApproval_RunsFromTheManagersCommands', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    part.rows.set('m', { ...sessionRow('m', 'Docs'), hostSessionId: 'host-m' });
+
+    await part.harness.started().commands.forwardFormApproval({
+      arg: { worker: 'w', roundId: 'r' },
+      callerSessionId: 'm',
+    });
+
+    expect(part.intoTurn).toEqual([['w', 'Approved in form: push main']]);
   });
 
   // Breaks if a worker's clear is not wired to drop its last report, so the same stop after it is taken for a repeat.

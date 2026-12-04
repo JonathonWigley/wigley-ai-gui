@@ -1,6 +1,6 @@
 # 01 — Idle wake marks the approval posted
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses async timing between the wake send, its timer and the held calls
 Wave: 1 · Depends on: none
@@ -84,3 +84,4 @@ Commit:    one commit for the group.
 
 ## Proof
 
+Commit d5c57f63d · proof: diff read: sendAheadOfAnswers onLateResult and markWakeMessagePosted present; wave typecheck passed · concerns: repo-root AGENTS.md ~157 says a submit message with no waiting call is not sent (stale before this task); FormFinish.messagePosted comment does not cover the wake path; late true after session end has no test
