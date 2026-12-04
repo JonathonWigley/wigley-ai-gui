@@ -399,7 +399,9 @@ a worker will make, forward that approval to the worker with `run_command` when 
 
 The app checks the source before it posts, so the line stays the user's word: the form must be yours, submitted by
 the user with a pick tagged `approves`, and the quote must stand verbatim in a message the user typed into your
-chat. It posts only into your own worker, as the user's own message, and refuses any other run with the reason.
+chat's composer (a message another session sent you does not count). The form is found under your current session
+id, so after a `/clear` or a new process id an earlier form is not found: forward the user's chat approval, or ask
+again. It posts only into your own worker, as the user's own message, and refuses any other run with the reason.
 In your form, name the action in `approves` as the worker's call will make it, so the line the worker gets names
 its call. A worker's own form that you pass to the user needs no forward: the user's pick posts into the worker.
 

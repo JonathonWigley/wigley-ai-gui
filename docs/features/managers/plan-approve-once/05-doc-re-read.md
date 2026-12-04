@@ -1,6 +1,6 @@
 # 05 — Doc re-read and landing docs
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · doc-only: prose checked against committed code
 Wave: 3 · Depends on: 01 (its Fixed line describes 01's committed behaviour), 04 (the docs describe its commands)

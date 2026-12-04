@@ -1,6 +1,6 @@
 # 04 — Managers forward commands
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · the two commands join three plugins' exports and own the source check
 Wave: 2 · Depends on: 02, 03
@@ -113,3 +113,4 @@ Commit:    one commit for the group.
 
 ## Proof
 
+Commit 2ea728f9a · proof: diff read: ForwardApprovalDeps, forwardApproval, FormSource, ChatSource, ForwardRun and both manifest commands present; typecheck passed; worker ran both test files green (140) · concerns: manifest header comment lines run past the wrap width; refusal order caller/link first then source

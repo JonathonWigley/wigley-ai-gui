@@ -1402,10 +1402,3 @@ because the earlier items rewrite many of these tests anyway.
 - **`agentPluginHooks_CommandsNameExistingScripts` fails on `main`** — *agent-ready*: 4059dd9e added a hook to
   `agent-plugin/hooks/hooks.json` (7 hooks) without its row in `HOOK_ROWS` (6) in `src/shared/agent-plugin.test.ts`.
   Add the row. Found by the forms-queue test gate.
-- **An approval in a manager's form does not reach the worker that makes the gated call** — *needs a look call*: the
-  user approved a gated action in a manager's form (its choice tagged `approves`, `approval_posted` true), the manager
-  relayed it to the worker with `chat.sendTo`, and the worker's auto-mode classifier still blocked the call, since the
-  relay is an agent's message, not the user's. The user had to approve a second time in the worker's own form: "i
-  shouldn't need to approve when i specifically asked for this/confirmed i." Fix: the approval reaches the worker
-  session that makes the call as the user's own message, either by the app posting the `Approved in form:` line into
-  that worker's turn, or by the manager's form naming the worker row the approval is for. Source: intake I61.

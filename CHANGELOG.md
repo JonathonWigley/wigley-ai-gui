@@ -6,6 +6,14 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- Managers forward an approval the user gave in their form or chat to the worker that makes the gated call (managers.forwardFormApproval, managers.forwardChatApproval), so the user approves once.
+
+### Fixed
+
+- A form's approval posted by a wake that starts a turn at idle now reports approval_posted true.
+
 ## 1.46.0 — 2026-12-04
 
 ### Changed

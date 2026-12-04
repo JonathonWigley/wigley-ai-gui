@@ -159,7 +159,7 @@ Critical path: 03 → 04 → 05
 - [x] [Chat keeps the user's typed messages](03-chat-user-typed.md)
 
 ### Wave 2
-- [ ] [Managers forward commands](04-managers-forward.md) — after 02, 03
+- [x] [Managers forward commands](04-managers-forward.md) — after 02, 03
 
 ### Wave 3
 - [ ] [Doc re-read and landing docs](05-doc-re-read.md) — after 01, 04
@@ -173,6 +173,7 @@ Review base: 5e281b630
 - 01 · deep · d5c57f63d · diff read: sendAheadOfAnswers onLateResult and markWakeMessagePosted present; wave typecheck passed · concerns: repo-root AGENTS.md ~157 says a submit message with no waiting call is not sent (stale before this task); FormFinish.messagePosted comment does not cover the wake path; late true after session end has no test
 - 02 · hard · 2907a2118 · diff read: approvedActionsOf, approvedActionsOfRecord, FormsMainExports.approvedActions present; wave typecheck passed · concerns: no direct approvalMessage tests exist; start.test seeds a literal JSON saved form
 - 03 · deep · 7ee7de79a · diff read: userTyped, recordTyped, USER_TYPED_LIMIT, saved typed field present; wave typecheck failed on 3 stripped test annotations, fixed in 56b76ca38 on the same rung, then passed · concerns: the preview send test row can never fail; chat.sendTo without a caller sends byUser but is not recorded; page sends chat later rejects are still recorded; root AGENTS.md chat exports list and agent-chat design.md saved sessions lack the new field (for 05)
+- 04 · hard · 2ea728f9a · diff read: ForwardApprovalDeps, forwardApproval, FormSource, ChatSource, ForwardRun and both manifest commands present; typecheck passed; worker ran both test files green (140) · concerns: manifest header comment lines run past the wrap width; refusal order caller/link first then source
 ### Contract changes
 - 02: approvedActionsOfRecord takes SavedAgentForm from src/shared/agent-forms/form-store.ts (where it is declared), not src/contracts/agent-forms.ts; no consumer outside forms
 ### Rulings
@@ -183,5 +184,8 @@ Review base: 5e281b630
 - 03: a restored row also takes over a duplicate or skipped record's typed texts (takeSavedTyped) · group 03
 - 03: a malformed saved typed reads as [] rather than rejecting the file, per the task's test row · group 03
 - Wave 2 (04) started before wave 1's fix commit landed: the fix touched only a chat test file 04 never reads
+- 04: forms dependency named as a local reused by sendsAtOnce and the forward · group 04
+- 04: host id read synchronously from rows; a manager whose host id has not arrived gets 'this manager has no session yet' · group 04
+- Main agent ran oxfmt --write on 02's two forms test files (tooling-only, 858b8d500): lint's format check flagged them
 ### Review rounds
 ### Test gate
