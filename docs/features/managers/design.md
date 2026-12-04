@@ -330,16 +330,23 @@ arg naming the worker by row id:
 - `managers.forwardChatApproval` `{ worker, quote }`: the quote must stand verbatim in a message the user typed into
   the manager's composer. Chat keeps those messages per row (the export `userTyped`), saved with the row, since a
   `byUser` flag also marks the app's own wake lines, which carry agent-written text. The whole message posts as
-  `Approved by the user in "<manager title>": "<message>"`.
+  `The user wrote in their manager's chat: "<message>"`. The app proves only that the user typed that message, not
+  that it approves the action ("don't push yet" holds the quote "push"), so the line states just that and the
+  worker's classifier judges the words. The line holds no text an agent can set, such as the manager's title, so a
+  `byUser` line carries only the user's words.
 
-Both refuse first a run that is not from a manager's session or names a worker not linked to it, then a source that
-does not hold the approval (a form not found, a form with no approval the user submitted, a quote no typed message
-holds), each with the reason in the run's error. `userTyped` records only the page's composer sends (`send` and
-`sendAllNow`), so `chat.sendTo` and other plugins' `byUser` sends never count; it keeps the newest 50 messages and
+Both refuse first a run that is not from a manager's session or names a worker not linked to it, then a form's
+forward from a manager that has no session yet, then a source that does not hold the approval (a form not found, a
+form with no approval the user submitted, a quote no typed message holds), each with the reason in the run's error.
+`userTyped` keeps only the texts the user sent from a row's composer by key or click. It never keeps a send that an
+agent's command run starts (`chat.send` run by an agent), a send chat refuses, a text longer than 2000 characters
+(`USER_TYPED_MAX_LENGTH`), or a `chat.sendTo` or other plugin's `byUser` send. It keeps the newest 50 messages and
 keeps them across a `/clear`. The form is found by the manager's host session id, and the host id changes at every
 `adoptHostId` move (a `/clear`, and a process that reports a new id), so a form saved under an earlier host session id
-of the manager is not found: the manager forwards the user's chat approval instead, or asks again. They post once, into the worker's running turn when one runs, else as its next message, and keep no store:
-a manager that starts a worker later forwards then.
+of the manager is not found: the manager forwards the user's chat approval instead, or asks again. They post once,
+into the worker's running turn when one runs, else as its next message, and keep no store: a manager that starts a
+worker later forwards then. A form's approval may be forwarded again, to any of the manager's own workers: the
+approval is of the action the form named, and the forward posts only into the manager's own workers.
 
 ## Model and effort
 

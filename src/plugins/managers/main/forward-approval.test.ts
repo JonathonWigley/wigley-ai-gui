@@ -41,11 +41,11 @@ const CHAT_RUN: ForwardRun<ChatSource> = {
 const FORM_LINES =
   'Approved in form: push main\nApproved in form: delete branch old';
 
-const CHAT_LINE = 'Approved by the user in "Docs": "yes, push it to origin"';
+const CHAT_LINE = `The user wrote in their manager's chat: "yes, push it to origin"`;
 
 type Forward = ReturnType<typeof forwardApproval>;
 
-// Fakes for every dep: `m` has host session `host-m` and title `Docs`; `sendIntoTurn` joins the turn unless
+// Fakes for every dep: `m` has host session `host-m`; `sendIntoTurn` joins the turn unless
 // `joinsTurn` is false.
 function setUp(
   options: {
@@ -64,7 +64,6 @@ function setUp(
   const deps: ForwardApprovalDeps = {
     state: () => STATE,
     hostSessionIdOf: (rowId) => hostSessionIds[rowId] ?? null,
-    title: (rowId) => (rowId === 'm' ? 'Docs' : rowId),
     approvedActions: async (hostSessionId, roundId) =>
       APPROVED[`${hostSessionId}/${roundId}`] ?? null,
     userTyped: (sessionId) => TYPED[sessionId] ?? [],

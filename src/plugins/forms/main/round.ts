@@ -442,7 +442,7 @@ export function reworkResult(
 export function approvedActionsOf(
   kinds: readonly MainItemKind[],
   round: Round,
-  body: FormBody,
+  body: unknown,
 ): string[] {
   const read = readFormBody(kinds, round, body);
   const actions: string[] = [];
@@ -493,11 +493,7 @@ export function approvedActionsOfRecord(
     }
     throw error;
   }
-  return approvedActionsOf(
-    kinds,
-    round,
-    readFormBody(kinds, round, record.body),
-  );
+  return approvedActionsOf(kinds, round, record.body);
 }
 
 // Every item on its kind's recommended entry, the note empty: the body a

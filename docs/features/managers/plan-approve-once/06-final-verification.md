@@ -21,7 +21,7 @@ how an approval reaches a session, and the unit tests pin each part, but no test
    worker's chat shows `Approved in form: push branch demo to origin` as a user message, with no agent frame line.
 2. **Forward from chat** — expected. Type `yes, push branch demo` into the manager's composer through the drive, run
    `managers.forwardChatApproval` with quote `push branch demo`, and check the worker's chat shows
-   `Approved by the user in "<manager title>": "yes, push branch demo"`.
+   `The user wrote in their manager's chat: "yes, push branch demo"`.
 3. **Refusal** — expected. Run `managers.forwardChatApproval` with a quote the user never typed, and check the run's
    error reads `managers.forwardChatApproval: no message the user typed in this manager holds that quote`.
 4. **The worker's classifier accepts the line** — low-confidence: the classifier is Claude Code's, outside the app, and

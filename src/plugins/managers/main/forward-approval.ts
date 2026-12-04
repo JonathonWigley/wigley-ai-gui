@@ -10,7 +10,6 @@ export interface ForwardApprovalDeps {
   // The real managers state; a demo link is not in it.
   state(): ManagersState;
   hostSessionIdOf(rowId: string): string | null;
-  title(rowId: string): string;
   approvedActions: FormsMainExports['approvedActions'];
   userTyped: ChatMainExports['userTyped'];
   chat: Pick<ChatMainExports, 'send' | 'sendIntoTurn'>;
@@ -79,7 +78,7 @@ export function forwardApproval(deps: ForwardApprovalDeps): {
       await sendAsTheUser(
         deps.chat,
         worker,
-        `Approved by the user in "${deps.title(managerId)}": "${typed}"`,
+        `The user wrote in their manager's chat: "${typed}"`,
       );
     },
   };

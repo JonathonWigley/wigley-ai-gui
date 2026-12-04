@@ -129,10 +129,11 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 // file it cannot read is never written in that run. The demo step's managers and links replace the real ones in the
 // slot and the presenter route until the step ends, never in the file: a close, the prune, a stop report, a link
 // note, the exemptions, the chat-only rows, notifications, the forms send rule, the review reminder and an approval's
-// forward act on the real state only, and a page call naming a demo row is refused. Each real manager and each demo manager is on the Manager
-// flow base, a demo manager's with no initiatives, its stage read from the row's top activity in `sessions.activity`
-// among the rest, set only when it changed and taken off when the row stops being a manager or the part stops. A
-// worker's note at its process start reads the published state, the launching manager's before the launch link lands.
+// forward act on the real state only, and a page call naming a demo row is refused. Each real manager and each demo
+// manager is on the Manager flow base, a demo manager's with no initiatives, its stage read from the row's top activity
+// in `sessions.activity` among the rest, set only when it changed and taken off when the row stops being a manager or
+// the part stops. A worker's note at its process start reads the published state, the launching manager's before the
+// launch link lands.
 // A real row holds a manager entry exactly while its chat role is the `role` setting: every tag and untag runs through
 // `applyRole`, with the row's chat role as the step runs: from a role change, the page's toggle, a launch's start or
 // the reconcile.
@@ -208,7 +209,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const forward = forwardApproval({
       state: () => real,
       hostSessionIdOf: (rowId) => rows.get(rowId)?.hostSessionId ?? null,
-      title: titleOf,
       approvedActions: (hostSessionId, roundId) =>
         forms.approvedActions(hostSessionId, roundId),
       userTyped: (sessionId) => chat.userTyped(sessionId),

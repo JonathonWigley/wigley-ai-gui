@@ -932,6 +932,12 @@ Duplication and drift with no user-visible defect.
 Defects with no path to the user today, checks waiting on a live window, and test cleanup. Test cleanup goes last
 because the earlier items rewrite many of these tests anyway.
 
+- **An agent's `chat.send` run posts another session's box as the user's own message** — *needs a look call*:
+  `chat.send` and `chat.sendNow` (`src/plugins/chat/manifest.ts`) are page commands with `targets: true` and no risk
+  mark, so any agent can send another session's composer box, a draft the user left or text it put there with
+  `chat.pullBackMessage`, and it posts as `byUser`, which that session's auto-mode classifier reads as the user's word.
+  The approve-once run kept such sends out of `userTyped`, but the `byUser` mark itself is older. Decide whether an
+  agent-run send drops `byUser`, or the two commands become risky. Source: the approve-once review.
 - **A manager's process can start before its first pinned-rules read settles** — *needs a feature plan*: managers
   reads `agent-plugin/rules/*.md` asynchronously at app start and at each tag, and a launch's row instructions take
   whatever `pinned` holds, so a manager started in that window launches without the app's manager rules. Closing it

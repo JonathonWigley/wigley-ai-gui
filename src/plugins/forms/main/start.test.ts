@@ -653,8 +653,17 @@ describe('forms main part', () => {
   // Breaks if the lookup skips the load wait, or matches on the id alone.
   it('approvedActions_FindsTheFormByHostAndId', async () => {
     const action = 'push main past PR protection';
-    const files = createMemoryFiles();
-    await files.write(
+    const harness = startMainPart(formsMainPart, {
+      dependencies: [fakeChat(), toolSessionsFake().dependency],
+      services: {
+        homeDir: '/home/user',
+        alerts: { setOpenCount() {} },
+        git: { originRepoName: () => Promise.resolve(null) } as never,
+      },
+    });
+    // The harness's files stamp the form on the harness clock, which the
+    // restart's retention prune reads.
+    await harness.files.write(
       posixPaths.join('/home/user', SAVED_ROUNDS_FOLDER, 'f1.json'),
       JSON.stringify({
         id: 'f1',
@@ -675,15 +684,7 @@ describe('forms main part', () => {
         session_id: 'h1',
       }),
     );
-    const harness = startMainPart(formsMainPart, {
-      dependencies: [fakeChat(), toolSessionsFake().dependency],
-      services: {
-        homeDir: '/home/user',
-        files,
-        alerts: { setOpenCount() {} },
-        git: { originRepoName: () => Promise.resolve(null) } as never,
-      },
-    });
+    await harness.restart();
     const forms = harness
       .started()
       .exports?.(createRegistrations()) as FormsMainExports;

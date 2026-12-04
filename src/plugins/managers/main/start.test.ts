@@ -272,11 +272,13 @@ const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 // The part on the harness over a fake sessions that records each presenter route, counts each `changed()`, answers
 // `presenterOf` from the last route and records each tool contribution for `callTool`, and a fake chat whose
 // `restored()` settles at `restored.resolve()`, whose `sendIntoTurn` records each message and joins the turn, whose
-// `pickControl` records each call in `picks`, whose row readers `rowNote` asks, whose send prefix readers
-// `sendPrefix` asks, whose chat-only readers `isChatOnly` asks, counting each `changed()` in `chatOnlyChanges`, and a fake
-// agent-commands that holds each exemption added until its registration's dispose, and a fake workflow that records
-// each `setBase` call in `baseCalls`, and a fake forms that records each `sendsAtOnce` rule in `atOnceRules`, with
-// whether its registration was disposed, and whose `approvedActions` gives `push main` for form `r` of `host-m`. `riskyReason` asks them in the order added, the first reason winning. Both `changed()` counts start at 0 after a restart.
+// `userTyped` gives `m` the one message `yes, push it to origin`, whose `pickControl` records each call in `picks`,
+// whose row readers `rowNote` asks, whose send prefix readers `sendPrefix` asks, whose chat-only readers `isChatOnly`
+// asks, counting each `changed()` in `chatOnlyChanges`, and a fake agent-commands that holds each exemption added until
+// its registration's dispose, and a fake workflow that records each `setBase` call in `baseCalls`, and a fake forms
+// that records each `sendsAtOnce` rule in `atOnceRules`, with whether its registration was disposed, and whose
+// `approvedActions` gives `push main` for form `r` of `host-m`. `riskyReason` asks them in the order added, the first
+// reason winning. Both `changed()` counts start at 0 after a restart.
 // The fake chat keeps each row's role, records each `setRole` call in `setRoles` and tells the role listeners of a
 // change, as `setRole` does for a change another path makes, unless `rolesUnheard`, defaults to `defaultRole`, and gives
 // `MANAGER_RULES` as the `manager` role's rules.
@@ -400,6 +402,8 @@ async function startPart(options: PartOptions = {}) {
               intoTurn.push([sessionId, message.text]);
               return true;
             },
+            userTyped: (sessionId: string) =>
+              sessionId === 'm' ? ['yes, push it to origin'] : [],
             hold: (sessionId: string) => {
               holds.push(sessionId);
             },
@@ -1360,6 +1364,24 @@ describe('managersMainPart', () => {
     });
 
     expect(part.intoTurn).toEqual([['w', 'Approved in form: push main']]);
+  });
+
+  // Breaks if the command is not wired, or is wired to other state than the real links or chat's `userTyped`.
+  it('forwardChatApproval_RunsFromTheManagersCommands', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+
+    await part.harness.started().commands.forwardChatApproval({
+      arg: { worker: 'w', quote: 'push it' },
+      callerSessionId: 'm',
+    });
+
+    expect(part.intoTurn).toEqual([
+      ['w', `The user wrote in their manager's chat: "yes, push it to origin"`],
+    ]);
   });
 
   // Breaks if a worker's clear is not wired to drop its last report, so the same stop after it is taken for a repeat.

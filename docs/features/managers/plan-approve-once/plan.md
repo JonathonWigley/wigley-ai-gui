@@ -190,4 +190,5 @@ Review base: 5e281b630
 - Main agent ran oxfmt --write on 02's two forms test files (tooling-only, 858b8d500): lint's format check flagged them
 - 05: also fixed root AGENTS.md's submit-message line and agent-chat design.md's saved fields, both made untrue by the run · group 05
 ### Review rounds
+- Review 1 @ ed03ca0aa: NEEDS FIXES — 1 critical (agent-run chat.send recorded as typed → forged forward), 6 important, 16 minor, 2 pre-existing; repo takes every recommendation: 20 fix now, 3 leave it, 1 follow-up (agent-run chat.send byUser, pre-existing); report scratchpad/review-ed03ca0aa.md
 ### Test gate
