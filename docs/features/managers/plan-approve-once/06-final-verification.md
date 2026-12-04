@@ -1,6 +1,6 @@
 # 06 — Final verification
 
-Status: not started
+Status: done
 Type: Task
 Wave: 3 · Depends on: 05 (runs last, after the test gate)
 Plan: [plan.md](plan.md)
@@ -35,3 +35,4 @@ Dropped:
 
 ## Proof
 
+Commit 42bd7904e · proof: Live drive (fake harness, run live06): 1 form forward shows 'Approved in form: push branch demo to origin' as a user entry with no agent frame; 2 a real Enter-key send 'yes, push branch demo' forwards as 'The user wrote in their manager's chat: "yes, push branch demo"'; 3 an untyped quote is refused with the exact error. 4 classifier not checked: the fake harness runs no auto mode. · concerns: none

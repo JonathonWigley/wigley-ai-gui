@@ -163,7 +163,7 @@ Critical path: 03 → 04 → 05
 
 ### Wave 3
 - [x] [Doc re-read and landing docs](05-doc-re-read.md) — after 01, 04
-- [ ] [Final verification](06-final-verification.md)
+- [x] [Final verification](06-final-verification.md)
 
 ## Run log
 
@@ -175,6 +175,7 @@ Review base: 5e281b630
 - 03 · deep · 7ee7de79a · diff read: userTyped, recordTyped, USER_TYPED_LIMIT, saved typed field present; wave typecheck failed on 3 stripped test annotations, fixed in 56b76ca38 on the same rung, then passed · concerns: the preview send test row can never fail; chat.sendTo without a caller sends byUser but is not recorded; page sends chat later rejects are still recorded; root AGENTS.md chat exports list and agent-chat design.md saved sessions lack the new field (for 05)
 - 04 · hard · 2ea728f9a · diff read: ForwardApprovalDeps, forwardApproval, FormSource, ChatSource, ForwardRun and both manifest commands present; typecheck passed; worker ran both test files green (140) · concerns: manifest header comment lines run past the wrap width; refusal order caller/link first then source
 - 05 · standard · c0e7a8ffa · diff read against the run's code; npm run lint passes, changelog included; ai ClaudeCode.md already matched (014f819c4) · concerns: none
+- 06 · standard (opus-medium driver) · 42bd7904e · Live drive (fake harness, run live06): 1 form forward shows 'Approved in form: push branch demo to origin' as a user entry with no agent frame; 2 a real Enter-key send 'yes, push branch demo' forwards as 'The user wrote in their manager's chat: "yes, push branch demo"'; 3 an untyped quote is refused with the exact error. 4 classifier not checked: the fake harness runs no auto mode. · concerns: none
 ### Contract changes
 - 02: approvedActionsOfRecord takes SavedAgentForm from src/shared/agent-forms/form-store.ts (where it is declared), not src/contracts/agent-forms.ts; no consumer outside forms
 - Chat channel send and sendAllNow take a third argument, startedByUser (fix F2, review 1 #1): the page passes true only for a run with no callerSessionId
@@ -193,4 +194,6 @@ Review base: 5e281b630
 ### Review rounds
 - Review 1 @ ed03ca0aa: NEEDS FIXES — 1 critical (agent-run chat.send recorded as typed → forged forward), 6 important, 16 minor, 2 pre-existing; repo takes every recommendation: 20 fix now, 3 leave it, 1 follow-up (agent-run chat.send byUser, pre-existing); report scratchpad/review-ed03ca0aa.md
 - Fix range 1 (4950e776c, e663f3085, 3be7cdf70; ai 190642ef8): risk High — it holds the critical forge fix (userTyped records only the user's own key or click sends) and the forwarded chat line; re-review, correctness lane on the fix commits
+- Re-review 1 (correctness, head 3be7cdf70): Critical/Important none; 4 Minor determined fixed in 42bd7904e (tests, stale test name, manifest reflow); recommendation (leader relay drops callerSessionId) taken as a follow-up. Fix range 2 (42bd7904e): risk Low — tests, docs and a comment reflow; closed on commit and compile
 ### Test gate
+- 42bd7904e: typecheck and lint clean; npm test -- src/plugins/chat src/plugins/forms src/plugins/managers src/shared/agent-forms src/plugins/agent-commands: 5644 passed
