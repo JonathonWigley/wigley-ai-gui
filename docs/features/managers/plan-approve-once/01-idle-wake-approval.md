@@ -28,7 +28,11 @@ After the change:
   today.
 - When the timer passes first, the code still waits for the wake send. When that send settles `true` later, it sets
   `end.messagePosted = true`, calls `session.store.markMessagePosted(open.record)`, and calls
-  `saveSubmitMessageFields(session, open, end.body, true)`.
+  `saveSubmitMessageFields(session, open, end.body, true)`. When `session.lastFinished` is that form's finished copy
+  (`settle()` copied `end.messagePosted` into it), it also sets that copy's `messagePosted` to `true`, so a replay
+  after a collect that returned `false` at 3000 reports `true`.
+- A late result that arrives after `session.ended` is set does nothing: the session is gone, and its store writes
+  target a closed session.
 - When the timer passes first, the timeout calls `saveSubmitMessageFields(session, open, end.body, false)` as today. A
   later `true` calls it a second time with `true`. A later `false` does nothing more.
 - A collect that returns after the late `true` carries `messagePosted: true`. The order holds at idle: the wake send
@@ -51,28 +55,29 @@ GIVEN the same form and a wake send that never settles
 WHEN `MESSAGE_QUEUE_TIMEOUT_MS` passes
 THEN the held collect returns `messagePosted: false`, as today.
 
-GIVEN a worker's form held for review, which the reviewer presents to the user, and a call of the worker that waits on
-it
-WHEN the user submits with a choice tagged `approves`
-THEN the service calls `wake.sendBeforeAnswers` with the worker's app session id and the `Approved in form:` line, and
-the call returns `messagePosted: true` when that send resolves `true`.
+GIVEN a collect released at `MESSAGE_QUEUE_TIMEOUT_MS` with `messagePosted: false`, and a wake send that settles
+`true` later
+WHEN the agent replays the same form
+THEN the replay returns `messagePosted: true`.
 
 ## Tests
 
 In `src/shared/agent-forms/form-service.test.ts`, `describe('the wake', …)`:
 
 - New row `marks the approval posted when the wake settles after the queue timeout`: `wakeHeard` returns a promise that
-  resolves `true` after `MESSAGE_QUEUE_TIMEOUT_MS + 1000`. Advance the timers past it, then collect. Assert
-  `messagePosted: true`, the file's `message_posted: true` and `sent_queued: true`, and `sent` equal to `[false, true]`.
+  resolves `true` after `MESSAGE_QUEUE_TIMEOUT_MS + 1000`. Advance the timers by `MESSAGE_QUEUE_TIMEOUT_MS + 1000`
+  and let the promise settle, then collect. Assert `messagePosted: true`, the file's `message_posted: true` and
+  `sent_queued: true`, and `sent` equal to `[false, true]`.
+- New row `a replay after the timeout reports the late approval`: a collect held and released at
+  `MESSAGE_QUEUE_TIMEOUT_MS` returns `messagePosted: false`; the send then settles `true`; a replay of the same form
+  returns `messagePosted: true`.
+- New row `a late false changes nothing`: the send settles `false` after the timeout; `sent` stays `[false]` and
+  `saveSubmitMessageFields` ran once.
 - The row `releases the held calls when the wake send never settles` stays unchanged and passes.
 
-In the same file, beside the row `present shows the held form with the reviewer's form and no reviewer draft, and the
-owner's call gets its answers`:
-
-- New row `a presented form's approval posts into the owner's turn`: use `approvalType()`, hold the form for review,
-  present it, submit with the approving pick. Assert that `sendBeforeAnswers` got the owner's app session id (the
-  session's `sessionId`, as `'app-1'` in the wake rows) and the line `Settle up` that `approvalType()` makes, and that
-  the call returns `messagePosted: true`. Read the existing review rows for how a test holds and presents a form.
+In the same file, the existing `it.each` "the submit message goes into its owner's turn only for the user's submit"
+(about line 1947) already pins that a held, presented form's user submit calls `sendBeforeAnswers` with the owner's id
+and the submit message. Add `messagePosted: true` to its user-submit expectation; add no new row.
 
 Done when: `npm run typecheck` passes; the test gate runs `src/shared/agent-forms/form-service.test.ts`.
 Commit:    one commit for the group.

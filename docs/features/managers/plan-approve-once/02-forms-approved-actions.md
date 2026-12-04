@@ -7,11 +7,14 @@ Wave: 1 · Depends on: none
 Plan: [plan.md](plan.md)
 
 Files:     modify `src/plugins/forms/main/round.ts` · modify `src/plugins/forms/contract.ts` · modify
-           `src/plugins/forms/main/start.ts` · test `src/plugins/forms/main/approved-actions.test.ts` (create)
+           `src/plugins/forms/main/start.ts` · test `src/plugins/forms/main/approved-actions.test.ts` (create) · test
+           `src/plugins/forms/main/start.test.ts`
 Consumes:  none
 Produces:  `export function approvedActionsOf(kinds: readonly MainItemKind[], round: Round, body: FormBody): string[]`
            in `src/plugins/forms/main/round.ts`
-           `approvedActions(hostSessionId: string, roundId: string): readonly string[] | null;` as the last member of
+           `export function approvedActionsOfRecord(kinds: readonly MainItemKind[], record: SavedAgentForm): string[]`
+           in `src/plugins/forms/main/round.ts`
+           `approvedActions(hostSessionId: string, roundId: string): Promise<readonly string[] | null>;` as the last member of
            `FormsMainExports` in `src/plugins/forms/contract.ts`
 Decisions: the line text stays `approvalLine(action)` (design review: one source) · only the user's own submit counts
            (forms already refuses `answer_round` on an `approves` round, and an auto-answered pick never approves) ·
@@ -29,15 +32,19 @@ Decisions: the line text stays `approvalLine(action)` (design review: one source
    saved for the host session `hostSessionId`, in the form's order; `[]` when the form ended any other way (open,
    cancelled, answered by a reviewer, auto-answered) or approved nothing; `null` when the store holds no such form for
    that session.
-3. In `src/plugins/forms/main/start.ts`, add the export beside `sendsAtOnce` in `exports: (consumer) => ({ … })`. It
-   reads the folder store that `agentsService` uses (`store`):
-   - find the record with `record.id === roundId && record.session_id === hostSessionId`; none gives `null`.
+3. In `src/plugins/forms/main/round.ts`, add `approvedActionsOfRecord(kinds, record)`, the record filter as a pure
+   function:
    - the record counts only when `record.outcome === 'submitted'`, `record.answered_by === 'user'` and
      `record.auto_answered === false`; otherwise return `[]`.
-   - read the round from `record.args` and the body from `record.body` the way the agents service's round type reads
-     them (`roundType` in the same file: its form reader, and `readBody` → `readFormBody(kinds(), round, raw)`). A
-     record whose args or body do not read gives `[]`.
-   - return `approvedActionsOf(kinds(), round, body)`.
+   - read the round from `record.args` and the body from `record.body` the way the round type reads them (its form
+     reader, and `readFormBody(kinds, round, raw)`). The round parse runs in a `try`/`catch`: args that do not
+     parse give `[]`, not a throw.
+   - return `approvedActionsOf(kinds, round, body)`.
+4. In `src/plugins/forms/main/start.ts`, add the export beside `sendsAtOnce` in `exports: (consumer) => ({ … })`. It
+   is async: it awaits `loaded` (the `store.load()` promise the agents service waits on through `afterLoad`), so a
+   form saved before the app started is found the moment the export runs. Then it reads the folder store that
+   `agentsService` uses (`store`): the record with `record.id === roundId && record.session_id === hostSessionId`; none
+   gives `null`; else `approvedActionsOfRecord(kinds(), record)`.
 
 ## Behaviour
 
@@ -47,11 +54,11 @@ THEN it returns that choice's action.
 
 ## Tests
 
-`src/plugins/forms/main/approved-actions.test.ts` (new). One test, `approvedActions_ReadsTheUserSubmit`, with a table
-of cases. Build the export through the forms main start with a folder store in a temp folder, as the nearest existing
-forms main test does; find it with `grep -ln "createFolderFormStore" src/plugins/forms/main/*.test.ts`. When none
-builds the main start, test `approvedActionsOf` and the record filter as one exported function instead, and say so
-in the Proof.
+`src/plugins/forms/main/approved-actions.test.ts` (new). One test, `approvedActionsOfRecord_ReadsTheUserSubmit`, a
+table of `SavedAgentForm` records run through `approvedActionsOfRecord`. The two `null` rows (other session, no such
+id) belong to the export's lookup in `start.ts`: add one test `approvedActions_FindsTheFormByHostAndId` to
+`src/plugins/forms/main/start.test.ts`, which builds the main start (`startMainPart(formsMainPart, …)`), seeding a
+saved record in the folder the store reads before start.
 
 | case | record | result |
 |---|---|---|
@@ -60,14 +67,16 @@ in the Proof.
 | reviewer's answers | `submitted`, `reviewer` | `[]` |
 | auto-answered | `submitted`, `user`, auto | `[]` |
 | cancelled | `cancelled`, `user` | `[]` |
-| other session's form | `session_id` `h2` | `null` |
-| no such id | — | `null` |
+| unreadable args | `submitted`, `user`, not auto, args the parser rejects | `[]` |
+
+`approvedActions_FindsTheFormByHostAndId` cases: the seeded form by its host id and id gives its action; the same id
+under host `h2` gives `null`; an unknown id gives `null`.
 
 The existing rows for `approvalMessage` (find them with `grep -rn "approvalMessage" src/plugins/forms --include='*.test.ts'`)
 must still pass unchanged.
 
-Done when: `npm run typecheck` passes; the test gate runs the new test file and the forms tests that name
-`approvalMessage`.
+Done when: `npm run typecheck` passes; the test gate runs the new test file, `src/plugins/forms/main/start.test.ts`
+and the forms tests that name `approvalMessage`.
 Commit:    one commit for the group.
 
 ## Proof

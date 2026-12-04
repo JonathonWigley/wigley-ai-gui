@@ -14,7 +14,8 @@ how an approval reaches a session, and the unit tests pin each part, but no test
 ## Live checks
 
 1. **Forward from a form reaches the worker as the user's message** — expected. Use the repo's drive skill
-   (`.agents/skills/drive/SKILL.md`) to start the dev app with a manager row and a linked worker row. From the
+   (`.agents/skills/drive/SKILL.md`) to start the dev app with a manager row and a linked worker the seed owns (a chat row, not a connected one: chat's
+   `send` rejects a connected worker). From the
    manager's agent, send a form at once with a choice tagged `approves` (`push branch demo to origin`), submit it in
    the drive, then run `managers.forwardFormApproval` with the worker's row id and the round id. Check that the
    worker's chat shows `Approved in form: push branch demo to origin` as a user message, with no agent frame line.
@@ -29,8 +30,8 @@ how an approval reaches a session, and the unit tests pin each part, but no test
 Dropped:
 
 - The idle-wake timing: pinned by `marks the approval posted when the wake settles after the queue timeout` (01).
-- A passed worker form posting into the worker: pinned by `a presented form's approval posts into the owner's turn`
-  (01).
+- A passed worker form posting into the worker: pinned by the existing "the submit message goes into its owner's turn
+  only for the user's submit" rows, with 01's `messagePosted: true` expectation.
 
 ## Proof
 

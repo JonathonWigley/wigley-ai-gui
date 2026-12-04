@@ -8,8 +8,8 @@ Plan: [plan.md](plan.md)
 
 Files:     create `src/plugins/managers/main/forward-approval.ts` · test
            `src/plugins/managers/main/forward-approval.test.ts` (create) · modify `src/plugins/managers/manifest.ts` ·
-           modify `src/plugins/managers/main/start.ts`
-Consumes:  `approvedActions(hostSessionId: string, roundId: string): readonly string[] | null` ← 02 ·
+           modify `src/plugins/managers/main/start.ts` · test `src/plugins/managers/main/start.test.ts`
+Consumes:  `approvedActions(hostSessionId: string, roundId: string): Promise<readonly string[] | null>` ← 02 ·
            `userTyped(sessionId: string): readonly string[]` ← 03 · `approvalLine(action: string): string` in
            `src/plugins/forms/contract.ts` (exists)
 Produces:  `export interface ForwardApprovalDeps` and
@@ -33,8 +33,10 @@ Decisions: form question 1, choice 1 · two commands with string-field arg objec
   text, and `managerTitle` is `titleOf(managerId)`.
 - Refusals, each thrown as `new Error(…)`, with `<cmd>` the command's qualified id:
   - no caller: `<cmd>: run it from a manager's session`
-  - caller is not the worker's manager in the real state: `<cmd>: <worker> is not a worker of this manager`
-  - the manager row has no host session id in `sessions.rows`: `<cmd>: this manager has no session yet`
+  - caller is not the worker's manager in the real state: `<cmd>: <worker> is not a worker of this manager`, where
+    `<worker>` is `arg.worker` verbatim
+  - `forwardFormApproval` only, the manager row has no host session id in `sessions.rows`:
+    `<cmd>: this manager has no session yet`. The chat command never reads the host id: `userTyped` keys on the row id.
   - `approvedActions` gives `null`: `<cmd>: no form <roundId> of this manager`
   - `approvedActions` gives `[]`: `<cmd>: form <roundId> holds no approval the user submitted`
   - blank quote after `trim()`: `<cmd>: no quote`
@@ -59,7 +61,7 @@ Each command:
 
 1. Resolve the manager: `callerSessionId`; the check `deps.state().workers[arg.worker] === callerSessionId`.
 2. Build the text.
-   - Form: `approvedActions(hostSessionIdOf(manager), arg.roundId)`, then `actions.map(approvalLine).join('\n')`.
+   - Form: `await approvedActions(hostSessionIdOf(manager), arg.roundId)`, then `actions.map(approvalLine).join('\n')`.
    - Chat: the newest text in `userTyped(manager)` that contains `arg.quote.trim()` as a substring, case-sensitive.
 3. Send `{ text, images: [], byUser: true }`: `await deps.chat.sendIntoTurn(worker, message)`; when it resolves
    `false`, `await deps.chat.send(worker, message)`. A rejection rejects the run.
@@ -68,6 +70,11 @@ In `start.ts`, replace `commands: {},` in the returned object with the two handl
 `({ arg, callerSessionId }) => forward.forwardFormApproval({ arg, callerSessionId })` and the chat twin, as chat's
 `sendTo` handler takes them (`src/plugins/chat/main/start.ts`). Build `forward` once with the deps above.
 `api.dependency(formsMainKey)` and `chat` (`api.dependency(chatMainKey)`) already exist in `start.ts`.
+
+Keep two comments true: the header comment of `src/plugins/managers/manifest.ts` (it says each command but
+`toggleHubFold` and `showAllWorkerChat` acts on its run's target, else its caller's session, else the row in focus, and
+lists what the plugin names `forms` and `chat` for) and the comment above `managersMainPart` in `start.ts`. Name the two
+new main commands as acting on `arg.worker`, and add the reads `approvedActions`, `userTyped` and `send`/`sendIntoTurn`.
 
 ## Behaviour
 
@@ -89,9 +96,18 @@ THEN `w` gets `Approved by the user in "<m's title>": "yes, push it to origin"` 
   line.
 - `forward_FallsBackToSend` — `sendIntoTurn` resolves `false`, so `send` gets the same message.
 - `forward_Refuses` — one table row per pinned refusal, asserting the exact message and that no send ran. Include a
-  caller that manages another worker, and a demo-only link (absent from the real state).
+  caller that manages another worker, a demo-only link (absent from the real state), and a quote that matches only
+  in another case (`Push it` against `yes, push it`).
+- `forwardChatApproval_TrimsTheQuote` — the quote `'  push it  '` matches `yes, push it to origin`.
+- `forward_RejectsWhenTheSendFails` — `sendIntoTurn` rejects: the run rejects and `send` never runs; `sendIntoTurn`
+  resolves `false` and `send` rejects: the run rejects.
 
-Done when: `npm run typecheck` and `npm run lint` pass; the test gate runs the new test file and
+`src/plugins/managers/main/start.test.ts`: one row `forwardFormApproval_RunsFromTheManagersCommands` calling
+`part.commands.forwardFormApproval({ arg, callerSessionId })` (as chat's `start.test.ts` calls
+`part.commands.sendTo`) for a linked worker in the real state, asserting the worker's `sendIntoTurn` gets the line.
+
+Done when: `npm run typecheck` passes, and `npm run lint` passes but for its changelog check (`lint:changelog` fails
+until 05 writes the CHANGELOG entries; write none here); the test gate runs the new test file and
 `src/plugins/managers/main/start.test.ts`.
 Commit:    one commit for the group.
 

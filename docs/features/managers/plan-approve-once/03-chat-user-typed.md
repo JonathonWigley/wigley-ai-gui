@@ -8,7 +8,8 @@ Plan: [plan.md](plan.md)
 
 Files:     modify `src/plugins/chat/contract.ts` · modify `src/plugins/chat/main/start.ts` · modify
            `src/plugins/chat/main/open-sessions.ts` · modify `src/plugins/chat/main/chat-sessions.ts` · test
-           `src/plugins/chat/main/open-sessions.test.ts` · test `src/plugins/chat/main/chat-sessions.test.ts`
+           `src/plugins/chat/main/open-sessions.test.ts` · test `src/plugins/chat/main/chat-sessions.test.ts` · test
+           `src/plugins/chat/main/start.test.ts`
 Consumes:  none
 Produces:  `userTyped(sessionId: string): readonly string[];` on `ChatMainExports` in `src/plugins/chat/contract.ts`
            `export const USER_TYPED_LIMIT = 50;` in `src/plugins/chat/main/chat-sessions.ts`
@@ -23,7 +24,7 @@ Decisions: record only the page's sends (design review: a `byUser` flag also mar
    - Add `USER_TYPED_LIMIT = 50` near the other module constants.
    - Give the held session a `typed: string[]` list, oldest first, beside `instructions`. A new row starts with `[]`.
    - Add a method that records one typed text for a row: it appends the text, drops the oldest past
-     `USER_TYPED_LIMIT`, and saves the rows the way a change to `instructions` saves them. A text that is empty after
+     `USER_TYPED_LIMIT`, and calls `save()` (the module's `void writeSaved()`), as the `appendQueued` sites do. A text that is empty after
      `trim()` is not recorded. A row chat does not hold records nothing.
    - Add `userTyped(sessionId)`: the row's list, oldest first; `[]` for a row chat does not hold.
    - The saved row (the function that builds `SavedSession`, which writes `instructions: [...session.instructions]`)
@@ -55,10 +56,15 @@ THEN that text is not in the list.
 - `src/plugins/chat/main/open-sessions.test.ts`: a row to the existing read table: a file with `typed: ['yes']`
   reads `['yes']`; a file without `typed` reads `[]`; a file with `typed: [1]` reads `[]`.
 - `src/plugins/chat/main/chat-sessions.test.ts`: one test `userTyped_KeepsTheNewestTypedTexts` with cases: 51 texts
-  keep the newest 50; a blank text is skipped; a plugin's `byUser` send is not recorded; the list survives a save
-  and restore of the row. Drive it through the same entry points the existing `instructions` save rows use.
+  keep the newest 50; `''` and `'  '` are skipped; the list survives a `clear` of the row; the list survives a save
+  and restore of the row; a row chat does not hold records nothing and reads `[]`.
+- `src/plugins/chat/main/start.test.ts`: one test `userTyped_RecordsOnlyThePageSends`, through the file's handler
+  `invoke` helper (as its existing `invoke('send', 'row-1', …)` rows): the page `send` of `yes` makes the export
+  `userTyped(row)` read `['yes']`; `sendAllNow` with a null message records nothing; a row `ignoredInPreview` skips
+  records nothing; the `send` export with `byUser: true` records nothing. The page-versus-plugin split lives in
+  `start.ts`, so only this test can fail when it breaks.
 
-Done when: `npm run typecheck` passes; the test gate runs both test files.
+Done when: `npm run typecheck` passes; the test gate runs the three test files.
 Commit:    one commit for the group.
 
 ## Proof

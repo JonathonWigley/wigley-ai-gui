@@ -76,7 +76,7 @@ manager agent: run_command managers.forwardFormApproval { worker, roundId }
                                    │
 managers main: caller's row is the manager of `worker`? ── no ──► reject with the reason
                                    │ yes
-        form: forms.approvedActions(managerId, roundId) → null: reject · [] : reject · [X, …] : lines
+        form: await forms.approvedActions(managerHostId, roundId) → null: reject · [] : reject · [X, …] : lines
         chat: chat.userTyped(managerId) → newest message holding `quote` verbatim · none: reject
                                    │
         chat.sendIntoTurn(worker, { text, images: [], byUser: true }) → false ──► chat.send(worker, same message)
@@ -136,7 +136,10 @@ Shared names (exact):
 
 - `approvedActionsOf(kinds: readonly MainItemKind[], round: Round, body: FormBody): string[]` in
   `src/plugins/forms/main/round.ts` (02).
-- `approvedActions(sessionId: string, roundId: string): readonly string[] | null` on `FormsMainExports` (02).
+- `approvedActions(hostSessionId: string, roundId: string): Promise<readonly string[] | null>` on `FormsMainExports`
+  (02).
+- `approvedActionsOfRecord(kinds: readonly MainItemKind[], record: SavedAgentForm): string[]` in
+  `src/plugins/forms/main/round.ts` (02).
 - `userTyped(sessionId: string): readonly string[]` on `ChatMainExports` (03).
 - `USER_TYPED_LIMIT = 50` in `src/plugins/chat/main/chat-sessions.ts` (03).
 

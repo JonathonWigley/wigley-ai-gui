@@ -8,7 +8,7 @@ Plan: [plan.md](plan.md)
 
 Files:     modify `CHANGELOG.md` · modify `agent-plugin/rules/manager.md` · modify
            `agent-plugin/rules/worker-of-manager.md` · modify `agent-plugin/skills/forms/SKILL.md` · modify
-           `docs/features/managers/design.md` · modify `docs/features/followups.md`
+           `docs/features/managers/design.md` · modify `docs/features/followups.md` · modify `AGENTS.md`
 Files (ai): modify `wigley-agents/ClaudeCode.md` in `/Users/jonathonwigley/Documents/.worktrees/ai-approve-once`
 Consumes:  the committed code of 01 to 04
 Produces:  none
@@ -25,15 +25,21 @@ Decisions: Decided notice "Docs move with the change" · the relay README needs 
    - `agent-plugin/skills/forms/SKILL.md` (the `approves` bullet)
    - `docs/features/managers/design.md` (Forwarding an approval, Commands and keys, Decisions)
    - `wigley-agents/ClaudeCode.md` § Harness in the `ai` worktree
-2. `docs/features/managers/design.md` § Forwarding an approval: add one sentence that a form made before the manager's
-   last `/clear` is not found (02 keys the export on the host session id).
-3. `CHANGELOG.md` under `## Unreleased`:
+2. `docs/features/managers/design.md` § Forwarding an approval: add one sentence that a form saved under an earlier
+   host session id of the manager is not found (02 keys the export on the host session id). The host id changes on
+   every `adoptHostId` move (`src/plugins/chat/main/chat-sessions.ts`, its `setHostSessionId` call): a `/clear`, and a
+   process that reports a new id. Word it by that, not by `/clear` alone.
+3. Repo-root `AGENTS.md`, its file map: add `forward-approval.ts` and the two commands under the managers plugin's
+   main files (beside `move-on-tool.ts` and `managers.moveOn`), `userTyped` (and the saved `typed` field, where the map
+   names saved row fields) where it names chat's main exports, and `approvedActions` where it names forms' main
+   exports.
+4. `CHANGELOG.md` under `## Unreleased`:
    - `### Added`: `Managers forward an approval the user gave in their form or chat to the worker that makes the gated
      call (managers.forwardFormApproval, managers.forwardChatApproval), so the user approves once.`
    - `### Fixed`: `A form's approval posted by a wake that starts a turn at idle now reports approval_posted true.`
-4. `docs/features/followups.md`: remove the item "An approval in a manager's form does not reach the worker that makes
+5. `docs/features/followups.md`: remove the item "An approval in a manager's form does not reach the worker that makes
    the gated call". 01 removed the idle-wake item.
-5. Commit the app-repo docs in one commit. Commit any `ClaudeCode.md` fix in the `ai` worktree. The `ai` branch
+6. Commit the app-repo docs in one commit. Commit any `ClaudeCode.md` fix in the `ai` worktree. The `ai` branch
    `approve-once` lands with `wigley-push /Users/jonathonwigley/Documents/.worktrees/ai-approve-once` at the run's
    close, beside the app worktree's `wigley-push`.
 
