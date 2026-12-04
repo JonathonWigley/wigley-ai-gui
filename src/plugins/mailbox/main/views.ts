@@ -1,9 +1,4 @@
-import type {
-  LinesState,
-  MailMessage,
-  Receipt,
-  RowMail,
-} from '../contract';
+import type { LinesState, MailMessage, Receipt, RowMail } from '../contract';
 import { isManager, managerOf } from './reporting-lines';
 
 // The most messages one row's Messages section holds.

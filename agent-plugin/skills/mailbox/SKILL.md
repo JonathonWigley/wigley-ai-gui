@@ -1,6 +1,6 @@
 ---
 name: mailbox
-description: "Messages between agent sessions in the Auri app through the mailbox, sessions in other projects included, and the board and claims that answer before a message is needed: what to send, when, to whom and with which kind. Use when another session holds, edits or needs what this session works on, before a long hold, a merge or push on a shared branch, or an install, when waiting on a peer, when handing off work, or when a background worker reports progress."
+description: 'Messages between agent sessions in the Auri app through the mailbox, sessions in other projects included, and the board and claims that answer before a message is needed: what to send, when, to whom and with which kind. Use when another session holds, edits or needs what this session works on, before a long hold, a merge or push on a shared branch, or an install, when waiting on a peer, when handing off work, or when a background worker reports progress.'
 ---
 
 **Contents**
@@ -44,11 +44,11 @@ Each delivered message opens with an **envelope line** the app writes, then the 
 
 How a message arrives depends on its kind:
 
-| Delivery | Kinds | Arrives |
-|---|---|---|
+| Delivery  | Kinds                                                                                                   | Arrives                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | interrupt | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, and the app's events that need action | into the running turn; at idle it starts a turn; a session with no process is started with it |
-| next turn | `note`, `role-changed`, `link-changed` | leads the next turn, whatever starts it; never starts one |
-| record | `progress`, and a worker's stop that needs nothing | kept in the log and shown to the user; never delivered to an agent |
+| next turn | `note`, `role-changed`, `link-changed`                                                                  | leads the next turn, whatever starts it; never starts one                                     |
+| record    | `progress`, and a worker's stop that needs nothing                                                      | kept in the log and shown to the user; never delivered to an agent                            |
 
 Several messages waiting for one session arrive together, in send order, each under its own envelope line. A session
 the user stopped receives nothing until the user starts it again; a manager the user stopped holds its messages until

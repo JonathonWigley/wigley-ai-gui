@@ -1,9 +1,4 @@
-import type {
-  MailMessage,
-  OwedMail,
-  Receipt,
-  ReceiptState,
-} from '../contract';
+import type { MailMessage, OwedMail, Receipt, ReceiptState } from '../contract';
 
 // The states that leave a message owed to its recipient.
 const OWED_STATES: readonly ReceiptState[] = ['queued', 'held', 'returned'];

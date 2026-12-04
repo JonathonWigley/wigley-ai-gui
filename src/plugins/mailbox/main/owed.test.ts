@@ -66,9 +66,7 @@ describe('owedOf', () => {
     },
     {
       name: 'the copy delivered',
-      receipts: [
-        receipt({ rowId: 'row-mgr', state: 'delivered', copy: true }),
-      ],
+      receipts: [receipt({ rowId: 'row-mgr', state: 'delivered', copy: true })],
       expected: { 'row-bo': ['#1'] },
     },
   ])('$name', ({ receipts, expected }) => {

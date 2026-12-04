@@ -48,7 +48,5 @@ function deliveryByKind(message: MailMessage, copy: boolean): Delivery {
 // `next-turn` delivery to `interrupt` and never makes a `record` one deliver.
 export function deliveryOf(message: MailMessage, copy: boolean): Delivery {
   const delivery = deliveryByKind(message, copy);
-  return message.important && delivery === 'next-turn'
-    ? 'interrupt'
-    : delivery;
+  return message.important && delivery === 'next-turn' ? 'interrupt' : delivery;
 }

@@ -214,9 +214,7 @@ describe('managers drive actions', () => {
       failing.drive.run('seed', { owned: 2, connected: 1 }),
     ).rejects.toThrow('row row-3 has no host session id');
     failing.calls.length = 0;
-    const { drive, calls } = row.afterRestart
-      ? driveOver({ seeds })
-      : failing;
+    const { drive, calls } = row.afterRestart ? driveOver({ seeds }) : failing;
 
     await drive.run('seed', {});
 

@@ -146,11 +146,10 @@ export interface MailMessage {
 }
 
 // What a sender hands `send`; the mailbox fills in the rest.
-export interface SendRequest
-  extends Omit<
-    MailMessage,
-    'id' | 'at' | 'subject' | 'toTitles' | 'copies'
-  > {}
+export interface SendRequest extends Omit<
+  MailMessage,
+  'id' | 'at' | 'subject' | 'toTitles' | 'copies'
+> {}
 
 // `receipts` resolves, and never rejects, once every recipient, copies
 // included, has a receipt in `FINAL_RECEIPT_STATES`: each recipient's first
