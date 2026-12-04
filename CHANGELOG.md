@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.45.0 — 2026-12-03
+
 ### Added
 
 - A manager sends a worker's look back with `send_back_round` when its critic finds the render misses the reference: you never see the failed render, and the worker renders again against the checklist and reference paths, at most twice per look.
