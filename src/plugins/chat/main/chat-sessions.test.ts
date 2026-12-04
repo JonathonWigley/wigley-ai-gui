@@ -8743,7 +8743,7 @@ describe('createChatSessions stopAll', () => {
   it.each([
     {
       given: 'stopAll then the exit',
-      act: async (test) => {
+      act: async (test: Awaited<ReturnType<typeof started>>) => {
         test.chat.stopAll();
         await flush();
       },
@@ -8751,7 +8751,7 @@ describe('createChatSessions stopAll', () => {
     },
     {
       given: "the row's next start after stopAll",
-      act: async (test) => {
+      act: async (test: Awaited<ReturnType<typeof started>>) => {
         test.chat.stopAll();
         await flush();
         await test.chat.send(ROW_ID, { text: 'go on', images: [] });
@@ -8761,7 +8761,7 @@ describe('createChatSessions stopAll', () => {
     },
     {
       given: 'a crash exit',
-      act: async (test) => {
+      act: async (test: Awaited<ReturnType<typeof started>>) => {
         test.process.events.ended({ code: 1, error: 'crashed' });
         await flush();
       },
