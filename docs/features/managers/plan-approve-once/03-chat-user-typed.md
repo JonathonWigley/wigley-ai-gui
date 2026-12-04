@@ -1,6 +1,6 @@
 # 03 — Chat keeps the user's typed messages
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · adds a field to chat's saved rows file and the `userTyped` export that 04 consumes
 Wave: 1 · Depends on: none

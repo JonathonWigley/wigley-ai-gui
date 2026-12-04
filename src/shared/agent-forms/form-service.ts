@@ -914,18 +914,24 @@ function saveSubmitMessageFields<Form, Body, Payload>(
 export const MESSAGE_QUEUE_TIMEOUT_MS = 3000;
 
 // What `send` resolved for `message`, false once `MESSAGE_QUEUE_TIMEOUT_MS`
-// passes first.
+// passes first; `onLateResult` then gets what `send` resolved after it.
 function sendAheadOfAnswers<Form, Body, Payload>(
   send: (sessionId: string, text: string) => Promise<boolean>,
   session: SessionContext<Form, Body, Payload>,
   message: string,
+  onLateResult: (isQueued: boolean) => void = () => {},
 ): Promise<boolean> {
   return new Promise((resolve) => {
-    const timer = session.timers.set(
-      () => resolve(false),
-      MESSAGE_QUEUE_TIMEOUT_MS,
-    );
+    let isTimedOut = false;
+    const timer = session.timers.set(() => {
+      isTimedOut = true;
+      resolve(false);
+    }, MESSAGE_QUEUE_TIMEOUT_MS);
     void send(session.sessionId, message).then((isQueued) => {
+      if (isTimedOut) {
+        onLateResult(isQueued);
+        return;
+      }
       session.timers.clear(timer);
       resolve(isQueued);
     });
@@ -946,10 +952,27 @@ function holdAnswersUntil<Form, Body, Payload>(
   session.answersHeld = held;
 }
 
+// The wake carrying the open form's submit message reached a turn: its end,
+// its file, and the last finished form when it is this one, say so.
+function markWakeMessagePosted<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  open: OpenForm<Form, Body>,
+  end: FormFinish<Body>,
+): void {
+  end.messagePosted = true;
+  session.store.markMessagePosted(open.record);
+  const last = session.lastFinished;
+  if (last !== null && last.formId === open.record.id) {
+    last.messagePosted = true;
+  }
+}
+
 // The wake for a form no call will return, with the type's submit `message`
 // on the lines after it when there is one. With a message every call's return
 // is held until the wake send settles or times out, and the answers say
-// whether a turn took it in; a plain wake holds nothing.
+// whether a turn took it in; a send that a turn takes in after the timeout
+// still marks the message posted, for later collects and replays, unless the
+// session has ended. A plain wake holds nothing.
 function wakeForFinishedForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   open: OpenForm<Form, Body>,
@@ -964,17 +987,26 @@ function wakeForFinishedForm<Form, Body, Payload>(
   }
   const sendWake = (sessionId: string, text: string) =>
     session.wake.formFinishedUnheard(sessionId, text);
+  const onLateWake = (isPosted: boolean) => {
+    const isPostedToLiveSession = isPosted && !session.ended;
+    if (isPostedToLiveSession) {
+      markWakeMessagePosted(session, open, end);
+      saveSubmitMessageFields(session, open, end.body, true);
+    }
+  };
   holdAnswersUntil(
     session,
-    sendAheadOfAnswers(sendWake, session, `${wakeLine}\n${message}`).then(
-      (isPosted) => {
-        if (isPosted) {
-          end.messagePosted = true;
-          session.store.markMessagePosted(open.record);
-        }
-        saveSubmitMessageFields(session, open, end.body, isPosted);
-      },
-    ),
+    sendAheadOfAnswers(
+      sendWake,
+      session,
+      `${wakeLine}\n${message}`,
+      onLateWake,
+    ).then((isPosted) => {
+      if (isPosted) {
+        markWakeMessagePosted(session, open, end);
+      }
+      saveSubmitMessageFields(session, open, end.body, isPosted);
+    }),
   );
 }
 

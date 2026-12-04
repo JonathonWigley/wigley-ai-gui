@@ -1398,6 +1398,30 @@ describe('a send at once', () => {
   });
 });
 
+// The test type's payload, saying whether the submit message was posted.
+const payloadWithMessagePosted: AgentFormType<
+  TestForm,
+  TestBody,
+  TestPayload
+>['payload'] = (
+  form,
+  outcome,
+  answered,
+  messagePosted,
+  answeredBy,
+  context,
+) => ({
+  ...TEST_FORM_TYPE.payload(
+    form,
+    outcome,
+    answered,
+    messagePosted,
+    answeredBy,
+    context,
+  ),
+  messagePosted,
+});
+
 // A type whose submit message is 'Settle up', recording each `queued` its
 // `submitMessageSent` got, and whose payload says whether the message was
 // posted.
@@ -1410,17 +1434,7 @@ function approvalType() {
       sent.push(queued);
       return { sent_queued: queued };
     },
-    payload: (form, outcome, answered, messagePosted, answeredBy, context) => ({
-      ...TEST_FORM_TYPE.payload(
-        form,
-        outcome,
-        answered,
-        messagePosted,
-        answeredBy,
-        context,
-      ),
-      messagePosted,
-    }),
+    payload: payloadWithMessagePosted,
   };
   return { type, sent };
 }
@@ -1609,6 +1623,79 @@ describe('the wake', () => {
       messagePosted: false,
     });
     expect(sent).toEqual([false]);
+  });
+
+  // A wake send that settles `isHeard` a second after the queue timeout, as
+  // a wake that starts a turn at idle can.
+  function settlesAfterTimeout(isHeard: boolean): () => Promise<boolean> {
+    return () =>
+      new Promise((resolve) => {
+        setTimeout(() => resolve(isHeard), MESSAGE_QUEUE_TIMEOUT_MS + 1000);
+      });
+  }
+
+  // Breaks if a wake a turn takes in after the timeout leaves the approval
+  // unposted, or a late send no turn took in marks it posted.
+  it.each([
+    {
+      case: 'marks the approval posted when the wake settles after the queue timeout',
+      isHeard: true,
+      sentQueued: [false, true],
+    },
+    {
+      case: 'a late false changes nothing',
+      isHeard: false,
+      sentQueued: [false],
+    },
+  ])(
+    'a wake send that settles after the queue timeout: $case',
+    async ({ isHeard, sentQueued }) => {
+      const { type, sent } = approvalType();
+      const session = sessionOf({
+        type,
+        wake: wakeHeard(settlesAfterTimeout(isHeard)),
+      });
+      const naming = await sendAtOnce(session, NAMING_ARGS);
+      presenter.submit(naming, body('done'));
+
+      await vi.advanceTimersByTimeAsync(MESSAGE_QUEUE_TIMEOUT_MS + 1000);
+      const collected = await session.collect(false, naming, live());
+
+      expect(collected).toMatchObject({
+        formId: naming,
+        messagePosted: isHeard,
+      });
+      expect(sent).toEqual(sentQueued);
+      expect(await savedFile(naming)).toMatchObject({
+        message_posted: isHeard,
+        sent_queued: isHeard,
+      });
+    },
+  );
+
+  // Breaks if a late wake reaches the file but not the answers a replay
+  // returns.
+  it('a replay after the timeout reports the late approval', async () => {
+    const { type } = approvalType();
+    const session = sessionOf({
+      type,
+      wake: wakeHeard(settlesAfterTimeout(true)),
+    });
+    const naming = await sendAtOnce(session, NAMING_ARGS);
+    presenter.submit(naming, body('done'));
+
+    const collecting = session.collect(false, naming, live());
+    await vi.advanceTimersByTimeAsync(MESSAGE_QUEUE_TIMEOUT_MS);
+    expect(await collecting).toMatchObject({
+      formId: naming,
+      messagePosted: false,
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(await session.collect(false, naming, live())).toMatchObject({
+      formId: naming,
+      messagePosted: true,
+    });
   });
 
   // Breaks if a plain wake delays every call by the queue timeout.
@@ -1927,6 +2014,7 @@ describe('routing', () => {
     case: string;
     finish: (service: RoutedService, id: string) => void;
     expected: [string, string][];
+    messagePosted: boolean;
   }>([
     {
       case: "the user's submit of the presented form",
@@ -1935,6 +2023,7 @@ describe('routing', () => {
         presenter.submit(id, body('ship it'));
       },
       expected: [['app-1', 'Approved in form: ship it']],
+      messagePosted: true,
     },
     {
       case: "the reviewer's finish",
@@ -1942,14 +2031,16 @@ describe('routing', () => {
         service.finishHeld(id, body('ship it'), REVIEW);
       },
       expected: [],
+      messagePosted: false,
     },
   ])(
     "the submit message goes into its owner's turn only for the user's submit: $case",
-    async ({ finish, expected }) => {
+    async ({ finish, expected, messagePosted }) => {
       const sent: [string, string][] = [];
       const { service, session, held } = startRouted(HELD_ROUTE, {
         type: {
           ...TEST_FORM_TYPE,
+          payload: payloadWithMessagePosted,
           submitMessage: (_form, answers) =>
             `Approved in form: ${answers.note}`,
         },
@@ -1965,9 +2056,10 @@ describe('routing', () => {
       const asking = session.open(NAMING_ARGS, null, live());
 
       finish(service, held[0].formId);
-      await asking;
+      const answered = await asking;
 
       expect(sent).toEqual(expected);
+      expect(answered).toMatchObject({ messagePosted });
     },
   );
 

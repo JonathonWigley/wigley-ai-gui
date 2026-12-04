@@ -1396,10 +1396,6 @@ because the earlier items rewrite many of these tests anyway.
 - **`takeUnreturnedFinished` hands forms back in two orders** — *agent-ready*: in
   `src/shared/agent-forms/form-service.ts` the unreturned finished forms come back oldest first from one path and in
   store order from the other. Pick one order and pin it with a row. Source: the forms-queue review.
-- **An at-once wake to an idle session can report `approval_posted: false`** — *needs a look call*: a form sent with
-  `wait: false` whose wake reaches an idle session after the queue timeout settles its approval as not posted though
-  the wake later starts a turn (`src/shared/agent-forms/chat-wake.ts`). Decide whether the wait should cover a turn
-  start at idle. Source: the forms-queue review.
 - **A reconnect overlap can settle a finished form twice** — *agent-ready*: two relay connections for one host id
   that overlap can each settle the same finished form (`src/shared/agent-forms/form-service.ts`). It predates the
   forms queue. Guard the settle by form state, with a row for the overlap. Source: the forms-queue review.

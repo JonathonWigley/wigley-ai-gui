@@ -1,6 +1,6 @@
 # 01 — Idle wake marks the approval posted
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses async timing between the wake send, its timer and the held calls
 Wave: 1 · Depends on: none
