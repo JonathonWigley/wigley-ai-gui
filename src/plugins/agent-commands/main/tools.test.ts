@@ -54,6 +54,14 @@ const COMMANDS: CommandInfo[] = [
     risky: true,
   },
   {
+    id: 'forms.cancelForm',
+    plugin: 'forms',
+    label: 'cancel an open form by its round id',
+    group: 'review',
+    runsIn: 'main',
+    arg: 'string',
+  },
+  {
     id: 'sessions.closeSession',
     plugin: 'sessions',
     label: 'close the session',
@@ -287,6 +295,27 @@ describe('createAgentCommandTools', () => {
       );
     },
   );
+
+  it('run_command runs forms.cancelForm while a confirm waits', async () => {
+    const tools = startTools({
+      confirm: () => new Promise<boolean>(() => undefined),
+    });
+    void tools
+      .toolsFor(OTHER_CALLER)
+      .call('run_command', { command: 'docs.trash' }, context());
+    await settle();
+
+    const result = await tools.caller.call(
+      'run_command',
+      { command: 'forms.cancelForm', arg: 'r1' },
+      context(),
+    );
+
+    expect(result).toEqual(textResult('Ran forms.cancelForm.'));
+    expect(tools.runFor).toHaveBeenCalledWith('forms.cancelForm', 'r1', {
+      callerSessionId: CALLER,
+    });
+  });
 
   // `earlierConfirm` answers the confirm of a docs.trash run from OTHER_CALLER
   // that settles first, so its waiting count must be gone by the row's run.

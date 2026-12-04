@@ -547,8 +547,10 @@ function keptEdits<Form extends SessionForm>(
 // popup order, as the closed form took its pick with it) active in
 // `formView`, or leaves the session focused with no form. A leading form
 // whose `displaced` form is still open, while no form of its session holds a
-// newer pick, picks that form again, and when it was active brings it back in
-// the view it had (`formView` when that view is unknown).
+// newer pick and no other leading form of it is open, picks that form again,
+// and when it was active brings it back in the view it had (`formView` when
+// that view is unknown). A leading form that displaced the closed one takes
+// over its `displaced`, so the last Allow to close gives the form back.
 function closeForm<Form extends SessionForm, FormView extends string>(
   state: SessionFormsState<Form, FormView>,
   formId: string,
@@ -586,8 +588,9 @@ function closeForm<Form extends SessionForm, FormView extends string>(
 }
 
 // `forms` with the closed form's `displaced` form picked again in its session,
-// when it is still open and no form of that session holds a pick; `forms`
-// itself otherwise.
+// when it is still open, no form of that session holds a pick and no leading
+// form of it is still open; `forms` itself otherwise. A form the closed form
+// displaced takes over the closed form's `displaced` first.
 function withDisplacedBack<Form extends SessionForm>(
   forms: Form[],
   closed: Form,
@@ -596,15 +599,19 @@ function withDisplacedBack<Form extends SessionForm>(
   if (displaced === undefined) {
     return forms;
   }
-  const sessionForms = forms.filter(
+  const handedOn = forms.map((form) =>
+    form.displaced?.formId === closed.formId ? { ...form, displaced } : form,
+  );
+  const sessionForms = handedOn.filter(
     (form) => form.sessionId === closed.sessionId,
   );
   const isOpen = sessionForms.some((form) => form.formId === displaced.formId);
   const hasPick = sessionForms.some((form) => form.picked === true);
-  if (!isOpen || hasPick) {
-    return forms;
+  const hasLeading = sessionForms.some((form) => form.leads === true);
+  if (!isOpen || hasPick || hasLeading) {
+    return handedOn;
   }
-  return forms.map((form) =>
+  return handedOn.map((form) =>
     form.sessionId === closed.sessionId
       ? withPick(form, form.formId === displaced.formId)
       : form,

@@ -980,7 +980,7 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   added through the `sessions` page export `addPopup` (`SessionPopupView` in, `SessionPopupHandle` out; one per id per
   session). Forms adds one for a session's rounds, primer for its primer and audio-picker for its pickers, through the
   shared `src/shared/page/session-form-popups.ts`, and disposes it when the last form leaves. A popup holds several
-  forms and shows one of them: the popup order puts a form shown with `leads` (forms' Allow prompt) first, then the rest oldest first; with two or more forms a tab per form heads the popup, and the user picks the active one (click, or `gt`/`gT`, `<A-S-n>`/`<A-S-p>`); closing the active form shows the first form in that order, and its status reads `<n> more` while
+  forms and shows one of them: the popup order puts a form shown with `leads` (forms' Allow prompt) first, then the rest oldest first; with two or more forms a tab per form heads the popup, and the user picks the active one (click, or `gt`/`gT`, `<A-S-n>`/`<A-S-p>`); closing the active form shows the first form in that order, except that closing a leading form gives back the form and view it took over, unless the user picked another form meanwhile or another leading form is still open, and its status reads `<n> more` while
   others wait. `<Leader>bp`
   (`sessions.togglePopup`, scope `any`) hides and shows it; hidden, it leaves a bar at the bottom of the session's frame.
   An open popup is the visible surface and holds the key scope, and its `beforeClose` joins the tabs' close guards.

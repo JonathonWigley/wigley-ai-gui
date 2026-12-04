@@ -319,6 +319,31 @@ describe('the session form queue', () => {
       forms: ['a1'],
     },
     {
+      case: 'closing the older of two leading forms leaves the newer active',
+      before: queueState([a1], 'a1', 's', 'confirm'),
+      actions: [
+        { type: 'formShown', form: leadingA2 },
+        { type: 'formShown', form: leadingA3 },
+        { type: 'formClosed', formId: 'a2' },
+      ],
+      activeFormId: 'a3',
+      view: 'edit',
+      forms: ['a3', 'a1'],
+    },
+    {
+      case: 'closing both leading forms, older first, gives the cancel prompt back',
+      before: queueState([a1], 'a1', 's', 'confirm'),
+      actions: [
+        { type: 'formShown', form: leadingA2 },
+        { type: 'formShown', form: leadingA3 },
+        { type: 'formClosed', formId: 'a2' },
+        { type: 'formClosed', formId: 'a3' },
+      ],
+      activeFormId: 'a1',
+      view: 'confirm',
+      forms: ['a1'],
+    },
+    {
       case: 'a pick made under the leading form outlives its close',
       before: queueState([a1, a2], 'a1', 's', 'review'),
       actions: [

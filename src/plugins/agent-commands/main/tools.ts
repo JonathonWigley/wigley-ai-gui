@@ -301,7 +301,9 @@ async function runCommand(
 
 // Why the run is refused before any exemption or confirm, or null: a session
 // on a command that takes none, a session that names no row, or a forms
-// command while a confirm waits.
+// command run in the page while a confirm waits: it would act on the popup's
+// focused form, which the Allow holds. A main forms command such as
+// `forms.cancelForm` names its form and runs.
 function runRefusal(
   deps: AgentCommandToolDeps,
   confirms: ConfirmCount,
@@ -320,8 +322,9 @@ function runRefusal(
   if (unknownSession !== undefined) {
     return `No session ${unknownSession}. Read read_state sessions.rows for the ids.`;
   }
-  const isFormsCommand = info.plugin === formsMainKey.id;
-  if (isFormsCommand && confirms.waiting > 0) {
+  const isFormsPageCommand =
+    info.plugin === formsMainKey.id && info.runsIn === 'page';
+  if (isFormsPageCommand && confirms.waiting > 0) {
     return 'forms commands wait until the open Allow or Deny is answered.';
   }
   return null;

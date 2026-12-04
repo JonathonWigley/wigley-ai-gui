@@ -149,7 +149,8 @@ the adding plugin, so its stop removes it. agent-commands names no plugin: the p
 For a risky command, `run_command` checks in this order:
 
 1. The refusals that do not depend on risk: a target on a command without `targets`, a session that names no row, a
-   `forms.*` command while a confirm waits.
+   `forms.*` command that runs in the page while a confirm waits, since it acts on the popup's focused form (a main
+   one such as `forms.cancelForm` names its form and runs).
 2. With no exemption added, straight to step 5.
 3. `callerIsMainAgent`: true only when the call has a tool-use id and chat's `toolCaller` names `MAIN_AGENT_ID` for
    it. A subagent's call, a call chat cannot place and a call with no tool-use id all count as not the main agent, so

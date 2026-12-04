@@ -46,7 +46,7 @@ describe('managerExemption', () => {
     },
     {
       given: 'a workflow action',
-      run: { command: 'workflow.stageAction', plugin: 'workflow' },
+      run: { command: 'workflow.mainAction', plugin: 'workflow' },
       reason: 'manager "Boss" runs workflow commands on "Docs audit"',
     },
     {
