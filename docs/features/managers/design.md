@@ -316,6 +316,26 @@ row shows it. The demo step's managers are not chat-only.
   wakes stay app features (decision D5), but because the manager-facing parts read only these two seams, a manager
   on the harness side can take them over later without a change to forms.
 
+### Forwarding an approval
+
+An approval counts for a session's auto-mode classifier only as the user's own message (`byUser`) in that session.
+The forms service posts a form's `Approved in form:` lines into the form's owner, so a worker's form the manager
+passes to the user already reaches the worker. Two cases need the manager: the user approves a worker's action in the
+manager's own form, or says yes in the manager's chat. The manager then runs one of two main-process commands, each
+arg naming the worker by row id:
+
+- `managers.forwardFormApproval` `{ worker, roundId }`: the round must be the manager's own form, ended by the
+  user's submit. The forms export `approvedActions` gives the actions its picks approved, and each posts into the
+  worker as `Approved in form: <action>`, the forms `approvalLine`.
+- `managers.forwardChatApproval` `{ worker, quote }`: the quote must stand verbatim in a message the user typed into
+  the manager's composer. Chat keeps those messages per row (the export `userTyped`), saved with the row, since a
+  `byUser` flag also marks the app's own wake lines, which carry agent-written text. The whole message posts as
+  `Approved by the user in "<manager title>": "<message>"`.
+
+Both refuse a caller that is not the worker's manager, and every unchecked source, with the reason in the run's
+error. They post once, into the worker's running turn when one runs, else as its next message, and keep no store:
+a manager that starts a worker later forwards then.
+
 ## Model and effort
 
 A manager runs on its own model and effort: the settings `managers.model` (default `fable`, the value of the Fable choice in a Claude session's model picker) and
@@ -451,6 +471,8 @@ session):
   agent's usual call).
 - `managers.toggleAnswers` — `<Leader>bf`: flip the manager's answers switch.
 - `managers.moveOn` — no key: let a held manager move on (The stop hold); the card's Move on runs it.
+- `managers.forwardFormApproval` and `managers.forwardChatApproval` — no key, main process, run by a manager's agent:
+  forward an approval to one of its workers (Forwarding an approval).
 
 `managers.toggleHubFold` (a fold's click) and `managers.showAllWorkerChat` (the Worker chat's `Show <n> earlier`)
 take no key and act on their run's target, else the focused pane's session (The manager's side pane).
@@ -469,6 +491,11 @@ its workers.
   and forms gains the review hold and the review tools, none naming a manager.
 - **Answers go straight to the worker's call**: the manager never relays answers by message, so an `approves` pick
   stays the user's own answer in the worker's turn.
+- **Approvals are forwarded, never relayed** (intake I61): an approval the user gives in the manager's own form or chat
+  for a worker's call reaches the worker through `managers.forwardFormApproval` or `managers.forwardChatApproval`,
+  which check the source and post it as the user's own message. A relay by `chat.sendTo` is framed as an agent's
+  message, which the worker's classifier rightly ignores, and letting a manager write a `byUser` line itself would let
+  any agent fake an approval.
 - **The user's answers stop at the manager**: a manager that reviews a form also reviews the answers before they
   reach the worker, but cannot change them; it releases them or returns the form to the user with a callout per item.
 - **A failed look goes back before the user sees it**: a render that misses its reference costs the user a round, so

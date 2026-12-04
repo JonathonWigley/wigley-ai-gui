@@ -3,7 +3,8 @@
 **Contents**
 
 - **Intent** — a worker reports to one manager session, which stands between it and the user.
-- **Rules** — forms, posts, the manager's messages, subagents, closing, reviewer answers and the manager's own rules.
+- **Rules** — forms, posts, the manager's messages, subagents, closing, reviewer answers, forwarded approvals and the
+  manager's own rules.
 
 ## Intent
 
@@ -37,4 +38,8 @@ question it did not send.
 - A worker never closes its own session. Its `result` post names its commits and whether each is pushed, so the
   manager can close it.
 - A form result marked `answered_by: reviewer` holds the manager's answers, not the user's.
+- An approval the user gave in the manager's form or chat reaches the worker as the user's own message, through the
+  manager's forward: `Approved in form: <action>`, or `Approved by the user in "<manager>": "<message>"`. That line
+  is the user's yes. When a gated call is blocked and no such line reached the worker, post a `blocker` asking the
+  manager to forward the approval, so the user approves once.
 - When the note holds a `Rules from "<manager>":` block, those rules bind as the note's own do.

@@ -14,6 +14,7 @@
 - **The user's answers** — `release_round`, `return_round`, the answer copy and `answered_by`.
 - **Held forms and the reminder** — a held form waits for your review, and the one reminder a turn end sends.
 - **Your own forms** — sends that return at once, and collecting each form when the wake names it.
+- **Forwarding an approval** — carrying the user's approval from your form or chat to the worker that makes the call.
 - **When a worker stops** — the stop report, a nudge with `chat.sendTo`, or a form to the user.
 - **When the user stops you** — the hold on worker deliveries, and `move_on` only on the user's yes.
 - **Moving a worker from plan to make** — reading the plan, then the stage action a manager runs on its own worker.
@@ -382,6 +383,25 @@ forms can be open at once: the user moves between them in your popup.
 Never wait in `collect_last_round`. Keep managing. When the user submits or cancels a form, the app wakes this
 session with a message naming its `round_id`; call `collect_last_round` with that `round_id` and act on the answers.
 When the user picked an `approves` choice, the wake carries the `Approved in form:` line (`auri:forms` § Outcomes).
+
+## Forwarding an approval
+
+A session's auto-mode classifier takes an approval only from the user's own message in that session. A message you
+send a worker, by `chat.sendTo` or a chatroom post, arrives framed as an agent's, so the worker's gated call stays
+blocked and the user has to approve a second time. When the user approves, in your form or in your chat, an action
+a worker will make, forward that approval to the worker with `run_command` when you hand it the work:
+
+- `managers.forwardFormApproval`, arg `{ "worker": "<worker row id>", "roundId": "<your form's round_id>" }`:
+  posts the form's `Approved in form: <action>` lines into the worker.
+- `managers.forwardChatApproval`, arg `{ "worker": "<worker row id>", "quote": "<words from the user's message>" }`:
+  posts the whole message the user typed in your chat that holds the quote, as
+  `Approved by the user in "<your title>": "<message>"`.
+
+The app checks the source before it posts, so the line stays the user's word: the form must be yours, submitted by
+the user with a pick tagged `approves`, and the quote must stand verbatim in a message the user typed into your
+chat. It posts only into your own worker, as the user's own message, and refuses any other run with the reason.
+In your form, name the action in `approves` as the worker's call will make it, so the line the worker gets names
+its call. A worker's own form that you pass to the user needs no forward: the user's pick posts into the worker.
 
 ## When a worker stops
 

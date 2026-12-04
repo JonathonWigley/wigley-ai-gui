@@ -105,7 +105,9 @@ on the card. Each field reads naturally after the one above it.
   a session the app started, the app posts it as the user's own message: into the running turn when a call waits on
   the form, else in the wake that names the form ([Outcomes](#outcomes)). An answer whose
   `approval_posted` is true needs no separate approval in chat. One whose `approval_posted` is false posted nothing:
-  ask for the approval in a one-line chat message before the gated call.
+  ask for the approval in a one-line chat message before the gated call. The line reaches only the session that
+  sent the form: a manager carries an approval for its worker's call to that worker with its forward command
+  (the `auri` manager rules, Forwarding an approval).
 - **`kind`** — tag every question with what it decides. The app reads it to
   decide which probes a question may take ([Probes](#probes)), so a wrong tag puts a test where it does not belong.
   - `design` — how something looks, behaves or feels to use.
