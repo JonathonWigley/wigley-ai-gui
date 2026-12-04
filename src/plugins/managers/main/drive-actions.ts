@@ -13,6 +13,7 @@ import {
   DRIVE_SESSION_DEFAULTS,
   type SessionInfo,
 } from '../../sessions/contract';
+import type { SeedStore } from './seed-store';
 
 // `setRules`, `tagManager` and `attach` are the paths `set_worker_rules` and the page's calls run.
 export interface ManagersDriveDeps {
@@ -27,6 +28,7 @@ export interface ManagersDriveDeps {
   setRules(managerId: string, rules: string): Promise<number | null>;
   tagManager(rowId: string): Promise<void>;
   attach(rowId: string, managerId: string): Promise<void>;
+  seeds: SeedStore;
 }
 
 export interface SeededRow {
@@ -55,7 +57,8 @@ const SEED_DESCRIPTION =
 const SET_RULES_DESCRIPTION =
   "Sets a manager's worker rules as the set_worker_rules tool does. Args: manager is the manager's row id (managers.seed returns it), text the rules; an empty text clears them. Returns { workers } with the manager's worker count.";
 
-// What the last seed of this app run made, each recorded as it was made.
+// What the last seed made, each recorded as it was made. The folders are also saved in `seeds`, so a seed after an
+// app restart closes them; the connected sessions end with the app process.
 interface SeedHeld {
   managerDir: string | null;
   workerDirs: string[];
@@ -89,6 +92,24 @@ export function addDriveActions(
   deps: ManagersDriveDeps,
 ): Disposable {
   let held = emptyHeld();
+  let earlierRunLoaded = false;
+
+  const saveHeld = (): Promise<void> =>
+    deps.seeds.save({
+      managerDir: held.managerDir,
+      workerDirs: [...held.workerDirs],
+    });
+
+  // Once per app run: the folders the last run's seed saved join `held`, so `closeHeld` closes them.
+  const loadEarlierRun = async (): Promise<void> => {
+    if (earlierRunLoaded) {
+      return;
+    }
+    const record = await deps.seeds.load();
+    held.managerDir = record.managerDir;
+    held.workerDirs = [...record.workerDirs];
+    earlierRunLoaded = true;
+  };
 
   // The manager's folder first, whose close releases every worker's link, then each owned worker's, then the
   // connected sessions.
@@ -103,22 +124,26 @@ export function addDriveActions(
       connected.end();
     }
     held = emptyHeld();
+    await saveHeld();
   };
 
   const seed = async (
     owned: number,
     connected: number,
   ): Promise<ManagersSeeded> => {
+    await loadEarlierRun();
     await closeHeld();
     const root = deps.paths.join(deps.homeDir, ...SEED_FOLDER);
     const managerDir = deps.paths.join(root, MANAGER_FOLDER);
     await deps.files.makeFolder(managerDir);
     held.managerDir = managerDir;
+    await saveHeld();
     const workerDirs: string[] = [];
     for (const n of numbered(owned)) {
       const workerDir = deps.paths.join(root, `worker-${n}`);
       await deps.files.makeFolder(workerDir);
       held.workerDirs.push(workerDir);
+      await saveHeld();
       workerDirs.push(workerDir);
     }
     const connectedDirs: string[] = [];

@@ -93,6 +93,7 @@ import { createResearchLedgerWatch } from './research-watch';
 import { createReviewReminder } from './review-reminder';
 import { createRoleNotes, isRoleNotice } from './role-notes';
 import { createRulesTool, RULES_TOOLS, SET_WORKER_RULES } from './rules-tool';
+import { createSeedStore } from './seed-store';
 import { managersSelfTestScript } from './selftest-script';
 import { STANDING_INSTRUCTIONS } from './standing-instructions';
 import { createStopReports } from './stop-reports';
@@ -1217,6 +1218,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         hostSessionIdWaits.add(fail);
       });
 
+    const seeds = createSeedStore(api.data, services.log);
     let driveActions: Disposable | null = null;
     if (api.drive !== null) {
       driveActions = addDriveActions(api.drive, {
@@ -1236,6 +1238,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         setRules: rulesSet,
         tagManager: pageToggleManager,
         attach: pageAttach,
+        seeds,
       });
     }
 
@@ -1258,6 +1261,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           fail(new Error('managers stopped'));
         }
         driveActions?.dispose();
+        await seeds.settled();
         initiativesWatch.dispose();
         researchWatch.dispose();
         standing.dispose();
