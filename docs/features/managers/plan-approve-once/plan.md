@@ -162,7 +162,7 @@ Critical path: 03 → 04 → 05
 - [x] [Managers forward commands](04-managers-forward.md) — after 02, 03
 
 ### Wave 3
-- [ ] [Doc re-read and landing docs](05-doc-re-read.md) — after 01, 04
+- [x] [Doc re-read and landing docs](05-doc-re-read.md) — after 01, 04
 - [ ] [Final verification](06-final-verification.md)
 
 ## Run log
@@ -174,6 +174,7 @@ Review base: 5e281b630
 - 02 · hard · 2907a2118 · diff read: approvedActionsOf, approvedActionsOfRecord, FormsMainExports.approvedActions present; wave typecheck passed · concerns: no direct approvalMessage tests exist; start.test seeds a literal JSON saved form
 - 03 · deep · 7ee7de79a · diff read: userTyped, recordTyped, USER_TYPED_LIMIT, saved typed field present; wave typecheck failed on 3 stripped test annotations, fixed in 56b76ca38 on the same rung, then passed · concerns: the preview send test row can never fail; chat.sendTo without a caller sends byUser but is not recorded; page sends chat later rejects are still recorded; root AGENTS.md chat exports list and agent-chat design.md saved sessions lack the new field (for 05)
 - 04 · hard · 2ea728f9a · diff read: ForwardApprovalDeps, forwardApproval, FormSource, ChatSource, ForwardRun and both manifest commands present; typecheck passed; worker ran both test files green (140) · concerns: manifest header comment lines run past the wrap width; refusal order caller/link first then source
+- 05 · standard · c0e7a8ffa · diff read against the run's code; npm run lint passes, changelog included; ai ClaudeCode.md already matched (014f819c4) · concerns: none
 ### Contract changes
 - 02: approvedActionsOfRecord takes SavedAgentForm from src/shared/agent-forms/form-store.ts (where it is declared), not src/contracts/agent-forms.ts; no consumer outside forms
 ### Rulings
@@ -187,5 +188,6 @@ Review base: 5e281b630
 - 04: forms dependency named as a local reused by sendsAtOnce and the forward · group 04
 - 04: host id read synchronously from rows; a manager whose host id has not arrived gets 'this manager has no session yet' · group 04
 - Main agent ran oxfmt --write on 02's two forms test files (tooling-only, 858b8d500): lint's format check flagged them
+- 05: also fixed root AGENTS.md's submit-message line and agent-chat design.md's saved fields, both made untrue by the run · group 05
 ### Review rounds
 ### Test gate

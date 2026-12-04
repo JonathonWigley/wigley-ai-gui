@@ -1,6 +1,6 @@
 # 05 — Doc re-read and landing docs
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · doc-only: prose checked against committed code
 Wave: 3 · Depends on: 01 (its Fixed line describes 01's committed behaviour), 04 (the docs describe its commands)
@@ -49,3 +49,4 @@ Commit:    one commit per repo.
 
 ## Proof
 
+Commit c0e7a8ffa · proof: diff read against the run's code; npm run lint passes, changelog included; ai ClaudeCode.md already matched (014f819c4) · concerns: none
