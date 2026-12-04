@@ -23,7 +23,7 @@ interface DueForm {
   roundId: string;
 }
 
-// The message a manager gets about the worker forms that wait for its review; the managing-workers skill reads its
+// The message a manager gets about the worker forms that wait for its review; the pinned manager rules read its
 // wording.
 export function reviewReminderText(forms: readonly DueForm[]): string {
   const list = forms

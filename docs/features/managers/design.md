@@ -36,16 +36,39 @@ Built. The `managers` plugin is `src/plugins/managers/`: its main part keeps the
 note and the exemptions, and its page part draws the Managers section, a manager session's hub sections, and runs
 the commands. The seams it uses are in
 sessions (nesting, folding, row tags, the presenter route and its hook points) and in forms (the review hold and the
-review tools). The skill is `agent-plugin/skills/managing-workers/SKILL.md`.
+review tools). The manager rules are `agent-plugin/rules/manager.md`, and a worker's rules are
+`agent-plugin/rules/worker-of-manager.md`; the app pins both (§ Roles and links, § Worker rules and manager posts).
 
 ## Roles and links
 
-- **Manager** is a role on one row. The user tags a row from the side bar, or the session tags itself by running the
-  tag command through `run_command`. Untagging ends every link to it.
+- **Manager** is a row whose chat role is the `managers.role` setting (default `manager`, a role folder in chat's
+  roles folder). The tag command sets that role on the row, or chat's default role on a manager; the user runs it from
+  the side bar, or the session tags itself by running it through `run_command`. Picking the role in the start
+  prompt's Role step, or passing it to `start_session`, starts the session as a manager. Main keeps the managers
+  record in line with the roles: at each role change, at a session's open, once chat's restore settles, and when the
+  setting changes. A manager saved before roles existed, with no role, takes the setting's role and keeps its workers.
+  A connected (terminal) session has no chat role, so it is never a manager: the tag command refuses it, waiting
+  first for chat's restore when chat has not written the row yet. One saved as a manager by an earlier run is
+  dropped once chat's restore settles, with every row `sessions.rows` no longer holds, its workers released: sessions
+  clears its rows at app start, and a connected session joins with a new id. Untagging ends every link to it.
+- **The role note**: a row tagged or untagged mid-session while its process runs is told once, in its running turn at
+  once, else as its next turn starts, never by a message that wakes it. The note is a `note` notice from Managers,
+  which a manager row hides and which is never recorded in the manager's notifications. The tag's note carries the
+  role's rules and the pinned manager rules, which the row's next process start pins; a change back before the note
+  goes cancels it, and a note a turn did not take is owed again for the next turn start. A change of the `role`
+  setting notes each row it re-tags or untags. A resting row is owed nothing, since its next process start carries
+  its role; a launch, the restore's reconcile, the end of the row's process (a clear's old process included) and a close owe no
+  note either; a change after a clear's fresh process starts is owed to it.
+- **The manager rules are pinned**: a manager row carries `agent-plugin/rules/manager.md` at every process start, on
+  every harness, after its role's own rules (chat's row instructions), so they hold through `/clear` and compaction.
+  Main reads the file at start and again at each tag, quiet or not, and only the latest read is kept; the tag's note
+  carries the text too, and an edit reaches a manager's next process start after either. An unreadable file is
+  logged and leaves the rules out.
 - **Worker** is a row linked to one manager. A session a manager starts with `start_session` is linked at launch:
   chat's `LaunchRequest.startedBy` carries the caller's row id to the `sessionOpened` event, and the `managers` plugin
   links the new row when the starter is a manager. A row action attaches any other row to a manager, or detaches it.
-  A manager cannot be a worker, and a worker has one manager.
+  A manager cannot be a worker, and a worker has one manager: a session a manager starts with the manager role is
+  not linked, and carries no worker note.
 - **The link ends** at the close of either row (sessions' `closed` and `ended` events, `ended` being how a connected session's row goes, and chat's `sessionClosed`; the second event
   of one close finds nothing), and at the manager's untag. A worker whose link ends goes back to its project group,
   and its forms show in its own session again. A manager that ends toasts
@@ -101,7 +124,7 @@ An **initiative** is one ask the manager took on from the user, one item of its 
 name or null, and `state` one of `new`, `routed`, `in progress`, `done`, `parked` and `dropped`. It is **open** while
 `new`, `routed` or `in progress`. `owner` names who has it, matched against the session titles of the manager's
 workers. `waits` is what it waits on from the user, `{ kind: 'answer' | 'review' | 'input', text }` with `text` a short
-line or null, or null for nothing; the manager sets and clears it (`auri:managing-workers` § Intake). An open
+line or null, or null for nothing; the manager sets and clears it (the pinned manager rules § Intake). An open
 initiative whose `waits` is set **needs you**.
 
 - **One copy, the tool's.** The `intake` command (the `ai` repo's tool, not this app) records every change in its
@@ -124,7 +147,7 @@ initiative whose `waits` is set **needs you**.
 - **Where they show**: the needs-you count on the manager's Manager flow tag and its card line, the initiatives that
   need you in the Initiatives section of the manager session's hub, and the parked ones as a count there (The
   manager's side pane); done ones are not shown, since the side bar shows current work, not a log. An open initiative that waits on nothing shows nowhere. The sessions side bar shows none.
-- **What counts as one** is the manager's rule, in `auri:managing-workers` § Intake.
+- **What counts as one** is the manager's rule, in the pinned manager rules § Intake (`agent-plugin/rules/manager.md`).
 
 ## The Manager flow
 
@@ -203,7 +226,7 @@ row shows it. The demo step's managers are not chat-only.
 - **Hook points** (`src/contracts/presenter-route.ts`): `before-user` (a form reaches the presenter for review),
   `after-user` (the user's answers reach it) and `turn-end` (the owner's turn or process ended). Each hook adds one
   line to that point's message, in registration order. The `managers` route registers four: the answers switch's
-  state, then the pointer to `auri:managing-workers`, at `before-user`; the pointer and a check of the answers against
+  state, then the pointer to the pinned manager rules, at `before-user`; the pointer and a check of the answers against
   the user's earlier decisions at `after-user`; the pointer and the nudge command at `turn-end`. The pointer's text
   is `MANAGER_REVIEW_NOTE` (`src/plugins/managers/main/review-note.ts`); forms and the stop report only add each
   hook's line.
@@ -259,7 +282,7 @@ row shows it. The demo step's managers are not chat-only.
   verdict for each one, and refuses a fail verdict while that look has send-backs left. The app writes each verdict
   to `~/.agents/wigley-forms/look-verdicts.jsonl`, its one writer, and appends the verdict line to the item's
   rationale in the shown round only, so the user sees the critic's view beside the render. `answer_round` refuses
-  any form holding a look item. The manager's steps are `auri:managing-workers` § A form with a look.
+  any form holding a look item. The manager's steps are `agent-plugin/rules/manager.md` § A form with a look.
 - **`send_back_round`** (manager's tool): the round id, the verdicts in `looks` and an optional note. It ends the
   held round back to the worker unanswered, through the agent-forms service's third end kind, `rework`, and the user
   never sees it. The worker's `ask_round` returns outcome `rework` with each failed look's checklist and reference
@@ -341,8 +364,8 @@ wakes and posts and the review reminder wait, so the manager answers the user fi
 answers still reach it. A demo manager or a worker is never held, and a stop while held changes nothing. The card
 reads `held · N waiting` (The side bar). The hold ends when the manager's `move_on` tool or the card's Move on
 (`managers.moveOn`) calls chat's `release`, which resolves with how many messages waited; the queue then writes them
-oldest first, from the end of the manager's current turn. The managing-workers skill has the manager ask
-`Good to move on?` and call `move_on` only on the user's yes. The hold and what waits survive an app quit. A process
+oldest first, from the end of the manager's current turn. The pinned manager rules' § When the user stops you
+(`agent-plugin/rules/manager.md`) have the manager ask `Good to move on?` and call `move_on` only on the user's yes. The hold and what waits survive an app quit. A process
 end of the manager keeps the hold, but only notice messages still wait: a held form hand-off settles null and its form
 goes to the user, and a plain message returns to the box. A close of the manager ends the hold.
 
@@ -352,8 +375,9 @@ The user talks to the manager, and the manager speaks for its workers as extensi
 only the user and the manager: the user's messages and the manager's replies, with the manager's steps folded as in any
 chat. What the app sends the manager on its workers' behalf — chatroom wakes and posts, stop reports — still reaches
 the manager's agent as before, but is not drawn there. The user still sees that the manager works with its workers,
-through the manager's notifications, and never has to act on a worker directly. The manager's skill holds the other
-half: its replies carry outcomes and what the user owes (`auri:managing-workers` § Speaking for your workers).
+through the manager's notifications, and never has to act on a worker directly. The pinned manager rules hold the
+other half: its replies carry outcomes and what the user owes (`agent-plugin/rules/manager.md` § Speaking for your
+workers).
 
 - **Hiding**: the `managers` plugin tells chat, through `addChatOnly`, that every real manager row is chat-only, so it hides notices (the demo step's managers hide none). A
   row tagged a manager hides them from the tag on, and an untagged row draws them
@@ -385,25 +409,27 @@ command a manager runs still asks the user.
 A manager's main agent closes its own linked worker with `sessions.closeSession`, with no Allow, when chat holds the
 worker's row, the worker is idle (its process rests, or it is idle with no background task and no compaction) and it
 owns no open form, held or shown (`closeExemption`). Any other close asks the user. The close is the user's own
-close: it ends the link and queues the worker's retro. The skill's § Closing a worker holds the manager's steps.
+close: it ends the link and queues the worker's retro. The pinned manager rules' § Closing a worker (`agent-plugin/rules/manager.md`) holds the manager's steps.
 
 ## Worker rules and manager posts
 
-- **The worker note** names the worker's manager by title and row id and gives the worker its rules for forms, posts
-  and subagents. A worker carries it at every process start (chat's row instructions), so it holds through `/clear`
-  and compaction. The manager's own rules follow it, set with the `set_worker_rules` tool (the manager's main agent
-  only, 6000 characters at most; an empty string clears them). The rules are kept with the manager in
+- **The worker note** names the worker's manager by title and row id, then carries the app's worker rules,
+  `agent-plugin/rules/worker-of-manager.md`, for forms, posts and subagents. A worker carries it at every process
+  start (chat's row instructions), so it holds through `/clear` and compaction. When the file was read, the note
+  holds only the naming line before it; when it was not, the note carries its own short form of those rules instead.
+  Main reads the file at start and again at each tag; an unreadable file is logged and leaves the rules out. The
+  manager's own rules follow it, set with the `set_worker_rules` tool (the manager's main agent only, 6000 characters at most; an empty string clears them). The rules are kept with the manager in
   `managers.json`.
 - **A change reaches a worker once**: a new link or a changed rule sends the note at once, into the turn, to a worker
-  whose turn runs; a dropped link sends a release line the same way. A worker with no turn running, whether it rests
-  or is idle with its process up, is owed the note instead, and so is a worker whose running turn did not take it: the
-  note leads the first message of the worker's next turn, through chat's send prefix
+  whose turn runs; a dropped link sends a release line the same way. A worker idle with its process up is owed the
+  note instead, and so is a worker whose running turn did not take it: the note leads the first message of the worker's next turn, through chat's send prefix
   (`docs/features/agent-chat/design.md` § Send prefix), so its first reply already runs under the new rules. Nothing
   goes as a message of its own, since a new message would wake the worker and its stop report would wake the manager.
   A turn Claude starts on its own takes the owed note into that turn. The note is worked out at that write from what
   the worker was last told against the state then, so one whose link went back to that hears nothing. The worker that
-  a launch just linked gets nothing extra, since its start carried the note; a `/clear` drops what the worker is owed,
-  since its fresh process carries the note in its row instructions; and a closed worker hears no link note.
+  a launch just linked gets nothing extra, since its start carried the note. A resting worker is owed nothing, and a
+  end of the worker's process (a `/clear`'s old process included) drops what it is owed, since its next process carries the note in its
+  row instructions; a closed worker hears no link note.
 - **Posts along a reporting line** reach their reader whole and at once: a manager's post to its worker, or to
   another manager, and a worker's `question`, `blocker` or `handoff` to its manager. A worker's `question`,
   `blocker`, `handoff` or `result` to its resting manager starts the manager, unless the user stopped it; a post for a
@@ -417,7 +443,9 @@ Page commands with `targets: true`, acting on the target, else the caller (an ag
 row), else the row in focus (the side bar's cursor row while the side bar holds the keys, else the focused pane's
 session):
 
-- `managers.toggleManager` — `<Leader>bm`: tag or untag a manager.
+- `managers.toggleManager` — `<Leader>bm`: tag or untag a manager, by setting the row's chat role (Roles and links).
+  It refuses a demo row, a row `sessions.rows` does not hold, a connected row, which has no chat role (`<title> is a
+  connected session and has no role`), and an untag when chat's default role is the managers role.
 - `managers.attach` — `<Leader>ba`: pick a manager for the row from the list picker, or No manager. The command
   takes a string: `''` opens the picker, `'none'` detaches the row, any other value is the manager's row id (an
   agent's usual call).

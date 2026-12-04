@@ -80,15 +80,37 @@ function linked(
   });
 }
 
-// Tags the row as a manager with its switch off and no worker rules, detaching it from its own manager first, or
-// untags a manager.
-export function toggleManager(
+// The record the row's role asks for: the row is a manager exactly while its role is `managerRole`, so it is tagged
+// or untagged when the two disagree.
+export function roleApplied(
   state: ManagersState,
   rowId: string,
+  role: string | null,
+  managerRole: string,
 ): ManagersOutcome {
-  if (isManager(state, rowId)) {
-    return untagged(state, rowId);
+  const isManagerRole = role === managerRole;
+  if (isManagerRole === isManager(state, rowId)) {
+    return SAME;
   }
+  return isManagerRole ? tagged(state, rowId) : untagged(state, rowId);
+}
+
+// What the reconcile does with a row: a manager saved with no role, from before roles, keeps its record and takes
+// `managerRole` (`takes-role`); every other row's record follows its role.
+export function reconciled(
+  state: ManagersState,
+  rowId: string,
+  role: string | null,
+  managerRole: string,
+): ManagersOutcome | { kind: 'takes-role' } {
+  if (role === null && isManager(state, rowId)) {
+    return { kind: 'takes-role' };
+  }
+  return roleApplied(state, rowId, role, managerRole);
+}
+
+// The row tagged as a manager with its switch off and no worker rules, detached from its own manager first.
+function tagged(state: ManagersState, rowId: string): ManagersOutcome {
   const detached = unlinked(state, rowId);
   return changed({
     managers: {

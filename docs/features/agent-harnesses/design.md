@@ -72,7 +72,7 @@ or output format. Every decision below serves that.
 - A resumed or re-attached session runs on the harness it was saved with.
 - The start prompt's steps and rows stay open to more kinds: a further step goes between the Profile step and
   sign-in, through `openProfileStep`'s continuation, and a further row kind is a new member of `PickerItemInput` that
-  the chat layout's `pickerRow` draws. The Role step (`../roles/design.md`, planned in `plan-roles`, not built yet)
+  the chat layout's `pickerRow` draws. The Role step (`../roles/design.md`)
   is the first such step.
 - Every adapter reports its session id after start (`events.sessionId`); `AgentStart.sessionId` is null for a new
   session. Claude's adapter mints the uuid itself, because Claude takes it on the command line and Codex mints its own.

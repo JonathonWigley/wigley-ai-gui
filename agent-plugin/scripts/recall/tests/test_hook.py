@@ -166,8 +166,9 @@ class MainTests(unittest.TestCase):
         output = self.run_hook(hook_input, search)
 
         self.assertEqual(output, deny_line(
-            "auri: research findings bear on this form. Settle or cite them (managing-workers skill, Research before a "
-            "question reaches the user), then send the form again; it will not stop twice.\n"
+            "auri: research findings bear on this form. Settle or cite them (the manager rules in the auri plugin's "
+            "rules/manager.md, Research before a question reaches the user), then send the form again; it will not stop "
+            "twice.\n"
             "\n"
             "Question 1: Which store?\n"
             "- R1.1 cite line\n"

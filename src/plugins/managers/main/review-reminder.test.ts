@@ -84,7 +84,7 @@ function startReminder(options: { rejects?: number } = {}) {
 type Reminder = ReturnType<typeof startReminder>;
 
 describe('reviewReminderText', () => {
-  // Breaks if the wording or the `; ` join drifts; the managing-workers skill reads it.
+  // Breaks if the wording or the `; ` join drifts; the pinned manager rules read it.
   it.each([
     {
       given: 'one form',

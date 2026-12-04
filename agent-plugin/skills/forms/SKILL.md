@@ -127,7 +127,8 @@ Before a form goes out, search the research store for each question when the `re
 is not asked again. A `current` finding that answers a question of fact settles it: send it as a Decided notice with
 the finding's cite line instead. A finding that bears on a question without settling it, or bears on a design, scope
 or preference question, goes into the rationale as a cite line, with the recommendation moved toward it. The full
-per-item test is the `managing-workers` skill's Research before a question reaches the user.
+per-item test is § Research before a question reaches the user in the manager rules the app pins on manager
+sessions ([`../../rules/manager.md`](../../rules/manager.md)).
 
 ## Findings
 
@@ -184,16 +185,16 @@ Notices ride in a form already being sent. With no form to send, they go in the 
 
 ## Outcomes
 
-| `outcome`           | The caller                                                                                                                                                                                                                                |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `submitted`         | Reads the answers.                                                                                                                                                                                                                        |
-| `open`              | The form is open and no call waits on it (`wait: false`, or a manager session). Carries on with work no answer can change. When the wake names the form's `round_id`, calls `collect_last_round` with that `round_id`.                    |
-| `draft`             | Calls `collect_last_round`, again after every `draft`, however many come back in a row: a draft is the user still writing. A `draft` whose `next` says the form was not opened has no answers: send the same form again with `ask_round`. |
-| `cancelled`         | Leaves the form closed and reports what it settled.                                                                                                                                                                                       |
-| `rework`            | A manager sent a look back before the user saw it. Renders each item in `rework` again against its references, fixes every checklist line, and sends a new form with `ask_round` (`managing-workers` skill, Working for a manager).       |
-| `needs_manual_open` | Sends the same form again with `ask_round` once. On a second one, tells the user the `summary`'s reason and asks the form in the reply (Written fallback).                                                                                |
-| `auto_answered`     | Reads each pick as its own, lists each as a Decided notice in the reply, and sends no more forms while the session stays headless (Headless).                                                                                             |
-| `no_round`          | Sends the same form again with `ask_round`; the user's saved answers fill in.                                                                                                                                                             |
+| `outcome`           | The caller                                                                                                                                                                                                                                                 |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `submitted`         | Reads the answers.                                                                                                                                                                                                                                         |
+| `open`              | The form is open and no call waits on it (`wait: false`, or a manager session). Carries on with work no answer can change. When the wake names the form's `round_id`, calls `collect_last_round` with that `round_id`.                                     |
+| `draft`             | Calls `collect_last_round`, again after every `draft`, however many come back in a row: a draft is the user still writing. A `draft` whose `next` says the form was not opened has no answers: send the same form again with `ask_round`.                  |
+| `cancelled`         | Leaves the form closed and reports what it settled.                                                                                                                                                                                                        |
+| `rework`            | A manager sent a look back before the user saw it. Renders each item in `rework` again against its references, fixes every checklist line, and sends a new form with `ask_round` ([`../../rules/worker-of-manager.md`](../../rules/worker-of-manager.md)). |
+| `needs_manual_open` | Sends the same form again with `ask_round` once. On a second one, tells the user the `summary`'s reason and asks the form in the reply (Written fallback).                                                                                                 |
+| `auto_answered`     | Reads each pick as its own, lists each as a Decided notice in the reply, and sends no more forms while the session stays headless (Headless).                                                                                                              |
+| `no_round`          | Sends the same form again with `ask_round`; the user's saved answers fill in.                                                                                                                                                                              |
 
 - Only a call that waits returns `draft`, and the `draft` row above holds for each such call.
 - A result carrying `earlier_heading` holds the answers to that earlier form. Read them as that form's answers,

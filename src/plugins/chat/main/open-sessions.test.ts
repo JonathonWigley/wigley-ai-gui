@@ -38,6 +38,7 @@ const TWO_SESSIONS: SavedSessions = {
       rowId: 'row-alpha',
       unattended: true,
       permissions: 'auto',
+      role: 'manager',
       headless: true,
       instructions: ['own note'],
       owner: 'practice',
@@ -67,6 +68,7 @@ const TWO_SESSIONS: SavedSessions = {
       rowId: 'row-beta',
       unattended: false,
       permissions: 'default',
+      role: null,
       headless: false,
       instructions: [],
       owner: null,
@@ -99,6 +101,7 @@ const ONE_SESSION: SavedSessions = {
       rowId: null,
       unattended: false,
       permissions: 'default',
+      role: null,
       headless: false,
       instructions: [],
       owner: null,
@@ -168,6 +171,7 @@ describe('createOpenSessions', () => {
             rowId: null,
             unattended: false,
             permissions: 'default',
+            role: null,
             headless: false,
             instructions: [],
             owner: null,
@@ -268,6 +272,14 @@ describe('createOpenSessions', () => {
       ]),
       expected: {
         sessions: [{ ...TWO_SESSIONS.sessions[0], permissions: 'default' }],
+        selectedHostSessionId: null,
+      },
+    },
+    {
+      file: 'a session without role',
+      text: withSessions([{ ...TWO_SESSIONS.sessions[0], role: undefined }]),
+      expected: {
+        sessions: [{ ...TWO_SESSIONS.sessions[0], role: null }],
         selectedHostSessionId: null,
       },
     },
@@ -473,6 +485,10 @@ describe('createOpenSessions', () => {
     {
       file: 'permissions not a mode',
       text: withSessions([{ ...TWO_SESSIONS.sessions[0], permissions: 'yes' }]),
+    },
+    {
+      file: 'role a number',
+      text: withSessions([{ ...TWO_SESSIONS.sessions[0], role: 7 }]),
     },
     {
       file: 'headless a string',

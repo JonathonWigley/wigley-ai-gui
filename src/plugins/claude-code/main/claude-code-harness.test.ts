@@ -72,6 +72,7 @@ const request: AgentStart = {
   idleCompactMinTokens: null,
   rowId: 'row-1',
   permissions: 'default',
+  role: null,
 };
 
 // A child with `PassThrough` stdio that records its signals and stdin lines.
@@ -4165,6 +4166,100 @@ describe('createClaudeCodeHarness on the session host', () => {
     });
     expect(host.processes).toEqual([]);
   });
+
+  // Breaks if either spawn site drops the role's settings file, passes one
+  // the role's folder lacks, or fails the launch or logs nothing when the
+  // file cannot be read.
+  const UNREAD_SETTINGS: [string, string] = [
+    'claude',
+    '/roles/manager/claude.settings.json not read: denied',
+  ];
+  it.each<{
+    name: string;
+    site: 'start' | 'prepareRun';
+    settings: 'present' | 'missing' | 'unreadable';
+    expected: string[];
+    logged: [string, string][];
+  }>([
+    {
+      name: 'start, settings file present',
+      site: 'start',
+      settings: 'present',
+      expected: ['--settings', '/roles/manager/claude.settings.json'],
+      logged: [],
+    },
+    {
+      name: 'start, no settings file',
+      site: 'start',
+      settings: 'missing',
+      expected: [],
+      logged: [],
+    },
+    {
+      name: 'start, settings file unreadable',
+      site: 'start',
+      settings: 'unreadable',
+      expected: [],
+      logged: [UNREAD_SETTINGS],
+    },
+    {
+      name: 'prepareRun, settings file present',
+      site: 'prepareRun',
+      settings: 'present',
+      expected: ['--settings', '/roles/manager/claude.settings.json'],
+      logged: [],
+    },
+    {
+      name: 'prepareRun, no settings file',
+      site: 'prepareRun',
+      settings: 'missing',
+      expected: [],
+      logged: [],
+    },
+    {
+      name: 'prepareRun, settings file unreadable',
+      site: 'prepareRun',
+      settings: 'unreadable',
+      expected: [],
+      logged: [UNREAD_SETTINGS],
+    },
+  ])(
+    'roleSettings_RoleFolder_PassesItsSettingsFileWhenPresent ($name)',
+    async ({ site, settings, expected, logged }) => {
+      const host = createFakeSessionHost(clock);
+      const memoryFiles = createMemoryFiles();
+      if (settings === 'present') {
+        await memoryFiles.write('/roles/manager/claude.settings.json', '{}');
+      }
+      const files: Files =
+        settings === 'unreadable'
+          ? { ...memoryFiles, stat: () => Promise.reject(new Error('denied')) }
+          : memoryFiles;
+      const heard: [string, string][] = [];
+      const harness = hostHarness(host, clock, {
+        files,
+        log: (source, message) => heard.push([source, message]),
+      });
+      const roleRequest: AgentStart = {
+        ...request,
+        role: { name: 'manager', folder: '/roles/manager' },
+      };
+
+      let args: readonly string[];
+      if (site === 'start') {
+        harness.start(roleRequest, recordingEvents().events);
+        await settle();
+        args = host.processes[0].request?.args ?? [];
+      } else {
+        args = (await harness.prepareRun(roleRequest, RUN_IT, {})).args;
+      }
+
+      expect(args.slice(args.indexOf('--plugin-dir') + 2)).toEqual(expected);
+      expect(
+        heard.filter(([, message]) => message.includes('claude.settings')),
+      ).toEqual(logged);
+    },
+  );
 
   it('prepareRun_EnvArgument_CannotOverrideHarnessValues', async () => {
     const host = createFakeSessionHost(clock);

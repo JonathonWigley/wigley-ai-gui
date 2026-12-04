@@ -25,6 +25,7 @@ const request: AgentStart = {
   idleCompactMinTokens: null,
   rowId: 'row-1',
   permissions: 'default',
+  role: null,
 };
 
 const GRACE_NOTICE =

@@ -21,7 +21,10 @@ const ADOPT: AdoptRequest = {
   owner: null,
   controls: { mode: 'plan' },
   titles: { user: null, agent: null, firstMessage: 'Triage.' },
+  role: 'worker',
 };
+
+const { role: _role, ...ADOPT_SAVED_BEFORE_ROLES } = ADOPT;
 
 const RECORD: ScheduledRunRecord = {
   taskId: '3f9a01bc',
@@ -49,6 +52,11 @@ function exitWith(error: string | null) {
 describe('readRunRecord', () => {
   it.each<{ case: string; value: unknown; expected: unknown }>([
     { case: 'a full record', value: RECORD, expected: RECORD },
+    {
+      case: 'a record saved before roles',
+      value: { ...RECORD, adopt: ADOPT_SAVED_BEFORE_ROLES },
+      expected: { ...RECORD, adopt: { ...ADOPT, role: null } },
+    },
     { case: 'null', value: null, expected: null },
     { case: 'a string', value: 'spawn-1', expected: null },
     {

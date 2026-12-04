@@ -8,10 +8,14 @@ export interface LinkNotesDeps {
   chat: Pick<ChatMainExports, 'sendIntoTurn' | 'addSendPrefix'>;
   // The real state, read when a write asks for a worker's owed note.
   state(): ManagersState;
+  // Whether the row's process runs: false for a resting worker.
+  processRuns(rowId: string): boolean;
   // Whether a turn runs on the row now: false for a resting worker and for an idle one whose process runs.
   turnRuns(rowId: string): boolean;
   // The row's title, asked before the change commits, so a manager that ends keeps its name.
   title(rowId: string): string;
+  // The app's pinned worker rules as last read, null when unread; the note carries them.
+  pinnedRules(): string | null;
   log: PluginLog;
 }
 
@@ -43,13 +47,14 @@ function raiseGeneration(
 // Tells each worker of a change to its link once: the new manager's note on a new link or a move, the old manager's
 // release line on a dropped link, and the note again when its manager's rules changed. A worker whose turn runs gets
 // it into that turn at once by `sendIntoTurn`, worked out from what it was last told: the state before the change, or
-// what it was still owed against. A worker with no turn running, resting or idle with its process up, and one whose
-// running turn did not take the note, is owed it instead: the note leads the worker's next turn-starting message
-// through chat's send prefix, never a message of its own that would wake it and send its stop report to the manager.
+// what it was still owed against. A worker idle with its process up, and one whose running turn did not take the
+// note, is owed it instead: the note leads the worker's next turn-starting message through chat's send prefix, never
+// a message of its own that would wake it and send its stop report to the manager. A resting worker is owed nothing,
+// since its next process start carries its current note in its row instructions.
 // It is worked out at that write from what the worker was last told against the state then, so a worker whose link
 // went back to what it was told hears nothing. The row `quietRowId` hears nothing of the change: a launch's row, whose
-// start carried the note, or a closed row. `forget` drops what a row is owed: a closed row, or a cleared one whose
-// fresh process carried the note. `dispose` removes the send prefix reader.
+// start carried the note, or a closed row. `forget` drops what a row is owed: a closed row, or one whose process ended
+// and whose next process start carries the note. `dispose` removes the send prefix reader.
 export function createLinkNotes(deps: LinkNotesDeps): {
   changed(
     before: ManagersState,
@@ -100,11 +105,10 @@ export function createLinkNotes(deps: LinkNotesDeps): {
     if (isToldAlready) {
       return null;
     }
-    return workerNote({
-      title: deps.title(managerId),
-      rowId: managerId,
-      rules: workerRules,
-    });
+    return workerNote(
+      { title: deps.title(managerId), rowId: managerId, rules: workerRules },
+      deps.pinnedRules(),
+    );
   };
 
   // Writes `text` into the worker's running turn; a turn that does not take it leaves the worker owed against `told`,
@@ -142,7 +146,7 @@ export function createLinkNotes(deps: LinkNotesDeps): {
       ? (pending.get(workerId) ?? null)
       : toldOf(before, workerId);
 
-  // Keeps what a worker with no turn was last told while the change leaves it owed a message, and drops it once not.
+  // Keeps what an idle worker was last told while the change leaves it owed a message, and drops it once not.
   const owe = (
     before: ManagersState,
     after: ManagersState,
@@ -194,6 +198,11 @@ export function createLinkNotes(deps: LinkNotesDeps): {
         workerIds.delete(quietRowId);
       }
       for (const workerId of workerIds) {
+        if (!deps.processRuns(workerId)) {
+          pending.delete(workerId);
+          raiseGeneration(noteGenerations, workerId);
+          continue;
+        }
         if (!deps.turnRuns(workerId)) {
           owe(before, after, workerId);
           continue;

@@ -978,6 +978,7 @@ const layout = {
     }
     return { element: strip };
   },
+  // A section row draws its title and detail, and every other row its label.
   pickerRow(parent, input, kit) {
     const { item } = input;
     const section = 'kind' in item && item.kind === 'section' ? item : null;

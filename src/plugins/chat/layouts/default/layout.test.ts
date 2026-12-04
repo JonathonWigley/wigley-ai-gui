@@ -1850,6 +1850,27 @@ describe('default chat layout surfaces', () => {
     ]);
   });
 
+  it('pickerRow_RoleRow_DrawsItsLabelOnly', () => {
+    const { kit, rows } = fakeSurfaceKit();
+    const item = { list: 'role' as const, name: 'game_worker-two' };
+
+    drawSurface(
+      'pickerRow',
+      { item, label: 'Game worker two', prompt: [] },
+      kit,
+    );
+
+    expect(rows).toEqual([
+      {
+        density: 'list',
+        tag: 'li',
+        label: 'Game worker two',
+        detail: undefined,
+        trailing: null,
+      },
+    ]);
+  });
+
   it('pickerHeading_Default_DrawsTitle', () => {
     const { kit } = fakeSurfaceKit();
 

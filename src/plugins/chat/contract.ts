@@ -92,8 +92,19 @@ export interface ChatOnlyHandle extends Disposable {
 export type StartTarget = { projectDir: string } | { project: string };
 
 // `harness` is the id of the harness the session runs on, and `profile` one of
-// that harness's profiles.
-export type StartRequest = StartTarget & { harness: string; profile: string };
+// that harness's profiles. `role` is the role picked in the Role step, null
+// when the prompt showed none.
+export type StartRequest = StartTarget & {
+  harness: string;
+  profile: string;
+  role: string | null;
+};
+
+// A role folder under chat's `rolesFolder` setting, as the Role step lists
+// it.
+export interface RoleEntry {
+  name: string;
+}
 
 // `unattended`: true for a session nobody answers: chat denies each permission
 // prompt at once. Kept with the row across a relaunch.
@@ -118,11 +129,15 @@ export type StartRequest = StartTarget & { harness: string; profile: string };
 // mode, so the agent acts with no permission prompt. Left out, the harness's
 // normal launch. Kept with the row across a clear, a process restart and a
 // relaunch.
+// `role`: the name of the role folder the session runs as. Left out, the
+// session runs as the `defaultRole` setting, saved under that name. Kept with
+// the row across a clear and a relaunch.
 export type LaunchRequest = StartTarget & {
   profile: string;
   message: UserMessage;
   unattended?: boolean;
   permissions?: 'auto';
+  role?: string;
   headless?: boolean;
   instructions?: readonly string[];
   owner?: string;
@@ -147,10 +162,11 @@ export interface AdoptRequest {
   owner: string | null;
   controls: Readonly<Record<string, string>>;
   titles: SessionTitles; // `firstMessage` from the prompt, the others null
+  role: string | null; // the role folder's name; null in a record written without it
 }
 
 // The request `value` holds, or null when it is not one: a field missing or of
-// another type.
+// another type. A missing `role` reads as null.
 export function readAdoptRequest(value: unknown): AdoptRequest | null {
   if (!isJsonObject(value)) {
     return null;
@@ -167,14 +183,25 @@ export function readAdoptRequest(value: unknown): AdoptRequest | null {
     typeof value.headless === 'boolean' &&
     typeof value.unattended === 'boolean';
   const hasOwner = value.owner === null || typeof value.owner === 'string';
+  const hasRole =
+    value.role === undefined ||
+    value.role === null ||
+    typeof value.role === 'string';
   const isRequest =
     hasStrings &&
     hasFlags &&
     hasOwner &&
+    hasRole &&
     isStringArray(value.instructions) &&
     isStringRecord(value.controls) &&
     isJsonObject(value.titles);
-  return isRequest ? (value as unknown as AdoptRequest) : null;
+  if (!isRequest) {
+    return null;
+  }
+  const request = value as unknown as Omit<AdoptRequest, 'role'> & {
+    role?: string | null;
+  };
+  return { ...request, role: request.role ?? null };
 }
 
 function isStringRecord(value: unknown): boolean {
@@ -208,6 +235,8 @@ export interface ProjectPastSessionRow extends PastSessionRow {
 // them; a resume with `owner` opens its row unselected. True `headless` opens
 // the row headless, as a stashed session that was headless resumes. With no
 // `harness` the session resumes on the harness that declares `profile`.
+// `role` is the name of the role folder the session runs as; left out, a row
+// already open keeps its role and a newly opened row runs as `defaultRole`.
 export interface ResumeRequest {
   projectDir: string;
   harness?: string;
@@ -217,6 +246,7 @@ export interface ResumeRequest {
   instructions?: readonly string[];
   owner?: string;
   headless?: boolean;
+  role?: string;
 }
 
 // A message sent while its session's turn ran, held by chat main until the
@@ -485,13 +515,16 @@ export interface ChatChannel extends ChannelShape {
     // folders and those in the OS's temp folders left out.
     recentFolders(): Promise<RecentFolder[]>;
     // The new row's sessionId; a pool project's row starts in the pool's
-    // lowest-numbered clone. Throws, opening nothing, on a harness not
-    // registered, a profile its harness does not declare, an unknown project, a
-    // profile other than the project's, no pool provider, or a pool with no
-    // clones.
-    start(request: StartRequest): string;
+    // lowest-numbered clone, as `request.role` (`defaultRole` when null), once
+    // the roles folder is read again. Rejects, opening nothing, on a harness
+    // not registered, a profile its harness does not declare, an unknown
+    // project, a profile other than the project's, no pool provider, or a pool
+    // with no clones.
+    start(request: StartRequest): Promise<string>;
     // Chat's checked projects, in settings order.
     projects(): ChatProject[];
+    // The roles folder read again: by name; [] with no `rolesFolder`.
+    roles(): Promise<RoleEntry[]>;
     // The saved sessions of every folder the project covers under the
     // profile, newest first, each with its folder.
     projectPastSessions(
@@ -565,7 +598,7 @@ export interface ChatChannel extends ChannelShape {
     // goes into `chat.returned`, one with a notice to the front of the queue
     // and one a `sendForReview` call followed nowhere. Rejects when the fresh
     // process cannot start, leaving the row resting.
-    clear(sessionId: string): void;
+    clear(sessionId: string): Promise<void>;
     // Writes the row's headless flag into `chat.session` and saves it; a
     // session chat does not hold is logged and left alone.
     setHeadless(sessionId: string, headless: boolean): void;
@@ -802,13 +835,16 @@ export interface ChatMainExports {
   // with no clones, or an unknown control id. A pool project's session starts
   // in the pool's lowest-numbered clone. It runs on the harness that declares
   // its profile. With `ephemeral` the row is never saved, its folder never
-  // joins the recent folders, and its events carry `ephemeral: true`.
+  // joins the recent folders, and its events carry `ephemeral: true`. It runs
+  // as `role`, `defaultRole` when left out, read again from the roles folder.
   launch(request: LaunchRequest): Promise<string>;
   // A launch the session host starts later: chat's instructions as they stand
-  // now, the headless note when `request.headless`, `request.controls` as the
-  // first process's, `env` added to the run's environment, and fresh ids (host
-  // session id, process id, row id, message uuid), on the harness that
-  // declares its profile. Opens nothing. Rejects where `launch` rejects, an
+  // now, the role's rules read again, each `addRowInstructions` text, the
+  // request's own, the headless note when `request.headless`,
+  // `request.controls` as the first process's, `env` added to the run's
+  // environment, and fresh ids (host session id, process id, row id, message
+  // uuid), on the harness that declares its profile. The adopt's `role` names
+  // `request.role`, `defaultRole` when left out. Opens nothing. Rejects where `launch` rejects, an
   // unknown control id included, on `ephemeral` (`chat cannot prepare an
   // ephemeral launch`) and on `permissions: 'auto'` (`chat cannot prepare a
   // permissive launch`).
@@ -830,8 +866,9 @@ export interface ChatMainExports {
   // cannot open.
   adopt(run: AdoptRequest): Promise<string>;
   // The channel's resume for another plugin: resolves to the row's sessionId.
-  // A row chat holds for the host id is returned as it is only when its owner
-  // is the request's (none when absent), activated only when it has no owner;
+  // A row chat holds for the host id is returned only when its owner is the
+  // request's (none when absent), taking the request's `role` when it names
+  // one, and activated only when it has no owner;
   // a held row with another owner rejects, naming both, and so does a session
   // open on a row chat does not hold.
   // `instructions` and `owner` are as `launch` has them, and a resume with
@@ -1035,6 +1072,24 @@ export interface ChatMainExports {
   // saved sessions. Each row's project is re-asked at the add, at the handle's
   // `changed()` and at its `dispose`; `changed()` after `dispose` does nothing.
   addPoolProvider(provider: PoolProvider): PoolProviderHandle;
+  // Saves the role of a row chat holds, then tells each `onRoleChanged`
+  // listener; the role it already holds changes nothing. A running process
+  // keeps its role: the row's next process start takes the new one. Logs and
+  // does nothing for a session chat does not hold.
+  setRole(rowId: string, role: string | null): void;
+  // The role saved with a row chat holds; null for a row saved without one and
+  // for a session chat does not hold.
+  roleOf(rowId: string): string | null;
+  // The `defaultRole` setting: the role a session takes when nothing picks one.
+  defaultRole(): string;
+  // The role's `rules.md` text, its frontmatter stripped, read again from disk;
+  // null for a role with no rules and a role the roles folder lacks.
+  roleRules(role: string): Promise<string | null>;
+  // Hears each `setRole` that changed a row's role. A listener that throws is
+  // logged and breaks no other.
+  onRoleChanged(
+    listener: (rowId: string, role: string | null) => void,
+  ): Disposable;
 }
 
 export const chatMainKey: DependencyKey<ChatMainExports, 'main', 'chat'> = {

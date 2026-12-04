@@ -51,7 +51,7 @@ function keyedReader<V>(values: Record<string, V>): KeyedSlotReader<V> {
 }
 
 const NOTE_LINE =
-  'Load auri:managing-workers first. Then nudge the worker with run_command chat.sendTo, arg { sessionId: "row-w", text }, or ask the user with your own form.';
+  'Follow your pinned manager rules. Then nudge the worker with run_command chat.sendTo, arg { sessionId: "row-w", text }, or ask the user with your own form.';
 
 describe('lastReplyLines', () => {
   it.each([

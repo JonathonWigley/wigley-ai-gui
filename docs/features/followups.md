@@ -60,10 +60,16 @@ Core seams that most items below assume.
 
 Defects seen in a drive run, a transcript or the user's own use.
 
-- **A drive run's `/clear` starts a real auto-retro session** — *agent-ready*: a drive run's `/clear` sets off the
+- **A drive run starts the user's real scheduled and auto-retro sessions** — *agent-ready*: a drive run's `/clear` sets off the
   auto-retro plugin, which launches a real `wigley:retro auto` session under the user's real HOME and takes the lock on
-  the user's learning ledger. A drive run should turn auto-retro off in its settings, or run the plugin under the run's
-  own temp home like the rest of the run.
+  the user's learning ledger. A `--user-config --harness claude` run also fires every scheduled task copied in:
+  `src/plugins/scheduling/main/start.ts:137` fires when `!isDev || runMode !== 'live'`. The roles live check started
+  six factory watches and a `/wigley:retro` in `~/Documents/ai`, and the killed retro left its learning-ledger lock
+  held. A drive run should turn auto-retro, scheduling and factory off in its settings, or run them under the run's own
+  temp home like the rest of the run, and the drive skill should say so meanwhile.
+- **A drive quit leaves a run's session host running** — *agent-ready*: after a start then quit, the session host of
+  a drive run (seen on `roles-e2e`, `roles-look`, `roles-look2`) kept running, and `quit` then refuses to delete the
+  run because its host still runs. It took a SIGTERM.
 
 - **The fake harness reports a delivered message as not delivered** — *agent-ready*: `takeIn` in
   `src/plugins/chat/main/chat-sessions.ts` treats `delivery: null` as not delivered, so under the fake harness
@@ -552,7 +558,7 @@ User-facing features, those other work builds on first.
   sender wording. Open: how the mark reaches the agent (the harness gets text only, so the agent may still need a
   short prefix the chat view hides), and how the chat layout draws it.
 - **Capture each user message to a manager into its intake ledger** — *needs a feature plan*: the manager writes
-  its `intake.jsonl` ledger through the `intake` command (`auri:managing-workers` § Intake), and a busy manager can
+  its `intake.jsonl` ledger through the `intake` command (the pinned manager rules § Intake, `agent-plugin/rules/manager.md`), and a busy manager can
   still skip the write. A hook that captures each user message to a manager, or reminds the manager when a turn added
   no item. The app reads the ledger as the manager pane's Initiatives section (plan-managers-gaps). Open: whether the
   hook writes items or only reminds.
@@ -580,7 +586,7 @@ User-facing features, those other work builds on first.
   `decision show` and `research cards`. Research R30 gap G11.
 - **A plan-ready hold for the manager's review** — *needs a feature plan*: a worker at its Large workflow's
   plan-ready stage reaches its manager only as a stop report, and the manager runs clear-and-make by hand
-  (`auri:managing-workers` § Moving a worker from plan to make). Hold the worker at plan-ready for the manager's
+  (`agent-plugin/rules/manager.md` § Moving a worker from plan to make). Hold the worker at plan-ready for the manager's
   review, as a form is held, so the review is a state the app tracks (R33 G9, app half). Source: research R33, D49.
 - **Reference images in the brief and beside the render** — *needs a feature plan*: a brief for work with a look names
   its reference in prose today. `start_session` and `set_worker_rules` take reference image paths, so the reference
@@ -925,6 +931,22 @@ Duplication and drift with no user-visible defect.
 
 Defects with no path to the user today, checks waiting on a live window, and test cleanup. Test cleanup goes last
 because the earlier items rewrite many of these tests anyway.
+
+- **A manager's process can start before its first pinned-rules read settles** — *needs a feature plan*: managers
+  reads `agent-plugin/rules/*.md` asynchronously at app start and at each tag, and a launch's row instructions take
+  whatever `pinned` holds, so a manager started in that window launches without the app's manager rules. Closing it
+  needs chat's launch to wait on a contributor's async instructions, a chat contract change.
+- **A send right after `/clear` can reach the old process** — *agent-ready*: in `chat-sessions.ts`, a send made
+  between `clear` ending the old process and the fresh process starting can be written to the process being ended.
+- **A gone manager dropped at load releases its workers silently** — *agent-ready*: managers' `keepRows` drops a
+  saved manager whose row is gone, with its links, but emits no `released` and logs only "dropped N links", unlike the
+  untag's "manager untagged: …, released N".
+- **A resumed row's role may reach it twice** — *agent-ready*, unchecked theory: `resume`'s `withResumedRole`
+  (`chat-sessions.ts`) sets the role on an open row, and managers applies the change later on its queue; if a send
+  starts the resting row first, `applyRole` finds it running and owes a role note its start already carried.
+- **node-files' temp-file watch test is flaky in the full suite** — *agent-ready*:
+  `watch_TempFileEvent_ReportsItsTargetOnceWhenPresent` (`src/main/files/node-files.test.ts`) fails a different row in
+  each full `npm test` (`expected [] to deeply equal [ 'tasks.json' ]`) and passes 73/73 alone: a timing window.
 
 - **Auto-retro's queue emptied on a drive restart with kept sessions** — *agent-ready*: in a drive run under the fake
   harness, a `restart` that kept sessions emptied `plugin-data/auto-retro/queue.json` about 3 s into the start, with no

@@ -8,7 +8,7 @@
 - **The verdict** — the lines the critic returns, and what makes a fail.
 - **Recording each round** — the store the app writes from `looks`, the send-back count, and `record.py report`.
 
-The manager's `A form with a look` step in `SKILL.md` starts a critic for every form item that asks the user to judge
+The manager's `A form with a look` step in `manager.md` starts a critic for every form item that asks the user to judge
 a look. A worker that built a screen sees what it meant to build. A reader that never saw the work, given only the
 reference and the render, sees what the render shows. A good critic run names each part of the reference that the
 render misses, with what the render shows there, so the worker can fix it and the user never sees the miss.
@@ -82,8 +82,8 @@ other entry). A line with no
 the most. A title reused by a worker in another session starts again at 0.
 
 `record.py report` joins the recorded verdicts with the user's answer to the item, read from the saved round file
-`~/.agents/wigley-forms/rounds/<round id>.json`. The script is `../../scripts/look-critic/record.py` from this skill's
-base directory. It reports only the last verdict for each round and look, one line each:
+`~/.agents/wigley-forms/rounds/<round id>.json`. The script is `../scripts/look-critic/record.py` from this `rules`
+folder of the `auri` agent plugin. It reports only the last verdict for each round and look, one line each:
 `<round> · <worker> · <look> · critic <verdict> · user <class>`. The class is:
 
 - `approved`: the user picked the choice the question's `look.sign_off` names

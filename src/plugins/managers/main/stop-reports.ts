@@ -88,8 +88,8 @@ function waitedOnWork(count: number): string {
 }
 
 // The message a manager gets when its worker stops, the `turn-end` hand-off: the worker, its workflow, its last reply
-// and the `turn-end` hooks' lines; a stall report also says how long the worker has waited. The managing-workers skill
-// reads its wording.
+// and the `turn-end` hooks' lines; a stall report also says how long the worker has waited. The pinned manager rules
+// read its wording.
 export function stopReportText(report: {
   workerTitle: string;
   workerId: string;

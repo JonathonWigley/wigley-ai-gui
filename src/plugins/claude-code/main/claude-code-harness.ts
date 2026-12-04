@@ -907,12 +907,12 @@ function startClaudeProcess(
     state,
     pending.pipe,
   );
-  void claudeProgram(deps)
-    .then(
-      (program): ProgramCandidate | string => program,
-      (error: unknown) => errorText(error),
-    )
-    .then((found) => {
+  const finding = claudeProgram(deps).then(
+    (program): ProgramCandidate | string => program,
+    (error: unknown) => errorText(error),
+  );
+  void Promise.all([finding, roleSettingsOf(deps, started)]).then(
+    ([found, roleSettings]) => {
       const stoppedBy = pending.stoppedBy();
       if (stoppedBy === 'detach') {
         return;
@@ -932,6 +932,7 @@ function startClaudeProcess(
         homeDir: deps.homeDir,
         paths: deps.paths,
         pluginDir: deps.agentPluginDir,
+        roleSettings,
         stdin: [],
         inheritEnv: false,
       });
@@ -941,7 +942,8 @@ function startClaudeProcess(
           withSpawnHint(forwarder.events, spec.command, spec.cwd),
         ),
       );
-    });
+    },
+  );
   session.keepRoute(
     deps.permissions.route(started.rowId, Promise.resolve(session.permissions)),
   );
@@ -959,6 +961,27 @@ function startClaudeProcess(
     state.definitions = loaded;
   });
   return session.process;
+}
+
+// The file in a role's folder a launch passes with `--settings`.
+const ROLE_SETTINGS_FILE = 'claude.settings.json';
+
+// The request role's settings file when its folder holds one; null for no
+// role, a missing file, and a stat that rejects, which is logged.
+async function roleSettingsOf(
+  deps: ClaudeCodeHarnessDeps,
+  request: AgentStart,
+): Promise<string | null> {
+  if (request.role === null) {
+    return null;
+  }
+  const file = deps.paths.join(request.role.folder, ROLE_SETTINGS_FILE);
+  try {
+    return (await deps.files.stat(file)) === null ? null : file;
+  } catch (error) {
+    deps.log('claude', `${file} not read: ${errorText(error)}`);
+    return null;
+  }
 }
 
 // The controls whose values a launch passes to a flag Claude checks only at
@@ -998,13 +1021,18 @@ async function prepareClaudeRun(
       return value === undefined ? [] : [[name, value]];
     }),
   );
+  const [program, roleSettings] = await Promise.all([
+    claudeProgram(deps),
+    roleSettingsOf(deps, request),
+  ]);
   const spec = claudeSpawn({
     request: { ...request, sessionId },
-    program: await claudeProgram(deps),
+    program,
     env: { ...carried, ...env },
     homeDir: deps.homeDir,
     paths: deps.paths,
     pluginDir: deps.agentPluginDir,
+    roleSettings,
     stdin: claudeOpeningLines(firstMessage, deps.randomUuid()),
     inheritEnv: true,
   });

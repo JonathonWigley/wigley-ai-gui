@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FileStat } from '../../../contracts/files';
-import type { ChatProject, LaunchRequest } from '../contract';
+import type { ChatProject, LaunchRequest, RoleEntry } from '../contract';
 import {
   START_SESSION_TOOL,
   startSessionToolSession,
@@ -23,6 +23,9 @@ interface Row {
   projects?: ChatProject[];
   // What `stat` answers, or the error it rejects with.
   stat?: FileStat | null | Error;
+  // What `roles` answers, or the error it rejects with; none when absent.
+  roles?: string[] | Error;
+  rolesCalled?: boolean;
   launchError?: string;
   launched?: LaunchRequest;
   success?: string;
@@ -292,14 +295,80 @@ const ROWS: Row[] = [
     success:
       'Launched session row-7 in /caller under profile home. A failure to start shows on its row.',
   },
+  {
+    name: 'a known role goes into the launch request',
+    args: { prompt: 'go', role: 'manager' },
+    roles: ['worker', 'manager'],
+    launched: {
+      projectDir: '/caller',
+      profile: 'home',
+      role: 'manager',
+      message: message('go'),
+      headless: false,
+      startedBy: 'caller',
+    },
+    success:
+      'Launched session row-7 in /caller under profile home. A failure to start shows on its row.',
+  },
+  {
+    name: 'no role reads no roles and leaves role out of the request',
+    args: { prompt: 'go' },
+    roles: new Error('unread'),
+    rolesCalled: false,
+    launched: {
+      projectDir: '/caller',
+      profile: 'home',
+      message: message('go'),
+      headless: false,
+      startedBy: 'caller',
+    },
+    success:
+      'Launched session row-7 in /caller under profile home. A failure to start shows on its row.',
+  },
+  {
+    name: 'an unknown role lists the roles',
+    args: { prompt: 'go', role: 'boss' },
+    roles: ['worker', 'manager'],
+    errors: ['Unknown role "boss". Roles: worker, manager.'],
+  },
+  {
+    name: 'an unknown role with no roles set up says so',
+    args: { prompt: 'go', role: 'boss' },
+    roles: [],
+    errors: ['Unknown role "boss". No roles are set up.'],
+  },
+  {
+    name: 'a blank role',
+    args: { prompt: 'go', role: '' },
+    errors: ['role must be a non-empty string.'],
+    rolesCalled: false,
+  },
+  {
+    name: 'a non-string role',
+    args: { prompt: 'go', role: 5 },
+    errors: ['role must be a non-empty string.'],
+    rolesCalled: false,
+  },
+  {
+    name: 'roles that cannot be read fail the call and log',
+    args: { prompt: 'go', role: 'worker' },
+    roles: new Error('disk gone'),
+    errors: ['Roles not read: disk gone'],
+    logged: ['disk gone'],
+  },
 ];
 
 function toolSession(row: Row) {
-  const launch = vi.fn<(request: LaunchRequest) => string>(() => {
-    if (row.launchError !== undefined) {
-      throw new Error(row.launchError);
-    }
-    return 'row-7';
+  const launch = vi.fn<(request: LaunchRequest) => Promise<string>>(() =>
+    row.launchError !== undefined
+      ? Promise.reject(new Error(row.launchError))
+      : Promise.resolve('row-7'),
+  );
+  const roles = vi.fn<() => Promise<RoleEntry[]>>(() => {
+    const answer = row.roles ?? [];
+    return answer instanceof Error
+      ? Promise.reject(answer)
+      : Promise.resolve(answer.map((name) => ({ name })));
   });
   const stat = vi.fn<(path: string) => Promise<FileStat | null>>(() => {
     const answer = row.stat === undefined ? FOLDER : row.stat;
@@ -310,6 +379,7 @@ function toolSession(row: Row) {
   const log = vi.fn<(line: string) => void>();
   const session = startSessionToolSession({
     launch,
+    roles,
     isHeadless: (sessionId) =>
       sessionId === 'caller' && row.callerHeadless === true,
     defaultProfile: (sessionId) =>
@@ -330,12 +400,12 @@ function toolSession(row: Row) {
       rowId: null,
     },
   });
-  return { launch, stat, log, session };
+  return { launch, roles, stat, log, session };
 }
 
 describe('start_session', () => {
   it.each(ROWS)('$name', async (row) => {
-    const { launch, stat, log, session } = toolSession(row);
+    const { launch, roles, stat, log, session } = toolSession(row);
 
     const result = await session.call(
       START_SESSION_TOOL.name,
@@ -344,6 +414,9 @@ describe('start_session', () => {
     );
 
     const text = result.content[0]?.text;
+    if (row.rolesCalled === false) {
+      expect(roles).not.toHaveBeenCalled();
+    }
     if (row.statCalled === false) {
       expect(stat).not.toHaveBeenCalled();
     }

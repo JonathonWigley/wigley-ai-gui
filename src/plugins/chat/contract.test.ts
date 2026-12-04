@@ -14,6 +14,7 @@ const ADOPT: AdoptRequest = {
   owner: null,
   controls: { mode: 'plan' },
   titles: { user: null, agent: null, firstMessage: 'Triage.' },
+  role: 'worker',
 };
 
 describe('readAdoptRequest', () => {
@@ -23,6 +24,21 @@ describe('readAdoptRequest', () => {
       case: 'an owner that is a string',
       value: { ...ADOPT, owner: 'scheduling' },
       expected: { ...ADOPT, owner: 'scheduling' },
+    },
+    {
+      case: 'a missing role, as a record saved before roles',
+      value: { ...ADOPT, role: undefined },
+      expected: { ...ADOPT, role: null },
+    },
+    {
+      case: 'a null role',
+      value: { ...ADOPT, role: null },
+      expected: { ...ADOPT, role: null },
+    },
+    {
+      case: 'a role that is a number',
+      value: { ...ADOPT, role: 1 },
+      expected: null,
     },
     { case: 'null', value: null, expected: null },
     { case: 'an array', value: [ADOPT], expected: null },

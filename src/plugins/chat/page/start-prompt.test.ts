@@ -27,6 +27,7 @@ import type {
   ResumeRequest,
   ResumeSectionRow,
   ResumeSectionRows,
+  RoleEntry,
   StartRequest,
 } from '../contract';
 import type { SessionRow } from '../../sessions/contract';
@@ -74,6 +75,7 @@ interface ChannelAnswers {
   accountStatus: () => Promise<AccountStatus>;
   pastSessions: () => Promise<PastSessionRow[]>;
   projects: () => Promise<ChatProject[]>;
+  roles: () => Promise<RoleEntry[]>;
   projectPastSessions: () => Promise<ProjectPastSessionRow[]>;
   start: (request: StartRequest) => Promise<string>;
   resume: (request: ResumeRequest) => Promise<string>;
@@ -148,6 +150,7 @@ function setUp(
     chooseFolder: () => Promise.resolve('/Users/u/dev/new'),
     pastSessions: () => Promise.resolve([]),
     projects: () => Promise.resolve([]),
+    roles: () => Promise.resolve([]),
     projectPastSessions: () => Promise.resolve([]),
     start: () => Promise.resolve('row-1'),
     resume: () => Promise.resolve('row-2'),
@@ -444,6 +447,9 @@ const aiDev: ChatProject = {
   profile: null,
 };
 const NEW_GAMES_LABEL = 'New Games · new-games-prototypes';
+
+const WORKER_ROLE: RoleEntry = { name: 'worker' };
+const MANAGER_ROLE: RoleEntry = { name: 'manager' };
 const AI_DEV_LABEL = 'Wigley AI Dev · ~/Documents/ai-dev';
 
 // The prompt opened with New Games and Wigley AI Dev in the settings.
@@ -769,7 +775,12 @@ describe('start prompt', () => {
     pickItem(run.opened[1], 'work · ~/.claude');
     await flush();
     expect(run.started).toEqual([
-      { projectDir: '/Users/u/dev/app', harness: 'claude', profile: 'work' },
+      {
+        projectDir: '/Users/u/dev/app',
+        harness: 'claude',
+        profile: 'work',
+        role: null,
+      },
     ]);
     expect(run.revealed).toEqual(['row-1']);
     expect(run.logs).toEqual([expect.stringContaining('work')]);
@@ -782,7 +793,12 @@ describe('start prompt', () => {
     await flush();
     expect(run.opened.map((opened) => opened.title)).toEqual(['Folder']);
     expect(run.started).toEqual([
-      { projectDir: '/Users/u/dev/app', harness: 'claude', profile: 'work' },
+      {
+        projectDir: '/Users/u/dev/app',
+        harness: 'claude',
+        profile: 'work',
+        role: null,
+      },
     ]);
     expect(run.revealed).toEqual(['row-1']);
   });
@@ -804,6 +820,7 @@ describe('start prompt', () => {
         projectDir: '/Users/u/dev/new',
         harness: 'claude',
         profile: 'personal',
+        role: null,
       },
     ]);
   });
@@ -878,7 +895,12 @@ describe('start prompt', () => {
     await flush();
 
     expect(run.started).toEqual([
-      { projectDir: '/Users/u/dev/app', harness: 'fake', profile: 'extra' },
+      {
+        projectDir: '/Users/u/dev/app',
+        harness: 'fake',
+        profile: 'extra',
+        role: null,
+      },
     ]);
   });
 
@@ -910,7 +932,7 @@ describe('start prompt', () => {
     await pickInTurn(run, 'Spare · spare-pool', NEW_SESSION_LABEL);
 
     expect(run.started).toEqual([
-      { project: 'Spare', harness: 'fake', profile: 'spare' },
+      { project: 'Spare', harness: 'fake', profile: 'spare', role: null },
     ]);
   });
 
@@ -1015,7 +1037,12 @@ describe('start prompt', () => {
     pickItem(run.last(), NEW_SESSION_LABEL);
     await flush();
     expect(run.started).toEqual([
-      { projectDir: '/Users/u/dev/app', harness: 'claude', profile: 'work' },
+      {
+        projectDir: '/Users/u/dev/app',
+        harness: 'claude',
+        profile: 'work',
+        role: null,
+      },
     ]);
     expect(run.resumed).toEqual([]);
   });
@@ -1300,7 +1327,12 @@ describe('start prompt', () => {
       expect.stringContaining('claude not found'),
     );
     expect(run.started).toEqual([
-      { projectDir: '/Users/u/dev/app', harness: 'claude', profile: 'work' },
+      {
+        projectDir: '/Users/u/dev/app',
+        harness: 'claude',
+        profile: 'work',
+        role: null,
+      },
     ]);
   });
 
@@ -1681,6 +1713,7 @@ describe('start prompt', () => {
         project: 'New Games',
         harness: 'claude',
         profile: 'work',
+        role: null,
       },
     },
     {
@@ -1690,6 +1723,7 @@ describe('start prompt', () => {
         project: 'Wigley AI Dev',
         harness: 'claude',
         profile: 'work',
+        role: null,
       },
     },
   ])('projectNewSession: $name', async ({ picks, started }) => {
@@ -1720,6 +1754,7 @@ describe('start prompt', () => {
         projectDir: '/Users/u/dev/app',
         harness: 'claude',
         profile: 'work',
+        role: null,
       },
       toasts: [],
       unlisted: 'pastSessions',
@@ -1736,6 +1771,7 @@ describe('start prompt', () => {
         projectDir: '/Users/u/dev/app',
         harness: 'claude',
         profile: 'work',
+        role: null,
       },
       toasts: [],
       unlisted: null,
@@ -1756,6 +1792,7 @@ describe('start prompt', () => {
         projectDir: '/Users/u/dev/app',
         harness: 'claude',
         profile: 'work',
+        role: null,
       },
       toasts: [{ text: expect.stringContaining('no folder'), tone: 'error' }],
       unlisted: null,
@@ -1768,7 +1805,12 @@ describe('start prompt', () => {
         await pickInTurn(run, NEW_GAMES_LABEL);
         return run;
       },
-      started: { project: 'New Games', harness: 'claude', profile: 'work' },
+      started: {
+        project: 'New Games',
+        harness: 'claude',
+        profile: 'work',
+        role: null,
+      },
       toasts: [],
       unlisted: null,
     },
@@ -1790,7 +1832,12 @@ describe('start prompt', () => {
         await pickInTurn(run, NEW_GAMES_LABEL);
         return run;
       },
-      started: { project: 'New Games', harness: 'claude', profile: 'work' },
+      started: {
+        project: 'New Games',
+        harness: 'claude',
+        profile: 'work',
+        role: null,
+      },
       toasts: [],
       unlisted: 'projectPastSessions',
     },
@@ -1807,6 +1854,119 @@ describe('start prompt', () => {
       }
     },
   );
+
+  it.each<{
+    given: string;
+    roles: () => Promise<RoleEntry[]>;
+    pick: string | null;
+    titles: string[];
+    role: string | null;
+  }>([
+    {
+      given: 'no roles',
+      roles: () => Promise.resolve([]),
+      pick: null,
+      titles: ['Folder', 'Profile'],
+      role: null,
+    },
+    {
+      given: 'roles, the first row taken',
+      roles: () => Promise.resolve([WORKER_ROLE, MANAGER_ROLE]),
+      pick: 'Worker',
+      titles: ['Folder', 'Profile', 'Role'],
+      role: 'worker',
+    },
+    {
+      given: 'roles, another row taken',
+      roles: () => Promise.resolve([WORKER_ROLE, MANAGER_ROLE]),
+      pick: 'Manager',
+      titles: ['Folder', 'Profile', 'Role'],
+      role: 'manager',
+    },
+    {
+      given: 'a roles channel that rejects',
+      roles: () => Promise.reject(new Error('roles folder gone')),
+      pick: null,
+      titles: ['Folder', 'Profile'],
+      role: null,
+    },
+  ])(
+    'roleStep_AfterProfile_StartsAsThePickedRole: $given',
+    async ({ roles, pick, titles, role }) => {
+      const run = setUp({ answers: { roles } });
+      await flush();
+      pickFolder(run.opened[0], '~/dev/app');
+      await flush();
+      await pickInTurn(run, 'work · ~/.claude');
+
+      if (pick !== null) {
+        expect(run.last().selected).toBe(0);
+        await pickInTurn(run, pick);
+      }
+
+      expect(titlesOf(run)).toEqual(titles);
+      expect(run.started).toEqual([
+        {
+          projectDir: '/Users/u/dev/app',
+          harness: 'claude',
+          profile: 'work',
+          role,
+        },
+      ]);
+    },
+  );
+
+  it('roleStep_PastConversationPickedAfter_ResumesWithNoRole', async () => {
+    const run = await atSessionStep({
+      roles: () => Promise.resolve([WORKER_ROLE, MANAGER_ROLE]),
+    });
+    await pickInTurn(run, 'Manager', rowLabel(beta));
+
+    expect(titlesOf(run)).toEqual(['Folder', 'Role', SESSION_STEP_TITLE]);
+    expect(run.resumed).toHaveLength(1);
+    expect(run.resumed[0]).not.toHaveProperty('role');
+  });
+
+  it('roleStep_FilterOnTheShownName_FindsTheRow', async () => {
+    const run = setUp({
+      answers: {
+        roles: () =>
+          Promise.resolve([MANAGER_ROLE, { name: 'game_worker' }, WORKER_ROLE]),
+      },
+    });
+    await flush();
+    pickFolder(run.opened[0], '~/dev/app');
+    await flush();
+    await pickInTurn(run, 'work · ~/.claude');
+    const { labels } = run.last();
+
+    const filtered = filterPicker(
+      openPicker(labels, 0, labels),
+      'game worker',
+      fakeFuzzyMatcher,
+    );
+
+    expect(labels[filtered.cursor]).toBe('Game worker');
+  });
+
+  it('roleStep_ProjectPinsAProfile_StillOpens', async () => {
+    const run = setUpWithProjects({
+      roles: () => Promise.resolve([WORKER_ROLE, MANAGER_ROLE]),
+    });
+    await flush();
+
+    await pickInTurn(run, NEW_GAMES_LABEL, 'Worker');
+
+    expect(titlesOf(run)).toEqual([PROJECT_STEP_TITLE, 'Role']);
+    expect(run.started).toEqual([
+      {
+        project: 'New Games',
+        harness: 'claude',
+        profile: 'work',
+        role: 'worker',
+      },
+    ]);
+  });
 });
 
 const DRAFT = 'Work on XYZ-3: Fix the crash';

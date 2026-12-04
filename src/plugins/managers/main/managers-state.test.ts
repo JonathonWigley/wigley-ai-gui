@@ -7,8 +7,9 @@ import {
   publishedState,
   rowClosed,
   setWorkerRules,
+  reconciled,
+  roleApplied,
   toggleAnswers,
-  toggleManager,
 } from './managers-state';
 
 // Manager `m` (switch off) with workers `w1` and `w2`, manager `n` (switch on) with no workers, and `p` a plain row.
@@ -34,8 +35,10 @@ const WITH_RULES: ManagersState = {
 describe('managers state', () => {
   it.each([
     {
-      given: 'a plain row is tagged with its switch off',
+      given:
+        'a plain row taking the manager role is tagged with its switch off',
       rowId: 'p',
+      role: 'manager',
       expected: {
         kind: 'changed',
         state: {
@@ -49,8 +52,9 @@ describe('managers state', () => {
       },
     },
     {
-      given: 'a worker is detached first, then tagged',
+      given: 'a worker taking the manager role is detached first, then tagged',
       rowId: 'w1',
+      role: 'manager',
       expected: {
         kind: 'changed',
         state: {
@@ -64,8 +68,9 @@ describe('managers state', () => {
       },
     },
     {
-      given: 'a manager with no workers is untagged and releases 0',
+      given: 'a manager taking another role is untagged and releases 0',
       rowId: 'n',
+      role: 'worker',
       expected: {
         kind: 'changed',
         state: {
@@ -76,8 +81,9 @@ describe('managers state', () => {
       },
     },
     {
-      given: 'a manager with two workers is untagged with both links',
+      given: 'a manager losing its role is untagged with both links',
       rowId: 'm',
+      role: null,
       expected: {
         kind: 'changed',
         state: {
@@ -87,12 +93,58 @@ describe('managers state', () => {
         released: { managerId: 'm', workers: 2 },
       },
     },
+    {
+      given: 'a manager keeping the manager role is the same',
+      rowId: 'm',
+      role: 'manager',
+      expected: { kind: 'same' },
+    },
+    {
+      given: 'a plain row taking another role is the same',
+      rowId: 'p',
+      role: 'reviewer',
+      expected: { kind: 'same' },
+    },
   ])(
-    'toggleManager_TagsUntagsOrDetachesFirst: $given',
-    ({ rowId, expected }) => {
-      expect(toggleManager(STATE, rowId)).toEqual(expected);
+    'roleApplied_TagsUntagsOrDetachesFirst: $given',
+    ({ rowId, role, expected }) => {
+      expect(roleApplied(STATE, rowId, role, 'manager')).toEqual(expected);
     },
   );
+
+  it.each<{
+    given: string;
+    rowId: string;
+    role: string | null;
+    expected: ReturnType<typeof reconciled>['kind'];
+  }>([
+    {
+      given: 'a manager saved with no role takes the role',
+      rowId: 'm',
+      role: null,
+      expected: 'takes-role',
+    },
+    {
+      given: 'a manager with another role is untagged',
+      rowId: 'm',
+      role: 'worker',
+      expected: 'changed',
+    },
+    {
+      given: 'a plain row with the manager role is tagged',
+      rowId: 'p',
+      role: 'manager',
+      expected: 'changed',
+    },
+    {
+      given: 'a plain row with no role is the same',
+      rowId: 'p',
+      role: null,
+      expected: 'same',
+    },
+  ])('reconciled_FollowsTheRole: $given', ({ rowId, role, expected }) => {
+    expect(reconciled(STATE, rowId, role, 'manager').kind).toBe(expected);
+  });
 
   it.each([
     {
@@ -362,8 +414,9 @@ describe('managers state', () => {
   it('every function leaves its input unchanged', () => {
     const before = structuredClone(STATE);
 
-    toggleManager(STATE, 'm');
-    toggleManager(STATE, 'w1');
+    roleApplied(STATE, 'm', null, 'manager');
+    roleApplied(STATE, 'w1', 'manager', 'manager');
+    reconciled(STATE, 'm', 'worker', 'manager');
     attach(STATE, 'p', 'm');
     attach(STATE, 'w1', null);
     toggleAnswers(STATE, 'm');

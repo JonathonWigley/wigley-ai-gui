@@ -66,6 +66,9 @@ export interface SavedSession {
   // The `AgentStart.permissions` each of the row's process starts passes. A
   // file written without it reads as 'default'.
   permissions: AgentStart['permissions'];
+  // The role folder's name the row runs as; null for a row with none, and in a
+  // file written without it.
+  role: string | null;
   // The row is headless, as the user or its launching session set it. A file
   // written without it reads as false.
   headless: boolean;
@@ -105,6 +108,7 @@ type LaterSavedField =
   | 'rowId'
   | 'unattended'
   | 'permissions'
+  | 'role'
   | 'headless'
   | 'instructions'
   | 'owner'
@@ -260,6 +264,7 @@ function isStoredSession(value: unknown): value is StoredSession {
     (value.permissions === undefined ||
       value.permissions === 'default' ||
       value.permissions === 'auto') &&
+    isOptionalId(value.role) &&
     (value.headless === undefined || typeof value.headless === 'boolean') &&
     isOptionalStrings(value.instructions) &&
     isOptionalId(value.owner) &&
@@ -311,6 +316,7 @@ function parseSavedSessions(text: string): SavedSessions {
       rowId: stored.rowId ?? null,
       unattended: stored.unattended ?? false,
       permissions: stored.permissions ?? 'default',
+      role: stored.role ?? null,
       headless: stored.headless ?? false,
       instructions: stored.instructions ?? [],
       owner: stored.owner ?? null,
