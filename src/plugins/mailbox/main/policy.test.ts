@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import type { Delivery, EventData, MailKind } from '../contract';
+import { mailMessage, stoppedWorker } from './mail-store.test-support';
+import { deliveryOf } from './policy';
+
+function stopData(needsManager: boolean): EventData {
+  return {
+    kind: 'worker-stopped',
+    worker: stoppedWorker('row-w1'),
+    needsManager,
+    waitingOn: needsManager ? null : 'own-work',
+  };
+}
+
+describe('deliveryOf', () => {
+  it.each<{
+    kind: MailKind;
+    copy: boolean;
+    important?: boolean;
+    data?: EventData;
+    expected: Delivery;
+  }>([
+    { kind: 'question', copy: false, expected: 'interrupt' },
+    { kind: 'answer', copy: false, expected: 'interrupt' },
+    { kind: 'blocker', copy: false, expected: 'interrupt' },
+    { kind: 'handoff', copy: false, expected: 'interrupt' },
+    { kind: 'result', copy: false, expected: 'interrupt' },
+    { kind: 'decision', copy: false, expected: 'interrupt' },
+    { kind: 'progress', copy: false, expected: 'record' },
+    { kind: 'note', copy: false, expected: 'next-turn' },
+    {
+      kind: 'worker-stopped',
+      copy: false,
+      data: stopData(true),
+      expected: 'interrupt',
+    },
+    {
+      kind: 'worker-stopped',
+      copy: false,
+      data: stopData(false),
+      expected: 'record',
+    },
+    { kind: 'worker-ended', copy: false, expected: 'interrupt' },
+    { kind: 'worker-stalled', copy: false, expected: 'interrupt' },
+    { kind: 'form-handoff', copy: false, expected: 'interrupt' },
+    { kind: 'review-reminder', copy: false, expected: 'interrupt' },
+    { kind: 'role-changed', copy: false, expected: 'next-turn' },
+    { kind: 'link-changed', copy: false, expected: 'next-turn' },
+    { kind: 'build-finished', copy: false, expected: 'interrupt' },
+    { kind: 'question-unanswered', copy: false, expected: 'interrupt' },
+    { kind: 'claim-conflict', copy: false, expected: 'interrupt' },
+    { kind: 'question', copy: true, expected: 'interrupt' },
+    { kind: 'blocker', copy: true, expected: 'interrupt' },
+    { kind: 'decision', copy: true, expected: 'interrupt' },
+    { kind: 'note', copy: true, expected: 'next-turn' },
+    { kind: 'answer', copy: true, expected: 'next-turn' },
+    { kind: 'progress', copy: true, expected: 'record' },
+    { kind: 'note', copy: false, important: true, expected: 'interrupt' },
+    { kind: 'note', copy: true, important: true, expected: 'interrupt' },
+    { kind: 'answer', copy: true, important: true, expected: 'interrupt' },
+    { kind: 'progress', copy: false, important: true, expected: 'record' },
+    { kind: 'progress', copy: true, important: true, expected: 'record' },
+  ])(
+    '$kind, copy $copy, important $important → $expected',
+    ({ kind, copy, important = false, data = null, expected }) => {
+      const message = mailMessage({ kind, important, data });
+
+      expect(deliveryOf(message, copy)).toBe(expected);
+    },
+  );
+});

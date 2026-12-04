@@ -1,0 +1,54 @@
+import type { Delivery, MailKind, MailMessage } from '../contract';
+
+const DIRECT_DELIVERY: Readonly<Record<MailKind, Delivery>> = {
+  question: 'interrupt',
+  answer: 'interrupt',
+  blocker: 'interrupt',
+  handoff: 'interrupt',
+  result: 'interrupt',
+  decision: 'interrupt',
+  progress: 'record',
+  note: 'next-turn',
+  'worker-stopped': 'record',
+  'worker-ended': 'interrupt',
+  'worker-stalled': 'interrupt',
+  'form-handoff': 'interrupt',
+  'review-reminder': 'interrupt',
+  'role-changed': 'next-turn',
+  'link-changed': 'next-turn',
+  'build-finished': 'interrupt',
+  'question-unanswered': 'interrupt',
+  'claim-conflict': 'interrupt',
+};
+
+const INTERRUPTING_COPY_KINDS: readonly MailKind[] = [
+  'question',
+  'blocker',
+  'decision',
+];
+
+function needsManager(message: MailMessage): boolean {
+  return message.data?.kind === 'worker-stopped' && message.data.needsManager;
+}
+
+function deliveryByKind(message: MailMessage, copy: boolean): Delivery {
+  const direct = needsManager(message)
+    ? 'interrupt'
+    : DIRECT_DELIVERY[message.kind];
+  if (!copy || direct === 'record') {
+    return direct;
+  }
+  return INTERRUPTING_COPY_KINDS.includes(message.kind)
+    ? 'interrupt'
+    : 'next-turn';
+}
+
+// How `message` reaches one recipient, `copy` true for a manager's copy: a
+// `record` kind stays `record` on a copy too, and `important` raises a
+// `next-turn` delivery to `interrupt` and never makes a `record` one deliver.
+export function deliveryOf(message: MailMessage, copy: boolean): Delivery {
+  const delivery = deliveryByKind(message, copy);
+  return message.important && delivery === 'next-turn'
+    ? 'interrupt'
+    : delivery;
+}

@@ -27,6 +27,7 @@ import { galleryManifest } from './gallery/manifest';
 import { keysManifest } from './keys/manifest';
 import { labelsManifest } from './labels/manifest';
 import { liveViewManifest } from './live-view/manifest';
+import { mailboxManifest } from './mailbox/manifest';
 import { managersManifest } from './managers/manifest';
 import { markdownBlocksManifest } from './markdown-blocks/manifest';
 import { notesManifest } from './notes/manifest';
@@ -80,6 +81,7 @@ export const builtInManifests = [
   permissionReviewManifest,
   liveViewManifest,
   chatroomManifest,
+  mailboxManifest,
   keysManifest,
   docsManifest,
   docsSessionTabManifest,
