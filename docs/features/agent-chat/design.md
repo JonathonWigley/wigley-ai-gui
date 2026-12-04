@@ -212,7 +212,7 @@ interview on 2026-10-23; this file is the record of both.
   plain click moves the cursor to the block under it. A block is a paragraph, heading, top-level list item, code block,
   table or quote of a user or assistant message; any other row is one stop, and the turn and compaction dividers are
   none. When the transcript scrolls away from the cursor, it moves to the nearest block wholly in view; a block too tall for the view counts while any of it shows; with no such block, it moves to the nearest that shows. `j` or `J` onto the last stop scrolls to the bottom and follows, unless the stop is too tall for the view: then its start shows, and it follows only once a scroll lands on the bottom; a `j` or `J` that stays on a too-tall last stop while the list follows at its bottom leaves the list there, still following. A layout gets block stops when it draws the text with `kit.markdown`; an entry with no marked block has one stop; a body drawn later is not read until the next redraw; copy reads source lines by position, so copy per block needs the layout to draw `input.text` itself. `Enter` opens or closes
-  the entry holding the cursor or the focused activity line and pulls back a focused pending message that has no notice, `G` jumps to the latest, Ctrl+C interrupts and pulls back every unsent pending message with no notice
+  the entry holding the cursor or the focused activity line and pulls back a focused pending message that carries no mail, `G` jumps to the latest, Ctrl+C interrupts and pulls back every unsent pending message with no mail
   (§ Pending messages). The transcript shows the messages, permission prompts, notices, turn dividers and pending rows; the agent's
   steps show in the session hub's activity dock (§ Activity dock), and in the transcript as
   activity lines only under a layout that sets `activityInTranscript` (§ Activity line). Each `result` entry is a
@@ -346,102 +346,88 @@ interview on 2026-10-23; this file is the record of both.
     event carries the message, so one written before a relaunch returns too: a drop the re-attach's replay finds, one
     that comes live after it, and one the replay left held when the process closes. The saved record keeps the ids
     returned for its process, so a replay of a drop already returned logs `dropped message <id> already returned` and
-    returns nothing. A sent-now row the agent drops returns as the row holds it, its notice included: a row with a notice
-    goes back to the front of the queue, never to the box. A drop of a message written before a relaunch or a re-attach,
-    which chat holds no record of, returns as the harness's text with each notice block unwrapped (`unwrapNotices`); a
-    text that holds only notice blocks returns nowhere, logged `sent message <id> dropped: it held only notices`.
+    returns nothing. A sent-now row the agent drops returns as the row holds it, its mail included: a row carrying mail
+    goes back to the mailbox (`mailReturned`, § Mail), never to the box. A drop of a message written before a relaunch or
+    a re-attach, which chat holds no record of, returns as the harness's text with its mail messages taken out, since
+    the mailbox still owes them (it rebuilds its queue from its receipts at start); a text that holds only mail returns
+    nowhere, logged `sent message <id> dropped: it held only mail`.
   - **Into the running turn**: a third route, `sendIntoTurn`, is for another plugin, not the box: forms writes a
     submit's `Approved in form: <action>` lines through it (the agent-forms wake's `sendBeforeAnswers`). While the harness
-    reports the turn running, with no compaction running and no hold up, main writes the message plainly at once,
+    reports the turn running, with no compaction running, main writes the message plainly at once,
     never with `now`, which would abort the running tool (the `ask_round` call that is returning the answers), so
     the turn folds it in after that tool's result (claude-stream.md § Queued messages). Its row shows in
     `chat.queued`, marked sent, until its entry arrives. The call resolves true once the harness reports the
     message queued (`AgentProcessEvents.messageQueued`: Claude's `queued` lifecycle line, claude-stream.md
     § Message lifecycle) or its entry arrives with a delivery, and false once the agent drops it, the process ends,
     the row closes, or an entry arrives with no delivery (a CLI with no lifecycle gives it at the write, which
-    confirms nothing); such a message never returns to the box. Outside a running turn, during a compaction or a
-    hold, and when the write throws, it writes and queues nothing and resolves false (logged `message not sent into
-    the turn of <session>: no turn takes it in` for the first three): chat never writes it late. A line the CLI
+    confirms nothing); such a message never returns to the box. Outside a running turn, during a compaction, and when
+    the write throws, it writes and queues nothing and resolves false (logged `message not sent into the turn of
+    <session>: no turn takes it in` for the first two): chat never writes it late. A line the CLI
     already holds can still fold into the turn after the caller's timeout, or run as a turn of its own after an
     interrupt; cancelling it would take the interrupt's cancel-queued request, not used here.
-  - **For review**: a fourth route, `sendForReview`, is the one forms' review hold sends its hand-offs by. While a
+  - **For review**: a fourth route, `sendForReview`, is for a caller that needs the number of the turn that took its
+    message in. While a
     turn takes messages in, as `sendIntoTurn` reads it, main writes the message into that turn as `sendIntoTurn`
     does; otherwise it sends as `send` does: queued while the row waits, written at idle, starting a resting row's
     process. The call resolves with the number of the turn that took the message in (**Turn numbers**, below), read when the
     message's entry arrives with a delivery. When the row shows `idle` at that moment, or the entry comes with no
     delivery (a CLI with no lifecycle gives it at the write), it resolves with the number of the next turn that
     starts. It resolves null when the agent drops the message or the model never gets it (its entry arrives with delivery `notReceived`), its process ends before the message is taken in, the
-    row closes or clears, its write into the turn throws, or its queued row leaves the queue unsent (returned to the box or removed). The call rejects for a session chat does not hold at the call (`send`'s refusals), and resolves null when the row closes while the call waits on its attach. A message whose call resolved null because the agent dropped it, its process ended or its row cleared comes back nowhere, neither queue nor box: the user holds the round (a drop logs `sent message <id> dropped: its review went to the user`); an interrupt or pull-back of a review row with no notice returns it to the box. A message the CLI takes
+    row closes or clears, its write into the turn throws, or its queued row leaves the queue unsent (returned to the box or removed). The call rejects for a session chat does not hold at the call (`send`'s refusals), and resolves null when the row closes while the call waits on its attach. A message whose call resolved null because the agent dropped it, its process ended or its row cleared comes back nowhere, neither queue nor box: the caller handles it (a drop logs `sent message <id> dropped: its review went to the user`); an interrupt or pull-back of a review row with no mail returns it to the box. A message the CLI takes
     in at a turn's tail and runs as a turn of its own keeps the same number: the row shows working while any message
     it wrote is still open (claude-stream.md § Message lifecycle), so no `idle` crossing comes between the two.
-  - **Delivery hold**: another plugin can hold a row's deliveries (`hold`); managers holds a manager the user
-    stopped. The hold is a flag on the row in `main/chat-sessions.ts`, saved with the row in `open-sessions.json`
-    (`deliveryHeld`), and the waiting messages are the row's own queued rows: while it is up, no queued row that is
-    not the user's own is written. Every `send`, `sendForReview` and agent `chat.sendTo` to the row queues, even at
-    idle or on a resting row, `send` resolving at once and `sendForReview` once the message is taken in after the
-    release; `sendIntoTurn` resolves false, so a caller that falls back to `send` waits too. Rows queued before the
-    hold and rows the agent drops while it is up wait with it; the send gate's held row keeps its own rules. A message
-    marked as the user's own (`UserMessage.byUser`: the page's sends, a form's answers) is written at once, ahead of
-    the waiting ones, and a saved queue keeps the mark. The row publishes one summary per waiting message, oldest
-    first, as `ChatSessionInfo.held` (the notice's summary, else the first line cut to 60 characters), null while no
-    hold is up, and send prefixes stay owed while it is up. `release` clears the flag and resolves with the count, or
-    null when no hold was up; the queue then writes the waiting rows oldest first, one per idle, at once on an idle
-    or resting row and from the turn's end when one runs. A resting row's start asks the send gates once, for the
-    first of them, as a send's start does. An app quit keeps the hold and its queue. A clear or a
-    process end keeps the hold and applies the queue's rules: each waiting review settles null, a notice message stays
-    queued and a plain one returns to the box. A close ends it. `turnFinished` carries `stopped`, true when the turn
-    ended idle after the user interrupted it.
+  - **The user's own**: a message marked as the user's own (`UserMessage.byUser`: the page's sends, a form's
+    answers) is the user's word, and a saved queue keeps the mark. Chat holds no row's deliveries: the stop hold of a
+    manager the user stopped is the mailbox's, which keeps the manager's mail while the user's own messages reach it
+    on chat's path (`docs/features/mailbox/design.md` § The stop hold). `turnFinished` carries `stopped`, true when
+    the turn ended idle after the user interrupted it.
   - **Send prefix**: a plugin that owes a row text which should lead the row's next turn, not start a turn of its
-    own, registers a reader through `addSendPrefix` (managers' link notes, the chatroom's owed posts). At each write
+    own, registers a reader through `addSendPrefix` (the mailbox's `next-turn` mail). At each write
     that starts a turn — an idle `send` once its gates let it through, the next queued message at a turn's end, a
     held row's release after a compaction — chat asks every reader for the row's `SendPrefix`, in registration order,
-    and writes their texts joined by a blank line, then a blank line, then the message's text. A message from another
-    session's agent keeps its frame line first, and the texts follow that line. Slash text takes no prefix, and the
+    and writes their texts joined by a blank line, then a blank line, then the message's text. Slash text takes no prefix, and the
     texts stay owed for the next write. Writes into a running turn (send now, `sendIntoTurn`) and a launch's first
     message ask no reader. Once the write returns, chat calls each text's `delivered`; a write that throws calls none.
     Chat keeps the message as sent without the prefix: the first-message title comes from it (a write into a running turn, `sendIntoTurn` or a prefix-only write into a turn the agent began, registers none), and a return to the box
     (an interrupt, a process end, a clear, a drop) puts it back without the prefix and calls each text's `returned`. A
     drop that a re-attach's replay finds has no record of its prefix and returns as written. A reader that throws
     counts as null; it, and a `delivered` or `returned` that throws, is logged. The transcript draws the prefix as part
-    of the user's message, except a text that carries a notice on a chat-only row (Notices, below).
+    of the user's message, except a text that carries mail on a chat-only row (Mail, below).
     A turn that starts with no write — Claude's own turn after a background task ends, with no write since the row
     last went idle — asks the readers at its `turnStarted` and writes their texts by `sendIntoTurn` alone, never by
     `send`: `delivered` runs only when it resolves true, and the texts stay owed otherwise. While that write is
     unsettled chat asks no reader for the row. A `turnStarted` raised while a compaction runs asks no reader.
-  - **Notices**: a message another plugin sends the agent on the app's behalf — a chatroom wake or post, a worker's
-    stop report or `chat.sendTo`, a forms hand-off or answer copy — can carry a notice (`UserMessage.notice`, a
-    `MessageNotice`: `id`, `from`, `kind`, `summary`). `kind` is one of `question`, `blocker`, `handoff`, `result`,
-    `stopped` or `note`. The sender picks the id, unique for the row in the app run, so a message it sends again (a
-    `sendIntoTurn` that resolved false, then `send`) keeps one notice. A send prefix carries its texts with notices as
-    `SendPrefix.noticed`, and a sender that owes a row text with a notice tells chat at once (`oweNotice`).
-    - **The notice is framed in the text** (`notice-frame.ts`, beside `agent-frame.ts`): chat writes the noticed text
-      between `[Notice from "<from>": <kind> — sent by the app, not typed by the user]` and `[End of notice]`, each
-      on a line of its own (`frameNotice`), and the page reads each block back (`readNotices`). A framed agent
-      message keeps its frame line first inside the block. Prefix texts go before a noticed message's block. So the
-      agent knows the app sent it, and a transcript that a history read rebuilds at the next app start still knows
-      every notice: a manager's chat stays clean across a restart. The id, the summary and `notice` itself never
-      reach the harness.
-    - **A chat-only row** draws each user entry with its notice blocks taken out, with its images; an entry
-      left with no text and no images draws nothing, and neither does a pending row whose message carries a notice.
-      Every other row draws each block's body in its place (`unwrapNotices`), so it reads as it did before notices,
-      an agent frame's "from" tag included. A harness turn that notices alone started (`notice-turns.ts`: its first
-      message came before any work of the agent's, and each message it took in holds notice blocks and no other text
+  - **Mail**: the mailbox (`docs/features/mailbox/design.md`) is chat's only sender of app and agent mail, through
+    its chat transport (§ Delivery, The transport seam). Every message an agent or the app sends a session reaches
+    chat that way; chat has no send of its own between sessions. A message that carries mail lists each mail message
+    as a note (`UserMessage.mail`, a list of `MailNote`: `id`, `from`, `kind`, `subject`, `copy`, `event`), and a
+    send prefix text carries the notes of the mail it holds.
+    - **The envelope is in the text**: the text holds each mail message under the mailbox's envelope line
+      (`[#<id> <kind> from "<title>" at HH:MM]`, written by the mailbox's `envelopeLine`), and chat writes it as
+      given, adding no frame line of its own. The page reads the envelope lines back (`readEnvelopes`). So the agent
+      knows who wrote each message and that the user did not, and a transcript that a history read rebuilds at the
+      next app start still knows every mail message: a manager's chat stays clean across a restart. The notes
+      themselves never reach the harness.
+    - **Drawing**: every row that is not chat-only draws each delivered mail message as one collapsed row with its
+      sender tag, kind and subject, opened to its body on click; an app event (`event`) draws dim. A chat-only row
+      draws each user entry with its mail taken out, with its images; an entry left with no text and no images draws
+      nothing, and neither does a pending row whose message carries mail. A harness turn that mail alone started (its
+      first message came before any work of the agent's, and each message it took in holds mail and no other text
       or image) draws nothing there from that message on: no steps, no reply, no result, an error notice excepted. A message of the user's that joins such a turn draws the whole
-      turn, and the list rebuilds when one does. Every other turn a notice started draws as before. `Received` goes
+      turn, and the list rebuilds when one does. Every other turn mail started draws as before. `Received` goes
       on the latest drawn user message. Chat knows no reason
       for it: another plugin decides through `addChatOnly`, a reader asked per row, and chat publishes the
       answer as `ChatSessionInfo.chatOnly`, true when any reader says so; the same flag draws the row's composer as
       the box alone (`docs/features/chat-bar/design.md` § The composer). Chat asks again at the row's open, at a
       registration or its disposal, and at a handle's `changed()`.
-    - **Sent and taken in.** Chat emits `noticeSent` once per row and notice id in the app run: at the `send`,
-      `sendIntoTurn` or `sendForReview` call whose message carries it, or at `oweNotice`. It emits `noticeTakenIn`
-      once per row and notice id, when the agent took it in: a write that starts a turn returned, a write into a
-      running turn was confirmed (the moment `sendIntoTurn` resolves true), a send prefix holding it was delivered
-      (its `delivered`), or the sender reported that the agent read its content some other way (`takeInNotice`, the
-      chatroom's read of an owed post). A message chat queues takes in its notice only when chat writes it. The saved
-      queue keeps a message's notice across a restart.
-    - **A returned message with a notice** goes back to the front of the row's queue, never to the box: it is the
-      app's text, not the user's. Chat writes it with the row's next write. An interrupt returns only the rows with no notice to the box: while a turn runs, rows with a notice stay queued. Neither the interrupt's idle nor a compaction's end (an auto compaction's included) writes them. They go out with the next `send` of any kind, or at the idle ending a later stretch in which the agent ran a turn; a stretch that ran only an app compaction (a hold's or `compact`'s) does not release them.
+    - **Taken in.** Chat emits `mailTakenIn { rowId, ids, turn }` when the agent took mail in, once per row and
+      message id: a write that starts a turn returned, a write into a running turn was confirmed (the moment
+      `sendIntoTurn` resolves true), or a send prefix holding it was delivered (its `delivered`). `turn` is the
+      number of the turn that took it in (Turn numbers, below). A message chat queues takes its mail in only when chat
+      writes it. The saved queue keeps a message's mail across a restart.
+    - **Returned.** A message carrying mail that comes back unread — a drop, a process end, a clear — never goes to
+      the box: it is the app's text, not the user's. Chat drops it and emits `mailReturned { rowId, ids }`, and the
+      mailbox puts those messages at the front of its queue. An interrupt returns only the rows with no mail to the box: while a turn runs, rows with mail stay queued. Neither the interrupt's idle nor a compaction's end (an auto compaction's included) writes them. They go out with the next `send` of any kind, or at the idle ending a later stretch in which the agent ran a turn; a stretch that ran only an app compaction (a hold's or `compact`'s) does not release them.
   - **Returned messages**: every return (a pull-back, an interrupt, a clear, a process end, a drop) stays with the row
     until the page puts it in the box, since no page or tab may be there to take it, as during a re-attach's replay
     at startup. Main holds each message in the `chat.returned` slot, keyed by session (each with an id of its own),
@@ -457,10 +443,10 @@ interview on 2026-10-23; this file is the record of both.
     caller logs its own line: `pulled back <n> message(s) in <session>`, or `put the refused message back in
     <session>` for a refused send. A pull-back for a message no longer queued (already written to the agent, returned,
     or pulled back) does nothing and logs `queued message <id> no longer queued`; one for a sent row, which the agent
-    already holds, does nothing and logs `queued message <id> already sent`. A row with the app's notice (a message main keeps queued) does not pull back by any route: it draws no pointer, and `pullBackQueued` is the one gate: a click, Enter and the `chat.pullBackMessage` command all log `a pending notice stays queued in <session>` and pull nothing, and `<Leader>cp` skips it for the newest unsent row without one. A `chat.returned` change for a session with no tab
+    already holds, does nothing and logs `queued message <id> already sent`. A row carrying mail (a message main keeps queued) does not pull back by any route: it draws no pointer, and `pullBackQueued` is the one gate: a click, Enter and the `chat.pullBackMessage` command all log `pending mail stays queued in <session>` and pull nothing, and `<Leader>cp` skips it for the newest unsent row without mail. A `chat.returned` change for a session with no tab
     changes nothing, and the tab reads the slot when it mounts. The key log lines are `focused pending message` for `j` / `k` onto a pending row and
     `following the latest entry` for `G`.
-  - **Interrupt and exit**: Ctrl+C returns every unsent queued message with no notice, oldest first, then interrupts the running
+  - **Interrupt and exit**: Ctrl+C returns every unsent queued message with no mail, oldest first, then interrupts the running
     turn; the oldest ends at the top of the box. A sent row stays: Claude's interrupt cancels nothing it holds, so the
     message runs as its own turn straight after (claude-stream.md § Queued messages, B). A process that exits, and Clear,
     return every queued message, sent rows included, and every written message not yet taken in, in the order written
@@ -492,7 +478,7 @@ interview on 2026-10-23; this file is the record of both.
   session host, rests the row with the notice `<label> is not loaded. This session waits for it to load again.`, and
   refuses a send, Send now, clear or control change until the harness registers again; then the row re-attaches
   through `attach` as a relaunch does (`agent-harnesses/design.md` § A harness reloading). A restored record whose
-  harness is not registered waits the same way. Chat forgets a row's written messages and sent rows, as a relaunch forgets them, only while a replay can still return what the process dropped: the attach replaying now, or a later attach of a process left running unheld on the host. A row that lets go of its process this way, or whose attach finds none to hold, forgets them and the replay returns any the process dropped; the process chat ends below (no settled host id) returns its held messages as an exit does, so plain ones go to the box or the front of the queue and a reviewed one settles null and goes nowhere. Every `sendIntoTurn` call waiting on that process settles false and every `sendForReview` call null, owed send prefix texts stay owed and lead the row's next write, and on the forgetting branch unsent queued rows stay queued; the returning branch sends unsent plain rows to `chat.returned` and puts notice rows back at the front of the queue. A row whose process has not reported its session id yet, or is a
+  harness is not registered waits the same way. Chat forgets a row's written messages and sent rows, as a relaunch forgets them, only while a replay can still return what the process dropped: the attach replaying now, or a later attach of a process left running unheld on the host. A row that lets go of its process this way, or whose attach finds none to hold, forgets them and the replay returns any the process dropped; the process chat ends below (no settled host id) returns its held messages as an exit does, so plain ones go to the box, mail goes back to the mailbox (`mailReturned`), and a reviewed one settles null and goes nowhere. Every `sendIntoTurn` call waiting on that process settles false and every `sendForReview` call null, owed send prefix texts stay owed and lead the row's next write, and on the forgetting branch unsent queued rows stay queued; the returning branch sends unsent plain rows to `chat.returned` and reports rows carrying mail returned (`mailReturned`). A row whose process has not reported its session id yet, or is a
   clear's fresh process, cannot be found again, so chat ends that process instead of detaching it, logs it, and the
   row waits with none. A record whose host id is already open, or whose open throws, is skipped and logged; a skipped record that holds queued or returned messages stays in the saved file, so the next start tries it again. A restored
   row that was ever sent to has its earlier conversation read from its transcript once, on the first show of its Chat
@@ -542,7 +528,7 @@ interview on 2026-10-23; this file is the record of both.
   A session whose process exits while the app runs rests the same way, a notice in its chat giving the exit and its
   reason. `ChatSessionInfo.userStopped` is true from the exit of a process the user stopped (`chat.stopAll`) until the
   row's next process start, and false for every other rest, a row restored at app start and not started since
-  included; it is not saved. The chatroom reads it to leave a stopped manager resting. A restored session whose turn was running when its process was lost (a reboot or a host crash, since quit
+  included; it is not saved. The mailbox reads it to leave a row the user stopped resting (`docs/features/mailbox/design.md` § The recipient's state). A restored session whose turn was running when its process was lost (a reboot or a host crash, since quit
   ends none) gets a notice that the app quit during that turn; one whose
   profile its harness no longer declares gets a notice naming both, and a send there toasts that the message was not sent
   because the profile is missing, instead of starting. A message main refuses goes back into the box, above anything
@@ -644,14 +630,14 @@ interview on 2026-10-23; this file is the record of both.
   app run, is not saved, and rises by one each time the row's shown activity leaves `idle`. Each crossing of a process counts once in the app run: a replay counts only those of its process's crossings past the ones already counted, live or replayed. The `turnStarted` and `turnFinished` events carry it as `turn`: `turnStarted` the new turn's number, and
   `turnFinished` the number of the turn that ended, `rested` included. A numbered turn is chat's working stretch, so
   queued messages chat writes as a harness turn ends, with no `idle` shown between, run in the same numbered turn.
-  A listener that needs no turn identity ignores `turn`. `turnFinished` also carries `noticesOnly`: true when every
-  harness turn since the row's last turn end that took in a message is one notices alone started, and one is, read
+  A listener that needs no turn identity ignores `turn`. `turnFinished` also carries `mailOnly`: true when every
+  harness turn since the row's last turn end that took in a message is one mail alone started, and one is, read
   from the entries after the last entry at that end (only the last harness turn before the first end), and
-  `noticeTurnReply`: the main agent's last text, trimmed, in those of them notices alone started, or null, so a
+  `mailTurnReply`: the main agent's last text, trimmed, in those of them mail alone started, or null, so a
   stretch that mixed in another message still hands on the reply its hidden turns held.
 - **Turn finished**: when the window is not focused or the session is not on screen, the row is marked, with no
   system notification. A row launched `unattended` is not marked: nobody waits on it, and neither is a turn that
-  notices alone started on a chat-only row, since its chat drew nothing of it.
+  mail alone started on a chat-only row, since its chat drew nothing of it.
 - **Slash completion**: typing `/` at the start of the box offers the app slash commands and the session's commands
   and skills (§ Agent harness seam, Commands), and Tab accepts. The typed word fuzzy-matches each command's name
   and aliases through the app's fuzzy matcher (fzf), best match first; with text typed, the completion hands the

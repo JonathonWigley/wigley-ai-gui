@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Messages section mock</title>
+<style>
+  /* Look target for task 09 (Messages side-pane section): Worker chat's signed-off conversation look
+     (src/plugins/managers/layouts/default/layout.css ~179-300 at the plan's base) with the session's own sends added
+     on the right. Token values approximate the app's default dark theme; the real section uses the --wg-* tokens. */
+  :root {
+    --wg-bg: #1e1e2e; --wg-hub-bg: #181825; --wg-fg: #cdd6f4; --wg-fg-secondary: #bac2de; --wg-fg-tertiary: #7f849c;
+    --wg-accent: #89b4fa; --wg-accent-tint: #26324a; --wg-status-warning: #f9e2af; --wg-card-border: #313244;
+    --wg-card-background: #1e1e2e; --wg-fg-link: #89b4fa; --wg-tag-bg: #313244;
+  }
+  body { margin: 0; padding: 16px; background: var(--wg-bg); color: var(--wg-fg);
+         font: 12px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .panes { display: flex; gap: 24px; flex-wrap: wrap; }
+  .hub { width: 300px; background: var(--wg-hub-bg); border: 1px solid var(--wg-card-border); border-radius: 6px; }
+  .caption { color: var(--wg-fg-tertiary); font-size: 11px; margin: 0 0 6px 2px; max-width: 300px; }
+  .section-head { display: flex; align-items: baseline; gap: 6px; padding: 6px 8px; font-size: 11px; font-weight: 600;
+                  color: var(--wg-fg-secondary); border-bottom: 1px solid var(--wg-card-border); }
+  .section-head .summary { margin-left: auto; font-weight: 400; color: var(--wg-accent); font-variant-numeric: tabular-nums; }
+  .chat { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 8px 4px 2px 4px; font-size: 12px; }
+  .earlier { align-self: center; font-size: 11px; color: var(--wg-fg-link); cursor: pointer; }
+  .day { align-self: center; font-size: 10.5px; color: var(--wg-fg-tertiary); }
+  .divider { display: flex; align-self: stretch; align-items: center; gap: 6px; font-size: 10.5px; color: var(--wg-accent); }
+  .divider::before, .divider::after { content: ''; flex: 1; border-top: 1px solid var(--wg-accent); }
+  .msg { display: flex; flex-direction: column; gap: 2px; align-self: stretch; align-items: flex-start; min-width: 0; }
+  .msg.is-own { align-items: flex-end; }
+  .head { display: flex; align-self: stretch; align-items: baseline; gap: 6px; font-size: 11px; }
+  .msg.is-own .head { flex-direction: row-reverse; }
+  .from { font-weight: 600; color: var(--wg-fg-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; cursor: pointer; }
+  .kind { font-size: 10px; color: var(--wg-fg-tertiary); }
+  .kind.is-warn { color: var(--wg-status-warning); }
+  .time { margin-left: auto; font-size: 10.5px; color: var(--wg-fg-tertiary); font-variant-numeric: tabular-nums; }
+  .msg.is-own .time { margin-left: 0; margin-right: auto; }
+  .bubble { max-width: 88%; padding: 5px 8px; border: 1px solid var(--wg-card-border); border-radius: 6px;
+            background: var(--wg-card-background); color: var(--wg-fg-secondary); overflow-wrap: anywhere; cursor: pointer; }
+  .msg.is-own .bubble { background: var(--wg-accent-tint); }
+  .msg.is-new .bubble { border-color: var(--wg-accent); color: var(--wg-fg); }
+  .msg.is-dim .bubble, .msg.is-dim .from { color: var(--wg-fg-tertiary); font-weight: 400; }
+  .body { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--wg-card-border); }
+  .body p { margin: 0 0 4px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .tag { font-size: 10px; padding: 0 6px; border-radius: 8px; background: var(--wg-tag-bg); color: var(--wg-fg-secondary); }
+  .reply { margin-left: 12px; font-size: 11px; color: var(--wg-fg-secondary); display: -webkit-box; -webkit-line-clamp: 3;
+           -webkit-box-orient: vertical; overflow: hidden; }
+  .reply .label { color: var(--wg-fg-tertiary); margin-right: 6px; }
+</style>
+</head>
+<body>
+<div class="panes">
+  <div>
+    <p class="caption">A worker's hub: received on the left, its own sends on the right; one bubble opened.</p>
+    <div class="hub">
+      <div class="section-head">Messages <span class="summary">1</span></div>
+      <div class="chat">
+        <div class="earlier">Show 7 earlier</div>
+        <div class="day">Yesterday</div>
+        <div class="msg is-own"><div class="head"><span class="from">Messaging Rebuild</span><span class="kind">result</span><span class="time">17:05</span></div>
+          <div class="bubble">Task 04 done: store, policy and reporting lines</div></div>
+        <div class="day">Today</div>
+        <div class="msg is-dim"><div class="head"><span class="from">app:builds</span><span class="kind">build-finished</span><span class="time">13:40</span></div>
+          <div class="bubble">Build ended: Tiki Smash Dev #331 (0.12.0) — success</div></div>
+        <div class="msg is-own"><div class="head"><span class="from">Messaging Rebuild</span><span class="kind">question</span><span class="time">14:02</span></div>
+          <div class="bubble">Is a returned receipt final for the hand-off?
+            <div class="body"><p>Is a returned receipt final for the hand-off, or does the message go back to the queue and come again?</p>
+              <div class="tags"><span class="tag">file src/plugins/forms/main/review.ts</span><span class="tag">#5772</span></div></div></div></div>
+        <div class="divider"><span>not taken in</span></div>
+        <div class="msg is-new"><div class="head"><span class="from">Messaging Rebuild</span><span class="kind">answer</span><span class="time">14:12</span></div>
+          <div class="bubble">Use the delivered receipt's turn, release on anything else</div></div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <p class="caption">A manager's hub: its workers' exchanges as copies (<i>sender → recipient</i>), its own sends on the right, its reply in a mail-only turn set in under the message.</p>
+    <div class="hub">
+      <div class="section-head">Messages <span class="summary">2</span></div>
+      <div class="chat">
+        <div class="earlier">Show 40 earlier</div>
+        <div class="day">Today</div>
+        <div class="msg is-dim"><div class="head"><span class="from">app:managers</span><span class="kind">worker-stopped</span><span class="time">14:09</span></div>
+          <div class="bubble">"Builds Task" stopped: done</div></div>
+        <div class="reply"><span class="label">Messaging Rebuild</span>Builds Task is done; 08 moves to review next.</div>
+        <div class="msg"><div class="head"><span class="from">Mailbox Core → Forms Task</span><span class="kind">handoff</span><span class="time">14:15</span></div>
+          <div class="bubble">contract.ts is committed; EventData is in</div></div>
+        <div class="msg is-own"><div class="head"><span class="from">Messaging Rebuild</span><span class="kind">answer</span><span class="time">14:16</span></div>
+          <div class="bubble">Key each send by build id and stage</div></div>
+        <div class="divider"><span>not taken in</span></div>
+        <div class="msg is-new"><div class="head"><span class="from">Board Task → Mailbox Core</span><span class="kind is-warn">blocker</span><span class="time">14:18</span></div>
+          <div class="bubble">claims.json path collides with the board's</div></div>
+        <div class="msg is-new"><div class="head"><span class="from">Forms Task</span><span class="kind is-warn">question</span><span class="time">14:20</span></div>
+          <div class="bubble">Is a returned receipt final for the hand-off?</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

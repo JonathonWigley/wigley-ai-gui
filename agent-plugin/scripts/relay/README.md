@@ -766,8 +766,8 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
   `session_hello` builds the hello with the hook's name, and `ask_app_reply` sends the hello and one request and
   returns the reply object, or None when the app refuses, the channel fails, or the line is not complete within
   `HOOK_DEADLINE_SECONDS` (3 s); the hook then prints nothing. The clients:
-  - the chatroom hook (`scripts/chatroom/hook.py`, `chatroom.pre` and `chatroom.post`), which prints the reply's
-    `text`. It reads the endpoint file before any git call, so an absent app costs it no git reads, and its 3 s cover
+  - the board hook (`scripts/board/hook.py`, `board.pre` and `board.post`), which prints the reply's `text`, the
+    edit warning. It reads the endpoint file before any git call, so an absent app costs it no git reads, and its 3 s cover
     its git reads too.
   - the checklist hook (`scripts/checklist/hook.py edit|stop|compact`, hook `workflow.checklist` for all three, request
     `{"mode": "<mode>"}`), which reads the reply `{ "reported": bool, "tracked": bool, "remind": bool, "plan": bool,

@@ -390,8 +390,8 @@ leaves the flow in its last step.
     `WebSearch`, `ToolSearch`, `Skill`, `TaskOutput`, `BashOutput`, `ListMcpResourcesTool` and `ReadMcpResourceTool`, and the fake
     harness lets a test call carry it. A `readsOnly` call is no work, like a `reports` app tool; an app tool keeps
     its contributed role. A Bash call always counts as work: the event carries the tool's name and description, not
-    the command, so a shell `intake task show` counts. The app's reporting tools (step, plan, title, chatroom reads
-    and posts, state reads) are `reports`, and the tools that open or collect what the user answers (forms, the
+    the command, so a shell `intake task show` counts. The app's reporting tools (step, plan, title, the mailbox's sends
+    and reads, the board's reads and claims, state reads) are `reports`, and the tools that open or collect what the user answers (forms, the
     primer, the audio picker, their `collect_last_*` tools included) are `waitsOnUser`, set through
     `contributeTools(…, { turnRoles })` and read by `turnRoleOf`. A turn started by a subagent's or a worker's result
     that only read it is no work.

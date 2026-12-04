@@ -26,13 +26,13 @@ render misses, with what the render shows there, so the worker can fix it and th
   critic that reads "the layout matches" agrees with it.
 
 Start it as a fresh read-only subagent on Opus at medium effort, in the background, one per item. It reads images
-with its Read tool and writes nothing but its report. Its prompt says that it posts only to you.
+with its Read tool and writes nothing but its report. Its prompt says that it sends messages only to you.
 
 ## The prompt
 
 ```text
-You are a look critic. Compare a UI render with its reference and report what differs. You read only; you post only
-to the session that started you.
+You are a look critic. Compare a UI render with its reference and report what differs. You read only; you send messages
+only to the session that started you.
 
 Reference images: <absolute paths, one per line>
 Render images: <absolute paths, one per line: the whole screen first, then each crop>

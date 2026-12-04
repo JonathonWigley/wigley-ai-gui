@@ -1,0 +1,254 @@
+# Messaging rebuild — plan
+
+Feature: mailbox and board, replacing the chatroom · Implements: none · Ticket: none (intake I31, I8, I9; decision D55)
+Target: `main` of wigley-ai-gui and of the `ai` repo · Written: 2026-12-04
+
+REQUIRED SUB-SKILL: Use wigley:make to implement this plan
+
+## Goal
+
+Every message between the user's agent sessions, and every message the app sends a session for itself, goes through
+one new system, the **mailbox**: one addressed send that always arrives, kept on disk, labelled with its sender, with a
+delivery policy per kind. The live state of sessions and advisory claims move to a new **board** plugin. The chatroom
+plugin, its tools, hook, skill and mode, `chat.sendTo`, and chat's notices are deleted, with no compatibility layer.
+Retro and the manager checks read the mailbox's log. The three manager test-tooling follow-ups are fixed first.
+
+## Architecture
+
+- App (`/Users/jonathonwigley/Documents/wigley-ai-gui`, worktree
+  `/Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-messaging-rebuild`, branch `messaging-rebuild`):
+  - new plugin `src/plugins/mailbox/` (main and page): model, store, policy, reporting lines, delivery with a
+    transport seam, the chat transport, `send_message` and `read_messages`, the stop hold, the Messages side-pane
+    section
+  - new plugin `src/plugins/board/` (main): board feed, claims, touches, `read_board`, `claim`, `release_claim`, the
+    `board.pre` and `board.post` hook handlers
+  - `chat`: the envelope replaces the agent frame and notices; `chat.sendTo`, `hold` and `release` go; `turnFinished.noticesOnly`/`noticeTurnReply` become `mailOnly`/`mailTurnReply` and `SendPrefix.noticed` becomes `SendPrefix.mail` (agent-chat design § Turn numbers)
+  - `managers`, `forms`, `builds`, `auto-retro`: send and read through the mailbox
+  - `agent-plugin/`: the board hook script, hooks.json, the `auri:mailbox` skill and the pinned rules
+  - deleted: `src/plugins/chatroom/`, `agent-plugin/skills/chatroom/`, `agent-plugin/scripts/chatroom/` (a stub stays
+    at `scripts/chatroom/hook.py` for one release)
+- `ai` repo (`/Users/jonathonwigley/Documents/ai`, worktree
+  `/Users/jonathonwigley/Documents/.worktrees/ai-messaging-rebuild`, branch `messaging-rebuild`):
+  - `wigley-ai-marketplace/plugins/wigley/scripts/retro/`: transcript, digest, manager facts and checks read the
+    mailbox
+  - the rules, skills and docs that name the chatroom (written ahead)
+  - chatroom-era learning candidates retired
+
+**Rollout.** No wave is live on its own: the app ships the whole plan in one install, so the live chatroom keeps
+working until that install, and every session's process restarts then with the new tools. The `ai` repo's branch is
+pushed after that install, because its rules name tools only the new build has.
+
+## Preconditions
+
+Each was run at plan time (2026-12-04); `wigley:make` re-runs them at preflight.
+
+- App worktree at `4f2fa825d` (local `main` = `origin/main`): `git -C /Users/jonathonwigley/Documents/wigley-ai-gui rev-parse --short main origin/main`
+- `ai` worktree at `a1c8bdbdb` (local `main`, one retro commit ahead of `origin/main`): `git -C /Users/jonathonwigley/Documents/ai rev-list --left-right --count origin/main...main`
+- The app worktree links `node_modules`: `test -L /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-messaging-rebuild/node_modules`
+- No app plugin is named `mailbox` or `board` yet: `ls /Users/jonathonwigley/Documents/wigley-ai-gui/src/plugins | grep -xE 'mailbox|board'` prints nothing
+- No `auri` MCP tool is named `send_message`, `read_messages`, `read_board`, `claim` or `release_claim`:
+  `grep -rnE "'(send_message|read_messages|read_board|claim|release_claim)'" /Users/jonathonwigley/Documents/wigley-ai-gui/src` prints nothing
+- The three test-tooling defects still stand (handoff facts, re-verified): `grep -n 'delivery: null' src/shared/fake-agent-harness.ts`,
+  `grep -n 'mintedSessionIds' src/shared/fake-agent-harness.ts`, `grep -n 'let held = emptyHeld' src/plugins/managers/main/drive-actions.ts`
+
+## Docs written ahead
+
+Committed before this plan, on `messaging-rebuild` in each repo (commits named in the Run log at preflight):
+
+- App: `docs/features/mailbox/design.md`, `docs/features/board/design.md` (the spec); `agent-plugin/skills/mailbox/SKILL.md`
+  (new); `agent-plugin/rules/manager.md`, `agent-plugin/rules/worker-of-manager.md`; `agent-plugin/skills/writing-auri-json/SKILL.md`,
+  `agent-plugin/scripts/relay/README.md`; `README.md`, `AGENTS.md`, `DESIGN.md`, `CHANGELOG.md`, `docs/keymap.md`,
+  `docs/features/followups.md`; the design docs of `managers`, `agent-chat`, `agent-commands`, `chat-bar`, `layouts`,
+  `auto-retro`, `demo`, `activity-bar`, `acp-adapter`, `feature-contributions`, `workflow`. Deleted ahead:
+  `docs/features/chatroom/design.md`, `agent-plugin/skills/chatroom/SKILL.md`.
+- `ai` repo: `wigley-agents/AGENTS.md`, `wigley-agents/AgentsStandardMapping.md`, `wigley-agents/domains/README.md`,
+  `wigley-agents/tools/decision/README.md`, `wigley-agents/tools/doc-trial/README.md`,
+  `wigley-agents/tools/doc-trial/platform/claude.md`, `wigley-agents/factories/software-factory-watch/program/worker-rules.md`,
+  `wigley-agents/factories/manager-practice-watch/prompt.md`, `wigley-ai-marketplace/AGENTS.md`,
+  `wigley-ai-marketplace/plugins/wigley/skills/make/SKILL.md`, `.../skills/retro/SKILL.md`, `.../skills/retro/criteria.md`,
+  `wigley-ai-marketplace/docs/features/followups.md`, `wigley-harness/docs/direction.md`,
+  `wigley-harness/docs/features/followups/acp-server.md`.
+
+## Mandatory Reads
+
+- `/Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-messaging-rebuild/AGENTS.md` (whole: plugin framework,
+  slots, events, commands, layouts, the README coverage test, the changelog, the boundary scan, self-tests)
+- `/Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-messaging-rebuild/.agents/skills/drive/SKILL.md` (drive
+  actions and the final verification)
+- `/Users/jonathonwigley/wigley-agents/WigleyRepos.md` (worktrees, commit and push)
+- `/Users/jonathonwigley/Documents/.worktrees/ai-messaging-rebuild/wigley-ai-marketplace/AGENTS.md` (tasks 14, 15)
+- `docs/features/mailbox/design.md` and `docs/features/board/design.md` (every task)
+
+## Design Overview
+
+```
+agent tool send_message ─┐                        ┌─> Transport: chat ──> running turn / idle send / process start
+app senders (managers,   ├─> mailbox.send ─> policy (interrupt | next-turn | record)
+  forms, builds) ────────┘      │                 └─> no transport: waits for read_messages
+                                ├─> reporting lines (agents only) + copies to the manager
+                                ├─> stop hold (held rows wait)
+                                └─> store: messages/DAY.jsonl, receipts/DAY.jsonl ─> mailbox.receipt event
+                                                                                     ├─> Messages side-pane section
+                                                                                     ├─> forms (hand-off turn)
+                                                                                     └─> messagesOf ─> auto-retro, retro scripts
+board: git + sessions + chat + workflow + pool + managers.state ─> read_board · claims ─> board.pre hook warning
+       two workers of one manager overlap ─> mailbox.send claim-conflict (board folds repeats)
+user's path (unchanged owner: chat): composer, approval forwards, form-submit wake, workflow actions, scoped asks
+```
+
+**Decisions** (interview form 1796406855-c25b2fa6 and its notices; the spec cites the research behind each):
+
+- One addressed send replaces `chatroom_post` and `chat.sendTo`; it arrives in a running turn, at idle, or by starting
+  a resting process, and survives a restart.
+- Two plugins, built new; nothing of the chatroom is the base (D55).
+- Every agent- and app-authored message, form hand-offs included, goes through the mailbox; the user's words and
+  approvals stay on chat's user path.
+- Delivery per kind: `interrupt`, `next-turn` or `record` (spec § Delivery).
+- Workers of one manager write to each other directly; the manager gets a copy, which interrupts for a question,
+  blocker, decision or a message marked `important`, and otherwise leads its next turn (the user's notes).
+- Each session's side pane shows a Messages section in place of Worker chat; no mode or log view replaces the
+  Chatroom mode (the user's notes).
+- Day files kept `mailbox.keepDays` (30) days (the user left the cleanup to the agent).
+- The three test-tooling follow-ups land in wave 1.
+
+**Out of scope:** an ACP transport and mirrors (named seams only); Claude Code's own `SendMessage` for its in-session
+teammates; the harness's in-session message judgement.
+
+## File Structure
+
+Shared names, signatures and types used by more than one task. Paths are relative to the app worktree unless marked
+`(ai)`.
+
+- `src/plugins/mailbox/contract.ts` (04; imports only `src/contracts`):
+  - `type AgentKind = 'question' | 'answer' | 'blocker' | 'handoff' | 'result' | 'decision' | 'progress' | 'note'`, `AGENT_KINDS`
+  - `type EventKind = 'worker-stopped' | 'worker-ended' | 'worker-stalled' | 'form-handoff' | 'review-reminder' | 'role-changed' | 'link-changed' | 'build-finished' | 'question-unanswered' | 'claim-conflict'`
+  - `type MailKind = AgentKind | EventKind`
+  - `interface AgentSender { rowId: string; agentId: string | null; title: string }`; `type Sender = { agent: AgentSender } | { app: string }`
+  - `interface LinesState { managers: Readonly<Record<string, unknown>>; workers: Readonly<Record<string, string>> }` (the part of `managers.state` the mailbox reads)
+  - `interface MailRef { type: 'file' | 'branch' | 'commit' | 'plan' | 'message'; value: string }`
+  - `interface MailMessage { id: number; at: number; from: Sender; to: readonly string[]; toTitles: readonly string[]; copies: readonly string[]; kind: MailKind; subject: string; body: string; refs: readonly MailRef[]; important: boolean; replyTo: number | null; forwardOf: number | null; answerBy: number | null; onNoAnswer: string | null; key: string | null; data: EventData | null }` — `to` row ids; `toTitles` their titles at send time, parallel to `to`; `copies` the manager rows a copy went to; `answerBy` whole minutes after `at`
+  - `type EventData`, discriminated by `kind`, exactly:
+    - `interface StoppedWorker { rowId: string; title: string; project: string; workflow: string | null; stage: string | null; replyLines: readonly string[]; hookLines: readonly string[] }`
+    - `worker-stopped` `{ worker: StoppedWorker; needsManager: boolean; waitingOn: 'open-form' | 'own-work' | null }` (`waitingOn` null exactly when `needsManager`)
+    - `worker-ended` `{ worker: StoppedWorker }`
+    - `worker-stalled` `{ worker: StoppedWorker; minutes: number; running: number }`
+    - `form-handoff` `{ roundId: string; ownerRowId: string; stop: 'before-user' | 'after-user' }` (07)
+    - `review-reminder` `{ rounds: readonly { roundId: string; workerRowId: string; heading: string }[] }`
+    - `role-changed` `{ role: string | null; isManager: boolean }`
+    - `link-changed` `{ managerRowId: string | null; managerTitle: string }`
+    - `build-finished` `{ stage: 'failing' | 'ended' | 'set-ended'; backendId: string; gameId: string; setRunId: string | null; builds: readonly { buildId: string; result: 'success' | 'failure' | 'cancelled' | null }[] }` (08; keys `build:<backendId>/<buildId>:<stage>` and `set:<setRunId>:ended`)
+    - `question-unanswered` `{ questionId: number; onNoAnswer: string | null }` (05)
+    - `claim-conflict` `{ rowIds: readonly [string, string]; target: string }` (19)
+    (each record also carries `kind`)
+  - `type Delivery = 'interrupt' | 'next-turn' | 'record'`
+  - `type ReceiptState = 'queued' | 'held' | 'delivered' | 'returned' | 'read' | 'recorded' | 'dropped'`, `FINAL_RECEIPT_STATES` (`delivered`, `read`, `recorded`, `dropped`)
+  - `interface Receipt { messageId: number; rowId: string; state: ReceiptState; at: number; turn: number | null; copy: boolean; reason: string | null }`
+  - `interface SendRequest` = `Omit<MailMessage, 'id' | 'at' | 'subject' | 'toTitles' | 'copies'>` and `type SendResult = { ok: true; id: number; receipts: Promise<readonly Receipt[]> } | { ok: false; refusal: string }`
+  - **Receipts, what a sender learns**: `receipts` resolves once every recipient, copies included, has a receipt in
+    `FINAL_RECEIPT_STATES`, with each recipient's first such receipt, in `to` then `copies` order; it never rejects.
+    `returned` is never final: chat hands returned mail back (`mailReturned`, 10; a lead batch's `returned()` before
+    10) and the mailbox puts it at the front of the row's queue, so the sender waits on, as through `queued` and
+    `held`. 07 releases a form hold on any final receipt other than `delivered`.
+  - **Keys**: a `key` the same sender used before (an agent by `rowId` and `agentId`, an app by its plugin id)
+    returns the first id and stores nothing.
+  - `interface RowMail { message: MailMessage; receipts: readonly Receipt[] }`
+  - `interface MailView { mail: readonly RowMail[]; held: number | null; replies: Readonly<Record<string, string>> }` —
+    `mail` the row's newest 200 (`VIEW_MAIL_MAX`) messages it sent, got or was copied, and for a manager every
+    message to or from its workers, oldest first, bodies whole, with all receipts; `held` the stop hold's waiting
+    count, null while no hold is up; `replies` message id → the session's reply in a turn mail alone started (09's
+    reply keeper, in memory for the app run)
+  - `interface OwedMail { message: MailMessage; copy: boolean; forwarded: MailMessage | null }`
+  - `type RecipientState = 'in-turn' | 'idle' | 'resting' | 'user-stopped'`, `type TransportOutcome = { taken: true; turn: number } | { taken: false }`, `interface LeadBatch { mail: readonly OwedMail[]; taken(turn: number): void; returned(): void }`
+  - `interface Transport { stateOf(rowId: string): RecipientState | null; deliver(rowId: string, batch: readonly OwedMail[], mode: 'into-turn' | 'start-turn'): Promise<TransportOutcome>; addLead(read: (rowId: string) => LeadBatch | null): Disposable; onTurnEnd(listener: (rowId: string, how: 'idle' | 'rested') => void): Disposable }`
+  - `interface MailboxMainExports { send(request: SendRequest): Promise<SendResult>; messagesOf(rowId: string, until: number): Promise<readonly RowMail[]>; hold(rowId: string): void; release(rowId: string): Promise<number | null>; heldCount(rowId: string): number | null }`
+  - `interface MailboxMainEvents extends EventShape { receipt: Receipt }` (heard as `mailbox.receipt`); no channel
+  - `const mailboxMainKey: DependencyKey<MailboxMainExports, 'main', 'mailbox'>`; `const mailboxViewsSlot: KeyedSlotKey<MailView, 'main', 'mailbox'>`, id `mailbox.views`, keyed by row id
+- `src/plugins/mailbox/main/` (04): `policy.ts` `deliveryOf(message: MailMessage, copy: boolean): Delivery`;
+  `reporting-lines.ts` `refusalOf(from: AgentSender, to: readonly string[], lines: LinesState, titleOf: (rowId: string) => string): string | null`,
+  `managerCopiesOf(from: AgentSender, to: readonly string[], lines: LinesState): readonly string[]`;
+  `delivered-text.ts` `headerOf(message: MailMessage, copy: boolean, forwarding: boolean): EnvelopeHeader`, `deliveredText(mail: OwedMail): string`;
+  `views.ts` `viewMailOf(…): readonly RowMail[]`
+- `src/shared/mail-envelope.ts` (04; shared, so chat's main and page read envelopes without importing the mailbox,
+  which depends on chat; it imports no mailbox type): `interface EnvelopeHeader { id: number; kind: string; copy: boolean; app: boolean; from: string; to: readonly string[]; time: string; forwarding: boolean }`,
+  `envelopeTime(at: Date): string`, `envelopeLine(header: EnvelopeHeader): string`, `parseEnvelopeLine(line: string): EnvelopeHeader | null`,
+  `MAIL_END_LINE = '[end of messages]'`, `readEnvelopes(text: string): { before: string; mail: readonly { header: EnvelopeHeader; body: string }[]; after: string }`.
+  Lines: `[#<id> <kind> from "<title>" at HH:MM]`, `[#<id> <kind> copy from "<title>" to "<title>", "<title>" at HH:MM]`,
+  `[#<id> <kind> from app:<plugin> at HH:MM]`, `[forwarding #<id> <kind> from "<title>" at HH:MM]`; a quoted title
+  escapes `\` as `\\` and `"` as `\"`. **Lead-in layout** (chat writes it, 10): the send prefixes' plain texts, then
+  their mail texts (`deliveredText` each, joined by a blank line), then `MAIL_END_LINE` on its own line only when
+  non-mail message text follows, then that text.
+- `src/contracts/agent.ts` (10): `interface MailNote { id: number; from: string; kind: string; subject: string; copy: boolean; event: boolean }`
+- `src/plugins/chat/contract.ts` (10): `UserMessage.mail?: readonly MailNote[]` replaces `notice`; events
+  `mailTakenIn { sessionId, ids, turn }` and `mailReturned { sessionId, ids }` replace `noticeSent` and
+  `noticeTakenIn`; `turnFinished.noticesOnly`/`noticeTurnReply` become `mailOnly`/`mailTurnReply`;
+  `SendPrefix.noticed` becomes `SendPrefix.mail`; `hold`, `release`, `oweNotice`, `takeInNotice`,
+  `ChatSessionInfo.held` and the `chat.sendTo` command are removed. Chat stops requeuing mail: returned mail goes to
+  the mailbox.
+- `src/plugins/board/contract.ts` (03): `BoardState`, `BoardClone`, `BoardFile`, `ClaimTarget`, `ClaimHolder`,
+  `Claim`, `BoardRow`, `BoardMainExports { rows(project: string | null): readonly BoardRow[] }`, `boardMainKey`,
+  `BOARD_HOOK_PRE = 'board.pre'`, `BOARD_HOOK_POST = 'board.post'`, wire request
+  `BoardHookRequest { tool: 'edit' | 'write' | 'commit'; paths: readonly string[]; agentId: string | null; cwd: string }`.
+  No events, no page part, no `check-layers` entry. The board sends `claim-conflict` itself through
+  `mailbox.send` (19), once per worker pair and target while the claim or touch behind it lives.
+- `src/plugins/auto-retro/main/request-file.ts` (13): `RequestMessage`, every field always present, `version` stays
+  1: `{ id, at (ISO), from (title or app:<plugin>), fromRow, fromAgent, to (titles), toRows, copy, kind, subject, body, important, replyTo, forwardOf, refs, data, receipts: { row, state, at (ISO), turn, copy, reason }[] }`;
+  `fromUser` dropped. 14 and 18 read it.
+- Registration files: `src/plugins/manifests.ts` 04 then 03; `src/plugins/main.ts` 05 then 03; `src/plugins/page.ts`
+  09; 12 removes the chatroom from all three and `scripts/check-layers.mts`.
+- `scripts/readme-coverage.test.mts` `TOOL_COUNT`: only 20 (+2, wave 3), 19 (+3, wave 4) and 12 (−5, wave 6) change
+  it, in that order, each from the value on its own base; no two run in one wave.
+- Boundary: `mailbox` reads `managers.state` as a slot (`reads.main`), never depends on `managers` or `board`;
+  `managers`, `forms`, `builds`, `auto-retro` and `board` depend on `mailbox`. `board` reads `managers.state` and
+  `unity-pool.snapshot` as slots.
+
+## Tasks
+
+> `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
+> task document in the same change. The run is done when every box is ticked.
+
+Critical path: 04 → 05 → 06 → 10 → 09 → 12 → 16 → 17
+
+### Wave 1
+- [ ] [Fake harness tells the truth about delivery and ids](01-fake-harness-truth.md)
+- [ ] [managers.seed survives a restart](02-managers-seed-restart.md)
+- [ ] [Mailbox model, store and policy](04-mailbox-core.md)
+- [ ] [Board hook in the agent plugin](11-board-hook.md)
+
+### Wave 2
+- [ ] [Mailbox delivery, chat transport, hold and app events](05-mailbox-delivery.md) — after 04
+
+### Wave 3
+- [ ] [Board plugin](03-board-plugin.md) — after 04, 05
+- [ ] [send_message and read_messages, the standing instruction, drive actions and self-test](20-mailbox-tools.md) — after 05, 01
+- [ ] [Managers send through the mailbox](06-managers-through-mailbox.md) — after 04, 05, 02
+- [ ] [Form hand-offs through the mailbox](07-forms-through-mailbox.md) — after 04, 05
+- [ ] [Build results through the mailbox](08-builds-through-mailbox.md) — after 04, 05
+- [ ] [Auto-retro reads the mailbox](13-auto-retro-mailbox.md) — after 04, 05
+- [ ] [Retro scripts read the mailbox](14-retro-scripts-mailbox.md) — after 04, 05
+
+### Wave 4
+- [ ] [Board tools, hook handlers and claim conflicts](19-board-tools-hooks.md) — after 03, 05, 20
+- [ ] [Managers drop Worker chat](21-managers-drop-worker-chat.md) — after 06
+- [ ] [Chat draws the envelope; notices, frames and sendTo go](10-chat-envelope.md) — after 05, 06, 07, 08, 01
+- [ ] [Retro digest shows messages](18-retro-digest-messages.md) — after 13, 14
+
+### Wave 5
+- [ ] [Messages side-pane section](09-messages-section.md) — after 05, 21, 10
+
+### Wave 6
+- [ ] [Delete the chatroom](12-delete-chatroom.md) — after 10, 11, 13, 09, 06, 19, 20, 21, 14
+- [ ] [Retire chatroom-era learning candidates](15-retire-chatroom-candidates.md) — last before 16 and 17, so no retro run of this plan's waves clashes with it on the candidates
+
+### Wave 7
+- [ ] [Doc re-read](16-doc-re-read.md) — after every task above
+- [ ] [Final verification](17-final-verification.md) — after 16
+
+## Run log
+
+Review base: <sha, written by wigley:make at preflight>
+
+### Groups
+### Contract changes
+### Rulings
+### Review rounds
+### Test gate

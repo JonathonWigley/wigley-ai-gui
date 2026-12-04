@@ -178,7 +178,7 @@ A line the fold doesn't know becomes a `raw` entry, so nothing on the wire is si
   `auri/toolCallId` for Auri. That key is provisional: `acp.md` names no MCP `_meta` key yet, and Auri's MCP stage
   (below) defines it.
 - **Known gap:** Auri accepts `mcpServers` and ignores them until it loads MCP servers. Until then the app's tools,
-  and its hook-based features, do not reach an Auri session: the checklist gate, the chatroom hooks and the question
+  and its hook-based features, do not reach an Auri session: the checklist gate, the board hooks and the question
   redirect.
 
 ## Outside a session

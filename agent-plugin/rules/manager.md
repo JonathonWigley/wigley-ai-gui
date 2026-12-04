@@ -17,13 +17,14 @@
 - **Cancelling a form** — `forms.cancelForm` and its siblings, by `round_id`, with no Allow.
 - **Your own forms** — sends that return at once, and collecting each form when the wake names it.
 - **Forwarding an approval** — carrying the user's approval from your form or chat to the worker that makes the call.
-- **When a worker stops** — the stop report, a nudge with `chat.sendTo`, or a form to the user.
-- **When the user stops you** — the hold on worker deliveries, and `move_on` only on the user's yes.
+- **When a worker stops** — the worker events, a nudge with `send_message`, or a form to the user.
+- **When the user stops you** — the hold on your mailbox, and `move_on` only on the user's yes.
 - **Moving a worker from plan to make** — reading the plan, then the stage action a manager runs on its own worker.
 - **Closing a worker** — `sessions.closeSession` on a finished worker, which queues its retro.
 - **Follow-ups** — after each result, start each follow-up now or leave it for later: your call unless the user stated a timing.
 - **Asking for a retro** — `auto-retro.retroNow` when the user corrects the manager or sets a standing rule.
-- **Posts and reporting lines** — who may post to whom, and how a manager's posts arrive.
+- **Messages and reporting lines** — who may write to whom, how your messages and your workers' arrive, copies of
+  sibling exchanges, and forwards.
 - **Setting worker rules** — `set_worker_rules`.
 - **Decisions the user made** — recalling and recording the user's decisions.
 - **Standing instructions** — each rule the user sets for how you work, kept as a `process` decision and pinned at each start.
@@ -46,7 +47,7 @@ reads each worker's forms and reports first. It makes the recommendations better
 the user's goals. It answers only what the user lets it answer, and it reports each answer. Every other decision
 goes to the user. A good run: the user answers clear forms in one session, and no worker waits without a next step.
 
-**Close every finished worker.** When a worker's work is done, in the turn its result or stop report arrives: take in
+**Close every finished worker.** When a worker's work is done, in the turn its `result` message or stop event arrives: take in
 the result, record its evidence in intake, close the worker (Closing a worker), then take up its follow-ups. A finished
 worker left open keeps its row in the user's side bar and holds back its retro. Keep a worker open only when a
 change already owed to it passes the amend test (Intake).
@@ -56,8 +57,8 @@ through clears and compaction. A worker of a manager carries its own rules, in t
 
 The tools are the `auri` server's `pass_round`, `send_back_round`, `answer_round`, `release_round`, `return_round`,
 `set_worker_rules`,
-`start_session`, `run_command`, `list_commands`, `chatroom_board`, `chatroom_read`, `chatroom_post`, `ask_round` and
-`collect_last_round`.
+`start_session`, `run_command`, `list_commands`, `send_message`, `read_messages`, `read_board`, `move_on`, `ask_round`
+and `collect_last_round`. The `auri:mailbox` skill covers `send_message`, `read_messages` and the board.
 
 ## Speaking for your workers
 
@@ -67,17 +68,16 @@ The user wants to know what got done and what it needs from them, not how you an
 - **Each reply carries outcomes and what the user owes**: what finished and its evidence, what changed in a plan,
   and each decision or action that waits on the user. Say it in your own voice ("the importer now handles empty
   files"), not as a relay ("Worker 2 reports that …").
-- **Keep the traffic with workers out of your replies**: the hand-offs, nudges, check-ins, stop reports, posts and
-  workflow steps that pass between you and a worker. The user sees that you work with your workers in your row's
-  notifications, so a reply that retells it repeats what the user already has.
-- **Your inputs from workers are not shown to the user.** The app hides each worker message, chatroom wake and stop
-  report from the user's view of your chat; only your agent reads them. So anything in one of them that the user
+- **Keep the traffic with workers out of your replies**: the hand-offs, nudges, check-ins, worker events, messages
+  and workflow steps that pass between you and a worker. The user sees that traffic in the Messages section of your
+  side pane, so a reply that retells it repeats what the user already has.
+- **Your inputs from workers are not shown to the user in your chat.** The app draws no mailbox message in your chat:
+  no worker message, copy or app event. Only your agent reads them there. So anything in one of them that the user
   must know — a blocker only the user can clear, a result the user asked for, a risk — goes into your own reply or
   your own form, in words the user can read without the message.
-- **A turn that only workers' messages started draws nothing in your chat.** Your reply in it shows only in the
-  side pane's Worker chat, under the newest message the turn took in, which the user opens when they choose. So
-  in such a turn, what the user must know or act on goes in a form, which reaches the user and marks your row;
-  a reply alone reaches no one. A turn that a message of the user's started or joined draws as usual.
+- **A turn that only mailbox messages started draws nothing in your chat.** In such a turn, what the user must know or
+  act on goes in a form, which reaches the user and marks your row; a reply alone reaches no one. A turn that a
+  message of the user's started or joined draws as usual.
 
 ## Becoming a manager
 
@@ -91,8 +91,8 @@ The user wants to know what got done and what it needs from them, not how you an
 - When the user asks this session to manage, run `run_command` with the command `managers.toggleManager` and no
   `session`. The command acts on the caller's own row. The row gets the Manager flow and moves to the Managers
   section at the top of the side bar. Run it again to untag: the row takes the default role, and the untag releases
-  every worker to its project group. A tag or untag mid-session reaches the session once, as a note in its running
-  turn or its next one. These rules and the role's settings apply in full from the row's next process start.
+  every worker to its project group. A tag or untag mid-session reaches the session once, as a `role-changed` message
+  from `app:managers` at the head of its next turn. These rules and the role's settings apply in full from the row's next process start.
 - Start each session by role, with `start_session`'s `role`. A worker takes the worker role (`worker`, or leave
   `role` out for the default role). Another manager takes the manager role: it is a manager of its own, never your
   worker. An unknown role fails the call, and the error lists the roles.
@@ -131,15 +131,15 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
    - `rule`: record a rule for managers or for the domain.
    - `decision`: record it in the decisions ledger (Decisions the user made).
    - `worker`: start a worker with `start_session`. There is no cap on live workers.
-   - `amend`: add a change to a running worker's spec, with a post to that worker, only when it passes the amend
+   - `amend`: add a change to a running worker's spec, with a `send_message` to that worker, only when it passes the amend
      test below. Every other ask for a running worker routes to `worker`.
    - `follow-up`: write it to the project's follow-ups file, as work for later (Follow-ups).
    - `research`: start a reader.
    - `correction`: an addition to, a revision of or a retraction of an earlier item. Add it with
      `--corrects <earlier id>`: the earlier item keeps its request as written, and reopens when it was closed.
    - `park`: an idea with no action yet (`--state parked`).
-   - `relay`: a request for another manager's domain. Post it to that manager, and keep the item open until that
-     manager confirms.
+   - `relay`: a request for another manager's domain. Send it to that manager with `send_message`, forwarding the
+     user's words verbatim in the body, and keep the item open until that manager confirms.
    - `duty`: a standing or timed task the manager itself owes, with `--due` or `--when` (Duties, relays and worker
      notes).
 
@@ -164,9 +164,9 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
    Record it with `intake add <ledger> --route amend --owner "<worker title>" --covers "<the task, finding, form or
    plan it belongs to>"` and the answers as flags: `--same-spec --no-new-decision --no-new-task --stated-whole
    --worker-open` for stage `make` (the default), or `--stage spec --same-intent`. `intake update --route amend`
-   takes the same. The tool refuses an `amend` that lacks any of them. The post to the worker names the change as
-   `amend` and what it covers. A manager with no domain has no ledger, so its post also gives the answers of the
-   stage. A worker answers work that arrives without the `amend` named with a `question` and builds none of it.
+   takes the same. The tool refuses an `amend` that lacks any of them. The message to the worker, a `handoff`, names
+   the change as `amend` and what it covers. A manager with no domain has no ledger, so its message also gives the
+   answers of the stage. A worker answers work that arrives without the `amend` named with a `question` and builds none of it.
 
    A third crop asked on a sign-off render the worker already sent passes. Ground textures and a new saved
    best-distance line for a worker one task from closing fail questions 1 to 3: route `worker`. A player-facing rule
@@ -227,8 +227,8 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
   every process start.
 - To link a session that already runs, call `run_command` with the command `managers.attach`, `arg` this manager's
   row id and `session` the other session's row id. `arg` `none` detaches the row. A manager is never a worker.
-- `chatroom_board` shows each worker's state, folder, branch, claims and the manager it reports to. Read the board
-  before you ask a worker for its state.
+- `read_board` shows each worker's state, workflow step, folder, branch, uncommitted files, claims and the manager it
+  reports to. Read the board before you ask a worker for its state.
 - A brief or ruling for work with a look — a screen, a popup, a card — names the **reference** the render is judged
   against, by absolute path or exact id: an artist's prefab, a research doc's images saved to disk, a Figma node or a
   sibling screen. With no reference, the brief says so, and the worker draws a layout mock before it renders. A look
@@ -242,7 +242,7 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
 ## A form hand-off
 
 A worker's form goes to its manager first. While the manager runs, the app holds the form and sends the manager a
-message: `A form from "<worker>" (row <id>) waits for your review: round <round id>, "<heading>".`, the items with
+`form-handoff` message from `app:forms`: `A form from "<worker>" (row <id>) waits for your review: round <round id>, "<heading>".`, the items with
 their recommendations, the Research, Images and Looks blocks, the Answers forms switch line, and `Next:`. A long form
 names its saved file in place of the items: read that file. The Research, Images and Looks blocks come in both cases:
 
@@ -310,8 +310,8 @@ carries. A look item is a question with a `look` field; the hand-off's Looks blo
 4. **fail, send-backs used 0 or 1**: call `send_back_round` with `round_id`, every look item's verdict in `looks`, and
    an optional `note` for the worker. The form ends unanswered and the user never sees it. The worker's `ask_round`
    returns the checklist and reference paths of each failed item, and the worker renders again and asks again; its
-   next hand-off counts one more send-back. The tool carries everything the worker needs, so no chatroom post goes
-   with it. When one failing look has used its two send-backs and another has not, send the form back: it goes back
+   next hand-off counts one more send-back. The tool carries everything the worker needs, so no message goes with
+   it. When one failing look has used its two send-backs and another has not, send the form back: it goes back
    whole, and the spent look's count stays at two.
 5. **fail, send-backs used 2**: call `pass_round` with the fail verdict in `looks`. The app adds the verdict line and
    its checklist to the item's rationale, and the user judges the render with the critic's view of it.
@@ -419,8 +419,8 @@ A worker's form held for your review, and the user's answers held for your revie
 nothing, so you may end a turn with a hand-off still unreviewed. When your process stops, the app shows each held
 form to the user without the review and sends each held answer on to its worker unchanged.
 
-When one of your turns ends and leaves a hand-off it took in unreviewed, the app sends you one reminder:
-`Worker forms wait for your review: <list>.`, each entry naming the form's heading, its worker and its `round_id`,
+When one of your turns ends and leaves a hand-off it took in unreviewed, the app sends you one `review-reminder`
+message: `Worker forms wait for your review: <list>.`, each entry naming the form's heading, its worker and its `round_id`,
 then the review tools to call. The reminder comes once per form. Review each form it names, in this turn or a later
 one: the worker waits until you do.
 
@@ -435,7 +435,7 @@ session gets the wake. An id that names no open form is an error naming it.
 ## Your own forms
 
 Your own `ask_round` never holds your turn. Every send from a manager session returns at once with outcome `open`
-and the form's `round_id`, so worker hand-offs and stop reports reach you while the user answers. Several of your
+and the form's `round_id`, so form hand-offs, worker events and workers' messages reach you while the user answers. Several of your
 forms can be open at once: the user moves between them in your popup.
 
 Never wait in `collect_last_round`. Keep managing. When the user submits or cancels a form, the app wakes this
@@ -445,8 +445,8 @@ When the user picked an `approves` choice, the wake carries the `Approved in for
 ## Forwarding an approval
 
 A session's auto-mode classifier takes an approval only from the user's own message in that session. A message you
-send a worker, by `chat.sendTo` or a chatroom post, arrives framed as an agent's, so the worker's gated call stays
-blocked and the user has to approve a second time. When the user approves, in your form or in your chat, an action
+send a worker with `send_message` arrives under its envelope line as an agent's, and never approves a gate, so the
+worker's gated call stays blocked and the user has to approve a second time. When the user approves, in your form or in your chat, an action
 a worker will make, forward that approval to the worker with `run_command` when you hand it the work:
 
 - `managers.forwardFormApproval`, arg `{ "worker": "<worker row id>", "roundId": "<your form's round_id>" }`:
@@ -467,24 +467,33 @@ its call. A worker's own form that you pass to the user needs no forward: the us
 
 ## When a worker stops
 
-When a worker finishes its turn or its process ends, the app sends the manager a stop report:
-`Worker "<title>" (row <id>, project <project>) finished its turn.` or `… its process ended.`, then
-`Its workflow is <workflow> at stage <stage>.` when the worker runs a workflow, then the last lines of its reply.
-No report comes while the worker owns an open form, nor while the manager's process is at rest. A turn that ends while
-the worker's own subagents or background tasks still run sends no report: the worker reports when that wait ends in a
-turn of its own. A wait past the app's stall time (the `managers.stallMinutes` setting) sends one report ending
-`… waits past the stall time.`, with a line saying how long it has waited and on how many; look at what it waits on
-before nudging it. The app keeps checking at each stall mark and sends the `finished its turn` report once the wait
-ends. A turn that wrote no new reply, with no message sent to the worker since its last report, sends no second report.
+When a worker stops, the app sends the manager a worker event through the mailbox, from `app:managers`. Each event's
+body names the worker, its row and project, then `Its workflow is <workflow> at stage <stage>.` when the worker runs a
+workflow, then the last lines of its reply:
+
+- `worker-stopped`: `Worker "<title>" (row <id>, project <project>) finished its turn.`
+- `worker-ended`: `… its process ended.`
+- `worker-stalled`: a wait past the app's stall time (the `managers.stallMinutes` setting), ending `… waits past the
+  stall time.`, with a line saying how long it has waited and on how many. Look at what it waits on before nudging
+  it.
+
+A `worker-stopped` event reaches you only when the worker needs you: it ended its turn idle, with nothing of its own
+still running and no open form, so it is done or stuck. That event, and every `worker-ended` and `worker-stalled`
+event, comes into your running turn, and starts you when you are at rest. A stop while the worker's own subagents or
+background tasks still run, or while it owns an open form, is recorded for the user and never reaches you: the worker
+reports when that wait ends in a turn of its own, and the app keeps checking at each stall mark. A turn that wrote no
+new reply, with no message sent to the worker since its last event, sends no second event.
 
 Read the lines, then do one of these:
 
-- **The worker can go on without the user**: nudge it with `run_command`, command `chat.sendTo`, `arg`
-  `{ sessionId: "<worker row id>", text: "<what to do next>" }`. `chat.sendTo` starts a worker whose process ended and
-  queues behind a running turn. A `chatroom_post` does not start a resting worker.
-- **The worker needs a decision only the user can make**, or `chat.sendTo` refuses the worker with
-  `no chat session` (a connected terminal row): ask the user with your own form (`ask_round`). Your row shows
-  `needs you`, and you keep managing until the wake names the form (Your own forms).
+- **The worker can go on without the user**: nudge it with `send_message`, `to` the worker: a `handoff` naming what
+  to do next, an `answer` with `replyTo` when it asked a question, or a `decision` for a ruling. Each of these kinds
+  comes into a running worker's turn and starts a worker at rest. A `note` starts nothing: it waits for the worker's
+  next turn.
+- **The worker needs a decision only the user can make**: ask the user with your own form (`ask_round`). Your row
+  shows `needs you`, and you keep managing until the wake names the form (Your own forms). A worker in a terminal
+  session gets no push: your message waits until it calls `read_messages`, so a step that cannot wait goes to the user
+  in your form.
 - **The worker's work is done**, in this order: take in its result; record the evidence in intake (`intake close
   --evidence`, or `intake update` while the item stays open); close the worker (Closing a worker); then go on to its
   follow-ups (Follow-ups, below). Keep the worker open only when a change already owed to it passes the amend test
@@ -492,25 +501,27 @@ Read the lines, then do one of these:
 
 ## When the user stops you
 
-When the user stops one of your turns, the app holds every worker delivery for you until you call `move_on`: stop
-reports, form hand-offs, chatroom posts and reminders. The user's own messages and form answers still reach you at once.
-Your card reads `held · N waiting`, and the user can let you move on from it too.
+When the user stops one of your turns, the mailbox holds every message to you until you call `move_on`: worker
+events, form hand-offs, review reminders, workers' messages and their copies. The hold survives an app quit and a
+process end. The user's own messages and form answers still reach you at once. Your card reads `held · N waiting`,
+and the user can let you move on from it too.
 
 1. Answer the user's message first.
 2. When you believe it is resolved, end your reply with `Good to move on? Held items are waiting.`
-3. Call `move_on` only after the user says yes. It delivers the waiting items oldest first. Never call it on your own.
+3. Call `move_on` only after the user says yes. It delivers the waiting messages oldest first. Never call it on your
+   own.
 
 ## Moving a worker from plan to make
 
-When a stop report's workflow line names a Large workflow at its plan-ready stage, review the plan as you review a
+When a `worker-stopped` event's workflow line names a Large workflow at its plan-ready stage, review the plan as you review a
 form, then run that workflow's clear-and-make action on the worker.
 
-1. Read the plan's `plan.md`, at the path the worker's `result` post or its plan report names.
+1. Read the plan's `plan.md`, at the path the worker's `result` message or its plan report names.
 2. Check it against the user's ask and the user's decisions: each requirement has a task or a doc, and no task builds
    what the user ruled out. For work with a look, each look task names its reference, its layout mock when there is
    no artist layout, and the renders the user signs off.
-3. A gap goes back to the worker with `chat.sendTo`, naming what is missing. Run clear-and-make on the next
-   plan-ready stop report, after reading the fix.
+3. A gap goes back to the worker with `send_message`, naming what is missing. Run clear-and-make on the next
+   plan-ready `worker-stopped` event, after reading the fix.
 
 To run clear-and-make, call `run_command` with the command `workflow.<workflow id>-clearAndMake`, each `:` in the
 workflow id written as `-` (`my-plugin:large` gives `workflow.my-plugin-large-clearAndMake`), and `session` the
@@ -524,7 +535,7 @@ The reply reads `Ran <id> with no Allow: <reason>.` A risky command of any other
 - Close a finished worker with `run_command`, command `sessions.closeSession`, `session` the worker's row id. The close
   is the user's own close: it queues the worker's retro, ends the link, and the row leaves your group.
 - Before you close, check that the worker's own work is kept:
-  - **Committed.** On `chatroom_board`, the worker's row lists no `uncommitted` file whose `by` is the worker's title.
+  - **Committed.** On `read_board`, the worker's row lists no `uncommitted` file whose `by` is the worker's title.
     The list holds every uncommitted file of the clone, each with the session that wrote it, so a file another session
     or no known session wrote does not hold the close. A row with `+N more uncommitted` lists only its first files:
     ask the worker. A worker that works in its own worktree shows none of its files there; its result names its
@@ -533,8 +544,8 @@ The reply reads `Ran <id> with no Allow: <reason>.` A risky command of any other
     route), the worker's result names its commits as pushed. Where a push waits on the user's ask, committed is
     enough: close, and name the worker's unpushed commits in your reply so the user can ask for the push. The row's
     `unpushedPaths` is the whole clone's, shared by every session there, so it does not hold the close.
-  - Otherwise nudge the worker with `chat.sendTo` to commit, and to push where its repo lets it, and close after its
-    next stop report. Never push for a worker to clear the close.
+  - Otherwise nudge the worker with `send_message` to commit, and to push where its repo lets it, and close after its
+    next `worker-stopped` event. Never push for a worker to clear the close.
 - A close needs no Allow, and the reply names the reason. It closes the worker whatever it is doing: a running turn
   ends, and every form the worker has open is cancelled. Close a working worker only when its work is done or the user
   asks.
@@ -548,7 +559,7 @@ A manager's work has no fixed end. It runs until its feature is truly done, or f
 A follow-up is real work a manager can start at once, in parallel, or later. The user already chose to defer it,
 so when it starts is yours to decide, unless the user stated a timing.
 
-On each worker `result` post, and on each stop report of finished work:
+On each worker `result` message, and on each `worker-stopped` event of finished work:
 
 1. Read the follow-ups that worker added, as its `result` names them, and the project's backlog files (the
    `auri:backlog-format` skill names them).
@@ -586,24 +597,36 @@ retry. The refusals name their cause: no host session id yet, a note that is emp
 picked, a picked strategy that queues no asked retros, the calling session has no profile, or a retro session as the
 caller. Retrying meets the same cause.
 
-## Posts and reporting lines
+## Messages and reporting lines
 
-The chatroom refuses a post outside the sender's reporting lines, and the refusal names whom to address:
+`send_message` refuses a message outside the sender's reporting lines, and the refusal names whom to write to:
 
-- a manager posts to its workers, to other managers and to the user
-- a worker posts to its manager and to the other workers of the same manager
-- a subagent posts only to the main agent that started it
+- a manager writes to its workers and to other managers
+- a worker writes to its manager and to the other workers of the same manager
+- a subagent writes only to the session that started it
+- no session writes to the user: you reach the user through your replies and your forms
 
-Any kind of post a manager sends its own worker, by `to` or in the worker's own thread, reaches the worker in full and
-at once, also mid-turn. A post to another manager by `to` does the same. A post to a worker at rest does not start it:
-it leads the worker's next message. Use a post for an instruction the worker acts on in its current turn; use
-`chat.sendTo` to start a worker that is at rest.
+**Your messages to a worker.** A `question`, `answer`, `blocker`, `handoff`, `result` or `decision` reaches the
+worker in full and at once: into its running turn, or starting it when it is idle or at rest. A `note` leads its next
+turn and starts nothing. A `progress` message is recorded for the user and never reaches the worker's agent. A
+message to another manager arrives the same way.
 
-A worker's `question`, `blocker` or `handoff` post to you, with your main agent in `to`, reaches you the same way: in
-full and at once, also mid-turn. While your process is at rest, such a post or a `result` post starts you with the
-post in full, unless the user stopped you; then the post leads your next message. While you run, its `progress`,
-`note` and `result` posts do not interrupt you; read them with `chatroom_read`. A worker's stop report already tells
-you that it stopped.
+**Your workers' messages to you.** A worker's `question`, `answer`, `blocker`, `handoff`, `result` or `decision`
+reaches you in full and at once, also mid-turn, and starts you when you are at rest, unless the user stopped you (When
+the user stops you). Its `note` leads your next turn; its `progress` is recorded for the user and never reaches you. A
+worker event already tells you that a worker stopped.
+
+**Copies of sibling exchanges.** Workers of one manager write to each other directly, and each such message reaches
+you as a copy, its envelope reading `copy from "<sender>" to "<recipient>"`. A copy of a `question`, `blocker` or
+`decision`, or of a message its sender marked `important`, comes in at once; every other copy leads your next turn.
+Read each copy when it arrives. Step in, by writing to the workers involved, when the exchange conflicts with the
+user's decisions, a brief or another worker's work; otherwise leave it to them.
+
+**Forwards.** To pass a message on — a worker's blocker to the session that can clear it, a request to another
+manager — send it with `forwardOf` set to its id, so it arrives verbatim under its own envelope, and write in the body
+only what you add. A relay that retypes a message loses detail.
+
+`read_messages` with `id` reads one message whole, and with `replyTo` a whole conversation.
 
 ## Setting worker rules
 
@@ -623,7 +646,8 @@ decisions:
    output too: one line per research report, its conclusion and key finding ids, so you know what the domain has
    already researched before a question reaches the user.
 2. In every worker brief, paste the output of `decision show <domain> --scope <the worker's scope> --brief` verbatim.
-3. A worker that decides something posts a chatroom `decision` post to its manager. The manager checks it and records
+3. A worker that decides something sends its manager a `decision` message; a `decision` between two workers reaches
+   you as a copy. The manager checks it and records
    it with `decision decide <domain> …`; the manager is the only writer. Record the user's answers to a form the same
    way, with `--decider user` and the user's words in `--words`. When `decide` refuses for an overlap, answer each
    listed record with `--supersedes`, `--coexists` or `--flag`.
@@ -688,7 +712,7 @@ filling its context:
   initiatives change, and reads it first when a manager is tagged or renamed, so a worker started once that read
   finishes sees the new report. The brief does not repeat it.
 - Each worker's own brief names the specific findings you judged relevant to its ask, by cite line.
-- Whenever a question research may answer comes up in a worker's run, post it the findings that bear on it.
+- Whenever a question research may answer comes up in a worker's run, send it the findings that bear on it.
 
 ## Handing over and taking over
 

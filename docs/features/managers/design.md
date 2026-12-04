@@ -8,24 +8,25 @@
   chip and line.
 - **Initiatives** — a manager's asks, read from the intake tool's state, never written by the app.
 - **The Manager flow** — the base flow on a manager row: its stages and its tag.
-- **The manager's side pane** — the Initiatives and Worker chat sections in a manager session's own hub.
+- **The manager's side pane** — the Initiatives section in a manager session's own hub, beside the mailbox's Messages
+  section.
 - **The manager's composer** — the box alone on a chat-only row, and its compacting mark.
 - **Forms through a manager** — the presenter route, its hook points, the open forms and popup order, the review
   hold until reviewed and its reminder, the research field, `pass_round` and its per-item settle, the look guard and
   `send_back_round` with or without a look, the hold on the user's answers, the answers switch, and the managers
   plugin's seam for the send rule and the reminder.
 - **Model and effort** — what a tag sets on a manager's session.
-- **Worker stop reports** — what a manager gets when a worker stops.
-- **The manager's chat and notifications** — only the user and the manager in its chat; what reached the manager,
-  kept as its notifications.
+- **Worker stop events** — the mailbox event a manager gets when a worker stops, ends or stalls.
+- **The stop hold** — the user's stop of a manager, held in the mailbox until Move on.
+- **The manager's chat** — only the user and the manager in its chat; its workers' traffic in Messages.
 - **Clear and make with no Allow** — the one workflow action a manager runs on its worker without asking.
 - **Closing a worker** — the close a manager runs on its idle worker without asking.
-- **Worker rules and manager posts** — the worker note and its research index, `set_worker_rules` and the posts along
-  a reporting line.
+- **Worker rules and messages** — the worker note and its research index, `set_worker_rules` and messages along a
+  reporting line.
 - **Handoff** — replacing or resetting a manager: the ended record, `managers.takeOver` and the
   pinned standing instructions.
 - **Commands and keys** — the row actions and how an agent reaches them.
-- **The chatroom board** — the worker's manager on its board row.
+- **The board** — the worker's manager on its board row.
 - **Decisions** — choices a future change would otherwise reopen.
 - **Out of scope**
 
@@ -36,12 +37,12 @@ reviewed it. The user settled the design on 2026-12-01; the approved look is [mo
 
 ## Status
 
-Built. The `managers` plugin is `src/plugins/managers/`: its main part keeps the links, the stop reports, the worker
-note and the exemptions, and its page part draws the Managers section, a manager session's hub sections, and runs
+Built. The `managers` plugin is `src/plugins/managers/`: its main part keeps the links, the stop detection, the worker
+note and the exemptions, sends its events through the `mailbox` plugin (`docs/features/mailbox/design.md`), and its page part draws the Managers section, a manager session's hub sections, and runs
 the commands. The seams it uses are in
 sessions (nesting, folding, row tags, the presenter route and its hook points) and in forms (the review hold and the
 review tools). The manager rules are `agent-plugin/rules/manager.md`, and a worker's rules are
-`agent-plugin/rules/worker-of-manager.md`; the app pins both (§ Roles and links, § Worker rules and manager posts).
+`agent-plugin/rules/worker-of-manager.md`; the app pins both (§ Roles and links, § Worker rules and messages).
 
 ## Roles and links
 
@@ -55,14 +56,14 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
   first for chat's restore when chat has not written the row yet. One saved as a manager by an earlier run is
   dropped once chat's restore settles, with every row `sessions.rows` no longer holds, its workers released: sessions
   clears its rows at app start, and a connected session joins with a new id. Untagging ends every link to it.
-- **The role note**: a row tagged or untagged mid-session while its process runs is told once, in its running turn at
-  once, else as its next turn starts, never by a message that wakes it. The note is a `note` notice from Managers,
-  which a manager row hides and which is never recorded in the manager's notifications. The tag's note carries the
-  role's rules and the pinned manager rules, which the row's next process start pins; a change back before the note
-  goes cancels it, and a note a turn did not take is owed again for the next turn start. A change of the `role`
-  setting notes each row it re-tags or untags. A resting row is owed nothing, since its next process start carries
-  its role; a launch, the restore's reconcile, the end of the row's process (a clear's old process included) and a close owe no
-  note either; a change after a clear's fresh process starts is owed to it.
+- **The role note**: a row tagged or untagged mid-session while its process runs gets a `role-changed` event from
+  `app:managers` through the mailbox. The kind is `next-turn`: it leads the row's next turn and never starts one
+  (`docs/features/mailbox/design.md` § Delivery). The tag's event carries the role's rules and the pinned manager
+  rules, which the row's next process start pins. Each change sends its own event, and waiting events lead the next
+  turn in send order, so the last one states the role the row holds. A change of the `role` setting sends an event to
+  each row it re-tags or untags. A resting row gets none, since its next process start carries its role; a launch,
+  the restore's reconcile, the end of the row's process (a clear's old process included) and a close send none
+  either; a change after a clear's fresh process starts sends one.
 - **The manager rules are pinned**: a manager row carries `agent-plugin/rules/manager.md` at every process start, on
   every harness, after its role's own rules (chat's row instructions), so they hold through `/clear` and compaction.
   Main reads the file at start and again at each tag, quiet or not, and only the latest read is kept; the tag's note
@@ -101,8 +102,8 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
   - its profile's name (neutral), as chat's row profile part draws it under the row (`rowProfileName`): the profile
     chat opened it under, else the profile whose config folder the row's is; none for a row with neither;
   - `Error` (error) while any activity of tone `error` in `sessions.activity` is on the row;
-  - a solid `Needs you` Tag with the attention edge (a tag with emphasis `urgent`) while the manager is held (The stop
-    hold) or any open initiative waits on the user (Initiatives). While the row's own Needs you label shows (its
+  - a solid `Needs you` Tag with the attention edge (a tag with emphasis `urgent`) while the manager is held (the
+    mailbox's view of the row is `held`, The stop hold) or any open initiative waits on the user (Initiatives). While the row's own Needs you label shows (its
     turn or form waits on the user, or its mark while it is not the focused pane's session, the side bar's selected row), managers sets none, so the card
     says it once.
 
@@ -179,7 +180,7 @@ tag and at each start once `managers.json` is read, and takes it off at the unta
 - **A size run nests**: a size skill the manager loads for its own edits draws as a second, smaller tag after the
   Manager flow's tag in the session hub's header and its strip; its checklist draws no section in the hub (the workflow
   plugin draws no side pane for a flow with a base), so the hub holds the Session header, Main agent, Initiatives and
-  Worker chat. It never moves the row off the Manager flow. The manager's card in the sessions side bar draws neither
+  Messages. It never moves the row off the Manager flow. The manager's card in the sessions side bar draws neither
   tag.
 - **The demo's manager**: a manager row the demo step holds gets the base too, with no ledger, so it reads
   `Mg Managing`.
@@ -187,9 +188,10 @@ tag and at each start once `managers.json` is read, and takes it off at the unta
 ## The manager's side pane
 
 The session hub beside a manager session's transcript (chat's side parts, `docs/features/chat-bar/design.md` § The
-session hub) holds two sections the `managers` page adds, drawn only on a tagged manager's session and hidden on every
-other. They sit right after the Main agent section (order 21 and 22); a manager draws no workflow pane, and Skills and
-Context are off by default (`plugins.disabled`).
+session hub) holds the Initiatives section the `managers` page adds, drawn only on a tagged manager's session and
+hidden on every other, right after the Main agent section (order 21). Beside it is the mailbox's Messages section,
+which every session's hub draws. A manager draws no workflow pane, and Skills and Context are off by default
+(`plugins.disabled`).
 
 - **Initiatives** (`managers.initiatives`, summary `<n> need you`, none at 0): the initiatives that need you, grouped
   by what they wait on, in this order: `Needs your answer`, `Needs your review`, `Needs your input`, each group left out
@@ -204,24 +206,10 @@ Context are off by default (`plugins.disabled`).
   first, opened by a click (`managers.toggleHubFold`) and kept open per session for the app run; opened, it lists
   its initiatives' titles. There is no Done fold: the side bar shows current work, not a log. Open initiatives that
   wait on nothing, done ones and dropped ones are not shown.
-- **Worker chat** (`managers.workerChat`, summary `<n> not taken in` set with `setSummary(text, 'accent')`, so chat draws it in the accent, empty at 0): the manager's
-  notifications (`managers.notifications`, The manager's chat and notifications) as a running conversation, oldest at
-  the top and newest at the bottom. It starts folded (chat's `ChatSidePart.startsCollapsed`), so the folded head shows
-  only the count; the user's open or fold is kept as every hub section's is. It draws nothing for a manager no notice
-  reached. The newest five show, with a `Show <n> earlier` link above them while more are held, which runs
-  `managers.showAllWorkerChat` for the hub's session and shows every held one there for the app run. Each message is a
-  head line (the sender, the kind word, `question` and `blocker` in the warning colour, and the local `HH:MM` at its
-  end) over a bubble holding the summary, left out when the summary is empty. Every message is inbound, so every
-  bubble sits on the left; one the manager has not taken in draws its text in full colour with an accent border.
-  Under a message with a `reply`, the manager's reply in turns notices alone started, set on the newest notice the
-  manager took in by that turn end (Notifications), goes a line set in from the left: `manager` in the tertiary colour and the reply, three lines at most. That turn
-  draws nothing in the manager's chat (Hiding), so this is where the user finds it. A
-  `not taken in` divider goes above the oldest shown message not taken in, and `✓ seen by manager` under the newest
-  shown one taken in when it is above that divider or there is none. A day line (`Today`, `Yesterday`, else `Dec 1`)
-  goes above the first message of each day shown. A click on a sender whose `from` is the title of one of the
-  manager's workers runs `sessions.selectRow` for the first such worker in the side bar's order; any other sender takes
-  no click. The times and day lines change only at a redraw, with no timer. The manager's own messages to its workers
-  are not shown: they come with the mailbox plan (D36).
+- **Messages** (the `mailbox` page's section, `docs/features/mailbox/design.md` § What the user sees): on a manager's
+  session it lists the manager's own messages and every message to or from its workers, the copies of its workers'
+  exchanges included, so the manager's sends show beside its workers'. The section reads the links from
+  `managers.state`; the managers page draws nothing of it.
 
 ## The manager's composer
 
@@ -243,13 +231,13 @@ row shows it. The demo step's managers are not chat-only.
   `after-user` (the user's answers reach it) and `turn-end` (the owner's turn or process ended). Each hook adds one
   line to that point's message, in registration order. The `managers` route registers four: the answers switch's
   state, then the pointer to the pinned manager rules, at `before-user`; the pointer and a check of the answers against
-  the user's earlier decisions at `after-user`; the pointer and the nudge command at `turn-end`. The pointer's text
-  is `MANAGER_REVIEW_NOTE` (`src/plugins/managers/main/review-note.ts`); forms and the stop report only add each
+  the user's earlier decisions at `after-user`; the pointer and the nudge line (an `answer` with `send_message`, `replyTo` the stop event) at `turn-end`. The pointer's text
+  is `MANAGER_REVIEW_NOTE` (`src/plugins/managers/main/review-note.ts`); forms and the stop event only add each
   hook's line.
 - **The agent-forms service** keeps every rule keyed on the owning session: the owner's open forms, the deadline,
   re-attach, hand-back, the wake and the `Approved in form:` line into the worker's own turn. An owner holds several
   open forms through sends that return at once (outcome `open`); a call that waits still waits until no form of its
-  owner is open. Only the popup moves: a presented form carries both `sessionId` (the popup's session) and
+  owner is open. The wake and its `Approved in form:` lines carry the user's word, so they stay on chat's user path. Only the popup moves: a presented form carries both `sessionId` (the popup's session) and
   `ownerSessionId`.
 - **Popup order**: a session's popup holds several forms, one active at a time. An Allow prompt leads (below), then
   the forms oldest first, the manager's own forms and its workers' forms in one order. The user moves between them
@@ -257,7 +245,8 @@ row shows it. The demo step's managers are not chat-only.
   (`docs/features/session-popups/design.md` § Look); when the active form ends, the first form in that order shows.
   The row mark (`Form from …`, `answer`) follows the same order.
 - **The review hold**: a round from a worker whose route `reviews`, while the manager's process runs, does not show.
-  Forms sends the manager a chat message — into its running turn, else queued — naming the worker, the round id,
+  Forms sends the manager a `form-handoff` event from `app:forms` through the mailbox, which delivers it as
+  `interrupt` (into the running turn, else at once at idle, `docs/features/mailbox/design.md` § Delivery), naming the worker, the round id,
   each item with its recommendation (or the saved file's path, for a long form), a `Research:` block with each
   question's research field on one line, an `Images:` block naming each image
   the items show by absolute path in a question's summary or context, a finding's text or a notice's context, each
@@ -273,12 +262,12 @@ row shows it. The demo step's managers are not chat-only.
   and held answers until it calls `release_round` or `return_round`, or until the manager's process stops. A turn
   end releases nothing, so a manager that sends its own form and ends its turn loses no hand-off. When the process
   stops, a held round shows to the user in the manager's popup at once, as when the manager is not running, and held
-  answers go on to the worker unchanged. A hand-off chat never delivers (the agent dropped it, or the manager's
-  process ended first) releases its form at once, so a held form never waits with no way out.
-- **The reminder**: forms sends each hand-off by chat's `sendForReview`, which resolves with the number of the
-  manager's turn that took the message in (`docs/features/agent-chat/design.md` § Chat plugin, Turn numbers). Each
-  entry of the `forms.held` slot records it as `handedOffTurn`, null until a turn takes the hand-off in. When a
-  manager's turn ends and leaves held forms it took in unreviewed, the managers plugin sends the manager one message:
+  answers go on to the worker unchanged. A hand-off whose final receipt is `dropped` (the manager was closed or
+  removed) releases its form at once, so a held form never waits with no way out.
+- **The reminder**: the hand-off's `delivered` receipt carries the number of the manager's turn that took it in
+  (`docs/features/mailbox/design.md` § Receipts). Each entry of the `forms.held` slot records it as `handedOffTurn`,
+  null until a turn takes the hand-off in. When a manager's turn ends and leaves held forms it took in unreviewed,
+  the managers plugin sends the manager one `review-reminder` event through the mailbox:
   `Worker forms wait for your review: <list>. Review each with pass_round, send_back_round or answer_round (before
   the user) or release_round or return_round (after the user); a form holding a look sign-off takes pass_round or
   send_back_round with the look critic's verdict, never answer_round. This reminder comes once per form.`, each entry of `<list>` being
@@ -334,8 +323,8 @@ row shows it. The demo step's managers are not chat-only.
   answers as the draft and each callout on its item. The manager cannot change an answer. A manager whose process
   stops releases all its held answers unchanged; a turn end releases none (held until reviewed, above). When the
   answers are not held
-  (the manager is not running), the manager gets a one-line copy of them. The copy goes by `chat.send`, so it wakes
-  a resting manager: by design until a queue holds messages for a resting manager's next wake (a follow-up).
+  (the manager is not running), the manager gets a one-line copy of them. The copy carries the user's answers, so it
+  stays on chat's user path, by `chat.send`, not the mailbox, and it starts a resting manager.
 - **The answers switch** (`Answers forms`, per manager): one line in the `before-user` hand-off says whether the
   manager may also answer items from its own judgement. It covers only those: a settle that rests on a source by the
   settle test, in `pass_round` or in a full `answer_round`, goes ahead with the switch off. `answer_round` answers every question and
@@ -346,7 +335,7 @@ row shows it. The demo step's managers are not chat-only.
   returns the worker's call at once with the manager's answers, marked as the reviewer's (the saved field
   `answered_by` is `'user'` or `'reviewer'`).
 - **The manager's own forms never block** (decision D32): every `ask_round` from a manager session returns at once
-  with outcome `open` and the form's `round_id`, so worker hand-offs and stop reports reach the manager while the
+  with outcome `open` and the form's `round_id`, so worker hand-offs and stop events reach the manager while the
   user answers. When the user finishes a form, the wake names its round id, and the manager collects it with
   `collect_last_round` and that round id.
 - **The send rule and the reminder sit behind the managers plugin's seam**: the forms plugin knows no manager. It
@@ -380,13 +369,15 @@ forward from a manager that has no session yet, then a source that does not hold
 form with no approval the user submitted, a quote no typed message holds), each with the reason in the run's error.
 `userTyped` keeps only the texts the user sent from a row's composer by key or click. It never keeps a send that an
 agent's command run starts (`chat.send` run by an agent), a send chat refuses, a text longer than 2000 characters
-(`USER_TYPED_MAX_LENGTH`), or a `chat.sendTo` or other plugin's `byUser` send. It keeps the newest 50 messages and
+(`USER_TYPED_MAX_LENGTH`), or another plugin's `byUser` send. It keeps the newest 50 messages and
 keeps them across a `/clear`. The form is found by the manager's host session id, and the host id changes at every
 `adoptHostId` move (a `/clear`, and a process that reports a new id), so a form saved under an earlier host session id
 of the manager is not found: the manager forwards the user's chat approval instead, or asks again. They post once,
 into the worker's running turn when one runs, else as its next message, and keep no store: a manager that starts a
 worker later forwards then. A form's approval may be forwarded again, to any of the manager's own workers: the
-approval is of the action the form named, and the forward posts only into the manager's own workers.
+approval is of the action the form named, and the forward posts only into the manager's own workers. A forward stays on
+chat's user path, never the mailbox, since a mailbox message never approves a gate
+(`docs/features/mailbox/design.md` § The envelope).
 
 ## Model and effort
 
@@ -399,75 +390,77 @@ process's model choices hold no `fable`, the tag leaves the model as it is and l
 `managers.model` to one of its values. The user then changes them per manager with the normal pickers; the row keeps
 them. Untagging leaves them as they are. Workers start on the ordinary default.
 
-## Worker stop reports
+## Worker stop events
 
-Each time a worker's turn ends or its process exits (chat main's `turnFinished`), the `managers` plugin sends its
-manager a report — into the manager's running turn, else queued — naming the worker, its project, how it stopped,
-its workflow stage and the closing lines of its last reply, then the `turn-end` hook lines of the worker's route. No
-report goes when the worker owns an open form (the form already reaches the manager) or when the manager is not
-running (the worker keeps its own `Turn finished` mark). A turn end while the worker's own subagents or background
-tasks still run (chat's `ChatSessionInfo.background` above 0) sends nothing either: that wait ends in a turn of the
-worker's own, whose end reports, so a manager is no longer woken to hear a worker wait (R26.3: 89 of 113 stop reports
-in one manager said the worker waited on its own work). The first held end of a wait arms a stall timer of the
-`managers.stallMinutes` setting (30 by default; 0 arms none), and later held ends keep it, so a worker whose turns keep
-ending held — a long-lived background task such as a dev server — is still heard within that time of the wait's start.
-At its time a worker in a turn is left to that turn's end and the timer armed again; a worker idle and still waiting
-gets a report, `… waits past the stall
-time.`, with a line naming the minutes since the wait began and how many subagents or tasks still run, and the timer
-is armed again for the next mark; a worker whose wait ended with no turn after it gets its finished-turn report then.
-A turn end that is not held, its process end, its close and its clear drop the timer. A turn-end or
-stall report that would repeat the worker's last one to the same manager — the same way of stopping, the same stage,
-the same last reply entry and the same last message sent to the worker — is dropped, so a turn that wrote no new reply
-does not send the manager the same report again, while a nudged turn that wrote nothing still reports. A process end
-always reports, and a report whose send failed is not counted as sent. The manager nudges the worker with `run_command`
-`chat.sendTo` (arg `{ sessionId, text }`), which sends through chat's `send` and so starts a worker whose process
-ended; the chatroom never wakes a resting worker, so it does not serve here. Or the manager forwards the blocker to
-the user in a form of its own, so its row shows `needs you`.
+Each time a worker's turn ends or its process exits (chat main's `turnFinished`), the `managers` plugin works out
+what its manager hears and sends it as a mailbox event from `app:managers` (`docs/features/mailbox/design.md`
+§ App senders). Managers keeps the detection, the stall timer and the skip rules; the mailbox's policy decides how
+each event is delivered (§ Delivery there).
 
-A stop report carries a notice (`docs/features/agent-chat/design.md` § Notices): `from` the worker's session title,
-kind `stopped`, and as its summary how it stopped, `finished its turn` or `its process ended`. Its id is
-`stop:<worker row id>:<epoch ms>:<n>`, `n` counting the reports sent in the app run, the same for the `send` that follows a `sendIntoTurn` that resolved false.
+- **The events**: `worker-stopped` for a turn end, `worker-ended` for a process end, `worker-stalled` for a wait past
+  the stall time. The body names the worker, its project, how it stopped, its workflow stage and the closing lines of
+  its last reply, then the `turn-end` hook lines of the worker's route. The typed `data` holds the worker's row id and
+  stage, so a check joins events by field.
+- **Needs the manager or not**: a `worker-stopped` needs the manager when the worker ended its turn idle with nothing
+  of its own still running and no open form: it is done, or stuck. Then it is delivered as `interrupt`. A turn end
+  while the worker owns an open form (the form already reaches the manager), or while its own subagents or background
+  tasks run (chat's `ChatSessionInfo.background` above 0), needs nothing and is `record`: kept in the log and shown in
+  Messages, never delivered to the agent. That wait ends in a turn of the worker's own, whose end is heard, so a
+  manager is not woken to hear a worker wait (R26.3: 89 of 113 stop reports in one manager said the worker waited on
+  its own work). `worker-ended` and `worker-stalled` are always `interrupt`.
+- **A resting manager hears no stop**: no stop event goes while the manager's process is not running, and the worker
+  keeps its own `Turn finished` mark. A worker's own `result`, `question`, `blocker` or other `interrupt` message
+  starts a resting manager (`docs/features/mailbox/design.md` § The recipient's state).
+- **The stall timer**: the first held end of a wait arms a timer of the `managers.stallMinutes` setting (30 by
+  default; 0 arms none), and later held ends keep it, so a worker whose turns keep ending held — a long-lived
+  background task such as a dev server — is still heard within that time of the wait's start. At its time a worker in
+  a turn is left to that turn's end and the timer armed again; a worker idle and still waiting gets a
+  `worker-stalled` event, `… waits past the stall time.`, with a line naming the minutes since the wait began and how
+  many subagents or tasks still run, and the timer is armed again for the next mark; a worker whose wait ended with no
+  turn after it gets its `worker-stopped` event then. A turn end that is not held, its process end, its close and its
+  clear drop the timer.
+- **Repeats are skipped**: a `worker-stopped` or `worker-stalled` event that would repeat the worker's last one to the
+  same manager — the same way of stopping, the same stage, the same last reply entry and the same last message sent to
+  the worker — is not sent, so a turn that wrote no new reply does not send the manager the same event again, while a
+  nudged turn that wrote nothing still sends one. A process end always sends, and a send the mailbox refused is not
+  counted as sent.
+- **The nudge**: the manager answers a stop with `send_message` to the worker, an `answer` whose `replyTo` is the stop
+  event's id. An `answer` is `interrupt`, so it starts a worker whose process ended. Or the manager forwards the
+  blocker to the user in a form of its own, so its row shows `needs you`.
 
 ## The stop hold
 
-When the user stops a real manager's turn (chat's `turnFinished` with `stopped`), main holds the manager's deliveries
-through chat's `hold` (`docs/features/agent-chat/design.md` § Delivery hold): stop reports, form hand-offs, chatroom
-wakes and posts and the review reminder wait, so the manager answers the user first. The user's own messages and form
-answers still reach it. A demo manager or a worker is never held, and a stop while held changes nothing. The card
-shows Needs you (The side bar). The hold ends when the manager's `move_on` tool or the `managers.moveOn` command
-calls chat's `release`, which resolves with how many messages waited; the queue then writes them
-oldest first, from the end of the manager's current turn. The pinned manager rules' § When the user stops you
-(`agent-plugin/rules/manager.md`) have the manager ask `Good to move on?` and call `move_on` only on the user's yes. The hold and what waits survive an app quit. A process
-end of the manager keeps the hold, but only notice messages still wait: a held form hand-off settles null and its form
-goes to the user, and a plain message returns to the box. A close of the manager ends the hold.
+When the user stops a real manager's turn (chat's `turnFinished` with `stopped`), main calls the mailbox's
+`hold(rowId)` (D51): every message to the manager waits in the mailbox, in order — worker messages and their copies,
+stop events, form hand-offs and the review reminder — so the manager answers the user first. The user's own messages
+and form answers still reach it, on chat's user path. A demo manager or a worker is never held, and a stop while held
+changes nothing. The card shows Needs you while the mailbox's view of the row is `held` (The side bar). The hold ends
+when the manager's `move_on` tool or the `managers.moveOn` command calls the mailbox's `release`, which resolves with
+how many messages waited; they then arrive oldest first, from the end of the manager's current turn. The pinned
+manager rules' § When the user stops you (`agent-plugin/rules/manager.md`) have the manager ask `Good to move on?`
+and call `move_on` only on the user's yes. The hold and what waits survive an app quit and a process end of the
+manager, kept in the mailbox's `holds.json`. A close of the manager ends the hold
+(`docs/features/mailbox/design.md` § The stop hold).
 
-## The manager's chat and notifications
+## The manager's chat
 
 The user talks to the manager, and the manager speaks for its workers as extensions of itself. A manager's chat holds
 only the user and the manager: the user's messages and the manager's replies, with the manager's steps folded as in any
-chat. What the app sends the manager on its workers' behalf — chatroom wakes and posts, stop reports — still reaches
-the manager's agent as before, but is not drawn there. The user still sees that the manager works with its workers,
-through the manager's notifications, and never has to act on a worker directly. The pinned manager rules hold the
-other half: its replies carry outcomes and what the user owes (`agent-plugin/rules/manager.md` § Speaking for your
-workers).
+chat. Every mailbox message to the manager — its workers' messages and the copies of their exchanges, stop events,
+hand-offs — reaches the manager's agent in full, but is not drawn there. The user sees what passed between the manager
+and its workers in the Messages section of the manager's hub (The manager's side pane), and never has to act on a
+worker directly. The pinned manager rules hold the other half: its replies carry outcomes and what the user owes
+(`agent-plugin/rules/manager.md` § Speaking for your workers).
 
-- **Hiding**: the `managers` plugin tells chat, through `addChatOnly`, that every real manager row is chat-only, so it hides notices (the demo step's managers hide none). A
-  row tagged a manager hides them from the tag on, and an untagged row draws them
-  again. The senders fill a notice on every message they send any row, so a worker's chat draws them as before. A
-  hiding row also draws nothing of a turn notices alone started, and its end marks nothing (`agent-chat/design.md`
-  § Notices), so a worker's report or post that needs nothing of the user leaves nothing in the manager's chat.
-- **Notifications**: main keeps a `ManagerNotification` (`id`, `at`, `from`, `kind`, `summary`, `takenIn`, `reply`) for each
-  notice chat reports sent to a manager row (chat's `noticeSent`), with `takenIn` false, and sets `takenIn` once chat
-  reports it taken in (`noticeTakenIn`). At a turn end (`turnFinished`, `how: 'idle'`) whose
-  `noticeTurnReply` is not null, that reply, the manager's last text in the turns notices alone started, goes on the
-  newest notice it took in since its last turn end as `reply`. It keeps the newest 50 per manager, saved in `managers.json` with the links,
-  and publishes them, newest first, in the `managers.notifications` slot, keyed by manager row id. A row that stops
-  being a manager, by its untag or its close, loses its notifications. The demo step's managers get none.
-- **Every sender fills it**: the chatroom's wakes and posts, the stop reports, forms' hand-offs and answer copies to a
-  presenting session (kind `handoff`), and an agent's `chat.sendTo` (kind `note`), so a worker's `chat.sendTo` to its
-  manager is hidden too.
-- **One seam, no transport**: the managers plugin knows notices, not the chatroom. The senders fill the notice; chat
-  frames and reports it; managers records it. A new transport fills the same field.
+- **Hiding**: the `managers` plugin tells chat, through `addChatOnly`, that every real manager row is chat-only, so
+  its transcript draws no mailbox row (the demo step's managers hide none). A row tagged a manager hides them from the
+  tag on, and an untagged row draws them again. A worker's chat draws each delivered message as a collapsed row with
+  its sender tag (`docs/features/mailbox/design.md` § What the user sees). A hiding row also draws nothing of a turn
+  that mailbox messages alone started, and its end marks nothing, so a worker message that needs nothing of the user
+  leaves nothing in the manager's chat. The manager answers its workers with `send_message`, so its answers show in
+  Messages.
+- **Chat knows no manager**: chat draws the envelope and hides by the chat-only reader; the mailbox keeps the log and
+  the receipts; managers sends events and keeps no copy of any message.
 
 ## Sessions and workflow with no Allow
 
@@ -483,10 +476,10 @@ A manager's main agent closes a worker with `sessions.closeSession` and the work
 A targeted close has main cancel what its close guards hold, so the worker's open forms end cancelled and the close
 goes through. The close is the user's own close: it ends the link and queues the worker's retro. The pinned manager rules' § Closing a worker (`agent-plugin/rules/manager.md`) holds the manager's steps.
 
-## Worker rules and manager posts
+## Worker rules and messages
 
 - **The worker note** names the worker's manager by title and row id, then carries the app's worker rules,
-  `agent-plugin/rules/worker-of-manager.md`, for forms, posts and subagents. A worker carries it at every process
+  `agent-plugin/rules/worker-of-manager.md`, for forms, messages and subagents. A worker carries it at every process
   start (chat's row instructions), so it holds through `/clear` and compaction. When the file was read, the note
   holds only the naming line before it; when it was not, the note carries its own short form of those rules instead.
   Main reads the file at start and again at each tag; an unreadable file is logged and leaves the rules out. The
@@ -507,24 +500,22 @@ goes through. The close is the user's own close: it ends the link and queues the
   adapters over one seam. Each names its program and args, its run name, the exit that means an unknown domain, how
   its block is built from the output and the line logged when the block changes. `start.ts` decides where each block
   is pinned: the standing instructions after the manager rules at a manager-role row's process start, the research
-  index in a worker's note at each worker process start and in the link note a running worker gets. The seam runs the program per domain, one run at a time, and keeps the last good
+  index in a worker's note at each worker process start and in the `link-changed` event a running worker gets. The seam runs the program per domain, one run at a time, and keeps the last good
   read, so the row-instructions reader stays synchronous.
-- **A change reaches a worker once**: a new link or a changed rule sends the note at once, into the turn, to a worker
-  whose turn runs; a dropped link sends a release line the same way. A worker idle with its process up is owed the
-  note instead, and so is a worker whose running turn did not take it: the note leads the first message of the worker's next turn, through chat's send prefix
-  (`docs/features/agent-chat/design.md` § Send prefix), so its first reply already runs under the new rules. Nothing
-  goes as a message of its own, since a new message would wake the worker and its stop report would wake the manager.
-  A turn Claude starts on its own takes the owed note into that turn. The note is worked out at that write from what
-  the worker was last told against the state then, so one whose link went back to that hears nothing. The worker that
-  a launch just linked gets nothing extra, since its start carried the note. A resting worker is owed nothing, and a
-  end of the worker's process (a `/clear`'s old process included) drops what it is owed, since its next process carries the note in its
-  row instructions; a closed worker hears no link note.
-- **Posts along a reporting line** reach their reader whole and at once: a manager's post to its worker, or to
-  another manager, and a worker's `question`, `blocker` or `handoff` to its manager. A worker's `question`,
-  `blocker`, `handoff` or `result` to its resting manager starts the manager, unless the user stopped it; a post for a
-  resting worker leads its next message and never wakes it. The mechanics are in
-  `docs/features/chatroom/design.md` (§ Delivery, posts along a reporting line) and
-  `docs/features/agent-chat/design.md`.
+- **A change reaches a worker once**: a new link or a changed rule sends the worker a `link-changed` event from
+  `app:managers` through the mailbox, carrying the note; a dropped link sends one carrying the release line. The kind
+  is `next-turn`: it leads the worker's next turn, whatever starts it, so its first reply already runs under the new
+  rules, and it never starts a turn, since a new turn would end in a stop event that wakes the manager. A turn Claude
+  starts on its own takes the event too. The worker that a launch just linked gets nothing extra, since its start
+  carried the note. A resting worker gets none, since its next process carries the note in its row instructions, and
+  a closed worker hears no link note.
+- **Messages along a reporting line**: a worker writes to its manager and to the other workers of its manager, and a
+  manager to its workers and to other managers, with `send_message`. Each message between two workers of one manager
+  is copied to the manager: a copy of a `question`, `blocker` or `decision`, or of a message the sender marks
+  `important`, interrupts the manager; every other copy leads its next turn. Who may write to whom, the copies and
+  each kind's delivery are the mailbox's (`docs/features/mailbox/design.md` § Reporting lines, § Delivery), read from
+  `managers.state`. A worker never writes to the user: it asks the user only through `ask_round`, and the user talks
+  to the manager.
 
 ## Handoff
 
@@ -621,15 +612,15 @@ session):
 - `managers.takeOver` — no key, main process, run by the successor's agent: take over another manager's workers,
   rules, switch and title, closing its row, or restoring them from a closed manager's ended record (Handoff).
 
-`managers.toggleHubFold` (a fold's click) and `managers.showAllWorkerChat` (the Worker chat's `Show <n> earlier`)
-take no key and act on their run's target, else the focused pane's session (The manager's side pane).
+`managers.toggleHubFold` (a fold's click) takes no key and acts on its run's target, else the focused pane's session
+(The manager's side pane).
 
 `za` in the Sessions list (`sessions.listFold`) folds or opens the cursor row.
 
-## The chatroom board
+## The board
 
-A worker's `BoardRow` carries `manager`, its manager's name, so a manager reading `chatroom_board` sees which rows are
-its workers.
+A worker's `BoardRow` carries its manager, read from `managers.state`, so a manager reading `read_board` sees which
+rows are its workers (`docs/features/board/design.md` § The board).
 
 ## Decisions
 
@@ -640,9 +631,9 @@ its workers.
   stays the user's own answer in the worker's turn.
 - **Approvals are forwarded, never relayed** (intake I61): an approval the user gives in the manager's own form or chat
   for a worker's call reaches the worker through `managers.forwardFormApproval` or `managers.forwardChatApproval`,
-  which check the source and post it as the user's own message. A relay by `chat.sendTo` is framed as an agent's
-  message, which the worker's classifier rightly ignores, and letting a manager write a `byUser` line itself would let
-  any agent fake an approval.
+  which check the source and post it as the user's own message. A relay by `send_message` arrives under a mailbox
+  envelope as an agent's message, which never approves a gate and which the worker's classifier rightly ignores, and
+  letting a manager write a `byUser` line itself would let any agent fake an approval.
 - **The user's answers stop at the manager**: a manager that reviews a form also reviews the answers before they
   reach the worker, but cannot change them; it releases them or returns the form to the user with a callout per item.
 - **A failed look goes back before the user sees it**: a render that misses its reference costs the user a round, so
@@ -667,10 +658,14 @@ its workers.
 - **No Allow for managing sessions and workflows**: a manager's main agent runs every risky `sessions.*` and
   `workflow.*` command through one exemption; a risky command of any other plugin asks.
 - **Hidden, not withheld**: the manager's agent still gets every worker message in full, and only the drawing leaves
-  it out, since the manager acts on them. Chat holds no idea of a manager: a reader tells it which rows are chat-only (no notices, the composer's box alone).
-- **A worker's stop is a report, not a post**: the manager gets a stop report for each stopped worker, so a worker's
-  `progress` post does not wake it; only a `question`, `blocker` or `handoff` post does, and a `result` while the
-  manager rests, since a resting manager gets no stop report.
+  it out, since the manager acts on them. Chat holds no idea of a manager: a reader tells it which rows are chat-only (no mailbox rows, the composer's box alone).
+- **A worker's stop is an event, not a message**: the manager gets a typed stop event for each stopped worker, so a
+  worker's `progress` is only recorded and its `note` waits for the manager's next turn; an `interrupt` kind, such as
+  a `question`, `blocker`, `handoff` or `result`, reaches it at once and starts it while it rests, since a resting
+  manager gets no stop event.
+- **Every app message goes through the mailbox, the user's word does not**: stop events, role and link notes,
+  hand-offs and the reminder share one log and one delivery (D55); approval forwards, the form-submit wake and the
+  answer copy carry the user's word, so they stay on chat's user path.
 
 ## Out of scope
 
