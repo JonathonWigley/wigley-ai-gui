@@ -38,6 +38,11 @@ app worktree (written ahead).
 
 Produces: nothing another task uses.
 
+Retro runs keep adding candidates during the build: at plan time, `manager-check-m40-reads-handoff-answer-notice` and
+`deferred-tool-schema-before-call` were new since the list below was drawn. Before the first edit, re-sweep with
+`grep -il "chatroom\|sendTo\|chatroom_post\|stop report\|notice" ROOT/candidates/*.md`. Judge each hit not listed below
+by the same rules as the listed ones, and add the ones that are retired to this group's edits and its Proof.
+
 Decisions:
 - **Retire by `reject`**, one call per slug: `LEDGER reject <slug> --root ROOT --reason "<reason>" --tier notice`.
   `reject` closes an open candidate (`watching`, `carded` or `committed`), malformed or not, and stamps

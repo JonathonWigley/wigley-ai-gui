@@ -42,32 +42,40 @@ pushed after that install, because its rules name tools only the new build has.
 
 Each was run at plan time (2026-12-04); `wigley:make` re-runs them at preflight.
 
-- App worktree at `4f2fa825d` (local `main` = `origin/main`): `git -C /Users/jonathonwigley/Documents/wigley-ai-gui rev-parse --short main origin/main`
-- `ai` worktree at `a1c8bdbdb` (local `main`, one retro commit ahead of `origin/main`): `git -C /Users/jonathonwigley/Documents/ai rev-list --left-right --count origin/main...main`
+- App: `messaging-rebuild` is one docs commit (`e0d819722`) on `576228532` (auri 1.48.0, local `main` = `origin/main`):
+  `git -C /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-messaging-rebuild log --oneline 576228532..messaging-rebuild`
+  prints one line, and `git -C /Users/jonathonwigley/Documents/wigley-ai-gui rev-parse --short main origin/main` prints `576228532` twice.
+  A newer `origin/main` is rebased onto at preflight.
+- `ai`: `messaging-rebuild` is one docs commit (`1047bc4a9`) on local `main` `1ff71a67d`, which is seven retro commits ahead of
+  `origin/main` (retro runs add more during the build; rebase onto local `main` at preflight):
+  `git -C /Users/jonathonwigley/Documents/.worktrees/ai-messaging-rebuild log --oneline main..messaging-rebuild` prints one line
 - The app worktree links `node_modules`: `test -L /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-messaging-rebuild/node_modules`
-- No app plugin is named `mailbox` or `board` yet: `ls /Users/jonathonwigley/Documents/wigley-ai-gui/src/plugins | grep -xE 'mailbox|board'` prints nothing
+- No app plugin is named `mailbox` or `board` yet: `ls /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-messaging-rebuild/src/plugins | grep -xE 'mailbox|board'` prints nothing
 - No `auri` MCP tool is named `send_message`, `read_messages`, `read_board`, `claim` or `release_claim`:
-  `grep -rnE "'(send_message|read_messages|read_board|claim|release_claim)'" /Users/jonathonwigley/Documents/wigley-ai-gui/src` prints nothing
+  `grep -rnE "_TOOL = '(send_message|read_messages|read_board|claim|release_claim)'" /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-messaging-rebuild/src`
+  prints nothing (tool names live in `*_TOOL` constants, as `ROUND_OPEN_TOOL = 'ask_round'`)
 - The three test-tooling defects still stand (handoff facts, re-verified): `grep -n 'delivery: null' src/shared/fake-agent-harness.ts`,
   `grep -n 'mintedSessionIds' src/shared/fake-agent-harness.ts`, `grep -n 'let held = emptyHeld' src/plugins/managers/main/drive-actions.ts`
 
 ## Docs written ahead
 
-Committed before this plan, on `messaging-rebuild` in each repo (commits named in the Run log at preflight):
+Committed before this plan, on `messaging-rebuild` in each repo (app `e0d819722`, `ai` `1047bc4a9`):
 
 - App: `docs/features/mailbox/design.md`, `docs/features/board/design.md` (the spec); `agent-plugin/skills/mailbox/SKILL.md`
-  (new); `agent-plugin/rules/manager.md`, `agent-plugin/rules/worker-of-manager.md`; `agent-plugin/skills/writing-auri-json/SKILL.md`,
+  (new); `agent-plugin/rules/manager.md`, `agent-plugin/rules/worker-of-manager.md`, `agent-plugin/rules/look-critic.md`;
+  `agent-plugin/skills/writing-auri-json/SKILL.md`; `docs/features/mailbox/messages-section-mock.html` (09's look reference);
   `agent-plugin/scripts/relay/README.md`; `README.md`, `AGENTS.md`, `DESIGN.md`, `CHANGELOG.md`, `docs/keymap.md`,
   `docs/features/followups.md`; the design docs of `managers`, `agent-chat`, `agent-commands`, `chat-bar`, `layouts`,
   `auto-retro`, `demo`, `activity-bar`, `acp-adapter`, `feature-contributions`, `workflow`. Deleted ahead:
   `docs/features/chatroom/design.md`, `agent-plugin/skills/chatroom/SKILL.md`.
 - `ai` repo: `wigley-agents/AGENTS.md`, `wigley-agents/AgentsStandardMapping.md`, `wigley-agents/domains/README.md`,
   `wigley-agents/tools/decision/README.md`, `wigley-agents/tools/doc-trial/README.md`,
-  `wigley-agents/tools/doc-trial/platform/claude.md`, `wigley-agents/factories/software-factory-watch/program/worker-rules.md`,
+  `wigley-agents/tools/doc-trial/platform/claude.md`, `wigley-agents/factories/software-factory-watch/prompt.md`,
   `wigley-agents/factories/manager-practice-watch/prompt.md`, `wigley-ai-marketplace/AGENTS.md`,
   `wigley-ai-marketplace/plugins/wigley/skills/make/SKILL.md`, `.../skills/retro/SKILL.md`, `.../skills/retro/criteria.md`,
   `wigley-ai-marketplace/docs/features/followups.md`, `wigley-harness/docs/direction.md`,
-  `wigley-harness/docs/features/followups/acp-server.md`.
+  `wigley-harness/docs/features/followups/acp-server.md`, `.../followups/delegation.md`, `.../followups/manager-facts.md`;
+  the `form-turn-cases` plan's tasks 01 and 11 in `wigley-ai-marketplace/docs/features/form-turn-cases/`.
 
 ## Mandatory Reads
 
