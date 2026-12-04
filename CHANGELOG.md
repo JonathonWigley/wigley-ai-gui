@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.47.0 — 2026-12-04
+
 ### Added
 
 - Managers forward an approval the user gave in their form or chat to the worker that makes the gated call (managers.forwardFormApproval, managers.forwardChatApproval), so the user approves once.
