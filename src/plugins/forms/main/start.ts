@@ -88,7 +88,7 @@ import {
 import { PREVIEW_ROUND_ARGS } from './preview/preview-round';
 import { createReviewHold, ownerTitle } from './review';
 import { createReviewTools } from './review-tools';
-import { recommendedBody } from './round';
+import { approvedActionsOfRecord, recommendedBody } from './round';
 import {
   autoAnsweredPayload,
   createRoundType,
@@ -149,6 +149,9 @@ const PREVIEW_SAVED_ROUNDS = 20;
 // review tools. Only the agents' service reads `sendsAtOnce`. `lookVerdicts`
 // is the look critic's verdict store under the home, for the review tools;
 // `hold` reads its send-back counts for a look round's hand-off.
+// `approvedActions` reads the folder store once its first read settles: the
+// actions the user's submit approved in the form `roundId` of the host session
+// `hostSessionId`, null for no such form.
 function createForms(
   api: FormsApi,
   sessions: SessionsMainExports,
@@ -170,6 +173,10 @@ function createForms(
   flushed(): Promise<void>;
   shown(sessionId: string, signal: AbortSignal): Promise<void>;
   lookVerdicts: LookVerdicts;
+  approvedActions(
+    hostSessionId: string,
+    roundId: string,
+  ): Promise<readonly string[] | null>;
 } {
   const { services } = api;
   const store = createFolderFormStore({
@@ -301,6 +308,17 @@ function createForms(
     flushed: () => store.flushed(),
     shown: agentsShows.shown,
     lookVerdicts,
+    approvedActions: async (hostSessionId, roundId) => {
+      await loaded;
+      const record = store
+        .all()
+        .find(
+          (saved) => saved.id === roundId && saved.session_id === hostSessionId,
+        );
+      return record === undefined
+        ? null
+        : approvedActionsOfRecord(kinds(), record);
+    },
   };
 }
 
@@ -436,8 +454,9 @@ export function addDriveActions(
 // form session of its own that ends with the session's forms tool session,
 // shown first in the session's route popup and never held, that
 // `forms.confirms` holds while it is open when it has a subject,
-// `confirmSample`, the same round as a demo sample, and `sendsAtOnce`, a rule
-// that makes the sessions it names send every agents' form at once.
+// `confirmSample`, the same round as a demo sample, `sendsAtOnce`, a rule
+// that makes the sessions it names send every agents' form at once, and
+// `approvedActions`, the actions the user's submit of a saved form approved.
 export const formsMainPart: MainPart<typeof formsManifest> = {
   manifest: formsManifest,
   start(api: FormsApi) {
@@ -502,6 +521,7 @@ function startOverOrigins(
     flushed,
     shown,
     lookVerdicts,
+    approvedActions,
   } = createForms(
     api,
     sessions,
@@ -643,6 +663,7 @@ function startOverOrigins(
           },
         });
       },
+      approvedActions,
     }),
     // The origins listener goes first, so removing the built-in origins
     // republishes no tool.

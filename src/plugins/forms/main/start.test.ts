@@ -650,6 +650,50 @@ describe('forms main part', () => {
     },
   );
 
+  // Breaks if the lookup skips the load wait, or matches on the id alone.
+  it('approvedActions_FindsTheFormByHostAndId', async () => {
+    const action = 'push main past PR protection';
+    const files = createMemoryFiles();
+    await files.write(
+      posixPaths.join('/home/user', SAVED_ROUNDS_FOLDER, 'f1.json'),
+      JSON.stringify({
+        id: 'f1',
+        fingerprint: 'fp',
+        args: {
+          ...FIRST_ROUND_ARGS,
+          questions: [
+            {
+              ...FIRST_ROUND_ARGS.questions[0],
+              approves: [{ choice: 1, action }],
+            },
+          ],
+        },
+        body: ALLOW_BODY,
+        outcome: 'submitted',
+        answered_by: 'user',
+        auto_answered: false,
+        session_id: 'h1',
+      }),
+    );
+    const harness = startMainPart(formsMainPart, {
+      dependencies: [fakeChat(), toolSessionsFake().dependency],
+      services: {
+        homeDir: '/home/user',
+        files,
+        alerts: { setOpenCount() {} },
+        git: { originRepoName: () => Promise.resolve(null) } as never,
+      },
+    });
+    const forms = harness.started().exports?.(
+      createRegistrations(),
+    ) as FormsMainExports;
+
+    await expect(forms.approvedActions('h1', 'f1')).resolves.toEqual([action]);
+    await expect(forms.approvedActions('h2', 'f1')).resolves.toBeNull();
+    await expect(forms.approvedActions('h1', 'f9')).resolves.toBeNull();
+    await harness.stop();
+  });
+
   // Breaks if `wait` reaches the saved args, a payload loses its round_id,
   // collect by round_id returns another form, or the more-finished count is
   // off.

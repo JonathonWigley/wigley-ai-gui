@@ -845,6 +845,11 @@ export interface ConfirmRequest {
 // any registered rule returns true for sends every form at once, as with
 // `wait: false`; its `Disposable` removes that one registration, and the
 // consumer's stop removes its rules. A rule's throw fails the agent's call.
+// `approvedActions` gives the actions the user's submit approved in the form
+// `roundId` saved for the host session `hostSessionId`, in the form's order;
+// `[]` when the form ended any other way (open, cancelled, answered by a
+// reviewer, auto-answered) or approved nothing; `null` when the store holds
+// no such form for that session.
 export interface FormsMainExports {
   registerKind(kind: MainItemKind): Disposable;
   registerFindingOrigin(spec: FindingOriginSpec): Disposable;
@@ -860,6 +865,10 @@ export interface FormsMainExports {
     signal: AbortSignal,
   ): Promise<boolean>;
   sendsAtOnce(rule: (sessionId: string) => boolean): Disposable;
+  approvedActions(
+    hostSessionId: string,
+    roundId: string,
+  ): Promise<readonly string[] | null>;
 }
 
 export const formsMainKey: DependencyKey<FormsMainExports, 'main', 'forms'> = {

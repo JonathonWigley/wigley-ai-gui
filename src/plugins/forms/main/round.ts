@@ -3,6 +3,7 @@ import type {
   AgentFormAnsweredBy,
   AgentFormReviewItem,
 } from '../../../contracts/agent-forms';
+import type { SavedAgentForm } from '../../../shared/agent-forms/form-store';
 import {
   approvalLine,
   blindProbeOf,
@@ -436,14 +437,13 @@ export function reworkResult(
   };
 }
 
-// The message a submit of `body` posts as the user's own: one
-// `Approved in form:` line per action an answered item's pick approves, in the
-// kinds' and items' order; null when no pick approves one.
-export function approvalMessage(
+// Each action an answered item's pick in `body` approves, in the kinds' and
+// items' order.
+export function approvedActionsOf(
   kinds: readonly MainItemKind[],
   round: Round,
   body: FormBody,
-): string | null {
+): string[] {
   const read = readFormBody(kinds, round, body);
   const actions: string[] = [];
   for (const kind of kinds) {
@@ -456,7 +456,48 @@ export function approvalMessage(
       actions.push(...approvedActions(item, entries[i])),
     );
   }
+  return actions;
+}
+
+// The message a submit of `body` posts as the user's own: one
+// `Approved in form:` line per action approvedActionsOf gives; null when no
+// pick approves one.
+export function approvalMessage(
+  kinds: readonly MainItemKind[],
+  round: Round,
+  body: FormBody,
+): string | null {
+  const actions = approvedActionsOf(kinds, round, body);
   return actions.length === 0 ? null : actions.map(approvalLine).join('\n');
+}
+
+// The actions the user's own submit of the saved `record` approved; [] for a
+// form that ended any other way, or whose args do not parse as a round.
+export function approvedActionsOfRecord(
+  kinds: readonly MainItemKind[],
+  record: SavedAgentForm,
+): string[] {
+  const isUserSubmit =
+    record.outcome === 'submitted' &&
+    record.answered_by === 'user' &&
+    !record.auto_answered;
+  if (!isUserSubmit) {
+    return [];
+  }
+  let round: Round;
+  try {
+    round = parseRound(kinds, record.args);
+  } catch (error) {
+    if (error instanceof RoundError) {
+      return [];
+    }
+    throw error;
+  }
+  return approvedActionsOf(
+    kinds,
+    round,
+    readFormBody(kinds, round, record.body),
+  );
 }
 
 // Every item on its kind's recommended entry, the note empty: the body a
