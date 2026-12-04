@@ -99,7 +99,10 @@ describe('approvedActionsOfRecord', () => {
       record: savedForm({ args: 'not a round' }),
       actions: [],
     },
-  ])('approvedActionsOfRecord_ReadsTheUserSubmit: $case', ({ record, actions }) => {
-    expect(approvedActionsOfRecord(BUILT_IN_KINDS, record)).toEqual(actions);
-  });
+  ])(
+    'approvedActionsOfRecord_ReadsTheUserSubmit: $case',
+    ({ record, actions }) => {
+      expect(approvedActionsOfRecord(BUILT_IN_KINDS, record)).toEqual(actions);
+    },
+  );
 });

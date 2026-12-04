@@ -684,9 +684,9 @@ describe('forms main part', () => {
         git: { originRepoName: () => Promise.resolve(null) } as never,
       },
     });
-    const forms = harness.started().exports?.(
-      createRegistrations(),
-    ) as FormsMainExports;
+    const forms = harness
+      .started()
+      .exports?.(createRegistrations()) as FormsMainExports;
 
     await expect(forms.approvedActions('h1', 'f1')).resolves.toEqual([action]);
     await expect(forms.approvedActions('h2', 'f1')).resolves.toBeNull();
