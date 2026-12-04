@@ -177,6 +177,7 @@ Review base: 5e281b630
 - 05 · standard · c0e7a8ffa · diff read against the run's code; npm run lint passes, changelog included; ai ClaudeCode.md already matched (014f819c4) · concerns: none
 ### Contract changes
 - 02: approvedActionsOfRecord takes SavedAgentForm from src/shared/agent-forms/form-store.ts (where it is declared), not src/contracts/agent-forms.ts; no consumer outside forms
+- Chat channel send and sendAllNow take a third argument, startedByUser (fix F2, review 1 #1): the page passes true only for a run with no callerSessionId
 ### Rulings
 - 01: late result routed through an optional onLateResult on sendAheadOfAnswers rather than a second helper; endForm passes none · group 01
 - 01: the plan's two late-wake tests merged into one it.each per writing-tests one test per behaviour · group 01
@@ -191,4 +192,5 @@ Review base: 5e281b630
 - 05: also fixed root AGENTS.md's submit-message line and agent-chat design.md's saved fields, both made untrue by the run · group 05
 ### Review rounds
 - Review 1 @ ed03ca0aa: NEEDS FIXES — 1 critical (agent-run chat.send recorded as typed → forged forward), 6 important, 16 minor, 2 pre-existing; repo takes every recommendation: 20 fix now, 3 leave it, 1 follow-up (agent-run chat.send byUser, pre-existing); report scratchpad/review-ed03ca0aa.md
+- Fix range 1 (4950e776c, e663f3085, 3be7cdf70; ai 190642ef8): risk High — it holds the critical forge fix (userTyped records only the user's own key or click sends) and the forwarded chat line; re-review, correctness lane on the fix commits
 ### Test gate

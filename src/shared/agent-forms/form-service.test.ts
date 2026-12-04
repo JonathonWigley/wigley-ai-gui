@@ -4547,33 +4547,38 @@ describe("the type's fields hooks", () => {
     waits: boolean;
     isQueued: boolean;
     isHeard?: boolean;
-    expected: { messages: number; sent: boolean[]; field: unknown };
+    expected: {
+      messages: number;
+      sent: boolean[];
+      field: unknown;
+      posted: unknown;
+    };
   }>([
     {
       case: 'queued while its call waits',
       waits: true,
       isQueued: true,
-      expected: { messages: 1, sent: [true], field: true },
+      expected: { messages: 1, sent: [true], field: true, posted: true },
     },
     {
       case: 'not queued while its call waits',
       waits: true,
       isQueued: false,
-      expected: { messages: 1, sent: [false], field: false },
+      expected: { messages: 1, sent: [false], field: false, posted: false },
     },
     {
       case: 'submitted after its only call returned a draft, its wake heard',
       waits: false,
       isQueued: false,
       isHeard: true,
-      expected: { messages: 1, sent: [true], field: true },
+      expected: { messages: 1, sent: [true], field: true, posted: true },
     },
     {
       case: 'submitted after its only call returned a draft, its wake unheard',
       waits: false,
       isQueued: true,
       isHeard: false,
-      expected: { messages: 1, sent: [false], field: false },
+      expected: { messages: 1, sent: [false], field: false, posted: false },
     },
   ])(
     'makes the submit message and merges its sent fields: $case',
@@ -4600,6 +4605,7 @@ describe("the type's fields hooks", () => {
         messages: recorded.contexts.length,
         sent: recorded.sent,
         field: saved.sent_queued,
+        posted: saved.message_posted,
       }).toEqual(expected);
     },
   );

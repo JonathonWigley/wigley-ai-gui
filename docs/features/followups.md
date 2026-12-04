@@ -938,6 +938,12 @@ because the earlier items rewrite many of these tests anyway.
   `chat.pullBackMessage`, and it posts as `byUser`, which that session's auto-mode classifier reads as the user's word.
   The approve-once run kept such sends out of `userTyped`, but the `byUser` mark itself is older. Decide whether an
   agent-run send drops `byUser`, or the two commands become risky. Source: the approve-once review.
+- **A page command that runs another command drops the agent caller** — *needs a look call*: the keys plugin's leader
+  search (`src/plugins/keys/page/start.ts`, `runLeaderAction`), chosen through `picker.chooseRow`, runs its action with
+  no `callerSessionId`, so an agent running `keys.searchLeader` then `picker.chooseRow` makes the action read as the
+  user's own key. With a user keymap binding `chat.send` or `chat.sendNow` to a leader key, that send would go into
+  chat's `userTyped` and could be forwarded as the user's approval (`managers.forwardChatApproval`). Fix: a relay
+  forwards its own run's `callerSessionId`. Source: the approve-once review.
 - **A manager's process can start before its first pinned-rules read settles** — *needs a feature plan*: managers
   reads `agent-plugin/rules/*.md` asynchronously at app start and at each tag, and a launch's row instructions take
   whatever `pinned` holds, so a manager started in that window launches without the app's manager rules. Closing it

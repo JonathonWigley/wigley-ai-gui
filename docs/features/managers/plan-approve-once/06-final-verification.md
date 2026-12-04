@@ -29,7 +29,7 @@ how an approval reaches a session, and the unit tests pin each part, but no test
 
 Dropped:
 
-- The idle-wake timing: pinned by `marks the approval posted when the wake settles after the queue timeout` (01).
+- The idle-wake timing: pinned by `a submit message send that settles after the queue timeout: a late true on the wake marks the approval posted` (01).
 - A passed worker form posting into the worker: pinned by the existing "the submit message goes into its owner's turn
   only for the user's submit" rows, with 01's `messagePosted: true` expectation.
 

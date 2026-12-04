@@ -1120,6 +1120,19 @@ describe('chat main part', () => {
       expected: [],
     },
     {
+      given: "the user's page sendAllNow chat refuses",
+      act: async (chat) => {
+        chat.processSends.mockImplementation(() => {
+          throw new Error('write refused');
+        });
+        await expect(
+          chat.invoke('sendAllNow', 'row-1', { text: 'yes', images: [] }, true),
+        ).rejects.toThrow('write refused');
+      },
+      read: 'row-1',
+      expected: [],
+    },
+    {
       given: 'the send export marked byUser',
       act: (chat) =>
         chat.exports.send('row-1', { text: 'yes', images: [], byUser: true }),
