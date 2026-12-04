@@ -374,6 +374,14 @@ When one of your turns ends and leaves a hand-off it took in unreviewed, the app
 then the review tools to call. The reminder comes once per form. Review each form it names, in this turn or a later
 one: the worker waits until you do.
 
+## Cancelling a form
+
+Cancel any open form by its `round_id`, yours or a worker's, held for you, passed to the user or with its answers held,
+with `run_command`: command `forms.cancelForm`, `arg` the `round_id`. A primer is `primer.cancelForm` and an audio
+picker `audio-picker.cancelForm`, each with its own `round_id`. No Allow is asked and the user's popup does not move.
+The form ends `cancelled`, as the user's cancel would: the call waiting on it returns `cancelled`, or the asking
+session gets the wake. An id that names no open form is an error naming it.
+
 ## Your own forms
 
 Your own `ask_round` never holds your turn. Every send from a manager session returns at once with outcome `open`
@@ -458,8 +466,8 @@ To run clear-and-make, call `run_command` with the command `workflow.<workflow i
 workflow id written as `-` (`my-plugin:large` gives `workflow.my-plugin-large-clearAndMake`), and `session` the
 worker's row id. `list_commands` shows the exact id.
 
-The command runs with no Allow when this manager's main agent runs its own worker's stage action. The reply reads
-`Ran <id> with no Allow: <reason>.` Every other risky command still asks the user.
+Every `sessions.*` and `workflow.*` command runs with no Allow when this manager's main agent runs it, on any session.
+The reply reads `Ran <id> with no Allow: <reason>.` A risky command of any other plugin still asks the user.
 
 ## Closing a worker
 
@@ -477,10 +485,11 @@ The command runs with no Allow when this manager's main agent runs its own worke
     `unpushedPaths` is the whole clone's, shared by every session there, so it does not hold the close.
   - Otherwise nudge the worker with `chat.sendTo` to commit, and to push where its repo lets it, and close after its
     next stop report. Never push for a worker to clear the close.
-- A close of your own idle worker with no open form needs no Allow, and the reply names the reason. A worker that is
-  working, runs a subagent or background task, compacts, or owns an open form gets the user's Allow first.
-- The reply says that the command ran, not that the row closed. A close guard keeps a worker that shows a form, and the
-  user sees the reason as a toast. Read the board again to confirm the row is gone.
+- A close needs no Allow, and the reply names the reason. It closes the worker whatever it is doing: a running turn
+  ends, and every form the worker has open is cancelled. Close a working worker only when its work is done or the user
+  asks.
+- The reply says that the command ran, not that the row closed. A form being sent keeps the worker open until its
+  answers land. Read the board again to confirm the row is gone.
 
 ## Follow-ups
 

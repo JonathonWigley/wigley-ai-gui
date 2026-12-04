@@ -710,10 +710,9 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  the manager's notifications (`notifications.ts`: each notice chat's `noticeSent` reports to a manager row, taken in at
                  `noticeTakenIn`, the newest 50 per manager saved in `managers.json`; every real manager row is chat-only through chat's `addChatOnly`: no notices, the composer's box alone);
                  the role note (`role-notes.ts`: a running row whose role changed is told once, in its running turn or its next one, a tag's note carrying the role's rules and the pinned manager rules); the pinned manager rules (`agent-plugin/rules/manager.md` and `worker-of-manager.md`, read at plugin start and again at every tag, the latest read kept, `manager.md` carried through chat's `addRowInstructions` for a manager-role row); the manager controls (`manager-controls.ts`: the tag sets the row's model and effort from
-                 `managers.model` and `managers.effort` through chat's `pickControl`); the clear-and-make and close exemptions
-                 (`make-exemption.ts` and `close-exemption.ts`, through agent-commands' `addRiskyExemption`: a manager's
-                 main agent runs its own worker's stage `auto` action, and closes it while idle with no open form,
-                 with no Allow); the worker note and rules (`worker-note.ts`, carried
+                 `managers.model` and `managers.effort` through chat's `pickControl`); the manager exemption
+                 (`manager-exemption.ts`, through agent-commands' `addRiskyExemption`: a manager's main agent runs every
+                 risky `sessions.*` and `workflow.*` command with no Allow); the worker note and rules (`worker-note.ts`, carried
                  through chat's `addRowInstructions` at each worker process start; `link-notes.ts`: a worker told once
                  of a link or rules change, into its running turn, else as owed text that leads its next turn's first
                  message through chat's `addSendPrefix`; `rules-tool.ts`: the `set_worker_rules` tool); the stop hold (a `turnFinished` with `stopped` on a real manager calls chat's `hold`; `move-on-tool.ts`: the `move_on` tool, and the `managers.moveOn` command, release it through chat's `release`); `forward-approval.ts`: the `managers.forwardFormApproval` and `managers.forwardChatApproval` commands, which post an approval the user gave the manager in its form (forms' `approvedActions`) or typed in its chat (chat's `userTyped`) into its own worker as the user's own message; its demo step's main half,

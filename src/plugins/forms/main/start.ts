@@ -23,6 +23,7 @@ import {
 import { addAgentFormDriveActions } from '../../../shared/agent-forms/drive-actions';
 import {
   afterLoad,
+  cancelOpenForm,
   createAgentFormService,
 } from '../../../shared/agent-forms/form-service';
 import {
@@ -611,7 +612,9 @@ function startOverOrigins(
     );
   }
   return {
-    commands: {},
+    commands: {
+      cancelForm: ({ arg }) => cancelOpenForm(agents, arg, 'form'),
+    },
     mayStop: () => presenter.mayStop(),
     exports: (consumer): FormsMainExports => ({
       registerKind: (kind) => consumer.track(registry.register(kind)),

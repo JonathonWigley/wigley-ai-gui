@@ -34,9 +34,19 @@ export interface SessionForm extends DraftRevisions {
   sending: FormSend | null;
   // Set on a form that goes first in its popup, ahead of the forms open there.
   leads?: true;
+  // On a leading form, the form it took the popup from and that form's view,
+  // null when its session was not focused: the leading form's close gives
+  // them back, so a command the Allow let through acts on what it aimed at.
+  displaced?: DisplacedForm;
   // Set on the form the user picked in its session's popup; view state, never
   // saved.
   picked?: true;
+}
+
+// The active form a leading form displaced, and the view it was in.
+export interface DisplacedForm {
+  formId: string;
+  view: string | null;
 }
 
 // `FormView` names the view that shows the form itself, e.g. `forms`.
@@ -434,7 +444,9 @@ function applyLifecycle<
 // behind it keep their edits and sends. Any other form goes last and changes
 // no pick; it becomes active when its session is focused and has no other
 // open form, else it waits in the background, behind its session's active
-// form or drawn in its own popup. A form already open stays as it is. A form
+// form or drawn in its own popup. A leading form records the session's active
+// form and its view as `displaced`, which its close gives back (closeForm). A
+// form already open stays as it is. A form
 // `closedUnsaved` holds comes back with its edits, in the session and under
 // the label it is shown with now; `closedUnsaved` then empties.
 function showForm<Form extends SessionForm, FormView extends string>(
@@ -447,17 +459,27 @@ function showForm<Form extends SessionForm, FormView extends string>(
   if (formById(state, restored.formId) !== undefined) {
     return cleared;
   }
-  const shown = keptEdits(state, restored);
   const isLeading = restored.leads === true;
+  const isFocusedSession = restored.sessionId === state.activeSessionId;
+  const sessionForm = formOfSession(state, restored.sessionId);
+  const kept = keptEdits(state, restored);
+  const shown =
+    isLeading && sessionForm !== undefined
+      ? {
+          ...kept,
+          displaced: {
+            formId: sessionForm.formId,
+            view: isFocusedSession ? state.view : null,
+          },
+        }
+      : kept;
   const forms = isLeading
     ? aheadOfSessionForms(
         unpickedInSession(state.forms, shown.sessionId),
         shown,
       )
     : [...state.forms, shown];
-  const isFocusedSession = shown.sessionId === state.activeSessionId;
-  const hasSessionForm = formOfSession(state, shown.sessionId) !== undefined;
-  const waits = !isLeading && hasSessionForm;
+  const waits = !isLeading && sessionForm !== undefined;
   if (!isFocusedSession || waits) {
     return { ...cleared, forms };
   }
@@ -523,7 +545,10 @@ function keptEdits<Form extends SessionForm>(
 // while sending: its finish ended it. The active form closing makes the
 // focused session's active form (`formOfSession`: its first open form in
 // popup order, as the closed form took its pick with it) active in
-// `formView`, or leaves the session focused with no form.
+// `formView`, or leaves the session focused with no form. A leading form
+// whose `displaced` form is still open, while no form of its session holds a
+// newer pick, picks that form again, and when it was active brings it back in
+// the view it had (`formView` when that view is unknown).
 function closeForm<Form extends SessionForm, FormView extends string>(
   state: SessionFormsState<Form, FormView>,
   formId: string,
@@ -533,7 +558,10 @@ function closeForm<Form extends SessionForm, FormView extends string>(
   if (closed === undefined) {
     return state;
   }
-  const forms = state.forms.filter((form) => form.formId !== formId);
+  const forms = withDisplacedBack(
+    state.forms.filter((form) => form.formId !== formId),
+    closed,
+  );
   const keepsEdits = closed.sending === null && saveState(closed) !== 'saved';
   const closedUnsaved = keepsEdits
     ? [...state.closedUnsaved, closed]
@@ -543,11 +571,44 @@ function closeForm<Form extends SessionForm, FormView extends string>(
     return kept;
   }
   const next = formOfSession(kept, state.activeSessionId);
+  const isDisplacedBack =
+    next !== undefined && next.formId === closed.displaced?.formId;
+  const backView = isDisplacedBack ? closed.displaced?.view : null;
   return {
     ...kept,
     activeFormId: next?.formId ?? null,
-    view: next === undefined ? 'idle' : formView,
+    view:
+      next === undefined
+        ? 'idle'
+        : ((backView as SessionFormsView<FormView> | null | undefined) ??
+          formView),
   };
+}
+
+// `forms` with the closed form's `displaced` form picked again in its session,
+// when it is still open and no form of that session holds a pick; `forms`
+// itself otherwise.
+function withDisplacedBack<Form extends SessionForm>(
+  forms: Form[],
+  closed: Form,
+): Form[] {
+  const displaced = closed.displaced;
+  if (displaced === undefined) {
+    return forms;
+  }
+  const sessionForms = forms.filter(
+    (form) => form.sessionId === closed.sessionId,
+  );
+  const isOpen = sessionForms.some((form) => form.formId === displaced.formId);
+  const hasPick = sessionForms.some((form) => form.picked === true);
+  if (!isOpen || hasPick) {
+    return forms;
+  }
+  return forms.map((form) =>
+    form.sessionId === closed.sessionId
+      ? withPick(form, form.formId === displaced.formId)
+      : form,
+  );
 }
 
 // Shows the newly active session's form, or the idle view; a pending prompt

@@ -206,6 +206,9 @@ Notices ride in a form already being sent. With no form to send, they go in the 
   collect_last_round with round_id "<id>" for its answers.` Call `collect_last_round` with that `round_id`. When the
   user picked an `approves` choice, the `Approved in form:` line follows on the lines after it. For a form that
   returned `open`, the wake is how its answers arrive.
+- **Cancelling a form.** Any agent cancels an open form by its `round_id` with no Allow: the `auri` server's
+  `run_command`, command `forms.cancelForm` (`primer.cancelForm`, `audio-picker.cancelForm`), `arg` the `round_id`.
+  It ends the form `cancelled` wherever it shows or is held, as the user's cancel would.
 - A call that fails, or a reply that was lost, is not an absent tool: call `collect_last_round` first and read its
   outcome by the table, since the lost reply may have handed back an earlier form.
 

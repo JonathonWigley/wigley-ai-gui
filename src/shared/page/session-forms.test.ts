@@ -297,6 +297,40 @@ describe('the session form queue', () => {
       forms: ['a1'],
     },
     {
+      case: 'closing a leading form gives the picked form back in its review',
+      before: queueState([a1, pickedA2], 'a2', 's', 'review'),
+      actions: [
+        { type: 'formShown', form: leadingA3 },
+        { type: 'formClosed', formId: 'a3' },
+      ],
+      activeFormId: 'a2',
+      view: 'review',
+      forms: ['a1', 'a2'],
+    },
+    {
+      case: 'closing a leading form gives the cancel prompt back',
+      before: queueState([a1], 'a1', 's', 'confirm'),
+      actions: [
+        { type: 'formShown', form: leadingA2 },
+        { type: 'formClosed', formId: 'a2' },
+      ],
+      activeFormId: 'a1',
+      view: 'confirm',
+      forms: ['a1'],
+    },
+    {
+      case: 'a pick made under the leading form outlives its close',
+      before: queueState([a1, a2], 'a1', 's', 'review'),
+      actions: [
+        { type: 'formShown', form: leadingA3 },
+        { type: 'formSelected', formId: 'a2' },
+        { type: 'formClosed', formId: 'a3' },
+      ],
+      activeFormId: 'a2',
+      view: 'edit',
+      forms: ['a1', 'a2'],
+    },
+    {
       case: 'a pick in the focused session opens that form in the form view',
       before: queueState([a1, a2], 'a1', 's', 'review'),
       actions: [{ type: 'formSelected', formId: 'a2' }],
@@ -372,13 +406,13 @@ describe('the session form queue', () => {
       forms: ['a3', 'a1', 'a2'],
     },
     {
-      case: 'closing a leading form that took over from a pick opens the first form',
+      case: 'closing a leading form that took over from a pick gives the pick back',
       before: queueState([a1, pickedA2], 'a2', 's'),
       actions: [
         { type: 'formShown', form: leadingA3 },
         { type: 'formClosed', formId: 'a3' },
       ],
-      activeFormId: 'a1',
+      activeFormId: 'a2',
       view: 'edit',
       forms: ['a1', 'a2'],
     },

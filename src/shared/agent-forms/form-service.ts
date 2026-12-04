@@ -2368,7 +2368,32 @@ export function createAgentFormService<Form, Body, Payload>(
       returnSubmit(owned, form, callouts);
       return 'shown';
     },
+    cancel: (formId) => {
+      const owned = detach.detached
+        ? null
+        : findOpenForm(liveSessions, formId, () => true);
+      if (owned === null) {
+        return 'not-open';
+      }
+      const { session, open } = owned;
+      open.heldSubmit = null;
+      endForm(session, open, 'cancelled', open.latestBody, 'user');
+      return 'cancelled';
+    },
   };
+}
+
+// Cancels the open form `formId` names through `holds`, as an agent's
+// `cancelForm` command run does; throws naming the form when none is open, so
+// the run reports it.
+export function cancelOpenForm(
+  holds: Pick<AgentFormHolds<unknown, unknown>, 'cancel'>,
+  formId: string,
+  noun: string,
+): void {
+  if (holds.cancel(formId) === 'not-open') {
+    throw new Error(`No open ${noun} ${formId}.`);
+  }
 }
 
 // `service` whose sessions' `open` and `collect` run once `loaded` settles;

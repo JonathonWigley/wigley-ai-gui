@@ -429,19 +429,19 @@ workers).
 - **One seam, no transport**: the managers plugin knows notices, not the chatroom. The senders fill the notice; chat
   frames and reports it; managers records it. A new transport fills the same field.
 
-## Clear and make with no Allow
+## Sessions and workflow with no Allow
 
-A manager's main agent runs, with no Allow, the action that its own linked worker's current workflow stage declares as
-`auto`, on that worker (`makeExemption`, added through `agent-commands`' `addRiskyExemption`). The exemption reads
-the real state, so a demo link never skips the Allow, and the `run_command` reply names the reason. Every other risky
-command a manager runs still asks the user.
+A real manager's main agent runs every risky command of the `sessions` and `workflow` plugins with no Allow, on any
+session or none (`managerExemption`, added through `agent-commands`' `addRiskyExemption`): closing sessions and panes,
+and every workflow action, clear and make included. The user ruled that managing sessions and workflows needs no
+gate for a manager. The exemption reads the real state, so a demo manager never skips the Allow, and the
+`run_command` reply names the reason. A risky command of any other plugin still asks the user.
 
 ## Closing a worker
 
-A manager's main agent closes its own linked worker with `sessions.closeSession`, with no Allow, when chat holds the
-worker's row, the worker is idle (its process rests, or it is idle with no background task and no compaction) and it
-owns no open form, held or shown (`closeExemption`). Any other close asks the user. The close is the user's own
-close: it ends the link and queues the worker's retro. The pinned manager rules' § Closing a worker (`agent-plugin/rules/manager.md`) holds the manager's steps.
+A manager's main agent closes a worker with `sessions.closeSession` and the worker's row as `session`, with no Allow.
+A targeted close has main cancel what its close guards hold, so the worker's open forms end cancelled and the close
+goes through. The close is the user's own close: it ends the link and queues the worker's retro. The pinned manager rules' § Closing a worker (`agent-plugin/rules/manager.md`) holds the manager's steps.
 
 ## Worker rules and manager posts
 
@@ -525,8 +525,8 @@ its workers.
   doing, its asks and what reached it, show in its own session's hub; the card says only its state and how many of its initiatives need the user.
   The card goes brief through a sessions seam each part opts into, so chat and sessions know no manager.
 - **The switch is visible state**: it outlives the manager's compaction and shows on its row.
-- **No Allow only for two narrow runs**: a manager's own worker's `auto` stage action, and the close of its idle
-  worker with no open form, each one exemption; every other risky command asks.
+- **No Allow for managing sessions and workflows**: a manager's main agent runs every risky `sessions.*` and
+  `workflow.*` command through one exemption; a risky command of any other plugin asks.
 - **Hidden, not withheld**: the manager's agent still gets every worker message in full, and only the drawing leaves
   it out, since the manager acts on them. Chat holds no idea of a manager: a reader tells it which rows are chat-only (no notices, the composer's box alone).
 - **A worker's stop is a report, not a post**: the manager gets a stop report for each stopped worker, so a worker's

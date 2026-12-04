@@ -920,9 +920,8 @@ describe('sessions page part', () => {
   // names the row the dialog opened for. Breaks: a targeted close of a busy
   // target asking its end-session confirm, a second ask after the Allow; the
   // busy target's tab refuses any close that is not at once. Breaks: a
-  // targeted close telling main to cancel the holds of a target whose open
-  // form popup asks for an instant close, dropping answers the Allow did not
-  // cover.
+  // targeted close leaving main's holds in place, so a target's open form
+  // keeps it open.
   it.each<{
     case: string;
     command: 'closeSession' | 'renameSession';
@@ -937,7 +936,7 @@ describe('sessions page part', () => {
       case: 'closeSession asks main to close the target',
       command: 'closeSession',
       targetSessionId: 's2',
-      closes: [['s2', false]],
+      closes: [['s2', true]],
       logged: [],
       isShown: false,
     },
@@ -946,16 +945,16 @@ describe('sessions page part', () => {
       command: 'closeSession',
       targetSessionId: 's2',
       busyTarget: true,
-      closes: [['s2', false]],
+      closes: [['s2', true]],
       logged: [],
       isShown: false,
     },
     {
-      case: 'closeSession cancels no hold of a target a form holds',
+      case: 'closeSession cancels the holds of a target a form holds',
       command: 'closeSession',
       targetSessionId: 's2',
       heldTarget: true,
-      closes: [['s2', false]],
+      closes: [['s2', true]],
       logged: [],
       isShown: false,
     },

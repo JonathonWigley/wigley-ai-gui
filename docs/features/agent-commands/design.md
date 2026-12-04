@@ -108,13 +108,20 @@ The set:
 - `notes.remove`, `notes.removeSession`, `notes.removeImageAt`, `notes.discard`, `notes.confirmYes`
 - `settings.reset`, `settings.removeBind`
 - `workflow.mainAction`, `workflow.stageAction`, and each declared action marked `risky` (the sample Large's `workflow.wigley-large-clearAndMake` and `workflow.wigley-large-resumeMake`)
-- `forms.submit`, `forms.confirmCancel`, `primer.submit`, `primer.confirmCancel`, `audio-picker.submit`,
-  `audio-picker.confirmCancel`
+- `forms.submit`, `primer.submit`, `audio-picker.submit`
 - `unity-pool.open`, `live-view.openScreenSettings`, `core.openLink`
 - `core.reloadPlugin`
 
 `chat.send`, `chat.sendTo` and `chat.interrupt` are not risky. Neither are `chat.denyPermission`, `chat.denyEntry`
-and `chat.submitReason`, since a deny is the safe direction.
+and `chat.submitReason`, since a deny is the safe direction, nor any cancel of an agent form (`forms.confirmCancel`,
+`forms.cancelForm` and the primer's and audio picker's): a form is the agent's own tool, so any agent may end one.
+`<type>.cancelForm` (`arg` the form's round id) cancels that open form wherever it shows or is held, with no popup
+focus; `confirmCancel` acts on the popup's focused form under its cancel prompt.
+
+An Allow round leads its popup and takes it from the form shown there. Its close gives the popup back: the form it
+displaced is picked again in the view it had, unless the user picked another form meanwhile
+(`src/shared/page/session-forms.ts`, `displaced`), so a page command the Allow let through, such as `forms.submit`,
+acts on the form it was aimed at.
 
 A risky command run by `run_command` asks the user first, through the `forms` main export `confirm`: a round on forms' own
 confirm service, apart from the agents' service that serves `ask_round`. The round shows first in the popup of the calling
@@ -155,9 +162,8 @@ For a risky command, `run_command` checks in this order:
    `Ran <command> with no Allow: <reason>.`; a failure or a skip replies as any run does.
 5. With no reason: the headless or unattended refusal, then the confirm, as above.
 
-The managers plugin adds two exemptions today, both for a manager's main agent on its own linked worker: it runs the
-action that worker's current workflow stage declares as `auto` (clear and make), and it closes the worker while the
-worker is idle with no open form (`docs/features/managers/design.md`).
+The managers plugin adds one exemption today: a real manager's main agent runs every risky `sessions.*` and
+`workflow.*` command, on any session or none (`docs/features/managers/design.md`).
 
 ## Sending to another session
 

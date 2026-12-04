@@ -205,7 +205,12 @@ export const formsManifest = definePlugin({
       label: 'yes, cancel the form',
       group: 'confirm',
       runsIn: 'page',
-      risky: true,
+    },
+    cancelForm: {
+      label: 'cancel an open form by its round id',
+      group: 'review',
+      runsIn: 'main',
+      arg: 'string',
     },
     dismissConfirm: {
       label: 'keep the form',

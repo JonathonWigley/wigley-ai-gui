@@ -6,6 +6,19 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- `forms.cancelForm`, `primer.cancelForm` and `audio-picker.cancelForm` cancel an open form by its round id, wherever it shows or is held, with no Allow and without moving the popup.
+
+### Changed
+
+- Cancelling a form, primer or audio picker no longer asks for an Allow, from any agent.
+- A manager runs every `sessions` and `workflow` command with no Allow, on any session, closing a worker that still has a form open included: the close cancels the form.
+
+### Fixed
+
+- After an Allow, the popup goes back to the form and view it showed before, so the allowed command acts on the form it was aimed at.
+
 ## 1.47.0 — 2026-12-04
 
 ### Added

@@ -2013,6 +2013,33 @@ describe('routing', () => {
     expect(service.heldForm(id)).toBeNull();
   });
 
+  // Breaks if cancel by id reaches only shown forms or only held ones, leaves
+  // the owner's call waiting, or cancels a form twice.
+  it.each<{ case: string; open: () => ReturnType<typeof openHeld> }>([
+    { case: 'a held form', open: openHeld },
+    {
+      case: 'a shown form',
+      open: () => {
+        const routed = startRouted(null);
+        const host = new AbortController();
+        const asking = routed.session.open(NAMING_ARGS, null, host.signal);
+        return { ...routed, host, asking, id: presenter.latest().formId };
+      },
+    },
+  ])('cancel ends $case by its id', async ({ open }) => {
+    const { service, asking, id } = open();
+
+    const first = service.cancel(id);
+    const again = service.cancel(id);
+
+    expect({ first, again, outcome: (await asking).outcome }).toEqual({
+      first: 'cancelled',
+      again: 'not-open',
+      outcome: 'cancelled',
+    });
+    expect(service.cancel('no-such-form')).toBe('not-open');
+  });
+
   it.each([
     { case: 'nothing saved earlier', saved: null, draft: null },
     { case: 'a draft saved earlier', saved: HALF_BODY, draft: HALF_BODY },

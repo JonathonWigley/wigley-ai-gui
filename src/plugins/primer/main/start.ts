@@ -12,6 +12,7 @@ import {
 import { addAgentFormDriveActions } from '../../../shared/agent-forms/drive-actions';
 import {
   afterLoad,
+  cancelOpenForm,
   createAgentFormService,
 } from '../../../shared/agent-forms/form-service';
 import { createFolderFormStore } from '../../../shared/agent-forms/form-store';
@@ -121,22 +122,20 @@ export const primerMainPart: MainPart<typeof primerManifest> = {
       sessions,
     });
     const defaultDeadlineSeconds = () => api.settings().deadlineSeconds;
-    const primer = afterLoad(
-      loaded,
-      createAgentFormService({
-        type: primerType,
-        presenter,
-        // Shown at once in the presenting session: a primer is never held.
-        routing: presenterRouting({
-          routes: sessions,
-          label: (owner) => `Primer from ${ownerTitle(sessions, owner)}`,
-        }),
-        store,
-        wake: createChatFormWake(chat, services.log),
-        defaultDeadlineSeconds,
-        timers: services.timers,
+    const primerForms = createAgentFormService({
+      type: primerType,
+      presenter,
+      // Shown at once in the presenting session: a primer is never held.
+      routing: presenterRouting({
+        routes: sessions,
+        label: (owner) => `Primer from ${ownerTitle(sessions, owner)}`,
       }),
-    );
+      store,
+      wake: createChatFormWake(chat, services.log),
+      defaultDeadlineSeconds,
+      timers: services.timers,
+    });
+    const primer = afterLoad(loaded, primerForms);
     const previewService = createAgentFormService({
       type: primerType,
       presenter: presenter.quiet,
@@ -179,7 +178,9 @@ export const primerMainPart: MainPart<typeof primerManifest> = {
       );
     }
     return {
-      commands: {},
+      commands: {
+        cancelForm: ({ arg }) => cancelOpenForm(primerForms, arg, 'primer'),
+      },
       mayStop: () => presenter.mayStop(),
       dispose: (stop) => {
         try {

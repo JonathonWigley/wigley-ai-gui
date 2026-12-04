@@ -187,6 +187,12 @@ export interface AgentFormHolds<Form, Body> {
     form: Form,
     callouts: unknown,
   ): 'shown' | 'not-held';
+  // Ends the open form of this id, wherever it is (shown, held, or its submit
+  // held), cancelled with the answers saved last, as the user's cancel would:
+  // a waiting call returns it, and with none waiting its session gets the
+  // wake. `not-open` for a form no live session holds open, and after the
+  // service's `detach`.
+  cancel(formId: string): 'cancelled' | 'not-open';
 }
 
 export interface AgentFormListener<Body> {

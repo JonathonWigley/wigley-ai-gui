@@ -841,10 +841,10 @@ export const sessionsPagePart: PagePart<typeof sessionsManifest> = {
         // Acts on the run's target when it names one, shown or not; else on the
         // focused pane's session, whichever box the key fired in, and never on
         // a row the user cannot see. The close key closes at once when a tab
-        // or popup says so. A targeted run asks the tabs and popups at once,
-        // since only an agent's run names a target and the user's Allow
-        // confirmed it, but has main cancel no hold: the Allow did not cover
-        // an open form's answers, so main's guards refuse that close.
+        // or popup says so. A targeted run asks the tabs and popups at once and
+        // has main cancel what its guards hold, since only an agent's run
+        // names a target and any agent may cancel a form: the target's open
+        // forms end cancelled as it closes.
         closeSession: ({ targetSessionId }: PageCommandContext) => {
           const isTargeted = targetSessionId !== undefined;
           if (!isTargeted && !mode.isShown()) {
@@ -866,7 +866,7 @@ export const sessionsPagePart: PagePart<typeof sessionsManifest> = {
               sessionId,
               {
                 viewsAtOnce: isTargeted || isKeyAtOnce,
-                cancelsHolds: isKeyAtOnce,
+                cancelsHolds: isTargeted || isKeyAtOnce,
               },
               () => isStopped,
             );

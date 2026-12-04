@@ -19,7 +19,6 @@ import {
   type MessageNotice,
   type SessionControl,
 } from '../../../contracts/agent';
-import type { WorkflowDecl } from '../../../contracts/contributions';
 import {
   agentCommandsMainKey,
   type AgentCommandsMainExports,
@@ -57,10 +56,7 @@ import {
 import {
   type FlowBase,
   MANAGER_WORKFLOW_ID,
-  type SessionFlow,
   type WorkflowMainExports,
-  workflowDeclaredSlot,
-  workflowFlowsSlot,
   workflowMainKey,
 } from '../../workflow/contract';
 import {
@@ -1599,73 +1595,13 @@ describe('managersMainPart', () => {
     });
   });
 
-  // Breaks if the exemption is not added, reads the demo step's links, or outlives the stop.
-  it('makeExemption_Registered', async () => {
+  // Breaks if the manager exemption is not added, reads the demo step's managers, or outlives the stop.
+  it('managerExemption_Registered', async () => {
     const part = await startPart({
       rows: [...ROWS, ...DEMO_ROWS],
       file: JSON.stringify(LINKED),
     });
     await flush();
-    const flows = part.state.publish(workflowFlowsSlot);
-    for (const workerId of ['w', 'd2']) {
-      flows.set(workerId, {
-        workflow: 'p:large',
-        stage: 'planReady',
-      } as SessionFlow);
-    }
-    part.state.publish(workflowDeclaredSlot).set('p:large', {
-      id: 'p:large',
-      pluginName: 'p',
-      planFormat: null,
-      decl: {
-        stages: [{ id: 'planReady', auto: 'clearAndMake' }],
-      } as unknown as WorkflowDecl,
-    });
-    const run: RiskyRun = {
-      command: 'workflow.p-large-clearAndMake',
-      plugin: 'workflow',
-      callerSessionId: 'm',
-      callerIsMainAgent: true,
-      targetSessionId: 'w',
-      arg: undefined,
-    };
-
-    const linked = part.riskyReason(run);
-    const stage = await part.enterDemo();
-    const demo = part.riskyReason({
-      ...run,
-      callerSessionId: 'd1',
-      targetSessionId: 'd2',
-    });
-    stage.dispose();
-    await part.harness.stop();
-    const stopped = part.riskyReason(run);
-
-    expect({ linked, demo, stopped }).toEqual({
-      linked: expect.stringMatching(
-        /^manager "Docs" runs the clearAndMake action of its worker "Fix login"/,
-      ),
-      demo: null,
-      stopped: null,
-    });
-  });
-
-  // Breaks if the close exemption is not added, reads the demo step's links, or outlives the stop.
-  it('closeExemption_Registered', async () => {
-    const part = await startPart({
-      rows: [...ROWS, ...DEMO_ROWS],
-      file: JSON.stringify(LINKED),
-    });
-    await flush();
-    const { chatSessions } = part;
-    for (const workerId of ['w', 'd2']) {
-      chatSessions.set(workerId, {
-        running: true,
-        activity: 'idle',
-        background: 0,
-        compaction: null,
-      } as ChatSessionInfo);
-    }
     const run: RiskyRun = {
       command: 'sessions.closeSession',
       plugin: 'sessions',
@@ -1697,9 +1633,9 @@ describe('managersMainPart', () => {
       demo,
       stopped,
     }).toEqual({
-      added: 2,
+      added: 1,
       answering: 1,
-      linked: 'manager "Docs" closes its idle worker "Fix login"',
+      linked: 'manager "Docs" runs sessions commands on "Fix login"',
       demo: null,
       stopped: null,
     });

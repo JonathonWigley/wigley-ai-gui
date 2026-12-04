@@ -12,6 +12,7 @@ import {
 import { addAgentFormDriveActions } from '../../../shared/agent-forms/drive-actions';
 import {
   afterLoad,
+  cancelOpenForm,
   createAgentFormService,
 } from '../../../shared/agent-forms/form-service';
 import { createFolderFormStore } from '../../../shared/agent-forms/form-store';
@@ -148,23 +149,21 @@ export const audioPickerMainPart: MainPart<typeof audioPickerManifest> = {
       maxBytes: MAX_AUDIO_BYTES,
     });
     const defaultDeadlineSeconds = () => api.settings().deadlineSeconds;
-    const service = afterLoad(
-      loaded,
-      createAgentFormService({
-        type,
-        presenter: reads.watch(presenter),
-        // Shown at once in the presenting session: a picker is never held.
-        routing: presenterRouting({
-          routes: sessions,
-          label: (owner) => `Audio picker from ${ownerTitle(sessions, owner)}`,
-        }),
-        store,
-        wake: createChatFormWake(chat, services.log),
-        defaultDeadlineSeconds,
-        timers: services.timers,
-        autoAnswer: audioPickerAutoAnswer((id) => chat.isHeadless(id)),
+    const pickerForms = createAgentFormService({
+      type,
+      presenter: reads.watch(presenter),
+      // Shown at once in the presenting session: a picker is never held.
+      routing: presenterRouting({
+        routes: sessions,
+        label: (owner) => `Audio picker from ${ownerTitle(sessions, owner)}`,
       }),
-    );
+      store,
+      wake: createChatFormWake(chat, services.log),
+      defaultDeadlineSeconds,
+      timers: services.timers,
+      autoAnswer: audioPickerAutoAnswer((id) => chat.isHeadless(id)),
+    });
+    const service = afterLoad(loaded, pickerForms);
     const soundsDir = sampleSoundsDir(api.dataFolder, services.paths);
     const writeSounds = () => writeSampleSounds(api.data);
     const previewService = createAgentFormService({
@@ -244,7 +243,10 @@ export const audioPickerMainPart: MainPart<typeof audioPickerManifest> = {
         services.log(`drive actions not added: ${errorText(error)}`),
       );
     return {
-      commands: {},
+      commands: {
+        cancelForm: ({ arg }) =>
+          cancelOpenForm(pickerForms, arg, 'audio picker'),
+      },
       mayStop: () => presenter.mayStop(),
       dispose: (stop) => {
         isDisposed = true;

@@ -29,7 +29,6 @@ import {
 } from '../../sessions/contract';
 import {
   type FlowBase,
-  workflowDeclaredSlot,
   workflowFlowsSlot,
   workflowMainKey,
 } from '../../workflow/contract';
@@ -49,7 +48,6 @@ import {
 } from '../contract';
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import { managersManifest } from '../manifest';
-import { closeExemption } from './close-exemption';
 import { registerDemoSteps } from './demo-steps';
 import { addDriveActions } from './drive-actions';
 import { createManagerHooks } from './hooks';
@@ -60,9 +58,9 @@ import {
   writeInitiatives,
 } from './initiatives-watch';
 import { createLinkNotes } from './link-notes';
-import { makeExemption } from './make-exemption';
 import { forwardApproval } from './forward-approval';
 import { createManagerControls } from './manager-controls';
+import { managerExemption } from './manager-exemption';
 import { managerBase } from './manager-flow';
 import {
   attach,
@@ -323,21 +321,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     const agentCommands = api.dependency(agentCommandsMainKey);
     agentCommands.addRiskyExemption(
-      makeExemption({
-        state: () => real,
-        flows,
-        declared: api.state.read(workflowDeclaredSlot),
-        title: titleOf,
-      }),
-    );
-    agentCommands.addRiskyExemption(
-      closeExemption({
-        state: () => real,
-        chatSessions,
-        held,
-        sessions,
-        title: titleOf,
-      }),
+      managerExemption({ state: () => real, title: titleOf }),
     );
 
     const managerControls = createManagerControls({
