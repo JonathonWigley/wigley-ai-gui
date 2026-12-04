@@ -414,10 +414,14 @@ function offscreenRunServices(
   };
 }
 
-// The fake harness, registered by the composition root, run in `homeDir`.
+// The fake harness, registered by the composition root, run in `homeDir`. Its
+// run tag keeps the ids it mints apart from those of rows an earlier app
+// process left.
 function fakeAgents(homeDir: string): RunAgents {
   return {
-    harnesses: [createFakeAgentHarness(clock, files, timers)],
+    harnesses: [
+      createFakeAgentHarness(clock, files, timers, undefined, randomHex()),
+    ],
     agentHomeDir: homeDir,
   };
 }

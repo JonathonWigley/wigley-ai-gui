@@ -189,9 +189,10 @@ export interface ChatSessions {
   // `chat holds no session <id>` for a row chat does not hold, and with
   // `session <id> closed before its harness reported a session id` when the
   // row closes first, `session <id> ended before its harness reported a
-  // session id` when the process it waits on ends first, and `session <id>
-  // not settled: chat is stopping` at `detachAll` and for a call after it that
-  // would wait.
+  // session id` when the process it waits on ends first, `session <id> not
+  // moved to host <host id>: <error>` when the reported id is one another
+  // session holds, and `session <id> not settled: chat is stopping` at
+  // `detachAll` and for a call after it that would wait.
   hostSessionIdSettled(sessionId: string): Promise<string>;
   // The held session's active-time clock; null for a row chat does not hold.
   activeTimeOf(sessionId: string): ActiveTime | null;
@@ -2929,7 +2930,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // `sessionOpened` or `sessionCleared` it held back, settles its
   // `hostSessionIdSettled` waiters and saves. A move with no clear pending
   // forgets the process as the old id's: it now runs `id`. An id another
-  // session holds is logged and leaves the row as it was.
+  // session holds is logged, leaves the row as it was and rejects its
+  // `hostSessionIdSettled` waiters with the logged text.
   function adoptHostId(session: HeldSession, id: string, profileDir: string) {
     const { sessionId, pendingClear } = session;
     if (session.processId !== null) {
@@ -2941,7 +2943,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     try {
       session.owned.setHostSessionId(id);
     } catch (error) {
-      log(`session ${sessionId} not moved to host ${id}: ${errorText(error)}`);
+      const notMoved = `session ${sessionId} not moved to host ${id}: ${errorText(error)}`;
+      log(notMoved);
+      rejectHostIdWaiters(session, notMoved);
       return;
     }
     const oldHostId = session.hostId;

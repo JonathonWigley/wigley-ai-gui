@@ -317,9 +317,9 @@ const RESTING_SESSION_STEPS: SelfTestStep[] = [
 ];
 
 // A host id the fake harness mints for a start with none
-// (`FakeAgentProcessRecord.sessionId`), its count depending on the starts
-// before it.
-const HOST_ID = 'fake-session-[0-9]+';
+// (`FakeAgentProcessRecord.sessionId`), with the run tag the composition root
+// gives it, its count depending on the starts before it.
+const HOST_ID = 'fake-session-([0-9a-f]+-)?[0-9]+';
 
 // The notes page's line for its row moving to the new host id a clear's fresh
 // process reports.

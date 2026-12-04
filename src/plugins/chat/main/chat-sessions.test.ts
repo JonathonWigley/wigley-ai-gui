@@ -9316,18 +9316,19 @@ describe('createChatSessions send gate and hold', () => {
   );
 
   // The fake runs a turn for each write, so a row queued in the running turn
-  // goes out once the approval's turn ends.
+  // goes out once the approval's turn ends. Breaks if the fake's live user
+  // entry carries no delivery again, which leaves the call resolving false.
   it.each([
     {
       given:
-        'a running turn, ahead of the row queued in it, unconfirmed by a fake with no lifecycle',
+        'a running turn, ahead of the row queued in it, taken in by the fake once',
       working: true,
       compacting: false,
       written: [
         ['approved', false],
         ['a', false],
       ],
-      isQueued: false,
+      isQueued: true,
     },
     {
       given: 'a compaction running: writes nothing and queues nothing',
@@ -12757,6 +12758,18 @@ describe('createChatSessions host session ids', () => {
         return settling;
       },
       rejects: `session ${ROW_ID} ended before its harness reported a session id`,
+    },
+    {
+      given: 'a new row whose harness reports an id another session holds',
+      settle: async (test: ReturnType<typeof setUp>) => {
+        test.refuseHostId('fake-session-1');
+        void test.chat.start(START);
+        for (const turn of turnsUntilProcesses(test.harness.processes, 1)) {
+          await turn;
+        }
+        return test.chat.hostSessionIdSettled(ROW_ID);
+      },
+      rejects: `session ${ROW_ID} not moved to host fake-session-1: host fake-session-1 is held by another row`,
     },
     {
       given: 'a cleared row whose fresh process ends before it reports',
