@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.48.0 — 2026-12-04
+
 ### Added
 
 - `forms.cancelForm`, `primer.cancelForm` and `audio-picker.cancelForm` cancel an open form by its round id, wherever it shows or is held, with no Allow and without moving the popup.
