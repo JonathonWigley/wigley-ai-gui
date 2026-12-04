@@ -75,7 +75,7 @@ type FormEndedBy = 'user' | 'sessionClose' | 'reviewer';
 interface FormFinish<Body> {
   kind: AgentFormEndKind;
   body: Body;
-  // The agent queued the type's submit message in its running turn.
+  // A turn of the agent took in the type's submit message.
   messagePosted: boolean;
   answeredBy: AgentFormAnsweredBy;
   // What the reviewer sent the form back with on a `rework` end; null on an
@@ -913,13 +913,12 @@ function saveSubmitMessageFields<Form, Body, Payload>(
 // (claude-stream.md § Message lifecycle); past this the answers go without it.
 export const MESSAGE_QUEUE_TIMEOUT_MS = 3000;
 
-// What `send` resolved for `message`, false once `MESSAGE_QUEUE_TIMEOUT_MS`
-// passes first; `onLateResult` then gets what `send` resolved after it.
+// `send`'s result, or false at the timeout; a later one goes to `onLateResult`.
 function sendAheadOfAnswers<Form, Body, Payload>(
   send: (sessionId: string, text: string) => Promise<boolean>,
   session: SessionContext<Form, Body, Payload>,
   message: string,
-  onLateResult: (isQueued: boolean) => void = () => {},
+  onLateResult: (isQueued: boolean) => void,
 ): Promise<boolean> {
   return new Promise((resolve) => {
     let isTimedOut = false;
@@ -952,9 +951,7 @@ function holdAnswersUntil<Form, Body, Payload>(
   session.answersHeld = held;
 }
 
-// The wake carrying the open form's submit message reached a turn: its end,
-// its file, and the last finished form when it is this one, say so.
-function markWakeMessagePosted<Form, Body, Payload>(
+function markSubmitMessagePosted<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   open: OpenForm<Form, Body>,
   end: FormFinish<Body>,
@@ -967,12 +964,32 @@ function markWakeMessagePosted<Form, Body, Payload>(
   }
 }
 
+// A send a turn takes in after the timeout still marks the message posted.
+function sendSubmitMessage<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  open: OpenForm<Form, Body>,
+  end: FormFinish<Body>,
+  send: (sessionId: string, text: string) => Promise<boolean>,
+  text: string,
+): Promise<void> {
+  const onLateResult = (isPosted: boolean) => {
+    if (isPosted) {
+      markSubmitMessagePosted(session, open, end);
+      saveSubmitMessageFields(session, open, end.body, true);
+    }
+  };
+  return sendAheadOfAnswers(send, session, text, onLateResult).then(
+    (isPosted) => {
+      if (isPosted) {
+        markSubmitMessagePosted(session, open, end);
+      }
+      saveSubmitMessageFields(session, open, end.body, isPosted);
+    },
+  );
+}
+
 // The wake for a form no call will return, with the type's submit `message`
-// on the lines after it when there is one. With a message every call's return
-// is held until the wake send settles or times out, and the answers say
-// whether a turn took it in; a send that a turn takes in after the timeout
-// still marks the message posted, for later collects and replays, unless the
-// session has ended. A plain wake holds nothing.
+// after it; only a wake with a message holds every call's return.
 function wakeForFinishedForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   open: OpenForm<Form, Body>,
@@ -987,26 +1004,9 @@ function wakeForFinishedForm<Form, Body, Payload>(
   }
   const sendWake = (sessionId: string, text: string) =>
     session.wake.formFinishedUnheard(sessionId, text);
-  const onLateWake = (isPosted: boolean) => {
-    const isPostedToLiveSession = isPosted && !session.ended;
-    if (isPostedToLiveSession) {
-      markWakeMessagePosted(session, open, end);
-      saveSubmitMessageFields(session, open, end.body, true);
-    }
-  };
   holdAnswersUntil(
     session,
-    sendAheadOfAnswers(
-      sendWake,
-      session,
-      `${wakeLine}\n${message}`,
-      onLateWake,
-    ).then((isPosted) => {
-      if (isPosted) {
-        markWakeMessagePosted(session, open, end);
-      }
-      saveSubmitMessageFields(session, open, end.body, isPosted);
-    }),
+    sendSubmitMessage(session, open, end, sendWake, `${wakeLine}\n${message}`),
   );
 }
 
@@ -1061,9 +1061,7 @@ function endForm<Form, Body, Payload>(
       session.wake.sendBeforeAnswers(sessionId, text);
     holdAnswersUntil(
       session,
-      sendAheadOfAnswers(sendIntoTurn, session, message).then((isQueued) => {
-        end.messagePosted = isQueued;
-        saveSubmitMessageFields(session, open, body, isQueued);
+      sendSubmitMessage(session, open, end, sendIntoTurn, message).then(() => {
         wakeWaiters(open);
       }),
     );
