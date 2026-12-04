@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- A manager adds work to a running worker only through the `amend` route, when the change passes a five-question same-spec test; every other new ask gets a new worker that starts with its spec, and a worker answers unplanned work with a question instead of building it.
+
 ## 1.45.0 — 2026-12-03
 
 ### Added

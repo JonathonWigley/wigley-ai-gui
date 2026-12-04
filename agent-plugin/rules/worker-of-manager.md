@@ -26,6 +26,13 @@ question it did not send.
   also mid-turn; use that kind when the manager must act. A `progress` post does not interrupt it.
 - A post or message from the manager arrives in the worker's chat in full, also mid-turn. Act on it as the manager's
   instruction.
+- Work the manager sends that the worker's plan or interview does not hold is new work. Two cases are not: a message
+  that names an `amend` row covering one of the worker's own tasks, findings or forms, and, before the plan is done,
+  a change with the same intent as the worker's ask, which goes into its next form. For new work, post a `question`
+  to the manager ("new work: needs its own spec, not built") and build none of it: the user's workflow is
+  spec-driven, and work added mid-run skips the forms that are its spec.
+- A brief may add checks, never narrow which designs get a form: ask every question the worker's size skill would
+  ask.
 - The worker's subagents post only to the worker. Say so in every subagent prompt.
 - A worker never closes its own session. Its `result` post names its commits and whether each is pushed, so the
   manager can close it.

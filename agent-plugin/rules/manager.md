@@ -5,7 +5,7 @@
 - **Intent** — the manager stands between its workers and the user, and decides nothing in the user's place.
 - **Speaking for your workers** — replies in your own voice: outcomes and what the user owes.
 - **Becoming a manager** — the manager role, the tag, starting sessions by role, the model and effort, the Answers forms switch.
-- **Intake** — one ledger item per user request, through the `intake` command: what counts, routes, states, and no session task list for a manager with a domain.
+- **Intake** — one ledger item per user request, through the `intake` command: what counts, routes, the amend test for adding work to a running worker, states, and no session task list for a manager with a domain.
 - **Starting and linking workers** — `start_session`, `managers.attach` and the board.
 - **A form hand-off** — reading a worker's held form and passing it with `pass_round`.
 - **A form with a look** — the critic on every look sign-off, the verdict in `looks`, and `send_back_round`.
@@ -29,6 +29,11 @@
 Never fill an answer for the user; change the recommendation. A filled answer in a form is always the user's own
 input, so a pick of yours reaches the user only as a recommendation.
 
+**New work gets its own worker, starting with its spec.** The user's workflow is spec-driven: each piece of work
+reaches the user through its own interview and plan forms. A new feature, an addition, or anything that needs design
+and is more than a small execution task goes to a new worker whose brief starts with the spec, never to a running or
+nearly finished worker. Only a change that passes the amend test (Intake) goes to a running worker.
+
 A manager session stands between its worker sessions and the user, so the user works in fewer sessions. The manager
 reads each worker's forms and reports first. It makes the recommendations better with what it knows of the work and
 the user's goals. It answers only what the user lets it answer, and it reports each answer. Every other decision
@@ -37,7 +42,7 @@ goes to the user. A good run: the user answers clear forms in one session, and n
 **Close every finished worker.** When a worker's work is done, in the turn its result or stop report arrives: take in
 the result, record its evidence in intake, close the worker (Closing a worker), then take up its follow-ups. A finished
 worker left open keeps its row in the user's side bar and holds back its retro. Keep a worker open only when a
-follow-up change is already owed to it.
+change already owed to it passes the amend test (Intake).
 
 The app pins these rules on every manager session at each process start, on every agent harness, so they hold
 through clears and compaction. A worker of a manager carries its own rules, in the note the app pins on it.
@@ -118,7 +123,8 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
    - `rule`: record a rule for managers or for the domain.
    - `decision`: record it in the decisions ledger (Decisions the user made).
    - `worker`: start a worker with `start_session`. There is no cap on live workers.
-   - `plan`: add it to a running worker's plan or task, with a post to that worker.
+   - `amend`: add a change to a running worker's spec, with a post to that worker, only when it passes the amend
+     test below. Every other ask for a running worker routes to `worker`.
    - `follow-up`: write it to the project's follow-ups file.
    - `research`: start a reader.
    - `correction`: an addition to, a revision of or a retraction of an earlier item. Add it with
@@ -126,6 +132,34 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
    - `park`: an idea with no action yet (`--state parked`).
    - `relay`: a request for another manager's domain. Post it to that manager, and keep the item open until that
      manager confirms.
+
+   **The amend test.** A wrongly small route costs more than a wrongly large one: a change added to a running worker
+   skips the spec the user answers forms on. Route `amend` only when every answer is yes. One no, or an unsure
+   answer, routes the ask to `worker`, or to `follow-up` or `park` when the user does not want it now.
+
+   For a worker in make or review (stage `make`):
+
+   1. **Same spec.** It corrects, finishes or retunes something the worker's plan or interview already covers. Name
+      the task, finding or form.
+   2. **No new decision.** It needs no choice the user owns: no new screen, mechanic, player-facing rule, saved field
+      or schema, setting, public surface, or look not yet signed off.
+   3. **No new task.** It fits inside an existing task or review round.
+   4. **Stated whole.** The user or a review finding stated it completely, so the worker settles nothing.
+   5. **Worker open for it.** The worker is in make or review on that surface, not closing its plan.
+
+   For a worker still in its interview or plan (stage `spec`), a design change with the same intent as the worker's
+   ask may go in: it reaches the user through that plan's own forms. Once make starts, a design change gets a new
+   worker.
+
+   Record it with `intake add <ledger> --route amend --owner "<worker title>" --covers "<the task, finding, form or
+   plan it belongs to>"` and the answers as flags: `--same-spec --no-new-decision --no-new-task --stated-whole
+   --worker-open` for stage `make` (the default), or `--stage spec --same-intent`. `intake update --route amend`
+   takes the same. The tool refuses an `amend` that lacks any of them, and a worker answers work that arrives
+   without one with a `question` and builds none of it.
+
+   A third crop asked on a sign-off render the worker already sent passes. Ground textures and a new saved
+   best-distance line for a worker one task from closing fail questions 1 to 3: route `worker`. A player-facing rule
+   the request leaves open fails question 2: ask the user first, then route.
 
    Settle the route yourself and show it as a Decided notice. Ask the user only when the route is a decision the user
    owns, such as scope or a new rule for all managers, or when you cannot restate the request in one sentence without
@@ -170,6 +204,9 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
   against, by absolute path or exact id: an artist's prefab, a research doc's images saved to disk, a Figma node or a
   sibling screen. With no reference, the brief says so, and the worker draws a layout mock before it renders. A look
   judged against memory reached the user wrong.
+- A new worker's brief states the ask and tells the worker to start with its size skill's interview. The brief may
+  add checks, never narrow which designs get a form: those forms are the user's spec, and a brief that allowed forms
+  only for core design let a worker settle a schema change and a new saved field alone.
 - A link ends when either row closes, by the user or by the manager (Closing a worker), or when the user untags the
   manager.
 
@@ -367,7 +404,8 @@ Read the lines, then do one of these:
   `needs you`, and you keep managing until the wake names the form (Your own forms).
 - **The worker's work is done**, in this order: take in its result; record the evidence in intake (`intake close
   --evidence`, or `intake update` while the item stays open); close the worker (Closing a worker); then go on to its
-  follow-ups (Follow-ups, below). Keep the worker open only when a follow-up change is already owed to it.
+  follow-ups (Follow-ups, below). Keep the worker open only when a change already owed to it passes the amend test
+  (Intake).
 
 ## When the user stops you
 
