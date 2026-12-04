@@ -441,6 +441,14 @@ export interface ChatSessions {
   // at once when the row is idle, starting a resting row's process, else one
   // at each idle. A start that throws is logged and leaves them queued.
   release(sessionId: string): Promise<number | null>;
+  // Records `text` as a message the user typed into the row's composer,
+  // dropping the oldest past USER_TYPED_LIMIT, and saves the row. A text blank
+  // after trim records nothing; logs and does nothing for a row chat does not
+  // hold.
+  recordTyped(sessionId: string, text: string): void;
+  // The texts `recordTyped` kept for the row, oldest first, those before a
+  // clear included; [] for a row chat does not hold.
+  userTyped(sessionId: string): readonly string[];
   // Adds an app notice to the session's entries, as harness entries travel.
   notice(sessionId: string, text: string, tone: 'info' | 'error'): void;
   // Returns every queued message not sent now, then interrupts the process;
@@ -641,6 +649,9 @@ export interface ChatSessions {
 // A waiting row's `held` summary when it carries no notice: its text's first
 // line, cut to this many code points.
 export const HELD_SUMMARY_MAX = 60;
+
+// How many of a row's typed texts `userTyped` keeps, the newest.
+export const USER_TYPED_LIMIT = 50;
 
 export const UNATTENDED_REASON =
   'This session runs unattended: nobody answers its permission prompts, so the app denied this tool call. Work without it, and report what it would have done.';
@@ -851,6 +862,9 @@ interface HeldSession {
   // Texts the row's process starts carry after the global ones. Saved with the
   // row, kept across a clear.
   instructions: readonly string[];
+  // The texts the user typed into the row's composer, oldest first, at most
+  // USER_TYPED_LIMIT. Saved with the row, kept across a clear.
+  typed: readonly string[];
   // The plugin the row belongs to, passed to sessions at open; null for none.
   // Saved with the row, kept across a clear.
   owner: string | null;
@@ -1095,6 +1109,7 @@ function adoptedRecordOf(
     role: run.role,
     headless: run.headless,
     instructions: [...run.instructions],
+    typed: [],
     owner: run.owner,
     deliveryHeld: false,
   };
@@ -1280,6 +1295,7 @@ function savedSessionOf(
     role: session.role,
     headless: session.headless,
     instructions: [...session.instructions],
+    typed: [...session.typed],
     owner: session.owner,
     deliveryHeld: session.isDeliveryHeld,
   };
@@ -2758,6 +2774,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       role: string | null;
       headless: boolean;
       instructions: readonly string[];
+      typed: readonly string[];
       owner: string | null;
       recordsRecentFolder: boolean;
       ephemeral: boolean;
@@ -2891,6 +2908,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       headless: opening.headless,
       launchHeadless: opening.launchHeadless,
       instructions: opening.instructions,
+      typed: [...opening.typed],
       owner,
       recordsRecentFolder: opening.recordsRecentFolder,
       ephemeral: opening.ephemeral,
@@ -2982,7 +3000,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // The row's own record replaces any skipped one for its host id, and the row
-  // takes over the active time and messages that record held.
+  // takes over the active time, messages and typed texts that record held.
   function takeOverSkipped(session: HeldSession) {
     const { hostId } = session;
     const records = skippedRecords.filter(
@@ -2993,6 +3011,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     );
     takeSavedActiveTime(session, records);
     takeSavedMessages(session, records);
+    takeSavedTyped(session, records);
+  }
+
+  // Adds the typed texts `records` saved behind the session's own, keeping the
+  // newest USER_TYPED_LIMIT.
+  function takeSavedTyped(
+    session: HeldSession,
+    records: readonly SavedSession[],
+  ) {
+    const savedTyped = records.flatMap((record) => record.typed);
+    session.typed = [...session.typed, ...savedTyped].slice(-USER_TYPED_LIMIT);
   }
 
   // Adds the active time `records` saved to the session's clock.
@@ -3929,6 +3958,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         role: opening.role,
         headless: opening.headless,
         instructions: opening.instructions,
+        typed: [],
         owner: opening.owner,
         recordsRecentFolder: opening.recordsRecentFolder,
         ephemeral: opening.ephemeral,
@@ -4006,6 +4036,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         role: opening.role,
         headless: opening.headless,
         instructions: opening.instructions,
+        typed: [],
         owner: opening.owner,
         recordsRecentFolder: true,
         ephemeral: false,
@@ -5140,6 +5171,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           role: record.role,
           headless: record.headless,
           instructions: record.instructions,
+          typed: record.typed,
           owner: record.owner,
           recordsRecentFolder: true,
           ephemeral: false,
@@ -5174,6 +5206,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       log(`session ${hostSessionId} already open; not restored`);
       takeSavedActiveTime(holder, [record]);
       takeSavedMessages(holder, [record]);
+      takeSavedTyped(holder, [record]);
       return;
     }
     if (record.processId !== null) {
@@ -6071,6 +6104,19 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       holdDeliveries(session);
     },
     release,
+    recordTyped(sessionId, text) {
+      const session = held.get(sessionId);
+      if (session === undefined) {
+        log(`recordTyped for unknown session ${sessionId} ignored`);
+        return;
+      }
+      if (text.trim() === '') {
+        return;
+      }
+      session.typed = [...session.typed, text].slice(-USER_TYPED_LIMIT);
+      save();
+    },
+    userTyped: (sessionId) => held.get(sessionId)?.typed ?? [],
     notice(sessionId, text, tone) {
       const session = held.get(sessionId);
       if (session === undefined) {

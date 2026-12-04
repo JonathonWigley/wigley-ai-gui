@@ -1064,6 +1064,66 @@ describe('chat main part', () => {
     },
   );
 
+  // Breaks if a page send is not recorded, or a message from elsewhere is.
+  it.each<{
+    given: string;
+    act: (chat: ReturnType<typeof startChatPart>) => Promise<unknown>;
+    read: string;
+    expected: string[];
+  }>([
+    {
+      given: "the page's send",
+      act: async (chat) =>
+        chat.invoke('send', 'row-1', { text: 'yes', images: [] }),
+      read: 'row-1',
+      expected: ['yes'],
+    },
+    {
+      given: "the page's sendAllNow",
+      act: async (chat) =>
+        chat.invoke('sendAllNow', 'row-1', { text: 'yes', images: [] }),
+      read: 'row-1',
+      expected: ['yes'],
+    },
+    {
+      given: "the page's sendAllNow with no message",
+      act: async (chat) => chat.invoke('sendAllNow', 'row-1', null),
+      read: 'row-1',
+      expected: [],
+    },
+    {
+      given: "the page's send to the preview",
+      act: async (chat) => {
+        chat.invoke('openPreview');
+        return chat.invoke('send', 'row-2', { text: 'yes', images: [] });
+      },
+      read: 'row-2',
+      expected: [],
+    },
+    {
+      given: 'the send export marked byUser',
+      act: (chat) =>
+        chat.exports.send('row-1', { text: 'yes', images: [], byUser: true }),
+      read: 'row-1',
+      expected: [],
+    },
+  ])(
+    'userTyped_RecordsOnlyThePageSends: $given',
+    async ({ act, read, expected }) => {
+      const chat = startChatPart();
+      await chat.invoke('start', {
+        projectDir: '/p',
+        harness: 'claude',
+        profile: 'work',
+        role: null,
+      });
+
+      await act(chat);
+
+      expect(chat.exports.userTyped(read)).toEqual(expected);
+    },
+  );
+
   // Breaks if a held row lets another plugin's message through, holds the
   // user's own words, or loses a waiting message at release.
   it.each<{

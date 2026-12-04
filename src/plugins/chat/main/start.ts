@@ -519,9 +519,11 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       chat.setArchived(hostSessionId, archived),
     );
     api.channel.handle('resume', (request) => chat.resume(request));
-    // The page sends the user's own words, which a delivery hold lets pass.
+    // The page sends the user's own words, which a delivery hold lets pass and
+    // `userTyped` keeps.
     api.channel.handle('send', async (sessionId, message) => {
       if (!ignoredInPreview('send', sessionId)) {
+        chat.recordTyped(sessionId, message.text);
         await chat.send(sessionId, { ...message, byUser: true });
       }
     });
@@ -572,6 +574,9 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
     });
     api.channel.handle('sendAllNow', async (sessionId, message) => {
       if (!ignoredInPreview('sendAllNow', sessionId)) {
+        if (message !== null) {
+          chat.recordTyped(sessionId, message.text);
+        }
         await chat.sendAllNow(
           sessionId,
           message === null ? null : { ...message, byUser: true },
@@ -784,6 +789,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         chat.hold(sessionId);
       },
       release: (sessionId) => chat.release(sessionId),
+      userTyped: (sessionId) => chat.userTyped(sessionId),
       pickControl: (sessionId, controlId, value) =>
         chat.pickControl(sessionId, controlId, value),
       clear: async (sessionId) => {

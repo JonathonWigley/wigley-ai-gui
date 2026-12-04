@@ -976,6 +976,11 @@ export interface ChatMainExports {
   // the row's own turn does not wait on it. Resolves null, doing nothing, for
   // a row not held.
   release(sessionId: string): Promise<number | null>;
+  // The messages the user typed into the row's composer, oldest first, the
+  // newest USER_TYPED_LIMIT kept and saved with the row, those before a `/clear`
+  // included; [] for a row chat does not hold. Messages other plugins send,
+  // `byUser` ones included, are not in it.
+  userTyped(sessionId: string): readonly string[];
   // Sets a control of a session chat holds as the user's pick in the chat picker does. A row whose process runs:
   // as the channel's setControl, its throws included, and the pick is the user's once a controls report holds it.
   // A row with no running process: sets the control's value in chat.controls and keeps the value as a confirmed

@@ -84,6 +84,7 @@ import {
   HOST_LIST_RETRY_MS,
   PERMISSION_CANCELLED_REASON,
   UNATTENDED_REASON,
+  USER_TYPED_LIMIT,
 } from './chat-sessions';
 import type {
   OpenSessions,
@@ -331,6 +332,7 @@ function record(
     role: null,
     headless: false,
     instructions: [],
+    typed: [],
     owner: null,
     deliveryHeld: false,
     ...fields,
@@ -4753,6 +4755,7 @@ describe('createChatSessions saved sessions', () => {
         role: 'worker',
         headless: false,
         instructions: [],
+        typed: [],
         owner: null,
         deliveryHeld: false,
       },
@@ -6390,6 +6393,7 @@ describe('createChatSessions clear', () => {
           role: 'worker',
           headless: false,
           instructions: [],
+          typed: [],
           owner: null,
           deliveryHeld: false,
         },
@@ -8739,7 +8743,7 @@ describe('createChatSessions stopAll', () => {
   it.each([
     {
       given: 'stopAll then the exit',
-      act: async (test: Awaited<ReturnType<typeof started>>) => {
+      act: async (test) => {
         test.chat.stopAll();
         await flush();
       },
@@ -8747,7 +8751,7 @@ describe('createChatSessions stopAll', () => {
     },
     {
       given: "the row's next start after stopAll",
-      act: async (test: Awaited<ReturnType<typeof started>>) => {
+      act: async (test) => {
         test.chat.stopAll();
         await flush();
         await test.chat.send(ROW_ID, { text: 'go on', images: [] });
@@ -8757,7 +8761,7 @@ describe('createChatSessions stopAll', () => {
     },
     {
       given: 'a crash exit',
-      act: async (test: Awaited<ReturnType<typeof started>>) => {
+      act: async (test) => {
         test.process.events.ended({ code: 1, error: 'crashed' });
         await flush();
       },
@@ -14056,4 +14060,95 @@ describe('createChatSessions delivery hold', () => {
       written: [true, true],
     });
   });
+});
+
+describe('createChatSessions typed texts', () => {
+  const pastTheLimit = Array.from(
+    { length: USER_TYPED_LIMIT + 1 },
+    (_, index) => `typed ${index + 1}`,
+  );
+
+  // Breaks if the list keeps one past the limit or drops the newest, records a
+  // blank text, loses its texts at a clear, a save and restore or a merge of a
+  // second saved record, or records for a row chat does not hold.
+  it.each<{
+    given: string;
+    act: (test: Awaited<ReturnType<typeof started>>) => Promise<unknown>;
+    expected: string[];
+  }>([
+    {
+      given: 'one past the limit',
+      act: async (test) => {
+        for (const text of pastTheLimit) {
+          test.chat.recordTyped(ROW_ID, text);
+        }
+        return test.chat.userTyped(ROW_ID);
+      },
+      expected: pastTheLimit.slice(1),
+    },
+    {
+      given: 'blank texts',
+      act: async (test) => {
+        for (const text of ['first', '', '  ', 'second']) {
+          test.chat.recordTyped(ROW_ID, text);
+        }
+        return test.chat.userTyped(ROW_ID);
+      },
+      expected: ['first', 'second'],
+    },
+    {
+      given: 'a clear of the row',
+      act: async (test) => {
+        test.chat.recordTyped(ROW_ID, 'yes');
+        await test.chat.clear(ROW_ID);
+        await flush();
+        return test.chat.userTyped(ROW_ID);
+      },
+      expected: ['yes'],
+    },
+    {
+      given: 'a save and restore of the row',
+      act: async (test) => {
+        test.chat.recordTyped(ROW_ID, 'yes');
+        const next = setUp();
+        next.chat.restore(test.saved.last() ?? NOTHING_SAVED, []);
+        return next.chat.userTyped(next.chat.sessions()[0].sessionId);
+      },
+      expected: ['yes'],
+    },
+    {
+      given: 'a second saved record of the row',
+      act: async () => {
+        const next = setUp();
+        next.chat.restore(
+          {
+            sessions: [
+              record('host-a', { typed: ['first'] }),
+              record('host-a', { typed: ['second'] }),
+            ],
+            selectedHostSessionId: null,
+          },
+          [],
+        );
+        return next.chat.userTyped(next.chat.sessions()[0].sessionId);
+      },
+      expected: ['first', 'second'],
+    },
+    {
+      given: 'a row chat does not hold',
+      act: async (test) => {
+        test.chat.recordTyped('row-missing', 'yes');
+        return test.chat.userTyped('row-missing');
+      },
+      expected: [],
+    },
+  ])(
+    'userTyped_KeepsTheNewestTypedTexts: $given',
+    async ({ act, expected }) => {
+      const test = await started();
+      test.chat.restore(NOTHING_SAVED, []);
+
+      expect(await act(test)).toEqual(expected);
+    },
+  );
 });
