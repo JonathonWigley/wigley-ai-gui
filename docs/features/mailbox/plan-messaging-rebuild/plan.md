@@ -255,10 +255,11 @@ Critical path: 04 → 05 → 06 → 10 → 09 → 12 → 16 → 17
 
 ## Run log
 
-Review base: <sha, written by wigley:make at preflight>
+Review base: 1b1040461
 
 ### Groups
 ### Contract changes
 ### Rulings
+- ai repo review base f0f098447 (messaging-rebuild rebased onto ai main 814beaadb at preflight; ai main = origin/main) — the plan's ai-side tasks diff against it — none · main agent
 ### Review rounds
 ### Test gate

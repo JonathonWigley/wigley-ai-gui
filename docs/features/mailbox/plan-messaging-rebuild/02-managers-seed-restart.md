@@ -1,6 +1,6 @@
 # 02 — managers.seed survives a restart
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · adds a saved file to a drive fixture and reads it back across an app restart (save data)
 Wave: 1 · Depends on: none

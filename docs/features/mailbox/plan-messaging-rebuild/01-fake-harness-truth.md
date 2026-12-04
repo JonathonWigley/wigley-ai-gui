@@ -1,6 +1,6 @@
 # 01 — Fake harness tells the truth about delivery and ids
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: deep · crosses chat's host-id lifecycle and its async `hostSessionIdSettled` waiters
 Wave: 1 · Depends on: none

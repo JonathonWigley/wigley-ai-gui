@@ -1,6 +1,6 @@
 # 04 — Mailbox model, store and policy
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: deep · adds the mailbox contract, the `Transport` seam and the store interface that 05, 20, 06–10, 13 and 14 consume, and a new on-disk format with a crash-safe id allocator and one serial write queue
 Wave: 1 · Depends on: none

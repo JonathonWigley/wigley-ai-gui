@@ -106,14 +106,14 @@ describe('the agent plugin folder', () => {
     {
       event: 'PreToolUse',
       matcher: 'Edit|Write|MultiEdit|NotebookEdit|Bash',
-      script: 'scripts/chatroom/hook.py',
+      script: 'scripts/board/hook.py',
       mode: 'pre',
       timeout: 5,
     },
     {
       event: 'PostToolUse',
       matcher: 'Edit|Write|MultiEdit|NotebookEdit',
-      script: 'scripts/chatroom/hook.py',
+      script: 'scripts/board/hook.py',
       mode: 'post',
       timeout: 5,
     },

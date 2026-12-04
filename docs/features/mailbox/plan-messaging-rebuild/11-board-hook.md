@@ -1,6 +1,6 @@
 # 11 — Board hook in the agent plugin
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · follows `agent-plugin/scripts/chatroom/hook.py` line for line under new names; adds nothing another task consumes
 Wave: 1 · Depends on: none (it imports no app code: the hook names are strings pinned in plan.md, and its tests pin `hooks.json` and the Python script only; the app ships the whole plan in one install, so the hook never runs against a build without the board's handlers)

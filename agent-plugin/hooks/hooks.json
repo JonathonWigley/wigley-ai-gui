@@ -1,5 +1,5 @@
 {
-  "description": "Auri hooks: the chatroom's edit and commit warnings, the task-list edit gate, its refusal of a subagent's task-list writes, its turn-end and compaction reminders, AskUserQuestion sent to a form, look checks on a form's images, and steering for what a compaction summary keeps",
+  "description": "Auri hooks: the board's edit and commit warnings, the task-list edit gate, its refusal of a subagent's task-list writes, its turn-end and compaction reminders, AskUserQuestion sent to a form, look checks on a form's images, and steering for what a compaction summary keeps",
   "hooks": {
     "PreToolUse": [
       {
@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/chatroom/hook.py\" pre || true",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/board/hook.py\" pre || true",
             "timeout": 5
           }
         ]
@@ -59,7 +59,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/chatroom/hook.py\" post || true",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/board/hook.py\" post || true",
             "timeout": 5
           }
         ]

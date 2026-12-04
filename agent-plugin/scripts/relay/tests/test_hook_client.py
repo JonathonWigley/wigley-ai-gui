@@ -60,12 +60,12 @@ class SessionHelloTests(unittest.TestCase):
         hook_input = {"session_id": "session-1", "cwd": "/w/sub"}
         rows = [
             ("app session", {"WIGLEY_SESSION_ROW": "row-7", "CLAUDE_PROJECT_DIR": "/w"},
-             {**HELLO, "hook": "chatroom.pre"}),
-            ("no row, no project dir", {}, {**HELLO, "hook": "chatroom.pre", "row_id": None, "project_dir": "/w/sub"}),
+             {**HELLO, "hook": "board.pre"}),
+            ("no row, no project dir", {}, {**HELLO, "hook": "board.pre", "row_id": None, "project_dir": "/w/sub"}),
         ]
         for name, env, expected in rows:
             with self.subTest(name):
-                self.assertEqual(hook_client.session_hello("chatroom.pre", hook_input, env), expected)
+                self.assertEqual(hook_client.session_hello("board.pre", hook_input, env), expected)
         self.assertEqual(HELLO["protocol"], endpoint.HOOK_PROTOCOL)
 
 

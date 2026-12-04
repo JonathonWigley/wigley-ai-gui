@@ -20,10 +20,10 @@ from fake_hook_app import FakeHookApp  # noqa: E402
 TEST_DEADLINE_SECONDS = 0.5
 DEADLINE_MARGIN_SECONDS = 0.4
 
-TEXT = ("Chatroom: src/a.ts is claimed by Shop Revamp (refactor; 12 min left) — ask them in the room before you "
-        "change it.")
+TEXT = ("Board: src/a.ts is claimed by \"Shop Revamp\" (refactor; 12 min left) — ask them with send_message before "
+        "you change it.")
 HELLO = {"protocol": 2, "session_id": "session-1", "project_dir": "/w", "harness": "claude", "config_dir": None,
-         "row_id": "row-7", "hook": "chatroom.pre"}
+         "row_id": "row-7", "hook": "board.pre"}
 APP_BEHAVIOUR = {
     "text": ("answer", {"ok": True, "reply": {"text": TEXT}}),
     "refuse": ("answer", {"ok": False, "error": "no live session"}),
@@ -230,8 +230,19 @@ class MainTests(HookTestCase):
                 self.assertLess(time.monotonic() - started, TEST_DEADLINE_SECONDS + DEADLINE_MARGIN_SECONDS)
                 hello, request = app.next_received()
                 self.assertEqual((hello["protocol"], hello["hook"], hello["row_id"], hello["session_id"]),
-                                 (2, "chatroom.pre", "row-7", "session-1"))
+                                 (2, "board.pre", "row-7", "session-1"))
                 self.assertEqual(request, {"tool": "edit", "paths": ["/w/src/a.ts"], "agentId": None, "cwd": "/w"})
+
+    def test_hook_names(self):
+        env = {"WIGLEY_AI_GUI_ENDPOINT_DIR": str(self.dir), "WIGLEY_SESSION_ROW": "row-7"}
+        for event, name in [("pre", "board.pre"), ("post", "board.post")]:
+            with self.subTest(event), mock.patch.object(hook, "HOOK_DEADLINE_SECONDS", TEST_DEADLINE_SECONDS):
+                channel, app = self.start_app("text")
+                self.write_endpoint(channel)
+                with mock.patch("sys.stderr", io.StringIO()):
+                    hook.main([event], io.StringIO(json.dumps(self.EDIT_INPUT)), io.StringIO(), env)
+                hello, _ = app.next_received()
+                self.assertEqual(hello["hook"], name)
 
     def test_main_never_fails(self):
         def raising_runner(deadline):
