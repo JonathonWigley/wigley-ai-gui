@@ -34,11 +34,11 @@ export function openDeadlines(
     if (!('agent' in message.from)) {
       continue;
     }
-    const isOpenQuestion =
+    if (
       message.kind === 'question' &&
       message.answerBy !== null &&
-      !closed.has(message.id);
-    if (isOpenQuestion) {
+      !closed.has(message.id)
+    ) {
       deadlines.push({
         questionId: message.id,
         due: message.at + message.answerBy * 60_000,
