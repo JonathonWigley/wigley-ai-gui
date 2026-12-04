@@ -8,7 +8,7 @@ Plan: [plan.md](plan.md)
 
 `managers.seed` closes what the last seed made before it seeds again, but it remembers that only in closure memory
 (`let held = emptyHeld()` in `addDriveActions`, `src/plugins/managers/main/drive-actions.ts` ~91), so after an app
-restart the earlier seed's rows stay open and `closeHeld` has nothing to close (follow-up `followups.md` ~991-996).
+restart the earlier seed's rows stay open and `closeHeld` has nothing to close.
 
 Files:
 - create `src/plugins/managers/main/seed-store.ts`
@@ -17,8 +17,6 @@ Files:
 - test `src/plugins/managers/main/seed-store.test.ts`
 - test `src/plugins/managers/main/drive-actions.test.ts`
 
-Bookkeeping: remove the "`managers.seed` after an app restart collides on fake host ids" item from
-`docs/features/followups.md`
 
 Consumes:  none
 Produces:
@@ -43,7 +41,7 @@ Decisions:
 - **A file it cannot read** (not JSON, or not the shape) loads as the empty record, logged as
   `seed.json unreadable; the next seed closes nothing from earlier runs`. It is the drive fixture's own scratch, not
   the user's state, so the next save overwrites it.
-- `start.ts` passes `seeds: createSeedStore(api.data, services.log)` in the `addDriveActions` call (~1096), and the
+- `start.ts` passes `seeds: createSeedStore(api.data, services.log)` in the `addDriveActions` call (~1080), and the
   part's `dispose` awaits `seeds.settled()` after `driveActions?.dispose()`.
 
 GIVEN a seed made in one app run WHEN the app restarts and `managers.seed` runs THEN the earlier manager and worker

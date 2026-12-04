@@ -7,8 +7,7 @@ Plan: [plan.md](plan.md)
 
 `wigley:make` walks this task once, in its live session, after the test gate. Every check runs on the dev build
 from the app worktree: drive runs (`npm run drive`, the `drive` skill) over the fake agent harness unless a check
-says a real Claude session, and filtered self-tests. No check touches the installed stable app or its data, apart
-from the closing step's scheduled-task edit.
+says a real Claude session, and filtered self-tests. No check touches the installed stable app or its data.
 
 Files: none (checks only; a check that fails becomes a fix group under `wigley:make`).
 
@@ -79,16 +78,22 @@ Chatroom gone (12):
     data folder and leftover `chatroom.*` settings, shows no Chatroom mode, and `<Leader>kc` does nothing.
 27. Expected — `npm run selftest -- --plugin factory` passes with the new notes sample.
 
+Retro across the repos (13, 14, 18):
+28. Low-confidence (two repos meet only here) — close a dev-build session that sent and got mail, read its
+    `requests/<host id>.json`, run `digest.py --request <that file>` from the `ai` worktree: the digest has a
+    `## Messages` section with the envelope lines and recipient titles.
+
 ## Closing step
 
-- Update the scheduled task "Manager facts audit" so its prompt sends with `send_message` (kind `note`) where it
-  says `chatroom_post`: read it with `list_scheduled_tasks`, then `update_scheduled_task`. It goes live with the
-  app install.
+- The scheduled task "Manager facts audit" names `chatroom_post`, and a saved edit goes live at once, before the
+  install that brings `send_message`. So this task does not edit it: read it with `list_scheduled_tasks` and put the
+  new prompt text (`send_message`, kind `note`, where it says `chatroom_post`) in the run's result, for the manager
+  to apply with `update_scheduled_task` right after the user installs the app.
 - The old chatroom data folders (`~/Library/Application Support/wigley-ai-gui/plugins/chatroom/` and the
   `wigley-ai-gui-dev` one) stay: deleting them is 12's per-run ask, never part of this task.
 
 Done when: both looks are signed off, every check above passed or became a fix group that then passed, and the
-scheduled task's prompt names `send_message`.
+result carries the scheduled task's new prompt text.
 
 ## Proof
 

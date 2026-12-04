@@ -12,11 +12,10 @@ Files:
 - modify `src/shared/fake-agent-harness.ts`
 - modify `src/main/main.ts`
 - modify `src/plugins/chat/main/chat-sessions.ts`
+- modify `src/plugins/chat/main/selftest-script.ts` (~322: `HOST_ID` becomes `fake-session-([0-9a-f]+-)?[0-9]+`, since
+  the composition root's `fakeAgents` passes a run tag; grep the other drive and self-test scripts for the old shape)
 - test `src/shared/fake-agent-harness.test.ts`
 - test `src/plugins/chat/main/chat-sessions.test.ts`
-
-Bookkeeping: remove from `docs/features/followups.md` the items "The fake harness reports a delivered message as not
-delivered", "The fake harness reuses session ids after a restart" and "A second `chat.start` hangs the drive run"
 
 Consumes:  none
 Produces:
@@ -65,7 +64,9 @@ Tests:
   the catch returns without settling the waiters; arranges a second row whose process reports the first row's host
   id, asserts the rejection text names that id and the row's `hostSessionId` is unchanged.
 
-Done when: `npm run typecheck`, `npm run lint` pass; the test gate runs the tests above. The drive checks (a second
+Done when: `npm run typecheck`, `npm run lint` pass; the test gate runs the tests above plus every test that builds
+the fake harness (`grep -rl "createFakeAgentHarness\|fakeAgents" src`), since `sent` then `received` changes when a
+hand-off settles for each of them. The drive checks (a second
 `chat.start` after a `restart`; a form hand-off sent once under the fake) are in `17-final-verification.md`.
 
 Commit:    one commit for the group

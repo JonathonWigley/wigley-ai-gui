@@ -42,9 +42,11 @@ pushed after that install, because its rules name tools only the new build has.
 
 Each was run at plan time (2026-12-04); `wigley:make` re-runs them at preflight.
 
-- App: `messaging-rebuild` is one docs commit (`e0d819722`) on `576228532` (auri 1.48.0, local `main` = `origin/main`):
+- App: `messaging-rebuild` is the docs commit (`e0d819722`) and the plan's own commits on `576228532` (auri 1.48.0,
+  local `main` = `origin/main`):
   `git -C /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-messaging-rebuild log --oneline 576228532..messaging-rebuild`
-  prints one line, and `git -C /Users/jonathonwigley/Documents/wigley-ai-gui rev-parse --short main origin/main` prints `576228532` twice.
+  prints only docs and plan commits, and `git -C /Users/jonathonwigley/Documents/wigley-ai-gui rev-parse --short main` and
+  `git -C /Users/jonathonwigley/Documents/wigley-ai-gui rev-parse --short origin/main` each print `576228532`.
   A newer `origin/main` is rebased onto at preflight.
 - `ai`: `messaging-rebuild` is one docs commit (`1047bc4a9`) on local `main` `1ff71a67d`, which is seven retro commits ahead of
   `origin/main` (retro runs add more during the build; rebase onto local `main` at preflight):
@@ -144,7 +146,7 @@ Shared names, signatures and types used by more than one task. Paths are relativ
     - `review-reminder` `{ rounds: readonly { roundId: string; workerRowId: string; heading: string }[] }`
     - `role-changed` `{ role: string | null; isManager: boolean }`
     - `link-changed` `{ managerRowId: string | null; managerTitle: string }`
-    - `build-finished` `{ stage: 'failing' | 'ended' | 'set-ended'; backendId: string; gameId: string; setRunId: string | null; builds: readonly { buildId: string; result: 'success' | 'failure' | 'cancelled' | null }[] }` (08; keys `build:<backendId>/<buildId>:<stage>` and `set:<setRunId>:ended`)
+    - `build-finished` `{ stage: 'failing' | 'ended' | 'set-ended'; backendId: string; gameId: string; setRunId: string | null; builds: readonly { buildId: string; result: 'success' | 'failure' | 'cancelled' | null }[] }` (08; keys `build:<backendId>/<buildId>:<sessionId>:<stage>` and `set:<setRunId>:<sessionId>:ended`)
     - `question-unanswered` `{ questionId: number; onNoAnswer: string | null }` (05)
     - `claim-conflict` `{ rowIds: readonly [string, string]; target: string }` (19)
     (each record also carries `kind`)

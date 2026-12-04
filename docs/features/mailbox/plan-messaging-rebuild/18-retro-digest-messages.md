@@ -28,7 +28,7 @@ Produces: nothing another task uses.
 Decisions:
 - `_chatroom_section` becomes `_messages_section(messages, since_at, until_at) -> list`, `CHATROOM_CHARS` becomes
   `MESSAGE_CHARS` (600, unchanged), and the heading is `\n## Messages\n` — the section name `skills/retro/SKILL.md`
-  and `criteria.md` already name (committed ahead in `713a0a906`).
+  and `criteria.md` already name (committed ahead in `1047bc4a9`).
 - Each line opens on the message's envelope, as the retro skill describes it: `- [#<id> <kind> from "<from>" at
   HH:MM] → <to joined by ", "> · <body>`, the clock in UTC from `at`; an app sender is written `from app:<plugin>`
   without quotes (the `from` value already carries `app:`); a copy is `[#<id> <kind> copy from "<from>" to
@@ -40,7 +40,7 @@ Decisions:
 - `digest.py`'s module docstring (the request paragraph), `digest()`'s docstring and the `--request` help text say
   "messages" where they say "chatroom messages" or "## Chatroom".
 - **The wigley plugin's one version bump sits here.** This is the plan's last task that changes the wigley plugin
-  (the skill and rule commit `713a0a906`, 14 and this task), and the series is pushed together, so this commit bumps
+  (the skill and rule commit `1047bc4a9`, 14 and this task), and the series is pushed together, so this commit bumps
   `version` in both manifests once (wigley-ai-marketplace `AGENTS.md` § Changing a plugin): MINOR, measured against
   origin's version (3.18.1 at plan time, so 3.19.0), since the skills and scripts gain the mailbox and board and drop
   the chatroom. 14 bumps nothing.

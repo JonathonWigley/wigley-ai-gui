@@ -2,8 +2,8 @@
 
 Status: not started
 Type: Task
-Rung: hard · adds the mailbox's page half, a new layout contract, a look the user signs off, and the main-side reply keeper the section reads
-Wave: 5 · Depends on: 05, 21 (the Worker chat it replaces goes there first), 10
+Rung: deep · rests on low-confidence claims (the reply keeper against chat's `turnFinished`, redraws on receipts mid-turn) and a per-row in-memory lifecycle; adds the mailbox's page half, a new layout contract and a look the user signs off
+Wave: 5 · Depends on: 05, 21 (the Worker chat it replaces goes there first), 10, 20 (both edit `src/plugins/mailbox/main/start.ts`)
 Plan: [plan.md](plan.md)
 
 Files:
@@ -15,7 +15,8 @@ Files:
 - create `src/plugins/mailbox/layouts/layout.d.ts`
 - create `src/plugins/mailbox/layouts/default/layout.js`
 - create `src/plugins/mailbox/layouts/default/layout.css`
-- create `docs/features/mailbox/messages-section-mock.html` (the look target below)
+- modify `README.md` (the mailbox row of the Settings table adds the setting mailbox.layout, which the README coverage test requires)
+- modify `docs/features/mailbox/design.md` (§ Guards' Settings line adds the setting mailbox.layout)
 - modify `src/plugins/mailbox/manifest.ts`
 - modify `src/plugins/mailbox/main/start.ts`
 - modify `src/plugins/page.ts`
@@ -27,7 +28,7 @@ Files:
 - test `src/shared/clock-text.test.ts`
 
 Consumes:
-- `mailboxViewsSlot` (id `mailbox.views`, keyed by row id, published by main) with `MailView = { mail: readonly RowMail[]; held: number | null }`
+- `mailboxViewsSlot` (id `mailbox.views`, keyed by row id, published by main) with `MailView = { mail: readonly RowMail[]; held: number | null; replies: Record<string, string> }`
   per row ← 04/05 (plan.md § File Structure): the row's newest 200 messages it sent, got or was copied, a manager's
   workers' traffic included, oldest first, bodies whole, each with all its receipts
 - `RowMail = { message: MailMessage; receipts: readonly Receipt[] }`, `MailMessage` (with `toTitles`, `copies`),
@@ -49,7 +50,7 @@ Produces:
   `CompleteLayout`, `MessagesInput`, `MessageItem`, `MessagesKit`, `MailboxPart`
 - `dayText(at: number, now: number): string` exported from `src/shared/clock-text.ts` (the rule of
   `managers/page/worker-chat-model.ts` `dayText`, copied: 21 deletes that file)
-- `MailView.replies: Readonly<Record<string, string>>` — see Reply keeper; a field added to the pinned `MailView`
+- `MailView.replies` filled (see Reply keeper); the field is declared by 04 and published empty by 05
 - mailbox page commands `mailbox.toggleMessage`, `mailbox.showAllMessages`; setting `mailbox.layout`
 - `mailboxPagePart` in `src/plugins/mailbox/page/start.ts`, listed in `src/plugins/page.ts`
 
@@ -101,8 +102,7 @@ note, never a log fact). `MailView.replies` maps a message id (as a string key, 
 
 ## Look target
 
-`docs/features/mailbox/messages-section-mock.html` (drafted at
-`/private/tmp/claude-502/-Users-jonathonwigley-Documents-ai/2cf02f27-7c5d-49bf-be10-e241186f319d/scratchpad/messages-section-mock.html`):
+`docs/features/mailbox/messages-section-mock.html` (committed ahead; read only, never overwritten):
 the Worker chat's look (`managers/layouts/default/layout.css` ~179-300 at the plan's base: day lines, the accent
 divider, the head line, the card-bordered bubble at 88% width, the set-in reply) with the session's own sends added on
 the right in an accent-tint bubble, `<sender> → <recipient>` heads for copies, dim events, and an opened bubble with

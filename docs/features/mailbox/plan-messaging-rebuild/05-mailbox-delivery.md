@@ -62,8 +62,9 @@ Decisions:
   activity (`working`, `waiting`) to `in-turn`.
 - **Delivery rules** (`delivery.ts`), per row, one delivery in flight at a time (a `createSerialQueue` per row); owed
   mail is kept in send order; a batch is every owed item of the row not in flight:
-  - held row, or a row with no transport: nothing goes out; `read_messages` (20) takes owed mail through `read`, which
-    writes `read` receipts.
+  - held row, or a row with no transport: nothing goes out. `read_messages` (20) takes owed mail through `read`, which
+    writes `read` receipts; `read` returns items only for a row with no transport that is not held, and nothing for a
+    held row (the stop hold stands) or a row the app delivers to (an item in flight is never read twice).
   - an owed `interrupt` item: `in-turn` → `deliver(row, batch, 'into-turn')`; taken → `delivered` with the turn; not
     taken → `start-turn` at once when the row is idle by then, else it waits for the turn's idle end. `idle` or
     `resting` → `deliver(row, batch, 'start-turn')` (chat starts a resting row's process). `user-stopped` → nothing
@@ -74,7 +75,9 @@ Decisions:
   - at `onTurnEnd(row, 'idle')`: when an `interrupt` item is owed, the whole batch goes `start-turn`. At `'rested'`
     (the process ended): nothing restarts the row; owed mail waits for the next interrupt send to it or its next turn.
   - a batch not taken (`{ taken: false }`, a lead `returned()`, or a thrown `deliver`, logged) goes back to the front of
-    the row's owed mail with one `returned` receipt per item.
+    the row's owed mail with one `returned` receipt per item. It is not retried at once (an agent that drops every
+    message would loop): it waits for the row's next trigger, a later send to it, its idle turn end, `release`, or
+    `kick` at start.
   - `sessions.ended` for a row drops its owed mail (`dropped`, reason `closed`) and ends its hold.
 - **Turn numbers.** `into-turn`: the row's latest `turnStarted.turn` the adapter heard. `start-turn`: the turn
   `sendForReview` resolves with; null means not taken. `lead`: the adapter notes the row's latest turn when chat reads
@@ -100,8 +103,15 @@ Decisions:
   for a `record` message with no receipt; then `kick()` every row with owed mail, so an `interrupt` owed to a restored
   resting row starts its process. Retention runs once at start, after the rebuild, and every 24 hours by
   `services.timers`, with `owedDays` the `dayOf` of every message owed to a row in `sessions.rows`.
+- **Title rule.** `titleOf(row)` is `editableTitle(titles)`, else `sessions.label`, else `session <rowId>` (the rule
+  of the chatroom's `roster.ts` `mainName`): the one title every `toTitles`, envelope and 20's recipient resolution
+  uses.
+- **Store failures in `send`.** A rejected `nextId` or `appendMessage` returns `{ ok: false, refusal: 'not stored:
+  <error>' }`, logged, and nothing is delivered; a rejected receipt append is logged and delivery goes on (a message
+  with no receipt is owed at the next start).
 - **`question-unanswered`** (`app-events.ts`): at start and after every send, the open deadlines (`openDeadlines`)
-  are rescheduled on one timer for the earliest `due`; when one passes, the service sends `{ from: { app: 'mailbox' },
+  are rescheduled on one timer for the earliest `due`, its delay capped at 24 hours (a timer past 2^31−1 ms fires at
+  once): a capped timer only reschedules; when one passes, the service sends `{ from: { app: 'mailbox' },
   kind: 'question-unanswered', to: deadline.to, body: 'No answer to #<id> by its deadline. You said you would: <onNoAnswer>' (the second sentence left out when `onNoAnswer` is null), data: { kind, questionId, onNoAnswer } }`.
   Sent events are in the log, so a restart never sends one twice.
 - **`claim-conflict`** is not the mailbox's: the board sends it through `send` as `app:board` (19), and the mailbox
@@ -131,14 +141,17 @@ GIVEN a batch the turn drops WHEN `deliver` resolves `{ taken: false }` THEN eac
 GIVEN a question between two workers of one manager with `answerBy` 5 and no answer WHEN 5 minutes pass THEN one `question-unanswered` goes to the asker and the manager, and a restart sends none again
 
 Tests (vitest, fake timers for every wait, tables where a rule has cases):
-- `delivery.test.ts` — `describe('createDeliveryQueue')` over a fake `Transport` built in the test whose `stateOf` and `deliver` the test sets: one table of state × delivery class → the transport call made (`into-turn`, `start-turn`, none) and the receipts written: `in-turn`/`idle`/`resting`/`user-stopped`/no transport/held × `interrupt`/`next-turn`. Separate `it`s: an into-turn not taken while the row turned idle goes `start-turn`; a returned batch goes to the front; batching in send order across three sends during one in-flight delivery (a deferred promise holds the first); `release` counts and delivers; `onTurnEnd('rested')` starts nothing; `drop` on `sessions.ended`. Break: a next-turn item that starts a turn, a lost returned item, two deliveries in flight for one row.
-- `mailbox-service.test.ts` — over `createMemoryMailStore()` and fake clock: the send pipeline in one table (agent refused by a reporting line, by a guard, an unknown `replyTo`, a `key` retry returning the first id, an app sender to a worker of another manager passing unchecked); a worker-to-peer send writes the message with `copies` and a `queued` copy receipt; a `progress` gets `recorded`; a send to a closed row gets `dropped`; the `receipts` promise table: `delivered` settles it, a `returned` then `delivered` settles it once with the `delivered` receipt, a copy still `queued` keeps it pending; an app sender's repeated `key` returns the first id; `latestFrom` (a row's main agent, own subagents, `max`, nothing marked read); `messagesOf` respects `until`.
+- `delivery.test.ts` — `describe('createDeliveryQueue')` over a fake `Transport` built in the test whose `stateOf` and `deliver` the test sets: one table of state × delivery class → the transport call made (`into-turn`, `start-turn`, none) and the receipts written: `in-turn`/`idle`/`resting`/`user-stopped`/no transport/held × `interrupt`/`next-turn`. Separate `it`s: an into-turn not taken while the row turned idle goes `start-turn`; a returned batch goes to the front; an idle row whose `start-turn` was not taken, with nothing else happening, has the
+transport called once; `read` on a held row and on a row with a transport returns nothing; batching in send order across three sends during one in-flight delivery (a deferred promise holds the first); `release` counts and delivers; `onTurnEnd('rested')` starts nothing; `drop` on `sessions.ended`. Break: a next-turn item that starts a turn, a lost returned item, two deliveries in flight for one row.
+- `mailbox-service.test.ts` — over `createMemoryMailStore()` and fake clock: the send pipeline in one table (agent refused by a reporting line, by a guard, an unknown `replyTo`, a rejected `appendMessage` returning
+`not stored: …` with nothing owed, a `key` retry returning the first id, an app sender to a worker of another manager passing unchecked); a worker-to-peer send writes the message with `copies` and a `queued` copy receipt; a `progress` gets `recorded`; a send to a closed row gets `dropped`; the `receipts` promise table: `delivered` settles it, a `returned` then `delivered` settles it once with the `delivered` receipt, a copy still `queued` keeps it pending; an app sender's repeated `key` returns the first id; `latestFrom` (a row's main agent, own subagents, `max`, nothing marked read); `messagesOf` respects `until`.
 - `chat-transport.test.ts` — over a fake of the chat exports listed in Consumes: the `stateOf` mapping table; `into-turn` uses `sendIntoTurn` and reports the latest `turnStarted` turn; `start-turn` uses `sendForReview` and maps null to not taken; the lead reader's `delivered` before and after the `turnStarted` it belongs to reports that turn; the batch notice's id and kind mapping rows (`question`, `worker-stopped`, `answer`).
 - `app-events.test.ts` — fake timers: a deadline fires once with the pinned body and `to`; an `answer` before the deadline cancels it; two deadlines fire in due order.
 - `start.test.ts` — one test of the restart rebuild through the part over a memory store pre-filled with an owed `interrupt` to a resting row and a `held` row from `holds.json`: after `restored()` settles, the resting row gets one `start-turn` and the held row none. Pattern for starting a main part in a test: `src/plugins/chatroom/main/start.test.ts`.
 
 Done when: `npm run typecheck`, `npm run lint` and the test gate runs the tests above; `npm run selftest -- --plugin demo` passes with `mailbox.traffic` registered.
-Live checks, deferred by name to `17-final-verification.md`: interrupt into a running turn; a resting row started by a message; restart keeps owed mail; the stop hold and release; a `next-turn` copy leading the manager's next turn; `question-unanswered` after `answerBy`; the demo step leaves no files in the mailbox's data folder.
+Live checks, deferred by name to `17-final-verification.md`: interrupt into a running turn; a resting row started by a message; restart keeps owed mail; the stop hold and release; a `next-turn` copy leading the manager's next turn; `question-unanswered` after `answerBy`; (`app-events.test.ts`, not live: an `answerBy` of 50 000 minutes sends
+nothing at 24 hours and fires at its `due`); the demo step leaves no files in the mailbox's data folder.
 Commit: one commit for the group
 
 ## Proof

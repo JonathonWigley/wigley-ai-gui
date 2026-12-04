@@ -420,14 +420,14 @@ interview on 2026-10-23; this file is the record of both.
       answer as `ChatSessionInfo.chatOnly`, true when any reader says so; the same flag draws the row's composer as
       the box alone (`docs/features/chat-bar/design.md` § The composer). Chat asks again at the row's open, at a
       registration or its disposal, and at a handle's `changed()`.
-    - **Taken in.** Chat emits `mailTakenIn { rowId, ids, turn }` when the agent took mail in, once per row and
+    - **Taken in.** Chat emits `mailTakenIn { sessionId, ids, turn }` when the agent took mail in, once per row and
       message id: a write that starts a turn returned, a write into a running turn was confirmed (the moment
       `sendIntoTurn` resolves true), or a send prefix holding it was delivered (its `delivered`). `turn` is the
       number of the turn that took it in (Turn numbers, below). A message chat queues takes its mail in only when chat
-      writes it. The saved queue keeps a message's mail across a restart.
+      writes it. The saved queue never keeps mail: the mailbox owes undelivered mail again at app start from its own logs.
     - **Returned.** A message carrying mail that comes back unread — a drop, a process end, a clear — never goes to
-      the box: it is the app's text, not the user's. Chat drops it and emits `mailReturned { rowId, ids }`, and the
-      mailbox puts those messages at the front of its queue. An interrupt returns only the rows with no mail to the box: while a turn runs, rows with mail stay queued. Neither the interrupt's idle nor a compaction's end (an auto compaction's included) writes them. They go out with the next `send` of any kind, or at the idle ending a later stretch in which the agent ran a turn; a stretch that ran only an app compaction (a hold's or `compact`'s) does not release them.
+      the box: it is the app's text, not the user's. Chat drops it and emits `mailReturned { sessionId, ids }`, and the
+      mailbox puts those messages at the front of its queue. An interrupt hands queued mail back the same way at once (the mailbox owns requeueing, so chat holds no mail across it) and returns the rest of each message to the box.
   - **Returned messages**: every return (a pull-back, an interrupt, a clear, a process end, a drop) stays with the row
     until the page puts it in the box, since no page or tab may be there to take it, as during a re-attach's replay
     at startup. Main holds each message in the `chat.returned` slot, keyed by session (each with an id of its own),

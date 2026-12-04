@@ -2,8 +2,8 @@
 
 Status: not started
 Type: Task
-Rung: standard · a plugin removal that follows any plugin's registration lines (`src/plugins/main.ts`, `page.ts`, `manifests.ts`) in reverse, every edit and replacement text pinned here
-Wave: 6 · Depends on: 10 (both edit `src/plugins/chat/main/start.test.ts`), 11 (its grep expects 11's chatroom hook stub and its removal of `chatroom.pre`/`chatroom.post` from `agent-plugin/`), 13 (auto-retro's `dependsOn.main` and `messagesOf` read the chatroom until 13 moves them to the mailbox), 06 (its grep expects 06's rewrite of the managers' worker note, move-on tool text and `start.test.ts` fixture, which name the chatroom), 21 (its grep expects 21's rewrite of `src/plugins/managers/page/demo-steps.ts` and `hub-sections.test.ts`, which name the chatroom), 09 (the Messages section is the chatroom's replacement on the page; 12 deletes the chatroom after it), 19 (the board's tools replace `chatroom_board`, `chatroom_claim` and `chatroom_release`, and 19 reads `chatroom-tools.ts` as its pattern), 20 (the mailbox's tools replace `chatroom_post` and `chatroom_read`, and 20 reads `chatroom-tools.ts` and `roster.ts` as its pattern), 14 (the `ai` repo's retro scripts read the chatroom's room files until 14 moves them to the mailbox store)
+Rung: hard · a removal across keymap, registration, layer rules and a count pin three other tasks move, with a per-run data-destruction ask; no earlier plugin removal to copy (registration lines in `src/plugins/main.ts`, `page.ts`, `manifests.ts` undone in reverse)
+Wave: 6 · Depends on: 10 (both edit `src/plugins/chat/main/start.test.ts`), 11 (its grep expects 11's chatroom hook stub and its removal of `chatroom.pre`/`chatroom.post` from `agent-plugin/`), 13 (auto-retro's `dependsOn.main` and `messagesOf` read the chatroom until 13 moves them to the mailbox), 06 (its grep expects 06's rewrite of the managers' worker note, move-on tool text and `start.test.ts` fixture, which name the chatroom), 21 (its grep expects 21's rewrite of `src/plugins/managers/page/demo-steps.ts` and `hub-sections.test.ts`, which name the chatroom), 09 (the Messages section is the chatroom's replacement on the page; 12 deletes the chatroom after it), 19 (the board's tools replace `chatroom_board`, `chatroom_claim` and `chatroom_release`, and 19 reads `chatroom-tools.ts` as its pattern), 20 (the mailbox's tools replace `chatroom_post` and `chatroom_read`, and 20 reads `chatroom-tools.ts` and `roster.ts` as its pattern)
 Plan: [plan.md](plan.md)
 
 The chatroom plugin is deleted whole, with every name of it outside the one-release hook stub. Nothing reads it any
@@ -41,7 +41,7 @@ Files:
 
 Consumes:
 - hook names `board.pre`, `board.post` ← 03 (`src/plugins/board/contract.ts`)
-- tool names `send_message`, `read_messages` ← 05
+- tool names `send_message`, `read_messages` ← 20
 - `src/plugins/chat/main/start.test.ts` as 10 left it ← 10
 - the one-release stub `agent-plugin/scripts/chatroom/hook.py`, and every other chatroom name in `agent-plugin/` and
   `src/shared/agent-plugin.test.ts` removed ← 11
@@ -114,7 +114,8 @@ Done when:
   `agent-plugin/scripts/chatroom/hook.py` (the one-release stub) and its mention in
   `agent-plugin/scripts/relay/README.md`
 - `grep -rnIl chatroom README.md AGENTS.md DESIGN.md CHANGELOG.md docs .agents` lists only files whose mentions are history or
-  design record: `CHANGELOG.md`, `docs/features/mailbox/`, `docs/features/board/design.md` and this plan folder; any
+  design record: `CHANGELOG.md`, `docs/features/mailbox/`, `docs/features/board/design.md`, `docs/features/followups.md`
+  (the follow-up "Retro drops its read of the chatroom-era frame and wake", which 14 names) and this plan folder; any
   other hit is fixed here and named in the report
 - the per-run ask above was put to the user and its answer carried out
 Commit:    one commit for the group (the data folder is outside the repo; its deletion, if any, is reported, not

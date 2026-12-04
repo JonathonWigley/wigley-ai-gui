@@ -15,6 +15,7 @@ Files:
 - modify `src/plugins/managers/page/start.ts`
 - modify `src/plugins/managers/page/demo-steps.ts`
 - modify `src/plugins/managers/layouts/layout.d.ts`
+- modify `src/plugins/managers/page/layout/read-managers-layout.ts` (drops `workerChat: true` from `LAYOUT_PARTS`)
 - modify `src/plugins/managers/layouts/default/layout.js`
 - modify `src/plugins/managers/layouts/default/layout.css`
 - modify `src/plugins/managers/manifest.ts`

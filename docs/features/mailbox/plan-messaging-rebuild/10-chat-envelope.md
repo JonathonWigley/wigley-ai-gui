@@ -20,7 +20,7 @@ in `src/plugins/claude-code/main/session-fold.ts` are other things and stay). Re
 (72k) by region the same way. Every other file below is read whole.
 
 **Precondition, before any edit.** Run
-`grep -rnE "MessageNotice|NoticeKind|NOTICE_KINDS|oweNotice|takeInNotice|noticeSent|noticeTakenIn|chat\.(hold|release)\(|\.held\b|chatSendToCommand|'chat\.sendTo'" src --include='*.ts' | grep -vE '^src/plugins/(chat|chatroom|agent-commands)/|^src/contracts/agent\.ts|^src/plugins/mailbox/main/chat-transport|^src/plugins/agent-form-fakes\.test-support\.ts'`
+`grep -rnE "MessageNotice|NoticeKind|NOTICE_KINDS|oweNotice|takeInNotice|noticeSent|noticeTakenIn|chat\.(hold|release)\(|chatSessions\.get\([^)]*\)\?\.held|chatSendToCommand|'chat\.sendTo'" src --include='*.ts' | grep -vE '^src/plugins/(chat|chatroom|agent-commands)/|^src/contracts/agent\.ts|^src/plugins/mailbox/main/chat-transport|^src/plugins/agent-form-fakes\.test-support\.ts'`
 from the app worktree. It prints nothing once 06, 07 and 08 are in. A hit is a notice, hold or sendTo user one of
 them left: stop and report it to the main agent rather than fixing it here. (`src/plugins/chatroom/` keeps its notice
 calls until 12 deletes it; its `main/delivery.ts` is changed here only as far as the compile needs: see Decisions.)

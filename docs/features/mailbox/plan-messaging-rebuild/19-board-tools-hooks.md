@@ -2,7 +2,7 @@
 
 Status: not started
 Type: Batch
-Rung: hard · three agent tools, two hook handlers and the claim-conflict send over 03's modules, with refusal and warning copy to match
+Rung: deep · the claim-conflict sender remembers and forgets entries across the board's and the mailbox's lifecycles (claims expiring, released or ended, touches leaving the feed) and must not remember a refused async send; plus three agent tools and two hook handlers over 03's modules
 Wave: 4 · Depends on: 03, 05 (`mailbox.send`), 20 (both change `TOOL_COUNT` in `scripts/readme-coverage.test.mts`)
 Plan: [plan.md](plan.md)
 
@@ -69,7 +69,8 @@ Decisions:
 - **Overlap at claim time.** For each other row among the returned overlaps, once per row, call
   `conflicts.overlap([<claimer row>, <other row>], claimTargetText(<new claim's target>), { claimId: <the other row's overlapping claim id> })`.
 - **`release_claim`** — input `{ target?: string }`; with it, the row's claims on that target (parsed as `claim`
-  parses); without, every claim of the session. Text: `Released <n> claim(s).`
+  parses, with the same verbatim refusals, so a typo never reads as a release); without, every claim of the session.
+  Text: `Released <n> claim(s).`
 - **`board.pre`** — parses the request as `BoardHookRequest` (a bad request logs
   `<hook> hook request not understood from <session id>` and answers `{ text: null }`). The root is
   `Git.topLevel(cwd)`; none answers `{ text: null }`. Each path below the root becomes repo-relative; a commit asks
@@ -87,13 +88,16 @@ Decisions:
   manager). The board sends it itself, because it knows when a claim or touch ends; the mailbox never reads the board.
   - Only when both rows' manager in `managers.state` `workers` is one row M (two workers of one manager); a pair with
     no common manager, or a worker and its own manager, sends nothing.
-  - Once per pair (order ignored) and target while the source lives: the sender remembers `<pair>\n<target>` with its
-    source and, at each `overlap` call before checking, forgets each entry whose claim is no longer in
+  - Once per pair (order ignored) and source while the source lives: the sender remembers `<pair>\n<source>`, where
+    the source is the claim id for a claim (so a claim on `src/**` met at claim time and again at a warning on
+    `src/a.ts` sends once) and the repo-relative path for a touch, and, at each `overlap` call before checking, forgets each entry whose claim is no longer in
     `claims.live(null)` (expired, released, or its session ended) or whose touch the feed no longer reports
     (`feed.uncommittedByOthers(<asking row>, [path], false)` lists no touch by that row). Memory only: after an app
     restart a live conflict may be sent once more.
   - The send: `{ from: { app: 'board' }, to: [M], kind: 'claim-conflict', body: '"<title A>" and "<title B>" overlap on <target>.', refs: [], important: false, replyTo: null, forwardOf: null, answerBy: null, onNoAnswer: null, key: null, data: { kind: 'claim-conflict', rowIds, target } }`, titles by 03's title rule. A refusal or a rejected send logs `claim-conflict not sent to <M>: <reason>` and is not remembered, so the next overlap tries again.
-- **`board.post`** — for `edit` and `write`, `feed.noteTouched(session.id, agentId ?? MAIN_AGENT_ID, paths)`; a
+- **`board.post`** — for `edit` and `write`, resolves the root with `Git.topLevel(cwd)` as `board.pre` does (none
+  records nothing), makes each path below it root-relative with `/` separators (03's touch form), and calls
+  `feed.noteTouched(session.id, agentId ?? MAIN_AGENT_ID, paths)`; a
   commit records nothing. Always `{ text: null }`: the board warns before a tool, not after.
 - **Drive actions** (the drive skill's pattern: a plugin offers its fixtures as drive actions, as the chatroom's
   `post` and `read` in `chatroom/main/start.ts` ~560-610):
@@ -116,7 +120,9 @@ Tests:
   texts; `claim_CallsOverlapOncePerOtherRow` (two overlapping claims of one other row and one of a same-row
   subagent make one `overlap` call; the **claim-time trigger row**); `claim_RenewsAndAnswers` (success text with the ISO time);
   `readBoard_Text` table (a full row, a row with only the header, no rows, an unknown project);
-  `releaseClaim` table (by target, all).
+  `releaseClaim` table (by target, all, an unparsable target refused with `claim`'s text).
+- `conflicts.test.ts` adds a row: a claim on `src/**` overlapping at claim time, then a `board.pre` warning on
+  `src/a.ts` against the same claim, sends one `claim-conflict`.
 - `hook-handlers.test.ts`: `pre_Warnings` table (another row's claim, a same-row claim gives nothing, another row's
   uncommitted file, a commit of the root asks `**`, a path outside the root, a bad request) asserting the verbatim
   lines; `pre_CapsAtFiveLines` (6 lines → 5 and `… and 1 more.`, from `MAX_WARNING_LINES`); `pre_CallsOverlapPerLine`

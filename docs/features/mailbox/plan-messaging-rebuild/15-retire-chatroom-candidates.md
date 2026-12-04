@@ -2,7 +2,7 @@
 
 Status: not started
 Type: Batch
-Rung: standard · ledger edits through the ledger's own `reject` command and frontmatter wording, no code
+Rung: hard · ledger edits through the ledger's own `reject` command and frontmatter wording, no code, but the re-sweep's unlisted hits are judged by the rules below
 Wave: 6 · Depends on: none (it runs last so no retro run during the build adds occurrences to these candidates after they are retired)
 Plan: [plan.md](plan.md)
 
@@ -26,6 +26,7 @@ Files (ai):
 - modify `wigley-agents/learning/candidates/feature-plan-reads-peer-board-first.md`
 - modify `wigley-agents/learning/candidates/worker-gated-approval-in-own-approves-round.md`
 - modify `wigley-agents/learning/candidates/gui-status-card-designed-from-state-table.md`
+- modify `wigley-agents/learning/candidates/manager-nudges-worker-stopped-before-next-step.md`
 - modify `wigley-agents/learning/INDEX.md` (rewritten by `ledger.py index`, never by hand)
 
 Paths are relative to the `ai` worktree `/Users/jonathonwigley/Documents/.worktrees/ai-messaging-rebuild`. Below,
@@ -40,7 +41,8 @@ Produces: nothing another task uses.
 
 Retro runs keep adding candidates during the build: at plan time, `manager-check-m40-reads-handoff-answer-notice` and
 `deferred-tool-schema-before-call` were new since the list below was drawn. Before the first edit, re-sweep with
-`grep -il "chatroom\|sendTo\|chatroom_post\|stop report\|notice" ROOT/candidates/*.md`. Judge each hit not listed below
+`grep -ilE "chatroom|chat\.sendTo|chatroom_post|stop notice|stop report" ROOT/candidates/*.md` (bare `notice` matches
+every "Decided notice"). Judge each hit not listed below
 by the same rules as the listed ones, and add the ones that are retired to this group's edits and its Proof.
 
 Decisions:
@@ -83,10 +85,11 @@ Decisions:
   | `feature-plan-reads-peer-board-first` | `summary`: "read the chatroom board" becomes "read the board (read_board)" |
   | `worker-gated-approval-in-own-approves-round` | `summary`: "rather than a chatroom question" becomes "rather than a question message" |
   | `gui-status-card-designed-from-state-table` | `summary`: "peer chatroom traffic" becomes "peer messages" |
+  | `manager-nudges-worker-stopped-before-next-step` | `home`: "wigley-ai-gui agent-plugin/rules/manager.md § When a worker stops" (its skill `auri:managing-workers` is gone); "stop report" in `summary` becomes "stop event" |
 
 - **Kept unchanged**, naming the chatroom only in occurrences or body text, whose rules are not about it:
   `deferred-tool-schema-before-call`, `different-architecture-built-fresh-not-morphed`,
-  `extensible-seams-over-least-machinery`, `replacement-designed-from-research-not-predecessor`,
+  `replacement-designed-from-research-not-predecessor`,
   `research-finding-found-wrong-withdrawn`, `search-app-commands-before-saying-cannot`, `size-make-skill`,
   `wait-on-state-not-timer`, `waited-loop-rule-no-op-test`, `open-session-hooks-run-clone-path`,
   `partial-list-rule-shortened`, `plan-reader-moved-hook-path-live-sessions`, `make-prereq-plan-peer-check`,

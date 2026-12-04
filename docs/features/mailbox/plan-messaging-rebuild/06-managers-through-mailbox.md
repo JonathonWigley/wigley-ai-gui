@@ -78,7 +78,9 @@ Decisions:
   - A turn end that needs the manager — idle, no subagent or background task of its own running, no open form — sends
     `worker-stopped` with `needsManager: true`, `waitingOn: null`.
   - A turn end while the worker owns an open form (`ownsOpenForm`) sends `worker-stopped` with `needsManager: false`,
-    `waitingOn: 'open-form'`, and its body gains the line `It waits on an open form of its own.`
+    `waitingOn: 'open-form'`, and its body gains the line `It waits on an open form of its own.` The open form is
+    checked first, as today's `reportableManager` does: with its own work also running, the event is still
+    `open-form` and the stall timer is cleared, not armed (a `stop-reports.test.ts` row).
   - A turn end while its own work runs (`ChatSessionInfo.background > 0`) sends `worker-stopped` with
     `needsManager: false`, `waitingOn: 'own-work'`, its body gains `It still waits on <waitedOnWork(running)>.`, and the
     stall timer arms as today. The mailbox's policy records both, so the manager is not woken and the user still sees
@@ -151,6 +153,8 @@ Decisions:
   where it names the report's send, the stop hold, the notices and notifications record, the send prefix and
   `noticeSent`/`noticeTakenIn`: managers sends its stop, stall, role, link and reminder events through the mailbox,
   holds and releases a stopped manager's messages through it, and reads the card's waiting count from `mailbox.views`.
+  The header comment of `main/start.ts` (~125) and the manifest's header lose every `managers.notifications` mention,
+  so 21's grep finds none in `main/` or the manifest's notifications sentence.
   The Worker chat words in it stay until 21. `stallMinutes`' description reads `… before its manager gets a stall
   event; until then such a turn end is only recorded. 0 sends none.`
 - **The fake mailbox** in `start.test.ts`'s harness is a `fakeDependency(mailboxMainKey, …)` like the fake chat's,
@@ -210,7 +214,7 @@ stop holds the manager, the card reads `held · N waiting` from the mailbox, and
 (low-confidence: replaced send prefix); a tag mid-turn leads the row's next turn (expected); the review reminder arrives
 at a manager's turn end with a held form (expected).
 
-Done when: `npm run typecheck` passes; `grep -rnE "sendIntoTurnOrSend|noticeSent|noticeTakenIn|addSendPrefix|chat\.hold|chat\.release|MessageNotice|chatroom|chat\.sendTo" src/plugins/managers/main src/plugins/managers/page/card-line.ts` prints nothing; the test gate runs the tests above.
+Done when: `npm run typecheck` passes; `grep -rnE "sendIntoTurnOrSend|noticeSent|noticeTakenIn|addSendPrefix|chat\.hold\b|chat\.release\b|MessageNotice|chatroom|chat\.sendTo" src/plugins/managers/main src/plugins/managers/page/card-line.ts` prints nothing; the test gate runs the tests above.
 Commit:    one commit for the group
 
 ## Proof

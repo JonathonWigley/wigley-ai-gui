@@ -43,7 +43,10 @@ After this task `tell` calls `mailbox.send` instead, with:
   - `setEnded` → `stage: 'set-ended'`, `backendId: setRun.backendId`, `gameId: game.id`, `setRunId: setRun.id`,
     `builds`: one per `setRun.builds` ref in set order, `result` from the listed build, null for a build no longer
     listed
-- `key`: `build:<backendId>/<buildId>:failing`, `build:<backendId>/<buildId>:ended`, `set:<setRunId>:ended`. The
+- `key`: `build:<backendId>/<buildId>:<sessionId>:failing`, `build:<backendId>/<buildId>:<sessionId>:ended`,
+  `set:<setRunId>:<sessionId>:ended`, the linked session in each, since links are per session and the mailbox dedupes
+  by sender and key alone: two sessions linked to one build each get the message (a `tell_Request_CarriesStageIdsAndKey`
+  row). The
   flags `markTold` writes stay the first guard; the key makes a repeat tell after a restart store once (spec § The
   model, Retries).
 - `refs: []`, `important: false`, `replyTo: null`, `forwardOf: null`, `answerBy: null`, `onNoAnswer: null`

@@ -2,7 +2,7 @@
 
 Status: not started
 Type: Task
-Rung: hard · changes the request file's message shape, which the `ai` repo's retro digest (14) reads
+Rung: deep · changes the request file's message shape, a data format the `ai` repo's retro digest (14, 18) reads, and carries a low-confidence live check
 Wave: 3 · Depends on: 04, 05
 Plan: [plan.md](plan.md)
 
@@ -24,9 +24,9 @@ Consumes:
 Produces:
 - `interface RequestMessage` in `src/plugins/auto-retro/main/request-file.ts`, the request file's per-message shape
   below (the `ai` repo's `digest.py` reads it; 14)
-- `retroRequest(item: RetroItem, mail: readonly RowMail[], titleOf: (rowId: string) => string): RetroRequest` and
+- `retroRequest(item: RetroItem, mail: readonly RowMail[]): RetroRequest` and
   `createRequestFiles(...).write(item: RetroItem, mail: readonly RowMail[]): Promise<boolean>` in the same file;
-  `createRequestFiles(data, log, titleOf)` takes the title lookup
+  `createRequestFiles(data, log)` keeps its signature
 
 ## What changes
 
@@ -39,9 +39,8 @@ After this task:
 - `start.ts`: `const mailbox = api.dependency(mailboxMainKey)` in place of `chatroom` (~175); `requestMessages`
   returns `readonly RowMail[]` from `mailbox.messagesOf(item.rowId, Date.parse(item.until))`; its failure log reads
   `retro request of <hosts>: mailbox messages not read: <error>`; its comment names the mailbox's rule (what the row
-  sent or was sent, copies included). The `RoomMessage` and `chatroomMainKey` imports go. `titleOf(rowId)` reads
-  `rowsSlot.get(rowId)`: `editableTitle(row.titles) || row.label`, else the row id for a row the side bar no longer
-  holds (the same title rule as `start.ts:605`), and is passed to `createRequestFiles`.
+  sent or was sent, copies included). The `RoomMessage` and `chatroomMainKey` imports go. Recipient titles come from
+  `message.toTitles` (send-time titles, always present), so a closed worker's retro still names its correspondents.
 - `manifest.ts`: `dependsOn.main` becomes `['chat', 'sessions', 'contributions', 'mailbox']`; the comment's
   "`chatroom` for a row's messages" becomes "`mailbox` for a row's messages".
 - `request-file.ts`: the `RoomMessage` import goes; `RequestMessage` becomes the shape below, mapped from each
@@ -57,7 +56,7 @@ The request file's message (`RequestMessage`), every field always present:
 | `from` | an agent sender's `title` (its title at send time); an app sender's `app:<plugin>` |
 | `fromRow` | an agent sender's `rowId`; null for an app sender |
 | `fromAgent` | an agent sender's `agentId` (a subagent); null otherwise |
-| `to` | each of `message.to` through `titleOf`, in order |
+| `to` | `message.toTitles`, in order |
 | `toRows` | `message.to` |
 | `copy` | true when the item's row is neither the sender nor in `to` and has a receipt with `copy: true`: it got the message as its manager's copy |
 | `kind` | `message.kind` |
@@ -79,8 +78,8 @@ Decisions:
   and to its replies without reading text (spec § Why, R31.9).
 - Version 1 kept, fields only added or dropped where no reader depends on them (`fromUser` reads as false when
   absent in `digest.py:338`).
-- Recipient titles are read at write time from the side bar, since the mailbox stores row ids; the row ids ride
-  beside them.
+- Recipient titles are the message's `toTitles`, written at send time (the spec's title rule, as 09 draws them);
+  the row ids ride beside them.
 
 GIVEN a worker row that sent a `question` to its manager and got an `answer` WHEN its close queues a retro THEN its
 request's `messages` hold both, oldest first, the question's `from` the worker's title, `to` the manager's title,
@@ -95,7 +94,7 @@ Tests:
   existing `retroRequest` table keeps its rows (close, clear, asked, manager compaction) with mail fixtures and gains
   rows: an agent message from the row with a subagent id (`fromAgent` set), an app event to the row (`from`
   `app:builds`, `fromRow` null, `data` carried), a copy to a manager row (`copy` true), a recipient the side bar no
-  longer holds (`to` falls back to its row id), receipts mapped to ISO with `turn` and `reason`. Each row asserts the
+  longer holds (`to` still its send-time title), receipts mapped to ISO with `turn` and `reason`. Each row asserts the
   whole `RetroRequest`. Breaks if `copy` is read from the wrong row, a title falls back wrongly, or a receipt time is
   left as epoch ms.
 - `start.test.ts`: `fakeDependency(chatroomMainKey, …)` becomes `fakeDependency(mailboxMainKey, …)` with

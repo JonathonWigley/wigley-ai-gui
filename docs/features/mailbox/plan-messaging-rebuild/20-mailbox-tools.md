@@ -32,18 +32,20 @@ Decisions:
   parser per tool returning `{ args } | { error }`, a handler table, `contributeTools` with `turnRoles`), built new:
   nothing is imported from the chatroom. Both tools are `reports` in `turnRoles`; neither is `mainAgentOnly`, so a
   subagent calls them. The caller is `{ rowId: session.id, agentId: null for MAIN_AGENT_ID or a null toolUseId, else
-  the id toolCaller names, title: service.titleOf(session.id) }`.
+  the id toolCaller names, title: service.titleOf(session.id) }`. A non-null `toolUseId` that `toolCaller` answers
+  null is refused `could not tell which agent made this call; try again`, never taken as the main agent.
 - **Title resolution** (`resolveRecipients`), per asked entry: an exact row id in `rows` is that row; else the entries
   whose `title` equals the asked text, trimmed and compared case-insensitively, across every project. One match is the
   row; none refuses `no open session titled "<asked>"`; several refuse `"<asked>" names <n> open sessions: <title> in
-  <project> (row <id>), …; send to a row id instead`. A row named twice counts once. `rows` are the rows in
-  `sessions.rows`, each titled as the side bar shows it: `editableTitle(titles)`, else `label` (the rule of
-  `src/plugins/chatroom/main/roster.ts` `mainName`).
+  <project> (row <id>), …; send to a row id instead`. A row named twice counts once. `rows` are
+  `service.liveRows()`, each titled `service.titleOf(row)` (05's one title rule), with its project from
+  `sessions.project(row)`.
 - **`send_message`** — schema: `to` (array of strings, min 1), `kind` (enum `AGENT_KINDS`), `body` (string), and
   optional `important` (boolean), `refs` (array of `{ type: file|branch|commit|plan|message, value }`), `replyTo`
   (integer), `forwardOf` (integer), `answerBy` (integer minutes, min 1), `onNoAnswer` (string), `key` (string);
-  `required: ['to', 'kind', 'body']`, no other properties. After parsing: resolve `to`; a `forwardOf` the caller's row
-  may not see (`service.visibleTo`) is refused `#<id> is not a message you sent or received`; then `service.send`.
+  `required: ['to', 'kind', 'body']`, no other properties. After parsing: resolve `to`; a `forwardOf` or `replyTo` the caller's row
+  may not see (`service.visibleTo`) is refused `#<id> is not a message you sent or received` (the drive `send` checks
+  `replyTo` the same way); then `service.send`.
   Success text `Sent #<id> to <titles joined ", ">.` (a key retry: `Already sent as #<id>.`) with
   `structuredContent: { id }`; a refusal is an `errorResult` holding the refusal text.
 - **`read_messages`** — optional `id` (integer), `replyTo` (integer) or `from` (string), at most one. `from` is a
@@ -77,7 +79,8 @@ GIVEN a terminal row with two messages owed WHEN its agent calls `read_messages`
 
 Tests:
 - `recipients.test.ts` — `describe('resolveRecipients')`, one table: a row id; an exact title; a title in another case and with outer spaces; an unknown title; a title held by two rows in two projects (the refusal names both row ids); the same row named by id and by title (once).
-- `mailbox-tools.test.ts` — over a fake `MailboxService` built in the test and a fake `toolCaller`: the parse table for `send_message` (missing `to`, a kind outside `AGENT_KINDS`, a non-integer `answerBy`, a refs item with an unknown type) → the error; a subagent call reaches `service.send` with its `agentId`; a key retry's text; `read_messages` with two of `id`, `replyTo`, `from` refused, with `id` the caller may not see refused, with no argument returning the joined texts, with `from` a title (reaches `latestFrom` with that row) and `subagent` (reaches it with `subagents: true`).
+- `mailbox-tools.test.ts` — over a fake `MailboxService` built in the test and a fake `toolCaller`: the parse table for `send_message` (missing `to`, a kind outside `AGENT_KINDS`, a non-integer `answerBy`, a refs item with an unknown type) → the error; a subagent call reaches `service.send` with its `agentId`; a call whose `toolCaller` answers null is refused; a
+`replyTo` the caller may not see is refused; a key retry's text; `read_messages` with two of `id`, `replyTo`, `from` refused, with `id` the caller may not see refused, with no argument returning the joined texts, with `from` a title (reaches `latestFrom` with that row) and `subagent` (reaches it with `subagents: true`).
 
 Done when: `npm run typecheck`, `npm run lint`, `scripts/readme-coverage.test.mts` through `npm test` with `TOOL_COUNT` raised by 2 (the README written ahead names `send_message` and `read_messages`; a miss is reported, not edited here) and the test gate runs the tests above; `npm run selftest -- --plugin mailbox` passes.
 Live checks, deferred by name to `17-final-verification.md`: an agent's `send_message` to a peer arriving in the peer's chat with its envelope line (drive, fake harness); a title in two projects refused with both candidates; a subagent's `send_message` sent as itself under real Claude (low-confidence: the fake harness names no subagent tool caller; real Claude spends tokens); `read_messages` on a row with no transport (a `sessions.connect` row).

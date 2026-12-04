@@ -35,7 +35,9 @@ Decisions:
   `agent-plugin/rules/worker-of-manager.md`) are checked against the tools' real parameter names and the delivery
   policy table in `src/plugins/mailbox/`; a mismatch there misleads every session, so it is fixed before any other.
 - The word "chatroom" survives only where it names history: the mailbox and board design docs' Why and Rejected
-  sections, `CHANGELOG.md`, retro candidates kept as history, and this plan folder.
+  sections, `CHANGELOG.md`, retro candidates kept as history, the follow-up "Retro drops its read of the
+  chatroom-era frame and wake" in `docs/features/followups.md`, the one-release stub
+  `agent-plugin/scripts/chatroom/hook.py` and its line in `agent-plugin/scripts/relay/README.md`, and this plan folder.
 
 GIVEN the committed code WHEN `grep -rniE "chatroom|chatroom_(post|read|board|claim|release)" <app docs, agent-plugin,
 README.md, AGENTS.md, DESIGN.md>` runs THEN only the allowed history lines print.

@@ -110,8 +110,15 @@ Decisions:
 - **Rows.** One row per live session: every `sessions.rows` row at start and each `sessions.connected` session
   (terminal and Codex sessions included), dropped at `sessions.ended`. `title` is `editableTitle` of the session's
   titles, else `sessions.label`, else `session <rowId>`; `project` is `sessions.project(rowId)`.
-- **State**, first match wins: `connected` for a session with no chat info and an open connection, `gone` for one
-  whose connection closed; `needs you` when `rowNeedsYou(topActivity(activities), row.marked)` (the side bar's own
+- **Row sources.** An owned row's `folder` is `SessionRow.projectDir`, its `harness` and `hostSessionId` its
+  `AgentSession.info`; a connected (terminal or Codex) session's come from the `sessions.connected` event's
+  `AgentSession.info`, since such a session has a `sessions.rows` row only while marked, activated or kept by a guard
+  (`sessions/contract.ts` ~485). `sessions.hostSessionChanged` replaces the row's `hostSessionId`, as the chatroom's
+  roster does (`chatroom/main/start.ts` ~417). The git root is `Git.topLevel(folder)`.
+- **Closed rows.** `sessions.closed` (the row closed, the session stays) marks the row closed until `sessions.ended`
+  drops it; `BoardInputs` carries it per row as `closed: boolean`. No event reports a connection dropping, so `gone`
+  is exactly a closed row.
+- **State**, first match wins: `gone` for a closed row; `connected` for a session with no chat info; `needs you` when `rowNeedsYou(topActivity(activities), row.marked)` (the side bar's own
   rule, `src/plugins/sessions/contract.ts` ~877); `waiting` when chat's process activity is `waiting`; `working` when
   chat's activity is `working`, a background task runs (`ChatSessionInfo.background > 0`) or its flow `isBusy`;
   `done` when `workflow.stageFinishes(flow)`; `idle` otherwise. No input tells the app that a session waits on a peer
@@ -126,7 +133,10 @@ Decisions:
   paths when the clone has an upstream; at most one read per root per `GIT_READ_WINDOW_MS`, one read at a time,
   later asks coalesced; at most 200 paths listed per row with the rest counted (`MAX_LISTED_PATHS = 200`).
 - **Touches** come from chat's `chat.agentEvent` `fileWritten` events (replayed ones included) and from
-  `noteTouched` (19's post hook); a touch whose file the last git read of its root no longer reports as changed, and
+  `noteTouched` (19's post hook). Every touch is stored as a path relative to its git root with `/` separators:
+  `fileWritten` carries absolute paths, which the feed makes root-relative from the row's root (a path outside it is
+  dropped), and `noteTouched` takes root-relative paths already (a `board-feed.test.ts` row: an absolute
+  `fileWritten` path and the same file through `noteTouched` make one touch); a touch whose file the last git read of its root no longer reports as changed, and
   that was made at or before that read, is dropped (the chatroom's `staleTouchPaths` rule, deeper roots excluded).
 - **When git is read**: on a tracked row's `chat.turnFinished`, a `fileWritten` event, a `chat.session` slot change,
   `noteTouched`, and each `refresh`. `rows()` builds from the last reads and never waits; `refresh(project)` reads
@@ -149,7 +159,8 @@ Tests:
   false); `claimCoversPath` table.
 - `claims.test.ts`, `describe.each` over the file store (`createMemoryFiles`) and the memory store:
   `claim_RenewsTheSameHoldersTarget`, `claim_ReturnsOtherRowsOverlapsOnly` (a same-row subagent's claim is no
-  overlap), `claim_Refuses` table (the two refusal texts), `release` table (by target, all of a row, another row's
+  overlap), `claim_Refuses` table (the two refusal texts: rows reason `''` and `'  '`, both empty after trimming, and minutes `0`,
+  `-1` and `1.5`; a claim with minutes left out takes `claimMinutes()`), `release` table (by target, all of a row, another row's
   claim untouched), `reads_DropExpiredClaimsAtOnce` (fake clock at `expiresAt` and `expiresAt - 1`),
   `endSession_EndsTheRowsClaims`; file store only: `load_UnreadableFile_StartsEmptyAndLogs`.
 - `board-rows.test.ts`: `buildBoardRows_State` table over the state rules above (one row per state);

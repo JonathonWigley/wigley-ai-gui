@@ -35,7 +35,7 @@ Files (ai):
 - test `wigley-ai-marketplace/plugins/wigley/scripts/retro/tests/test_manager_facts_real.py`
 
 Paths are relative to the `ai` worktree `/Users/jonathonwigley/Documents/.worktrees/ai-messaging-rebuild`. Line
-numbers below were read at `713a0a906`; re-read before editing.
+numbers below were read at `1047bc4a9`; re-read before editing.
 
 Consumes:
 - `MailMessage`, `Receipt`, `ReceiptState`, `Sender` ← 04 (plan.md File Structure): each line of
@@ -46,8 +46,8 @@ Consumes:
 - `EventData` ← 04 (filled by 06): the `worker-stopped`, `worker-ended` and `worker-stalled` records carry the worker
   as `data.worker` (`StoppedWorker`: `rowId`, `title`, `project`, `workflow`, `stage`, `replyLines`, `hookLines`), and
   `worker-stopped` adds `needsManager` and `waitingOn` (`'open-form' | 'own-work' | null`)
-- `envelopeLine(message, copy, at)` ← 04: the line shapes `[#<id> <kind> from "<title>" at HH:MM]`,
-  `[#<id> <kind> copy from "<title>" to "<title>" at HH:MM]`, `[#<id> <kind> from app:<plugin> at HH:MM]`, a title's
+- `envelopeLine(header: EnvelopeHeader)` with `envelopeTime` ← 04: the line shapes `[#<id> <kind> from "<title>" at HH:MM]`,
+  `[#<id> <kind> copy from "<title>" to "<title>", "<title>" at HH:MM]` (one or more recipients, comma-separated), `[#<id> <kind> from app:<plugin> at HH:MM]`, a title's
   `"` and `\` backslash-escaped; a forward's `[forwarding #<id> <kind> from "<title>" at HH:MM]` line sits inside the
   body
 - the written layout of a message that carries mail ← 04 (plan.md File Structure, the lead-in layout; 10 writes it): any plain
@@ -59,8 +59,8 @@ Consumes:
 Produces (in `transcript.py`):
 - `MAIL_ENVELOPE` — the compiled regex for the three envelope line shapes above, anchored to a whole line
 - `MAIL_END = "[end of messages]"` — the app's `MAIL_END_LINE`
-- `@dataclass(frozen=True) class Mail: id: int; kind: str; sender: str; copy: bool; to: str | None; clock: str; body: str`
-  — `sender` the title, or `app:<plugin>` for an app event; `to` the copy's recipient title, else None; `body` the
+- `@dataclass(frozen=True) class Mail: id: int; kind: str; sender: str; copy: bool; to: tuple[str, ...]; clock: str; body: str`
+  — `sender` the title, or `app:<plugin>` for an app event; `to` the copy's recipient titles in order, else `()`; `body` the
   text under the envelope line, the envelope line itself excluded
 - `def mail_prompt(entry: dict) -> tuple[tuple[Mail, ...], str] | None` — the mail blocks a prompt holds and the
   user's own text (`""` for a mail-only prompt); None for an entry holding no envelope (meta, sidechain and
@@ -91,7 +91,7 @@ Decisions:
 - **`window_text`.** A mail prompt gives one `PEER <sender>: <envelope line>\n<body>` line per block (the `PEER`
   prefix kept for doc-trial's readers), then `USER: <text>` when the user's own text is non-empty.
 - **Digest turn headings** (the wording `skills/retro/SKILL.md` and `criteria.md` already name, committed ahead in
-  `713a0a906`): a mail-only prompt is `## Turn <n>: message from <senders>` — the blocks' senders once each in
+  `1047bc4a9`): a mail-only prompt is `## Turn <n>: message from <senders>` — the blocks' senders once each in
   send order, joined by `, ` — and its text is every block's envelope line and body; a prompt led by mail writes that
   heading and then `## Turn <n>: user` with the same `n` and the user's own text. `prompts` counts a prompt when its
   user text is non-empty. The `## Turn <n>: chatroom wake` heading goes; a legacy block is headed `message from
@@ -189,7 +189,7 @@ Tests (rows added to the tests that own each rule; fakes rewritten, not duplicat
   mail=None, receipts=None)` writes `plugins/mailbox/messages/<day>.jsonl` and `receipts/<day>.jsonl` (day → list).
   Every test that calls a renamed fake is moved to the new one.
 - `test_transcript.py`: `test_peer_message_reads_the_frame_line_and_the_chatroom_wake` becomes
-  `test_mail_prompt_reads_each_envelope`, a table: one agent message; a copy envelope (`copy`, `to` set); an app
+  `test_mail_prompt_reads_each_envelope`, a table: one agent message; a copy envelope (`copy`, `to` set); a copy to two recipients (`to` both titles); an app
   event (`sender` `app:managers`); two blocks in one item; two items; two blocks, `[end of messages]` and the user's text (the body stops at the end
   line); a plain send-prefix line before the first envelope (own text); a forwarding line inside a
   body opens no block; a title with an escaped quote; the legacy frame; the legacy wake; a meta entry (None); an
@@ -217,8 +217,8 @@ Tests (rows added to the tests that own each rule; fakes rewritten, not duplicat
 - `test_manager_facts_cli.py`: the audit rows plant `mail=` and `receipts=`; `test_manager_facts_real.py` skips when
   `plugins/mailbox/messages` is missing and its docstring names the mailbox.
 
-Done when: `grep -rnE "chatroom|chat\.sendTo|_room\b|rooms" wigley-ai-marketplace/plugins/wigley/scripts/retro`
-prints only `LEGACY_WAKE`'s and `LEGACY_FRAME`'s lines and their test rows; from `wigley-ai-marketplace`,
+Done when: `grep -rnE "chatroom|chat\.sendTo|_room\b|rooms" wigley-ai-marketplace/plugins/wigley/scripts/retro | grep -v '/digest\.py:'`
+(18 owns `digest.py`'s chatroom section and greps it) prints only `LEGACY_WAKE`'s and `LEGACY_FRAME`'s lines and their test rows; from `wigley-ai-marketplace`,
 `(cd plugins/wigley/scripts/retro && python3 -m unittest discover -s tests -t .)`, `python3 scripts/check_pointers.py`
 and `python3 scripts/check_manifests.py` pass.
 Commit:    one commit for the group
