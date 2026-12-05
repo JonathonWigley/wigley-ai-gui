@@ -284,8 +284,9 @@ const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 // row's `chat.session`; the fake sessions' `setTitle` records each call in `titlesSet` and sets the row's user title.
 // `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, …. `lines` leaves out the
 // initiatives watch's `intake` lines, which a start with no `intake` run scripted logs, the standing instructions'
-// `decision` lines, which a manager whose ledger is scripted with no `decision` run logs, and the manager controls'
-// wait line, which a tagged row with no published controls logs.
+// `decision` lines, which a manager whose ledger is scripted with no `decision` run logs, the research index's
+// `research` lines, which a manager whose ledger is scripted with no `research` program logs, and the manager
+// controls' wait line, which a tagged row with no published controls logs.
 async function startPart(options: PartOptions = {}) {
   const state = createSlotStore(() => undefined);
   const rows = state.publish(sessionsRowsSlot);
@@ -663,6 +664,7 @@ async function startPart(options: PartOptions = {}) {
             !message.startsWith('intake ') &&
             !message.startsWith('decision ') &&
             !message.startsWith('standing instructions ') &&
+            !message.startsWith('research ') &&
             !message.startsWith('pinned rules ') &&
             !message.startsWith('model and effort wait for the controls'),
         ),
@@ -2452,6 +2454,7 @@ describe('managersMainPart', () => {
         worker: workerNote(
           { title: 'Docs', rowId: 'm', rules: RULES },
           PINNED_WORKER,
+          null,
         ),
         'manager rules': PINNED_MANAGER_READ,
       };
@@ -2588,7 +2591,11 @@ describe('managersMainPart', () => {
       rowId: 'w',
       pinnedRules: true,
       output: `${STANDING_LINES}\n`,
-      text: workerNote({ title: 'Docs', rowId: 'm', rules: '' }, PINNED_WORKER),
+      text: workerNote(
+        { title: 'Docs', rowId: 'm', rules: '' },
+        PINNED_WORKER,
+        null,
+      ),
     },
   ])('managerRules_AppendTheStandingInstructions: $given', async (test) => {
     const part = await startPart({
@@ -2610,6 +2617,39 @@ describe('managersMainPart', () => {
 
     expect(part.rowNote({ rowId: test.rowId, startedBy: null })).toBe(
       test.text,
+    );
+  });
+
+  // Breaks if a worker's start misses the research index of its manager's domain, or the wiring reads it from another
+  // program or domain.
+  it('rowInstructions_WorkerNote_CarriesTheResearchIndex', async () => {
+    const reportLines =
+      'R12 2026-12-04 Instruction scopes and workstreams\nR11 2026-12-02 Pool clone leases\nR10 2026-11-30 Look critic';
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', w: 'worker' },
+      file: JSON.stringify(LINKED_WITH_RULES),
+      pinnedRules: true,
+    });
+    await flush();
+    const { processes } = part.harness;
+    processes.scriptProgram('research', { command: 'research', args: [] });
+    processes.script('research', ['cards', '--domain', 'harness'], {
+      code: 0,
+      stdout: `${reportLines}\n`,
+      stderr: '',
+      timedOut: false,
+    });
+
+    await scriptLedger(part, 'harness', 'Docs', []);
+    await flush();
+
+    expect(part.rowNote({ rowId: 'w', startedBy: null })).toBe(
+      workerNote(
+        { title: 'Docs', rowId: 'm', rules: RULES },
+        PINNED_WORKER,
+        `Research index (harness)\n${reportLines}`,
+      ),
     );
   });
 
@@ -2837,12 +2877,12 @@ describe('managersMainPart', () => {
       owed: [owedAtAttach, part.sendPrefix('p')],
     }).toEqual({
       sent: [
-        ['w', workerNote({ title: 'Docs', rowId: 'm', rules: '' }, null)],
-        ['n', workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, null)],
-        ['w', workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, null)],
+        ['w', workerNote({ title: 'Docs', rowId: 'm', rules: '' }, null, null)],
+        ['n', workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, null, null)],
+        ['w', workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, null, null)],
       ],
       owed: [
-        workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, null),
+        workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, null, null),
         null,
       ],
     });
@@ -2870,7 +2910,7 @@ describe('managersMainPart', () => {
 
     expect({ atOnce: part.intoTurn, owed: part.sendPrefix('p') }).toEqual({
       atOnce: [],
-      owed: workerNote({ title: 'Docs', rowId: 'm', rules: '' }, null),
+      owed: workerNote({ title: 'Docs', rowId: 'm', rules: '' }, null, null),
     });
   });
 
@@ -2912,7 +2952,7 @@ describe('managersMainPart', () => {
     });
 
     expect(part.sendPrefix('p')).toBe(
-      workerNote({ title: 'Docs', rowId: 'm', rules: '' }, null),
+      workerNote({ title: 'Docs', rowId: 'm', rules: '' }, null, null),
     );
   });
 

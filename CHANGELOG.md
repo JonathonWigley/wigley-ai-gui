@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- A worker of a manager with a domain carries the domain's research index (`research cards --domain <domain>`) in its note.
+
 ### Changed
 
 - A manager's review hand-off names the per-item settle in pass_round and sending a form back for research with send_back_round.

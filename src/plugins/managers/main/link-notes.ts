@@ -16,6 +16,8 @@ export interface LinkNotesDeps {
   title(rowId: string): string;
   // The app's pinned worker rules as last read, null when unread; the note carries them.
   pinnedRules(): string | null;
+  // The research index block of the manager's domain as last read, null for none; the note carries it.
+  researchIndex(managerId: string): string | null;
   log: PluginLog;
 }
 
@@ -108,6 +110,7 @@ export function createLinkNotes(deps: LinkNotesDeps): {
     return workerNote(
       { title: deps.title(managerId), rowId: managerId, rules: workerRules },
       deps.pinnedRules(),
+      deps.researchIndex(managerId),
     );
   };
 

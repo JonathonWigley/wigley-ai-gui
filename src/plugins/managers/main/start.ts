@@ -49,6 +49,7 @@ import {
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import { managersManifest } from '../manifest';
 import { registerDemoSteps } from './demo-steps';
+import { createDomainBlocks } from './domain-blocks';
 import { addDriveActions } from './drive-actions';
 import { createManagerHooks } from './hooks';
 import {
@@ -87,11 +88,12 @@ import {
 } from './managers-store';
 import { createMoveOnTool, MOVE_ON, MOVE_ON_TOOLS } from './move-on-tool';
 import { withNotice, withReply, withTakenIn } from './notifications';
+import { RESEARCH_INDEX } from './research-index';
 import { createReviewReminder } from './review-reminder';
 import { createRoleNotes, isRoleNotice } from './role-notes';
 import { createRulesTool, RULES_TOOLS, SET_WORKER_RULES } from './rules-tool';
 import { managersSelfTestScript } from './selftest-script';
-import { createStandingInstructions } from './standing-instructions';
+import { STANDING_INSTRUCTIONS } from './standing-instructions';
 import { createStopReports } from './stop-reports';
 import { createTakeOver } from './take-over';
 import { workerNote } from './worker-note';
@@ -298,29 +300,49 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const isManagerRole = (rowId: string): boolean =>
       chat.roleOf(rowId) === api.settings().role;
 
+    // Each domain's standing instructions and research index as last read; nothing pushes them to a running session.
+    const standing = createDomainBlocks({
+      processes: services.processes,
+      log,
+      source: STANDING_INSTRUCTIONS,
+    });
+    const researchIndex = createDomainBlocks({
+      processes: services.processes,
+      log,
+      source: RESEARCH_INDEX,
+    });
+    let initiatives: InitiativesSnapshot = { ledgers: [] };
+
+    // The research index block of the manager's domain as last read; null for a manager with no domain, or a row the
+    // published state does not hold yet.
+    const researchIndexOf = (managerId: string): string | null => {
+      const domain =
+        ledgerByRow(initiatives, published, [...rows.all().values()])[
+          managerId
+        ] ?? null;
+      return domain === null ? null : researchIndex.textOf(domain);
+    };
+
     // Read from the published state: a demo worker shows the note in a demo, and the note grants nothing. A row that
-    // starts with the manager role is never a worker, so a manager's launch of one carries no note.
+    // starts with the manager role is never a worker, so a manager's launch of one carries no note. The note carries
+    // the research index as last read, and each start reads it again for the next.
     const rowInstructions = chat.addRowInstructions(({ rowId, startedBy }) => {
       const managerId = managerAtStart(published, rowId, startedBy);
       if (managerId === null || isManagerRole(rowId)) {
         return null;
       }
-      return workerNote(
+      const note = workerNote(
         {
           title: titleOf(managerId),
           rowId: managerId,
           rules: published.managers[managerId].workerRules,
         },
         pinned.workerOfManager,
+        researchIndexOf(managerId),
       );
+      researchIndex.refresh(realManagerDomains());
+      return note;
     });
-
-    // Each domain's standing instructions as last read; nothing pushes them to a running session.
-    const standing = createStandingInstructions({
-      processes: services.processes,
-      log,
-    });
-    let initiatives: InitiativesSnapshot = { ledgers: [] };
 
     // A manager row carries the app's manager rules at each process start, after its role's own rules, then its
     // domain's standing instructions; a row the published state does not hold yet has no domain.
@@ -354,6 +376,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       turnRuns,
       title: titleOf,
       pinnedRules: () => pinned.workerOfManager,
+      researchIndex: researchIndexOf,
       log,
     });
 
@@ -495,6 +518,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         setBases();
         // Any change under a domain folder, its `decisions.jsonl` included, reads every domain's again.
         standing.refresh(realManagerDomains());
+        researchIndex.refresh(realManagerDomains());
       },
     });
     // A renamed manager may have a domain now: it is read without waiting for a file change.
@@ -502,6 +526,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       publishInitiatives();
       setBases();
       standing.ensure(realManagerDomains());
+      researchIndex.ensure(realManagerDomains());
     });
     held.on(setBases);
     activities.on(setBases);
@@ -550,6 +575,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       publish();
       route.changed();
       standing.ensure(realManagerDomains());
+      researchIndex.ensure(realManagerDomains());
     };
 
     const commit = (state: ManagersState): void => {
@@ -1225,6 +1251,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         driveActions?.dispose();
         initiativesWatch.dispose();
         standing.dispose();
+        researchIndex.dispose();
         controlsHeard.dispose();
         processesHeard.dispose();
         rowInstructions.dispose();

@@ -29,11 +29,19 @@ const ATTACHED: ManagersState = { ...UNLINKED, workers: { w: 'm' } };
 
 const PINNED = 'Never close your own session.';
 
-const DOCS_NOTE = workerNote({ title: 'Docs', rowId: 'm', rules: '' }, PINNED);
+const INDEX =
+  'Research index (docs)\nR12 2026-12-04 Instruction scopes and workstreams\nR11 2026-12-02 Pool clone leases';
+
+const DOCS_NOTE = workerNote(
+  { title: 'Docs', rowId: 'm', rules: '' },
+  PINNED,
+  null,
+);
 
 const NEW_WORK_NOTE = workerNote(
   { title: 'New work', rowId: 'n', rules: '' },
   PINNED,
+  null,
 );
 
 // A note, as [row id, text].
@@ -46,12 +54,13 @@ const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 // Link notes over a fake chat: `sendIntoTurn` settles each call as the next of `intoTurn` says (joins once they run
 // out) and records the notes it took in `taken`; `addSendPrefix` keeps the reader until its registration's dispose.
-// Every row's process runs but the `resting` rows'.
+// Every row's process runs but the `resting` rows'. No manager has a research index unless `researchIndex` gives one.
 function linkNotesOver(options: {
   state: () => ManagersState;
   running: () => readonly string[];
   resting?: () => readonly string[];
   intoTurn?: readonly IntoTurn[];
+  researchIndex?: (managerId: string) => string | null;
 }) {
   const taken: Note[] = [];
   const lines: string[] = [];
@@ -88,6 +97,7 @@ function linkNotesOver(options: {
     turnRuns: (rowId) => options.running().includes(rowId),
     title: (rowId) => TITLES[rowId],
     pinnedRules: () => PINNED,
+    researchIndex: options.researchIndex ?? (() => null),
     log: (line) => {
       lines.push(line);
     },
@@ -197,8 +207,14 @@ describe('createLinkNotes', () => {
       },
       running: ['w', 'v'],
       atOnce: [
-        ['w', workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, PINNED)],
-        ['v', workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, PINNED)],
+        [
+          'w',
+          workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, PINNED, null),
+        ],
+        [
+          'v',
+          workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, PINNED, null),
+        ],
       ],
     },
     {
@@ -222,10 +238,16 @@ describe('createLinkNotes', () => {
       running: ['w', 'v'],
       intoTurn: ['refusesLate'],
       atOnce: [
-        ['v', workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, PINNED)],
+        [
+          'v',
+          workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, PINNED, null),
+        ],
       ],
       owed: [
-        ['w', workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, PINNED)],
+        [
+          'w',
+          workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, PINNED, null),
+        ],
       ],
     },
     {
@@ -357,6 +379,22 @@ describe('createLinkNotes', () => {
       owed: row.owed ?? [],
       notSent: row.notSent ?? [],
     });
+  });
+
+  // Breaks if a new link's note drops the research index of its manager's domain, or carries another manager's.
+  it('changed_NewLinkNoteCarriesTheResearchIndex', async () => {
+    const { notes, taken } = linkNotesOver({
+      state: () => ATTACHED,
+      running: () => ['w'],
+      researchIndex: (managerId) => (managerId === 'm' ? INDEX : null),
+    });
+
+    notes.changed(UNLINKED, ATTACHED, null);
+    await settle();
+
+    expect(taken).toEqual([
+      ['w', workerNote({ title: 'Docs', rowId: 'm', rules: '' }, PINNED, INDEX)],
+    ]);
   });
 
   // A step on an idle worker `w` owed the Docs note: `ask` reads its prefix, `delivered` and `returned` call the

@@ -1,21 +1,24 @@
 // The note a worker carries at each process start, naming its manager by title and row id, then the app's pinned
 // worker rules (`agent-plugin/rules/worker-of-manager.md`), when they were read, else the note's own short form of
-// them, then the rules the manager set with `set_worker_rules`, when it set any.
+// them, then the research index of the manager's domain, when it has one, then the rules the manager set with
+// `set_worker_rules`, when it set any.
 export function workerNote(
   manager: { title: string; rowId: string; rules: string },
   pinnedRules: string | null,
+  researchIndex: string | null,
 ): string {
   const { title, rowId, rules } = manager;
   const headLine = `You are a worker of the manager session "${title}" (row ${rowId}). These rules hold through clears and compaction:`;
   const fallbackLines = [
-    `- Your forms go to "${title}" first. It may answer them or pass them to the user. It may send a look sign-off back to you with send_back_round: your ask_round then returns outcome "rework" with a checklist and the reference paths, and you render again against the reference and ask again. A look sign-off carries look: { sign_off: <choice number> } and its reference beside each render.`,
+    `- Your forms go to "${title}" first. It may answer them, settle single items from research as Decided notices and pass the rest to the user, or send a form back to you with send_back_round: your ask_round then returns outcome "rework" with a note naming what to research, settle or re-ask, or, for a look sign-off, a checklist and the reference paths. Put research { findings, searches, forked } on every question but a look sign-off and a question with an approves choice. A look sign-off carries look: { sign_off: <choice number> } and its reference beside each render.`,
     `- Send your questions, blockers and results to "${title}" with chatroom_post, to: ["${title}"]. Address no other manager.`,
     `- A post or message from "${title}" arrives in your chat, also mid-turn. Act on it as your manager's instruction.`,
     '- Your subagents post only to you. Say so in every subagent prompt.',
   ];
   const pinnedLines = pinnedRules === null ? fallbackLines : ['', pinnedRules];
+  const indexLines = researchIndex === null ? [] : ['', researchIndex];
   const ruleLines = rules === '' ? [] : [`Rules from "${title}":`, rules];
-  return [headLine, ...pinnedLines, ...ruleLines].join('\n');
+  return [headLine, ...pinnedLines, ...indexLines, ...ruleLines].join('\n');
 }
 
 // The message a running worker gets when its link to the manager `managerTitle` ends.
