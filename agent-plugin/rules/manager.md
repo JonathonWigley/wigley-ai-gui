@@ -143,7 +143,7 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
 
    **The amend test.** A wrongly small route costs more than a wrongly large one: a change added to a running worker
    skips the spec the user answers forms on. Route `amend` only when every answer is yes. One no, or an unsure
-   answer, routes the ask to `worker`, or to `follow-up` or `park` when the user does not want it now.
+   answer, routes the ask to `worker`, or to `follow-up` or `park` when it can wait.
 
    For a worker in make or review (stage `make`):
 
@@ -172,9 +172,11 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
 
    **An answer that adds design work.** When your answer to a worker's question would add work that needs design,
    answer the question within the worker's plan, and tell the worker the added work is outside its plan and goes
-   elsewhere. Then ask the user in your next form whether to start that work now or leave it for later, with a
-   recommendation: now routes it to `worker`, a new worker whose brief starts with the spec; later routes it to
-   `follow-up`, and it joins the domain's ranked follow-ups. New work is scope, so the user picks its timing.
+   elsewhere, naming it a new worker or a follow-up. Record it in the same turn as an intake row owned by no worker
+   in flight, route `follow-up` until the user picks, with `--waits answer`. Then ask the user in your next form
+   whether to start that work now or leave it for later, with a recommendation: now updates the row to `worker`, a
+   new worker whose brief starts with the spec; later keeps `follow-up`, and it joins the domain's ranked
+   follow-ups. New work is scope, so the user picks its timing.
 
    Settle the route yourself and show it as a Decided notice. Ask the user only when the route is a decision the user
    owns, such as scope or a new rule for all managers, or when you cannot restate the request in one sentence without
