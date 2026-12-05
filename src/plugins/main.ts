@@ -26,6 +26,7 @@ import { galleryMainPart } from './gallery/main/start';
 import { keysMainPart } from './keys/main/start';
 import { labelsMainPart } from './labels/main/start';
 import { liveViewMainPart } from './live-view/main/start';
+import { mailboxMainPart } from './mailbox/main/start';
 import { managersMainPart } from './managers/main/start';
 import { notesMainPart } from './notes/main/start';
 import { permissionReviewMainPart } from './permission-review/main/start';
@@ -75,6 +76,7 @@ export const mainParts: readonly MainPart[] = [
   permissionReviewMainPart,
   liveViewMainPart,
   chatroomMainPart,
+  mailboxMainPart,
   docsMainPart,
   settingsMainPart,
   scopedAgentsMainPart,
