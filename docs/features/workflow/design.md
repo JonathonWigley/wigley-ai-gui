@@ -296,11 +296,14 @@ skill, the lowest `order` wins (Small 10, Medium 20, Large 30, Spike 40).
 and the compaction re-show all read one list: the current run's tasks. When a new run starts, the app closes the
 earlier run's unticked tasks in the task ledger.
 
-- The fold decides the switch (`flow.ts`, pure) and sets `flow.runStart = {seq, label, carrySince, written: false}`.
-  The flow keeps `turnStartedAt`, the current turn's start time, for `carrySince`.
+- The fold decides the switch (`flow.ts`, pure) and sets `flow.runStart = {seq, label, carrySince, decidedAt, written: false}`.
+  The flow keeps `turnStartedAt`, the current turn's start time, for `carrySince`; `decidedAt` is the deciding
+  signal's time.
 - Main (`main/start.ts`) sees an unwritten `runStart` and writes it through the intake adapter,
   `startRun(row, label, carrySince)` in `src/shared/intake/session-tasks.ts`, which runs
-  `intake task run --session <row> --label <label> [--carry-since <iso>]`. It then reads the
+  `intake task run --session <row> --label <label> --carry-since <iso>`, the time being `carrySince` when set,
+  else `decidedAt`: the agent writes the new run's first tasks right after a claim, often before the write lands or
+  while a failed write waits to retry, and those tasks carry. It then reads the
   ledger again and folds `runWritten` with the items it read, so a ledger read taken during the write cannot
   show the earlier run's tasks. `runStart` is saved with the flow, so a switch not yet written is written after a restart.
 - The ledger appends the run `R<n>` and drops each earlier open task with the note `closed: <label> run started`, in
@@ -312,7 +315,7 @@ earlier run's unticked tasks in the task ledger.
 |---|---|---|---|
 | claim | another workflow claims, a move-up included | yes, labelled with the new workflow's label | null |
 | claim | the same workflow claims after its run finished (its stage `finishes`) | yes | null |
-| claim | the session is on the Checklist flow: no run claimed yet | yes | the current turn's start time |
+| claim | the session is on the Checklist flow (no run claimed yet), or the last switch was a `clear` | yes | the current turn's start time |
 | claim | the same workflow claims mid-run: a skill reload | no | — |
 | conversation cleared | a `/clear`, or Clear & make's clear | yes, labelled `clear` | null |
 | any | the flow has a base (`flow.base` set: a manager row) | never | — |
