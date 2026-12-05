@@ -1,6 +1,6 @@
 # 03 — Board plugin: contract, claims, rows and registration
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: deep · crosses async git reads under a timer window, claims saved to disk with expiry read at every read, and chat's and sessions' lifecycles
 Wave: 3 · Depends on: 04 (both edit `src/plugins/manifests.ts`), 05 (both edit `src/plugins/main.ts`; the manifest names `mailbox` in `dependsOn`, whose main part 05 registers)

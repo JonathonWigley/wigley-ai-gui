@@ -11,6 +11,7 @@ import { agentsMainPart } from './agents/main/start';
 import { autoCompactMainPart } from './auto-compact/main/start';
 import { autoRetroMainPart } from './auto-retro/main/start';
 import { backlogMainPart } from './backlog/main/start';
+import { boardMainPart } from './board/main/start';
 import { buildsMainPart } from './builds/main/start';
 import { buildsLocalMainPart } from './builds-local/main/start';
 import { buildsTeamcityMainPart } from './builds-teamcity/main/start';
@@ -77,6 +78,7 @@ export const mainParts: readonly MainPart[] = [
   liveViewMainPart,
   chatroomMainPart,
   mailboxMainPart,
+  boardMainPart,
   docsMainPart,
   settingsMainPart,
   scopedAgentsMainPart,

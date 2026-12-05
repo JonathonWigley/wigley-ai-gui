@@ -11,6 +11,7 @@ import { agentsManifest } from './agents/manifest';
 import { autoCompactManifest } from './auto-compact/manifest';
 import { autoRetroManifest } from './auto-retro/manifest';
 import { backlogManifest } from './backlog/manifest';
+import { boardManifest } from './board/manifest';
 import { buildsManifest } from './builds/manifest';
 import { buildsLocalManifest } from './builds-local/manifest';
 import { buildsTeamcityManifest } from './builds-teamcity/manifest';
@@ -82,6 +83,7 @@ export const builtInManifests = [
   liveViewManifest,
   chatroomManifest,
   mailboxManifest,
+  boardManifest,
   keysManifest,
   docsManifest,
   docsSessionTabManifest,
