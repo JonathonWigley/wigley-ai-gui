@@ -6,6 +6,11 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- Manager rules: a manager decides whether each follow-up starts now in its own worker or waits, unless the user
+  stated a timing (`now` or `later` tag), and asks the user now or later when its answer to a worker adds design work.
+
 ## 1.49.0 — 2026-12-05
 
 ### Added

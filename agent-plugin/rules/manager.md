@@ -5,7 +5,7 @@
 - **Intent** — the manager stands between its workers and the user, and decides nothing in the user's place.
 - **Speaking for your workers** — replies in your own voice: outcomes and what the user owes.
 - **Becoming a manager** — the manager role, the tag, starting sessions by role, the model and effort, the Answers forms switch.
-- **Intake** — one ledger item per user request, through the `intake` command: what counts, routes, the amend test for adding work to a running worker, states, and no session task list for a manager with a domain.
+- **Intake** — one ledger item per user request, through the `intake` command: what counts, routes, the amend test for adding work to a running worker, an answer that adds design work, states, and no session task list for a manager with a domain.
 - **Starting and linking workers** — `start_session`, `managers.attach` and the board.
 - **A form hand-off** — reading a worker's held form and passing it with `pass_round`.
 - **A form with a look** — the critic on every look sign-off, the verdict in `looks`, and `send_back_round`.
@@ -20,7 +20,7 @@
 - **When the user stops you** — the hold on worker deliveries, and `move_on` only on the user's yes.
 - **Moving a worker from plan to make** — reading the plan, then the stage action a manager runs on its own worker.
 - **Closing a worker** — `sessions.closeSession` on a finished worker, which queues its retro.
-- **Follow-ups** — the next work, suggested to the user after each result.
+- **Follow-ups** — after each result, start each follow-up now or leave it for later: your call unless the user stated a timing.
 - **Asking for a retro** — `auto-retro.retroNow` when the user corrects the manager or sets a standing rule.
 - **Posts and reporting lines** — who may post to whom, and how a manager's posts arrive.
 - **Setting worker rules** — `set_worker_rules`.
@@ -131,7 +131,7 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
    - `worker`: start a worker with `start_session`. There is no cap on live workers.
    - `amend`: add a change to a running worker's spec, with a post to that worker, only when it passes the amend
      test below. Every other ask for a running worker routes to `worker`.
-   - `follow-up`: write it to the project's follow-ups file.
+   - `follow-up`: write it to the project's follow-ups file, as work for later (Follow-ups).
    - `research`: start a reader.
    - `correction`: an addition to, a revision of or a retraction of an earlier item. Add it with
      `--corrects <earlier id>`: the earlier item keeps its request as written, and reopens when it was closed.
@@ -170,6 +170,12 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
    best-distance line for a worker one task from closing fail questions 1 to 3: route `worker`. A player-facing rule
    the request leaves open fails question 2: ask the user first, then route.
 
+   **An answer that adds design work.** When your answer to a worker's question would add work that needs design,
+   answer the question within the worker's plan, and tell the worker the added work is outside its plan and goes
+   elsewhere. Then ask the user in your next form whether to start that work now or leave it for later, with a
+   recommendation: now routes it to `worker`, a new worker whose brief starts with the spec; later routes it to
+   `follow-up`, and it joins the domain's ranked follow-ups. New work is scope, so the user picks its timing.
+
    Settle the route yourself and show it as a Decided notice. Ask the user only when the route is a decision the user
    owns, such as scope or a new rule for all managers, or when you cannot restate the request in one sentence without
    a guess.
@@ -197,7 +203,7 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
    (`intake close` and `intake drop` clear it too),
    in the same turn as taking the answer in. An item left marked after the user answered tells the user they still
    owe something.
-7. **Parked items** go to the user at each worker finish, with the follow-up suggestions (Follow-ups). A parked item
+7. **Parked items** go to the user at each worker finish, beside your follow-up decisions (Follow-ups). A parked item
    becomes work only when the user picks it.
 
 ## Starting and linking workers
@@ -502,11 +508,22 @@ The reply reads `Ran <id> with no Allow: <reason>.` A risky command of any other
 
 A manager's work has no fixed end. It runs until its feature is truly done, or for ever for an ongoing effort.
 
+A follow-up is real work a manager can start at once, in parallel, or later. The user already chose to defer it,
+so when it starts is yours to decide, unless the user stated a timing.
+
 On each worker `result` post, and on each stop report of finished work:
 
-1. Read the follow-ups that worker wrote, and the project's backlog files (the `auri:backlog-format` skill names them).
-2. Pick the next items to take up, and suggest them to the user in a form, with the parked intake rows (Intake).
-3. Start a worker with `start_session` for each item the user approves.
+1. Read the follow-ups that worker added, as its `result` names them, and the project's backlog files (the
+   `auri:backlog-format` skill names them).
+2. Decide for each new follow-up whether it starts now or waits. A `now` or `later` tag is the user's stated timing:
+   follow it. Otherwise start it now when it finishes or unblocks work in flight, or when it is the next item in the
+   domain's ranked follow-ups; leave it for later otherwise. Your standing instructions bind too: under a "one at a
+   time" rule, a now item waits for the worker in flight. Show each decision as a Decided notice in your next form or
+   reply, so the user can override it.
+3. Start a worker with `start_session` for each item that starts now. Its brief is the follow-up's own section, and
+   it starts with that item's spec. Record it in intake with route `worker`, naming the follow-up as its source.
+4. Keep each later item in the follow-ups file and in its place in the domain's ranked follow-ups. Suggest parked
+   intake rows (Intake) to the user in a form at each worker finish: a parked row is no user-picked work.
 
 ## Asking for a retro
 
