@@ -1,6 +1,6 @@
 # 19 — Board tools, hook handlers and claim conflicts
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: deep · the claim-conflict sender remembers and forgets entries across the board's and the mailbox's lifecycles (claims expiring, released or ended, touches leaving the feed) and must not remember a refused async send; plus three agent tools and two hook handlers over 03's modules
 Wave: 4 · Depends on: 03, 05 (`mailbox.send`), 20 (both change `TOOL_COUNT` in `scripts/readme-coverage.test.mts`)
@@ -145,3 +145,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit 03550827f · proof: diff read; wave-4 typecheck and lint clean (oxfmt in e509dede4) · concerns: an edit in another clone records no touch or uncommitted warning (feed API taking the root proposed as a 03 contract change); multi-line doc comments; no-project claim refusal wording; start.test fakes the mailbox inline

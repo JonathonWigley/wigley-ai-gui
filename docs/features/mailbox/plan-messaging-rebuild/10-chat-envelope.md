@@ -1,6 +1,6 @@
 # 10 — Chat draws the envelope; notices, frames, the delivery hold and sendTo go
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses chat main's write lifecycle, its turn numbering and its saved queue, async across the mailbox transport
 Wave: 4 · Depends on: 05, 06 (its grep expects no notice or hold user left in managers), 07 (its grep expects none left in forms), 08 (its grep expects none left in builds), 01 (both edit `src/plugins/chat/main/chat-sessions.ts`)
@@ -256,3 +256,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit 4fac3ce18 · proof: diff read of contracts, mail-turns, sender-name and tools; wave-4 typecheck and lint clean after the layout test's fixtures moved to module scope (in 4fac3ce18) · concerns: chat and mailbox run fails 2: chat-sessions mail_Queued_LeftOutOfTheSaveAndNotPulledBack (saved undefined) and chat-transport 'maps a row with no chat state to null' (stateOf returns idle) — for the test gate; forgetWritten then a replayed no-record drop can fire mailReturned twice; chat-state.test has no canPullBack row; clear()'s contract comment on mail reads garbled; odd comment wraps

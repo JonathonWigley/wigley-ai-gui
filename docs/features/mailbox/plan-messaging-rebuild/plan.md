@@ -237,9 +237,9 @@ Critical path: 04 → 05 → 06 → 10 → 09 → 12 → 16 → 17
 - [x] [Retro scripts read the mailbox](14-retro-scripts-mailbox.md) — after 04, 05
 
 ### Wave 4
-- [ ] [Board tools, hook handlers and claim conflicts](19-board-tools-hooks.md) — after 03, 05, 20
-- [ ] [Managers drop Worker chat](21-managers-drop-worker-chat.md) — after 06
-- [ ] [Chat draws the envelope; notices, frames and sendTo go](10-chat-envelope.md) — after 05, 06, 07, 08, 01
+- [x] [Board tools, hook handlers and claim conflicts](19-board-tools-hooks.md) — after 03, 05, 20
+- [x] [Managers drop Worker chat](21-managers-drop-worker-chat.md) — after 06
+- [x] [Chat draws the envelope; notices, frames and sendTo go](10-chat-envelope.md) — after 05, 06, 07, 08, 01
 - [x] [Retro digest shows messages](18-retro-digest-messages.md) — after 13, 14
 
 ### Wave 5
@@ -271,6 +271,9 @@ Review base: 6ba6c1edb (was c49b792d1 before the second 2026-12-05 rebase, onto 
 - 06 · deep · 3cf1fcab6 · diff read; wave 3 typecheck and lint pass after d34d3aa65 (fixes) and 86e2e0d49 (oxfmt) · concerns: AGENTS.md ~711 (a running manager gets…) now untrue, left for 16; start-level tests of the process-end forget wiring went with the owed state; a next-turn link or role note may arrive twice if the worker's process restarts before its next turn (task 17 live check); forward-approval.ts still uses chat.sendIntoTurn; page/start.ts header comment wraps mid-sentence
 - 14 · deep · 8bd4c15a8 · diff read; py_compile of every changed file; after the rebase onto ai main the retro suite runs 388 OK, 1 skipped · concerns: test_manager_facts_real pins chatroom-era figures and skips until a mailbox messages folder exists (needs re-pinning); task doc claimed chatroom code in sources.py that main never had; mail_msg sets toTitles to row ids; one over-120 line in manager_fakes.sources
 - 18 · standard · db22055a7 · diff read; retro suite 388 OK, 1 skipped · concerns: clock-render assertions carried from the old test unconfirmed by the worker (suite passes)
+- 21 · standard · 65ec5404d · diff read; wave-4 typecheck and lint clean (e509dede4 fixed the manifest's doubled word) · concerns: a comment in managers page/start.ts wraps oddly
+- 19 · hard · 03550827f · diff read; wave-4 typecheck and lint clean (oxfmt in e509dede4) · concerns: an edit in another clone records no touch or uncommitted warning (feed API taking the root proposed as a 03 contract change); multi-line doc comments; no-project claim refusal wording; start.test fakes the mailbox inline
+- 10 · deep · 4fac3ce18 · diff read of contracts, mail-turns, sender-name and tools; wave-4 typecheck and lint clean after the layout test's fixtures moved to module scope (in 4fac3ce18) · concerns: chat and mailbox run fails 2: chat-sessions mail_Queued_LeftOutOfTheSaveAndNotPulledBack (saved undefined) and chat-transport 'maps a row with no chat state to null' (stateOf returns idle) — for the test gate; forgetWritten then a replayed no-record drop can fire mailReturned twice; chat-state.test has no canPullBack row; clear()'s contract comment on mail reads garbled; odd comment wraps
 ### Contract changes
 - createMailboxService: returns MailboxService → MailboxCore (MailboxService plus writeReceipt, restore, openDeadlines, owedDays) · why: start.ts wires receipts, restart rebuild, app events and retention through them · consumers: 20 (takes MailboxService, unaffected) · group 05
 - 20: MailboxToolsDeps takes mailbox(rowId): Promise<MailboxService>, project and toolCaller; consumers 19, 21
@@ -298,5 +301,11 @@ Review base: 6ba6c1edb (was c49b792d1 before the second 2026-12-05 rebase, onto 
 - 14: any send_message clears M27's awaiting rows (the rules-message row passes with total 0); M12 counts block appearances; render.NOTE_CHARS = 32000 (the mailbox body cap) · group 14
 - ai rebase onto main (34 commits): M29's new route-to-worker/follow-up credit merged in mailbox terms; delegation tests keep both sides · group 14
 - 18: transcript._envelope_line made public as envelope_line so digest and mail_text share one writer; wigley bumped 3.21.0 → 3.22.0 (origin was 3.21.0, not the plan's 3.18.1) · group 18
+- 21 removed worker-chat-model.ts, managersNotificationsSlot and ManagerNotification with the Worker chat section · group 21
+- 19 contract change: board exports claimAsAgent, resolveClaimTarget and ConflictSender; its deps take files.stat · group 19
+- 19: hook-handlers resolve each edited path's root from that path's own clone, so task 03's cached-root concern is met for claims · group 19
+- 10 contract change: mail-turns.ts also exports readMail(text) -> {mail, rest} · group 10
+- 10 contract change: SendPrefix delivered fires once the agent takes in the led message (not at the write); returned when it leaves untaken or the write throws — exactly one per prefix, fixing 05's lead-batch hang · group 10
+- 10: interrupted queued mail returns through mailReturned and is dropped from the box; nothing requeues mail · group 10
 ### Review rounds
 ### Test gate

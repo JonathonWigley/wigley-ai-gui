@@ -1,6 +1,6 @@
 # 21 — The managers page drops Worker chat
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · a removal that leaves the hub's Initiatives part (`src/plugins/managers/page/hub-sections.ts`, `initiativesKind`) as the one section, adding no interface
 Wave: 4 · Depends on: 06
@@ -78,3 +78,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit 65ec5404d · proof: diff read; wave-4 typecheck and lint clean (e509dede4 fixed the manifest's doubled word) · concerns: a comment in managers page/start.ts wraps oddly
