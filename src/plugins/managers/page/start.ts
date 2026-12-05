@@ -25,6 +25,7 @@ import {
   chatSessionSlot,
 } from '../../chat/contract';
 import { formsHeldSlot, type HeldRound } from '../../forms/contract';
+import { mailboxViewsSlot } from '../../mailbox/contract';
 import {
   type BriefRow,
   editableTitle,
@@ -177,11 +178,12 @@ function workersText(count: number): string {
 // `managers.state` main slot and `sessions.rows`, adding the section again whenever the managers, the links or which of
 // their rows exist change; the section draws each manager's row brief (`briefTopRows`), so sessions keeps its card high
 // level. Tags each manager card's title line through sessions' row tags (`managerCardTags`: Headless, its profile,
-// Error, and Needs you while it is held or an initiative needs the user), on each change of the managers, the rows,
-// their activities, chat's sessions and `managers.initiatives`; and while a card is folded, draws the workers its fold
-// hides under its title as the brief build of the row part `managers.cardLine`, each a small card of its title and
-// chip, redrawn on each change of the managers, the rows and the layouts. Nothing on the card is clickable. Tags a
-// manager session's hub header `Answers forms` while its switch is on (chat's `setHeaderTag`); marks a worker whose round
+// Error, and Needs you while it is held, its stop hold read from `mailbox.views`, or an initiative needs the user), on
+// each change of the managers, the rows, their activities, chat's sessions, `mailbox.views` and
+// `managers.initiatives`; and while a card is folded, draws the workers its fold hides under its title as the brief
+// build of the row part `managers.cardLine`, each a small card of its title and chip, redrawn on each change of the
+// managers, the rows and the layouts. Nothing on the card is clickable. Tags a manager session's hub header
+// `Answers forms` while its switch is on (chat's `setHeaderTag`); marks a worker whose round
 // `forms.held` holds for review `at manager`; and draws a worker's line under its slim row as the section's nested line
 // (its model and effort from `chat.controls`, context and spend from `usage.snapshot`, and running time from
 // `chat.session`, ticking each second while it runs), through the `managers.layout` layout. The commands act on the
@@ -228,6 +230,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     const activities = api.state.read(sessionsActivitySlot);
     const heldRounds = api.state.read(formsHeldSlot);
     const chatSessions = api.state.read(chatSessionSlot);
+    const mailViews = api.state.read(mailboxViewsSlot);
     const controls = api.state.read(chatControlsSlot);
     const usage = api.state.read(usageSnapshotSlot);
     const initiatives = api.state.read(managersInitiativesSlot);
@@ -476,6 +479,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
           marked: row.marked,
           selected: activeSession.get() === rowId,
           session: chatSessions.get(rowId) ?? null,
+          held: mailViews.get(rowId)?.held ?? null,
           profile: chat.rowProfileName(rowId),
           needYou: needYouCount(initiativesOf(rowId)),
         });
@@ -683,6 +687,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       redrawLines([sessionId]);
       followCardTags();
     });
+    mailViews.on(() => followCardTags());
     controls.on((sessionId) => redrawLines([sessionId]));
     usage.on(redrawAllLines);
     heldRounds.on((ownerId, rounds) => followHeld(ownerId, rounds));

@@ -2,17 +2,22 @@ import { describe, expect, it } from 'vitest';
 import {
   type ChatEntry,
   MAIN_AGENT_ID,
-  type MessageNotice,
   type ProcessActivity,
 } from '../../../contracts/agent';
 import type { KeyedSlotReader } from '../../../contracts/state';
 import type { ChatSessionInfo } from '../../chat/contract';
 import type { HeldRound } from '../../forms/contract';
+import type {
+  MailKind,
+  SendRequest,
+  SendResult,
+} from '../../mailbox/contract';
 import type { SessionFlow } from '../../workflow/contract';
 import { createManagerHooks } from './hooks';
 import {
   createStopReports,
   lastReplyLines,
+  type StopWait,
   stopReportText,
 } from './stop-reports';
 
@@ -51,7 +56,7 @@ function keyedReader<V>(values: Record<string, V>): KeyedSlotReader<V> {
 }
 
 const NOTE_LINE =
-  'Follow your pinned manager rules. Then nudge the worker with run_command chat.sendTo, arg { sessionId: "row-w", text }, or ask the user with your own form.';
+  'Follow your pinned manager rules. Then nudge the worker with send_message, kind answer, replyTo this event\'s id, to: ["row-w"], or ask the user with your own form.';
 
 describe('lastReplyLines', () => {
   it.each([
@@ -94,35 +99,59 @@ describe('lastReplyLines', () => {
 });
 
 describe('stopReportText', () => {
-  it.each([
+  it.each<{
+    given: string;
+    how: 'idle' | 'rested';
+    wait?: StopWait;
+    flow: Pick<SessionFlow, 'workflow' | 'stage'> | null;
+    lines: string[];
+    text: string;
+  }>([
     {
       given: 'a finished turn with lines',
-      how: 'idle' as const,
+      how: 'idle',
       flow: null,
       lines: ['Done.', 'Tests pass.'],
       text: `Worker "Docs audit" (row row-w, project wigley-agents) finished its turn.\nIts last reply ends:\n> Done.\n> Tests pass.\n${NOTE_LINE}`,
     },
     {
       given: 'an ended process with no lines',
-      how: 'rested' as const,
+      how: 'rested',
       flow: null,
       lines: [],
       text: `Worker "Docs audit" (row row-w, project wigley-agents) its process ended.\nIts last reply holds no text.\n${NOTE_LINE}`,
     },
     {
       given: 'a worker with a flow',
-      how: 'idle' as const,
+      how: 'idle',
       flow: { workflow: 'p:large', stage: 'planReady' },
       lines: ['Plan ready.'],
       text: `Worker "Docs audit" (row row-w, project wigley-agents) finished its turn.\nIts workflow is p:large at stage planReady.\nIts last reply ends:\n> Plan ready.\n${NOTE_LINE}`,
     },
-  ])('stopReportText_HowAndLines: $given', ({ how, flow, lines, text }) => {
+    {
+      given: 'a finished turn waiting on its open form',
+      how: 'idle',
+      wait: { on: 'open-form' },
+      flow: { workflow: 'p:large', stage: 'planReady' },
+      lines: ['Asked.'],
+      text: `Worker "Docs audit" (row row-w, project wigley-agents) finished its turn.\nIt waits on an open form of its own.\nIts workflow is p:large at stage planReady.\nIts last reply ends:\n> Asked.\n${NOTE_LINE}`,
+    },
+    {
+      given: 'a finished turn waiting on its own work',
+      how: 'idle',
+      wait: { on: 'own-work', running: 3 },
+      flow: null,
+      lines: ['Waiting.'],
+      text: `Worker "Docs audit" (row row-w, project wigley-agents) finished its turn.\nIt still waits on 3 subagents or background tasks of its own.\nIts last reply ends:\n> Waiting.\n${NOTE_LINE}`,
+    },
+  ])('stopReportText_HowAndLines: $given', ({ how, wait, flow, lines, text }) => {
     expect(
       stopReportText({
         workerTitle: 'Docs audit',
         workerId: 'row-w',
         project: 'wigley-agents',
         how,
+        wait,
         flow,
         lines,
         hookLines: [NOTE_LINE],
@@ -131,26 +160,53 @@ describe('stopReportText', () => {
   });
 });
 
-// A send, as [row id, text, the call that took it, its notice].
-type SendCall = [string, string, 'into' | 'send', MessageNotice | undefined];
+// A send, as [its recipients, its kind, its body, and what the event adds: whether a `worker-stopped` needs the
+// manager and what it waits on, or how long a `worker-stalled` waited and on how much; null for a `worker-ended`].
+type SendCall = [string, MailKind, string, Record<string, unknown> | null];
+
+function callOf(request: SendRequest): SendCall {
+  const { data } = request;
+  let detail: Record<string, unknown> | null = null;
+  if (data?.kind === 'worker-stopped') {
+    detail = { needsManager: data.needsManager, waitingOn: data.waitingOn };
+  } else if (data?.kind === 'worker-stalled') {
+    detail = { minutes: data.minutes, running: data.running };
+  }
+  return [request.to.join(','), request.kind, request.body, detail];
+}
+
+function needsManager(body: string): SendCall {
+  return [
+    'row-m',
+    'worker-stopped',
+    body,
+    { needsManager: true, waitingOn: null },
+  ];
+}
+
+function waitsOn(body: string, on: 'open-form' | 'own-work'): SendCall {
+  return [
+    'row-m',
+    'worker-stopped',
+    body,
+    { needsManager: false, waitingOn: on },
+  ];
+}
+
+function ended(body: string): SendCall {
+  return ['row-m', 'worker-ended', body, null];
+}
 
 // The fake clock's reading.
 const NOW = 1_700_000_000_000;
 
-// The notice of the stop report's first send, made at `NOW`.
-function stopNotice(summary: string): MessageNotice {
-  return {
-    id: `stop:row-w:${NOW}:0`,
-    from: 'Docs audit',
-    kind: 'stopped',
-    summary,
-  };
-}
-
-const IDLE_NOTICE = stopNotice('finished its turn');
-
-// The notice id of a report sent at the first stall mark, 30 minutes after `NOW`.
-const STALL_NOTICE_ID = `stop:row-w:${NOW + 30 * 60_000}:0`;
+const HELD_ROUND: HeldRound = {
+  roundId: 'round-1',
+  presentIn: 'row-m',
+  stop: 'before-user',
+  heading: 'Docs audit',
+  handedOffTurn: null,
+};
 
 interface FinishedRow {
   given: string;
@@ -160,15 +216,16 @@ interface FinishedRow {
   // The worker's presenter route is gone.
   noRoute?: true;
   flow?: Pick<SessionFlow, 'workflow' | 'stage'>;
-  intoTurn?: 'joined' | 'not joined';
-  sendRejects?: boolean;
+  result?: 'refused' | 'rejects';
   // The worker's running subagents and background tasks.
   background?: number;
   sends: SendCall[];
   log: string[];
+  // The stall timers armed after the turn end.
+  timers?: number;
 }
 
-const REPORT = stopReportText({
+const BASE_REPORT = {
   workerTitle: 'Docs audit',
   workerId: 'row-w',
   project: 'wigley-agents',
@@ -176,53 +233,45 @@ const REPORT = stopReportText({
   flow: null,
   lines: ['Done.'],
   hookLines: [NOTE_LINE],
-});
+} as const;
 
-const UNROUTED_REPORT = stopReportText({
-  workerTitle: 'Docs audit',
-  workerId: 'row-w',
-  project: 'wigley-agents',
-  how: 'idle',
-  flow: null,
-  lines: ['Done.'],
-  hookLines: [],
-});
+const REPORT = stopReportText(BASE_REPORT);
+
+const UNROUTED_REPORT = stopReportText({ ...BASE_REPORT, hookLines: [] });
 
 const FLOW_REPORT = stopReportText({
-  workerTitle: 'Docs audit',
-  workerId: 'row-w',
-  project: 'wigley-agents',
-  how: 'idle',
+  ...BASE_REPORT,
   flow: { workflow: 'p:large', stage: 'planReady' },
-  lines: ['Done.'],
-  hookLines: [NOTE_LINE],
 });
 
-const RESTED_REPORT = stopReportText({
-  workerTitle: 'Docs audit',
-  workerId: 'row-w',
-  project: 'wigley-agents',
-  how: 'rested',
-  flow: null,
-  lines: ['Done.'],
-  hookLines: [NOTE_LINE],
+const RESTED_REPORT = stopReportText({ ...BASE_REPORT, how: 'rested' });
+
+const OPEN_FORM_REPORT = stopReportText({
+  ...BASE_REPORT,
+  wait: { on: 'open-form' },
+});
+
+const OWN_WORK_REPORT = stopReportText({
+  ...BASE_REPORT,
+  wait: { on: 'own-work', running: 2 },
 });
 
 const WORKER_IDLE = { sessionId: 'row-w', how: 'idle' } as const;
 
+const SENT_LINE = 'stop report: Docs audit → Boss';
+
 // A stop reports module over fakes the test can change between calls: the worker's running subagents and tasks, its
-// entries, the stall minutes, and timers that run only when the test fires them.
+// held rounds, its entries, the stall minutes, and timers that run only when the test fires them.
 function reportsFixture(
   options: {
     managerRunning?: boolean;
     held?: readonly HeldRound[];
     noRoute?: true;
     flow?: Pick<SessionFlow, 'workflow' | 'stage'>;
-    intoTurn?: 'joined' | 'not joined';
-    sendRejects?: boolean;
+    result?: 'refused' | 'rejects';
   } = {},
 ) {
-  const sends: SendCall[] = [];
+  const requests: SendRequest[] = [];
   const log: string[] = [];
   const titles: Record<string, string> = {
     'row-m': 'Boss',
@@ -235,6 +284,7 @@ function reportsFixture(
     now: NOW,
     background: 0,
     activity: 'idle' as ProcessActivity,
+    held: options.held ?? [],
     entries: [assistant(MAIN_AGENT_ID, 'Done.')] as ChatEntry[],
     stallMinutes: 30,
     // Each set timer not yet cleared or fired, by handle.
@@ -250,16 +300,15 @@ function reportsFixture(
       workers: { 'row-w': fake.managerId },
       ended: {},
     }),
-    chat: {
-      sendIntoTurn: async (sessionId, message) => {
-        sends.push([sessionId, message.text, 'into', message.notice]);
-        return options.intoTurn !== 'not joined';
-      },
-      send: async (sessionId, message) => {
-        sends.push([sessionId, message.text, 'send', message.notice]);
-        if (options.sendRejects === true) {
+    mailbox: {
+      send: async (request): Promise<SendResult> => {
+        requests.push(request);
+        if (options.result === 'rejects') {
           throw new Error('gone');
         }
+        return options.result === 'refused'
+          ? { ok: false, refusal: 'no row row-m' }
+          : { ok: true, id: requests.length, receipts: Promise.resolve([]) };
       },
     },
     chatSessions: {
@@ -284,9 +333,11 @@ function reportsFixture(
       get: (key) => (key === 'row-w' ? fake.entries : []),
       on: () => ({ dispose: () => undefined }),
     },
-    held: keyedReader(
-      options.held === undefined ? {} : { 'row-w': options.held },
-    ),
+    held: {
+      get: (key) => (key === 'row-w' ? fake.held : undefined),
+      all: () => new Map([['row-w', fake.held]]),
+      on: () => ({ dispose: () => undefined }),
+    },
     flows: keyedReader(
       options.flow === undefined
         ? {}
@@ -327,11 +378,9 @@ function reportsFixture(
       timer.run();
     }
   };
-  return { reports, sends, log, fake, fireTimers };
+  const sends = (): SendCall[] => requests.map(callOf);
+  return { reports, requests, sends, log, fake, fireTimers };
 }
-
-const HELD_LINE =
-  'stop report held: Docs audit waits on 2 subagents or background tasks of its own';
 
 const NOTHING_NEW_LINE =
   'stop report skipped: Docs audit wrote nothing new since its last report';
@@ -348,111 +397,148 @@ describe('createStopReports', () => {
       given: 'a manager not running',
       event: WORKER_IDLE,
       managerRunning: false,
-      sends: [],
-      log: ['stop report skipped: Boss is not running'],
+      sends: [needsManager(REPORT)],
+      log: [SENT_LINE],
     },
     {
       given: 'a round held for review',
       event: WORKER_IDLE,
-      held: [
-        {
-          roundId: 'round-1',
-          presentIn: 'row-m',
-          stop: 'before-user' as const,
-          heading: 'Docs audit',
-          handedOffTurn: null,
-        },
-      ],
-      sends: [],
-      log: ['stop report skipped: Docs audit owns an open form'],
+      held: [HELD_ROUND],
+      sends: [waitsOn(OPEN_FORM_REPORT, 'open-form')],
+      log: [SENT_LINE],
     },
     {
-      given: 'the turn joined',
+      given: 'a round held for review while its own work runs',
       event: WORKER_IDLE,
-      sends: [['row-m', REPORT, 'into', IDLE_NOTICE]],
-      log: ['stop report: Docs audit → Boss'],
+      held: [HELD_ROUND],
+      background: 2,
+      sends: [waitsOn(OPEN_FORM_REPORT, 'open-form')],
+      log: [SENT_LINE],
+      timers: 0,
+    },
+    {
+      given: 'a finished turn that needs the manager',
+      event: WORKER_IDLE,
+      sends: [needsManager(REPORT)],
+      log: [SENT_LINE],
+    },
+    {
+      given: 'a send the mailbox refuses',
+      event: WORKER_IDLE,
+      result: 'refused',
+      sends: [needsManager(REPORT)],
+      log: [SENT_LINE, 'stop report not sent to Boss: no row row-m'],
     },
     {
       given: 'a send that rejects',
       event: WORKER_IDLE,
-      intoTurn: 'not joined',
-      sendRejects: true,
-      sends: [
-        ['row-m', REPORT, 'into', IDLE_NOTICE],
-        ['row-m', REPORT, 'send', IDLE_NOTICE],
-      ],
-      log: [
-        'stop report: Docs audit → Boss',
-        'stop report not sent to Boss: gone',
-      ],
+      result: 'rejects',
+      sends: [needsManager(REPORT)],
+      log: [SENT_LINE, 'stop report not sent to Boss: gone'],
     },
     {
       given: 'an ended process',
       event: { sessionId: 'row-w', how: 'rested' },
-      sends: [
-        ['row-m', RESTED_REPORT, 'into', stopNotice('its process ended')],
-      ],
-      log: ['stop report: Docs audit → Boss'],
+      sends: [ended(RESTED_REPORT)],
+      log: [SENT_LINE],
     },
     {
       given: 'an ended process while its own work ran',
       event: { sessionId: 'row-w', how: 'rested' },
       background: 2,
-      sends: [
-        ['row-m', RESTED_REPORT, 'into', stopNotice('its process ended')],
-      ],
-      log: ['stop report: Docs audit → Boss'],
+      sends: [ended(RESTED_REPORT)],
+      log: [SENT_LINE],
+    },
+    {
+      given: 'an ended process with an open form',
+      event: { sessionId: 'row-w', how: 'rested' },
+      held: [HELD_ROUND],
+      sends: [ended(RESTED_REPORT)],
+      log: [SENT_LINE],
     },
     {
       given: 'a finished turn while its own work runs',
       event: WORKER_IDLE,
       background: 2,
-      sends: [],
-      log: [HELD_LINE],
+      sends: [waitsOn(OWN_WORK_REPORT, 'own-work')],
+      log: [SENT_LINE],
+      timers: 1,
     },
     {
       given: 'a worker with a flow',
       event: WORKER_IDLE,
       flow: { workflow: 'p:large', stage: 'planReady' },
-      sends: [['row-m', FLOW_REPORT, 'into', IDLE_NOTICE]],
-      log: ['stop report: Docs audit → Boss'],
+      sends: [needsManager(FLOW_REPORT)],
+      log: [SENT_LINE],
     },
     {
       given: 'no presenter route',
       event: WORKER_IDLE,
       noRoute: true,
-      sends: [['row-m', UNROUTED_REPORT, 'into', IDLE_NOTICE]],
-      log: ['stop report: Docs audit → Boss'],
+      sends: [needsManager(UNROUTED_REPORT)],
+      log: [SENT_LINE],
     },
-  ])('finished_SkipsOrSends: $given', async (row) => {
+  ])('finished_SendsTheStopEvent: $given', async (row) => {
     const { reports, sends, log, fake } = reportsFixture(row);
     fake.background = row.background ?? 0;
 
     reports.finished(row.event);
     await flush();
 
-    expect({ sends, log }).toEqual({ sends: row.sends, log: row.log });
+    expect({ sends: sends(), log, timers: fake.timers.size }).toEqual({
+      sends: row.sends,
+      log: row.log,
+      timers: row.timers ?? 0,
+    });
   });
 
-  // Breaks if two reports in one millisecond share a notice id.
-  it('finished_TwoInOneMillisecond_KeepTwoIds', async () => {
-    const { reports, sends } = reportsFixture();
+  // Breaks if the event leaves the app sender, its one recipient or the worker's facts out, or marks it important.
+  it('finished_SendsTheWorkersFactsFromManagers', async () => {
+    const { reports, requests } = reportsFixture({
+      flow: { workflow: 'p:large', stage: 'planReady' },
+    });
 
     reports.finished(WORKER_IDLE);
-    reports.finished({ sessionId: 'row-w', how: 'rested' });
     await flush();
 
-    expect(sends.map(([, , , notice]) => notice?.id)).toEqual([
-      `stop:row-w:${NOW}:0`,
-      `stop:row-w:${NOW}:1`,
+    expect(requests).toEqual([
+      {
+        from: { app: 'managers' },
+        to: ['row-m'],
+        kind: 'worker-stopped',
+        body: FLOW_REPORT,
+        refs: [],
+        important: false,
+        replyTo: null,
+        forwardOf: null,
+        answerBy: null,
+        onNoAnswer: null,
+        key: null,
+        data: {
+          kind: 'worker-stopped',
+          worker: {
+            rowId: 'row-w',
+            title: 'Docs audit',
+            project: 'wigley-agents',
+            workflow: 'p:large',
+            stage: 'planReady',
+            replyLines: ['Done.'],
+            hookLines: [NOTE_LINE],
+          },
+          needsManager: true,
+          waitingOn: null,
+        },
+      },
     ]);
   });
 
-  // Breaks if a worker's turn that wrote no new reply sends its manager the same report again, or if a report that
-  // differs by its reply, a message sent to the worker, its manager or a process end is taken for a repeat.
+  // Breaks if a worker's turn that wrote no new reply sends its manager the same stop again, or if a stop that
+  // differs by its reply, a message sent to the worker, its manager, its need of the manager or a process end is taken
+  // for a repeat.
   it.each<{
     given: string;
     how?: 'idle' | 'rested';
+    background?: number;
     between?: (fake: ReturnType<typeof reportsFixture>['fake']) => void;
     sent: number;
   }>([
@@ -478,9 +564,18 @@ describe('createStopReports', () => {
       },
       sent: 2,
     },
+    {
+      given: 'a recorded stop, then the same stop needing the manager',
+      background: 2,
+      between: (fake) => {
+        fake.background = 0;
+      },
+      sent: 2,
+    },
     { given: 'two process ends', how: 'rested', sent: 2 },
-  ])('finished_Again_SendsOnlyANewReport: $given', async (row) => {
-    const { reports, sends, fake } = reportsFixture();
+  ])('finished_Again_SendsOnlyANewStop: $given', async (row) => {
+    const { reports, requests, fake } = reportsFixture();
+    fake.background = row.background ?? 0;
     const event = { sessionId: 'row-w', how: row.how ?? 'idle' } as const;
 
     reports.finished(event);
@@ -488,7 +583,7 @@ describe('createStopReports', () => {
     reports.finished(event);
     await flush();
 
-    expect(sends.length).toBe(row.sent);
+    expect(requests.length).toBe(row.sent);
   });
 
   // Breaks if a repeat's skip is not logged.
@@ -499,40 +594,40 @@ describe('createStopReports', () => {
     reports.finished(WORKER_IDLE);
     await flush();
 
-    expect(log).toEqual(['stop report: Docs audit → Boss', NOTHING_NEW_LINE]);
+    expect(log).toEqual([SENT_LINE, NOTHING_NEW_LINE]);
   });
 
-  // Breaks if a report that never reached the manager counts as sent, so the same stop is dropped as a repeat.
-  it('finished_AfterASendThatRejects_SendsTheSameStopAgain', async () => {
-    const { reports, sends } = reportsFixture({
-      intoTurn: 'not joined',
-      sendRejects: true,
-    });
+  // Breaks if a stop that never reached the manager counts as sent, so the same stop is dropped as a repeat.
+  it.each([{ result: 'refused' as const }, { result: 'rejects' as const }])(
+    'finished_AfterAFailedSend_SendsTheSameStopAgain: $result',
+    async ({ result }) => {
+      const { reports, requests } = reportsFixture({ result });
 
-    reports.finished(WORKER_IDLE);
-    await flush();
-    reports.finished(WORKER_IDLE);
-    await flush();
+      reports.finished(WORKER_IDLE);
+      await flush();
+      reports.finished(WORKER_IDLE);
+      await flush();
 
-    expect(sends.filter(([, , mode]) => mode === 'into').length).toBe(2);
-  });
+      expect(requests.length).toBe(2);
+    },
+  );
 
-  // Breaks if a forgotten worker's next report is taken for a repeat.
+  // Breaks if a forgotten worker's next stop is taken for a repeat.
   it('forget_ThenTheSameStop_SendsAgain', async () => {
-    const { reports, sends } = reportsFixture();
+    const { reports, requests } = reportsFixture();
 
     reports.finished(WORKER_IDLE);
     reports.forget('row-w');
     reports.finished(WORKER_IDLE);
     await flush();
 
-    expect(sends.length).toBe(2);
+    expect(requests.length).toBe(2);
   });
 
-  // Breaks if a held turn end arms no stall timer, the wrong one, or one when the setting turns stall reports off.
+  // Breaks if a held turn end arms no stall timer, the wrong one, or one when the setting turns stall events off.
   it.each([
     { given: 'the default 30 minutes', stallMinutes: 30, timers: [1_800_000] },
-    { given: 'stall reports off', stallMinutes: 0, timers: [] },
+    { given: 'stall events off', stallMinutes: 0, timers: [] },
   ])('finished_WhileItsOwnWorkRuns_ArmsTheStallTimer: $given', (row) => {
     const { reports, fake } = reportsFixture();
     fake.background = 2;
@@ -545,8 +640,8 @@ describe('createStopReports', () => {
     );
   });
 
-  // Breaks if the stall time sends the wrong report, or one after the worker's next turn started, it was forgotten or
-  // its process ended.
+  // Breaks if the stall time sends the wrong event, or one after the worker's next turn started, it was forgotten, its
+  // process ended or it opened a form, or if a worker with an open form is watched past that mark.
   it.each([
     {
       given: 'the worker still waits',
@@ -555,55 +650,62 @@ describe('createStopReports', () => {
       sends: [
         [
           'row-m',
+          'worker-stalled',
           stopReportText({
-            workerTitle: 'Docs audit',
-            workerId: 'row-w',
-            project: 'wigley-agents',
+            ...BASE_REPORT,
             how: 'stalled',
             stall: { minutes: 30, running: 1 },
-            flow: null,
-            lines: ['Done.'],
-            hookLines: [NOTE_LINE],
           }),
-          'into',
-          { ...stopNotice('waits past the stall time'), id: STALL_NOTICE_ID },
+          { minutes: 30, running: 1 },
         ],
       ] as SendCall[],
+      timers: 1,
     },
     {
       given: 'its wait ended with no turn after it',
       backgroundAtStallTime: 0,
       before: 'nothing',
-      sends: [
-        ['row-m', REPORT, 'into', { ...IDLE_NOTICE, id: STALL_NOTICE_ID }],
-      ] as SendCall[],
+      sends: [needsManager(REPORT)],
+      timers: 0,
     },
     {
       given: 'it is in a turn',
       backgroundAtStallTime: 1,
       before: 'turn started',
       sends: [] as SendCall[],
+      timers: 1,
+    },
+    {
+      given: 'it owns an open form',
+      backgroundAtStallTime: 1,
+      before: 'form opened',
+      sends: [] as SendCall[],
+      timers: 0,
     },
     {
       given: 'it was forgotten',
       backgroundAtStallTime: 1,
       before: 'forgotten',
       sends: [] as SendCall[],
+      timers: 0,
     },
     {
       given: 'its process ended',
       backgroundAtStallTime: 1,
       before: 'rested',
-      sends: [
-        ['row-m', RESTED_REPORT, 'into', stopNotice('its process ended')],
-      ] as SendCall[],
+      sends: [ended(RESTED_REPORT)],
+      timers: 0,
     },
   ])('stallTime_SendsWhatTheWaitCameTo: $given', async (row) => {
     const { reports, sends, fake, fireTimers } = reportsFixture();
     fake.background = 2;
     reports.finished(WORKER_IDLE);
+    const sentAtTheHeldEnd = sends().length;
     if (row.before === 'turn started') {
       fake.activity = 'working';
+    }
+    if (row.before === 'form opened') {
+      fake.held = [HELD_ROUND];
     }
     if (row.before === 'forgotten') {
       reports.forget('row-w');
@@ -617,15 +719,19 @@ describe('createStopReports', () => {
     fireTimers();
     await flush();
 
-    expect(sends).toEqual(row.sends);
+    expect({
+      sends: sends().slice(sentAtTheHeldEnd),
+      timers: fake.timers.size,
+    }).toEqual({ sends: row.sends, timers: row.timers });
   });
 
-  // Breaks if a wait still running past its stall report stops being watched, so its end never reaches the manager,
-  // or if each later stall mark repeats the stall report.
-  it('stallTime_AfterAStallReport_ReportsTheWaitsEndOnce', async () => {
+  // Breaks if a wait still running past its stall event stops being watched, so its end never reaches the manager,
+  // or if each later stall mark repeats the stall event.
+  it('stallTime_AfterAStallEvent_SendsTheWaitsEndOnce', async () => {
     const { reports, sends, fake, fireTimers } = reportsFixture();
     fake.background = 2;
     reports.finished(WORKER_IDLE);
+    fake.now = NOW + 30 * 60_000;
 
     fireTimers();
     fireTimers();
@@ -634,10 +740,14 @@ describe('createStopReports', () => {
     await flush();
 
     expect({
-      summaries: sends.map(([, , , notice]) => notice?.summary),
+      events: sends().map(([, kind, , detail]) => [kind, detail]),
       timers: fake.timers.size,
     }).toEqual({
-      summaries: ['waits past the stall time', 'finished its turn'],
+      events: [
+        ['worker-stopped', { needsManager: false, waitingOn: 'own-work' }],
+        ['worker-stalled', { minutes: 30, running: 2 }],
+        ['worker-stopped', { needsManager: true, waitingOn: null }],
+      ],
       timers: 0,
     });
   });
@@ -659,26 +769,30 @@ describe('createStopReports', () => {
 
     expect({
       timersAfterTheSecondEnd,
-      text: sends.map(([, text]) => text),
+      text: sends().map(([, , body]) => body),
     }).toEqual({
       timersAfterTheSecondEnd: firstTimers,
-      text: [expect.stringContaining('It finished its turn 30 minutes ago')],
+      text: [
+        OWN_WORK_REPORT,
+        expect.stringContaining('It finished its turn 30 minutes ago'),
+      ],
     });
   });
 
-  // Breaks if a worker in a turn at a stall mark gets a stall report, or its wait stops being watched.
-  it('stallTime_WhileInATurn_WaitsForTheNextMark', () => {
+  // Breaks if a worker in a turn at a stall mark gets a stall event, or its wait stops being watched.
+  it('stallTime_WhileInATurn_WaitsForTheNextMark', async () => {
     const { reports, sends, fake, fireTimers } = reportsFixture();
     fake.background = 2;
     reports.finished(WORKER_IDLE);
     fake.activity = 'working';
 
     fireTimers();
+    await flush();
 
-    expect({ sent: sends.length, timers: fake.timers.size }).toEqual({
-      sent: 0,
-      timers: 1,
-    });
+    expect({
+      kinds: sends().map(([, kind]) => kind),
+      timers: fake.timers.size,
+    }).toEqual({ kinds: ['worker-stopped'], timers: 1 });
   });
 
   it('finished_AfterAHeldEnd_ClearsItsStallTimer', () => {

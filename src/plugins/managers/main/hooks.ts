@@ -24,7 +24,7 @@ export function createManagerHooks(deps: {
     {
       stop: 'turn-end',
       line: (event) =>
-        `${MANAGER_REVIEW_NOTE} Then nudge the worker with run_command chat.sendTo, arg { sessionId: "${event.ownerSessionId}", text }, or ask the user with your own form.`,
+        `${MANAGER_REVIEW_NOTE} Then nudge the worker with send_message, kind answer, replyTo this event's id, to: ["${event.ownerSessionId}"], or ask the user with your own form.`,
     },
   ];
 }

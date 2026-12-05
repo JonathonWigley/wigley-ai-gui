@@ -1,6 +1,6 @@
 # 06 — Managers send through the mailbox
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses the mailbox's delivery and persistent stop hold, the stop detection's timers and the `managers.json` save format
 Wave: 3 · Depends on: 04, 05 (every send goes through the `mailbox.send` 05 builds), 02 (plan.md orders it: 02 changes the managers seed and restart path this task's harness drives)

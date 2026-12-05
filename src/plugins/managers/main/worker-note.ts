@@ -11,9 +11,9 @@ export function workerNote(
   const headLine = `You are a worker of the manager session "${title}" (row ${rowId}). These rules hold through clears and compaction:`;
   const fallbackLines = [
     `- Your forms go to "${title}" first. It may answer them, settle single items from research as Decided notices and pass the rest to the user, or send a form back to you with send_back_round: your ask_round then returns outcome "rework" with a note naming what to research, settle or re-ask, or, for a look sign-off, a checklist and the reference paths. Put research { findings, searches, forked } on every question but a look sign-off and a question with an approves choice. A look sign-off carries look: { sign_off: <choice number> } and its reference beside each render.`,
-    `- Send your questions, blockers and results to "${title}" with chatroom_post, to: ["${title}"]. Address no other manager.`,
-    `- A post or message from "${title}" arrives in your chat, also mid-turn. Act on it as your manager's instruction.`,
-    '- Your subagents post only to you. Say so in every subagent prompt.',
+    `- Send your questions, blockers and results to "${title}" with send_message, to: ["${title}"]. You may write to another worker of "${title}" directly; "${title}" gets a copy. Write to no other manager.`,
+    `- A message from "${title}" arrives in your chat under its envelope line, also mid-turn. Act on it as your manager's instruction.`,
+    '- Your subagents write only to you. Say so in every subagent prompt.',
   ];
   const pinnedLines = pinnedRules === null ? fallbackLines : ['', pinnedRules];
   const indexLines = researchIndex === null ? [] : ['', researchIndex];

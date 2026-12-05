@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { UserMessage } from '../../../contracts/agent';
 import { createSlotStore } from '../../../shared/state/slot-store';
 import { formsHeldSlot, type HeldRound } from '../../forms/contract';
+import type { SendResult } from '../../mailbox/contract';
 import { createReviewReminder, reviewReminderText } from './review-reminder';
 
 const flush = () => new Promise<void>((settle) => setImmediate(settle));
@@ -29,36 +29,60 @@ function round(
 function due(roundId: string, workerId: string) {
   return {
     heading: `Heading ${roundId}`,
+    workerRowId: workerId,
     workerTitle: TITLES[workerId],
     roundId,
   };
 }
 
-// The reminder over a real slot store's `forms.held`, with managers `m` and `n` in a `managers` set the rows can change, a fake chat whose `sendIntoTurn`
-// records each message and joins the turn, rejecting the first `rejects` calls, and a clock reading 7.
+// A reminder sent, as [its recipients, its body, its rounds].
+type Sent = [
+  string,
+  string,
+  readonly { roundId: string; workerRowId: string; heading: string }[],
+];
+
+// The reminder to `managerId` naming `forms`.
+function reminded(
+  managerId: string,
+  forms: readonly ReturnType<typeof due>[],
+): Sent {
+  return [
+    managerId,
+    reviewReminderText(forms),
+    forms.map(({ roundId, workerRowId, heading }) => ({
+      roundId,
+      workerRowId,
+      heading,
+    })),
+  ];
+}
+
+// The reminder over a real slot store's `forms.held`, with managers `m` and `n` in a `managers` set the rows can
+// change, and a fake mailbox that records each `review-reminder` send, rejecting the first `rejects` calls.
 function startReminder(options: { rejects?: number } = {}) {
   const managers = new Set(['m', 'n']);
   const store = createSlotStore(() => undefined);
   const held = store.publish(formsHeldSlot);
-  const sent: [string, string][] = [];
+  const sent: Sent[] = [];
   const lines: string[] = [];
   let rejects = options.rejects ?? 0;
   const reminder = createReviewReminder({
     isManager: (rowId) => managers.has(rowId),
     held: store.read(formsHeldSlot, 'test'),
-    chat: {
-      sendIntoTurn: async (rowId: string, message: UserMessage) => {
-        sent.push([rowId, message.text]);
+    mailbox: {
+      send: async (request): Promise<SendResult> => {
+        const rounds =
+          request.data?.kind === 'review-reminder' ? request.data.rounds : [];
+        sent.push([request.to.join(','), request.body, rounds]);
         if (rejects > 0) {
           rejects--;
           throw new Error('boom');
         }
-        return true;
+        return { ok: true, id: sent.length, receipts: Promise.resolve([]) };
       },
-      send: async () => undefined,
     },
     title: (rowId) => TITLES[rowId] ?? rowId,
-    now: () => 7,
     log: (line) => lines.push(line),
   });
   return {
@@ -89,15 +113,30 @@ describe('reviewReminderText', () => {
     {
       given: 'one form',
       forms: [
-        { heading: 'Pick a name', workerTitle: 'Docs audit', roundId: 'r1' },
+        {
+          heading: 'Pick a name',
+          workerRowId: 'w',
+          workerTitle: 'Docs audit',
+          roundId: 'r1',
+        },
       ],
       text: `Worker forms wait for your review: "Pick a name" from Docs audit (round_id r1). Review each with pass_round, send_back_round or answer_round (before the user) or release_round or return_round (after the user); a form holding a look sign-off takes pass_round or send_back_round with the look critic's verdict, never answer_round. This reminder comes once per form.`,
     },
     {
       given: 'two forms',
       forms: [
-        { heading: 'Pick a name', workerTitle: 'Docs audit', roundId: 'r1' },
-        { heading: 'Ship it?', workerTitle: 'Fix login', roundId: 'r2' },
+        {
+          heading: 'Pick a name',
+          workerRowId: 'w',
+          workerTitle: 'Docs audit',
+          roundId: 'r1',
+        },
+        {
+          heading: 'Ship it?',
+          workerRowId: 'v',
+          workerTitle: 'Fix login',
+          roundId: 'r2',
+        },
       ],
       text: `Worker forms wait for your review: "Pick a name" from Docs audit (round_id r1); "Ship it?" from Fix login (round_id r2). Review each with pass_round, send_back_round or answer_round (before the user) or release_round or return_round (after the user); a form holding a look sign-off takes pass_round or send_back_round with the look critic's verdict, never answer_round. This reminder comes once per form.`,
     },
@@ -113,7 +152,7 @@ describe('createReviewReminder', () => {
     given: string;
     rejects?: number;
     run: (reminder: Reminder) => Promise<void>;
-    sent: [string, string][];
+    sent: Sent[];
     lines?: string[];
   }>([
     {
@@ -124,7 +163,7 @@ describe('createReviewReminder', () => {
         held.set('v', [round('r2', 3), round('r3', null)]);
         await finish('m', 4);
       },
-      sent: [['m', reviewReminderText([due('r1', 'w'), due('r2', 'v')])]],
+      sent: [reminded('m', [due('r1', 'w'), due('r2', 'v')])],
       lines: ['review reminder: 2 forms → Boss'],
     },
     {
@@ -134,7 +173,7 @@ describe('createReviewReminder', () => {
         await finish('m', 4);
         await finish('m', 5);
       },
-      sent: [['m', reviewReminderText([due('r1', 'w'), due('r2', 'w')])]],
+      sent: [reminded('m', [due('r1', 'w'), due('r2', 'w')])],
     },
     {
       given: 'a hold no turn took in',
@@ -169,7 +208,7 @@ describe('createReviewReminder', () => {
         held.set('w', [round('r1', 4)]);
         await flush();
       },
-      sent: [['m', reviewReminderText([due('r1', 'w')])]],
+      sent: [reminded('m', [due('r1', 'w')])],
     },
     {
       given: 'a reminded round that leaves and comes back: reminded again',
@@ -180,10 +219,7 @@ describe('createReviewReminder', () => {
         held.set('w', [round('r1', 5)]);
         await finish('m', 5);
       },
-      sent: [
-        ['m', reviewReminderText([due('r1', 'w')])],
-        ['m', reviewReminderText([due('r1', 'w')])],
-      ],
+      sent: [reminded('m', [due('r1', 'w')]), reminded('m', [due('r1', 'w')])],
     },
     {
       given: "a worker's turn end",
@@ -234,10 +270,7 @@ describe('createReviewReminder', () => {
         await finish('m', 4);
         await finish('m', 5);
       },
-      sent: [
-        ['m', reviewReminderText([due('r1', 'w')])],
-        ['m', reviewReminderText([due('r1', 'w')])],
-      ],
+      sent: [reminded('m', [due('r1', 'w')]), reminded('m', [due('r1', 'w')])],
       lines: [
         'review reminder: 1 forms → Boss',
         'review reminder not sent to Boss: boom',
@@ -254,10 +287,7 @@ describe('createReviewReminder', () => {
         held.set('v', [round('r2', null)]);
         await flush();
       },
-      sent: [
-        ['m', reviewReminderText([due('r1', 'w')])],
-        ['m', reviewReminderText([due('r1', 'w')])],
-      ],
+      sent: [reminded('m', [due('r1', 'w')]), reminded('m', [due('r1', 'w')])],
     },
     {
       given:
@@ -269,10 +299,7 @@ describe('createReviewReminder', () => {
         held.set('w', [round('r1', 5, 'n')]);
         await finish('n', 5);
       },
-      sent: [
-        ['m', reviewReminderText([due('r1', 'w')])],
-        ['n', reviewReminderText([due('r1', 'w')])],
-      ],
+      sent: [reminded('m', [due('r1', 'w')]), reminded('n', [due('r1', 'w')])],
     },
     {
       given:
@@ -282,10 +309,7 @@ describe('createReviewReminder', () => {
         held.set('v', [round('r3', 2, 'n'), round('r4', 2, 'd1')]);
         await seed();
       },
-      sent: [
-        ['m', reviewReminderText([due('r1', 'w')])],
-        ['n', reviewReminderText([due('r3', 'v')])],
-      ],
+      sent: [reminded('m', [due('r1', 'w')]), reminded('n', [due('r3', 'v')])],
     },
     {
       given: 'a seeded form, then the next turn end: no second message',
@@ -294,7 +318,7 @@ describe('createReviewReminder', () => {
         await seed();
         await finish('m', 5);
       },
-      sent: [['m', reviewReminderText([due('r1', 'w')])]],
+      sent: [reminded('m', [due('r1', 'w')])],
     },
   ])(
     'reviewReminder_TurnFinished: $given',

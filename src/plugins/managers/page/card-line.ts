@@ -8,14 +8,15 @@ import {
 
 // What a manager card's title tags are drawn from: the row's activities in `sessions.activity`, whether its row is
 // marked and whether it is the focused pane's session (`sessions.active`, the side bar's selected row, which hides the
-// mark's label), its session in `chat.session`
-// (`headless`, and `held` up while the user's stop holds it; null for a row chat does not hold), the profile name chat
-// draws under its row (null for none), and how many of its initiatives need the user (`needYouCount`).
+// mark's label), its session in `chat.session` (`headless`; null for a row chat does not hold), the count of messages
+// waiting on its stop hold in `mailbox.views` (null while no hold is up), the profile name chat draws under its row
+// (null for none), and how many of its initiatives need the user (`needYouCount`).
 export interface ManagerCardFacts {
   activities: readonly RowActivitySource[];
   marked: boolean;
   selected: boolean;
-  session: Pick<ChatSessionInfo, 'headless' | 'held'> | null;
+  session: Pick<ChatSessionInfo, 'headless'> | null;
+  held: number | null;
   profile: string | null;
   needYou: number;
 }
@@ -46,7 +47,7 @@ export function managerCardTags(facts: ManagerCardFacts): ManagerCardTags {
   const isError = facts.activities.some(
     ({ activity }) => activity.tone === 'error',
   );
-  const isWaiting = (session?.held ?? null) !== null || facts.needYou > 0;
+  const isWaiting = facts.held !== null || facts.needYou > 0;
   const showsNeedsYou = rowNeedsYou(
     topActivity(facts.activities),
     facts.marked && !facts.selected,

@@ -28,6 +28,7 @@ const QUIET: ManagerCardFacts = {
   marked: false,
   selected: false,
   session: SESSION,
+  held: null,
   profile: 'p',
   needYou: 0,
 };
@@ -55,7 +56,7 @@ describe('managerCardTags', () => {
     },
     {
       case: 'held with none waiting',
-      facts: { ...QUIET, session: { ...SESSION, held: [] } },
+      facts: { ...QUIET, held: 0 },
       text: 'p, Needs you',
     },
     { case: 'an ask', facts: { ...QUIET, needYou: 2 }, text: 'p, Needs you' },
@@ -88,7 +89,7 @@ describe('managerCardTags', () => {
       case: 'an error under a done from another source, held',
       facts: {
         ...QUIET,
-        session: { ...SESSION, held: [{ summary: 'a' }] },
+        held: 1,
         activities: sources(ERROR, { ...DONE, rank: 35 }),
       },
       text: 'p, Error, Needs you',

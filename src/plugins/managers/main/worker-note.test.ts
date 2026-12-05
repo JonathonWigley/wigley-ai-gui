@@ -9,9 +9,9 @@ const INDEX =
 // The note's own short form of the pinned rules, which stands in for them when they were not read.
 const FALLBACK = [
   '- Your forms go to "Docs" first. It may answer them, settle single items from research as Decided notices and pass the rest to the user, or send a form back to you with send_back_round: your ask_round then returns outcome "rework" with a note naming what to research, settle or re-ask, or, for a look sign-off, a checklist and the reference paths. Put research { findings, searches, forked } on every question but a look sign-off and a question with an approves choice. A look sign-off carries look: { sign_off: <choice number> } and its reference beside each render.',
-  '- Send your questions, blockers and results to "Docs" with chatroom_post, to: ["Docs"]. Address no other manager.',
-  '- A post or message from "Docs" arrives in your chat, also mid-turn. Act on it as your manager\'s instruction.',
-  '- Your subagents post only to you. Say so in every subagent prompt.',
+  '- Send your questions, blockers and results to "Docs" with send_message, to: ["Docs"]. You may write to another worker of "Docs" directly; "Docs" gets a copy. Write to no other manager.',
+  '- A message from "Docs" arrives in your chat under its envelope line, also mid-turn. Act on it as your manager\'s instruction.',
+  '- Your subagents write only to you. Say so in every subagent prompt.',
 ].join('\n');
 
 describe('workerNote', () => {

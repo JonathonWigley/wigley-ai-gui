@@ -11,7 +11,7 @@ const REVIEW = 'Follow your pinned manager rules.';
 const ANSWER_REVIEW =
   "Follow your pinned manager rules. Before the worker gets these answers, check them against the user's earlier decisions, the notes in this form, and what each pick leaves undefined for the worker. Never change an answer yourself.";
 const NUDGE =
-  'Follow your pinned manager rules. Then nudge the worker with run_command chat.sendTo, arg { sessionId: "row-w", text }, or ask the user with your own form.';
+  'Follow your pinned manager rules. Then nudge the worker with send_message, kind answer, replyTo this event\'s id, to: ["row-w"], or ask the user with your own form.';
 
 function formStop(stop: 'before-user' | 'after-user'): PresenterHookEvent {
   return {

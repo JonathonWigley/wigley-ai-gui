@@ -1,24 +1,22 @@
-import type { MessageNotice } from '../../../contracts/agent';
 import type { PluginLog } from '../../../contracts/log';
 import type { KeyedSlotReader } from '../../../contracts/state';
-import type { ChatMainExports } from '../../chat/contract';
 import type { HeldRound } from '../../forms/contract';
-import { sendIntoTurnOrSend } from './send-into-turn-or-send';
+import type { MailboxMainExports } from '../../mailbox/contract';
+import { sendEvent } from './send-event';
 
 export interface ReviewReminderDeps {
   // A row in the real state's managers; demo managers are left out.
   isManager(rowId: string): boolean;
   held: KeyedSlotReader<readonly HeldRound[]>;
-  chat: Pick<ChatMainExports, 'send' | 'sendIntoTurn'>;
+  mailbox: Pick<MailboxMainExports, 'send'>;
   title(rowId: string): string;
-  // The clock's epoch ms, read into each reminder's notice id.
-  now(): number;
   log: PluginLog;
 }
 
 // A held worker form a reminder names.
 interface DueForm {
   heading: string;
+  workerRowId: string;
   workerTitle: string;
   roundId: string;
 }
@@ -56,6 +54,7 @@ function dueForms(
       if (isDue) {
         due.push({
           heading: round.heading,
+          workerRowId: workerId,
           workerTitle: title(workerId),
           roundId: round.roundId,
         });
@@ -70,12 +69,12 @@ function reminderKey(managerId: string, roundId: string): string {
   return `${managerId}\n${roundId}`;
 }
 
-// Reminds a real manager once of each held worker form a turn of it took in and it has not reviewed: at the idle end
-// of the turn, or at once when the hand-off lands after that turn already ended, and at `seed`, of every taken-in
-// form already held when the part starts. A process end (`rested`) reminds of nothing and forgets the turn, as it
-// releases the holds. Reminded manager and round pairs live in memory, dropped once they leave `held`, so a round that
-// comes back, or a hold that moves to another manager, is named again; a send that fails forgets its ids, so the next
-// turn end or `held` change sends them again.
+// Reminds a real manager once of each held worker form a turn of it took in and it has not reviewed, as a
+// `review-reminder` event through the mailbox: at the idle end of the turn, or at once when the hand-off lands after
+// that turn already ended, and at `seed`, of every taken-in form already held when the part starts. A process end
+// (`rested`) reminds of nothing and forgets the turn, as it releases the holds. Reminded manager and round pairs live
+// in memory, dropped once they leave `held`, so a round that comes back, or a hold that moves to another manager, is
+// named again; a send that fails forgets its ids, so the next turn end or `held` change sends them again.
 export function createReviewReminder(deps: ReviewReminderDeps): {
   finished(event: {
     sessionId: string;
@@ -86,12 +85,10 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
   seed(): void;
   dispose(): void;
 } {
-  const { chat, held, log } = deps;
+  const { held, log } = deps;
   const reminded = new Set<string>();
   // Each manager's last turn that finished idle.
   const lastFinished = new Map<string, number>();
-  // Reminders made so far, so two in one millisecond keep two notice ids.
-  let reminderCount = 0;
 
   const remind = (managerId: string, forms: readonly DueForm[]): void => {
     const roundIds = forms.map((form) => form.roundId);
@@ -99,24 +96,23 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
       reminded.add(reminderKey(managerId, roundId));
     }
     const managerTitle = deps.title(managerId);
-    const notice: MessageNotice = {
-      id: `review-reminder:${managerId}:${deps.now()}:${reminderCount++}`,
-      from: 'Forms',
-      kind: 'note',
-      summary: 'worker forms wait for review',
-    };
+    const rounds = forms.map(({ roundId, workerRowId, heading }) => ({
+      roundId,
+      workerRowId,
+      heading,
+    }));
     log(`review reminder: ${forms.length} forms → ${managerTitle}`);
-    sendIntoTurnOrSend(
-      chat,
+    sendEvent(
+      deps.mailbox,
       managerId,
       reviewReminderText(forms),
+      { kind: 'review-reminder', rounds },
       (reason) => {
         log(`review reminder not sent to ${managerTitle}: ${reason}`);
         for (const roundId of roundIds) {
           reminded.delete(reminderKey(managerId, roundId));
         }
       },
-      notice,
     );
   };
 
