@@ -40,7 +40,7 @@ The memory lives in stores, not in a chat, so a successor on any profile can rea
 
 Two app commands move the app's side:
 
-- `managers.handOff`: the user runs it on a manager row (`<Leader>bo`). A picker lists the app's profiles, the row's
+- `managers.handOff`: the user runs it on a manager row from the command list. A picker lists the app's profiles, the row's
   own first as `restart here`, and the pick starts a manager-role session with the takeover prompt.
 - `managers.takeOver`: the successor runs it through `run_command`, `arg` `{ "from": "<old manager's row id>",
   "title": "" }`. It moves every worker link of `from` to the caller, copies the worker rules and the Answers forms

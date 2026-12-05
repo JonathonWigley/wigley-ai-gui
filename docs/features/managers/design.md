@@ -481,7 +481,7 @@ items, each worker's resume note on its intake item, the worker brief in the dom
 tool gathers them with the old manager's user messages and open forms. The agent's steps are the
 `auri:manager-handoff` skill; the app does three things:
 
-- **`managers.handOff`** (page, `targets: true`, `<Leader>bo`): on a manager row, a list picker of the app's
+- **`managers.handOff`** (page, `targets: true`, no key): on a manager row, a list picker of the app's
   profiles (every listed harness's, the row's own first, labelled `restart here`). The pick asks main to launch a
   manager-role session on that profile in the row's folder, with the first message
   `Take over as manager from "<title>" (row <rowId>, session <hostSessionId>, profile <profile>). Run the
@@ -534,7 +534,7 @@ session):
   agent's usual call).
 - `managers.toggleAnswers` — `<Leader>bf`: flip the manager's answers switch.
 - `managers.moveOn` — no key: let a held manager move on (The stop hold); the card's Move on runs it.
-- `managers.handOff` — `<Leader>bo`: pick a profile and start a successor manager on it (Handoff).
+- `managers.handOff` — command list only: pick a profile and start a successor manager on it (Handoff).
 - `managers.forwardFormApproval` and `managers.forwardChatApproval` — no key, main process, run by a manager's agent:
   forward an approval to one of its workers (Forwarding an approval).
 - `managers.takeOver` — no key, main process, run by the successor's agent: take over another manager's workers,

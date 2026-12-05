@@ -20,8 +20,6 @@ Files (app):
 - modify `src/plugins/managers/page/start.ts` (page command `handOff`, picker)
 - test `src/plugins/managers/page/start.test.ts`
 - modify `src/plugins/managers/main/selftest-script.ts` (group `hand off picker`)
-- modify `src/plugins/keymap.ts` (`<Leader>bo`)
-- modify `docs/keymap.md` (the `b` row of the Leader groups table)
 - modify `README.md` (skills table row, managers plugin row)
 - modify `CHANGELOG.md` (`## Unreleased`)
 - modify `AGENTS.md` (§ Running and testing: the managers self-test line names the hand-off picker; the chat-contract paragraph's list of chat exports to managers, near line 616)
@@ -116,14 +114,13 @@ Decisions:
   `chat.profileOf(rowId)`. A rejected launch rejects with chat's reason. Log `hand off: <title> → <profile>, row <new id>`.
 - **`takeoverPrompt` text** (pinned by plan.md):
   `Take over as manager from "<title>" (row <rowId>, session <hostSessionId>, profile <profile>). Run the auri:manager-handoff skill, § Taking over.`
-- **Key `<Leader>bo`** (`scope: 'any'`, after `<Leader>bf` in `src/plugins/keymap.ts`). The plan names no key; `o`
-  is free under `<Leader>b`. A key the user presses is the user's call: the planner confirms it before make, and
-  the docs written ahead already name `<Leader>bo`.
+- **No key** (user's answer, form 1796501937-5f0e664a): `managers.handOff` runs from the command list only;
+  `src/plugins/keymap.ts` and `docs/keymap.md` stay unchanged.
 - **No demo step.** The command draws only the shared list picker; the self-test screenshot covers its look.
 - **Changelog** under `## Unreleased`, `### Added`, one line:
-  `- Hand off a manager to a new manager session on any profile, or restart it on its own (managers.handOff, <Leader>bo); the new manager takes over its workers, worker rules, answers switch and title with managers.takeOver, and the auri:manager-handoff skill walks both managers through it.`
+  `- Hand off a manager to a new manager session on any profile, or restart it on its own (managers.handOff, from the command list); the new manager takes over its workers, worker rules, answers switch and title with managers.takeOver, and the auri:manager-handoff skill walks both managers through it.`
 - **README**: a skills-table row `| \`auri:manager-handoff\` | Handing a manager's domain and workers to a new manager session, or restarting it. |`
-  (after `auri:chatroom`, column widths kept), and the managers plugin row gains `` `<Leader>bo` hands off to a new manager. ``
+  (after `auri:chatroom`, column widths kept), and the managers plugin row gains `` `managers.handOff` hands off to a new manager. ``
 - **No version bump**: landing runs `npm run changelog:release` through `wigley-push` (AGENTS.md § README,
   changelog and boundary).
 
@@ -132,7 +129,7 @@ WHEN `m2` runs `managers.takeOver` `{ from: m1, title: '' }`
 THEN `managers.state` maps `w1`, `w2`, `w3` to `m2`, `m2` holds `{ answersForms: true, workerRules: 'R' }`, `m1` is closed with reason `user` and released 0 workers, `m2`'s user title is `Work Harness`, and the reply line is logged
 
 GIVEN a manager row on profile `work` and the harnesses list `work`, `personal`
-WHEN the user presses `<Leader>bo` on it and picks `personal`
+WHEN the user runs `managers.handOff` from the command list on it and picks `personal`
 THEN chat launches a `manager`-role session on `personal` in the row's folder whose first message is the takeover prompt naming the row's title, id, host session id and profile `work`
 
 Tests:
