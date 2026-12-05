@@ -316,7 +316,11 @@ function prefillDraft<Form, Body, Payload>(
   }
   const holdsAnswers =
     saved.outcome === 'submitted' || saved.outcome === 'cancelled';
-  return type.prefill(form, type.readBody(form, saved.body), holdsAnswers);
+  return type.prefill(
+    form,
+    savedBodyRead(type, form, saved.body),
+    holdsAnswers,
+  );
 }
 
 // The payload context of the form `formId`, with `finishedWaiting` other
@@ -459,6 +463,50 @@ function formFromRecord<Form, Body, Payload>(
     }
     throw error;
   }
+}
+
+// The form a saved file shows: its args as the type shows them given its
+// fields, with the settles its saved review holds applied again, or without
+// them when the type's `settledForm` throws. Throws as formFromRecord does.
+function savedShownForm<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  record: SavedAgentForm,
+): Form {
+  const form = shownFormOf(
+    session,
+    formFromRecord(session, record),
+    record.fields,
+  );
+  const { settledForm } = session.type;
+  const items = record.review?.items ?? [];
+  const holdsSettle = items.some((item) => item.settle !== undefined);
+  if (settledForm === undefined || !holdsSettle) {
+    return form;
+  }
+  return hookOrFallback(
+    session,
+    'settledForm',
+    () => settledForm(form, items),
+    form,
+  );
+}
+
+// A saved body, as the saved file holds it, read for `form`.
+function savedBodyRead<Form, Body, Payload>(
+  type: AgentFormType<Form, Body, Payload>,
+  form: Form,
+  raw: unknown,
+): Body {
+  return type.shownBody?.(form, raw) ?? type.readBody(form, raw);
+}
+
+// `body`, given for `form`, as the saved file holds it.
+function bodyToSave<Form, Body, Payload>(
+  type: AgentFormType<Form, Body, Payload>,
+  form: Form,
+  body: Body,
+): unknown {
+  return type.savedBody?.(form, body) ?? body;
 }
 
 function closeInWindow<Form, Body>(
@@ -690,16 +738,12 @@ function finishedFromRecord<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   record: FinishedSavedAgentForm,
 ): FinishedForm<Form, Body> {
-  const form = shownFormOf(
-    session,
-    formFromRecord(session, record),
-    record.fields,
-  );
+  const form = savedShownForm(session, record);
   return {
     formId: record.id,
     form,
     outcome: record.outcome,
-    body: session.type.readBody(form, record.body),
+    body: savedBodyRead(session.type, form, record.body),
     messagePosted: record.message_posted,
     answeredBy: record.answered_by,
     rework: record.rework,
@@ -1045,7 +1089,13 @@ function endForm<Form, Body, Payload>(
   open.end = end;
   open.latestBody = body;
   updateFieldsForSave(session, open, body);
-  session.store.finish(open.record, kind, body, answeredBy, rework);
+  session.store.finish(
+    open.record,
+    kind,
+    bodyToSave(session.type, open.form, body),
+    answeredBy,
+    rework,
+  );
   closeInWindow(open, session.presenter);
   const noCallWaits =
     open.callers === 0 && (open.atOnce || session.askTurn === null);
@@ -1086,7 +1136,10 @@ function formListener<Form, Body, Payload>(
       updateFieldsForSave(session, open, open.latestBody);
       // Rejects when the disk write fails, so the page shows the draft
       // unsaved; the reply still carries it.
-      return session.store.saveBody(open.record, open.latestBody);
+      return session.store.saveBody(
+        open.record,
+        bodyToSave(session.type, open.form, open.latestBody),
+      );
     },
     finish: (end) => {
       if (open.end !== null || open.closed) {
@@ -1217,7 +1270,8 @@ function holdSubmit<Form, Body, Payload>(
   open.shownIn = null;
   // Answers never released (an app quit, or the session ending, while they are
   // held) would otherwise be lost with no trace.
-  void session.store.saveBody(open.record, body).catch((error: unknown) => {
+  const saved = bodyToSave(session.type, open.form, body);
+  void session.store.saveBody(open.record, saved).catch((error: unknown) => {
     session.log(
       `${session.type.noun} held answers not saved: ${errorText(error)}`,
     );
@@ -1402,13 +1456,14 @@ function reopenFormsLeftOpen<Form, Body, Payload>(
     if (!isLeftOpenEarlier) {
       continue;
     }
-    const form = shownFormOf(
-      session,
-      formFromRecord(session, record),
-      record.fields,
-    );
+    const form = savedShownForm(session, record);
     reopened.push(
-      openForm(session, form, record, session.type.readBody(form, record.body)),
+      openForm(
+        session,
+        form,
+        record,
+        savedBodyRead(session.type, form, record.body),
+      ),
     );
   }
   return reopened;
@@ -1817,16 +1872,12 @@ async function collectFormById<Form, Body, Payload>(
   if (sameForm !== null) {
     return attachToOpenForm(session, sameForm, wait, signal);
   }
-  const form = shownFormOf(
-    session,
-    formFromRecord(session, record),
-    record.fields,
-  );
+  const form = savedShownForm(session, record);
   const reopened = openForm(
     session,
     form,
     record,
-    session.type.readBody(form, record.body),
+    savedBodyRead(session.type, form, record.body),
   );
   return attachToOpenForm(session, reopened, wait, signal);
 }
@@ -2199,7 +2250,11 @@ function returnSubmit<Form, Body, Payload>(
   callouts: unknown,
 ): void {
   const { session, open, held } = owned;
-  session.store.sentBack(open.record, held.body, callouts);
+  session.store.sentBack(
+    open.record,
+    bodyToSave(session.type, open.form, held.body),
+    callouts,
+  );
   open.form = form;
   open.latestBody = session.type.readBody(form, held.body);
   open.heldSubmit = null;
@@ -2215,7 +2270,8 @@ function returnSubmit<Form, Body, Payload>(
 // under a holding route; the saved record keeps the owner's args and
 // fingerprint, so the owner's re-send still re-attaches. It writes no file:
 // the service's `present` saved any review just before. It shows the draft
-// the form opened with, never one of the reviewer's.
+// the form opened with, read for the reviewer's copy, never one of the
+// reviewer's; a form that opened with no draft shows with none.
 function presentHeld<Form, Body, Payload>(
   held: OwnedOpenForm<Form, Body, Payload>,
   form: Form,
@@ -2223,12 +2279,12 @@ function presentHeld<Form, Body, Payload>(
   const { session, open } = held;
   const shownDraft = open.openedDraft;
   open.form = form;
-  open.latestBody = session.type.readBody(form, shownDraft ?? {});
+  open.latestBody = savedBodyRead(session.type, form, shownDraft ?? {});
   showIn(
     session,
     open,
     placeOf(session, form, routeOf(session, form)),
-    shownDraft,
+    shownDraft === null ? null : open.latestBody,
   );
 }
 

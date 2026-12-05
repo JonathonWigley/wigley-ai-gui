@@ -34,7 +34,12 @@ import {
 } from '../contract';
 import { BUILT_IN_KINDS } from './kinds/formats';
 import { type ProbeSettings, SETTLE_AUDIT_LINE } from './probes';
-import { fingerprint, parseRound } from './round';
+import {
+  fingerprint,
+  parseRound,
+  type ReviewedItem,
+  settledRound,
+} from './round';
 import {
   createRoundType,
   type ProbeTypeDeps,
@@ -237,6 +242,7 @@ describe('roundType', () => {
     const rework = {
       items: [
         {
+          kind: 'question',
           index: 1,
           title: 'Naming',
           checklist: ['Label clipped'],
@@ -996,6 +1002,73 @@ describe('withProbes', () => {
     expect(afterSave(round, oneAnswer({}), fields, 1_700_000_000)).toBe(fields);
   });
 
+  // Breaks if a first pick on a shown question is written to the probe of the
+  // same index in the sent round, which a settle before it shifts.
+  it.each<{ case: string; settles: ReviewedItem[]; expected: SavedProbe[] }>([
+    {
+      case: 'no settle',
+      settles: [],
+      expected: [blind(0, { first_pick: 2, revealed_at: 1_700_000_000 })],
+    },
+    {
+      case: 'A and B settled before the picked C',
+      settles: [
+        { kind: 'question', index: 1, settle: { choice: 1, cite: 'R1' } },
+        { kind: 'question', index: 2, settle: { choice: 2, cite: 'R2' } },
+      ],
+      expected: [blind(2, { first_pick: 2, revealed_at: 1_700_000_000 })],
+    },
+  ])(
+    'fieldsAfterSave_FirstPick_WritesTheSentProbe: $case',
+    ({ settles, expected }) => {
+      const probe = blind(settles.length);
+      const sent = {
+        ...roundWith([
+          question({ title: 'A' }),
+          question({ title: 'B' }),
+          THREE_CHOICES,
+        ]),
+        probes: [probe],
+      };
+      const shown = settledRound(BUILT_IN_KINDS, sent, settles);
+      const fields = { probes: [probe], repeat_probes: [] };
+      const body: FormBody = {
+        ...oneAnswer({}),
+        [PROBE_PICKS_BODY_KEY]: [{ index: 0, first_pick: 2 }],
+      };
+
+      const saved = probeHooks().fieldsAfterSave(
+        shown,
+        body,
+        fields,
+        1_700_000_000,
+      );
+
+      expect(saved.probes).toEqual(expected);
+    },
+  );
+
+  // Breaks if the type drops its settledForm hook, or applies review items
+  // that settle nothing.
+  it('settledForm_ReviewItems_AppliesTheSettles', () => {
+    const { settledForm } = probedType([]);
+    if (settledForm === undefined) {
+      throw new Error('withProbes left settledForm off');
+    }
+    const round = roundWith([question({ title: 'A' }), question()]);
+
+    const settled = settledForm(round, [
+      { kind: 'question', index: 1, settle: { choice: 2, cite: 'R1' } },
+    ]);
+    const unchanged = settledForm(round, [
+      { kind: 'question', index: 2, recommend: 2 },
+    ]);
+
+    expect(settled.items.question?.length).toBe(1);
+    expect(settled.settled?.map((each) => each.index)).toEqual([1]);
+    expect(unchanged).toBe(round);
+  });
+
   it.each<{
     case: string;
     questions: Record<string, unknown>[];
@@ -1287,11 +1360,22 @@ describe('withProbes', () => {
   it.each<{
     case: string;
     notices: Record<string, unknown>[];
+    settles?: ReviewedItem[];
     first: Partial<AnswerEntry>;
     random: number[];
     appSessionId?: string;
     expected: string | null;
   }>([
+    {
+      case: 'null when a settle notice adds no draw to one Decided notice',
+      notices: [DECIDED],
+      settles: [
+        { kind: 'question', index: 2, settle: { choice: 1, cite: 'R1' } },
+      ],
+      first: { choice: 2 },
+      random: [0.5],
+      expected: null,
+    },
     {
       case: 'the approval alone with no Decided notice',
       notices: [{ ...DECIDED, badge: 'Applied' }],
@@ -1330,9 +1414,14 @@ describe('withProbes', () => {
     },
   ])(
     "submitMessage gives $case, read under the host's id",
-    ({ notices, first, random, appSessionId, expected }) => {
-      const message = probeHooks(random).submitMessage(
+    ({ notices, settles, first, random, appSessionId, expected }) => {
+      const round = settledRound(
+        BUILT_IN_KINDS,
         approvalRoundWith(notices),
+        settles ?? [],
+      );
+      const message = probeHooks(random).submitMessage(
+        round,
         twoAnswers(first),
         { sessionId: appSessionId ?? 'app-1', owner: HOST, saved: [ENGAGING] },
       );

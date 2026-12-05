@@ -2649,7 +2649,9 @@ describe('routing', () => {
   );
 
   describe('send back', () => {
-    const REWORK = { items: [{ index: 1, checklist: ['crop the header'] }] };
+    const REWORK = {
+      items: [{ kind: 'question', index: 1, checklist: ['crop the header'] }],
+    };
 
     // The test type's rework payload for the naming form `id`.
     function reworkOf(id: string, rework: unknown = REWORK): TestPayload {
@@ -2825,6 +2827,212 @@ describe('routing', () => {
         outcome: 'open',
         review: null,
         rework: null,
+      });
+    });
+  });
+
+  describe("the type's saved-body hooks", () => {
+    // TEST_FORM_TYPE with body hooks that mark what they touch: `savedBody`
+    // adds ` @sent` to the note, `shownBody` reads the body and adds
+    // ` @shown`, and `settledForm` adds the count of settles to the heading.
+    const BODY_HOOKS_TYPE: AgentFormType<TestForm, TestBody, TestPayload> = {
+      ...TEST_FORM_TYPE,
+      savedBody: (_form, saved) => ({ ...saved, note: `${saved.note} @sent` }),
+      shownBody: (form, saved) => {
+        const read = TEST_FORM_TYPE.readBody(form, saved);
+        return { ...read, note: `${read.note} @shown` };
+      },
+      settledForm: (form, items) => {
+        const count = items.filter((item) => item.settle !== undefined).length;
+        return { ...form, heading: `${form.heading} (${count} settled)` };
+      },
+    };
+    const SETTLE_REVIEW: AgentFormReview = {
+      reviewedBy: 'host-m',
+      items: [
+        { kind: 'question', index: 1, recommend: 2 },
+        { kind: 'question', index: 2, settle: { choice: 2, cite: 'R30.4' } },
+      ],
+      answers: null,
+      note: null,
+    };
+
+    // Breaks if a write path saves the shown body as it is, or a type
+    // without the hook has its body changed.
+    it.each<{
+      case: string;
+      type: AgentFormType<TestForm, TestBody, TestPayload>;
+      route: AgentFormRoute | null;
+      act: (service: RoutedService, id: string) => Promise<unknown>;
+      saved: (file: Record<string, unknown>) => unknown;
+      expected: string;
+    }>([
+      {
+        case: 'a draft',
+        type: BODY_HOOKS_TYPE,
+        route: null,
+        act: (_service, id) => presenter.draft(id, body('x')),
+        saved: (file) => file.body,
+        expected: 'x @sent',
+      },
+      {
+        case: 'a finish',
+        type: BODY_HOOKS_TYPE,
+        route: null,
+        act: async (_service, id) => {
+          presenter.submit(id, body('x'));
+        },
+        saved: (file) => file.body,
+        expected: 'x @sent',
+      },
+      {
+        case: 'a held submit',
+        type: BODY_HOOKS_TYPE,
+        route: ANSWERS_ROUTE,
+        act: async (_service, id) => {
+          presenter.submit(id, body('x'));
+        },
+        saved: (file) => file.body,
+        expected: 'x @sent',
+      },
+      {
+        case: 'a send-back of held answers',
+        type: BODY_HOOKS_TYPE,
+        route: ANSWERS_ROUTE,
+        act: async (service, id) => {
+          presenter.submit(id, body('x'));
+          service.returnAnswers(id, REVIEWED, ['check']);
+        },
+        saved: (file) => (file.sent_back as { body: unknown }[])[0].body,
+        expected: 'x @sent',
+      },
+      {
+        case: 'a draft, the type without the hook',
+        type: TEST_FORM_TYPE,
+        route: null,
+        act: (_service, id) => presenter.draft(id, body('x')),
+        saved: (file) => file.body,
+        expected: 'x',
+      },
+    ])(
+      'savedBody shapes the saved body: $case',
+      async ({ type, route, act, saved, expected }) => {
+        const { service, session } = startRouted(route, { type });
+        void session.open(NAMING_ARGS, null, live());
+        const id = presenter.latest().formId;
+
+        await act(service, id);
+
+        expect(saved(await savedFile(id))).toEqual(body(expected));
+      },
+    );
+
+    // Breaks if present shows the opened draft unread for the reviewer's
+    // copy, or a form that opened with no draft shows a blank one.
+    it.each([
+      { case: 'nothing saved earlier', saved: null, draft: null },
+      {
+        // Read once from the file, then again for the reviewer's copy.
+        case: 'a draft saved earlier',
+        saved: HALF_BODY,
+        draft: body('half done @shown @shown'),
+      },
+    ])('present reads the opened draft through shownBody: $case', ({
+      saved,
+      draft,
+    }) => {
+      if (saved !== null) {
+        saveEarlier(NAMING_ARGS, 'open', saved);
+      }
+      const { service, session, held } = startRouted(HELD_ROUTE, {
+        type: BODY_HOOKS_TYPE,
+      });
+      void session.open(NAMING_ARGS, null, live());
+      const id = held[0].formId;
+
+      service.present(id, REVIEWED, REVIEW);
+
+      expect(presenter.latest().draft).toEqual(draft);
+    });
+
+    // Breaks if a replay of a saved finished form skips the settles its
+    // review holds, or reads its body without shownBody.
+    it.each([
+      {
+        case: 'a first return',
+        review: SETTLE_REVIEW,
+        returned: false,
+        heading: 'Naming decisions (1 settled)',
+      },
+      {
+        case: 'a return again',
+        review: SETTLE_REVIEW,
+        returned: true,
+        heading: 'Naming decisions (1 settled)',
+      },
+      {
+        case: 'a review with no settle',
+        review: REVIEW,
+        returned: false,
+        heading: 'Naming decisions',
+      },
+    ])(
+      'a collect by id of a finished file builds its payload from settledForm and shownBody: $case',
+      async ({ review, returned, heading }) => {
+        const record = saveEarlier(NAMING_ARGS, 'submitted', body('picked'));
+        store.reviewed(record, review);
+        if (returned) {
+          store.markReturned(record);
+        }
+        const session = sessionOf({ type: BODY_HOOKS_TYPE });
+
+        const payload = await session.collect(false, record.id, live());
+
+        expect(payload).toMatchObject({
+          outcome: 'submitted',
+          heading,
+          note: 'picked @shown',
+        });
+      },
+    );
+
+    // Breaks if a file left open reopens without the settles its review
+    // holds, or with its body read without shownBody.
+    it.each([
+      { case: 'the next collect', byId: false },
+      { case: 'a collect by id', byId: true },
+    ])(
+      'a file left open with a settle reopens through settledForm and shownBody: $case',
+      async ({ byId }) => {
+        const record = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+        store.reviewed(record, SETTLE_REVIEW);
+        const session = sessionOf({ type: BODY_HOOKS_TYPE });
+
+        void session.collect(true, byId ? record.id : null, live());
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(presenter.latest()).toMatchObject({
+          formId: record.id,
+          form: { heading: 'Naming decisions (1 settled)' },
+          draft: body('half done @shown'),
+        });
+      },
+    );
+
+    // Breaks if a re-sent form's draft reads the newest save without
+    // shownBody, which drops a reviewer's settled answers.
+    it("prefill reads the newest save through shownBody, the re-sent form left unsettled", async () => {
+      const record = saveEarlier(NAMING_ARGS, 'cancelled', HALF_BODY);
+      store.reviewed(record, SETTLE_REVIEW);
+      store.markReturned(record);
+      const session = sessionOf({ type: BODY_HOOKS_TYPE });
+
+      void session.open(NAMING_ARGS, null, live());
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(presenter.latest()).toMatchObject({
+        form: { heading: 'Naming decisions' },
+        draft: body('finished: half done @shown'),
       });
     });
   });

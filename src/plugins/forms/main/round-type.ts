@@ -44,10 +44,15 @@ import {
   noRoundResult,
   notShownResult,
   openResult,
+  ownNoticesOf,
   parseRound,
   readFormBody,
   requireKnownLayouts,
   reworkResult,
+  savedBodyOf,
+  sentItemIndex,
+  settledRound,
+  shownBodyOf,
 } from './round';
 
 // A finished round's copy holds each kind's `finishedEntry` of its entries
@@ -102,6 +107,9 @@ export function createRoundType(
     heading: (round) => round.heading,
     savedHeading,
     readBody: (round, raw) => readFormBody(kinds(), round, raw),
+    savedBody: (round, body) => savedBodyOf(kinds(), round, body),
+    shownBody: (round, saved) => shownBodyOf(kinds(), round, saved),
+    settledForm: (round, items) => settledRound(kinds(), round, items),
     prefill: (_round, saved, finished) =>
       prefillDraft(kinds(), saved, finished),
     payload: (round, outcome, body, messagePosted, answeredBy, context) =>
@@ -317,7 +325,8 @@ function openProbeFields(
 
 // `fields` with each blind first pick `body` records copied into its probe
 // whose `first_pick` is still null, stamped `revealed_at` `nowSeconds`; a set
-// first pick never changes.
+// first pick never changes. A pick names a shown question and a saved probe
+// a sent one.
 function fieldsWithFirstPicks(
   round: Round,
   body: FormBody,
@@ -334,7 +343,11 @@ function fieldsWithFirstPicks(
     if (!isJsonObject(probe) || probe.first_pick !== null) {
       return probe;
     }
-    const pick = picks.find((entry) => entry.index === probe.index);
+    const pick = picks.find(
+      (entry) =>
+        sentItemIndex(round, questionKind.spec.id, entry.index + 1) - 1 ===
+        probe.index,
+    );
     if (pick === undefined) {
       return probe;
     }
@@ -494,8 +507,9 @@ function withoutRepeatAnswer(round: Round, saved: FormBody): FormBody {
   };
 }
 
+// The asking agent's own Decided notices, never a reviewer's settle notice.
 function decidedNoticeCount(round: Round): number {
-  const notices = (round.items.notice ?? []) as readonly Notice[];
+  const notices = ownNoticesOf(round) as readonly Notice[];
   return notices.filter((notice) => notice.badge === 'Decided').length;
 }
 

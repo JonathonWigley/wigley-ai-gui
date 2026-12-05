@@ -36,6 +36,9 @@ import {
   requireKnownLayouts,
   type ReviewedItem,
   reviewedRound,
+  savedBodyOf,
+  settledRound,
+  shownBodyOf,
 } from './round';
 import { autoAnsweredPayload, createRoundType } from './round-type';
 
@@ -2246,6 +2249,52 @@ describe('roundType.handedBackPayload', () => {
   });
 });
 
+// Questions A, B and C, a notice and the finding `Cache key`, as a reviewer
+// holds them: C drawn blind, and the repeat question (A again) after C.
+// Parsed inside each test: the finding's origin registers only then.
+function heldRound(): Round {
+  const round = parseRound(BUILT_IN_KINDS, {
+    heading: 'H',
+    questions: [
+      question({ title: 'A' }),
+      question({ title: 'B', choices: ['b1', 'b2'] }),
+      question({ title: 'C' }),
+    ],
+    notices: [notice()],
+    findings: [
+      finding({
+        title: 'Cache key',
+        choices: [
+          { text: 'Key per session', reason: 'Simple.' },
+          { text: 'Key per profile', reason: 'Survives a switch.' },
+        ],
+      }),
+    ],
+  });
+  const questions = round.items.question ?? [];
+  return {
+    ...round,
+    items: { ...round.items, question: [...questions, questions[0]] },
+    repeat: { index: 3, source_round: 'src', source_index: 0, order: [2, 1] },
+    probes: [
+      {
+        index: 2,
+        probe: 'blind',
+        arm: 'blind',
+        propensity: 0.1,
+        first_pick: null,
+        revealed_at: null,
+      },
+    ],
+  };
+}
+
+const SETTLE_B: ReviewedItem = {
+  kind: 'question',
+  index: 2,
+  settle: { choice: 2, cite: 'R30.4' },
+};
+
 describe('round results', () => {
   const round = parseRound(BUILT_IN_KINDS, {
     heading: 'H',
@@ -2315,6 +2364,284 @@ describe('round results', () => {
     },
   ])('gives a $name result the reason $reason.kind', ({ result, reason }) => {
     expect(result().reason).toEqual(reason);
+  });
+
+  // Breaks if a settled answer lands at its shown index, loses settled_by,
+  // drops or misplaces override, carries a probe, keeps an index from the
+  // shown round, or the settle notice joins the notices.
+  it.each<{
+    case: string;
+    settles: ReviewedItem[];
+    answers: AnswerEntry[];
+    noticeComments: FormBody['notice_comments'];
+    kind: string;
+    at: number;
+    expected: Record<string, unknown>;
+  }>([
+    {
+      case: 'a question, no comment',
+      settles: [SETTLE_B],
+      answers: [answer({ index: 1, choice: 1 }), answer({ index: 2, choice: 2 })],
+      noticeComments: [],
+      kind: 'question',
+      at: 1,
+      expected: {
+        index: 2,
+        title: 'B',
+        status: 'answered',
+        choice: 2,
+        choice_text: 'b2',
+        took_recommendation: false,
+        notes: 'R30.4',
+        settled_by: 'reviewer',
+      },
+    },
+    {
+      case: 'a question, its notice commented',
+      settles: [SETTLE_B],
+      answers: [answer({ index: 1, choice: 1 }), answer({ index: 2, choice: 2 })],
+      noticeComments: [{ index: 2, comment: 'No' }],
+      kind: 'question',
+      at: 1,
+      expected: {
+        index: 2,
+        title: 'B',
+        status: 'answered',
+        choice: 2,
+        choice_text: 'b2',
+        took_recommendation: false,
+        notes: 'R30.4',
+        settled_by: 'reviewer',
+        override: 'No',
+      },
+    },
+    {
+      case: 'a finding',
+      settles: [
+        {
+          kind: 'finding',
+          index: 1,
+          settle: { choice: 2, action: 'fix_now', cite: 'R2' },
+        },
+      ],
+      answers: [],
+      noticeComments: [],
+      kind: 'finding',
+      at: 0,
+      expected: {
+        index: 1,
+        title: 'Cache key',
+        status: 'answered',
+        choice: 2,
+        choice_text: 'Key per profile',
+        took_recommendation: false,
+        action: 'fix_now',
+        took_action_recommendation: true,
+        notes: 'R2',
+        settled_by: 'reviewer',
+      },
+    },
+    {
+      case: 'the drawn-blind question before the repeat question',
+      settles: [{ kind: 'question', index: 3, settle: { choice: 1, cite: 'R3' } }],
+      answers: [answer({ index: 3, choice: 2 })],
+      noticeComments: [],
+      kind: 'question',
+      at: 2,
+      expected: {
+        index: 3,
+        title: 'C',
+        status: 'answered',
+        choice: 1,
+        choice_text: 'module_a',
+        took_recommendation: true,
+        notes: 'R3',
+        settled_by: 'reviewer',
+      },
+    },
+  ])(
+    'answersResult_Settled_SplicesAtTheSentIndex: $case',
+    ({ settles, answers, noticeComments, kind, at, expected }) => {
+      const shown = settledRound(BUILT_IN_KINDS, heldRound(), settles);
+
+      const { results } = answersResult(
+        BUILT_IN_KINDS,
+        shown,
+        'submitted',
+        body(answers, { notice_comments: noticeComments }),
+        false,
+        'user',
+      );
+
+      const settled = results[kind]?.[at];
+      expect(settled).toStrictEqual(expected);
+      expect(Object.keys(settled ?? {})).toEqual(Object.keys(expected));
+      expect(results.question?.map((each) => (each as Question).title)).toEqual(
+        ['A', 'B', 'C'],
+      );
+      expect(
+        results.question?.map((each) => (each as { index: number }).index),
+      ).toEqual([1, 2, 3]);
+      expect(results.notice).toHaveLength(1);
+    },
+  );
+});
+
+describe('saved bodies of a settled round', () => {
+  // Breaks if a shown entry keeps its shown index in the file, the settled
+  // answer is missing or unmarked, the settle notice's comment is saved as a
+  // notice comment, or a first pick names the shown question.
+  it('savedBodyOf_Settled_HoldsTheSentIndexes', () => {
+    const shown = settledRound(BUILT_IN_KINDS, heldRound(), [SETTLE_B]);
+    const shownBody = body(
+      [
+        answer({ index: 1, choice: 1 }),
+        answer({ index: 2, choice: 2 }),
+        answer({ index: 3, choice: 1 }),
+      ],
+      {
+        notice_comments: [
+          { index: 1, comment: '' },
+          { index: 2, comment: 'No' },
+        ],
+        [PROBE_PICKS_BODY_KEY]: [{ index: 1, first_pick: 2 }],
+      },
+    );
+
+    const saved = savedBodyOf(BUILT_IN_KINDS, shown, shownBody);
+
+    expect(saved.answers).toMatchObject([
+      { index: 1, choice: 1 },
+      { index: 2, choice: 2, settled_by: 'reviewer', override: 'No' },
+      { index: 3, choice: 2 },
+      { index: 4, choice: 1 },
+    ]);
+    expect(saved.answers[0]).not.toHaveProperty('settled_by');
+    expect(saved.notice_comments).toEqual([{ index: 1, comment: '' }]);
+    expect(saved[PROBE_PICKS_BODY_KEY]).toEqual([{ index: 2, first_pick: 2 }]);
+  });
+
+  it('savedBodyOf_NoSettle_ReturnsTheBody', () => {
+    const round = heldRound();
+    const shownBody = body([answer({ index: 1, choice: 1 })]);
+
+    expect(savedBodyOf(BUILT_IN_KINDS, round, shownBody)).toBe(shownBody);
+  });
+
+  // Breaks if a settled answer reaches the shown form as a filled pick, an
+  // entry stays at its sent index, a first pick is not moved back, an
+  // override does not come back as its notice's comment, or a re-sent form
+  // pre-fills a reviewer's settle.
+  it.each<{
+    case: string;
+    shownBody: FormBody;
+    readAgainst: 'shown' | 'sent';
+    expected: Record<string, unknown>;
+  }>([
+    {
+      case: 'the answers and the repeat answer',
+      shownBody: body([
+        answer({ index: 1, choice: 1, notes: 'a' }),
+        answer({ index: 2, choice: 2 }),
+        answer({ index: 3, choice: 1 }),
+      ]),
+      readAgainst: 'shown',
+      expected: {
+        answers: [
+          { index: 1, choice: 1, notes: 'a' },
+          { index: 2, choice: 2 },
+          { index: 3, choice: 1 },
+        ],
+      },
+    },
+    {
+      case: 'a blind first pick',
+      shownBody: body([], {
+        [PROBE_PICKS_BODY_KEY]: [{ index: 1, first_pick: 2 }],
+      }),
+      readAgainst: 'shown',
+      expected: { [PROBE_PICKS_BODY_KEY]: [{ index: 1, first_pick: 2 }] },
+    },
+    {
+      case: "a commented settle's override as its notice's comment",
+      shownBody: body([], {
+        notice_comments: [
+          { index: 1, comment: 'own' },
+          { index: 2, comment: 'No' },
+        ],
+      }),
+      readAgainst: 'shown',
+      expected: {
+        notice_comments: [
+          { index: 1, comment: 'own' },
+          { index: 2, comment: 'No' },
+        ],
+      },
+    },
+    {
+      case: 'a pre-fill read against the sent round, the settle dropped',
+      shownBody: body([
+        answer({ index: 1, choice: 1 }),
+        answer({ index: 2, choice: 2 }),
+      ]),
+      readAgainst: 'sent',
+      expected: {
+        answers: [
+          { index: 1, choice: 1 },
+          { index: 2, choice: 0 },
+          { index: 3, choice: 2 },
+          { index: 4, choice: 0 },
+        ],
+      },
+    },
+  ])(
+    'savedBodyOf_ shownBodyOf_ RoundTrip: $case',
+    ({ shownBody, readAgainst, expected }) => {
+      const sent = heldRound();
+      const shown = settledRound(BUILT_IN_KINDS, sent, [SETTLE_B]);
+      const saved = savedBodyOf(BUILT_IN_KINDS, shown, shownBody);
+
+      const read = shownBodyOf(
+        BUILT_IN_KINDS,
+        readAgainst === 'shown' ? shown : sent,
+        saved,
+      );
+
+      expect(read).toMatchObject(expected);
+    },
+  );
+
+  // Breaks if a replay from the saved file loses the settle: the answer at
+  // B's index must come back settled, with the user's override.
+  it('answersResult_Replay_KeepsTheSettle', () => {
+    const sent = heldRound();
+    const shown = settledRound(BUILT_IN_KINDS, sent, [SETTLE_B]);
+    const saved = savedBodyOf(
+      BUILT_IN_KINDS,
+      shown,
+      body([answer({ index: 1, choice: 1 }), answer({ index: 2, choice: 2 })], {
+        notice_comments: [{ index: 2, comment: 'No' }],
+      }),
+    );
+
+    const replayed = settledRound(BUILT_IN_KINDS, heldRound(), [
+      { kind: 'question', index: 1, recommend: 2 },
+      SETTLE_B,
+    ]);
+    const { results } = answersResult(
+      BUILT_IN_KINDS,
+      replayed,
+      'submitted',
+      shownBodyOf(BUILT_IN_KINDS, replayed, saved),
+      false,
+      'user',
+    );
+
+    expect(results.question).toMatchObject([
+      { index: 1, choice: 1 },
+      { index: 2, choice: 2, settled_by: 'reviewer', override: 'No' },
+      { index: 3, choice: 2 },
+    ]);
   });
 });
 
@@ -2563,6 +2890,301 @@ describe('approvesAnyChoice', () => {
     const item = kind.parse(args, { at: 'item', kind: id, number: 1 });
 
     expect(approvesAnyChoice(kind, item, 1)).toBe(approves);
+  });
+});
+
+describe('settledRound', () => {
+  // `heldRound` with `questions` in place of A, B and C, the repeat question
+  // still after them.
+  function heldRoundOf(questions: Record<string, unknown>[]): Round {
+    const round = parseRound(BUILT_IN_KINDS, { heading: 'H', questions });
+    const parsed = round.items.question ?? [];
+    return {
+      ...round,
+      items: { ...round.items, question: [...parsed, parsed[0]] },
+      repeat: {
+        index: parsed.length,
+        source_round: 'src',
+        source_index: 0,
+        order: [2, 1],
+      },
+    };
+  }
+
+  // Breaks if any one refusal is dropped, so a settle the user alone may
+  // answer, or one that answers nothing, reaches the shown form.
+  it.each<{
+    case: string;
+    round?: () => Round;
+    item: ReviewedItem;
+    kind: string;
+    problem: string;
+  }>([
+    {
+      case: 'a notice',
+      item: { kind: 'notice', index: 1, settle: { choice: 1, cite: 'R1' } },
+      kind: 'notice',
+      problem: 'takes no settle.',
+    },
+    {
+      case: 'a settle beside a recommend',
+      item: { ...SETTLE_B, recommend: 1 },
+      kind: 'question',
+      problem:
+        'has a settle beside a recommend, rationale or recommend_action: ' +
+        'send the settle alone.',
+    },
+    {
+      case: 'the repeat question',
+      item: { kind: 'question', index: 4, settle: { choice: 1, cite: 'R1' } },
+      kind: 'question',
+      problem: "is the app's repeat question, which only the user answers.",
+    },
+    {
+      case: 'a look question',
+      round: () => heldRoundOf([question({ title: 'A' }), lookQuestion()]),
+      item: { kind: 'question', index: 2, settle: { choice: 1, cite: 'R1' } },
+      kind: 'question',
+      problem:
+        'is a look sign-off, which only the user may answer: pass it with ' +
+        'its verdict in looks.',
+    },
+    {
+      case: 'a question with an approving choice',
+      round: () =>
+        heldRoundOf([
+          question({ title: 'A' }),
+          question({ approves: [{ choice: 1, action: 'push main' }] }),
+        ]),
+      item: { kind: 'question', index: 2, settle: { choice: 2, cite: 'R1' } },
+      kind: 'question',
+      problem:
+        'has a choice that approves an action, so only the user may answer it.',
+    },
+    {
+      case: 'a blank cite',
+      item: { kind: 'question', index: 1, settle: { choice: 1, cite: '  ' } },
+      kind: 'question',
+      problem: 'has a settle with no cite: name the source it rests on.',
+    },
+    {
+      case: 'a question settle with an action',
+      item: {
+        kind: 'question',
+        index: 1,
+        settle: { choice: 1, action: 'fix_now', cite: 'R1' },
+      },
+      kind: 'question',
+      problem: 'takes no action in its settle: send choice and cite.',
+    },
+    {
+      case: 'a finding settle with no action',
+      item: { kind: 'finding', index: 1, settle: { choice: 1, cite: 'R1' } },
+      kind: 'finding',
+      problem: 'needs an action in its settle.',
+    },
+    {
+      case: 'a question choice past its choices',
+      item: { kind: 'question', index: 1, settle: { choice: 5, cite: 'R1' } },
+      kind: 'question',
+      problem: 'has a settle that answers nothing: pick a choice the item has.',
+    },
+    {
+      case: 'a finding choice under another action',
+      item: {
+        kind: 'finding',
+        index: 1,
+        settle: { choice: 1, action: 'follow_up', cite: 'R1' },
+      },
+      kind: 'finding',
+      problem: 'has a settle that answers nothing: pick a choice the item has.',
+    },
+  ])('settledRound_Refuses: $case', ({ round, item, kind, problem }) => {
+    const held = (round ?? heldRound)();
+
+    let refusal: unknown = null;
+    try {
+      settledRound(BUILT_IN_KINDS, held, [item]);
+    } catch (error) {
+      refusal = error;
+    }
+
+    expect(refusal).toBeInstanceOf(RoundError);
+    expect(refusal).toMatchObject({
+      path: { at: 'item', kind, number: item.index },
+      problem,
+    });
+  });
+
+  // Breaks if a settled item stays on the form, its notice is worded from
+  // the raw action id or lands out of order, or the repeat question or a
+  // probe keeps its sent index.
+  it.each<{
+    case: string;
+    settles: ReviewedItem[];
+    questions: string[];
+    findings: number;
+    settleNotices: { title: string; context: string }[];
+    settled: [string, number, number][];
+    repeatIndex: number;
+    probeIndexes: number[];
+  }>([
+    {
+      case: 'a question',
+      settles: [SETTLE_B],
+      questions: ['A', 'C', 'A'],
+      findings: 1,
+      settleNotices: [
+        { title: 'B: b2', context: 'Settled in review: b2. Source: R30.4' },
+      ],
+      settled: [['question', 2, 2]],
+      repeatIndex: 2,
+      probeIndexes: [1],
+    },
+    {
+      case: 'a finding by its action alone',
+      settles: [
+        {
+          kind: 'finding',
+          index: 1,
+          settle: { choice: 0, action: 'leave_it', cite: 'R1' },
+        },
+      ],
+      questions: ['A', 'B', 'C', 'A'],
+      findings: 0,
+      settleNotices: [
+        {
+          title: 'Cache key: Leave it',
+          context: 'Settled in review: Leave it. Source: R1',
+        },
+      ],
+      settled: [['finding', 1, 2]],
+      repeatIndex: 3,
+      probeIndexes: [2],
+    },
+    {
+      case: 'a finding by its action and a choice',
+      settles: [
+        {
+          kind: 'finding',
+          index: 1,
+          settle: { choice: 2, action: 'fix_now', cite: 'R2' },
+        },
+      ],
+      questions: ['A', 'B', 'C', 'A'],
+      findings: 0,
+      settleNotices: [
+        {
+          title: 'Cache key: Fix now — Key per profile',
+          context: 'Settled in review: Fix now — Key per profile. Source: R2',
+        },
+      ],
+      settled: [['finding', 1, 2]],
+      repeatIndex: 3,
+      probeIndexes: [2],
+    },
+    {
+      case: 'A and B, the repeat and the probe moving up two',
+      settles: [
+        { kind: 'question', index: 1, settle: { choice: 1, cite: 'R1' } },
+        SETTLE_B,
+      ],
+      questions: ['C', 'A'],
+      findings: 1,
+      settleNotices: [
+        { title: 'A: module_a', context: 'Settled in review: module_a. Source: R1' },
+        { title: 'B: b2', context: 'Settled in review: b2. Source: R30.4' },
+      ],
+      settled: [
+        ['question', 1, 2],
+        ['question', 2, 3],
+      ],
+      repeatIndex: 1,
+      probeIndexes: [0],
+    },
+    {
+      case: 'the probed question, its probe dropped',
+      settles: [
+        { kind: 'question', index: 3, settle: { choice: 2, cite: 'R3' } },
+      ],
+      questions: ['A', 'B', 'A'],
+      findings: 1,
+      settleNotices: [
+        { title: 'C: module_b', context: 'Settled in review: module_b. Source: R3' },
+      ],
+      settled: [['question', 3, 2]],
+      repeatIndex: 2,
+      probeIndexes: [],
+    },
+    {
+      case: 'two settles, the notices in the order sent',
+      settles: [
+        {
+          kind: 'finding',
+          index: 1,
+          settle: { choice: 0, action: 'leave_it', cite: 'R1' },
+        },
+        SETTLE_B,
+      ],
+      questions: ['A', 'C', 'A'],
+      findings: 0,
+      settleNotices: [
+        {
+          title: 'Cache key: Leave it',
+          context: 'Settled in review: Leave it. Source: R1',
+        },
+        { title: 'B: b2', context: 'Settled in review: b2. Source: R30.4' },
+      ],
+      settled: [
+        ['finding', 1, 2],
+        ['question', 2, 3],
+      ],
+      repeatIndex: 2,
+      probeIndexes: [1],
+    },
+  ])(
+    'settledRound_ShownRound: $case',
+    ({
+      settles,
+      questions,
+      findings,
+      settleNotices,
+      settled,
+      repeatIndex,
+      probeIndexes,
+    }) => {
+      const held = heldRound();
+
+      const shown = settledRound(BUILT_IN_KINDS, held, settles);
+
+      expect(
+        (shown.items.question ?? []).map((each) => (each as Question).title),
+      ).toEqual(questions);
+      expect(shown.items.finding).toHaveLength(findings);
+      expect(shown.items.notice).toEqual([
+        ...(held.items.notice ?? []),
+        ...settleNotices.map((each) => ({
+          ...each,
+          badge: 'Decided',
+          layout: null,
+        })),
+      ]);
+      expect(
+        shown.settled?.map((each) => [each.kind, each.index, each.notice]),
+      ).toEqual(settled);
+      expect(shown.repeat?.index).toBe(repeatIndex);
+      expect(shown.probes?.map((probe) => probe.index)).toEqual(probeIndexes);
+    },
+  );
+
+  it('settledRound_NoSettle_ReturnsTheRound', () => {
+    const held = heldRound();
+
+    expect(
+      settledRound(BUILT_IN_KINDS, held, [
+        { kind: 'question', index: 1, recommend: 2 },
+      ]),
+    ).toBe(held);
   });
 });
 
