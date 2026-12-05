@@ -260,5 +260,7 @@ Review base: 0f7a45dcc
 - 06 runs on hard, not standard, and adds wigley-agents/AGENTS.md (§ Tools transcript-recall line) to its files — Work Harness put closing the two plain-speech hand-off routes in scope (skill description, § Taking over from a plain session given only a domain or title, § Handing over from manager.md), which is wording with mechanics to settle — a standard worker may miss a route gap · main agent
 - Route (a): old manager's rules lead to § Handing over; it starts the successor with start_session role manager, WIGLEY_SESSION_ROW, chat.session profile and folder, takeoverPrompt text · group 06
 - Route (b): hand-started session finds the old row via decision domains + sessions.rows shown title, tags itself with managers.toggleManager (no session), then managers.takeOver; closed old row: transcript-search for host id, managers.attach per worker, set_session_title or decision rebind, set_worker_rules · group 06
+- Log scan after wave 3: tsc clean; oxfmt flagged agent-plugin/skills/manager-handoff/SKILL.md (frontmatter quoting, two list blank lines), formatted by the main agent as a tooling op
 ### Review rounds
+- Fix cycle 1: ai a559e9681, 328c97ee3; app b1b91f76f, 5278de0ba (+ W4 doc reconcile pending). Risk: High — new persisted ended-manager state in managers.json and a new takeOver path, standing.ensure moved into commit; ai fixes change handoff section statuses and exit codes. Re-review: correctness lane on the fix commits.
 ### Test gate

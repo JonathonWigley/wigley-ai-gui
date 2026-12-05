@@ -68,9 +68,19 @@ The app's side moves through one command, `managers.takeOver`, which the success
   manager, copies the record's worker rules and Answers forms switch, sets the caller's title, and drops the
   `ended` entry. Nothing closes.
 
-The title is `title`, or `from`'s title when `title` is `""`, with whitespace collapsed and trimmed; an empty
-result is refused. It refuses a caller that is not a manager, and a `from` that is neither an open manager row nor
-an `ended` key. The app also has `managers.handOff`, which has no key: it launches the same successor from a profile
+The title is `title`, or `from`'s title when `title` is `""`, with whitespace collapsed and trimmed. It has no length
+limit. `run_command` replies `Ran managers.takeOver.` and nothing more; the outcome line, with the workers moved or
+re-linked, each former worker skipped and why, and the final title, goes only to the app's log, so read the result
+from `managers.state`. A refusal is an error reply `managers.takeOver: <reason>` and changes nothing, the `ended`
+entry included:
+
+- `this session is not a manager`
+- `"<title>" is not a manager`: `from` is neither an open manager row nor an `ended` key
+- `a manager cannot take over from itself`
+- `the title is empty`
+
+A close or title that fails after the links moved is an error reply too, but the links stay moved and nothing rolls
+back: check `managers.state` before you run it again. The app also has `managers.handOff`, which has no key: it launches the same successor from a profile
 picker on a manager row, so an agent never runs it.
 
 ## Handing over
@@ -96,7 +106,8 @@ order; each one writes a store the successor reads.
    profile is the one the user named, matched to a profile `name` in `read_state` `core.agentHarnesses` (each
    harness's `profiles`); with none named, it is your own profile, a restart. Call `start_session` with `role`
    `manager` (the managers plugin's Role setting, `manager` unless the user changed it), `profile` that profile,
-   `folder` your folder, and `prompt` exactly:
+   `folder` your folder, and `prompt` exactly this, with a `Notes:` block after it only when you have no domain
+   (§ A manager with no domain):
 
    ```text
    Take over as manager from "<your title>" (row <your row id>, session <your host session id>, profile <your profile>). Run the auri:manager-handoff skill, § Taking over.
@@ -151,7 +162,7 @@ already did changes nothing.
    rebuilt here.
 5. **Each worker.** Every worker of the old manager, in progress or not, is handed off. Its workers are the rows
    linked to the old row in `read_state` `managers.state` (`workers` maps each worker row id to its manager's row
-   id); for an ended record they are its `workers`; with no record, take them from the owners in the brief's open
+   id); for an ended record they are its `workers`, which step 6 drops, so keep the list; with no record, take them from the owners in the brief's open
    items and from the chatroom board. Capture each one first: run `handoff worker --from <worker's host session id>
    --tree <its folder> [--tree <its worktree>]`. The host session id is the worker's `hostSessionId` in `read_state`
    `sessions.rows`; its folder is `projectDir` in `read_state` `chat.session`, and its worktrees are on
@@ -180,8 +191,11 @@ already did changes nothing.
    "<new title>"`, so the domain follows the new title. Then:
    - **Open row or ended record**: run `run_command` with command `managers.takeOver` and `arg` `{ "from": "<old row
      id>", "title": "<new title, or empty to keep the old one>" }`. It works whether or not the old manager can run,
-     since the app does every step itself. The reply is `Ran managers.takeOver.` Check it with `read_state`
-     `managers.state`: no entry for the old row under `managers` or `ended`, and the workers under yours.
+     since the app does every step itself. Check it with `read_state` `managers.state`: no entry for the old row
+     under `managers` or `ended`, and the workers under yours. From an ended record the app skips a former worker
+     whose row is closed, that is a manager now, or that another manager holds. A closed one you revived needs a
+     new worker by step 5's New pick. Leave one that is a manager or another manager's worker, and name it in your
+     first form: ask whether to take it with `managers.attach`, recommending to leave it with its manager.
    - **No record** (step 1's transcript-search case): link each revived worker with `run_command` command
      `managers.attach`, `session` the worker's row id and `arg` your row id. Set a title within the limit the
      `set_session_title` tool names, the old title when it fits, with that tool, then run `decision rebind <domain>
