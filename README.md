@@ -284,7 +284,7 @@ Every feature is a plugin in `src/plugins/<id>/`. Settings mode's Plugins sectio
 | `workflow`          | Each session's workflow, step and checklist on its row, above the composer and in a side pane; the Checklist flow, declared workflows and the plan capability.                                                                                      |
 | `contributions`     | Reads every installed plugin's `auri.json` and serves its sections to the features.                                                                                                                                                                 |
 | `unity-pool`        | Which Unity pool clone each session holds, with Hold, Release and Open buttons. Off by default.                                                                                                                                                     |
-| `managers`          | Manager sessions: each holds worker sessions in the Managers section at the top of the side bar, and a worker's forms go to its manager first. `<Leader>bm` tags a manager, `<Leader>ba` attaches a worker, `<Leader>bf` flips Answers forms.       |
+| `managers`          | Manager sessions at the top of the side bar, each holding worker sessions whose forms go to it first. `<Leader>bm` tags a manager, `<Leader>ba` attaches a worker, `<Leader>bf` flips Answers forms. `managers.handOff` hands off to a new manager. |
 | `system-stats`      | CPU, GPU, RAM, network and disk use in the right bar.                                                                                                                                                                                               |
 | `visual`            | Draws the html code blocks an agent writes as live visuals.                                                                                                                                                                                         |
 | `markdown-blocks`   | Draws the `:::changes`, `:::tree` and `:::details` blocks agents write.                                                                                                                                                                             |
@@ -356,6 +356,7 @@ The `auri` plugin's skills, in `agent-plugin/skills/<name>/`:
 | `auri:visuals`                 | Live html visuals, images and videos in replies and forms; mocks of a look decision.               |
 | `auri:explain`                 | The data of a decision lens, proposal compare, mechanism walkthrough or change tour block.         |
 | `auri:chatroom`                | What to post in the chatroom, when, and to whom; reading the board; claims.                        |
+| `auri:manager-handoff`         | Handing a manager's domain and workers to a new manager session, or restarting it.                 |
 | `auri:workflows-and-checklist` | Session title, checklist, steps and plans; the Checklist flow and the edit gate.                   |
 | `auri:backlog-format`          | The follow-up file format, and the Backlog assistant's tools.                                      |
 | `auri:primer`                  | Opening a primer and reading the edited triage.                                                    |

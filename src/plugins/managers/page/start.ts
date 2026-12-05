@@ -1,4 +1,5 @@
 import type { CommandSessions } from '../../../contracts/commands';
+import { coreAgentHarnessesSlot } from '../../../contracts/core-state';
 import type { Disposable } from '../../../contracts/disposable';
 import type { PageApi, PagePart } from '../../../contracts/plugin';
 import { callEach } from '../../../shared/call-each';
@@ -58,6 +59,7 @@ import type { CompleteLayout, Layout, ManagersPart } from '../layouts/layout';
 import { managersManifest } from '../manifest';
 import { managerCardLine } from './card-line';
 import { registerDemoSteps } from './demo-steps';
+import { type HandOffChoice, handOffChoices } from './hand-off';
 import { createHubSections, type HubFoldId } from './hub-sections';
 import { readManagersLayout } from './layout/read-managers-layout';
 import { workerLineFacts, workerLineText } from './worker-line';
@@ -163,7 +165,9 @@ function workersText(count: number): string {
 // (its model and effort from `chat.controls`, context and spend from `usage.snapshot`, and running time from
 // `chat.session`, ticking each second while it runs), through the `managers.layout` layout. The commands act on the
 // run's target, else its caller's session, else the row in focus, through main, toasting a refusal and rejecting with
-// it; `attach` with `''` opens the manager picker first. Toasts a manager's end when it released any worker. Adds the
+// it; `attach` with `''` opens the manager picker first, and `handOff` opens the hand-off picker over
+// `core.agentHarnesses`' listed profiles, the row's own first, whose pick asks main to launch the successor. Toasts a
+// manager's end when it released any worker. Adds the
 // manager hub's Initiatives and Worker chat sections through chat's `addSidePart` (`hub-sections.ts`), redrawn on each
 // change of the managers, `managers.initiatives`, `managers.notifications`, the rows, their activities and the layouts;
 // `toggleHubFold` and `showAllWorkerChat` act on their run's target, else the focused pane's session
@@ -210,6 +214,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     const initiatives = api.state.read(managersInitiativesSlot);
     const notifications = api.state.read(managersNotificationsSlot);
     const activeSession = api.state.read(sessionsActiveSlot);
+    const harnesses = api.state.read(coreAgentHarnessesSlot);
     // The demo step's sample initiatives and notifications, by its manager's row, shown in place of the slots'.
     const sampleInitiatives = new Map<string, readonly Initiative[]>();
     const sampleNotifications = new Map<
@@ -643,7 +648,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     });
 
     // Main's call, its refusal toasted and passed on, so a key run logs it and an agent's run reports it.
-    const invoked = async (call: Promise<void>): Promise<void> => {
+    const invoked = async (call: Promise<unknown>): Promise<void> => {
       try {
         await call;
       } catch (error) {
@@ -696,6 +701,33 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         chosen: (choice) => {
           // The refusal is toasted, and main logs it; the key run that opened the picker has ended.
           attach(rowId, choice.managerId).catch(() => undefined);
+        },
+      });
+    };
+
+    // Refuses a row that is no manager, toasting it; with no listed profile, toasts that and opens nothing.
+    const openHandOffPicker = (rowId: string) => {
+      const title = titleOf(rowId);
+      if (!Object.hasOwn(state().managers, rowId)) {
+        const text = `${title} is not a manager`;
+        services.toast(text, 'error');
+        throw new Error(text);
+      }
+      const ownProfile = chatSessions.get(rowId)?.profile ?? null;
+      const choices = handOffChoices(harnesses.all().values(), ownProfile);
+      if (choices.length === 0) {
+        services.toast('No profile to hand off to', 'info');
+        return;
+      }
+      picker.open<HandOffChoice>({
+        title: `Hand off "${title}" to`,
+        items: choices,
+        label: (choice) => choice.label,
+        chosen: (choice) => {
+          // The refusal is toasted, and main logs it; the run that opened the picker has ended.
+          invoked(api.channel.invoke('handOff', rowId, choice.profile)).catch(
+            () => undefined,
+          );
         },
       });
     };
@@ -753,6 +785,12 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
             return;
           }
           await attach(rowId, run.arg === DETACH_ARG ? null : run.arg);
+        },
+        handOff: (run) => {
+          const rowId = rowOf(run);
+          if (rowId !== null) {
+            openHandOffPicker(rowId);
+          }
         },
         toggleHubFold: (run) => {
           const sessionId = hubSessionOf(run);

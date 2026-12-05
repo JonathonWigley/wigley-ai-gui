@@ -89,6 +89,7 @@ import { createRoleNotes, isRoleNotice } from './role-notes';
 import { createRulesTool, RULES_TOOLS, SET_WORKER_RULES } from './rules-tool';
 import { managersSelfTestScript } from './selftest-script';
 import { createStopReports } from './stop-reports';
+import { createTakeOver, takeoverPrompt } from './take-over';
 import { workerNote } from './worker-note';
 
 type ManagersApi = MainApi<
@@ -126,8 +127,8 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 // included, runs one at a time after the file's load, so none lands on the empty state and is lost to the load, and a
 // file it cannot read is never written in that run. The demo step's managers and links replace the real ones in the
 // slot and the presenter route until the step ends, never in the file: a close, the prune, a stop report, a link
-// note, the exemptions, the chat-only rows, notifications, the forms send rule, the review reminder and an approval's
-// forward act on the real state only, and a page call naming a demo row is refused. Each real manager and each demo
+// note, the exemptions, the chat-only rows, notifications, the forms send rule, the review reminder, an approval's
+// forward, a hand-off and a takeover act on the real state only, and a page call naming a demo row is refused. Each real manager and each demo
 // manager is on the Manager flow base, a demo manager's with no initiatives, its stage read from the row's top activity
 // in `sessions.activity` among the rest, set only when it changed and taken off when the row stops being a manager or
 // the part stops. A worker's note at its process start reads the published state, the launching manager's before the
@@ -786,6 +787,57 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       await moveOn(rowId);
     });
 
+    // Changes no managers state, so it runs off the change queue; the successor's `managers.takeOver` does the rest.
+    api.channel.handle('handOff', async (rowId, profile) => {
+      refuseDemoOrUnknownRow('handOff', rowId, rowId);
+      const title = titleOf(rowId);
+      if (!isRealManager(rowId)) {
+        return refuse('handOff', `${title} is not a manager`);
+      }
+      const hostSessionId = rows.get(rowId)?.hostSessionId ?? null;
+      if (hostSessionId === null) {
+        return refuse('handOff', `${title} has no session yet`);
+      }
+      const session = chatSessions.get(rowId);
+      const ownProfile = chat.profileOf(rowId);
+      if (session === undefined || ownProfile === null) {
+        return refuse('handOff', `${title} has no chat session`);
+      }
+      const newRowId = await chat.launch({
+        projectDir: session.projectDir,
+        profile,
+        role: api.settings().role,
+        message: {
+          text: takeoverPrompt({
+            title,
+            rowId,
+            hostSessionId,
+            profile: ownProfile,
+          }),
+          images: [],
+        },
+      });
+      log(`hand off: ${title} → ${profile}, row ${newRowId}`);
+      return newRowId;
+    });
+
+    const takeOver = createTakeOver({
+      state: () => real,
+      isDemoRow,
+      titleOf,
+      commit,
+      runStep: (step) =>
+        changes.run(async () => {
+          if (!isStopped) {
+            await step();
+          }
+        }),
+      chat,
+      sessions,
+      linkNotes,
+      log,
+    });
+
     // An opened row's role is reconciled quietly, since its start carried it; a launch by a manager then links the row.
     api.events.on('chat.sessionOpened', (opened) => {
       const { sessionId, startedBy } = opened;
@@ -1103,6 +1155,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           forward.forwardFormApproval({ arg, callerSessionId }),
         forwardChatApproval: ({ arg, callerSessionId }) =>
           forward.forwardChatApproval({ arg, callerSessionId }),
+        takeOver: ({ arg, callerSessionId }) =>
+          takeOver({ arg, callerSessionId }),
       },
       async dispose() {
         isStopped = true;

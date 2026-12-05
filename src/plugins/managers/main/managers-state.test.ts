@@ -10,6 +10,7 @@ import {
   reconciled,
   roleApplied,
   toggleAnswers,
+  tookOver,
 } from './managers-state';
 
 // Manager `m` (switch off) with workers `w1` and `w2`, manager `n` (switch on) with no workers, and `p` a plain row.
@@ -393,6 +394,104 @@ describe('managers state', () => {
     },
   );
 
+  // Breaks if a link of another manager moves, a link of `from` stays, the caller keeps its own switch or rules, `from`
+  // loses its entry before its close, or a refusal is checked in the wrong place.
+  it.each<{
+    given: string;
+    state: ManagersState;
+    managerId: string;
+    fromId: string;
+    expected: ReturnType<typeof tookOver>;
+  }>([
+    {
+      given: 'moves and copies',
+      state: {
+        managers: {
+          m1: { answersForms: true, workerRules: 'R' },
+          m2: { answersForms: false, workerRules: '' },
+          m3: { answersForms: false, workerRules: '' },
+        },
+        workers: { w1: 'm1', w2: 'm1', w3: 'm2', w4: 'm3' },
+      },
+      managerId: 'm2',
+      fromId: 'm1',
+      expected: {
+        kind: 'changed',
+        state: {
+          managers: {
+            m1: { answersForms: true, workerRules: 'R' },
+            m2: { answersForms: true, workerRules: 'R' },
+            m3: { answersForms: false, workerRules: '' },
+          },
+          workers: { w1: 'm2', w2: 'm2', w3: 'm2', w4: 'm3' },
+        },
+        released: null,
+      },
+    },
+    {
+      given: 'no workers',
+      state: {
+        managers: {
+          m1: { answersForms: false, workerRules: 'R' },
+          m2: { answersForms: false, workerRules: '' },
+        },
+        workers: {},
+      },
+      managerId: 'm2',
+      fromId: 'm1',
+      expected: {
+        kind: 'changed',
+        state: {
+          managers: {
+            m1: { answersForms: false, workerRules: 'R' },
+            m2: { answersForms: false, workerRules: 'R' },
+          },
+          workers: {},
+        },
+        released: null,
+      },
+    },
+    {
+      given: 'nothing to change',
+      state: {
+        managers: {
+          m1: { answersForms: false, workerRules: '' },
+          m2: { answersForms: false, workerRules: '' },
+        },
+        workers: {},
+      },
+      managerId: 'm2',
+      fromId: 'm1',
+      expected: { kind: 'same' },
+    },
+    {
+      given: 'itself',
+      state: STATE,
+      managerId: 'm',
+      fromId: 'm',
+      expected: { kind: 'refused', refusal: 'self' },
+    },
+    {
+      given: 'from no manager',
+      state: STATE,
+      managerId: 'm',
+      fromId: 'p',
+      expected: { kind: 'refused', refusal: 'not-a-manager' },
+    },
+    {
+      given: 'caller no manager',
+      state: STATE,
+      managerId: 'p',
+      fromId: 'm',
+      expected: { kind: 'refused', refusal: 'not-a-manager' },
+    },
+  ])(
+    'tookOver_MovesLinksAndCopiesTheRules: $given',
+    ({ state, managerId, fromId, expected }) => {
+      expect(tookOver(state, managerId, fromId)).toEqual(expected);
+    },
+  );
+
   it('publishedState_DemoReplacesReal', () => {
     const demo: ManagersState = {
       managers: {
@@ -421,6 +520,7 @@ describe('managers state', () => {
     attach(STATE, 'w1', null);
     toggleAnswers(STATE, 'm');
     setWorkerRules(STATE, 'm', RULES);
+    tookOver(STATE, 'n', 'm');
     launched(STATE, 'new', 'm');
     rowClosed(STATE, 'm');
     keepRows(STATE, () => false);

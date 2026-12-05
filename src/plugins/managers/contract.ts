@@ -143,14 +143,17 @@ export interface ManagersMainEvents extends EventShape {
 // connected row, which has no chat role and so is never a manager, and an untag whose default role is the `role`
 // setting's, naming the clash. `attach` links the row to the manager `managerId`, or detaches it for null.
 // `toggleAnswers` flips a manager's answers switch. `moveOn` ends the hold a user's stop put on a real manager, as its
-// `move_on` tool does; nothing for a manager not held. `released` tells the page each manager that ended, as the main
-// event does.
+// `move_on` tool does; nothing for a manager not held. `handOff` launches a manager-role session on `profile` in a real
+// manager's folder, whose first message tells it to take that manager over, and resolves to the new row's id; it
+// refuses a row with no host session id or that chat does not own. `released` tells the page each manager that ended,
+// as the main event does.
 export interface ManagersChannel extends ChannelShape {
   invoke: {
     toggleManager(rowId: string): Promise<void>;
     attach(rowId: string, managerId: string | null): Promise<void>;
     toggleAnswers(rowId: string): Promise<void>;
     moveOn(rowId: string): Promise<void>;
+    handOff(rowId: string, profile: string): Promise<string>;
   };
   messages: { released: ManagersReleased };
 }

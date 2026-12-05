@@ -181,6 +181,45 @@ export function setWorkerRules(
   });
 }
 
+// The manager `managerId` takes every worker of `fromId`, and its answers switch and worker rules in place of its own;
+// `fromId` stays a manager with no worker, so its close ends it releasing none.
+export function tookOver(
+  state: ManagersState,
+  managerId: string,
+  fromId: string,
+): ManagersOutcome {
+  if (managerId === fromId) {
+    return refused('self');
+  }
+  if (!isManager(state, managerId) || !isManager(state, fromId)) {
+    return refused('not-a-manager');
+  }
+  const from = state.managers[fromId];
+  const own = state.managers[managerId];
+  const hasWorkersToMove = workerCount(state, fromId) > 0;
+  const hasSameSwitchAndRules =
+    own.answersForms === from.answersForms &&
+    own.workerRules === from.workerRules;
+  if (!hasWorkersToMove && hasSameSwitchAndRules) {
+    return SAME;
+  }
+  return changed({
+    managers: {
+      ...state.managers,
+      [managerId]: {
+        answersForms: from.answersForms,
+        workerRules: from.workerRules,
+      },
+    },
+    workers: Object.fromEntries(
+      Object.entries(state.workers).map(([workerId, linkedTo]) => [
+        workerId,
+        linkedTo === fromId ? managerId : linkedTo,
+      ]),
+    ),
+  });
+}
+
 // How many workers the manager holds.
 export function workerCount(state: ManagersState, managerId: string): number {
   return Object.values(state.workers).filter(

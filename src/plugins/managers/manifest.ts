@@ -36,13 +36,16 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // Initiatives (the initiatives that need the user, grouped by what they wait on, with the workers that have them, and
 // its Parked fold) and Worker chat (its notifications as a running conversation, folded until the user opens it), and
 // runs the commands. It names `sessions` for the rows, their section, tags, close, end, close guards, projects, the
-// presenter route, the `set_worker_rules` tool and the seed's connected sessions, and `chat` for the launch, close,
+// presenter route, the `set_worker_rules` tool, the seed's connected sessions and the title a takeover sets
+// (`setTitle`), and `chat` for the launch, close,
 // clear and turn-end events, a row's process end in `chat.session`, the end of chat's restore, a worker's replies, a
 // manager's running and the report's send, a manager's controls and their pick, the row instructions that carry a
 // worker's note, the send prefix that carries a worker's owed link note, the agent that called `set_worker_rules`, the
 // chat-only manager rows, the stop hold and its release, the `noticeSent` and `noticeTakenIn` events the notifications
 // record, a row's role, its change and its rules, the turn starts a role note waits for, and the messages the user
-// typed in a manager's chat (`userTyped`) and the send of a forwarded approval (`sendIntoTurn`, else `send`). It names
+// typed in a manager's chat (`userTyped`), the send of a forwarded approval (`sendIntoTurn`, else `send`), the close of
+// the manager a takeover ends (`close`), and the successor a hand-off launches with the row's profile (`launch`,
+// `profileOf`). It names
 // `agent-commands` for the exemptions that let a manager run its worker's stage action, and close its idle worker, with
 // no Allow. Main names `workflow` for a manager's Manager flow base and a worker's stage and its workflow's declared
 // stages, and `forms` for the send rule its `sendsAtOnce` takes, the actions the user approved in a manager's form
@@ -51,8 +54,15 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // (`drawSlimParts`), `workflow` for the demo step's sample flows on the workers, and `chat` for the hub sections
 // (`addSidePart`), the demo's hub holds, the hub header's `Answers forms` tag (`setHeaderTag`), and a worker's clock
 // and controls, and reads `forms` for the rounds held for a manager's review and `usage` for a worker's context and
-// spend, which a missing `usage` leaves out. The main commands `forwardFormApproval` and `forwardChatApproval` act on
-// their `arg.worker`, run from the session of that worker's manager. Each page command but `toggleHubFold` and
+// spend, which a missing `usage` leaves out, and the core's `core.agentHarnesses` slot (`coreAgentHarnessesSlot`) for
+// the hand-off picker's profiles. The main commands `forwardFormApproval` and `forwardChatApproval` act on their
+// `arg.worker`, run from the session of that worker's manager. The main command `takeOver`, run from a manager's
+// session (the successor's, through `run_command`), moves every worker of the manager `arg.from` to the caller with its
+// answers switch and worker rules, closes `arg.from` as the user's close, then sets the caller's title to `arg.title`,
+// `''` keeping the closed manager's, as `attach`'s `''` stands in for a left-out argument. The page command `handOff`
+// has no key: on a manager it opens a picker of every listed harness's profiles, the row's own first as its restart,
+// and the pick has main launch a manager-role session on that profile in the row's folder, whose first message tells
+// it to take the row over. Each page command but `toggleHubFold` and
 // `showAllWorkerChat` acts on its run's target, else its caller's session, else the row in focus; those two act on
 // their run's target, else the focused pane's session: `toggleHubFold` flips that manager session's `parked` fold, and
 // `showAllWorkerChat` shows every held message of its Worker chat, each for the app run. `attach` always takes a
@@ -106,6 +116,18 @@ export const managersManifest = definePlugin({
       runsIn: 'main',
       arg: { worker: 'string', quote: 'string' },
     },
+    takeOver: {
+      label: "take over another manager's workers",
+      group: 'sessions',
+      runsIn: 'main',
+      arg: { from: 'string', title: 'string' },
+    },
+    handOff: {
+      label: 'hand off to a new manager',
+      group: 'sessions',
+      runsIn: 'page',
+      targets: true,
+    },
     toggleHubFold: {
       label: 'fold parked initiatives',
       group: 'sessions',
@@ -121,7 +143,7 @@ export const managersManifest = definePlugin({
     },
     ...LIST_PICKER_COMMANDS,
   },
-  scopes: { picker: 'In the manager picker' },
+  scopes: { picker: 'In the manager and hand-off pickers' },
   settings: {
     layout: 'default',
     model: 'fable',

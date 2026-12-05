@@ -28,6 +28,7 @@ import {
 import {
   type ChatMainExports,
   type ChatSessionInfo,
+  type LaunchRequest,
   chatControlsSlot,
   chatEntriesSlot,
   chatMainKey,
@@ -277,7 +278,9 @@ const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 // reason winning. Both `changed()` counts start at 0 after a restart.
 // The fake chat keeps each row's role, records each `setRole` call in `setRoles` and tells the role listeners of a
 // change, as `setRole` does for a change another path makes, unless `rolesUnheard`, defaults to `defaultRole`, and gives
-// `MANAGER_RULES` as the `manager` role's rules.
+// `MANAGER_RULES` as the `manager` role's rules. The fake chat's `launch` records each request in `launches` and resolves
+// `launched`, its `close` records each call in `closes`, and its `profileOf` reads the row's `chat.session`; the fake
+// sessions' `setTitle` records each call in `titlesSet` and sets the row's user title.
 // `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, ….
 // `lines` leaves out the initiatives watch's `intake` lines, which a start with no `intake` run scripted logs, and the
 // manager controls' wait line, which a tagged row with no published controls logs.
@@ -315,6 +318,10 @@ async function startPart(options: PartOptions = {}) {
   );
   const roleListeners: RoleListener[] = [];
   const setRoles: [string, string | null][] = [];
+  // Each chat `launch` request and `close` call, and each sessions `setTitle` call, in call order.
+  const launches: LaunchRequest[] = [];
+  const closes: [string, string][] = [];
+  const titlesSet: [string, string, string | null][] = [];
   const setRole = (rowId: string, role: string | null): void => {
     if ((roles.get(rowId) ?? null) === role) {
       return;
@@ -370,6 +377,16 @@ async function startPart(options: PartOptions = {}) {
             project: () => 'app',
             presenterOf: (ownerSessionId: string) =>
               routes.at(-1)?.(ownerSessionId) ?? null,
+            setTitle(sessionId: string, source: string, title: string | null) {
+              titlesSet.push([sessionId, source, title]);
+              const row = rows.get(sessionId);
+              if (row !== undefined) {
+                rows.set(sessionId, {
+                  ...row,
+                  titles: { ...row.titles, user: title },
+                });
+              }
+            },
           }) as unknown as SessionsMainExports,
       ),
       fakeDependency(
@@ -377,7 +394,15 @@ async function startPart(options: PartOptions = {}) {
         (consumer) =>
           ({
             restored: () => restored.promise,
-            launch: async () => 'launched',
+            launch: async (request: LaunchRequest) => {
+              launches.push(request);
+              return 'launched';
+            },
+            close: async (sessionId: string, reason: string) => {
+              closes.push([sessionId, reason]);
+            },
+            profileOf: (sessionId: string) =>
+              chatSessions.get(sessionId)?.profile ?? null,
             closeSessionsIn: async () => undefined,
             addRowInstructions(read: RowReader) {
               readers.push(read);
@@ -539,6 +564,9 @@ async function startPart(options: PartOptions = {}) {
     releases,
     picks,
     setRoles,
+    launches,
+    closes,
+    titlesSet,
     // A role change another path makes, the start prompt's or `start_session`'s.
     changeRole: async (rowId: string, role: string | null) => {
       setRole(rowId, role);
@@ -1378,6 +1406,115 @@ describe('managersMainPart', () => {
     expect(part.intoTurn).toEqual([
       ['w', `The user wrote in their manager's chat: "yes, push it to origin"`],
     ]);
+  });
+
+  // Breaks if the command is not wired, works on other state than the real links, closes or retitles the wrong row, or
+  // leaves the worker with the closed manager, so its close releases it.
+  it('takeOver_RunsFromTheManagersCommands', async () => {
+    const entry = { answersForms: false, workerRules: '' };
+    const part = await startPart({
+      rows: ROWS,
+      file: JSON.stringify({
+        managers: { m: entry, n: entry },
+        workers: { w: 'm' },
+      }),
+    });
+    await flush();
+
+    await part.harness.started().commands.takeOver({
+      arg: { from: 'm', title: '' },
+      callerSessionId: 'n',
+    });
+    const afterTakeOver = part.slot();
+    await part.emit('chat.sessionClosed', closedEvent('m'));
+
+    expect({
+      afterTakeOver,
+      closes: part.closes,
+      titlesSet: part.titlesSet,
+      released: part.released().events,
+      afterClose: part.slot(),
+    }).toEqual({
+      afterTakeOver: { managers: { m: entry, n: entry }, workers: { w: 'n' } },
+      closes: [['m', 'user']],
+      titlesSet: [['n', 'user', 'Docs']],
+      released: [{ managerId: 'm', managerTitle: 'Docs', workers: 0 }],
+      afterClose: { managers: { n: entry }, workers: { w: 'n' } },
+    });
+  });
+
+  // Breaks if the launch misses the row's folder, the picked profile or the manager role, names a starter that would
+  // link the successor as a worker, or the prompt names the wrong title, row, host session or profile.
+  it('handOff_LaunchesAManagerOnTheProfile', async () => {
+    const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
+    await flush();
+    part.rows.set('m', { ...sessionRow('m', 'Docs'), hostSessionId: 'host-m' });
+    part.chatSessions.set('m', {
+      ...RESTING,
+      projectDir: '/projects/m',
+      profile: 'work',
+    });
+
+    const newRowId = await part.harness.invoke('handOff', 'm', 'personal');
+
+    expect({ newRowId, launches: part.launches }).toEqual({
+      newRowId: 'launched',
+      launches: [
+        {
+          projectDir: '/projects/m',
+          profile: 'personal',
+          role: 'manager',
+          message: {
+            text: 'Take over as manager from "Docs" (row m, session host-m, profile work). Run the auri:manager-handoff skill, § Taking over.',
+            images: [],
+          },
+        },
+      ],
+    });
+  });
+
+  // Breaks if a guard is dropped, so a demo, unknown, plain, unstarted or connected row launches a successor.
+  it.each<{ given: string; rowId: string; text: string }>([
+    {
+      given: 'a demo row',
+      rowId: 'd1',
+      text: 'Auri Build Master is a demo session',
+    },
+    { given: 'an unknown row', rowId: 'x', text: 'no session row x' },
+    {
+      given: 'a row that is no manager',
+      rowId: 'p',
+      text: 'Plain is not a manager',
+    },
+    {
+      given: 'a manager with no host session id',
+      rowId: 'm',
+      text: 'Docs has no session yet',
+    },
+    {
+      given: 'a connected manager chat does not own',
+      rowId: 'n',
+      text: 'New work has no chat session',
+    },
+  ])('handOff_Refused: $given', async ({ rowId, text }) => {
+    const entry = { answersForms: false, workerRules: '' };
+    const part = await startPart({
+      rows: [...ROWS, ...DEMO_ROWS],
+      file: JSON.stringify({ managers: { m: entry, n: entry }, workers: {} }),
+      connected: ['n'],
+    });
+    await flush();
+    await part.enterDemo();
+    part.rows.set('n', {
+      ...sessionRow('n', 'New work'),
+      hostSessionId: 'host-n',
+    });
+
+    await expect(
+      part.harness.invoke('handOff', rowId, 'personal'),
+    ).rejects.toThrow(text);
+
+    expect(part.launches).toEqual([]);
   });
 
   // Breaks if a worker's clear is not wired to drop its last report, so the same stop after it is taken for a repeat.
