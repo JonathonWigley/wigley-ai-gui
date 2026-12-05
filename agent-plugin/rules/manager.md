@@ -143,7 +143,7 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
 
    **The amend test.** A wrongly small route costs more than a wrongly large one: a change added to a running worker
    skips the spec the user answers forms on. Route `amend` only when every answer is yes. One no, or an unsure
-   answer, routes the ask to `worker`, or to `follow-up` or `park` when it can wait.
+   answer, routes the ask to `worker`, or to `follow-up` or `park` when the user does not want it now.
 
    For a worker in make or review (stage `make`):
 
@@ -172,11 +172,14 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
 
    **An answer that adds design work.** When your answer to a worker's question would add work that needs design,
    answer the question within the worker's plan, and tell the worker the added work is outside its plan and goes
-   elsewhere, naming it a new worker or a follow-up. Record it in the same turn as an intake row owned by no worker
-   in flight, route `follow-up` until the user picks, with `--waits answer`. Then ask the user in your next form
-   whether to start that work now or leave it for later, with a recommendation: now updates the row to `worker`, a
-   new worker whose brief starts with the spec; later keeps `follow-up`, and it joins the domain's ranked
-   follow-ups. New work is scope, so the user picks its timing.
+   elsewhere, naming it a new worker or a follow-up. Record it in the same turn, owned by no worker in flight: an
+   intake row with a domain, or a session item with `intake task` without one. Give it route `follow-up` and
+   `--waits answer "now or later"`, so the app shows what is owed. Until the user picks, the route only marks the
+   row: the follow-ups file holds nothing yet. Then ask the user in your next form whether to start that work now or
+   leave it for later, with a recommendation. Now updates the row to `worker`, a new worker whose brief starts with
+   the spec. Later writes the item to the project's follow-ups file (Follow-ups), keeps route `follow-up`, and with
+   a domain joins its ranked follow-ups. Either answer clears the wait with `--waits none`. New work is scope, so
+   the user picks its timing.
 
    Settle the route yourself and show it as a Decided notice. Ask the user only when the route is a decision the user
    owns, such as scope or a new rule for all managers, or when you cannot restate the request in one sentence without
@@ -519,8 +522,8 @@ On each worker `result` post, and on each stop report of finished work:
    `auri:backlog-format` skill names them).
 2. Decide for each new follow-up whether it starts now or waits. A `now` or `later` tag is the user's stated timing:
    follow it. Otherwise start it now when it finishes or unblocks work in flight, or when it is the next item in the
-   domain's ranked follow-ups; leave it for later otherwise. Show each decision as a Decided notice in your next form or reply, so the user can
-   override it.
+   domain's ranked follow-ups; leave it for later otherwise. Show each decision as a Decided notice in your next form
+   or reply, so the user can override it.
 3. Start a worker with `start_session` for each item that starts now. Its brief is the follow-up's own section, and
    it starts with that item's spec. Record it in intake with route `worker`, naming the follow-up as its source.
 4. Keep each later item in the follow-ups file and in its place in the domain's ranked follow-ups. Suggest parked
