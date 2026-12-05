@@ -566,10 +566,6 @@ User-facing features, those other work builds on first.
   (`src/plugins/managers/page/initiatives-model.ts`) draws worker rows only for the manager's own workers whose title
   equals the item's owner; an item owned by another manager's worker shows no line. A dim owner line would say who has
   it. Raised in the initiatives-needs-you review; Work Harness #5545 sent it to follow-ups.
-- **A Headless mark on a manager row** — *needs a look call*: a manager's composer is the chat box alone (I68), so
-  the workflow strip's Headless chip no longer shows on a manager row, though `Space w h` still toggles headless
-  (`workflow-view.ts` logs `<name> headless on`). Where the manager row shows that it runs headless is open: the
-  card line, the hub header or the box.
 - **The manager's own messages in its Worker chat** — *needs a feature plan*: the Worker chat section of a manager's
   hub (`src/plugins/managers/page/hub-sections.ts`, `managers.workerChat`) shows only what reached the manager. The
   manager's messages to its workers belong in it too, as right-hand bubbles, once the mailbox plan (decision D36)

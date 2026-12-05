@@ -33,6 +33,7 @@ import {
   type SessionRow,
   sessionsActiveSlot,
   sessionsActivitySlot,
+  sessionsFoldRowAtCommand,
   sessionsPageKey,
   sessionsRowsSlot,
   topActivity,
@@ -771,6 +772,15 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       showNotifications: (managerId, samples) =>
         showSamples(sampleNotifications, managerId, samples),
       showHubForNow: (sectionId) => chat.showHubForNow(sectionId),
+      toggleFold: (rowId) => {
+        api.commands
+          .run(sessionsFoldRowAtCommand, rowId)
+          .catch((error: unknown) => {
+            log(
+              `command ${sessionsFoldRowAtCommand.id} failed: ${errorText(error)}`,
+            );
+          });
+      },
     });
 
     // The session a hub command acts on: its run's target, else the focused pane's session.

@@ -57,9 +57,12 @@ row, and always with its label, unless a plugin holds `showOnly` on it.
   section's `nestedLine` part draws its nested rows slim: two lines and no card, the second line the part, built for
   the row on each side bar draw. Another plugin's row part draws on a slim row only through its `slimBuild`, on the
   title line after the tags (the workflow chip, compact); a part with none draws nothing there. A section that sets
-  `briefTopRows` draws its top rows **brief**: a card whose title line holds the title, its tags and a Tag only for an
-  activity that needs the user (sessions' `rowNeedsYou`, the layout's `needsYou` input), and no slim parts, over a foot
-  lined up with the title holding only the row parts with a `briefBuild` (the managers card line); the Managers section keeps a manager's card high level this way. A section's `parentOf` nests a claimed row under another row of the same section that is
+  `briefTopRows` draws its top rows **brief**: a card whose title line, the fold chevron's height with or without one,
+  holds the title, its tags and a Tag only for an activity that needs the user (sessions' `rowNeedsYou`, the layout's
+  `needsYou` input), and no slim parts, over a foot lined up with the title holding only the row parts with a
+  `briefBuild` (the managers card line), each handed the rows a folded card's fold hides (`BriefRow.folded`, empty
+  while open); the Managers section keeps a manager's card to one row this way. A row tag with an `emphasis` draws as
+  an activity's Tag with it, on any row: solid for `urgent`, and the row's status edge in its tone. A section's `parentOf` nests a claimed row under another row of the same section that is
   a top row of it, newest first under its parent; a chain draws one level deep and a cycle draws both rows at the top.
   A parent row folds: its fold state sits in the sessions page's `uiState` (`folded`), pruned of rows main no longer
   holds, `za` on the list cursor (on a nested row, its parent) or a click on its chevron toggles it, and a folded

@@ -2,22 +2,22 @@
 
 Worker rows revised on 2026-12-01 after the first render (Harness 3588): slim rows. Revised on 2026-12-02 (managers-gaps):
 the manager card is high level, and a worker's line drops its project and gains its workflow chip. Revised on
-2026-12-03 (option B): the manager card has no Manager flow chip. Revised again on 2026-12-03 (I64, I68): the card drops its context line, so it is two rows, title and card line, and the line counts the initiatives that need the user (`2 need you`).
+2026-12-03 (option B): the manager card has no Manager flow chip. Revised again on 2026-12-03 (I64, I68): the card drops its context line, so it is two rows, title and card line, and the line counts the initiatives that need the user (`2 need you`). Revised on 2026-12-05 (I73, Manager Card Rows): the card is one thin row of its title, Headless, its profile, Error and Needs you, with no state line and no Move on, and a folded card lists its workers as small dark cards.
 
 Approved by the user on 2026-12-01 and 2026-12-02. Sample data; counts and states are illustrative. The mock is html in the app's theme variables; a text form follows it.
 
 ```
 MANAGERS
-▾ Auri Build Master                       [Needs you]
-  2 need you
+▾ Auri Build Master            [personal] [Needs you]
   │ ● Auri 1.1 Remove TUI                 L Make 4/9
   │   12m 04s · 126k · Opus · High
   │ ● Auri 1.6 Transport       S Review  [Needs you]
   │   idle · 84k · Opus · High
   │ ○ ACP Adapter                         M Interview
   │   idle · 40k · Sonnet · Medium
-▸ Agent Docs Audit
-  working · 1 need you
+▸ Agent Docs Audit                 [work] [Needs you]
+  ┌ Docs Lint Pass                       S Make 1/3 ┐
+  ┌ Audit Notes                                     ┐
 RECENT
 Wigley AI Dev 1
   Factory Tab Make Run
@@ -25,17 +25,19 @@ Wigley AI Dev 1
 ```
 
 - The Managers section sits above Favorites and Recent, with the same section label style.
-- A manager row is a high-level card of two rows: a fold chevron and the title at full width, with a solid Needs you
-  Tag at the end only when one applies; a quiet `text-12` `fg-tertiary` line with its state (`compacting`, `working`, `reviewing a
-  worker's form`, `idle`, or `error` in `status-error`) and ` · N need you`, the state left out while Needs you shows and
-  the line absent when empty. Nothing else: no Manager flow chip, context meter, run time, profile, worker
-  counts, `Manager` tag, initiatives, or tag for a size run the manager runs. Its initiatives and worker chat show in
-  the manager session's own side pane (design.md § The manager's side pane).
+- A manager row is a thin card of one row, as tall with a fold chevron as without one: the chevron and the title,
+  then `Headless` (accent) on a headless manager, its profile's name (neutral), `Error` while an activity is an error,
+  and a solid Needs you Tag with the attention edge while its turn or form waits, it is held, or an ask waits on the
+  user. No state words, need-you count, Move on button or anything else clickable: the user acts in the manager's
+  chat. Its initiatives and worker chat show in the manager session's own side pane (design.md § The manager's side
+  pane).
 - Workers draw slim, indented under the manager behind a vertical rule, newest first: no card, a status dot in the
   worker's state, its title in regular weight, its compact workflow chip (size badge and stage) and a solid Needs you
   Tag only when it applies, over one faint line with its running time or idle, context tokens, model and effort. No
   state edge or tool calls, and no labels between workers.
-- A folded manager shows only its own card.
+- A folded manager's card lists every worker its fold hides, newest first, each a small dark card (`block-background`,
+  `card-border`, `radius-md`, padding `space-0_5 space-1 space-0_5 space-2`, `space-1` apart): its title, ellipsized,
+  then its compact workflow chip, or its title alone with no workflow. No status dot, run time or Needs you there.
 - A worker row leaves its project group in Recent; a session with no manager stays where it is today.
 
 ```html
@@ -59,15 +61,19 @@ body{margin:0;background:transparent;color:var(--wg-fg);font-family:var(--wg-fon
 .badge{font-weight:var(--wg-weight-semibold)}
 .kids{margin-left:12px;border-left:1px solid var(--wg-border-strong);padding-left:7px}
 .chev{color:var(--wg-fg-tertiary);margin-right:4px}
+.tag.p{background:var(--wg-block-background);color:var(--wg-fg-secondary);border:1px solid var(--wg-border-subtle)}
+.fold{display:flex;flex-direction:column;gap:4px;margin:4px 0 0 16px}
+.fw{display:flex;gap:6px;align-items:center;font-size:.85em;color:var(--wg-fg-secondary);background:var(--wg-block-background);border:1px solid var(--wg-card-border);border-radius:var(--wg-radius-md);padding:2px 4px 2px 8px}
+.fw .t{font-weight:var(--wg-weight-regular)}
 </style></head><body><div class="bar">
 <div class="sec">Managers</div>
-<div class="row"><div class="l1"><span class="t"><span class="chev">▾</span>Auri Build Master</span><span class="tag n">Needs you</span></div><div class="foot">2 need you</div></div>
+<div class="row"><div class="l1"><span class="t"><span class="chev">▾</span>Auri Build Master</span><span class="tag p">personal</span><span class="tag n">Needs you</span></div></div>
 <div class="kids">
 <div class="wrow"><div class="l1"><span class="t"><span class="dot run"></span>Auri 1.1 Remove TUI</span><span class="chip"><span class="badge">L</span> Make 4/9</span></div><div class="wline">12m 04s · 126k · Opus · High</div></div>
 <div class="wrow"><div class="l1"><span class="t"><span class="dot att"></span>Auri 1.6 Transport</span><span class="chip"><span class="badge">S</span> Review</span><span class="tag n">Needs you</span></div><div class="wline">idle · 84k · Opus · High</div></div>
 <div class="wrow"><div class="l1"><span class="t"><span class="dot idle"></span>ACP Adapter</span><span class="chip"><span class="badge">M</span> Interview</span></div><div class="wline">idle · 40k · Sonnet · Medium</div></div>
 </div>
-<div class="row"><div class="l1"><span class="t"><span class="chev">▸</span>Agent Docs Audit</span></div><div class="foot">working · 1 need you</div></div>
+<div class="row"><div class="l1"><span class="t"><span class="chev">▸</span>Agent Docs Audit</span><span class="tag p">work</span><span class="tag n">Needs you</span></div><div class="fold"><div class="fw"><span class="t">Docs Lint Pass</span><span class="chip"><span class="badge">S</span> Make 1/3</span></div><div class="fw"><span class="t">Audit Notes</span></div></div></div>
 <div class="sec">Recent</div>
 <div class="grp"><b>Wigley AI Dev</b> 1</div>
 <div class="row"><div class="l1"><span class="t">Factory Tab Make Run</span></div><div class="foot">idle</div></div>
