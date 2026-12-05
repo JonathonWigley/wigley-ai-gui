@@ -45,7 +45,9 @@ function startTransport(state: ChatState | undefined = IDLE) {
   const fake = {
     state,
     profile: 'work' as string | null,
-    prefixReader: null as ((row: { rowId: string }) => SendPrefix | null) | null,
+    prefixReader: null as
+      | ((row: { rowId: string }) => SendPrefix | null)
+      | null,
     turnStarted: (_rowId: string, _turn: number): void => undefined,
   };
   const sendIntoTurn = vi.fn(
@@ -96,8 +98,18 @@ describe('createChatTransport', () => {
     state: ChatState | undefined;
     expected: string | null;
   }>([
-    { name: 'a row chat does not own', profile: null, state: IDLE, expected: null },
-    { name: 'a row with no chat state', profile: 'work', state: undefined, expected: null },
+    {
+      name: 'a row chat does not own',
+      profile: null,
+      state: IDLE,
+      expected: null,
+    },
+    {
+      name: 'a row with no chat state',
+      profile: 'work',
+      state: undefined,
+      expected: null,
+    },
     {
       name: 'a row the user stopped',
       profile: 'work',
@@ -136,10 +148,30 @@ describe('createChatTransport', () => {
     review: number | null;
     expected: unknown;
   }>([
-    { mode: 'into-turn', intoTurn: true, review: 9, expected: { taken: true, turn: 4 } },
-    { mode: 'into-turn', intoTurn: false, review: 9, expected: { taken: false } },
-    { mode: 'start-turn', intoTurn: true, review: 9, expected: { taken: true, turn: 9 } },
-    { mode: 'start-turn', intoTurn: true, review: null, expected: { taken: false } },
+    {
+      mode: 'into-turn',
+      intoTurn: true,
+      review: 9,
+      expected: { taken: true, turn: 4 },
+    },
+    {
+      mode: 'into-turn',
+      intoTurn: false,
+      review: 9,
+      expected: { taken: false },
+    },
+    {
+      mode: 'start-turn',
+      intoTurn: true,
+      review: 9,
+      expected: { taken: true, turn: 9 },
+    },
+    {
+      mode: 'start-turn',
+      intoTurn: true,
+      review: null,
+      expected: { taken: false },
+    },
   ])(
     'delivers $mode through its chat call (into turn $intoTurn, review $review)',
     async ({ mode, intoTurn, review, expected }) => {
@@ -206,26 +238,33 @@ describe('createChatTransport', () => {
     { kind: 'question', expected: 'question' },
     { kind: 'worker-stopped', expected: 'stopped' },
     { kind: 'answer', expected: 'note' },
-  ])("names a batch led by a $kind as kind '$expected'", async ({ kind, expected }) => {
-    const ann: Sender = { agent: { rowId: 'row-a', agentId: null, title: 'Ann' } };
+  ])(
+    "names a batch led by a $kind as kind '$expected'",
+    async ({ kind, expected }) => {
+      const ann: Sender = {
+        agent: { rowId: 'row-a', agentId: null, title: 'Ann' },
+      };
 
-    const notice = await noticeOf([
-      owed(5, { kind, from: ann, body: 'First' }),
-      owed(6, { from: ann, body: 'Second' }),
-    ]);
+      const notice = await noticeOf([
+        owed(5, { kind, from: ann, body: 'First' }),
+        owed(6, { from: ann, body: 'Second' }),
+      ]);
 
-    expect(notice).toEqual({
-      id: 'mailbox:5,6',
-      from: 'Ann',
-      kind: expected,
-      summary: 'First · Second',
-    });
-  });
+      expect(notice).toEqual({
+        id: 'mailbox:5,6',
+        from: 'Ann',
+        kind: expected,
+        summary: 'First · Second',
+      });
+    },
+  );
 
   it('names a batch of two senders as several', async () => {
     const notice = await noticeOf([
       owed(1, { from: { app: 'managers' } }),
-      owed(2, { from: { agent: { rowId: 'row-a', agentId: null, title: 'Ann' } } }),
+      owed(2, {
+        from: { agent: { rowId: 'row-a', agentId: null, title: 'Ann' } },
+      }),
     ]);
 
     expect(notice?.from).toBe('several');

@@ -29,9 +29,10 @@ interface DeliverCall {
 function fakeTransport() {
   const fake = {
     state: 'idle' as RecipientState | null,
-    outcome: async (
-      _call: DeliverCall,
-    ): Promise<TransportOutcome> => ({ taken: true, turn: TURN }),
+    outcome: async (_call: DeliverCall): Promise<TransportOutcome> => ({
+      taken: true,
+      turn: TURN,
+    }),
     calls: [] as DeliverCall[],
     lead: null as ((rowId: string) => LeadBatch | null) | null,
     turnEnd: null as ((rowId: string, how: 'idle' | 'rested') => void) | null,
@@ -117,13 +118,25 @@ describe('createDeliveryQueue', () => {
       calls: [{ ids: [1], mode: 'start-turn' }],
       written: [`1 delivered ${TURN}`],
     },
-    { state: 'user-stopped', held: false, kind: 'question', calls: [], written: [] },
+    {
+      state: 'user-stopped',
+      held: false,
+      kind: 'question',
+      calls: [],
+      written: [],
+    },
     { state: null, held: false, kind: 'question', calls: [], written: [] },
     { state: 'idle', held: true, kind: 'question', calls: [], written: [] },
     { state: 'in-turn', held: false, kind: 'note', calls: [], written: [] },
     { state: 'idle', held: false, kind: 'note', calls: [], written: [] },
     { state: 'resting', held: false, kind: 'note', calls: [], written: [] },
-    { state: 'user-stopped', held: false, kind: 'note', calls: [], written: [] },
+    {
+      state: 'user-stopped',
+      held: false,
+      kind: 'note',
+      calls: [],
+      written: [],
+    },
     { state: null, held: false, kind: 'note', calls: [], written: [] },
     { state: 'idle', held: true, kind: 'note', calls: [], written: [] },
   ])(
@@ -214,10 +227,7 @@ describe('createDeliveryQueue', () => {
     await settle();
 
     expect(callsInFlight).toBe(1);
-    expect(delivery.fake.calls.map(({ ids }) => ids)).toEqual([
-      [1],
-      [2, 3, 4],
-    ]);
+    expect(delivery.fake.calls.map(({ ids }) => ids)).toEqual([[1], [2, 3, 4]]);
   });
 
   it.each<{ name: string; state: RecipientState | null; held: boolean }>([
@@ -290,7 +300,9 @@ describe('createDeliveryQueue', () => {
     const delivery = startQueue();
     delivery.fake.state = 'in-turn';
     delivery.fake.outcome = async (call) =>
-      call.mode === 'into-turn' ? { taken: false } : { taken: true, turn: TURN };
+      call.mode === 'into-turn'
+        ? { taken: false }
+        : { taken: true, turn: TURN };
     delivery.queue.owe(ROW, owed(1));
     await settle();
 

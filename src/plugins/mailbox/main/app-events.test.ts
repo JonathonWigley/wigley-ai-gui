@@ -113,13 +113,17 @@ describe('startAppEvents', () => {
 
     fireAt(earlier);
     await settle();
-    const sentAtEarlier = send.mock.calls.map(([request]) => questionIdOf(request));
+    const sentAtEarlier = send.mock.calls.map(([request]) =>
+      questionIdOf(request),
+    );
     fireAt(later);
     await settle();
 
     expect(firstWait).toEqual([5 * MINUTE]);
     expect(sentAtEarlier).toEqual([7]);
-    expect(send.mock.calls.map(([request]) => questionIdOf(request))).toEqual([7, 3]);
+    expect(send.mock.calls.map(([request]) => questionIdOf(request))).toEqual([
+      7, 3,
+    ]);
   });
 
   it('waits at most a day at a time for a far deadline', () => {
@@ -131,6 +135,8 @@ describe('startAppEvents', () => {
 
     expect(firstWait).toEqual([DEADLINE_CHECK_MAX_MS]);
     expect(send).not.toHaveBeenCalled();
-    expect([...armed.values()].map(({ ms }) => ms)).toEqual([DEADLINE_CHECK_MAX_MS]);
+    expect([...armed.values()].map(({ ms }) => ms)).toEqual([
+      DEADLINE_CHECK_MAX_MS,
+    ]);
   });
 });

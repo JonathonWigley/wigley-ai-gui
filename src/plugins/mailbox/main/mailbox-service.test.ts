@@ -156,13 +156,19 @@ describe('createMailboxService', () => {
     {
       name: "an app's key sent again",
       prior: request({ from: { app: 'builds' }, key: 'build:1' }),
-      request: request({ from: { app: 'builds' }, key: 'build:1', body: 'again' }),
+      request: request({
+        from: { app: 'builds' },
+        key: 'build:1',
+        body: 'again',
+      }),
       expected: { ok: true, id: 1 },
       stored: 1,
     },
     {
       name: "an app's key stored before the restart",
-      loaded: [mailMessage({ id: 40, from: { app: 'builds' }, key: 'build:1' })],
+      loaded: [
+        mailMessage({ id: 40, from: { app: 'builds' }, key: 'build:1' }),
+      ],
       request: request({ from: { app: 'builds' }, key: 'build:1' }),
       expected: { ok: true, id: 40 },
       stored: 0,
@@ -206,7 +212,11 @@ describe('createMailboxService', () => {
     },
     {
       name: 'a progress note is recorded',
-      request: request({ from: agent('row-w1'), to: ['row-m'], kind: 'progress' }),
+      request: request({
+        from: agent('row-w1'),
+        to: ['row-m'],
+        kind: 'progress',
+      }),
       expected: ['row-m recorded false'],
     },
     {
@@ -214,23 +224,28 @@ describe('createMailboxService', () => {
       request: request({ to: ['row-gone'] }),
       expected: ['row-gone dropped false closed'],
     },
-  ])('writes the first receipts when $name', async ({ request: sent, expected }) => {
-    const { service, store } = startService();
+  ])(
+    'writes the first receipts when $name',
+    async ({ request: sent, expected }) => {
+      const { service, store } = startService();
 
-    const result = await service.send(sent);
-    const { messages, receipts } = await store.load();
+      const result = await service.send(sent);
+      const { messages, receipts } = await store.load();
 
-    expect(result.ok).toBe(true);
-    expect(messages[0].copies).toEqual(
-      expected.filter((line) => line.includes(' true')).map((line) => line.split(' ')[0]),
-    );
-    expect(
-      receipts.map(
-        ({ rowId, state, copy, reason }) =>
-          `${rowId} ${state} ${copy}${reason === null ? '' : ` ${reason}`}`,
-      ),
-    ).toEqual(expected);
-  });
+      expect(result.ok).toBe(true);
+      expect(messages[0].copies).toEqual(
+        expected
+          .filter((line) => line.includes(' true'))
+          .map((line) => line.split(' ')[0]),
+      );
+      expect(
+        receipts.map(
+          ({ rowId, state, copy, reason }) =>
+            `${rowId} ${state} ${copy}${reason === null ? '' : ` ${reason}`}`,
+        ),
+      ).toEqual(expected);
+    },
+  );
 
   it('settles receipts with the delivered receipt', async () => {
     const { service } = startService();
@@ -238,7 +253,11 @@ describe('createMailboxService', () => {
     const result = await service.send(request({ kind: 'question' }));
 
     expect(await valueOrPending(receiptsOf(result))).toEqual([
-      expect.objectContaining({ rowId: 'row-b', state: 'delivered', turn: TURN }),
+      expect.objectContaining({
+        rowId: 'row-b',
+        state: 'delivered',
+        turn: TURN,
+      }),
     ]);
   });
 
@@ -279,18 +298,43 @@ describe('createMailboxService', () => {
     max: number;
     expected: number[];
   }>([
-    { name: "a row's main agent", from: { rowId: 'row-b', subagents: false }, max: 10, expected: [6, 3, 1] },
-    { name: 'at most max', from: { rowId: 'row-b', subagents: false }, max: 2, expected: [6, 3] },
-    { name: 'its own subagents', from: { rowId: 'row-a', subagents: true }, max: 10, expected: [2] },
+    {
+      name: "a row's main agent",
+      from: { rowId: 'row-b', subagents: false },
+      max: 10,
+      expected: [6, 3, 1],
+    },
+    {
+      name: 'at most max',
+      from: { rowId: 'row-b', subagents: false },
+      max: 2,
+      expected: [6, 3],
+    },
+    {
+      name: 'its own subagents',
+      from: { rowId: 'row-a', subagents: true },
+      max: 10,
+      expected: [2],
+    },
   ])('reads the latest from $name', ({ from, max, expected }) => {
     const { service, emitted } = startService({
       loaded: [
         mailMessage({ id: 1, from: agent('row-b'), to: ['row-a'] }),
         mailMessage({ id: 2, from: agent('row-a', 'sub-1'), to: ['row-a'] }),
-        mailMessage({ id: 3, from: agent('row-b'), to: ['row-a'], kind: 'question' }),
+        mailMessage({
+          id: 3,
+          from: agent('row-b'),
+          to: ['row-a'],
+          kind: 'question',
+        }),
         mailMessage({ id: 4, from: agent('row-b'), to: ['row-c'] }),
         mailMessage({ id: 5, from: agent('row-b', 'sub-2'), to: ['row-a'] }),
-        mailMessage({ id: 6, from: agent('row-b'), to: ['row-a'], kind: 'progress' }),
+        mailMessage({
+          id: 6,
+          from: agent('row-b'),
+          to: ['row-a'],
+          kind: 'progress',
+        }),
       ],
     });
 
@@ -303,9 +347,24 @@ describe('createMailboxService', () => {
   it('lists the messages a row sent, was sent or was copied, up to a time', () => {
     const { service } = startService({
       loaded: [
-        mailMessage({ id: 1, at: NOW - 3000, from: agent('row-a'), to: ['row-b'] }),
-        mailMessage({ id: 2, at: NOW - 2000, from: agent('row-b'), to: ['row-a'] }),
-        mailMessage({ id: 3, at: NOW - 1500, from: agent('row-c'), to: ['row-d'] }),
+        mailMessage({
+          id: 1,
+          at: NOW - 3000,
+          from: agent('row-a'),
+          to: ['row-b'],
+        }),
+        mailMessage({
+          id: 2,
+          at: NOW - 2000,
+          from: agent('row-b'),
+          to: ['row-a'],
+        }),
+        mailMessage({
+          id: 3,
+          at: NOW - 1500,
+          from: agent('row-c'),
+          to: ['row-d'],
+        }),
         mailMessage({
           id: 4,
           at: NOW - 1000,
@@ -313,7 +372,12 @@ describe('createMailboxService', () => {
           to: ['row-w2'],
           copies: ['row-a'],
         }),
-        mailMessage({ id: 5, at: NOW - 500, from: agent('row-b'), to: ['row-a'] }),
+        mailMessage({
+          id: 5,
+          at: NOW - 500,
+          from: agent('row-b'),
+          to: ['row-a'],
+        }),
       ],
     });
 

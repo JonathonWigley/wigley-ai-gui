@@ -216,9 +216,7 @@ export function createMailboxService(deps: MailboxServiceDeps): MailboxCore {
     return true;
   };
 
-  const finalReceiptsOf = (
-    message: MailMessage,
-  ): Promise<readonly Receipt[]> =>
+  const finalReceiptsOf = (message: MailMessage): Promise<readonly Receipt[]> =>
     new Promise((resolve) => {
       const waiter = { recipients: recipientsOf(message), resolve };
       if (!settleWaiter(message.id, waiter)) {
