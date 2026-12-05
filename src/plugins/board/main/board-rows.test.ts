@@ -18,7 +18,11 @@ import {
 const NOW = 50_000;
 const FINISHING_STAGE = 'land';
 const ROOT = '/r/c2';
-const CALM_ACTIVITY: RowActivity = { word: 'reading', tone: 'running', rank: 10 };
+const CALM_ACTIVITY: RowActivity = {
+  word: 'reading',
+  tone: 'running',
+  rank: 10,
+};
 
 function session(
   rowId: string,
@@ -66,7 +70,10 @@ function chatInfo(
 }
 
 // A medium flow in stage `build`, with nothing running.
-function flow(sessionId: string, fields: Partial<SessionFlow> = {}): SessionFlow {
+function flow(
+  sessionId: string,
+  fields: Partial<SessionFlow> = {},
+): SessionFlow {
   return {
     sessionId,
     projectDir: `${ROOT}/src`,
@@ -346,21 +353,24 @@ describe('buildBoardRows', () => {
   it.each<{ count: number; listed: number; more: number }>([
     { count: MAX_LISTED_PATHS, listed: MAX_LISTED_PATHS, more: 0 },
     { count: MAX_LISTED_PATHS + 1, listed: MAX_LISTED_PATHS, more: 1 },
-  ])('buildBoardRows_CapsListedPaths: $count paths', ({ count, listed, more }) => {
-    const files = Array.from({ length: count }, (_, index) => `f${index}.ts`);
-    const [row] = buildBoardRows(
-      inputs({
-        sessions: [session('A')],
-        git: new Map([[ROOT, gitState({ changed: files, unpushed: files })]]),
-      }),
-      posixPaths,
-    );
+  ])(
+    'buildBoardRows_CapsListedPaths: $count paths',
+    ({ count, listed, more }) => {
+      const files = Array.from({ length: count }, (_, index) => `f${index}.ts`);
+      const [row] = buildBoardRows(
+        inputs({
+          sessions: [session('A')],
+          git: new Map([[ROOT, gitState({ changed: files, unpushed: files })]]),
+        }),
+        posixPaths,
+      );
 
-    expect(row.uncommitted.length).toBe(listed);
-    expect(row.uncommittedMore).toBe(more);
-    expect(row.unpushedPaths?.length).toBe(listed);
-    expect(row.unpushedMore).toBe(more);
-  });
+      expect(row.uncommitted.length).toBe(listed);
+      expect(row.uncommittedMore).toBe(more);
+      expect(row.unpushedPaths?.length).toBe(listed);
+      expect(row.unpushedMore).toBe(more);
+    },
+  );
 
   it.each<{
     name: string;

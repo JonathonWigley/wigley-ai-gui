@@ -3,10 +3,7 @@ import { callEach } from '../../../shared/call-each';
 import { errorText } from '../../../shared/error-text';
 import { scopedFiles } from '../../../shared/scoped-files';
 import { chatMainKey } from '../../chat/contract';
-import {
-  type EventData,
-  mailboxMainKey,
-} from '../../mailbox/contract';
+import { type EventData, mailboxMainKey } from '../../mailbox/contract';
 import { sessionsRowsSlot } from '../../sessions/contract';
 import {
   type BackendState,

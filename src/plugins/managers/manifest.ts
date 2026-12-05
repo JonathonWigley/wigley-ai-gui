@@ -73,7 +73,14 @@ export const managersManifest = definePlugin({
   description:
     "Manager sessions: each holds worker sessions, and a worker's forms go to its manager first.",
   dependsOn: {
-    main: ['sessions', 'chat', 'agent-commands', 'workflow', 'forms', 'mailbox'],
+    main: [
+      'sessions',
+      'chat',
+      'agent-commands',
+      'workflow',
+      'forms',
+      'mailbox',
+    ],
     page: ['sessions', 'workflow', 'chat'],
   },
   reads: { main: [], page: ['forms', 'usage', 'mailbox'] },

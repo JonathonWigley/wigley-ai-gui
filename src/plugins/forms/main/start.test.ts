@@ -778,11 +778,7 @@ describe('forms main part', () => {
   it('approvedActions_FindsTheFormByHostAndId', async () => {
     const action = 'push main past PR protection';
     const harness = startMainPart(formsMainPart, {
-      dependencies: [
-        fakeChat(),
-        fakeMailbox(),
-        toolSessionsFake().dependency,
-      ],
+      dependencies: [fakeChat(), fakeMailbox(), toolSessionsFake().dependency],
       services: {
         homeDir: '/home/user',
         alerts: { setOpenCount() {} },

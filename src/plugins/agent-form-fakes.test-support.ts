@@ -143,22 +143,19 @@ export function fakeMailbox(sends: FakeMailboxSends = {}) {
   const notFaked = () => {
     throw new Error('not faked');
   };
-  return fakeDependency(
-    mailboxMainKey,
-    (): MailboxMainExports => ({
-      send: (request) => {
-        sent.push(request);
-        return (
-          sends.answer?.(request) ??
-          Promise.resolve(deliveredAtTurnOne(request.to, sent.length))
-        );
-      },
-      messagesOf: notFaked,
-      hold: notFaked,
-      release: notFaked,
-      heldCount: notFaked,
-    }),
-  );
+  return fakeDependency(mailboxMainKey, (): MailboxMainExports => ({
+    send: (request) => {
+      sent.push(request);
+      return (
+        sends.answer?.(request) ??
+        Promise.resolve(deliveredAtTurnOne(request.to, sent.length))
+      );
+    },
+    messagesOf: notFaked,
+    hold: notFaked,
+    release: notFaked,
+    heldCount: notFaked,
+  }));
 }
 
 // A chat row of `sessionId`, its process running or not.

@@ -321,8 +321,7 @@ export function createTouchTracker(
       }
       const deeperRoots = [...roots].filter(
         (root) =>
-          paths.isInside(root, state.root) &&
-          !paths.samePath(root, state.root),
+          paths.isInside(root, state.root) && !paths.samePath(root, state.root),
       );
       const kept = touches.filter((touch) => {
         const isReadByThisState = touch.at <= state.readAt;

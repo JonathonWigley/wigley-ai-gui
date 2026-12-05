@@ -183,7 +183,11 @@ describe('createLinkNotes', () => {
       given: 'a worker attached, then moved, then detached',
       from: UNLINKED,
       changes: [{ to: ATTACHED }, { to: MOVED }, { to: UNLINKED }],
-      sent: [docs('w'), W_NEW_WORK, ['w', releaseLine('New work'), null, 'New work']],
+      sent: [
+        docs('w'),
+        W_NEW_WORK,
+        ['w', releaseLine('New work'), null, 'New work'],
+      ],
     },
     {
       given: 'a link back to what the worker was last told',

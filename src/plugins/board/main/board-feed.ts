@@ -242,8 +242,7 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
           claims = live;
         }
       },
-      (error: unknown) =>
-        log(`board claims read failed: ${errorText(error)}`),
+      (error: unknown) => log(`board claims read failed: ${errorText(error)}`),
     );
     keepUntilSettled(read);
     return read;

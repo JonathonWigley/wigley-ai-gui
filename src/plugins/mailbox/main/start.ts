@@ -309,8 +309,7 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
       const loaded = await ready;
       return { ...(mailboxOf(rowId) ?? loaded).service, send };
     };
-    const projectOf = (rowId: string): string | null =>
-      sessions.project(rowId);
+    const projectOf = (rowId: string): string | null => sessions.project(rowId);
 
     const tools = createMailboxTools({
       mailbox: serviceOf,

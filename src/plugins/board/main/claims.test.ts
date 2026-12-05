@@ -114,9 +114,13 @@ describe.each<{ name: string; create(): ClaimStore }>([
     await granted(claims, request(MAIN_A, { path: 'docs/**' }));
     await granted(
       claims,
-      request({ rowId: 'rC', agentId: null }, { path: 'src/a.ts' }, {
-        project: 'other',
-      }),
+      request(
+        { rowId: 'rC', agentId: null },
+        { path: 'src/a.ts' },
+        {
+          project: 'other',
+        },
+      ),
     );
 
     const result = await claims.claim(request(MAIN_B, { path: 'src/**' }));

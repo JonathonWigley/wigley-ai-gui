@@ -7,11 +7,7 @@ import {
 import type { KeyedSlotReader } from '../../../contracts/state';
 import type { ChatSessionInfo } from '../../chat/contract';
 import type { HeldRound } from '../../forms/contract';
-import type {
-  MailKind,
-  SendRequest,
-  SendResult,
-} from '../../mailbox/contract';
+import type { MailKind, SendRequest, SendResult } from '../../mailbox/contract';
 import type { SessionFlow } from '../../workflow/contract';
 import { createManagerHooks } from './hooks';
 import {
@@ -144,20 +140,23 @@ describe('stopReportText', () => {
       lines: ['Waiting.'],
       text: `Worker "Docs audit" (row row-w, project wigley-agents) finished its turn.\nIt still waits on 3 subagents or background tasks of its own.\nIts last reply ends:\n> Waiting.\n${NOTE_LINE}`,
     },
-  ])('stopReportText_HowAndLines: $given', ({ how, wait, flow, lines, text }) => {
-    expect(
-      stopReportText({
-        workerTitle: 'Docs audit',
-        workerId: 'row-w',
-        project: 'wigley-agents',
-        how,
-        wait,
-        flow,
-        lines,
-        hookLines: [NOTE_LINE],
-      }),
-    ).toBe(text);
-  });
+  ])(
+    'stopReportText_HowAndLines: $given',
+    ({ how, wait, flow, lines, text }) => {
+      expect(
+        stopReportText({
+          workerTitle: 'Docs audit',
+          workerId: 'row-w',
+          project: 'wigley-agents',
+          how,
+          wait,
+          flow,
+          lines,
+          hookLines: [NOTE_LINE],
+        }),
+      ).toBe(text);
+    },
+  );
 });
 
 // A send, as [its recipients, its kind, its body, and what the event adds: whether a `worker-stopped` needs the

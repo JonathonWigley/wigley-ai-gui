@@ -51,7 +51,12 @@ function fakeService(overrides: Partial<MailboxService> = {}): MailboxService {
 function agentSession(id: string): AgentSession {
   return {
     id,
-    info: { sessionId: null, projectDir: `/r/${id}`, harness: 'claude', rowId: null },
+    info: {
+      sessionId: null,
+      projectDir: `/r/${id}`,
+      harness: 'claude',
+      rowId: null,
+    },
   };
 }
 

@@ -45,10 +45,9 @@ const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 function startBoard(options: { demo: boolean }) {
   const state = createSlotStore(() => undefined);
-  state.publish(sessionsRowsSlot).set(
-    'rA',
-    sessionRow('rA', { projectDir: '/r/rA' }),
-  );
+  state
+    .publish(sessionsRowsSlot)
+    .set('rA', sessionRow('rA', { projectDir: '/r/rA' }));
   const git = {
     topLevel: async (folder: string) => folder,
     currentBranch: async () => null,
@@ -79,7 +78,9 @@ function startBoard(options: { demo: boolean }) {
     services: {
       git: git as unknown as Git,
       agentHarnesses: harnessRegistryOf(
-        options.demo ? [{ id: DEMO_HARNESS_ID } as unknown as AgentHarness] : [],
+        options.demo
+          ? [{ id: DEMO_HARNESS_ID } as unknown as AgentHarness]
+          : [],
       ),
     },
     state,
