@@ -58,6 +58,10 @@ describe('platformFor', () => {
       { command: 'intake', args: [] },
       { command: '~/.local/bin/intake', args: [] },
     ],
+    decision: [
+      { command: 'decision', args: [] },
+      { command: '~/.local/bin/decision', args: [] },
+    ],
   };
 
   // The order decides which Python runs.
@@ -84,6 +88,7 @@ describe('platformFor', () => {
           { command: 'powershell.exe', args: ['-NoLogo'] },
         ],
         intake: [{ command: 'intake', args: [] }],
+        decision: [{ command: 'decision', args: [] }],
       },
     },
     { os: 'linux', programs: posixPrograms },

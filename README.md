@@ -63,6 +63,8 @@ Settings mode: every setting, grouped by plugin, each with its description.
   each session's task list from its ledger through it. Without it a session's list does not show.
 - git.
 - The `intake` command on `PATH` or in `~/.local/bin`, for a manager session's Initiatives; without it they show none.
+- The `decision` command on `PATH` or in `~/.local/bin`, for a manager session's pinned standing instructions; without
+  it none are pinned.
 - The GitHub CLI (`gh`), logged in, for the Board's suggested moves from pull requests; without it those suggestions
   are skipped.
 

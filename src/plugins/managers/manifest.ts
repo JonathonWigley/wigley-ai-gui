@@ -26,7 +26,9 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // sent to a manager, and when its agent took it in, in the `managers.notifications` keyed slot, the newest 50 per
 // manager saved in `managers.json`; a row that stops being a manager loses its list. Main also reads each tagged
 // manager's initiatives from the intake tool's ledgers (`intake ledgers` and `intake show`, read only) into the
-// `managers.initiatives` keyed slot, puts each manager row on workflow's Manager flow, its stage Waiting on you while
+// `managers.initiatives` keyed slot, pins at each manager row's process start, after the manager rules, its domain's
+// standing instructions (`decision show <domain> --kind process --brief`, read only, rerun at each change the
+// ledgers' watch hears), puts each manager row on workflow's Manager flow, its stage Waiting on you while
 // the row's top activity in `sessions.activity` is Needs you, else Reviewing while it holds a worker's form, else
 // Managing, with its initiatives that need the user counted, and offers a drive run the `managers.seed` and
 // `managers.setRules` fixtures. Its page part draws the Managers section at the top of the side bar, each manager drawn
@@ -40,7 +42,7 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // (`setTitle`), and `chat` for the launch, close,
 // clear and turn-end events, a row's process end in `chat.session`, the end of chat's restore, a worker's replies, a
 // manager's running and the report's send, a manager's controls and their pick, the row instructions that carry a
-// worker's note, the send prefix that carries a worker's owed link note, the agent that called `set_worker_rules`, the
+// worker's note and a manager's rules and standing instructions, the send prefix that carries a worker's owed link note, the agent that called `set_worker_rules`, the
 // chat-only manager rows, the stop hold and its release, the `noticeSent` and `noticeTakenIn` events the notifications
 // record, a row's role, its change and its rules, the turn starts a role note waits for, and the messages the user
 // typed in a manager's chat (`userTyped`), the send of a forwarded approval (`sendIntoTurn`, else `send`), the close of

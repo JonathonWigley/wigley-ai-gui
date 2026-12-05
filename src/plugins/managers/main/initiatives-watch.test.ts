@@ -17,6 +17,7 @@ import {
   createInitiativesWatch,
   type InitiativesSnapshot,
   initiativesByRow,
+  ledgerByRow,
   writeInitiatives,
 } from './initiatives-watch';
 
@@ -477,53 +478,73 @@ function managersOf(...rowIds: string[]): ManagersState {
   };
 }
 
-describe('initiativesByRow', () => {
-  // Breaks if a worker row with the manager's title takes the ledger, or the order is not the rows'.
+describe('initiativesByRow and ledgerByRow', () => {
+  // Breaks if a worker row with the manager's title takes the ledger, the order is not the rows', or the two pick
+  // different ledgers for one row.
   it.each<{
     case: string;
     managers: ManagersState;
     rows: SessionRow[];
     byRow: Record<string, string[]>;
+    ledgers: Record<string, string | null>;
   }>([
     {
       case: 'title match',
       managers: managersOf('m'),
       rows: [row('w', 'Harness'), row('m', 'Harness')],
       byRow: { m: ['H1', 'H2'] },
+      ledgers: { m: 'harness' },
     },
     {
       case: 'editableTitle wins over label',
       managers: managersOf('d', 'm'),
       rows: [row('d', 'Harness'), row('m', null)],
       byRow: { d: ['H1', 'H2'], m: [] },
+      ledgers: { d: 'harness', m: null },
     },
     {
       case: 'two managers share the title: first in row order',
       managers: managersOf('m1', 'm2'),
       rows: [row('m2', 'Harness'), row('m1', 'Harness')],
       byRow: { m2: ['H1', 'H2'], m1: [] },
+      ledgers: { m2: 'harness', m1: null },
     },
     {
       case: 'untagged row gets no key',
       managers: managersOf(),
       rows: [row('m', 'Harness')],
       byRow: {},
+      ledgers: {},
     },
     {
       case: 'no ledger: empty list',
       managers: managersOf('m'),
       rows: [row('m', 'Unmatched')],
       byRow: { m: [] },
+      ledgers: { m: null },
     },
-  ])('initiativesByRow ($case)', ({ managers, rows, byRow }) => {
-    const ids = Object.fromEntries(
-      Object.entries(initiativesByRow(SNAPSHOT, managers, rows)).map(
-        ([rowId, list]) => [rowId, list.map(({ id }) => id)],
-      ),
-    );
+    {
+      case: 'the label matches a second ledger',
+      managers: managersOf('d', 'm'),
+      rows: [row('m', 'Harness'), row('d', null)],
+      byRow: { m: ['H1', 'H2'], d: ['D1'] },
+      ledgers: { m: 'harness', d: 'docs' },
+    },
+  ])(
+    'initiativesByRow and ledgerByRow ($case)',
+    ({ managers, rows, byRow, ledgers }) => {
+      const ids = Object.fromEntries(
+        Object.entries(initiativesByRow(SNAPSHOT, managers, rows)).map(
+          ([rowId, list]) => [rowId, list.map(({ id }) => id)],
+        ),
+      );
 
-    expect(ids).toEqual(byRow);
-  });
+      expect({
+        initiatives: ids,
+        ledgers: ledgerByRow(SNAPSHOT, managers, rows),
+      }).toEqual({ initiatives: byRow, ledgers });
+    },
+  );
 });
 
 describe('writeInitiatives', () => {

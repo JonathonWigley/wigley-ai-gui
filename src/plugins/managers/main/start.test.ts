@@ -282,7 +282,8 @@ const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 // `launched`, its `close` records each call in `closes`, and its `profileOf` reads the row's `chat.session`; the fake
 // sessions' `setTitle` records each call in `titlesSet` and sets the row's user title.
 // `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, ….
-// `lines` leaves out the initiatives watch's `intake` lines, which a start with no `intake` run scripted logs, and the
+// `lines` leaves out the initiatives watch's `intake` lines, which a start with no `intake` run scripted logs, the
+// standing instructions' `decision` lines, which a manager whose ledger is scripted with no `decision` run logs, and the
 // manager controls' wait line, which a tagged row with no published controls logs.
 async function startPart(options: PartOptions = {}) {
   const state = createSlotStore(() => undefined);
@@ -664,6 +665,8 @@ async function startPart(options: PartOptions = {}) {
         .filter(
           (message) =>
             !message.startsWith('intake ') &&
+            !message.startsWith('decision ') &&
+            !message.startsWith('standing instructions ') &&
             !message.startsWith('pinned rules ') &&
             !message.startsWith('model and effort wait for the controls'),
         ),
@@ -702,10 +705,12 @@ function publishChat(
   return controls;
 }
 
-// Scripts `intake` to list the `docs` ledger, whose manager session is `Docs` (row `m`'s title), holding `items`,
+// Scripts `intake` to list the one domain ledger `ledger`, whose manager session is `managerSession`, holding `items`,
 // then runs the minute's rescan a start with no `intake` run scripted waits for.
-async function scriptDocsLedger(
+async function scriptLedger(
   part: Part,
+  ledger: string,
+  managerSession: string,
   items: readonly Record<string, unknown>[],
 ) {
   const { processes } = part.harness;
@@ -715,22 +720,22 @@ async function scriptDocsLedger(
       version: 1,
       ledgers: [
         {
-          ledger: 'docs',
+          ledger,
           kind: 'domain',
-          manager_session: 'Docs',
-          path: '/domains/docs/intake.jsonl',
+          manager_session: managerSession,
+          path: `/domains/${ledger}/intake.jsonl`,
         },
       ],
     }),
     stderr: '',
     timedOut: false,
   });
-  processes.script('intake', ['show', 'docs', '--json'], {
+  processes.script('intake', ['show', ledger, '--json'], {
     code: 0,
     stdout: JSON.stringify({
       version: 1,
-      ledger: 'docs',
-      manager_session: 'Docs',
+      ledger,
+      manager_session: managerSession,
       items,
     }),
     stderr: '',
@@ -739,6 +744,19 @@ async function scriptDocsLedger(
   part.harness.advance(60_000);
   await flush();
 }
+
+// `scriptLedger` of the `docs` ledger, whose manager session is `Docs` (row `m`'s title).
+function scriptDocsLedger(
+  part: Part,
+  items: readonly Record<string, unknown>[],
+) {
+  return scriptLedger(part, 'docs', 'Docs', items);
+}
+
+const STANDING_ARGS = ['show', 'harness', '--kind', 'process', '--brief'];
+const STANDING_LINES =
+  'D32 [push] Push only when the user asks — why: pushes reach the team — user 2026-12-01\n' +
+  'D33 [merge] Merge with --no-ff — why: keeps the history — user 2026-12-02 (until 2026-12-31)';
 
 // One ledger item owned by `Fix login`, in `state`, waiting on the user as `waits` says (none by default).
 function ledgerItem(
@@ -2522,6 +2540,97 @@ describe('managersMainPart', () => {
       manager: part.rowNote({ rowId: 'm', startedBy: null }),
       worker: part.rowNote({ rowId: 'w', startedBy: null })?.includes('/app/'),
     }).toEqual({ manager: PINNED_MANAGER_READ, worker: false });
+  });
+
+  // Breaks if a manager's start misses its domain's standing instructions, loses the manager rules beside them, pins a
+  // bare heading for a domain with no record, or a worker's start carries them.
+  it.each<{
+    given: string;
+    rowId: string;
+    pinnedRules: boolean;
+    output: string;
+    text: string;
+  }>([
+    {
+      given: 'domain with records',
+      rowId: 'm',
+      pinnedRules: true,
+      output: `${STANDING_LINES}\n`,
+      text: `${PINNED_MANAGER_READ}\n\nStanding instructions (harness)\n${STANDING_LINES}`,
+    },
+    {
+      given: 'domain with none',
+      rowId: 'm',
+      pinnedRules: true,
+      output: '',
+      text: PINNED_MANAGER_READ,
+    },
+    {
+      given: 'unreadable manager.md',
+      rowId: 'm',
+      pinnedRules: false,
+      output: `${STANDING_LINES}\n`,
+      text: `Standing instructions (harness)\n${STANDING_LINES}`,
+    },
+    {
+      given: 'worker row',
+      rowId: 'w',
+      pinnedRules: true,
+      output: `${STANDING_LINES}\n`,
+      text: workerNote({ title: 'Docs', rowId: 'm', rules: '' }, PINNED_WORKER),
+    },
+  ])('managerRules_AppendTheStandingInstructions: $given', async (test) => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', w: 'worker' },
+      file: JSON.stringify(LINKED),
+      pinnedRules: test.pinnedRules,
+    });
+    await flush();
+    part.harness.processes.script('decision', STANDING_ARGS, {
+      code: 0,
+      stdout: test.output,
+      stderr: '',
+      timedOut: false,
+    });
+
+    await scriptLedger(part, 'harness', 'Docs', []);
+    await flush();
+
+    expect(part.rowNote({ rowId: test.rowId, startedBy: null })).toBe(
+      test.text,
+    );
+  });
+
+  // Breaks if a manager renamed to its domain's title waits for a file change before its standing instructions are
+  // read, or a row change reads them again.
+  it('ensure_RunsAfterRename', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    const { processes } = part.harness;
+    processes.script('decision', STANDING_ARGS, {
+      code: 0,
+      stdout: `${STANDING_LINES}\n`,
+      stderr: '',
+      timedOut: false,
+    });
+    await scriptLedger(part, 'harness', 'Work Harness', []);
+    await flush();
+
+    part.rows.set('m', sessionRow('m', 'Work Harness'));
+    await flush();
+    part.rows.set('w', sessionRow('w', 'Fix the login'));
+    await flush();
+
+    expect(
+      processes.runs
+        .filter(({ command }) => command === 'decision')
+        .map(({ args }) => args),
+    ).toEqual([STANDING_ARGS]);
   });
 
   // Breaks if a tool loses its reporting mark, so a call counts as the turn's own work, or its main-agent-only mark.

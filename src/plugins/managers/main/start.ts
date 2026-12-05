@@ -55,6 +55,7 @@ import {
   createInitiativesWatch,
   type InitiativesSnapshot,
   initiativesByRow,
+  ledgerByRow,
   writeInitiatives,
 } from './initiatives-watch';
 import { createLinkNotes } from './link-notes';
@@ -88,6 +89,7 @@ import { createReviewReminder } from './review-reminder';
 import { createRoleNotes, isRoleNotice } from './role-notes';
 import { createRulesTool, RULES_TOOLS, SET_WORKER_RULES } from './rules-tool';
 import { managersSelfTestScript } from './selftest-script';
+import { createStandingInstructions } from './standing-instructions';
 import { createStopReports } from './stop-reports';
 import { createTakeOver, takeoverPrompt } from './take-over';
 import { workerNote } from './worker-note';
@@ -281,10 +283,28 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       );
     });
 
-    // A manager row carries the app's manager rules at each process start, after its role's own rules.
-    const managerRulesInstructions = chat.addRowInstructions(({ rowId }) =>
-      isManagerRole(rowId) ? pinned.manager : null,
-    );
+    // Each domain's standing instructions as last read; nothing pushes them to a running session.
+    const standing = createStandingInstructions({
+      processes: services.processes,
+      log,
+    });
+    let initiatives: InitiativesSnapshot = { ledgers: [] };
+
+    // A manager row carries the app's manager rules at each process start, after its role's own rules, then its
+    // domain's standing instructions; a row the published state does not hold yet has no domain.
+    const managerRulesInstructions = chat.addRowInstructions(({ rowId }) => {
+      if (!isManagerRole(rowId)) {
+        return null;
+      }
+      const domain =
+        ledgerByRow(initiatives, published, [...rows.all().values()])[rowId] ??
+        null;
+      const texts = [
+        pinned.manager,
+        domain === null ? null : standing.textOf(domain),
+      ].filter((text) => text !== null);
+      return texts.length === 0 ? null : texts.join('\n\n');
+    });
 
     // Every real manager's row is chat-only; `publish` re-asks each row.
     const chatOnlyRows = chat.addChatOnly(({ rowId }) => isRealManager(rowId));
@@ -352,7 +372,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     };
 
     const initiativesSlot = api.state.publish(managersInitiativesSlot);
-    let initiatives: InitiativesSnapshot = { ledgers: [] };
     const publishInitiatives = (): void => {
       writeInitiatives(
         initiativesSlot,
@@ -418,6 +437,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
     };
 
+    // The domain of each real manager that has one.
+    const realManagerDomains = (): string[] =>
+      Object.values(
+        ledgerByRow(initiatives, real, [...rows.all().values()]),
+      ).filter((domain) => domain !== null);
+
     const initiativesWatch = createInitiativesWatch({
       processes: services.processes,
       files: services.files,
@@ -428,11 +453,15 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         initiatives = snapshot;
         publishInitiatives();
         setBases();
+        // Any change under a domain folder, its `decisions.jsonl` included, reads every domain's again.
+        standing.refresh(realManagerDomains());
       },
     });
+    // A renamed manager may have a domain now: it is read without waiting for a file change.
     rows.on(() => {
       publishInitiatives();
       setBases();
+      standing.ensure(realManagerDomains());
     });
     held.on(setBases);
     activities.on(setBases);
@@ -1043,6 +1072,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
       publish();
       route.changed();
+      standing.ensure(realManagerDomains());
     });
 
     // Once the load and chat's restore both settle, reminds each manager of the forms already held for it, drops what
@@ -1169,6 +1199,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         }
         driveActions?.dispose();
         initiativesWatch.dispose();
+        standing.dispose();
         controlsHeard.dispose();
         processesHeard.dispose();
         rowInstructions.dispose();

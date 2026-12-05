@@ -9,6 +9,7 @@ changes for the user.
 ### Added
 
 - Hand off a manager to a new manager session on any profile, or restart it on its own (managers.handOff, from the command list); the new manager takes over its workers, worker rules, answers switch and title with managers.takeOver, and the auri:manager-handoff skill walks both managers through it.
+- A manager session with a domain carries the domain's standing instructions (its process decisions) pinned at each start, under "Standing instructions (<domain>)".
 
 ## 1.48.0 — 2026-12-04
 

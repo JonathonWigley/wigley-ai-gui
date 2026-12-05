@@ -423,15 +423,15 @@ export function createInitiativesWatch(deps: {
   };
 }
 
-// Each tagged manager row's initiatives by row id: the domain ledger whose manager session equals the row's title
-// (its editable title, else its label), taken only by the first manager row in `rows`' order with that title; `[]`
-// when no ledger matches. A row `managers` does not tag gets no key.
-export function initiativesByRow(
+// Each tagged manager row's domain ledger name by row id: the first domain ledger whose manager session equals the
+// row's title (its editable title, else its label), taken only by the first manager row in `rows`' order with that
+// title; null when no ledger matches. A row `managers` does not tag gets no key.
+export function ledgerByRow(
   snapshot: InitiativesSnapshot,
   managers: ManagersState,
   rows: readonly SessionRow[],
-): Record<string, readonly Initiative[]> {
-  const byRow: Record<string, readonly Initiative[]> = {};
+): Record<string, string | null> {
+  const byRow: Record<string, string | null> = {};
   const titlesTaken = new Set<string>();
   for (const row of rows) {
     if (!Object.hasOwn(managers.managers, row.sessionId)) {
@@ -439,24 +439,38 @@ export function initiativesByRow(
     }
     const title = editableTitle(row.titles) || row.label;
     byRow[row.sessionId] = titlesTaken.has(title)
-      ? []
-      : initiativesOf(snapshot, title);
+      ? null
+      : ledgerOf(snapshot, title);
     titlesTaken.add(title);
   }
   return byRow;
 }
 
-// The items of the first domain ledger whose manager session is `title`; `[]` when none is.
-function initiativesOf(
+// Each tagged manager row's initiatives by row id: the items of its ledger by `ledgerByRow`, `[]` when it has none.
+export function initiativesByRow(
   snapshot: InitiativesSnapshot,
-  title: string,
-): readonly Initiative[] {
+  managers: ManagersState,
+  rows: readonly SessionRow[],
+): Record<string, readonly Initiative[]> {
+  const byRow: Record<string, readonly Initiative[]> = {};
+  for (const [rowId, ledger] of Object.entries(
+    ledgerByRow(snapshot, managers, rows),
+  )) {
+    byRow[rowId] =
+      snapshot.ledgers.find((each) => each.ledger === ledger)?.initiatives ??
+      [];
+  }
+  return byRow;
+}
+
+// The name of the first domain ledger whose manager session is `title`; null when none is.
+function ledgerOf(snapshot: InitiativesSnapshot, title: string): string | null {
   for (const each of snapshot.ledgers) {
     if (isDomain(each) && each.managerSession === title) {
-      return each.initiatives;
+      return each.ledger;
     }
   }
-  return [];
+  return null;
 }
 
 // Writes `byRow` to the slot: deletes each key it no longer holds and sets each one whose value changed.
@@ -508,7 +522,7 @@ function isSameFolders(
 }
 
 // `timed out`, or `exited <code>` with the last stderr line, which carries a failed program's cause.
-function exitText(result: ProcessResult): string {
+export function exitText(result: ProcessResult): string {
   if (result.timedOut) {
     return 'timed out';
   }

@@ -260,7 +260,7 @@ src/main/        core main process; main.ts is its composition root
   processes/     runs a program to its end, killed past an optional timeout, and returns its exit code and output;
                  spawns one with its stdin, stdout and stderr as text, its exit and its kill; or starts one detached,
                  its output appended to a log file when one is given, so it outlives the app's quit, behind
-                 ProcessRunner; `resolveProgram` finds a program (`python`, `claude`, `unity`, `intake`, `shell`) from the Platform
+                 ProcessRunner; `resolveProgram` finds a program (`python`, `claude`, `unity`, `intake`, `decision`, `shell`) from the Platform
                  record's per-OS candidates, `python` from the core `programs.python` setting first; on Windows a bare name is looked up over PATH × PATHEXT and a
                  `.cmd` or `.bat` starts through `cmd.exe /d /s /c` (`src/shared/program-lookup.ts`);
                  `limitRuns` caps how many of a runner's runs go at once (git's runner and gh's runner each hold their own limiter of 4), not its spawns;
@@ -698,7 +698,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  worker's manager; the `managers.state` slot; `Initiative` and the `managers.initiatives` slot; `ManagerNotification` and the `managers.notifications` slot; the
                  `released` event and `ManagersChannel`), main/ (the initiatives reader (`intake-state.ts`: the pure parse of
                  `intake ledgers --json` and `intake show --json`; `initiatives-watch.ts`: runs them and watches the ledgers,
-                 read only, as unity-pool's pool watch; the ledger keyed to the manager row by session title), the
+                 read only, as unity-pool's pool watch; the ledger keyed to the manager row by session title, `ledgerByRow`); the standing instructions (`standing-instructions.ts`: `decision show <domain> --kind process --brief` for each real manager's domain, rerun at each change the initiatives watch hears, its last good read pinned after the manager rules at each manager-role row's process start), the
                  Manager flow set on each manager row through workflow's `setBase` (`manager-flow.ts`: its stage and need-you count; main reads each manager row's top activity from `sessions.activity` for the stage's Waiting on you), the
                  managers, their workers' links and notifications in `managers.json` (`managers-state.ts`, `managers-store.ts`); a row is a manager exactly while its chat role is the `role` setting, so the tag sets that role (chat's default role on an untag) and each role change brings the record in line; a launch's
                  `startedBy` linking the new row as its starter's worker, the end of a link at the close of either

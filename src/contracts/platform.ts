@@ -30,6 +30,7 @@ export interface PlatformPrograms {
   readonly unity: readonly ProgramCandidate[];
   readonly shell: readonly ProgramCandidate[];
   readonly intake: readonly ProgramCandidate[];
+  readonly decision: readonly ProgramCandidate[];
 }
 
 export type ProgramName = keyof PlatformPrograms;

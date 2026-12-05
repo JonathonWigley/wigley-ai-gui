@@ -37,6 +37,7 @@ const WINDOWS_PROGRAMS: PlatformPrograms = {
     { command: 'powershell.exe', args: ['-NoLogo'] },
   ],
   intake: [{ command: 'intake', args: [] }],
+  decision: [{ command: 'decision', args: [] }],
 };
 
 const ZSH_LOGIN = { command: '/bin/zsh', args: ['-l'] };
@@ -68,6 +69,10 @@ function posixPrograms(env: NodeJS.ProcessEnv): PlatformPrograms {
     intake: [
       { command: 'intake', args: [] },
       { command: '~/.local/bin/intake', args: [] },
+    ],
+    decision: [
+      { command: 'decision', args: [] },
+      { command: '~/.local/bin/decision', args: [] },
     ],
   };
 }
