@@ -5,7 +5,7 @@ import {
   needYouCount,
   needsYou,
 } from '../contract';
-import { intakeOpen } from '../initiative.test-support';
+import { intakeOpen } from '../contract.test-support';
 import { initiativesModel } from './initiatives-model';
 
 function initiative(

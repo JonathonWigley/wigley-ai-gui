@@ -49,7 +49,7 @@ import {
   managersInitiativesSlot,
   managersStateSlot,
 } from '../contract';
-import { intakeOpen } from '../initiative.test-support';
+import { intakeOpen } from '../contract.test-support';
 import { managersPagePart } from './start';
 
 // The literal the part marks a worker with while its form waits on the manager.

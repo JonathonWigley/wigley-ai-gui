@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type FlowBase, MANAGER_WORKFLOW_ID } from '../../workflow/contract';
 import type { Initiative } from '../contract';
-import { intakeOpen } from '../initiative.test-support';
+import { intakeOpen } from '../contract.test-support';
 import { type ManagerBaseInput, managerBase } from './manager-flow';
 
 function initiative(

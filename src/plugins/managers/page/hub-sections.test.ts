@@ -17,7 +17,7 @@ import type {
   InitiativeWaits,
   ManagerNotification,
 } from '../contract';
-import { intakeOpen } from '../initiative.test-support';
+import { intakeOpen } from '../contract.test-support';
 import defaultLayout from '../layouts/default/layout.js';
 import type { CompleteLayout, Layout } from '../layouts/layout';
 import { managersManifest } from '../manifest';
