@@ -317,7 +317,8 @@ earlier run's unticked tasks in the task ledger.
 | any | the flow has a base (`flow.base` set: a manager row) | never | — |
 | cleared | `hostSessionChanged` alone: a process restart with no conversation clear | no | — |
 
-- Tasks added in the same turn as the session's first workflow start carry into that run (`carrySince`); older open
+- Tasks added in the same turn as the first workflow start after the session starts or after a `/clear` carry into
+  that run (`carrySince`), whatever run they were written in; older open
   tasks close. A move-up closes the smaller run's tasks.
 - The app writes the close, never the agent: the checklist hook refuses a subagent's `intake task run`, and no skill
   tells the main agent to run it.

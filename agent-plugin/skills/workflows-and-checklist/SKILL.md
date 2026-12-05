@@ -48,8 +48,8 @@ the app sets.
   workflow's claim (a move-up included), the same workflow's claim after its run finished, or a `/clear`. At a new
   run the app closes the earlier run's unticked items (dropped, noted `closed: <label> run started`), so the pane, the
   reminder and the re-show hold only the new run's list, and the edit gate asks for the list again: write the new
-  run's items. Nothing carries over, with one exception: items written in the same turn as the session's first
-  workflow start carry into that run. Loading the running workflow's skill again mid-run (a skill reload) keeps the
+  run's items. Nothing carries over, with one exception: items written in the same turn as the first workflow
+  start after the session starts or after a `/clear` carry into that run. Loading the running workflow's skill again mid-run (a skill reload) keeps the
   list. Run no `intake task run` yourself: the app writes the run switch.
 - **A plan run.** Once a plan is read, the plan's tasks are the session's one list: the side pane, the edit gate, the
   turn-end reminder and the compaction re-show read them, and the plan's runner ticks them in `plan.md`. Write no session
