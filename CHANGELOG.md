@@ -9,6 +9,7 @@ changes for the user.
 ### Added
 
 - A worker of a manager with a domain carries the domain's research index (`research cards --domain <domain>`) in its note.
+- A worker's form to a reviewing manager is refused when a question lacks `research`, and the manager's hand-off shows each question's research.
 
 ### Changed
 

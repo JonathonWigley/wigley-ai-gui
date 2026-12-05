@@ -6,7 +6,7 @@ import type {
   AgentFormPresenter,
 } from '../../../contracts/agent-forms';
 import type { PresenterRoute } from '../../../contracts/presenter-route';
-import type { ChatMainExports } from '../../chat/contract';
+import type { ChatMainExports, ChatSessionInfo } from '../../chat/contract';
 import type { SessionsMainExports } from '../../sessions/contract';
 import { isJsonObject } from '../../../shared/json';
 import type {
@@ -15,7 +15,9 @@ import type {
   FormBody,
   HeldRound,
   MainItemKind,
+  QuestionResearch,
   Round,
+  SettledItem,
 } from '../contract';
 import { useBuiltInFindingOrigins } from '../finding-origins.test-support';
 import { markdownImages } from './images';
@@ -78,6 +80,25 @@ function roundOf(args: Record<string, unknown>): Round {
   return parseRound(BUILT_IN_KINDS, { heading: 'Pick', ...args });
 }
 
+const CACHE_RESEARCH: QuestionResearch = {
+  findings: ['R30.4'],
+  searches: ['cache key per profile'],
+  forked: 'two viable choices',
+};
+
+// `round` with `research` set on the questions it numbers: the question kind
+// takes no `research` in its args yet.
+function withResearch(
+  round: Round,
+  research: Readonly<Record<number, QuestionResearch>>,
+): Round {
+  const questions = (round.items.question ?? []).map((item, i) => {
+    const added = research[i + 1];
+    return added === undefined ? item : { ...(item as object), research: added };
+  });
+  return { ...round, items: { ...round.items, question: questions } };
+}
+
 interface Sketch {
   caption: string;
 }
@@ -110,7 +131,7 @@ const sketchKind: MainItemKind<Sketch, object, object> = {
 const HOOK_LINE = 'Read the review guide first.';
 
 const NEXT_LINE =
-  'Next: call pass_round with round_id r-1, or answer_round when you are sure of every item.';
+  'Next: call pass_round with round_id r-1, settling in items each item a source answers; answer_round when every item settles or you are sure of every item; or send_back_round with a note naming what to research, settle or re-ask.';
 
 const LOOK_NEXT_LINE =
   "Next: call pass_round or send_back_round with round_id r-1, with the look critic's verdict for each look in looks.";
@@ -174,7 +195,9 @@ describe('handOffText', () => {
   // items and the Next line, no hook line leaves a blank line, an image takes
   // the wrong role or order, an empty block still writes its heading, a look
   // takes another look's count or a missing count is not 0, an untitled item
-  // writes a title, or a look round keeps the answer_round Next line.
+  // writes a title, a look round keeps the answer_round Next line, a question
+  // with no research writes a research line, or empty findings or searches
+  // write nothing in place of `none`.
   it.each<{
     case: string;
     round: () => Round;
@@ -287,6 +310,56 @@ describe('handOffText', () => {
       ],
     },
     {
+      case: 'a question with research and one without',
+      round: () =>
+        withResearch(
+          roundOf({
+            questions: [
+              question({ context: '![render](/r/name.png)' }),
+              question({ title: 'Cache key' }),
+            ],
+          }),
+          { 2: CACHE_RESEARCH },
+        ),
+      hookLines: [HOOK_LINE],
+      lines: [
+        HAND_OFF_FIRST_LINE,
+        'Items:',
+        questionLine(1, 'Name'),
+        questionLine(2, 'Cache key'),
+        'Research:',
+        '- question 2 "Cache key": findings R30.4 · searches "cache key per profile" · forked: two viable choices',
+        'Images:',
+        '- question 1 "Name": render /r/name.png',
+        HOOK_LINE,
+        NEXT_LINE,
+      ],
+    },
+    {
+      case: 'research with no findings, and with no searches',
+      round: () =>
+        withResearch(
+          roundOf({
+            questions: [question(), question({ title: 'Cache key' })],
+          }),
+          {
+            1: { findings: [], searches: ['name rule', 'file names'], forked: 'no rule fits' },
+            2: { findings: ['R30.4', 'D52'], searches: [], forked: 'both hold' },
+          },
+        ),
+      hookLines: [],
+      lines: [
+        HAND_OFF_FIRST_LINE,
+        'Items:',
+        questionLine(1, 'Name'),
+        questionLine(2, 'Cache key'),
+        'Research:',
+        '- question 1 "Name": findings none · searches "name rule"; "file names" · forked: no rule fits',
+        '- question 2 "Cache key": findings R30.4, D52 · searches none · forked: both hold',
+        NEXT_LINE,
+      ],
+    },
+    {
       case: 'a look question with no count',
       round: () => roundOf({ questions: [lookQuestion('Shop popup')] }),
       hookLines: [HOOK_LINE],
@@ -353,21 +426,27 @@ describe('handOffText', () => {
   );
 
   // Breaks if a long hand-off still writes its items, points nowhere, drops
-  // its hook lines, or drops its Images or Looks block with the items.
+  // its hook lines, or drops its Research, Images or Looks block with the
+  // items.
   it('handOffText_Over4000_PointsToTheSavedRound', () => {
     const choices = ['a'.repeat(80), 'b'.repeat(80)];
-    const many = roundOf({
-      questions: [
-        lookQuestion('Question 1', { choices }),
-        ...Array.from({ length: 59 }, (_, i) =>
-          question({ title: `Question ${i + 2}`, choices }),
-        ),
-      ],
-    });
+    const many = withResearch(
+      roundOf({
+        questions: [
+          lookQuestion('Question 1', { choices }),
+          ...Array.from({ length: 59 }, (_, i) =>
+            question({ title: `Question ${i + 2}`, choices }),
+          ),
+        ],
+      }),
+      { 2: CACHE_RESEARCH },
+    );
 
     expect(handOff(many).split('\n')).toEqual([
       HAND_OFF_FIRST_LINE,
       `Items: 60 items; read them in the saved round ${HAND_OFF_SAVED_PATH}.`,
+      'Research:',
+      '- question 2 "Question 2": findings R30.4 · searches "cache key per profile" · forked: two viable choices',
       'Images:',
       '- question 1 "Question 1": reference /r/ref.png · render /r/whole.png',
       'Looks:',
@@ -509,11 +588,58 @@ const ANSWERS_HEAD =
 const ANSWERS_NEXT =
   'Next: call release_round with round_id r-1 to send the answers on unchanged, or return_round with round_id r-1 and one callout per item you question.';
 
+const SETTLED_HEAD =
+  "Settled (numbers are the asking agent's, not the Answers numbers):";
+
+// The round the worker sent: two questions and a finding.
+function sentRound(): Round {
+  return roundOf({
+    questions: [question(), question({ title: 'Cache key' })],
+    findings: [finding()],
+  });
+}
+
+// The settles of the sent round's question 2 (choice 1, notice 1) and its
+// finding 1 (choice 2, notice 2).
+function settledOf(sent: Round): SettledItem[] {
+  return [
+    {
+      kind: 'question',
+      index: 2,
+      item: sent.items.question?.[1],
+      entry: { ...answer({ index: 2, choice: 1, notes: 'R30.4' }) },
+      notice: 1,
+    },
+    {
+      kind: 'finding',
+      index: 1,
+      item: sent.items.finding?.[0],
+      entry: {
+        ...findingAnswer({ index: 1, choice: 2, action: 'follow_up', notes: 'D52' }),
+      },
+      notice: 2,
+    },
+  ];
+}
+
+const SETTLE_NOTICES = [
+  { title: 'Cache key: A', context: 'Settled.', badge: 'Decided' },
+  { title: 'Stale cache: Later', context: 'Settled.', badge: 'Decided' },
+];
+
 describe('answersHandOffText', () => {
   // Breaks if an answer line, the form note or a hook line is dropped or
-  // misplaced, an empty note still writes its line, or a long hand-off still
-  // writes its answers and note or loses its hook lines.
-  it.each([
+  // misplaced, an empty note still writes its line, a long hand-off still
+  // writes its answers and note or loses its hook lines, the Settled block
+  // takes the shown round's numbers, drops a title or source, writes a blank
+  // comment, takes another notice's comment, or leaves the pointer form.
+  it.each<{
+    case: string;
+    round: () => Round;
+    body: FormBody;
+    hookLines: readonly string[];
+    lines: readonly string[];
+  }>([
     {
       case: 'a pick with notes, an n/a, a form note and a hook line',
       round: () => roundOf({ questions: [question()], findings: [finding()] }),
@@ -563,15 +689,70 @@ describe('answersHandOffText', () => {
         ANSWERS_NEXT,
       ],
     },
+    {
+      case: 'a settled item with a comment and one with a blank comment',
+      round: () => ({
+        ...roundOf({ questions: [question()], notices: SETTLE_NOTICES }),
+        settled: settledOf(sentRound()),
+      }),
+      body: {
+        ...body([answer({ choice: 2 })], [], 'ship Friday'),
+        notice_comments: [
+          { index: 1, comment: 'use B instead' },
+          { index: 2, comment: '  ' },
+        ],
+      },
+      hookLines: ['H'],
+      lines: [
+        ANSWERS_HEAD,
+        'Answers:',
+        '- question 1 → 2',
+        'Form note: ship Friday',
+        SETTLED_HEAD,
+        '- question 2 "Cache key" → 1 (source: R30.4); the user commented: use B instead',
+        '- finding 1 "Stale cache" → 2 (source: D52)',
+        'H',
+        ANSWERS_NEXT,
+      ],
+    },
+    {
+      case: 'settled items over 4000 code points',
+      round: () => ({
+        ...roundOf({
+          questions: Array.from({ length: 60 }, (_, i) =>
+            question({ title: `Question ${i + 1}` }),
+          ),
+          notices: SETTLE_NOTICES,
+        }),
+        settled: settledOf(sentRound()),
+      }),
+      body: body(
+        Array.from({ length: 60 }, (_, i) =>
+          answer({ index: i + 1, choice: 1, notes: 'n'.repeat(80) }),
+        ),
+        [],
+        'ship Friday',
+      ),
+      hookLines: ['H'],
+      lines: [
+        ANSWERS_HEAD,
+        `Answers: 60 items; read them in the saved round ${SAVED_PATH}.`,
+        SETTLED_HEAD,
+        '- question 2 "Cache key" → 1 (source: R30.4)',
+        '- finding 1 "Stale cache" → 2 (source: D52)',
+        'H',
+        ANSWERS_NEXT,
+      ],
+    },
   ])('answersHandOffText_ $case', ({ round, body, hookLines, lines }) => {
     const built = round();
-    const text = answersHandOffText({
+    const text = answersHandOffText(BUILT_IN_KINDS, {
       ownerTitle: 'Worker title',
       ownerId: 'row-w',
       roundId: 'r-1',
       round: built,
       parts: partsOf(built, body),
-      note: body.note,
+      body,
       hookLines,
       savedPath: SAVED_PATH,
       homeDir: '/home/user',
@@ -699,7 +880,8 @@ const PRESENT_IN = 'row-mgr';
 // resolve with `reviewTurn`'s turn, over `service`'s holds, reading send-backs
 // used through `sendBacksOf`, with `kinds` registered; `notices` records each
 // hand-off's notice id, `sent` each hand-off's session and text, `copies` each
-// answer copy's session and text, and `moveTo` moves the route.
+// answer copy's session and text, and `moveTo` moves the route. `presenter`
+// sets whether OWNER has the route and whether PRESENT_IN's process runs.
 function reviewHoldOf(
   service: Partial<AgentFormHolds<Round, FormBody>>,
   startHex = 'run1',
@@ -707,6 +889,10 @@ function reviewHoldOf(
   sendBacksOf: (workerRow: string, look: string) => Promise<number> = () =>
     Promise.resolve(0),
   kinds: readonly MainItemKind[] = BUILT_IN_KINDS,
+  presenter: { routed: boolean; running: boolean } = {
+    routed: true,
+    running: false,
+  },
 ) {
   const held = new Map<string, readonly HeldRound[]>();
   const notices: string[] = [];
@@ -730,7 +916,7 @@ function reviewHoldOf(
   } as AgentFormHolds<Round, FormBody>;
   const review = createReviewHold({
     sessions: {
-      presenterOf: () => route,
+      presenterOf: () => (presenter.routed ? route : null),
       onPresenterChanged: () => ({ dispose() {} }),
       titles: () => null,
       label: () => 'Worker title',
@@ -751,7 +937,10 @@ function reviewHoldOf(
       'profileOf' | 'send' | 'sendForReview'
     >,
     chatSessions: {
-      get: () => undefined,
+      get: (key) =>
+        key === PRESENT_IN && presenter.running
+          ? ({ running: true } as ChatSessionInfo)
+          : undefined,
       all: () => new Map(),
       on: () => ({ dispose() {} }),
     },
@@ -832,6 +1021,21 @@ function settle(): Promise<void> {
 }
 
 describe('createReviewHold', () => {
+  // Breaks if the research check asks for research of a worker whose rounds
+  // would not be held: no route, or a presenter whose process stopped.
+  it.each([
+    { case: 'running presenter', routed: true, running: true, reviews: true },
+    { case: 'stopped presenter', routed: true, running: false, reviews: false },
+    { case: 'no route', routed: false, running: true, reviews: false },
+  ])('reviewsFormsOf_ $case', ({ routed, running, reviews }) => {
+    const hold = reviewHoldOf({}, 'run1', undefined, undefined, undefined, {
+      routed,
+      running,
+    });
+
+    expect(hold.review.reviewsFormsOf(OWNER)).toBe(reviews);
+  });
+
   // Breaks if the send counter restarting with a forms start repeats a notice
   // id chat already holds for the row's app run.
   it('hold_AfterAFormsRestart_SendsANewNoticeId', async () => {

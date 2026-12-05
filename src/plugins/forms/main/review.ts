@@ -25,8 +25,19 @@ import {
   editableTitle,
   type SessionsMainExports,
 } from '../../sessions/contract';
-import type { FormBody, HeldRound, MainItemKind, Round } from '../contract';
-import { lookOf, lookQuestions } from './kinds/question/question-look';
+import type {
+  FormBody,
+  HeldRound,
+  MainItemKind,
+  Question,
+  Round,
+  SettledItem,
+} from '../contract';
+import {
+  lookOf,
+  lookQuestions,
+  questionKindOf,
+} from './kinds/question/question-look';
 import { MAX_SEND_BACKS } from './look-verdicts';
 import {
   ROUND_ANSWER_TOOL,
@@ -108,11 +119,38 @@ function imageLinesOf(
   );
 }
 
+// One `Research:` line per question that carries research, in question order.
+function researchLinesOf(
+  kinds: readonly MainItemKind[],
+  round: Round,
+): string[] {
+  const kind = questionKindOf(kinds);
+  if (kind === undefined) {
+    return [];
+  }
+  return itemsOf(round, kind).flatMap((item, i) => {
+    const { title, research } = item as Question;
+    if (research === undefined) {
+      return [];
+    }
+    const findings =
+      research.findings.length === 0 ? 'none' : research.findings.join(', ');
+    const searches =
+      research.searches.length === 0
+        ? 'none'
+        : research.searches.map((search) => `"${search}"`).join('; ');
+    return [
+      `- ${kind.noun} ${i + 1} "${title}": findings ${findings} · ` +
+        `searches ${searches} · forked: ${research.forked}`,
+    ];
+  });
+}
+
 // The message a reviewing session gets when the owner's round is held for it,
 // the `before-user` hand-off: the round, its items through each kind's
-// `reviewText`, the items' images by path, each look question's sign-off and
-// send-backs used, the route's `before-user` hook lines and the tools to call
-// next.
+// `reviewText`, each question's research, the items' images by path, each
+// look question's sign-off and send-backs used, the route's `before-user` hook
+// lines and the tools to call next.
 export function handOffText(
   kinds: readonly MainItemKind[],
   hand: HandOff,
@@ -125,6 +163,7 @@ export function handOffText(
       return text === undefined ? prefix : `${prefix}: ${text}`;
     }),
   );
+  const researchLines = researchLinesOf(kinds, round);
   const imageLines = imageLinesOf(kinds, round, hand.homeDir);
   const lookLines = lookQuestions(kinds, round).map(
     ({ index, title, look }) =>
@@ -135,8 +174,11 @@ export function handOffText(
   );
   const nextLine =
     lookLines.length === 0
-      ? `Next: call ${ROUND_PASS_TOOL} with round_id ${hand.roundId}, or ` +
-        `${ROUND_ANSWER_TOOL} when you are sure of every item.`
+      ? `Next: call ${ROUND_PASS_TOOL} with round_id ${hand.roundId}, ` +
+        'settling in items each item a source answers; ' +
+        `${ROUND_ANSWER_TOOL} when every item settles or you are sure of ` +
+        `every item; or ${ROUND_SEND_BACK_TOOL} with a note naming what to ` +
+        'research, settle or re-ask.'
       : `Next: call ${ROUND_PASS_TOOL} or ${ROUND_SEND_BACK_TOOL} with ` +
         `round_id ${hand.roundId}, with the look critic's verdict for each ` +
         'look in looks.';
@@ -148,6 +190,7 @@ export function handOffText(
         `review: round ${hand.roundId}, "${round.heading}".`,
       ...(round.overview === '' ? [] : [round.overview]),
       ...items,
+      ...block('Research:', researchLines),
       ...block('Images:', images),
       ...block('Looks:', lookLines),
       ...hand.hookLines,
@@ -199,10 +242,28 @@ function pointerText(
   return text;
 }
 
+// The fields of one item's result from its kind, {} when it is no object.
+function resultFields(
+  kind: MainItemKind,
+  item: unknown,
+  entry: unknown,
+): Record<string, unknown> {
+  const result = kind.result(item, entry);
+  return isJsonObject(result) ? result : {};
+}
+
+// An answered result's pick: its choice number, or its action when the
+// choice is 0.
+function answeredPick(fields: Record<string, unknown>): string {
+  const action = typeof fields.action === 'string' ? fields.action : '';
+  return typeof fields.choice === 'number' && fields.choice > 0
+    ? String(fields.choice)
+    : action;
+}
+
 // One item's pick in the user's answers, read from its kind's result.
 function pickText(kind: MainItemKind, item: unknown, entry: unknown): string {
-  const result = kind.result(item, entry);
-  const fields = isJsonObject(result) ? result : {};
+  const fields = resultFields(kind, item, entry);
   const notes =
     typeof fields.notes === 'string' && fields.notes !== ''
       ? ` (${fields.notes})`
@@ -212,14 +273,8 @@ function pickText(kind: MainItemKind, item: unknown, entry: unknown): string {
       return `n/a${notes}`;
     case 'untouched':
       return `unanswered${notes}`;
-    case 'answered': {
-      const action = typeof fields.action === 'string' ? fields.action : '';
-      const pick =
-        typeof fields.choice === 'number' && fields.choice > 0
-          ? String(fields.choice)
-          : action;
-      return `${pick}${notes}`;
-    }
+    case 'answered':
+      return `${answeredPick(fields)}${notes}`;
   }
 }
 
@@ -271,20 +326,62 @@ export function answerCopyText(
   return parts.length === 0 ? `${head}.` : `${head}: ${parts.join(', ')}.`;
 }
 
+// One `Settled:` line per item the reviewer settled, in sent order: the
+// item's number and title in the round the owner sent, its pick, its source,
+// and the user's comment on its notice in `body` when it is not blank.
+function settledLinesOf(
+  kinds: readonly MainItemKind[],
+  settled: readonly SettledItem[],
+  body: FormBody,
+): string[] {
+  return settled.map((settle) => {
+    const kind = kinds.find((known) => known.spec.id === settle.kind);
+    if (kind === undefined) {
+      throw new Error(`settled item of unregistered kind ${settle.kind}`);
+    }
+    const rawTitle = isJsonObject(settle.item) ? settle.item.title : undefined;
+    const title = typeof rawTitle === 'string' ? rawTitle : '';
+    const cite = typeof settle.entry.notes === 'string' ? settle.entry.notes : '';
+    const pick = answeredPick(resultFields(kind, settle.item, settle.entry));
+    const comment =
+      body.notice_comments.find((entry) => entry.index === settle.notice)
+        ?.comment ?? '';
+    const commented =
+      comment.trim() === '' ? '' : `; the user commented: ${comment}`;
+    return (
+      `- ${kind.noun} ${settle.index} "${title}" ` +
+      `→ ${pick} (source: ${cite})${commented}`
+    );
+  });
+}
+
 // The message a reviewing session gets when the user's answers to the owner's
 // round are held for it, the `after-user` hand-off: the user's picks `parts`
-// as the answer copy reads them, the form note, the route's `after-user` hook
-// lines and the tools to call next.
+// as the answer copy reads them, the form note of `body`, the items the
+// reviewer settled with the user's comments on their notices, the route's
+// `after-user` hook lines and the tools to call next.
 export function answersHandOffText(
-  hand: HandOff & { parts: readonly string[]; note: string },
+  kinds: readonly MainItemKind[],
+  hand: HandOff & { parts: readonly string[]; body: FormBody },
 ): string {
   const answerLines = hand.parts.map((part) => `- ${part}`);
-  const { note } = hand;
+  const { note } = hand.body;
+  const settledLines = settledLinesOf(
+    kinds,
+    hand.round.settled ?? [],
+    hand.body,
+  );
   const write = (answers: readonly string[]) =>
     [
       `The user answered the form from "${hand.ownerTitle}" (row ` +
         `${hand.ownerId}): round ${hand.roundId}, "${hand.round.heading}".`,
       ...answers,
+      ...(settledLines.length === 0
+        ? []
+        : [
+            "Settled (numbers are the asking agent's, not the Answers numbers):",
+            ...settledLines,
+          ]),
       ...hand.hookLines,
       `Next: call ${ROUND_RELEASE_TOOL} with round_id ${hand.roundId} to ` +
         `send the answers on unchanged, or ${ROUND_RETURN_TOOL} with ` +
@@ -390,6 +487,8 @@ export function createReviewHold(deps: {
   presenter(
     inner: AgentFormPresenter<Round, FormBody>,
   ): AgentFormPresenter<Round, FormBody>;
+  // Whether the owner's next round would be held for review now.
+  reviewsFormsOf(ownerSessionId: string): boolean;
 } & Disposable {
   const { sessions, chat, chatSessions, log } = deps;
   const holds = new Map<string, Hold>();
@@ -654,7 +753,11 @@ export function createReviewHold(deps: {
         );
         return parts === null
           ? null
-          : answersHandOffText({ ...hand, parts, note: answers.body.note });
+          : answersHandOffText(deps.kinds(), {
+              ...hand,
+              parts,
+              body: answers.body,
+            });
       },
     )?.sendHandOff(new Map());
 
@@ -745,6 +848,10 @@ export function createReviewHold(deps: {
         inner.close(formId);
       },
     }),
+    reviewsFormsOf: (ownerSessionId) => {
+      const route = sessions.presenterOf(ownerSessionId);
+      return route !== null && holdsFor(route);
+    },
     dispose: () => {
       for (const subscription of subscriptions) {
         subscription.dispose();
