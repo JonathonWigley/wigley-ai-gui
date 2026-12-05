@@ -55,8 +55,11 @@ auri agent plugin's rules and skills (wigley-ai-gui).
 
 - wigley-ai-gui `main` is at `576228532` (Release auri 1.48.0), equal to `origin/main`:
   `git -C ~/Documents/wigley-ai-gui rev-parse main origin/main`.
-- ai local `main` is at `6409d2127`, one commit ahead of `origin/main` (a peer's unpushed retro
-  commit): `git -C ~/Documents/ai rev-list --left-right --count main...origin/main` → `1 0`.
+- ai local `main` equals `origin/main` at `9fb1d995d` (re-run at plan end):
+  `git -C ~/Documents/ai rev-list --left-right --count main...origin/main` → `0 0`. The ai worktree
+  branch `manager-handoff` (`/Users/jonathonwigley/Documents/.worktrees/ai-manager-handoff`) was
+  cut from `6409d2127`; the commits since touch no planned file (`--changed` check at plan end),
+  so make rebases it onto `origin/main` at preflight.
 - `managers.attach` checks neither profile nor running process, and links by row id:
   `src/plugins/managers/main/managers-state.ts:125-143` (read at plan time, re-verify).
 - The app finds a manager's intake ledger by matching `manager_session` to the row's title:
