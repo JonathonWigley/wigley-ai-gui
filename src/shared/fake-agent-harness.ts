@@ -823,7 +823,13 @@ function emitToolTurn(
 }
 
 // The tools `FAKE_STEPS_TEXT`'s turn runs, in order, each with its result.
-const FAKE_STEP_TOOLS = [
+const FAKE_STEP_TOOLS: {
+  name: string;
+  input: Record<string, unknown>;
+  summary: string;
+  result?: { text: string; isError: boolean };
+  readsOnly?: true;
+}[] = [
   {
     name: 'Read',
     input: { file_path: 'src/app.ts' },
@@ -874,7 +880,7 @@ function emitStepsTurn(
     const result = tool.result ?? { text: 'ok', isError: false };
     emitEntry({ ...call, result, raw: [{ fake: 'step' }] });
     events.agentEvent(
-      toolStartedEvent(clock, call, 'readsOnly' in tool && tool.readsOnly),
+      toolStartedEvent(clock, call, tool.readsOnly === true),
     );
     events.agentEvent(toolFinishedEvent(clock, call, result));
   });
