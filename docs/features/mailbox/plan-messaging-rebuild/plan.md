@@ -225,7 +225,7 @@ Critical path: 04 → 05 → 06 → 10 → 09 → 12 → 16 → 17
 - [x] [Board hook in the agent plugin](11-board-hook.md)
 
 ### Wave 2
-- [ ] [Mailbox delivery, chat transport, hold and app events](05-mailbox-delivery.md) — after 04
+- [x] [Mailbox delivery, chat transport, hold and app events](05-mailbox-delivery.md) — after 04
 
 ### Wave 3
 - [ ] [Board plugin](03-board-plugin.md) — after 04, 05
@@ -262,7 +262,9 @@ Review base: c49b792d1 (was 1b1040461 before the 2026-12-05 rebase)
 - 02 · hard · 480bc45f8 · diff read: Produces present; wave 1 typecheck and lint pass (after cd31f953f, a46d8c079 oxfmt) · concerns: AGENTS.md managers entry does not name seed-store.ts / seed.json (for 16)
 - 04 · deep · 45adc436b · diff read: Produces present; wave 1 typecheck and lint pass (after cd31f953f, a46d8c079 oxfmt); compile fix cd31f953f · concerns: AGENTS.md mailbox entry names main/envelope.ts, but the envelope is src/shared/mail-envelope.ts (for 16); demo coverage may flag mailbox until 05 registers its demo step; 05 must call store.load before nextId
 - 11 · standard · f3c00cb14 · diff read: Produces present; wave 1 typecheck and lint pass (after cd31f953f, a46d8c079 oxfmt) · concerns: none
+- 05 · deep · d3cd507c9 · diff read: Produces present (createDeliveryQueue, createChatTransport, createMailboxService, startAppEvents, mailboxMainPart, mailbox.traffic, main.ts); typecheck and lint pass after oxfmt 4c82df293 · concerns: lead batch hangs in flight if chat's write throws after reading the prefix (chat-sessions.ts never calls returned); a lead returned() after taken() is ignored (10 replaces the path); into-turn receipts report turn 0 when no turnStarted heard; start.test.ts vi.mocks ./jsonl-mail-store; visibleTo reuses viewMailOf since 04's isInView is private; new no-useless-spread warning chat-transport.ts:154
 ### Contract changes
+- createMailboxService: returns MailboxService → MailboxCore (MailboxService plus writeReceipt, restore, openDeadlines, owedDays) · why: start.ts wires receipts, restart rebuild, app events and retention through them · consumers: 20 (takes MailboxService, unaffected) · group 05
 ### Rulings
 - ai repo review base f0f098447 (messaging-rebuild rebased onto ai main 814beaadb at preflight; ai main = origin/main) — the plan's ai-side tasks diff against it — none · main agent
 - 01: the two named chat-sessions tests are rows in the existing owning tests, not new its — one test per rule — none · worker · group 01
@@ -271,5 +273,10 @@ Review base: c49b792d1 (was 1b1040461 before the 2026-12-05 rebase)
 - 04: contract adds EVENT_KINDS, RECEIPT_STATES, neutralisedBody, managerOf/isManager, test fixtures, manifest scopes {} — additive — none · worker · group 04
 - Resume 2026-12-05: app messaging-rebuild rebased onto origin/main e201cec02 (auri 1.49.0, manager-handoff); review base 1b1040461 is now c49b792d1 and wave 1 commits are 932383e25 (01), d3681653f (02), 921effdba+16fb34e9f+09daabc1a (04), 789480d22 (11); typecheck passes on 5cb29c659; ai messaging-rebuild rebased onto origin/main d6ac2e8dc as 0078fc218, dropping its edits to the closed form-turn-cases plan — keeps both branches on main — none · main agent
 - manager-handoff's chatroom uses join the existing sweeps: agent-plugin/skills/manager-handoff/SKILL.md and the handoff lines of agent-plugin/rules/manager.md go to 12/16 (chatroom_board -> read_board, chat.sendTo/chatroom posts -> send_message, which starts a resting worker); take-over.ts calls linkNotes.changed, which 06 moves onto link-changed with no interface change; ai wigley-agents/domains/harness/worker-brief.md (chatroom_board/chatroom_post) and doc-trial README/platform claude.md hook lines go to 16; retro manager_checks/sources.py is already 14's — determined renames, no design choice — a missed line fails 12/16's greps · main agent
+- 05: one delivery in flight per row by an in-flight field with a coalesced retry, not createSerialQueue — chat reads the lead synchronously inside its write — reviewer may prefer the serial queue · worker · group 05 · group 05
+- 05: chat-sessions order — a turn-starting write calls delivered() before turnStarted; the own-turn path emits turnStarted first and calls delivered only when sendIntoTurn resolves true; the adapter reads no lead in-turn and takes each lead with the first turnStarted after the read — either order yields the right turn — a stale turnStarted would mis-number a receipt · worker · group 05 · group 05
+- 05: question-unanswered carries key question-unanswered:<id> so a restart never re-sends — app key index — none · worker · group 05 · group 05
+- 05: demo stage service emits no mailbox.receipt (memory ids collide with real ids) and its liveRows adds the stage rows — demo isolation — a receipt listener misses demo receipts · worker · group 05 · group 05
+- 05: holds for rows not live at start are dropped after restore; every live view republished on a managers.state change; messagesOf includes the row's subagents' sends — none · worker · group 05 · group 05
 ### Review rounds
 ### Test gate

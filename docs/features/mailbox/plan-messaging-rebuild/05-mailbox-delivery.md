@@ -1,6 +1,6 @@
 # 05 — Mailbox delivery, chat transport, hold and app events
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses chat's turn lifecycle, async delivery and returns, a restart rebuild from disk, and per-row concurrency
 Wave: 2 · Depends on: 04
@@ -156,3 +156,4 @@ Commit: one commit for the group
 
 ## Proof
 
+Commit d3cd507c9 · proof: diff read: Produces present (createDeliveryQueue, createChatTransport, createMailboxService, startAppEvents, mailboxMainPart, mailbox.traffic, main.ts); typecheck and lint pass after oxfmt 4c82df293 · concerns: lead batch hangs in flight if chat's write throws after reading the prefix (chat-sessions.ts never calls returned); a lead returned() after taken() is ignored (10 replaces the path); into-turn receipts report turn 0 when no turnStarted heard; start.test.ts vi.mocks ./jsonl-mail-store; visibleTo reuses viewMailOf since 04's isInView is private; new no-useless-spread warning chat-transport.ts:154
