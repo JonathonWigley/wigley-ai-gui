@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.50.0 — 2026-12-05
+
 ### Changed
 
 - Manager rules: a manager decides whether each follow-up starts now in its own worker or waits, unless the user
