@@ -27,8 +27,8 @@ const NOW = 50_000;
 const UNWRITTEN_RUN: RunStart = {
   seq: 2,
   label: 'Small',
+  kind: 'workflow',
   carrySince: 5_000,
-  decidedAt: 6_000,
   written: false,
 };
 
@@ -116,10 +116,6 @@ describe('createFlowStore', () => {
     {
       name: 'a checklist item id not a string',
       flow: { ...SAVED_H1, checklist: [{ id: 1, text: 'a', done: true }] },
-    },
-    {
-      name: 'a runStart of the wrong shape',
-      flow: { ...SAVED_H1, runStart: { seq: '1' } },
     },
     {
       name: 'a turnStartedAt not a number',
@@ -233,6 +229,25 @@ describe('createFlowStore', () => {
       name: 'a saved turnStartedAt loads as null',
       flow: { ...SAVED_H1, turnStartedAt: 7_000 },
       expected: { turnStartedAt: null },
+    },
+    {
+      name: 'a runStart of the wrong shape loads as null',
+      flow: { ...SAVED_H1, runStart: { seq: '1' } },
+      expected: { workflow: 'small', runStart: null },
+    },
+    {
+      name: 'a runStart of the shape before its kind loads as null',
+      flow: {
+        ...SAVED_H1,
+        runStart: {
+          seq: 2,
+          label: 'Small',
+          carrySince: null,
+          decidedAt: 6_000,
+          written: false,
+        },
+      },
+      expected: { workflow: 'small', runStart: null },
     },
     {
       name: 'a retired workflow id keeps its unwritten runStart',

@@ -8,12 +8,12 @@ import {
   type ChecklistItem,
   type FlowBase,
   type MainWorkflow,
+  type RunStart,
   type SessionFlow,
   type WorkflowSignal,
 } from './contract';
 
-// The label of the run a `/clear` starts; the claim after it carries since the
-// turn start, as a first claim does.
+// The label of the run a `/clear` starts.
 const CLEAR_RUN_LABEL = 'clear';
 
 export function newFlow(sessionId: string, projectDir: string): SessionFlow {
@@ -136,7 +136,7 @@ function applyBookkeeping(next: SessionFlow, signal: WorkflowSignal): void {
   if (signal.type === 'conversationCleared') {
     next.checklistReported = false;
     if (next.base === null) {
-      switchRun(next, CLEAR_RUN_LABEL, null, signal.at);
+      switchRun(next, CLEAR_RUN_LABEL, 'clear', signal.at);
     }
   }
   if (signal.type === 'runWritten') {
@@ -144,13 +144,14 @@ function applyBookkeeping(next: SessionFlow, signal: WorkflowSignal): void {
   }
 }
 
-// A claim starts, moves up or continues a run, and may switch the ledger's run.
+// A claim starts, moves up or continues a run, and may switch the ledger's run:
+// a claim on a clear run, an own claim included, switches to the claimer's run.
+// The first claim of the session or after a `/clear` carries the turn's tasks.
 function applyClaim(
   next: SessionFlow,
   signal: WorkflowSignal,
   workflows: readonly MainWorkflow[],
 ): void {
-  // Only a skill start claims: every workflow claims by `startsSkill`.
   if (signal.type !== 'skillStarted') {
     return;
   }
@@ -160,15 +161,18 @@ function applyClaim(
   }
   const isOwnClaim = claimer.id === next.workflow;
   const isOnTheChecklistFlow = next.workflow === CHECKLIST_WORKFLOW_ID;
+  const isOnAClearRun = next.runStart?.kind === 'clear';
   const finishedItsRun = stageFinishes(next, workflows);
   const startsNewRun = finishedItsRun || isOnTheChecklistFlow;
-  const isFirstClaim =
-    isOnTheChecklistFlow || next.runStart?.label === CLEAR_RUN_LABEL;
-  const switchesRun = next.base === null && (!isOwnClaim || finishedItsRun);
+  const isFirstClaim = isOnTheChecklistFlow || isOnAClearRun;
+  const switchesRun =
+    next.base === null && (!isOwnClaim || finishedItsRun || isOnAClearRun);
   next.checklistReported = false;
   if (switchesRun) {
-    const carrySince = isFirstClaim ? next.turnStartedAt : null;
-    switchRun(next, claimer.label, carrySince, signal.at);
+    const carrySince = isFirstClaim
+      ? (next.turnStartedAt ?? signal.at)
+      : signal.at;
+    switchRun(next, claimer.label, 'workflow', carrySince);
   }
   if (startsNewRun) {
     next.movedUpFrom = null;
@@ -201,14 +205,14 @@ function stageFinishes(
 function switchRun(
   next: SessionFlow,
   label: string,
-  carrySince: number | null,
-  decidedAt: number,
+  kind: RunStart['kind'],
+  carrySince: number,
 ): void {
   next.runStart = {
     seq: (next.runStart?.seq ?? 0) + 1,
     label,
+    kind,
     carrySince,
-    decidedAt,
     written: false,
   };
   next.taskLedger = null;

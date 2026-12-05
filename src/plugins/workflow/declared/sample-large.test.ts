@@ -9,6 +9,7 @@ import {
   type PlanState,
   type PlanTaskLine,
   type SessionFlow,
+  type SkillStartedSignal,
   statusLine,
   type WorkflowDraw,
   type WorkflowSignal,
@@ -85,7 +86,7 @@ function flowIn(stage: string, fields: Partial<SessionFlow> = {}): SessionFlow {
 function skillStarted(
   skill: string,
   argsPath: string | null = null,
-): WorkflowSignal {
+): SkillStartedSignal {
   return {
     type: 'skillStarted',
     at: 1,
@@ -131,7 +132,7 @@ function stagesAfter(
 }
 
 describe('sample Large › claims', () => {
-  it.each<{ name: string; signal: WorkflowSignal; claims: boolean }>([
+  it.each<{ name: string; signal: SkillStartedSignal; claims: boolean }>([
     ...[
       'wigley:feature',
       'feature',
@@ -149,7 +150,6 @@ describe('sample Large › claims', () => {
       signal: skillStarted(skill),
       claims: false,
     })),
-    { name: 'a turn end', signal: TURN_ENDED, claims: false },
   ])('claims_NamesOnlyLargeSkills ($name)', ({ signal, claims }) => {
     expect(MAIN.claims(signal)).toBe(claims);
   });

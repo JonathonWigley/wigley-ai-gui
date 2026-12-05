@@ -216,16 +216,15 @@ export interface FlowBase {
 }
 
 // The last run switch the fold decided: `seq` counts the flow's switches from
-// 1, `label` names the run, `carrySince` (epoch ms) the turn start from which
-// the ledger's tasks carry into a first run, `decidedAt` (epoch ms) the deciding
-// signal's time, from which tasks carry when `carrySince` is null, `written`
-// whether main wrote it to the ledger. Saved, so an unwritten switch is written
-// after a restart.
+// 1, `label` names the run, `kind` tells a `/clear`'s run from a workflow's,
+// `carrySince` (epoch ms) the time from which the ledger's tasks carry into the
+// run, `written` whether main wrote it to the ledger. Saved, so an unwritten
+// switch is written after a restart.
 export interface RunStart {
   seq: number;
   label: string;
-  carrySince: number | null;
-  decidedAt: number;
+  kind: 'clear' | 'workflow';
+  carrySince: number;
   written: boolean;
 }
 
@@ -290,8 +289,8 @@ export type WorkflowSignal =
   | { type: 'subagentFinished'; agentId: string }
   // Resets turnRunning and runningSubagents: a fresh process runs nothing.
   | { type: 'cleared' }
-  // From a `/clear`: a run switch labelled `clear` unless the flow has a base,
-  // and unsets `checklistReported`.
+  // From a `/clear`: a switch to a clear run, labelled `clear`, unless the flow
+  // has a base, and unsets `checklistReported`.
   | { type: 'conversationCleared'; at: number }
   // From main, once its `intake task run` for `runStart.seq` exited 0: `items`
   // is the ledger re-read after it, null when that read failed.
@@ -306,6 +305,12 @@ export type WorkflowSignal =
   | { type: 'event'; event: string }
   // From `setBase`: the session's base, null for none.
   | { type: 'baseSet'; base: FlowBase | null };
+
+// The one signal a workflow claims.
+export type SkillStartedSignal = Extract<
+  WorkflowSignal,
+  { type: 'skillStarted' }
+>;
 
 export interface MainStage {
   id: StageId;
@@ -328,7 +333,7 @@ export interface MainWorkflow {
   label: string;
   // The lowest order's claim wins a skill two workflows claim.
   order: number;
-  claims(signal: WorkflowSignal): boolean;
+  claims(signal: SkillStartedSignal): boolean;
   firstStage: StageId;
   stages: readonly MainStage[];
   // The flow's other fields for this signal, after the checklist and before

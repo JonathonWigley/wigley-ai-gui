@@ -575,22 +575,31 @@ describe('foldFlow on a baseSet', () => {
   });
 });
 
-// An unwritten switch decided at `AT` with `carrySince` null.
-function decided(seq: number, label: string): RunStart {
-  return { seq, label, carrySince: null, decidedAt: AT, written: false };
+// An unwritten switch to a workflow's run, carrying since the deciding signal's
+// `AT` unless `carrySince` says otherwise.
+function decided(seq: number, label: string, carrySince = AT): RunStart {
+  return { seq, label, kind: 'workflow', carrySince, written: false };
 }
 
 const CLEAR_RUN: RunStart = {
   seq: 1,
   label: 'clear',
-  carrySince: null,
-  decidedAt: 1_000,
+  kind: 'clear',
+  carrySince: 1_000,
+  written: true,
+};
+
+// A declared workflow may be labelled `clear`; its run is still a workflow's.
+const WORKFLOW_RUN_LABELLED_CLEAR: RunStart = {
+  ...decided(1, 'clear', 1_000),
   written: true,
 };
 
 describe('foldFlow on a run switch', () => {
   // Breaks: a switch missed or made against a rule row, a seq that does not
-  // count up, a first claim that carries nothing, or a later claim that does.
+  // count up, a first claim that carries only from the claim, a later claim
+  // that carries from the turn start, an own claim that leaves a clear run
+  // labelled `clear`, or a run read as a clear by its label.
   it.each<{
     name: string;
     flow: SessionFlow;
@@ -611,7 +620,27 @@ describe('foldFlow on a run switch', () => {
         turnStartedAt: 5_000,
       }),
       signal: skill('wigley:medium'),
-      expected: { runStart: { ...decided(2, 'Medium'), carrySince: 5_000 } },
+      expected: { runStart: decided(2, 'Medium', 5_000) },
+    },
+    {
+      name: 'the same workflow claims mid-run on a clear run',
+      flow: flowWith({
+        ...SMALL_AT_BUILD,
+        runStart: CLEAR_RUN,
+        turnStartedAt: 5_000,
+      }),
+      signal: skill('wigley:small'),
+      expected: { runStart: decided(2, 'Small', 5_000) },
+    },
+    {
+      name: 'the same workflow claims mid-run on a workflow run labelled clear',
+      flow: flowWith({
+        ...SMALL_AT_BUILD,
+        runStart: WORKFLOW_RUN_LABELLED_CLEAR,
+        turnStartedAt: 5_000,
+      }),
+      signal: skill('wigley:small'),
+      expected: { runStart: WORKFLOW_RUN_LABELLED_CLEAR },
     },
     {
       name: "a base and the current workflow's own claim from a finished stage",
@@ -623,7 +652,7 @@ describe('foldFlow on a run switch', () => {
       name: 'another workflow claims after a written seq 3',
       flow: flowWith({
         ...SMALL_AT_BUILD,
-        runStart: { ...decided(3, 'Small'), decidedAt: 1_000, written: true },
+        runStart: { ...decided(3, 'Small', 1_000), written: true },
       }),
       signal: skill('wigley:medium'),
       expected: { runStart: decided(4, 'Medium') },
@@ -638,10 +667,10 @@ describe('foldFlow on a run switch', () => {
       name: 'a claim on the Checklist flow carries since the turn start',
       flow: flowWith({ turnStartedAt: 5_000 }),
       signal: skill('wigley:small'),
-      expected: { runStart: { ...decided(1, 'Small'), carrySince: 5_000 } },
+      expected: { runStart: decided(1, 'Small', 5_000) },
     },
     {
-      name: 'a claim on the Checklist flow before any turn carries nothing',
+      name: 'a claim on the Checklist flow before any turn carries since the claim',
       flow: flowWith({ turnStartedAt: null }),
       signal: skill('wigley:small'),
       expected: { runStart: decided(1, 'Small') },
@@ -656,7 +685,7 @@ describe('foldFlow on a run switch', () => {
       name: 'conversationCleared',
       flow: flowWith({ ...SMALL_AT_BUILD, turnStartedAt: 5_000 }),
       signal: CONVERSATION_CLEARED,
-      expected: { runStart: decided(1, 'clear') },
+      expected: { runStart: { ...decided(1, 'clear'), kind: 'clear' } },
     },
     {
       name: "a base and another workflow's claim",
@@ -680,7 +709,7 @@ describe('foldFlow on a run switch', () => {
       name: 'a second switch while seq 1 is unwritten',
       flow: flowWith({
         ...SMALL_AT_BUILD,
-        runStart: { ...decided(1, 'Small'), decidedAt: 1_000 },
+        runStart: decided(1, 'Small', 1_000),
       }),
       signal: skill('wigley:medium'),
       expected: { runStart: decided(2, 'Medium') },
