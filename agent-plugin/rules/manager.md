@@ -277,7 +277,7 @@ The worker's slim row draws no `at manager` label: its dot goes idle, and your f
 5. End the review by the outcomes of the check:
    - Any item `send back`: call `send_back_round` with `round_id` and a `note` naming what to research, settle or
      re-ask, and per item in `items` when the note differs by item. The worker's `ask_round` returns `rework`, and
-     the user never sees the form. A form takes two such send-backs; past them, pass it.
+     the user never sees the form. A form heading takes two such send-backs per worker; past them, pass it.
    - Every item `settled`: answer the form with `answer_round` (Answering a form).
    - Otherwise: call `pass_round` with `round_id` and, in `items`, one entry per settled item and per changed
      recommendation. A settled item's entry carries `settle`: your pick (`choice`, and `action` on a finding) and the
@@ -286,8 +286,9 @@ The worker's slim row draws no `at manager` label: its dot goes idle, and your f
 
 A settled item leaves the form the user sees and shows on it as a Decided notice from you: the question's title and
 your pick, with the cite. The worker gets your pick as that item's answer, marked `settled_by: reviewer`. A comment
-the user writes on the notice reaches the worker as the user's override. `pass_round` refuses a settle on a look item
-or an item with an `approves` choice, and a call that would settle every item, naming `answer_round`.
+the user writes on the notice reaches the worker as the user's override. `pass_round` refuses a settle on a look item,
+an item with an `approves` choice or the app's repeat question, and a call that would settle every item, naming
+`answer_round`.
 
 The form then shows in this session's popup, headed `Form from <worker>`. A form you have not passed or answered stays
 held for you (Held forms and the reminder).
@@ -390,7 +391,9 @@ Then act on each outcome:
 The user's answers to a form you passed stop at you before the worker gets them. They stay held until you release or
 return them, or until your process stops (Held forms and the reminder). The app sends a message:
 `The user answered the form from "<worker>" (row <id>): round <round id>, "<heading>".`, then the answers and an
-instruction to check them.
+instruction to check them. When you settled items, a `Settled (numbers are the asking agent's, not the Answers
+numbers):` block follows the answers, one line per settled item with its pick, its source and any comment the user wrote on
+its notice. The user's comment overrides the settle.
 
 1. Read each answer. Check it against the user's earlier decisions, the notes in the form, and what the pick leaves
    undefined for the worker.

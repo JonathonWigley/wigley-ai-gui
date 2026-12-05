@@ -224,10 +224,11 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   `leave_it`) is required on a finding and refused on a question, and `cite` is the non-blank cite line of the source
   the settle rests on. The entry then carries no `recommend`, `rationale` or `recommend_action`. The settled item
   leaves the form the user sees and shows on it as a `Decided` notice, after the asking agent's notices: title
-  `<item title>: <choice text>`, context one line with the pick and the cite. The asking call gets the item answered
+  `<item title>: <choice text>` (a finding: `<item title>: <action label>`, or `<item title>: <action label> — <choice
+  text>` when its action has choices), context `Settled in review: <pick>. Source: <cite>`. The asking call gets the item answered
   with the pick, marked `settled_by` (below). The call fails for a `settle` on a look
-  item or on an item with a choice that `approves` an action, and when every question and finding would be settled,
-  naming `answer_round`.
+  item, on an item with a choice that `approves` an action, on the app's repeat question, and when every question and
+  finding would be settled, naming `answer_round`.
 
   On a form with a look item
   ([`look`](#the-two-tools)) it also takes `looks`: per look item `index` (the 1-based question index), `verdict`
@@ -249,7 +250,7 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
     spent look's count stays at two.
   - **A form send-back** holds no `fail`: the reviewer sends the form back for research. `note` is required and
     non-blank. A form gets at most two per asking session and form heading, counted across forms; the call fails past
-    them, naming `pass_round`.
+    them, naming `pass_round`. The app records each form send-back in `~/.agents/wigley-forms/form-send-backs.jsonl`.
 
   The app records each `looks` entry: `action` `send_back` for a `fail`, `pass` for a `pass`.
 
@@ -470,8 +471,8 @@ can tell the item still holds the reviewer's answer) and `note` (`pass_round`'s 
 trimmed, `null` when it sent none or a blank one, and from `answer_round`, which takes no
 note). Both are
 `null` on a form no reviewing session reviewed, and on a file saved before the fields
-existed. `answered_by` stays `user` on a form passed with settled items: `body` holds each settled item's answer as
-the asking call returned it, `settled_by` and any `override` included, so a reader of the user's picks skips an
+existed. `answered_by` stays `user` on a form passed with settled items: `body` is in the index space of the form the asking agent
+sent and holds each settled item's answer as the asking call returned it, `settled_by` and any `override` included, so a reader of the user's picks skips an
 answer carrying `settled_by` unless it holds an `override`. `sent_back` lists each
 time a reviewing session sent the user's answers back with `return_round`, oldest first:
 `at` (epoch seconds), `body` (the answers the user had submitted) and `callouts` (as the

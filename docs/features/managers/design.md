@@ -298,8 +298,8 @@ row shows it. The demo step's managers are not chat-only.
   callouts and repeat probes, so the worker's answers stay index-parallel with what it sent and every index-keyed part
   (look indexes, probes, callouts) keeps its item. The worker's call gets the settled item answered with the pick,
   marked `settled_by: "reviewer"`, the cite in its notes; the user's comment on the notice comes back on that item as
-  the user's `override`. `pass_round` refuses a settle on a look item or an item with an `approves` choice, and a call
-  that would settle every item, naming `answer_round`.
+  the user's `override`. `pass_round` refuses a settle on a look item, an item with an `approves` choice or the app's repeat question, and a
+  call that would settle every item, naming `answer_round`.
 - **The look guard** (visual validation, D49): a question with a `look` field is a look item, a sign-off the user
   judges by sight. `pass_round` refuses a form with a look item unless its `looks` argument holds the look critic's
   verdict for each one, and refuses a fail verdict while that look has send-backs left. The app writes each verdict
@@ -316,11 +316,11 @@ row shows it. The demo step's managers are not chat-only.
     fail verdict to the user.
   - **A form send-back** (no fail verdict): an item needs research nobody did, so the form goes back with a required
     note naming what to research, settle or re-ask. The rework carries the note and each item's note, and the worker
-    researches, settles and asks again. A form gets at most two per worker row and form heading; past them the
+    researches, settles and asks again. A form gets at most two per worker row and form heading, counted from `~/.agents/wigley-forms/form-send-backs.jsonl`; past them the
     manager passes it. The manager does not research on its own model (D43; R26.1): the worker does.
 - **The user's answers are held at the manager**: when the user submits a form that shows in the manager's popup
   and the manager's process runs, the answers do not reach the worker's call yet. The manager gets an `after-user`
-  message with the user's picks and the form note. It calls `release_round` (round id) to send them on unchanged,
+  message with the user's picks, the form note and one `Settled` line per item the manager settled, with the user's comment on its notice. It calls `release_round` (round id) to send them on unchanged,
   or `return_round` (round id and one callout per item it questions) to show the form to the user again, with the
   answers as the draft and each callout on its item. The manager cannot change an answer. A manager whose process
   stops releases all its held answers unchanged; a turn end releases none (held until reviewed, above). When the
