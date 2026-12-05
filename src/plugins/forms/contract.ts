@@ -469,7 +469,8 @@ export const SAVED_ROUNDS_FOLDER = '.agents/wigley-forms/rounds';
 export const LOOK_VERDICTS_FILE = '.agents/wigley-forms/look-verdicts.jsonl';
 
 // The form send-back store under the home, one JSON object per line.
-export const FORM_SEND_BACKS_FILE = '.agents/wigley-forms/form-send-backs.jsonl';
+export const FORM_SEND_BACKS_FILE =
+  '.agents/wigley-forms/form-send-backs.jsonl';
 
 export interface FormBody {
   note: string;

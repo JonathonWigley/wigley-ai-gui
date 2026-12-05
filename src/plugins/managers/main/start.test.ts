@@ -2878,8 +2878,14 @@ describe('managersMainPart', () => {
     }).toEqual({
       sent: [
         ['w', workerNote({ title: 'Docs', rowId: 'm', rules: '' }, null, null)],
-        ['n', workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, null, null)],
-        ['w', workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, null, null)],
+        [
+          'n',
+          workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, null, null),
+        ],
+        [
+          'w',
+          workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, null, null),
+        ],
       ],
       owed: [
         workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, null, null),

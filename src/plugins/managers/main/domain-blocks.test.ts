@@ -165,7 +165,10 @@ describe('createDomainBlocks', () => {
       if (read === null) {
         started.processes.scriptProgram(program, null);
       } else {
-        started.processes.scriptProgram(program, { command: program, args: [] });
+        started.processes.scriptProgram(program, {
+          command: program,
+          args: [],
+        });
         started.processes.script(program, [...args('harness')], read);
       }
       started.blocks.refresh(['harness']);

@@ -393,7 +393,10 @@ describe('createLinkNotes', () => {
     await settle();
 
     expect(taken).toEqual([
-      ['w', workerNote({ title: 'Docs', rowId: 'm', rules: '' }, PINNED, INDEX)],
+      [
+        'w',
+        workerNote({ title: 'Docs', rowId: 'm', rules: '' }, PINNED, INDEX),
+      ],
     ]);
   });
 

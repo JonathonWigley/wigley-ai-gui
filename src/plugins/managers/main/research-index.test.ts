@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  RESEARCH_INDEX_MAX_CHARS,
-  researchIndexBlock,
-} from './research-index';
+import { RESEARCH_INDEX_MAX_CHARS, researchIndexBlock } from './research-index';
 
 const HEADING = 'Research index (harness)';
 const POINTER = 'More reports: run research cards --domain harness.';
