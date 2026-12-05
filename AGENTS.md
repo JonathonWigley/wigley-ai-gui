@@ -445,14 +445,21 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
   forms/         manifest.ts, contract.ts, main/ (the round form type, its MCP tools, the preview round; the
                  review hold (`review.ts`): a round whose presenter route reviews is held, published in the
                  `forms.held` slot, and its presenting session gets a hand-off message by chat's `sendForReview`,
-                 with the route's `before-user` hook lines and its `Images:` and `Looks:` blocks (each image's
+                 with the route's `before-user` hook lines and its `Research:`, `Images:` and `Looks:` blocks (each
+                 question's `research` field, which the hold refuses a reviewed round's question to lack unless it
+                 has a `look` or an `approves` choice; each image's
                  absolute path, read by `images.ts`'s `markdownImages`; each look item's send-backs used); each hold records the turn that took its hand-off in, and
                  stays until a review tool ends it or the presenting session's process stops, which releases it (a held round shows, held answers go on), while a hand-off
                  chat drops releases its form at once; `review-tools.ts`: `pass_round` (shows the held round to
-                 the user there, with changed recommendations, refusing a round with a look item (a question's `look`
-                 field) whose `looks` lack the critic's verdict, or carry a fail while send-backs remain),
+                 the user there, with changed recommendations and each settled item taken off the form and shown as
+                 the reviewer's Decided notice, its answer returned to the asker marked `settled_by`; refusing a
+                 round with a look item (a question's `look`
+                 field) whose `looks` lack the critic's verdict, or carry a fail while send-backs remain, a settle on a
+                 look or `approves` item, and a settle of every item),
                  `send_back_round` (ends the held round back to its asker unseen, outcome `rework` with each failed
-                 look's checklist and references, at most two per worker row and look; both write each verdict through
+                 look's checklist and references, at most two per worker row and look, or, with no failing look, the
+                 reviewer's required note and per-item notes for research, at most two per worker row and form
+                 heading; both write each verdict through
                  `look-verdicts.ts`, the one writer of `~/.agents/wigley-forms/look-verdicts.jsonl`) and `answer_round`
                  (answers every item or none, in the user's place, refusing a partial answer, an item with an `approves`
                  choice and any round with a look item, so no reviewer's pick fills the user's form; its answers saved
@@ -698,7 +705,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  worker's manager; the `managers.state` slot; `Initiative` and the `managers.initiatives` slot; `ManagerNotification` and the `managers.notifications` slot; the
                  `released` event and `ManagersChannel`), main/ (the initiatives reader (`intake-state.ts`: the pure parse of
                  `intake ledgers --json` and `intake show --json`; `initiatives-watch.ts`: runs them and watches the ledgers,
-                 read only, as unity-pool's pool watch; the ledger keyed to the manager row by session title, `ledgerByRow`); the standing instructions (`standing-instructions.ts`: `decision show <domain> --kind process --brief` for each real manager's domain, rerun at each change the initiatives watch hears, its last good read pinned after the manager rules at each manager-role row's process start), the
+                 read only, as unity-pool's pool watch; the ledger keyed to the manager row by session title, `ledgerByRow`); the domain blocks (`domain-blocks.ts`: the domain block source, one seam that runs a domain program per domain and keeps its last good read, with two adapters: the standing instructions (`standing-instructions.ts`: `decision show <domain> --kind process --brief` for each real manager's domain, rerun at each change the initiatives watch hears, its last good read pinned after the manager rules at each manager-role row's process start) and the research index (`research-index.ts`: `research cards --domain <domain>` for each worker's manager's domain, capped at 16,000 characters with the newest reports kept, pinned in the worker note under `Research index (<domain>)`; no `research` program, no block, logged once)), the
                  Manager flow set on each manager row through workflow's `setBase` (`manager-flow.ts`: its stage and need-you count; main reads each manager row's top activity from `sessions.activity` for the stage's Waiting on you), the
                  managers, their workers' links and notifications in `managers.json` (`managers-state.ts`, `managers-store.ts`); a row is a manager exactly while its chat role is the `role` setting, so the tag sets that role (chat's default role on an untag) and each role change brings the record in line; a launch's
                  `startedBy` linking the new row as its starter's worker, the end of a link at the close of either
@@ -712,7 +719,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  the role note (`role-notes.ts`: a running row whose role changed is told once, in its running turn or its next one, a tag's note carrying the role's rules and the pinned manager rules); the pinned manager rules (`agent-plugin/rules/manager.md` and `worker-of-manager.md`, read at plugin start and again at every tag, the latest read kept, `manager.md` carried through chat's `addRowInstructions` for a manager-role row); the manager controls (`manager-controls.ts`: the tag sets the row's model and effort from
                  `managers.model` and `managers.effort` through chat's `pickControl`); the manager exemption
                  (`manager-exemption.ts`, through agent-commands' `addRiskyExemption`: a manager's main agent runs every
-                 risky `sessions.*` and `workflow.*` command with no Allow); the worker note and rules (`worker-note.ts`, carried
+                 risky `sessions.*` and `workflow.*` command with no Allow); the worker note and rules (`worker-note.ts`, with the research index block, carried
                  through chat's `addRowInstructions` at each worker process start; `link-notes.ts`: a worker told once
                  of a link or rules change, into its running turn, else as owed text that leads its next turn's first
                  message through chat's `addSendPrefix`; `rules-tool.ts`: the `set_worker_rules` tool); the stop hold (a `turnFinished` with `stopped` on a real manager calls chat's `hold`; `move-on-tool.ts`: the `move_on` tool, and the `managers.moveOn` command, release it through chat's `release`); `forward-approval.ts`: the `managers.forwardFormApproval` and `managers.forwardChatApproval` commands, which post an approval the user gave the manager in its form (forms' `approvedActions`) or typed in its chat (chat's `userTyped`) into its own worker as the user's own message; `take-over.ts`: the `managers.takeOver` command, which moves another manager's workers, worker rules and Answers forms switch to the calling manager (`managers-state.ts`'s `tookOver`), closes that manager's row and retitles the caller, or takes over an ended manager (the `ended` record in `managers.state` and `managers.json`, written at a manager row's close and kept 30 days) by re-linking its former workers still open and free; its demo step's main half,

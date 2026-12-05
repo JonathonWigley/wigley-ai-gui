@@ -11,15 +11,17 @@
 - **The manager's side pane** — the Initiatives and Worker chat sections in a manager session's own hub.
 - **The manager's composer** — the box alone on a chat-only row, and its compacting mark.
 - **Forms through a manager** — the presenter route, its hook points, the open forms and popup order, the review
-  hold until reviewed and its reminder, `pass_round`, the look guard and `send_back_round`, the hold on the user's
-  answers, the answers switch, and the managers plugin's seam for the send rule and the reminder.
+  hold until reviewed and its reminder, the research field, `pass_round` and its per-item settle, the look guard and
+  `send_back_round` with or without a look, the hold on the user's answers, the answers switch, and the managers
+  plugin's seam for the send rule and the reminder.
 - **Model and effort** — what a tag sets on a manager's session.
 - **Worker stop reports** — what a manager gets when a worker stops.
 - **The manager's chat and notifications** — only the user and the manager in its chat; what reached the manager,
   kept as its notifications.
 - **Clear and make with no Allow** — the one workflow action a manager runs on its worker without asking.
 - **Closing a worker** — the close a manager runs on its idle worker without asking.
-- **Worker rules and manager posts** — the worker note, `set_worker_rules` and the posts along a reporting line.
+- **Worker rules and manager posts** — the worker note and its research index, `set_worker_rules` and the posts along
+  a reporting line.
 - **Handoff** — replacing or resetting a manager: the ended record, `managers.takeOver` and the
   pinned standing instructions.
 - **Commands and keys** — the row actions and how an agent reaches them.
@@ -247,10 +249,11 @@ row shows it. The demo step's managers are not chat-only.
   The row mark (`Form from …`, `answer`) follows the same order.
 - **The review hold**: a round from a worker whose route `reviews`, while the manager's process runs, does not show.
   Forms sends the manager a chat message — into its running turn, else queued — naming the worker, the round id,
-  each item with its recommendation (or the saved file's path, for a long form), an `Images:` block naming each image
+  each item with its recommendation (or the saved file's path, for a long form), a `Research:` block with each
+  question's research field on one line, an `Images:` block naming each image
   the items show by absolute path in a question's summary or context, a finding's text or a notice's context, each
   marked `reference` or `render`, a `Looks:` block naming each look item's sign-off choice and send-backs used, the
-  `before-user` hook lines and the tools to call next. The images go as paths, not image blocks, so they cost the
+  `before-user` hook lines and the tools to call next, `send_back_round` among them on every form. The images go as paths, not image blocks, so they cost the
   manager nothing until its critic reads them. For a round with a look item, the message waits until the verdict
   store's read of each look's send-back count settles; a read that fails is logged and counts 0. The `after-user`
   message reads no count. A manager that is not
@@ -279,20 +282,42 @@ row shows it. The demo step's managers are not chat-only.
 - **Closing the manager**: the close guard keys on the owning session, so the user may close a manager while a
   worker's form shows or sends in its popup. The link ends with the close, and the form moves to the worker's own
   popup with the edits the user typed in it.
-- **`pass_round`** (manager's tool): the round id, and per item a changed recommendation or rationale. The form
-  shows in the manager's popup headed `Form from <worker>`, with the manager's recommendations. The worker's own
-  round is unchanged, so its re-send still re-attaches.
+- **The research field** (decision D58): a worker's question carries `research` — the findings it rests on, the
+  searches run and one line on why it stays open — so the manager can tell a question research already answers from
+  a forked one. The question kind keeps the field optional; the check sits where forms decides the hold, so only a
+  form a presenter route sends for review is refused without it, except a question with a `look` or an `approves`
+  choice. The app checks its format and runs nothing. The user's card does not draw it; the round file keeps it, and
+  the hand-off shows it. The settle test both sides run is one text, the `auri` forms skill § Questions, The settle
+  test.
+- **`pass_round`** (manager's tool): the round id, and per item a changed recommendation or rationale, or a settle.
+  The form shows in the manager's popup headed `Form from <worker>`, with the manager's recommendations. The worker's
+  own round is unchanged, so its re-send still re-attaches.
+- **The per-item settle**: a settle names the manager's pick (and a finding's action) and the cite line of the source
+  it rests on. The settled item leaves the form the user sees and shows on it as a Decided notice from the manager,
+  never as a filled answer (D52). The shown round carries the settled entries outside the fingerprint, as it carries
+  callouts and repeat probes, so the worker's answers stay index-parallel with what it sent and every index-keyed part
+  (look indexes, probes, callouts) keeps its item. The worker's call gets the settled item answered with the pick,
+  marked `settled_by: "reviewer"`, the cite in its notes; the user's comment on the notice comes back on that item as
+  the user's `override`. `pass_round` refuses a settle on a look item or an item with an `approves` choice, and a call
+  that would settle every item, naming `answer_round`.
 - **The look guard** (visual validation, D49): a question with a `look` field is a look item, a sign-off the user
   judges by sight. `pass_round` refuses a form with a look item unless its `looks` argument holds the look critic's
   verdict for each one, and refuses a fail verdict while that look has send-backs left. The app writes each verdict
   to `~/.agents/wigley-forms/look-verdicts.jsonl`, its one writer, and appends the verdict line to the item's
   rationale in the shown round only, so the user sees the critic's view beside the render. `answer_round` refuses
   any form holding a look item. The manager's steps are `agent-plugin/rules/manager.md` § A form with a look.
-- **`send_back_round`** (manager's tool): the round id, the verdicts in `looks` and an optional note. It ends the
-  held round back to the worker unanswered, through the agent-forms service's third end kind, `rework`, and the user
-  never sees it. The worker's `ask_round` returns outcome `rework` with each failed look's checklist and reference
-  paths, and the worker renders again and asks again. A look gets at most two send-backs per worker row and look
-  title, counted across rounds from the verdict store; after that the manager passes the fail verdict to the user.
+- **`send_back_round`** (manager's tool): the round id, the verdicts in `looks` (on a form with a look item), a note,
+  and an optional note per item. It ends the held round back to the worker unanswered, through the agent-forms
+  service's third end kind, `rework`, and the user never sees it. The `rework` payload is opaque to the service, so
+  only the guards and the wording know a look.
+  - **A look send-back** (a fail verdict): the worker's `ask_round` returns outcome `rework` with each failed look's
+    checklist and reference paths, and the worker renders again and asks again. A look gets at most two send-backs
+    per worker row and look title, counted across rounds from the verdict store; after that the manager passes the
+    fail verdict to the user.
+  - **A form send-back** (no fail verdict): an item needs research nobody did, so the form goes back with a required
+    note naming what to research, settle or re-ask. The rework carries the note and each item's note, and the worker
+    researches, settles and asks again. A form gets at most two per worker row and form heading; past them the
+    manager passes it. The manager does not research on its own model (D43; R26.1): the worker does.
 - **The user's answers are held at the manager**: when the user submits a form that shows in the manager's popup
   and the manager's process runs, the answers do not reach the worker's call yet. The manager gets an `after-user`
   message with the user's picks and the form note. It calls `release_round` (round id) to send them on unchanged,
@@ -303,7 +328,8 @@ row shows it. The demo step's managers are not chat-only.
   (the manager is not running), the manager gets a one-line copy of them. The copy goes by `chat.send`, so it wakes
   a resting manager: by design until a queue holds messages for a resting manager's next wake (a follow-up).
 - **The answers switch** (`Answers forms`, per manager): one line in the `before-user` hand-off says whether the
-  manager may also answer design and scope questions it is sure of. `answer_round` answers every question and
+  manager may also answer items from its own judgement. It covers only those: a settle that rests on a source by the
+  settle test, in `pass_round` or in a full `answer_round`, goes ahead with the switch off. `answer_round` answers every question and
   finding or none (decision D52: a manager never fills an answer in a form that reaches the user, so a filled answer
   is always the user's own): it refuses a call that leaves an item open, and a round with a choice that `approves`
   an action, so an approval is always the user's own. To leave items to the user, the manager passes the round with
@@ -457,6 +483,17 @@ goes through. The close is the user's own close: it ends the link and queues the
   Main reads the file at start and again at each tag; an unreadable file is logged and leaves the rules out. The
   manager's own rules follow it, set with the `set_worker_rules` tool (the manager's main agent only, 6000 characters at most; an empty string clears them). The rules are kept with the manager in
   `managers.json`.
+- **The research index**: a worker whose manager has a domain also carries, in its note, `Research index (<domain>)`
+  and the output of `research cards --domain <domain>`: one line per research report, newest first, so the worker
+  searches what is on file before a question goes out (D58). Past a cap of 16,000 characters the block keeps the
+  newest reports and ends with one line naming `research cards --domain <domain>` for the rest. With no `research`
+  program there is no block, logged once. The manager's brief adds the specific findings it judged relevant
+  (`agent-plugin/rules/manager.md` § The worker brief).
+- **A domain block source**: the research index and the manager's pinned standing instructions (Handoff) are two
+  adapters over one seam. Each names a domain program run, its block heading and when it is pinned: the standing
+  instructions after the manager rules at a manager-role row's process start, the research index in a worker's note
+  at each worker process start. The seam runs the program per domain, one run at a time, and keeps the last good
+  read, so the row-instructions reader stays synchronous.
 - **A change reaches a worker once**: a new link or a changed rule sends the note at once, into the turn, to a worker
   whose turn runs; a dropped link sends a release line the same way. A worker idle with its process up is owed the
   note instead, and so is a worker whose running turn did not take it: the note leads the first message of the worker's next turn, through chat's send prefix
@@ -528,8 +565,8 @@ The app does three things:
   a later close of `from` records it. A command returns no result, so `run_command` replies `Ran managers.takeOver.` and
   main logs the outcome line: the workers moved or re-linked, each skipped former worker with its reason (closed, a
   manager, linked to another manager), and the final title.
-- **The pinned standing instructions**: a manager row whose title matches a domain ledger (the Initiatives rule)
-  carries, after the manager rules, `Standing instructions (<domain>)` and the output of `decision show <domain>
+- **The pinned standing instructions** (one adapter of the domain block source, Worker rules and manager posts): a
+  manager row whose title matches a domain ledger (the Initiatives rule) carries, after the manager rules, `Standing instructions (<domain>)` and the output of `decision show <domain>
   --kind process --brief` verbatim; nothing when the row has no domain or the domain no `process` record. Main reads
   it with the `decision` tool on PATH, again at each change the initiatives watch hears in a domain folder, and keeps
   the last good read, so the row-instructions reader stays synchronous. A resumed conversation keeps the system
@@ -597,6 +634,10 @@ its workers.
   the manager's critic judges it first and `send_back_round` returns it to the worker, unseen, at most twice. The
   guard on `pass_round` checks a recorded verdict, not that the manager read each image, since the critic is the
   reader.
+- **Settle by item, never fill** (D58, D52): research, the user's decisions and intent settle a question with one
+  clear answer, of any kind, so only forked decisions reach the user. A settle shows the user a Decided notice the
+  user can override, never a filled answer, and a form whose every item settles is answered whole. Research a worker
+  skipped goes back to the worker with a form send-back rather than being done at the manager.
 - **Rounds only are reviewed**: the primer and the audio picker move to the manager's popup through the same route,
   with no review hold, since their answers are the user's picks, not recommendations.
 - **The app shows the ledger, the tool keeps it**: one copy of each ask, in the intake tool's ledger, so the app

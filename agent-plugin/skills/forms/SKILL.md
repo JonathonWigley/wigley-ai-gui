@@ -7,11 +7,12 @@ description: "Asking the user through a form in the Auri app: the `auri` server'
 
 - **The form** — what a form holds, the two tools, and the full contract's place.
 - **Every item** — plain words for a reader who never saw the run.
-- **Questions** — the summary, the rundown in `context`, mocks and visuals, the `look` field of a look sign-off, sources, change lists, choices, the rationale, `approves`, `kind` and `choice_reasons`, and the research search before a form goes out.
+- **Questions** — the summary, the rundown in `context`, mocks and visuals, the `look` field of a look sign-off, sources, change lists, choices, the rationale, `approves`, `kind`, `choice_reasons` and `research`, and the settle test run on every question before a form goes
+  out.
 - **Findings** — the text of each finding field.
 - **Notices** — the title and context of each badge.
 - **Outcomes** — what the caller does on each `outcome`, the wake, and failed calls.
-- **Reading answers** — status values, notes, Don't ask me this, and blank items.
+- **Reading answers** — status values, notes, Don't ask me this, blank items, and an answer a manager settled.
 - **Probes** — cards the app draws as tests, and what a probed answer's first and final pick mean.
 - **Settle audit** — what to do on the line `Settle audit due: …`.
 - **Headless** — a session that runs to completion with no form.
@@ -121,16 +122,51 @@ on the card. Each field reads naturally after the one above it.
 - **`choice_reasons`** — on every `scope` and `triage` question, one line per
   choice, in the order of `choices`: why one would pick that choice. Write each as fairly as the recommended one's,
   since the app may show every line to test whether reasons help the user decide. Leave it out on other kinds.
+- **`research`** — the evidence behind a question that stays open after the settle test (below). The manager reads
+  it to judge whether the question had to reach the user; the user's card does not draw it, so cite lines still go in
+  the `context` and `rationale`.
+  - `findings` — the ids of the research findings and user decisions the question rests on (`R30.4`, `D58`). May be
+    empty.
+  - `searches` — each search run for the question, as its query. At least one when `findings` is empty. With no
+    `research` command on PATH, name the other lookups run instead (a `decision` query, the user's intent file).
+  - `forked` — one line: why the question stays open ("two viable choices: R30.4 supports both").
+
+  A worker of a manager carries `research` on every question, except a look sign-off and a question with an
+  `approves` choice: the app refuses its form otherwise, naming each question that lacks it. Any other session may
+  send it.
 
 Every question is as brief as the decision allows.
 
-Before a form goes out, search the research store for each question when the `research` command is on PATH: run
-`research search "<the question's title and summary>"`. The user researches so that a question the research answers
-is not asked again. A `current` finding that answers a question of fact settles it: send it as a Decided notice with
-the finding's cite line instead. A finding that bears on a question without settling it, or bears on a design, scope
-or preference question, goes into the rationale as a cite line, with the recommendation moved toward it. The full
-per-item test is § Research before a question reaches the user in the manager rules the app pins on manager
-sessions ([`../../rules/manager.md`](../../rules/manager.md)).
+### The settle test
+
+The user researches and records decisions so that a question already answered is not asked again: only a forked
+decision with no clear answer reaches the user (decision D58). Run this test on every question before a form goes
+out, and on every item a manager reviews. A question it settles goes out as a Decided notice instead.
+
+1. **Sources.** A settle rests only on a kept source:
+   - a `current` research finding: when the `research` command is on PATH, run `research search "<the question's
+     title and summary>"`, then once for each choice label that names something the first search did not
+   - a user decision in force (the `decision` tool's records)
+   - a line of the user's intent
+   - for a manager, also its own conversation with the user and its research history
+
+   Keep only sources in scope: the same product, version and case as the question. Two kept sources that disagree
+   settle nothing.
+
+2. **Always the user's.** These go up whatever the sources say: a look sign-off (`look`), a question with a choice
+   that `approves` an action, what a player or the user sees or touches (a screen, copy, a key, a mechanic), work that
+   crosses into another repo or team, and a question the user already answered in this run. Every other question may
+   settle, whatever its kind: design, architecture and scope included.
+3. **Eliminate.** Strike a choice only where a kept source rules it out in so many words. The question has **one
+   clear answer** when exactly one choice survives, the survivor rests on at least one kept source, and nothing kept
+   contradicts it. Several viable choices surviving, or a survivor resting on nothing, is **forked**: the question
+   goes up, to the manager first for a worker of a manager, then to the user. When unsure which, it is forked.
+4. **Nothing filed.** When nothing on file bears on a question research could answer, research it, file the report
+   in the research store, and run the test again.
+5. **Act.** A question with one clear answer goes out as a Decided notice: its title is the decision, its context
+   names the source's cite line. A manager settles a worker's item with `pass_round` instead, and the app draws the
+   notice (the manager rules, A form hand-off). A forked question goes in the form with its `research` field, each
+   kept source's cite line in its rationale, and its recommendation moved toward what the sources support.
 
 ## Findings
 
@@ -187,16 +223,16 @@ Notices ride in a form already being sent. With no form to send, they go in the 
 
 ## Outcomes
 
-| `outcome`           | The caller                                                                                                                                                                                                                                                 |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `submitted`         | Reads the answers.                                                                                                                                                                                                                                         |
-| `open`              | The form is open and no call waits on it (`wait: false`, or a manager session). Carries on with work no answer can change. When the wake names the form's `round_id`, calls `collect_last_round` with that `round_id`.                                     |
-| `draft`             | Calls `collect_last_round`, again after every `draft`, however many come back in a row: a draft is the user still writing. A `draft` whose `next` says the form was not opened has no answers: send the same form again with `ask_round`.                  |
-| `cancelled`         | Leaves the form closed and reports what it settled.                                                                                                                                                                                                        |
-| `rework`            | A manager sent a look back before the user saw it. Renders each item in `rework` again against its references, fixes every checklist line, and sends a new form with `ask_round` ([`../../rules/worker-of-manager.md`](../../rules/worker-of-manager.md)). |
-| `needs_manual_open` | Sends the same form again with `ask_round` once. On a second one, tells the user the `summary`'s reason and asks the form in the reply (Written fallback).                                                                                                 |
-| `auto_answered`     | Reads each pick as its own, lists each as a Decided notice in the reply, and sends no more forms while the session stays headless (Headless).                                                                                                              |
-| `no_round`          | Sends the same form again with `ask_round`; the user's saved answers fill in.                                                                                                                                                                              |
+| `outcome`           | The caller                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `submitted`         | Reads the answers.                                                                                                                                                                                                                                                                                                                                                         |
+| `open`              | The form is open and no call waits on it (`wait: false`, or a manager session). Carries on with work no answer can change. When the wake names the form's `round_id`, calls `collect_last_round` with that `round_id`.                                                                                                                                                     |
+| `draft`             | Calls `collect_last_round`, again after every `draft`, however many come back in a row: a draft is the user still writing. A `draft` whose `next` says the form was not opened has no answers: send the same form again with `ask_round`.                                                                                                                                  |
+| `cancelled`         | Leaves the form closed and reports what it settled.                                                                                                                                                                                                                                                                                                                        |
+| `rework`            | A manager sent the form back before the user saw it. Renders each look item in `rework` again against its references and fixes every checklist line; for the `note` and each other item's `note`, researches and settles what it names (The settle test). Then sends a new form with `ask_round` ([`../../rules/worker-of-manager.md`](../../rules/worker-of-manager.md)). |
+| `needs_manual_open` | Sends the same form again with `ask_round` once. On a second one, tells the user the `summary`'s reason and asks the form in the reply (Written fallback).                                                                                                                                                                                                                 |
+| `auto_answered`     | Reads each pick as its own, lists each as a Decided notice in the reply, and sends no more forms while the session stays headless (Headless).                                                                                                                                                                                                                              |
+| `no_round`          | Sends the same form again with `ask_round`; the user's saved answers fill in.                                                                                                                                                                                                                                                                                              |
 
 - Only a call that waits returns `draft`, and the `draft` row above holds for each such call.
 - A result carrying `earlier_heading` holds the answers to that earlier form. Read them as that form's answers,
@@ -222,6 +258,9 @@ Notices ride in a form already being sent. With no form to send, they go in the 
   counts. Settle that kind of question without asking for the rest of the session.
 - A correction in a note applies to the work already done as well as the work ahead.
 - Never answer a form's items with one default for the whole set.
+- An answer carrying `settled_by: "reviewer"` is a manager's settle, not the user's pick: the manager took the item
+  off the form by the settle test and showed it to the user as a Decided notice. Its `notes` hold the cite. An
+  `override` on it is the user's comment on that notice, and it overrides the settle: act on the comment.
 
 ## Probes
 

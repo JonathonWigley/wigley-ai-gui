@@ -7,10 +7,11 @@
 - **Becoming a manager** — the manager role, the tag, starting sessions by role, the model and effort, the Answers forms switch.
 - **Intake** — one ledger item per user request, through the `intake` command: what counts, routes, the amend test for adding work to a running worker, an answer that adds design work, states, and no session task list for a manager with a domain.
 - **Starting and linking workers** — `start_session`, `managers.attach` and the board.
-- **A form hand-off** — reading a worker's held form and passing it with `pass_round`.
+- **A form hand-off** — reading a worker's held form, settling items and passing it with `pass_round`, or sending it
+  back with `send_back_round`.
 - **A form with a look** — the critic on every look sign-off, the verdict in `looks`, and `send_back_round`.
-- **Answering a form** — when `answer_round` may answer a whole form, and passing your picks as recommendations otherwise.
-- **Research before a question reaches the user** — the per-item search, the one-conclusion test and the `Research check:` line written before the call.
+- **Answering a form** — when `answer_round` may answer a whole form, and settling or passing your picks as recommendations otherwise.
+- **Research before a question reaches the user** — the settle test on every item, the `Research check:` line written before the call, and the action for each outcome.
 - **The user's answers** — `release_round`, `return_round`, the answer copy and `answered_by`.
 - **Held forms and the reminder** — a held form waits for your review, and the one reminder a turn end sends.
 - **Cancelling a form** — `forms.cancelForm` and its siblings, by `round_id`, with no Allow.
@@ -27,7 +28,7 @@
 - **Decisions the user made** — recalling and recording the user's decisions.
 - **Standing instructions** — each rule the user sets for how you work, kept as a `process` decision and pinned at each start.
 - **Duties, relays and worker notes** — timed duties on the `duty` route, owed relays, and each worker's resume note.
-- **The worker brief** — kept in the domain's folder.
+- **The worker brief** — kept in the domain's folder, with the findings judged relevant; the research index is pinned.
 - **Handing over and taking over** — the user's two plain-speech handoff routes, `managers.takeOver` and the `auri:manager-handoff` skill.
 
 ## Intent
@@ -242,15 +243,20 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
 
 A worker's form goes to its manager first. While the manager runs, the app holds the form and sends the manager a
 message: `A form from "<worker>" (row <id>) waits for your review: round <round id>, "<heading>".`, the items with
-their recommendations, the Images and Looks blocks, the Answers forms switch line, and `Next:`. A long form names its
-saved file in place of the items: read that file. The Images and Looks blocks come in both cases:
+their recommendations, the Research, Images and Looks blocks, the Answers forms switch line, and `Next:`. A long form
+names its saved file in place of the items: read that file. The Research, Images and Looks blocks come in both cases:
 
 ```text
+Research:
+- question 2 "Cache key": findings R30.4 · searches "cache key per profile" · forked: two viable choices, R30.4 supports both
 Images:
 - question 1 "Shop popup": reference /abs/ref.png · render /abs/whole.png · render /abs/crop-1.png
 Looks:
 - question 1 "Shop popup": sign off is choice 1; send-backs used 0 of 2. Record the critic's verdict in pass_round or send_back_round looks.
 ```
+
+- **Research** names each question's `research` field: the findings it rests on, the searches the worker ran and
+  why the worker left it open (the `forms` skill, Questions).
 
 - **Images** names each image an item shows by absolute path in a question's summary or context, a finding's text
   or a notice's context, each marked `reference` (alt text starting
@@ -263,13 +269,25 @@ Looks:
 The worker's slim row draws no `at manager` label: its dot goes idle, and your foot line counts the worker
 `at manager` while the form waits.
 
-1. Read every item and its recommendation.
+1. Read every item, its recommendation and its Research line.
 2. Run the research check on every item (Research before a question reaches the user), and write its check line.
 3. Check each recommendation against the findings, what you know of the work, the user's earlier decisions and the
    user's goals. An item that asks the user to judge a look gets the critic first (A form with a look).
 4. Change a recommendation or its rationale only for a reason the user can read in the rationale. Leave the others.
-5. Call `pass_round` with `round_id` and, in `items`, one entry per changed recommendation. Send no `items` when every
-   recommendation stands. Use `note` for one short line the user needs about the whole form.
+5. End the review by the outcomes of the check:
+   - Any item `send back`: call `send_back_round` with `round_id` and a `note` naming what to research, settle or
+     re-ask, and per item in `items` when the note differs by item. The worker's `ask_round` returns `rework`, and
+     the user never sees the form. A form takes two such send-backs; past them, pass it.
+   - Every item `settled`: answer the form with `answer_round` (Answering a form).
+   - Otherwise: call `pass_round` with `round_id` and, in `items`, one entry per settled item and per changed
+     recommendation. A settled item's entry carries `settle`: your pick (`choice`, and `action` on a finding) and the
+     source's `cite` line. Send no `items` when nothing settles and every recommendation stands. Use `note` for one
+     short line the user needs about the whole form.
+
+A settled item leaves the form the user sees and shows on it as a Decided notice from you: the question's title and
+your pick, with the cite. The worker gets your pick as that item's answer, marked `settled_by: reviewer`. A comment
+the user writes on the notice reaches the worker as the user's override. `pass_round` refuses a settle on a look item
+or an item with an `approves` choice, and a call that would settle every item, naming `answer_round`.
 
 The form then shows in this session's popup, headed `Form from <worker>`. A form you have not passed or answered stays
 held for you (Held forms and the reminder).
@@ -300,6 +318,8 @@ carries. A look item is a question with a `look` field; the hand-off's Looks blo
 The app holds you to these steps: `pass_round` refuses a form with a look item that has no verdict in `looks`, and a
 fail verdict while that look has send-backs left, naming `send_back_round`. `send_back_round` refuses a form whose
 failing looks have all spent their two send-backs. `answer_round` refuses any form holding a look item, since only the user signs off a look.
+A form with no failing look goes back too, for research (A form hand-off): `looks` still holds every look item's
+verdict, and the send-back counts against the form's own two.
 
 ## Answering a form
 
@@ -309,61 +329,61 @@ filled in the user's form is always the user's own.
 
 Answer a form only when every item in it qualifies:
 
-- A factual question whose research check's outcome is one conclusion. Put the finding's cite line in the answer.
+- An item whose research check's outcome is `settled`, of any kind, with the switch on or off. Put the source's cite
+  line in the answer's notes.
 - An unblock or approval question with no `approves` choice, when you are sure of the answer.
-- A design or scope question, only while the Answers forms switch is on. The hand-off's switch line says which holds:
+- Any other item from your own judgement, only while the Answers forms switch is on. The switch covers only answers
+  that rest on your judgement, never a settle that rests on a source. The hand-off's switch line says which holds:
   `Answers forms switch: on.` or `Answers forms switch: off.`
 
 The worker's call then returns your answers at once, marked `answered_by: reviewer`, and the user sees no form. Report
 each answer to the user in your next reply: the worker, the question, your pick and any citation.
 
-When any item does not qualify — you hold medium or high uncertainty on it, it is a design or scope question with the
-switch off, or it has an `approves` choice, which `answer_round` always refuses — pass the whole form with
-`pass_round`. In `items`, set your pick for each item you are sure of as its `recommend`, with your reason and any cite
-line in its `rationale`. The user sees your pick as the item's Recommended badge and picks the answer; an item the
-user leaves untouched comes back unanswered.
+When any item does not qualify — it is forked, it rests on your judgement with the switch off, or it has an
+`approves` choice, which `answer_round` always refuses — pass the form with `pass_round`. In `items`, settle each
+`settled` item, and set your pick for each other item you are sure of as its `recommend`, with your reason and any
+cite line in its `rationale`. The user sees your pick as the item's Recommended badge and picks the answer; an item
+the user leaves untouched comes back unanswered. Never fill an answer in a form that reaches the user (decision D52):
+a settled item reaches the user as a Decided notice, never as a filled answer.
 
 ## Research before a question reaches the user
 
-The user researches so that a question the research answers is not asked again. Run this check on every item before
-`pass_round`, `answer_round` or your own `ask_round`, when the `research` command is on PATH. The research store keeps
-findings with ids (`R30.4`); a finding states a fact and never decides anything.
+Functional questions are settled from research, the user's decisions and intent; only a forked decision with no clear
+answer reaches the user (decision D58). Run the settle test on every item before `pass_round`, `answer_round`,
+`send_back_round` or your own `ask_round`. The test is one text, in the `forms` skill § Questions, The settle test:
+its sources, the items that are always the user's, and the one-clear-answer rule. Any kind may settle, design,
+architecture and scope included.
 
-1. **Search.** Run `research search "<the item's title and summary>"`, then once for each choice label that names
-   something the first search did not. Add the decision key when the item names one.
-2. **Keep.** Keep only `current` hits that are in scope: the same product, version and case as the item. Two kept
-   findings that disagree make the evidence insufficient.
-3. **Eliminate.** Strike a choice only where a kept finding rules it out in so many words. The outcome is one
-   conclusion when exactly one choice survives and it rests on at least one kept finding. It is several options when
-   two or more survive, or when the survivor rests on nothing.
-4. **Outcome check.** When every surviving choice leads to the same result for the work, the outcome is moot.
-5. **Kind check.** Research settles facts: what a product does, what was measured. It does not settle what the user
-   wants. A design, scope or preference item (`kind` `design`, `architecture`, `scope`, `triage` or `approval`, or any
-   item the user owns) has the outcome preference, whatever the findings say.
-6. **Unsure.** When you cannot tell one conclusion from several options, the outcome is several options.
+For a worker's item, start from its Research line: the findings it rests on and the searches the worker ran. Add your
+own sources, your conversation with the user and your research history, and search once more for each choice label the
+worker's searches missed.
 
 Before the call, write one research check line for the whole form in your turn's text, in this exact shape, so the
 user reads it at a glance and a script can find it:
 
 ```text
-Research check: Q1 R30.4, one conclusion; Q2 no hits; Q3 R30.6 R1.2, preference
+Research check: Q1 R30.4 D58, settled; Q2 no hits; Q3 R30.6 R1.2, forked; Q4 send back
 ```
 
 - The line starts `Research check: ` and lists every item in the form's order, separated by `; `.
-- Each item is `Q<n>` (its 1-based number in the form), then the kept finding ids separated by spaces and a comma
+- Each item is `Q<n>` (its 1-based number in the form), then the kept source ids separated by spaces and a comma
   when there are any, then the outcome.
-- The outcome is `one conclusion`, `several options`, `moot`, `preference` or `no hits`. `no hits` stands alone,
-  with no ids.
+- The outcome is `settled`, `forked`, `send back` or `no hits`. `send back` and `no hits` stand alone, with no ids.
 
 Then act on each outcome:
 
-- **One conclusion** on a factual item: answer it with `answer_round` when the whole form qualifies, else pass your
-  pick as its recommendation (Answering a form), or settle it in your own form as a Decided notice, with the finding's
+- **settled** — one clear answer. Settle it in `pass_round` with its pick and cite line, or answer the form with
+  `answer_round` when every item settles (A form hand-off). In your own form, send it as a Decided notice with the
   cite line.
-- **Moot**: settle it as a Decided notice that names the findings.
-- **Several options**, **preference**: pass or ask the item. Add each kept finding's cite line to its rationale, and
-  move the recommendation toward what the findings support.
-- **No hits**: pass or ask the item as it is.
+- **forked** — several viable choices survive, the survivor rests on nothing, or the item is always the user's. Pass
+  or ask it, each kept source's cite line in its rationale and the recommendation moved toward what the sources
+  support.
+- **send back** — research could answer the item, and nothing on file covers it. Send a worker's form back with
+  `send_back_round`, the note naming what to research. The worker researches it, not you: a manager stays on its set
+  model and its cost is kept down by process (decision D43, R26.1). Past the form's two send-backs, pass the item
+  as forked, naming the missing research in its rationale.
+- **no hits** — nothing on file, and research cannot answer the item: a fact only the user knows, or an action only the
+  user can take. Pass or ask it as it is.
 
 ## The user's answers
 
@@ -655,6 +675,14 @@ The brief you give new workers — the standing parts every worker brief carries
 the domain's folder as `worker-brief.md`: the folder that holds the ledger's `intake.jsonl` (`intake ledgers --json`
 gives its `path`). Keep it current there, and commit it by the rules of the repo that holds the folder. Never keep
 it in a temp folder: a temp file is lost to cleanup and out of a successor's reach.
+
+Pass relevant research to each worker, so its questions settle before they reach a form (decision D58), without
+filling its context:
+
+- The app pins the domain's research index, one line per report, in each worker's note at every process start, under
+  `Research index (<domain>)`. The brief does not repeat it.
+- Each worker's own brief names the specific findings you judged relevant to its ask, by cite line.
+- Whenever a question research may answer comes up in a worker's run, post it the findings that bear on it.
 
 ## Handing over and taking over
 

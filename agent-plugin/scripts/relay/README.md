@@ -3,10 +3,11 @@
 **Contents**
 
 - **The two tools** — `ask_round` and `collect_last_round`: their arguments, the question fields `kind`,
-  `choice_reasons`, `settle_audit` and `look`, the grouped finding card, the payload they return with its grouped
-  finding answers, layouts, what the caller does on each outcome, the wake and the settle-audit line; also the
-  server's eleven form tools, the review tools' `looks` and `send_back_round`, the audio picker's two named there.
-- **Saved forms** — the folder, the file format readers of the saved files read with its `rework`, `probes`,
+  `choice_reasons`, `settle_audit`, `look` and `research`, the grouped finding card, the payload they return with its
+  grouped finding answers and settled answers, layouts, what the caller does on each outcome, the wake and the
+  settle-audit line; also the server's eleven form tools, the review tools' `looks`, `pass_round`'s `settle` and
+  `send_back_round` with or without looks, the audio picker's two named there.
+- **Saved forms** — the folder, the file format readers of the saved files read with its `settle`, `settled_by`, `rework`, `probes`,
   `repeat_probes`, `settle_audit_due` and `settle_audit_posted` fields, replay, hand-back, restart, and pruning.
 - **Probes** — how the app draws blind, format, settle-audit and repeat cards, which questions and sessions each
   may touch, and the probe settings.
@@ -62,7 +63,7 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   `title` (the item's name in the rail), `summary` (the card's headline: what the user is asked
   to decide and why), `context`, `choices` (2 to 9 strings, one per number key), `recommend`
   (the 1-based number of the recommended choice), and `rationale` — and optional fields: the three probe fields below,
-  `look` (below), `layout`, and `approves`, a list of `{ "choice": <1-based>, "action": "<exact action>" }`
+  `look` and `research` (below), `layout`, and `approves`, a list of `{ "choice": <1-based>, "action": "<exact action>" }`
   objects that tag a choice with the action auto mode gates that picking it approves. When the
   user submits a form with a tagged choice picked, in a session the app's chat owns, the app
   first writes one user message into the session's running turn, one
@@ -101,6 +102,17 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   question's `summary` and `context` show no image whose alt text starts `Reference` or `Mock` (any case), or no
   other image (the render), each a markdown or `<img>` image by absolute path; and when two look questions in one
   round have the same `title`.
+
+  A question may carry **`research`** — `{ "findings": [<id>, ...], "searches": [<query>, ...], "forked": "<line>" }`:
+  the evidence behind a question the asking agent's settle test left open (the `auri` plugin's forms skill § Questions,
+  The settle test). `findings` lists the research finding and decision ids the question rests on, free strings such
+  as `R30.4` or `D58`, and may be empty. `searches` lists each search run, as its query, and holds at least one entry
+  when `findings` is empty. `forked` is one non-blank line: why the question stays open. All three keys are required
+  and no other is allowed. The app checks the format only and runs nothing. The card does not draw it; the reviewing
+  session's hand-off message shows it, one line per question (`Research:`, under `pass_round` below). The question
+  kind keeps the field optional, so a session with no reviewer is untouched. When a plugin's presenter route sends
+  the form to a reviewing session for review, the call fails for each question without `research`, except a question
+  with a `look` or an `approves` entry; the error names each such question and the field to add.
 
   Each finding object — a review
   finding or deferred item that needs the user's decision — carries `origin`, which sets
@@ -192,15 +204,30 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   When to call it is under [Outcomes](#outcomes).
 
 - **`pass_round`** — takes `round_id`, optional `items` (per item `kind`, `index`, and a
-  changed `recommend`, `rationale` or `recommend_action`) and optional `note`, and shows a
+  changed `recommend`, `rationale` or `recommend_action`, or a `settle`) and optional `note`, and shows a
   form the app holds for the calling session's review in that session, headed
   `Form from <session>`. The user's answers come back to the reviewing session first, while
   its process runs; with its process stopped they go straight to the asking session's
   waiting call, and the reviewing session gets a one-line copy. The app holds a form for review when a
   plugin's presenter route sends a session's forms to a reviewing session whose process
-  runs; it then sends the reviewing session a message naming the round and its items, each image the items show by
+  runs; it then sends the reviewing session a message naming the round and its items, each question's `research`
+  field as `findings <ids> · searches "<query>"; "<query>" · forked: <line>` (`Research:`, a question without one
+  left out), each image the items show by
   absolute path in a question's `summary` or `context`, a finding's `finding` or a notice's `context` (`Images:`), and
-  each look item with its send-backs used (`Looks:`). On a form with a look item
+  each look item with its send-backs used (`Looks:`). Its `Next:` line names `pass_round`, `answer_round` and
+  `send_back_round` on every form.
+
+  An `items` entry with **`settle`** — `{ "choice": <1-based>, "action": "<action>", "cite": "<cite line>" }` —
+  settles that item in the user's place: `choice` is the reviewer's pick, `action` (`fix_now`, `follow_up` or
+  `leave_it`) is required on a finding and refused on a question, and `cite` is the non-blank cite line of the source
+  the settle rests on. The entry then carries no `recommend`, `rationale` or `recommend_action`. The settled item
+  leaves the form the user sees and shows on it as a `Decided` notice, after the asking agent's notices: title
+  `<item title>: <choice text>`, context one line with the pick and the cite. The asking call gets the item answered
+  with the pick, marked `settled_by` (below). The call fails for a `settle` on a look
+  item or on an item with a choice that `approves` an action, and when every question and finding would be settled,
+  naming `answer_round`.
+
+  On a form with a look item
   ([`look`](#the-two-tools)) it also takes `looks`: per look item `index` (the 1-based question index), `verdict`
   (`pass` or `fail`), `regions` (the critic's REGIONS line) and `checklist` (strings, required non-empty on `fail`,
   ignored on `pass`). It fails when a look item has no `looks` entry, and on a `fail` verdict while that look has
@@ -209,13 +236,20 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   form: `**Look critic:** pass — <regions>`, or `**Look critic:** fail after 2 send-backs — <regions>` with each
   checklist line under it. The saved `args` keep the asking agent's text.
 
-- **`send_back_round`** — takes `round_id`, `looks` (as `pass_round` takes it, one entry per look item, at least one
-  `fail`) and an optional `note`, and ends a form held for the calling session's review back to the asking agent,
-  unanswered: the user never sees it. The asking call returns outcome `rework` ([Outcomes](#outcomes)). Each look
-  gets at most two send-backs per asking session and look title, counted across forms; the call fails when every
-  failing look has spent its two, naming `pass_round`. A form with one failing look spent and another not goes back
-  whole, and the spent look's count stays at two. The app records each `looks` entry: `action` `send_back` for a
-  `fail`, `pass` for a `pass`.
+- **`send_back_round`** — takes `round_id`, `looks` (as `pass_round` takes it: one entry per look item, required on
+  a form with a look item, left out on a form with none), `note`, and optional `items` (per item `kind`, `index`,
+  1-based within that kind, and `note`, what to research, settle or re-ask for that item; never a look item, whose
+  send-back is its `looks` entry), and ends a form held for the calling session's review back to the asking agent,
+  unanswered: the user never sees it. The asking call returns outcome `rework` ([Outcomes](#outcomes)).
+  - **A look send-back** holds at least one `fail` in `looks`, and `note` is optional. Each look gets at most two
+    send-backs per asking session and look title, counted across forms; the call fails when every failing look has
+    spent its two, naming `pass_round`. A form with one failing look spent and another not goes back whole, and the
+    spent look's count stays at two.
+  - **A form send-back** holds no `fail`: the reviewer sends the form back for research. `note` is required and
+    non-blank. A form gets at most two per asking session and form heading, counted across forms; the call fails past
+    them, naming `pass_round`.
+
+  The app records each `looks` entry: `action` `send_back` for a `fail`, `pass` for a `pass`.
 
 - **`answer_round`** — takes `round_id`, `answers` (per item `kind`, `index` and `entry`,
   the answer's `choice`, `action`, `not_applicable` and `notes`; any other field, such as
@@ -289,6 +323,14 @@ decision to report. A notice never appears in `answers`, never counts toward `su
 counts, and never blocks or delays any outcome. A handed-back result (see
 [Saved forms](#saved-forms)) also carries `earlier_heading`.
 
+An item a reviewing session settled with `pass_round`'s `settle` stays in its place in `answers` or `findings`,
+index-parallel with what the asking agent sent. It reads `answered`, with the reviewer's `choice` (and `action` on a
+finding), `choice_text`, `took_recommendation` (and `took_action_recommendation`) against the asking agent's own
+recommendation, `notes` holding the settle's cite line, and `settled_by` (`"reviewer"`), which no other answer
+carries. When the user commented on the item's Decided notice, the comment comes back on that item as `override`, the
+user's own text overriding the settle; the key is absent otherwise. The settled item's notice never appears in
+`notices`.
+
 The free-text keys — an answer's `notes` and `dont_ask_reason`, a notice's
 `comment`, and the form's `note` — are omitted when empty, so an absent key means the
 box was left blank; every other key is always present, except `dont_ask`, which appears
@@ -329,16 +371,16 @@ and notices panes come the same way without the item. A name with no folder hold
 
 `outcome` holds one of eight values, and each tells the caller what to do next:
 
-| `outcome`           | Means                                                                                                                                                                                                                                                                                                                                      | The caller                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `submitted`         | The user sent the form.                                                                                                                                                                                                                                                                                                                    | Reads the answers.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `open`              | The form is open in the user's popup and no call waits on it: the call carried `wait: false`, or the session sends at once. `round_id` names it; there are no answers yet.                                                                                                                                                                 | Carries on with work no answer can change. When the wake names the form's `round_id`, calls `collect_last_round` with that `round_id`. Never waits in `collect_last_round` for it.                                                                                                                                                                                                                                                                                                                                                      |
-| `draft`             | The user is still answering; the deadline handed back the answers so far. Only a call that waits gets one.                                                                                                                                                                                                                                 | Calls `collect_last_round`, again after every `draft`, however many come back in a row. The deadline hands back a draft every few minutes by design: a wait is the user still writing, so the caller never stops the call, and a caller that stops leaves the user to announce the submission by hand. A `draft` whose `next` says the form was not opened (another form is still open) has no answers: the caller sends the same form again with `ask_round`, never `collect_last_round`, which would return the other form's answers. |
-| `cancelled`         | The user stopped the form on purpose.                                                                                                                                                                                                                                                                                                      | Leaves the form closed and reports what it settled.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `rework`            | The reviewing session sent the form back with `send_back_round`; the user never saw it. `rework` holds `items` (each failed look's `index`, `title`, `checklist` and `references`, the reference image paths), `note` (the reviewer's, or `null`) and `send_backs` (`used`, the highest per-look count after this one, at most 2, `of` 2). | Renders each item again against its references, fixes every checklist line, and sends a new form with `ask_round`.                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `needs_manual_open` | The relay could not start the app, so no form exists; `summary` gives the reason.                                                                                                                                                                                                                                                          | Sends the same form again with `ask_round` once — the relay tries the start again. On a second `needs_manual_open`, tells the user the reason in `summary` and asks the form's questions and findings in the reply. Never calls `collect_last_round` for it.                                                                                                                                                                                                                                                                            |
-| `auto_answered`     | The session is headless: the app showed no form and answered every question and finding with its recommendation.                                                                                                                                                                                                                           | Reads the answers as its own picks, lists each as a Decided notice in the reply, and sends no more forms while the session stays headless (the `auri` plugin's forms skill § Headless). `collect_last_round` returns the same result again.                                                                                                                                                                                                                                                                                             |
-| `no_round`          | No form is open for this session and no finished answers wait for it: the form was never sent, a restart lost it, or its call was cancelled. A draft may still be saved.                                                                                                                                                                   | Sends the same form again with `ask_round`; the user's saved answers fill in. Never calls `collect_last_round` for it, which holds nothing to return, and never tells the user a form is open that was not sent.                                                                                                                                                                                                                                                                                                                        |
+| `outcome`           | Means                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | The caller                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `submitted`         | The user sent the form.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Reads the answers.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `open`              | The form is open in the user's popup and no call waits on it: the call carried `wait: false`, or the session sends at once. `round_id` names it; there are no answers yet.                                                                                                                                                                                                                                                                                                                                                       | Carries on with work no answer can change. When the wake names the form's `round_id`, calls `collect_last_round` with that `round_id`. Never waits in `collect_last_round` for it.                                                                                                                                                                                                                                                                                                                                                      |
+| `draft`             | The user is still answering; the deadline handed back the answers so far. Only a call that waits gets one.                                                                                                                                                                                                                                                                                                                                                                                                                       | Calls `collect_last_round`, again after every `draft`, however many come back in a row. The deadline hands back a draft every few minutes by design: a wait is the user still writing, so the caller never stops the call, and a caller that stops leaves the user to announce the submission by hand. A `draft` whose `next` says the form was not opened (another form is still open) has no answers: the caller sends the same form again with `ask_round`, never `collect_last_round`, which would return the other form's answers. |
+| `cancelled`         | The user stopped the form on purpose.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Leaves the form closed and reports what it settled.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `rework`            | The reviewing session sent the form back with `send_back_round`; the user never saw it. `rework` holds `items` (each item sent back: `kind` (`question` or `finding`), `index`, `title`, and for a failed look `checklist` and `references`, the reference image paths, or for any other item its `note`), `note` (the reviewer's, or `null` on a look send-back without one) and `send_backs` (`used` after this one, at most 2: the highest per-look count on a look send-back, the form's count on a form send-back; `of` 2). | Renders each failed look again against its references and fixes every checklist line; researches and settles what `note` and each other item's `note` name (the forms skill § Questions, The settle test). Then sends a new form with `ask_round`.                                                                                                                                                                                                                                                                                      |
+| `needs_manual_open` | The relay could not start the app, so no form exists; `summary` gives the reason.                                                                                                                                                                                                                                                                                                                                                                                                                                                | Sends the same form again with `ask_round` once — the relay tries the start again. On a second `needs_manual_open`, tells the user the reason in `summary` and asks the form's questions and findings in the reply. Never calls `collect_last_round` for it.                                                                                                                                                                                                                                                                            |
+| `auto_answered`     | The session is headless: the app showed no form and answered every question and finding with its recommendation.                                                                                                                                                                                                                                                                                                                                                                                                                 | Reads the answers as its own picks, lists each as a Decided notice in the reply, and sends no more forms while the session stays headless (the `auri` plugin's forms skill § Headless). `collect_last_round` returns the same result again.                                                                                                                                                                                                                                                                                             |
+| `no_round`          | No form is open for this session and no finished answers wait for it: the form was never sent, a restart lost it, or its call was cancelled. A draft may still be saved.                                                                                                                                                                                                                                                                                                                                                         | Sends the same form again with `ask_round`; the user's saved answers fill in. Never calls `collect_last_round` for it, which holds nothing to return, and never tells the user a form is open that was not sent.                                                                                                                                                                                                                                                                                                                        |
 
 The `draft` rule binds every call that waits. No hook holds it: the prose does, for forms and primers alike
 ([The feature primer](#the-feature-primer) gives the primer's names). The user may end a session
@@ -375,7 +417,8 @@ form just sent: the caller reads them as the earlier form's answers, then sends 
 form again. Only a call that waits gets one.
 
 A result carrying `answered_by` (`"reviewer"`) holds answers the reviewing session gave
-through `answer_round`, not the user's.
+through `answer_round`, not the user's. An answer carrying `settled_by` (`"reviewer"`) is one item the reviewing
+session settled through `pass_round`; the rest of the form holds the user's answers.
 
 A call that fails, or a form whose reply was lost, is not an absent tool. The caller
 calls `collect_last_round` first and reads its outcome by this table: the lost reply may
@@ -417,21 +460,23 @@ reads `user`. `reviewed_by` and
 a later one replacing them; `release_round` and `return_round` leave them as they are.
 `reviewed_by` is the reviewing session's id, the same kind as `session_id`, or `null` when
 that session had none yet. `review` holds `items` (the call's `items`, each with `kind`,
-`index` and the `recommend`, `rationale` and `recommend_action` it set, `[]` when it sent
-none), `answers` (`null` from `pass_round`; from `answer_round`, each `kind`, `index` and
+`index` and the `recommend`, `rationale` and `recommend_action` it set, or its `settle` (`choice`, `action` on a
+finding, `cite`), `[]` when it sent none), `answers` (`null` from `pass_round`; from `answer_round`, each `kind`, `index` and
 `entry` it answered, the entry exactly as `body` holds it for that item, every field its
 kind reads included — `choice` 0 and `action` `""` when the call sent none — so a reader
 can tell the item still holds the reviewer's answer) and `note` (`pass_round`'s note
 trimmed, `null` when it sent none or a blank one, and from `answer_round`, which takes no
 note). Both are
 `null` on a form no reviewing session reviewed, and on a file saved before the fields
-existed. `sent_back` lists each
+existed. `answered_by` stays `user` on a form passed with settled items: `body` holds each settled item's answer as
+the asking call returned it, `settled_by` and any `override` included, so a reader of the user's picks skips an
+answer carrying `settled_by` unless it holds an `override`. `sent_back` lists each
 time a reviewing session sent the user's answers back with `return_round`, oldest first:
 `at` (epoch seconds), `body` (the answers the user had submitted) and `callouts` (as the
 reviewing session sent them); the final answers stay in `body`, and a file saved before the
 field existed reads `[]`. `rework` records a form a reviewing session sent back to the asking
 agent with `send_back_round`, whose `outcome` reads `rework`: the same `items`, `note` and
-`send_backs` the asking call returned ([Outcomes](#outcomes)). It is `null` on every other form,
+`send_backs` the asking call returned ([Outcomes](#outcomes)), each item's `kind` and `note` included. It is `null` on every other form,
 and absent on a file saved before the field existed.
 `session_id` is the relay hello's ([The relay](#the-relay)): the Claude Code session id, or for a Codex
 session the app did not start, the relay's own per-process id, `codex-<32 hex>` (`null` on a Codex
@@ -456,7 +501,7 @@ Four top-level fields record probes ([Probes](#probes)). A file saved before the
 - `settle_audit_posted` — epoch seconds, on the submitted form whose settle-audit line the agent queued in its
   running turn; absent on every other file. It drives `settle_audit_due` and the settle-audit daily cap.
 
-`args.questions` keeps `kind`, `choice_reasons` and `settle_audit` as sent.
+`args.questions` keeps `kind`, `choice_reasons`, `settle_audit` and `research` as sent.
 
 A change to any of these names changes those readers in the same change — retro's picks reader, `picks.py`, is the
 one reader of the probe fields; the app's saved-form tests pin the names.
@@ -499,7 +544,7 @@ A form is matched by its fingerprint: a hash of its questions, notices and findi
 every field but `layout`, and never the heading, the overview or the form's `layout`. A
 choice's `action` is hashed only when it is not `fix_now`, so an omitted `action` and
 `fix_now` hash alike; `action_reasons` is hashed only when it holds an entry, a
-question's `approves` only when it holds an entry, its `kind`, `choice_reasons` and `settle_audit` only when present,
+question's `approves` only when it holds an entry, its `kind`, `choice_reasons`, `settle_audit` and `research` only when present,
 and `recommend` only when sent. Probe draws are not hashed: a re-send keeps the probes its file holds. `proof` is hashed only when sent and not blank; every file
 saved while the tool required `proof` carries it, so its hash stays. A finding using none of them hashes as it did before they
 existed, and a form with no findings as it did before findings existed, so older files
