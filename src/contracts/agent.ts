@@ -41,38 +41,28 @@ export interface ChatImage {
   data: string;
 }
 
-// What a notice tells its reader the app brings.
-export const NOTICE_KINDS = [
-  'question',
-  'blocker',
-  'handoff',
-  'result',
-  'stopped',
-  'note',
-] as const;
-
-export type NoticeKind = (typeof NOTICE_KINDS)[number];
-
-// A message the app sends the agent on another's behalf. `id` is the
-// sender's, unique for the row in the app run, so a message sent again keeps
-// one notice.
-export interface MessageNotice {
-  id: string;
+// One delivered mailbox message a `UserMessage` carries: `from` is the
+// sender's title, or `app:<plugin>` for an app event (`event` true); `copy`
+// marks a manager's copy of a message to another session.
+export interface MailNote {
+  id: number;
   from: string;
-  kind: NoticeKind;
-  summary: string;
+  kind: string;
+  subject: string;
+  copy: boolean;
+  event: boolean;
 }
 
 // What the user sends: `images` go before `text`, in order; either may be
-// empty. A message with `notice` is one the app sends on another's behalf:
-// chat frames its text in a notice block, and `notice` never reaches the
-// harness. `byUser` marks the user's own words, such as the page's sends or a
-// form's answers: a held row writes it at once (`ChatMainExports.hold`), and
-// a saved queue keeps the mark.
+// empty. A message with `mail` is one the mailbox delivers, its text the
+// envelope lines and bodies it wrote: chat writes the text as is, `mail`
+// never reaches the harness, and chat reports each id taken in or returned.
+// `byUser` marks the user's own words, such as the page's sends or a form's
+// answers, and a saved queue keeps the mark.
 export interface UserMessage {
   text: string;
   images: ChatImage[];
-  notice?: MessageNotice;
+  mail?: readonly MailNote[];
   byUser?: true;
 }
 

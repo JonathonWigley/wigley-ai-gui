@@ -1,0 +1,264 @@
+import { describe, expect, it } from 'vitest';
+import { type ChatEntry, MAIN_AGENT_ID } from '../../contracts/agent';
+import { MAIL_END_LINE, envelopeLine } from '../../shared/mail-envelope';
+import { mailTurnEntryIds, mailTurnReply, tookInMailOnly } from './mail-turns';
+
+const MAIL = `${envelopeLine({
+  id: 41,
+  kind: 'worker-stopped',
+  copy: false,
+  app: false,
+  from: 'Docs audit',
+  to: [],
+  time: '14:02',
+  forwarding: false,
+})}\ndone`;
+
+const EVENT = `${envelopeLine({
+  id: 42,
+  kind: 'build-finished',
+  copy: false,
+  app: true,
+  from: 'app:builds',
+  to: [],
+  time: '14:03',
+  forwarding: false,
+})}\nbuild 12 passed`;
+
+function user(id: string, text: string, images = 0): ChatEntry {
+  return {
+    kind: 'user',
+    id,
+    at: 0,
+    text,
+    images: Array.from({ length: images }, () => ({
+      mediaType: 'image/png',
+      data: '',
+    })),
+    delivery: null,
+    raw: [],
+  } as ChatEntry;
+}
+
+function reply(id: string, text = '.', agentId = MAIN_AGENT_ID): ChatEntry {
+  return {
+    kind: 'assistant',
+    id,
+    at: 0,
+    agentId,
+    text,
+    streaming: false,
+    raw: [],
+  };
+}
+
+function result(id: string): ChatEntry {
+  return {
+    kind: 'result',
+    id,
+    at: 0,
+    stopReason: 'end_turn',
+    costUsd: null,
+    durationMs: null,
+    raw: [],
+  };
+}
+
+function errorNotice(id: string): ChatEntry {
+  return {
+    kind: 'notice',
+    id,
+    at: 0,
+    text: 'API error',
+    tone: 'error',
+    raw: [],
+  };
+}
+
+describe('mail turns', () => {
+  // Breaks if a turn the user's own message started or joined is left out, or a mail-woken turn is drawn.
+  it.each([
+    {
+      given: 'a turn mail started',
+      entries: [user('u1', MAIL), reply('a1'), result('r1')],
+      hidden: ['u1', 'a1', 'r1'],
+    },
+    {
+      given: 'a turn two messages started in one write',
+      entries: [user('u1', `${MAIL}\n\n${EVENT}`), reply('a1'), result('r1')],
+      hidden: ['u1', 'a1', 'r1'],
+    },
+    {
+      given: "a turn the user's message started",
+      entries: [user('u1', 'go on'), reply('a1'), result('r1')],
+      hidden: [],
+    },
+    {
+      given: "a mail turn the user's message joins",
+      entries: [
+        user('u1', MAIL),
+        reply('a1'),
+        user('u2', 'wait'),
+        result('r1'),
+      ],
+      hidden: [],
+    },
+    {
+      given: "mail leading the user's text in one message",
+      entries: [
+        user('u1', `${MAIL}\n\n${MAIL_END_LINE}\n\nship it`),
+        reply('a1'),
+        result('r1'),
+      ],
+      hidden: [],
+    },
+    {
+      given: 'a plain text leading mail in one message',
+      entries: [user('u1', `Role note.\n\n${MAIL}`), reply('a1'), result('r1')],
+      hidden: [],
+    },
+    {
+      given: 'mail with an image',
+      entries: [user('u1', MAIL, 1), reply('a1'), result('r1')],
+      hidden: [],
+    },
+    {
+      given: 'a mail turn still running',
+      entries: [user('u0', 'hi'), result('r0'), user('u1', MAIL), reply('a1')],
+      hidden: ['u1', 'a1'],
+    },
+    {
+      given: 'an error in a mail turn',
+      entries: [user('u1', MAIL), errorNotice('e1'), result('r1')],
+      hidden: ['u1', 'r1'],
+    },
+    {
+      given: 'a turn that took in no message',
+      entries: [reply('a1'), result('r1')],
+      hidden: [],
+    },
+    {
+      given: "the agent's own turn mail joins",
+      entries: [reply('a1'), user('u1', MAIL), reply('a2'), result('r1')],
+      hidden: [],
+    },
+    {
+      given: 'an app notice ahead of a mail turn',
+      entries: [
+        result('r0'),
+        { ...errorNotice('n1'), tone: 'info' } as ChatEntry,
+        user('u1', MAIL),
+        reply('a1'),
+        result('r1'),
+      ],
+      hidden: ['u1', 'a1', 'r1'],
+    },
+  ])(
+    'mailTurnEntryIds leaves out the turns mail alone started ($given)',
+    ({ entries, hidden }) => {
+      expect([...mailTurnEntryIds(entries)]).toEqual(hidden);
+    },
+  );
+
+  // Breaks if a turn end reports mail alone for a turn the user's message started, or misses a mail-woken one.
+  it.each([
+    {
+      given: 'a mail turn since the mark',
+      entries: [
+        user('u0', 'hi'),
+        result('r0'),
+        user('u1', MAIL),
+        reply('a1'),
+        result('r1'),
+      ],
+      sinceId: 'r0',
+      mailOnly: true,
+    },
+    {
+      given: "the user's turn since the mark",
+      entries: [user('u0', MAIL), result('r0'), user('u1', 'hi'), result('r1')],
+      sinceId: 'r0',
+      mailOnly: false,
+    },
+    {
+      given: "a mail turn then the user's turn since the mark",
+      entries: [user('u1', MAIL), result('r1'), user('u2', 'hi'), result('r2')],
+      sinceId: null,
+      mailOnly: false,
+    },
+    {
+      given: "only the last turn's late result since the mark",
+      entries: [user('u1', MAIL), reply('a1'), result('r1')],
+      sinceId: 'a1',
+      mailOnly: false,
+    },
+    {
+      given: 'no message since the mark',
+      entries: [user('u1', MAIL), result('r1'), reply('a2'), result('r2')],
+      sinceId: 'r1',
+      mailOnly: false,
+    },
+    {
+      given: 'a mark no longer held',
+      entries: [user('u0', 'hi'), result('r0'), user('u1', MAIL), result('r1')],
+      sinceId: 'gone',
+      mailOnly: true,
+    },
+  ])(
+    'tookInMailOnly reads the turns since the mark ($given)',
+    ({ entries, sinceId, mailOnly }) => {
+      expect(tookInMailOnly(entries, sinceId)).toBe(mailOnly);
+    },
+  );
+
+  // Breaks if a turn end loses the reply of a turn a chat-only row hid, or gets one the row drew.
+  it.each([
+    {
+      given: 'a mail turn',
+      entries: [user('u1', MAIL), reply('a1', ' Merged. '), result('r1')],
+      reply: 'Merged.' as string | null,
+    },
+    {
+      given: "a mail turn then the user's turn with no idle between",
+      entries: [
+        user('u1', MAIL),
+        reply('a1', 'Merged.'),
+        result('r1'),
+        user('u2', 'hi'),
+        reply('a2', 'Hello.'),
+        result('r2'),
+      ],
+      reply: 'Merged.',
+    },
+    {
+      given: 'a reply before a second message joined, then only tool calls',
+      entries: [
+        user('u1', MAIL),
+        reply('a1', 'Looking.'),
+        user('u2', EVENT),
+        result('r1'),
+      ],
+      reply: 'Looking.',
+    },
+    {
+      given: "the user's turn",
+      entries: [user('u1', 'go'), reply('a1', 'Done.'), result('r1')],
+      reply: null,
+    },
+    {
+      given: "a subagent's text and a blank reply",
+      entries: [
+        user('u1', MAIL),
+        reply('a1', 'sub', 'agent-1'),
+        reply('a2', '  '),
+        result('r1'),
+      ],
+      reply: null,
+    },
+  ])(
+    "mailTurnReply reads the hidden turns' last text ($given)",
+    ({ entries, reply }) => {
+      expect(mailTurnReply([result('r0'), ...entries], 'r0')).toBe(reply);
+    },
+  );
+});

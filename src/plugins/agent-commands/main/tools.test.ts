@@ -30,14 +30,6 @@ const NAMES: Record<string, string> = {
 
 const COMMANDS: CommandInfo[] = [
   {
-    id: 'chat.sendTo',
-    plugin: 'chat',
-    label: 'send a message to another session',
-    group: 'chat',
-    runsIn: 'main',
-    arg: { sessionId: 'string', text: 'string' },
-  },
-  {
     id: 'docs.trash',
     plugin: 'docs',
     label: 'move the doc to the Trash',
@@ -195,27 +187,8 @@ describe('createAgentCommandTools', () => {
       asksConfirm: false,
     },
     {
-      given: 'a session on chat.sendTo',
-      args: {
-        command: 'chat.sendTo',
-        arg: { sessionId: TARGET, text: 'run the tests' },
-        session: TARGET,
-      },
-      text: 'chat.sendTo does not act on a given session. Run it without session.',
-      asksConfirm: false,
-    },
-    {
       given: 'a session that names no row',
       args: { command: 'sessions.closeSession', session: 's9' },
-      text: 'No session s9. Read read_state sessions.rows for the ids.',
-      asksConfirm: false,
-    },
-    {
-      given: "chat.sendTo's sessionId that names no row",
-      args: {
-        command: 'chat.sendTo',
-        arg: { sessionId: 's9', text: 'run the tests' },
-      },
       text: 'No session s9. Read read_state sessions.rows for the ids.',
       asksConfirm: false,
     },
@@ -334,20 +307,6 @@ describe('createAgentCommandTools', () => {
       ran: ['window.summon', undefined, { callerSessionId: CALLER }],
       confirmed: null,
       result: textResult('Ran window.summon.'),
-    },
-    {
-      given: 'chat.sendTo to a row',
-      args: {
-        command: 'chat.sendTo',
-        arg: { sessionId: TARGET, text: 'run the tests' },
-      },
-      ran: [
-        'chat.sendTo',
-        { sessionId: TARGET, text: 'run the tests' },
-        { callerSessionId: CALLER },
-      ],
-      confirmed: null,
-      result: textResult('Ran chat.sendTo.'),
     },
     {
       given: 'a risky targetable command allowed with a target',

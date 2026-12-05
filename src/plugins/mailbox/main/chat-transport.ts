@@ -1,11 +1,5 @@
-import {
-  type MessageNotice,
-  NOTICE_KINDS,
-  type NoticeKind,
-  type UserMessage,
-} from '../../../contracts/agent';
+import type { MailNote, UserMessage } from '../../../contracts/agent';
 import type { Disposable } from '../../../contracts/disposable';
-import { firstLine } from '../../../shared/first-line';
 import type {
   ChatMainExports,
   ChatSessionInfo,
@@ -19,9 +13,6 @@ import type {
   Transport,
 } from '../contract';
 import { deliveredText } from './delivered-text';
-
-// The most code points of a batch notice's summary.
-const NOTICE_SUMMARY_MAX = 200;
 
 // `chatState` reads the row's `chat.session` value, undefined before it has
 // one; `onTurnStarted` hears chat's `turnStarted`, `onTurnFinished` its
@@ -55,27 +46,16 @@ function senderLabel(message: MailMessage): string {
     : message.from.agent.title;
 }
 
-function noticeKindOf(message: MailMessage): NoticeKind {
-  if (message.kind === 'worker-stopped') {
-    return 'stopped';
-  }
-  return NOTICE_KINDS.find((kind) => kind === message.kind) ?? 'note';
-}
-
-// The notice one write carrying `batch` shows: every message's id, the first
-// message's sender and kind, and the subjects.
-function batchNotice(batch: readonly OwedMail[]): MessageNotice {
-  const [first] = batch;
-  const senders = new Set(batch.map(({ message }) => senderLabel(message)));
-  return {
-    id: `mailbox:${batch.map(({ message }) => message.id).join(',')}`,
-    from: senders.size > 1 ? 'several' : senderLabel(first.message),
-    kind: noticeKindOf(first.message),
-    summary: firstLine(
-      batch.map(({ message }) => message.subject).join(' · '),
-      NOTICE_SUMMARY_MAX,
-    ),
-  };
+// The mail notes of one write carrying `batch`, one per item in order.
+function batchMail(batch: readonly OwedMail[]): MailNote[] {
+  return batch.map(({ message, copy }) => ({
+    id: message.id,
+    from: senderLabel(message),
+    kind: message.kind,
+    subject: message.subject,
+    copy,
+    event: 'app' in message.from,
+  }));
 }
 
 // One write's text: each message's envelope and body, a blank line between.
@@ -84,7 +64,7 @@ function batchText(batch: readonly OwedMail[]): string {
 }
 
 function batchMessage(batch: readonly OwedMail[]): UserMessage {
-  return { text: batchText(batch), images: [], notice: batchNotice(batch) };
+  return { text: batchText(batch), images: [], mail: batchMail(batch) };
 }
 
 // The mailbox's transport into chat sessions. A row chat does not own, or
@@ -133,10 +113,8 @@ export function createChatTransport(
     rowWatches.add(watch);
     watches.set(rowId, rowWatches);
     return {
-      text: '',
-      noticed: [
-        { notice: batchNotice(batch.mail), text: batchText(batch.mail) },
-      ],
+      text: batchText(batch.mail),
+      mail: batchMail(batch.mail),
       delivered: () => {
         watch.isDelivered = true;
         takeIfReady(rowId, watch);
@@ -151,7 +129,7 @@ export function createChatTransport(
   const registrations: Disposable[] = [
     deps.onTurnStarted((rowId, turn) => {
       latestTurns.set(rowId, turn);
-      for (const watch of [...(watches.get(rowId) ?? [])]) {
+      for (const watch of watches.get(rowId) ?? []) {
         watch.turn ??= turn;
         takeIfReady(rowId, watch);
       }

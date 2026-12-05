@@ -569,7 +569,6 @@ function chatHeld(sessionId: string, profile: string): ChatSessionInfo {
     headless: false,
     userStopped: false,
     chatOnly: false,
-    held: null,
   };
 }
 

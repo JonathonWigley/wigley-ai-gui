@@ -23,9 +23,12 @@ import type {
   ChatEntryRenderer,
   QueuedMessage,
 } from '../contract';
-import { frameAgentMessage } from '../agent-frame';
+import {
+  type EnvelopeHeader,
+  envelopeLine,
+  MAIL_END_LINE,
+} from '../../../shared/mail-envelope';
 import { chatCommand } from '../ids';
-import { frameNotice } from '../notice-frame';
 import defaultLayout from '../layouts/default/layout.js';
 import type {
   ActivityInput,
@@ -35,6 +38,7 @@ import type {
   EntryInput,
   EntryKind,
   EntryView,
+  MailRowInput,
   UserDelivery,
 } from '../layouts/layout';
 import { createChatLayouts } from './chat-layouts';
@@ -484,6 +488,35 @@ const queued = (id: string): QueuedMessage => ({
   images: [],
   sentEntryId: null,
   holdReason: null,
+});
+
+const WORKER_RESULT: EnvelopeHeader = {
+  id: 7,
+  kind: 'result',
+  copy: false,
+  app: false,
+  from: 'Worker b',
+  to: [],
+  time: '14:02',
+  forwarding: false,
+};
+// `body` as the mailbox delivers it under `header`.
+const mailText = (body: string, header: EnvelopeHeader = WORKER_RESULT) =>
+  `${envelopeLine(header)}\n${body}`;
+// `mailText(body)` as a queued message carries it.
+const queuedMail = (id: string, text: string): QueuedMessage => ({
+  ...queued(id),
+  text,
+  mail: [
+    {
+      id: 7,
+      from: 'Worker b',
+      kind: 'result',
+      subject: 's',
+      copy: false,
+      event: false,
+    },
+  ],
 });
 const pendingStop = (id: string) => ({ kind: 'queued', message: queued(id) });
 
@@ -1466,17 +1499,12 @@ describe('pending rows', () => {
     expect(list.focused()).toEqual(pendingStop('q1'));
   });
 
-  // Breaks if a notice row keeps its pointer, or the click stops asking: the
+  // Breaks if a mail row keeps its pointer, or the click stops asking: the
   // command is the one gate that decides (`pullBackQueued`).
-  it('pending_ClickNoticeRow_AsksTheCommandAndIsKept', () => {
+  it('pending_ClickMailRow_AsksTheCommandAndIsKept', () => {
     const { list, put, pulled } = setUpList(defaultShown());
     put(user('u1'));
-    list.setQueued([
-      {
-        ...queued('q1'),
-        notice: { id: 'n-1', from: 'Worker b', kind: 'result', summary: 's' },
-      },
-    ]);
+    list.setQueued([queuedMail('q1', mailText('s'))]);
 
     const row = slotOf(list.element, 'chat-queued-slot', 0);
     row.click();
@@ -1561,18 +1589,12 @@ describe('pending rows', () => {
     ]);
   });
 
-  it('pending_NoticeOnAChatOnlyList_DrawsNoRow', () => {
+  it('pending_MailOnAChatOnlyList_DrawsNoRow', () => {
     const { list, put } = setUpList(defaultShown());
     list.setChatOnly(true);
     put(user('u1'));
 
-    list.setQueued([
-      queued('q1'),
-      {
-        ...queued('q2'),
-        notice: { id: 'n-1', from: 'Worker b', kind: 'result', summary: 's' },
-      },
-    ]);
+    list.setQueued([queued('q1'), queuedMail('q2', mailText('s'))]);
 
     expect(
       drawnSlots(list.element).filter((slot) =>
@@ -2186,62 +2208,121 @@ describe('slots and focus', () => {
     ).toEqual(row.labels);
   });
 
-  it.each([
+  const MIXED = `${mailText('tests pass\nall 40')}\n\n${MAIL_END_LINE}\n\ngo`;
+  const RESULT_ROW: MailRowInput = {
+    id: 7,
+    from: 'Worker b',
+    to: null,
+    kind: 'result',
+    subject: 'tests pass',
+    body: 'tests pass\nall 40',
+    copy: false,
+    event: false,
+  };
+  const COPY_TEXT = mailText('rebase first', {
+    ...WORKER_RESULT,
+    id: 8,
+    kind: 'note',
+    copy: true,
+    to: ['Planner', 'Docs audit'],
+  });
+  const EVENT_TEXT = mailText('Worker b stopped', {
+    ...WORKER_RESULT,
+    id: 9,
+    kind: 'worker-stopped',
+    app: true,
+    from: 'app:managers',
+  });
+
+  // Breaks if a header field reaches the wrong row field, the subject takes
+  // more than the body's first line, or the text under the rows keeps an
+  // envelope or loses the typed text.
+  it.each<{
+    case: string;
+    entry?: ChatEntry;
+    queued?: QueuedMessage;
+    mail: MailRowInput[];
+    text: string;
+  }>([
     {
-      case: 'a framed entry',
-      entry: userText('u1', frameAgentMessage('Planner', 'go')),
-      from: 'Planner',
+      case: 'an entry of mail and typed text',
+      entry: userText('u1', MIXED),
+      mail: [RESULT_ROW],
       text: 'go',
+    },
+    {
+      case: "an entry of a manager's copy and an app event",
+      entry: userText('u1', `${COPY_TEXT}\n\n${EVENT_TEXT}`),
+      mail: [
+        {
+          id: 8,
+          from: 'Worker b',
+          to: 'Planner, Docs audit',
+          kind: 'note',
+          subject: 'rebase first',
+          body: 'rebase first',
+          copy: true,
+          event: false,
+        },
+        {
+          id: 9,
+          from: 'app:managers',
+          to: null,
+          kind: 'worker-stopped',
+          subject: 'Worker b stopped',
+          body: 'Worker b stopped',
+          copy: false,
+          event: true,
+        },
+      ],
+      text: '',
     },
     {
       case: 'a plain entry',
-      entry: userText('u1', 'go'),
-      from: null,
-      text: 'go',
+      entry: userText('u1', '  go\n'),
+      mail: [],
+      text: '  go\n',
     },
     {
-      case: 'a framed queued message',
-      queued: { ...queued('q1'), text: frameAgentMessage('Planner', 'go') },
-      from: 'Planner',
+      case: 'a queued message of mail and typed text',
+      queued: queuedMail('q1', MIXED),
+      mail: [RESULT_ROW],
       text: 'go',
     },
     {
       case: 'a plain queued message',
       queued: { ...queued('q1'), text: 'go' },
-      from: null,
+      mail: [],
       text: 'go',
     },
-  ])(
-    "a framed message's input carries the sender and the body ($case)",
-    (row) => {
-      const seen: [string | null, string][] = [];
-      const shown = withUser<ChatLayout>(
-        defaultLayout,
-        {
-          entries: {
-            user(parent, input, kit) {
-              seen.push([input.from, input.text]);
-              return { element: kit.el(parent, 'div', 'recorded') };
-            },
-          },
-          queuedMessage(parent, input, kit) {
-            seen.push([input.from, input.text]);
+  ])("a message's input carries its mail rows and the rest ($case)", (row) => {
+    const seen: [readonly MailRowInput[], string][] = [];
+    const shown = withUser<ChatLayout>(
+      defaultLayout,
+      {
+        entries: {
+          user(parent, input, kit) {
+            seen.push([input.mail, input.text]);
             return { element: kit.el(parent, 'div', 'recorded') };
           },
         },
-        'recording',
-      );
-      const { list, put } = setUpList(shown);
+        queuedMessage(parent, input, kit) {
+          seen.push([input.mail, input.text]);
+          return { element: kit.el(parent, 'div', 'recorded') };
+        },
+      },
+      'recording',
+    );
+    const { list, put } = setUpList(shown);
 
-      if (row.entry !== undefined) {
-        put(row.entry);
-      } else {
-        list.setQueued([row.queued]);
-      }
+    if (row.entry !== undefined) {
+      put(row.entry);
+    } else if (row.queued !== undefined) {
+      list.setQueued([row.queued]);
+    }
 
-      expect(seen).toEqual([[row.from, row.text]]);
-    },
-  );
+    expect(seen).toEqual([[row.mail, row.text]]);
+  });
 
   it.each([
     { case: 'following', scrollsUp: false, scrollTop: 500 },
@@ -2926,13 +3007,15 @@ describe('block stops', () => {
       source: null,
     },
     {
-      case: 'a framed message gives the second block without its frame line',
-      puts: [userText('u', frameAgentMessage('Planner', 'one\n\ntwo'))],
-      act: (list) => {
-        list.first();
-        list.move(1);
+      case: 'a block of a message holding mail gives the whole message',
+      puts: [
+        userText('u', `${mailText('fyi')}\n\n${MAIL_END_LINE}\n\none\n\ntwo`),
+      ],
+      act: (list) => list.first(),
+      source: {
+        text: `${mailText('fyi')}\n\n${MAIL_END_LINE}\n\none\n\ntwo`,
+        blockCount: 1,
       },
-      source: { text: 'two', blockCount: 1 },
     },
     {
       case: 'a pending row gives its message',
@@ -2942,11 +3025,11 @@ describe('block stops', () => {
       source: { text: 'text of q1', blockCount: 1 },
     },
     {
-      case: 'a pending framed row gives its message without its frame line',
+      case: 'a pending mail row gives its message, envelope lines included',
       puts: [userText('u', 'ask')],
-      queued: [{ ...queued('q1'), text: frameAgentMessage('Planner', 'ask') }],
+      queued: [queuedMail('q1', mailText('ask'))],
       act: () => undefined,
-      source: { text: 'ask', blockCount: 1 },
+      source: { text: mailText('ask'), blockCount: 1 },
     },
     {
       case: 'a permission card gives nothing, and leaves a range its parts',
@@ -3589,7 +3672,7 @@ describe('block stops', () => {
   });
 });
 
-describe('notices', () => {
+describe('mail', () => {
   beforeEach(() => {
     installFakeDom((name, value) => vi.stubGlobal(name, value));
     vi.stubGlobal('getComputedStyle', () => ({ scrollPaddingBottom: '0px' }));
@@ -3599,29 +3682,30 @@ describe('notices', () => {
     vi.restoreAllMocks();
   });
 
-  const RESULT = { from: 'Worker b', kind: 'result' } as const;
   // A user entry whose text is `text`, with `fields` over the rest.
   const userWith = (
     id: string,
     text: string,
     fields: Partial<Extract<ChatEntry, { kind: 'user' }>> = {},
   ): ChatEntry => ({ ...user(id), text, ...fields });
-  const noticeEntry = (
+  const mailEntry = (
     id: string,
     body: string,
     fields: Partial<Extract<ChatEntry, { kind: 'user' }>> = {},
-  ) => userWith(id, frameNotice(RESULT, body), fields);
+  ) => userWith(id, mailText(body), fields);
+  const MAIL_THEN_TEXT = `${mailText('tests pass')}\n\n${MAIL_END_LINE}\n\nship it`;
   const IMAGE = { mediaType: 'image/png', data: 'iVBORw0K' };
 
-  // A user layout recording each user entry it draws as `[from, text]`, by id.
+  // A user layout recording each user entry it draws as `[mail ids, text]`,
+  // by id.
   function recordingUsers() {
-    const drawn = new Map<string, [string | null, string]>();
+    const drawn = new Map<string, [number[], string]>();
     const shown = withUser<ChatLayout>(
       defaultLayout,
       {
         entries: {
           user(parent, input, kit) {
-            drawn.set(input.id, [input.from, input.text]);
+            drawn.set(input.id, [input.mail.map(({ id }) => id), input.text]);
             return { element: kit.el(parent, 'div', 'recorded') };
           },
         },
@@ -3644,16 +3728,16 @@ describe('notices', () => {
       expected: userText('u1', 'go'),
     },
     {
-      given: 'full row, a framed entry',
-      entry: noticeEntry('u1', 'tests pass'),
+      given: 'full row, a mail-only entry',
+      entry: mailEntry('u1', 'tests pass'),
       chatOnly: false,
-      expected: userText('u1', 'tests pass'),
+      expected: mailEntry('u1', 'tests pass'),
     },
     {
-      given: 'full row, a framed chat.sendTo message',
-      entry: noticeEntry('u1', frameAgentMessage('Planner', 'go')),
+      given: 'full row, mail then typed text',
+      entry: userText('u1', MAIL_THEN_TEXT),
       chatOnly: false,
-      expected: userText('u1', frameAgentMessage('Planner', 'go')),
+      expected: userText('u1', MAIL_THEN_TEXT),
     },
     {
       given: 'chat-only row, a plain user entry',
@@ -3662,27 +3746,27 @@ describe('notices', () => {
       expected: userText('u1', 'go'),
     },
     {
-      given: 'chat-only row, a framed entry with no images',
-      entry: noticeEntry('u1', 'tests pass'),
+      given: 'chat-only row, a mail-only entry with no images',
+      entry: mailEntry('u1', 'tests pass'),
       chatOnly: true,
       expected: null,
     },
     {
-      given: 'chat-only row, a framed entry with images',
-      entry: noticeEntry('u1', 'tests pass', { images: [IMAGE] }),
+      given: 'chat-only row, a mail-only entry with images',
+      entry: mailEntry('u1', 'tests pass', { images: [IMAGE] }),
       chatOnly: true,
       expected: userWith('u1', '', { images: [IMAGE] }),
     },
     {
-      given: "chat-only row, a noticed prefix then the user's text",
-      entry: userText('u1', `${frameNotice(RESULT, 'tests pass')}\n\nship it`),
+      given: 'chat-only row, mail then typed text',
+      entry: userText('u1', MAIL_THEN_TEXT),
       chatOnly: true,
       expected: userText('u1', 'ship it'),
     },
     {
       given:
-        'chat-only row, a framed entry as a history read at app start builds it',
-      entry: noticeEntry('history-3', 'tests pass'),
+        'chat-only row, a mail-only entry as a history read at app start builds it',
+      entry: mailEntry('history-3', 'tests pass'),
       chatOnly: true,
       expected: null,
     },
@@ -3696,8 +3780,8 @@ describe('notices', () => {
     expect(shownEntry(entry, chatOnly)).toEqual(expected);
   });
 
-  // Breaks if a turn notices alone started draws its steps, reply or end on a chat-only row.
-  it('notices_WorkerWokenTurn_DrawsNothing', () => {
+  // Breaks if a turn mail alone started draws its steps, reply or end on a chat-only row.
+  it('mail_WorkerWokenTurn_DrawsNothing', () => {
     const { list, put } = setUpList(activityShown());
     list.setChatOnly(true);
     put(userText('u0', 'hi'));
@@ -3705,7 +3789,7 @@ describe('notices', () => {
     const slotsBefore = drawnSlots(list.element).length;
 
     [
-      noticeEntry('u1', 'tests pass'),
+      mailEntry('u1', 'tests pass'),
       tool('t1'),
       assistant('done'),
       result('r1'),
@@ -3714,48 +3798,45 @@ describe('notices', () => {
     expect(drawnSlots(list.element)).toHaveLength(slotsBefore);
   });
 
-  // Breaks if an error in a worker-woken turn is hidden, or an agent's own turn a notice joins is taken back.
+  // Breaks if an error in a worker-woken turn is hidden, or an agent's own turn mail joins is taken back.
   it.each([
     {
       given: 'an error in a worker-woken turn',
       entries: [
-        noticeEntry('u1', 'tests pass'),
+        mailEntry('u1', 'tests pass'),
         notice('e1', 'error'),
         result('r1'),
       ],
       added: 1,
     },
     {
-      given: "the agent's own turn a notice joins",
+      given: "the agent's own turn mail joins",
       entries: [
         tool('t1'),
-        noticeEntry('u1', 'tests pass'),
+        mailEntry('u1', 'tests pass'),
         assistantText('a1', 'noted'),
         result('r1'),
       ],
       added: 4,
     },
-  ])(
-    'notices_WorkerWokenTurn_DrawsWhatItMust ($given)',
-    ({ entries, added }) => {
-      const { list, put } = setUpList(activityShown());
-      list.setChatOnly(true);
-      put(userText('u0', 'hi'));
-      put(result('r0'));
-      const slotsBefore = drawnSlots(list.element).length;
+  ])('mail_WorkerWokenTurn_DrawsWhatItMust ($given)', ({ entries, added }) => {
+    const { list, put } = setUpList(activityShown());
+    list.setChatOnly(true);
+    put(userText('u0', 'hi'));
+    put(result('r0'));
+    const slotsBefore = drawnSlots(list.element).length;
 
-      entries.forEach(put);
+    entries.forEach(put);
 
-      expect(drawnSlots(list.element).length - slotsBefore).toBe(added);
-    },
-  );
+    expect(drawnSlots(list.element).length - slotsBefore).toBe(added);
+  });
 
   // Breaks if a message of the user's joining a worker-woken turn leaves the manager's reply before it undrawn.
-  it('notices_UserJoinsAWorkerWokenTurn_DrawsTheTurn', () => {
+  it('mail_UserJoinsAWorkerWokenTurn_DrawsTheTurn', () => {
     const { drawn, shown } = recordingUsers();
     const { list, put } = setUpList(shown);
     list.setChatOnly(true);
-    put(noticeEntry('u1', 'tests pass'));
+    put(mailEntry('u1', 'tests pass'));
     put(assistantText('a1', 'noted'));
     const slotsBefore = drawnSlots(list.element).length;
 
@@ -3768,26 +3849,26 @@ describe('notices', () => {
     }).toEqual({ slotsBefore: 0, slotsAfter: 2, users: ['u2'] });
   });
 
-  it('notices_RestartRebuild_StaysHidden', () => {
+  it('mail_RestartRebuild_StaysHidden', () => {
     const { drawn, shown } = recordingUsers();
     const { list } = setUpList(shown);
     list.setChatOnly(true);
 
     list.rebuild([
-      noticeEntry('history-1', 'worker b is done'),
+      mailEntry('history-1', 'worker b is done'),
       assistantText('history-2', 'noted'),
-      userText('history-3', `${frameNotice(RESULT, 'tests pass')}\n\nship it`),
+      userText('history-3', MAIL_THEN_TEXT),
       assistantText('history-4', 'shipping'),
     ]);
 
-    expect([...drawn]).toEqual([['history-3', [null, 'ship it']]]);
+    expect([...drawn]).toEqual([['history-3', [[], 'ship it']]]);
     expect(drawnSlots(list.element)).toHaveLength(3);
   });
 
-  it('notices_SetChatOnlyRebuilds', () => {
+  it('mail_SetChatOnlyRebuilds', () => {
     const { list, put } = setUpList(defaultShown());
     put(userText('u1', 'hi'));
-    put(noticeEntry('u2', 'tests pass'));
+    put(mailEntry('u2', 'tests pass'));
     const counts = [drawnSlots(list.element).length];
 
     list.setChatOnly(true);
@@ -3798,12 +3879,12 @@ describe('notices', () => {
     expect(counts).toEqual([2, 1, 2]);
   });
 
-  it('notices_ReceivedOnLatestDrawn', () => {
+  it('mail_ReceivedOnLatestDrawn', () => {
     const { list, put } = setUpList(defaultShown());
     list.setChatOnly(true);
 
     put(delivered('u1', 'received'));
-    put(noticeEntry('u2', 'tests pass', { delivery: 'received' }));
+    put(mailEntry('u2', 'tests pass', { delivery: 'received' }));
 
     expect(
       drawnSlots(list.element).map(

@@ -1,11 +1,10 @@
-import {
-  type AgentStart,
-  type MessageNotice,
-  NOTICE_KINDS,
-  type SessionControl,
-  type UserMessage,
+import type {
+  AgentStart,
+  SessionControl,
+  UserMessage,
 } from '../../../contracts/agent';
 import { type Files, readIfPresent } from '../../../contracts/files';
+import type { PluginLog } from '../../../contracts/log';
 import { isJsonObject } from '../../../shared/json';
 import { type SessionTitles, TITLE_SOURCES } from '../../sessions/contract';
 import { UNRECORDED_HARNESS_ID } from './lookups';
@@ -28,8 +27,9 @@ export interface SavedSession {
   // The id of the row's last process start, which the session host knows it
   // by; null when the row never started one.
   processId: string | null;
-  // The row's queued messages not yet sent, oldest first, images and notices
-  // included. A message saved with a malformed notice reads without it.
+  // The row's queued messages not yet sent, oldest first, images included and
+  // no message carrying `mail`: the mailbox owes that again at app start. A
+  // message saved with `mail` or an old `notice` is dropped on read.
   queued: UserMessage[];
   // The messages returned to the box that the page had not placed, oldest
   // first, images included, read as `queued` is.
@@ -82,9 +82,6 @@ export interface SavedSession {
   // The plugin the row belongs to; null for a row with none, and in a file
   // written without it.
   owner: string | null;
-  // The row's delivery hold was up (`ChatSessions.hold`). A file written
-  // without it reads as false.
-  deliveryHeld: boolean;
 }
 
 // The titles of a session that has none.
@@ -116,8 +113,7 @@ type LaterSavedField =
   | 'headless'
   | 'instructions'
   | 'typed'
-  | 'owner'
-  | 'deliveryHeld';
+  | 'owner';
 
 type StoredSession = Omit<SavedSession, LaterSavedField> &
   Partial<Pick<SavedSession, LaterSavedField>>;
@@ -163,26 +159,32 @@ function isSavedMessage(value: unknown): boolean {
   );
 }
 
-function isMessageNotice(value: unknown): value is MessageNotice {
-  return (
-    isJsonObject(value) &&
-    typeof value.id === 'string' &&
-    typeof value.from === 'string' &&
-    typeof value.summary === 'string' &&
-    NOTICE_KINDS.some((kind) => kind === value.kind)
-  );
+// A message the mailbox delivered, by its `mail` or a `notice` an older build
+// saved.
+function isMailMessage(stored: UserMessage): boolean {
+  return 'mail' in stored || 'notice' in stored;
 }
 
-// A saved message as chat holds it, without a notice that is not one, and
-// `byUser` only when true.
+// A saved message as chat holds it, `byUser` only when true.
 function savedMessageOf(stored: UserMessage): UserMessage {
-  const { text, images, notice, byUser } = stored;
-  return {
-    text,
-    images,
-    ...(isMessageNotice(notice) ? { notice } : {}),
-    ...(byUser === true ? { byUser } : {}),
-  };
+  const { text, images, byUser } = stored;
+  return { text, images, ...(byUser === true ? { byUser } : {}) };
+}
+
+// The saved messages that are not mail, each as chat holds it.
+function savedMessagesOf(
+  stored: readonly UserMessage[] | undefined,
+): UserMessage[] {
+  return (stored ?? [])
+    .filter((message) => !isMailMessage(message))
+    .map(savedMessageOf);
+}
+
+// How many saved messages of `sessions` are mail.
+function mailCountOf(sessions: readonly StoredSession[]): number {
+  return sessions
+    .flatMap(({ queued, returned }) => [...(queued ?? []), ...(returned ?? [])])
+    .filter(isMailMessage).length;
 }
 
 function isOptionalId(value: unknown): boolean {
@@ -276,13 +278,13 @@ function isStoredSession(value: unknown): value is StoredSession {
     (value.headless === undefined || typeof value.headless === 'boolean') &&
     isOptionalStrings(value.instructions) &&
     isOptionalStrings(value.typed) &&
-    isOptionalId(value.owner) &&
-    (value.deliveryHeld === undefined ||
-      typeof value.deliveryHeld === 'boolean')
+    isOptionalId(value.owner)
   );
 }
 
-function parseSavedSessions(text: string): SavedSessions {
+// The snapshot `text` holds, every saved message carrying mail dropped and
+// counted in the log.
+function parseSavedSessions(text: string, log: PluginLog): SavedSessions {
   const unreadable = new Error(
     `${OPEN_SESSIONS_FILE} is not a saved-sessions snapshot`,
   );
@@ -303,8 +305,13 @@ function parseSavedSessions(text: string): SavedSessions {
   if (!hasSessions || !hasSelected) {
     throw unreadable;
   }
+  const storedSessions = sessions as StoredSession[];
+  const mailCount = mailCountOf(storedSessions);
+  if (mailCount > 0) {
+    log(`${mailCount} saved mail message(s) dropped: the mailbox owes them`);
+  }
   return {
-    sessions: (sessions as StoredSession[]).map((stored) => ({
+    sessions: storedSessions.map((stored) => ({
       hostSessionId: stored.hostSessionId,
       projectDir: stored.projectDir,
       harness: stored.harness ?? UNRECORDED_HARNESS_ID,
@@ -313,8 +320,8 @@ function parseSavedSessions(text: string): SavedSessions {
       busy: stored.busy,
       titles: stored.titles ?? NO_TITLES,
       processId: stored.processId ?? null,
-      queued: (stored.queued ?? []).map(savedMessageOf),
-      returned: (stored.returned ?? []).map(savedMessageOf),
+      queued: savedMessagesOf(stored.queued),
+      returned: savedMessagesOf(stored.returned),
       launchControls: stored.launchControls ?? {},
       launchResume: stored.launchResume ?? false,
       launchHeadless: stored.launchHeadless ?? stored.headless ?? false,
@@ -330,7 +337,6 @@ function parseSavedSessions(text: string): SavedSessions {
       instructions: stored.instructions ?? [],
       typed: stored.typed ?? [],
       owner: stored.owner ?? null,
-      deliveryHeld: stored.deliveryHeld ?? false,
     })),
     selectedHostSessionId,
   };
@@ -339,7 +345,7 @@ function parseSavedSessions(text: string): SavedSessions {
 // The sessions chat has open, in `open-sessions.json` in chat's data folder.
 // Chat holds the state and hands over whole snapshots. A file that cannot be
 // read is never overwritten: it is the user's state.
-export function createOpenSessions(data: Files): OpenSessions {
+export function createOpenSessions(data: Files, log: PluginLog): OpenSessions {
   let lastWrite: Promise<void> = Promise.resolve();
   let isUnreadable = false;
 
@@ -349,7 +355,7 @@ export function createOpenSessions(data: Files): OpenSessions {
       const snapshot =
         text === null
           ? { sessions: [], selectedHostSessionId: null }
-          : parseSavedSessions(text);
+          : parseSavedSessions(text, log);
       isUnreadable = false;
       return snapshot;
     } catch (error) {

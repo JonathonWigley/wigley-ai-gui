@@ -407,7 +407,7 @@ describe('createEntryKit', () => {
       kind: 'user',
       id: 'u1',
       at: 1000,
-      from: null,
+      mail: [],
       text: 'look',
       images: [png, jpeg, gif],
       delivery: null,

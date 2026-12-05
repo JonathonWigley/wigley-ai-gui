@@ -1,16 +1,30 @@
-// Which turns notices alone started: chat's main part tells `turnFinished`
+// Which turns mail alone started: chat's main part tells `turnFinished`
 // listeners, and its page leaves those turns out on a chat-only row.
 
 import { type ChatEntry, MAIN_AGENT_ID } from '../../contracts/agent';
-import { readNotices } from './notice-frame';
+import { type EnvelopeHeader, readEnvelopes } from '../../shared/mail-envelope';
 
-// A message holding notice blocks and no text or image besides them.
-function isNoticeOnlyMessage(entry: ChatEntry): boolean {
+// The messages a text holds, and `rest`: the text before them and after the
+// mail's end line, each trimmed, joined by a blank line, '' when both are
+// blank.
+export function readMail(text: string): {
+  mail: readonly { header: EnvelopeHeader; body: string }[];
+  rest: string;
+} {
+  const { before, mail, after } = readEnvelopes(text);
+  const rest = [before.trim(), after.trim()]
+    .filter((part) => part !== '')
+    .join('\n\n');
+  return { mail, rest };
+}
+
+// A message holding one or more envelopes, a blank `rest` and no image.
+function isMailOnlyMessage(entry: ChatEntry): boolean {
   if (entry.kind !== 'user') {
     return false;
   }
-  const { notices, rest } = readNotices(entry.text);
-  return notices.length > 0 && rest.trim() === '' && entry.images.length === 0;
+  const { mail, rest } = readMail(entry.text);
+  return mail.length > 0 && rest === '' && entry.images.length === 0;
 }
 
 function isAgentWork(entry: ChatEntry): boolean {
@@ -34,27 +48,27 @@ function harnessTurns(entries: readonly ChatEntry[]): ChatEntry[][] {
   return turns;
 }
 
-// A turn a notice started, before any work of the agent's, and that took in
-// no message but notices.
-function isNoticeOnlyTurn(turn: readonly ChatEntry[]): boolean {
+// A turn mail started, before any work of the agent's, and that took in no
+// message but mail.
+function isMailOnlyTurn(turn: readonly ChatEntry[]): boolean {
   const firstMessage = turn.findIndex((entry) => entry.kind === 'user');
   if (firstMessage === -1) {
     return false;
   }
   const agentStartedIt = turn.slice(0, firstMessage).some(isAgentWork);
   const messages = turn.filter((entry) => entry.kind === 'user');
-  return !agentStartedIt && messages.every(isNoticeOnlyMessage);
+  return !agentStartedIt && messages.every(isMailOnlyMessage);
 }
 
-// The ids of the entries a chat-only row draws nothing of: every
-// entry of a harness turn notices alone started, from its first message on,
-// but an error notice.
-export function noticeTurnEntryIds(
+// The ids of the entries a chat-only row draws nothing of: every entry of a
+// harness turn mail alone started, from its first message on, but an error
+// notice.
+export function mailTurnEntryIds(
   entries: readonly ChatEntry[],
 ): ReadonlySet<string> {
   const ids = new Set<string>();
   for (const turn of harnessTurns(entries)) {
-    if (!isNoticeOnlyTurn(turn)) {
+    if (!isMailOnlyTurn(turn)) {
       continue;
     }
     const firstMessage = turn.findIndex((entry) => entry.kind === 'user');
@@ -83,9 +97,9 @@ function turnsSince(
     : harnessTurns(entries.slice(sinceIndex + 1));
 }
 
-// Whether the turns since `sinceId` (`turnsSince`) took in notices alone:
-// every one that took in a message is a turn notices alone started, and one is.
-export function tookInNoticesOnly(
+// Whether the turns since `sinceId` (`turnsSince`) took in mail alone: every
+// one that took in a message is a turn mail alone started, and one is.
+export function tookInMailOnly(
   entries: readonly ChatEntry[],
   sinceId: string | null,
 ): boolean {
@@ -93,18 +107,18 @@ export function tookInNoticesOnly(
     turn.some((entry) => entry.kind === 'user'),
   );
   return (
-    turnsWithMessages.length > 0 && turnsWithMessages.every(isNoticeOnlyTurn)
+    turnsWithMessages.length > 0 && turnsWithMessages.every(isMailOnlyTurn)
   );
 }
 
 // The main agent's last text, trimmed, in the turns since `sinceId`
-// (`turnsSince`) that notices alone started; null when it wrote none.
-export function noticeTurnReply(
+// (`turnsSince`) that mail alone started; null when it wrote none.
+export function mailTurnReply(
   entries: readonly ChatEntry[],
   sinceId: string | null,
 ): string | null {
   const reply = turnsSince(entries, sinceId)
-    .filter(isNoticeOnlyTurn)
+    .filter(isMailOnlyTurn)
     .flat()
     .findLast(
       (entry) =>

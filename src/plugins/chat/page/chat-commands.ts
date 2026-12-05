@@ -36,7 +36,6 @@ import type {
   PermissionActions,
   SessionRef,
 } from './chat-view';
-import { readAgentFrame } from '../agent-frame';
 import { ROLE_COMMANDS } from './control-commands';
 import type { ImageViewer } from './image-viewer';
 import type { Picker } from './picker';
@@ -291,7 +290,7 @@ export function chatCommandHandlers(
     halfPageUp: inSession((session) =>
       scrollTranscript(session, 'halfPage', -1, log),
     ),
-    // A focused pending row is pulled back (a notice row stays, see
+    // A focused pending row is pulled back (a mail row stays, see
     // `pullBackQueued`); an expander in the cursor's block opens or closes
     // alone; a focused user entry with images opens the viewer on its first
     // image and toggles nothing; a focused activity line opens or closes, and
@@ -633,8 +632,8 @@ function refused(
 }
 
 // Puts messages, oldest first, back into their session's box, ahead of
-// anything typed or attached since: each text, a framed message's body without
-// its frame line, on its own line above the box's text, the oldest at the top,
+// anything typed or attached since: each text on its own line above the box's
+// text, the oldest at the top,
 // and their images in order before the attached ones. A session closed since
 // takes nothing back; whether the box took them.
 export function putBack(
@@ -646,7 +645,7 @@ export function putBack(
     return false;
   }
   const texts = messages
-    .map((message) => readAgentFrame(message.text)?.body ?? message.text)
+    .map((message) => message.text)
     .filter((text) => text !== '');
   if (texts.length > 0) {
     const typed = session.box.text();
@@ -713,8 +712,8 @@ export function fillComposer(
 
 // Asks main to take the queued message out of the session's queue; it
 // arrives back in `chat.returned`. The one gate of every route (a click,
-// Enter, the key and the named command): a row with the app's notice stays
-// queued and logs it. A row the state no longer holds is asked for anyway,
+// Enter, the key and the named command): a row carrying mail stays queued
+// and logs it. A row the state no longer holds is asked for anyway,
 // and main refuses it with a log.
 export function pullBackQueued(
   deps: Pick<ChatCommandDeps, 'channel' | 'log' | 'isStopped'>,
@@ -723,7 +722,7 @@ export function pullBackQueued(
 ) {
   const row = session.state.queued.find((queued) => queued.id === queuedId);
   if (row !== undefined && !canPullBack(row)) {
-    deps.log(`a pending notice stays queued in ${session.name}`);
+    deps.log(`pending mail stays queued in ${session.name}`);
     return;
   }
   void deps.channel

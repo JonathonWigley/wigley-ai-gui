@@ -26,7 +26,6 @@ import {
   createFakeAgentHarness,
   isFakeAgentHarness,
 } from '../../../shared/fake-agent-harness';
-import { firstLine } from '../../../shared/first-line';
 import {
   listedHarnesses,
   registeredProfiles,
@@ -39,11 +38,6 @@ import {
   sessionsMainKey,
   sessionsSelectionSlot,
 } from '../../sessions/contract';
-import {
-  escapedSenderName,
-  frameAgentMessage,
-  senderDisplayName,
-} from '../agent-frame';
 import {
   type ChatChannel,
   chatCommandsSlot,
@@ -75,6 +69,7 @@ import { createPoolProviders, projectOf, readProjects } from './projects';
 import { createRecentFolders } from './recent-folders';
 import { createRoleCatalog } from './roles';
 import { chatSelfTestScript, RETURN_FIXTURE_IDENTITY } from './selftest-script';
+import { escapedSenderName, senderDisplayName } from './sender-name';
 import {
   SET_HEADLESS_OFFLINE,
   SET_HEADLESS_TOOL,
@@ -104,10 +99,6 @@ const SESSION_TITLE_INSTRUCTION =
 // Under the relay's hold on connects, so a relay hello never opens an unowned
 // row while chat waits on the host.
 const SESSION_HOST_LIST_WAIT_MS = 3_000;
-
-// The most code points of an agent's `chat.sendTo` text its notice's summary
-// quotes.
-const SEND_TO_SUMMARY_MAX = 200;
 
 // The host's processes, or null after logging when the list rejects or outlasts
 // its wait.
@@ -359,9 +350,7 @@ export function createHarnessFollower(
 // merged with the harness's, signs profiles in and out (cancelling a running
 // sign-in when the page loads again or the part is disposed), registers its
 // chat layouts, opens the layout preview's sample session (held apart from
-// chat's sessions, with no process), offers a drive run its fixtures, runs
-// `chat.sendTo`, which sends to a session it holds, framed and with a notice
-// when an agent asks,
+// chat's sessions, with no process), offers a drive run its fixtures,
 // and exports to other plugins a background launch, a send, clear, active time,
 // headless, unattended and sender-name reads on the sessions it holds, the agent
 // that made a tool call in one of them, a close of every session in a folder or
@@ -427,7 +416,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       send: (message, data) => api.channel.send(message, data),
       log: services.log,
     });
-    const saved = createOpenSessions(api.data);
+    const saved = createOpenSessions(api.data, services.log);
     const slots = createChatSlots({
       session: api.state.publish(chatSessionSlot),
       entries: api.state.publish(chatEntriesSlot),
@@ -519,8 +508,8 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       chat.setArchived(hostSessionId, archived),
     );
     api.channel.handle('resume', (request) => chat.resume(request));
-    // The page sends the row's box, which a delivery hold lets pass; once chat
-    // takes a send the user's own key or click started, `userTyped` keeps it.
+    // The page sends the row's box as the user's own words; once chat takes a
+    // send the user's own key or click started, `userTyped` keeps it.
     api.channel.handle('send', async (sessionId, message, startedByUser) => {
       if (!ignoredInPreview('send', sessionId)) {
         await chat.send(sessionId, { ...message, byUser: true });
@@ -737,19 +726,16 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         throw new Error(`chat is stopped; ${call} refused`);
       }
     };
-    const senderDisplayNameOf = (sessionId: string) => {
+    const senderName = (sessionId: string) => {
       const titles = sessions.titles(sessionId);
-      return senderDisplayName(
-        titles === null ? null : editableTitle(titles),
-        sessions.label(sessionId),
-        sessionId,
+      return escapedSenderName(
+        senderDisplayName(
+          titles === null ? null : editableTitle(titles),
+          sessions.label(sessionId),
+          sessionId,
+        ),
       );
     };
-    const senderName = (sessionId: string) =>
-      escapedSenderName(senderDisplayNameOf(sessionId));
-    // An agent's `chat.sendTo` runs so far, so two in one millisecond keep two
-    // notice ids.
-    let callerSendCount = 0;
     const exports = (consumer: Registrations): ChatMainExports => ({
       launch: (request) => chat.launch(request),
       prepareLaunch: (request, env) => chat.prepareLaunch(request, env),
@@ -789,11 +775,6 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         requireHeld(sessionId);
         return chat.sendForReview(sessionId, message);
       },
-      hold: (sessionId) => {
-        requireHeld(sessionId);
-        chat.hold(sessionId);
-      },
-      release: (sessionId) => chat.release(sessionId),
       userTyped: (sessionId) => chat.userTyped(sessionId),
       pickControl: (sessionId, controlId, value) =>
         chat.pickControl(sessionId, controlId, value),
@@ -841,9 +822,6 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       addSendGate: (gate) => consumer.track(chat.addSendGate(gate)),
       addSendPrefix: (read) => consumer.track(chat.addSendPrefix(read)),
       addChatOnly: (read) => consumer.track(chat.addChatOnly(read)),
-      oweNotice: (sessionId, notice) => chat.oweNotice(sessionId, notice),
-      takeInNotice: (sessionId, noticeId) =>
-        chat.takeInNotice(sessionId, noticeId),
       addIdleCompactThreshold: (read) =>
         consumer.track(chat.addIdleCompactThreshold(read)),
       compact: (sessionId, reason) => chat.compact(sessionId, reason),
@@ -872,40 +850,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       },
     });
     return {
-      commands: {
-        // Sends as chat's own send does, so it queues behind a running turn;
-        // an agent's run opens the text with the frame line naming its
-        // session and carries a `note` notice from it, and waits on a held
-        // row as the `send` export's message does. It never runs an app
-        // slash command.
-        sendTo: async ({ arg, callerSessionId }) => {
-          const { sessionId, text } = arg;
-          if (text.trim() === '') {
-            throw new Error('chat.sendTo: no text');
-          }
-          if (sessionId === callerSessionId) {
-            throw new Error('chat.sendTo: a session cannot send to itself');
-          }
-          if (!holds(sessionId)) {
-            throw new Error(`chat.sendTo: no chat session ${sessionId}`);
-          }
-          if (callerSessionId === undefined) {
-            await chat.send(sessionId, { text, images: [], byUser: true });
-            return;
-          }
-          const from = senderDisplayNameOf(callerSessionId);
-          await chat.send(sessionId, {
-            text: frameAgentMessage(escapedSenderName(from), text),
-            images: [],
-            notice: {
-              id: `sendTo:${callerSessionId}:${services.clock.now()}:${callerSendCount++}`,
-              from,
-              kind: 'note',
-              summary: firstLine(text, SEND_TO_SUMMARY_MAX),
-            },
-          });
-        },
-      },
+      commands: {},
       exports,
       // A step that throws skips none of the rest; the end waits resolve
       // whatever throws, and the quit awaits the final save before a step's

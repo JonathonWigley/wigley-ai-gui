@@ -25,10 +25,10 @@ export function applyEntry(
   return { entries: replaced, added: false };
 }
 
-// Whether the user may pull a pending message back: not one with a notice,
-// which is the app's and which main keeps queued.
+// Whether the user may pull a pending message back: not one carrying mail,
+// which is the mailbox's and which main keeps queued.
 export function canPullBack(message: QueuedMessage): boolean {
-  return message.notice === undefined;
+  return message.mail === undefined;
 }
 
 // The first unanswered permission entry, in list order.

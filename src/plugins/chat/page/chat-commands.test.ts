@@ -24,7 +24,6 @@ import {
   chatToggleSectionCommand,
   type SlashCommandContext,
 } from '../contract';
-import { frameAgentMessage } from '../agent-frame';
 import { chatManifest } from '../manifest';
 import { createAttachments } from './attachments';
 import type { CloseConfirm, ReasonBox } from './chat-dialogs';
@@ -150,7 +149,6 @@ function session(
     headless: false,
     userStopped: false,
     chatOnly: false,
-    held: null,
     ...stateFields,
   };
   const entries = {
@@ -598,41 +596,50 @@ describe('chat commands', () => {
     expect(run.logs).toEqual(['expanded activity line']);
   });
 
+  const MAIL_NOTE = {
+    id: 7,
+    from: 'Worker b',
+    kind: 'note',
+    subject: 's',
+    copy: false,
+    event: false,
+  };
+
   // Breaks if Enter or the named command stops pulling a pending row back, or
-  // pulls back a row with the app's notice, which main keeps queued:
+  // pulls back a row carrying mail, which main keeps queued:
   // `pullBackQueued` is the one gate of both routes.
   it.each([
     {
       case: 'Enter on a plain row pulls back',
       route: 'toggleEntry',
-      notice: undefined,
+      mail: undefined,
       invoked: [['pullBack', 'row-1', 'q-2']],
       logs: ['pulling back a pending message in app'],
     },
     {
-      case: 'Enter on a notice row stays',
+      case: 'Enter on a mail row stays',
       route: 'toggleEntry',
-      notice: { id: 'n-1', from: 'Worker b', kind: 'result', summary: 's' },
+      mail: [MAIL_NOTE],
       invoked: [],
-      logs: ['a pending notice stays queued in app'],
+      logs: ['pending mail stays queued in app'],
     },
     {
-      case: 'pullBackMessage on a notice row stays',
+      case: 'pullBackMessage on a mail row stays',
       route: 'pullBackMessage',
-      notice: { id: 'n-1', from: 'Worker b', kind: 'result', summary: 's' },
+      mail: [MAIL_NOTE],
       invoked: [],
-      logs: ['a pending notice stays queued in app'],
+      logs: ['pending mail stays queued in app'],
     },
   ] as const)(
     'toggleEntry_pendingRow ($case)',
-    ({ route, notice, invoked, logs }) => {
+    ({ route, mail, invoked, logs }) => {
       const message = {
         id: 'q-2',
         text: 'later',
         images: [],
         sentEntryId: null,
         holdReason: null,
-        ...(notice === undefined ? {} : { notice }),
+        ...(mail === undefined ? {} : { mail }),
       };
       const entries = focusedOnStop({ kind: 'queued', message });
       const shown = session(true);
@@ -1631,18 +1638,6 @@ describe('chat commands', () => {
       ['send', 'row-1', { text: '', images: [png] }, true],
     ]);
     expect(run.marked).toEqual(['row-1']);
-  });
-
-  it('putBack_FramedMessage_BoxHoldsTheBodyOnly', () => {
-    const message = box('');
-    const shown = Object.assign(session(true), { box: message });
-    const tabs = { session: () => shown } as unknown as ChatTabs;
-
-    putBack({ tabs }, shown, [
-      { text: frameAgentMessage('Planner', 'go'), images: [] },
-    ]);
-
-    expect(message.held.text).toBe('go');
   });
 
   it('putBack_TwoReturnedOverADraft_OldestOnTopImagesAheadOfAttached', () => {

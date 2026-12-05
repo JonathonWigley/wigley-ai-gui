@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { MessageNotice, UserMessage } from '../contracts/agent';
+import type { UserMessage } from '../contracts/agent';
 import type { PresenterRoute } from '../contracts/presenter-route';
 import { fakeDependency } from '../shared/plugin-part-harness.test-support';
 import {
@@ -31,12 +31,10 @@ import {
 // true, whether or not a turn takes it in; `sendIntoTurn` resolves `intoTurn`,
 // false by default, as a declined send does; `sendForReview` settles as
 // `reviewTurn` does, by default resolving turn 1; `profileOf` answers each
-// session's profile, none by default; `notices` gains each of those sends'
-// notice, in `sent` order; `byUser` gains whether each of those sends is
-// marked the user's, in `sent` order.
+// session's profile, none by default; `byUser` gains whether each of those
+// sends is marked the user's, in `sent` order.
 export interface FakeChatSends {
   sent?: { sessionId: string; text: string; into: boolean }[];
-  notices?: { sessionId: string; notice: MessageNotice | undefined }[];
   byUser?: boolean[];
   intoTurn?: boolean;
   reviewTurn?: (
@@ -55,7 +53,6 @@ export function fakeChat(
   const sent = sends.sent ?? [];
   const record = (sessionId: string, message: UserMessage, into: boolean) => {
     sent.push({ sessionId, text: message.text, into });
-    sends.notices?.push({ sessionId, notice: message.notice });
     sends.byUser?.push(message.byUser === true);
   };
   return fakeDependency(
@@ -177,7 +174,6 @@ export function chatRow(sessionId: string, running: boolean): ChatSessionInfo {
     headless: false,
     userStopped: false,
     chatOnly: false,
-    held: null,
   };
 }
 

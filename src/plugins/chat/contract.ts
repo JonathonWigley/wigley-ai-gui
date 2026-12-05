@@ -6,7 +6,7 @@ import type {
   ChatEntry,
   ChatImage,
   CompactionTrigger,
-  MessageNotice,
+  MailNote,
   PlanRowUpdate,
   ProcessActivity,
   SessionControl,
@@ -293,20 +293,15 @@ export interface SendGateVerdict {
 // the write go on.
 export type SendGate = (input: SendGateInput) => SendGateVerdict | null;
 
-// A text owed with a notice, written as `frameNotice(notice, text)`.
-export interface NoticedText {
-  notice: MessageNotice;
-  text: string;
-}
-
-// Text a plugin owes a row's next turn, which leads the message that starts it:
-// `text` when not '', then each `noticed` item framed, joined by a blank line;
-// a prefix with neither counts as none. Chat calls `delivered` once the write
-// carrying them returns, and `returned` when that message comes back to the
-// box untaken; until `delivered`, the owner still owes them.
+// Text a plugin owes a row's next turn, which leads the message that starts
+// it; a prefix whose `text` is '' counts as none. With `mail`, `text` holds the
+// envelope lines and bodies the mailbox wrote, and its ids join the message's
+// in `mailTakenIn` and `mailReturned`. Chat calls exactly one of `delivered`,
+// once the agent took in the message it led, and `returned`, once that message
+// left chat untaken or its write failed.
 export interface SendPrefix {
   text: string;
-  noticed?: readonly NoticedText[];
+  mail?: readonly MailNote[];
   delivered(): void;
   returned?(): void;
 }
@@ -399,21 +394,10 @@ export interface ChatSessionInfo {
   // row restored at app start included. Not saved.
   userStopped: boolean;
   // Some `addChatOnly` reader still registered says the row is chat-only: its
-  // page draws no notice block and nothing of a harness turn notices alone
-  // started (`notice-turns.ts`), such a turn's end marks nothing, and its
-  // composer is the attachments and the box alone. Not saved.
+  // page draws no mail row and nothing of a harness turn mail alone started
+  // (`mail-turns.ts`), such a turn's end marks nothing, and its composer is the
+  // attachments and the box alone. Not saved.
   chatOnly: boolean;
-  // The queued messages waiting on the row's delivery hold
-  // (`ChatMainExports.hold`), oldest first; [] while held with none waiting,
-  // null while no hold is up. Read from the queue, which is saved with the
-  // hold.
-  held: readonly HeldMessage[] | null;
-}
-
-// A message waiting on a held row: its notice's summary, else the first line
-// of its text cut to 60 characters.
-export interface HeldMessage {
-  summary: string;
 }
 
 // What the slots add up to for one session.
@@ -422,9 +406,9 @@ export interface ChatSessionState extends ChatSessionInfo {
   controls: SessionControl[];
   // The session's slash commands and skills; [] until the harness reports them.
   commands: AgentCommand[];
-  // The messages waiting for the running turn to end or on the row's delivery
-  // hold, the held row waiting on its compaction and the rows behind it, and
-  // those sent now not yet taken in, oldest first; [] while nothing waits.
+  // The messages waiting for the running turn to end, the held row waiting on
+  // its compaction and the rows behind it, and those sent now not yet taken
+  // in, oldest first; [] while nothing waits.
   queued: QueuedMessage[];
   // The messages returned to the box that the page has not placed yet, oldest
   // first; a page mounting the session's tab puts them in its box.
@@ -555,10 +539,10 @@ export interface ChatChannel extends ChannelShape {
     // queues nothing. The same goes while a compaction runs or a hold is up. An
     // idle send can be held by a send gate: it shows in `chat.queued` as the held
     // row, and the session compacts first. A written message the agent never
-    // takes in comes back in `chat.returned`, or to the front of the queue when
-    // it carries a notice. One written before a relaunch or a re-attach comes
-    // back with each notice block unwrapped, and not at all when it holds only
-    // notice blocks. `startedByUser`: the user's own key or click started the
+    // takes in comes back in `chat.returned`, and not at all when it carries
+    // `mail`. One written before a relaunch or a re-attach comes back without
+    // its envelopes, and not at all when it holds only mail. `startedByUser`:
+    // the user's own key or click started the
     // send, not an agent's run of the page command; only such a send that
     // resolves goes into `userTyped`.
     send(
@@ -587,12 +571,13 @@ export interface ChatChannel extends ChannelShape {
     // is not the running sign-in.
     cancelLogIn(id: number): void;
     logOut(profile: string): Promise<void>;
-    // Returns every queued message not sent now and carrying no notice, into
-    // `chat.returned`, then interrupts the running turn; messages sent now and
-    // those with a notice stay queued, and neither the idle the interrupt
-    // causes nor a compaction's end writes them: they go out with the next send,
-    // or at the idle ending a later stretch in which the agent ran a turn (one
-    // that ran only an app compaction does not count). While a hold is up it
+    // Takes every queued message not sent now out of the queue, into
+    // `chat.returned` unless it carries `mail` (`mailReturned`), then
+    // interrupts the running turn; messages sent now stay queued. Neither the
+    // idle the interrupt causes nor a compaction's end writes a message queued
+    // after: it goes out with the next send, or at the idle ending a later
+    // stretch in which the agent ran a turn (one that ran only an app
+    // compaction does not count). While a hold is up it
     // skips the compaction and returns nothing: the held row is written when
     // the compaction ends, then the rows behind it.
     interrupt(sessionId: string): void;
@@ -601,8 +586,8 @@ export interface ChatChannel extends ChannelShape {
     // `Conversation cleared` notice in
     // `chat.entries`, the active time returns to 0 in `chat.session`, and
     // every message written but not taken in, then every queued message,
-    // goes into `chat.returned`, one with a notice to the front of the queue
-    // and one a `sendForReview` call followed nowhere. Rejects when the fresh
+    // goes into `chat.returned`, and one with `mail` or one a `sendForReview`
+    // call followed nowhere. Rejects when the fresh
     // process cannot start, leaving the row resting.
     clear(sessionId: string): Promise<void>;
     // Writes the row's headless flag into `chat.session` and saves it; a
@@ -610,7 +595,7 @@ export interface ChatChannel extends ChannelShape {
     setHeadless(sessionId: string, headless: boolean): void;
     // Takes the queued message out of the queue, into `chat.returned`; does
     // nothing for one already written to the agent or sent now, or for one
-    // carrying a notice, the app's text. On the held row the compaction goes
+    // carrying `mail`. On the held row the compaction goes
     // on, and the rows behind wait for its end.
     pullBack(sessionId: string, queuedId: string): void;
     // The page put these messages from `chat.returned` into the session's box, so
@@ -755,24 +740,28 @@ export type HistoryLoad =
 // row's turns in this app run from 1, each crossing of a process counted once:
 // a replay counts only its crossings past those already counted for that
 // process, and `turnFinished` carries the number of the turn it ends; a working stretch with no idle between harness turns is one turn.
-// `turnFinished`'s `noticesOnly` is true when every harness turn since the
-// row's last turn end that took in a message is one notices alone started, and
-// one is (`notice-turns.ts`): no message of the user's or another sender's text.
-// `noticeTurnReply` is the main agent's last text in those of the turns that
-// notices alone started, trimmed, or null: what a chat-only row drew
-// nothing of, though the turns since that end mixed in another message.
+// `turnFinished`'s `mailOnly` is true when every harness turn since the row's
+// last turn end that took in a message is one mail alone started, and one is
+// (`mail-turns.ts`): no message of the user's or another sender's text.
+// `mailTurnReply` is the main agent's last text in those of the turns that
+// mail alone started, trimmed, or null: what a chat-only row drew nothing of,
+// though the turns since that end mixed in another message.
 // `agentEvent`'s `turnStarted` and `turnEnded` report the harness stream
 // instead, replays included. A listener reading `chatSessionSlot` finds the new
 // `activity` and a current `activeTime`. `turnFinished`'s `stopped` is true
 // when the user's interrupt stopped the running turn that ended idle; false for
 // every other end, `rested` included.
-// `noticeSent`: once per row and notice id in the app run, at the first `send`,
-// `sendIntoTurn` or `sendForReview` call carrying it, its `oweNotice`, or a
-// send prefix delivering it unowed.
-// `noticeTakenIn`: once per row and notice id, after its `noticeSent`, when
-// the agent took it in: a turn-starting write carrying it returned, a write
-// into a running turn was confirmed, a send prefix holding it was delivered,
-// or `takeInNotice` named it. A queued message's notice waits for its write.
+// `mailTakenIn`: once per message carrying `mail`, or led by a send prefix
+// with `mail`, with every id of both, when the agent took it in. `turn` is
+// the one `sendForReview` resolves with: the running turn's when its entry
+// arrives with a delivery or `sendIntoTurn` resolves true, else the next turn
+// to start.
+// `mailReturned`: once per such message chat accepted (queued, written, or led
+// by a prefix) that then left chat untaken: the agent dropped it or never sent
+// it to the model, its process ended, the row cleared or closed, an interrupt
+// took it out of the queue, or a prefix's `returned` ran. Chat then holds it
+// nowhere, neither queue nor box. A `sendIntoTurn` that resolved false, or a
+// `send` that rejected, fires neither.
 export interface ChatMainEvents extends EventShape {
   agentEvent: ChatAgentEvent;
   planUsage: { profileDir: string | null; update: PlanRowUpdate };
@@ -823,11 +812,11 @@ export interface ChatMainEvents extends EventShape {
     how: 'idle' | 'rested';
     turn: number;
     stopped: boolean;
-    noticesOnly: boolean;
-    noticeTurnReply: string | null;
+    mailOnly: boolean;
+    mailTurnReply: string | null;
   };
-  noticeSent: { sessionId: string; notice: MessageNotice };
-  noticeTakenIn: { sessionId: string; noticeId: string };
+  mailTakenIn: { sessionId: string; ids: readonly number[]; turn: number };
+  mailReturned: { sessionId: string; ids: readonly number[] };
 }
 
 // The main part's exports.
@@ -899,7 +888,7 @@ export interface ChatMainExports {
   // Whether a session chat owns is unattended (launched with `unattended`
   // true); false for any other session id.
   isUnattended(sessionId: string): boolean;
-  // The name a frame line from this session's agent gives it, by
+  // The name a session goes by in a quoted line another plugin writes, by
   // `senderDisplayName`, escaped: its title as a rename starts from, else its
   // side-bar label, else its id.
   senderName(sessionId: string): string;
@@ -928,9 +917,8 @@ export interface ChatMainExports {
   // stops holding while the call waits, and once chat stops.
   loadHistory(sessionId: string): Promise<HistoryLoad>;
   // Sends as the composer does: queued while the session's turn or compaction
-  // runs, and an idle send can be held by a send gate. While the row is held
-  // (`hold`) a message not marked `byUser` queues, even at idle, and the call
-  // resolves at once.
+  // runs, and an idle send can be held by a send gate. A message with `mail`
+  // is written as is, and reported in `mailTakenIn` or `mailReturned`.
   // Rejects for a session chat does not hold, the layout preview included.
   send(sessionId: string, message: UserMessage): Promise<void>;
   // While the session's turn runs, writes `message` to the agent at once, so
@@ -938,11 +926,10 @@ export interface ChatMainExports {
   // agent's next step; it shows in `chat.queued` until the agent takes it in.
   // Resolves true once the agent confirms it queued or took in the message,
   // false once it drops it, its process ends, or its harness reports no
-  // lifecycle to confirm it. With no turn running, while a compaction runs or a
-  // hold is up, while the row is held (`hold`) and the message is not marked
-  // `byUser` (its notice is still reported sent), or when the write fails
-  // (logged), it writes and queues nothing and resolves false: chat never writes
-  // the message late. A line the agent
+  // lifecycle to confirm it; a message with `mail` that resolves true fires
+  // `mailTakenIn`. With no turn running, while a compaction runs or a hold is
+  // up, or when the write fails (logged), it writes and queues nothing and
+  // resolves false: chat never writes the message late. A line the agent
   // already holds may still fold into the turn after a caller's timeout, or run
   // as a turn of its own after an interrupt. Rejects for a session chat does
   // not hold at the call; resolves false for one that closes while the call
@@ -958,35 +945,13 @@ export interface ChatMainExports {
   // its process ended or its row cleared comes back nowhere, neither queue nor
   // box: the user holds the round. `send`'s refusals reject, and so does a
   // session chat does not hold at the call; one that closes while the call
-  // waits on its attach resolves null. While the row is held (`hold`) a
-  // message not marked `byUser` queues as `send` does, and the call settles
-  // once it is taken in after `release`, or null as a queued review does.
+  // waits on its attach resolves null. A message with `mail` fires
+  // `mailTakenIn` with the turn it resolves with, or `mailReturned` when it
+  // resolves null after chat accepted it.
   sendForReview(
     sessionId: string,
     message: UserMessage,
   ): Promise<number | null>;
-  // Holds what other plugins send the row until `release`: a flag on the row
-  // that keeps every queued message not marked `byUser` from being written.
-  // `send` and `sendForReview` queue such a message even at idle or on a
-  // resting row, and `sendIntoTurn` resolves false. Rows queued before the
-  // hold and rows the agent drops while it is up wait too; the send gate's
-  // held row keeps its own rules. A `byUser` message (the page's sends are
-  // marked so) is written at once, ahead of the waiting ones. No send prefix
-  // leads a message to the held row, and `ChatSessionInfo.held` lists the
-  // waiting messages. The flag is saved with the row and its queue, so an app
-  // quit keeps both; a `/clear` or a process end keeps the hold and applies
-  // the queue's own rules: each waiting `sendForReview` resolves null, a notice
-  // message stays queued and a plain one returns to the box. The row's close
-  // ends the hold. A row already held changes nothing. Throws for a session
-  // chat does not hold.
-  hold(sessionId: string): void;
-  // Ends the row's hold and resolves with how many messages were waiting. The
-  // queue then writes them oldest first, one per idle: at once when the row is
-  // idle (a resting row's process starts first, and the call resolves after
-  // that first write), else from the running turn's end, so a release inside
-  // the row's own turn does not wait on it. Resolves null, doing nothing, for
-  // a row not held.
-  release(sessionId: string): Promise<number | null>;
   // The messages the user sent from the row's composer by their own key or
   // click, oldest first, the newest USER_TYPED_LIMIT kept and saved with the
   // row, those before a `/clear` included; [] for a row chat does not hold. A
@@ -1044,28 +1009,23 @@ export interface ChatMainExports {
   addSendGate(gate: SendGate): Disposable;
   // Asked in registration order at each write that starts a row's turn: an idle
   // send once its gates let it through, the next queued message at a turn's
-  // end, a held row's release. The kept texts, joined by a blank line, lead the
-  // message, after an agent frame line; slash text asks no reader. Writes into
-  // a running turn and a launch's first message ask none. A turn that starts
-  // with no write since the row went idle gets the texts by `sendIntoTurn`
-  // alone. A reader that throws is logged and counts as null. Disposing the
-  // handle removes only this reader.
+  // end, a held row's release. The kept prefixes lead the message, a blank line
+  // between parts: the texts of those without `mail`, then the texts of those
+  // with it, then, when message text that is not mail follows, MAIL_END_LINE,
+  // then the message; slash text asks no reader. Writes into a running turn
+  // and a launch's first message ask none. A turn that starts with no write
+  // since the row went idle gets the texts by `sendIntoTurn` alone. A reader
+  // that throws is logged and counts as null. Disposing the handle removes
+  // only this reader.
   addSendPrefix(
     read: (row: { rowId: string }) => SendPrefix | null,
   ): Disposable;
-  // A row is chat-only (`ChatSessionInfo.chatOnly`: no notices, a bare
+  // A row is chat-only (`ChatSessionInfo.chatOnly`: no mail rows, a bare
   // composer) while any reader still registered returns true for it. Chat asks
   // at the row's open, at each registration, at a handle's `changed()` and at
   // its `dispose`; `changed()` after `dispose` does nothing. A reader that
   // throws is logged and counts as false.
   addChatOnly(read: (row: { rowId: string }) => boolean): ChatOnlyHandle;
-  // Tells chat the sender owes the row `notice` through a send prefix:
-  // `noticeSent` fires now. Logs and does nothing for a session chat does not
-  // hold.
-  oweNotice(sessionId: string, notice: MessageNotice): void;
-  // The agent took in a sent notice some other way: `noticeTakenIn` fires,
-  // once. Does nothing for a notice the row has not sent or already took in.
-  takeInNotice(sessionId: string, noticeId: string): void;
   // At each process start chat asks the newest reader still registered for the
   // context size above which the harness may compact the idle session on its
   // own; with none, or when it throws (logged), the harness keeps its default. A
@@ -1459,11 +1419,3 @@ export const chatMoveFocusCommand: CommandKey<
   { sessionId: string; stopId: string },
   'chat.moveFocus'
 > = { id: 'chat.moveFocus' };
-
-// Sends `text` to the chat session `sessionId`, framed as the calling agent's
-// message when an agent runs it; the one command that names its target
-// session in its argument.
-export const chatSendToCommand: CommandKey<
-  { sessionId: string; text: string },
-  'chat.sendTo'
-> = { id: 'chat.sendTo' };

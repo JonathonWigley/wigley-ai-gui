@@ -133,7 +133,6 @@ function stateOf(
     headless: false,
     userStopped: false,
     chatOnly: false,
-    held: null,
     compaction: null,
     ...overrides,
   };

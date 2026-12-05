@@ -51,7 +51,6 @@ function restingInfo(sessionId: string): ChatSessionInfo {
     headless: false,
     userStopped: false,
     chatOnly: false,
-    held: null,
   };
 }
 

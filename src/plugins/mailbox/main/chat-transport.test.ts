@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { UserMessage } from '../../../contracts/agent';
+import type { MailNote, UserMessage } from '../../../contracts/agent';
 import type { ChatSessionInfo, SendPrefix } from '../../chat/contract';
 import type { LeadBatch, MailKind, OwedMail, Sender } from '../contract';
 import { createChatTransport } from './chat-transport';
@@ -11,9 +11,26 @@ type ChatState = Pick<ChatSessionInfo, 'activity' | 'running' | 'userStopped'>;
 
 const IDLE: ChatState = { activity: 'idle', running: true, userStopped: false };
 
+const ANN: Sender = { agent: { rowId: 'row-a', agentId: null, title: 'Ann' } };
+const BEN: Sender = { agent: { rowId: 'row-b', agentId: null, title: 'Ben' } };
+
+function note(
+  id: number,
+  from: string,
+  kind: string,
+  subject: string,
+): MailNote {
+  return { id, from, kind, subject, copy: false, event: false };
+}
+
 function owed(
   id: number,
-  fields: { kind?: MailKind; from?: Sender; body?: string } = {},
+  fields: {
+    kind?: MailKind;
+    from?: Sender;
+    body?: string;
+    copy?: boolean;
+  } = {},
 ): OwedMail {
   const body = fields.body ?? `subject ${id}`;
   return {
@@ -34,7 +51,7 @@ function owed(
             }
           : null,
     }),
-    copy: false,
+    copy: fields.copy ?? false,
     forwarded: null,
   };
 }
@@ -76,11 +93,11 @@ function startTransport(state: ChatState | undefined = IDLE) {
   return { fake, transport, sendIntoTurn, sendForReview };
 }
 
-// The notice of the one write `deliver` makes for `batch`.
-async function noticeOf(batch: readonly OwedMail[]) {
+// The message of the one write `deliver` makes for `batch`.
+async function writtenFor(batch: readonly OwedMail[]): Promise<UserMessage> {
   const { transport, sendIntoTurn } = startTransport();
   await transport.deliver(ROW, batch, 'into-turn');
-  return sendIntoTurn.mock.calls[0][1].notice;
+  return sendIntoTurn.mock.calls[0][1];
 }
 
 function leadBatch(mail: readonly OwedMail[]) {
@@ -187,9 +204,7 @@ describe('createChatTransport', () => {
       expect(outcome).toEqual(expected);
       expect(called).toHaveBeenCalledWith(
         ROW,
-        expect.objectContaining({
-          notice: expect.objectContaining({ id: 'mailbox:1' }),
-        }),
+        expect.objectContaining({ mail: [expect.objectContaining({ id: 1 })] }),
       );
     },
   );
@@ -215,7 +230,8 @@ describe('createChatTransport', () => {
       }
       fake.turnStarted(ROW, 5);
 
-      expect(prefix?.noticed?.[0].notice.id).toBe('mailbox:1');
+      expect(prefix?.mail?.map(({ id }) => id)).toEqual([1]);
+      expect(prefix?.text).toContain('subject 1');
       expect(batch.taken.mock.calls).toEqual([[4]]);
       expect(batch.returned).not.toHaveBeenCalled();
     },
@@ -234,39 +250,49 @@ describe('createChatTransport', () => {
     expect(read).not.toHaveBeenCalled();
   });
 
-  it.each<{ kind: MailKind; expected: string }>([
-    { kind: 'question', expected: 'question' },
-    { kind: 'worker-stopped', expected: 'stopped' },
-    { kind: 'answer', expected: 'note' },
-  ])(
-    "names a batch led by a $kind as kind '$expected'",
-    async ({ kind, expected }) => {
-      const ann: Sender = {
-        agent: { rowId: 'row-a', agentId: null, title: 'Ann' },
-      };
-
-      const notice = await noticeOf([
-        owed(5, { kind, from: ann, body: 'First' }),
-        owed(6, { from: ann, body: 'Second' }),
-      ]);
-
-      expect(notice).toEqual({
-        id: 'mailbox:5,6',
-        from: 'Ann',
-        kind: expected,
-        summary: 'First · Second',
-      });
+  // Breaks if a note's sender, kind, copy or event is mapped wrongly, or items are merged or reordered.
+  it.each<{ batch: string; mail: OwedMail[]; expected: MailNote[] }>([
+    {
+      batch: "an agent's item",
+      mail: [owed(5, { kind: 'question', from: ANN, body: 'First' })],
+      expected: [note(5, 'Ann', 'question', 'First')],
     },
-  );
+    {
+      batch: 'a copy',
+      mail: [owed(5, { from: ANN, body: 'First', copy: true })],
+      expected: [{ ...note(5, 'Ann', 'note', 'First'), copy: true }],
+    },
+    {
+      batch: 'an app event',
+      mail: [
+        owed(7, {
+          kind: 'worker-stopped',
+          from: { app: 'managers' },
+          body: 'Stopped',
+        }),
+      ],
+      expected: [
+        {
+          ...note(7, 'app:managers', 'worker-stopped', 'Stopped'),
+          event: true,
+        },
+      ],
+    },
+    {
+      batch: 'two items',
+      mail: [
+        owed(6, { from: ANN, body: 'Second' }),
+        owed(2, { kind: 'answer', from: BEN, body: 'Other' }),
+      ],
+      expected: [
+        note(6, 'Ann', 'note', 'Second'),
+        note(2, 'Ben', 'answer', 'Other'),
+      ],
+    },
+  ])('writes the mail notes of $batch', async ({ mail, expected }) => {
+    const written = await writtenFor(mail);
 
-  it('names a batch of two senders as several', async () => {
-    const notice = await noticeOf([
-      owed(1, { from: { app: 'managers' } }),
-      owed(2, {
-        from: { agent: { rowId: 'row-a', agentId: null, title: 'Ann' } },
-      }),
-    ]);
-
-    expect(notice?.from).toBe('several');
+    expect(written.mail).toEqual(expected);
+    expect(written).not.toHaveProperty('notice');
   });
 });

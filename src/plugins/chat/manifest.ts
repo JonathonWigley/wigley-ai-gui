@@ -45,12 +45,6 @@ export const chatManifest = definePlugin({
       runsIn: 'page',
       targets: true,
     },
-    sendTo: {
-      label: "send a message to another session, framed as its agent's",
-      group: 'chat',
-      runsIn: 'main',
-      arg: { sessionId: 'string', text: 'string' },
-    },
     removeImage: {
       label: 'remove the last attached image',
       group: 'box',

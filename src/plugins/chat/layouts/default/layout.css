@@ -1,4 +1,4 @@
-/* The default Chat layout's look: entry text, a user message's delivery label, the turn and compaction dividers, the
+/* The default Chat layout's look: entry text, a user message's mail rows and delivery label, the turn and compaction dividers, the
    thinking row's time, the activity dock and its one line, queued messages, permission heads,
    the composer and its status line, a / completion row's description, a picker
    section row's title and details, the dialog and image viewer parts, the run
@@ -18,9 +18,28 @@
   color: var(--wg-fg-secondary);
 }
 
-/* Above the message's text, when another session's agent sent it. */
-.chat-user-from {
+/* One row per message the mailbox delivered, above the message's text; an app
+   event's row dims. */
+.chat-mail-row,
+.chat-mail-head {
   margin-bottom: var(--wg-space-1);
+}
+
+.chat-mail-row--event {
+  color: var(--wg-fg-tertiary);
+}
+
+.chat-mail-head {
+  align-items: baseline;
+  display: flex;
+  gap: var(--wg-space-1);
+  min-width: 0;
+}
+
+.chat-mail-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Under the message's card. */

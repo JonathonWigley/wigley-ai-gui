@@ -32,7 +32,6 @@ function info(
     headless: false,
     userStopped: false,
     chatOnly: false,
-    held: null,
   };
 }
 

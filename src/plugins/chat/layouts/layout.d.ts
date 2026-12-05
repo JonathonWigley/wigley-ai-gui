@@ -37,13 +37,13 @@ export type UserDelivery = 'sent' | 'received' | 'notReceived';
 // `images` are the message's attached images, base64 with no `data:` prefix.
 // `delivery` is null when nothing tracks the message. `isLatestDelivery` holds on the session's last user message whose
 // `delivery` is not null, and the app sends the input again when it changes; the default layout draws `Received` only
-// on that message, and `Sent` and `Not received` on every message. `from` is the sending session's name when another
-// session's agent sent the message, else null; `text` is then the message without its frame line, and the default
-// layout draws a Tag `from <name>` before it.
+// on that message, and `Sent` and `Not received` on every message. `mail` holds one row per message the mailbox
+// delivered in it, in order, and `text` is then the rest of the message, '' when it holds only mail; the default
+// layout draws the rows above the text.
 export interface UserInput {
   kind: 'user';
   id: string;
-  from: string | null;
+  mail: readonly MailRowInput[];
   text: string;
   images: { mediaType: string; data: string }[];
   delivery: UserDelivery | null;
@@ -226,15 +226,28 @@ export interface DoneWorkingInput {
 
 export type WorkingInput = LiveWorkingInput | DoneWorkingInput;
 
+// One message the mailbox delivered, read from its envelope line: `from` is the sender's session title, or
+// `app:<plugin>` for an app event (`event` true); `to` names the recipients of a manager's copy (`copy` true), else
+// null; `subject` is the body's first line.
+export interface MailRowInput {
+  id: number;
+  from: string;
+  to: string | null;
+  kind: string;
+  subject: string;
+  body: string;
+  copy: boolean;
+  event: boolean;
+}
+
 // One pending message: its text as typed, how many images it carries, and whether the user sent it into the running
 // turn, so it waits only for the agent to take it in. `holdReason` is the send gate's reason while the message waits
 // on a compaction it asked for, else null. `skipKey` is the keys that skip that compaction, formatted for the
-// platform; empty when the interrupt command is unbound. `from` is the sending session's name when another session's
-// agent sent the message, else null; `text` is then the message without its frame line. `pullsBack` is false for a
-// message carrying the app's notice, which main keeps queued: a click or Enter on its row pulls nothing back, and a
+// platform; empty when the interrupt command is unbound. `mail` and `text` are as `UserInput` gives them. `pullsBack`
+// is false for a message carrying mail, which main keeps queued: a click or Enter on its row pulls nothing back, and a
 // layout draws no pull-back affordance for it.
 export interface QueuedMessageInput {
-  from: string | null;
+  mail: readonly MailRowInput[];
   text: string;
   imageCount: number;
   sent: boolean;

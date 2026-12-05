@@ -1,6 +1,6 @@
 # 10 — Chat draws the envelope; notices, frames, the delivery hold and sendTo go
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses chat main's write lifecycle, its turn numbering and its saved queue, async across the mailbox transport
 Wave: 4 · Depends on: 05, 06 (its grep expects no notice or hold user left in managers), 07 (its grep expects none left in forms), 08 (its grep expects none left in builds), 01 (both edit `src/plugins/chat/main/chat-sessions.ts`)
