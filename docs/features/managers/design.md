@@ -20,6 +20,8 @@
 - **Clear and make with no Allow** — the one workflow action a manager runs on its worker without asking.
 - **Closing a worker** — the close a manager runs on its idle worker without asking.
 - **Worker rules and manager posts** — the worker note, `set_worker_rules` and the posts along a reporting line.
+- **Handoff** — replacing or resetting a manager: `managers.handOff`, `managers.takeOver` and the pinned standing
+  instructions.
 - **Commands and keys** — the row actions and how an agent reaches them.
 - **The chatroom board** — the worker's manager on its board row.
 - **Decisions** — choices a future change would otherwise reopen.
@@ -469,6 +471,55 @@ goes through. The close is the user's own close: it ends the link and queues the
   `docs/features/chatroom/design.md` (§ Delivery, posts along a reporting line) and
   `docs/features/agent-chat/design.md`.
 
+## Handoff
+
+A manager is replaced when its profile cannot run, and reset when it needs a fresh process for new plugins, skills
+and pinned rules. Both are one handoff: a new manager session (the successor) takes the old one's domain, workers
+and app state, and the old row closes. A reset is a handoff to the same profile. The memory a successor needs lives
+in stores the manager writes as it goes (standing instructions as `process` decisions, duties and relays as intake
+items, each worker's resume note on its intake item, the worker brief in the domain's folder), and the `handoff`
+tool gathers them with the old manager's user messages and open forms. The agent's steps are the
+`auri:manager-handoff` skill; the app does three things:
+
+- **`managers.handOff`** (page, `targets: true`, `<Leader>bo`): on a manager row, a list picker of the app's
+  profiles (every listed harness's, the row's own first, labelled `restart here`). The pick asks main to launch a
+  manager-role session on that profile in the row's folder, with the first message
+  `Take over as manager from "<title>" (row <rowId>, session <hostSessionId>, profile <profile>). Run the
+  auri:manager-handoff skill, § Taking over.` The launch names no starter, so the successor is no one's worker. A
+  manager that can still run may start its successor itself with `start_session` and the same prompt.
+- **`managers.takeOver`** (main, arg `{ from, title }`): run through `run_command` by a manager's agent, naming
+  another manager row as `from`. In one step on the change queue it moves every worker link of `from` to the caller
+  and copies `from`'s `answersForms` and `workerRules` onto the caller, publishing the moved links so the presenter
+  route sends held forms to the caller; then closes `from` as the user's close (chat's `close` with reason `user`, so
+  its retro queues); then sets the caller's user title to `title`, or to `from`'s title when `title` is empty; and
+  only then tells each moved worker of its new link, so the note names the final title. The order is the point:
+  the links leave `from` before the close, so the close releases no worker, and the title changes only once `from`
+  is gone, so no two live rows share it in the chatroom or in the Initiatives match. A demo row, a caller or `from`
+  that is no real manager, and `from` equal to the caller are refused with the reason. The successor keeps `from`'s
+  title by default, so the domain's ledger and initiatives follow it; a new title needs the domain's charter rebound
+  first (`decision rebind`).
+- **The pinned standing instructions**: a manager row whose title matches a domain ledger (the Initiatives rule)
+  carries, after the manager rules, `Standing instructions (<domain>)` and the output of `decision show <domain>
+  --kind process --brief` verbatim; nothing when the row has no domain or the domain no `process` record. Main reads
+  it with the `decision` tool on PATH, again at each change the initiatives watch hears in a domain folder, and keeps
+  the last good read, so the row-instructions reader stays synchronous. A resumed conversation keeps the system
+  prompt of its first start until compaction, and a successor's first start carries its first-message title, not the
+  domain's, so a successor reads the standing instructions from the `handoff` brief first and gets the pinned block
+  from its next fresh start or compaction.
+
+Every worker of the old manager is handed off too, in progress or not. The successor captures each one with
+`handoff worker --from <host session id> [--tree <path>]...` (its original brief, messages and form answers, open
+forms, each tree's branch, ahead and behind counts, uncommitted files and unpushed commits, plan folders with their
+box counts, and last reply) and picks: **revive** keeps the worker's session, which `managers.takeOver` re-links and
+a `chat.sendTo` resumes, when its profile still runs and the handoff is a same-profile restart; **new** starts a
+worker on the successor's profile from the capture, naming the tree, branch, plan folder and step to resume, then
+closes the old row with `sessions.closeSession`, which needs no tokens on the old profile and cancels its open forms
+for the new worker to re-ask. The app needs nothing new for either: re-linking is the takeover's, and the close is
+the existing worker close. Each pick shows as a Decided notice in the successor's first form.
+
+Mail already addressed to the old row is not forwarded, and no session other than a manager has an in-place
+restart (Out of scope).
+
 ## Commands and keys
 
 Page commands with `targets: true`, acting on the target, else the caller (an agent's `run_command` acts on its own
@@ -483,8 +534,11 @@ session):
   agent's usual call).
 - `managers.toggleAnswers` — `<Leader>bf`: flip the manager's answers switch.
 - `managers.moveOn` — no key: let a held manager move on (The stop hold); the card's Move on runs it.
+- `managers.handOff` — `<Leader>bo`: pick a profile and start a successor manager on it (Handoff).
 - `managers.forwardFormApproval` and `managers.forwardChatApproval` — no key, main process, run by a manager's agent:
   forward an approval to one of its workers (Forwarding an approval).
+- `managers.takeOver` — no key, main process, run by the successor's agent: take over another manager's workers,
+  rules, switch and title, closing its row (Handoff).
 
 `managers.toggleHubFold` (a fold's click) and `managers.showAllWorkerChat` (the Worker chat's `Show <n> earlier`)
 take no key and act on their run's target, else the focused pane's session (The manager's side pane).
@@ -536,4 +590,6 @@ its workers.
 ## Out of scope
 
 - Dragging a row under a manager: the attach action covers it.
+- Forwarding mail already addressed to a manager row that a handoff closed, and an in-place restart for any other
+  session; a worker restarts through Clear and make or `/clear`.
 - A manager of managers.

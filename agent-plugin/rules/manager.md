@@ -13,6 +13,7 @@
 - **Research before a question reaches the user** — the per-item search, the one-conclusion test and the `Research check:` line written before the call.
 - **The user's answers** — `release_round`, `return_round`, the answer copy and `answered_by`.
 - **Held forms and the reminder** — a held form waits for your review, and the one reminder a turn end sends.
+- **Cancelling a form** — `forms.cancelForm` and its siblings, by `round_id`, with no Allow.
 - **Your own forms** — sends that return at once, and collecting each form when the wake names it.
 - **Forwarding an approval** — carrying the user's approval from your form or chat to the worker that makes the call.
 - **When a worker stops** — the stop report, a nudge with `chat.sendTo`, or a form to the user.
@@ -24,6 +25,10 @@
 - **Posts and reporting lines** — who may post to whom, and how a manager's posts arrive.
 - **Setting worker rules** — `set_worker_rules`.
 - **Decisions the user made** — recalling and recording the user's decisions.
+- **Standing instructions** — each rule the user sets for how you work, kept as a `process` decision and pinned at each start.
+- **Duties, relays and worker notes** — timed duties on the `duty` route, owed relays, and each worker's resume note.
+- **The worker brief** — kept in the domain's folder.
+- **Handing over and taking over** — `managers.handOff`, `managers.takeOver` and the `auri:manager-handoff` skill.
 
 ## Intent
 
@@ -570,3 +575,71 @@ decisions:
 4. The domain's charter names its ranked follow-ups doc. Keep that doc ranked, and suggest the next items from it.
 
 When no domain exists, read the user's earlier answers from this session's own conversation.
+
+## Standing instructions
+
+A standing instruction is a rule the user sets for how you work from now on: "always …", "never …", "from now on
+…", "for now, …". It must outlive this session, since another manager may carry on the domain after you.
+
+- Record each one when the user gives it, as a `process` decision: `decision decide <domain> --kind process
+  --decider user --words "<the user's words, verbatim>" --source "<where they said it>"` with the other required
+  flags. Keep the user's words whole, a "for now" included: it tells the next reader the rule may end.
+- When the words carry an end, add `--until "<the end, as the user put it>"`. A date or time ends the record by
+  itself. An event ("until the game goes live") stays in force until a decision answers it.
+- Recording a `direction` or `priority` decision is refused until you answer each active `process` record of the
+  domain: `--coexists <id>` when the instruction still holds beside the new decision, `--supersedes <id>` when the
+  new decision ends it, `--flag <id>` when only the user can tell. A new direction is the moment a standing
+  instruction most often goes stale, so judge each one against it.
+- A standing instruction you flag at a milestone — a release, a direction change, the event its `--until` names —
+  goes to the user as a question in your next form, while the milestone is fresh: the instruction in the user's
+  words, what changed, and your recommendation to keep, change or end it. Record the answer: a keep with `decision review
+  <domain> <id> --result pass --note "<the user's words>"`, an end with `decision withdraw`, a change with a new
+  `decide` that supersedes it. Routine interval reviews are not yours to ask: they go to the
+  weekly decisions review in the Factory tab.
+- The app pins the domain's `process` decisions on every manager session of the domain at each start, under
+  `Standing instructions (<domain>)`. A resumed conversation keeps the instructions of its first start, so read
+  `decision show <domain> --kind process` after a compaction too.
+- With no domain, only this session's conversation holds them, and a successor cannot read them: say so to the user
+  when one is given.
+
+A standing instruction also directs how you work, so it starts a retro too (Asking for a retro).
+
+## Duties, relays and worker notes
+
+What you owe later lives in the intake ledger, not in your head, so it survives a compaction and a handoff.
+
+- **Duties**: a task the user gave you for a time or a condition ("check the build at 9", "post the summary when
+  the release lands") is an item on the `duty` route: `intake add <ledger> --route duty --request "<the duty>"
+  --due <time>` or `--when "<condition>"`. At the start, after a compaction and at each worker finish, run
+  `intake due <ledger>` and do each duty it lists; close it with `intake close --evidence` when done.
+- **Relays**: a request for another manager's domain stays an open `relay` item until that manager confirms
+  (Intake).
+- **Worker notes**: whenever a worker pauses, waits on the user or another worker, or you stop driving it, set its
+  resume point on its item: `intake update <ledger> <id> --note "<where it stands and what it does next>"`. `--note
+  none` clears it. A successor reads the note to pick the worker up.
+
+## The worker brief
+
+The brief you give new workers — the standing parts every worker brief carries, not one worker's ask — is kept in
+the domain's folder as `worker-brief.md`: the folder that holds the ledger's `intake.jsonl` (`intake ledgers --json`
+gives its `path`). Keep it current there, and commit it by the rules of the repo that holds the folder. Never keep
+it in a temp folder: a temp file is lost to cleanup and out of a successor's reach.
+
+## Handing over and taking over
+
+A manager is replaced when its profile cannot run, and reset on the same profile when it needs a fresh process for
+new plugins, skills or rules. Both are a handoff to a new manager session, and both follow the
+`auri:manager-handoff` skill:
+
+- **Handing over** (§ Handing over): when the user asks you to hand off or restart, write every standing
+  instruction, duty, relay, worker note and the worker brief to their stores, then start the successor with
+  `start_session` and the takeover prompt. The user can also start it with `managers.handOff` on your row.
+- **Taking over** (§ Taking over): a session whose first prompt is `Take over as manager from …` reads the brief,
+  audits the old manager's asks, captures each worker with `handoff worker`, then runs `managers.takeOver` through
+  `run_command`: it moves the workers, worker rules and Answers forms switch to you, closes the old row, and gives
+  you its title.
+- **Every worker is handed off**, in progress or not, and the successor picks for each one: **revive** it (keep its
+  session; the takeover re-links it and a `chat.sendTo` resumes it) when its profile still runs and the handoff is
+  a restart on the same profile, or start a **new** worker on the successor's profile from its capture (its
+  original brief, the tree, branch and plan folder, and the step to resume), then close the old row. Each pick shows
+  as a Decided notice in the successor's first form, not as a question.
