@@ -1514,6 +1514,7 @@ describe('autoRetroMainPart', () => {
       managers: {
         managers: { m: { answersForms: false, workerRules: '' } },
         workers: { 'row-hw': 'm' },
+        ended: {},
       },
       ...options,
     });
@@ -1750,6 +1751,7 @@ describe('autoRetroMainPart', () => {
     part.managers.set({
       managers: { m: { answersForms: false, workerRules: '' } },
       workers: {},
+      ended: {},
     });
 
   // Breaks: either order of the worker's close and `managers.workerClosed` losing the manager. The first order queues

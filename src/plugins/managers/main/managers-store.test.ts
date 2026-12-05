@@ -3,6 +3,7 @@ import { createMemoryFiles } from '../../../shared/memory-files';
 import { deferred } from '../../../shared/plugin-part-harness.test-support';
 import {
   EMPTY_MANAGERS_STATE,
+  type EndedManager,
   type ManagerNotification,
   type ManagersState,
 } from '../contract';
@@ -19,6 +20,17 @@ const STATE: ManagersState = {
     n: { answersForms: false, workerRules: '' },
   },
   workers: { w: 'm' },
+  ended: {},
+};
+
+const ENDED: EndedManager = {
+  title: 'Old Docs',
+  hostSessionId: null,
+  profile: 'work',
+  answersForms: true,
+  workerRules: 'R',
+  workers: ['w', 'gone'],
+  endedAt: '2026-12-01T09:00:00.000Z',
 };
 
 const UNREADABLE = `${MANAGERS_FILE} is not a managers state`;
@@ -67,7 +79,24 @@ describe('createManagersStore', () => {
         state: {
           managers: { m: { answersForms: true, workerRules: '' } },
           workers: { w: 'm' },
+          ended: {},
         },
+        notifications: {},
+      },
+    },
+    {
+      given: 'a file saved before ended managers',
+      text: JSON.stringify({
+        managers: STATE.managers,
+        workers: STATE.workers,
+      }),
+      expected: { state: STATE, notifications: {} },
+    },
+    {
+      given: 'an ended manager',
+      text: JSON.stringify({ ...STATE, ended: { old: ENDED } }),
+      expected: {
+        state: { ...STATE, ended: { old: ENDED } },
         notifications: {},
       },
     },
@@ -140,6 +169,22 @@ describe('createManagersStore', () => {
       text: '{"managers":{"m":{"answersForms":false}},"workers":{"w":1}}',
     },
     {
+      given: 'an ended manager with no title',
+      text: JSON.stringify({
+        managers: {},
+        workers: {},
+        ended: { old: { ...ENDED, title: undefined } },
+      }),
+    },
+    {
+      given: 'an ended manager whose workers are no list',
+      text: JSON.stringify({
+        managers: {},
+        workers: {},
+        ended: { old: { ...ENDED, workers: 'w' } },
+      }),
+    },
+    {
       given: 'notifications that is no object',
       text: '{"managers":{},"workers":{},"notifications":[]}',
     },
@@ -166,7 +211,7 @@ describe('createManagersStore', () => {
       notifications: { m: [notification('a')] },
     };
     const second: ManagersFile = {
-      state: { managers: {}, workers: {} },
+      state: EMPTY_MANAGERS_STATE,
       notifications: {},
     };
     const realWrite = data.write.bind(data);
@@ -190,7 +235,7 @@ describe('createManagersStore', () => {
       file: JSON.parse(await data.read(MANAGERS_FILE)) as unknown,
     }).toEqual({
       writesWhileFirstHeld: 1,
-      file: { managers: {}, workers: {}, notifications: {} },
+      file: { managers: {}, workers: {}, ended: {}, notifications: {} },
     });
   });
 });

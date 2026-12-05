@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_MANAGERS_STATE, type ManagersState } from '../contract';
+import {
+  EMPTY_MANAGERS_STATE,
+  type EndedManager,
+  type ManagersState,
+} from '../contract';
 import {
   attach,
+  ENDED_KEPT_MS,
   keepRows,
   launched,
+  type ManagerEnding,
   publishedState,
   rowClosed,
   setWorkerRules,
@@ -11,6 +17,7 @@ import {
   roleApplied,
   toggleAnswers,
   tookOver,
+  withoutStaleEnded,
 } from './managers-state';
 
 // Manager `m` (switch off) with workers `w1` and `w2`, manager `n` (switch on) with no workers, and `p` a plain row.
@@ -20,6 +27,7 @@ const STATE: ManagersState = {
     n: { answersForms: true, workerRules: '' },
   },
   workers: { w1: 'm', w2: 'm' },
+  ended: {},
 };
 
 const RULES = 'Post to Docs first.';
@@ -33,6 +41,26 @@ const WITH_RULES: ManagersState = {
   },
 };
 
+const ENDED_AT = '2026-11-20T10:00:00.000Z';
+
+const ENDING: ManagerEnding = {
+  title: 'Docs',
+  hostSessionId: 'host-m',
+  profile: 'work',
+  endedAt: ENDED_AT,
+};
+
+// An ended manager with switch on and rules `R`, whose former workers are `w1` to `w4`.
+const ENDED: EndedManager = {
+  ...ENDING,
+  answersForms: true,
+  workerRules: 'R',
+  workers: ['w1', 'w2', 'w3', 'w4'],
+};
+
+const noRowOpen = () => false;
+const everyRowOpen = () => true;
+
 describe('managers state', () => {
   it.each([
     {
@@ -43,11 +71,11 @@ describe('managers state', () => {
       expected: {
         kind: 'changed',
         state: {
+          ...STATE,
           managers: {
             ...STATE.managers,
             p: { answersForms: false, workerRules: '' },
           },
-          workers: STATE.workers,
         },
         released: null,
       },
@@ -64,6 +92,7 @@ describe('managers state', () => {
             w1: { answersForms: false, workerRules: '' },
           },
           workers: { w2: 'm' },
+          ended: {},
         },
         released: null,
       },
@@ -75,8 +104,8 @@ describe('managers state', () => {
       expected: {
         kind: 'changed',
         state: {
+          ...STATE,
           managers: { m: { answersForms: false, workerRules: '' } },
-          workers: STATE.workers,
         },
         released: { managerId: 'n', workers: 0 },
       },
@@ -90,6 +119,7 @@ describe('managers state', () => {
         state: {
           managers: { n: { answersForms: true, workerRules: '' } },
           workers: {},
+          ended: {},
         },
         released: { managerId: 'm', workers: 2 },
       },
@@ -248,14 +278,46 @@ describe('managers state', () => {
     },
   );
 
-  it.each([
+  // Breaks if a manager's close records no ended entry, records one when `ending` is null, records a worker it did
+  // not hold or the switch and rules of another manager, or keeps its links.
+  it.each<{
+    given: string;
+    state: ManagersState;
+    rowId: string;
+    ending: ManagerEnding | null;
+    expected: ReturnType<typeof rowClosed>;
+  }>([
     {
-      given: 'a manager with one worker releases it',
+      given: 'a manager with an ending records it and releases its workers',
+      state: WITH_RULES,
+      rowId: 'm',
+      ending: ENDING,
+      expected: {
+        kind: 'changed',
+        state: {
+          managers: { n: { answersForms: true, workerRules: '' } },
+          workers: {},
+          ended: {
+            m: {
+              ...ENDING,
+              answersForms: false,
+              workerRules: RULES,
+              workers: ['w1', 'w2'],
+            },
+          },
+        },
+        released: { managerId: 'm', workers: 2 },
+      },
+    },
+    {
+      given: 'a manager with no ending records nothing',
       state: {
         managers: { m: { answersForms: false, workerRules: '' } },
         workers: { w1: 'm' },
+        ended: {},
       },
       rowId: 'm',
+      ending: null,
       expected: {
         kind: 'changed',
         state: EMPTY_MANAGERS_STATE,
@@ -266,6 +328,7 @@ describe('managers state', () => {
       given: 'a worker loses its link and releases nothing',
       state: STATE,
       rowId: 'w2',
+      ending: ENDING,
       expected: {
         kind: 'changed',
         state: { ...STATE, workers: { w1: 'm' } },
@@ -276,11 +339,15 @@ describe('managers state', () => {
       given: 'an unknown row changes nothing',
       state: STATE,
       rowId: 'p',
+      ending: ENDING,
       expected: { kind: 'same' },
     },
-  ])('rowClosed_ReleasesOrUnlinks: $given', ({ state, rowId, expected }) => {
-    expect(rowClosed(state, rowId)).toEqual(expected);
-  });
+  ])(
+    'rowClosed_RecordsReleasesOrUnlinks: $given',
+    ({ state, rowId, ending, expected }) => {
+      expect(rowClosed(state, rowId, ending)).toEqual(expected);
+    },
+  );
 
   it.each([
     {
@@ -288,6 +355,7 @@ describe('managers state', () => {
       state: {
         managers: { m: { answersForms: false, workerRules: '' } },
         workers: { w1: 'm' },
+        ended: {},
       },
       live: ['w1'],
       expected: { state: EMPTY_MANAGERS_STATE, dropped: 2 },
@@ -308,6 +376,24 @@ describe('managers state', () => {
     expect(keepRows(state, (rowId) => live.includes(rowId))).toEqual(expected);
   });
 
+  // Breaks if the prune drops an entry at the kept edge, keeps one past it, or measures from the wrong end.
+  it.each<{ given: string; endedAgo: number; kept: boolean }>([
+    { given: 'one ended a day ago is kept', endedAgo: 86_400_000, kept: true },
+    { given: 'one at the edge is kept', endedAgo: ENDED_KEPT_MS, kept: true },
+    {
+      given: 'one past the edge is dropped',
+      endedAgo: ENDED_KEPT_MS + 1,
+      kept: false,
+    },
+  ])('withoutStaleEnded_DropsOld: $given', ({ endedAgo, kept }) => {
+    const now = Date.parse(ENDED_AT) + endedAgo;
+    const state: ManagersState = { ...STATE, ended: { e: ENDED } };
+
+    expect(withoutStaleEnded(state, now)).toEqual(
+      kept ? state : { ...STATE, ended: {} },
+    );
+  });
+
   it.each([
     {
       given: 'a manager with the switch off turns it on',
@@ -315,11 +401,11 @@ describe('managers state', () => {
       expected: {
         kind: 'changed',
         state: {
+          ...STATE,
           managers: {
             m: { answersForms: true, workerRules: '' },
             n: { answersForms: true, workerRules: '' },
           },
-          workers: STATE.workers,
         },
         released: null,
       },
@@ -330,11 +416,11 @@ describe('managers state', () => {
       expected: {
         kind: 'changed',
         state: {
+          ...STATE,
           managers: {
             m: { answersForms: false, workerRules: '' },
             n: { answersForms: false, workerRules: '' },
           },
-          workers: STATE.workers,
         },
         released: null,
       },
@@ -395,12 +481,14 @@ describe('managers state', () => {
   );
 
   // Breaks if a link of another manager moves, a link of `from` stays, the caller keeps its own switch or rules, `from`
-  // loses its entry before its close, or a refusal is checked in the wrong place.
+  // loses its entry before its close, an ended `from` re-links a closed row, a manager or a linked row, keeps its
+  // entry, or a refusal is checked in the wrong place.
   it.each<{
     given: string;
     state: ManagersState;
     managerId: string;
     fromId: string;
+    isOpen?: (rowId: string) => boolean;
     expected: ReturnType<typeof tookOver>;
   }>([
     {
@@ -412,6 +500,7 @@ describe('managers state', () => {
           m3: { answersForms: false, workerRules: '' },
         },
         workers: { w1: 'm1', w2: 'm1', w3: 'm2', w4: 'm3' },
+        ended: {},
       },
       managerId: 'm2',
       fromId: 'm1',
@@ -424,6 +513,7 @@ describe('managers state', () => {
             m3: { answersForms: false, workerRules: '' },
           },
           workers: { w1: 'm2', w2: 'm2', w3: 'm2', w4: 'm3' },
+          ended: {},
         },
         released: null,
       },
@@ -436,6 +526,7 @@ describe('managers state', () => {
           m2: { answersForms: false, workerRules: '' },
         },
         workers: {},
+        ended: {},
       },
       managerId: 'm2',
       fromId: 'm1',
@@ -447,6 +538,7 @@ describe('managers state', () => {
             m2: { answersForms: false, workerRules: 'R' },
           },
           workers: {},
+          ended: {},
         },
         released: null,
       },
@@ -459,10 +551,57 @@ describe('managers state', () => {
           m2: { answersForms: false, workerRules: '' },
         },
         workers: {},
+        ended: {},
       },
       managerId: 'm2',
       fromId: 'm1',
       expected: { kind: 'same' },
+    },
+    {
+      given: 'an ended from re-links its open, free former workers',
+      state: {
+        managers: {
+          m2: { answersForms: false, workerRules: '' },
+          w3: { answersForms: false, workerRules: '' },
+          m3: { answersForms: false, workerRules: '' },
+        },
+        workers: { w4: 'm3', w5: 'm2' },
+        ended: { e: ENDED, other: { ...ENDED, workers: [] } },
+      },
+      managerId: 'm2',
+      fromId: 'e',
+      isOpen: (rowId) => rowId !== 'w2',
+      expected: {
+        kind: 'changed',
+        state: {
+          managers: {
+            m2: { answersForms: true, workerRules: 'R' },
+            w3: { answersForms: false, workerRules: '' },
+            m3: { answersForms: false, workerRules: '' },
+          },
+          workers: { w1: 'm2', w4: 'm3', w5: 'm2' },
+          ended: { other: { ...ENDED, workers: [] } },
+        },
+        released: null,
+      },
+    },
+    {
+      given: 'an ended from with no open former worker still takes the rules',
+      state: { ...STATE, ended: { e: ENDED } },
+      managerId: 'n',
+      fromId: 'e',
+      isOpen: noRowOpen,
+      expected: {
+        kind: 'changed',
+        state: {
+          ...STATE,
+          managers: {
+            ...STATE.managers,
+            n: { answersForms: true, workerRules: 'R' },
+          },
+        },
+        released: null,
+      },
     },
     {
       given: 'itself',
@@ -472,7 +611,7 @@ describe('managers state', () => {
       expected: { kind: 'refused', refusal: 'self' },
     },
     {
-      given: 'from no manager',
+      given: 'from neither a manager nor ended',
       state: STATE,
       managerId: 'm',
       fromId: 'p',
@@ -485,10 +624,19 @@ describe('managers state', () => {
       fromId: 'm',
       expected: { kind: 'refused', refusal: 'not-a-manager' },
     },
+    {
+      given: 'caller no manager, from ended',
+      state: { ...STATE, ended: { e: ENDED } },
+      managerId: 'p',
+      fromId: 'e',
+      expected: { kind: 'refused', refusal: 'not-a-manager' },
+    },
   ])(
     'tookOver_MovesLinksAndCopiesTheRules: $given',
-    ({ state, managerId, fromId, expected }) => {
-      expect(tookOver(state, managerId, fromId)).toEqual(expected);
+    ({ state, managerId, fromId, isOpen, expected }) => {
+      expect(
+        tookOver(state, managerId, fromId, isOpen ?? everyRowOpen),
+      ).toEqual(expected);
     },
   );
 
@@ -499,6 +647,7 @@ describe('managers state', () => {
         d: { answersForms: true, workerRules: '' },
       },
       workers: { w1: 'd', dw: 'd' },
+      ended: {},
     };
 
     expect({
@@ -511,21 +660,24 @@ describe('managers state', () => {
   });
 
   it('every function leaves its input unchanged', () => {
-    const before = structuredClone(STATE);
+    const withEnded: ManagersState = { ...STATE, ended: { e: ENDED } };
+    const before = structuredClone(withEnded);
 
-    roleApplied(STATE, 'm', null, 'manager');
-    roleApplied(STATE, 'w1', 'manager', 'manager');
-    reconciled(STATE, 'm', 'worker', 'manager');
-    attach(STATE, 'p', 'm');
-    attach(STATE, 'w1', null);
-    toggleAnswers(STATE, 'm');
-    setWorkerRules(STATE, 'm', RULES);
-    tookOver(STATE, 'n', 'm');
-    launched(STATE, 'new', 'm');
-    rowClosed(STATE, 'm');
-    keepRows(STATE, () => false);
-    publishedState(STATE, STATE);
+    roleApplied(withEnded, 'm', null, 'manager');
+    roleApplied(withEnded, 'w1', 'manager', 'manager');
+    reconciled(withEnded, 'm', 'worker', 'manager');
+    attach(withEnded, 'p', 'm');
+    attach(withEnded, 'w1', null);
+    toggleAnswers(withEnded, 'm');
+    setWorkerRules(withEnded, 'm', RULES);
+    tookOver(withEnded, 'n', 'm', everyRowOpen);
+    tookOver(withEnded, 'n', 'e', everyRowOpen);
+    launched(withEnded, 'new', 'm');
+    rowClosed(withEnded, 'm', ENDING);
+    keepRows(withEnded, () => false);
+    withoutStaleEnded(withEnded, Number.MAX_SAFE_INTEGER);
+    publishedState(withEnded, withEnded);
 
-    expect(STATE).toEqual(before);
+    expect(withEnded).toEqual(before);
   });
 });

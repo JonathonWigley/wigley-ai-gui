@@ -3,9 +3,8 @@ import type {
   ProcessResult,
   ProcessRunner,
 } from '../../../contracts/processes';
-import { errorText } from '../../../shared/error-text';
+import { errorText, exitText } from '../../../shared/error-text';
 import { programNotFoundMessage } from '../../../shared/program-lookup';
-import { exitText } from './initiatives-watch';
 
 const HEADING = 'Standing instructions';
 const RUN_TIMEOUT_MS = 30_000;
@@ -21,11 +20,11 @@ export function standingBlock(domain: string, output: string): string | null {
 
 // Holds each domain's standing instructions, read with `decision show <domain> --kind process --brief`, so a
 // synchronous reader can pin them at a process start. `refresh` runs every listed domain again and forgets each domain
-// not listed; `ensure` runs only listed domains with no run started since they were last forgotten. One run per domain
-// at a time, and a request during it runs it once more after it. Exit 0 holds the block (`standingBlock`, null for no
-// record), and logs `standing instructions <domain>: <n> records` when the block changed; exit 2 or no `decision`
-// program holds null; any other exit, a timeout or a failed run keeps the last good block. Each failure line is logged
-// once. `dispose` kills every run, and nothing settling after it is held.
+// not listed; `ensure` runs only listed domains with no run started since they were last forgotten, or whose every run
+// so far failed. One run per domain at a time, and a request during it runs it once more after it. Exit 0 holds the
+// block (`standingBlock`, null for no record), and logs `standing instructions <domain>: <n> records` when the block
+// changed; exit 2 or no `decision` program holds null; any other exit, a timeout or a failed run keeps the last good
+// block. Each failure line is logged once. `dispose` kills every run, and nothing settling after it is held.
 export interface StandingInstructions {
   refresh(domains: readonly string[]): void;
   ensure(domains: readonly string[]): void;
@@ -48,7 +47,8 @@ export function createStandingInstructions(deps: {
   const stopRuns = new AbortController();
   // Each domain's last good block, by domain; a domain read with no record holds null.
   const blocks = new Map<string, string | null>();
-  // Each domain with a run started since it was last forgotten: `ensure` leaves these be.
+  // Each domain with a run started since it was last forgotten, but for one whose every run failed: `ensure` leaves
+  // these be.
   const started = new Set<string>();
   // Each domain whose run is in flight, true once a request asked for one more run after it.
   const running = new Map<string, boolean>();
@@ -106,6 +106,9 @@ export function createStandingInstructions(deps: {
         return;
       case 'kept':
         logOnce(outcome.line);
+        if (!blocks.has(domain)) {
+          started.delete(domain);
+        }
         return;
     }
   };

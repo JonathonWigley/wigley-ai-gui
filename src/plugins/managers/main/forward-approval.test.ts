@@ -15,6 +15,7 @@ const STATE: ManagersState = {
     m2: { answersForms: false, workerRules: '' },
   },
   workers: { w: 'm', w2: 'm2' },
+  ended: {},
 };
 
 // Form `r` of `m`'s host session `host-m` approved two actions; form `empty` approved none.

@@ -44,6 +44,7 @@ import {
   workflowPageKey,
 } from '../../workflow/contract';
 import {
+  EMPTY_MANAGERS_STATE,
   type Initiative,
   type InitiativeWaits,
   type ManagersState,
@@ -104,12 +105,13 @@ const REVIEW: InitiativeWaits = { kind: 'review', text: null };
 const LINKED: ManagersState = {
   managers: { m1: { answersForms: false, workerRules: '' } },
   workers: { w1: 'm1' },
+  ended: {},
 };
 
 // The part on the harness over a fake sessions that records each section added, each row tag and activity by
-// `<row>|<source>`, each row part by id, and answers `rowInFocus` with `focus`; a fake chat that records each side
-// part by id and each header tag by `<session>|<source>`; a fake picker that records each request opened. `invoke` answers main's channel, each call recorded in
-// `invoked`.
+// `<row>|<source>`, each row part by id, and answers `rowInFocus` with `focus`; a fake chat that records each side part
+// by id and each header tag by `<session>|<source>`; a fake picker that records each request opened. `invoke` answers
+// main's channel, each call recorded in `invoked`.
 function startOnHarness(
   invoke: (method: string, ...args: unknown[]) => Promise<unknown> = () =>
     Promise.resolve(),
@@ -397,8 +399,8 @@ describe('managersPagePart', () => {
     });
   });
 
-  // Breaks if a compaction does not show `compacting` on the card, the word stays after the compaction ends, or it yields
-  // to Needs you.
+  // Breaks if a compaction does not show `compacting` on the card, the word stays after the compaction ends, or it
+  // yields to Needs you.
   it('cardLine_ShowsCompactingWhileTheSessionCompacts', () => {
     const test = startOnHarness();
     test.setRows(['m1']);
@@ -579,6 +581,7 @@ describe('managersPagePart', () => {
         gone: { answersForms: false, workerRules: '' },
       },
       workers: { w1: 'm1', w2: 'gone' },
+      ended: {},
     });
     const section = test.lastSection();
     const row = titledRow(rowId);
@@ -680,7 +683,7 @@ describe('managersPagePart', () => {
           ...LINKED,
           managers: { m1: { answersForms: true, workerRules: '' } },
         },
-        { managers: {}, workers: {} },
+        EMPTY_MANAGERS_STATE,
       ],
       answers: null,
       logged: ['tags Docs: Answers forms', 'tags Docs: none'],
@@ -824,6 +827,7 @@ describe('managersPagePart', () => {
         ? {
             managers: { m2: { answersForms: false, workerRules: '' } },
             workers: {},
+            ended: {},
           }
         : {
             managers: {
@@ -831,6 +835,7 @@ describe('managersPagePart', () => {
               m2: { answersForms: false, workerRules: '' },
             },
             workers: { w1: 'm1' },
+            ended: {},
           },
     );
 
@@ -864,6 +869,7 @@ describe('managersPagePart', () => {
     test.setState({
       managers: { m1: MANAGER_ENTRY, m2: MANAGER_ENTRY },
       workers: {},
+      ended: {},
     });
     test.initiatives.set('m1', [initiative('d1', 'parked')]);
     test.initiatives.set('m2', [initiative('d2', 'parked')]);
@@ -888,6 +894,7 @@ describe('managersPagePart', () => {
     test.setState({
       managers: { m1: MANAGER_ENTRY, m2: MANAGER_ENTRY },
       workers: { w1: 'm1', w2: 'm2' },
+      ended: {},
     });
     const m1 = buildHub(test, 'm1');
     const p1 = buildHub(test, 'p1');

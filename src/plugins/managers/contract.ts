@@ -3,20 +3,38 @@ import type { ChannelShape, EventShape } from '../../contracts/plugin';
 import type { KeyedSlotKey, SlotKey } from '../../contracts/state';
 import type { HeldRound } from '../forms/contract';
 
+// A manager whose row closed, as it was at the close: the title its row showed, its host session id and profile
+// (null where none was known), its answers switch, its worker rules and the rows of the workers it held. `endedAt` is
+// the close's ISO time.
+export interface EndedManager {
+  title: string;
+  hostSessionId: string | null;
+  profile: string | null;
+  answersForms: boolean;
+  workerRules: string;
+  workers: string[];
+  endedAt: string;
+}
+
 // Every manager and every link, by app row id. `managers` holds each manager row with its answers switch and the
 // rules its workers carry at each process start (`''` for none); `workers` maps a worker row to its manager's row. A
-// manager is never a worker, and every `workers` value is a key of `managers`.
+// manager is never a worker, and every `workers` value is a key of `managers`. `ended` holds each manager whose row
+// closed in the last 30 days, by that row's id, until a takeover consumes it; an untag or a takeover's close of an
+// open manager records none.
 export interface ManagersState {
   managers: Record<string, { answersForms: boolean; workerRules: string }>;
   workers: Record<string, string>;
+  ended: Record<string, EndedManager>;
 }
 
 export const EMPTY_MANAGERS_STATE: ManagersState = {
   managers: {},
   workers: {},
+  ended: {},
 };
 
-// The managers and links main holds now, written at start, once `managers.json` is read, and after each change.
+// The managers, links and ended managers main holds now, written at start, once `managers.json` is read, and after
+// each change.
 export const managersStateSlot: SlotKey<ManagersState, 'main', 'managers'> = {
   id: 'managers.state',
   process: 'main',

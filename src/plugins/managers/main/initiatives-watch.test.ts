@@ -475,6 +475,7 @@ function managersOf(...rowIds: string[]): ManagersState {
       rowIds.map((rowId) => [rowId, { answersForms: false, workerRules: '' }]),
     ),
     workers: {},
+    ended: {},
   };
 }
 

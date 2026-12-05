@@ -9,6 +9,7 @@ const STATE: ManagersState = {
     m2: { answersForms: true, workerRules: '' },
   },
   workers: { w1a: 'm1', w1b: 'm1', w2: 'm2' },
+  ended: {},
 };
 
 const NAMES: Readonly<Record<string, string>> = {

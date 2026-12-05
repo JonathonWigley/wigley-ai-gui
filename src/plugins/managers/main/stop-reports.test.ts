@@ -248,6 +248,7 @@ function reportsFixture(
         'row-n': { answersForms: false, workerRules: '' },
       },
       workers: { 'row-w': fake.managerId },
+      ended: {},
     }),
     chat: {
       sendIntoTurn: async (sessionId, message) => {

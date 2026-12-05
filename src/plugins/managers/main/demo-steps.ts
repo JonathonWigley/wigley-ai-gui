@@ -45,6 +45,7 @@ export function registerDemoSteps(
           ...bossWorkers.map((workerId) => [workerId, boss]),
           ...auditWorkers.map((workerId) => [workerId, audit]),
         ]),
+        ended: {},
       });
       return {
         sessions: { boss, audit },

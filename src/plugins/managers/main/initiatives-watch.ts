@@ -8,7 +8,7 @@ import type {
   ProcessRunner,
 } from '../../../contracts/processes';
 import type { KeyedSlotWriter } from '../../../contracts/state';
-import { errorText, lastNonEmptyLine } from '../../../shared/error-text';
+import { errorText, exitText } from '../../../shared/error-text';
 import { isSameJson } from '../../../shared/json';
 import { programNotFoundMessage } from '../../../shared/program-lookup';
 import { editableTitle, type SessionRow } from '../../sessions/contract';
@@ -519,15 +519,4 @@ function isSameFolders(
     a.length === b.length &&
     a.every((folder, index) => paths.samePath(folder, b[index]))
   );
-}
-
-// `timed out`, or `exited <code>` with the last stderr line, which carries a failed program's cause.
-export function exitText(result: ProcessResult): string {
-  if (result.timedOut) {
-    return 'timed out';
-  }
-  const cause = lastNonEmptyLine(result.stderr);
-  return cause === null
-    ? `exited ${result.code}`
-    : `exited ${result.code}: ${cause}`;
 }

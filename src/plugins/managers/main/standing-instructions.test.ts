@@ -209,6 +209,53 @@ describe('createStandingInstructions', () => {
     expect(started.runs()).toEqual(['show docs --kind process --brief']);
   });
 
+  // Breaks if a domain whose first read failed is never read again by `ensure`, or one `decision` does not know is.
+  it.each<{
+    case: string;
+    first: ProcessResult | Error;
+    runs: number;
+    text: string | null;
+  }>([
+    {
+      case: 'exit 1 retried',
+      first: exited(1, 'ValueError: bad line\n'),
+      runs: 2,
+      text: HARNESS_BLOCK,
+    },
+    {
+      case: 'a timeout retried',
+      first: TIMED_OUT,
+      runs: 2,
+      text: HARNESS_BLOCK,
+    },
+    {
+      case: 'a failed run retried',
+      first: new Error('spawn failed'),
+      runs: 2,
+      text: HARNESS_BLOCK,
+    },
+    {
+      case: 'exit 2 not retried',
+      first: exited(2, "decision: unknown domain 'harness'\n"),
+      runs: 1,
+      text: null,
+    },
+  ])('ensure_FailedFirstRead ($case)', async ({ first, runs, text }) => {
+    const started = startStanding();
+    started.processes.script('decision', showArgs('harness'), first);
+    started.standing.ensure(['harness']);
+    await settled();
+    started.processes.script('decision', showArgs('harness'), ok(TWO_LINES));
+
+    started.standing.ensure(['harness']);
+    await settled();
+
+    expect({
+      runs: started.runs().length,
+      text: started.standing.textOf('harness'),
+    }).toEqual({ runs, text });
+  });
+
   // Breaks if a burst of requests runs one read each, or a request during a run is lost.
   it('refresh_DuringARun_RunsOnceMoreAfter', async () => {
     const started = startStanding();
@@ -254,7 +301,7 @@ describe('createStandingInstructions', () => {
     }).toEqual({ text: null, logs: [], aborted: true });
   });
 
-  // Task 07's live check reads this line. Breaks if the count includes the heading, or an unchanged read logs again.
+  // Breaks if the count includes the heading, or an unchanged read logs again.
   it('refresh_LogsTheRecordCountOnChange', async () => {
     const started = startStanding();
     started.processes.script('decision', showArgs('harness'), ok(TWO_LINES));

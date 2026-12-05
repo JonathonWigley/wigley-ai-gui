@@ -67,6 +67,7 @@ import {
   attach,
   keepRows,
   launched,
+  type ManagerEnding,
   type ManagersOutcome,
   type ManagersRefusal,
   managerAtStart,
@@ -76,6 +77,7 @@ import {
   rowClosed,
   setWorkerRules,
   toggleAnswers,
+  withoutStaleEnded,
   workerCount,
 } from './managers-state';
 import {
@@ -124,17 +126,17 @@ function isHeld(state: ManagersState, rowId: string): boolean {
   );
 }
 
-// Keeps the managers and their workers' links, and each manager's notifications, in `managers.json`, `managers.state`
-// and `managers.notifications`; the manifest names what the part does. Its invariants: every change, a notification's
-// included, runs one at a time after the file's load, so none lands on the empty state and is lost to the load, and a
-// file it cannot read is never written in that run. The demo step's managers and links replace the real ones in the
-// slot and the presenter route until the step ends, never in the file: a close, the prune, a stop report, a link
-// note, the exemptions, the chat-only rows, notifications, the forms send rule, the review reminder, an approval's
-// forward, a hand-off and a takeover act on the real state only, and a page call naming a demo row is refused. Each real manager and each demo
-// manager is on the Manager flow base, a demo manager's with no initiatives, its stage read from the row's top activity
-// in `sessions.activity` among the rest, set only when it changed and taken off when the row stops being a manager or
-// the part stops. A worker's note at its process start reads the published state, the launching manager's before the
-// launch link lands.
+// Keeps the managers, their workers' links and the ended managers, and each manager's notifications, in
+// `managers.json`, `managers.state` and `managers.notifications`; the manifest names what the part does. Its
+// invariants: every change, a notification's included, runs one at a time after the file's load, so none lands on the
+// empty state and is lost to the load, and a file it cannot read is never written in that run. The demo step's managers
+// and links replace the real ones in the slot and the presenter route until the step ends, never in the file: a close,
+// the prune, a stop report, a link note, the exemptions, the chat-only rows, notifications, the forms send rule, the
+// review reminder, an approval's forward, a hand-off and a takeover act on the real state only, and a page call naming
+// a demo row is refused. Each real manager and each demo manager is on the Manager flow base, a demo manager's with no
+// initiatives, its stage read from the row's top activity in `sessions.activity` among the rest, set only when it
+// changed and taken off when the row stops being a manager or the part stops. A worker's note at its process start
+// reads the published state, the launching manager's before the launch link lands.
 // A real row holds a manager entry exactly while its chat role is the `role` setting: every tag and untag runs through
 // `applyRole`, with the row's chat role as the step runs: from a role change, the page's toggle, a launch's start or
 // the reconcile.
@@ -159,7 +161,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // Every change, in arrival order; the load is its first step.
     const changes = createSerialQueue();
     let real: ManagersState = EMPTY_MANAGERS_STATE;
-    // The demo step's managers and links, published in place of the real ones, which return when it ends, and never saved.
+    // The demo step's managers and links, published in place of the real ones, which return when it ends, and never
+    // saved.
     let demo: ManagersState | null = null;
     let published: ManagersState = EMPTY_MANAGERS_STATE;
     // Each real manager's notifications, newest first; a row no longer a manager loses its list.
@@ -170,6 +173,14 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     let isStopped = false;
     // Row id → the title its row last had, so a row that left `sessions.rows` keeps its name.
     const titles = new Map<string, string>();
+    // Row id → the host session id and profile a real manager's row last had, so its ended entry names them once the
+    // row is gone.
+    const hosts = new Map<
+      string,
+      { hostSessionId: string | null; profile: string | null }
+    >();
+    // Each open manager a takeover is closing: its close records no ended manager.
+    const takenOver = new Set<string>();
     // Each manager row's Manager flow base, as last set.
     const bases = new Map<string, FlowBase>();
 
@@ -206,6 +217,27 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       titles.set(rowId, title);
       return title;
     };
+
+    // The row's host session id and profile now, each else the last one read.
+    const hostOf = (
+      rowId: string,
+    ): { hostSessionId: string | null; profile: string | null } => {
+      const last = hosts.get(rowId);
+      const host = {
+        hostSessionId:
+          rows.get(rowId)?.hostSessionId ?? last?.hostSessionId ?? null,
+        profile: chat.profileOf(rowId) ?? last?.profile ?? null,
+      };
+      hosts.set(rowId, host);
+      return host;
+    };
+
+    // What a manager's close records of its row now.
+    const endingOf = (rowId: string): ManagerEnding => ({
+      title: titleOf(rowId),
+      ...hostOf(rowId),
+      endedAt: new Date(services.clock.now()).toISOString(),
+    });
 
     const forward = forwardApproval({
       state: () => real,
@@ -355,11 +387,16 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
     });
 
-    // Reads the title of every row the published state holds and forgets the rest.
+    // Reads the title of every row the published state holds and the host of every real manager, and forgets the rest.
     const rememberTitles = (): void => {
       for (const rowId of [...titles.keys()]) {
         if (!isHeld(published, rowId)) {
           titles.delete(rowId);
+        }
+      }
+      for (const rowId of [...hosts.keys()]) {
+        if (!isRealManager(rowId)) {
+          hosts.delete(rowId);
         }
       }
       const heldIds = [
@@ -368,6 +405,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       ];
       for (const rowId of heldIds) {
         titleOf(rowId);
+      }
+      for (const rowId of Object.keys(real.managers)) {
+        hostOf(rowId);
       }
     };
 
@@ -502,11 +542,18 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
     };
 
-    const commit = (state: ManagersState): void => {
-      real = state;
+    // Sets the real state, its stale ended managers pruned, and brings every reader in line; a row tagged a manager
+    // mid-run, a takeover's successor included, has its domain read before its next start.
+    const setReal = (state: ManagersState): void => {
+      real = withoutStaleEnded(state, services.clock.now());
       dropFormerManagersNotifications();
       publish();
       route.changed();
+      standing.ensure(realManagerDomains());
+    };
+
+    const commit = (state: ManagersState): void => {
+      setReal(state);
       saveFile();
     };
 
@@ -625,9 +672,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         }
       });
 
-    // Brings the row's entry in line with its role: the tag or untag with its lines, a tagged row's model and effort,
-    // a fresh read of the pinned rules at a tag, an untagged manager's delivery hold released, and the role note, which `quiet` cancels: a launch's first start,
-    // whose start carried the role, and the restore's reconcile.
+    // Brings the row's entry in line with its role: the tag or untag with its lines, a tagged row's model and effort, a
+    // fresh read of the pinned rules at a tag, an untagged manager's delivery hold released, and the role note, which
+    // `quiet` cancels: a launch's first start, whose start carried the role, and the restore's reconcile.
     const applyRole = (
       rowId: string,
       role: string | null,
@@ -853,8 +900,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const takeOver = createTakeOver({
       state: () => real,
       isDemoRow,
+      isOpenRow: (rowId) => rows.get(rowId) !== undefined,
       titleOf,
       commit,
+      markTakenOver: (rowId) => {
+        takenOver.add(rowId);
+      },
       runStep: (step) =>
         changes.run(async () => {
           if (!isStopped) {
@@ -894,12 +945,14 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // A user close, a connected row's included, chat's own closes and a session's end, which is how a connected
     // session's row goes; the second event of one close finds nothing.
     // The closed row hears no link or role note and is owed none. A worker's close is told before its link is dropped,
-    // so a listener reading `managers.state` still finds the link.
+    // so a listener reading `managers.state` still finds the link. A manager's close records it as ended, unless a
+    // takeover is closing it.
     const closed = ({ sessionId }: { sessionId: string }): void => {
       void queued(() => {
         linkNotes.forget(sessionId);
         roleNotes.forget(sessionId);
-        const outcome = rowClosed(real, sessionId);
+        const ending = takenOver.delete(sessionId) ? null : endingOf(sessionId);
+        const outcome = rowClosed(real, sessionId, ending);
         if (outcome.kind !== 'changed') {
           return;
         }
@@ -1044,6 +1097,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       if (row !== undefined && isHeld(published, rowId)) {
         titles.set(rowId, rowTitle(row));
       }
+      if (row !== undefined && isRealManager(rowId)) {
+        hostOf(rowId);
+      }
     });
 
     const loaded = changes.run(async () => {
@@ -1065,14 +1121,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       if (isStopped) {
         return;
       }
-      real = file.state;
       notifications = file.notifications;
       for (const [rowId, list] of Object.entries(notifications)) {
         notificationsSlot.set(rowId, list);
       }
-      publish();
-      route.changed();
-      standing.ensure(realManagerDomains());
+      setReal(file.state);
     });
 
     // Once the load and chat's restore both settle, reminds each manager of the forms already held for it, drops what

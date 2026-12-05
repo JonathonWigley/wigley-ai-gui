@@ -580,6 +580,7 @@ describe('chatroomMainPart', () => {
         harness.state.publish(managersStateSlot).set({
           managers: { rB: { answersForms: false, workerRules: '' } },
           workers: { rA: 'rB' },
+          ended: {},
         }),
       read: (row) => row.manager,
       expected: 'Peer',
@@ -650,6 +651,7 @@ describe('chatroomMainPart', () => {
     chatroom.harness.state.publish(managersStateSlot).set({
       managers: { rB: { answersForms: false, workerRules: '' } },
       workers: { rA: 'rB' },
+      ended: {},
     });
     chatroom.harness.emit('sessions.connected', {
       ...agentSession('rA'),
@@ -681,6 +683,7 @@ describe('chatroomMainPart', () => {
     managers.set({
       managers: { rB: { answersForms: false, workerRules: '' } },
       workers: { rA: 'rB' },
+      ended: {},
     });
     const toQuiet = { kind: 'note', body: 'for Quiet', to: ['Quiet'] };
 
@@ -688,6 +691,7 @@ describe('chatroomMainPart', () => {
     managers.set({
       managers: { rB: { answersForms: false, workerRules: '' } },
       workers: {},
+      ended: {},
     });
     const unlinked = await callTool('rA', 'chatroom_post', toQuiet);
 

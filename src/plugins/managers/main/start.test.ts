@@ -96,6 +96,7 @@ const ROWS = ['m', 'w', 'n', 'p'];
 const LINKED: ManagersState = {
   managers: { m: { answersForms: false, workerRules: '' } },
   workers: { w: 'm' },
+  ended: {},
 };
 
 const RULES = 'Post to Docs first.';
@@ -277,14 +278,14 @@ const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 // `approvedActions` gives `push main` for form `r` of `host-m`. `riskyReason` asks them in the order added, the first
 // reason winning. Both `changed()` counts start at 0 after a restart.
 // The fake chat keeps each row's role, records each `setRole` call in `setRoles` and tells the role listeners of a
-// change, as `setRole` does for a change another path makes, unless `rolesUnheard`, defaults to `defaultRole`, and gives
-// `MANAGER_RULES` as the `manager` role's rules. The fake chat's `launch` records each request in `launches` and resolves
-// `launched`, its `close` records each call in `closes`, and its `profileOf` reads the row's `chat.session`; the fake
-// sessions' `setTitle` records each call in `titlesSet` and sets the row's user title.
-// `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, ….
-// `lines` leaves out the initiatives watch's `intake` lines, which a start with no `intake` run scripted logs, the
-// standing instructions' `decision` lines, which a manager whose ledger is scripted with no `decision` run logs, and the
-// manager controls' wait line, which a tagged row with no published controls logs.
+// change, as `setRole` does for a change another path makes, unless `rolesUnheard`, defaults to `defaultRole`, and
+// gives `MANAGER_RULES` as the `manager` role's rules. The fake chat's `launch` records each request in `launches` and
+// resolves `launched`, its `close` records each call in `closes`, and its `profileOf` reads the row's `chat.session`;
+// the fake sessions' `setTitle` records each call in `titlesSet` and sets the row's user title. `enterDemo` enters the
+// live `managers.section` step, its launches handing out `d1`, `d2`, …. `lines` leaves out the initiatives watch's
+// `intake` lines, which a start with no `intake` run scripted logs, the standing instructions' `decision` lines, which
+// a manager whose ledger is scripted with no `decision` run logs, and the manager controls' wait line, which a tagged
+// row with no published controls logs.
 async function startPart(options: PartOptions = {}) {
   const state = createSlotStore(() => undefined);
   const rows = state.publish(sessionsRowsSlot);
@@ -830,7 +831,20 @@ describe('managersMainPart', () => {
         await part.emit('sessions.closed', { sessionId: 'm' });
         await part.emit('chat.sessionClosed', closedEvent('m'));
       },
-      state: EMPTY_MANAGERS_STATE,
+      state: {
+        ...EMPTY_MANAGERS_STATE,
+        ended: {
+          m: {
+            title: 'Docs renamed',
+            hostSessionId: null,
+            profile: null,
+            answersForms: false,
+            workerRules: '',
+            workers: ['w'],
+            endedAt: '1970-01-01T00:00:00.000Z',
+          },
+        },
+      },
       released: [{ managerId: 'm', managerTitle: 'Docs renamed', workers: 1 }],
       workerClosed: [],
     },
@@ -987,7 +1001,7 @@ describe('managersMainPart', () => {
     part.heldRead.resolve();
     await flush();
 
-    const expected = { managers: LINKED.managers, workers: { n: 'm' } };
+    const expected = { ...LINKED, workers: { n: 'm' } };
     expect(part.slot()).toEqual(expected);
     expect(savedState(await part.fileAfterStop())).toEqual(expected);
   });
@@ -1033,6 +1047,7 @@ describe('managersMainPart', () => {
         r2: { answersForms: false, workerRules: '' },
       },
       workers: {},
+      ended: {},
     };
     expect({
       failures: part
@@ -1174,6 +1189,7 @@ describe('managersMainPart', () => {
       file: {
         managers: { gone: { answersForms: false, workerRules: '' } },
         workers: {},
+        ended: {},
       },
       state: EMPTY_MANAGERS_STATE,
     },
@@ -1183,6 +1199,7 @@ describe('managersMainPart', () => {
       file: {
         managers: { gone: { answersForms: false, workerRules: '' } },
         workers: { w: 'gone' },
+        ended: {},
       },
       state: EMPTY_MANAGERS_STATE,
       dropped: 2,
@@ -1193,10 +1210,12 @@ describe('managersMainPart', () => {
       file: {
         managers: { m: { answersForms: false, workerRules: '' } },
         workers: { c: 'm' },
+        ended: {},
       },
       state: {
         managers: { m: { answersForms: false, workerRules: '' } },
         workers: {},
+        ended: {},
       },
     },
   ])('restore_DropsGoneRows: $given', async (test) => {
@@ -1246,6 +1265,7 @@ describe('managersMainPart', () => {
         d5: { answersForms: true, workerRules: '' },
       },
       workers: { d2: 'd1', d3: 'd1', d4: 'd1', d6: 'd5' },
+      ended: {},
     };
     expect({
       stage: stage.sessions,
@@ -1453,11 +1473,15 @@ describe('managersMainPart', () => {
       released: part.released().events,
       afterClose: part.slot(),
     }).toEqual({
-      afterTakeOver: { managers: { m: entry, n: entry }, workers: { w: 'n' } },
+      afterTakeOver: {
+        managers: { m: entry, n: entry },
+        workers: { w: 'n' },
+        ended: {},
+      },
       closes: [['m', 'user']],
       titlesSet: [['n', 'user', 'Docs']],
       released: [{ managerId: 'm', managerTitle: 'Docs', workers: 0 }],
-      afterClose: { managers: { n: entry }, workers: { w: 'n' } },
+      afterClose: { managers: { n: entry }, workers: { w: 'n' }, ended: {} },
     });
   });
 
@@ -2121,6 +2145,7 @@ describe('managersMainPart', () => {
       slot: {
         managers: { p: { answersForms: false, workerRules: '' } },
         workers: {},
+        ended: {},
       },
       picks: [
         ['p', 'model', 'fable'],
@@ -2149,6 +2174,7 @@ describe('managersMainPart', () => {
       tagged: {
         managers: { p: { answersForms: false, workerRules: '' } },
         workers: {},
+        ended: {},
       },
       untagged: EMPTY_MANAGERS_STATE,
       lines: ['manager tagged: Plain', 'manager untagged: Plain, released 0'],
@@ -2184,6 +2210,7 @@ describe('managersMainPart', () => {
           p: { answersForms: false, workerRules: '' },
         },
         workers: { w: 'm' },
+        ended: {},
       },
       roleOfM: 'manager',
     },
@@ -2224,6 +2251,7 @@ describe('managersMainPart', () => {
     expect(part.slot()).toEqual({
       managers: { p: { answersForms: false, workerRules: '' } },
       workers: {},
+      ended: {},
     });
   });
 
@@ -2270,6 +2298,7 @@ describe('managersMainPart', () => {
       slot: {
         managers: { p: { answersForms: false, workerRules: '' } },
         workers: {},
+        ended: {},
       },
       intoTurn: test.intoTurn,
     });
@@ -2290,6 +2319,7 @@ describe('managersMainPart', () => {
       slot: {
         managers: { n: { answersForms: false, workerRules: '' } },
         workers: {},
+        ended: {},
       },
       setRoles: [],
       intoTurn: [],
@@ -2633,6 +2663,30 @@ describe('managersMainPart', () => {
     ).toEqual([STANDING_ARGS]);
   });
 
+  // Breaks if a row tagged as the manager of a known domain waits for a file change before its standing instructions are
+  // read.
+  it('ensure_RunsAtATag', async () => {
+    const part = await startPart({ rows: ROWS });
+    await flush();
+    const { processes } = part.harness;
+    processes.script('decision', STANDING_ARGS, {
+      code: 0,
+      stdout: `${STANDING_LINES}\n`,
+      stderr: '',
+      timedOut: false,
+    });
+    await scriptLedger(part, 'harness', 'Plain', []);
+
+    await part.call('toggleManager', 'p');
+    await flush();
+
+    expect(
+      processes.runs
+        .filter(({ command }) => command === 'decision')
+        .map(({ args }) => args),
+    ).toEqual([STANDING_ARGS]);
+  });
+
   // Breaks if a tool loses its reporting mark, so a call counts as the turn's own work, or its main-agent-only mark.
   it.each(['set_worker_rules', 'move_on'])(
     'start_MarksTheToolAsReporting: %s',
@@ -2939,6 +2993,7 @@ describe('managersMainPart', () => {
           n: { answersForms: false, workerRules: '' },
         },
         workers: { w: 'm' },
+        ended: {},
       },
       run: () => undefined,
       calls: [

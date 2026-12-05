@@ -20,9 +20,10 @@ const LINKED: ManagersState = {
     n: { answersForms: true, workerRules: '' },
   },
   workers: { w: 'm', v: 'm' },
+  ended: {},
 };
 
-const UNLINKED: ManagersState = { managers: LINKED.managers, workers: {} };
+const UNLINKED: ManagersState = { ...LINKED, workers: {} };
 
 const ATTACHED: ManagersState = { ...UNLINKED, workers: { w: 'm' } };
 

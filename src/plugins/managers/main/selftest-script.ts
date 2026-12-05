@@ -79,7 +79,7 @@ const GROUPS: SelfTestGroup[] = [
         keys: HAND_OFF_KEYS,
         expect: `[managers] picker shown: Hand off "${BOSS_TITLE}" to`,
         screenshot: 'hand-off-picker',
-        why: 'Space b o is a bind of this script alone, standing in for the command list.',
+        why: 'Space b o is a bind of this script alone, standing in for a key, since managers.handOff has none.',
       },
       {
         keys: ['Escape'],

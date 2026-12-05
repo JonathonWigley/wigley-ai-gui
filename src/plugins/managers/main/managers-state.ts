@@ -1,4 +1,4 @@
-import type { ManagersState } from '../contract';
+import type { EndedManager, ManagersState } from '../contract';
 
 // Why a change was refused: the row names itself as its manager, the row is a manager and so cannot be a worker, or
 // the named manager is not one.
@@ -14,6 +14,19 @@ export type ManagersOutcome =
   | { kind: 'same' }
   | { kind: 'refused'; refusal: ManagersRefusal };
 
+// What a manager's close records beside what the state holds of it.
+export type ManagerEnding = Pick<
+  EndedManager,
+  'title' | 'hostSessionId' | 'profile' | 'endedAt'
+>;
+
+// Why a takeover of an ended manager leaves one of its former workers be: its row is closed, it is a manager now, or
+// it is linked to a manager.
+export type FormerWorkerSkip = 'closed' | 'is-a-manager' | 'linked';
+
+// How long an ended manager is kept.
+export const ENDED_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+
 const SAME: ManagersOutcome = { kind: 'same' };
 
 function isManager(state: ManagersState, rowId: string): boolean {
@@ -22,6 +35,10 @@ function isManager(state: ManagersState, rowId: string): boolean {
 
 function isWorker(state: ManagersState, rowId: string): boolean {
   return Object.hasOwn(state.workers, rowId);
+}
+
+function isEnded(state: ManagersState, rowId: string): boolean {
+  return Object.hasOwn(state.ended, rowId);
 }
 
 function withoutEntries<V>(
@@ -47,9 +64,16 @@ function refused(refusal: ManagersRefusal): ManagersOutcome {
 // The state without the worker row's link.
 function unlinked(state: ManagersState, rowId: string): ManagersState {
   return {
-    managers: state.managers,
+    ...state,
     workers: withoutEntries(state.workers, (workerId) => workerId === rowId),
   };
+}
+
+// The rows linked to the manager.
+function workersOf(state: ManagersState, managerId: string): string[] {
+  return Object.keys(state.workers).filter(
+    (workerId) => state.workers[workerId] === managerId,
+  );
 }
 
 // The manager gone with every link to it, released with the count of those links.
@@ -61,7 +85,10 @@ function untagged(state: ManagersState, managerId: string): ManagersOutcome {
   const managers = withoutEntries(state.managers, (id) => id === managerId);
   const releasedCount =
     Object.keys(state.workers).length - Object.keys(workers).length;
-  return changed({ managers, workers }, { managerId, workers: releasedCount });
+  return changed(
+    { ...state, managers, workers },
+    { managerId, workers: releasedCount },
+  );
 }
 
 function linked(
@@ -75,7 +102,7 @@ function linked(
     return SAME;
   }
   return changed({
-    managers: state.managers,
+    ...state,
     workers: { ...state.workers, [rowId]: managerId },
   });
 }
@@ -113,11 +140,11 @@ export function reconciled(
 function tagged(state: ManagersState, rowId: string): ManagersOutcome {
   const detached = unlinked(state, rowId);
   return changed({
+    ...detached,
     managers: {
       ...detached.managers,
       [rowId]: { answersForms: false, workerRules: '' },
     },
-    workers: detached.workers,
   });
 }
 
@@ -151,11 +178,11 @@ export function toggleAnswers(
   }
   const manager = state.managers[rowId];
   return changed({
+    ...state,
     managers: {
       ...state.managers,
       [rowId]: { ...manager, answersForms: !manager.answersForms },
     },
-    workers: state.workers,
   });
 }
 
@@ -173,27 +200,58 @@ export function setWorkerRules(
     return SAME;
   }
   return changed({
+    ...state,
     managers: {
       ...state.managers,
       [managerId]: { ...manager, workerRules: rules },
     },
-    workers: state.workers,
   });
 }
 
-// The manager `managerId` takes every worker of `fromId`, and its answers switch and worker rules in place of its own;
-// `fromId` stays a manager with no worker, so its close ends it releasing none.
+// Why a takeover of an ended manager leaves the former worker be, null when it re-links it; `isOpen` says whether
+// the row is still open.
+export function formerWorkerSkip(
+  state: ManagersState,
+  rowId: string,
+  isOpen: (rowId: string) => boolean,
+): FormerWorkerSkip | null {
+  if (!isOpen(rowId)) {
+    return 'closed';
+  }
+  if (isManager(state, rowId)) {
+    return 'is-a-manager';
+  }
+  return isWorker(state, rowId) ? 'linked' : null;
+}
+
+// The manager `managerId` takes `fromId`'s answers switch and worker rules in place of its own, and its workers.
+// From a manager, every worker moves, and `fromId` stays a manager with no worker, so its close ends it releasing
+// none. From an ended manager, each former worker `formerWorkerSkip` passes is linked, and the ended entry goes.
 export function tookOver(
   state: ManagersState,
   managerId: string,
   fromId: string,
+  isOpen: (rowId: string) => boolean,
 ): ManagersOutcome {
   if (managerId === fromId) {
     return refused('self');
   }
-  if (!isManager(state, managerId) || !isManager(state, fromId)) {
+  if (!isManager(state, managerId)) {
     return refused('not-a-manager');
   }
+  if (isManager(state, fromId)) {
+    return tookOverManager(state, managerId, fromId);
+  }
+  return isEnded(state, fromId)
+    ? tookOverEnded(state, managerId, fromId, isOpen)
+    : refused('not-a-manager');
+}
+
+function tookOverManager(
+  state: ManagersState,
+  managerId: string,
+  fromId: string,
+): ManagersOutcome {
   const from = state.managers[fromId];
   const own = state.managers[managerId];
   const hasWorkersToMove = workerCount(state, fromId) > 0;
@@ -204,6 +262,7 @@ export function tookOver(
     return SAME;
   }
   return changed({
+    ...state,
     managers: {
       ...state.managers,
       [managerId]: {
@@ -220,11 +279,35 @@ export function tookOver(
   });
 }
 
+function tookOverEnded(
+  state: ManagersState,
+  managerId: string,
+  endedId: string,
+  isOpen: (rowId: string) => boolean,
+): ManagersOutcome {
+  const ended = state.ended[endedId];
+  const relinked = ended.workers.filter(
+    (workerId) => formerWorkerSkip(state, workerId, isOpen) === null,
+  );
+  return changed({
+    managers: {
+      ...state.managers,
+      [managerId]: {
+        answersForms: ended.answersForms,
+        workerRules: ended.workerRules,
+      },
+    },
+    workers: {
+      ...state.workers,
+      ...Object.fromEntries(relinked.map((workerId) => [workerId, managerId])),
+    },
+    ended: withoutEntries(state.ended, (id) => id === endedId),
+  });
+}
+
 // How many workers the manager holds.
 export function workerCount(state: ManagersState, managerId: string): number {
-  return Object.values(state.workers).filter(
-    (linkedTo) => linkedTo === managerId,
-  ).length;
+  return workersOf(state, managerId).length;
 }
 
 // Whether a launch links the row to its starter: the starter is a manager and the row is not one.
@@ -262,15 +345,28 @@ export function managerAtStart(
   return isUnlinkedLaunch ? startedBy : null;
 }
 
-// A closed row: a manager ends as at its untag, a worker loses its link.
+// A closed row: a manager ends as at its untag, first recorded as ended with `ending` and what the state holds of it
+// unless `ending` is null; a worker loses its link.
 export function rowClosed(
   state: ManagersState,
   rowId: string,
+  ending: ManagerEnding | null,
 ): ManagersOutcome {
-  if (isManager(state, rowId)) {
+  if (!isManager(state, rowId)) {
+    return isWorker(state, rowId) ? changed(unlinked(state, rowId)) : SAME;
+  }
+  if (ending === null) {
     return untagged(state, rowId);
   }
-  return isWorker(state, rowId) ? changed(unlinked(state, rowId)) : SAME;
+  const ended: EndedManager = {
+    ...ending,
+    ...state.managers[rowId],
+    workers: workersOf(state, rowId),
+  };
+  return untagged(
+    { ...state, ended: { ...state.ended, [rowId]: ended } },
+    rowId,
+  );
 }
 
 // Drops each manager whose row is gone, with its links, and each link whose worker row is gone; `dropped` counts the
@@ -293,9 +389,24 @@ export function keepRows(
   const droppedLinks =
     Object.keys(state.workers).length - Object.keys(workers).length;
   return {
-    state: { managers, workers },
+    state: { ...state, managers, workers },
     dropped: droppedManagers + droppedLinks,
   };
+}
+
+// The state without each ended manager that ended more than `ENDED_KEPT_MS` before `now`; `state` itself when none
+// did.
+export function withoutStaleEnded(
+  state: ManagersState,
+  now: number,
+): ManagersState {
+  const ended = withoutEntries(
+    state.ended,
+    (_rowId, { endedAt }) => Date.parse(endedAt) < now - ENDED_KEPT_MS,
+  );
+  const isPruned =
+    Object.keys(ended).length !== Object.keys(state.ended).length;
+  return isPruned ? { ...state, ended } : state;
 }
 
 // The state to publish: the demo's alone while a demo holds any, so the page shows no real manager beside it, else

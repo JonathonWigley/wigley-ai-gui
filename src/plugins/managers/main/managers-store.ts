@@ -4,6 +4,7 @@ import { isJsonObject } from '../../../shared/json';
 import { createSerialQueue } from '../../../shared/serial-queue';
 import {
   EMPTY_MANAGERS_STATE,
+  type EndedManager,
   type ManagerNotification,
   type ManagersState,
 } from '../contract';
@@ -17,7 +18,7 @@ export type ManagerNotifications = Record<
   readonly ManagerNotification[]
 >;
 
-// What `managers.json` holds: the managers and links, and each manager's notifications.
+// What `managers.json` holds: the managers, links and ended managers, and each manager's notifications.
 export interface ManagersFile {
   state: ManagersState;
   notifications: ManagerNotifications;
@@ -28,7 +29,7 @@ export interface ManagersStore {
   // holds anything but a managers state. Drops, without error, each link to a row that is no manager, each link of a
   // manager row and each notification list of a row that is no manager, and cuts a list to the newest
   // `MANAGER_NOTIFICATIONS_KEPT`. A manager saved before worker rules reads `''`; a file saved before notifications
-  // reads none.
+  // or ended managers reads none.
   load(): Promise<ManagersFile>;
   // Writes `file` whole, after every earlier write has settled.
   save(file: ManagersFile): Promise<void>;
@@ -42,10 +43,11 @@ interface SavedManager {
   workerRules?: string;
 }
 
-// The file as saved: a file written before notifications has none.
+// The file as saved: a file written before notifications or ended managers has none.
 interface SavedState {
   managers: Record<string, SavedManager>;
   workers: Record<string, string>;
+  ended?: Record<string, EndedManager>;
   notifications?: Record<string, ManagerNotification[]>;
 }
 
@@ -56,6 +58,26 @@ function isManagerEntry(value: unknown): boolean {
   const hasRulesOrNone =
     value.workerRules === undefined || typeof value.workerRules === 'string';
   return typeof value.answersForms === 'boolean' && hasRulesOrNone;
+}
+
+function isEndedEntry(value: unknown): boolean {
+  if (!isJsonObject(value)) {
+    return false;
+  }
+  const isTextOrNull = (text: unknown) =>
+    text === null || typeof text === 'string';
+  const hasWorkers =
+    Array.isArray(value.workers) &&
+    value.workers.every((workerId) => typeof workerId === 'string');
+  return (
+    typeof value.title === 'string' &&
+    isTextOrNull(value.hostSessionId) &&
+    isTextOrNull(value.profile) &&
+    typeof value.answersForms === 'boolean' &&
+    typeof value.workerRules === 'string' &&
+    hasWorkers &&
+    typeof value.endedAt === 'string'
+  );
 }
 
 function isNotification(value: unknown): boolean {
@@ -90,19 +112,22 @@ function isSavedState(value: unknown): value is SavedState {
   if (!isJsonObject(value)) {
     return false;
   }
-  const { managers, workers, notifications } = value;
+  const { managers, workers, ended, notifications } = value;
   const hasManagers =
     isJsonObject(managers) && Object.values(managers).every(isManagerEntry);
   const hasWorkers =
     isJsonObject(workers) &&
     Object.values(workers).every((managerId) => typeof managerId === 'string');
+  const hasEndedOrNone =
+    ended === undefined ||
+    (isJsonObject(ended) && Object.values(ended).every(isEndedEntry));
   const hasNotificationsOrNone =
     notifications === undefined || isNotificationLists(notifications);
-  return hasManagers && hasWorkers && hasNotificationsOrNone;
+  return hasManagers && hasWorkers && hasEndedOrNone && hasNotificationsOrNone;
 }
 
-// The saved state with only `answersForms` and `workerRules` on each manager, `''` for rules it lacks, and only links
-// from a non-manager row to a manager.
+// The saved state with only `answersForms` and `workerRules` on each manager, `''` for rules it lacks, only links
+// from a non-manager row to a manager, and the ended managers as saved.
 function withValidLinks(saved: SavedState): ManagersState {
   const managers = Object.fromEntries(
     Object.entries(saved.managers).map(
@@ -119,7 +144,7 @@ function withValidLinks(saved: SavedState): ManagersState {
         !Object.hasOwn(managers, workerId),
     ),
   );
-  return { managers, workers };
+  return { managers, workers, ended: saved.ended ?? {} };
 }
 
 // The saved lists of `state`'s managers only, each cut to the newest `MANAGER_NOTIFICATIONS_KEPT`.
@@ -152,8 +177,8 @@ function parseFile(text: string): ManagersFile {
   return { state, notifications: managersNotifications(parsed, state) };
 }
 
-// The managers, links and notifications in `managers.json` in the plugin's data folder, written by one writer, the
-// main part. A file `load` cannot read is the user's state: the part saves nothing after such a load.
+// The managers, links, ended managers and notifications in `managers.json` in the plugin's data folder, written by one
+// writer, the main part. A file `load` cannot read is the user's state: the part saves nothing after such a load.
 export function createManagersStore(data: Files): ManagersStore {
   const writes = createSerialQueue();
   return {
@@ -171,6 +196,7 @@ export function createManagersStore(data: Files): ManagersStore {
             {
               managers: state.managers,
               workers: state.workers,
+              ended: state.ended,
               notifications,
             },
             null,

@@ -7,6 +7,7 @@ import { managerExemption } from './manager-exemption';
 const STATE: ManagersState = {
   managers: { 'row-m': { answersForms: false, workerRules: '' } },
   workers: { 'row-w': 'row-m' },
+  ended: {},
 };
 
 const TITLES: Record<string, string> = {

@@ -185,6 +185,7 @@ describe('createBoardFeed', () => {
       managers: {
         managers: { rA: { answersForms: false, workerRules: '' } },
         workers: { rB: 'rA' },
+        ended: {},
       },
     });
     feed.noteTouched('rA', 'main', ['/r/c2/src/a.ts']);
@@ -235,7 +236,7 @@ describe('createBoardFeed', () => {
     'rows_ManagerNamedByTheRoster: $name',
     async ({ workers, worker, expected }) => {
       const feed = feedOver({
-        managers: { managers: {}, workers },
+        managers: { managers: {}, workers, ended: {} },
       });
       await trackAll(feed, ['rA', 'rB', 'rC']);
 

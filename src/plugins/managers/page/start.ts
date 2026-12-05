@@ -167,14 +167,13 @@ function workersText(count: number): string {
 // run's target, else its caller's session, else the row in focus, through main, toasting a refusal and rejecting with
 // it; `attach` with `''` opens the manager picker first, and `handOff` opens the hand-off picker over
 // `core.agentHarnesses`' listed profiles, the row's own first, whose pick asks main to launch the successor. Toasts a
-// manager's end when it released any worker. Adds the
-// manager hub's Initiatives and Worker chat sections through chat's `addSidePart` (`hub-sections.ts`), redrawn on each
-// change of the managers, `managers.initiatives`, `managers.notifications`, the rows, their activities and the layouts;
-// `toggleHubFold` and `showAllWorkerChat` act on their run's target, else the focused pane's session
-// (`sessions.active`). Logs the section's counts, each manager's tags, each `at manager` mark and each worker line when
-// they change, the tick's draws aside, and each card line's text when it changes. Registers the demo step, whose
-// managers main shows, whose workers show workflow's sample flows, and whose first manager's hub shows sample
-// initiatives and notifications. Stop clears every tag and activity it set.
+// manager's end when it released any worker. Adds the manager hub's Initiatives and Worker chat sections through chat's
+// `addSidePart` (`hub-sections.ts`), redrawn on each change of the managers, `managers.initiatives`,
+// `managers.notifications`, the rows, their activities and the layouts; `toggleHubFold` and `showAllWorkerChat` act on
+// their run's target, else the focused pane's session (`sessions.active`). Logs the section's counts, each manager's
+// tags, each `at manager` mark and each worker line when they change, the tick's draws aside, and each card line's text
+// when it changes. Registers the demo step, whose managers main shows, whose workers show workflow's sample flows, and
+// whose first manager's hub shows sample initiatives and notifications. Stop clears every tag and activity it set.
 export const managersPagePart: PagePart<typeof managersManifest> = {
   manifest: managersManifest,
   start(api: ManagersApi) {
@@ -699,7 +698,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         label: (choice) => choice.label,
         selected: Math.max(selected, 0),
         chosen: (choice) => {
-          // The refusal is toasted, and main logs it; the key run that opened the picker has ended.
+          // The page toasts a failure, and main logs a refusal; the key run that opened the picker has ended.
           attach(rowId, choice.managerId).catch(() => undefined);
         },
       });
@@ -724,7 +723,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         items: choices,
         label: (choice) => choice.label,
         chosen: (choice) => {
-          // The refusal is toasted, and main logs it; the run that opened the picker has ended.
+          // The page toasts a failure, and main logs a refusal; the run that opened the picker has ended.
           invoked(api.channel.invoke('handOff', rowId, choice.profile)).catch(
             () => undefined,
           );
