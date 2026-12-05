@@ -1,6 +1,6 @@
 # 03 — App takeover and hand-off commands
 
-Status: not started
+Status: done
 Type: Task
 Rung: deep · crosses the managers change queue, chat's close and sessions' title through async lifecycle steps whose order decides whether workers are released
 Wave: 1 · Depends on: none
@@ -166,3 +166,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit app e88046666 · proof: diff read: tookOver, take-over.ts exports, handOff channel/manifest, handOffChoices present; tsc passes, oxfmt clean; tests and self-test deferred to the test gate · concerns: no command list exists, so handOff without a key is reachable only by run_command or a Settings bind (asked the user, form 1796503156-e8d8ce3b); title read-back is an exact compare though setTitle normalises whitespace; chat.close awaited inside the change-queue step — the review checks it cannot wait on the managers queue

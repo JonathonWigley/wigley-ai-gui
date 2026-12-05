@@ -1,6 +1,6 @@
 # 02 — Intake: duties and resume notes
 
-Status: not started
+Status: done
 Type: Batch
 Rung: hard · adds the `duty` route and the `due`, `when` and `note` JSON fields that 04 consumes
 Wave: 1
@@ -56,3 +56,4 @@ Commit: one commit for the group, by pathspec, in the ai worktree.
 
 ## Proof
 
+Commit ai c0550c94c · proof: diff read: ROUTES duty, ITEM_FIELDS due/when/note, add/update flags, run_due present; script parses; tests deferred to the test gate · concerns: README fixed in three lines (add --note usage error, update --route duty refusal, update event fields); no-lock check for bad --due is ledger bytes unchanged only

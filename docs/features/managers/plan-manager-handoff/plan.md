@@ -213,9 +213,9 @@ Boundary rules: the ai tools never read app state; the app runs the ai tools onl
 Critical path: 03 → 05 → 06 → 07
 
 ### Wave 1
-- [ ] [Decision: until, kind filter, rebind](01-decision-until-kind-rebind.md)
-- [ ] [Intake: duties and resume notes](02-intake-duties-notes.md)
-- [ ] [App takeover and hand-off commands](03-takeover-handoff-commands.md)
+- [x] [Decision: until, kind filter, rebind](01-decision-until-kind-rebind.md)
+- [x] [Intake: duties and resume notes](02-intake-duties-notes.md)
+- [x] [App takeover and hand-off commands](03-takeover-handoff-commands.md)
 
 ### Wave 2
 - [ ] [Handoff tool: brief and worker](04-handoff-brief-tool.md) — after 01, 02
@@ -233,9 +233,19 @@ Review base: 0f7a45dcc
 
 - Docs written ahead (plan time, not pushed): ai `manager-handoff` `1e38e7084`, `8be2628e0`,
   `58bdce8c6`, `882def504`, `f6212eabe`; app `manager-handoff` `20fcdcff7`, `78ff127a4`.
+- 02 · hard · ai c0550c94c · diff read: ROUTES duty, ITEM_FIELDS due/when/note, add/update flags, run_due present; script parses; tests deferred to the test gate · concerns: README fixed in three lines (add --note usage error, update --route duty refusal, update event fields); no-lock check for bad --due is ledger bytes unchanged only
+- 01 · deep · ai e6499a011 · diff read: until_end, status(now)/expired, show --kind, standing instruction overlap, run_rebind via store_git, retro until copy, plugin 3.19.1 in both manifests; scripts parse; suites and marketplace checks deferred to the test gate · concerns: README --until bullet corrected: only active process records are rechecked, an event until on another kind never is; README restructured beyond marks; store-git's original decision Callers row left as is
+- 03 · deep (compile error on test fixtures sent back on deep) · app e88046666 · diff read: tookOver, take-over.ts exports, handOff channel/manifest, handOffChoices present; tsc passes, oxfmt clean; tests and self-test deferred to the test gate · concerns: no command list exists, so handOff without a key is reachable only by run_command or a Settings bind (asked the user, form 1796503156-e8d8ce3b); title read-back is an exact compare though setTitle normalises whitespace; chat.close awaited inside the change-queue step — the review checks it cannot wait on the managers queue
 
 ### Contract changes
 ### Rulings
 - Review base per repo: app 0f7a45dcc (the Review base line), ai 14f7915aa (docs-ahead commits rebased onto origin/main 518bbe065 at preflight) — the plan spans two repos and the base line takes one sha — a review range from the wrong base would miss or sweep commits · main agent
+- update --route duty on a non-duty item ending with neither field refuses with the add line '--route duty needs --due or --when' — the task gave no wording — only the text changes if wrong · group 02 · group 02
+- CLEAR_VALUE 'none' always clears --when/--note, so the literal text 'none' cannot be stored — per spec — minor · group 02 · group 02
+- Record.status is a method status(now), threaded through every reader — one way of passing time — internal only · group 01 · group 01
+- --until validated inside the lock in decide_events (exit 2 may follow the free-main wait) — matches checked_key — minor · group 01 · group 01
+- a malformed until in a hand-edited ledger raises in both until_end copies rather than counting as in force — fail loudly · group 01 · group 01
+- self-test opens the picker through its own PAGE_BINDS Space b o, as app-update's self-test does — no command list exists — moot if the user binds a real key · group 03 · group 03
+- handOff channel runs off the change queue; a null profileOf counts as 'has no chat session' · group 03 · group 03
 ### Review rounds
 ### Test gate

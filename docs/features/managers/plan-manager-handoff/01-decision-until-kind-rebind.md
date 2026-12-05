@@ -1,6 +1,6 @@
 # 01 — Decision: until, kind filter, milestone recheck, rebind
 
-Status: not started
+Status: done
 Type: Batch
 Rung: deep · rebind commits through store-git's lock, sync and restore path, and until adds a field to the append-only ledger that the retro check reads too
 Wave: 1
@@ -68,3 +68,4 @@ Commit: one commit for the group, by pathspec, in the ai worktree.
 
 ## Proof
 
+Commit ai e6499a011 · proof: diff read: until_end, status(now)/expired, show --kind, standing instruction overlap, run_rebind via store_git, retro until copy, plugin 3.19.1 in both manifests; scripts parse; suites and marketplace checks deferred to the test gate · concerns: README --until bullet corrected: only active process records are rechecked, an event until on another kind never is; README restructured beyond marks; store-git's original decision Callers row left as is

@@ -1,6 +1,6 @@
 # 04 — Handoff tool: brief and worker
 
-Status: not started
+Status: in progress
 Type: Batch (`handoff brief`, `handoff worker`)
 Rung: hard · a new tool that reads five stores through four commands, git and two file formats, with no existing instance of a cross-store reader
 Wave: 2 · Depends on: 01, 02
