@@ -1,6 +1,6 @@
 # 13 — Auto-retro reads the mailbox
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · changes the request file's message shape, a data format the `ai` repo's retro digest (14, 18) reads, and carries a low-confidence live check
 Wave: 3 · Depends on: 04, 05
@@ -113,3 +113,4 @@ Live check, deferred to [17-final-verification.md](17-final-verification.md):
 
 ## Proof
 
+Commit e8d5f96e5 · proof: diff read; wave 3 typecheck and lint pass after d34d3aa65 (fixes) and 86e2e0d49 (oxfmt) · concerns: exports RequestReceipt and types kind as MailKind; receipt order checked: receiptsById appends in log order

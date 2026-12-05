@@ -1,6 +1,6 @@
 # 08 — Build results through the mailbox
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · swaps one send call in `tell` for `mailbox.send`, the app-sender shape 07 uses for forms (`src/plugins/forms/main/review.ts` `handOff`), with every field pinned here
 Wave: 3 · Depends on: 04, 05
@@ -100,3 +100,4 @@ Live check, deferred to [17-final-verification.md](17-final-verification.md):
 
 ## Proof
 
+Commit e3707bfd4 · proof: diff read; wave 3 typecheck and lint pass after d34d3aa65 (fixes) and 86e2e0d49 (oxfmt) · concerns: key is null for a set run with no session; did not reuse fakeMailbox; one test assumes the clock at 0

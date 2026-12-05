@@ -1,6 +1,6 @@
 # 07 — Form hand-offs through the mailbox
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses the forms review hold's async lifecycle into the mailbox's receipts, and managers' review reminder reads the turn it writes
 Wave: 3 · Depends on: 04, 05
@@ -142,3 +142,4 @@ Live checks, deferred to [17-final-verification.md](17-final-verification.md):
 
 ## Proof
 
+Commit cab395e4c · proof: diff read; wave 3 typecheck and lint pass after d34d3aa65 (fixes) and 86e2e0d49 (oxfmt) · concerns: local answer shadowed the review.test helper (fixed d34d3aa65); a delivered receipt with a null turn releases the hold; forms demo-steps.test.ts lacks fakeMailbox

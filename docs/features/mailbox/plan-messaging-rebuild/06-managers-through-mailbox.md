@@ -1,6 +1,6 @@
 # 06 — Managers send through the mailbox
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses the mailbox's delivery and persistent stop hold, the stop detection's timers and the `managers.json` save format
 Wave: 3 · Depends on: 04, 05 (every send goes through the `mailbox.send` 05 builds), 02 (plan.md orders it: 02 changes the managers seed and restart path this task's harness drives)
@@ -219,3 +219,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit 3cf1fcab6 · proof: diff read; wave 3 typecheck and lint pass after d34d3aa65 (fixes) and 86e2e0d49 (oxfmt) · concerns: AGENTS.md ~711 (a running manager gets…) now untrue, left for 16; start-level tests of the process-end forget wiring went with the owed state; a next-turn link or role note may arrive twice if the worker's process restarts before its next turn (task 17 live check); forward-approval.ts still uses chat.sendIntoTurn; page/start.ts header comment wraps mid-sentence

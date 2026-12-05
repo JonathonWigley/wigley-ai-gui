@@ -1,6 +1,6 @@
 # 20 — send_message and read_messages, the standing instruction, drive actions and self-test
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds the agent-facing tool surface the `auri:mailbox` skill and the pinned rules name, with title resolution across projects
 Wave: 3 · Depends on: 05, 01 (its self-test reads a confirmed into-turn delivery, which the fake harness reports only after 01)
@@ -88,3 +88,4 @@ Commit: one commit for the group
 
 ## Proof
 
+Commit a09250ebb · proof: diff read; wave 3 typecheck and lint pass after d34d3aa65 (fixes) and 86e2e0d49 (oxfmt) · concerns: mailbox start.test fakes lacked contributeTools/addInstructions (fixed d34d3aa65); self-test groups: [] with a 10 s deadline; hold/release are named functions

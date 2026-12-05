@@ -1,6 +1,6 @@
 # 03 — Board plugin: contract, claims, rows and registration
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: deep · crosses async git reads under a timer window, claims saved to disk with expiry read at every read, and chat's and sessions' lifecycles
 Wave: 3 · Depends on: 04 (both edit `src/plugins/manifests.ts`), 05 (both edit `src/plugins/main.ts`; the manifest names `mailbox` in `dependsOn`, whose main part 05 registers)
@@ -182,3 +182,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit 0774524e3 · proof: diff read; wave 3 typecheck and lint pass after d34d3aa65 (fixes) and 86e2e0d49 (oxfmt) · concerns: touches keyed per root while 19 resolves the root from the hook cwd (wrong root for another clone or worktree; carried to 19); claims cached at refresh; start.test mocks ./claims; some doc comments run past one line

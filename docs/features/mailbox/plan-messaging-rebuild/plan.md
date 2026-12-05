@@ -228,12 +228,12 @@ Critical path: 04 → 05 → 06 → 10 → 09 → 12 → 16 → 17
 - [x] [Mailbox delivery, chat transport, hold and app events](05-mailbox-delivery.md) — after 04
 
 ### Wave 3
-- [ ] [Board plugin](03-board-plugin.md) — after 04, 05
-- [ ] [send_message and read_messages, the standing instruction, drive actions and self-test](20-mailbox-tools.md) — after 05, 01
-- [ ] [Managers send through the mailbox](06-managers-through-mailbox.md) — after 04, 05, 02
-- [ ] [Form hand-offs through the mailbox](07-forms-through-mailbox.md) — after 04, 05
-- [ ] [Build results through the mailbox](08-builds-through-mailbox.md) — after 04, 05
-- [ ] [Auto-retro reads the mailbox](13-auto-retro-mailbox.md) — after 04, 05
+- [x] [Board plugin](03-board-plugin.md) — after 04, 05
+- [x] [send_message and read_messages, the standing instruction, drive actions and self-test](20-mailbox-tools.md) — after 05, 01
+- [x] [Managers send through the mailbox](06-managers-through-mailbox.md) — after 04, 05, 02
+- [x] [Form hand-offs through the mailbox](07-forms-through-mailbox.md) — after 04, 05
+- [x] [Build results through the mailbox](08-builds-through-mailbox.md) — after 04, 05
+- [x] [Auto-retro reads the mailbox](13-auto-retro-mailbox.md) — after 04, 05
 - [ ] [Retro scripts read the mailbox](14-retro-scripts-mailbox.md) — after 04, 05
 
 ### Wave 4
@@ -263,8 +263,17 @@ Review base: c49b792d1 (was 1b1040461 before the 2026-12-05 rebase)
 - 04 · deep · 45adc436b · diff read: Produces present; wave 1 typecheck and lint pass (after cd31f953f, a46d8c079 oxfmt); compile fix cd31f953f · concerns: AGENTS.md mailbox entry names main/envelope.ts, but the envelope is src/shared/mail-envelope.ts (for 16); demo coverage may flag mailbox until 05 registers its demo step; 05 must call store.load before nextId
 - 11 · standard · f3c00cb14 · diff read: Produces present; wave 1 typecheck and lint pass (after cd31f953f, a46d8c079 oxfmt) · concerns: none
 - 05 · deep · d3cd507c9 · diff read: Produces present (createDeliveryQueue, createChatTransport, createMailboxService, startAppEvents, mailboxMainPart, mailbox.traffic, main.ts); typecheck and lint pass after oxfmt 4c82df293 · concerns: lead batch hangs in flight if chat's write throws after reading the prefix (chat-sessions.ts never calls returned); a lead returned() after taken() is ignored (10 replaces the path); into-turn receipts report turn 0 when no turnStarted heard; start.test.ts vi.mocks ./jsonl-mail-store; visibleTo reuses viewMailOf since 04's isInView is private; new no-useless-spread warning chat-transport.ts:154
+- 20 · deep · a09250ebb · diff read; wave 3 typecheck and lint pass after d34d3aa65 (fixes) and 86e2e0d49 (oxfmt) · concerns: mailbox start.test fakes lacked contributeTools/addInstructions (fixed d34d3aa65); self-test groups: [] with a 10 s deadline; hold/release are named functions
+- 07 · deep · cab395e4c · diff read; wave 3 typecheck and lint pass after d34d3aa65 (fixes) and 86e2e0d49 (oxfmt) · concerns: local answer shadowed the review.test helper (fixed d34d3aa65); a delivered receipt with a null turn releases the hold; forms demo-steps.test.ts lacks fakeMailbox
+- 13 · hard · e8d5f96e5 · diff read; wave 3 typecheck and lint pass after d34d3aa65 (fixes) and 86e2e0d49 (oxfmt) · concerns: exports RequestReceipt and types kind as MailKind; receipt order checked: receiptsById appends in log order
+- 08 · hard · e3707bfd4 · diff read; wave 3 typecheck and lint pass after d34d3aa65 (fixes) and 86e2e0d49 (oxfmt) · concerns: key is null for a set run with no session; did not reuse fakeMailbox; one test assumes the clock at 0
+- 03 · hard · 0774524e3 · diff read; wave 3 typecheck and lint pass after d34d3aa65 (fixes) and 86e2e0d49 (oxfmt) · concerns: touches keyed per root while 19 resolves the root from the hook cwd (wrong root for another clone or worktree; carried to 19); claims cached at refresh; start.test mocks ./claims; some doc comments run past one line
+- 06 · deep · 3cf1fcab6 · diff read; wave 3 typecheck and lint pass after d34d3aa65 (fixes) and 86e2e0d49 (oxfmt) · concerns: AGENTS.md ~711 (a running manager gets…) now untrue, left for 16; start-level tests of the process-end forget wiring went with the owed state; a next-turn link or role note may arrive twice if the worker's process restarts before its next turn (task 17 live check); forward-approval.ts still uses chat.sendIntoTurn; page/start.ts header comment wraps mid-sentence
 ### Contract changes
 - createMailboxService: returns MailboxService → MailboxCore (MailboxService plus writeReceipt, restore, openDeadlines, owedDays) · why: start.ts wires receipts, restart rebuild, app events and retention through them · consumers: 20 (takes MailboxService, unaffected) · group 05
+- 20: MailboxToolsDeps takes mailbox(rowId): Promise<MailboxService>, project and toolCaller; consumers 19, 21
+- 07: FakeMailboxSends.answer returns Promise<SendResult>
+- 06: ManagersStore load/save take plain ManagersState; managers.notifications slot and chat send-prefix use gone from managers
 ### Rulings
 - ai repo review base f0f098447 (messaging-rebuild rebased onto ai main 814beaadb at preflight; ai main = origin/main) — the plan's ai-side tasks diff against it — none · main agent
 - 01: the two named chat-sessions tests are rows in the existing owning tests, not new its — one test per rule — none · worker · group 01
@@ -278,5 +287,9 @@ Review base: c49b792d1 (was 1b1040461 before the 2026-12-05 rebase)
 - 05: question-unanswered carries key question-unanswered:<id> so a restart never re-sends — app key index — none · worker · group 05 · group 05
 - 05: demo stage service emits no mailbox.receipt (memory ids collide with real ids) and its liveRows adds the stage rows — demo isolation — a receipt listener misses demo receipts · worker · group 05 · group 05
 - 05: holds for rows not live at start are dropped after restore; every live view republished on a managers.state change; messagesOf includes the row's subagents' sends — none · worker · group 05 · group 05
+- 07 adds src/plugins/mailbox/contract.ts to check-layers for forms start.test · group 07
+- 03's feed test asks at 0/500/1500, the plan contradicting itself on the timings · group 03
+- 06 adds send-event.ts (not in Files) in place of send-into-turn-or-send.ts · group 06
+- 06 keeps ended in managers.json; the stop-report repeat key includes needsManager; a failed link or role send is logged, not retried · group 06
 ### Review rounds
 ### Test gate
