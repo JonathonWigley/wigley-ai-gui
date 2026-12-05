@@ -1,0 +1,236 @@
+# Manager Handoff — plan
+
+Feature: managers · Implements: none · Ticket: none (intake I77, domain harness)
+Target: `main` of wigley-ai-gui and `main` of ai · Written: 2026-12-05
+
+REQUIRED SUB-SKILL: Use wigley:make to implement this plan
+
+## Goal
+
+A manager session can be replaced or reset — on another profile, or on the same one for a fresh
+process that loads new plugins, skills and pinned rules — and the new manager carries on with
+nothing lost and nothing re-asked of the user. Its in-progress workers move with it: each is
+revived as it is, or carried on by a new worker on the new profile from its captured state. The
+user's first use: moving the `harness` domain
+from "Work Harness" (work profile) to a manager on the personal profile.
+
+What the 2 Dec hand takeover (I37) lost is what this plan makes durable: the user's standing
+instructions, timed duties and owed relays, each worker's resume note, the manager's worker brief,
+the worker links, worker rules and answers switch, the open forms, and the asks the predecessor's
+chat held that no store did.
+
+## Architecture
+
+Three layers, each usable alone (Decided: the user's note on form 1 handed every functional
+question to research):
+
+1. **Stores, written as it happens** (ai repo, `wigley-agents/tools/`). Standing instructions are
+   `process` decisions in the domain's decisions ledger, carrying the user's words verbatim and an
+   optional end (`--until`) — R1.4 (serve only the active value), R1.8 (keep "for now" wording),
+   R1.13 (expired claims leave active lookup). Timed duties are intake items on a new `duty` route;
+   relays stay on the `relay` route; each worker's resume note is a `note` on its intake item. The
+   manager's worker brief lives in the domain folder (`domains/<d>/worker-brief.md`), not
+   `/private/tmp`.
+2. **A read script** (`handoff brief`), which gathers everything a successor needs from the stores,
+   the predecessor's transcript (user messages and form answers, through `transcript-recall`) and
+   its open forms. It is read-only and works when the predecessor's profile has no tokens.
+3. **The takeover**: the `auri:manager-handoff` skill (successor's § Taking over and the old
+   manager's § Handing over), the app's `managers.takeOver` command that moves the manager's app
+   state to the successor in one call, and the `managers.handOff` command the user presses on a
+   manager row (or the old manager runs `start_session` itself when it can still run).
+
+Staleness of standing instructions (the user's question on form 1): a dated `--until` ends the
+record by itself; an event `--until` ("until the game goes live") stays active and is shown with its
+condition. An instruction whose reason ends at a milestone the user never named (Launch & Upgrade's
+"answer these for me", wrong once the game goes live) is caught because every milestone is a
+`direction` or `priority` decision, and recording one forces the writer to answer each standing
+instruction of the domain (R1.2: a check forced onto the critical path cut stale use 61–74 points).
+Each record keeps the user's words and reason (R1.8), and only active records are pinned (R1.4).
+The weekly `decisions-review` factory reviews every `process` record on its interval.
+
+Systems touched: `decision`, `intake`, new `handoff` tool (ai repo); the managers plugin and the
+auri agent plugin's rules and skills (wigley-ai-gui).
+
+## Preconditions
+
+- wigley-ai-gui `main` is at `576228532` (Release auri 1.48.0), equal to `origin/main`:
+  `git -C ~/Documents/wigley-ai-gui rev-parse main origin/main`.
+- ai local `main` is at `6409d2127`, one commit ahead of `origin/main` (a peer's unpushed retro
+  commit): `git -C ~/Documents/ai rev-list --left-right --count main...origin/main` → `1 0`.
+- `managers.attach` checks neither profile nor running process, and links by row id:
+  `src/plugins/managers/main/managers-state.ts:125-143` (read at plan time, re-verify).
+- The app finds a manager's intake ledger by matching `manager_session` to the row's title:
+  `src/plugins/managers/contract.ts:79-81`, `main/intake-state.ts:79-86`.
+- A resumed Claude conversation keeps its first launch's system prompt until compaction:
+  `docs/features/agent-chat/design.md` ~536; only a fresh conversation gets new pinned rules.
+- Saved forms are `~/.agents/wigley-forms/rounds/<id>.json`, keyed by the owner's host session id
+  (`src/shared/agent-forms/form-store.ts:23-26,48-128`).
+- `forwardFormApproval` looks a round up by the calling manager's host session id
+  (`src/plugins/managers/main/forward-approval.ts:44-48`), so a successor re-asks owed approvals.
+
+## Docs written ahead
+
+Written by the drafters into the two worktrees and committed there; the commits are named in the
+Run log's first entry by the planner before hand-off.
+
+- ai: `wigley-agents/tools/decision/README.md`, `wigley-agents/tools/intake/README.md`,
+  `wigley-agents/tools/handoff/README.md` (new), `wigley-agents/domains/README.md` — each new flag,
+  command and field marked "planned in `manager-handoff`, not built yet", since ai `main` is live.
+- wigley-ai-gui: `agent-plugin/rules/manager.md` (new sections), `agent-plugin/skills/manager-handoff/SKILL.md`
+  (new), `docs/features/managers/design.md` (handoff section).
+
+## Mandatory Reads
+
+- wigley-ai-gui: `AGENTS.md` (root), `src/plugins/managers/` design doc `docs/features/managers/design.md`
+- ai: `wigley-agents/WigleyRepos.md` § Commit and push, `wigley-agents/tools/decision/README.md`,
+  `wigley-agents/tools/intake/README.md`, `wigley-agents/domains/README.md`
+- Every `AGENTS*.md` in a folder a task touches (glob `AGENTS*.md` up the tree)
+
+## Design Overview
+
+```
+User presses "Hand off…" on manager row M (or M runs § Handing over itself when it can run)
+  M (if reachable) ── § Handing over: records unrecorded standing instructions (decision, process,
+  │                   --until), duties (intake duty), worker notes (intake --note), copies its
+  │                   worker brief to domains/<d>/worker-brief.md, then start_session(role manager)
+  ▼
+Successor S starts (chosen profile, role manager, takeover prompt naming M's row, session, title)
+  S ── handoff brief <d> --from <M's session id>  → charter, standing instructions, open intake
+  │    (duties due, relays, worker notes), worker brief, research cards, M's user messages and form
+  │    answers since it started, M's open forms
+  S ── asks audit: each user message of M against intake; untracked asks added
+  S ── per worker: keep (default) or restart on S's profile when its profile cannot run
+  S ── run_command managers.takeOver {from: M[, title]}  → app: links moved, worker rules and
+  │    answers switch copied, M closed (retro queued), S retitled to M's title (or the new title,
+  │    after `decision rebind`)
+  S ── first form: owed questions and approvals from M's open forms, re-asked
+  ▼
+App, every manager start: pins "Standing instructions" = decision show <d> --kind process --brief
+```
+
+**Out of scope**: forwarding mail already addressed to a retired row (a follow-up for the paused
+Messaging Rebuild plan, which addresses by row id and keeps `managers.state`); a generic in-place
+restart for any session; a worker handoff on its own, outside a manager handoff.
+
+**Decisions** (Decided notices; the user's note on form 1 handed these to research):
+- Memory is written as it happens, with a flush by the old manager when it can still run.
+- Standing instructions are `process` decisions with `--until`, pinned at every manager start.
+- Duties are an intake `duty` route; resume notes are an intake `note` field.
+- Workers move with the manager (the user's scope, 2026-12-05). The successor picks per worker:
+  revive (re-linked by `managers.takeOver`, resumed with `chat.sendTo`) when the worker's profile
+  can run and the handoff stays on that profile; new (a worker started on the successor's profile
+  from `handoff worker`, continuing in the same tree, branch and plan folder at the same step,
+  then the old row closed) on a profile switch or when the worker's profile cannot run.
+- Three layers: `managers.handOff` command → `auri:manager-handoff` skill → `handoff brief` script.
+- The old manager row is closed by the takeover after its workers move.
+- The successor keeps the domain's title; a new title is optional and rebinds the charter.
+- Reload: a manager reset is a handoff to the same profile; nothing new for other sessions.
+- The successor reads the predecessor's user messages and form answers, and runs an asks audit.
+- The successor re-asks owed approvals; approval forwarding stays keyed to the form's own session.
+- Briefs move out of `/private/tmp` into the domain folder; the decisions brief is regenerated.
+
+## File Structure
+
+Repos: **app** = wigley-ai-gui, **ai** = the `ai` repo.
+
+Modified (ai): `wigley-agents/tools/decision/decision`, its `tests/`, `README.md`;
+`wigley-agents/tools/intake/intake`, its `tests/`, `README.md`; `wigley-agents/domains/README.md`.
+New (ai): `wigley-agents/tools/handoff/handoff` (python3, standard library, like its siblings),
+`tests/`, `README.md` — the one read of everything a successor needs; no existing tool reads across
+decisions, intake, research, transcripts and forms.
+
+Modified (app): `src/plugins/managers/manifest.ts`, `main/start.ts`, `main/managers-state.ts` and
+their tests, a new `main/take-over.ts` (+ test) for the takeover command and a new
+`main/standing-instructions.ts` (+ test) for the pinned block; `agent-plugin/rules/manager.md`;
+new `agent-plugin/skills/manager-handoff/SKILL.md`; `docs/features/managers/design.md`.
+
+Shared contracts (every task uses these names exactly):
+
+- `decision decide <domain> … --until <text>` — optional; stored as record field `until` (string or
+  null). A `--until` that parses as a UTC time or a date (`2026-12-04T23:05:00Z`, `2026-12-04`) ends
+  the record once passed: computed status `expired`, left out of `show` and `ACTIVE.md` like a
+  superseded record, listed in `history`. Any other text is an event condition and never expires.
+- `decision show <domain> --kind <direction|design|process|priority>` — filter, combinable with
+  `--scope`, `--anchor`, `--brief`, `--json`. A brief line of a record with `until` ends
+  ` (until <text>)`.
+- Milestone recheck: a `decide` of kind `direction` or `priority` treats every active `process`
+  record of the domain as overlapping (on top of the key-parent, scope and anchor rule), so it
+  refuses until the writer answers each with `--coexists`, `--flag` or `--supersedes`. A `process`
+  record's `--brief` line carries its `why` after the decision and ` (until <text>)` when set.
+- `decision rebind <domain> --manager "<title>"` — rewrites `manager_session` in `domain.json` and
+  the domain's row in `domains/README.md`'s Domains table; commits and pushes like every write.
+- `intake add <ledger> --route duty [--due <time>] [--when <text>]` — a duty needs at least one of
+  the two; `--due` takes the same forms as `--received`. `intake update … --due <time> | --when
+  <text>` changes them. JSON item fields `due` (UTC time or null) and `when` (text or null).
+- `intake update <ledger> <id> --note <text> | --note none` — replaces the item's resume note;
+  JSON field `note` (text or null); `show` adds no column.
+- `intake due <ledger> [--json]` — open `duty` items whose `due` has passed, then open duties with a
+  `when`, each with its id, title and due or condition.
+- `handoff brief <domain> --from <host session id> [--json]` — read-only; sections, in order:
+  Charter, Standing instructions, Decisions in force (brief), Duties, Relays, Open items with
+  owners and notes, Worker brief path, Research cards, User messages and form answers of the
+  predecessor (since its first prompt), Predecessor's open forms (round id, heading, each item's
+  title and recommendation). Exit 0 with a section reading `none` when a store is empty.
+- `handoff worker --from <worker host session id> [--tree <path>]... [--json]` — read-only, same
+  section, status and exit-code model as `brief`; sections: Brief (the worker's first prompt),
+  Messages and form answers, Open forms, Trees (branch, ahead/behind, uncommitted, unpushed
+  commits), Plan folders (ticked/total boxes), Last reply (the worker's last text reply, from a new
+  `transcript-recall --kind replies`). The successor builds a new worker's
+  prompt from it when a worker moves to another profile (user's scope, 2026-12-05).
+- App command `managers.takeOver`, main, arg `{ "from": "<manager row id>", "title": "<title>" }`
+  (`title` required, since command args refuse a missing field; `""` keeps `from`'s title), runnable
+  by an agent of a manager row other than `from` (a command carries no caller agent id, so "main
+  agent only" is the skill's rule, as with `forwardFormApproval`), where `from` is a manager row:
+  moves every worker link of `from` to the caller, copies `answersForms` and `workerRules`, closes
+  `from` as the user's close (its retro queues), then sets the caller's title to `title` or else
+  `from`'s title. `run_command` answers only `Ran <id>.`, so this line is logged and the successor
+  checks the result through `read_state` `managers.state` and `sessions.rows`. Logged line: `Took over from "<old title>" (row <id>): moved <n> workers (<row ids>),
+  copied worker rules and the answers switch, closed row <id>, this row is now "<title>".`
+- App command `managers.handOff`, page, on a manager row: a list picker of the app's profiles (the
+  row's own first, labelled `restart here`), then launches a manager-role session on the pick with
+  the prompt `Take over as manager from "<title>" (row <rowId>, session <hostSessionId>, profile
+  <profile>). Run the auri:manager-handoff skill, § Taking over.` It runs through a main channel
+  method `handOff(rowId, profile)` in `contract.ts`, since `chat.launch` runs only in main.
+- Skill `auri:manager-handoff` (`agent-plugin/skills/manager-handoff/SKILL.md`), sections
+  `§ Handing over` (old manager) and `§ Taking over` (successor).
+- Pinned block on every manager row whose title has a domain: heading `Standing instructions
+  (<domain>)`, then `decision show <domain> --kind process --brief` output verbatim; nothing when no
+  domain or no record.
+
+Boundary rules: the ai tools never read app state; the app runs the ai tools only as commands on
+`PATH` (as `initiatives-watch.ts` runs `intake`); the skill drives the app only through
+`run_command` and the auri tools.
+
+## Tasks
+
+> `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
+> task document in the same change. The run is done when every box is ticked.
+
+Critical path: 03 → 05 → 06 → 07
+
+### Wave 1
+- [ ] [Decision: until, kind filter, rebind](01-decision-until-kind-rebind.md)
+- [ ] [Intake: duties and resume notes](02-intake-duties-notes.md)
+- [ ] [App takeover and hand-off commands](03-takeover-handoff-commands.md)
+
+### Wave 2
+- [ ] [Handoff tool: brief and worker](04-handoff-brief-tool.md) — after 01, 02
+- [ ] [Pinned standing instructions](05-pinned-standing-instructions.md) — after 01, 03
+
+### Wave 3
+- [ ] [Doc re-read](06-doc-re-read.md) — after 01–05
+- [ ] [Final verification](07-final-verification.md)
+
+## Run log
+
+Review base: <sha, written by wigley:make at preflight>
+
+### Groups
+
+- Docs written ahead (plan time, not pushed): ai `manager-handoff` `1e38e7084`, `8be2628e0`,
+  `58bdce8c6`; app `manager-handoff` `20fcdcff7`.
+
+### Contract changes
+### Rulings
+### Review rounds
+### Test gate
