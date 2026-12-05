@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- A manager tells you in its own chat when work you asked for is finished or takes a major turn, even when only a worker woke it, through the new `tell_user` tool; its row gets the dot and toast.
+
 ## 1.55.0 — 2026-12-06
 
 ### Changed

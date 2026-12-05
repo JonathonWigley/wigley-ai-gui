@@ -43,6 +43,7 @@ import {
 import {
   type AgentSession,
   type ContributeToolsOptions,
+  type MarkOptions,
   NEEDS_YOU_ACTIVITY,
   type PresenterRoute,
   type RowActivitySource,
@@ -257,6 +258,8 @@ interface PartOptions {
   connected?: readonly string[];
   // The rows of `rows` whose process is already running, idle, when the part starts.
   running?: readonly string[];
+  // Each row's side-bar label, as `sessions.label` gives it; a row named nowhere here has none.
+  labels?: Record<string, string>;
 }
 
 const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
@@ -313,6 +316,8 @@ async function startPart(options: PartOptions = {}) {
   // Each chat `close` call, and each sessions `setTitle` call, in call order.
   const closes: [string, string][] = [];
   const titlesSet: [string, string, string | null][] = [];
+  // Each sessions `mark` call, as [session id, options].
+  const marks: [string, MarkOptions][] = [];
   const setRole = (rowId: string, role: string | null): void => {
     if ((roles.get(rowId) ?? null) === role) {
       return;
@@ -366,6 +371,10 @@ async function startPart(options: PartOptions = {}) {
               return consumer.track({ dispose: () => undefined });
             },
             closeRefusal: () => null,
+            mark(sessionId: string, markOptions: MarkOptions) {
+              marks.push([sessionId, markOptions]);
+            },
+            label: (sessionId: string) => options.labels?.[sessionId] ?? null,
             project: () => 'app',
             presenterOf: (ownerSessionId: string) =>
               routes.at(-1)?.(ownerSessionId) ?? null,
@@ -578,6 +587,7 @@ async function startPart(options: PartOptions = {}) {
     setRoles,
     closes,
     titlesSet,
+    marks,
     // A role change another path makes, the start prompt's or `start_session`'s.
     changeRole: async (rowId: string, role: string | null) => {
       setRole(rowId, role);
@@ -2636,7 +2646,7 @@ describe('managersMainPart', () => {
   });
 
   // Breaks if a tool loses its reporting mark, so a call counts as the turn's own work, or its main-agent-only mark.
-  it.each(['set_worker_rules', 'move_on'])(
+  it.each(['set_worker_rules', 'move_on', 'tell_user'])(
     'start_MarksTheToolAsReporting: %s',
     async (name) => {
       const part = await startPart({
@@ -2650,6 +2660,34 @@ describe('managersMainPart', () => {
       });
     },
   );
+
+  // Breaks if tell_user marks the row with the wrong text, or loses the fallback for a row with no label.
+  it.each<{
+    given: string;
+    labels: Record<string, string>;
+    text: string;
+  }>([
+    {
+      given: 'a labelled manager row',
+      labels: { m: 'Work Harness' },
+      text: 'Message from Work Harness',
+    },
+    {
+      given: 'a manager row with no label',
+      labels: {},
+      text: 'Message from a manager',
+    },
+  ])('tellUser_MarksTheManagersRow: $given', async (row) => {
+    const part = await startPart({
+      rows: ROWS,
+      file: JSON.stringify(LINKED),
+      labels: row.labels,
+    });
+
+    await part.callTool('m', 'tell_user', { text: 'Done' });
+
+    expect(part.marks).toEqual([['m', { text: row.text, action: 'read it' }]]);
+  });
 
   // Breaks if a user's stop of a real manager does not hold it, or a stop of a worker or a demo manager, or a turn
   // that was not stopped, does.

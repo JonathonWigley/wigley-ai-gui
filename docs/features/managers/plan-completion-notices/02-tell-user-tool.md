@@ -1,6 +1,6 @@
 # 02 — The tell_user tool
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · follows `src/plugins/managers/main/move-on-tool.ts` and `rules-tool.ts`; every choice is pinned
 Wave: 1 · Depends on: none

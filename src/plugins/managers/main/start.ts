@@ -44,6 +44,7 @@ import {
   managersInitiativesSlot,
   managersStateSlot,
   reviewsHeldRound,
+  TELL_USER,
 } from '../contract';
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import { managersManifest } from '../manifest';
@@ -92,6 +93,7 @@ import { managersSelfTestScript } from './selftest-script';
 import { STANDING_INSTRUCTIONS } from './standing-instructions';
 import { createStopReports } from './stop-reports';
 import { createTakeOver } from './take-over';
+import { createTellUserTool, TELL_USER_TOOLS } from './tell-user-tool';
 import { workerNote } from './worker-note';
 
 type ManagersApi = MainApi<
@@ -829,6 +831,19 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       MOVE_ON_TOOLS,
       createMoveOnTool({ isManager: isRealManager, release: moveOn }),
       { mainAgentOnly: true, turnRoles: { [MOVE_ON]: 'reports' } },
+    );
+
+    sessions.contributeTools(
+      TELL_USER_TOOLS,
+      createTellUserTool({
+        isManager: isRealManager,
+        mark: (rowId) =>
+          sessions.mark(rowId, {
+            text: `Message from ${sessions.label(rowId) ?? 'a manager'}`,
+            action: 'read it',
+          }),
+      }),
+      { mainAgentOnly: true, turnRoles: { [TELL_USER]: 'reports' } },
     );
 
     api.channel.handle('moveOn', async (rowId) => {
