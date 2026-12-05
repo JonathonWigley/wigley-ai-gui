@@ -446,8 +446,9 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  review hold (`review.ts`): a round whose presenter route reviews is held, published in the
                  `forms.held` slot, and its presenting session gets a hand-off message by chat's `sendForReview`,
                  with the route's `before-user` hook lines and its `Research:`, `Images:` and `Looks:` blocks (each
-                 question's `research` field, which the hold refuses a reviewed round's question to lack unless it
-                 has a `look` or an `approves` choice; each image's
+                 question's `research` field, which `research-required.ts`, a wrapper outermost on the agents' forms
+                 service in `start.ts`, refuses a reviewed round's question to lack unless it has a `look` or an
+                 `approves` choice; each image's
                  absolute path, read by `images.ts`'s `markdownImages`; each look item's send-backs used); each hold records the turn that took its hand-off in, and
                  stays until a review tool ends it or the presenting session's process stops, which releases it (a held round shows, held answers go on), while a hand-off
                  chat drops releases its form at once; `review-tools.ts`: `pass_round` (shows the held round to
@@ -460,7 +461,9 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  look's checklist and references, at most two per worker row and look, or, with no failing look, the
                  reviewer's required note and per-item notes for research, at most two per worker row and form
                  heading; both write each verdict through
-                 `look-verdicts.ts`, the one writer of `~/.agents/wigley-forms/look-verdicts.jsonl`) and `answer_round`
+                 `look-verdicts.ts`, the one writer of `~/.agents/wigley-forms/look-verdicts.jsonl`, and a form
+                 send-back is counted through `form-send-backs.ts`, the one writer of
+                 `~/.agents/wigley-forms/form-send-backs.jsonl`) and `answer_round`
                  (answers every item or none, in the user's place, refusing a partial answer, an item with an `approves`
                  choice and any round with a look item, so no reviewer's pick fills the user's form; its answers saved
                  `answered_by: reviewer`); the

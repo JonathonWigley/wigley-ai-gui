@@ -21,8 +21,9 @@ Consumes:  `QuestionResearch`, `Question.research`, `RoundReworkItem`, `AnswerRe
 Produces:
 - `questionKind.parse` reads `research`; `questionKind.describe()` lists it; `fingerprintContent` joins it when sent
 - `reviewToolDefinitions()`: `pass_round` items take `settle`; `send_back_round` takes optional `looks` and `items`
-- `NEXT_ON_REWORK` kept for a look rework; a new `NEXT_ON_FORM_REWORK` for a rework with no look entry
-- `roundPayload` adds the settle sentence to `next` when a result carries `settled_by`
+- `NEXT_ON_REWORK` kept for a look rework; a new `NEXT_ON_FORM_REWORK` for a rework with no look entry; a new
+  `NEXT_ON_MIXED_REWORK` after `NEXT_ON_REWORK` for a rework with both
+- `roundPayload` adds `SETTLED_NEXT` to `next` when a result carries `settled_by`
 Decisions:
 - **`research` parse** (question-format.ts), set only when sent, as `kind` is: `RESEARCH_FIELD = 'research'` joins
   `QUESTION_KNOWN_FIELDS`. Refusals (`RoundError` at the item), each naming the fix:
@@ -51,26 +52,41 @@ Decisions:
   fail: the note is required, at most `MAX_SEND_BACKS` per asking session and form heading; past them pass the form
   with `pass_round`); the asking call returns outcome `rework`; the user sees nothing.
 - **`SEND_BACK_ARGS_TEXT`** stays in review-tools.ts (task 07 changes it).
-- **Rework wording** (mcp-wording.ts): `reasonNextOf` reads the rework: when any `items` entry carries `checklist`,
-  `next` is today's `NEXT_ON_REWORK`, unchanged; otherwise it is:
-  `NEXT_ON_FORM_REWORK = 'Research and settle what the rework note and each item\'s note name, by the settle test in the auri:forms skill: send each item it settles as a Decided notice. Then send the form again with ask_round. If this came back from ask_round for a form you had just sent, that form was not opened: send it again too.'`
+- **Rework wording** (mcp-wording.ts): `reasonNextOf` reads the rework. `RoundReason`'s `rework` is typed `unknown`,
+  so read the items through a guard: `items` an array, an entry an object, `checklist` and `note` present when they
+  are an array and a string. Three cases:
+  - Only entries with `checklist`: today's `NEXT_ON_REWORK`, unchanged.
+  - No entry with `checklist` (also no items):
+    `NEXT_ON_FORM_REWORK = 'Research and settle what the rework note and each item\'s note name, by the settle test in the auri:forms skill: send each item it settles as a Decided notice. Then send the form again with ask_round. If this came back from ask_round for a form you had just sent, that form was not opened: send it again too.'`
+  - Entries with `checklist` and entries with `note`: `NEXT_ON_REWORK`, a space, then
+    `NEXT_ON_MIXED_REWORK = 'For each item with a note, research and settle what it names by the settle test in the auri:forms skill, then send the form again.'`
   `summaryOf` for `rework` stays.
-- **Settle sentence**: when any result of `answers` or `findings` carries `settled_by`, `next` ends with:
+- **Settle sentence**: when any result of `answers` or `findings` carries `settled_by`, the next text ends with
+  `SETTLED_NEXT`:
   `Each answer marked settled_by "reviewer" is your reviewer's settle, its source in notes: for the rest of this session, settle that kind of question yourself the same way and send it as a Decided notice. An override on it is the user's comment, which overrides the settle.`
-  (`reasonNextOf` takes the result's results for this; a payload with none is unchanged.)
+  It applies to every reason whose results hold a `settled_by` (`finished`, `stillOpen`, `handedBack`,
+  `autoAnswered`). It is the last part of the reason's next text: `nextOf(reason, result, finishedWaiting)` joins
+  `reasonNextOf(reason)`, then `SETTLED_NEXT` when a result carries `settled_by`, then `moreFinishedOf`, each part
+  that is not empty joined with one space. So `n more finished forms wait` stays last. A payload with no `settled_by`
+  is unchanged.
 GIVEN a question with `research: { findings: [], searches: [], forked: "x" }` WHEN ask_round parses it THEN it refuses
 with `Question 1: research.searches needs at least one search when research.findings is empty.`
 GIVEN a question with a valid `research` WHEN the round is fingerprinted THEN the hash differs from the same question
 without it, and a question without it hashes as before.
 GIVEN a rework whose items have no checklist WHEN the payload is built THEN `next` is `NEXT_ON_FORM_REWORK`.
+GIVEN a rework with a look entry and a note entry WHEN the payload is built THEN `next` is `NEXT_ON_REWORK`, a space,
+then `NEXT_ON_MIXED_REWORK`.
 Tests:
 - question-format.test.ts: a `research` row in `'reads each optional field as sent, and leaves it off when not sent: $case'`;
   one row per refusal in the `'refuses $field with $case, naming it'` table.
 - round.test.ts is not touched here; the fingerprint row goes in question-format.test.ts beside the parse table
   (`fingerprintContent joins research only when sent`).
-- mcp-wording.test.ts `PAYLOAD_ROWS`: add `'a form rework'` (items with `kind` and `note`, the form next) and
-  `'answers with a settle'` (a hand-built `RoundResult` whose answer carries `settled_by` and `override`; the
-  sentence ends `next`). The `'a rework'` row keeps today's next.
+- mcp-wording.test.ts `PAYLOAD_ROWS`: add `'a form rework'` (items with `kind` and `note`, the form next),
+  `'a mixed rework'` (a look entry with `checklist` and an entry with `note`: `NEXT_ON_REWORK` then
+  `NEXT_ON_MIXED_REWORK`), `'answers with a settle'` (a hand-built `RoundResult`, reason `finished`, with
+  `finishedWaiting` 1, whose answer carries `settled_by` and `override`: `next` is `SETTLED_NEXT` then the
+  `1 more finished form waits` sentence) and `'a draft with a settle'` (reason `stillOpen`: `NEXT_ON_DRAFT` then
+  `SETTLED_NEXT`). The `'a rework'` row keeps today's next.
 - mcp-wording.test.ts `ERROR_ROWS`: add `'a research with an unknown key'`.
 - `forms-tools.golden.txt`: regenerate through `'publishes the round tools as today'` and read the diff: only the
   research, settle and send_back_round parts change.

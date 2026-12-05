@@ -38,11 +38,19 @@ Decisions:
   It keeps the opening `Next: call pass_round with round_id <id>`, which forms `start.test.ts` matches. The look line
   stays as it is.
 - **After-user hand-off** (`answersHandOffText`): when `hand.round.settled` is non-empty, a `Settled:` block after the
-  answers and the form note, one line per settled item in sent order:
-  `- <noun> <sent index> → <pick> (source: <cite>)`, plus `; the user commented: <comment>` when the shown body holds a
-  non-blank comment on that item's notice. `<pick>` is the choice number, or the action when the choice is 0, as
-  `pickText` writes a pick. The settle notice's own line is not in `Answers:` (notices are not answerable).
+  answers and the form note, one line per settled item in sent order. Two index spaces meet here: the `Answers:`
+  lines number the shown round (as `answerParts` reads it, and as `return_round` callouts take it), and the
+  `Settled:` lines number the round the worker sent. The block heading says so, and each line carries the item's
+  title:
+  `Settled (numbers are the asking agent's, not the Answers numbers):`
+  `- <noun> <sent index> "<title>" → <pick> (source: <cite>)`, plus `; the user commented: <comment>` when the shown
+  body holds a non-blank comment on that item's notice. `<pick>` is the choice number, or the action when the choice
+  is 0, as `pickText` writes a pick. The settle notice's own line is not in `Answers:` (notices are not answerable).
   `answersHandOffText` takes the body's notice comments for this (extend `hand` with `body`).
+- **The `Settled:` block in the pointer form**: when the hand-off passes `HAND_OFF_MAX_POINTS`, the pointer line takes
+  the place of the answers and the form note, and the `Settled:` block stays, as `Research:` and `Images:` stay in the
+  pre-user pointer form. In both forms the block comes after the answers (or the pointer line) and the form note, and
+  before `hookLines`.
 GIVEN a routed worker whose manager runs WHEN it sends a question with no `research` and no look THEN `ask_round`
 fails with `ask_round needs research on question 1 "Pick a name", since a reviewer reads this form first. …` and no
 form is held.
@@ -50,14 +58,22 @@ GIVEN the same worker with no reviewing route WHEN it sends the same question TH
 GIVEN a held round with question 2 carrying research WHEN the hand-off is built THEN it holds `Research:` and
 `- question 2 "Cache key": findings R30.4 · searches "cache key per profile" · forked: two viable choices`.
 Tests:
-- research-required.test.ts: `withResearchRequired_ $case` table over a fake inner service — reviewed and missing
-  (refused, inner not called), reviewed and complete, not reviewed, a look question exempt, an approves question
-  exempt, malformed args passed on. Rounds are built from `Question` objects with `research` set, so this task does
-  not wait on task 05's parse.
+- research-required.test.ts. In wave 2 the question kind refuses a `research` key until task 05 lands, so a parse of
+  args that carry `research` throws, and the wrapper would pass the call on without reaching the check. So:
+  - `questionsMissingResearch_ $case` table on hand-built `Round` objects (`Question` objects with `research` set
+    where the row needs it): one missing, all complete, a look question exempt, an approves question exempt, a
+    finding and a notice ignored; each row compares the `{ index, title }` list.
+  - `withResearchRequired_ $case` table over a fake inner service, with args that carry no `research`: reviewed and
+    missing (refused with the pinned problem text, inner not called), not reviewed (inner called), malformed args
+    passed on (inner called).
+  - The wrapper rows that need `research` in the args (reviewed and complete, a look question exempt, an approves
+    question exempt) go to task 07's forms `start.test.ts`, where task 05's parse exists.
 - review.test.ts: rows in `'handOffText_Round_WritesEachItem: $case'` — a question with research, one without, the
   form Next line; a row in the over-cap test that keeps the Research block; rows in `'answersHandOffText_ $case'` — a
-  settled item with and without a comment; a `reviewsFormsOf` row in the `createReviewHold` tests (running presenter
-  true, stopped presenter false, no route false).
+  settled item with and without a comment, the `Settled (numbers are the asking agent's, not the Answers numbers):`
+  heading and the title on each line, and an over-cap row whose pointer form keeps the `Settled:` block before the
+  hook lines; a `reviewsFormsOf` row in the `createReviewHold` tests (running presenter true, stopped presenter false,
+  no route false).
 Done when: compiles; the test gate runs the tests above.
 Commit:    one commit for the group
 

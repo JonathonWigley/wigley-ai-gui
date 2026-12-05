@@ -24,9 +24,13 @@ Produces:
 - In `src/contracts/agent-forms.ts`:
   - `export interface AgentFormSettle { choice: number; action?: string; cite: string }`
   - `AgentFormReviewItem.settle?: AgentFormSettle`
-  - On `AgentFormType<Form, Body, Payload>`: `savedBody?(form: Form, body: Body): unknown` — the body as the saved
-    file holds it; and `shownBody?(form: Form, saved: unknown): unknown` — a body in the owner's index space read
-    for the shown form. Both optional: a type without them saves and shows the body as it is.
+  - On `AgentFormType<Form, Body, Payload>`, three optional hooks:
+    - `savedBody?(form: Form, body: Body): unknown` — the body as the saved file holds it.
+    - `shownBody?(form: Form, saved: unknown): Body` — a saved body, in the owner's index space, read for `form`.
+      The return type is `Body`, as `readBody` returns.
+    - `settledForm?(form: Form, items: readonly AgentFormReviewItem[]): Form` — `form`, read from a saved file,
+      with the settles in the saved review's `items` applied again.
+    A type without them saves and shows the body as it is, and reads a saved form as it is.
 Decisions:
 - Every new field is optional, so every current type and test compiles unchanged, except `RoundRework.items`, whose
   entries now need `kind`: the one builder (`review-tools.ts` `sendBackRound`) sets `kind: 'question'` on each look
@@ -36,6 +40,8 @@ Decisions:
   in `PAYLOAD_ROWS` (mcp-wording.test.ts).
 - `reviewItemsFrom` (form-store.ts) keeps `settle` when it is an object with an integer `choice` of 0 or more and a
   string `cite`, and `action` only when it is a string; it drops a malformed `settle` and keeps the rest of the entry.
+  The saved `settle` is the source of truth for a saved form's settles: task 04 rebuilds `Round.settled` from it on
+  every read of a saved body, since `Round.settled` itself is never saved.
 GIVEN a saved file whose review item holds `settle: { choice: 2, cite: "R30.4" }` WHEN the store loads it THEN the
 item reads back with that `settle`.
 GIVEN a review item whose `settle` is text WHEN the store loads it THEN the item reads back without `settle`.
