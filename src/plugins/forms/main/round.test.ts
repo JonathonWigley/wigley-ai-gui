@@ -2381,7 +2381,10 @@ describe('round results', () => {
     {
       case: 'a question, no comment',
       settles: [SETTLE_B],
-      answers: [answer({ index: 1, choice: 1 }), answer({ index: 2, choice: 2 })],
+      answers: [
+        answer({ index: 1, choice: 1 }),
+        answer({ index: 2, choice: 2 }),
+      ],
       noticeComments: [],
       kind: 'question',
       at: 1,
@@ -2399,7 +2402,10 @@ describe('round results', () => {
     {
       case: 'a question, its notice commented',
       settles: [SETTLE_B],
-      answers: [answer({ index: 1, choice: 1 }), answer({ index: 2, choice: 2 })],
+      answers: [
+        answer({ index: 1, choice: 1 }),
+        answer({ index: 2, choice: 2 }),
+      ],
       noticeComments: [{ index: 2, comment: 'No' }],
       kind: 'question',
       at: 1,
@@ -2443,7 +2449,9 @@ describe('round results', () => {
     },
     {
       case: 'the drawn-blind question before the repeat question',
-      settles: [{ kind: 'question', index: 3, settle: { choice: 1, cite: 'R3' } }],
+      settles: [
+        { kind: 'question', index: 3, settle: { choice: 1, cite: 'R3' } },
+      ],
       answers: [answer({ index: 3, choice: 2 })],
       noticeComments: [],
       kind: 'question',
@@ -3092,7 +3100,10 @@ describe('settledRound', () => {
       questions: ['C', 'A'],
       findings: 1,
       settleNotices: [
-        { title: 'A: module_a', context: 'Settled in review: module_a. Source: R1' },
+        {
+          title: 'A: module_a',
+          context: 'Settled in review: module_a. Source: R1',
+        },
         { title: 'B: b2', context: 'Settled in review: b2. Source: R30.4' },
       ],
       settled: [
@@ -3110,7 +3121,10 @@ describe('settledRound', () => {
       questions: ['A', 'B', 'A'],
       findings: 1,
       settleNotices: [
-        { title: 'C: module_b', context: 'Settled in review: module_b. Source: R3' },
+        {
+          title: 'C: module_b',
+          context: 'Settled in review: module_b. Source: R3',
+        },
       ],
       settled: [['question', 3, 2]],
       repeatIndex: 2,

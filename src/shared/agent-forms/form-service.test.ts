@@ -2937,23 +2937,23 @@ describe('routing', () => {
         saved: HALF_BODY,
         draft: body('half done @shown @shown'),
       },
-    ])('present reads the opened draft through shownBody: $case', ({
-      saved,
-      draft,
-    }) => {
-      if (saved !== null) {
-        saveEarlier(NAMING_ARGS, 'open', saved);
-      }
-      const { service, session, held } = startRouted(HELD_ROUTE, {
-        type: BODY_HOOKS_TYPE,
-      });
-      void session.open(NAMING_ARGS, null, live());
-      const id = held[0].formId;
+    ])(
+      'present reads the opened draft through shownBody: $case',
+      ({ saved, draft }) => {
+        if (saved !== null) {
+          saveEarlier(NAMING_ARGS, 'open', saved);
+        }
+        const { service, session, held } = startRouted(HELD_ROUTE, {
+          type: BODY_HOOKS_TYPE,
+        });
+        void session.open(NAMING_ARGS, null, live());
+        const id = held[0].formId;
 
-      service.present(id, REVIEWED, REVIEW);
+        service.present(id, REVIEWED, REVIEW);
 
-      expect(presenter.latest().draft).toEqual(draft);
-    });
+        expect(presenter.latest().draft).toEqual(draft);
+      },
+    );
 
     // Breaks if a replay of a saved finished form skips the settles its
     // review holds, or reads its body without shownBody.
@@ -3021,7 +3021,7 @@ describe('routing', () => {
 
     // Breaks if a re-sent form's draft reads the newest save without
     // shownBody, which drops a reviewer's settled answers.
-    it("prefill reads the newest save through shownBody, the re-sent form left unsettled", async () => {
+    it('prefill reads the newest save through shownBody, the re-sent form left unsettled', async () => {
       const record = saveEarlier(NAMING_ARGS, 'cancelled', HALF_BODY);
       store.reviewed(record, SETTLE_REVIEW);
       store.markReturned(record);

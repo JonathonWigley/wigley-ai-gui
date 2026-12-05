@@ -528,7 +528,8 @@ export function reviewToolDefinitions(): ToolDefinition[] {
                 index: REVIEW_INDEX_SCHEMA,
                 note: {
                   type: 'string',
-                  description: 'What to research, settle or re-ask for this item.',
+                  description:
+                    'What to research, settle or re-ask for this item.',
                 },
               },
             },

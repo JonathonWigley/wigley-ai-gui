@@ -337,7 +337,8 @@ function settledLinesOf(
     }
     const rawTitle = isJsonObject(settle.item) ? settle.item.title : undefined;
     const title = typeof rawTitle === 'string' ? rawTitle : '';
-    const cite = typeof settle.entry.notes === 'string' ? settle.entry.notes : '';
+    const cite =
+      typeof settle.entry.notes === 'string' ? settle.entry.notes : '';
     const pick = answeredPick(
       resultFields(kind.result(settle.item, settle.entry)),
     );

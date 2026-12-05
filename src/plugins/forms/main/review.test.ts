@@ -94,7 +94,9 @@ function withResearch(
 ): Round {
   const questions = (round.items.question ?? []).map((item, i) => {
     const added = research[i + 1];
-    return added === undefined ? item : { ...(item as object), research: added };
+    return added === undefined
+      ? item
+      : { ...(item as object), research: added };
   });
   return { ...round, items: { ...round.items, question: questions } };
 }
@@ -343,8 +345,16 @@ describe('handOffText', () => {
             questions: [question(), question({ title: 'Cache key' })],
           }),
           {
-            1: { findings: [], searches: ['name rule', 'file names'], forked: 'no rule fits' },
-            2: { findings: ['R30.4', 'D52'], searches: [], forked: 'both hold' },
+            1: {
+              findings: [],
+              searches: ['name rule', 'file names'],
+              forked: 'no rule fits',
+            },
+            2: {
+              findings: ['R30.4', 'D52'],
+              searches: [],
+              forked: 'both hold',
+            },
           },
         ),
       hookLines: [],
@@ -615,7 +625,12 @@ function settledOf(sent: Round): SettledItem[] {
       index: 1,
       item: sent.items.finding?.[0],
       entry: {
-        ...findingAnswer({ index: 1, choice: 2, action: 'follow_up', notes: 'D52' }),
+        ...findingAnswer({
+          index: 1,
+          choice: 2,
+          action: 'follow_up',
+          notes: 'D52',
+        }),
       },
       notice: 2,
     },

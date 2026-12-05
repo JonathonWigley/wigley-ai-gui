@@ -121,26 +121,29 @@ describe('questionsMissingResearch', () => {
     {
       case: 'a finding and a notice ignored',
       round: () =>
-        roundOf({
-          notices: [{ title: 'Renamed', context: 'Done.', badge: 'Decided' }],
-          findings: [
-            {
-              title: 'Stale cache',
-              origin: 'caused',
-              severity: 'important',
-              impact: 'Users see stale data after a reload.',
-              finding: 'The cache keeps entries after a reload.',
-              proof: '- `cache.ts:40` never clears',
-              choices: [
-                { text: 'Fix it', reason: 'One line.', action: 'fix_now' },
-                { text: 'Later', reason: 'Rare.', action: 'follow_up' },
-              ],
-              recommend: 1,
-              recommend_action: 'fix_now',
-            },
-          ],
-          questions: [question({ title: 'Name' }), question()],
-        }, [1]),
+        roundOf(
+          {
+            notices: [{ title: 'Renamed', context: 'Done.', badge: 'Decided' }],
+            findings: [
+              {
+                title: 'Stale cache',
+                origin: 'caused',
+                severity: 'important',
+                impact: 'Users see stale data after a reload.',
+                finding: 'The cache keeps entries after a reload.',
+                proof: '- `cache.ts:40` never clears',
+                choices: [
+                  { text: 'Fix it', reason: 'One line.', action: 'fix_now' },
+                  { text: 'Later', reason: 'Rare.', action: 'follow_up' },
+                ],
+                recommend: 1,
+                recommend_action: 'fix_now',
+              },
+            ],
+            questions: [question({ title: 'Name' }), question()],
+          },
+          [1],
+        ),
       missing: [{ index: 2, title: 'Pick a name' }],
     },
   ])('questionsMissingResearch_ $case', ({ round, missing }) => {

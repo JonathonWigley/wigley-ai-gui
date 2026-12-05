@@ -1100,11 +1100,10 @@ const PAYLOAD_ROWS: PayloadRow[] = [
   {
     name: 'a mixed rework',
     payload: () =>
-      roundPayload(
-        BUILT_IN_KINDS,
-        reworkResult(BUILT_IN_KINDS, MIXED_REWORK),
-        { formId: 'round-1', finishedWaiting: 0 },
-      ),
+      roundPayload(BUILT_IN_KINDS, reworkResult(BUILT_IN_KINDS, MIXED_REWORK), {
+        formId: 'round-1',
+        finishedWaiting: 0,
+      }),
     expected: {
       outcome: 'rework',
       round_id: 'round-1',

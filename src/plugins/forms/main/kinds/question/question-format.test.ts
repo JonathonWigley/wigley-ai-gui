@@ -399,19 +399,22 @@ describe('questionKind.parse', () => {
       field: 'research',
       case: 'a list, not an object',
       sent: { research: ['F12'] },
-      names: /^Question 1: research takes exactly findings, searches and forked\.$/,
+      names:
+        /^Question 1: research takes exactly findings, searches and forked\.$/,
     },
     {
       field: 'research',
       case: 'a missing forked',
       sent: { research: { findings: ['F12'], searches: [] } },
-      names: /^Question 1: research takes exactly findings, searches and forked\.$/,
+      names:
+        /^Question 1: research takes exactly findings, searches and forked\.$/,
     },
     {
       field: 'research',
       case: 'a key beside the three',
       sent: { research: { ...RESEARCH, session: 's1' } },
-      names: /^Question 1: research takes exactly findings, searches and forked\.$/,
+      names:
+        /^Question 1: research takes exactly findings, searches and forked\.$/,
     },
     {
       field: 'research',
