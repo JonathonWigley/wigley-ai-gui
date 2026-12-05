@@ -479,14 +479,30 @@ and app state, and the old row closes. A reset is a handoff to the same profile.
 in stores the manager writes as it goes (standing instructions as `process` decisions, duties and relays as intake
 items, each worker's resume note on its intake item, the worker brief in the domain's folder), and the `handoff`
 tool gathers them with the old manager's user messages and open forms. The agent's steps are the
-`auri:manager-handoff` skill; the app does three things:
+`auri:manager-handoff` skill.
+
+The user starts a handoff in plain words, with no key or button, by one of two routes:
+
+- **To the old manager** ("handoff your work to a new manager that you start"): the manager rules lead it to the
+  skill's § Handing over, which flushes its stores and starts the successor with `start_session` (role `manager`,
+  the profile the user named or its own) and the takeover prompt `takeoverPrompt` builds: `Take over as manager
+  from "<title>" (row <rowId>, session <hostSessionId>, profile <profile>). Run the auri:manager-handoff skill,
+  § Taking over.` The role is applied before the launch link is judged, so the successor is no one's worker.
+- **To a session the user started** ("handoff that other manager's work to yourself, you are the new manager of
+  that domain"): the skill's description matches it, and § Taking over finds the old manager from the domain or
+  title (`decision domains`, then `sessions.rows` and `chat.session` for its row id, host session id and profile),
+  tags the session a manager with `managers.toggleManager` when it is not one, and goes on as the takeover prompt's
+  successor does. The brief reads only stores and transcripts and `managers.takeOver` closes the old row from the
+  app, so this route works when the old manager cannot run. A closed old row is no manager any more, so
+  `managers.takeOver` refuses it; the successor re-links the workers with `managers.attach` and takes the title
+  itself.
+
+The app does three things:
 
 - **`managers.handOff`** (page, `targets: true`, no key): on a manager row, a list picker of the app's
-  profiles (every listed harness's, the row's own first, labelled `restart here`). The pick asks main to launch a
-  manager-role session on that profile in the row's folder, with the first message
-  `Take over as manager from "<title>" (row <rowId>, session <hostSessionId>, profile <profile>). Run the
-  auri:manager-handoff skill, § Taking over.` The launch names no starter, so the successor is no one's worker. A
-  manager that can still run may start its successor itself with `start_session` and the same prompt.
+  profiles (every listed harness's, the row's own first, labelled `<profile> · restart here`). The pick asks main to
+  launch a manager-role session on that profile in the row's folder, with the takeover prompt as its first message.
+  The launch names no starter, so the successor is no one's worker. The user's routes above do not need it.
 - **`managers.takeOver`** (main, arg `{ from, title }`): run through `run_command` by a manager's agent, naming
   another manager row as `from`. In one step on the change queue it moves every worker link of `from` to the caller
   and copies `from`'s `answersForms` and `workerRules` onto the caller, publishing the moved links so the presenter
@@ -534,7 +550,8 @@ session):
   agent's usual call).
 - `managers.toggleAnswers` — `<Leader>bf`: flip the manager's answers switch.
 - `managers.moveOn` — no key: let a held manager move on (The stop hold); the card's Move on runs it.
-- `managers.handOff` — command list only: pick a profile and start a successor manager on it (Handoff).
+- `managers.handOff` — no key: pick a profile and start a successor manager on it (Handoff). The user hands off by
+  telling a manager or a new session in plain words instead.
 - `managers.forwardFormApproval` and `managers.forwardChatApproval` — no key, main process, run by a manager's agent:
   forward an approval to one of its workers (Forwarding an approval).
 - `managers.takeOver` — no key, main process, run by the successor's agent: take over another manager's workers,

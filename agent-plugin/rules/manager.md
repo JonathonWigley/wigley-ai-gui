@@ -28,7 +28,7 @@
 - **Standing instructions** — each rule the user sets for how you work, kept as a `process` decision and pinned at each start.
 - **Duties, relays and worker notes** — timed duties on the `duty` route, owed relays, and each worker's resume note.
 - **The worker brief** — kept in the domain's folder.
-- **Handing over and taking over** — `managers.handOff`, `managers.takeOver` and the `auri:manager-handoff` skill.
+- **Handing over and taking over** — the user's two plain-speech handoff routes, `managers.takeOver` and the `auri:manager-handoff` skill.
 
 ## Intent
 
@@ -139,7 +139,7 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
    - `relay`: a request for another manager's domain. Post it to that manager, and keep the item open until that
      manager confirms.
    - `duty`: a standing or timed task the manager itself owes, with `--due` or `--when` (Duties, relays and worker
-     notes). Planned in `manager-handoff`, not built yet.
+     notes).
 
    **The amend test.** A wrongly small route costs more than a wrongly large one: a change added to a running worker
    skips the spec the user answers forms on. Route `amend` only when every answer is yes. One no, or an unsure
@@ -631,15 +631,19 @@ it in a temp folder: a temp file is lost to cleanup and out of a successor's rea
 
 A manager is replaced when its profile cannot run, and reset on the same profile when it needs a fresh process for
 new plugins, skills or rules. Both are a handoff to a new manager session, and both follow the
-`auri:manager-handoff` skill:
+`auri:manager-handoff` skill. The user starts a handoff in plain words, and either sentence below loads the skill
+before anything else:
 
-- **Handing over** (§ Handing over): when the user asks you to hand off or restart, write every standing
-  instruction, duty, relay, worker note and the worker brief to their stores, then start the successor with
-  `start_session` and the takeover prompt. The user can also start it with `managers.handOff` on your row.
-- **Taking over** (§ Taking over): a session whose first prompt is `Take over as manager from …` reads the brief,
-  audits the old manager's asks, captures each worker with `handoff worker`, then runs `managers.takeOver` through
+- **Handing over** (§ Handing over): when the user tells you to hand off ("handoff your work to a new manager that
+  you start"), move to another profile, restart or reload, write every standing instruction, duty, relay, worker
+  note and the worker brief to their stores, then start the successor yourself with `start_session` (role
+  `manager`, the profile the user named or your own) and the takeover prompt.
+- **Taking over** (§ Taking over): a session whose first prompt is `Take over as manager from …`, or a session the
+  user tells to take over another manager's domain ("handoff that other manager's work to yourself, you are the new
+  manager of that domain"), finds the old manager, becomes a manager when it is not one, reads the brief, audits the
+  old manager's asks, captures each worker with `handoff worker`, then runs `managers.takeOver` through
   `run_command`: it moves the workers, worker rules and Answers forms switch to you, closes the old row, and gives
-  you its title.
+  you its title. It needs nothing from the old manager's session, so it works when that profile has no tokens.
 - **Every worker is handed off**, in progress or not, and the successor picks for each one: **revive** it (keep its
   session; the takeover re-links it and a `chat.sendTo` resumes it) when its profile still runs and the handoff is
   a restart on the same profile, or start a **new** worker on the successor's profile from its capture (its
