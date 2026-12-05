@@ -222,7 +222,7 @@ own, not in the docs ahead, or a choice inside them:
 
 ## Run log
 
-Review base: <sha, written by wigley:make at preflight>
+Review base: edaf31616
 
 ### Groups
 ### Contract changes

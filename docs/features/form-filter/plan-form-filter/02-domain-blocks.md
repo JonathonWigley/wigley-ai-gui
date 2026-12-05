@@ -1,6 +1,6 @@
 # 02 — Domain block seam and the research index
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses async and lifecycle: it moves the process runner's abort, dispose and one-run-per-domain lifecycle into the seam, and adds a refresh trigger at worker start
 Wave: 1 · Depends on: none

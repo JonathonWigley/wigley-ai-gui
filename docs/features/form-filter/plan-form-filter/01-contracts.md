@@ -1,6 +1,6 @@
 # 01 — Contracts for research, settle and rework
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: hard · adds the shared types every forms task consumes
 Wave: 1 · Depends on: none

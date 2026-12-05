@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- A manager's review hand-off names the per-item settle in pass_round and sending a form back for research with send_back_round.
+
 ## 1.50.0 — 2026-12-05
 
 ### Changed

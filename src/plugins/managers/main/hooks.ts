@@ -12,8 +12,8 @@ export function createManagerHooks(deps: {
       stop: 'before-user',
       line: (event) =>
         deps.answersForms(event.presentIn)
-          ? 'Answers forms switch: on. You may answer a whole form with answer_round when you are sure of every item, design and scope questions included; otherwise pass it with pass_round, your picks as recommendations. A form holding a look sign-off is never answered with answer_round: run the look critic, then call pass_round or send_back_round with its verdict in looks.'
-          : 'Answers forms switch: off. You may answer a whole form with answer_round only when every item is an unblock or approval question you are sure of; otherwise pass it with pass_round, your picks as recommendations. A form holding a look sign-off is never answered with answer_round: run the look critic, then call pass_round or send_back_round with its verdict in looks.',
+          ? 'Answers forms switch: on. You may answer a whole form with answer_round when you are sure of every item, design and scope questions included. Otherwise pass it with pass_round: settle in items each item a source answers by the settle test in auri:forms, and send your picks for the rest as recommendations. Send it back with send_back_round and a note when an item needs research nobody did. A form holding a look sign-off is never answered with answer_round: run the look critic, then call pass_round or send_back_round with its verdict in looks.'
+          : 'Answers forms switch: off. You may answer a whole form with answer_round only when every item settles from a source by the settle test in auri:forms, or is an unblock or approval question you are sure of. Otherwise pass it with pass_round: settle in items each item a source answers, and send your picks for the rest as recommendations. Send it back with send_back_round and a note when an item needs research nobody did. A form holding a look sign-off is never answered with answer_round: run the look critic, then call pass_round or send_back_round with its verdict in looks.',
     },
     { stop: 'before-user', line: () => MANAGER_REVIEW_NOTE },
     {

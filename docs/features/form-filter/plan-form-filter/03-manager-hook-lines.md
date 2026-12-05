@@ -1,6 +1,6 @@
 # 03 — Manager hook lines
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · pinned copy in the existing `createManagerHooks` lines, as `src/plugins/managers/main/hooks.ts` has them
 Wave: 1 · Depends on: none
