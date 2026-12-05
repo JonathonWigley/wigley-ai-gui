@@ -138,6 +138,8 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
    - `park`: an idea with no action yet (`--state parked`).
    - `relay`: a request for another manager's domain. Post it to that manager, and keep the item open until that
      manager confirms.
+   - `duty`: a standing or timed task the manager itself owes, with `--due` or `--when` (Duties, relays and worker
+     notes). Planned in `manager-handoff`, not built yet.
 
    **The amend test.** A wrongly small route costs more than a wrongly large one: a change added to a running worker
    skips the spec the user answers forms on. Route `amend` only when every answer is yes. One no, or an unsure
