@@ -7,6 +7,7 @@ const DRAFT: SessionTag = { text: 'Draft', tone: 'neutral' };
 
 type Step =
   | { set: [sessionId: string, sourceId: string, tag: SessionTag | null] }
+  | { order: string[] }
   | { forget: string };
 
 describe('session tags', () => {
@@ -72,6 +73,37 @@ describe('session tags', () => {
       expected: ['Lead'],
     },
     {
+      case: 'a tag of another emphasis is a change, and keeps it',
+      steps: [
+        { set: ['s2', 'a', LEAD] },
+        { set: ['s2', 'a', { ...LEAD, emphasis: 'urgent' }] },
+      ],
+      lastChanged: true,
+      expected: ['Lead urgent'],
+    },
+    {
+      case: 'order places sources together before any has set a tag',
+      steps: [
+        { order: ['c', 'b'] },
+        { set: ['s2', 'b', REVIEW] },
+        { set: ['s2', 'a', LEAD] },
+        { set: ['s2', 'c', DRAFT] },
+      ],
+      lastChanged: true,
+      expected: ['Draft', 'Review', 'Lead'],
+    },
+    {
+      case: 'order moves sources already placed to the first one\'s place',
+      steps: [
+        { set: ['s2', 'b', REVIEW] },
+        { set: ['s2', 'a', LEAD] },
+        { set: ['s2', 'c', DRAFT] },
+        { order: ['c', 'b'] },
+      ],
+      lastChanged: true,
+      expected: ['Draft', 'Review', 'Lead'],
+    },
+    {
       case: 'forget drops the session tags only',
       steps: [
         { set: ['s1', 'a', LEAD] },
@@ -99,6 +131,8 @@ describe('session tags', () => {
       for (const step of steps) {
         if ('set' in step) {
           changed = tags.set(...step.set);
+        } else if ('order' in step) {
+          tags.order(step.order);
         } else {
           tags.forget(step.forget);
         }
@@ -106,7 +140,11 @@ describe('session tags', () => {
 
       expect({
         changed,
-        texts: tags.tagsOf('s2').map((tag) => tag.text),
+        texts: tags
+          .tagsOf('s2')
+          .map((tag) =>
+            tag.emphasis === undefined ? tag.text : `${tag.text} ${tag.emphasis}`,
+          ),
       }).toEqual({ changed: lastChanged, texts: expected });
     },
   );

@@ -36,6 +36,7 @@ import {
   sessionsFoldRowAtCommand,
   sessionsPageKey,
   sessionsRowsSlot,
+  sessionsSelectionSlot,
   topActivity,
 } from '../../sessions/contract';
 import { usageSnapshotSlot } from '../../usage/contract';
@@ -87,7 +88,7 @@ const LINE_TICK_MS = 1000;
 const DETACH_ARG = 'none';
 const PICKER_TITLE = 'Pick a manager';
 const NO_MANAGER_LABEL = 'No manager';
-// The row tag source of each of a manager card's title tags; a source's first tag sets its place on the line.
+// The row tag source of each of a manager card's title tags, in the order they draw (`orderRowTags`).
 const CARD_TAG_SOURCES: Record<keyof ManagerCardTags, string> = {
   headless: 'managers.headless',
   profile: 'managers.profile',
@@ -232,6 +233,8 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     const initiatives = api.state.read(managersInitiativesSlot);
     const notifications = api.state.read(managersNotificationsSlot);
     const activeSession = api.state.read(sessionsActiveSlot);
+    const selection = api.state.read(sessionsSelectionSlot);
+    sessions.orderRowTags(Object.values(CARD_TAG_SOURCES));
     // The demo step's sample initiatives and notifications, by its manager's row, shown in place of the slots'.
     const sampleInitiatives = new Map<string, readonly Initiative[]>();
     const sampleNotifications = new Map<
@@ -467,11 +470,12 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         if (row === undefined) {
           continue;
         }
-        const session = chatSessions.get(rowId) ?? null;
         const tags = managerCardTags({
           activities: activities.get(rowId) ?? [],
           marked: row.marked,
-          session,
+          selected: selection.get() === rowId,
+          session: chatSessions.get(rowId) ?? null,
+          profile: chat.rowProfileName(rowId),
           needYou: needYouCount(initiativesOf(rowId)),
         });
         setCardTags(rowId, tags);
@@ -672,6 +676,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       hub.changed();
     });
     notifications.on(() => hub.changed());
+    selection.on(() => followCardTags());
     chatSessions.on((sessionId) => {
       redrawLines([sessionId]);
       followCardTags();

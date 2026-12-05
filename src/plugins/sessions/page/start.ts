@@ -196,6 +196,7 @@ function createExports(
       view.setActivity(sessionId, sourceId, activity),
     setRowTag: (sessionId, sourceId, tag) =>
       view.setRowTag(sessionId, sourceId, tag),
+    orderRowTags: (sourceIds) => view.orderRowTags(sourceIds),
     rowInFocus,
   };
 }

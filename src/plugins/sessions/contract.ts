@@ -725,7 +725,9 @@ export interface RowActivity {
 
 // A tag a plugin puts on a session row, drawn on its title line before the
 // activity label. One with an `emphasis` draws as an activity's Tag with it
-// does: solid for `urgent`, and a status edge in its tone on the row.
+// does: solid for `urgent`, and a status edge in its tone on the row; only the
+// status tones (running, success, warning, attention, error) have an edge, so
+// an emphasis on any other tone draws the plain tag.
 export interface RowTag {
   text: string;
   tone: TagTone;
@@ -812,9 +814,13 @@ export const NEEDS_YOU_ACTIVITY: RowActivity = {
 // registered gives an empty side bar.
 // `setRowTag` sets the tag `sourceId` holds on the session's row, null
 // removing it. A row draws its tags in the order each source first set a
-// non-null tag in this page's life; an equal tag draws nothing new. A tag set
-// before the session's row arrives shows once it does; a row leaving drops its
-// tags, and every page load starts with none.
+// non-null tag in this page's life, or as `orderRowTags` placed them; an equal
+// tag draws nothing new. A tag set before the session's row arrives shows once
+// it does; a row leaving drops its tags, and every page load starts with none.
+// `orderRowTags` places the sources' tags together on every row's title line,
+// in the given order, where the first of them already placed sits, else after
+// every other source; a plugin calls it before its first `setRowTag` to fix
+// the order of its own tags.
 // `rowInFocus` is the row the side bar's list cursor sits on while the list
 // holds the keys (null on a preview row or on no row), else the focused pane's
 // session as `shownSessionId` reads it.
@@ -858,6 +864,7 @@ export interface SessionsPageExports {
     activity: RowActivity | null,
   ): void;
   setRowTag(sessionId: string, sourceId: string, tag: RowTag | null): void;
+  orderRowTags(sourceIds: readonly string[]): void;
   rowInFocus(): string | null;
 }
 

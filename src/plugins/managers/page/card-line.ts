@@ -1,3 +1,4 @@
+import type { ChatSessionInfo } from '../../chat/contract';
 import {
   type RowActivitySource,
   type RowTag,
@@ -6,16 +7,15 @@ import {
 } from '../../sessions/contract';
 
 // What a manager card's title tags are drawn from: the row's activities in `sessions.activity`, whether its row is
-// marked, its session in `chat.session` (`headless`, `profile`, and `held` up while the user's stop holds it; null for
-// a row chat does not hold), and how many of its initiatives need the user (`needYouCount`).
+// marked and whether it is main's selected row (which hides the mark's label), its session in `chat.session`
+// (`headless`, and `held` up while the user's stop holds it; null for a row chat does not hold), the profile name chat
+// draws under its row (null for none), and how many of its initiatives need the user (`needYouCount`).
 export interface ManagerCardFacts {
   activities: readonly RowActivitySource[];
   marked: boolean;
-  session: {
-    headless: boolean;
-    profile: string;
-    held: readonly unknown[] | null;
-  } | null;
+  selected: boolean;
+  session: Pick<ChatSessionInfo, 'headless' | 'held'> | null;
+  profile: string | null;
   needYou: number;
 }
 
@@ -38,7 +38,8 @@ const NEEDS_YOU_TAG: RowTag = {
 
 // A manager card's title tags: `Headless` on a headless session, its profile's name, `Error` while any source's
 // activity is an error, and `Needs you` while it is held or any initiative needs the user, unless the row's own
-// Needs you label already shows (`rowNeedsYou`), so the card never says it twice.
+// Needs you label already shows (`rowNeedsYou`, its mark counting only while the row is not selected, as the side bar
+// draws it), so the card says it once.
 export function managerCardTags(facts: ManagerCardFacts): ManagerCardTags {
   const { session } = facts;
   const isError = facts.activities.some(
@@ -47,11 +48,11 @@ export function managerCardTags(facts: ManagerCardFacts): ManagerCardTags {
   const isWaiting = (session?.held ?? null) !== null || facts.needYou > 0;
   const showsNeedsYou = rowNeedsYou(
     topActivity(facts.activities),
-    facts.marked,
+    facts.marked && !facts.selected,
   );
   return {
     headless: session?.headless === true ? HEADLESS_TAG : null,
-    profile: session === null ? null : { text: session.profile, tone: 'neutral' },
+    profile: facts.profile === null ? null : { text: facts.profile, tone: 'neutral' },
     error: isError ? ERROR_TAG : null,
     needsYou: isWaiting && !showsNeedsYou ? NEEDS_YOU_TAG : null,
   };

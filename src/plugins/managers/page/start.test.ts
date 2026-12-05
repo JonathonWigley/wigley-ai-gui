@@ -124,7 +124,8 @@ function startOnHarness(
   const sideParts = new Map<string, ChatSidePart>();
   const opened: ListPickerRequest<unknown>[] = [];
   const invoked: unknown[][] = [];
-  const fake = { focus: null as string | null };
+  const fake = { focus: null as string | null, profile: 'p' as string | null };
+  const tagOrders: string[][] = [];
   const picker = {
     open: (request: ListPickerRequest<unknown>) => opened.push(request),
   } as unknown as ListPicker;
@@ -149,6 +150,9 @@ function startOnHarness(
             },
             setRowTag(sessionId: string, sourceId: string, tag: RowTag | null) {
               tags.set(`${sessionId}|${sourceId}`, tag);
+            },
+            orderRowTags(sourceIds: readonly string[]) {
+              tagOrders.push([...sourceIds]);
             },
             setActivity(
               sessionId: string,
@@ -179,6 +183,7 @@ function startOnHarness(
             ) {
               headerTags.set(`${sessionId}|${sourceId}`, tag);
             },
+            rowProfileName: () => fake.profile,
           }) as unknown as ChatPageExports,
       ),
       fakeDependency(
@@ -205,6 +210,7 @@ function startOnHarness(
     sideParts,
     initiatives,
     tags,
+    tagOrders,
     headerTags,
     activities,
     parts,
@@ -371,10 +377,19 @@ describe('managersPagePart', () => {
     seen.gone = tagsOf('m1');
 
     expect({
+      order: test.tagOrders,
       seen,
       needsYou: test.tags.get('m1|managers.needsYou') ?? null,
       logged: test.lines().filter((line) => line.startsWith('card tags ')),
     }).toEqual({
+      order: [
+        [
+          'managers.headless',
+          'managers.profile',
+          'managers.error',
+          'managers.needsYou',
+        ],
+      ],
       seen: {
         session: ['Headless', 'p'],
         held: ['p', 'Needs you'],
@@ -386,7 +401,7 @@ describe('managersPagePart', () => {
       },
       needsYou: null,
       logged: [
-        'card tags Docs: none',
+        'card tags Docs: p',
         'card tags Docs: Headless, p',
         'card tags Docs: p, Needs you',
         'card tags Docs: p',
@@ -658,7 +673,9 @@ describe('managersPagePart', () => {
 
     expect({
       answers: test.headerTags.get('m1|managers.answers'),
-      rowTags: [...test.tags.values()].filter((tag) => tag !== null).length,
+      rowTags: [...test.tags.values()].filter(
+        (tag) => tag?.text === ANSWERS_TAG.text,
+      ).length,
       logged: test.lines().filter((line) => line.startsWith('tags ')),
     }).toEqual({ answers, rowTags: 0, logged });
   });

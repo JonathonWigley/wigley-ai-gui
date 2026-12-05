@@ -93,13 +93,16 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
   folds its parent.
 - **The manager card is one thin row** in every state (I73, 2026-12-05, replacing the 2026-12-02 "high level only, no
   worker lists" card of I30): the fold chevron and the title, then its title tags, which managers sets as sessions
-  row tags (`page/card-line.ts`, `managerCardTags`), in this order:
+  row tags (`page/card-line.ts`, `managerCardTags`), in this order, which managers fixes with sessions'
+  `orderRowTags` before its first tag:
   - `Headless` (accent) while the manager's chat session is headless;
-  - its profile's name (neutral), from its chat session; none for a row chat does not hold;
+  - its profile's name (neutral), as chat's row profile part draws it under the row (`rowProfileName`): the profile
+    chat opened it under, else the profile whose config folder the row's is; none for a row with neither;
   - `Error` (error) while any activity of tone `error` in `sessions.activity` is on the row;
   - a solid `Needs you` Tag with the attention edge (a tag with emphasis `urgent`) while the manager is held (The stop
     hold) or any open initiative waits on the user (Initiatives). While the row's own Needs you label shows (its
-    turn or form waits on the user), managers sets none, so the card says it once.
+    turn or form waits on the user, or its mark while it is not main's selected row), managers sets none, so the card
+    says it once.
 
   No state words, need-you count, Move on button, Manager flow chip, context meter, run time, `Manager` tag or
   initiatives, and nothing on the card is clickable: the user releases a held manager and answers it in its chat. The

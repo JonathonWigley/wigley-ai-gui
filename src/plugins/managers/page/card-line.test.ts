@@ -26,18 +26,26 @@ const SESSION = chatRow('m1', false);
 const QUIET: ManagerCardFacts = {
   activities: [],
   marked: false,
+  selected: false,
   session: SESSION,
+  profile: 'p',
   needYou: 0,
 };
 
 describe('managerCardTags', () => {
   // Breaks if a tag shows without its cause or misses one, Needs you misses a hold or an ask, shows twice beside the
-  // row's own label, an error under a higher-ranked activity is missed, or a row chat does not hold gets a profile.
+  // row's own label or hides behind a mark the selection hides, an error under a higher-ranked activity is missed, or a
+  // row with no profile name gets a profile tag.
   it.each<{ case: string; facts: ManagerCardFacts; text: string }>([
     { case: 'quiet', facts: QUIET, text: 'p' },
     {
-      case: 'no chat session',
+      case: 'no chat session, a profile by its folder',
       facts: { ...QUIET, session: null },
+      text: 'p',
+    },
+    {
+      case: 'no profile',
+      facts: { ...QUIET, session: null, profile: null },
       text: 'none',
     },
     {
@@ -65,6 +73,11 @@ describe('managerCardTags', () => {
       case: 'marked with no activity: the row says it',
       facts: { ...QUIET, needYou: 1, marked: true },
       text: 'p',
+    },
+    {
+      case: 'marked but selected: the row hides its mark',
+      facts: { ...QUIET, needYou: 1, marked: true, selected: true },
+      text: 'p, Needs you',
     },
     {
       case: 'error',

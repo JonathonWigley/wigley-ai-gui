@@ -499,6 +499,12 @@ Closed lists that become registrations, so a plugin adds what is hardcoded today
 
 User-facing features, those other work builds on first.
 
+- **A held or asking manager's Manager flow stage** — *needs a decision*: since I73 (Manager Card Rows) the side bar
+  card shows Needs you while a manager is held or one of its asks waits on the user, through a row tag, but managers
+  main sets the Manager flow stage Waiting on you only from the row's top activity, so the card can say Needs you while
+  the stage says Managing, and needs-you navigation and counts that read `sessions.activity` miss it. Decide whether a
+  hold and a waiting ask raise the stage too (`src/plugins/managers/main/`, `page/card-line.ts`).
+
 - **A manager control panel** — *needs a feature plan*: the manager side pane already shows Initiatives and a Worker
   chat (plan-managers-gaps). What remains: steering the workers from that one place (their state, forms waiting,
   rules), and showing the manager's own chat when a manager is selected (the user: "+ the chat when we select a

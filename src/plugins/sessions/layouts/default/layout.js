@@ -43,8 +43,12 @@ const MARKED_ROW_ACTIVITY = {
   emphasis: 'urgent',
 };
 
-// The row's tags on its title line, in order: a tag with an emphasis solid
-// when urgent, giving the row a status edge in its tone.
+// The tones with a status edge colour (`session-row-edge--<tone>`).
+const EDGE_TONES = new Set(['running', 'success', 'warning', 'attention', 'error']);
+
+// The row's tags on its title line, in order: a tag with an emphasis in a
+// tone with an edge solid when urgent, giving the row a status edge in its
+// tone; any other draws plain.
 /**
  * @param {HTMLElement} element
  * @param {HTMLElement} trailing
@@ -54,7 +58,7 @@ const MARKED_ROW_ACTIVITY = {
 function drawTags(element, trailing, tags, kit) {
   for (const { text, tone, emphasis } of tags) {
     const tag = kit.tag(trailing, text, tone);
-    if (emphasis !== undefined) {
+    if (emphasis !== undefined && EDGE_TONES.has(tone)) {
       tag.classList.toggle('session-row-tag--solid', emphasis === 'urgent');
       element.classList.add(`session-row-edge--${tone}`);
     }
