@@ -19,7 +19,7 @@ const README = readFileSync(path.join(APP_ROOT, 'README.md'), 'utf8');
 
 // The contributed tools at the last count; a scan that silently finds fewer
 // fails here. Update it with the README's MCP tools table.
-const TOOL_COUNT = 44;
+const TOOL_COUNT = 47;
 
 function expectInReadme(name: string, section: string): void {
   expect(

@@ -10,21 +10,32 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import { createRegistrations } from '../../../shared/registrations';
 import { createSlotStore } from '../../../shared/state/slot-store';
+import { type ChatMainExports, chatMainKey } from '../../chat/contract';
 import {
+  type MailboxMainExports,
+  mailboxMainKey,
+} from '../../mailbox/contract';
+import {
+  type ContributeToolsOptions,
   type SessionsMainExports,
   sessionsMainKey,
   sessionsRowsSlot,
+  type ToolDefinition,
 } from '../../sessions/contract';
 import { sessionRow } from '../../sessions/contract.test-support';
 import {
   type WorkflowMainExports,
   workflowMainKey,
 } from '../../workflow/contract';
-import type { BoardMainExports } from '../contract';
+import {
+  BOARD_HOOK_POST,
+  BOARD_HOOK_PRE,
+  type BoardMainExports,
+} from '../contract';
 import { type Claims, CLAIMS_FILE } from './claims';
 import { boardMainPart } from './start';
 
-// The claims the part under test made, so a test can claim as 19's tools will.
+// The claims the part under test made, so a test can claim as its tools do.
 const captured = vi.hoisted(() => ({ claims: null as Claims | null }));
 vi.mock('./claims', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./claims')>();
@@ -43,7 +54,15 @@ const CLAIMS_PATH = `/data/board/${CLAIMS_FILE}`;
 // A macrotask, so every pending promise chain settles first.
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
+// What the part handed sessions: each contributed tool with its turn role,
+// and each hook name.
+interface Registered {
+  tools: { name: string; role: string | undefined }[];
+  hooks: string[];
+}
+
 function startBoard(options: { demo: boolean }) {
+  const registered: Registered = { tools: [], hooks: [] };
   const state = createSlotStore(() => undefined);
   state
     .publish(sessionsRowsSlot)
@@ -64,6 +83,23 @@ function startBoard(options: { demo: boolean }) {
             project: () => 'game',
             titles: () => null,
             label: (rowId: string) => rowId,
+            contributeTools(
+              tools: ToolDefinition[],
+              _start: unknown,
+              contributeOptions?: ContributeToolsOptions,
+            ) {
+              for (const { name } of tools) {
+                registered.tools.push({
+                  name,
+                  role: contributeOptions?.turnRoles?.[name],
+                });
+              }
+              return { dispose() {} };
+            },
+            addHookHandler(name: string) {
+              registered.hooks.push(name);
+              return { dispose() {} };
+            },
           }) as unknown as SessionsMainExports,
       ),
       fakeDependency(
@@ -73,6 +109,18 @@ function startBoard(options: { demo: boolean }) {
             flows: () => [],
             stageFinishes: () => false,
           }) as unknown as WorkflowMainExports,
+      ),
+      fakeDependency(
+        chatMainKey,
+        () =>
+          ({ toolCaller: async () => null }) as unknown as ChatMainExports,
+      ),
+      fakeDependency(
+        mailboxMainKey,
+        () =>
+          ({
+            send: async () => ({ ok: false, refusal: 'not faked' }),
+          }) as unknown as MailboxMainExports,
       ),
     ],
     services: {
@@ -92,10 +140,24 @@ function startBoard(options: { demo: boolean }) {
   const board = harness
     .started()
     .exports?.(createRegistrations()) as BoardMainExports;
-  return { harness, claims, board };
+  return { harness, claims, board, registered };
 }
 
 describe('boardMainPart', () => {
+  it('start_ContributesTheToolsAndHooks', async () => {
+    const { harness, registered } = startBoard({ demo: false });
+
+    expect(registered).toEqual({
+      tools: [
+        { name: 'read_board', role: 'reports' },
+        { name: 'claim', role: 'reports' },
+        { name: 'release_claim', role: 'reports' },
+      ],
+      hooks: [BOARD_HOOK_PRE, BOARD_HOOK_POST],
+    });
+    await harness.stop();
+  });
+
   it('sessionEnded_EndsTheRowsClaimsAndDropsItsRow', async () => {
     const { harness, claims, board } = startBoard({ demo: false });
     await claims.claim({

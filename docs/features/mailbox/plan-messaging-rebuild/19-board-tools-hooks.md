@@ -1,6 +1,6 @@
 # 19 — Board tools, hook handlers and claim conflicts
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: deep · the claim-conflict sender remembers and forgets entries across the board's and the mailbox's lifecycles (claims expiring, released or ended, touches leaving the feed) and must not remember a refused async send; plus three agent tools and two hook handlers over 03's modules
 Wave: 4 · Depends on: 03, 05 (`mailbox.send`), 20 (both change `TOOL_COUNT` in `scripts/readme-coverage.test.mts`)

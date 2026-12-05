@@ -5,8 +5,19 @@ import type {
   MainPart,
   QualifiedEvents,
 } from '../../../contracts/plugin';
+import {
+  argsObject,
+  optionalNumber,
+  optionalString,
+  requiredString,
+} from '../../../shared/drive-args';
 import { errorText } from '../../../shared/error-text';
-import { type ChatMainEvents, chatSessionSlot } from '../../chat/contract';
+import {
+  type ChatMainEvents,
+  chatMainKey,
+  chatSessionSlot,
+} from '../../chat/contract';
+import { mailboxMainKey } from '../../mailbox/contract';
 import {
   EMPTY_MANAGERS_STATE,
   managersStateSlot,
@@ -21,14 +32,27 @@ import {
 } from '../../sessions/contract';
 import { unityPoolSnapshotSlot } from '../../unity-pool/contract';
 import { workflowMainKey } from '../../workflow/contract';
-import type { BoardMainExports } from '../contract';
+import {
+  BOARD_HOOK_POST,
+  BOARD_HOOK_PRE,
+  type BoardMainExports,
+} from '../contract';
 import { boardManifest } from '../manifest';
 import { createBoardFeed } from './board-feed';
+import {
+  CLAIM_TOOL,
+  claimAsAgent,
+  createBoardTools,
+  READ_BOARD_TOOL,
+  RELEASE_CLAIM_TOOL,
+} from './board-tools';
 import {
   createClaims,
   createFileClaimStore,
   createMemoryClaimStore,
 } from './claims';
+import { type ConflictSender, createConflictSender } from './conflicts';
+import { createHookHandlers } from './hook-handlers';
 
 type BoardApi = MainApi<
   typeof boardManifest,
@@ -40,16 +64,24 @@ type BoardApi = MainApi<
 
 // What a live session's connection told the board.
 interface SessionSource {
+  folder: string | null;
   harness: string | null;
   hostSessionId: string | null;
   closed: boolean;
 }
 
+const READ_DRIVE_DESCRIPTION =
+  "Reads the board as read_board does: refreshes it, then returns project's rows (every project's when left out) in attention order, as BoardRow objects.";
+const CLAIM_DRIVE_DESCRIPTION =
+  "Claims as the main agent of session row row, as its claim tool does, and sends the same claim-conflict events. Throws with the refusal. Returns { id, overlaps }, overlaps being the overlapping claims' ids.";
+
 // Keeps a board row for every live session: each `sessions.rows` row at
 // start and each `sessions.connected` session, closed at `sessions.closed`
 // until `sessions.ended` drops it and ends its claims. Keeps the claims in
 // `claims.json` in plugin data, or in memory while a demo runs, and exports
-// the rows.
+// the rows. Contributes `read_board`, `claim` and `release_claim`, handles the
+// `board.pre` and `board.post` hooks, sends `claim-conflict` through the
+// mailbox, and offers the `read` and `claim` drive actions.
 export const boardMainPart: MainPart<typeof boardManifest> = {
   manifest: boardManifest,
   start(api: BoardApi) {
@@ -57,6 +89,8 @@ export const boardMainPart: MainPart<typeof boardManifest> = {
     const { log } = services;
     const sessions = api.dependency(sessionsMainKey);
     const workflow = api.dependency(workflowMainKey);
+    const chat = api.dependency(chatMainKey);
+    const mailbox = api.dependency(mailboxMainKey);
     const rowsSlot = api.state.read(sessionsRowsSlot);
     const chatSlot = api.state.read(chatSessionSlot);
     const activitySlot = api.state.read(sessionsActivitySlot);
@@ -85,6 +119,10 @@ export const boardMainPart: MainPart<typeof boardManifest> = {
         ? title
         : (sessions.label(rowId) ?? `session ${rowId}`);
     };
+    const projectOf = (rowId: string): string | null =>
+      sessions.project(rowId);
+    const workers = (): Readonly<Record<string, string>> =>
+      (managersSlot.get() ?? EMPTY_MANAGERS_STATE).workers;
 
     const feed = createBoardFeed({
       git: services.git,
@@ -93,7 +131,7 @@ export const boardMainPart: MainPart<typeof boardManifest> = {
       timers: services.timers,
       log,
       title: titleOf,
-      project: (rowId) => sessions.project(rowId),
+      project: projectOf,
       facts: (rowId) => {
         const source = sources.get(rowId);
         return {
@@ -108,7 +146,7 @@ export const boardMainPart: MainPart<typeof boardManifest> = {
       stageFinishes: (flow) => workflow.stageFinishes(flow),
       activities: () => activitySlot.all(),
       pools: () => poolSlot.get() ?? null,
-      workers: () => (managersSlot.get() ?? EMPTY_MANAGERS_STATE).workers,
+      workers,
       claims: () => claims.live(null),
       onAgentEvent: (listener) => api.events.on('chat.agentEvent', listener),
       onRowChanged(listener) {
@@ -125,13 +163,117 @@ export const boardMainPart: MainPart<typeof boardManifest> = {
       },
     });
 
+    // Every send in flight, so `dispose` waits for them.
+    const sending = new Set<Promise<void>>();
+    const sender = createConflictSender({
+      send: (request) => mailbox.send(request),
+      claims,
+      feed,
+      workers,
+      title: titleOf,
+      log,
+    });
+    const conflicts: ConflictSender = {
+      overlap(rowIds, target, source) {
+        const sent = sender.overlap(rowIds, target, source);
+        sending.add(sent);
+        void sent.finally(() => sending.delete(sent));
+        return sent;
+      },
+    };
+
+    const toolDeps = {
+      claims,
+      feed,
+      conflicts,
+      git: services.git,
+      paths: services.paths,
+      clock: services.clock,
+      title: titleOf,
+      project: projectOf,
+      toolCaller: (sessionId: string, toolUseId: string) =>
+        chat.toolCaller(sessionId, toolUseId),
+    };
+    const tools = createBoardTools(toolDeps);
+    const contribution = sessions.contributeTools(
+      [...tools.definitions],
+      tools.startSession,
+      {
+        turnRoles: {
+          [READ_BOARD_TOOL]: 'reports',
+          [CLAIM_TOOL]: 'reports',
+          [RELEASE_CLAIM_TOOL]: 'reports',
+        },
+      },
+    );
+    const hooks = createHookHandlers({
+      claims,
+      feed,
+      conflicts,
+      git: services.git,
+      files: services.files,
+      paths: services.paths,
+      clock: services.clock,
+      log,
+      title: titleOf,
+      project: projectOf,
+    });
+    const hookHandlers = [
+      sessions.addHookHandler(BOARD_HOOK_PRE, hooks.pre),
+      sessions.addHookHandler(BOARD_HOOK_POST, hooks.post),
+    ];
+
+    const driveActions =
+      api.drive === null
+        ? []
+        : [
+            api.drive.add('read', {
+              description: READ_DRIVE_DESCRIPTION,
+              args: '{ project?: string }',
+              async run(rawArgs) {
+                const project =
+                  optionalString(argsObject(rawArgs), 'project') ?? null;
+                await feed.refresh(project);
+                return feed.rows(project);
+              },
+            }),
+            api.drive.add('claim', {
+              description: CLAIM_DRIVE_DESCRIPTION,
+              args: '{ row: string; target: string; reason: string; minutes?: number }',
+              async run(rawArgs) {
+                const args = argsObject(rawArgs);
+                const rowId = requiredString(args, 'row');
+                const source = sources.get(rowId);
+                if (source === undefined) {
+                  throw new Error(`no live session row ${rowId}`);
+                }
+                const result = await claimAsAgent(toolDeps, {
+                  rowId,
+                  folder: source.folder,
+                  agentId: null,
+                  target: requiredString(args, 'target'),
+                  reason: requiredString(args, 'reason'),
+                  minutes: optionalNumber(args, 'minutes') ?? null,
+                });
+                if (!result.ok) {
+                  throw new Error(result.refusal);
+                }
+                return {
+                  id: result.claim.id,
+                  overlaps: result.overlaps.map(({ id }) => id),
+                };
+              },
+            }),
+          ];
+
     const connect = (
       rowId: string,
       folder: string | null,
-      source: Omit<SessionSource, 'closed'>,
+      source: Omit<SessionSource, 'closed' | 'folder'>,
     ): void => {
       sources.set(rowId, {
         ...source,
+        folder,
         closed: sources.get(rowId)?.closed ?? false,
       });
       feed.track(rowId, folder);
@@ -187,8 +329,11 @@ export const boardMainPart: MainPart<typeof boardManifest> = {
         rows: (project) => feed.rows(project),
       }),
       async dispose() {
+        driveActions.forEach((action) => action.dispose());
+        hookHandlers.forEach((handler) => handler.dispose());
+        contribution.dispose();
         feed.stop();
-        await Promise.all([feed.settled(), ...endings]);
+        await Promise.all([feed.settled(), ...endings, ...sending]);
         await fileStore.settled();
       },
     };
