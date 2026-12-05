@@ -10,7 +10,7 @@ Workflows are declared in an agent plugin's `auri.json`, which the `workflow` pl
 - **Small's stages**, **Medium's stages** and **Spike's stages** — the same columns for the other three workflows.
 - **Base flows** — a flow another plugin sets on a session over its claimed run, and the built-in Manager flow.
 - **Declared workflows** — how an `auri.json` entry becomes a workflow, and how to change or add one.
-- **Signals** — the agent events, session events and reported steps the flow folds, the two tools, the claim rule and the run log.
+- **Signals** — the agent events, session events and reported steps the flow folds, the two tools, the claim rule, the run switch, the reminder gate and the run log.
 - **Where it draws** — the row chip, the composer strip with its trail, and the side pane.
 - **Auto-start** — the `workflow.autoStart` setting that runs a stage's `auto` action by itself, and its countdown.
 - **Keys** — the `<Leader>w` group.
@@ -56,8 +56,8 @@ and the level-skill checks from `main/level-selftest-script.ts`.
 - **Trail** — the stepper's row of step words, each workflow's own steps: Explore to Close for Small, Interview to Close for
   Medium and Spike, Primer or Explore to Close for Large.
 - **Checklist** — the work items the side pane shows. Once a plan is read, the plan's tasks are the list in any
-  workflow; otherwise it is the session's task ledger, which the agent writes with `intake task` and the app reads
-  (§ Signals, `tasksChanged`).
+  workflow; otherwise it is the current run's tasks in the session's task ledger, which the agent writes with
+  `intake task` and the app reads (§ Signals, `tasksChanged` and The run switch).
 - **Run log** — `runs.jsonl`, one line per finished workflow (§ Signals).
 - **Main action** — the one action of a stage that `ww` runs, the strip's one button and the first of the side pane's buttons. A stage with no button has none.
 - **Key-only action** — an action that runs from its own `Space w` key and draws no button (`keyOnly`).
@@ -259,8 +259,9 @@ Main folds these, for owned sessions only:
 | turn ended | `chat.agentEvent` `turnEnded` | — |
 | turn started | `chat.agentEvent` `turnStarted` (every turn, a subagent's result turn included) | — |
 | subagent started, finished | `chat.agentEvent` `agentSpawned` of any agent, a subagent's own included, and `agentFinished` | the agent id |
-| cleared | `sessions.hostSessionChanged` | — (the flow is rekeyed to the new host session id) |
-| conversation cleared | `chat.sessionCleared` (a `/clear`, and Clear & make's clear) | — (`conversationCleared`: the ledger's done items settle and leave the shown list, the open items stay, and `checklistReported` unsets: the new conversation never saw the old list) |
+| cleared | `sessions.hostSessionChanged` | — (the flow is rekeyed to the new host session id; a process restart with no conversation clear starts no run) |
+| conversation cleared | `chat.sessionCleared` (a `/clear`, and Clear & make's clear) | — (`conversationCleared`: a run switch labelled `clear` unless the flow has a base (The run switch, below), and `checklistReported` unsets: the new conversation never saw the old list) |
+| run written | main, once its `intake task run` write for `flow.runStart` succeeds | `runWritten` with the run's `seq`, which marks `runStart.written` (The run switch) |
 | step reported | the `set_workflow_step` tool | the stage the step names |
 | tasks changed | the task ledger watch (`main/task-ledger-watch.ts`) | `tasksChanged`: the ledger's items as `ChecklistItem`s (`id`, `text`, `done`, `running`, `note`), dropped items left out, and `live`, false for the read a watch makes when it opens |
 | plan | the plan capability | `planChanged` with the plan's progress, `planGone`, and `planReported` with a reported folder |
@@ -285,11 +286,42 @@ folder and marks it reported. Make in new session and Dismiss signal `handedOff`
 run inside the level. A claim by a workflow other than the flow's current one sets `movedUpFrom` to the current workflow
 (null for a session in none), sets the new workflow, its first stage, a null plan, empty counters and no countdown, and clears
 `unclaimedWork`. Every claim, an own claim included, also clears `checklistReported`, so the edit gate asks for the new
-task's list and the reminder and re-show follow it. Every claim also settles the ledger: its done items' ids go to `settledTaskIds` and leave the shown list, so a new ask shows no old finished work, and the open items carry over. The engine does not check that the move is upward: moving down is the user's word, by the same skill
-load. A claim by the current workflow (an own claim) changes nothing
+task's list and the reminder and re-show follow it. A claim may also start a new run (The run switch, below). The
+engine does not check that the move is upward: moving down is the user's word, by the same skill load. A claim by the current workflow (an own claim) changes nothing
 else on the flow's identity (`movedUpFrom` stays), and its stage rules may restart it. A claim from a stage with
 `finishes` starts a new run, so `movedUpFrom` is null for it, whichever workflow claims. When two workflows claim one
 skill, the lowest `order` wins (Small 10, Medium 20, Large 30, Spike 40).
+
+**The run switch.** A session runs several workflow runs one after another, and the side pane, the turn-end reminder
+and the compaction re-show all read one list: the current run's tasks. When a new run starts, the app closes the
+earlier run's unticked tasks in the task ledger.
+
+- The fold decides the switch (`flow.ts`, pure) and sets `flow.runStart = {seq, label, carrySince, written: false}`.
+  The flow keeps `turnStartedAt`, the current turn's start time, for `carrySince`.
+- Main (`main/start.ts`) sees an unwritten `runStart` and writes it through the intake adapter,
+  `startRun(row, label, carrySince)` in `src/shared/intake/session-tasks.ts`, which runs
+  `intake task run --session <row> --label <label> [--carry-since <iso>]`. It then folds `runWritten` and reads the
+  ledger again. `runStart` is saved with the flow, so a switch not yet written is written after a restart.
+- The ledger appends the run `R<n>` and drops each earlier open task with the note `closed: <label> run started`, in
+  one write; `intake task show --json` then prints only the new run's tasks (`wigley-agents/tools/intake/README.md`
+  § Session ledgers, Runs). The ledger is the one record of a task's run and state: the flow keeps no list of
+  settled ids.
+
+| Signal | Situation | Run switch | `carrySince` |
+|---|---|---|---|
+| claim | another workflow claims, a move-up included | yes, labelled with the new workflow's label | null |
+| claim | the same workflow claims after its run finished (its stage `finishes`) | yes | null |
+| claim | the session is on the Checklist flow: no run claimed yet | yes | the current turn's start time |
+| claim | the same workflow claims mid-run: a skill reload | no | — |
+| conversation cleared | a `/clear`, or Clear & make's clear | yes, labelled `clear` | null |
+| any | the flow has a base (`flow.base` set: a manager row) | never | — |
+| cleared | `hostSessionChanged` alone: a process restart with no conversation clear | no | — |
+
+- Tasks added in the same turn as the session's first workflow start carry into that run (`carrySince`); older open
+  tasks close. A move-up closes the smaller run's tasks.
+- The app writes the close, never the agent: the checklist hook refuses a subagent's `intake task run`, and no skill
+  tells the main agent to run it.
+- A task of an earlier run that the agent reopens (`intake task reopen`) joins the current run.
 
 The engine contributes `set_workflow_step` through sessions' `contributeTools`, so every
 session's agent can call it. A wigley skill calls the step tool at each step boundary; a skill that does not call it
@@ -302,14 +334,16 @@ leaves the flow in its last step.
   workflow's stage rules answer the report, so a value outside that workflow's stages is ignored.
 - **The task ledger** is the session's list. The agent writes it with `intake task` in the shell
   (`wigley-agents/tools/intake/README.md` § Session ledgers), under `WIGLEY_SESSION_ROW`, and no tool call reports it.
-  A subagent writes no session items: only the main agent runs `intake task`, and nothing enforces it yet (the
-  subagent follow-up in `docs/features/followups.md`). The workflow plugin's ledger watch (`main/task-ledger-watch.ts`)
-  resolves the session's ledger path, watches its folder, and runs `intake task show --session <row> --json` once when it opens and again 200 ms after the last change
-  of a burst. A read whose items differ from `SessionFlow.taskLedger` folds as `tasksChanged`; the app needs `intake`
+  A subagent writes no session items: only the main agent runs `intake task`. A subagent's shell inherits the main
+  agent's `WIGLEY_SESSION_ROW`, so the checklist hook (`scripts/checklist/hook.py`) denies a subagent's Bash call that
+  writes with `intake task`, `run` included; `show` and `path` pass. The workflow plugin's ledger watch (`main/task-ledger-watch.ts`)
+  resolves the session's ledger path, watches its folder, and runs `intake task show --session <row> --json`, which
+  prints the current run's tasks, once when it opens and again 200 ms after the last change of a burst. A read whose items differ from `SessionFlow.taskLedger` folds as `tasksChanged`; the app needs `intake`
   on `PATH` or in `~/.local/bin`, and a missing or failing one folds nothing and is logged once, again only after a
   read succeeds. While the watch holds no folder watch (the path read failed, or the watch failed), each refresh
-  resolves the path and watches again before it reads. A live read sets `checklistReported`; the opening read does not. `taskLedger` is every item but the dropped ones and is not
-  saved; `checklist` is the shown list, `taskLedger` without the `settledTaskIds` items. A ledger item in progress is
+  resolves the path and watches again before it reads. A live read sets `checklistReported`; the opening read does not. `taskLedger` is every item of the read but the
+  dropped ones and is not saved; `checklist`, the shown list, holds the same items: the current run's open and done
+  tasks. A ledger item in progress is
   marked `running: true`, a pending one `running: false`, so only `intake task start` makes an item run. In every group
   and on every stage, an open item marked `running: true` takes the flow's state: running while a turn or subagent
   runs, else paused; with none marked, the first open item not marked `running: false` takes it. Every other open item
@@ -328,18 +362,30 @@ leaves the flow in its last step.
   - While the app cannot read the session's ledger (`intake` missing or failing, from the failed read until one
     succeeds), a list that is not a read plan answers `tracked: false`, so the edit gate fails open rather than deny
     every edit.
-  - The turn-end reminder is due only when the main agent's current turn did work, did not change the list
-    (`touchList`: a ledger read that changed the list while no plan is the list, a plan read that changed its tasks),
-    and did not end waiting on the user (`reminderDue`, from `main/turn-work.ts`), and only when the turn ends with
-    none of the main agent's subagents still running (`runningSubagents` empty): a turn that ends waiting on its own
-    subagents gets none, and the next turn that does work gets it. Work is a main-agent tool call whose
-    contributed `TurnRole` is `work` (the default, and any tool with no app tool name, such as Bash). The app's
-    reporting tools (step, plan, title, chatroom reads and posts, state reads) are `reports`, and the tools that open
-    or collect what the user answers (forms, the primer, the audio picker, their `collect_last_*` tools included) are
-    `waitsOnUser`, set through `contributeTools(…, { turnRoles })` and read by `turnRoleOf`. A turn started by a
-    subagent's or a worker's result that only read it is no work.
-  - The reply carries the item in progress (`running`: its ledger id, number and text), which the reminder names, or
-    the open count when none is in progress.
+  - The turn-end reminder is due only when the main agent's current turn did work and did not change the list
+    (`touchList`: a ledger read that changed the list while no plan is the list, a plan read that changed its tasks;
+    `reminderDue`, from `main/turn-work.ts`), only when the turn ends with none of the main agent's subagents still
+    running (`runningSubagents` empty), and only when no form is open in the session at the turn's end. A turn that
+    ends waiting on its own subagents gets none, and the next turn that does work gets it.
+  - **The open-form skip** reads whether a form is open when the turn ends, from the forms plugin's main export, not
+    whether the turn's last call was a form: work after an open form keeps the skip, and a form answered inside the
+    turn does not skip. A turn that ends on a plain-text question still gets the reminder.
+  - **Work** is a main-agent tool call that runs or changes something: one whose contributed `TurnRole` is `work` (the
+    default, and any tool with no app tool name, such as Bash), unless its `toolStarted` event carries `readsOnly`.
+    Which tools only read is harness knowledge, so the harness adapter sets the flag: Claude Code's
+    (`src/plugins/claude-code/main/stream-decoder.ts`) marks `Read`, `Grep`, `Glob`, `LS`, `NotebookRead`, `WebFetch`,
+    `WebSearch`, `ToolSearch`, `Skill`, `TaskOutput`, `ListMcpResourcesTool` and `ReadMcpResourceTool`, and the fake
+    harness lets a test call carry it. A `readsOnly` call is no work, like a `reports` app tool; an app tool keeps
+    its contributed role. A Bash call always counts as work: the event carries the tool's name and description, not
+    the command, so a shell `intake task show` counts. The app's reporting tools (step, plan, title, chatroom reads
+    and posts, state reads) are `reports`, and the tools that open or collect what the user answers (forms, the
+    primer, the audio picker, their `collect_last_*` tools included) are `waitsOnUser`, set through
+    `contributeTools(…, { turnRoles })` and read by `turnRoleOf`. A turn started by a subagent's or a worker's result
+    that only read it is no work.
+  - The reply carries every item in progress, which the reminder names: each ledger item's id, number and text, or a
+    read plan's running tasks by `Task <n>`. With none in progress it carries the open count.
+  - The compaction re-show marks a read plan's running task `(in progress)`, and the edit gate's denial lists no
+    earlier items: a new run's list starts empty but for carried tasks.
 - Only the main agent's call counts. The engine contributes `set_workflow_step` as main-agent-only. Sessions asks its tool-call
   guards before it runs a contributed tool, and chat's guard names the agent behind the call's tool-use id from the
   stream's tool events. A subagent's call succeeds with a
@@ -493,7 +539,8 @@ The layout preview opens on `<Leader>zlw`.
   wrong step on the trail reads as fact. The agent knows which step it is in, so it says so through a tool. The cost is
   a skill that must call the tool, and a step that lags when one does not.
 - **Agent events, not chat entries.** Detection reads `AgentEvent` so an ACP harness adapter drives the
-  flow unchanged; `toolStarted` carries only the tool's name, no input, so skills and writes get members of their own.
+  flow unchanged; `toolStarted` carries the tool's name and the adapter's `readsOnly` mark, no input, so skills and
+  writes get members of their own.
 - **Buttons only for the moves between runs.** Only plan ready to make and closed to retro earn a button. Open plan, Resume
   make and Dismiss keep their keys, so a stage with nothing to move to draws no button and `ww` runs nothing there.
 - **One checklist.** The side pane replaced a Flow tab that drew the same stepper, checklist and actions; a second copy
@@ -518,6 +565,9 @@ The layout preview opens on `<Leader>zlw`.
   A base leaves the claim fold as it is: the run behaves as in any session, the run log and the plan capability read
   it unchanged, and the manager's list lives apart from it. The setter, not an `auri.json` claim, puts a row on it,
   so the engine names no manager and the workflow gate counts no manager claim.
+- **The ledger holds the run.** A run switch closes the earlier run's unticked tasks in the ledger, not in an app
+  copy of settled ids, so the pane, the reminder and the re-show read one list and cannot disagree. The fold decides
+  the switch and main writes it at the edge, through the one intake adapter (`session-tasks.ts`).
 - **The pane's width follows the theme, the 640 px rule does not.** The width is a spacing token times a number, because
   the style check rejects a raw length. Only a theme that rescales spacing can make them disagree, and none ships.
 
