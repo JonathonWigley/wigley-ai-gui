@@ -90,6 +90,7 @@ describe('mailboxMainPart', () => {
             ({
               titles: () => null,
               label: (rowId: string) => rowId,
+              contributeTools: () => ({ dispose() {} }),
             }) as unknown as SessionsMainExports,
         ),
         fakeDependency(
@@ -101,6 +102,7 @@ describe('mailboxMainPart', () => {
               sendForReview,
               sendIntoTurn: async () => true,
               addSendPrefix: () => ({ dispose() {} }),
+              addInstructions: () => ({ dispose() {} }),
             }) as unknown as ChatMainExports,
         ),
       ],

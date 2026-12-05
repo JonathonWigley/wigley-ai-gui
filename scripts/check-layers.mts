@@ -235,6 +235,7 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
           'src/plugins/agent-form-fakes.test-support.ts',
           'src/plugins/chat/contract.ts',
           'src/plugins/forms/contract.ts',
+          'src/plugins/mailbox/contract.ts',
           'src/plugins/managers/contract.ts',
           'src/plugins/managers/page',
           'src/plugins/sessions/contract.ts',

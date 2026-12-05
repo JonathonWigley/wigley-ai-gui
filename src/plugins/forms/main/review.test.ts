@@ -933,7 +933,7 @@ function reviewHoldOf(
 ) {
   const held = new Map<string, readonly HeldRound[]>();
   const requests: SendRequest[] = [];
-  const answer = (request: SendRequest): SendResult => {
+  const answerResult = (request: SendRequest): SendResult => {
     if (options.refusal !== undefined) {
       return { ok: false, refusal: options.refusal };
     }
@@ -981,7 +981,7 @@ function reviewHoldOf(
     mailbox: {
       send: (request) => {
         requests.push(request);
-        return Promise.resolve(answer(request));
+        return Promise.resolve(answerResult(request));
       },
     },
     chatSessions: {
@@ -1248,9 +1248,9 @@ describe('createReviewHold', () => {
       hold.holdRound('f-1');
       await settle();
 
-      expect(
-        hold.held.get(OWNER)?.map((round) => round.handedOffTurn),
-      ).toEqual([handedOffTurn]);
+      expect(hold.held.get(OWNER)?.map((round) => round.handedOffTurn)).toEqual(
+        [handedOffTurn],
+      );
       expect(shown).toEqual(presented);
       expect(
         hold.logs.filter((line) => line.startsWith('review hand-off')),
