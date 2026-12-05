@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { AgentFormReview } from '../../contracts/agent-forms';
+import type {
+  AgentFormReview,
+  AgentFormReviewItem,
+} from '../../contracts/agent-forms';
 import type { Files, WatchOptions } from '../../contracts/files';
 import type { Paths } from '../../contracts/paths';
 import { createMemoryFiles, type MemoryFiles } from '../memory-files';
@@ -252,11 +255,33 @@ describe('createFolderFormStore', () => {
   });
 
   // Breaks if a review never reaches the disk, reads back changed, or a
-  // later review appends to an earlier one's answers instead of replacing it.
-  it.each<{ case: string; earlier: AgentFormReview[] }>([
-    { case: 'one pass', earlier: [] },
+  // later review appends to an earlier one's answers instead of replacing it,
+  // or an item's settle, or its action, is dropped.
+  it.each<{
+    case: string;
+    earlier: AgentFormReview[];
+    items: AgentFormReviewItem[];
+  }>([
+    {
+      case: 'one pass',
+      earlier: [],
+      items: [{ kind: 'question', index: 1, recommend: 2 }],
+    },
+    {
+      case: 'a pass with a question settle and a finding settle',
+      earlier: [],
+      items: [
+        { kind: 'question', index: 2, settle: { choice: 2, cite: 'R30.4' } },
+        {
+          kind: 'finding',
+          index: 1,
+          settle: { choice: 0, action: 'leave_it', cite: 'D52' },
+        },
+      ],
+    },
     {
       case: 'a pass after an answer review',
+      items: [{ kind: 'question', index: 1, recommend: 2 }],
       earlier: [
         {
           reviewedBy: 'host-q',
@@ -268,7 +293,7 @@ describe('createFolderFormStore', () => {
     },
   ])(
     'reviewed_RecordsTheLastReviewAndReadsItBack: $case',
-    async ({ earlier }) => {
+    async ({ earlier, items }) => {
       const store = storeIn(formsDir);
       const record = store.create(MINE, 'fp', ARGS, null, null);
       for (const review of earlier) {
@@ -277,7 +302,7 @@ describe('createFolderFormStore', () => {
       nowMs = 2_000_000;
       store.reviewed(record, {
         reviewedBy: 'host-p',
-        items: [{ kind: 'question', index: 1, recommend: 2 }],
+        items,
         answers: null,
         note: 'n',
       });
@@ -288,11 +313,7 @@ describe('createFolderFormStore', () => {
 
       const expected = {
         reviewed_by: 'host-p',
-        review: {
-          items: [{ kind: 'question', index: 1, recommend: 2 }],
-          answers: null,
-          note: 'n',
-        },
+        review: { items, answers: null, note: 'n' },
       };
       expect(await savedForm(record.id)).toMatchObject({
         ...expected,
@@ -311,6 +332,21 @@ describe('createFolderFormStore', () => {
       file: { review: 'text' },
       reviewedBy: null,
       review: null,
+    },
+    {
+      case: 'an item whose settle is text',
+      file: {
+        review: {
+          items: [{ kind: 'question', index: 1, recommend: 2, settle: 'R1' }],
+          note: null,
+        },
+      },
+      reviewedBy: null,
+      review: {
+        items: [{ kind: 'question', index: 1, recommend: 2 }],
+        answers: null,
+        note: null,
+      },
     },
     {
       case: 'a review whose items are not a list',

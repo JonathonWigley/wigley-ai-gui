@@ -116,6 +116,15 @@ export interface AgentFormReviewItem {
   recommend?: number;
   rationale?: string;
   recommend_action?: string;
+  settle?: AgentFormSettle;
+}
+
+// A reviewer's settle of one item: the 1-based `choice` (0 for a finding
+// action without choices), the finding's `action`, and the `cite` its source.
+export interface AgentFormSettle {
+  choice: number;
+  action?: string;
+  cite: string;
 }
 
 // One item the reviewer answered itself: its kind, 1-based index and the
@@ -346,6 +355,14 @@ export interface AgentFormType<Form, Body, Payload> {
   savedHeading(args: unknown): string | null;
   // Never throws: a missing or malformed field keeps the form's own value.
   readBody(form: Form, raw: unknown): Body;
+  // The three below are absent for a type that saves and shows a body as it
+  // is and reads a saved form as it is. `savedBody`: `body` as the saved file
+  // holds it. `shownBody`: a saved body, in the asking agent's index space,
+  // read for `form`. `settledForm`: `form`, read from a saved file, with the
+  // settles in the saved review's `items` applied again.
+  savedBody?(form: Form, body: Body): unknown;
+  shownBody?(form: Form, saved: unknown): Body;
+  settledForm?(form: Form, items: readonly AgentFormReviewItem[]): Form;
   // A new form's draft from the newest saved body with its fingerprint;
   // `finished` is true when that save holds answers (submitted or cancelled).
   prefill(form: Form, saved: Body, finished: boolean): Body;

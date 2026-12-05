@@ -855,6 +855,7 @@ export function createReviewTools(deps: {
     );
     const rework: RoundRework = {
       items: counted.map(({ entry, look }) => ({
+        kind: 'question',
         index: entry.index,
         title: look.title,
         checklist: entry.checklist,

@@ -55,7 +55,7 @@ export interface Question {
   approves: QuestionApproval[];
   // The layout that draws this item's card, over the round's; null for none.
   layout: string | null;
-  // The four below are left off the object when the agent did not send them.
+  // The five below are left off the object when the agent did not send them.
   kind?: QuestionKind;
   // One line per choice, in the choices' order.
   choice_reasons?: string[];
@@ -63,6 +63,15 @@ export interface Question {
   settle_audit?: { would_pick: number; rule: string };
   // Marks a question that asks the user to sign off a look.
   look?: QuestionLook;
+  research?: QuestionResearch;
+}
+
+// What the asking agent looked up before asking: the research ids it found,
+// the searches it ran, and the session it forked to look.
+export interface QuestionResearch {
+  findings: string[];
+  searches: string[];
+  forked: string;
 }
 
 // A look question's sign-off: a render judged against its reference.
@@ -299,6 +308,21 @@ export interface Round {
   // sent questions; absent means none. Outside the fingerprint, the payload
   // and the approvals.
   repeat?: RoundRepeat;
+  // The items the reviewer settled, which the shown round leaves out; absent
+  // means none. Outside the fingerprint and the body.
+  settled?: readonly SettledItem[];
+}
+
+// One item the reviewer settled: `index` is 1-based within `kind` in the
+// round the agent sent, `item` the sent item, `entry` its answer entry as the
+// kind read it with the cite in `notes`, and `notice` the 1-based number of
+// its Decided notice among the shown round's notices.
+export interface SettledItem {
+  kind: string;
+  index: number;
+  item: unknown;
+  entry: Record<string, unknown>;
+  notice: number;
 }
 
 // One item a reviewing session questions in the user's answers: `index` is
@@ -444,6 +468,9 @@ export const SAVED_ROUNDS_FOLDER = '.agents/wigley-forms/rounds';
 // The look critic's verdict store under the home, one JSON object per line.
 export const LOOK_VERDICTS_FILE = '.agents/wigley-forms/look-verdicts.jsonl';
 
+// The form send-back store under the home, one JSON object per line.
+export const FORM_SEND_BACKS_FILE = '.agents/wigley-forms/form-send-backs.jsonl';
+
 export interface FormBody {
   note: string;
   answers: AnswerEntry[];
@@ -480,6 +507,10 @@ export interface AnswerResult {
   notes?: string;
   dont_ask?: true;
   dont_ask_reason?: string;
+  // Both only on an answer the reviewer settled: `override` is the user's
+  // comment on its Decided notice.
+  settled_by?: 'reviewer';
+  override?: string;
 }
 
 // `choice` and `choice_text` are the picked choice, 0 and '' for a header
@@ -517,17 +548,22 @@ export interface AnswersPayload {
   readonly [resultKey: string]: unknown;
 }
 
-// What send_back_round hands the asking agent; `items` holds only the failing
-// looks, `index` 1-based among the questions.
+// What send_back_round hands the asking agent.
 export interface RoundRework {
-  items: {
-    index: number;
-    title: string;
-    checklist: string[];
-    references: string[];
-  }[];
+  items: RoundReworkItem[];
   note: string | null;
   send_backs: { used: number; of: number };
+}
+
+// One item a send-back names, `index` 1-based within `kind`: a failing look
+// carries `checklist` and `references`, any other item `note`.
+export interface RoundReworkItem {
+  kind: string;
+  index: number;
+  title: string;
+  checklist?: string[];
+  references?: string[];
+  note?: string;
 }
 
 // One connected session's round calls: `open` is ask_round, `collect`

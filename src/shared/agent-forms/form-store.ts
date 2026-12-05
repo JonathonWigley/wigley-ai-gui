@@ -5,6 +5,7 @@ import type {
   AgentFormReview,
   AgentFormReviewAnswer,
   AgentFormReviewItem,
+  AgentFormSettle,
 } from '../../contracts/agent-forms';
 import type { Clock, RandomHex } from '../../contracts/ambient';
 import { type Files, readIfPresent } from '../../contracts/files';
@@ -291,6 +292,7 @@ function sentBackFrom(value: unknown): SentBackAnswers[] {
 function reviewItemsFrom(items: readonly unknown[]): AgentFormReviewItem[] {
   return items.filter(isJsonObject).flatMap((entry) => {
     const { kind, index, recommend, rationale } = entry;
+    const settle = settleFrom(entry.settle);
     const action = entry.recommend_action;
     if (typeof kind !== 'string' || !isIndex(index)) {
       return [];
@@ -302,9 +304,32 @@ function reviewItemsFrom(items: readonly unknown[]): AgentFormReviewItem[] {
         ...(isIndex(recommend) ? { recommend } : {}),
         ...(typeof rationale === 'string' ? { rationale } : {}),
         ...(typeof action === 'string' ? { recommend_action: action } : {}),
+        ...(settle === null ? {} : { settle }),
       },
     ];
   });
+}
+
+// A review item's settle: null unless it is an object with an integer
+// `choice` of 0 or more and a string `cite`; an `action` that is not a string
+// is dropped.
+function settleFrom(value: unknown): AgentFormSettle | null {
+  if (!isJsonObject(value)) {
+    return null;
+  }
+  const { choice, action, cite } = value;
+  if (!isSettleChoice(choice) || typeof cite !== 'string') {
+    return null;
+  }
+  return {
+    choice,
+    ...(typeof action === 'string' ? { action } : {}),
+    cite,
+  };
+}
+
+function isSettleChoice(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= 0;
 }
 
 // The reviewer's answers a file lists, dropping each entry that is not an

@@ -689,6 +689,7 @@ interface PayloadRow {
 const REWORK: RoundRework = {
   items: [
     {
+      kind: 'question',
       index: 2,
       title: 'Shop popup',
       checklist: ['Title clipped', 'Footer misaligned'],

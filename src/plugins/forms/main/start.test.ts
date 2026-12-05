@@ -2926,6 +2926,7 @@ describe('presenter route', () => {
       rework: {
         items: [
           {
+            kind: 'question',
             index: 1,
             title: 'Shop popup',
             checklist: ['Title clipped'],
@@ -3049,12 +3050,14 @@ describe('presenter route', () => {
     expect(payloadOf(await asked.result).rework).toEqual({
       items: [
         {
+          kind: 'question',
           index: 1,
           title: 'Shop popup',
           checklist: ['Title clipped'],
           references: ['/refs/shop.png'],
         },
         {
+          kind: 'question',
           index: 2,
           title: 'Shop banner',
           checklist: ['Banner cut off'],
