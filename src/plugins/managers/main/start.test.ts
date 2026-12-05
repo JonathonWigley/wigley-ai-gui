@@ -2620,11 +2620,12 @@ describe('managersMainPart', () => {
     );
   });
 
-  // Breaks if a worker's start misses the research index of its manager's domain, or the wiring reads it from another
-  // program or domain.
+  // Breaks if a worker's start misses the research index of its manager's domain, the wiring reads it from another
+  // program or domain, or a start does not read it again for the next start when no ledger changed.
   it('rowInstructions_WorkerNote_CarriesTheResearchIndex', async () => {
     const reportLines =
       'R12 2026-12-04 Instruction scopes and workstreams\nR11 2026-12-02 Pool clone leases\nR10 2026-11-30 Look critic';
+    const newReportLine = 'R13 2026-12-05 Form filter settle';
     const part = await startPart({
       rows: ROWS,
       roles: { m: 'manager', w: 'worker' },
@@ -2633,24 +2634,33 @@ describe('managersMainPart', () => {
     });
     await flush();
     const { processes } = part.harness;
+    const scriptCards = (lines: string) =>
+      processes.script('research', ['cards', '--domain', 'harness'], {
+        code: 0,
+        stdout: `${lines}\n`,
+        stderr: '',
+        timedOut: false,
+      });
     processes.scriptProgram('research', { command: 'research', args: [] });
-    processes.script('research', ['cards', '--domain', 'harness'], {
-      code: 0,
-      stdout: `${reportLines}\n`,
-      stderr: '',
-      timedOut: false,
-    });
-
+    scriptCards(reportLines);
     await scriptLedger(part, 'harness', 'Docs', []);
     await flush();
 
-    expect(part.rowNote({ rowId: 'w', startedBy: null })).toBe(
+    const firstStart = part.rowNote({ rowId: 'w', startedBy: null });
+    scriptCards(`${newReportLine}\n${reportLines}`);
+    await flush();
+    const nextStart = part.rowNote({ rowId: 'w', startedBy: null });
+
+    const noteWith = (index: string) =>
       workerNote(
         { title: 'Docs', rowId: 'm', rules: RULES },
         PINNED_WORKER,
-        `Research index (harness)\n${reportLines}`,
-      ),
-    );
+        `Research index (harness)\n${index}`,
+      );
+    expect({ firstStart, nextStart }).toEqual({
+      firstStart: noteWith(reportLines),
+      nextStart: noteWith(`${newReportLine}\n${reportLines}`),
+    });
   });
 
   // Breaks if a manager renamed to its domain's title waits for a file change before its standing instructions are
@@ -2892,6 +2902,39 @@ describe('managersMainPart', () => {
         null,
       ],
     });
+  });
+
+  // Breaks if the link notes' wiring drops the research index of the manager's domain from the note.
+  it('linkNotes_NoteCarriesTheResearchIndex', async () => {
+    const reportLines =
+      'R12 2026-12-04 Instruction scopes and workstreams\nR11 2026-12-02 Pool clone leases';
+    const part = await startPart({
+      rows: ROWS,
+      running: ['w'],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    const { processes } = part.harness;
+    processes.scriptProgram('research', { command: 'research', args: [] });
+    processes.script('research', ['cards', '--domain', 'harness'], {
+      code: 0,
+      stdout: `${reportLines}\n`,
+      stderr: '',
+      timedOut: false,
+    });
+    await scriptLedger(part, 'harness', 'Docs', []);
+    await flush();
+
+    await part.callTool('m', 'set_worker_rules', { rules: RULES });
+    await flush();
+
+    expect(part.sendPrefix('w')).toBe(
+      workerNote(
+        { title: 'Docs', rowId: 'm', rules: RULES },
+        null,
+        `Research index (harness)\n${reportLines}`,
+      ),
+    );
   });
 
   // Breaks if an idle worker whose process runs is sent the note as a message that wakes it, instead of owed it for

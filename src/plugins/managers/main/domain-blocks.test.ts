@@ -4,7 +4,7 @@ import { FakeProcesses } from '../../../shared/fake-processes';
 import { deferred } from '../../../shared/plugin-part-harness.test-support';
 import { programNotFoundMessage } from '../../../shared/program-lookup';
 import { createDomainBlocks, type DomainBlockSource } from './domain-blocks';
-import { RESEARCH_INDEX } from './research-index';
+import { RESEARCH_INDEX, researchIndexBlock } from './research-index';
 import { STANDING_INSTRUCTIONS } from './standing-instructions';
 
 const settled = () => new Promise((settle) => setImmediate(settle));
@@ -28,6 +28,12 @@ const TWO_RECORDS = 'standing instructions harness: 2 records';
 const REPORT_LINES =
   'R12 2026-12-04 Instruction scopes and workstreams\nR11 2026-12-02 Pool clone leases\n';
 const HARNESS_INDEX = `Research index (harness)\n${REPORT_LINES.trimEnd()}`;
+
+// 200 report lines of 99 code points: past the research index cap, which keeps 159 of them beside the pointer line.
+const CUT_REPORT_LINES = Array.from(
+  { length: 200 },
+  (_, index) => `R${String(index).padStart(3, '0')} ${'x'.repeat(94)}`,
+).join('\n');
 
 function ok(stdout: string): ProcessResult {
   return { code: 0, stdout, stderr: '', timedOut: false };
@@ -76,7 +82,8 @@ describe('createDomainBlocks', () => {
   // Each entry is one `refresh(['harness'])` answered by that result, or by no program for null; the source is the
   // standing instructions unless the row names another.
   // Breaks if a failed read loses the last good block, the unknown-domain exit or a missing program keeps it, a
-  // source with no unknown-domain exit drops a block on any exit, or a failure is logged again on each read.
+  // source with no unknown-domain exit drops a block on any exit, a failure is logged again on each read, or a cut
+  // research index counts its pointer line as a report.
   it.each<{
     case: string;
     source?: DomainBlockSource;
@@ -149,6 +156,13 @@ describe('createDomainBlocks', () => {
         'research index harness: 2 reports',
         'research cards harness exited 2: usage: research cards',
       ],
+    },
+    {
+      case: 'a research index past the cap counts only the kept reports',
+      source: RESEARCH_INDEX,
+      reads: [ok(`${CUT_REPORT_LINES}\n`)],
+      text: researchIndexBlock('harness', CUT_REPORT_LINES),
+      logs: ['research index harness: 159 reports'],
     },
     {
       case: 'no research program holds nothing, logged once',

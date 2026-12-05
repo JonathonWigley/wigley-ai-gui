@@ -313,13 +313,15 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     });
     let initiatives: InitiativesSnapshot = { ledgers: [] };
 
-    // The research index block of the manager's domain as last read; null for a manager with no domain, or a row the
-    // published state does not hold yet.
+    // A manager row's domain in the published state; null for a manager with no domain, or a row the published state
+    // does not hold yet.
+    const publishedDomainOf = (rowId: string): string | null =>
+      ledgerByRow(initiatives, published, [...rows.all().values()])[rowId] ??
+      null;
+
+    // The research index block of the manager's domain as last read; null when the manager has no published domain.
     const researchIndexOf = (managerId: string): string | null => {
-      const domain =
-        ledgerByRow(initiatives, published, [...rows.all().values()])[
-          managerId
-        ] ?? null;
+      const domain = publishedDomainOf(managerId);
       return domain === null ? null : researchIndex.textOf(domain);
     };
 
@@ -350,9 +352,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       if (!isManagerRole(rowId)) {
         return null;
       }
-      const domain =
-        ledgerByRow(initiatives, published, [...rows.all().values()])[rowId] ??
-        null;
+      const domain = publishedDomainOf(rowId);
       const texts = [
         pinned.manager,
         domain === null ? null : standing.textOf(domain),
