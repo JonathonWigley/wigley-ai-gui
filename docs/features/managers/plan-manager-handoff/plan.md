@@ -227,7 +227,7 @@ Critical path: 03 → 05 → 06 → 07
 
 ## Run log
 
-Review base: <sha, written by wigley:make at preflight>
+Review base: 0f7a45dcc
 
 ### Groups
 
@@ -236,5 +236,6 @@ Review base: <sha, written by wigley:make at preflight>
 
 ### Contract changes
 ### Rulings
+- Review base per repo: app 0f7a45dcc (the Review base line), ai 14f7915aa (docs-ahead commits rebased onto origin/main 518bbe065 at preflight) — the plan spans two repos and the base line takes one sha — a review range from the wrong base would miss or sweep commits · main agent
 ### Review rounds
 ### Test gate
