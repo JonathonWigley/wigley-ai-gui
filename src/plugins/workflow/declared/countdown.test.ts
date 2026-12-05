@@ -255,10 +255,7 @@ describe('createAutoStart', () => {
     {
       name: 'a turnStarted fold that clears countdownEndsAt',
       end: (subject: ReturnType<typeof startAutoStart>) =>
-        subject.fold(
-          { countdownEndsAt: null },
-          { type: 'turnStarted', at: 1 },
-        ),
+        subject.fold({ countdownEndsAt: null }, { type: 'turnStarted', at: 1 }),
     },
     {
       name: 'a claim that leaves the workflow',
