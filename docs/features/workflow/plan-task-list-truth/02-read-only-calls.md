@@ -1,6 +1,6 @@
 # 02 — Read-only tool calls are no work
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · follows `appToolOf` in `src/plugins/claude-code/main/stream-decoder.ts` (a name-keyed mark spread onto `toolStarted`); no other task consumes the flag
 Wave: 1 · Depends on: none
@@ -121,3 +121,5 @@ runs the three test files above. The live reminder check (a turn of only `Read` 
 Commit: one commit in the app worktree, branch `task-list-truth`, with the `CHANGELOG.md` line.
 
 ## Proof
+
+Commit 5f5645590, 196381a2f · proof: diff read; wave typecheck+lint clean after compile fix · concerns: other tests asserting exact toolStarted on Read/Grep/Skill not checked

@@ -1,6 +1,6 @@
 # 01 — Ledger runs in `intake task`
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · changes the ledger's event format and writes several events under the lock; the app reads the ledger concurrently
 Wave: 1 · Depends on: none
@@ -137,3 +137,4 @@ pathspec.
 
 ## Proof
 
+Commit ai 1fe32b725 · proof: diff read; Produces present (task run, show --all, run field, TASK_FIELDS); parse check · concerns: README omits date-alone refusal, run-event validation rules, carried task updated unchanged (for 05); a carried task may be one already closed when added after carry-since

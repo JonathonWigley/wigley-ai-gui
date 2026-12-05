@@ -1,6 +1,6 @@
 # 03 — Reminder: open forms, every running task, re-show
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · changes the hook reply's `running` wire shape between two processes and reads form lifecycles across three plugins
 Wave: 1 · Depends on: none
@@ -171,3 +171,4 @@ Commit: one commit in the app worktree, branch `task-list-truth`, with the `CHAN
 
 ## Proof
 
+Commit 841ef5102, layers e4 fix, b4e586d7d fmt · proof: diff read; wave typecheck+lint clean after layer fix and oxfmt · concerns: workflow, primer, audio-picker now depend on forms (forms off takes them down); engine-fakes startEngineMainPart passes no forms fake; hasOpenForm still counts after detach

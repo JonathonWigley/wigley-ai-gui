@@ -188,9 +188,9 @@ call); only `session-tasks.ts` runs `intake`.
 Critical path: 01 → 04 → 05 → 06
 
 ### Wave 1
-- [ ] [Ledger runs in `intake task`](01-intake-runs.md)
-- [ ] [Read-only tool calls are no work](02-read-only-calls.md)
-- [ ] [Reminder: open forms, every running task, re-show](03-reminder-text.md)
+- [x] [Ledger runs in `intake task`](01-intake-runs.md)
+- [x] [Read-only tool calls are no work](02-read-only-calls.md)
+- [x] [Reminder: open forms, every running task, re-show](03-reminder-text.md)
 
 ### Wave 2
 - [ ] [Run switch closes the earlier run](04-run-switch.md) — after 01, 03
@@ -204,8 +204,14 @@ Critical path: 01 → 04 → 05 → 06
 Review base: 97e7a7414
 
 ### Groups
+- 01 · deep · ai 1fe32b725 · diff read; Produces present (task run, show --all, run field, TASK_FIELDS); parse check · concerns: README omits date-alone refusal, run-event validation rules, carried task updated unchanged (for 05); a carried task may be one already closed when added after carry-since
+- 02 · standard (compile fix on standard) · 5f5645590, 196381a2f · diff read; wave typecheck+lint clean after compile fix · concerns: other tests asserting exact toolStarted on Read/Grep/Skill not checked
+- 03 · deep (layer fix on deep) · 841ef5102, layers e4 fix, b4e586d7d fmt · diff read; wave typecheck+lint clean after layer fix and oxfmt · concerns: workflow, primer, audio-picker now depend on forms (forms off takes them down); engine-fakes startEngineMainPart passes no forms fake; hasOpenForm still counts after detach
 ### Contract changes
 ### Rulings
 - Two repos: app review base 97e7a7414 (above), ai review base e0a6a0abf (branch task-list-truth rebased on origin/main) — the plan targets both — main agent
+- load_items split: domain fold vs load_tasks/TaskLedger with runs; run event leaves a carried task's updated unchanged; reopen joins current run on any closed->open state move · group 01 · group 01
+- fakeForms kept in src/plugins/agent-form-fakes.test-support.ts; check-layers.mts admits forms contract there and the fakes in primer demo-steps test · group 03 · group 03
+- oxfmt --write run by the main agent on three wave-1 files (formatting only, tooling carve-out) · main agent
 ### Review rounds
 ### Test gate
