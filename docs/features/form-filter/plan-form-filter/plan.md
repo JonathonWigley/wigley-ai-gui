@@ -189,9 +189,9 @@ Critical path: 01 → 04 → 07 → 08 → 09
 - [x] [Manager hook lines](03-manager-hook-lines.md)
 
 ### Wave 2
-- [ ] [Settle core in the round logic](04-settle-core.md) — after 01
-- [ ] [Tool surface: research field, schemas, wording](05-tool-surface.md) — after 01
-- [ ] [Review hold: research check and hand-off](06-review-hold.md) — after 01
+- [x] [Settle core in the round logic](04-settle-core.md) — after 01
+- [x] [Tool surface: research field, schemas, wording](05-tool-surface.md) — after 01
+- [x] [Review hold: research check and hand-off](06-review-hold.md) — after 01
 
 ### Wave 3
 - [ ] [Review tools: settle and form send-back](07-review-tools.md) — after 01, 04, 05, 06
@@ -228,12 +228,24 @@ Review base: edaf31616
 - 01 · hard · 80dc1e49d · diff read: every Produces present; wave 1 tsc clean · concerns: round-type.test.ts and form-service.test.ts rework fixtures carry no kind (untyped, still compile); checklist/references now optional on RoundReworkItem
 - 02 · deep · bd568bdd8 · diff read: every Produces present, createStandingInstructions gone; wave 1 tsc clean; oxfmt fixed in 153e28155 · concerns: worker-note row reader refreshes the research index on every instructionsOf read, not only process starts; managerRulesInstructions repeats researchIndexOf's domain lookup; tsconfig not strict, null paths traced by hand
 - 03 · standard · f154cfc84 · diff read: both switch lines match the pinned text; wave 1 tsc clean · concerns: none
+- 04 · deep · 6e5141b9c · diff read: settledRound, savedBodyOf, shownBodyOf, round-type hooks and form-service saved-body reads present; wave 2 tsc clean · concerns: a held, settled form reopened after an app restart then held again may have its draft mapped sent→shown twice in presentHeld (untested); draft and notShown payloads of a settled round carry settled answers as answered
+- 05 · hard · 4c6dc8a9c · diff read: research parse/describe/fingerprint, pass_round settle, send_back_round looks/note/items, rework next lines present; wave 2 tsc clean; golden hand-edited, proved at the test gate · concerns: forms-tools.golden.txt hand-edited, unproven until its test runs; SEND_BACK_ROUND_DESCRIPTION uses look-verdicts MAX_SEND_BACKS for the form cap too
+- 06 · hard · ad7aaf29b · diff read: reviewsFormsOf, withResearchRequired, questionsMissingResearch, Research/Settled blocks, Next line present; compile error fixed on the same rung in e469b8193; wave 2 tsc clean · concerns: wrapper rows needing research in args (reviewed-and-complete, look exempt, approves exempt) owed to 07's start.test.ts; the hand-off cap counts the Settled block
 ### Contract changes
+- answersHandOffText: (hand: HandOff & { parts; note }) → (kinds: readonly MainItemKind[], hand: HandOff & { parts; body: FormBody }) · why: Settled lines need each item's kind and the notice comments · consumers: none outside review.ts · group 06
+- round.ts adds exports sentItemIndex(round, kindId, shown): number and ownNoticesOf(round): readonly unknown[] beside the planned ones · why: round-type.ts reuses them · consumers: 07 may reuse · group 04
 ### Rulings
 - form-store settle rows ride an items column on reviewed_RecordsTheLastReviewAndReadsItBack — one table, not a new test — table reshape if wrong · group 01 · group 01
 - settle choice checked by a local isSettleChoice (integer >= 0), since json.ts isIndex needs >= 1 — a duplicate helper if a shared one appears · group 01 · group 01
 - research index log count leaves out the heading and pointer line — counts reports held — one too many on a cut block if wrong · group 02 · group 02
 - first worker start after a domain's first report carries no index; refresh runs after the note is built, per Decisions — one start late · group 02 · group 02
 - managers start.test.ts lines() filters research-not-found log lines, since fake processes answer null for research — a missed research log line in those tests · group 02 · group 02
+- settle notice pick: action_label from the read entry plus choice_text from kind.result — notice wording only if wrong · group 04 · group 04
+- saved settled entry holds the full answersResult object (settled_by, override), per relay README — group 04 · group 04
+- untitled settled item titled <kind id> <index> · group 04 · group 04
+- research refusal order: keys, findings, searches, forked, then both-empty — which refusal a doubly-bad call names first · group 05 · group 05
+- hasSettledAnswer scans every kind's results for settled_by — kind-agnostic wording · group 05 · group 05
+- unregistered settled kind throws; the after-user hold's catch logs and releases · group 06 · group 06
+- Settled line cite is entry.notes without pickText's (notes) suffix · group 06 · group 06
 ### Review rounds
 ### Test gate

@@ -1,6 +1,6 @@
 # 06 — Review hold: research check and hand-off
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: hard · adds `reviewsFormsOf` and the `withResearchRequired` wrapper that task 07 wires
 Wave: 2 · Depends on: 01
@@ -79,3 +79,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit ad7aaf29b · proof: diff read: reviewsFormsOf, withResearchRequired, questionsMissingResearch, Research/Settled blocks, Next line present; compile error fixed on the same rung in e469b8193; wave 2 tsc clean · concerns: wrapper rows needing research in args (reviewed-and-complete, look exempt, approves exempt) owed to 07's start.test.ts; the hand-off cap counts the Settled block

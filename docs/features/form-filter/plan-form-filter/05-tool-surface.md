@@ -1,6 +1,6 @@
 # 05 — Tool surface: research field, schemas, wording
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: hard · the research field is parsed and fingerprinted in the question kind, which every round re-send matches on
 Wave: 2 · Depends on: 01
@@ -96,3 +96,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit 4c6dc8a9c · proof: diff read: research parse/describe/fingerprint, pass_round settle, send_back_round looks/note/items, rework next lines present; wave 2 tsc clean; golden hand-edited, proved at the test gate · concerns: forms-tools.golden.txt hand-edited, unproven until its test runs; SEND_BACK_ROUND_DESCRIPTION uses look-verdicts MAX_SEND_BACKS for the form cap too

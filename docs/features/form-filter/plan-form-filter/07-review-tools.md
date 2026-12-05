@@ -1,6 +1,6 @@
 # 07 — Review tools: settle and form send-back
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · adds a saved store and its async count read across a held form's lifecycle, and the end-to-end settle path
 Wave: 3 · Depends on: 01, 04, 05 (the research parse its routed fixtures need), 06 (withResearchRequired and reviewsFormsOf, wired in start.ts)

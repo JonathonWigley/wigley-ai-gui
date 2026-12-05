@@ -1,6 +1,6 @@
 # 04 — Settle core in the round logic
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · re-indexes answers, probes, the repeat question and the saved round file's body across the shown and the sent round
 Wave: 2 · Depends on: 01 (consumes its SettledItem, Round.settled, AnswerResult and AgentFormType hooks)
@@ -164,3 +164,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit 6e5141b9c · proof: diff read: settledRound, savedBodyOf, shownBodyOf, round-type hooks and form-service saved-body reads present; wave 2 tsc clean · concerns: a held, settled form reopened after an app restart then held again may have its draft mapped sent→shown twice in presentHeld (untested); draft and notShown payloads of a settled round carry settled answers as answered
