@@ -283,11 +283,12 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
         ],
         packages: [],
       },
-      // Enters the primer demo step through the real sessions main.
+      // Enters the primer demo step through the real sessions main, beside forms' fake.
       'src/plugins/primer/main/demo-steps.test.ts': {
         layers: [
           'src/contracts',
           'src/shared',
+          'src/plugins/agent-form-fakes.test-support.ts',
           'src/plugins/chat/contract.ts',
           'src/plugins/primer/contract.ts',
           'src/plugins/primer/main',
@@ -750,12 +751,13 @@ const CORE_LAYERS: Record<string, LayerRule> = {
     ],
     packages: [],
   },
-  // The chat and sessions fakes forms' and primer's main tests share.
+  // The chat, sessions and forms fakes the agent form plugins' main tests share.
   'src/plugins/agent-form-fakes.test-support.ts': {
     layers: [
       'src/contracts',
       'src/shared',
       'src/plugins/chat/contract.ts',
+      'src/plugins/forms/contract.ts',
       'src/plugins/sessions/contract.ts',
     ],
     packages: [],
