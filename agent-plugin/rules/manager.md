@@ -171,15 +171,16 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
    the request leaves open fails question 2: ask the user first, then route.
 
    **An answer that adds design work.** When your answer to a worker's question would add work that needs design,
-   answer the question within the worker's plan, and tell the worker the added work is outside its plan and goes
-   elsewhere, naming it a new worker or a follow-up. Record it in the same turn, owned by no worker in flight: an
-   intake row with a domain, or a session item with `intake task` without one. Give it route `follow-up` and
-   `--waits answer "now or later"`, so the app shows what is owed. Until the user picks, the route only marks the
-   row: the follow-ups file holds nothing yet. Then ask the user in your next form whether to start that work now or
-   leave it for later, with a recommendation. Now updates the row to `worker`, a new worker whose brief starts with
-   the spec. Later writes the item to the project's follow-ups file (Follow-ups), keeps route `follow-up`, and with
-   a domain joins its ranked follow-ups. Either answer clears the wait with `--waits none`. New work is scope, so
-   the user picks its timing.
+   answer the question within the worker's plan, and tell the worker the added work is outside its plan and where it
+   goes, in words such as "as a follow-up" or "to a new worker": without a domain, the message is the only record of
+   where it went. Record it in the same turn, owned by no worker in flight: with a domain, an `intake add` row with
+   `--source "<worker title>"` naming the worker you answered, or without one a session item with `intake task`.
+   Give it route `follow-up` and `--waits answer "now or later"`, so the app shows what is owed. Until the user
+   picks, the route only marks the row: the follow-ups file holds nothing yet. Then ask the user in your next form
+   whether to start that work now or leave it for later, with a recommendation. Now updates the row to `worker`, a
+   new worker whose brief starts with the spec. Later writes the item to the project's follow-ups file (Follow-ups),
+   keeps route `follow-up`, and with a domain joins its ranked follow-ups. Either answer clears the wait with
+   `--waits none`. New work is scope, so the user picks its timing.
 
    Settle the route yourself and show it as a Decided notice. Ask the user only when the route is a decision the user
    owns, such as scope or a new rule for all managers, or when you cannot restate the request in one sentence without
