@@ -1,6 +1,6 @@
 # 06 — Review hold: research check and hand-off
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: hard · adds `reviewsFormsOf` and the `withResearchRequired` wrapper that task 07 wires
 Wave: 2 · Depends on: 01

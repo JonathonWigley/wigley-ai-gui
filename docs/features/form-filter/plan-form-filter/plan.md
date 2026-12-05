@@ -184,9 +184,9 @@ that line is in this plan's commit. No tool, setting, skill or hook is added or 
 Critical path: 01 → 04 → 07 → 08 → 09
 
 ### Wave 1
-- [ ] [Contracts for research, settle and rework](01-contracts.md)
-- [ ] [Domain block seam and the research index](02-domain-blocks.md)
-- [ ] [Manager hook lines](03-manager-hook-lines.md)
+- [x] [Contracts for research, settle and rework](01-contracts.md)
+- [x] [Domain block seam and the research index](02-domain-blocks.md)
+- [x] [Manager hook lines](03-manager-hook-lines.md)
 
 ### Wave 2
 - [ ] [Settle core in the round logic](04-settle-core.md) — after 01
@@ -225,7 +225,15 @@ own, not in the docs ahead, or a choice inside them:
 Review base: edaf31616
 
 ### Groups
+- 01 · hard · 80dc1e49d · diff read: every Produces present; wave 1 tsc clean · concerns: round-type.test.ts and form-service.test.ts rework fixtures carry no kind (untyped, still compile); checklist/references now optional on RoundReworkItem
+- 02 · deep · bd568bdd8 · diff read: every Produces present, createStandingInstructions gone; wave 1 tsc clean; oxfmt fixed in 153e28155 · concerns: worker-note row reader refreshes the research index on every instructionsOf read, not only process starts; managerRulesInstructions repeats researchIndexOf's domain lookup; tsconfig not strict, null paths traced by hand
+- 03 · standard · f154cfc84 · diff read: both switch lines match the pinned text; wave 1 tsc clean · concerns: none
 ### Contract changes
 ### Rulings
+- form-store settle rows ride an items column on reviewed_RecordsTheLastReviewAndReadsItBack — one table, not a new test — table reshape if wrong · group 01 · group 01
+- settle choice checked by a local isSettleChoice (integer >= 0), since json.ts isIndex needs >= 1 — a duplicate helper if a shared one appears · group 01 · group 01
+- research index log count leaves out the heading and pointer line — counts reports held — one too many on a cut block if wrong · group 02 · group 02
+- first worker start after a domain's first report carries no index; refresh runs after the note is built, per Decisions — one start late · group 02 · group 02
+- managers start.test.ts lines() filters research-not-found log lines, since fake processes answer null for research — a missed research log line in those tests · group 02 · group 02
 ### Review rounds
 ### Test gate

@@ -1,6 +1,6 @@
 # 04 — Settle core in the round logic
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · re-indexes answers, probes, the repeat question and the saved round file's body across the shown and the sent round
 Wave: 2 · Depends on: 01 (consumes its SettledItem, Round.settled, AnswerResult and AgentFormType hooks)

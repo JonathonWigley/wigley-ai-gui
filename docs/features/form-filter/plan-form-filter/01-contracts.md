@@ -1,6 +1,6 @@
 # 01 — Contracts for research, settle and rework
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: hard · adds the shared types every forms task consumes
 Wave: 1 · Depends on: none
@@ -54,3 +54,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit 80dc1e49d · proof: diff read: every Produces present; wave 1 tsc clean · concerns: round-type.test.ts and form-service.test.ts rework fixtures carry no kind (untyped, still compile); checklist/references now optional on RoundReworkItem

@@ -1,6 +1,6 @@
 # 03 — Manager hook lines
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · pinned copy in the existing `createManagerHooks` lines, as `src/plugins/managers/main/hooks.ts` has them
 Wave: 1 · Depends on: none
@@ -27,3 +27,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit f154cfc84 · proof: diff read: both switch lines match the pinned text; wave 1 tsc clean · concerns: none

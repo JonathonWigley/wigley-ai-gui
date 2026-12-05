@@ -1,6 +1,6 @@
 # 05 — Tool surface: research field, schemas, wording
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: hard · the research field is parsed and fingerprinted in the question kind, which every round re-send matches on
 Wave: 2 · Depends on: 01

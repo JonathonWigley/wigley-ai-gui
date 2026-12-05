@@ -1,6 +1,6 @@
 # 02 — Domain block seam and the research index
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses async and lifecycle: it moves the process runner's abort, dispose and one-run-per-domain lifecycle into the seam, and adds a refresh trigger at worker start
 Wave: 1 · Depends on: none
@@ -113,3 +113,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit bd568bdd8 · proof: diff read: every Produces present, createStandingInstructions gone; wave 1 tsc clean; oxfmt fixed in 153e28155 · concerns: worker-note row reader refreshes the research index on every instructionsOf read, not only process starts; managerRulesInstructions repeats researchIndexOf's domain lookup; tsconfig not strict, null paths traced by hand
