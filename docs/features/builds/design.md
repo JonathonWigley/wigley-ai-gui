@@ -334,7 +334,8 @@ every parse is tested over recorded JSON.
   build the session queued, newest first: branch, short revision, per-job progress, links, and an Open in Builds
   button (`builds.showBuild`) that shows Builds mode with that build selected.
 - **Finish message**: when a build linked to a session ends, or the last build of a set it queued,
-  `builds` sends that session one message through chat's `send`:
+  `builds` sends that session one `build-finished` mail from `app:builds` through the mailbox, the stage
+  (`ended`, or `set-ended` for a set) and the build ids and results in its data:
 
   ```
   Build ended: Tiki Smash Dev #331 (0.12.0) — success
@@ -349,7 +350,8 @@ every parse is tested over recorded JSON.
   block per build under a first line `Set ended: Tiki Smash RC set — <n> of <m> succeeded`.
 - **Failing message**: the first time a linked build that still runs has a failed job, `builds`
   sends the session `Build failing: Tiki Smash Release #332 — <job label> (<job id>) failed:
-  <status text>`, so the agent can read the failed log while the other jobs run. A build of a set
+  <status text>`, so the agent can read the failed log while the other jobs run. It goes to the session as a
+  `build-finished` mail from `app:builds` through the mailbox, with stage `failing` in its data. A build of a set
   sends its own. The build's finish message follows as usual.
 - **Links** between a session and its builds live in plugin data and are dropped 14 days after
   their build ends. A link or set run whose build never ended is dropped 14 days after it was made,

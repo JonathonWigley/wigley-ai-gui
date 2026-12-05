@@ -8,9 +8,17 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import { createRegistrations } from '../../../shared/registrations';
 import { type ChatMainExports, chatMainKey } from '../../chat/contract';
+import {
+  type MailboxMainExports,
+  mailboxMainKey,
+} from '../../mailbox/contract';
 import { sessionsRowsSlot } from '../../sessions/contract';
 import { sessionRow } from '../../sessions/contract.test-support';
-import type { SessionLink, SetRun } from '../builds-model';
+import {
+  type SessionLink,
+  type SetRun,
+  UNLISTED_ACTIVE_MS,
+} from '../builds-model';
 import {
   type BackendKind,
   type BuildBackend,
@@ -141,8 +149,14 @@ interface StartOptions {
 async function startOnHarness(options: StartOptions = {}) {
   const fixture = createFixtureBackend();
   const gate = deferred<void>();
+  const mailbox = {
+    send: vi.fn<MailboxMainExports['send']>(async () => ({
+      ok: true,
+      id: 1,
+      receipts: Promise.resolve([]),
+    })),
+  };
   const chat = {
-    send: vi.fn<ChatMainExports['send']>(async () => undefined),
     launch: vi.fn<ChatMainExports['launch']>(async () => 'launched'),
     defaultProfile: vi.fn<ChatMainExports['defaultProfile']>(() => 'work'),
     restored: async () => {
@@ -153,6 +167,10 @@ async function startOnHarness(options: StartOptions = {}) {
   const harness = startMainPart(createBuildsMainPart(), {
     dependencies: [
       fakeDependency(chatMainKey, () => chat as unknown as ChatMainExports),
+      fakeDependency(
+        mailboxMainKey,
+        () => mailbox as unknown as MailboxMainExports,
+      ),
     ],
     settings: settingsWith(options.backends ?? [backendSetting()]),
     services: {
@@ -189,6 +207,7 @@ async function startOnHarness(options: StartOptions = {}) {
     harness,
     fixture,
     chat,
+    mailbox,
     rows,
     addKind,
     snapshot,
@@ -417,7 +436,7 @@ describe('buildsMainPart', () => {
 
     await run.ready();
 
-    expect(run.chat.send).not.toHaveBeenCalled();
+    expect(run.mailbox.send).not.toHaveBeenCalled();
     const file = await run.file();
     expect(file.setRuns.map(({ notified }) => notified)).toEqual([false]);
     expect(file.links.map(({ buildId }) => buildId)).toEqual(['y']);
@@ -429,15 +448,16 @@ describe('buildsMainPart', () => {
     });
     run.fixture.setBuilds('g1', [finishedX]);
     const notifiedAtSend: boolean[] = [];
-    run.chat.send.mockImplementation(async () => {
+    run.mailbox.send.mockImplementation(async () => {
       notifiedAtSend.push((await run.file()).links[0].notified);
+      return { ok: true, id: 1, receipts: Promise.resolve([]) };
     });
 
     await run.ready();
     await run.advance(SLOW_POLL_MS);
 
-    expect(run.chat.send).toHaveBeenCalledTimes(1);
-    expect(run.chat.send.mock.calls[0][1].text).toMatch(/^Build ended:/);
+    expect(run.mailbox.send).toHaveBeenCalledTimes(1);
+    expect(run.mailbox.send.mock.calls[0][0].body).toMatch(/^Build ended:/);
     expect(notifiedAtSend).toEqual([true]);
   });
 
@@ -503,10 +523,10 @@ describe('buildsMainPart', () => {
         await settle();
       }
 
-      expect(run.chat.send).toHaveBeenCalledTimes(1);
-      const { text } = run.chat.send.mock.calls[0][1];
-      expect(text).toMatch(heading);
-      expect(text.includes(`Files: Android zip ${zipPath}`)).toBe(!isStalled);
+      expect(run.mailbox.send).toHaveBeenCalledTimes(1);
+      const { body } = run.mailbox.send.mock.calls[0][0];
+      expect(body).toMatch(heading);
+      expect(body.includes(`Files: Android zip ${zipPath}`)).toBe(!isStalled);
     },
   );
 
@@ -519,7 +539,7 @@ describe('buildsMainPart', () => {
 
     await run.ready();
 
-    expect(run.chat.send).not.toHaveBeenCalled();
+    expect(run.mailbox.send).not.toHaveBeenCalled();
     expect(run.logged('ended b1/x for s1: not written, not sent')).toBe(1);
   });
 
@@ -531,7 +551,7 @@ describe('buildsMainPart', () => {
 
     await run.ready();
 
-    expect(run.chat.send).not.toHaveBeenCalled();
+    expect(run.mailbox.send).not.toHaveBeenCalled();
     expect(run.logged('ended b1/x for s9: no session row, not sent')).toBe(1);
   });
 
@@ -615,8 +635,8 @@ describe('buildsMainPart', () => {
     restored.resolve();
     await settle();
 
-    expect(run.chat.send).toHaveBeenCalledTimes(1);
-    expect(run.chat.send.mock.calls[0][1].text).toMatch(/^Build ended:/);
+    expect(run.mailbox.send).toHaveBeenCalledTimes(1);
+    expect(run.mailbox.send.mock.calls[0][0].body).toMatch(/^Build ended:/);
   });
 
   it('applies nothing for a layout-only settings change', async () => {
@@ -857,6 +877,130 @@ describe('buildsMainPart', () => {
     expect(run.backendView()?.neverLists).toBe(neverLists);
   });
 
+  it.each([
+    {
+      case: 'ended with success',
+      links: [sessionLink()],
+      setRuns: [],
+      builds: [finishedX],
+      request: {
+        to: ['s1'],
+        key: 'build:b1/x:s1:ended',
+        data: {
+          kind: 'build-finished',
+          stage: 'ended',
+          backendId: 'b1',
+          gameId: 'g1',
+          setRunId: null,
+          builds: [{ buildId: 'x', result: 'success' }],
+        },
+      },
+    },
+    {
+      case: 'ended with a failed job',
+      links: [sessionLink()],
+      setRuns: [],
+      builds: [
+        buildRecord({
+          ...finishedX,
+          result: 'failure',
+          jobs: [buildJob({ id: 'ios', result: 'failure' })],
+        }),
+      ],
+      request: {
+        to: ['s1'],
+        key: 'build:b1/x:s1:ended',
+        data: {
+          kind: 'build-finished',
+          stage: 'ended',
+          backendId: 'b1',
+          gameId: 'g1',
+          setRunId: null,
+          builds: [{ buildId: 'x', result: 'failure' }],
+        },
+      },
+    },
+    {
+      case: 'failing',
+      links: [sessionLink()],
+      setRuns: [],
+      builds: [
+        buildRecord({
+          id: 'x',
+          gameId: 'g1',
+          state: 'running',
+          result: null,
+          jobs: [buildJob({ id: 'ios', result: 'failure' })],
+        }),
+      ],
+      request: {
+        to: ['s1'],
+        key: 'build:b1/x:s1:failing',
+        data: {
+          kind: 'build-finished',
+          stage: 'failing',
+          backendId: 'b1',
+          gameId: 'g1',
+          setRunId: null,
+          builds: [{ buildId: 'x', result: null }],
+        },
+      },
+    },
+    {
+      case: 'a set ended with one build unlisted',
+      links: [
+        sessionLink({ buildId: 'x', setRunId: 'r1' }),
+        sessionLink({ buildId: 'z', setRunId: 'r1' }),
+      ],
+      setRuns: [setRun({ createdAt: -UNLISTED_ACTIVE_MS })],
+      builds: [finishedX],
+      request: {
+        to: ['s1'],
+        key: 'set:r1:s1:ended',
+        data: {
+          kind: 'build-finished',
+          stage: 'set-ended',
+          backendId: 'b1',
+          gameId: 'g1',
+          setRunId: 'r1',
+          builds: [
+            { buildId: 'x', result: 'success' },
+            { buildId: 'z', result: null },
+          ],
+        },
+      },
+    },
+  ])(
+    'tell_Request_CarriesStageIdsAndKey: $case',
+    async ({ links, setRuns, builds, request }) => {
+      const run = await startOnHarness({ linksFile: { links, setRuns } });
+      run.fixture.setBuilds('g1', builds);
+
+      await run.ready();
+
+      expect(run.mailbox.send).toHaveBeenCalledTimes(1);
+      const { kind, from, to, data, key } = run.mailbox.send.mock.calls[0][0];
+      expect({ kind, from, to, data, key }).toEqual({
+        kind: 'build-finished',
+        from: { app: 'builds' },
+        ...request,
+      });
+    },
+  );
+
+  it('logs a send the mailbox refuses and keeps the flag written', async () => {
+    const run = await startOnHarness({
+      linksFile: { links: [sessionLink()] },
+    });
+    run.mailbox.send.mockResolvedValue({ ok: false, refusal: 'no such row' });
+    run.fixture.setBuilds('g1', [finishedX]);
+
+    await run.ready();
+
+    expect(run.logged('ended b1/x for s1: send refused: no such row')).toBe(1);
+    expect((await run.file()).links[0].notified).toBe(true);
+  });
+
   it('tells a failing build once, writing the flag first', async () => {
     const run = await startOnHarness({
       linksFile: { links: [sessionLink()] },
@@ -879,12 +1023,12 @@ describe('buildsMainPart', () => {
     ]);
 
     await run.ready();
-    expect(run.chat.send).toHaveBeenCalledTimes(1);
-    expect(run.chat.send.mock.calls[0][1].text).toMatch(/^Build failing:/);
+    expect(run.mailbox.send).toHaveBeenCalledTimes(1);
+    expect(run.mailbox.send.mock.calls[0][0].body).toMatch(/^Build failing:/);
     expect((await run.file()).links[0].failingNotified).toBe(true);
     await run.advance(SLOW_POLL_MS);
 
-    expect(run.chat.send).toHaveBeenCalledTimes(1);
+    expect(run.mailbox.send).toHaveBeenCalledTimes(1);
   });
 
   it('marks a set run and its links told when the set ends', async () => {
@@ -904,8 +1048,8 @@ describe('buildsMainPart', () => {
 
     await run.ready();
 
-    expect(run.chat.send).toHaveBeenCalledTimes(1);
-    expect(run.chat.send.mock.calls[0][1].text).toMatch(/^Set ended:/);
+    expect(run.mailbox.send).toHaveBeenCalledTimes(1);
+    expect(run.mailbox.send.mock.calls[0][0].body).toMatch(/^Set ended:/);
     const file = await run.file();
     expect(file.setRuns[0]).toMatchObject({ notified: true, endedAt: 300 });
     expect(
@@ -927,7 +1071,7 @@ describe('buildsMainPart', () => {
 
     await run.ready();
 
-    expect(run.chat.send).not.toHaveBeenCalled();
+    expect(run.mailbox.send).not.toHaveBeenCalled();
     expect(
       run.harness.logs.filter((line) => line.message.includes('set ended')),
     ).toEqual([]);

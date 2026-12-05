@@ -1,6 +1,6 @@
 # 08 — Build results through the mailbox
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · swaps one send call in `tell` for `mailbox.send`, the app-sender shape 07 uses for forms (`src/plugins/forms/main/review.ts` `handOff`), with every field pinned here
 Wave: 3 · Depends on: 04, 05
