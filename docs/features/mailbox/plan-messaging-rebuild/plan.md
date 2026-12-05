@@ -255,7 +255,7 @@ Critical path: 04 → 05 → 06 → 10 → 09 → 12 → 16 → 17
 
 ## Run log
 
-Review base: c49b792d1 (was 1b1040461 before the 2026-12-05 rebase)
+Review base: 6ba6c1edb (was c49b792d1 before the second 2026-12-05 rebase, onto auri 1.50.0; 1b1040461 before the first)
 
 ### Groups
 - 01 · deep · da7dbd5c9 · diff read: Produces present; wave 1 typecheck and lint pass (after cd31f953f, a46d8c079 oxfmt) · concerns: fake sends now confirm (sent then received), so other suites building the fake may change outcome at the gate; a refused host-id move leaves later hostSessionIdSettled calls waiting until close; followups.md auto-retro queue entry names the id collision this fixes
@@ -291,5 +291,6 @@ Review base: c49b792d1 (was 1b1040461 before the 2026-12-05 rebase)
 - 03's feed test asks at 0/500/1500, the plan contradicting itself on the timings · group 03
 - 06 adds send-event.ts (not in Files) in place of send-into-turn-or-send.ts · group 06
 - 06 keeps ended in managers.json; the stop-report repeat key includes needsManager; a failed link or role send is logged, not retried · group 06
+- Second rebase onto auri 1.50.0 (follow-up timing rules): manager.md Follow-ups keeps main's timing text with the branch's result-message/worker-stopped wording; CHANGELOG Unreleased sits above 1.50.0. Commits now: 01 4dc084c70, 02 908101969, 04 2d0c9273c+a40df7949+6585e2d23, 11 1cf3114cd, 05 5d7ca6d67+908819cd4, 20 1f0f9bff1, 07 4acd314a0, 13 aa4c6dadb, 08 2f6e02639, 03 6fa3b48da, 06 0b4a15a36, wave-3 fixes 7ec558848 + 48c3315ed
 ### Review rounds
 ### Test gate
