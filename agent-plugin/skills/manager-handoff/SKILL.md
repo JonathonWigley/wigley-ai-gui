@@ -1,6 +1,6 @@
 ---
 name: manager-handoff
-description: "Handing a manager session's domain and workers to a new manager session, on another profile or as a fresh restart on the same one, so nothing is lost and nothing is re-asked of the user. Use when a session starts with `Take over as manager from …`; when the user tells a manager to hand off its work to a new manager it starts (\"handoff your work to a new manager that you start\"), move to another profile, restart or reload; or when the user tells a session to take over another manager's work or domain (\"handoff that other manager's work to yourself, you are the new manager of that domain\")."
+description: 'Handing a manager session''s domain and workers to a new manager session, on another profile or as a fresh restart on the same one, so nothing is lost and nothing is re-asked of the user. Use when a session starts with `Take over as manager from …`; when the user tells a manager to hand off its work to a new manager it starts ("handoff your work to a new manager that you start"), move to another profile, restart or reload; or when the user tells a session to take over another manager''s work or domain ("handoff that other manager''s work to yourself, you are the new manager of that domain").'
 ---
 
 **Contents**
@@ -91,6 +91,7 @@ order; each one writes a store the successor reads.
    ```
 
    A session started with the manager role is a manager from its start and no one's worker.
+
 6. Tell the user the successor started and on which profile, and stop work. The successor closes this row when it
    takes over.
 
@@ -152,6 +153,7 @@ already did changes nothing.
      the new worker re-asks.
 
    Each pick is yours: show it as a Decided notice in your first form (step 7), naming the worker and why.
+
 6. **Take over the app state.** With a new title the user chose, first run `decision rebind <domain> --manager
    "<new title>"`, so the domain follows the new title. Then:
    - **Old row open** (it has an entry under `managers` in `managers.state`): run `run_command` with command
