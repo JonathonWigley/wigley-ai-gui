@@ -9,6 +9,12 @@ import {
 } from './chat/contract';
 import { type FormsMainExports, formsMainKey } from './forms/contract';
 import {
+  type MailboxMainExports,
+  mailboxMainKey,
+  type SendRequest,
+  type SendResult,
+} from './mailbox/contract';
+import {
   type AgentSession,
   type ConnectedSession,
   type ContributeToolsOptions,
@@ -101,6 +107,58 @@ export function fakeForms() {
       }) as unknown as FormsMainExports,
   );
   return { dependency, hasOpenForm };
+}
+
+// What a fake mailbox's sends record and answer: `sent` gains each request
+// `send` takes, and `send` settles as `answer` does, by default `ok` with ids
+// 1, 2, … in send order and a `delivered` receipt at turn 1 for each of
+// `request.to`.
+export interface FakeMailboxSends {
+  sent?: SendRequest[];
+  answer?: (request: SendRequest) => Promise<SendResult>;
+}
+
+// Message `id` stored, with a `delivered` receipt at turn 1 for each of `to`.
+function deliveredAtTurnOne(to: readonly string[], id: number): SendResult {
+  return {
+    ok: true,
+    id,
+    receipts: Promise.resolve(
+      to.map((rowId) => ({
+        messageId: id,
+        rowId,
+        state: 'delivered' as const,
+        at: 0,
+        turn: 1,
+        copy: false,
+        reason: null,
+      })),
+    ),
+  };
+}
+
+// The mailbox with only `send` faked; every other export throws.
+export function fakeMailbox(sends: FakeMailboxSends = {}) {
+  const sent = sends.sent ?? [];
+  const notFaked = () => {
+    throw new Error('not faked');
+  };
+  return fakeDependency(
+    mailboxMainKey,
+    (): MailboxMainExports => ({
+      send: (request) => {
+        sent.push(request);
+        return (
+          sends.answer?.(request) ??
+          Promise.resolve(deliveredAtTurnOne(request.to, sent.length))
+        );
+      },
+      messagesOf: notFaked,
+      hold: notFaked,
+      release: notFaked,
+      heldCount: notFaked,
+    }),
+  );
 }
 
 // A chat row of `sessionId`, its process running or not.

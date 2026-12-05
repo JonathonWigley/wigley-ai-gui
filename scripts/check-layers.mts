@@ -161,6 +161,7 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
           'src/plugins/forms',
           'src/plugins/forms/contract.ts',
           'src/plugins/forms/main',
+          'src/plugins/mailbox/contract.ts',
           'src/plugins/sessions/contract.ts',
           'src/plugins/sessions/main',
         ],
@@ -751,13 +752,14 @@ const CORE_LAYERS: Record<string, LayerRule> = {
     ],
     packages: [],
   },
-  // The chat, sessions and forms fakes the agent form plugins' main tests share.
+  // The chat, mailbox, sessions and forms fakes the agent form plugins' main tests share.
   'src/plugins/agent-form-fakes.test-support.ts': {
     layers: [
       'src/contracts',
       'src/shared',
       'src/plugins/chat/contract.ts',
       'src/plugins/forms/contract.ts',
+      'src/plugins/mailbox/contract.ts',
       'src/plugins/sessions/contract.ts',
     ],
     packages: [],

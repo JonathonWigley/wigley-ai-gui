@@ -1,6 +1,6 @@
 # 07 — Form hand-offs through the mailbox
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses the forms review hold's async lifecycle into the mailbox's receipts, and managers' review reminder reads the turn it writes
 Wave: 3 · Depends on: 04, 05
