@@ -517,9 +517,8 @@ On each worker `result` post, and on each stop report of finished work:
    `auri:backlog-format` skill names them).
 2. Decide for each new follow-up whether it starts now or waits. A `now` or `later` tag is the user's stated timing:
    follow it. Otherwise start it now when it finishes or unblocks work in flight, or when it is the next item in the
-   domain's ranked follow-ups; leave it for later otherwise. Your standing instructions bind too: under a "one at a
-   time" rule, a now item waits for the worker in flight. Show each decision as a Decided notice in your next form or
-   reply, so the user can override it.
+   domain's ranked follow-ups; leave it for later otherwise. Show each decision as a Decided notice in your next form or reply, so the user can
+   override it.
 3. Start a worker with `start_session` for each item that starts now. Its brief is the follow-up's own section, and
    it starts with that item's spec. Record it in intake with route `worker`, naming the follow-up as its source.
 4. Keep each later item in the follow-ups file and in its place in the domain's ranked follow-ups. Suggest parked
