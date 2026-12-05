@@ -307,5 +307,6 @@ Review base: 6ba6c1edb (was c49b792d1 before the second 2026-12-05 rebase, onto 
 - 10 contract change: mail-turns.ts also exports readMail(text) -> {mail, rest} · group 10
 - 10 contract change: SendPrefix delivered fires once the agent takes in the led message (not at the write); returned when it leaves untaken or the write throws — exactly one per prefix, fixing 05's lead-batch hang · group 10
 - 10: interrupted queued mail returns through mailReturned and is dropped from the box; nothing requeues mail · group 10
+- ai branch rebased onto ai main before wave 5: 863b9a4a7 → eda15351a (sweep), 8bd4c15a8 → 4718a97de (14), db22055a7 → 5fa99a119 (18); retro suite 388 OK, 1 skipped
 ### Review rounds
 ### Test gate

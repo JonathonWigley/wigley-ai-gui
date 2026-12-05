@@ -1,6 +1,6 @@
 # 09 — Messages side-pane section
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · rests on low-confidence claims (the reply keeper against chat's `turnFinished`, redraws on receipts mid-turn) and a per-row in-memory lifecycle; adds the mailbox's page half, a new layout contract and a look the user signs off
 Wave: 5 · Depends on: 05, 21 (the Worker chat it replaces goes there first), 10, 20 (both edit `src/plugins/mailbox/main/start.ts`)
