@@ -8,6 +8,7 @@ import {
   type QuestionKind,
   QUESTION_KINDS,
   type QuestionLook,
+  type QuestionResearch,
   RoundError,
   type RoundItemPath,
 } from '../../../contract';
@@ -52,6 +53,8 @@ const SETTLE_AUDIT_FIELD = 'settle_audit';
 const SETTLE_AUDIT_FIELDS = ['would_pick', 'rule'];
 const LOOK_FIELD = 'look';
 const LOOK_FIELDS = ['sign_off'];
+const RESEARCH_FIELD = 'research';
+const RESEARCH_FIELDS = ['findings', 'searches', 'forked'];
 const QUESTION_KNOWN_FIELDS = [
   ...QUESTION_FIELDS,
   LEGACY_SUMMARY_FIELD,
@@ -61,6 +64,7 @@ const QUESTION_KNOWN_FIELDS = [
   CHOICE_REASONS_FIELD,
   SETTLE_AUDIT_FIELD,
   LOOK_FIELD,
+  RESEARCH_FIELD,
 ];
 
 const QUESTIONS_DESCRIPTION =
@@ -132,6 +136,15 @@ const LOOK_DESCRIPTION =
   'reviews the form, its look critic checks the look before the user sees ' +
   'it and may send the form back with what to fix. Wording: the auri:forms ' +
   'skill.';
+
+const RESEARCH_DESCRIPTION =
+  'Optional, but required on every question except a look sign-off and a ' +
+  'question with an approves choice when a reviewer reads the form first. ' +
+  'The evidence behind a question the settle test left open: findings, the ' +
+  'finding and decision ids it rests on (may be empty); searches, the ' +
+  'searches you ran, at least one when findings is empty; forked, one line ' +
+  'on why it stays open. The user never sees it. The auri:forms skill § ' +
+  'Questions.';
 
 function parseApproval(
   raw: unknown,
@@ -358,6 +371,48 @@ function parseLook(
   return { sign_off: signOff };
 }
 
+function parseResearchList(
+  raw: unknown,
+  field: string,
+  at: RoundItemPath,
+): string[] {
+  const isTextList =
+    Array.isArray(raw) &&
+    raw.every((entry) => typeof entry === 'string' && entry.trim() !== '');
+  if (!isTextList) {
+    throw new RoundError({
+      path: at,
+      problem: `${RESEARCH_FIELD}.${field} must be a list of non-blank strings.`,
+    });
+  }
+  return raw as string[];
+}
+
+function parseResearch(raw: unknown, at: RoundItemPath): QuestionResearch {
+  const hasExactlyItsFields =
+    isJsonObject(raw) &&
+    fieldsMissing(raw, RESEARCH_FIELDS).length === 0 &&
+    fieldsOutside(raw, RESEARCH_FIELDS).length === 0;
+  if (!hasExactlyItsFields) {
+    throw new RoundError({
+      path: at,
+      problem: `${RESEARCH_FIELD} takes exactly findings, searches and forked.`,
+    });
+  }
+  const findings = parseResearchList(raw.findings, 'findings', at);
+  const searches = parseResearchList(raw.searches, 'searches', at);
+  const forked = requireText(raw.forked, `${RESEARCH_FIELD}.forked`, at);
+  if (findings.length === 0 && searches.length === 0) {
+    throw new RoundError({
+      path: at,
+      problem:
+        `${RESEARCH_FIELD}.searches needs at least one search when ` +
+        `${RESEARCH_FIELD}.findings is empty.`,
+    });
+  }
+  return { findings, searches, forked };
+}
+
 function parseChoices(raw: unknown, at: RoundItemPath): string[] {
   if (!Array.isArray(raw)) {
     throw new RoundError({
@@ -481,6 +536,9 @@ function parseQuestion(item: unknown, at: RoundItemPath): Question {
       context,
       at,
     );
+  }
+  if (Object.hasOwn(item, RESEARCH_FIELD)) {
+    question.research = parseResearch(item[RESEARCH_FIELD], at);
   }
   return question;
 }
@@ -640,6 +698,17 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
           },
           description: LOOK_DESCRIPTION,
         },
+        research: {
+          type: 'object',
+          additionalProperties: false,
+          required: [...RESEARCH_FIELDS],
+          properties: {
+            findings: { type: 'array', items: { type: 'string' } },
+            searches: { type: 'array', items: { type: 'string' } },
+            forked: { type: 'string' },
+          },
+          description: RESEARCH_DESCRIPTION,
+        },
         layout: ITEM_LAYOUT_SCHEMA,
       },
     },
@@ -647,8 +716,8 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
   }),
   parse: parseQuestion,
   layout: (question) => question.layout,
-  // `approves`, `kind`, `choice_reasons`, `settle_audit` and `look` each join
-  // only when sent, so a question without them hashes as it did before they
+  // `approves`, `kind`, `choice_reasons`, `settle_audit`, `look` and
+  // `research` each join only when sent, so a question without them hashes as it did before they
   // existed.
   fingerprintContent: (question) => ({
     title: question.title,
@@ -680,6 +749,15 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
     ...(question.look === undefined
       ? {}
       : { look: { sign_off: question.look.sign_off } }),
+    ...(question.research === undefined
+      ? {}
+      : {
+          research: {
+            findings: question.research.findings,
+            searches: question.research.searches,
+            forked: question.research.forked,
+          },
+        }),
   }),
   readEntry: readAnswerEntry,
   recommendedEntry: (question, index) =>

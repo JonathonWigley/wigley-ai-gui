@@ -9,6 +9,7 @@ import type {
 } from '../contract';
 import type { RoundReason, RoundResult } from './round';
 import { capitalised } from '../../../shared/capitalised';
+import { isJsonObject, type JsonObject } from '../../../shared/json';
 import { AUTO_ANSWER_GATE_CLAUSE } from '../../chat/contract';
 
 // The round's MCP wording: its tool names, the text of a malformed call, and
@@ -53,6 +54,24 @@ const NEXT_ON_REWORK =
   `render it again, then send the form again with ${ROUND_OPEN_TOOL}. If ` +
   `this came back from ${ROUND_OPEN_TOOL} for a form you had just sent, that ` +
   'form was not opened: send it again too.';
+
+const NEXT_ON_FORM_REWORK =
+  "Research and settle what the rework note and each item's note name, by " +
+  'the settle test in the auri:forms skill: send each item it settles as a ' +
+  `Decided notice. Then send the form again with ${ROUND_OPEN_TOOL}. If this ` +
+  `came back from ${ROUND_OPEN_TOOL} for a form you had just sent, that form ` +
+  'was not opened: send it again too.';
+
+// Follows NEXT_ON_REWORK on a rework that sends back looks and other items.
+const NEXT_ON_MIXED_REWORK =
+  'For each item with a note, research and settle what it names by the ' +
+  'settle test in the auri:forms skill, then send the form again.';
+
+const SETTLED_NEXT =
+  'Each answer marked settled_by "reviewer" is your reviewer\'s settle, its ' +
+  'source in notes: for the rest of this session, settle that kind of ' +
+  'question yourself the same way and send it as a Decided notice. An ' +
+  "override on it is the user's comment, which overrides the settle.";
 
 // The noun the count names when no answerable kind has items.
 const EMPTY_COUNT_NOUN = 'question';
@@ -173,10 +192,47 @@ function moreFinishedOf(finishedWaiting: number): string {
   return `${finishedWaiting} more ${waiting}: call ${ROUND_COLLECT_TOOL} again.`;
 }
 
-function nextOf(reason: RoundReason, finishedWaiting: number): string {
-  return [reasonNextOf(reason), moreFinishedOf(finishedWaiting)]
+function hasSettledAnswer(result: RoundResult): boolean {
+  return Object.values(result.results).some((results) =>
+    results.some(
+      (each) => isJsonObject(each) && Object.hasOwn(each, 'settled_by'),
+    ),
+  );
+}
+
+function nextOf(result: RoundResult, finishedWaiting: number): string {
+  return [
+    reasonNextOf(result.reason),
+    hasSettledAnswer(result) ? SETTLED_NEXT : '',
+    moreFinishedOf(finishedWaiting),
+  ]
     .filter((part) => part !== '')
     .join(' ');
+}
+
+// The rework's item entries; `rework` is send_back_round's record, typed
+// unknown on the reason.
+function reworkEntriesOf(rework: unknown): JsonObject[] {
+  if (!isJsonObject(rework) || !Array.isArray(rework.items)) {
+    return [];
+  }
+  return rework.items.filter(isJsonObject);
+}
+
+function reworkNextOf(rework: unknown): string {
+  const entries = reworkEntriesOf(rework);
+  const sendsBackALook = entries.some((entry) =>
+    Array.isArray(entry.checklist),
+  );
+  const sendsBackANote = entries.some(
+    (entry) => typeof entry.note === 'string',
+  );
+  if (!sendsBackALook) {
+    return NEXT_ON_FORM_REWORK;
+  }
+  return sendsBackANote
+    ? `${NEXT_ON_REWORK} ${NEXT_ON_MIXED_REWORK}`
+    : NEXT_ON_REWORK;
 }
 
 function reasonNextOf(reason: RoundReason): string {
@@ -211,7 +267,7 @@ function reasonNextOf(reason: RoundReason): string {
     case 'noRound':
       return NEXT_ON_NO_ROUND;
     case 'rework':
-      return NEXT_ON_REWORK;
+      return reworkNextOf(reason.rework);
   }
 }
 
@@ -233,7 +289,7 @@ export function roundPayload(
     payload.round_id = context.formId;
   }
   payload.summary = summaryOf(kinds, result);
-  payload.next = nextOf(result.reason, context?.finishedWaiting ?? 0);
+  payload.next = nextOf(result, context?.finishedWaiting ?? 0);
   for (const kind of kinds.toReversed()) {
     payload[kind.spec.resultKey] = result.results[kind.spec.id] ?? [];
   }

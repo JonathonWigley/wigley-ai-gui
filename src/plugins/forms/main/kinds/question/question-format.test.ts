@@ -10,6 +10,12 @@ import { lookOf } from './question-look';
 
 const QUESTION_1: RoundItemPath = { at: 'item', kind: 'question', number: 1 };
 
+const RESEARCH = {
+  findings: ['F12', 'D41'],
+  searches: ['research search module naming'],
+  forked: 'Both names are referenced, and no decision picks one.',
+};
+
 function question(overrides: Record<string, unknown> = {}) {
   return {
     title: 'Naming',
@@ -240,13 +246,26 @@ describe('questionKind.parse', () => {
       sent: { look: { sign_off: 1 } },
       read: { look: { sign_off: 1 } },
     },
-    { case: 'none of the four', sent: {}, read: {} },
+    {
+      case: 'research',
+      sent: { research: RESEARCH },
+      read: { research: RESEARCH },
+    },
+    { case: 'none of the five', sent: {}, read: {} },
   ])(
     'reads each optional field as sent, and leaves it off when not sent: $case',
     ({ sent, read }) => {
       const parsed = questionKind.parse(question(sent), QUESTION_1);
       const optional = Object.fromEntries(
-        (['kind', 'choice_reasons', 'settle_audit', 'look'] as const)
+        (
+          [
+            'kind',
+            'choice_reasons',
+            'settle_audit',
+            'look',
+            'research',
+          ] as const
+        )
           .filter((field) => Object.hasOwn(parsed, field))
           .map((field) => [field, parsed[field]]),
       );
@@ -376,6 +395,58 @@ describe('questionKind.parse', () => {
       sent: { settle_audit: null },
       names: /^Question 1: settle_audit\b/,
     },
+    {
+      field: 'research',
+      case: 'a list, not an object',
+      sent: { research: ['F12'] },
+      names: /^Question 1: research takes exactly findings, searches and forked\.$/,
+    },
+    {
+      field: 'research',
+      case: 'a missing forked',
+      sent: { research: { findings: ['F12'], searches: [] } },
+      names: /^Question 1: research takes exactly findings, searches and forked\.$/,
+    },
+    {
+      field: 'research',
+      case: 'a key beside the three',
+      sent: { research: { ...RESEARCH, session: 's1' } },
+      names: /^Question 1: research takes exactly findings, searches and forked\.$/,
+    },
+    {
+      field: 'research',
+      case: 'findings that are a string',
+      sent: { research: { ...RESEARCH, findings: 'F12' } },
+      names:
+        /^Question 1: research\.findings must be a list of non-blank strings\.$/,
+    },
+    {
+      field: 'research',
+      case: 'a blank search',
+      sent: { research: { ...RESEARCH, searches: ['cache', '  '] } },
+      names:
+        /^Question 1: research\.searches must be a list of non-blank strings\.$/,
+    },
+    {
+      field: 'research',
+      case: 'a number search',
+      sent: { research: { ...RESEARCH, searches: [3] } },
+      names:
+        /^Question 1: research\.searches must be a list of non-blank strings\.$/,
+    },
+    {
+      field: 'research',
+      case: 'a blank forked',
+      sent: { research: { ...RESEARCH, forked: ' ' } },
+      names: /^Question 1: research\.forked must be a non-empty string\./,
+    },
+    {
+      field: 'research',
+      case: 'no findings and no searches',
+      sent: { research: { findings: [], searches: [], forked: 'x' } },
+      names:
+        /^Question 1: research\.searches needs at least one search when research\.findings is empty\.$/,
+    },
   ])('refuses $field with $case, naming it', ({ sent, names }) => {
     const threeChoices = question({
       choices: ['a', 'b', 'c'],
@@ -384,6 +455,20 @@ describe('questionKind.parse', () => {
     });
 
     expect(parseError(threeChoices)).toMatch(names);
+  });
+
+  // Breaks if research is left out of the hash, or joins it when not sent,
+  // which would re-key every saved round.
+  it('fingerprintContent joins research only when sent', () => {
+    const without = questionKind.fingerprintContent(
+      questionKind.parse(question(), QUESTION_1),
+    ) as Record<string, unknown>;
+    const withResearch = questionKind.fingerprintContent(
+      questionKind.parse(question({ research: RESEARCH }), QUESTION_1),
+    );
+
+    expect(without).not.toHaveProperty('research');
+    expect(withResearch).toStrictEqual({ ...without, research: RESEARCH });
   });
 
   const IMAGE_FIX =

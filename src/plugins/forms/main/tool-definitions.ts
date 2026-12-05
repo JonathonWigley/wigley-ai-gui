@@ -150,8 +150,15 @@ const PASS_ROUND_DESCRIPTION =
   'and index (1-based within that kind) name the item; recommend sets the ' +
   "recommended choice of a question or a finding, rationale a question's " +
   "rationale, and recommend_action a finding's recommended action (send " +
-  'recommend too when that action has choices). Items you leave out keep the ' +
-  "asking agent's recommendation. A recommendation shows as the item's " +
+  'recommend too when that action has choices). Or settle an item in the ' +
+  "user's place with settle, alone on its entry: your pick and the cite " +
+  'line of the source it rests on, by the settle test in the auri:forms ' +
+  "skill. The settled item leaves the user's form and shows on it as a " +
+  "Decided notice; the asking agent's call gets it answered with your pick, " +
+  'marked settled_by. A look item and an item with a choice that approves ' +
+  'an action are refused, and so is a call that would settle every question ' +
+  `and finding: answer that form with ${ROUND_ANSWER_TOOL}. Items you ` +
+  "leave out keep the asking agent's recommendation. A recommendation shows as the item's " +
   "Recommended badge, never as a picked answer: the user's form holds only " +
   "the user's own answers. note draws under the form's overview. The " +
   "form shows in this session headed 'Form from <session>', and the user's " +
@@ -182,16 +189,22 @@ const ANSWER_ROUND_DESCRIPTION =
   `${ROUND_SEND_BACK_TOOL}.`;
 
 const SEND_BACK_ROUND_DESCRIPTION =
-  'Send a form held for your review back to the asking agent unanswered, ' +
-  'when the look critic failed one of its looks; the user sees nothing. In ' +
-  "looks, send one entry per question with a look field with the critic's " +
-  "verdict, at least one a fail with its checklist. The asking agent's call " +
-  "returns outcome 'rework' with each failing look's checklist, its " +
-  'reference image paths and your note; it renders again and sends a new ' +
-  'form, which comes back to you for review. A look is sent back at most ' +
-  `${MAX_SEND_BACKS} times per asking session; once a failing look's ` +
-  `send-backs are spent, pass the form with ${ROUND_PASS_TOOL} and its fail ` +
-  'verdict, and the user judges the look.';
+  'Send a form held for your review back to the asking agent unanswered; ' +
+  'the user sees nothing. On a form with a look item, looks is required: ' +
+  "one entry per question with a look field with the critic's verdict. A " +
+  'look send-back holds at least one fail with its checklist: the asking ' +
+  "agent's call returns each failing look's checklist, its reference image " +
+  'paths and your note, and it renders again. A look is sent back at most ' +
+  `${MAX_SEND_BACKS} times per asking session and look title; once a ` +
+  `failing look's send-backs are spent, pass the form with ${ROUND_PASS_TOOL} ` +
+  'and its fail verdict, and the user judges the look. A form send-back ' +
+  'holds no fail: it sends the form back for research, with note required ' +
+  'and, in items, a note for each question or finding to research, settle ' +
+  'or re-ask, never a look item. A form is sent back at most ' +
+  `${MAX_SEND_BACKS} times per asking session and form heading; past them, ` +
+  `pass the form with ${ROUND_PASS_TOOL}. Either way the asking agent's ` +
+  "call returns outcome 'rework', and its new form comes back to you for " +
+  'review.';
 
 const RELEASE_ROUND_DESCRIPTION =
   "Send the user's answers to a form you reviewed on to the asking agent's " +
@@ -270,7 +283,7 @@ const LOOKS_SCHEMA = {
     "The look critic's verdict for each question with a look field, one entry each.",
 };
 
-// pass_round's changed recommendations. Built on each call, since
+// pass_round's changed recommendations and settles. Built on each call, since
 // recommend_action's text follows the registered origins.
 function reviewItemsSchema(): Record<string, unknown> {
   return {
@@ -296,9 +309,38 @@ function reviewItemsSchema(): Record<string, unknown> {
           enum: [...FINDING_ACTIONS],
           description: recommendActionDescription(),
         },
+        settle: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['choice', 'cite'],
+          properties: {
+            choice: {
+              type: 'integer',
+              minimum: 0,
+              description:
+                'The 1-based number of your pick; 0 on a finding whose ' +
+                'action has no choices.',
+            },
+            action: {
+              type: 'string',
+              enum: [...FINDING_ACTIONS],
+              description: 'Required on a finding, refused on a question.',
+            },
+            cite: {
+              type: 'string',
+              description:
+                'The cite line of the source the settle rests on: a ' +
+                "current finding, a user decision or a line of the user's " +
+                'intent.',
+            },
+          },
+          description:
+            "Settles the item in the user's place; send it with no " +
+            'recommend, rationale or recommend_action.',
+        },
       },
     },
-    description: 'Changed recommendations, one per item.',
+    description: 'Changed recommendations and settles, one per item.',
   };
 }
 
@@ -466,14 +508,32 @@ export function reviewToolDefinitions(): ToolDefinition[] {
       inputSchema: {
         type: 'object',
         additionalProperties: false,
-        required: ['round_id', 'looks'],
+        required: ['round_id'],
         properties: {
           round_id: REVIEW_ROUND_ID_SCHEMA,
-          looks: { ...LOOKS_SCHEMA, minItems: 1 },
+          looks: LOOKS_SCHEMA,
           note: {
             type: 'string',
             description:
-              'A note for the asking agent, returned with the rework: what to change beyond the checklists.',
+              'What the asking agent should research, settle or re-ask; required when no look fails.',
+          },
+          items: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['kind', 'index', 'note'],
+              properties: {
+                kind: REVIEW_KIND_SCHEMA,
+                index: REVIEW_INDEX_SCHEMA,
+                note: {
+                  type: 'string',
+                  description: 'What to research, settle or re-ask for this item.',
+                },
+              },
+            },
+            description:
+              'The questions and findings sent back, one per item; never a look item, whose send-back is its looks entry.',
           },
         },
       },

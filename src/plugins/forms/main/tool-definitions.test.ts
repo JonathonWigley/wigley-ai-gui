@@ -59,6 +59,7 @@ describe('formsTools', () => {
   it.each([
     { name: 'release_round', required: ['round_id'] },
     { name: 'return_round', required: ['round_id', 'callouts'] },
+    { name: 'send_back_round', required: ['round_id'] },
   ])(
     'formsTools_ReviewTool_RequiresItsArguments: $name',
     ({ name, required }) => {

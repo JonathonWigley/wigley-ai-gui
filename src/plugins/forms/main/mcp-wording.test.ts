@@ -8,6 +8,7 @@ import {
   MAX_ENTRIES,
   type AnswersPayload,
   type FormBody,
+  type Outcome,
   RoundError,
   type RoundRework,
 } from '../contract';
@@ -19,6 +20,8 @@ import {
   readFormBody,
   recommendedBody,
   requireKnownLayouts,
+  type RoundReason,
+  type RoundResult,
   reworkResult,
 } from './round';
 import { autoAnsweredPayload, createRoundType } from './round-type';
@@ -285,6 +288,16 @@ const ERROR_ROWS: ErrorRow[] = [
     expected:
       'Question 1: unknown field(s) notes. The form draws the ' +
       'not-applicable control and the Notes box itself; do not describe them.',
+  },
+  {
+    name: 'a research with an unknown key',
+    args: withQuestion(
+      question({
+        research: { findings: [], searches: ['s'], forked: 'f', ids: [] },
+      }),
+    ),
+    expected:
+      'Question 1: research takes exactly findings, searches and forked.',
   },
   // kinds/finding/finding-format.ts
   {
@@ -700,6 +713,59 @@ const REWORK: RoundRework = {
   send_backs: { used: 1, of: 2 },
 };
 
+const NOTE_ENTRY = {
+  kind: 'question',
+  index: 1,
+  title: 'Naming',
+  note: 'Search the decisions for a naming rule first.',
+};
+
+const FORM_REWORK: RoundRework = {
+  items: [NOTE_ENTRY],
+  note: 'Research the naming before asking.',
+  send_backs: { used: 1, of: 2 },
+};
+
+const MIXED_REWORK: RoundRework = {
+  items: [...REWORK.items, NOTE_ENTRY],
+  note: 'Keep the colours.',
+  send_backs: { used: 1, of: 2 },
+};
+
+const REWORK_NEXT =
+  'Fix each item in rework against its checklist and reference images, ' +
+  'render it again, then send the form again with ask_round. If this ' +
+  'came back from ask_round for a form you had just sent, that form ' +
+  'was not opened: send it again too.';
+
+const SETTLED_NEXT =
+  'Each answer marked settled_by "reviewer" is your reviewer\'s settle, its ' +
+  'source in notes: for the rest of this session, settle that kind of ' +
+  'question yourself the same way and send it as a Decided notice. An ' +
+  "override on it is the user's comment, which overrides the settle.";
+
+const SETTLED_ANSWER = {
+  index: 1,
+  title: 'Naming',
+  status: 'answered',
+  choice: 2,
+  choice_text: 'module_b',
+  took_recommendation: false,
+  notes: 'D41: a module keeps the name its callers use.',
+  settled_by: 'reviewer',
+  override: 'Keep module_a after all.',
+};
+
+function settledResult(outcome: Outcome, reason: RoundReason): RoundResult {
+  return {
+    outcome,
+    reason,
+    results: { notice: [], finding: [], question: [SETTLED_ANSWER] },
+    note: '',
+    answeredBy: 'user',
+  };
+}
+
 const PAYLOAD_ROWS: PayloadRow[] = [
   // With no other finished form waiting (finishedWaiting 0), next adds
   // nothing.
@@ -998,15 +1064,104 @@ const PAYLOAD_ROWS: PayloadRow[] = [
       round_id: 'round-1',
       summary:
         'The reviewer sent this form back unanswered; the user saw none of it.',
-      next:
-        'Fix each item in rework against its checklist and reference images, ' +
-        'render it again, then send the form again with ask_round. If this ' +
-        'came back from ask_round for a form you had just sent, that form ' +
-        'was not opened: send it again too.',
+      next: REWORK_NEXT,
       answers: [],
       findings: [],
       notices: [],
       rework: REWORK,
+    },
+  },
+  // Breaks if a form send-back asks the agent to render looks it never sent.
+  {
+    name: 'a form rework',
+    payload: () =>
+      roundPayload(BUILT_IN_KINDS, reworkResult(BUILT_IN_KINDS, FORM_REWORK), {
+        formId: 'round-1',
+        finishedWaiting: 0,
+      }),
+    expected: {
+      outcome: 'rework',
+      round_id: 'round-1',
+      summary:
+        'The reviewer sent this form back unanswered; the user saw none of it.',
+      next:
+        "Research and settle what the rework note and each item's note name, " +
+        'by the settle test in the auri:forms skill: send each item it ' +
+        'settles as a Decided notice. Then send the form again with ' +
+        'ask_round. If this came back from ask_round for a form you had just ' +
+        'sent, that form was not opened: send it again too.',
+      answers: [],
+      findings: [],
+      notices: [],
+      rework: FORM_REWORK,
+    },
+  },
+  // Breaks if a send-back of looks and notes drops either half of its next.
+  {
+    name: 'a mixed rework',
+    payload: () =>
+      roundPayload(
+        BUILT_IN_KINDS,
+        reworkResult(BUILT_IN_KINDS, MIXED_REWORK),
+        { formId: 'round-1', finishedWaiting: 0 },
+      ),
+    expected: {
+      outcome: 'rework',
+      round_id: 'round-1',
+      summary:
+        'The reviewer sent this form back unanswered; the user saw none of it.',
+      next:
+        `${REWORK_NEXT} For each item with a note, research and settle what ` +
+        'it names by the settle test in the auri:forms skill, then send the ' +
+        'form again.',
+      answers: [],
+      findings: [],
+      notices: [],
+      rework: MIXED_REWORK,
+    },
+  },
+  // Breaks if the settle sentence goes missing, or lands after the count of
+  // forms still waiting.
+  {
+    name: 'answers with a settle',
+    payload: () =>
+      roundPayload(
+        BUILT_IN_KINDS,
+        settledResult('submitted', { kind: 'finished' }),
+        { formId: 'round-1', finishedWaiting: 1 },
+      ),
+    expected: {
+      outcome: 'submitted',
+      round_id: 'round-1',
+      summary: '1 question: 1 answered, 0 not applicable, 0 untouched.',
+      next:
+        `${SETTLED_NEXT} 1 more finished form waits: call ` +
+        'collect_last_round again.',
+      answers: [SETTLED_ANSWER],
+      findings: [],
+      notices: [],
+    },
+  },
+  {
+    name: 'a draft with a settle',
+    payload: () =>
+      roundPayload(
+        BUILT_IN_KINDS,
+        settledResult('draft', { kind: 'stillOpen' }),
+        { formId: 'round-1', finishedWaiting: 0 },
+      ),
+    expected: {
+      outcome: 'draft',
+      round_id: 'round-1',
+      summary:
+        '1 question: 1 answered, 0 not applicable, 0 untouched. The form is ' +
+        'still open.',
+      next:
+        'The user has not submitted yet. Call collect_last_round with this ' +
+        `round_id to keep waiting. Do not re-ask these questions. ${SETTLED_NEXT}`,
+      answers: [SETTLED_ANSWER],
+      findings: [],
+      notices: [],
     },
   },
 ];
