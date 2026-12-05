@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.49.0 — 2026-12-05
+
 ### Added
 
 - Hand off a manager to a new manager session on any profile, or restart it on its own, by telling the manager to hand off to a new manager it starts, or telling a new session to take over that manager's domain; the new manager takes over its workers, worker rules, answers switch and title with managers.takeOver, and the auri:manager-handoff skill walks both managers through it.
