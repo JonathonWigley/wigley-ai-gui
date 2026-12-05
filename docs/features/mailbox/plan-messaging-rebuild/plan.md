@@ -240,7 +240,7 @@ Critical path: 04 → 05 → 06 → 10 → 09 → 12 → 16 → 17
 - [ ] [Board tools, hook handlers and claim conflicts](19-board-tools-hooks.md) — after 03, 05, 20
 - [ ] [Managers drop Worker chat](21-managers-drop-worker-chat.md) — after 06
 - [ ] [Chat draws the envelope; notices, frames and sendTo go](10-chat-envelope.md) — after 05, 06, 07, 08, 01
-- [ ] [Retro digest shows messages](18-retro-digest-messages.md) — after 13, 14
+- [x] [Retro digest shows messages](18-retro-digest-messages.md) — after 13, 14
 
 ### Wave 5
 - [ ] [Messages side-pane section](09-messages-section.md) — after 05, 21, 10
@@ -270,6 +270,7 @@ Review base: 6ba6c1edb (was c49b792d1 before the second 2026-12-05 rebase, onto 
 - 03 · hard · 0774524e3 · diff read; wave 3 typecheck and lint pass after d34d3aa65 (fixes) and 86e2e0d49 (oxfmt) · concerns: touches keyed per root while 19 resolves the root from the hook cwd (wrong root for another clone or worktree; carried to 19); claims cached at refresh; start.test mocks ./claims; some doc comments run past one line
 - 06 · deep · 3cf1fcab6 · diff read; wave 3 typecheck and lint pass after d34d3aa65 (fixes) and 86e2e0d49 (oxfmt) · concerns: AGENTS.md ~711 (a running manager gets…) now untrue, left for 16; start-level tests of the process-end forget wiring went with the owed state; a next-turn link or role note may arrive twice if the worker's process restarts before its next turn (task 17 live check); forward-approval.ts still uses chat.sendIntoTurn; page/start.ts header comment wraps mid-sentence
 - 14 · deep · 8bd4c15a8 · diff read; py_compile of every changed file; after the rebase onto ai main the retro suite runs 388 OK, 1 skipped · concerns: test_manager_facts_real pins chatroom-era figures and skips until a mailbox messages folder exists (needs re-pinning); task doc claimed chatroom code in sources.py that main never had; mail_msg sets toTitles to row ids; one over-120 line in manager_fakes.sources
+- 18 · standard · db22055a7 · diff read; retro suite 388 OK, 1 skipped · concerns: clock-render assertions carried from the old test unconfirmed by the worker (suite passes)
 ### Contract changes
 - createMailboxService: returns MailboxService → MailboxCore (MailboxService plus writeReceipt, restore, openDeadlines, owedDays) · why: start.ts wires receipts, restart rebuild, app events and retention through them · consumers: 20 (takes MailboxService, unaffected) · group 05
 - 20: MailboxToolsDeps takes mailbox(rowId): Promise<MailboxService>, project and toolCaller; consumers 19, 21
@@ -296,5 +297,6 @@ Review base: 6ba6c1edb (was c49b792d1 before the second 2026-12-05 rebase, onto 
 - Second rebase onto auri 1.50.0 (follow-up timing rules): manager.md Follow-ups keeps main's timing text with the branch's result-message/worker-stopped wording; CHANGELOG Unreleased sits above 1.50.0. Commits now: 01 4dc084c70, 02 908101969, 04 2d0c9273c+a40df7949+6585e2d23, 11 1cf3114cd, 05 5d7ca6d67+908819cd4, 20 1f0f9bff1, 07 4acd314a0, 13 aa4c6dadb, 08 2f6e02639, 03 6fa3b48da, 06 0b4a15a36, wave-3 fixes 7ec558848 + 48c3315ed
 - 14: any send_message clears M27's awaiting rows (the rules-message row passes with total 0); M12 counts block appearances; render.NOTE_CHARS = 32000 (the mailbox body cap) · group 14
 - ai rebase onto main (34 commits): M29's new route-to-worker/follow-up credit merged in mailbox terms; delegation tests keep both sides · group 14
+- 18: transcript._envelope_line made public as envelope_line so digest and mail_text share one writer; wigley bumped 3.21.0 → 3.22.0 (origin was 3.21.0, not the plan's 3.18.1) · group 18
 ### Review rounds
 ### Test gate

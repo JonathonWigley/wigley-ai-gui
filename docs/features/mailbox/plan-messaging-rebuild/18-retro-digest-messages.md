@@ -1,6 +1,6 @@
 # 18 — The retro digest's Messages section from the request file
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · follows the digest's own `_chatroom_section` pattern in `digest.py` and adds nothing another task consumes
 Wave: 4 · Depends on: 13, 14
@@ -62,3 +62,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit db22055a7 · proof: diff read; retro suite 388 OK, 1 skipped · concerns: clock-render assertions carried from the old test unconfirmed by the worker (suite passes)
