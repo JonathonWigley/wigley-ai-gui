@@ -255,7 +255,7 @@ Critical path: 04 → 05 → 06 → 10 → 09 → 12 → 16 → 17
 
 ## Run log
 
-Review base: 1b1040461
+Review base: c49b792d1 (was 1b1040461 before the 2026-12-05 rebase)
 
 ### Groups
 - 01 · deep · da7dbd5c9 · diff read: Produces present; wave 1 typecheck and lint pass (after cd31f953f, a46d8c079 oxfmt) · concerns: fake sends now confirm (sent then received), so other suites building the fake may change outcome at the gate; a refused host-id move leaves later hostSessionIdSettled calls waiting until close; followups.md auto-retro queue entry names the id collision this fixes
@@ -269,5 +269,7 @@ Review base: 1b1040461
 - 02: a read error other than a missing seed.json fails the seed; only bad JSON loads empty — loud failure over seeding beside stale rows — none · worker · group 02
 - 04: a manager's copy of a progress message stays record, not next-turn — spec: progress is never delivered and important never makes it deliver — a manager misses workers' progress copies; one line in deliveryByKind · worker · group 04
 - 04: contract adds EVENT_KINDS, RECEIPT_STATES, neutralisedBody, managerOf/isManager, test fixtures, manifest scopes {} — additive — none · worker · group 04
+- Resume 2026-12-05: app messaging-rebuild rebased onto origin/main e201cec02 (auri 1.49.0, manager-handoff); review base 1b1040461 is now c49b792d1 and wave 1 commits are 932383e25 (01), d3681653f (02), 921effdba+16fb34e9f+09daabc1a (04), 789480d22 (11); typecheck passes on 5cb29c659; ai messaging-rebuild rebased onto origin/main d6ac2e8dc as 0078fc218, dropping its edits to the closed form-turn-cases plan — keeps both branches on main — none · main agent
+- manager-handoff's chatroom uses join the existing sweeps: agent-plugin/skills/manager-handoff/SKILL.md and the handoff lines of agent-plugin/rules/manager.md go to 12/16 (chatroom_board -> read_board, chat.sendTo/chatroom posts -> send_message, which starts a resting worker); take-over.ts calls linkNotes.changed, which 06 moves onto link-changed with no interface change; ai wigley-agents/domains/harness/worker-brief.md (chatroom_board/chatroom_post) and doc-trial README/platform claude.md hook lines go to 16; retro manager_checks/sources.py is already 14's — determined renames, no design choice — a missed line fails 12/16's greps · main agent
 ### Review rounds
 ### Test gate
