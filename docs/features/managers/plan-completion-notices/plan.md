@@ -1,0 +1,154 @@
+# Completion notices — plan
+
+Feature: managers · Implements: none · Ticket: none (harness intake I81, decision D59)
+Target: app `completion-notices` (built on `messaging-rebuild` after its task 10); `ai` `main` for task 06 · Written: 2026-12-05
+
+REQUIRED SUB-SKILL: Use wigley:make to implement this plan
+
+## Goal
+
+A manager tells the user in its own main chat, unasked, when work the user asked for finishes or takes a major turn
+(it failed, stopped for good, or its scope changed against the ask), with what the user owes next — even in a turn
+that worker messages alone started, which today draws nothing in the manager's chat. It draws as a plain manager
+message, marks the manager's row with the existing dot and toast, and is checked live by a Stop hook and after the
+fact by a retro script check.
+
+## Architecture
+
+- **chat (page)**: a new page seam `addMessageTool(toolName)`; a registered tool's call draws as a plain assistant
+  message of its agent and is never hidden by the mail-only-turn rule. Chat still knows no manager.
+- **chat (main)**: a new read `isMailOnlyTurn(sessionId)` so a hook can ask, mid-turn, whether mailbox messages alone
+  started the running turn.
+- **managers (main)**: the `tell_user` tool (manager main agent only; marks the row) and the `managers.completionCheck`
+  hook handler that answers the Stop hook from a per-turn tracker.
+- **managers (page)**: registers `tell_user` with chat's seam; its demo step shows one.
+- **agent-plugin**: `scripts/completion-check/hook.py` on `Stop`, blocking a manager's stop once with a reminder.
+- **ai repo, wigley marketplace retro**: manager check `M54` reports turns that took in a worker result with no
+  `tell_user` or `ask_round`.
+- **mailbox**: read only (`MailboxMainExports.messagesOf`, `MailMessage.kind`). No mail contract change.
+
+## Preconditions
+
+Re-run each at make preflight; the plan was written against the plan text of `messaging-rebuild` task 10 and 14, not
+their code.
+
+- `messaging-rebuild` task 10 is committed: `grep -n 'export function mailTurnEntryIds' <rebuild worktree>/src/plugins/chat/mail-turns.ts`
+  prints one line. At plan time (rebuild tip `66c4755d1`) it did not: wave 2 of that plan was running. Rebase
+  `completion-notices` onto the rebuild tip its session names (it rebases its branch before each wave), then read
+  `src/plugins/chat/mail-turns.ts`, `chat/page/entry-list.ts` and `chat/contract.ts` there and fix any name in tasks 01
+  and 03 that differs from this plan.
+- For task 06 only: `messaging-rebuild` task 14 (retro scripts read mail) has landed on `ai` `main`:
+  `grep -n '"mail"' <ai>/wigley-ai-marketplace/plugins/wigley/scripts/retro/manager_checks/replies.py` prints a line.
+  Until then task 06 waits; nothing else depends on it.
+- Free check id: `grep -ho 'check("M[0-9a-z]*"' <ai>/wigley-ai-marketplace/plugins/wigley/scripts/retro/manager_checks/*.py`
+  — highest `M53` at plan time, so `M54` is free; re-check.
+- Claude Code's Stop hook blocks with `{"decision": "block", "reason": "<text>"}` on stdout and sets
+  `stop_hook_active: true` on the stop that follows (https://code.claude.com/docs/en/hooks § Stop; read through a
+  summary at plan time, low-confidence: re-read the page before task 05).
+
+## Docs written ahead
+
+Commit `e2686d3e2` on `completion-notices`: `agent-plugin/rules/manager.md` (Tell the user bullet, tools list,
+finished-worker order), `docs/features/managers/design.md` (Hiding exception, Telling the user, The completion check),
+`README.md` (`tell_user` tool row, `scripts/completion-check/` Stop hook row).
+
+## Mandatory Reads
+
+- `AGENTS.md` (app repo root) through its last line; `DESIGN.md` for task 04's demo step
+- `agent-plugin/rules/manager.md` § Speaking for your workers (as committed in `e2686d3e2`)
+- `docs/features/managers/design.md` § The manager's chat; `docs/features/agent-chat/design.md` § chat-only rows
+- `<rebuild plan>/10-chat-envelope.md` (mail-turns names), `<rebuild plan>/09-messages-section.md` § Reply keeper
+- `~/Documents/ai/AGENTS.md` and `~/wigley-agents/WigleyRepos.md` for task 06
+
+## Design Overview
+
+```
+worker result ──mail──▶ manager turn (mail-only)
+                          │  tell_user(text) ──▶ managers main: sessions.mark(row, "Message from <label>")
+                          │                       chat page: tool entry drawn as assistant message, not hidden
+                          ▼
+                        Stop ──▶ completion-check/hook.py ──relay──▶ managers.completionCheck
+                                   ◀── { remind: true, text } when mail-only ∧ took in result|worker-stopped
+                                                                 ∧ no tell_user ∧ no ask_round this turn
+                                   ──▶ {"decision":"block","reason":text}   (once: stop_hook_active passes)
+retro ──▶ M54: mail/event turn took in result|worker-stopped, no tell_user, no ask_round ──▶ candidate miss
+```
+
+Decisions (user, form 1, 2026-12-05): the manager marks it with a tool; it counts completions of items the user asked
+for plus failures, work stopped for good and scope changes, each with what the user owes; it draws as **a plain
+message, no card** (user note: "the manager is expected to send messages that are important"); away: row dot and toast
+only, no OS notification; checked by both a Stop hook and a script check.
+
+Decided by the agent (shown as notices): built on the mailbox rebuild with no mail contract change; the notice speaks
+in the manager's voice (D35); M3's short-reply check needs no change, since `tell_user` text is a tool input, not
+`Turn.reply`; the notice-form stopgap rule is replaced in the same change (docs ahead); the mark fires from the tool
+call (mid-turn), leaving the turn-end skip for hidden mail turns as is; the hook also accepts `ask_round`, since a form
+reaches the user too; the hook runs on Claude Code only, as the checklist hook does; `tell_user` is registered with
+`turnRoles: 'reports'`.
+
+Out of scope: an OS notification; an "owed to you" list on the manager card (Manager Card Rows owns the card); a card
+look; judging whether the work was the user's (the hook reminds, the manager decides).
+
+## File Structure
+
+App repo (`completion-notices`):
+
+- modify `src/plugins/chat/mail-turns.ts` — `mailTurnEntryIds` takes a `shownAnyway` predicate (01)
+- modify `src/plugins/chat/page/entry-list.ts` — message-tool entries drawn as assistant entries (01)
+- modify `src/plugins/chat/contract.ts` — `ChatPageExports.addMessageTool` (01), `ChatMainExports.isMailOnlyTurn` (03)
+- modify `src/plugins/chat/page/start.ts` — the message-tool registry behind `addMessageTool` (01)
+- modify `src/plugins/chat/main/chat-sessions.ts` and chat main's exports — `isMailOnlyTurn` (03)
+- create `src/plugins/managers/main/tell-user-tool.ts` — the tool, beside `move-on-tool.ts` (02)
+- create `src/plugins/managers/main/completion-check.ts` — the per-turn tracker and hook handler (03)
+- modify `src/plugins/managers/main/start.ts` — wiring (02, 03)
+- modify `src/plugins/managers/page/start.ts`, `src/plugins/managers/page/demo-steps.ts` (04)
+- create `agent-plugin/scripts/completion-check/hook.py`, `agent-plugin/scripts/completion-check/tests/test_hook.py`;
+  modify `agent-plugin/hooks/hooks.json` (05)
+- modify `CHANGELOG.md`, `scripts/readme-coverage.test.mts` (02)
+
+`ai` repo (`main`, through a worktree): modify `wigley-ai-marketplace/plugins/wigley/scripts/retro/manager_checks/replies.py`,
+`.../scripts/retro/tests/test_manager_checks_replies.py`, `wigley-ai-marketplace/plugins/wigley/.claude-plugin/plugin.json` (06).
+
+Shared names, pinned:
+
+- tool name `tell_user`; Claude name `mcp__plugin_auri_auri__tell_user` via `claudePluginToolName('auri', 'auri', 'tell_user')`
+- `export const TELL_USER = 'tell_user'` in `tell-user-tool.ts`
+- `ChatPageExports.addMessageTool(toolName: string): Disposable` — `toolName` is the full Claude tool name
+- `ChatMainExports.isMailOnlyTurn(sessionId: string): boolean`
+- hook handler name `export const COMPLETION_CHECK_HOOK = 'managers.completionCheck'` in `completion-check.ts`;
+  request `{ "mode": "stop" }`; reply `{ "remind": boolean, "text"?: string }`
+- reminder text (verbatim, task 03 returns it, task 05 passes it through):
+  `This turn took in a worker's result or stop and told the user nothing. If it finished work the user asked for, or
+  the work failed, stopped for good or changed scope, call tell_user now with what finished and what the user owes
+  next. If the work was not the user's, end the turn.`
+
+## Tasks
+
+> `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
+> task document in the same change. The run is done when every box is ticked.
+
+Critical path: 01 → 04 → 07
+
+### Wave 1
+- [ ] [Chat message-tool seam](01-chat-message-tools.md)
+- [ ] [The tell_user tool](02-tell-user-tool.md)
+- [ ] [Completion-check Stop hook script](05-completion-hook-script.md)
+- [ ] [Retro check M54](06-retro-check.md)
+
+### Wave 2
+- [ ] [Completion-check handler](03-completion-check-handler.md) — after 02 (start.ts), 01 (chat/contract.ts)
+- [ ] [Managers page registration and demo step](04-managers-page.md) — after 01, 02
+
+### Wave 3
+- [ ] [Doc re-read](07-doc-re-read.md)
+- [ ] [Final verification](08-final-verification.md)
+
+## Run log
+
+Review base: <sha, written by wigley:make at preflight>
+
+### Groups
+### Contract changes
+### Rulings
+### Review rounds
+### Test gate
