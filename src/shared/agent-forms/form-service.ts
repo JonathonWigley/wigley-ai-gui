@@ -2308,9 +2308,7 @@ function requireHookDeps<Form, Body, Payload>(
 // `submitMessageSent`.
 export function createAgentFormService<Form, Body, Payload>(
   deps: AgentFormServiceDeps<Form, Body, Payload>,
-): AgentFormService<Payload> &
-  AgentFormHolds<Form, Body> &
-  AgentFormOpenQuery {
+): AgentFormService<Payload> & AgentFormHolds<Form, Body> & AgentFormOpenQuery {
   requireHookDeps(deps);
   const detach: DetachState = { detached: false };
   const liveSessions = new Set<SessionContext<Form, Body, Payload>>();

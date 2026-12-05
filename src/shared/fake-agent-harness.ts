@@ -879,9 +879,7 @@ function emitStepsTurn(
     };
     const result = tool.result ?? { text: 'ok', isError: false };
     emitEntry({ ...call, result, raw: [{ fake: 'step' }] });
-    events.agentEvent(
-      toolStartedEvent(clock, call, tool.readsOnly === true),
-    );
+    events.agentEvent(toolStartedEvent(clock, call, tool.readsOnly === true));
     events.agentEvent(toolFinishedEvent(clock, call, result));
   });
   const thought = 'Checking the test output.';

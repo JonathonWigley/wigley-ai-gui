@@ -1725,7 +1725,9 @@ describe('createStreamDecoder', () => {
     })),
     {
       tool: 'mcp__plugin_auri_auri__set_workflow_step',
-      lines: [toolUseLine('t1', 'mcp__plugin_auri_auri__set_workflow_step', {})],
+      lines: [
+        toolUseLine('t1', 'mcp__plugin_auri_auri__set_workflow_step', {}),
+      ],
       expected: [
         {
           ...started(
