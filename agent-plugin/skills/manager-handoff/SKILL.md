@@ -10,6 +10,7 @@ description: 'Handing a manager session''s domain and workers to a new manager s
 - **What moves and how** — the stores that carry a manager's memory, and the app commands.
 - **Handing over** — the old manager's steps, ending in it starting its successor.
 - **Taking over** — the successor's steps, from finding the old manager to the first form.
+- **A manager with no domain** — what changes in both sections when the old manager has no domain.
 
 ## Intent
 
@@ -53,12 +54,23 @@ The memory lives in stores, not in a chat, so a successor on any profile can rea
 
 The domain's intake ledger has the domain's name: `<ledger>` below is the domain.
 
+The app keeps a closed manager's record for 30 days: `read_state` `managers.state` has `ended`, keyed by the closed
+row's id, each entry `{ title, hostSessionId, profile, answersForms, workerRules, workers, endedAt }`, `workers`
+being the row ids that were its workers. A row that `managers.takeOver` closes leaves no record.
+
 The app's side moves through one command, `managers.takeOver`, which the successor runs through `run_command` with
-`arg` `{ "from": "<old manager's row id>", "title": "" }`. It moves every worker link of `from` to the caller,
-copies the worker rules and the Answers forms switch, closes `from` as the user's close (its retro queues), then
-sets the caller's title to `title`, or to `from`'s title when `title` is `""`. The links move before the close, so
-the close releases no worker. It refuses a caller that is not a manager, and a `from` that is not one, a closed row
-included. The app also has `managers.handOff`, which has no key: it launches the same successor from a profile
+`arg` `{ "from": "<old manager's row id>", "title": "" }`. `from` is an open manager row or a key of `ended`:
+
+- **Open `from`**: it moves every worker link of `from` to the caller, copies the worker rules and the Answers forms
+  switch, closes `from` as the user's close (its retro queues), then sets the caller's title. The links move before
+  the close, so the close releases no worker.
+- **Ended `from`**: it links to the caller each former worker that is still open, not a manager and linked to no
+  manager, copies the record's worker rules and Answers forms switch, sets the caller's title, and drops the
+  `ended` entry. Nothing closes.
+
+The title is `title`, or `from`'s title when `title` is `""`, with whitespace collapsed and trimmed; an empty
+result is refused. It refuses a caller that is not a manager, and a `from` that is neither an open manager row nor
+an `ended` key. The app also has `managers.handOff`, which has no key: it launches the same successor from a profile
 picker on a manager row, so an agent never runs it.
 
 ## Handing over
@@ -95,6 +107,8 @@ order; each one writes a store the successor reads.
 6. Tell the user the successor started and on which profile, and stop work. The successor closes this row when it
    takes over.
 
+With no domain, steps 1 to 4 have no stores to write: § A manager with no domain says what carries them instead.
+
 When this session cannot run, the user tells a new session to take over instead (How a handoff starts), and the
 successor's audit (Taking over, step 4) finds what steps 1 to 4 would have written.
 
@@ -105,15 +119,23 @@ already did changes nothing.
 
 1. **Find the old manager.** You need its title, domain, row id, host session id and profile.
    - When your first prompt is `Take over as manager from …`, it names the title, row id, host session id and
-     profile. Find the domain with `decision domain --session "<old title>"`.
+     profile. Find the domain with `decision domain --session "<old title>"`; when it prints nothing, the old
+     manager has no domain (§ A manager with no domain).
    - Otherwise the user named a domain or the old manager's title. `decision domains` prints one line per domain:
      its name, then its manager session title. Take the line whose name or title the user gave; its title is the old
-     title. In `read_state` `sessions.rows`, the old row is the entry whose shown title is the old title (its
-     `titles.user`, else `titles.agent`, else `titles.firstMessage`): its key is the row id and its `hostSessionId`
-     the host session id. Its profile is `profile` in `read_state` `chat.session` under that row id.
-   - When no row shows the old title, the old row is closed. Find its host session id with `transcript-search
-     --title "<old title>"`, else `transcript-search --command "intake .* <domain>"`, and take the newest session
-     that ran the domain's ledger as its manager. When no one session fits, ask the user which it was.
+     title. A title the user gave that no line holds belongs to a manager with no domain. Then look in `read_state`
+     `managers.state`:
+     - **Open row**: an entry under `managers` whose row shows the old title in `read_state` `sessions.rows` (its
+       `titles.user`, else `titles.agent`, else `titles.firstMessage`). Its key is the row id, its `hostSessionId`
+       in `sessions.rows` the host session id, and its `profile` in `read_state` `chat.session` the profile.
+     - **Ended record**: an entry under `ended` whose `title` is the old title. Its key is the row id, and
+       `hostSessionId` and `profile` come from the record.
+     - **No record**: neither exists, because the row closed over 30 days ago or ran on another machine. Find its
+       host session id with `transcript-search --title "<old title>" --days <days since it last ran>`, which misses
+       a title the user set in the app; else `transcript-search --command "intake .* <domain>" --days <…>`, taking
+       the newest session that ran the domain's ledger as its manager. When no one session fits, ask the user which
+       it was. The profile transcript-search prints is a config folder's name: the old profile is the profile in
+       `read_state` `core.agentHarnesses` (each harness's `profiles`) whose `configDir` ends in that folder.
 2. **Become a manager.** Your row id is the value of `WIGLEY_SESSION_ROW`. When `read_state` `managers.state` has no
    entry for it under `managers`, run `run_command` with command `managers.toggleManager` and no `session`: it tags
    your own row. The app then sends you the manager rules as a note, in this turn or your next; follow them from
@@ -129,9 +151,9 @@ already did changes nothing.
    rebuilt here.
 5. **Each worker.** Every worker of the old manager, in progress or not, is handed off. Its workers are the rows
    linked to the old row in `read_state` `managers.state` (`workers` maps each worker row id to its manager's row
-   id); when the old row is closed its links are gone, so take them from the owners in the brief's open items and
-   from the chatroom board. Capture each one first: run `handoff worker --from <worker's host session id> --tree <its
-   folder> [--tree <its worktree>]`. The host session id is the worker's `hostSessionId` in `read_state`
+   id); for an ended record they are its `workers`; with no record, take them from the owners in the brief's open
+   items and from the chatroom board. Capture each one first: run `handoff worker --from <worker's host session id>
+   --tree <its folder> [--tree <its worktree>]`. The host session id is the worker's `hostSessionId` in `read_state`
    `sessions.rows`; its folder is `projectDir` in `read_state` `chat.session`, and its worktrees are on
    `chatroom_board` and in its result posts. The output holds its original brief, its messages and form answers,
    its open forms, each tree's branch, ahead and behind counts, uncommitted files and unpushed commits, its plan
@@ -156,18 +178,15 @@ already did changes nothing.
 
 6. **Take over the app state.** With a new title the user chose, first run `decision rebind <domain> --manager
    "<new title>"`, so the domain follows the new title. Then:
-   - **Old row open** (it has an entry under `managers` in `managers.state`): run `run_command` with command
-     `managers.takeOver` and `arg` `{ "from": "<old row id>", "title": "<new title, or empty to keep the old one>" }`.
-     It works whether or not the old manager can run, since the app closes the row itself. The reply is `Ran
-     managers.takeOver.` Check it with `read_state` `managers.state`: no entry for the old row, and the moved workers
-     under yours. When your entry's `workerRules` is empty but the old manager had rules, set them again with
-     `set_worker_rules` from the brief.
-   - **Old row closed**: `managers.takeOver` refuses it, and the close already released its workers and dropped its
-     worker rules and switch. Link each revived worker with `run_command` command `managers.attach`, `session` the
-     worker's row id and `arg` your row id. Set your title to the old title with `set_session_title`. When the tool
-     refuses it (over 30 characters), or your row has a `titles.user` (the user renamed it, and that title shows
-     instead), run `decision rebind <domain> --manager "<your shown title>"`. Set the worker rules with `set_worker_rules` from the worker brief and the old manager's
-     messages.
+   - **Open row or ended record**: run `run_command` with command `managers.takeOver` and `arg` `{ "from": "<old row
+     id>", "title": "<new title, or empty to keep the old one>" }`. It works whether or not the old manager can run,
+     since the app does every step itself. The reply is `Ran managers.takeOver.` Check it with `read_state`
+     `managers.state`: no entry for the old row under `managers` or `ended`, and the workers under yours.
+   - **No record** (step 1's transcript-search case): link each revived worker with `run_command` command
+     `managers.attach`, `session` the worker's row id and `arg` your row id. Set a title within the limit the
+     `set_session_title` tool names, the old title when it fits, with that tool, then run `decision rebind <domain>
+     --manager "<that title>"`. In your first form, ask the user for the worker rules and whether the old manager
+     answered forms; on yes, run `run_command` command `managers.toggleAnswers` with no `session`.
 7. **First form.** Re-ask, in one form, every question of the old manager's open forms the brief lists, with its
    recommendation, and every approval the old manager owed a worker. Add each worker's revive or new pick from
    step 5 as a Decided notice. Then send each revived worker its `chat.sendTo` to resume. Approvals given in the old
@@ -177,3 +196,17 @@ already did changes nothing.
 Then manage as usual. Mark each re-asked item `--waits answer` in intake, and close the duties you did. The app
 pins the domain's standing instructions from your next fresh start under the domain's title; until then the brief's
 Standing instructions section holds them.
+
+## A manager with no domain
+
+A manager may run with no domain. It then has no ledger, no `process` records and no domain folder, so the stores in
+What moves and how do not exist, and its chat holds what they would.
+
+- **Handing over**: skip steps 1 to 4. In step 5, after the takeover line of the successor's prompt, add a `Notes:`
+  block holding your standing instructions in the user's words, your duties and relays, and each worker's resume
+  note (its tree, plan folder and next step). Tell the user that a domain would keep these in stores.
+- **Taking over** (`decision domain --session "<old title>"` prints nothing): skip steps 3 and 4. Read the old
+  manager's asks with `transcript-recall <old host session id> --all --kind prompts --kind forms`, and re-ask each
+  open one in your first form. The workers come from the takeover in steps 5 and 6, and the prompt's `Notes:` block,
+  when there is one, gives their resume notes in place of intake. Skip `decision rebind`, step 8 and the intake
+  marks.

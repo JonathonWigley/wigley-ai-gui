@@ -20,8 +20,8 @@
 - **Clear and make with no Allow** — the one workflow action a manager runs on its worker without asking.
 - **Closing a worker** — the close a manager runs on its idle worker without asking.
 - **Worker rules and manager posts** — the worker note, `set_worker_rules` and the posts along a reporting line.
-- **Handoff** — replacing or resetting a manager: `managers.handOff`, `managers.takeOver` and the pinned standing
-  instructions.
+- **Handoff** — replacing or resetting a manager: the ended record, `managers.handOff`, `managers.takeOver` and the
+  pinned standing instructions.
 - **Commands and keys** — the row actions and how an agent reaches them.
 - **The chatroom board** — the worker's manager on its board row.
 - **Decisions** — choices a future change would otherwise reopen.
@@ -74,7 +74,8 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
 - **The link ends** at the close of either row (sessions' `closed` and `ended` events, `ended` being how a connected session's row goes, and chat's `sessionClosed`; the second event
   of one close finds nothing), and at the manager's untag. A worker whose link ends goes back to its project group,
   and its forms show in its own session again. A manager that ends toasts
-  `Manager "<title>" ended: <n> workers back in their projects`.
+  `Manager "<title>" ended: <n> workers back in their projects`. A manager row's close also keeps its ended record
+  for a successor (Handoff).
 - **Where they are kept**: the `managers` plugin's data (`managers.json`), keyed by row id, and the main slot
   `managers.state`. Chat rows keep their id through `/clear` and a relaunch, so links do too. A connected row (a
   terminal session) gets a new id each app run, so its links end at the relaunch; a link whose row is gone once
@@ -492,12 +493,17 @@ The user starts a handoff in plain words, with no key or button, by one of two r
   that domain"): the skill's description matches it, and § Taking over finds the old manager from the domain or
   title (`decision domains`, then `sessions.rows` and `chat.session` for its row id, host session id and profile),
   tags the session a manager with `managers.toggleManager` when it is not one, and goes on as the takeover prompt's
-  successor does. The brief reads only stores and transcripts and `managers.takeOver` closes the old row from the
-  app, so this route works when the old manager cannot run. A closed old row is no manager any more, so
-  `managers.takeOver` refuses it; the successor re-links the workers with `managers.attach` and takes the title
-  itself.
+  successor does. The brief reads only stores and transcripts, and `managers.takeOver` closes an open old row from
+  the app or takes a closed one from its ended record, so this route works when the old manager cannot run. The
+  skill finds a closed old row by its ended record's `title`.
 
-The app does three things:
+The app does four things:
+
+- **The ended record**: when a manager row closes, `managers.state` keeps it under `ended`, keyed by the row id, as
+  `{ title, hostSessionId, profile, answersForms, workerRules, workers, endedAt }` (`workers` the row ids it held
+  at the close), for 30 days. A close by `managers.takeOver` records none, since its workers and rules have already
+  moved. With no record (an older close, or another machine) the skill falls back to the old manager's transcript
+  and the user's answers.
 
 - **`managers.handOff`** (page, `targets: true`, no key): on a manager row, a list picker of the app's
   profiles (every listed harness's, the row's own first, labelled `<profile> · restart here`). The pick asks main to
@@ -513,7 +519,10 @@ The app does three things:
   is gone, so no two live rows share it in the chatroom or in the Initiatives match. A demo row, a caller or `from`
   that is no real manager, and `from` equal to the caller are refused with the reason. The successor keeps `from`'s
   title by default, so the domain's ledger and initiatives follow it; a new title needs the domain's charter rebound
-  first (`decision rebind`).
+  first (`decision rebind`). The title is normalized (whitespace collapsed and trimmed), and an empty one is
+  refused. With `from` an `ended` key instead, there is nothing to close: it links to the caller each former worker
+  that is still open, not a manager and linked to no manager, copies the record's `answersForms` and `workerRules`,
+  sets the caller's title to `title`, else the record's `title`, and drops the `ended` entry.
 - **The pinned standing instructions**: a manager row whose title matches a domain ledger (the Initiatives rule)
   carries, after the manager rules, `Standing instructions (<domain>)` and the output of `decision show <domain>
   --kind process --brief` verbatim; nothing when the row has no domain or the domain no `process` record. Main reads
@@ -555,7 +564,7 @@ session):
 - `managers.forwardFormApproval` and `managers.forwardChatApproval` — no key, main process, run by a manager's agent:
   forward an approval to one of its workers (Forwarding an approval).
 - `managers.takeOver` — no key, main process, run by the successor's agent: take over another manager's workers,
-  rules, switch and title, closing its row (Handoff).
+  rules, switch and title, closing its row, or restoring them from a closed manager's ended record (Handoff).
 
 `managers.toggleHubFold` (a fold's click) and `managers.showAllWorkerChat` (the Worker chat's `Show <n> earlier`)
 take no key and act on their run's target, else the focused pane's session (The manager's side pane).

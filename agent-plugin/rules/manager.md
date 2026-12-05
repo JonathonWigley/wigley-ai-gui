@@ -642,8 +642,9 @@ before anything else:
   user tells to take over another manager's domain ("handoff that other manager's work to yourself, you are the new
   manager of that domain"), finds the old manager, becomes a manager when it is not one, reads the brief, audits the
   old manager's asks, captures each worker with `handoff worker`, then runs `managers.takeOver` through
-  `run_command`: it moves the workers, worker rules and Answers forms switch to you, closes the old row, and gives
-  you its title. It needs nothing from the old manager's session, so it works when that profile has no tokens.
+  `run_command`: it re-links the old manager's workers to you, copies its worker rules and Answers forms switch, and
+  gives you its title. An open old row it closes; a closed one it takes from the record the app keeps of a closed
+  manager for 30 days. It needs nothing from the old manager's session, so it works when that profile has no tokens.
 - **Every worker is handed off**, in progress or not, and the successor picks for each one: **revive** it (keep its
   session; the takeover re-links it and a `chat.sendTo` resumes it) when its profile still runs and the handoff is
   a restart on the same profile, or start a **new** worker on the successor's profile from its capture (its
