@@ -242,13 +242,8 @@ function pointerText(
   return text;
 }
 
-// The fields of one item's result from its kind, {} when it is no object.
-function resultFields(
-  kind: MainItemKind,
-  item: unknown,
-  entry: unknown,
-): Record<string, unknown> {
-  const result = kind.result(item, entry);
+// The fields of an item's result, {} when it is no object.
+function resultFields(result: unknown): Record<string, unknown> {
   return isJsonObject(result) ? result : {};
 }
 
@@ -263,7 +258,8 @@ function answeredPick(fields: Record<string, unknown>): string {
 
 // One item's pick in the user's answers, read from its kind's result.
 function pickText(kind: MainItemKind, item: unknown, entry: unknown): string {
-  const fields = resultFields(kind, item, entry);
+  const result = kind.result(item, entry);
+  const fields = resultFields(result);
   const notes =
     typeof fields.notes === 'string' && fields.notes !== ''
       ? ` (${fields.notes})`
@@ -342,7 +338,9 @@ function settledLinesOf(
     const rawTitle = isJsonObject(settle.item) ? settle.item.title : undefined;
     const title = typeof rawTitle === 'string' ? rawTitle : '';
     const cite = typeof settle.entry.notes === 'string' ? settle.entry.notes : '';
-    const pick = answeredPick(resultFields(kind, settle.item, settle.entry));
+    const pick = answeredPick(
+      resultFields(kind.result(settle.item, settle.entry)),
+    );
     const comment =
       body.notice_comments.find((entry) => entry.index === settle.notice)
         ?.comment ?? '';
