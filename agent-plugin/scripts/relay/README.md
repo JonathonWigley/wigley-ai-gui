@@ -215,10 +215,12 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   left out), each image the items show by
   absolute path in a question's `summary` or `context`, a finding's `finding` or a notice's `context` (`Images:`), and
   each look item with its send-backs used (`Looks:`). Its `Next:` line names `pass_round`, `answer_round` and
-  `send_back_round` on every form.
+  `send_back_round` on a form with no look item, and `pass_round` and `send_back_round` on a look form, which
+  `answer_round` refuses.
 
   An `items` entry with **`settle`** — `{ "choice": <1-based>, "action": "<action>", "cite": "<cite line>" }` —
-  settles that item in the user's place: `choice` is the reviewer's pick, `action` (`fix_now`, `follow_up` or
+  settles that item in the user's place: `choice` is the reviewer's pick (`0` on a finding whose action has no
+  choices, as `answer_round` takes it), `action` (`fix_now`, `follow_up` or
   `leave_it`) is required on a finding and refused on a question, and `cite` is the non-blank cite line of the source
   the settle rests on. The entry then carries no `recommend`, `rationale` or `recommend_action`. The settled item
   leaves the form the user sees and shows on it as a `Decided` notice, after the asking agent's notices: title

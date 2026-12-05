@@ -1,0 +1,212 @@
+# Form filter — plan
+
+Feature: form filter (harness intake I74) · Implements: none · Ticket: none
+Target: `form-filter` (from origin/main e201cec02) · Written: 2026-12-05
+
+REQUIRED SUB-SKILL: Use wigley:make to implement this plan
+
+## Goal
+
+A manager settles each item of a worker's held form that research, the user's decisions or intent already answer, so
+only forked decisions reach the user. The worker carries a `research` field on each question it asks. The manager
+settles single items in `pass_round`, and the user sees each settle as a Decided notice. The manager sends a form back
+for research with `send_back_round`, also when the form has no look item. Each worker of a manager with a domain gets
+the domain's research index pinned in its note.
+
+## Architecture
+
+Systems touched:
+
+- **forms main** (`src/plugins/forms/main/`): the question kind gets the optional `research` field. The round logic
+  gets the settle: a shown round without the settled items, a Decided notice for each, the worker's answers rebuilt
+  index-parallel with what the worker sent, and the saved body kept in the worker's index space. The review tools get
+  `settle` in `pass_round` and the form send-back in `send_back_round`. The review hold gets the research check on
+  `ask_round` and the hand-off's `Research:` block. A new store counts form send-backs.
+- **agent-forms service** (`src/shared/agent-forms/form-service.ts`, `src/contracts/agent-forms.ts`): two new
+  optional form-type hooks map a body between the shown round and the saved file. The saved review keeps `settle`.
+- **managers main** (`src/plugins/managers/main/`): one domain block seam, with the standing instructions and the
+  new research index as its two adapters. The worker note carries the research index. The before-user hook lines name
+  the settle and the form send-back.
+- **platform programs** (`src/contracts/platform.ts`, `src/shared/platform.ts`, `src/shared/program-lookup.ts`): a
+  new program name, `research`.
+
+No page change: a settled item leaves the shown round in main, and the page draws the Decided notice with the
+notice card it has.
+
+## Preconditions
+
+- The worktree is on `form-filter` at the docs-ahead commit: `git -C <worktree> log --oneline -1` printed
+  `951cc5589 Form filter docs: settle test, research field, per-item settle, form send-back`.
+- `research cards --domain <domain>` prints one line per report, newest first, and exits 0 with empty output for an
+  unknown domain: `research cards --domain harness | wc -c` printed 6562; `research cards --domain nosuchdomain; echo
+  $?` printed `0`.
+- `decision` is the last `ProgramName`: `grep -n "decision" src/contracts/platform.ts src/shared/platform.ts
+  src/shared/program-lookup.ts` shows one entry in each table.
+- The forms service builds the worker's payload from the shown round (`open.form`), which `presentHeld` swaps in:
+  `grep -n "open.form = form" src/shared/agent-forms/form-service.ts` shows lines 2203 and 2225.
+- The tools golden covers ask_round and the review tools: `grep -n '"name"' src/plugins/forms/main/forms-tools.golden.txt`
+  lists `ask_round` … `send_back_round`.
+- `start.test.ts` of forms asks routed rounds through the MCP `ask_round` tool (`callAskRound`, line 1382), so the
+  research check reaches its fixtures.
+
+## Docs written ahead
+
+Commit 951cc5589: `agent-plugin/skills/forms/SKILL.md`, `agent-plugin/rules/manager.md`,
+`agent-plugin/rules/worker-of-manager.md`, `agent-plugin/scripts/relay/README.md`, `docs/features/managers/design.md`,
+`AGENTS.md`.
+
+## Mandatory Reads
+
+- The worktree's `AGENTS.md`: § Architecture (An item kind; An agent form type; A path; Plugin data), § Review,
+  § README, changelog and boundary, § Running and testing.
+- The docs ahead, by path: `agent-plugin/skills/forms/SKILL.md` (§ Questions, the settle test, `research`),
+  `agent-plugin/rules/manager.md` (A form hand-off; Answering a form; Research before a question reaches the user),
+  `agent-plugin/rules/worker-of-manager.md`, `agent-plugin/scripts/relay/README.md` (pass_round, send_back_round,
+  Outcomes, Saved forms), `docs/features/managers/design.md` (Forms through a manager; Worker rules and manager posts).
+- No `DESIGN.md`: no task changes UI. No `.claude/rules/` folder exists.
+
+## Design Overview
+
+After-state flow:
+
+```text
+worker ask_round(questions[].research)
+  └─ withResearchRequired: reviewsFormsOf(owner)? each question but look/approves needs research ─ refuse ─▶ worker
+  └─ held for the manager ─▶ hand-off: Items · Research: · Images · Looks · switch line · Next
+manager
+  ├─ pass_round(items[].settle {choice, action?, cite})
+  │    reviewedRound (recommendations) → withVerdictLines → settledRound
+  │      shown round: settled items removed; one Decided notice each, after the worker's notices;
+  │      round.settled[] (outside fingerprint); probes and repeat re-indexed to the shown questions
+  │    user answers the shown form ─▶ after-user hand-off (Settled: lines) ─▶ release_round / return_round
+  │    worker payload: answersResult splices each settled answer back at its sent index
+  │      {status answered, choice, notes: cite, settled_by: "reviewer", override?: <user's notice comment>}
+  │    saved file body: savedBody maps the shown body to the worker's indexes, settled entries in place
+  ├─ answer_round (every item settles, cite in notes)
+  └─ send_back_round(looks? , note, items[] {kind, index, note})
+       a fail verdict → look send-back (per look title, look-verdicts.jsonl)
+       no fail → form send-back: note required; cap 2 per worker row + heading (form-send-backs.jsonl)
+       worker ask_round → outcome rework {items[] each with kind, note, send_backs} → research, settle, ask again
+worker process start
+  └─ worker note: head · pinned worker rules · Research index (<domain>) · rules from the manager
+       research index = domain block source adapter over `research cards --domain <domain>`, capped 16,000 chars
+```
+
+Decisions and their source:
+
+| Decision | Source |
+|---|---|
+| Settle test, sources, always-the-user's kinds | settled design § 1; D58; docs ahead (forms skill) |
+| `research` {findings, searches, forked}: all three required, no extra keys, forked non-blank, findings may be empty, searches needs one entry when findings is empty; ids are free strings; joins the fingerprint only when sent | settled design § 2; docs ahead |
+| Research required only when a reviewing route holds the form; look and approves questions exempt; the check wraps the forms service, the question kind keeps the field optional | settled design § 2; coordinator message |
+| `settle` {choice, action, cite}: action required on a finding, refused on a question; no recommend/rationale/recommend_action beside it; refused on a look item, an approves item, and when every question and finding would settle | settled design § 3; relay README |
+| A settled item leaves the shown form; a Decided notice `<item title>: <choice text>` after the worker's notices; D52 holds | settled design § 3; D52; relay README |
+| Worker answers stay index-parallel; settled answer `answered`, `settled_by: "reviewer"`, cite in notes, `override` from the user's notice comment; the settle notice never in `notices`; `answered_by` stays user | settled design § 3; relay README Outcomes |
+| Saved `body` holds each settled answer as the asking call returned it, index-parallel with `args` | relay README § Saved forms |
+| Form send-back: no fail verdict, note required, optional `items` (never a look item), cap 2 per worker row and heading; `rework.items[]` carries `kind` on every entry, a look entry `checklist` and `references`, any other `note`; `send_backs.used` is the form's count | settled design § 3; relay README |
+| Form send-backs counted in a new store file beside the look verdicts, so `look-critic/record.py` reads no new line shape | planner (Decided): the look store's reader is out of this plan |
+| Answers switch covers only answers from the manager's judgement | settled design § 3; manager.md |
+| Domain block source seam with two adapters; research index capped at 16,000 characters, newest reports kept, one pointer line; no `research` program → no block, logged once | settled design § 4; AGENTS.md ahead |
+
+Out of scope: the recall hook (`agent-plugin/scripts/recall/`); the manager check scripts (D47); recording D58/D46 in
+the ledger and the domain's `worker-brief.md`; the page; `review-reminder.ts` (its text already names
+`send_back_round`, and `docs/features/managers/design.md` keeps it verbatim).
+
+## File Structure
+
+Modified:
+
+- `src/plugins/forms/contract.ts` — `QuestionResearch`, `Question.research`, `SettledItem`, `Round.settled`,
+  `AnswerResult.settled_by` / `override`, `RoundRework` item shape, `FORM_SEND_BACKS_FILE` (01)
+- `src/contracts/agent-forms.ts` — `AgentFormSettle`, `AgentFormReviewItem.settle`, `AgentFormType.savedBody` /
+  `shownBody` (01)
+- `src/shared/agent-forms/form-store.ts` — saved review items keep `settle` (01)
+- `src/shared/agent-forms/form-service.ts` — calls the two body hooks (04)
+- `src/plugins/forms/main/round.ts`, `round-type.ts` — settle core (04)
+- `src/plugins/forms/main/kinds/question/question-format.ts` — `research` (05)
+- `src/plugins/forms/main/tool-definitions.ts`, `mcp-wording.ts`, `forms-tools.golden.txt` — schemas and wording (05)
+- `src/plugins/forms/main/review.ts` — `Research:` block, Next line, Settled lines, `reviewsFormsOf` (06)
+- `src/plugins/forms/main/review-tools.ts`, `start.ts` — settle and form send-back; wiring (07)
+- `src/plugins/managers/main/standing-instructions.ts`, `worker-note.ts`, `start.ts` — seam adapter, note block,
+  wiring (02); `hooks.ts` — hook lines (03)
+- `src/contracts/platform.ts`, `src/shared/platform.ts`, `src/shared/program-lookup.ts` — `research` program (02)
+
+New:
+
+- `src/plugins/forms/main/research-required.ts` — the `ask_round` research check as a `FormsService` wrapper, the
+  same shape as `withKnownLayouts` (06)
+- `src/plugins/forms/main/form-send-backs.ts` — the form send-back store, the same shape as `look-verdicts.ts` (07)
+- `src/plugins/managers/main/domain-blocks.ts` — the domain block source seam, the runner moved from
+  `standing-instructions.ts` (02)
+- `src/plugins/managers/main/research-index.ts` — the research index adapter (02)
+
+Shared names (more than one task uses them):
+
+- `QuestionResearch { findings: string[]; searches: string[]; forked: string }` and `Question.research?:
+  QuestionResearch` in `src/plugins/forms/contract.ts`
+- `SettledItem { kind: string; index: number; item: unknown; entry: Record<string, unknown>; notice: number }` and
+  `Round.settled?: readonly SettledItem[]` in `src/plugins/forms/contract.ts`
+- `AgentFormSettle { choice: number; action?: string; cite: string }` and `AgentFormReviewItem.settle?:
+  AgentFormSettle` in `src/contracts/agent-forms.ts`
+- `RoundRework.items: RoundReworkItem[]`, `RoundReworkItem = { kind: string; index: number; title: string;
+  checklist?: string[]; references?: string[]; note?: string }` in `src/plugins/forms/contract.ts`
+- `export function settledRound(kinds: readonly MainItemKind[], round: Round, items: readonly ReviewedItem[]):
+  Round` in `src/plugins/forms/main/round.ts`
+- `reviewsFormsOf(ownerSessionId: string): boolean` on `createReviewHold`'s result in `src/plugins/forms/main/review.ts`
+- `export function withResearchRequired(service: FormsService, kinds: () => readonly MainItemKind[],
+  reviewsFormsOf: (ownerSessionId: string) => boolean): FormsService` in
+  `src/plugins/forms/main/research-required.ts`
+
+Boundary rules: forms names the reviewer, never a manager. Managers code never imports forms main. No code names a
+user's setup (`AGENTS.md` § Boundary). README: no tool, setting, skill or hook is added or renamed, so `README.md`
+does not change.
+
+## Tasks
+
+> `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
+> task document in the same change. The run is done when every box is ticked.
+
+Critical path: 01 → 04 → 07 → 08 → 09
+
+### Wave 1
+- [ ] [Contracts for research, settle and rework](01-contracts.md)
+- [ ] [Domain block seam and the research index](02-domain-blocks.md)
+- [ ] [Manager hook lines](03-manager-hook-lines.md)
+
+### Wave 2
+- [ ] [Settle core in the round logic](04-settle-core.md) — after 01
+- [ ] [Tool surface: research field, schemas, wording](05-tool-surface.md) — after 01
+- [ ] [Review hold: research check and hand-off](06-review-hold.md) — after 01
+
+### Wave 3
+- [ ] [Review tools: settle and form send-back](07-review-tools.md) — after 01, 04, 05, 06
+
+### Wave 4
+- [ ] [Doc re-read](08-doc-re-read.md) — after 02, 03, 07
+- [ ] [Final verification](09-final-verification.md) — after 08
+
+## Names to reconcile
+
+The coordinator's message of 2026-12-05 gave the docs-ahead names; the plan uses them. The names below are the plan's
+own, not in the docs ahead, or a choice inside them:
+
+- `SettledItem` and `Round.settled` (internal; not on the wire).
+- `AgentFormType.savedBody` and `shownBody` (internal hook names).
+- `settle.choice` on a finding whose action has no choices: `0`, as `answer_round` takes it. The relay README writes
+  `"choice": <1-based>`.
+- The settle notice context: `Settled in review: <pick>. Source: <cite>` (task 04).
+- The `Settled:` block of the after-user hand-off (task 06); not in the docs ahead.
+- The `next` sentence on a payload with settled answers (task 05); not in the docs ahead.
+- The hand-off research line writes `findings none` when `findings` is empty (task 06).
+- `form-send-backs.jsonl` (store file name, task 07); the docs ahead name no file for the form count.
+- The research index log line `research index <domain>: <n> reports` (task 02).
+
+## Run log
+
+Review base: <sha, written by wigley:make at preflight>
+
+### Groups
+### Contract changes
+### Rulings
+### Review rounds
+### Test gate
