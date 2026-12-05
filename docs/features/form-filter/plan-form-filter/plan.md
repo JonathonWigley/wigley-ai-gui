@@ -197,7 +197,7 @@ Critical path: 01 → 04 → 07 → 08 → 09
 - [x] [Review tools: settle and form send-back](07-review-tools.md) — after 01, 04, 05, 06
 
 ### Wave 4
-- [ ] [Doc re-read](08-doc-re-read.md) — after 02, 03, 07
+- [x] [Doc re-read](08-doc-re-read.md) — after 02, 03, 07
 - [ ] [Final verification](09-final-verification.md) — after 08
 
 ## Names to reconcile
@@ -232,6 +232,7 @@ Review base: edaf31616
 - 05 · hard · 4c6dc8a9c · diff read: research parse/describe/fingerprint, pass_round settle, send_back_round looks/note/items, rework next lines present; wave 2 tsc clean; golden hand-edited, proved at the test gate · concerns: forms-tools.golden.txt hand-edited, unproven until its test runs; SEND_BACK_ROUND_DESCRIPTION uses look-verdicts MAX_SEND_BACKS for the form cap too
 - 06 · hard · ad7aaf29b · diff read: reviewsFormsOf, withResearchRequired, questionsMissingResearch, Research/Settled blocks, Next line present; compile error fixed on the same rung in e469b8193; wave 2 tsc clean · concerns: wrapper rows needing research in args (reviewed-and-complete, look exempt, approves exempt) owed to 07's start.test.ts; the hand-off cap counts the Settled block
 - 07 · deep · 1ab61556f · diff read: FormSendBacks store, createReviewTools formSendBacks dep, start.ts withResearchRequired wiring present; two TS7023 test errors fixed on the same rung (4387aa707, 5470524af); wave 3 tsc and lint clean · concerns: settleOf strict vs form-store settleFrom lenient, integer>=0 check written twice; every-item settle check assumes no app repeat question on held forms; FIRST_ROUND_ARGS fixture now carries research everywhere; selftest route would be refused for want of research if ever held
+- 08 · standard · ff52d1c16 · diff read: 11 facts fixed, each against its code; done-when greps list both AGENTS.md files and the README research line · concerns: doc lines added past the 120-column wrap in manager.md, relay README, design.md
 ### Contract changes
 - answersHandOffText: (hand: HandOff & { parts; note }) → (kinds: readonly MainItemKind[], hand: HandOff & { parts; body: FormBody }) · why: Settled lines need each item's kind and the notice comments · consumers: none outside review.ts · group 06
 - round.ts adds exports sentItemIndex(round, kindId, shown): number and ownNoticesOf(round): readonly unknown[] beside the planned ones · why: round-type.ts reuses them · consumers: 07 may reuse · group 04

@@ -1,6 +1,6 @@
 # 08 — Doc re-read
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · doc-only: prose checked against committed code
 Wave: 4 · Depends on: 02 (its research index and seam are named in AGENTS.md and design.md), 03 (manager.md quotes its switch lines), 07 (the docs describe the finished review tools)
@@ -38,3 +38,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit ff52d1c16 · proof: diff read: 11 facts fixed, each against its code; done-when greps list both AGENTS.md files and the README research line · concerns: doc lines added past the 120-column wrap in manager.md, relay README, design.md
