@@ -24,7 +24,7 @@ Files (app):
 - modify `docs/keymap.md` (the `b` row of the Leader groups table)
 - modify `README.md` (skills table row, managers plugin row)
 - modify `CHANGELOG.md` (`## Unreleased`)
-- modify `AGENTS.md` (§ Running and testing: the managers self-test line names the hand-off picker)
+- modify `AGENTS.md` (§ Running and testing: the managers self-test line names the hand-off picker; the chat-contract paragraph's list of chat exports to managers, near line 616)
 
 Consumes: nothing from another task. Existing members: `chat.launch(LaunchRequest)`, `chat.close(sessionId, 'user')`,
 `chat.profileOf(sessionId)`, `sessions.setTitle(sessionId, 'user', title)`, `coreAgentHarnessesSlot`
@@ -58,6 +58,9 @@ Decisions:
   (the caller's own values are replaced); keeps `managers[fromId]`, now with no worker, so the later close untags it
   with `workers: 0`; `released: null`. Refusals: `'self'` when the two ids are equal, `'not-a-manager'` when either
   is no manager. `'same'` when nothing would change. Leaves its input unchanged.
+- **`same` still closes and retitles (Decided).** A manager with no workers whose switch and rules equal the
+  caller's is still a real handoff, so `same` skips only the commit (step 3) and the link notes (step 6); steps 4,
+  5 and 7 run, and the reply line reads `moved 0 workers ()`.
 - **Order inside one change-queue step** (the run waits on the queue as `queued` does, as an async step through
   `changes.run`):
   1. Refuse, in this order, each with `throw new Error(text)` and a log line, changing nothing:
@@ -72,21 +75,34 @@ Decisions:
   4. `await chat.close(from, 'user')`. The managers `closed` handler queues behind this step and finds `from` with no
      worker: it untags `from`, emits `released` with `workers: 0` (the page toasts nothing for 0), and queues its retro
      through auto-retro's user-close rule.
-  5. `sessions.setTitle(caller, 'user', arg.title === '' ? fromTitle : arg.title)`.
+  5. `sessions.setTitle(caller, 'user', arg.title === '' ? fromTitle : arg.title)`, then read the caller's title
+     back with `titleOf`.
   6. `linkNotes.changed(stateBeforeStep3, stateAfterStep3, null)`, so a running worker's note names the final title.
   7. Log the reply line.
+
+  When `setTitle` throws, or the title read back in step 5 is not the wanted one (`setTitle` of a session that is not
+  connected is logged and ignored), step 6 still runs, the reply line is not logged, and the command logs and rejects
+  with `managers.takeOver: setting the title of row <caller id> to "<title>" failed: <reason, or 'title unchanged'>`.
+  No rollback (Decided): the close already ran, so the links stay with the caller, where they belong. The successor
+  retries the title with the existing `sessions.renameSession` command through `run_command`; the skill's check
+  through `read_state` `sessions.rows` finds the wrong title.
 
   A `chat.close` that rejects still runs step 6, sets no title, and rejects with
   `managers.takeOver: closing row <id> failed: <reason>`: the workers stay with the caller, which is where they belong.
   Nothing in this step may await anything that waits on the managers change queue.
 - **No title length check.** `sessions.setTitle` checks none and managers reads no `sessions` setting. The title is
   `from`'s, which already fit, or one the user gave through the skill.
+- **What the plugin's docs name.** The manifest comment names chat's `close` for the takeover (beside the existing
+  launch, close and clear events), chat's `launch` and `profileOf` for the hand-off, sessions' `setTitle`, and the
+  page's read of `coreAgentHarnessesSlot`. `AGENTS.md`'s chat-contract paragraph (near line 616) lists the chat
+  exports each plugin uses: its managers list gains `launch`, `close` and `profileOf`, each it does not name yet.
 - **`takeOver` is not `risky`.** It acts only between two real manager rows, it is the successor's own takeover
   step, and a risky command is refused for a headless caller.
 - **`handOff` flow.** Page command, acting on the run's target, else the caller, else the row in focus (`rowOf`).
   The page refuses a row that is no manager in `managers.state` with the toast `<title> is not a manager`. Else it
   opens the picker titled `Hand off "<title>" to` with `handOffChoices(harnesses, ownProfile)`, where `ownProfile`
-  is `chatSessionSlot`'s `profile` for the row (null when absent). A pick runs
+  is `chatSessionSlot`'s `profile` for the row (null when absent). When `handOffChoices` returns `[]` (no listed
+  harness), the page toasts `No profile to hand off to` and opens no picker. A pick runs
   `api.channel.invoke('handOff', rowId, choice.profile)` through `invoked` (refusal toasted).
 - **`handOffChoices`**: every profile of every harness in `coreAgentHarnessesSlot` whose info has no `unlisted`,
   in slot order, then profile order; the own profile first with label `<profile> · restart here`, every other with
@@ -137,13 +153,15 @@ Tests:
   - `takeOver_NewTitle_SetsIt` — title `Personal Harness` reaches setTitle and the reply line.
   - `takeOver_Refused` (it.each over the five refusals and their exact texts) — no commit, close, title or notes call.
   - `takeOver_CloseFails_NotesWorkersAndRejects` — close rejects `gone`; notes still sent; no setTitle; rejects `managers.takeOver: closing row m1 failed: gone`.
+  - `takeOver_TitleNotSet_NotesWorkersAndRejects` (it.each: setTitle throws `gone`; setTitle leaves the title unchanged) — commit and close called; notes still sent; no reply line; rejects `managers.takeOver: setting the title of row m2 to "Work Harness" failed: gone` / `…: title unchanged`.
+  - `takeOver_NothingToMove_StillClosesAndRetitles` — `from` with no workers and the caller's switch and rules: no commit, no notes call; close(m1, user) and setTitle(m2, user, `Work Harness`) called; reply line `moved 0 workers ()`.
   - `takeoverPrompt_IsThePinnedText` — `takeoverPrompt({ title: 'Work Harness', rowId: 'r1', hostSessionId: 'h1', profile: 'work' })` equals `Take over as manager from "Work Harness" (row r1, session h1, profile work). Run the auri:manager-handoff skill, § Taking over.`
 - `start.test.ts`:
   - `takeOver_RunsFromTheManagersCommands` — beside `forwardFormApproval_RunsFromTheManagersCommands`: the part's `commands.takeOver` publishes the moved links, calls chat's `close('m1','user')` and sessions' `setTitle('m2','user','Docs')`; emitting `chat.sessionClosed` for `m1` then emits `released` with `workers: 0`.
   - `handOff_LaunchesAManagerOnTheProfile` — invoke `handOff('m','personal')`: `chat.launch` gets `projectDir` of `m`, `profile: 'personal'`, `role: 'manager'`, the prompt, and no `startedBy`; resolves the launched id.
-  - `handOff_Refused` (it.each: no manager → `<title> is not a manager`; no host session id → `<title> has no session yet`) — no launch.
-- `hand-off.test.ts` `handOffChoices_OwnProfileFirst` (it.each): own `work` among `work`,`personal` → `work · restart here`, `personal`; own null → listed order, no restart label; an `unlisted` harness's profiles left out; own profile in an unlisted harness → no restart choice.
-- `page/start.test.ts` `handOff_PickInvokesMainWithTheProfile` — run on a manager row opens the picker titled `Hand off "Docs" to`; choosing row 1 invokes `handOff(row, 'personal')`; on a non-manager row it toasts `<title> is not a manager` and opens no picker.
+  - `handOff_Refused` (it.each: demo row and unknown row → `refuseDemoOrUnknownRow`'s texts; no manager → `<title> is not a manager`; no host session id → `<title> has no session yet`; a connected row chat does not own → `<title> has no chat session`) — no launch.
+- `hand-off.test.ts` `handOffChoices_OwnProfileFirst` (it.each): own `work` among `work`,`personal` → `work · restart here`, `personal`; own null → listed order, no restart label; an `unlisted` harness's profiles left out; own profile in an unlisted harness → no restart choice; no harness at all → `[]`.
+- `page/start.test.ts` `handOff_PickInvokesMainWithTheProfile` — run on a manager row opens the picker titled `Hand off "Docs" to`; choosing row 1 invokes `handOff(row, 'personal')`; on a non-manager row it toasts `<title> is not a manager` and opens no picker; with no listed harness it toasts `No profile to hand off to` and opens no picker.
 - Self-test group `hand off picker` in `selftest-script.ts`, placed right after `tag and attach`, `why`: `Space b o on a manager opens the profile picker, its own profile first; Escape closes it and launches nothing.` Steps: step to the boss row (`stepToSessionRow('<A-S-o>', \`[sessions] activated ${BOSS_FOLDER}\`, STEP_TO_ROW_PRESSES_MAX)`); keys `[' ', 'b', 'o']` expect `[managers] picker shown: Hand off "managers self-test boss" to`, screenshot `hand-off-picker`; `Escape`; step back to the worker row with `[sessions] activated ${WORKER_FOLDER}` so `fold, answers and untag` starts where it did.
 
 Done when: `npm test` passes the tests above; `npm run lint` passes (changelog, boundary, readme coverage); `npm run selftest -- --plugin managers` passes; `takeOver` and `handOff` are in the manifest.

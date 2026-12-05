@@ -53,6 +53,12 @@ Decisions:
   `decisions.jsonl`), and `ensure` in the `rows.on` listener and after the load commits, so a renamed manager gets
   its block without waiting for a file change. Nothing pushes text to a running session: a process start reads the
   last good text.
+- **Run budget (Decided).** The watch's `changed` fires after every `intake show` read, so any intake write by any
+  manager re-runs `decision show` once per real manager's domain. That is the trigger and the only gate: one run
+  plus at most one rerun per domain, each with the 30 s timeout. No debounce is added.
+- **Rename before a snapshot.** A retitle (the takeover's `setTitle`) fires `rows.on`; when the last initiatives
+  snapshot does not yet hold the row's ledger, `ensure` gets no domain for it, and the next `changed` callback reads
+  it. The cost is a later first read, never a lost one, and the successor has the `handoff` brief meanwhile.
 - **Log line for the live check.** Each read whose block differs from the last logs
   `standing instructions <domain>: <n> records`, `<n>` being the block's line count less the heading (0 for null).
   Task 07 reads it.
@@ -80,6 +86,7 @@ Tests:
   - `refresh_LogsTheRecordCountOnChange` — two lines → `standing instructions harness: 2 records`, once; the same output again logs nothing.
 - `initiatives-watch.test.ts`: `ledgerByRow` rows added to the `initiativesByRow` table's cases (title match, second row with the same title → null, no match → null, non-manager row → no key); the existing `initiativesByRow` cases stay green.
 - `start.test.ts` `managerRules_AppendTheStandingInstructions` (it.each): domain with records → rules, blank line, block; domain with none → rules alone; unreadable `manager.md` → block alone; worker row → no block. The fake processes answer `decision show harness --kind process --brief`.
+- `start.test.ts` `ensure_RunsAfterRename` — with a snapshot holding ledger `harness`, renaming a manager row to `Work Harness` runs `decision show harness --kind process --brief` once.
 
 Done when: `npm test` passes the tests above; `npm run lint` passes; the manifest comment names the `decision show` run beside the `intake` runs.
 Commit: one commit for the group.

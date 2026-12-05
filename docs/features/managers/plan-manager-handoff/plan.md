@@ -160,8 +160,9 @@ Shared contracts (every task uses these names exactly):
   record of the domain as overlapping (on top of the key-parent, scope and anchor rule), so it
   refuses until the writer answers each with `--coexists`, `--flag` or `--supersedes`. A `process`
   record's `--brief` line carries its `why` after the decision and ` (until <text>)` when set.
-- `decision rebind <domain> --manager "<title>"` — rewrites `manager_session` in `domain.json` and
-  the domain's row in `domains/README.md`'s Domains table; commits and pushes like every write.
+- `decision rebind <domain> --manager "<title>"` — rewrites only the `manager_session` value in
+  `domain.json`, in place, and commits that file alone; it pushes like every write. The domains
+  README holds no manager title: `decision domains` lists them (one truth).
 - `intake add <ledger> --route duty [--due <time>] [--when <text>]` — a duty needs at least one of
   the two; `--due` takes the same forms as `--received`. `intake update … --due <time> | --when
   <text>` changes them. JSON item fields `due` (UTC time or null) and `when` (text or null).
@@ -231,7 +232,7 @@ Review base: <sha, written by wigley:make at preflight>
 ### Groups
 
 - Docs written ahead (plan time, not pushed): ai `manager-handoff` `1e38e7084`, `8be2628e0`,
-  `58bdce8c6`; app `manager-handoff` `20fcdcff7`.
+  `58bdce8c6`, `882def504`, `f6212eabe`; app `manager-handoff` `20fcdcff7`, `78ff127a4`.
 
 ### Contract changes
 ### Rulings
