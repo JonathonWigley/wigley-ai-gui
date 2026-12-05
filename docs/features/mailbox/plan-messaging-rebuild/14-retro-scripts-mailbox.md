@@ -1,6 +1,6 @@
 # 14 — Retro transcript reading and the manager checks read the mailbox
 
-Status: not started
+Status: done
 Type: Task
 Rung: deep · crosses two data formats another repo writes: the mailbox store's day files and the chat transport's envelope text in Claude Code transcripts
 Wave: 3 · Depends on: 04, 05 (its receipt fixtures follow the receipts 05's delivery writes)
@@ -225,3 +225,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit 8bd4c15a8 · proof: diff read; py_compile of every changed file; after the rebase onto ai main the retro suite runs 388 OK, 1 skipped · concerns: test_manager_facts_real pins chatroom-era figures and skips until a mailbox messages folder exists (needs re-pinning); task doc claimed chatroom code in sources.py that main never had; mail_msg sets toTitles to row ids; one over-120 line in manager_fakes.sources

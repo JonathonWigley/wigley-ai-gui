@@ -1,6 +1,6 @@
 # 18 — The retro digest's Messages section from the request file
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · follows the digest's own `_chatroom_section` pattern in `digest.py` and adds nothing another task consumes
 Wave: 4 · Depends on: 13, 14

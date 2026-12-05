@@ -234,7 +234,7 @@ Critical path: 04 → 05 → 06 → 10 → 09 → 12 → 16 → 17
 - [x] [Form hand-offs through the mailbox](07-forms-through-mailbox.md) — after 04, 05
 - [x] [Build results through the mailbox](08-builds-through-mailbox.md) — after 04, 05
 - [x] [Auto-retro reads the mailbox](13-auto-retro-mailbox.md) — after 04, 05
-- [ ] [Retro scripts read the mailbox](14-retro-scripts-mailbox.md) — after 04, 05
+- [x] [Retro scripts read the mailbox](14-retro-scripts-mailbox.md) — after 04, 05
 
 ### Wave 4
 - [ ] [Board tools, hook handlers and claim conflicts](19-board-tools-hooks.md) — after 03, 05, 20
@@ -269,11 +269,13 @@ Review base: 6ba6c1edb (was c49b792d1 before the second 2026-12-05 rebase, onto 
 - 08 · hard · e3707bfd4 · diff read; wave 3 typecheck and lint pass after d34d3aa65 (fixes) and 86e2e0d49 (oxfmt) · concerns: key is null for a set run with no session; did not reuse fakeMailbox; one test assumes the clock at 0
 - 03 · hard · 0774524e3 · diff read; wave 3 typecheck and lint pass after d34d3aa65 (fixes) and 86e2e0d49 (oxfmt) · concerns: touches keyed per root while 19 resolves the root from the hook cwd (wrong root for another clone or worktree; carried to 19); claims cached at refresh; start.test mocks ./claims; some doc comments run past one line
 - 06 · deep · 3cf1fcab6 · diff read; wave 3 typecheck and lint pass after d34d3aa65 (fixes) and 86e2e0d49 (oxfmt) · concerns: AGENTS.md ~711 (a running manager gets…) now untrue, left for 16; start-level tests of the process-end forget wiring went with the owed state; a next-turn link or role note may arrive twice if the worker's process restarts before its next turn (task 17 live check); forward-approval.ts still uses chat.sendIntoTurn; page/start.ts header comment wraps mid-sentence
+- 14 · deep · 8bd4c15a8 · diff read; py_compile of every changed file; after the rebase onto ai main the retro suite runs 388 OK, 1 skipped · concerns: test_manager_facts_real pins chatroom-era figures and skips until a mailbox messages folder exists (needs re-pinning); task doc claimed chatroom code in sources.py that main never had; mail_msg sets toTitles to row ids; one over-120 line in manager_fakes.sources
 ### Contract changes
 - createMailboxService: returns MailboxService → MailboxCore (MailboxService plus writeReceipt, restore, openDeadlines, owedDays) · why: start.ts wires receipts, restart rebuild, app events and retention through them · consumers: 20 (takes MailboxService, unaffected) · group 05
 - 20: MailboxToolsDeps takes mailbox(rowId): Promise<MailboxService>, project and toolCaller; consumers 19, 21
 - 07: FakeMailboxSends.answer returns Promise<SendResult>
 - 06: ManagersStore load/save take plain ManagersState; managers.notifications slot and chat send-prefix use gone from managers
+- 14: transcript.mail_prompt/Mail/mail_text replace peer_message; Sources.rooms → mail + receipts; manager_fakes gains mail_entry, mail_msg, receipt; consumers 18
 ### Rulings
 - ai repo review base f0f098447 (messaging-rebuild rebased onto ai main 814beaadb at preflight; ai main = origin/main) — the plan's ai-side tasks diff against it — none · main agent
 - 01: the two named chat-sessions tests are rows in the existing owning tests, not new its — one test per rule — none · worker · group 01
@@ -292,5 +294,7 @@ Review base: 6ba6c1edb (was c49b792d1 before the second 2026-12-05 rebase, onto 
 - 06 adds send-event.ts (not in Files) in place of send-into-turn-or-send.ts · group 06
 - 06 keeps ended in managers.json; the stop-report repeat key includes needsManager; a failed link or role send is logged, not retried · group 06
 - Second rebase onto auri 1.50.0 (follow-up timing rules): manager.md Follow-ups keeps main's timing text with the branch's result-message/worker-stopped wording; CHANGELOG Unreleased sits above 1.50.0. Commits now: 01 4dc084c70, 02 908101969, 04 2d0c9273c+a40df7949+6585e2d23, 11 1cf3114cd, 05 5d7ca6d67+908819cd4, 20 1f0f9bff1, 07 4acd314a0, 13 aa4c6dadb, 08 2f6e02639, 03 6fa3b48da, 06 0b4a15a36, wave-3 fixes 7ec558848 + 48c3315ed
+- 14: any send_message clears M27's awaiting rows (the rules-message row passes with total 0); M12 counts block appearances; render.NOTE_CHARS = 32000 (the mailbox body cap) · group 14
+- ai rebase onto main (34 commits): M29's new route-to-worker/follow-up credit merged in mailbox terms; delegation tests keep both sides · group 14
 ### Review rounds
 ### Test gate
