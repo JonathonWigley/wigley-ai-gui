@@ -194,7 +194,7 @@ Critical path: 01 → 04 → 07 → 08 → 09
 - [x] [Review hold: research check and hand-off](06-review-hold.md) — after 01
 
 ### Wave 3
-- [ ] [Review tools: settle and form send-back](07-review-tools.md) — after 01, 04, 05, 06
+- [x] [Review tools: settle and form send-back](07-review-tools.md) — after 01, 04, 05, 06
 
 ### Wave 4
 - [ ] [Doc re-read](08-doc-re-read.md) — after 02, 03, 07
@@ -231,9 +231,12 @@ Review base: edaf31616
 - 04 · deep · 6e5141b9c · diff read: settledRound, savedBodyOf, shownBodyOf, round-type hooks and form-service saved-body reads present; wave 2 tsc clean · concerns: a held, settled form reopened after an app restart then held again may have its draft mapped sent→shown twice in presentHeld (untested); draft and notShown payloads of a settled round carry settled answers as answered
 - 05 · hard · 4c6dc8a9c · diff read: research parse/describe/fingerprint, pass_round settle, send_back_round looks/note/items, rework next lines present; wave 2 tsc clean; golden hand-edited, proved at the test gate · concerns: forms-tools.golden.txt hand-edited, unproven until its test runs; SEND_BACK_ROUND_DESCRIPTION uses look-verdicts MAX_SEND_BACKS for the form cap too
 - 06 · hard · ad7aaf29b · diff read: reviewsFormsOf, withResearchRequired, questionsMissingResearch, Research/Settled blocks, Next line present; compile error fixed on the same rung in e469b8193; wave 2 tsc clean · concerns: wrapper rows needing research in args (reviewed-and-complete, look exempt, approves exempt) owed to 07's start.test.ts; the hand-off cap counts the Settled block
+- 07 · deep · 1ab61556f · diff read: FormSendBacks store, createReviewTools formSendBacks dep, start.ts withResearchRequired wiring present; two TS7023 test errors fixed on the same rung (4387aa707, 5470524af); wave 3 tsc and lint clean · concerns: settleOf strict vs form-store settleFrom lenient, integer>=0 check written twice; every-item settle check assumes no app repeat question on held forms; FIRST_ROUND_ARGS fixture now carries research everywhere; selftest route would be refused for want of research if ever held
 ### Contract changes
 - answersHandOffText: (hand: HandOff & { parts; note }) → (kinds: readonly MainItemKind[], hand: HandOff & { parts; body: FormBody }) · why: Settled lines need each item's kind and the notice comments · consumers: none outside review.ts · group 06
 - round.ts adds exports sentItemIndex(round, kindId, shown): number and ownNoticesOf(round): readonly unknown[] beside the planned ones · why: round-type.ts reuses them · consumers: 07 may reuse · group 04
+- round.ts itemTitleOf(kind, item, index) exported (was private) · why: form send-back rework items carry the item title · consumers: 07 · group 07
+- look-verdicts.ts parsedObject(line) exported (was private) · why: form-send-backs.ts reads the same JSON-lines shape · consumers: form-send-backs.ts · group 07
 ### Rulings
 - form-store settle rows ride an items column on reviewed_RecordsTheLastReviewAndReadsItBack — one table, not a new test — table reshape if wrong · group 01 · group 01
 - settle choice checked by a local isSettleChoice (integer >= 0), since json.ts isIndex needs >= 1 — a duplicate helper if a shared one appears · group 01 · group 01
@@ -247,5 +250,8 @@ Review base: edaf31616
 - hasSettledAnswer scans every kind's results for settled_by — kind-agnostic wording · group 05 · group 05
 - unregistered settled kind throws; the after-user hold's catch logs and releases · group 06 · group 06
 - Settled line cite is entry.notes without pickText's (notes) suffix · group 06 · group 06
+- form send-back cap reuses look-verdicts MAX_SEND_BACKS — caps cannot be tuned apart · group 07 · group 07
+- send_back_round items checks run kind → look → blank note, after trimmedCallouts — a doubly bad entry gets a different refusal · group 07 · group 07
+- look send-back rework items take kind from look.kind.spec.id · group 07 · group 07
 ### Review rounds
 ### Test gate

@@ -1,6 +1,6 @@
 # 08 — Doc re-read
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · doc-only: prose checked against committed code
 Wave: 4 · Depends on: 02 (its research index and seam are named in AGENTS.md and design.md), 03 (manager.md quotes its switch lines), 07 (the docs describe the finished review tools)

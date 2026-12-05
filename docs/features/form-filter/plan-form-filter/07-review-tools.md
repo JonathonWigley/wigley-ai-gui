@@ -1,6 +1,6 @@
 # 07 — Review tools: settle and form send-back
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · adds a saved store and its async count read across a held form's lifecycle, and the end-to-end settle path
 Wave: 3 · Depends on: 01, 04, 05 (the research parse its routed fixtures need), 06 (withResearchRequired and reviewsFormsOf, wired in start.ts)
@@ -117,3 +117,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit 1ab61556f · proof: diff read: FormSendBacks store, createReviewTools formSendBacks dep, start.ts withResearchRequired wiring present; two TS7023 test errors fixed on the same rung (4387aa707, 5470524af); wave 3 tsc and lint clean · concerns: settleOf strict vs form-store settleFrom lenient, integer>=0 check written twice; every-item settle check assumes no app repeat question on held forms; FIRST_ROUND_ARGS fixture now carries research everywhere; selftest route would be refused for want of research if ever held
