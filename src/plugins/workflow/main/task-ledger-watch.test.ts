@@ -12,6 +12,7 @@ const LEDGER_PATH = '/state/sessions/s1.jsonl';
 const PATH_ARGS = ['task', 'path', '--session', 's1'];
 const SHOW_ARGS = ['task', 'show', '--session', 's1', '--json'];
 const UPDATED = '2026-12-02T10:00:00Z';
+const LATER = '2026-12-02T10:05:00Z';
 const PATH_SHOWN = { code: 0, stdout: `${LEDGER_PATH}\n`, stderr: '' };
 const PATH_REFUSED = { code: 2, stdout: '', stderr: 'intake: no state\n' };
 
@@ -33,7 +34,12 @@ function shown(tasks: readonly object[]) {
       version: 1,
       ledger: 's1',
       kind: 'session',
-      items: tasks.map((task) => ({ ...task, updated: UPDATED, run: 'R1' })),
+      items: tasks.map((task) => ({
+        updated: UPDATED,
+        added: UPDATED,
+        run: 'R1',
+        ...task,
+      })),
     }),
     stderr: '',
   };
@@ -57,6 +63,7 @@ function startWatch() {
   const pending = new Map<number, () => void>();
   let nextHandle = 1;
   let ledger: readonly ChecklistItem[] | null = null;
+  let carrySince: number | null = null;
   const folds: {
     sessionId: string;
     items: readonly ChecklistItem[];
@@ -100,6 +107,7 @@ function startWatch() {
     },
     log: (line) => logs.push(line),
     taskLedgerOf: () => ledger,
+    carrySinceOf: () => carrySince,
     fold: (sessionId, items, live) => {
       folds.push({ sessionId, items, live });
       ledger = items;
@@ -116,6 +124,10 @@ function startWatch() {
     },
     setPath: (next: typeof PATH_SHOWN) => {
       path = next;
+    },
+    // The flow's unwritten switch carrying since `next`; null for none.
+    setCarrySince: (next: number | null) => {
+      carrySince = next;
     },
     // Makes the next `count` folder watches throw.
     failWatches: (count: number) => {
@@ -334,13 +346,25 @@ describe('createTaskLedgerWatch', () => {
   });
 
   // Breaks: a read that folds (the app's own run write counted as the
-  // agent's list), reads an unwatched session, or hides a failed read.
+  // agent's list), leaves out a dropped task's change or a task an unwritten
+  // switch would not carry, reads an unwatched session, or hides a failed read.
   it.each([
     {
       case: 'a watched session',
       watched: true,
+      carrySince: null,
+      show: shown([T3_PENDING, { ...T4_DROPPED, updated: LATER }]),
+      read: { items: [ITEMS[2]], lastUpdated: Date.parse(LATER) },
+      showRuns: 2,
+      logs: 0,
+      readable: true,
+    },
+    {
+      case: 'an unwritten switch carrying since after every add',
+      watched: true,
+      carrySince: Date.parse(LATER),
       show: shown([T3_PENDING]),
-      items: [ITEMS[2]],
+      read: { items: [ITEMS[2]], lastUpdated: Date.parse(UPDATED) },
       showRuns: 2,
       logs: 0,
       readable: true,
@@ -348,8 +372,9 @@ describe('createTaskLedgerWatch', () => {
     {
       case: 'a session not watched',
       watched: false,
+      carrySince: null,
       show: shown([T3_PENDING]),
-      items: null,
+      read: null,
       showRuns: 0,
       logs: 0,
       readable: true,
@@ -357,28 +382,59 @@ describe('createTaskLedgerWatch', () => {
     {
       case: 'intake exits non-zero',
       watched: true,
+      carrySince: null,
       show: { code: 2, stdout: '', stderr: 'intake: refused\n' },
-      items: null,
+      read: null,
       showRuns: 2,
       logs: 1,
       readable: false,
     },
   ])(
     'Read_$case',
-    async ({ watched, show, items, showRuns, logs, readable }) => {
+    async ({ watched, carrySince, show, read, showRuns, logs, readable }) => {
       const fake = startWatch();
       if (watched) {
         fake.watch.watch('s1');
         await settled();
       }
       const foldsBefore = [...fake.folds];
+      fake.setCarrySince(carrySince);
       fake.setShow(show);
 
-      expect(await fake.watch.read('s1')).toEqual(items);
+      expect(await fake.watch.read('s1')).toEqual(read);
       expect(fake.folds).toEqual(foldsBefore);
       expect(fake.showRuns()).toBe(showRuns);
       expect(fake.logs).toHaveLength(logs);
       expect(fake.watch.readable('s1')).toBe(readable);
+    },
+  );
+
+  // Breaks: a failed run write that lets intake's earlier run, done items
+  // included, fold back as the current one.
+  it.each([
+    { name: 'no unwritten switch', carrySince: null, items: ITEMS },
+    {
+      name: 'a switch carrying since the later adds',
+      carrySince: Date.parse(LATER) + 500,
+      items: [ITEMS[1], ITEMS[2]],
+    },
+  ])(
+    'FoldedRead_KeepsTheTasksAnUnwrittenSwitchCarries ($name)',
+    async ({ carrySince, items }) => {
+      const fake = startWatch();
+      fake.setCarrySince(carrySince);
+      fake.setShow(
+        shown([
+          T1_DONE,
+          { ...T2_RUNNING, added: LATER },
+          { ...T3_PENDING, added: LATER },
+        ]),
+      );
+
+      fake.watch.watch('s1');
+      await settled();
+
+      expect(fake.folds).toEqual([{ sessionId: 's1', items, live: false }]);
     },
   );
 

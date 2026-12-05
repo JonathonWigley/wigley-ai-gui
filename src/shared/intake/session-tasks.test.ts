@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  carriedSince,
   parseSessionTasks,
   readSessionTasks,
+  type SessionTask,
   sessionLedgerPath,
   startRun,
   type IntakeRun,
@@ -13,6 +15,7 @@ const FIRST = {
   state: 'done',
   note: 'read twice',
   updated: '2026-12-02T10:00:00Z',
+  added: '2026-12-02T09:00:00Z',
   run: null,
 };
 const SECOND = {
@@ -21,6 +24,7 @@ const SECOND = {
   state: 'in progress',
   note: null,
   updated: '2026-12-02T10:05:00Z',
+  added: '2026-12-02T09:30:00Z',
   run: 'R2',
 };
 
@@ -71,11 +75,6 @@ describe('parseSessionTasks', () => {
       tasks: [FIRST, SECOND],
     },
     { name: 'an empty ledger', json: showJson([]), tasks: [] },
-    {
-      name: 'an item with no run (an older intake)',
-      json: withoutField('run'),
-      tasks: [{ ...SECOND, run: null }],
-    },
   ])('reads $name in order with their notes', ({ json, tasks }) => {
     expect(parseSessionTasks(json, 'row-7')).toEqual(tasks);
   });
@@ -114,12 +113,28 @@ describe('parseSessionTasks', () => {
       json: withoutField('updated'),
       field: 'items[0].updated',
     },
+    {
+      name: 'an updated that is no time',
+      json: withItem({ updated: 'today' }),
+      field: 'items[1].updated',
+    },
+    {
+      name: 'added missing',
+      json: withoutField('added'),
+      field: 'items[0].added',
+    },
+    {
+      name: 'an added that is no time',
+      json: withItem({ added: 'today' }),
+      field: 'items[1].added',
+    },
     { name: 'an empty id', json: withItem({ id: '' }), field: 'items[1].id' },
     {
       name: 'a numeric run',
       json: withItem({ run: 3 }),
       field: 'items[1].run',
     },
+    { name: 'run missing', json: withoutField('run'), field: 'items[0].run' },
   ])('throws naming the field on $name', ({ json, field }) => {
     expect(() => parseSessionTasks(json, 'row-7')).toThrow(field);
   });
@@ -175,6 +190,36 @@ describe('startRun', () => {
         '1970-01-01T00:16:41Z',
       ],
     ]);
+  });
+});
+
+describe('carriedSince', () => {
+  // Breaks: a carry time not floored to the second, as intake floors it, or
+  // the comparison flipped.
+  it.each([
+    {
+      name: 'added in the carry second',
+      added: '1970-01-01T00:16:41Z',
+      carried: true,
+    },
+    { name: 'added later', added: '1970-01-01T00:16:45Z', carried: true },
+    {
+      name: 'added the second before',
+      added: '1970-01-01T00:16:40Z',
+      carried: false,
+    },
+  ])('carriedSince_FloorsTheCarryTime_$name', ({ added, carried }) => {
+    const task: SessionTask = {
+      id: 'T1',
+      text: 'a',
+      state: 'done',
+      note: null,
+      updated: '1970-01-01T00:17:00Z',
+      added,
+      run: 'R1',
+    };
+
+    expect(carriedSince(task, 1_001_500)).toBe(carried);
   });
 });
 

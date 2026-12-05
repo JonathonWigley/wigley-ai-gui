@@ -618,8 +618,13 @@ export interface WorkflowChannel extends ChannelShape {
 
 export interface WorkflowMainExports {
   addWorkflow(workflow: MainWorkflow): Disposable;
-  // The load of flows.json settled.
+  // The load of flows.json, the first declared workflows and every hold taken
+  // before that load settled.
   ready: Promise<void>;
+  // Folds no chat or sessions event until `until` settles, a rejection
+  // included: a base setter passes the promise of its first bases at its
+  // start. A hold taken once `ready` settled holds nothing.
+  holdFoldsUntil(until: Promise<unknown>): void;
   signal(
     sessionId: string,
     signal: WorkflowSignal,

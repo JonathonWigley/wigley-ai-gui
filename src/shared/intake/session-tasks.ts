@@ -13,7 +13,9 @@ export interface SessionTask {
   text: string;
   state: (typeof SESSION_TASK_STATES)[number];
   note: string | null;
+  // UTC ISO times, whole seconds: the task's last change and its `add`.
   updated: string;
+  added: string;
   // The run the task belongs to (`R<n>`); null before the ledger's first run.
   run: string | null;
 }
@@ -112,9 +114,20 @@ export async function startRun(
   ]);
 }
 
-// `YYYY-MM-DDTHH:MM:SSZ`: the ledger's `at` times have whole seconds.
+// Whether a run started with `carrySince` carries `task`, as `intake task run`
+// decides it.
+export function carriedSince(task: SessionTask, carrySince: number): boolean {
+  return Date.parse(task.added) >= wholeSecondOf(carrySince);
+}
+
+// `ms` floored to the second: the ledger's `at` times have whole seconds.
+export function wholeSecondOf(ms: number): number {
+  return Math.floor(ms / 1000) * 1000;
+}
+
+// `YYYY-MM-DDTHH:MM:SSZ`.
 function wholeSecondIso(ms: number): string {
-  return `${new Date(ms).toISOString().slice(0, 19)}Z`;
+  return `${new Date(wholeSecondOf(ms)).toISOString().slice(0, 19)}Z`;
 }
 
 async function runIntake(
@@ -135,8 +148,7 @@ function sessionTaskOf(item: unknown, at: string): SessionTask {
       `intake task show: ${at} is ${jsonKind(item)}, not an object`,
     );
   }
-  // An `intake` from before runs prints no `run`.
-  const { id, text, state, note, updated, run = null } = item;
+  const { id, text, state, note, updated, added, run } = item;
   if (!isNonEmptyString(id)) {
     throw fieldError(at, 'id', id, 'a non-empty string');
   }
@@ -149,17 +161,24 @@ function sessionTaskOf(item: unknown, at: string): SessionTask {
   if (note !== null && typeof note !== 'string') {
     throw fieldError(at, 'note', note, 'a string or null');
   }
-  if (typeof updated !== 'string') {
-    throw fieldError(at, 'updated', updated, 'a string');
+  if (!isLedgerTime(updated)) {
+    throw fieldError(at, 'updated', updated, 'an ISO time');
+  }
+  if (!isLedgerTime(added)) {
+    throw fieldError(at, 'added', added, 'an ISO time');
   }
   if (run !== null && typeof run !== 'string') {
     throw fieldError(at, 'run', run, 'a string or null');
   }
-  return { id, text, state, note, updated, run };
+  return { id, text, state, note, updated, added, run };
 }
 
 function isSessionTaskState(value: unknown): value is SessionTask['state'] {
   return SESSION_TASK_STATES.some((state) => state === value);
+}
+
+function isLedgerTime(value: unknown): value is string {
+  return typeof value === 'string' && !Number.isNaN(Date.parse(value));
 }
 
 function fieldError(

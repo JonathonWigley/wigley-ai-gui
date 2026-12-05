@@ -498,6 +498,7 @@ async function startPart(options: PartOptions = {}) {
             setBase(sessionId: string, base: FlowBase | null) {
               baseCalls.push([sessionId, base]);
             },
+            holdFoldsUntil: () => undefined,
           }) as unknown as WorkflowMainExports,
       ),
       fakeDependency(

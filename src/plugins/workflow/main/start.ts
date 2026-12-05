@@ -35,7 +35,6 @@ import {
   isClaimed,
   MANAGER_DECLARED,
   type MainWorkflow,
-  type RunStart,
   type SessionFlow,
   type SignalOrigin,
   type WorkflowChannel,
@@ -76,6 +75,7 @@ import { createFlowStore } from './flow-store';
 import { createHeadlessLines } from './headless-line';
 import { createRunLog } from './run-log';
 import { createRunMeter } from './run-meter';
+import { createRunWriter } from './run-writer';
 import { sampleLargeSelfTestScript } from './sample-large-selftest-script';
 import { sampleLevelSelfTestScripts } from './sample-selftest-scripts';
 import { SESSION_NOTE } from './session-note';
@@ -106,11 +106,12 @@ type WorkflowApi = MainApi<
 // workflow has a reportable stage, which lists every workflow's stages'
 // `reportedAs` and moves a flow only by its own workflow's, watches each open
 // flow's `intake` task ledger and folds each read that changed it as
-// `tasksChanged`, a live one touching the turn's list, writes each run switch
-// the fold decides to the ledger with `intake task run` and folds the ledger's
-// re-read after it as `runWritten`, retrying a failed write at each turn's
-// start and end and a saved unwritten one when its session opens, hands chat
-// the session note naming `intake task` and the step tool, meters each
+// `tasksChanged`, a live one touching the turn's list, folds only the tasks an
+// unwritten run switch carries, hands each switch the fold decides to the run
+// writer and folds its re-read as `runWritten`, a task changed in the turn
+// touching the turn's list, writes a saved unwritten switch when its session
+// opens, folds no event before every `holdFoldsUntil` taken at start settles,
+// hands chat the session note naming `intake task` and the step tool, meters each
 // session's active time and spend and appends a line to `runs.jsonl` when a
 // fold enters a stage that finishes its workflow, writes each open session's
 // flow to `workflow.flows`, and offers a drive run a step report and a task
@@ -192,11 +193,14 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         );
       },
     );
-    // The flows loaded and the first enabled set registered, so no signal folds
-    // before the declared workflows can claim it.
-    const ready = Promise.all([flowsLoaded, declaredRead]).then(
-      () => undefined,
-    );
+    // Each `holdFoldsUntil` promise.
+    const holds: Promise<unknown>[] = [];
+    // The flows loaded, the first enabled set registered and the holds settled,
+    // so no signal folds before the declared workflows can claim it or before a
+    // manager row has its base.
+    const ready = Promise.all([flowsLoaded, declaredRead])
+      .then(() => Promise.allSettled(holds))
+      .then(() => undefined);
     // Runs `work` once the flows load, unless the part stopped by then;
     // resolves to its result, else to `onceStopped`.
     const whenReady = <T>(work: () => T, onceStopped: T): Promise<T> =>
@@ -280,9 +284,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         logFinishedRun(before, after);
       }
       tellFolded({ sessionId, before, after, signal, origin, whole: true });
-      if (runWriteDue(before, after, signal)) {
-        writeRun(sessionId);
-      }
+      runWriter.folded(sessionId, before, after, signal);
     }
 
     // A replayed event at or before the flow's last save is already in the flow,
@@ -313,20 +315,6 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         whole: false,
       });
     }
-
-    // A switch the fold just decided, or one still unwritten at a turn's start
-    // or end: a failed write retries there, never on every agent event.
-    const runWriteDue = (
-      before: SessionFlow,
-      after: SessionFlow,
-      signal: WorkflowSignal,
-    ) => {
-      const unwritten = after.runStart !== null && !after.runStart.written;
-      const justDecided = after.runStart?.seq !== before.runStart?.seq;
-      const atATurnEdge =
-        signal.type === 'turnStarted' || signal.type === 'turnEnded';
-      return unwritten && (justDecided || atATurnEdge);
-    };
 
     const applyUnclaimedWork = (sessionId: string) => {
       const flow = store.get(sessionId);
@@ -371,7 +359,13 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       lines: headlessLines,
     });
 
-    // Folds a ledger read; a live one touches the turn's list unless a plan is it.
+    // Touches the turn's list unless a plan is it.
+    const touchListOf = (flow: SessionFlow) => {
+      if (!planIsList(flow)) {
+        turnWork.touchList(flow.sessionId);
+      }
+    };
+    // Folds a ledger read; a live one touches the turn's list.
     const foldTaskRead = (
       sessionId: string,
       items: readonly ChecklistItem[],
@@ -382,14 +376,11 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         return;
       }
       apply(sessionId, { type: 'tasksChanged', items, live }, 'observed');
-      if (live && !planIsList(flow)) {
-        turnWork.touchList(sessionId);
+      if (live) {
+        touchListOf(flow);
       }
     };
     const intakeRun = intakeRunOf(services.processes);
-    // The sessions whose run write is in flight, each with the write, from the
-    // `startRun` call until its `runWritten` folds.
-    const runWrites = new Map<string, Promise<void>>();
     const taskLedger = createTaskLedgerWatch({
       run: intakeRun,
       files: services.files,
@@ -397,60 +388,33 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       timers: services.timers,
       log,
       taskLedgerOf: (sessionId) => store.get(sessionId)?.taskLedger ?? null,
-      // A read during a run write may predate it, and the write's own re-read
-      // follows.
+      carrySinceOf: (sessionId) => {
+        const runStart = store.get(sessionId)?.runStart ?? null;
+        return runStart === null || runStart.written
+          ? null
+          : runStart.carrySince;
+      },
       fold: (sessionId, items, live) => {
-        if (!runWrites.has(sessionId)) {
+        if (!runWriter.writing(sessionId)) {
           foldTaskRead(sessionId, items, live);
         }
       },
     });
-
-    // Writes the flow's unwritten run switch, then folds the ledger's re-read
-    // as `runWritten`; a failed write is logged and folds nothing. A switch
-    // decided while it ran is written after it.
-    function writeRun(sessionId: string): void {
-      const runStart = store.get(sessionId)?.runStart ?? null;
-      const isDue = runStart !== null && !runStart.written;
-      if (isStopped || !isDue || runWrites.has(sessionId)) {
-        return;
-      }
-      const write = writeRunNow(sessionId, runStart).finally(() => {
-        runWrites.delete(sessionId);
-        const newer = store.get(sessionId)?.runStart ?? null;
-        if (newer !== null && !newer.written && newer.seq !== runStart.seq) {
-          writeRun(sessionId);
+    const runWriter = createRunWriter({
+      flowOf: (sessionId) => store.get(sessionId),
+      startRun: (sessionId, label, carrySince) =>
+        startRun(intakeRun, sessionId, label, carrySince),
+      read: (sessionId) => taskLedger.read(sessionId),
+      written: (sessionId, seq, items, listChanged) => {
+        apply(sessionId, { type: 'runWritten', seq, items }, 'observed');
+        const flow = store.get(sessionId);
+        if (listChanged && flow !== null) {
+          touchListOf(flow);
         }
-      });
-      runWrites.set(sessionId, write);
-    }
-
-    async function writeRunNow(
-      sessionId: string,
-      runStart: RunStart,
-    ): Promise<void> {
-      const { seq, label, carrySince, decidedAt } = runStart;
-      try {
-        await startRun(intakeRun, sessionId, label, carrySince ?? decidedAt);
-      } catch (error) {
-        log(`task run not written for ${sessionId}: ${errorText(error)}`);
-        return;
-      }
-      const items = await taskLedger.read(sessionId);
-      apply(sessionId, { type: 'runWritten', seq, items }, 'observed');
-    }
-
-    // Resolves once no run write of the session is in flight, a newer one
-    // started after the first included.
-    const runWritesSettled = async (sessionId: string) => {
-      for (
-        let write = runWrites.get(sessionId);
-        write !== undefined;
-        write = runWrites.get(sessionId)
-      ) {
-        await write;
-      }
-    };
+      },
+      log,
+      isStopped: () => isStopped,
+    });
     // Each open flow's ledger watch, by session id.
     const ledgerWatches = new Map<string, Disposable>();
     const closeLedgerWatch = (sessionId: string) => {
@@ -633,7 +597,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         formOpen: (sessionId) => forms.hasOpenForm(sessionId),
         // A check inside a run write reads the new run.
         refreshTasks: async (sessionId) => {
-          await runWritesSettled(sessionId);
+          await runWriter.settled(sessionId);
           await taskLedger.refresh(sessionId);
         },
         tasksReadable: (sessionId) => taskLedger.readable(sessionId),
@@ -658,7 +622,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     ) => {
       const flow = store.open(sessionId, hostSessionId, projectDir);
       ledgerWatches.set(sessionId, taskLedger.watch(sessionId));
-      writeRun(sessionId);
+      runWriter.write(sessionId);
       tellObservers((observer) => observer.opened(flow));
       const base = bases.get(sessionId);
       if (base !== undefined) {
@@ -887,6 +851,9 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         setBase,
         stageFinishes,
         ready,
+        holdFoldsUntil: (until) => {
+          holds.push(until);
+        },
         addWorkflow: (workflow) => consumer.track(addWorkflow(workflow)),
         observe: (observer) => consumer.track(observe(observer)),
         layoutTypes,
