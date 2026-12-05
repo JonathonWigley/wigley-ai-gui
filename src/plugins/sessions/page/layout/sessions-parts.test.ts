@@ -1581,6 +1581,50 @@ describe('sessions parts', () => {
     },
   );
 
+  // Breaks if a brief build misses the rows its fold hides, or a tag's emphasis stops drawing it solid with the
+  // row's edge in its tone, or a plain tag gets either.
+  it('briefRow_HandsTheFoldedRowsAndDrawsAnEmphasisedTag', () => {
+    const store = createPartStore<SessionPart>();
+    const handed: (readonly string[])[] = [];
+    store.add({
+      id: 'cards',
+      build: () => ({}),
+      briefBuild(_parent, _sessionId, { folded }) {
+        handed.push(folded);
+        return {};
+      },
+    });
+    const { parts } = sessionsPartsSetup(store);
+
+    const drawn = parts.row(
+      document.createElement('div'),
+      briefRowInput({
+        activity: null,
+        marked: false,
+        tags: [
+          { text: 'work', tone: 'neutral' },
+          { text: 'Needs you', tone: 'attention', emphasis: 'urgent' },
+        ],
+      }),
+      null,
+      ['w2', 'w1'],
+    );
+
+    const row = asFake(drawn.built.element);
+    expect({
+      handed,
+      tags: findAll(row, 'ui-tag').map(
+        (each) =>
+          `${each.textContent} ${each.classList.contains('session-row-tag--solid')}`,
+      ),
+      edge: row.classList.contains('session-row-edge--attention'),
+    }).toEqual({
+      handed: [['w2', 'w1']],
+      tags: ['work false', 'Needs you true'],
+      edge: true,
+    });
+  });
+
   // Breaks if a part without `slimBuild` draws in the hub, one throwing slim
   // build drops the others, or the dispose misses a build.
   it.each<{

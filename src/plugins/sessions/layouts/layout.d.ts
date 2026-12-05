@@ -93,10 +93,12 @@ export interface ActivityInput {
   emphasis: 'raised' | 'urgent' | null;
 }
 
-// A tag a plugin puts on a session row: its text and tone.
+// A tag a plugin puts on a session row: its text, its tone and its emphasis, left out for none. `default` draws a tag
+// with an emphasis as an activity's Tag with that emphasis: solid for `urgent`, and a status edge in its tone on the row.
 export interface RowTag {
   text: string;
   tone: TagTone;
+  emphasis?: 'raised' | 'urgent';
 }
 
 // One session row. `title` is the session's title as the row shows it (the user's, else the agent's, else the first

@@ -339,133 +339,95 @@ describe('managersPagePart', () => {
     }).toEqual({ ids: ['managers.cardLine'], slim: undefined, plain: '' });
   });
 
-  // Breaks if the card line draws off a manager, misses a slot it is drawn from, or keeps an old text after a change.
-  it('cardLine_DrawsAManagersStateAndRedrawsOnChange', () => {
+  // Breaks if a card tag misses a slot it is drawn from, stays after its cause ends, says Needs you twice beside the
+  // row's own label, lands on a worker, or stays on a row that is no manager now.
+  it('cardTags_FollowTheManager', () => {
     const test = startOnHarness();
     test.setRows(['m1', 'w1']);
     test.setState(LINKED);
-    test.initiatives.set('m1', [
-      initiative('1', 'new', null, REVIEW),
-      initiative('2', 'in progress', null, REVIEW),
-      initiative('3', 'done'),
-    ]);
-    test.chatSessions.set('m1', {
-      ...chatRow('m1', true),
-      activeTime: { totalMs: 0, since: 0 },
-    });
-    test.held.set('w1', [
-      {
-        roundId: 'r1',
-        presentIn: 'm1',
-        stop: 'before-user',
-        heading: 'Pick a name',
-        handedOffTurn: null,
-      },
-    ]);
-    const part = test.parts.get('managers.cardLine');
-    const manager = document.createElement('div');
-    const worker = document.createElement('div');
-    part?.briefBuild?.(manager, 'm1');
-    part?.briefBuild?.(worker, 'w1');
-    const reviewing = manager.textContent;
+    const tagsOf = (rowId: string) =>
+      [...test.tags]
+        .filter(([key, tag]) => key.startsWith(`${rowId}|`) && tag !== null)
+        .map(([, tag]) => tag?.text);
+    const seen: Record<string, (string | undefined)[]> = {};
 
-    test.held.set('w1', []);
-    const working = manager.textContent;
+    test.chatSessions.set('m1', { ...chatRow('m1', false), headless: true });
+    seen.session = tagsOf('m1');
+    test.chatSessions.set('m1', { ...chatRow('m1', false), held: [] });
+    seen.held = tagsOf('m1');
+    test.chatSessions.set('m1', chatRow('m1', false));
+    test.initiatives.set('m1', [initiative('1', 'new', null, REVIEW)]);
+    seen.asks = tagsOf('m1');
     test.activitySlot.set('m1', [
-      {
-        sourceId: 'chat',
-        activity: { word: 'error', tone: 'error', rank: 30 },
-      },
+      { sourceId: 'chat', activity: NEEDS_YOU_ACTIVITY },
     ]);
+    seen.ownLabel = tagsOf('m1');
+    test.activitySlot.set('m1', [
+      { sourceId: 'chat', activity: { word: 'error', tone: 'error', rank: 30 } },
+    ]);
+    seen.error = tagsOf('m1');
+    seen.worker = tagsOf('w1');
+    test.setState(EMPTY_MANAGERS_STATE);
+    seen.gone = tagsOf('m1');
 
     expect({
-      reviewing,
-      working,
-      error: manager.textContent,
-      worker: worker.textContent,
-      logged: test.lines().filter((line) => line.startsWith('card ')),
+      seen,
+      needsYou: test.tags.get('m1|managers.needsYou') ?? null,
+      logged: test.lines().filter((line) => line.startsWith('card tags ')),
     }).toEqual({
-      reviewing: "reviewing a worker's form · 2 need you",
-      working: 'working · 2 need you',
-      error: 'error · 2 need you',
-      worker: '',
+      seen: {
+        session: ['Headless', 'p'],
+        held: ['p', 'Needs you'],
+        asks: ['p', 'Needs you'],
+        ownLabel: ['p'],
+        error: ['p', 'Error', 'Needs you'],
+        worker: [],
+        gone: [],
+      },
+      needsYou: null,
       logged: [
-        "card Docs: reviewing a worker's form · 2 need you",
-        'card Docs: working · 2 need you',
-        'card Docs: error · 2 need you',
+        'card tags Docs: none',
+        'card tags Docs: Headless, p',
+        'card tags Docs: p, Needs you',
+        'card tags Docs: p',
+        'card tags Docs: p, Needs you',
+        'card tags Docs: p',
+        'card tags Docs: p, Error, Needs you',
       ],
     });
   });
 
-  // Breaks if a compaction does not show `compacting` on the card, the word stays after the compaction ends, or it
-  // yields to Needs you.
-  it('cardLine_ShowsCompactingWhileTheSessionCompacts', () => {
-    const test = startOnHarness();
-    test.setRows(['m1']);
-    test.setState(LINKED);
-    test.initiatives.set('m1', [initiative('1', 'new', null, REVIEW)]);
-    const compacting = {
-      ...chatRow('m1', true),
-      compaction: { trigger: 'manual' as const, reason: null, startedAt: 0 },
-    };
-    const manager = document.createElement('div');
-    test.parts.get('managers.cardLine')?.briefBuild?.(manager, 'm1');
-
-    test.chatSessions.set('m1', compacting);
-    const whileCompacting = manager.textContent;
-    test.chatSessions.set('m1', chatRow('m1', true));
-    const afterwards = manager.textContent;
-    test.activitySlot.set('m1', [
-      { sourceId: 'chat', activity: NEEDS_YOU_ACTIVITY },
-    ]);
-    test.chatSessions.set('m1', compacting);
-
-    expect({
-      whileCompacting,
-      afterwards,
-      needingYou: manager.textContent,
-    }).toEqual({
-      whileCompacting: 'compacting · 1 need you',
-      afterwards: 'idle · 1 need you',
-      needingYou: 'compacting · 1 need you',
-    });
-  });
-
-  // Breaks if a held manager's card misses its waiting count or Move on, or the button selects the row, takes focus,
-  // or runs the command on another row or none.
-  it('cardLine_HeldManager_MoveOnRunsTheCommandForItsRow', async () => {
+  // Breaks if a folded card misses a hidden worker or its chip, lists a row that left, draws while the card is open
+  // or on a worker, or logs the same list twice.
+  it('cardLine_ListsTheWorkersItsFoldHides', () => {
     const test = startOnHarness();
     test.setRows(['m1', 'w1']);
     test.setState(LINKED);
-    test.chatSessions.set('m1', {
-      ...chatRow('m1', true),
-      held: [{ summary: 'first' }, { summary: 'second' }],
-    });
-    const manager = document.createElement('div');
-    test.parts.get('managers.cardLine')?.briefBuild?.(manager, 'm1');
-    const [button] = findAll(asFake(manager), 'managers-move-on');
-    let stopped = false;
+    const part = test.parts.get('managers.cardLine');
+    const folded = document.createElement('div');
+    const open = document.createElement('div');
+    const worker = document.createElement('div');
 
-    const mousedown = button.fire('mousedown');
-    button.fire('click', {
-      stopPropagation: () => {
-        stopped = true;
-      },
-    });
-    await vi.waitFor(() => expect(test.invoked).not.toEqual([]));
+    part?.briefBuild?.(folded, 'm1', { folded: ['w1', 'w9'] });
+    part?.briefBuild?.(worker, 'w1', { folded: ['w1'] });
+    const listed = {
+      workers: findAll(asFake(folded), 'managers-card-worker-title').map(
+        (title) => title.textContent,
+      ),
+      chips: findAll(asFake(folded), 'managers-worker-chip').length,
+    };
+    part?.briefBuild?.(open, 'm1', { folded: [] });
 
     expect({
-      text: findAll(asFake(manager), 'managers-card-text').map(
-        (text) => text.textContent,
-      ),
-      focusKept: mousedown.defaultPrevented,
-      stopped,
-      invoked: test.invoked,
+      listed,
+      open: open.textContent,
+      worker: worker.textContent,
+      logged: test.lines().filter((line) => line.startsWith('card Docs')),
     }).toEqual({
-      text: ['held · 2 waiting'],
-      focusKept: true,
-      stopped: true,
-      invoked: [['moveOn', 'm1']],
+      listed: { workers: ['Fix login'], chips: 1 },
+      open: '',
+      worker: '',
+      logged: ['card Docs: folded Fix login', 'card Docs: open'],
     });
   });
 
@@ -696,7 +658,7 @@ describe('managersPagePart', () => {
 
     expect({
       answers: test.headerTags.get('m1|managers.answers'),
-      rowTags: test.tags.size,
+      rowTags: [...test.tags.values()].filter((tag) => tag !== null).length,
       logged: test.lines().filter((line) => line.startsWith('tags ')),
     }).toEqual({ answers, rowTags: 0, logged });
   });

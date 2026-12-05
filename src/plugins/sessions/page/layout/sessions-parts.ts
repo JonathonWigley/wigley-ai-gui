@@ -73,7 +73,7 @@ import type {
   TabBarPane,
 } from '../../layouts/layout';
 import { sessionsManifest } from '../../manifest';
-import type { SectionPart, SessionPart } from '../../contract';
+import type { BriefRow, SectionPart, SessionPart } from '../../contract';
 
 type SessionsCommand = keyof typeof sessionsManifest.commands & string;
 
@@ -142,11 +142,13 @@ export interface SessionsParts {
   // `nestedLine` on a slim row, which `kit.slimLine` builds, null on every
   // other row; a slim row builds the row parts' `slimBuild`s where
   // `kit.slimParts` places them, and a brief row their `briefBuild`s where
-  // `kit.contributedParts` places them.
+  // `kit.contributedParts` places them, each handed `folded`, the nested rows
+  // the row's fold hides.
   row(
     parent: HTMLElement,
     input: SessionRowInput,
     line: SessionPart | null,
+    folded?: readonly string[],
   ): DrawnPart<DrawnRow>;
   pane(parent: HTMLElement, input: PaneInput): DrawnPart<DrawnPanePart>;
   // `sessionId` is the session whose frame the bar tops.
@@ -296,7 +298,7 @@ export function createSessionsParts(deps: SessionsPartsDeps): SessionsParts {
           favoriteToggle,
         };
       }),
-    row: (parent, input, line) =>
+    row: (parent, input, line, folded = []) =>
       parts.draw('row', parent, (builder, into, rollback) => {
         let isPlaced = false;
         let isLinePlaced = false;
@@ -306,7 +308,7 @@ export function createSessionsParts(deps: SessionsPartsDeps): SessionsParts {
         const rowParts = deps.rowParts.parts();
         // A brief row's foot holds only the parts' brief builds.
         const footParts: readonly ContributedPart[] = input.brief
-          ? buildsOf(rowParts, 'briefBuild')
+          ? briefBuildsOf(rowParts, { folded })
           : rowParts;
         const slimBuilds = buildsOf(rowParts, 'slimBuild');
         const kit: RowKit = {
@@ -657,11 +659,31 @@ const ROW_SLIM_PARTS: ContributedPartsPlace = {
   wrapperClass: 'session-row-slim-part',
 };
 
+// Each of `parts` that has a `briefBuild`, in order, as a part that builds it
+// with `brief`.
+function briefBuildsOf(
+  parts: readonly SessionPart[],
+  brief: BriefRow,
+): ContributedPart[] {
+  return parts.flatMap((part) => {
+    const build = part.briefBuild;
+    return build === undefined
+      ? []
+      : [
+          {
+            id: part.id,
+            build: (parent: HTMLElement, sessionId: string) =>
+              build.call(part, parent, sessionId, brief),
+          },
+        ];
+  });
+}
+
 // Each of `parts` that has the `form` build, in order, as a part that builds
 // it.
 function buildsOf(
   parts: readonly SessionPart[],
-  form: 'slimBuild' | 'briefBuild',
+  form: 'slimBuild',
 ): ContributedPart[] {
   return parts.flatMap((part) => {
     const build = part[form];

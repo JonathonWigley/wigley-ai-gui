@@ -1,9 +1,9 @@
 // The managers layout contract: what a layout in `layouts/managers/<name>/layout.js` draws under the side bar's session
 // rows with. Under each worker's row, as its section's nested line (`SidebarSection.nestedLine`, part id
 // `managers.workerLine`), the app draws one `workerLine`: its running time or `idle`, context tokens, model and effort.
-// A manager's row is a brief card sessions draws; under its title, as the brief build of the row part
-// `managers.cardLine`, the app draws one `cardLine`: what the manager is doing and how many of its initiatives need the
-// user. In a tagged manager session's hub, as the body of its Initiatives section (chat's side part
+// A manager's row is a brief card sessions draws, its title line holding the app's tags (Headless, the profile, Error,
+// Needs you); under its title while it is folded, as the brief build of the row part `managers.cardLine`, the app draws
+// one `cardLine`: the workers the fold hides. In a tagged manager session's hub, as the body of its Initiatives section (chat's side part
 // `managers.initiatives`), the app draws one `initiatives`: the initiatives that need the user, grouped by what they
 // wait on, then the Parked fold; as the body of its Worker chat section (`managers.workerChat`, folded until the user
 // opens it), one `workerChat`: what reached the manager, oldest at the top and newest at the bottom. The app sets
@@ -13,15 +13,14 @@
 //
 // The app keeps:
 // - the worker line's wrapper, on the slim worker row's second line, and the card line's, in the brief card's foot;
-// - which rows get a part: a worker's row the line, a manager's card the card line, drawn only while its `text` is not
-//   empty; which sessions get the initiatives and the worker chat: a tagged
+// - which rows get a part: a worker's row the line, a manager's card the card line, drawn only while its fold hides a
+//   worker; which sessions get the initiatives and the worker chat: a tagged
 //   manager's, every other session's section drawing nothing and so hidden, and the worker chat drawing nothing too
 //   for a manager no notice reached;
 // - each section's frame, title and summary (`<n> need you`, `<n> not taken in`), and each worker chip's content, which
 //   is the row parts' `slimBuild`s;
 // - every redraw: on each change of the managers and their links, of the session rows, of the layouts, and of the
-//   rows' activities (the initiatives and the card line); of the held rounds, a manager's chat session and its
-//   initiatives (the card line); of a worker's chat session and controls, and of the usage
+//   rows' activities (the initiatives); of a fold's toggle in the side bar (the card line); of a worker's chat session and controls, and of the usage
 //   snapshot (the line); of the manager's initiatives and of a fold's toggle (the initiatives); of the manager's
 //   notifications and of `managers.showAllWorkerChat` (the worker chat); and a one-second tick while a worker's clock
 //   runs (the line). The worker chat has no timer: its times and day lines change only at a redraw.
@@ -47,27 +46,16 @@ export interface InitiativeWorkerInput {
   tone: DotStatus;
 }
 
-// What a manager is doing, as its card says it: `compacting` while its session compacts, ahead of every other state,
-// `error` while its row shows an error, `held` while the user's stop holds what its workers send it until it moves on,
-// `reviewing` while a worker's form waits on its review, `working` while its agent runs, else `idle`.
-export type ManagerState =
-  | 'compacting'
-  | 'error'
-  | 'held'
-  | 'reviewing'
-  | 'working'
-  | 'idle';
+// A worker on its folded manager's card: its row and its title.
+export interface CardWorkerInput {
+  rowId: string;
+  title: string;
+}
 
-// A manager's card line: `state` null while the card shows Needs you, which says it, unless it is `compacting`; `word`
-// the state's words (`compacting`, `error`, `held · <n> waiting` or `held` with none waiting, `reviewing a worker's
-// form`, `working`, `idle`), null with it; `needYou` how many of its initiatives wait on the user; `text` the line the
-// default draws, the state's words and `<needYou> need you` while `needYou` is above 0, joined by ` · ` (`working · 2
-// need you`, `2 need you`).
+// A folded manager's card line: the workers its fold hides, in the side bar's order (newest first), at least one.
+// `default` draws each as a small dark card holding its title and its compact chip.
 export interface ManagerCardLineInput {
-  state: ManagerState | null;
-  word: string | null;
-  needYou: number;
-  text: string;
+  workers: readonly CardWorkerInput[];
 }
 
 // What an initiative waits on the user for: an answer, a review, or input.
@@ -141,10 +129,10 @@ export interface WorkerChatInput {
 // The kit every managers part gets.
 export interface ManagersKit extends BaseKit {}
 
-// The kit of a manager's card line. `moveOn` makes a click on `element` let this card's held manager move on
-// (`managers.moveOn`), without selecting its row.
+// The kit of a manager's card line. `workerChip` appends a holder to `parent` with the worker's compact chip, the row
+// parts' `slimBuild`s, and returns it; it holds nothing when no row part has one.
 export interface CardLineKit extends ManagersKit {
-  moveOn(element: HTMLElement): void;
+  workerChip(parent: HTMLElement, rowId: string): HTMLElement;
 }
 
 // The kit of a part in the manager's hub. `openWorker` makes a click on `element` open the worker's row

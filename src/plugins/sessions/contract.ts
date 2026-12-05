@@ -662,12 +662,17 @@ export interface SessionsPlace {
 // with none drawing nothing there; `drawSlimParts` builds the same on another
 // plugin's surface. A brief row (`SidebarSection.briefTopRows`) builds no row
 // part's `build` or `slimBuild`; it builds each part's `briefBuild` in its
-// foot instead, under the same rules, a part with none drawing nothing there.
+// foot instead, with the row's `BriefRow`, under the same rules, a part with
+// none drawing nothing there.
 export interface SessionPart {
   id: string;
   build(parent: HTMLElement, sessionId: string): { dispose?(): void };
   slimBuild?(parent: HTMLElement, sessionId: string): { dispose?(): void };
-  briefBuild?(parent: HTMLElement, sessionId: string): { dispose?(): void };
+  briefBuild?(
+    parent: HTMLElement,
+    sessionId: string,
+    brief: BriefRow,
+  ): { dispose?(): void };
   tooltip?(sessionId: string): string | null;
 }
 
@@ -719,10 +724,19 @@ export interface RowActivity {
 }
 
 // A tag a plugin puts on a session row, drawn on its title line before the
-// activity label.
+// activity label. One with an `emphasis` draws as an activity's Tag with it
+// does: solid for `urgent`, and a status edge in its tone on the row.
 export interface RowTag {
   text: string;
   tone: TagTone;
+  emphasis?: RowEmphasis;
+}
+
+// What a brief row hands each part's `briefBuild`: `folded` the nested rows
+// its fold hides, in the side bar's order, empty while the row is open or has
+// none.
+export interface BriefRow {
+  folded: readonly string[];
 }
 
 // Something waiting on the user: the one copy every source sets.

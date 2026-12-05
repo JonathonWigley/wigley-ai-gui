@@ -1,72 +1,66 @@
 import {
   type RowActivitySource,
+  type RowTag,
   rowNeedsYou,
   topActivity,
 } from '../../sessions/contract';
-import type { ManagerCardLineInput, ManagerState } from '../layouts/layout';
 
-// What a manager's card line is drawn from: the row's activities in `sessions.activity`, whether its row is marked,
-// the summaries of the messages waiting on its hold in `chat.session` (null while no hold is up), whether `forms.held`
-// holds a round it reviews, whether its chat clock runs, whether its session compacts, and how many of its initiatives
-// need the user (`needYouCount`).
+// What a manager card's title tags are drawn from: the row's activities in `sessions.activity`, whether its row is
+// marked, its session in `chat.session` (`headless`, `profile`, and `held` up while the user's stop holds it; null for
+// a row chat does not hold), and how many of its initiatives need the user (`needYouCount`).
 export interface ManagerCardFacts {
   activities: readonly RowActivitySource[];
   marked: boolean;
-  held: readonly string[] | null;
-  reviewing: boolean;
-  working: boolean;
-  compacting: boolean;
+  session: {
+    headless: boolean;
+    profile: string;
+    held: readonly unknown[] | null;
+  } | null;
   needYou: number;
 }
 
-const STATE_WORDS: Record<Exclude<ManagerState, 'held'>, string> = {
-  compacting: 'compacting',
-  error: 'error',
-  reviewing: "reviewing a worker's form",
-  working: 'working',
-  idle: 'idle',
+// The card's title tags, each by the row tag source that sets it, in the order they draw; null takes a tag off.
+export interface ManagerCardTags {
+  headless: RowTag | null;
+  profile: RowTag | null;
+  error: RowTag | null;
+  needsYou: RowTag | null;
+}
+
+const HEADLESS_TAG: RowTag = { text: 'Headless', tone: 'accent' };
+const ERROR_TAG: RowTag = { text: 'Error', tone: 'error' };
+// As the row's own Needs you label draws: solid, with the attention edge.
+const NEEDS_YOU_TAG: RowTag = {
+  text: 'Needs you',
+  tone: 'attention',
+  emphasis: 'urgent',
 };
 
-// The manager's card line: `compacting` while its session compacts, else no state while the row needs the user
-// (`rowNeedsYou`; its Needs you Tag says it), else `error` while any source's activity is an error, else `held` while a
-// hold is up, else `reviewing`, else `working`, else `idle`; then ` · <n> need you` while any initiative needs the
-// user. `text` is `''` when both are left out.
-export function managerCardLine(facts: ManagerCardFacts): ManagerCardLineInput {
-  const state = managerState(facts);
-  const word =
-    state === null ? null : stateWord(state, facts.held?.length ?? 0);
-  const pieces = [word, facts.needYou > 0 ? `${facts.needYou} need you` : null];
+// A manager card's title tags: `Headless` on a headless session, its profile's name, `Error` while any source's
+// activity is an error, and `Needs you` while it is held or any initiative needs the user, unless the row's own
+// Needs you label already shows (`rowNeedsYou`), so the card never says it twice.
+export function managerCardTags(facts: ManagerCardFacts): ManagerCardTags {
+  const { session } = facts;
+  const isError = facts.activities.some(
+    ({ activity }) => activity.tone === 'error',
+  );
+  const isWaiting = (session?.held ?? null) !== null || facts.needYou > 0;
+  const showsNeedsYou = rowNeedsYou(
+    topActivity(facts.activities),
+    facts.marked,
+  );
   return {
-    state,
-    word,
-    needYou: facts.needYou,
-    text: pieces.filter((piece) => piece !== null).join(' · '),
+    headless: session?.headless === true ? HEADLESS_TAG : null,
+    profile: session === null ? null : { text: session.profile, tone: 'neutral' },
+    error: isError ? ERROR_TAG : null,
+    needsYou: isWaiting && !showsNeedsYou ? NEEDS_YOU_TAG : null,
   };
 }
 
-// `held · <n> waiting`, `held` alone at 0.
-function stateWord(state: ManagerState, waiting: number): string {
-  if (state !== 'held') {
-    return STATE_WORDS[state];
-  }
-  return waiting === 0 ? 'held' : `held · ${waiting} waiting`;
-}
-
-function managerState(facts: ManagerCardFacts): ManagerState | null {
-  if (facts.compacting) {
-    return 'compacting';
-  }
-  if (rowNeedsYou(topActivity(facts.activities), facts.marked)) {
-    return null;
-  }
-  if (facts.activities.some(({ activity }) => activity.tone === 'error')) {
-    return 'error';
-  }
-  if (facts.held !== null) {
-    return 'held';
-  }
-  if (facts.reviewing) {
-    return 'reviewing';
-  }
-  return facts.working ? 'working' : 'idle';
+// The tags' texts in draw order, as the page logs them; `none` for none.
+export function cardTagsText(tags: ManagerCardTags): string {
+  const texts = [tags.headless, tags.profile, tags.error, tags.needsYou]
+    .filter((tag) => tag !== null)
+    .map((tag) => tag.text);
+  return texts.length === 0 ? 'none' : texts.join(', ');
 }
