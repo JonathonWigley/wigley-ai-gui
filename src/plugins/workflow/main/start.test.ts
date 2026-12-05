@@ -122,6 +122,34 @@ function exitedZero(stdout: string) {
   return { code: 0, stdout, stderr: '', timedOut: false };
 }
 
+// The `--carry-since` of a run written for a claim by the `skill` helper, at 1.
+const CLAIM_CARRY_SINCE = '1970-01-01T00:00:00Z';
+
+// s1's `intake task run` labelled `label`.
+function runArgs(label: string, carrySince = CLAIM_CARRY_SINCE): string[] {
+  return [
+    'task',
+    'run',
+    '--session',
+    's1',
+    '--label',
+    label,
+    '--carry-since',
+    carrySince,
+  ];
+}
+
+const RUN_STARTED = exitedZero('R1 run\n');
+
+// A run result the test holds open until `release`.
+function heldRun() {
+  let release: () => void = () => undefined;
+  const result = new Promise<typeof RUN_STARTED>((resolve) => {
+    release = () => resolve(RUN_STARTED);
+  });
+  return { result, release: () => release() };
+}
+
 function shownTasks(tasks: readonly LedgerTask[]): string {
   return JSON.stringify({
     version: 1,
@@ -426,6 +454,27 @@ function startWorkflowPart(
     project,
     processes,
     scriptTasks,
+    // An unscripted run rejects, and the part logs it.
+    scriptRun: (
+      label: string,
+      result: Parameters<FakeProcesses['script']>[2],
+      carrySince = CLAIM_CARRY_SINCE,
+    ) => processes.script('intake', runArgs(label, carrySince), result),
+    taskRuns: () =>
+      processes.runs
+        .filter(({ args }) => args[1] === 'run')
+        .map(({ args }) => args),
+    // A `/clear` of s1, as chat reports it.
+    clearConversation: () =>
+      emit('chat.sessionCleared', {
+        sessionId: 's1',
+        oldHostSessionId: 'h1',
+        newHostSessionId: 'h2',
+        projectDir: '/r',
+        profile: 'personal',
+        titles: { user: null, agent: null, firstMessage: 'hi' },
+        sent: true,
+      }),
     changeTasks: async (tasks: readonly LedgerTask[]) => {
       scriptTasks(tasks);
       await project.write(LEDGER_PATH, JSON.stringify(tasks));
@@ -579,6 +628,7 @@ async function savedFlowData(
 function stubWorkflow(fields: Partial<MainWorkflow> = {}): MainWorkflow {
   return {
     id: 'stub',
+    label: 'Stub',
     order: 10,
     claims: (signal) => startsSkill(signal, 'x:stub'),
     firstStage: 'scope',
@@ -606,6 +656,7 @@ function startSmallAndMedium(
   workflow.exported().addWorkflow(
     stubWorkflow({
       id: 'small',
+      label: 'Small',
       claims: (signal) => startsSkill(signal, 'x:small'),
       firstStage: 'build',
       stages: [reported('build'), reported('ship-small', 'ship')],
@@ -614,6 +665,7 @@ function startSmallAndMedium(
   workflow.exported().addWorkflow(
     stubWorkflow({
       id: 'medium',
+      label: 'Medium',
       order: 20,
       claims: (signal) => startsSkill(signal, 'x:medium'),
       firstStage: 'build',
@@ -1003,29 +1055,267 @@ describe('workflowMainPart', () => {
     expect(await workflow.remind()).toBe(false);
   });
 
-  it('SessionCleared_AfterTheHostIdMoved_CarriesOverTheOpenItems', async () => {
+  it('SessionCleared_AfterTheHostIdMoved_StartsAClearRun', async () => {
     const workflow = startSmallAndMedium();
     workflow.scriptTasks([]);
     await workflow.openS1();
     await workflow.agentEvent(skill('x:small', ''));
     await workflow.changeTasks([T1_DONE, T2_PENDING]);
+    workflow.scriptRun('clear', RUN_STARTED, '1970-01-01T00:16:40Z');
+    workflow.scriptTasks([]);
 
     await workflow.emit('sessions.hostSessionChanged', session('s1', 'h2'));
-    await workflow.emit('chat.sessionCleared', {
-      sessionId: 's1',
-      oldHostSessionId: 'h1',
-      newHostSessionId: 'h2',
-      projectDir: '/r',
-      profile: 'personal',
-      titles: { user: null, agent: null, firstMessage: 'hi' },
-      sent: true,
-    });
+    await workflow.clearConversation();
 
+    expect(workflow.taskRuns().at(-1)).toEqual(
+      runArgs('clear', '1970-01-01T00:16:40Z'),
+    );
     expect(workflow.lastFlow()).toMatchObject({
       workflow: 'small',
-      checklist: [{ id: 'T2', text: 'b', done: false, running: false }],
-      settledTaskIds: ['T1'],
+      checklist: null,
       checklistReported: false,
+      runStart: { label: 'clear', written: true },
+    });
+  });
+
+  // Breaks: a switch never written, the re-read skipped or read before the
+  // write, or a carry time other than the claim's.
+  it('RunSwitch_AnotherWorkflowClaims_WritesTheRunThenShowsItsReRead', async () => {
+    const workflow = startSmallAndMedium();
+    workflow.scriptTasks([]);
+    await workflow.openS1();
+    workflow.scriptRun('Small', RUN_STARTED);
+    await workflow.agentEvent(skill('x:small', ''));
+    workflow.scriptRun('Medium', RUN_STARTED, '1970-01-01T00:16:41Z');
+    workflow.scriptTasks([T1_PENDING]);
+    const runsBefore = workflow.processes.runs.length;
+
+    await workflow.agentEvent({ ...skill('x:medium', ''), at: 1_001_500 });
+
+    const runsAfter = workflow.processes.runs.slice(runsBefore);
+    expect(runsAfter.map(({ args }) => args)).toEqual([
+      runArgs('Medium', '1970-01-01T00:16:41Z'),
+      ['task', 'show', '--session', 's1', '--json'],
+    ]);
+    expect(workflow.lastFlow()).toMatchObject({
+      checklist: [T1_SHOWN],
+      runStart: {
+        seq: 2,
+        label: 'Medium',
+        carrySince: null,
+        decidedAt: 1_001_500,
+        written: true,
+      },
+    });
+  });
+
+  // Breaks: a claim after a `/clear` that carries nothing from its turn.
+  it('RunSwitch_AfterAClear_CarriesSinceTheTurnStart', async () => {
+    const workflow = startSmallAndMedium();
+    workflow.scriptTasks([]);
+    await workflow.openS1();
+    workflow.scriptRun('Small', RUN_STARTED);
+    await workflow.agentEvent(skill('x:small', ''));
+    workflow.scriptRun('clear', RUN_STARTED, '1970-01-01T00:16:40Z');
+    await workflow.clearConversation();
+    await workflow.agentEvent({ type: 'turnStarted', at: 1_001_500 });
+    workflow.scriptRun('Medium', RUN_STARTED, '1970-01-01T00:16:41Z');
+
+    await workflow.agentEvent(skill('x:medium', ''));
+
+    expect(workflow.taskRuns().at(-1)).toEqual(
+      runArgs('Medium', '1970-01-01T00:16:41Z'),
+    );
+    expect(workflow.lastFlow()?.runStart).toMatchObject({
+      label: 'Medium',
+      written: true,
+    });
+  });
+
+  // Breaks: an edit gate that reads inside the write, folds nothing and denies
+  // a list the agent just wrote.
+  it('RunSwitch_GateRefreshDuringAWrite_ReadsTheNewRun', async () => {
+    const workflow = startSmallAndMedium();
+    workflow.scriptTasks([]);
+    await workflow.openS1();
+    const held = heldRun();
+    workflow.scriptRun('Small', held.result);
+    await workflow.agentEvent(skill('x:small', ''));
+    workflow.scriptTasks([T1_PENDING]);
+    const showRunsBefore = workflow.showRuns();
+
+    const gate = workflow.hooks.get(CHECKLIST_HOOK)?.(session('s1', 'h1'), {
+      mode: 'edit',
+    });
+    await settled();
+    const showRunsInTheWrite = workflow.showRuns();
+    held.release();
+
+    expect(showRunsInTheWrite).toBe(showRunsBefore);
+    expect(await gate).toMatchObject({ reported: true, items: [T1_SHOWN] });
+  });
+
+  // Breaks: a write that folds into a flow the session closed.
+  it('RunSwitch_FlowClosedDuringAWrite_FoldsNothing', async () => {
+    const workflow = startSmallAndMedium();
+    workflow.scriptTasks([]);
+    await workflow.openS1();
+    const held = heldRun();
+    workflow.scriptRun('Small', held.result);
+    await workflow.agentEvent(skill('x:small', ''));
+    await workflow.emit('sessions.ended', { sessionId: 's1' });
+
+    held.release();
+    await settled();
+
+    expect(workflow.lastFlow()).toBeUndefined();
+  });
+
+  // Breaks: the turn's own tasks closed by the session's first claim.
+  it('RunSwitch_FirstClaimOnTheChecklistFlow_CarriesSinceTheTurnStart', async () => {
+    const workflow = startSmallAndMedium();
+    workflow.scriptTasks([]);
+    await workflow.openS1();
+    await workflow.agentEvent({ type: 'turnStarted', at: 1_001_500 });
+    workflow.scriptRun('Small', RUN_STARTED, '1970-01-01T00:16:41Z');
+
+    await workflow.agentEvent(skill('x:small', ''));
+
+    expect(workflow.taskRuns()).toEqual([
+      runArgs('Small', '1970-01-01T00:16:41Z'),
+    ]);
+    expect(workflow.lastFlow()?.runStart?.written).toBe(true);
+  });
+
+  // Breaks: the edit gate let through on a new run with no task, or asking
+  // again for a list the run already holds.
+  it.each([
+    { name: 'a task', reRead: [T1_PENDING], reported: true },
+    { name: 'no task', reRead: [], reported: false },
+  ])(
+    'RunSwitch_ReRead_ReportsTheListOnlyWhenTheRunHoldsATask ($name)',
+    async ({ reRead, reported }) => {
+      const workflow = startSmallAndMedium();
+      workflow.scriptTasks([]);
+      await workflow.openS1();
+      workflow.scriptRun('Small', RUN_STARTED);
+      workflow.scriptTasks(reRead);
+
+      await workflow.agentEvent(skill('x:small', ''));
+
+      expect(workflow.lastFlow()?.checklistReported).toBe(reported);
+    },
+  );
+
+  // Breaks: the app's own run write counted as the agent keeping its list.
+  it('RunSwitch_ReRead_TouchesNoList', async () => {
+    const workflow = startSmallAndMedium();
+    workflow.scriptTasks([]);
+    await workflow.openS1();
+    await workflow.agentEvent({ type: 'turnStarted', at: 1 });
+    await workflow.agentEvent({
+      ...EDIT_STARTED,
+      toolUseId: 'b1',
+      tool: 'Bash',
+      summary: 'ls',
+    });
+    workflow.scriptRun('Small', RUN_STARTED);
+    workflow.scriptTasks([T1_PENDING]);
+
+    await workflow.agentEvent(skill('x:small', ''));
+
+    expect(await workflow.remind()).toBe(true);
+  });
+
+  // Breaks: a failed write never retried, or retried on every agent event.
+  it('RunSwitch_WriteFails_LogsAndRetriesAtTheNextTurnStart', async () => {
+    const workflow = startSmallAndMedium();
+    workflow.scriptTasks([]);
+    await workflow.openS1();
+    workflow.scriptRun('Small', {
+      code: 2,
+      stdout: '',
+      stderr: 'intake: bad\n',
+      timedOut: false,
+    });
+
+    await workflow.agentEvent(skill('x:small', ''));
+    expect(workflow.logged).toContain(
+      'task run not written for s1: intake: bad',
+    );
+    expect(workflow.lastFlow()?.runStart?.written).toBe(false);
+
+    await workflow.agentEvent(EDIT_STARTED);
+    expect(workflow.taskRuns()).toHaveLength(1);
+
+    workflow.scriptRun('Small', RUN_STARTED);
+    await workflow.agentEvent({ type: 'turnStarted', at: 5 });
+    expect(workflow.taskRuns()).toHaveLength(2);
+    expect(workflow.lastFlow()?.runStart?.written).toBe(true);
+  });
+
+  // Breaks: a switch decided before a restart and never written.
+  it('RunSwitch_SavedUnwrittenRun_WritesItAtOpen', async () => {
+    const workflow = startSmallAndMedium({
+      data: await savedFlowData({
+        runStart: {
+          seq: 3,
+          label: 'Small',
+          carrySince: null,
+          decidedAt: 1_000,
+          written: false,
+        },
+      }),
+    });
+    workflow.scriptTasks([]);
+    workflow.scriptRun('Small', RUN_STARTED, '1970-01-01T00:00:01Z');
+
+    await workflow.openS1();
+
+    expect(workflow.taskRuns()).toEqual([
+      runArgs('Small', '1970-01-01T00:00:01Z'),
+    ]);
+    expect(workflow.lastFlow()?.runStart).toMatchObject({
+      seq: 3,
+      written: true,
+    });
+  });
+
+  // Breaks: a manager's ledger closed by a claim or a clear.
+  it('RunSwitch_FlowWithABase_WritesNoRun', async () => {
+    const workflow = startSmallAndMedium();
+    workflow.scriptTasks([]);
+    await workflow.openS1();
+    workflow.exported().setBase('s1', MANAGING);
+
+    await workflow.agentEvent(skill('x:small', ''));
+    await workflow.clearConversation();
+
+    expect(workflow.taskRuns()).toEqual([]);
+  });
+
+  // Breaks: a switch decided during a write left unwritten, or a ledger read
+  // in the window shown as the new run.
+  it('RunSwitch_NewerSwitchDuringAWrite_WritesItAfter', async () => {
+    const workflow = startSmallAndMedium();
+    workflow.scriptTasks([]);
+    await workflow.openS1();
+    const held = heldRun();
+    workflow.scriptRun('Small', held.result);
+    await workflow.agentEvent(skill('x:small', ''));
+    await workflow.agentEvent(skill('x:medium', ''));
+    await workflow.changeTasks([T2_PENDING]);
+    expect(workflow.lastFlow()?.checklist).toBeNull();
+    workflow.scriptRun('Medium', RUN_STARTED);
+    workflow.scriptTasks([T1_PENDING]);
+
+    held.release();
+    await settled();
+
+    expect(workflow.taskRuns()).toEqual([runArgs('Small'), runArgs('Medium')]);
+    expect(workflow.lastFlow()).toMatchObject({
+      checklist: [T1_SHOWN],
+      runStart: { seq: 2, label: 'Medium', written: true },
     });
   });
 
@@ -1849,7 +2139,7 @@ describe('workflowMainPart', () => {
   ])('Exports_Signal_StampsOnlyLive ($origin)', async ({ origin, stamped }) => {
     const workflow = startWorkflowPart();
     await workflow.openS1();
-    const signal: WorkflowSignal = { type: 'turnStarted' };
+    const signal: WorkflowSignal = { type: 'turnStarted', at: 1 };
     const savedBefore = await workflow.savedAt();
     workflow.time.advance(5);
 

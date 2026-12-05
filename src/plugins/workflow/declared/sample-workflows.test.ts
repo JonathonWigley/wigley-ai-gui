@@ -62,7 +62,13 @@ function pageStageOf(id: SampleWorkflowId, stageId: string) {
 }
 
 function skill(name: string): WorkflowSignal {
-  return { type: 'skillStarted', skill: name, args: '', argsPath: null };
+  return {
+    type: 'skillStarted',
+    at: 1,
+    skill: name,
+    args: '',
+    argsPath: null,
+  };
 }
 
 function step(name: string): WorkflowSignal {

@@ -36,6 +36,7 @@ const ROWS: {
     expected: [
       {
         type: 'skillStarted',
+        at: 1,
         skill: 'wigley:make',
         args: '/a/plan-x',
         argsPath: '/a/plan-x',
@@ -50,6 +51,7 @@ const ROWS: {
     expected: [
       {
         type: 'skillStarted',
+        at: 1,
         skill: 'wigley:make',
         args: 'docs/features/x/plan-a',
         argsPath: '/r/docs/features/x/plan-a',
@@ -64,6 +66,7 @@ const ROWS: {
     expected: [
       {
         type: 'skillStarted',
+        at: 1,
         skill: 'wigley:make',
         args: 'two words',
         argsPath: '/r/two words',
@@ -76,7 +79,13 @@ const ROWS: {
     flow: FLOW,
     fromCurrentHost: true,
     expected: [
-      { type: 'skillStarted', skill: 'wigley:make', args: '', argsPath: null },
+      {
+        type: 'skillStarted',
+        at: 1,
+        skill: 'wigley:make',
+        args: '',
+        argsPath: null,
+      },
     ],
   },
   {
@@ -101,11 +110,11 @@ const ROWS: {
     expected: [{ type: 'fileWritten', path: '/r/x.md' }],
   },
   {
-    name: 'turnStarted',
-    event: { type: 'turnStarted', at: 1 },
+    name: 'turnStarted carries its time',
+    event: { type: 'turnStarted', at: 7_000 },
     flow: FLOW,
     fromCurrentHost: true,
-    expected: [{ type: 'turnStarted' }],
+    expected: [{ type: 'turnStarted', at: 7_000 }],
   },
   {
     name: 'turnEnded',

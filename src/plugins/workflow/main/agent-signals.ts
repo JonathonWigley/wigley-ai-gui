@@ -18,6 +18,7 @@ export function signalOf(
         ? [
             {
               type: 'skillStarted',
+              at: event.at,
               skill: event.skill,
               args: event.args,
               argsPath: argsPathOf(event.args, flow.projectDir, paths),
@@ -28,7 +29,7 @@ export function signalOf(
       // Every agent's: a workflow decides which paths it reads.
       return [{ type: 'fileWritten', path: event.path }];
     case 'turnStarted':
-      return [{ type: 'turnStarted' }];
+      return [{ type: 'turnStarted', at: event.at }];
     case 'turnEnded':
       return [{ type: 'turnEnded' }];
     case 'agentSpawned':

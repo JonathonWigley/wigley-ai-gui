@@ -26,6 +26,9 @@ export interface TaskLedgerWatch {
   watch(sessionId: string): Disposable;
   // Reads after any read in flight, watching again first while none is held.
   refresh(sessionId: string): Promise<void>;
+  // Reads as `refresh` does and resolves the items, folding nothing; null for a
+  // session not watched, a closed watch, or a failed path or read.
+  read(sessionId: string): Promise<readonly ChecklistItem[] | null>;
   // False from a failed path or read until a read succeeds; true if not watched.
   readable(sessionId: string): boolean;
 }
@@ -141,12 +144,17 @@ export function createTaskLedgerWatch(deps: {
     return true;
   };
 
-  const readNow = async (sessionId: string, entry: Watched, live: boolean) => {
+  // The ledger's items, dropped ones left out; null for a closed watch or a
+  // failed path or read.
+  const readItems = async (
+    sessionId: string,
+    entry: Watched,
+  ): Promise<ChecklistItem[] | null> => {
     if (entry.closed) {
-      return;
+      return null;
     }
     if (entry.fileWatch === null && !(await watchLedger(sessionId, entry))) {
-      return;
+      return null;
     }
     let tasks: SessionTask[];
     try {
@@ -154,7 +162,7 @@ export function createTaskLedgerWatch(deps: {
     } catch (error) {
       entry.readable = false;
       logFailure(sessionId, 'read', error);
-      return;
+      return null;
     }
     entry.readable = true;
     failureLogged.delete(failureKey(sessionId, 'path'));
@@ -165,7 +173,12 @@ export function createTaskLedgerWatch(deps: {
     const items = tasks
       .filter((task) => task.state !== 'dropped')
       .map(checklistItemOf);
-    if (entry.closed || sameChecklist(deps.taskLedgerOf(sessionId), items)) {
+    return entry.closed ? null : items;
+  };
+
+  const readNow = async (sessionId: string, entry: Watched, live: boolean) => {
+    const items = await readItems(sessionId, entry);
+    if (items === null || sameChecklist(deps.taskLedgerOf(sessionId), items)) {
       return;
     }
     deps.fold(sessionId, items, live);
@@ -176,6 +189,12 @@ export function createTaskLedgerWatch(deps: {
       .then(() => readNow(sessionId, entry, live))
       .catch(logFoldFailure(sessionId));
     return entry.reads;
+  };
+
+  const queueItemsRead = (sessionId: string, entry: Watched) => {
+    const items = entry.reads.then(() => readItems(sessionId, entry));
+    entry.reads = items.then(() => undefined, logFoldFailure(sessionId));
+    return items.catch(() => null);
   };
 
   return {
@@ -203,6 +222,14 @@ export function createTaskLedgerWatch(deps: {
       clearDebounce(entry);
       return queueRead(sessionId, entry, true);
     },
+    read(sessionId) {
+      const entry = watched.get(sessionId);
+      if (entry === undefined) {
+        return Promise.resolve(null);
+      }
+      clearDebounce(entry);
+      return queueItemsRead(sessionId, entry);
+    },
     readable(sessionId) {
       return watched.get(sessionId)?.readable ?? true;
     },
@@ -227,7 +254,8 @@ export function intakeRunOf(
   };
 }
 
-// Only `intake task start` makes an item run.
+// Only `intake task start` makes an item run. `run` is left out: `show` prints
+// the current run alone.
 function checklistItemOf(task: SessionTask): ChecklistItem {
   const item: ChecklistItem = {
     id: task.id,

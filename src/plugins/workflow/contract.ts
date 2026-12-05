@@ -215,6 +215,20 @@ export interface FlowBase {
   needYou: number;
 }
 
+// The last run switch the fold decided: `seq` counts the flow's switches from
+// 1, `label` names the run, `carrySince` (epoch ms) the turn start from which
+// the ledger's tasks carry into a first run, `decidedAt` (epoch ms) the deciding
+// signal's time, from which tasks carry when `carrySince` is null, `written`
+// whether main wrote it to the ledger. Saved, so an unwritten switch is written
+// after a restart.
+export interface RunStart {
+  seq: number;
+  label: string;
+  carrySince: number | null;
+  decidedAt: number;
+  written: boolean;
+}
+
 export interface SessionFlow {
   sessionId: string;
   projectDir: string;
@@ -222,13 +236,14 @@ export interface SessionFlow {
   workflow: WorkflowId;
   movedUpFrom: WorkflowId | null;
   stage: StageId;
-  // The shown list: `taskLedger` less the `settledTaskIds` items; null if empty.
+  // The shown list: the current run's ledger read; null if empty.
   checklist: readonly ChecklistItem[] | null;
-  // The last ledger read, dropped items left out; null before one. Not saved.
+  // The last ledger read of the current run, dropped items left out; null
+  // before one and after a run switch until the re-read. Not saved.
   taskLedger: readonly ChecklistItem[] | null;
-  // Ids of the ledger's done items at the last claim or clear; not shown.
-  settledTaskIds: readonly string[];
-  // True once a live `tasksChanged` folded; a claim or clear sets it false.
+  runStart: RunStart | null;
+  // True once a live `tasksChanged` folded; a claim or clear sets it false;
+  // the re-read after a run write sets it to whether the run holds a task.
   checklistReported: boolean;
   // The plan capability's; null on another workflow's claim.
   plan: PlanState | null;
@@ -242,6 +257,9 @@ export interface SessionFlow {
   // registered workflow `flagsUnclaimedWork`.
   unclaimedWork: boolean;
   turnRunning: boolean;
+  // The current turn's start, epoch ms; null before a turn and on a loaded
+  // flow.
+  turnStartedAt: number | null;
   // Agent ids the main agent spawned that have not finished.
   runningSubagents: readonly string[];
   // Moved only by a `baseSet`; never saved, so a loaded flow has none.
@@ -252,6 +270,7 @@ export type WorkflowSignal =
   // `argsPath`: `args` resolved against projectDir; null only for empty args.
   | {
       type: 'skillStarted';
+      at: number;
       skill: string;
       args: string;
       argsPath: string | null;
@@ -261,7 +280,7 @@ export type WorkflowSignal =
   | { type: 'stepReported'; step: StageId }
   // A ledger read, dropped items left out; `live` is false for a watch's first.
   | { type: 'tasksChanged'; items: readonly ChecklistItem[]; live: boolean }
-  | { type: 'turnStarted' }
+  | { type: 'turnStarted'; at: number }
   // Also from a sessionEnded of the flow's current host session (a crash
   // mid-turn).
   | { type: 'turnEnded' }
@@ -271,8 +290,12 @@ export type WorkflowSignal =
   | { type: 'subagentFinished'; agentId: string }
   // Resets turnRunning and runningSubagents: a fresh process runs nothing.
   | { type: 'cleared' }
-  // From a `/clear`: settles done ledger items and unsets `checklistReported`.
-  | { type: 'conversationCleared' }
+  // From a `/clear`: a run switch labelled `clear` unless the flow has a base,
+  // and unsets `checklistReported`.
+  | { type: 'conversationCleared'; at: number }
+  // From main, once its `intake task run` for `runStart.seq` exited 0: `items`
+  // is the ledger re-read after it, null when that read failed.
+  | { type: 'runWritten'; seq: number; items: readonly ChecklistItem[] | null }
   // From the plan capability: the read plan changed, or its folder holds no
   // plan file.
   | { type: 'planChanged'; progress: PlanProgress }
@@ -301,6 +324,8 @@ export interface MainStage {
 
 export interface MainWorkflow {
   id: WorkflowId;
+  // Its word, which names the runs it starts: 'Small'.
+  label: string;
   // The lowest order's claim wins a skill two workflows claim.
   order: number;
   claims(signal: WorkflowSignal): boolean;
@@ -340,7 +365,7 @@ export function sampleFlow(
     stage: CHECKLIST_STAGE,
     checklist: null,
     taskLedger: null,
-    settledTaskIds: [],
+    runStart: null,
     checklistReported: false,
     plan: null,
     counters: {},
@@ -348,6 +373,7 @@ export function sampleFlow(
     countdownEndsAt: null,
     unclaimedWork: false,
     turnRunning: false,
+    turnStartedAt: null,
     runningSubagents: [],
     base: null,
     ...fields,

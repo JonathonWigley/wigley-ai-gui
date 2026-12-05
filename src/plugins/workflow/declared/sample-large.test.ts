@@ -86,7 +86,13 @@ function skillStarted(
   skill: string,
   argsPath: string | null = null,
 ): WorkflowSignal {
-  return { type: 'skillStarted', skill, args: argsPath ?? '', argsPath };
+  return {
+    type: 'skillStarted',
+    at: 1,
+    skill,
+    args: argsPath ?? '',
+    argsPath,
+  };
 }
 
 const step = (name: string): WorkflowSignal => ({
@@ -468,7 +474,7 @@ describe('sample Large › stage rules', () => {
     {
       name: 'the plan read while closed during a turn reopens it',
       from: 'closed',
-      signals: [{ type: 'turnStarted' }, planChanged(CLOSED_READ)],
+      signals: [{ type: 'turnStarted', at: 1 }, planChanged(CLOSED_READ)],
       stage: 'review',
     },
     ...['make', 'review', 'fix'].map((from) => ({
@@ -570,7 +576,7 @@ describe('sample Large › a reported step', () => {
         'other:make',
       ].map((skill) => skillStarted(skill)),
       { type: 'fileWritten', path: `${PLAN_DIR}/plan.md` },
-      { type: 'turnStarted' },
+      { type: 'turnStarted', at: 1 },
       TURN_ENDED,
       { type: 'subagentStarted', agentId: 'a1' },
       { type: 'subagentFinished', agentId: 'a1' },

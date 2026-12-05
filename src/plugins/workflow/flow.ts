@@ -12,6 +12,10 @@ import {
   type WorkflowSignal,
 } from './contract';
 
+// The label of the run a `/clear` starts; the claim after it carries since the
+// turn start, as a first claim does.
+const CLEAR_RUN_LABEL = 'clear';
+
 export function newFlow(sessionId: string, projectDir: string): SessionFlow {
   return {
     sessionId,
@@ -21,7 +25,7 @@ export function newFlow(sessionId: string, projectDir: string): SessionFlow {
     stage: CHECKLIST_STAGE,
     checklist: null,
     taskLedger: null,
-    settledTaskIds: [],
+    runStart: null,
     checklistReported: false,
     plan: null,
     counters: {},
@@ -29,6 +33,7 @@ export function newFlow(sessionId: string, projectDir: string): SessionFlow {
     countdownEndsAt: null,
     unclaimedWork: false,
     turnRunning: false,
+    turnStartedAt: null,
     runningSubagents: [],
     base: null,
   };
@@ -100,6 +105,7 @@ function applyRunningState(next: SessionFlow, signal: WorkflowSignal): void {
   switch (signal.type) {
     case 'turnStarted':
       next.turnRunning = true;
+      next.turnStartedAt = signal.at;
       break;
     case 'turnEnded':
       next.turnRunning = false;
@@ -123,30 +129,47 @@ function applyBookkeeping(next: SessionFlow, signal: WorkflowSignal): void {
   applyRunningState(next, signal);
   if (signal.type === 'cleared') {
     next.turnRunning = false;
+    next.turnStartedAt = null;
     next.runningSubagents = [];
     next.unclaimedWork = false;
   }
   if (signal.type === 'conversationCleared') {
-    settleDoneTasks(next);
     next.checklistReported = false;
+    if (next.base === null) {
+      switchRun(next, CLEAR_RUN_LABEL, null, signal.at);
+    }
+  }
+  if (signal.type === 'runWritten') {
+    applyRunWritten(next, signal.seq, signal.items);
   }
 }
 
-// A claim settles done ledger items, then starts, moves up or continues a run.
+// A claim starts, moves up or continues a run, and may switch the ledger's run.
 function applyClaim(
   next: SessionFlow,
   signal: WorkflowSignal,
   workflows: readonly MainWorkflow[],
 ): void {
+  // Only a skill start claims: every workflow claims by `startsSkill`.
+  if (signal.type !== 'skillStarted') {
+    return;
+  }
   const claimer = workflows.find((workflow) => workflow.claims(signal));
   if (claimer === undefined) {
     return;
   }
   const isOwnClaim = claimer.id === next.workflow;
-  const startsNewRun =
-    stageFinishes(next, workflows) || next.workflow === CHECKLIST_WORKFLOW_ID;
-  settleDoneTasks(next);
+  const isOnTheChecklistFlow = next.workflow === CHECKLIST_WORKFLOW_ID;
+  const finishedItsRun = stageFinishes(next, workflows);
+  const startsNewRun = finishedItsRun || isOnTheChecklistFlow;
+  const isFirstClaim =
+    isOnTheChecklistFlow || next.runStart?.label === CLEAR_RUN_LABEL;
+  const switchesRun = next.base === null && (!isOwnClaim || finishedItsRun);
   next.checklistReported = false;
+  if (switchesRun) {
+    const carrySince = isFirstClaim ? next.turnStartedAt : null;
+    switchRun(next, claimer.label, carrySince, signal.at);
+  }
   if (startsNewRun) {
     next.movedUpFrom = null;
   } else if (!isOwnClaim) {
@@ -173,6 +196,42 @@ function stageFinishes(
   return stage?.finishes === true;
 }
 
+// Opens run `seq + 1`, unwritten; the earlier run's list leaves until the
+// re-read after its write.
+function switchRun(
+  next: SessionFlow,
+  label: string,
+  carrySince: number | null,
+  decidedAt: number,
+): void {
+  next.runStart = {
+    seq: (next.runStart?.seq ?? 0) + 1,
+    label,
+    carrySince,
+    decidedAt,
+    written: false,
+  };
+  next.taskLedger = null;
+  next.checklist = null;
+}
+
+// Marks run `seq` written and shows its re-read; a write of an earlier switch
+// changes nothing.
+function applyRunWritten(
+  next: SessionFlow,
+  seq: number,
+  items: readonly ChecklistItem[] | null,
+): void {
+  if (next.runStart?.seq !== seq) {
+    return;
+  }
+  next.runStart = { ...next.runStart, written: true };
+  if (items !== null) {
+    showLedgerRead(next, items);
+    next.checklistReported = items.length > 0;
+  }
+}
+
 // Takes a ledger read; an equal list keeps the current array.
 function applyTasks(next: SessionFlow, signal: WorkflowSignal): void {
   if (signal.type !== 'tasksChanged') {
@@ -181,39 +240,23 @@ function applyTasks(next: SessionFlow, signal: WorkflowSignal): void {
   if (signal.live) {
     next.checklistReported = true;
   }
-  if (!sameChecklist(next.taskLedger, signal.items)) {
-    next.taskLedger = signal.items;
-  }
-  const doneIds = doneTaskIds(next.taskLedger ?? []);
-  next.settledTaskIds = next.settledTaskIds.filter((id) => doneIds.has(id));
-  showUnsettledTasks(next);
+  showLedgerRead(next, signal.items);
 }
 
-// Settles every done ledger item and shows the rest.
-function settleDoneTasks(next: SessionFlow): void {
-  if (next.taskLedger !== null) {
-    next.settledTaskIds = [...doneTaskIds(next.taskLedger)];
+// The read becomes the ledger and the shown list, null when empty; an equal
+// read keeps each current array.
+function showLedgerRead(
+  next: SessionFlow,
+  items: readonly ChecklistItem[],
+): void {
+  if (!sameChecklist(next.taskLedger, items)) {
+    next.taskLedger = items;
   }
-  showUnsettledTasks(next);
-}
-
-function showUnsettledTasks(next: SessionFlow): void {
-  const shown = (next.taskLedger ?? []).filter(
-    (item) => item.id === undefined || !next.settledTaskIds.includes(item.id),
-  );
-  if (shown.length === 0) {
+  if (items.length === 0) {
     next.checklist = null;
-  } else if (!sameChecklist(next.checklist, shown)) {
-    next.checklist = shown;
+  } else if (!sameChecklist(next.checklist, items)) {
+    next.checklist = items;
   }
-}
-
-function doneTaskIds(items: readonly ChecklistItem[]): Set<string> {
-  return new Set(
-    items.flatMap((item) =>
-      item.done && item.id !== undefined ? [item.id] : [],
-    ),
-  );
 }
 
 function applyStageRules(
@@ -255,8 +298,8 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((id, index) => id === b[index]);
 }
 
-// `checklist` and `taskLedger` compare by reference, `plan`, `counters` and
-// `base` by their JSON.
+// `checklist` and `taskLedger` compare by reference, `runStart`, `plan`,
+// `counters` and `base` by their JSON.
 function sameFlow(a: SessionFlow, b: SessionFlow): boolean {
   return (
     a.sessionId === b.sessionId &&
@@ -266,7 +309,7 @@ function sameFlow(a: SessionFlow, b: SessionFlow): boolean {
     a.stage === b.stage &&
     a.checklist === b.checklist &&
     a.taskLedger === b.taskLedger &&
-    sameIds(a.settledTaskIds, b.settledTaskIds) &&
+    JSON.stringify(a.runStart) === JSON.stringify(b.runStart) &&
     a.checklistReported === b.checklistReported &&
     JSON.stringify(a.plan) === JSON.stringify(b.plan) &&
     JSON.stringify(a.counters) === JSON.stringify(b.counters) &&
@@ -274,6 +317,7 @@ function sameFlow(a: SessionFlow, b: SessionFlow): boolean {
     a.countdownEndsAt === b.countdownEndsAt &&
     a.unclaimedWork === b.unclaimedWork &&
     a.turnRunning === b.turnRunning &&
+    a.turnStartedAt === b.turnStartedAt &&
     sameIds(a.runningSubagents, b.runningSubagents) &&
     JSON.stringify(a.base) === JSON.stringify(b.base)
   );

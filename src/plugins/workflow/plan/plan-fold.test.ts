@@ -37,7 +37,13 @@ function flowWith(plan: PlanState | null, stage = 'c'): SessionFlow {
 }
 
 function skill(name: string, argsPath: string | null): WorkflowSignal {
-  return { type: 'skillStarted', skill: name, args: argsPath ?? '', argsPath };
+  return {
+    type: 'skillStarted',
+    at: 1,
+    skill: name,
+    args: argsPath ?? '',
+    argsPath,
+  };
 }
 
 const PROGRESS: PlanProgress = {
@@ -184,6 +190,7 @@ const FOLD_ROWS: {
     flow: flowWith(planWith({ dir: '/r/plan-z', progress: PROGRESS }), 'make'),
     signal: {
       type: 'skillStarted',
+      at: 1,
       skill: 'test:make',
       args: 'plan-a',
       argsPath: null,

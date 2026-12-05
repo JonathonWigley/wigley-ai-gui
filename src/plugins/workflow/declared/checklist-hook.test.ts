@@ -18,6 +18,7 @@ function flowWith(fields: Partial<SessionFlow>): SessionFlow {
 function trackingWorkflow(fields: Partial<MainWorkflow> = {}): MainWorkflow {
   return {
     id: 'tracking',
+    label: 'Tracking',
     order: 10,
     claims: () => false,
     firstStage: 'a',

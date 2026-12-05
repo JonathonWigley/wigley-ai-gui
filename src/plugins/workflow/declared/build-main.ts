@@ -39,6 +39,7 @@ export function buildMainWorkflow(
   }));
   return {
     id: workflow.id,
+    label: decl.label,
     order: decl.order,
     claims,
     firstStage: firstStageOf(decl.stages),

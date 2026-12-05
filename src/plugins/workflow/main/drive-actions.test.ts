@@ -17,6 +17,7 @@ async function startEngine() {
     .exports?.(createRegistrations()) as WorkflowMainExports;
   engine.addWorkflow({
     id: 'stub',
+    label: 'Stub',
     order: 10,
     claims: (signal) => startsSkill(signal, 'x:stub'),
     firstStage: 'scope',
@@ -42,7 +43,13 @@ async function startEngine() {
   await settled();
   engine.signal(
     's1',
-    { type: 'skillStarted', skill: 'x:stub', args: '', argsPath: null },
+    {
+      type: 'skillStarted',
+      at: 1,
+      skill: 'x:stub',
+      args: '',
+      argsPath: null,
+    },
     'live',
   );
   const drive = part.drive;

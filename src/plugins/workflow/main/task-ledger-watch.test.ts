@@ -33,7 +33,7 @@ function shown(tasks: readonly object[]) {
       version: 1,
       ledger: 's1',
       kind: 'session',
-      items: tasks.map((task) => ({ ...task, updated: UPDATED })),
+      items: tasks.map((task) => ({ ...task, updated: UPDATED, run: 'R1' })),
     }),
     stderr: '',
   };
@@ -332,6 +332,55 @@ describe('createTaskLedgerWatch', () => {
 
     expect(fake.folds).toEqual([]);
   });
+
+  // Breaks: a read that folds (the app's own run write counted as the
+  // agent's list), reads an unwatched session, or hides a failed read.
+  it.each([
+    {
+      case: 'a watched session',
+      watched: true,
+      show: shown([T3_PENDING]),
+      items: [ITEMS[2]],
+      showRuns: 2,
+      logs: 0,
+      readable: true,
+    },
+    {
+      case: 'a session not watched',
+      watched: false,
+      show: shown([T3_PENDING]),
+      items: null,
+      showRuns: 0,
+      logs: 0,
+      readable: true,
+    },
+    {
+      case: 'intake exits non-zero',
+      watched: true,
+      show: { code: 2, stdout: '', stderr: 'intake: refused\n' },
+      items: null,
+      showRuns: 2,
+      logs: 1,
+      readable: false,
+    },
+  ])(
+    'Read_$case',
+    async ({ watched, show, items, showRuns, logs, readable }) => {
+      const fake = startWatch();
+      if (watched) {
+        fake.watch.watch('s1');
+        await settled();
+      }
+      const foldsBefore = [...fake.folds];
+      fake.setShow(show);
+
+      expect(await fake.watch.read('s1')).toEqual(items);
+      expect(fake.folds).toEqual(foldsBefore);
+      expect(fake.showRuns()).toBe(showRuns);
+      expect(fake.logs).toHaveLength(logs);
+      expect(fake.watch.readable('s1')).toBe(readable);
+    },
+  );
 
   it('Dispose_ClosesTheWatch_AndStopsReads', async () => {
     const fake = startWatch();

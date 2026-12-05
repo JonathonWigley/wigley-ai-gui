@@ -14,6 +14,8 @@ export interface SessionTask {
   state: (typeof SESSION_TASK_STATES)[number];
   note: string | null;
   updated: string;
+  // The run the task belongs to (`R<n>`); null before the ledger's first run.
+  run: string | null;
 }
 
 // Runs `intake` with `args`; built from a process runner and `PlatformPrograms.intake`.
@@ -89,6 +91,32 @@ export async function sessionLedgerPath(
   return path;
 }
 
+// Starts a run labelled `label` in the row's ledger, which closes the earlier
+// run's open tasks and carries each task added at or after `carrySince` (epoch
+// ms, floored to the second); rejects on a non-zero exit.
+export async function startRun(
+  run: IntakeRun,
+  rowId: string,
+  label: string,
+  carrySince: number,
+): Promise<void> {
+  await runIntake(run, [
+    'task',
+    'run',
+    '--session',
+    rowId,
+    '--label',
+    label,
+    '--carry-since',
+    wholeSecondIso(carrySince),
+  ]);
+}
+
+// `YYYY-MM-DDTHH:MM:SSZ`: the ledger's `at` times have whole seconds.
+function wholeSecondIso(ms: number): string {
+  return `${new Date(ms).toISOString().slice(0, 19)}Z`;
+}
+
 async function runIntake(
   run: IntakeRun,
   args: readonly string[],
@@ -107,7 +135,8 @@ function sessionTaskOf(item: unknown, at: string): SessionTask {
       `intake task show: ${at} is ${jsonKind(item)}, not an object`,
     );
   }
-  const { id, text, state, note, updated } = item;
+  // An `intake` from before runs prints no `run`.
+  const { id, text, state, note, updated, run = null } = item;
   if (!isNonEmptyString(id)) {
     throw fieldError(at, 'id', id, 'a non-empty string');
   }
@@ -123,7 +152,10 @@ function sessionTaskOf(item: unknown, at: string): SessionTask {
   if (typeof updated !== 'string') {
     throw fieldError(at, 'updated', updated, 'a string');
   }
-  return { id, text, state, note, updated };
+  if (run !== null && typeof run !== 'string') {
+    throw fieldError(at, 'run', run, 'a string or null');
+  }
+  return { id, text, state, note, updated, run };
 }
 
 function isSessionTaskState(value: unknown): value is SessionTask['state'] {

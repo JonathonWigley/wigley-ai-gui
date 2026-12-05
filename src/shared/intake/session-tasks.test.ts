@@ -3,6 +3,7 @@ import {
   parseSessionTasks,
   readSessionTasks,
   sessionLedgerPath,
+  startRun,
   type IntakeRun,
 } from './session-tasks';
 
@@ -12,6 +13,7 @@ const FIRST = {
   state: 'done',
   note: 'read twice',
   updated: '2026-12-02T10:00:00Z',
+  run: null,
 };
 const SECOND = {
   id: '2',
@@ -19,6 +21,7 @@ const SECOND = {
   state: 'in progress',
   note: null,
   updated: '2026-12-02T10:05:00Z',
+  run: 'R2',
 };
 
 function showJson(
@@ -68,6 +71,11 @@ describe('parseSessionTasks', () => {
       tasks: [FIRST, SECOND],
     },
     { name: 'an empty ledger', json: showJson([]), tasks: [] },
+    {
+      name: 'an item with no run (an older intake)',
+      json: withoutField('run'),
+      tasks: [{ ...SECOND, run: null }],
+    },
   ])('reads $name in order with their notes', ({ json, tasks }) => {
     expect(parseSessionTasks(json, 'row-7')).toEqual(tasks);
   });
@@ -107,6 +115,11 @@ describe('parseSessionTasks', () => {
       field: 'items[0].updated',
     },
     { name: 'an empty id', json: withItem({ id: '' }), field: 'items[1].id' },
+    {
+      name: 'a numeric run',
+      json: withItem({ run: 3 }),
+      field: 'items[1].run',
+    },
   ])('throws naming the field on $name', ({ json, field }) => {
     expect(() => parseSessionTasks(json, 'row-7')).toThrow(field);
   });
@@ -141,6 +154,30 @@ describe('sessionLedgerPath', () => {
   });
 });
 
+describe('startRun', () => {
+  it.each([
+    { name: 'a whole second', carrySince: 1_001_000 },
+    { name: 'floored to the second', carrySince: 1_001_500 },
+  ])('startRun_RunsTaskRunForTheRow_$name', async ({ carrySince }) => {
+    const { run, calls } = fakeRun({ code: 0, stdout: 'R2 run\n' });
+
+    await startRun(run, 'row-7', 'Small', carrySince);
+
+    expect(calls).toEqual([
+      [
+        'task',
+        'run',
+        '--session',
+        'row-7',
+        '--label',
+        'Small',
+        '--carry-since',
+        '1970-01-01T00:16:41Z',
+      ],
+    ]);
+  });
+});
+
 describe('a non-zero intake exit', () => {
   it.each([
     {
@@ -149,12 +186,15 @@ describe('a non-zero intake exit', () => {
       message: 'intake: no such session row-7',
     },
     { name: 'without stderr', result: { code: 1 }, message: 'intake exited 1' },
-  ])('rejects $name from both readers', async ({ result, message }) => {
+  ])('rejects $name from every call', async ({ result, message }) => {
     await expect(
       readSessionTasks(fakeRun(result).run, 'row-7'),
     ).rejects.toThrow(new Error(message));
     await expect(
       sessionLedgerPath(fakeRun(result).run, 'row-7'),
+    ).rejects.toThrow(new Error(message));
+    await expect(
+      startRun(fakeRun(result).run, 'row-7', 'Small', 1_000),
     ).rejects.toThrow(new Error(message));
   });
 });

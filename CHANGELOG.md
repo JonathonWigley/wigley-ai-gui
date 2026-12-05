@@ -12,6 +12,7 @@ changes for the user.
 - The turn-end task reminder names every task in progress, and skips a turn only while a form, primer or audio picker of the session is still open when the turn ends.
 - After a compaction, the re-shown plan marks its running task (in progress).
 - The edit gate's denial no longer lists open items carried over from before.
+- When a new workflow run starts (another workflow, the same workflow after its run finished, the session's first workflow, or a /clear), the app closes the earlier run's unticked tasks in the session's task ledger, and the side pane, the turn-end reminder and the compaction re-show list only the new run's tasks; tasks added in the turn that started the session's first workflow carry into it.
 
 ## 1.50.0 — 2026-12-05
 

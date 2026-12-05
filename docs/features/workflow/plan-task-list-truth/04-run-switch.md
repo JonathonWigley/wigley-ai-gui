@@ -1,6 +1,6 @@
 # 04 — Run switch closes the earlier run
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses the pure fold, an async `intake` process write with retry, the ledger re-read and saved flows (`flows.json`)
 Wave: 2 · Depends on: 01 (Consumes the `intake task run` CLI and the task `run` field), 03 (both edit `src/plugins/workflow/main/start.ts` and its test)

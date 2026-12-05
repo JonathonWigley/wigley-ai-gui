@@ -15,7 +15,14 @@ function stage(id: string, reportedAs?: string): MainStage {
 }
 
 function workflow(id: string, stages: MainStage[]): MainWorkflow {
-  return { id, order: 0, claims: () => false, firstStage: 'a', stages };
+  return {
+    id,
+    label: id,
+    order: 0,
+    claims: () => false,
+    firstStage: 'a',
+    stages,
+  };
 }
 
 const WORKFLOWS = [

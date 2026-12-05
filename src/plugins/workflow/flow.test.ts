@@ -8,6 +8,7 @@ import {
   isBusy,
   type MainStage,
   type MainWorkflow,
+  type RunStart,
   type SessionFlow,
   startsSkill,
   type WorkflowSignal,
@@ -18,9 +19,23 @@ function flowWith(fields: Partial<SessionFlow>): SessionFlow {
   return { ...newFlow('s1', '/r'), ...fields };
 }
 
+// Every signal that can decide a run switch carries this time.
+const AT = 9_000;
+
 function skill(name: string): WorkflowSignal {
-  return { type: 'skillStarted', skill: name, args: '', argsPath: null };
+  return {
+    type: 'skillStarted',
+    at: AT,
+    skill: name,
+    args: '',
+    argsPath: null,
+  };
 }
+
+const CONVERSATION_CLEARED: WorkflowSignal = {
+  type: 'conversationCleared',
+  at: AT,
+};
 
 const reportedBuild: MainStage['enter'] = (_flow, signal) =>
   signal.type === 'stepReported' && signal.step === 'build' ? 'build' : null;
@@ -36,6 +51,7 @@ function workflow(
 ): MainWorkflow {
   return {
     id,
+    label: id.charAt(0).toUpperCase() + id.slice(1),
     order,
     claims: (signal) => startsSkill(signal, claimed),
     firstStage,
@@ -81,15 +97,8 @@ const T3_PENDING: ChecklistItem = {
 };
 const LEDGER = [T1_DONE, T2_RUNNING, T3_PENDING];
 
-// A flow that read `LEDGER` and settled nothing.
+// A flow that read `LEDGER`.
 const READ: Partial<SessionFlow> = { taskLedger: LEDGER, checklist: LEDGER };
-
-// A flow that read `LEDGER`, then a claim settled T1.
-const SETTLED: Partial<SessionFlow> = {
-  taskLedger: LEDGER,
-  settledTaskIds: ['T1'],
-  checklist: [T2_RUNNING, T3_PENDING],
-};
 
 function tasks(items: readonly ChecklistItem[], live = true): WorkflowSignal {
   return { type: 'tasksChanged', items, live };
@@ -135,7 +144,7 @@ const WORKFLOW_ROWS: {
     expected: UNCHANGED,
   },
   {
-    name: "the current workflow's own claim mid-run empties the list, unsets checklistReported and keeps the rest",
+    name: "the current workflow's own claim mid-run keeps the list, unsets checklistReported and keeps the rest",
     flow: flowWith({
       ...SMALL_AT_BUILD,
       movedUpFrom: 'medium',
@@ -149,8 +158,9 @@ const WORKFLOW_ROWS: {
       stage: 'build',
       movedUpFrom: 'medium',
       counters: { n: 1 },
-      checklist: null,
+      checklist: CHECKLIST,
       checklistReported: false,
+      runStart: null,
     },
   },
   {
@@ -262,62 +272,25 @@ const WORKFLOW_ROWS: {
     expected: { stage: 'build', checklist: LEDGER, checklistReported: true },
   },
   {
-    name: 'a claim settles the done items and shows the open ones',
+    name: "another workflow's claim empties the list and ledger until the re-read",
     flow: flowWith({ ...SMALL_AT_BUILD, ...READ, checklistReported: true }),
     signal: skill('wigley:medium'),
     expected: {
       workflow: 'medium',
-      settledTaskIds: ['T1'],
-      checklist: [T2_RUNNING, T3_PENDING],
+      taskLedger: null,
+      checklist: null,
       checklistReported: false,
     },
   },
   {
-    name: 'conversationCleared settles the done items and shows the open ones',
+    name: 'conversationCleared empties the list and ledger until the re-read',
     flow: flowWith({ ...SMALL_AT_BUILD, ...READ, checklistReported: true }),
-    signal: { type: 'conversationCleared' },
+    signal: CONVERSATION_CLEARED,
     expected: {
       workflow: 'small',
-      settledTaskIds: ['T1'],
-      checklist: [T2_RUNNING, T3_PENDING],
-      checklistReported: false,
-    },
-  },
-  {
-    name: 'a claim before any ledger read keeps the settled ids',
-    flow: flowWith({ ...SMALL_AT_BUILD, settledTaskIds: ['T1'] }),
-    signal: skill('wigley:medium'),
-    expected: { settledTaskIds: ['T1'], checklist: null },
-  },
-  {
-    name: "a watch's opening read after a claim keeps the settled ids",
-    flow: flowWith({ ...SMALL_AT_BUILD, ...SETTLED }),
-    signal: tasks(structuredClone(LEDGER), false),
-    expected: UNCHANGED,
-  },
-  {
-    name: 'a settled item reopened shows again',
-    flow: flowWith({ ...SMALL_AT_BUILD, ...SETTLED }),
-    signal: tasks([{ ...T1_DONE, done: false }, T2_RUNNING, T3_PENDING]),
-    expected: {
-      settledTaskIds: [],
-      checklist: [{ ...T1_DONE, done: false }, T2_RUNNING, T3_PENDING],
-    },
-  },
-  {
-    name: 'a settled item no longer in the ledger leaves the settled ids',
-    flow: flowWith({ ...SMALL_AT_BUILD, ...SETTLED }),
-    signal: tasks([T2_RUNNING, T3_PENDING]),
-    expected: { settledTaskIds: [], checklist: [T2_RUNNING, T3_PENDING] },
-  },
-  {
-    name: 'a read that leaves only settled items empties the list',
-    flow: flowWith({ ...SMALL_AT_BUILD, ...SETTLED }),
-    signal: tasks([T1_DONE]),
-    expected: {
-      taskLedger: [T1_DONE],
-      settledTaskIds: ['T1'],
+      taskLedger: null,
       checklist: null,
+      checklistReported: false,
     },
   },
   {
@@ -348,7 +321,7 @@ const WORKFLOW_ROWS: {
       checklist: CHECKLIST,
       checklistReported: true,
     }),
-    signal: { type: 'conversationCleared' },
+    signal: CONVERSATION_CLEARED,
     expected: {
       workflow: 'small',
       stage: 'build',
@@ -361,7 +334,7 @@ const WORKFLOW_ROWS: {
   {
     name: 'a saved workflow with no plugin folds the running state only',
     flow: flowWith({ workflow: 'gone', stage: 'build' }),
-    signal: { type: 'turnStarted' },
+    signal: { type: 'turnStarted', at: 1 },
     expected: { turnRunning: true, stage: 'build' },
   },
 ];
@@ -438,6 +411,12 @@ describe('foldFlow', () => {
     expected: Partial<SessionFlow> | typeof UNCHANGED;
   }>([
     {
+      name: 'turnStarted sets turnRunning and turnStartedAt',
+      flow: flowWith({}),
+      signal: { type: 'turnStarted', at: 7_000 },
+      expected: { turnRunning: true, turnStartedAt: 7_000 },
+    },
+    {
       name: 'turnEnded clears turnRunning and keeps running subagents',
       flow: flowWith({ turnRunning: true, runningSubagents: ['a1'] }),
       signal: { type: 'turnEnded' },
@@ -469,9 +448,17 @@ describe('foldFlow', () => {
     },
     {
       name: 'cleared stops the turn and the subagents',
-      flow: flowWith({ turnRunning: true, runningSubagents: ['a1'] }),
+      flow: flowWith({
+        turnRunning: true,
+        turnStartedAt: 7_000,
+        runningSubagents: ['a1'],
+      }),
       signal: { type: 'cleared' },
-      expected: { turnRunning: false, runningSubagents: [] },
+      expected: {
+        turnRunning: false,
+        turnStartedAt: null,
+        runningSubagents: [],
+      },
     },
   ])('the running state: $name', ({ flow, signal, expected }) => {
     const folded = foldFlow(flow, signal, []);
@@ -588,6 +575,199 @@ describe('foldFlow on a baseSet', () => {
   });
 });
 
+// An unwritten switch decided at `AT` with `carrySince` null.
+function decided(seq: number, label: string): RunStart {
+  return { seq, label, carrySince: null, decidedAt: AT, written: false };
+}
+
+const CLEAR_RUN: RunStart = {
+  seq: 1,
+  label: 'clear',
+  carrySince: null,
+  decidedAt: 1_000,
+  written: true,
+};
+
+describe('foldFlow on a run switch', () => {
+  // Breaks: a switch missed or made against a rule row, a seq that does not
+  // count up, a first claim that carries nothing, or a later claim that does.
+  it.each<{
+    name: string;
+    flow: SessionFlow;
+    signal: WorkflowSignal;
+    expected: Partial<SessionFlow>;
+  }>([
+    {
+      name: 'another workflow claims mid-run',
+      flow: flowWith(SMALL_AT_BUILD),
+      signal: skill('wigley:medium'),
+      expected: { runStart: decided(1, 'Medium') },
+    },
+    {
+      name: 'a claim after a clear run carries since the turn start',
+      flow: flowWith({
+        ...SMALL_AT_BUILD,
+        runStart: CLEAR_RUN,
+        turnStartedAt: 5_000,
+      }),
+      signal: skill('wigley:medium'),
+      expected: { runStart: { ...decided(2, 'Medium'), carrySince: 5_000 } },
+    },
+    {
+      name: "a base and the current workflow's own claim from a finished stage",
+      flow: flowWith({ workflow: 'small', stage: 'done', base: MANAGING }),
+      signal: skill('wigley:small'),
+      expected: { runStart: null },
+    },
+    {
+      name: 'another workflow claims after a written seq 3',
+      flow: flowWith({
+        ...SMALL_AT_BUILD,
+        runStart: { ...decided(3, 'Small'), decidedAt: 1_000, written: true },
+      }),
+      signal: skill('wigley:medium'),
+      expected: { runStart: decided(4, 'Medium') },
+    },
+    {
+      name: 'the same workflow claims from a finished stage',
+      flow: flowWith({ workflow: 'small', stage: 'done' }),
+      signal: skill('wigley:small'),
+      expected: { runStart: decided(1, 'Small') },
+    },
+    {
+      name: 'a claim on the Checklist flow carries since the turn start',
+      flow: flowWith({ turnStartedAt: 5_000 }),
+      signal: skill('wigley:small'),
+      expected: { runStart: { ...decided(1, 'Small'), carrySince: 5_000 } },
+    },
+    {
+      name: 'a claim on the Checklist flow before any turn carries nothing',
+      flow: flowWith({ turnStartedAt: null }),
+      signal: skill('wigley:small'),
+      expected: { runStart: decided(1, 'Small') },
+    },
+    {
+      name: 'the same workflow claims mid-run',
+      flow: flowWith({ ...SMALL_AT_BUILD, turnStartedAt: 5_000 }),
+      signal: skill('wigley:small'),
+      expected: { runStart: null },
+    },
+    {
+      name: 'conversationCleared',
+      flow: flowWith({ ...SMALL_AT_BUILD, turnStartedAt: 5_000 }),
+      signal: CONVERSATION_CLEARED,
+      expected: { runStart: decided(1, 'clear') },
+    },
+    {
+      name: "a base and another workflow's claim",
+      flow: flowWith({ ...SMALL_AT_BUILD, base: MANAGING }),
+      signal: skill('wigley:medium'),
+      expected: { runStart: null, workflow: 'medium' },
+    },
+    {
+      name: 'a base and conversationCleared',
+      flow: flowWith({ ...SMALL_AT_BUILD, base: MANAGING }),
+      signal: CONVERSATION_CLEARED,
+      expected: { runStart: null },
+    },
+    {
+      name: 'cleared',
+      flow: flowWith({ ...SMALL_AT_BUILD, turnStartedAt: 5_000 }),
+      signal: { type: 'cleared' },
+      expected: { runStart: null },
+    },
+    {
+      name: 'a second switch while seq 1 is unwritten',
+      flow: flowWith({
+        ...SMALL_AT_BUILD,
+        runStart: { ...decided(1, 'Small'), decidedAt: 1_000 },
+      }),
+      signal: skill('wigley:medium'),
+      expected: { runStart: decided(2, 'Medium') },
+    },
+  ])('foldFlow_RunSwitch: $name', ({ flow, signal, expected }) => {
+    expect(foldFlow(flow, signal, WORKFLOWS)).toMatchObject(expected);
+  });
+});
+
+const UNWRITTEN: RunStart = decided(2, 'Medium');
+
+const WRITTEN: RunStart = { ...UNWRITTEN, written: true };
+
+function runWritten(
+  seq: number,
+  items: readonly ChecklistItem[] | null,
+): WorkflowSignal {
+  return { type: 'runWritten', seq, items };
+}
+
+describe('foldFlow on runWritten', () => {
+  const switched = flowWith({
+    workflow: 'medium',
+    stage: 'interview',
+    runStart: UNWRITTEN,
+  });
+
+  // Breaks: a write of an earlier switch that marks the newer one, a re-read
+  // dropped, checklistReported set without a task, or `written` flipped in
+  // place, which `sameFlow` would miss.
+  it.each<{
+    name: string;
+    flow: SessionFlow;
+    signal: WorkflowSignal;
+    expected: Partial<SessionFlow> | typeof UNCHANGED;
+  }>([
+    {
+      name: 'the matching seq with a task',
+      flow: switched,
+      signal: runWritten(2, [T2_RUNNING]),
+      expected: {
+        runStart: WRITTEN,
+        checklist: [T2_RUNNING],
+        taskLedger: [T2_RUNNING],
+        checklistReported: true,
+      },
+    },
+    {
+      name: 'the matching seq with no task',
+      flow: switched,
+      signal: runWritten(2, []),
+      expected: {
+        runStart: WRITTEN,
+        checklist: null,
+        checklistReported: false,
+      },
+    },
+    {
+      name: 'the matching seq with a failed re-read',
+      flow: { ...switched, checklist: CHECKLIST },
+      signal: runWritten(2, null),
+      expected: { runStart: WRITTEN, checklist: CHECKLIST },
+    },
+    {
+      name: 'another seq',
+      flow: switched,
+      signal: runWritten(1, [T2_RUNNING]),
+      expected: UNCHANGED,
+    },
+    {
+      name: 'no runStart',
+      flow: flowWith(SMALL_AT_BUILD),
+      signal: runWritten(1, [T2_RUNNING]),
+      expected: UNCHANGED,
+    },
+  ])('foldFlow_RunWritten: $name', ({ flow, signal, expected }) => {
+    const folded = foldFlow(flow, signal, WORKFLOWS);
+
+    if (expected === UNCHANGED) {
+      expect(folded).toBe(flow);
+    } else {
+      expect(folded).toMatchObject(expected);
+      expect(folded.runStart).not.toBe(flow.runStart);
+    }
+  });
+});
+
 describe('newFlow', () => {
   it('NewFlow_IsOnTheChecklistFlow', () => {
     expect(newFlow('s1', '/r')).toMatchObject({
@@ -618,6 +798,7 @@ describe('foldFlow field hooks', () => {
     const seen: string[] = [];
     const stub: MainWorkflow = {
       id: 'stub',
+      label: 'Stub',
       order: 10,
       claims: () => false,
       firstStage: 'a',
