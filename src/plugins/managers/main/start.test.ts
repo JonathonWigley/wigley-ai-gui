@@ -277,15 +277,15 @@ const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 // its registration's dispose, and a fake workflow that records each `setBase` call in `baseCalls`, and a fake forms
 // that records each `sendsAtOnce` rule in `atOnceRules`, with whether its registration was disposed, and whose
 // `approvedActions` gives `push main` for form `r` of `host-m`. `riskyReason` asks them in the order added, the first
-// reason winning. Both `changed()` counts start at 0 after a restart.
-// The fake chat keeps each row's role, records each `setRole` call in `setRoles` and tells the role listeners of a
-// change, as `setRole` does for a change another path makes, unless `rolesUnheard`, defaults to `defaultRole`, and
-// gives `MANAGER_RULES` as the `manager` role's rules. The fake chat's `launch` resolves `launched`, its `close` records each call in `closes`, and its `profileOf` reads the row's `chat.session`;
-// the fake sessions' `setTitle` records each call in `titlesSet` and sets the row's user title. `enterDemo` enters the
-// live `managers.section` step, its launches handing out `d1`, `d2`, …. `lines` leaves out the initiatives watch's
-// `intake` lines, which a start with no `intake` run scripted logs, the standing instructions' `decision` lines, which
-// a manager whose ledger is scripted with no `decision` run logs, and the manager controls' wait line, which a tagged
-// row with no published controls logs.
+// reason winning. Both `changed()` counts start at 0 after a restart. The fake chat keeps each row's role, records each
+// `setRole` call in `setRoles` and tells the role listeners of a change, as `setRole` does for a change another path
+// makes, unless `rolesUnheard`, defaults to `defaultRole`, and gives `MANAGER_RULES` as the `manager` role's rules. The
+// fake chat's `launch` resolves `launched`, its `close` records each call in `closes`, and its `profileOf` reads the
+// row's `chat.session`; the fake sessions' `setTitle` records each call in `titlesSet` and sets the row's user title.
+// `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, …. `lines` leaves out the
+// initiatives watch's `intake` lines, which a start with no `intake` run scripted logs, the standing instructions'
+// `decision` lines, which a manager whose ledger is scripted with no `decision` run logs, and the manager controls'
+// wait line, which a tagged row with no published controls logs.
 async function startPart(options: PartOptions = {}) {
   const state = createSlotStore(() => undefined);
   const rows = state.publish(sessionsRowsSlot);

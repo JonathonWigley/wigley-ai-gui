@@ -163,13 +163,14 @@ function workersText(count: number): string {
 // (its model and effort from `chat.controls`, context and spend from `usage.snapshot`, and running time from
 // `chat.session`, ticking each second while it runs), through the `managers.layout` layout. The commands act on the
 // run's target, else its caller's session, else the row in focus, through main, toasting a refusal and rejecting with
-// it; `attach` with `''` opens the manager picker first. Toasts a manager's end when it released any worker. Adds the manager hub's Initiatives and Worker chat sections through chat's
-// `addSidePart` (`hub-sections.ts`), redrawn on each change of the managers, `managers.initiatives`,
-// `managers.notifications`, the rows, their activities and the layouts; `toggleHubFold` and `showAllWorkerChat` act on
-// their run's target, else the focused pane's session (`sessions.active`). Logs the section's counts, each manager's
-// tags, each `at manager` mark and each worker line when they change, the tick's draws aside, and each card line's text
-// when it changes. Registers the demo step, whose managers main shows, whose workers show workflow's sample flows, and
-// whose first manager's hub shows sample initiatives and notifications. Stop clears every tag and activity it set.
+// it; `attach` with `''` opens the manager picker first. Toasts a manager's end when it released any worker. Adds the
+// manager hub's Initiatives and Worker chat sections through chat's `addSidePart` (`hub-sections.ts`), redrawn on each
+// change of the managers, `managers.initiatives`, `managers.notifications`, the rows, their activities and the layouts;
+// `toggleHubFold` and `showAllWorkerChat` act on their run's target, else the focused pane's session
+// (`sessions.active`). Logs the section's counts, each manager's tags, each `at manager` mark and each worker line when
+// they change, the tick's draws aside, and each card line's text when it changes. Registers the demo step, whose
+// managers main shows, whose workers show workflow's sample flows, and whose first manager's hub shows sample
+// initiatives and notifications. Stop clears every tag and activity it set.
 export const managersPagePart: PagePart<typeof managersManifest> = {
   manifest: managersManifest,
   start(api: ManagersApi) {

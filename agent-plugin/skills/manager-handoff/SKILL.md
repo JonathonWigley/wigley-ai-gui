@@ -159,16 +159,16 @@ already did changes nothing.
    (`intake show <ledger>`). Add each ask no item tracks, by Intake in the manager rules. Record each standing
    instruction with no `process` record, as Handing over step 1 does. A store the old manager could not flush is
    rebuilt here.
-5. **Each worker.** Every worker of the old manager, in progress or not, is handed off. Its workers are the rows
-   linked to the old row in `read_state` `managers.state` (`workers` maps each worker row id to its manager's row
-   id); for an ended record they are its `workers`, which step 6 drops, so keep the list; with no record, take them
-   from the owners in the brief's open items and from the chatroom board. Capture each one first: run `handoff worker --from <worker's host session id>
-   --tree <its folder> [--tree <its worktree>]`. The host session id is the worker's `hostSessionId` in `read_state`
-   `sessions.rows`; its folder is `projectDir` in `read_state` `chat.session`, and its worktrees are on
-   `chatroom_board` and in its result posts. The output holds its original brief, its messages and form answers,
-   its open forms, each tree's branch, ahead and behind counts, uncommitted files and unpushed commits, its plan
-   folders with ticked and total boxes, and its last reply. Its resume note is the `--note` on its intake item.
-   Then pick, for each worker:
+5. **Each worker.** Every worker of the old manager, in progress or not, is handed off. Its workers are the rows linked
+   to the old row in `read_state` `managers.state` (`workers` maps each worker row id to its manager's row id); for an
+   ended record they are its `workers`, which step 6 drops, so keep the list; with no record, take them from the owners
+   in the brief's open items and from the chatroom board. Capture each one first: run `handoff worker --from <worker's
+   host session id> --tree <its folder> [--tree <its worktree>]`. The host session id is the worker's `hostSessionId` in
+   `read_state` `sessions.rows`; its folder is `projectDir` in `read_state` `chat.session`, and its worktrees are on
+   `chatroom_board` and in its result posts. The output holds its original brief, its messages and form answers, its
+   open forms, each tree's branch, ahead and behind counts, uncommitted files and unpushed commits, its plan folders
+   with ticked and total boxes, and its last reply. Its resume note is the `--note` on its intake item. Then pick, for
+   each worker:
    - **Revive** when the worker's profile can still run and your profile is the old manager's (a restart). Keep its
      session: step 6 re-links it, and a `chat.sendTo` after that resumes it from its note.
    - **New** when your profile differs from the old manager's, or the worker's profile cannot run (the user said so,

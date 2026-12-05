@@ -60,7 +60,8 @@ function workersText(workerIds: readonly string[]): string {
 // each former worker `formerWorkerSkip` passes, takes the ended switch and rules and drops the ended entry, closes
 // nothing, takes the ended title, or `title`, then tells each linked worker. Each refusal, a title that normalizes to
 // empty included, changes nothing. A failed close or title still tells the workers, whose links already moved, and
-// rejects; nothing is rolled back but the taken-over mark, which a failed close clears. It logs its reply line, since a command returns no result.
+// rejects; nothing is rolled back but the taken-over mark, which a failed close clears. It logs its reply line, since a
+// command returns no result.
 export function createTakeOver(
   deps: TakeOverDeps,
 ): (run: { arg: TakeOverArg; callerSessionId?: string }) => Promise<void> {

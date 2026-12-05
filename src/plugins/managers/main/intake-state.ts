@@ -66,11 +66,10 @@ export function readLedgers(stdout: string): LedgersRead {
 }
 
 // Reads `intake show <ledger> --json`, version 1 only: each item in the tool's order, closed ones included, its
-// `request` as the text, an empty or missing `owner` or `title` as null, and a missing `waits` or `waits.text` as
-// null, an empty text too. An item with an unknown state word, an `open` that is no boolean, a request that is no
-// string, an owner or title that
-// is neither null nor a string, a `waits` that is neither null nor an object of a known kind and a string or null
-// text, or an id or update time that is no string is skipped.
+// `request` as the text, an empty or missing `owner` or `title` as null, and a missing `waits` or `waits.text` as null,
+// an empty text too. An item with an unknown state word, an `open` that is no boolean, a request that is no string, an
+// owner or title that is neither null nor a string, a `waits` that is neither null nor an object of a known kind and a
+// string or null text, or an id or update time that is no string is skipped.
 export function readLedgerShow(stdout: string): LedgerShowRead {
   const output = readVersionOne(stdout);
   if (output.kind !== 'one') {

@@ -507,26 +507,26 @@ The app does three things:
   moved. With no record (an older close, or another machine) the skill falls back to the old manager's transcript
   and the user's answers.
 
-- **`managers.takeOver`** (main, arg `{ from, title }`): run through `run_command` by a manager's agent, naming
-  another manager row as `from`. In one step on the change queue it moves every worker link of `from` to the caller
-  and copies `from`'s `answersForms` and `workerRules` onto the caller, publishing the moved links so the presenter
-  route sends held forms to the caller; then closes `from` as the user's close (chat's `close` with reason `user`, so
-  its retro queues); then sets the caller's user title to `title`, or to `from`'s title when `title` is empty; and
-  only then tells each moved worker of its new link, so the note names the final title. The order is the point:
-  the links leave `from` before the close, so the close releases no worker, and the title changes only once `from`
-  is gone, so no two live rows share it in the chatroom or in the Initiatives match. The close is marked as a
-  takeover's first, so it records no ended manager. A demo row, a caller that is no real manager, a `from` that is
-  neither a real manager nor an `ended` key (`"<title>" is not a manager`), and `from` equal to the caller are
-  refused with the reason. The successor keeps `from`'s title by default, so the domain's ledger and initiatives
-  follow it; a new title needs the domain's charter rebound first (`decision rebind`). The title is normalized
-  (whitespace collapsed and trimmed) as sessions' `setTitle` stores it, with no length limit, and an empty one is
-  refused. With `from` an `ended` key instead, there is nothing to close: it links to the caller each former worker
-  that is still open, not a manager and linked to no manager, copies the record's `answersForms` and `workerRules`,
-  sets the caller's title to `title`, else the record's `title`, and drops the `ended` entry; the successor handles
-  the skipped ones itself. Every refusal comes before any change and rejects with `managers.takeOver: <reason>`, so
-  the `ended` entry stays; a close or title that fails after the links moved still tells the workers and rejects,
-  rolling nothing back but the takeover mark, which a failed close clears, so a later close of `from` records it. A command returns no result, so `run_command` replies `Ran managers.takeOver.` and main
-  logs the outcome line: the workers moved or re-linked, each skipped former worker with its reason (closed, a
+- **`managers.takeOver`** (main, arg `{ from, title }`): run through `run_command` by a manager's agent, naming another
+  manager row as `from`. In one step on the change queue it moves every worker link of `from` to the caller and copies
+  `from`'s `answersForms` and `workerRules` onto the caller, publishing the moved links so the presenter route sends
+  held forms to the caller; then closes `from` as the user's close (chat's `close` with reason `user`, so its retro
+  queues); then sets the caller's user title to `title`, or to `from`'s title when `title` is empty; and only then tells
+  each moved worker of its new link, so the note names the final title. The order is the point: the links leave `from`
+  before the close, so the close releases no worker, and the title changes only once `from` is gone, so no two live rows
+  share it in the chatroom or in the Initiatives match. The close is marked as a takeover's first, so it records no
+  ended manager. A demo row, a caller that is no real manager, a `from` that is neither a real manager nor an `ended`
+  key (`"<title>" is not a manager`), and `from` equal to the caller are refused with the reason. The successor keeps
+  `from`'s title by default, so the domain's ledger and initiatives follow it; a new title needs the domain's charter
+  rebound first (`decision rebind`). The title is normalized (whitespace collapsed and trimmed) as sessions' `setTitle`
+  stores it, with no length limit, and an empty one is refused. With `from` an `ended` key instead, there is nothing to
+  close: it links to the caller each former worker that is still open, not a manager and linked to no manager, copies
+  the record's `answersForms` and `workerRules`, sets the caller's title to `title`, else the record's `title`, and
+  drops the `ended` entry; the successor handles the skipped ones itself. Every refusal comes before any change and
+  rejects with `managers.takeOver: <reason>`, so the `ended` entry stays; a close or title that fails after the links
+  moved still tells the workers and rejects, rolling nothing back but the takeover mark, which a failed close clears, so
+  a later close of `from` records it. A command returns no result, so `run_command` replies `Ran managers.takeOver.` and
+  main logs the outcome line: the workers moved or re-linked, each skipped former worker with its reason (closed, a
   manager, linked to another manager), and the final title.
 - **The pinned standing instructions**: a manager row whose title matches a domain ledger (the Initiatives rule)
   carries, after the manager rules, `Standing instructions (<domain>)` and the output of `decision show <domain>
