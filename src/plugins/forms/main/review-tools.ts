@@ -2,6 +2,7 @@ import type {
   AgentFormHolds,
   AgentFormReview,
   AgentFormReviewAnswer,
+  AgentFormSettle,
   HeldAgentAnswers,
   HeldAgentForm,
 } from '../../../contracts/agent-forms';
@@ -26,9 +27,12 @@ import {
   type RoundErrorPath,
   roundErrorOf,
   type RoundRework,
+  type RoundReworkItem,
 } from '../contract';
+import type { FormSendBackLine, FormSendBacks } from './form-send-backs';
 import {
   type LookQuestion,
+  lookOf,
   lookQuestions,
   questionKindOf,
 } from './kinds/question/question-look';
@@ -53,18 +57,28 @@ import {
   type ItemRef,
   itemsNamed,
   itemsOf,
+  itemTitleOf,
   readFormBody,
   type ReviewedItem,
   reviewedRound,
+  settledRound,
 } from './round';
 
 const PASS_ARGS_TEXT =
-  `${ROUND_PASS_TOOL} takes round_id (string), and optional items (list), ` +
-  'note (string) and looks (list of {index, verdict, regions, checklist}).';
+  `${ROUND_PASS_TOOL} takes round_id (string), and optional items (list of ` +
+  '{kind, index, recommend?, rationale?, recommend_action?, settle?}), note ' +
+  '(string) and looks (list of {index, verdict, regions, checklist}).';
 const SEND_BACK_ARGS_TEXT =
   `${ROUND_SEND_BACK_TOOL} takes round_id (string), looks (a list of ` +
-  '{index, verdict, regions, checklist}, one per look question) and ' +
-  'optional note (string).';
+  '{index, verdict, regions, checklist}, one per look question, on a form ' +
+  'with a look question), optional items (a list of {kind, index, note}) ' +
+  'and note (string).';
+const SETTLES_EVERY_ITEM_TEXT =
+  'Every question and finding would be settled: answer the form with ' +
+  `${ROUND_ANSWER_TOOL}, each answer's notes holding its cite line.`;
+const FORM_NOTE_TEXT =
+  'A form send-back needs a note naming what to research, settle or ' +
+  're-ask: send note, and items for single items.';
 const ANSWER_ARGS_TEXT =
   `${ROUND_ANSWER_TOOL} takes round_id (string) and answers (list of {kind, ` +
   'index, entry}).';
@@ -104,12 +118,31 @@ interface ReviewArgs {
   looks: LookEntry[];
 }
 
+// One `items` entry of a send_back_round call.
+interface NoteRef extends ItemRef {
+  note: string;
+}
+
 // send_back_round's arguments after `readSendBackArgs`.
 interface SendBackArgs {
   roundId: string;
+  // [] when the call sent none.
   looks: LookEntry[];
+  // [] when the call sent none.
+  items: NoteRef[];
   // '' when the call sent none.
   note: string;
+}
+
+// A send_back_round call past its checks: the held round, the call's looks
+// with their look questions, and its items as rework items.
+interface SendBackCall {
+  kinds: readonly MainItemKind[];
+  caller: AgentSession;
+  read: SendBackArgs;
+  held: HeldAgentForm<Round>;
+  judged: JudgedLook[];
+  noted: RoundReworkItem[];
 }
 
 // The round's question count and its look questions, in question order.
@@ -145,12 +178,15 @@ function reviewedItemOf(raw: unknown): ReviewedItem | null {
   const hasRecommend = Object.hasOwn(raw, 'recommend');
   const hasRationale = Object.hasOwn(raw, 'rationale');
   const hasAction = Object.hasOwn(raw, 'recommend_action');
+  const hasSettle = Object.hasOwn(raw, 'settle');
+  const settle = hasSettle ? settleOf(raw.settle) : null;
   const isWellFormed =
     typeof kind === 'string' &&
     isIndex(index) &&
     (!hasRecommend || isIndex(recommend)) &&
     (!hasRationale || typeof rationale === 'string') &&
-    (!hasAction || typeof action === 'string');
+    (!hasAction || typeof action === 'string') &&
+    (!hasSettle || settle !== null);
   if (!isWellFormed) {
     return null;
   }
@@ -160,6 +196,31 @@ function reviewedItemOf(raw: unknown): ReviewedItem | null {
     ...(hasRecommend ? { recommend: recommend as number } : {}),
     ...(hasRationale ? { rationale: rationale as string } : {}),
     ...(hasAction ? { recommend_action: action as string } : {}),
+    ...(settle !== null ? { settle } : {}),
+  };
+}
+
+// The settle with only its known fields, or null unless it is an object with
+// an integer `choice` of 0 or more, a string `cite` and, when sent, a string
+// `action`.
+function settleOf(raw: unknown): AgentFormSettle | null {
+  if (!isJsonObject(raw)) {
+    return null;
+  }
+  const { choice, action, cite } = raw;
+  const hasAction = Object.hasOwn(raw, 'action');
+  const isChoice = Number.isInteger(choice) && (choice as number) >= 0;
+  const isWellFormed =
+    isChoice &&
+    typeof cite === 'string' &&
+    (!hasAction || typeof action === 'string');
+  if (!isWellFormed) {
+    return null;
+  }
+  return {
+    choice: choice as number,
+    ...(hasAction ? { action: action as string } : {}),
+    cite: cite as string,
   };
 }
 
@@ -226,18 +287,41 @@ function readReviewArgs(args: unknown): ReviewArgs | null {
   };
 }
 
-// The call's round_id, looks and note, or null when one is missing or of the
-// wrong type.
+// The call's round_id, looks, items and note, or null when one is missing or
+// of the wrong type.
 function readSendBackArgs(args: unknown): SendBackArgs | null {
   if (!isJsonObject(args) || typeof args.round_id !== 'string') {
     return null;
   }
   const note = Object.hasOwn(args, 'note') ? args.note : '';
-  const looks = readLooks(args.looks);
-  if (typeof note !== 'string' || looks === null) {
+  const looks = readLooks(Object.hasOwn(args, 'looks') ? args.looks : []);
+  const items = readNoteRefs(Object.hasOwn(args, 'items') ? args.items : []);
+  if (typeof note !== 'string' || looks === null || items === null) {
     return null;
   }
-  return { roundId: args.round_id, looks, note };
+  return { roundId: args.round_id, looks, items, note };
+}
+
+// The `items` list with each entry's known fields, or null when it is not a
+// list of entries each with a string kind, an index and a string note.
+function readNoteRefs(raw: unknown): NoteRef[] | null {
+  if (!Array.isArray(raw)) {
+    return null;
+  }
+  const refs: NoteRef[] = [];
+  for (const entry of raw) {
+    if (!isJsonObject(entry)) {
+      return null;
+    }
+    const { kind, index, note } = entry;
+    const isWellFormed =
+      typeof kind === 'string' && isIndex(index) && typeof note === 'string';
+    if (!isWellFormed) {
+      return null;
+    }
+    refs.push({ kind, index, note });
+  }
+  return refs;
 }
 
 // The call's answers, or null when they are not a list of entries each with
@@ -457,6 +541,56 @@ function trimmedCallouts(
   );
 }
 
+// The send-back's items as rework items, each note trimmed, refusing with a
+// RoundError an entry `itemsNamed` refuses, one on a kind that takes no
+// answer, one on a look sign-off, or one whose note is blank.
+function notedItems(
+  kinds: readonly MainItemKind[],
+  round: Round,
+  items: readonly NoteRef[],
+): RoundReworkItem[] {
+  return itemsNamed(kinds, round, items, 'items').map(
+    ({ entry, kind, item }) => {
+      const at: RoundErrorPath = {
+        at: 'item',
+        kind: kind.spec.id,
+        number: entry.index,
+      };
+      if (!kind.spec.answerable) {
+        throw new RoundError({ path: at, problem: 'takes no send-back note.' });
+      }
+      if (lookOf(kind, item) !== null) {
+        throw new RoundError({
+          path: at,
+          problem: 'is a look sign-off: send its verdict in looks instead.',
+        });
+      }
+      const note = entry.note.trim();
+      if (note === '') {
+        throw new RoundError({ path: at, problem: 'has an empty note.' });
+      }
+      return {
+        kind: entry.kind,
+        index: entry.index,
+        title: itemTitleOf(kind, item, entry.index),
+        note,
+      };
+    },
+  );
+}
+
+// `items` ordered by their kind's place in `kinds`, then by index.
+function reworkOrder(
+  kinds: readonly MainItemKind[],
+  items: readonly RoundReworkItem[],
+): RoundReworkItem[] {
+  const rank = (kindId: string) =>
+    kinds.findIndex((kind) => kind.spec.id === kindId);
+  return items.toSorted(
+    (a, b) => rank(a.kind) - rank(b.kind) || a.index - b.index,
+  );
+}
+
 // The round's questions of the built-in question kind that carry a look.
 function roundLooks(kinds: readonly MainItemKind[], round: Round): RoundLooks {
   const kind = questionKindOf(kinds);
@@ -580,27 +714,31 @@ function answerableCount(kinds: readonly MainItemKind[], round: Round): number {
 
 // The review tools a presenting session calls on a round held for it:
 // `pass_round` shows the round to the user in that session with its changed
-// recommendations, `answer_round` answers every item in the user's place
-// and finishes the round, refusing a call that leaves any item open, so no
-// reviewer's pick ever shows in the user's form as an answer, and
-// `send_back_round` ends the round unanswered with a rework for the owner when
-// the look critic failed one of its looks; and on the user's answers held for
-// it: `release_round` sends them to the owner's waiting call unchanged, and
-// `return_round` shows the round to the user again with them as its draft and
-// a callout on each item the reviewer questions. A round holding a look
-// question takes the critic's verdicts in `looks`: pass_round refuses a fail
-// with send-backs left and shows each verdict under its question's rationale,
-// answer_round refuses the round, and both pass_round and send_back_round
-// record each verdict in `verdicts`, stamped by `clock`, once the round has
-// moved on. `service` is the agents' service as `createAgentFormService`
-// returns it; `homeDir` expands a `~` image path in a rework's references.
-// `start` is the tool session of the contribution that lists
-// `reviewToolDefinitions`; its `call` rejects any other tool name.
+// recommendations and the items it settles as Decided notices, refusing a
+// call that would settle every question and finding, `answer_round` answers
+// every item in the user's place and finishes the round, refusing a call that
+// leaves any item open, so no reviewer's pick ever shows in the user's form as
+// an answer, and `send_back_round` ends the round unanswered with a rework for
+// the owner: a look send-back when the look critic failed one of its looks,
+// else a form send-back with the reviewer's note, at most `MAX_SEND_BACKS` per
+// owner and heading as `formSendBacks` counts them; and on the user's answers
+// held for it: `release_round` sends them to the owner's waiting call
+// unchanged, and `return_round` shows the round to the user again with them as
+// its draft and a callout on each item the reviewer questions. A round holding
+// a look question takes the critic's verdicts in `looks`: pass_round refuses a
+// fail with send-backs left and shows each verdict under its question's
+// rationale, answer_round refuses the round, and both pass_round and
+// send_back_round record each verdict in `verdicts`, stamped by `clock`, once
+// the round has moved on. `service` is the agents' service as
+// `createAgentFormService` returns it; `homeDir` expands a `~` image path in a
+// rework's references. `start` is the tool session of the contribution that
+// lists `reviewToolDefinitions`; its `call` rejects any other tool name.
 export function createReviewTools(deps: {
   service: AgentFormHolds<Round, FormBody>;
   sessions: Pick<SessionsMainExports, 'presenterOf' | 'titles' | 'label'>;
   kinds: () => readonly MainItemKind[];
   verdicts: LookVerdicts;
+  formSendBacks: FormSendBacks;
   homeDir: string;
   clock: Clock;
 }): {
@@ -718,6 +856,22 @@ export function createReviewTools(deps: {
     }
   };
 
+  // '' once `line` is saved, else the sentence a result adds to say it was
+  // not.
+  const appendFormSendBack = async (
+    line: FormSendBackLine,
+  ): Promise<string> => {
+    try {
+      await deps.formSendBacks.appendSendBack(line);
+      return '';
+    } catch (error) {
+      return (
+        ` The send-back was not saved (${errorText(error)}), so it does not ` +
+        'count toward the cap.'
+      );
+    }
+  };
+
   const passRound = async (
     caller: AgentSession,
     args: unknown,
@@ -771,12 +925,22 @@ export function createReviewTools(deps: {
     }
     let shown: Round;
     try {
-      shown = withVerdictLines(
-        reviewedRound(kinds, held.form, read.items, read.note),
-        judged,
+      shown = settledRound(
+        kinds,
+        withVerdictLines(
+          reviewedRound(kinds, held.form, read.items, read.note),
+          judged,
+        ),
+        read.items,
       );
     } catch (error) {
       return roundRefusal(kinds, error);
+    }
+    const settledCount = shown.settled?.length ?? 0;
+    const settlesEveryItem =
+      settledCount > 0 && settledCount === answerableCount(kinds, held.form);
+    if (settlesEveryItem) {
+      return errorResult(SETTLES_EVERY_ITEM_TEXT);
     }
     const review = reviewOf(caller, read, null);
     if (service.present(read.roundId, shown, review) === 'not-held') {
@@ -786,47 +950,26 @@ export function createReviewTools(deps: {
       storeLines(read.roundId, ownerSessionId, judged, () => 'pass'),
     );
     const title = ownerTitle(sessions, ownerSessionId);
+    const settledText =
+      settledCount === 0
+        ? ''
+        : ` ${countOf(settledCount, 'item')} settled show as Decided notices.`;
     return textResult(
       `Round ${read.roundId} is shown to the user in this session. The ` +
         "user's answers come back to you for review before they reach " +
-        `"${title}"'s waiting call.${notSaved}`,
+        `"${title}"'s waiting call.${settledText}${notSaved}`,
     );
   };
 
-  const sendBackRound = async (
-    caller: AgentSession,
-    args: unknown,
+  // The look send-back of `call`: the round goes back with each failing look
+  // that has send-backs left, and every look's verdict is stored.
+  const lookSendBack = async (
+    call: SendBackCall,
+    failing: readonly JudgedLook[],
   ): Promise<ToolResult> => {
-    const read = readSendBackArgs(args);
-    if (read === null) {
-      return errorResult(SEND_BACK_ARGS_TEXT);
-    }
+    const { caller, read, judged } = call;
     const { roundId } = read;
-    const reached = reach(caller.id, roundId);
-    if ('refusal' in reached) {
-      return reached.refusal;
-    }
-    const { ownerSessionId } = reached.held;
-    const looks = roundLooks(deps.kinds(), reached.held.form);
-    if (looks.looks.length === 0) {
-      return errorResult(
-        `Round ${roundId} holds no look sign-off, so there is nothing to ` +
-          `send back: call ${ROUND_PASS_TOOL}, or ${ROUND_ANSWER_TOOL} when ` +
-          'you are sure of every item.',
-      );
-    }
-    const looksRefusal = looksRefusalText(read.looks, looks);
-    if (looksRefusal !== null) {
-      return errorResult(looksRefusal);
-    }
-    const judged = judgedLooks(looks.looks, read.looks);
-    const failing = judged.filter(({ entry }) => entry.verdict === 'fail');
-    if (failing.length === 0) {
-      return errorResult(
-        `${ROUND_SEND_BACK_TOOL} needs at least one fail verdict in looks; ` +
-          `for a round whose looks all pass, call ${ROUND_PASS_TOOL}.`,
-      );
-    }
+    const { ownerSessionId } = call.held;
     const counts = await countedSendBacks(
       ROUND_SEND_BACK_TOOL,
       ownerSessionId,
@@ -853,14 +996,15 @@ export function createReviewTools(deps: {
     const used = Math.max(
       ...counted.map((each) => Math.min(each.used + 1, MAX_SEND_BACKS)),
     );
+    const lookItems: RoundReworkItem[] = counted.map(({ entry, look }) => ({
+      kind: look.kind.spec.id,
+      index: entry.index,
+      title: look.title,
+      checklist: entry.checklist,
+      references: referencesOf(look, deps.homeDir),
+    }));
     const rework: RoundRework = {
-      items: counted.map(({ entry, look }) => ({
-        kind: 'question',
-        index: entry.index,
-        title: look.title,
-        checklist: entry.checklist,
-        references: referencesOf(look, deps.homeDir),
-      })),
+      items: reworkOrder(call.kinds, [...lookItems, ...call.noted]),
       note: note === '' ? null : note,
       send_backs: { used, of: MAX_SEND_BACKS },
     };
@@ -880,6 +1024,102 @@ export function createReviewTools(deps: {
         `Send-backs used: ${used} of ${MAX_SEND_BACKS}. Its next form comes ` +
         `back to you for review.${notSaved}`,
     );
+  };
+
+  // The form send-back of `call`, whose looks all pass: the round goes back
+  // with the reviewer's note and items while the owner has send-backs left
+  // for its heading, and the send-back and every look's pass are stored.
+  const formSendBack = async (call: SendBackCall): Promise<ToolResult> => {
+    const { caller, read, held, judged } = call;
+    const { roundId } = read;
+    const note = read.note.trim();
+    if (note === '') {
+      return errorResult(FORM_NOTE_TEXT);
+    }
+    const { ownerSessionId } = held;
+    const { heading } = held.form;
+    let count: number;
+    try {
+      count = await deps.formSendBacks.sendBacksOf(ownerSessionId, heading);
+    } catch (error) {
+      return errorResult(
+        `The form send-backs file could not be read: ${errorText(error)}. ` +
+          `Call ${ROUND_SEND_BACK_TOOL} again.`,
+      );
+    }
+    // The hold may have ended or moved during the read.
+    const again = reach(caller.id, roundId);
+    if ('refusal' in again) {
+      return again.refusal;
+    }
+    if (count >= MAX_SEND_BACKS) {
+      return errorResult(
+        `Round ${roundId} "${heading}" has used its ${MAX_SEND_BACKS} ` +
+          `send-backs: call ${ROUND_PASS_TOOL} with the findings cited, and ` +
+          'the user decides.',
+      );
+    }
+    const used = count + 1;
+    const rework: RoundRework = {
+      items: reworkOrder(call.kinds, call.noted),
+      note,
+      send_backs: { used, of: MAX_SEND_BACKS },
+    };
+    const review = reviewOf(caller, { items: [], note: read.note }, null);
+    if (service.sendBack(roundId, review, rework) === 'not-held') {
+      return errorResult(notHeldText(roundId));
+    }
+    const title = ownerTitle(sessions, ownerSessionId);
+    const sendBackNotSaved = await appendFormSendBack({
+      at: deps.clock.now() / 1000,
+      round: roundId,
+      worker: title,
+      worker_row: ownerSessionId,
+      heading,
+      action: 'send_back',
+    });
+    const verdictsNotSaved = await appendVerdicts(
+      storeLines(roundId, ownerSessionId, judged, () => 'pass'),
+    );
+    return textResult(
+      `Round ${roundId} went back to "${title}" unanswered with your note; ` +
+        `the user saw nothing. Send-backs used: ${used} of ` +
+        `${MAX_SEND_BACKS}. Its next form comes back to you for ` +
+        `review.${sendBackNotSaved}${verdictsNotSaved}`,
+    );
+  };
+
+  const sendBackRound = async (
+    caller: AgentSession,
+    args: unknown,
+  ): Promise<ToolResult> => {
+    const read = readSendBackArgs(args);
+    if (read === null) {
+      return errorResult(SEND_BACK_ARGS_TEXT);
+    }
+    const reached = reach(caller.id, read.roundId);
+    if ('refusal' in reached) {
+      return reached.refusal;
+    }
+    const kinds = deps.kinds();
+    const { held } = reached;
+    let noted: RoundReworkItem[];
+    try {
+      noted = notedItems(kinds, held.form, read.items);
+    } catch (error) {
+      return roundRefusal(kinds, error);
+    }
+    const looks = roundLooks(kinds, held.form);
+    const looksRefusal = looksRefusalText(read.looks, looks);
+    if (looksRefusal !== null) {
+      return errorResult(looksRefusal);
+    }
+    const judged = judgedLooks(looks.looks, read.looks);
+    const failing = judged.filter(({ entry }) => entry.verdict === 'fail');
+    const call: SendBackCall = { kinds, caller, read, held, judged, noted };
+    return failing.length > 0
+      ? lookSendBack(call, failing)
+      : formSendBack(call);
   };
 
   const answerRound = (caller: AgentSession, args: unknown): ToolResult => {

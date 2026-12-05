@@ -80,9 +80,9 @@ function storeLine(line: LookVerdictLine): string {
   return `${JSON.stringify(ordered)}\n`;
 }
 
-// The line's JSON object; null for a blank line, a line that is not JSON, or
-// JSON that is not an object.
-function parsedObject(line: string): JsonObject | null {
+// The store line's JSON object; null for a blank line, a line that is not
+// JSON, or JSON that is not an object.
+export function parsedObject(line: string): JsonObject | null {
   if (line.trim() === '') {
     return null;
   }

@@ -52,6 +52,7 @@ import {
   type FormsChannel,
   formsConfirmsSlot,
   type FormsMainExports,
+  FORM_SEND_BACKS_FILE,
   formsHeldSlot,
   type FormsService,
   type HeldRound,
@@ -70,6 +71,7 @@ import {
   createConfirmTracker,
 } from './confirm';
 import { registerDemoSteps } from './demo-steps';
+import { createFormSendBacks, type FormSendBacks } from './form-send-backs';
 import { BUILT_IN_KINDS } from './kinds/formats';
 import { createKindRegistry } from './kinds/registry';
 import { createLookVerdicts, type LookVerdicts } from './look-verdicts';
@@ -87,6 +89,7 @@ import {
   previewRoundType,
 } from './preview/layout-preview';
 import { PREVIEW_ROUND_ARGS } from './preview/preview-round';
+import { withResearchRequired } from './research-required';
 import { createReviewHold, ownerTitle } from './review';
 import { createReviewTools } from './review-tools';
 import { approvedActionsOfRecord, recommendedBody } from './round';
@@ -145,11 +148,14 @@ const PREVIEW_SAVED_ROUNDS = 20;
 // agents' or the confirm service shows a round of the session, by its app id,
 // after the call, until `signal` aborts. Only the agents' service routes its
 // rounds through `hold`, the review hold over sessions' presenter routes,
-// which writes the rounds and the answers it holds into `held`; `agents` is
-// that service before the load wait and the layout check wrap it, for the
-// review tools. Only the agents' service reads `sendsAtOnce`. `lookVerdicts`
-// is the look critic's verdict store under the home, for the review tools;
-// `hold` reads its send-back counts for a look round's hand-off.
+// which writes the rounds and the answers it holds into `held`; `forms` is
+// that service behind the load wait, the layout check and the research check
+// for an owner whose rounds `hold` holds for review; `agents` is the service
+// before they wrap it, for the review tools. Only the agents' service reads
+// `sendsAtOnce`. `lookVerdicts` is the look critic's verdict store under the
+// home, for the review tools; `hold` reads its send-back counts for a look
+// round's hand-off. `formSendBacks` is the form send-back store under the
+// home, for the review tools.
 // `approvedActions` reads the folder store once its first read settles: the
 // actions the user's submit approved in the form `roundId` of the host session
 // `hostSessionId`, null for no such form.
@@ -174,6 +180,7 @@ function createForms(
   flushed(): Promise<void>;
   shown(sessionId: string, signal: AbortSignal): Promise<void>;
   lookVerdicts: LookVerdicts;
+  formSendBacks: FormSendBacks;
   approvedActions(
     hostSessionId: string,
     roundId: string,
@@ -191,6 +198,10 @@ function createForms(
   const lookVerdicts = createLookVerdicts({
     files: services.files,
     path: services.paths.join(services.homeDir, LOOK_VERDICTS_FILE),
+  });
+  const formSendBacks = createFormSendBacks({
+    files: services.files,
+    path: services.paths.join(services.homeDir, FORM_SEND_BACKS_FILE),
   });
   const loaded = store.load();
   const presenter = createAgentFormChannelPresenter({
@@ -295,10 +306,10 @@ function createForms(
     log: services.log,
   });
   return {
-    forms: withKnownLayouts(
-      afterLoad(loaded, agentsService),
+    forms: withResearchRequired(
+      withKnownLayouts(afterLoad(loaded, agentsService), kinds, layoutNames),
       kinds,
-      layoutNames,
+      (owner) => hold.reviewsFormsOf(owner),
     ),
     agents: agentsService,
     hold,
@@ -309,6 +320,7 @@ function createForms(
     flushed: () => store.flushed(),
     shown: agentsShows.shown,
     lookVerdicts,
+    formSendBacks,
     approvedActions: async (hostSessionId, roundId) => {
       await loaded;
       const record = store
@@ -522,6 +534,7 @@ function startOverOrigins(
     flushed,
     shown,
     lookVerdicts,
+    formSendBacks,
     approvedActions,
   } = createForms(
     api,
@@ -539,6 +552,7 @@ function startOverOrigins(
     sessions,
     kinds,
     verdicts: lookVerdicts,
+    formSendBacks,
     homeDir: api.services.homeDir,
     clock: api.services.clock,
   });

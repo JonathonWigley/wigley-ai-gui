@@ -1009,7 +1009,11 @@ function settledPickText(entry: unknown, result: unknown): string {
 }
 
 // The item's `title`, or its kind id and number when it has none.
-function itemTitleOf(kind: MainItemKind, item: unknown, index: number): string {
+export function itemTitleOf(
+  kind: MainItemKind,
+  item: unknown,
+  index: number,
+): string {
   return isJsonObject(item) && typeof item.title === 'string'
     ? item.title
     : `${kind.spec.id} ${index}`;
