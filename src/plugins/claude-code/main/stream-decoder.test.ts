@@ -1706,6 +1706,7 @@ describe('createStreamDecoder', () => {
       'ToolSearch',
       'Skill',
       'TaskOutput',
+      'BashOutput',
       'ListMcpResourcesTool',
       'ReadMcpResourceTool',
     ].map((tool) => ({

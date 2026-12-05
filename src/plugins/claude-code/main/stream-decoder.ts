@@ -180,6 +180,7 @@ const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   'ToolSearch',
   SKILL_TOOL,
   'TaskOutput',
+  'BashOutput',
   'ListMcpResourcesTool',
   'ReadMcpResourceTool',
 ]);
