@@ -1565,7 +1565,10 @@ async function seedVerdicts(
   }
 }
 
-const FORM_SEND_BACKS_PATH = posixPaths.join('/home/user', FORM_SEND_BACKS_FILE);
+const FORM_SEND_BACKS_PATH = posixPaths.join(
+  '/home/user',
+  FORM_SEND_BACKS_FILE,
+);
 
 // The lines of the store at `path` once queued writes have landed; [] with no
 // store.
@@ -1881,29 +1884,34 @@ describe('presenter route', () => {
         ),
       recommend: 2,
     },
-  ])('passRound_ $case', async ({ caller, round, args, expected, recommend }) => {
-    const routed = startRouted();
-    const callerSession =
-      caller === PRESENTER ? routed.presenter : routed.sessions.connect(caller);
-    callAskRound(routed.worker, round);
-    await flush();
-    const roundId = heldRoundId(routed);
+  ])(
+    'passRound_ $case',
+    async ({ caller, round, args, expected, recommend }) => {
+      const routed = startRouted();
+      const callerSession =
+        caller === PRESENTER
+          ? routed.presenter
+          : routed.sessions.connect(caller);
+      callAskRound(routed.worker, round);
+      await flush();
+      const roundId = heldRoundId(routed);
 
-    const result = await callTool(callerSession, 'pass_round', args(roundId));
-    await flush();
+      const result = await callTool(callerSession, 'pass_round', args(roundId));
+      await flush();
 
-    expect(result).toEqual(expected(roundId));
-    const shown = shownRounds(routed.harness.sent);
-    expect(
-      shown.map(
-        (round) => (round.form.items.question?.[0] as Question).recommend,
-      ),
-    ).toEqual(recommend === null ? [] : [recommend]);
-    expect(shown.map((round) => round.sessionId)).toEqual(
-      recommend === null ? [] : [PRESENTER],
-    );
-    await routed.harness.stop();
-  });
+      expect(result).toEqual(expected(roundId));
+      const shown = shownRounds(routed.harness.sent);
+      expect(
+        shown.map(
+          (round) => (round.form.items.question?.[0] as Question).recommend,
+        ),
+      ).toEqual(recommend === null ? [] : [recommend]);
+      expect(shown.map((round) => round.sessionId)).toEqual(
+        recommend === null ? [] : [PRESENTER],
+      );
+      await routed.harness.stop();
+    },
+  );
 
   // Breaks if pass_round drops the items, an item's settle or the note, saves
   // '' for no note, or records the caller's app id in place of its host
@@ -3322,7 +3330,9 @@ describe('presenter route', () => {
     expect(
       (saved.args as { questions: Question[] }).questions[0]?.rationale,
     ).toBe('It matches the mock.');
-    expect((await storedLines(routed, VERDICTS_PATH)).slice(seeds.length)).toEqual([
+    expect(
+      (await storedLines(routed, VERDICTS_PATH)).slice(seeds.length),
+    ).toEqual([
       expect.objectContaining({
         look: 'Shop popup',
         verdict: 'fail',
@@ -3404,7 +3414,9 @@ describe('presenter route', () => {
       note: null,
       send_backs: { used: 2, of: 2 },
     });
-    expect((await storedLines(routed, VERDICTS_PATH)).slice(seeds.length)).toEqual([
+    expect(
+      (await storedLines(routed, VERDICTS_PATH)).slice(seeds.length),
+    ).toEqual([
       expect.objectContaining({
         look: 'Shop popup',
         verdict: 'fail',
