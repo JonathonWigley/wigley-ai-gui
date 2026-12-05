@@ -193,7 +193,7 @@ Critical path: 01 → 04 → 05 → 06
 - [x] [Reminder: open forms, every running task, re-show](03-reminder-text.md)
 
 ### Wave 2
-- [ ] [Run switch closes the earlier run](04-run-switch.md) — after 01, 03
+- [x] [Run switch closes the earlier run](04-run-switch.md) — after 01, 03
 
 ### Wave 3
 - [ ] [Doc re-read](05-doc-re-read.md)
@@ -207,11 +207,14 @@ Review base: 97e7a7414
 - 01 · deep · ai 1fe32b725 · diff read; Produces present (task run, show --all, run field, TASK_FIELDS); parse check · concerns: README omits date-alone refusal, run-event validation rules, carried task updated unchanged (for 05); a carried task may be one already closed when added after carry-since
 - 02 · standard (compile fix on standard) · 5f5645590, 196381a2f · diff read; wave typecheck+lint clean after compile fix · concerns: other tests asserting exact toolStarted on Read/Grep/Skill not checked
 - 03 · deep (layer fix on deep) · 841ef5102, e632cd728, b4e586d7d fmt · diff read; wave typecheck+lint clean after layer fix and oxfmt · concerns: workflow, primer, audio-picker now depend on forms (forms off takes them down); engine-fakes startEngineMainPart passes no forms fake; hasOpenForm still counts after detach
+- 04 · deep · 9db0797f8 · diff read (Produces present: RunStart, runStart/turnStartedAt, at on signals, runWritten, MainWorkflow.label, SessionTask.run, startRun, TaskLedgerWatch.read); wave typecheck+lint clean after oxfmt · concerns: Done-when grep for settledTaskIds hits flow-store's load strip and its test (Decisions keep it); tests that claim without scripting a run now log a rejected intake run; sample self-test checklists after a run switch untested
 ### Contract changes
 ### Rulings
 - Two repos: app review base 97e7a7414 (above), ai review base e0a6a0abf (branch task-list-truth rebased on origin/main) — the plan targets both — main agent
 - load_items split: domain fold vs load_tasks/TaskLedger with runs; run event leaves a carried task's updated unchanged; reopen joins current run on any closed->open state move · group 01 · group 01
 - fakeForms kept in src/plugins/agent-form-fakes.test-support.ts; check-layers.mts admits forms contract there and the fakes in primer demo-steps test · group 03 · group 03
 - oxfmt --write run by the main agent on three wave-1 files (formatting only, tooling carve-out) · main agent
+- applyClaim answers only skillStarted (the only signal with at); conversationCleared.at is clock.now() in main; TaskLedgerWatch.read clears a pending debounce · group 04 · group 04
+- settledTaskIds stays only in flow-store's loader strip of old files and its test; the Done-when grep is read as 'no live use' · main agent
 ### Review rounds
 ### Test gate

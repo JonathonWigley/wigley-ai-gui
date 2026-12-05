@@ -1,6 +1,6 @@
 # 04 — Run switch closes the earlier run
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses the pure fold, an async `intake` process write with retry, the ledger re-read and saved flows (`flows.json`)
 Wave: 2 · Depends on: 01 (Consumes the `intake task run` CLI and the task `run` field), 03 (both edit `src/plugins/workflow/main/start.ts` and its test)
@@ -313,3 +313,5 @@ switch in the pane, the same-turn carry, `/clear`, and the filtered self-test ov
 Commit: one commit in the app worktree, branch `task-list-truth`, with the `CHANGELOG.md` line.
 
 ## Proof
+
+Commit 9db0797f8 · proof: diff read (Produces present: RunStart, runStart/turnStartedAt, at on signals, runWritten, MainWorkflow.label, SessionTask.run, startRun, TaskLedgerWatch.read); wave typecheck+lint clean after oxfmt · concerns: Done-when grep for settledTaskIds hits flow-store's load strip and its test (Decisions keep it); tests that claim without scripting a run now log a rejected intake run; sample self-test checklists after a run switch untested
