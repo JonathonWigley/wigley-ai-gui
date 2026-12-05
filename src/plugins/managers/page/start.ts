@@ -45,12 +45,10 @@ import { workflowPageKey } from '../../workflow/contract';
 import {
   EMPTY_MANAGERS_STATE,
   type Initiative,
-  type ManagerNotification,
   type ManagersChannel,
   type ManagersReleased,
   type ManagersState,
   managersInitiativesSlot,
-  managersNotificationsSlot,
   managersStateSlot,
   needYouCount,
 } from '../contract';
@@ -189,13 +187,12 @@ function workersText(count: number): string {
 // `chat.session`, ticking each second while it runs), through the `managers.layout` layout. The commands act on the
 // run's target, else its caller's session, else the row in focus, through main, toasting a refusal and rejecting with
 // it; `attach` with `''` opens the manager picker first. Toasts a manager's end when it released any worker. Adds the
-// manager hub's Initiatives and Worker chat sections through chat's `addSidePart` (`hub-sections.ts`), redrawn on each
-// change of the managers, `managers.initiatives`, `managers.notifications`, the rows, their activities and the layouts;
-// `toggleHubFold` and `showAllWorkerChat` act on their run's target, else the focused pane's session
-// (`sessions.active`). Logs the section's counts, each manager's tags, each `at manager` mark and each worker line when
+// manager hub's Initiatives section through chat's `addSidePart` (`hub-sections.ts`), redrawn on each change of the
+// managers, `managers.initiatives`, the rows, their activities and the layouts; `toggleHubFold` acts on its run's
+// target, else the focused pane's session (`sessions.active`). Logs the section's counts, each manager's tags, each `at manager` mark and each worker line when
 // they change, the tick's draws aside, and each card's tags and folded workers when they change. Registers the demo step, whose
 // managers main shows, whose workers show workflow's sample flows, and whose first manager's hub shows sample
-// initiatives and notifications. Stop clears every tag and activity it set.
+// initiatives. Stop clears every tag and activity it set.
 export const managersPagePart: PagePart<typeof managersManifest> = {
   manifest: managersManifest,
   start(api: ManagersApi) {
@@ -234,17 +231,12 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     const controls = api.state.read(chatControlsSlot);
     const usage = api.state.read(usageSnapshotSlot);
     const initiatives = api.state.read(managersInitiativesSlot);
-    const notifications = api.state.read(managersNotificationsSlot);
     const activeSession = api.state.read(sessionsActiveSlot);
     // The harnesses' profiles, which name a row's profile by its config folder (`rowProfileName`).
     const harnesses = api.state.read(coreAgentHarnessesSlot);
     sessions.orderRowTags(Object.values(CARD_TAG_SOURCES));
-    // The demo step's sample initiatives and notifications, by its manager's row, shown in place of the slots'.
+    // The demo step's sample initiatives, by its manager's row, shown in place of the slot's.
     const sampleInitiatives = new Map<string, readonly Initiative[]>();
-    const sampleNotifications = new Map<
-      string,
-      readonly ManagerNotification[]
-    >();
 
     // Each manager row the part keeps header tags for, by the tags text last logged for it.
     const tagged = new Map<string, string>();
@@ -615,21 +607,15 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       log,
       isManager: (sessionId) => Object.hasOwn(state().managers, sessionId),
       initiativesOf,
-      notificationsOf: (managerId) =>
-        sampleNotifications.get(managerId) ??
-        notifications.get(managerId) ??
-        [],
       workersOf: workerRowsOf,
       toneOf: (rowId) =>
         topActivity(activities.get(rowId) ?? [])?.tone ?? 'idle',
       titleOf,
-      now: () => services.clock.now(),
       drawSlimParts: (parent, rowId) => sessions.drawSlimParts(parent, rowId),
       runFor: (id, arg, runSessions) =>
         api.commands.runFor(id, arg, runSessions),
     });
     chat.addSidePart(hub.initiatives);
-    chat.addSidePart(hub.workerChat);
 
     // Shows `samples` in the manager's hub from `byManager` in place of the slot's until the dispose.
     const showSamples = <T>(
@@ -680,7 +666,6 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       followCardTags();
       hub.changed();
     });
-    notifications.on(() => hub.changed());
     activeSession.on(() => followCardTags());
     harnesses.on(() => followCardTags());
     chatSessions.on((sessionId) => {
@@ -781,8 +766,6 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       showSample: (flow) => workflow.showSample(flow),
       showInitiatives: (managerId, samples) =>
         showSamples(sampleInitiatives, managerId, samples),
-      showNotifications: (managerId, samples) =>
-        showSamples(sampleNotifications, managerId, samples),
       showHubForNow: (sectionId) => chat.showHubForNow(sectionId),
       toggleFold: (rowId) => {
         api.commands
@@ -845,19 +828,12 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
           }
           hub.toggleFold(sessionId, run.arg);
         },
-        showAllWorkerChat: (run) => {
-          const sessionId = hubSessionOf(run);
-          if (sessionId !== null) {
-            hub.showAllWorkerChat(sessionId);
-          }
-        },
         ...listPickerCommands(picker),
       },
       dispose() {
         isDisposed = true;
         lineTick.setNeeded(false);
         sampleInitiatives.clear();
-        sampleNotifications.clear();
         const taggedRows = [...tagged.keys()];
         const cardRows = [...cardTagged.keys()];
         const markedRows = [...atManager];

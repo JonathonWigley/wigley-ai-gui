@@ -1,6 +1,6 @@
 # 21 — The managers page drops Worker chat
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · a removal that leaves the hub's Initiatives part (`src/plugins/managers/page/hub-sections.ts`, `initiativesKind`) as the one section, adding no interface
 Wave: 4 · Depends on: 06

@@ -33,9 +33,8 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // while `mailbox.views` shows it held; folded, its workers as small cards) and each worker nested under its manager with
 // its slim line
 // (its running time or idle, context, model and effort), sets `Answers forms` on a manager's hub header, draws a
-// tagged manager session's hub sections Initiatives (the initiatives that need the user, grouped by what they wait on,
-// with the workers that have them, and its Parked fold) and Worker chat (its notifications as a running conversation,
-// folded until the user opens it), and runs the commands. It names `sessions` for the rows, their section, tags,
+// tagged manager session's hub section Initiatives (the initiatives that need the user, grouped by what they wait on,
+// with the workers that have them, and its Parked fold), and runs the commands. It names `sessions` for the rows, their section, tags,
 // close, end, close guards, projects, the presenter route, the `set_worker_rules` tool, the seed's connected sessions
 // and the title a takeover sets (`setTitle`), and `chat` for the launch, close, clear and turn-end events, a row's
 // running process, its own running subagents and tasks and its process end in `chat.session`, the end of chat's
@@ -62,10 +61,9 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // worker rules and closes `arg.from` as the user's close; from an ended manager it re-links each former worker still
 // open, linked to no manager and no manager itself, copies the switch and rules, and drops the ended record. Either way
 // it then sets the caller's title to `arg.title`, `''` keeping `arg.from`'s, as `attach`'s `''` stands in for a
-// left-out argument. Each page command but `toggleHubFold` and `showAllWorkerChat` acts on its run's target, else its
-// caller's session, else the row in focus; those two act on their run's target, else the focused pane's session:
-// `toggleHubFold` flips that manager session's `parked` fold, and `showAllWorkerChat` shows every held message of its
-// Worker chat, each for the app run. `attach` always takes a string, since a `'string'` argument cannot be left out:
+// left-out argument. Each page command but `toggleHubFold` acts on its run's target, else its
+// caller's session, else the row in focus; `toggleHubFold` acts on its run's target, else the focused pane's session,
+// and flips that manager session's `parked` fold for the app run. `attach` always takes a string, since a `'string'` argument cannot be left out:
 // `''` opens the manager picker, `'none'` detaches the row, any other value is the manager's row id.
 export const managersManifest = definePlugin({
   id: 'managers',
@@ -135,12 +133,6 @@ export const managersManifest = definePlugin({
       arg: 'string',
       targets: true,
     },
-    showAllWorkerChat: {
-      label: 'show the whole worker chat',
-      group: 'sessions',
-      runsIn: 'page',
-      targets: true,
-    },
     ...LIST_PICKER_COMMANDS,
   },
   scopes: { picker: 'In the manager picker' },
@@ -156,7 +148,7 @@ export const managersManifest = definePlugin({
     layout: {
       label: 'Layout',
       description:
-        "The managers layout a worker's slim line (its running time or idle, context, model and effort) and a manager hub's Initiatives and Worker chat draw in: a folder name in managers' layouts folder, or default.",
+        "The managers layout a worker's slim line (its running time or idle, context, model and effort) and and a manager hub's Initiatives draw in: a folder name in managers' layouts folder, or default.",
     },
     model: {
       label: 'Manager model',
