@@ -7,7 +7,8 @@ import {
 } from '../../sessions/contract';
 
 // What a manager card's title tags are drawn from: the row's activities in `sessions.activity`, whether its row is
-// marked and whether it is main's selected row (which hides the mark's label), its session in `chat.session`
+// marked and whether it is the focused pane's session (`sessions.active`, the side bar's selected row, which hides the
+// mark's label), its session in `chat.session`
 // (`headless`, and `held` up while the user's stop holds it; null for a row chat does not hold), the profile name chat
 // draws under its row (null for none), and how many of its initiatives need the user (`needYouCount`).
 export interface ManagerCardFacts {
@@ -38,8 +39,8 @@ const NEEDS_YOU_TAG: RowTag = {
 
 // A manager card's title tags: `Headless` on a headless session, its profile's name, `Error` while any source's
 // activity is an error, and `Needs you` while it is held or any initiative needs the user, unless the row's own
-// Needs you label already shows (`rowNeedsYou`, its mark counting only while the row is not selected, as the side bar
-// draws it), so the card says it once.
+// Needs you label already shows (`rowNeedsYou`, its mark counting only while the row is not the selected row, as the
+// side bar draws it), so the card says it once.
 export function managerCardTags(facts: ManagerCardFacts): ManagerCardTags {
   const { session } = facts;
   const isError = facts.activities.some(

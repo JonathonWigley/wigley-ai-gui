@@ -1,4 +1,5 @@
 import type { CommandSessions } from '../../../contracts/commands';
+import { coreAgentHarnessesSlot } from '../../../contracts/core-state';
 import type { Disposable } from '../../../contracts/disposable';
 import type { PageApi, PagePart } from '../../../contracts/plugin';
 import { callEach } from '../../../shared/call-each';
@@ -36,7 +37,6 @@ import {
   sessionsFoldRowAtCommand,
   sessionsPageKey,
   sessionsRowsSlot,
-  sessionsSelectionSlot,
   topActivity,
 } from '../../sessions/contract';
 import { usageSnapshotSlot } from '../../usage/contract';
@@ -233,7 +233,8 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     const initiatives = api.state.read(managersInitiativesSlot);
     const notifications = api.state.read(managersNotificationsSlot);
     const activeSession = api.state.read(sessionsActiveSlot);
-    const selection = api.state.read(sessionsSelectionSlot);
+    // The harnesses' profiles, which name a row's profile by its config folder (`rowProfileName`).
+    const harnesses = api.state.read(coreAgentHarnessesSlot);
     sessions.orderRowTags(Object.values(CARD_TAG_SOURCES));
     // The demo step's sample initiatives and notifications, by its manager's row, shown in place of the slots'.
     const sampleInitiatives = new Map<string, readonly Initiative[]>();
@@ -473,7 +474,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         const tags = managerCardTags({
           activities: activities.get(rowId) ?? [],
           marked: row.marked,
-          selected: selection.get() === rowId,
+          selected: activeSession.get() === rowId,
           session: chatSessions.get(rowId) ?? null,
           profile: chat.rowProfileName(rowId),
           needYou: needYouCount(initiativesOf(rowId)),
@@ -676,7 +677,8 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       hub.changed();
     });
     notifications.on(() => hub.changed());
-    selection.on(() => followCardTags());
+    activeSession.on(() => followCardTags());
+    harnesses.on(() => followCardTags());
     chatSessions.on((sessionId) => {
       redrawLines([sessionId]);
       followCardTags();

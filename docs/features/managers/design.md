@@ -101,7 +101,7 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
   - `Error` (error) while any activity of tone `error` in `sessions.activity` is on the row;
   - a solid `Needs you` Tag with the attention edge (a tag with emphasis `urgent`) while the manager is held (The stop
     hold) or any open initiative waits on the user (Initiatives). While the row's own Needs you label shows (its
-    turn or form waits on the user, or its mark while it is not main's selected row), managers sets none, so the card
+    turn or form waits on the user, or its mark while it is not the focused pane's session, the side bar's selected row), managers sets none, so the card
     says it once.
 
   No state words, need-you count, Move on button, Manager flow chip, context meter, run time, `Manager` tag or

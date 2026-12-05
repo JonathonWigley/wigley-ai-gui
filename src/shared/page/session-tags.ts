@@ -60,7 +60,8 @@ export function createSessionTags(): SessionTags {
       tags.set(sessionId, held);
       return true;
     },
-    order(sourceIds) {
+    order(given) {
+      const sourceIds = [...new Set(given)];
       const before = sourceOrder.join('\n');
       const first = sourceOrder.findIndex((id) => sourceIds.includes(id));
       const rest = sourceOrder.filter((id) => !sourceIds.includes(id));
