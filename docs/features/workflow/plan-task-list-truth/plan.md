@@ -206,7 +206,7 @@ Review base: 97e7a7414
 ### Groups
 - 01 · deep · ai 1fe32b725 · diff read; Produces present (task run, show --all, run field, TASK_FIELDS); parse check · concerns: README omits date-alone refusal, run-event validation rules, carried task updated unchanged (for 05); a carried task may be one already closed when added after carry-since
 - 02 · standard (compile fix on standard) · 5f5645590, 196381a2f · diff read; wave typecheck+lint clean after compile fix · concerns: other tests asserting exact toolStarted on Read/Grep/Skill not checked
-- 03 · deep (layer fix on deep) · 841ef5102, layers e4 fix, b4e586d7d fmt · diff read; wave typecheck+lint clean after layer fix and oxfmt · concerns: workflow, primer, audio-picker now depend on forms (forms off takes them down); engine-fakes startEngineMainPart passes no forms fake; hasOpenForm still counts after detach
+- 03 · deep (layer fix on deep) · 841ef5102, e632cd728, b4e586d7d fmt · diff read; wave typecheck+lint clean after layer fix and oxfmt · concerns: workflow, primer, audio-picker now depend on forms (forms off takes them down); engine-fakes startEngineMainPart passes no forms fake; hasOpenForm still counts after detach
 ### Contract changes
 ### Rulings
 - Two repos: app review base 97e7a7414 (above), ai review base e0a6a0abf (branch task-list-truth rebased on origin/main) — the plan targets both — main agent
