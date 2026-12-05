@@ -1,6 +1,6 @@
 # 05 — Pinned standing instructions
 
-Status: not started
+Status: done
 Type: Task
 Rung: hard · adds async `decision` runs on the initiatives watch's change pattern and joins them into a synchronous instructions reader
 Wave: 2 · Depends on: 01, 03
@@ -93,3 +93,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit app 0e3a969cd · proof: diff read: ledgerByRow, standingBlock, createStandingInstructions, the rules reader join; tsc passes; oxfmt applied by the main agent to three files (tooling only); tests deferred to the test gate · concerns: files outside the list: decision added to PlatformPrograms, platform candidates, program-lookup, fake-processes, node-processes test; README requirements and AGENTS.md lines; ensure skips a domain whose first read failed until the next watch change; no ensure on tag

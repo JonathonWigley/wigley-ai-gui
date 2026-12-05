@@ -1,6 +1,6 @@
 # 04 — Handoff tool: brief and worker
 
-Status: in progress
+Status: done
 Type: Batch (`handoff brief`, `handoff worker`)
 Rung: hard · a new tool that reads five stores through four commands, git and two file formats, with no existing instance of a cross-store reader
 Wave: 2 · Depends on: 01, 02
@@ -105,3 +105,4 @@ Commit: one commit for the group, by pathspec, in the ai worktree.
 
 ## Proof
 
+Commit ai f1203475c · proof: diff read: handoff brief/worker with the planned flags, executable, opens nothing for writing; recall replies in KINDS not DEFAULT_KINDS; README marks dropped; suites deferred to the test gate · concerns: expected strings in the full-output tests are reasoned, not observed; fixture PATH is temp bin:/usr/bin:/bin with a python3 symlink; an unreadable plan.md propagates OSError; ~/wigley-agents/AGENTS.md § Tools transcript-recall line omits --kind replies (06 fixes)

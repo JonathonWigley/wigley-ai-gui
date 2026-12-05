@@ -218,8 +218,8 @@ Critical path: 03 → 05 → 06 → 07
 - [x] [App takeover and hand-off commands](03-takeover-handoff-commands.md)
 
 ### Wave 2
-- [ ] [Handoff tool: brief and worker](04-handoff-brief-tool.md) — after 01, 02
-- [ ] [Pinned standing instructions](05-pinned-standing-instructions.md) — after 01, 03
+- [x] [Handoff tool: brief and worker](04-handoff-brief-tool.md) — after 01, 02
+- [x] [Pinned standing instructions](05-pinned-standing-instructions.md) — after 01, 03
 
 ### Wave 3
 - [ ] [Doc re-read](06-doc-re-read.md) — after 01–05
@@ -236,8 +236,12 @@ Review base: 0f7a45dcc
 - 02 · hard · ai c0550c94c · diff read: ROUTES duty, ITEM_FIELDS due/when/note, add/update flags, run_due present; script parses; tests deferred to the test gate · concerns: README fixed in three lines (add --note usage error, update --route duty refusal, update event fields); no-lock check for bad --due is ledger bytes unchanged only
 - 01 · deep · ai e6499a011 · diff read: until_end, status(now)/expired, show --kind, standing instruction overlap, run_rebind via store_git, retro until copy, plugin 3.19.1 in both manifests; scripts parse; suites and marketplace checks deferred to the test gate · concerns: README --until bullet corrected: only active process records are rechecked, an event until on another kind never is; README restructured beyond marks; store-git's original decision Callers row left as is
 - 03 · deep (compile error on test fixtures sent back on deep) · app e88046666 · diff read: tookOver, take-over.ts exports, handOff channel/manifest, handOffChoices present; tsc passes, oxfmt clean; tests and self-test deferred to the test gate · concerns: no command list exists, so handOff without a key is reachable only by run_command or a Settings bind (asked the user, form 1796503156-e8d8ce3b); title read-back is an exact compare though setTitle normalises whitespace; chat.close awaited inside the change-queue step — the review checks it cannot wait on the managers queue
+- 04 · hard · ai f1203475c · diff read: handoff brief/worker with the planned flags, executable, opens nothing for writing; recall replies in KINDS not DEFAULT_KINDS; README marks dropped; suites deferred to the test gate · concerns: expected strings in the full-output tests are reasoned, not observed; fixture PATH is temp bin:/usr/bin:/bin with a python3 symlink; an unreadable plan.md propagates OSError; ~/wigley-agents/AGENTS.md § Tools transcript-recall line omits --kind replies (06 fixes)
+- 05 · hard · app 0e3a969cd · diff read: ledgerByRow, standingBlock, createStandingInstructions, the rules reader join; tsc passes; oxfmt applied by the main agent to three files (tooling only); tests deferred to the test gate · concerns: files outside the list: decision added to PlatformPrograms, platform candidates, program-lookup, fake-processes, node-processes test; README requirements and AGENTS.md lines; ensure skips a domain whose first read failed until the next watch change; no ensure on tag
 
 ### Contract changes
+- ProgramName: no decision → decision added to PlatformPrograms with candidates and not-found message, as intake has · why: resolveProgram('decision') does not compile otherwise · consumers: 05 · group 05
+- initiatives-watch exitText: private → exported · why: standing-instructions shares the exit line · consumers: 05 · group 05
 ### Rulings
 - Review base per repo: app 0f7a45dcc (the Review base line), ai 14f7915aa (docs-ahead commits rebased onto origin/main 518bbe065 at preflight) — the plan spans two repos and the base line takes one sha — a review range from the wrong base would miss or sweep commits · main agent
 - update --route duty on a non-duty item ending with neither field refuses with the add line '--route duty needs --due or --when' — the task gave no wording — only the text changes if wrong · group 02 · group 02
@@ -247,5 +251,10 @@ Review base: 0f7a45dcc
 - a malformed until in a hand-edited ledger raises in both until_end copies rather than counting as in force — fail loudly · group 01 · group 01
 - self-test opens the picker through its own PAGE_BINDS Space b o, as app-update's self-test does — no command list exists — moot if the user binds a real key · group 03 · group 03
 - handOff channel runs off the change queue; a null profileOf counts as 'has no chat session' · group 03 · group 03
+- managers.handOff stays keyless (user, form 1796503156-e8d8ce3b): the user starts a handoff by telling an agent — the old manager 'hand off your work to a new manager that you start' (§ Handing over, start_session), or a new session 'take over that other manager's work, you are the new manager of that domain' (§ Taking over, with the predecessor's row, session and profile resolved from read_state when the user names it only by title or domain). 06's doc re-read carries both routes into the skill, rules and design; no doc may name a command list · main agent
+- a repo-relative plan path counts as named only when no path character or / precedes it, so a linked worktree's copy of the same plan is not matched — needed for 'lists only P1' — a relative path written after a word character no longer matches · group 04 · group 04
+- linked worktree paths use the same whole-path boundary as plan folders · group 04 · group 04
+- a failed source with empty stderr reads 'unavailable: <cmd>: exit <code>' (README updated) · group 04 · group 04
+- ensure tracks a 'started' set, so a failed first read waits for the next domain-folder change — avoids a decision run per row change · group 05 · group 05
 ### Review rounds
 ### Test gate
