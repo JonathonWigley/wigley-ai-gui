@@ -2985,7 +2985,15 @@ describe('presenter route', () => {
   // round with no fail and no note, a look question as an item, or every fail
   // spent, or goes on past a store it could not read; if answer_round answers
   // a look round; or if a refused call ends the round or writes the store.
-  it.each([
+  it.each<{
+    case: string;
+    tool: string;
+    round: object;
+    args: object;
+    seeded: number;
+    readFails: string | null;
+    expected: (roundId: string) => string;
+  }>([
     {
       case: 'pass_round, an index past the questions',
       tool: 'pass_round',
@@ -3100,7 +3108,7 @@ describe('presenter route', () => {
       args: {},
       seeded: 0,
       readFails: null,
-      expected: (): string => FORM_NOTE_REFUSAL,
+      expected: () => FORM_NOTE_REFUSAL,
     },
     {
       case: 'send_back_round, looks on a round with no look',
@@ -3139,7 +3147,7 @@ describe('presenter route', () => {
       args: { looks: [passOf(1)] },
       seeded: 0,
       readFails: null,
-      expected: (): string => FORM_NOTE_REFUSAL,
+      expected: () => FORM_NOTE_REFUSAL,
     },
     {
       case: 'send_back_round, an items entry on a look question',
