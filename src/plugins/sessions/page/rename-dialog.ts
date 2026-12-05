@@ -9,9 +9,9 @@ import {
   restoreFocusAfterDialog,
 } from '../../../shared/page/ui/dialog';
 import { inputFrame } from '../../../shared/page/ui/input-frame';
-import { editableTitle, type SessionRow } from '../contract';
+import { editableTitle, normalizedTitle, type SessionRow } from '../contract';
 import type { SessionsPart } from '../layouts/layout';
-import { normalizedTitle, titleLimit, titleProblem } from '../session-title';
+import { titleLimit, titleProblem } from '../session-title';
 import type { SessionsParts } from './layout/sessions-parts';
 
 // `pushScope` pushes the `rename` scope, whose Enter and Esc run `accept` and

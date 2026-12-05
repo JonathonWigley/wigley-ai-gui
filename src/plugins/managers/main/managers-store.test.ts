@@ -185,6 +185,14 @@ describe('createManagersStore', () => {
       }),
     },
     {
+      given: 'an ended manager whose end time is no date',
+      text: JSON.stringify({
+        managers: {},
+        workers: {},
+        ended: { old: { ...ENDED, endedAt: 'yesterday' } },
+      }),
+    },
+    {
       given: 'notifications that is no object',
       text: '{"managers":{},"workers":{},"notifications":[]}',
     },

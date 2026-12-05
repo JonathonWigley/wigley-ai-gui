@@ -55,8 +55,7 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // worker's chip in the hub (`drawSlimParts`), `workflow` for the demo step's sample flows on the workers, and `chat`
 // for the hub sections (`addSidePart`), the demo's hub holds, the hub header's `Answers forms` tag (`setHeaderTag`),
 // and a worker's clock and controls, and reads `forms` for the rounds held for a manager's review and `usage` for a
-// worker's context and spend, which a missing `usage` leaves out, and the core's `core.agentHarnesses` slot
-// (`coreAgentHarnessesSlot`) for the hand-off picker's profiles. The main commands `forwardFormApproval` and
+// worker's context and spend, which a missing `usage` leaves out. The main commands `forwardFormApproval` and
 // `forwardChatApproval` act on their `arg.worker`, run from the session of that worker's manager. A manager's close,
 // unless a takeover closes it, records it in `managers.state` and `managers.json` as ended: its title, host session,
 // profile, answers switch, worker rules and workers, kept 30 days. The main command `takeOver`, run from a manager's
@@ -64,10 +63,7 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // caller with the answers switch and worker rules and closes `arg.from` as the user's close; from an ended manager it
 // re-links each former worker still open, linked to no manager and no manager itself, copies the switch and rules, and
 // drops the ended record. Either way it then sets the caller's title to `arg.title`, `''` keeping `arg.from`'s, as
-// `attach`'s `''` stands in for a left-out argument. The page command `handOff` has no key: on a manager it opens a
-// picker of every listed harness's profiles, the row's own first as its restart, and the pick has main launch a
-// manager-role session on that profile in the row's folder, whose first message tells it to take the row over. Each
-// page command but `toggleHubFold` and `showAllWorkerChat` acts on its run's target, else its caller's session, else
+// `attach`'s `''` stands in for a left-out argument. Each page command but `toggleHubFold` and `showAllWorkerChat` acts on its run's target, else its caller's session, else
 // the row in focus; those two act on their run's target, else the focused pane's session: `toggleHubFold` flips that
 // manager session's `parked` fold, and `showAllWorkerChat` shows every held message of its Worker chat, each for the
 // app run. `attach` always takes a string, since a `'string'` argument cannot be left out: `''` opens the manager
@@ -126,12 +122,6 @@ export const managersManifest = definePlugin({
       runsIn: 'main',
       arg: { from: 'string', title: 'string' },
     },
-    handOff: {
-      label: 'hand off to a new manager',
-      group: 'sessions',
-      runsIn: 'page',
-      targets: true,
-    },
     toggleHubFold: {
       label: 'fold parked initiatives',
       group: 'sessions',
@@ -147,7 +137,7 @@ export const managersManifest = definePlugin({
     },
     ...LIST_PICKER_COMMANDS,
   },
-  scopes: { picker: 'In the manager and hand-off pickers' },
+  scopes: { picker: 'In the manager picker' },
   settings: {
     layout: 'default',
     model: 'fable',

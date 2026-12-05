@@ -263,4 +263,5 @@ Review base: 0f7a45dcc
 - Log scan after wave 3: tsc clean; oxfmt flagged agent-plugin/skills/manager-handoff/SKILL.md (frontmatter quoting, two list blank lines), formatted by the main agent as a tooling op
 ### Review rounds
 - Fix cycle 1: ai a559e9681, 328c97ee3; app b1b91f76f, 5278de0ba (+ W4 doc reconcile pending). Risk: High — new persisted ended-manager state in managers.json and a new takeOver path, standing.ensure moved into commit; ai fixes change handoff section statuses and exit codes. Re-review: correctness lane on the fix commits.
+- Re-review cycle 1 (correctness, R-app + R-ai): NEEDS FIXES — 1 Important (ended host/profile test gap), 6 Minor (takenOver mark not cleared on failed close; endingOf on every close; endedAt NaN kept; SKILL rewrap; staged-active non-string at crashes; no-tree bash recall failure marks sections unavailable — Decided: recall only with trees). Recs applied: normalizedTitle via sessions contract, tookOverEnded spreads state, drift test skips without the decision file. All folded into fix cycle 2 with the triage Fix-now answers.
 ### Test gate

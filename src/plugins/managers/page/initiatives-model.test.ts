@@ -5,6 +5,7 @@ import {
   needYouCount,
   needsYou,
 } from '../contract';
+import { intakeOpen } from '../initiative.test-support';
 import { initiativesModel } from './initiatives-model';
 
 function initiative(
@@ -18,6 +19,7 @@ function initiative(
     text: `ask ${id}`,
     title: null,
     state,
+    open: intakeOpen(state),
     owner,
     waits: waits === null ? null : { kind: waits, text: null },
     updated: '2026-12-02T10:00:00Z',
@@ -29,27 +31,26 @@ const LOGIN_TOO = { rowId: 'w2', title: 'Fix login' };
 const DOCS = { rowId: 'w3', title: 'Docs pass' };
 
 describe('needsYou', () => {
-  // Breaks if a parked or closed initiative with waits needs the user, or an open one without waits does.
+  // Breaks if an initiative the tool calls not open needs the user with waits, an open one without waits does, or
+  // openness is read from the state word rather than the tool's `open`.
   it.each<{
     state: Initiative['state'];
+    open: boolean;
     waits: InitiativeWaitsKind | null;
     expected: boolean;
   }>([
-    { state: 'new', waits: 'answer', expected: true },
-    { state: 'new', waits: null, expected: false },
-    { state: 'routed', waits: 'review', expected: true },
-    { state: 'routed', waits: null, expected: false },
-    { state: 'in progress', waits: 'input', expected: true },
-    { state: 'in progress', waits: null, expected: false },
-    { state: 'parked', waits: 'answer', expected: false },
-    { state: 'parked', waits: null, expected: false },
-    { state: 'done', waits: 'review', expected: false },
-    { state: 'done', waits: null, expected: false },
-    { state: 'dropped', waits: 'input', expected: false },
-    { state: 'dropped', waits: null, expected: false },
-  ])('needsYou ($state, waits $waits)', ({ state, waits, expected }) => {
-    expect(needsYou(initiative('a', state, null, waits))).toBe(expected);
-  });
+    { state: 'routed', open: true, waits: 'review', expected: true },
+    { state: 'routed', open: true, waits: null, expected: false },
+    { state: 'parked', open: false, waits: 'answer', expected: false },
+    { state: 'in progress', open: false, waits: 'input', expected: false },
+  ])(
+    'needsYou ($state, open $open, waits $waits)',
+    ({ state, open, waits, expected }) => {
+      expect(needsYou({ ...initiative('a', state, null, waits), open })).toBe(
+        expected,
+      );
+    },
+  );
 
   // Breaks if the count takes initiatives `needsYou` leaves out.
   it('needYouCount counts the initiatives that need the user', () => {

@@ -1,5 +1,4 @@
 import type { Files } from '../../../contracts/files';
-import type { PageBind } from '../../../contracts/keymap';
 import type { Paths } from '../../../contracts/paths';
 import type { SelfTestGroup, SelfTestScript } from '../../../contracts/plugin';
 import type { ChatMainExports } from '../../chat/contract';
@@ -23,12 +22,6 @@ const BOSS_TITLE = 'managers self-test boss';
 // The most presses a step to a row takes: past this script's other rows and the rows earlier scripts left open, once
 // round the list.
 const STEP_TO_ROW_PRESSES_MAX = 13;
-
-// The keys that run `managers.handOff`, for the self-test alone: the command has no key.
-const HAND_OFF_KEYS = [' ', 'b', 'o'];
-const PAGE_BINDS: PageBind[] = [
-  { keys: HAND_OFF_KEYS, scope: 'any', command: 'managers.handOff' },
-];
 
 const GROUPS: SelfTestGroup[] = [
   {
@@ -64,32 +57,6 @@ const GROUPS: SelfTestGroup[] = [
         screenshot: 'nested-worker',
         why: 'The worker draws slim with its line.',
       },
-    ],
-  },
-  {
-    name: 'hand off picker',
-    why: 'Space b o on a manager opens the profile picker, its own profile first; Escape closes it and launches nothing.',
-    steps: [
-      stepToSessionRow(
-        '<A-S-o>',
-        `[sessions] activated ${BOSS_FOLDER}`,
-        STEP_TO_ROW_PRESSES_MAX,
-      ),
-      {
-        keys: HAND_OFF_KEYS,
-        expect: `[managers] picker shown: Hand off "${BOSS_TITLE}" to`,
-        screenshot: 'hand-off-picker',
-        why: 'Space b o is a bind of this script alone, standing in for a key, since managers.handOff has none.',
-      },
-      {
-        keys: ['Escape'],
-        expect: '[page] Escape ran managers.pickerCancel',
-      },
-      stepToSessionRow(
-        '<A-S-o>',
-        `[sessions] activated ${WORKER_FOLDER}`,
-        STEP_TO_ROW_PRESSES_MAX,
-      ),
     ],
   },
   {
@@ -207,7 +174,7 @@ export function managersSelfTestScript(
   }
 
   return {
-    pageBinds: PAGE_BINDS,
+    pageBinds: [],
     settings: {},
     scrollsItself: [],
     open() {

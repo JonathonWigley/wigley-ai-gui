@@ -80,8 +80,7 @@ entry included:
 - `the title is empty`
 
 A close or title that fails after the links moved is an error reply too, but the links stay moved and nothing rolls
-back: check `managers.state` before you run it again. The app also has `managers.handOff`, which has no key: it launches the same successor from a profile
-picker on a manager row, so an agent never runs it.
+back: check `managers.state` before you run it again.
 
 ## Handing over
 
@@ -162,8 +161,8 @@ already did changes nothing.
    rebuilt here.
 5. **Each worker.** Every worker of the old manager, in progress or not, is handed off. Its workers are the rows
    linked to the old row in `read_state` `managers.state` (`workers` maps each worker row id to its manager's row
-   id); for an ended record they are its `workers`, which step 6 drops, so keep the list; with no record, take them from the owners in the brief's open
-   items and from the chatroom board. Capture each one first: run `handoff worker --from <worker's host session id>
+   id); for an ended record they are its `workers`, which step 6 drops, so keep the list; with no record, take them
+   from the owners in the brief's open items and from the chatroom board. Capture each one first: run `handoff worker --from <worker's host session id>
    --tree <its folder> [--tree <its worktree>]`. The host session id is the worker's `hostSessionId` in `read_state`
    `sessions.rows`; its folder is `projectDir` in `read_state` `chat.session`, and its worktrees are on
    `chatroom_board` and in its result posts. The output holds its original brief, its messages and form answers,

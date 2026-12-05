@@ -93,7 +93,7 @@ import { createRulesTool, RULES_TOOLS, SET_WORKER_RULES } from './rules-tool';
 import { managersSelfTestScript } from './selftest-script';
 import { createStandingInstructions } from './standing-instructions';
 import { createStopReports } from './stop-reports';
-import { createTakeOver, takeoverPrompt } from './take-over';
+import { createTakeOver } from './take-over';
 import { workerNote } from './worker-note';
 
 type ManagersApi = MainApi<
@@ -863,40 +863,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       await moveOn(rowId);
     });
 
-    // Changes no managers state, so it runs off the change queue; the successor's `managers.takeOver` does the rest.
-    api.channel.handle('handOff', async (rowId, profile) => {
-      refuseDemoOrUnknownRow('handOff', rowId, rowId);
-      const title = titleOf(rowId);
-      if (!isRealManager(rowId)) {
-        return refuse('handOff', `${title} is not a manager`);
-      }
-      const hostSessionId = rows.get(rowId)?.hostSessionId ?? null;
-      if (hostSessionId === null) {
-        return refuse('handOff', `${title} has no session yet`);
-      }
-      const session = chatSessions.get(rowId);
-      const ownProfile = chat.profileOf(rowId);
-      if (session === undefined || ownProfile === null) {
-        return refuse('handOff', `${title} has no chat session`);
-      }
-      const newRowId = await chat.launch({
-        projectDir: session.projectDir,
-        profile,
-        role: api.settings().role,
-        message: {
-          text: takeoverPrompt({
-            title,
-            rowId,
-            hostSessionId,
-            profile: ownProfile,
-          }),
-          images: [],
-        },
-      });
-      log(`hand off: ${title} → ${profile}, row ${newRowId}`);
-      return newRowId;
-    });
-
     const takeOver = createTakeOver({
       state: () => real,
       isDemoRow,
@@ -905,6 +871,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       commit,
       markTakenOver: (rowId) => {
         takenOver.add(rowId);
+        return () => {
+          takenOver.delete(rowId);
+        };
       },
       runStep: (step) =>
         changes.run(async () => {
@@ -951,7 +920,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       void queued(() => {
         linkNotes.forget(sessionId);
         roleNotes.forget(sessionId);
-        const ending = takenOver.delete(sessionId) ? null : endingOf(sessionId);
+        const ending =
+          takenOver.delete(sessionId) || !isRealManager(sessionId)
+            ? null
+            : endingOf(sessionId);
         const outcome = rowClosed(real, sessionId, ending);
         if (outcome.kind !== 'changed') {
           return;

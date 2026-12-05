@@ -88,6 +88,11 @@ export type TitleSource = (typeof TITLE_SOURCES)[number];
 // set none.
 export type SessionTitles = Record<TitleSource, string | null>;
 
+// Whitespace runs collapsed to one space, trimmed: the title `setTitle` stores.
+export function normalizedTitle(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
 // The title a rename starts from, uncut; empty when no source set one.
 export function editableTitle(titles: SessionTitles): string {
   return titles.user ?? titles.agent ?? titles.firstMessage ?? '';

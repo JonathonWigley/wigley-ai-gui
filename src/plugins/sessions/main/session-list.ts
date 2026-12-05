@@ -25,9 +25,10 @@ import {
   type ToolResult,
   type ToolSession,
   type TurnRole,
+  normalizedTitle,
   textResult,
 } from '../contract';
-import { normalizedTitle, titleProblem } from '../session-title';
+import { titleProblem } from '../session-title';
 import type { OfflineCall } from './offline-calls';
 
 export interface SessionListDeps {

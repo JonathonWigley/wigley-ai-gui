@@ -24,6 +24,7 @@ function item(id: string, fields: Record<string, unknown> = {}) {
     route: 'worker',
     owner: null,
     state: 'routed',
+    open: true,
     evidence: [],
     corrects: null,
     updated: '2026-12-02T10:00:00Z',
@@ -46,6 +47,7 @@ function initiative(id: string, fields: Partial<Initiative> = {}): Initiative {
     text: `Request ${id}`,
     title: null,
     state: 'routed',
+    open: true,
     owner: null,
     waits: null,
     updated: '2026-12-02T10:00:00Z',
@@ -136,11 +138,11 @@ describe('readLedgerShow', () => {
     {
       case: 'ok',
       stdout: showText([
-        item('I1', { state: 'done', owner: 'Fix login' }),
+        item('I1', { state: 'done', open: false, owner: 'Fix login' }),
         item('I2', { state: 'in progress' }),
       ]),
       read: shown([
-        initiative('I1', { state: 'done', owner: 'Fix login' }),
+        initiative('I1', { state: 'done', open: false, owner: 'Fix login' }),
         initiative('I2', { state: 'in progress' }),
       ]),
     },
@@ -188,6 +190,18 @@ describe('readLedgerShow', () => {
       read: shown(
         [initiative('I3')],
         ['items.0.request is missing', 'items.1.request is not a string'],
+      ),
+    },
+    {
+      case: 'a missing or non-boolean open is skipped',
+      stdout: showText([
+        item('I1', { open: undefined }),
+        item('I2', { open: 'yes' }),
+        item('I3'),
+      ]),
+      read: shown(
+        [initiative('I3')],
+        ['items.0.open is missing', 'items.1.open is not a boolean'],
       ),
     },
     {

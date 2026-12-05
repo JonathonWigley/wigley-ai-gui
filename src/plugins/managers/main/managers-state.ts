@@ -290,6 +290,7 @@ function tookOverEnded(
     (workerId) => formerWorkerSkip(state, workerId, isOpen) === null,
   );
   return changed({
+    ...state,
     managers: {
       ...state.managers,
       [managerId]: {

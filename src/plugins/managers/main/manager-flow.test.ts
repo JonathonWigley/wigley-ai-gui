@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type FlowBase, MANAGER_WORKFLOW_ID } from '../../workflow/contract';
 import type { Initiative } from '../contract';
+import { intakeOpen } from '../initiative.test-support';
 import { type ManagerBaseInput, managerBase } from './manager-flow';
 
 function initiative(
@@ -13,6 +14,7 @@ function initiative(
     title: null,
     text: `ask ${id}`,
     state,
+    open: intakeOpen(state),
     owner: null,
     waits,
     updated: '2026-12-02T10:00:00Z',

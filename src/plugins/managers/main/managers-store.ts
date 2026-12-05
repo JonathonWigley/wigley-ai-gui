@@ -76,7 +76,8 @@ function isEndedEntry(value: unknown): boolean {
     typeof value.answersForms === 'boolean' &&
     typeof value.workerRules === 'string' &&
     hasWorkers &&
-    typeof value.endedAt === 'string'
+    typeof value.endedAt === 'string' &&
+    !Number.isNaN(Date.parse(value.endedAt))
   );
 }
 

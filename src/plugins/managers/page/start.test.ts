@@ -1,11 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommandSessions } from '../../../contracts/commands';
-import { coreAgentHarnessesSlot } from '../../../contracts/core-state';
 import type {
   ListPicker,
   ListPickerRequest,
 } from '../../../contracts/list-picker';
-import { harnessInfo } from '../../../shared/agent-harness-registry.test-support';
 import {
   asFake,
   type FakeElement,
@@ -51,6 +49,7 @@ import {
   managersInitiativesSlot,
   managersStateSlot,
 } from '../contract';
+import { intakeOpen } from '../initiative.test-support';
 import { managersPagePart } from './start';
 
 // The literal the part marks a worker with while its form waits on the manager.
@@ -93,6 +92,7 @@ function initiative(
     text: `ask ${id}`,
     title: null,
     state,
+    open: intakeOpen(state),
     owner,
     waits,
     updated: '2026-12-02T10:00:00Z',
@@ -198,11 +198,9 @@ function startOnHarness(
   const usage = harness.state.publish(usageSnapshotSlot);
   const initiatives = harness.state.publish(managersInitiativesSlot);
   const activitySlot = harness.state.publish(sessionsActivitySlot);
-  const harnesses = harness.state.publish(coreAgentHarnessesSlot);
   return {
     harness,
     activitySlot,
-    harnesses,
     sections,
     sideParts,
     initiatives,
@@ -916,53 +914,6 @@ describe('managersPagePart', () => {
     }).toEqual({
       cards: [['ask a', 'Fix login'], ['ask b']],
       p1: 0,
-    });
-  });
-
-  // Breaks if the picker misses the row's title or its profiles, a pick invokes another row or profile, or a plain row
-  // or a missing profile list opens a picker anyway.
-  it('handOff_PickInvokesMainWithTheProfile', async () => {
-    const test = startOnHarness();
-    test.setRows(['m1', 'p1']);
-    test.setState(LINKED);
-    test.chatSessions.set('m1', { ...chatRow('m1', false), profile: 'work' });
-    test.harnesses.set(
-      'fake',
-      harnessInfo({
-        label: 'Fake',
-        profiles: [
-          { name: 'work', configDir: '~/.work' },
-          { name: 'personal', configDir: '~/.personal' },
-        ],
-      }),
-    );
-    const { commands } = test.harness.started();
-
-    void commands.handOff({ arg: undefined, targetSessionId: 'm1' });
-    const request = test.opened.at(-1);
-    request?.chosen(request.items[1]);
-    await vi.waitFor(() => expect(test.invoked).not.toEqual([]));
-    expect(() =>
-      commands.handOff({ arg: undefined, targetSessionId: 'p1' }),
-    ).toThrow('Plain is not a manager');
-    test.harnesses.delete('fake');
-    void commands.handOff({ arg: undefined, targetSessionId: 'm1' });
-
-    expect({
-      title: request?.title,
-      labels: request?.items.map((item) => request.label(item)),
-      invoked: test.invoked,
-      opened: test.opened.length,
-      toasts: test.lines().filter((line) => line.startsWith('toast ')),
-    }).toEqual({
-      title: 'Hand off "Docs" to',
-      labels: ['work · restart here', 'personal'],
-      invoked: [['handOff', 'm1', 'personal']],
-      opened: 1,
-      toasts: [
-        'toast error: Plain is not a manager',
-        'toast info: No profile to hand off to',
-      ],
     });
   });
 

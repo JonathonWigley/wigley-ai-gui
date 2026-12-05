@@ -1,4 +1,4 @@
-import type { SessionTitles } from './contract';
+import { normalizedTitle, type SessionTitles } from './contract';
 
 // The title rules main and page share. Lengths count code points, so an emoji
 // is one character.
@@ -7,11 +7,6 @@ const ELLIPSIS = '…';
 
 function codePoints(text: string): string[] {
   return [...text];
-}
-
-// Whitespace runs collapsed to one space, trimmed.
-export function normalizedTitle(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
 }
 
 // The `titleMaxLength` setting as a limit: floored, and at least 2 so a cut

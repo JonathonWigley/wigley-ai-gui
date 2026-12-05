@@ -67,7 +67,8 @@ export function readLedgers(stdout: string): LedgersRead {
 
 // Reads `intake show <ledger> --json`, version 1 only: each item in the tool's order, closed ones included, its
 // `request` as the text, an empty or missing `owner` or `title` as null, and a missing `waits` or `waits.text` as
-// null, an empty text too. An item with an unknown state word, a request that is no string, an owner or title that
+// null, an empty text too. An item with an unknown state word, an `open` that is no boolean, a request that is no
+// string, an owner or title that
 // is neither null nor a string, a `waits` that is neither null nor an object of a known kind and a string or null
 // text, or an id or update time that is no string is skipped.
 export function readLedgerShow(stdout: string): LedgerShowRead {
@@ -147,7 +148,7 @@ function readItem(value: unknown, at: string): Initiative | string {
   if (!isJsonObject(value)) {
     return unread(value, at, 'an object');
   }
-  const { id, request, title, state, owner, updated } = value;
+  const { id, request, title, state, open, owner, updated } = value;
   const word = STATES.find((each) => each === state);
   if (typeof id !== 'string') {
     return unread(id, `${at}.id`, 'a string');
@@ -160,6 +161,9 @@ function readItem(value: unknown, at: string): Initiative | string {
   }
   if (word === undefined) {
     return unread(state, `${at}.state`, `one of ${STATES.join(', ')}`);
+  }
+  if (typeof open !== 'boolean') {
+    return unread(open, `${at}.open`, 'a boolean');
   }
   if (owner !== undefined && owner !== null && typeof owner !== 'string') {
     return unread(owner, `${at}.owner`, 'a string or null');
@@ -176,6 +180,7 @@ function readItem(value: unknown, at: string): Initiative | string {
     text: request,
     title: typeof title === 'string' && title !== '' ? title : null,
     state: word,
+    open,
     owner: typeof owner === 'string' && owner !== '' ? owner : null,
     waits,
     updated,

@@ -1,7 +1,10 @@
 import type { PluginLog } from '../../../contracts/log';
 import { errorText } from '../../../shared/error-text';
 import type { ChatMainExports } from '../../chat/contract';
-import type { SessionsMainExports } from '../../sessions/contract';
+import {
+  normalizedTitle,
+  type SessionsMainExports,
+} from '../../sessions/contract';
 import type { EndedManager, ManagersState } from '../contract';
 import type { createLinkNotes } from './link-notes';
 import {
@@ -29,8 +32,8 @@ export interface TakeOverDeps {
   titleOf(rowId: string): string;
   // Sets the real state, publishing, routing and saving it.
   commit(state: ManagersState): void;
-  // Marks the row so its coming close records no ended manager.
-  markTakenOver(rowId: string): void;
+  // Marks the row so its coming close records no ended manager; the returned call clears the mark.
+  markTakenOver(rowId: string): () => void;
   // Runs `step` on the managers change queue, once every earlier change settled.
   runStep(step: () => Promise<void>): Promise<void>;
   chat: Pick<ChatMainExports, 'close'>;
@@ -40,21 +43,6 @@ export interface TakeOverDeps {
 }
 
 type ChangedOutcome = Extract<ManagersOutcome, { kind: 'changed' }>;
-
-// The successor's first message: the old manager's title, row, host session and profile, and the skill to run.
-export function takeoverPrompt(from: {
-  title: string;
-  rowId: string;
-  hostSessionId: string;
-  profile: string;
-}): string {
-  return `Take over as manager from "${from.title}" (row ${from.rowId}, session ${from.hostSessionId}, profile ${from.profile}). Run the auri:manager-handoff skill, § Taking over.`;
-}
-
-// Whitespace runs collapsed to one space, trimmed: the title sessions' `setTitle` stores.
-function normalizedTitle(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
-}
 
 // `0 workers`, `1 worker (w1)`, or `<n> workers (w1, w2)`.
 function workersText(workerIds: readonly string[]): string {
@@ -72,7 +60,7 @@ function workersText(workerIds: readonly string[]): string {
 // each former worker `formerWorkerSkip` passes, takes the ended switch and rules and drops the ended entry, closes
 // nothing, takes the ended title, or `title`, then tells each linked worker. Each refusal, a title that normalizes to
 // empty included, changes nothing. A failed close or title still tells the workers, whose links already moved, and
-// rejects; nothing is rolled back. It logs its reply line, since a command returns no result.
+// rejects; nothing is rolled back but the taken-over mark, which a failed close clears. It logs its reply line, since a command returns no result.
 export function createTakeOver(
   deps: TakeOverDeps,
 ): (run: { arg: TakeOverArg; callerSessionId?: string }) => Promise<void> {
@@ -149,10 +137,11 @@ export function createTakeOver(
     if (outcome.kind === 'changed') {
       deps.commit(outcome.state);
     }
-    deps.markTakenOver(fromId);
+    const unmarkTakenOver = deps.markTakenOver(fromId);
     try {
       await deps.chat.close(fromId, 'user');
     } catch (error) {
+      unmarkTakenOver();
       tellWorkers();
       fail(`closing row ${fromId} failed: ${errorText(error)}`);
     }

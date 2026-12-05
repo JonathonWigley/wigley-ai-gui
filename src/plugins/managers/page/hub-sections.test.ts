@@ -17,6 +17,7 @@ import type {
   InitiativeWaits,
   ManagerNotification,
 } from '../contract';
+import { intakeOpen } from '../initiative.test-support';
 import defaultLayout from '../layouts/default/layout.js';
 import type { CompleteLayout, Layout } from '../layouts/layout';
 import { managersManifest } from '../manifest';
@@ -35,6 +36,7 @@ function initiative(
     text: `ask ${id}`,
     title,
     state,
+    open: intakeOpen(state),
     owner,
     waits,
     updated: '2026-12-02T10:00:00Z',

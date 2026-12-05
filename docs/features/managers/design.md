@@ -20,7 +20,7 @@
 - **Clear and make with no Allow** — the one workflow action a manager runs on its worker without asking.
 - **Closing a worker** — the close a manager runs on its idle worker without asking.
 - **Worker rules and manager posts** — the worker note, `set_worker_rules` and the posts along a reporting line.
-- **Handoff** — replacing or resetting a manager: the ended record, `managers.handOff`, `managers.takeOver` and the
+- **Handoff** — replacing or resetting a manager: the ended record, `managers.takeOver` and the
   pinned standing instructions.
 - **Commands and keys** — the row actions and how an agent reaches them.
 - **The chatroom board** — the worker's manager on its board row.
@@ -123,12 +123,14 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
 ## Initiatives
 
 An **initiative** is one ask the manager took on from the user, one item of its intake ledger:
-`Initiative { id, text, title, state, owner, waits, updated }`, `text` being the item's `request`, `title` its few-word
-name or null, and `state` one of `new`, `routed`, `in progress`, `done`, `parked` and `dropped`. It is **open** while
-`new`, `routed` or `in progress`. `owner` names who has it, matched against the session titles of the manager's
-workers. `waits` is what it waits on from the user, `{ kind: 'answer' | 'review' | 'input', text }` with `text` a short
-line or null, or null for nothing; the manager sets and clears it (the pinned manager rules § Intake). An open
-initiative whose `waits` is set **needs you**.
+`Initiative { id, text, title, state, open, owner, waits, updated }`, `text` being the item's `request`, `title` its
+few-word name or null, and `state` one of `new`, `routed`, `in progress`, `done`, `parked` and `dropped`. It is
+**open** when the item's `open` flag is true; the tool sets it, true for `new`, `routed` and `in progress`, and the
+app keeps no list of open states. An item missing `open` is skipped like any item with a field it cannot read.
+`owner` names who has it, matched against the session titles of the manager's workers. `waits` is what it waits on
+from the user, `{ kind: 'answer' | 'review' | 'input', text }` with `text` a short line or null, or null for nothing;
+the manager sets and clears it (the pinned manager rules § Intake). An open initiative whose `waits` is set **needs
+you**.
 
 - **One copy, the tool's.** The `intake` command (the `ai` repo's tool, not this app) records every change in its
   structured ledger, and the manager is its only writer. The app only reads it, as the `unity-pool` plugin reads the
@@ -486,7 +488,7 @@ The user starts a handoff in plain words, with no key or button, by one of two r
 
 - **To the old manager** ("handoff your work to a new manager that you start"): the manager rules lead it to the
   skill's § Handing over, which flushes its stores and starts the successor with `start_session` (role `manager`,
-  the profile the user named or its own) and the takeover prompt `takeoverPrompt` builds: `Take over as manager
+  the profile the user named or its own) and the takeover prompt the skill holds: `Take over as manager
   from "<title>" (row <rowId>, session <hostSessionId>, profile <profile>). Run the auri:manager-handoff skill,
   § Taking over.` The role is applied before the launch link is judged, so the successor is no one's worker.
 - **To a session the user started** ("handoff that other manager's work to yourself, you are the new manager of
@@ -497,7 +499,7 @@ The user starts a handoff in plain words, with no key or button, by one of two r
   the app or takes a closed one from its ended record, so this route works when the old manager cannot run. The
   skill finds a closed old row by its ended record's `title`.
 
-The app does four things:
+The app does three things:
 
 - **The ended record**: when a manager row closes, `managers.state` keeps it under `ended`, keyed by the row id, as
   `{ title, hostSessionId, profile, answersForms, workerRules, workers, endedAt }` (`workers` the row ids it held
@@ -505,10 +507,6 @@ The app does four things:
   moved. With no record (an older close, or another machine) the skill falls back to the old manager's transcript
   and the user's answers.
 
-- **`managers.handOff`** (page, `targets: true`, no key): on a manager row, a list picker of the app's
-  profiles (every listed harness's, the row's own first, labelled `<profile> · restart here`). The pick asks main to
-  launch a manager-role session on that profile in the row's folder, with the takeover prompt as its first message.
-  The launch names no starter, so the successor is no one's worker. The user's routes above do not need it.
 - **`managers.takeOver`** (main, arg `{ from, title }`): run through `run_command` by a manager's agent, naming
   another manager row as `from`. In one step on the change queue it moves every worker link of `from` to the caller
   and copies `from`'s `answersForms` and `workerRules` onto the caller, publishing the moved links so the presenter
@@ -527,7 +525,7 @@ The app does four things:
   sets the caller's title to `title`, else the record's `title`, and drops the `ended` entry; the successor handles
   the skipped ones itself. Every refusal comes before any change and rejects with `managers.takeOver: <reason>`, so
   the `ended` entry stays; a close or title that fails after the links moved still tells the workers and rejects,
-  rolling nothing back. A command returns no result, so `run_command` replies `Ran managers.takeOver.` and main
+  rolling nothing back but the takeover mark, which a failed close clears, so a later close of `from` records it. A command returns no result, so `run_command` replies `Ran managers.takeOver.` and main
   logs the outcome line: the workers moved or re-linked, each skipped former worker with its reason (closed, a
   manager, linked to another manager), and the final title.
 - **The pinned standing instructions**: a manager row whose title matches a domain ledger (the Initiatives rule)
@@ -566,8 +564,6 @@ session):
   agent's usual call).
 - `managers.toggleAnswers` — `<Leader>bf`: flip the manager's answers switch.
 - `managers.moveOn` — no key: let a held manager move on (The stop hold); the card's Move on runs it.
-- `managers.handOff` — no key: pick a profile and start a successor manager on it (Handoff). The user hands off by
-  telling a manager or a new session in plain words instead.
 - `managers.forwardFormApproval` and `managers.forwardChatApproval` — no key, main process, run by a manager's agent:
   forward an approval to one of its workers (Forwarding an approval).
 - `managers.takeOver` — no key, main process, run by the successor's agent: take over another manager's workers,

@@ -53,28 +53,22 @@ export interface InitiativeWaits {
 
 // One ask a manager took on from the user: an item of the intake tool's ledger, `text` being the item's request,
 // `title` its few-word name and `owner` the session title of who has it, each null when the ledger gives none.
-// `waits` is null while it waits on nothing from the user. `updated` is the tool's ISO time.
+// `open` is the tool's word on whether the ask is still live, whatever `state` says. `waits` is null while it waits on
+// nothing from the user. `updated` is the tool's ISO time.
 export interface Initiative {
   id: string;
   text: string;
   title: string | null;
   state: 'new' | 'routed' | 'in progress' | 'done' | 'parked' | 'dropped';
+  open: boolean;
   owner: string | null;
   waits: InitiativeWaits | null;
   updated: string;
 }
 
-export function isOpenInitiative(initiative: Initiative): boolean {
-  return (
-    initiative.state === 'new' ||
-    initiative.state === 'routed' ||
-    initiative.state === 'in progress'
-  );
-}
-
-// A parked or closed initiative never needs the user, whatever its `waits`.
+// An initiative that is not open never needs the user, whatever its `waits`.
 export function needsYou(initiative: Initiative): boolean {
-  return isOpenInitiative(initiative) && initiative.waits !== null;
+  return initiative.open && initiative.waits !== null;
 }
 
 export function needYouCount(initiatives: readonly Initiative[]): number {
@@ -161,9 +155,7 @@ export interface ManagersMainEvents extends EventShape {
 // connected row, which has no chat role and so is never a manager, and an untag whose default role is the `role`
 // setting's, naming the clash. `attach` links the row to the manager `managerId`, or detaches it for null.
 // `toggleAnswers` flips a manager's answers switch. `moveOn` ends the hold a user's stop put on a real manager, as its
-// `move_on` tool does; nothing for a manager not held. `handOff` launches a manager-role session on `profile` in a real
-// manager's folder, whose first message tells it to take that manager over, and resolves to the new row's id; it
-// refuses a row with no host session id or that chat does not own. `released` tells the page each manager that ended,
+// `move_on` tool does; nothing for a manager not held. `released` tells the page each manager that ended,
 // as the main event does.
 export interface ManagersChannel extends ChannelShape {
   invoke: {
@@ -171,7 +163,6 @@ export interface ManagersChannel extends ChannelShape {
     attach(rowId: string, managerId: string | null): Promise<void>;
     toggleAnswers(rowId: string): Promise<void>;
     moveOn(rowId: string): Promise<void>;
-    handOff(rowId: string, profile: string): Promise<string>;
   };
   messages: { released: ManagersReleased };
 }

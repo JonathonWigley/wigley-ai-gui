@@ -1,6 +1,7 @@
 import {
   type AgentSession,
   errorResult,
+  normalizedTitle,
   type OfflineAnswer,
   type SessionsMainExports,
   textResult,
@@ -8,7 +9,7 @@ import {
   type ToolResult,
   type ToolSession,
 } from '../contract';
-import { normalizedTitle, titleProblem } from '../session-title';
+import { titleProblem } from '../session-title';
 
 export const SET_SESSION_TITLE_TOOL: ToolDefinition = {
   name: 'set_session_title',

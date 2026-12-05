@@ -4,7 +4,6 @@ import {
   createTakeOver,
   type TakeOverArg,
   type TakeOverDeps,
-  takeoverPrompt,
 } from './take-over';
 
 // Manager `m1` (switch on, rules `R`) with worker `w1`; the caller, manager `m2`, with worker `w3`.
@@ -112,6 +111,9 @@ function setUp(
     },
     markTakenOver: (rowId) => {
       calls.push(['mark', rowId]);
+      return () => {
+        calls.push(['unmark', rowId]);
+      };
     },
     runStep: (step) => step(),
     chat: {
@@ -249,15 +251,16 @@ describe('takeOver', () => {
     expect({ calls, lines }).toEqual({ calls: [], lines: [error] });
   });
 
-  // Breaks if a failed close skips the moved workers' notes, still sets the title, or resolves.
-  it('takeOver_CloseFails_NotesWorkersAndRejects', async () => {
+  // Breaks if a failed close keeps the taken-over mark, skips the moved workers' notes, still sets the title, or
+  // resolves.
+  it('takeOver_CloseFails_UnmarksNotesWorkersAndRejects', async () => {
     const { calls, lines, takeOver } = setUp({ closeFails: new Error('gone') });
     const error = 'managers.takeOver: closing row m1 failed: gone';
 
     await expect(takeOver(RUN)).rejects.toThrow(error);
 
     expect({ calls: kinds(calls), lines }).toEqual({
-      calls: ['commit', 'mark', 'close', 'notes'],
+      calls: ['commit', 'mark', 'close', 'unmark', 'notes'],
       lines: [error],
     });
   });
@@ -322,19 +325,5 @@ describe('takeOver', () => {
       reply:
         'Took over from ended "Old Harness" (row e): re-linked 1 worker (w1), skipped w4 (a manager), w3 (linked to "New manager"), gone (closed), copied worker rules and the answers switch, this row is now "Old Harness".',
     });
-  });
-
-  // The successor's first message names the skill section the agent runs.
-  it('takeoverPrompt_IsThePinnedText', () => {
-    expect(
-      takeoverPrompt({
-        title: 'Work Harness',
-        rowId: 'r1',
-        hostSessionId: 'h1',
-        profile: 'work',
-      }),
-    ).toBe(
-      'Take over as manager from "Work Harness" (row r1, session h1, profile work). Run the auri:manager-handoff skill, § Taking over.',
-    );
   });
 });
