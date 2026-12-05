@@ -3100,7 +3100,7 @@ describe('presenter route', () => {
       args: {},
       seeded: 0,
       readFails: null,
-      expected: () => FORM_NOTE_REFUSAL,
+      expected: (): string => FORM_NOTE_REFUSAL,
     },
     {
       case: 'send_back_round, looks on a round with no look',
@@ -3139,7 +3139,7 @@ describe('presenter route', () => {
       args: { looks: [passOf(1)] },
       seeded: 0,
       readFails: null,
-      expected: () => FORM_NOTE_REFUSAL,
+      expected: (): string => FORM_NOTE_REFUSAL,
     },
     {
       case: 'send_back_round, an items entry on a look question',
