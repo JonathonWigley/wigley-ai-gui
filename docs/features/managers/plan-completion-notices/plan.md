@@ -21,7 +21,8 @@ fact by a retro script check.
   started the running turn.
 - **managers (main)**: the `tell_user` tool (manager main agent only; marks the row) and the `managers.completionCheck`
   hook handler that answers the Stop hook from a per-turn tracker.
-- **managers (page)**: registers `tell_user` with chat's seam; its demo step shows one.
+- **managers (page)**: registers `tell_user` with chat's seam. The demo seeds no chat entries, so the drawn message is
+  proved by task 08's drive run, through a `fake: tell` trigger task 04 adds to the fake harness.
 - **agent-plugin**: `scripts/completion-check/hook.py` on `Stop`, blocking a manager's stop once with a reminder.
 - **ai repo, wigley marketplace retro**: manager check `M54` reports turns that took in a worker result with no
   `tell_user` or `ask_round`.
@@ -44,7 +45,11 @@ their code.
   — highest `M53` at plan time, so `M54` is free; re-check.
 - Claude Code's Stop hook blocks with `{"decision": "block", "reason": "<text>"}` on stdout and sets
   `stop_hook_active: true` on the stop that follows (https://code.claude.com/docs/en/hooks § Stop; read through a
-  summary at plan time, low-confidence: re-read the page before task 05).
+  summary at plan time, low-confidence: re-read the page at preflight, before any wave; a difference changes tasks 03
+  and 05 before code is written).
+- For task 04 and the drive run in 08: `messaging-rebuild` task 20 (`mailbox.send` drive action) is committed:
+  `grep -n "'send'" <rebuild worktree>/src/plugins/mailbox/main/drive-actions.ts` prints a line. Until then 08's
+  drive run waits.
 
 ## Docs written ahead
 
@@ -54,7 +59,7 @@ finished-worker order), `docs/features/managers/design.md` (Hiding exception, Te
 
 ## Mandatory Reads
 
-- `AGENTS.md` (app repo root) through its last line; `DESIGN.md` for task 04's demo step
+- `AGENTS.md` (app repo root) through its last line; `DESIGN.md` for task 08's screenshot
 - `agent-plugin/rules/manager.md` § Speaking for your workers (as committed in `e2686d3e2`)
 - `docs/features/managers/design.md` § The manager's chat; `docs/features/agent-chat/design.md` § chat-only rows
 - `<rebuild plan>/10-chat-envelope.md` (mail-turns names), `<rebuild plan>/09-messages-section.md` § Reply keeper
@@ -95,16 +100,24 @@ App repo (`completion-notices`):
 
 - modify `src/plugins/chat/mail-turns.ts` — `mailTurnEntryIds` takes a `shownAnyway` predicate (01)
 - modify `src/plugins/chat/page/entry-list.ts` — message-tool entries drawn as assistant entries (01)
+- modify `src/plugins/chat/page/chat-view.ts` — passes the registry predicate into `createEntryList` and rebuilds open
+  lists on a registry change (01)
 - modify `src/plugins/chat/contract.ts` — `ChatPageExports.addMessageTool` (01), `ChatMainExports.isMailOnlyTurn` (03)
 - modify `src/plugins/chat/page/start.ts` — the message-tool registry behind `addMessageTool` (01)
-- modify `src/plugins/chat/main/chat-sessions.ts` and chat main's exports — `isMailOnlyTurn` (03)
+- modify `src/plugins/chat/main/chat-sessions.ts` and `src/plugins/chat/main/start.ts` (chat main's exports) —
+  `isMailOnlyTurn` (03)
+- modify every full fake of `ChatPageExports` (01) and `ChatMainExports` (03) that `npm run typecheck` names, such as
+  `src/plugins/agent-form-fakes.test-support.ts`
+- modify `src/plugins/managers/contract.ts` — `TELL_USER` (02)
 - create `src/plugins/managers/main/tell-user-tool.ts` — the tool, beside `move-on-tool.ts` (02)
 - create `src/plugins/managers/main/completion-check.ts` — the per-turn tracker and hook handler (03)
 - modify `src/plugins/managers/main/start.ts` — wiring (02, 03)
-- modify `src/plugins/managers/page/start.ts`, `src/plugins/managers/page/demo-steps.ts` (04)
+- modify `src/plugins/managers/page/start.ts`; modify `src/shared/fake-agent-harness.ts` (`fake: tell`) and chat's
+  drive `start` description (04)
 - create `agent-plugin/scripts/completion-check/hook.py`, `agent-plugin/scripts/completion-check/tests/test_hook.py`;
-  modify `agent-plugin/hooks/hooks.json` (05)
-- modify `CHANGELOG.md`, `scripts/readme-coverage.test.mts` (02)
+  modify `agent-plugin/hooks/hooks.json`, `src/shared/agent-plugin.test.ts`, `agent-plugin/scripts/relay/README.md` (05)
+- modify `CHANGELOG.md` (02, 07), `scripts/readme-coverage.test.mts` (02)
+- modify `AGENTS.md` (07)
 
 `ai` repo (`main`, through a worktree): modify `wigley-ai-marketplace/plugins/wigley/scripts/retro/manager_checks/replies.py`,
 `.../scripts/retro/tests/test_manager_checks_replies.py`, `wigley-ai-marketplace/plugins/wigley/.claude-plugin/plugin.json` (06).
@@ -112,7 +125,8 @@ App repo (`completion-notices`):
 Shared names, pinned:
 
 - tool name `tell_user`; Claude name `mcp__plugin_auri_auri__tell_user` via `claudePluginToolName('auri', 'auri', 'tell_user')`
-- `export const TELL_USER = 'tell_user'` in `tell-user-tool.ts`
+- `export const TELL_USER = 'tell_user'` in `src/plugins/managers/contract.ts`: managers main and page both import it,
+  and `scripts/layer-rules.mts` bars a page→main import
 - `ChatPageExports.addMessageTool(toolName: string): Disposable` — `toolName` is the full Claude tool name
 - `ChatMainExports.isMailOnlyTurn(sessionId: string): boolean`
 - hook handler name `export const COMPLETION_CHECK_HOOK = 'managers.completionCheck'` in `completion-check.ts`;
@@ -127,7 +141,7 @@ Shared names, pinned:
 > `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
 > task document in the same change. The run is done when every box is ticked.
 
-Critical path: 01 → 04 → 07
+Critical path: 01 → 03 → 04 → 07
 
 ### Wave 1
 - [ ] [Chat message-tool seam](01-chat-message-tools.md)
@@ -137,9 +151,11 @@ Critical path: 01 → 04 → 07
 
 ### Wave 2
 - [ ] [Completion-check handler](03-completion-check-handler.md) — after 02 (start.ts), 01 (chat/contract.ts)
-- [ ] [Managers page registration and demo step](04-managers-page.md) — after 01, 02
 
 ### Wave 3
+- [ ] [Managers page registration](04-managers-page.md) — after 01, 02, 03 (chat/main/start.ts)
+
+### Wave 4
 - [ ] [Doc re-read](07-doc-re-read.md)
 - [ ] [Final verification](08-final-verification.md)
 

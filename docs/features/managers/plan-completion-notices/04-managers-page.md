@@ -1,27 +1,28 @@
-# 04 — Managers page registration and demo step
+# 04 — Managers page registration
 
 Status: not started
 Type: Task
-Rung: standard · one registration call and a demo step following the existing managers demo steps
-Wave: 2 · Depends on: 01, 02
+Rung: standard · one registration call following the page's other `chat` registrations
+Wave: 3 · Depends on: 01, 02, 03 (both list `src/plugins/chat/main/start.ts`)
 Plan: [plan.md](plan.md)
 
-Files:     modify `src/plugins/managers/page/start.ts` · modify `src/plugins/managers/page/demo-steps.ts` · test `src/plugins/managers/page/start.test.ts` · test `src/plugins/managers/page/demo-steps.test.ts`
-Consumes:  `ChatPageExports.addMessageTool(toolName)` ← 01 · `TELL_USER` ← 02 · `claudePluginToolName` (`src/shared/agent-plugin.ts`)
+Files:     modify `src/plugins/managers/page/start.ts` · test `src/plugins/managers/page/start.test.ts` · modify `src/shared/fake-agent-harness.ts` · test `src/shared/fake-agent-harness.test.ts` · modify `src/plugins/chat/main/start.ts` (drive `start` description)
+Consumes:  `ChatPageExports.addMessageTool(toolName)` ← 01 · `TELL_USER` from `src/plugins/managers/contract.ts` ← 02 · `claudePluginToolName` (`src/shared/agent-plugin.ts`)
 Produces:  none
 Decisions:
 - managers page start registers `chat.addMessageTool(claudePluginToolName('auri', 'auri', TELL_USER))` and disposes it
-  with the plugin. Import `TELL_USER` from `../main/tell-user-tool` only if the layer check allows a page→main import of
-  a constant; otherwise move `TELL_USER` to `src/plugins/managers/contract.ts` and import it from there in both parts
-  (the layer check, `npm run lint`, decides).
-- The managers demo step that shows a manager's chat gains one `tell_user` tool entry after a hidden worker message,
-  with text `Manager handoff is done and merged to main. **Your move:** install the app.`, so the demo shows a plain
-  message in the manager's chat. Follow the existing step's sample-entry shape; add no new step unless none shows a
-  manager's chat, in which case add one named `manager tells you`.
+  with the plugin, importing `TELL_USER` from `../contract`.
+- No demo step: the managers demo sessions carry no chat entries and the page has no call that seeds one, so the drawn
+  message is proved by task 08's drive run.
+- The fake harness gains `FAKE_TELL_TEXT = 'fake: tell'`, beside `FAKE_TOOL_TEXT`: a turn whose message contains it
+  (a mail turn's text carries the envelope line first, so match by `includes`, after checking how the fake reads a
+  mail-started turn's text) emits one main-agent tool entry named `claudePluginToolName('auri', 'auri', 'tell_user')`
+  with input `{ text: 'Done' }` and a non-error result, then ends the turn. The drive `start` description names it.
 GIVEN the managers page started WHEN chat's message-tool registry is read THEN it holds `mcp__plugin_auri_auri__tell_user`
 GIVEN the managers page stopped WHEN the registry is read THEN it no longer holds it
-Tests:     a `start.test.ts` row for register and dispose; the demo-steps test row that its steps build without throwing
-Done when: `npm test -- src/plugins/managers` passes; `npm run selftest -- --plugin demo` passes; `npm run lint` passes
+GIVEN a fake session WHEN it is sent a message containing `fake: tell` THEN it emits a tell_user tool entry with input text "Done" and ends the turn
+Tests:     a `start.test.ts` row for register and dispose; a `fake-agent-harness.test.ts` row for `fake: tell` beside the `fake: tool` row
+Done when: `npm test -- src/plugins/managers src/shared/fake-agent-harness` passes; `npm run lint` passes
 Commit:    one commit for the group
 
 ## Proof
