@@ -32,16 +32,16 @@ import {
   type SessionOrigin,
 } from '../../chat/contract';
 import {
-  type ChatroomMainExports,
-  chatroomMainKey,
-  type RoomMessage,
-} from '../../chatroom/contract';
-import {
   type ContributionsMainExports,
   contributionsMainKey,
   type FeatureReader,
   type Strategy,
 } from '../../contributions/contract';
+import {
+  type MailboxMainExports,
+  mailboxMainKey,
+  type RowMail,
+} from '../../mailbox/contract';
 import {
   EMPTY_MANAGERS_STATE,
   type ManagersState,
@@ -228,7 +228,7 @@ const RETRO_HISTORY: readonly ChatEntry[] = [
 // resolves `read`, or rejects with its error, as chat holds a row that cannot read yet until its cause clears (a
 // harness wait, a missing profile, a refused host list); while `resolvesWith` is set a read writes nothing and
 // resolves it, as chat does for a row it can never read (`unreadable`) or no longer holds (`gone`).
-// `holdRestore` keeps the next start's `chat.restored()` pending. Chat's `profileOf` reads `profiles`. The chatroom's
+// `holdRestore` keeps the next start's `chat.restored()` pending. Chat's `profileOf` reads `profiles`. The mailbox's
 // `messagesOf` records each call in `messageReads` and answers through `answerMessages` (by default none).
 // `managers` writes `managers.state`, set to `options.managers` before the start, and `agentHarnesses` writes
 // `core.agentHarnesses`.
@@ -291,13 +291,16 @@ function startPart(
             profileOf: (sessionId: string) => profiles.get(sessionId) ?? null,
           }) as unknown as ChatMainExports,
       ),
-      fakeDependency(chatroomMainKey, (): ChatroomMainExports => ({
-        addMirror: () => ({ dispose() {} }),
-        messagesOf(rowId, untilMs) {
-          messageReads.push([rowId, untilMs]);
-          return part.answerMessages(rowId, untilMs);
-        },
-      })),
+      fakeDependency(
+        mailboxMainKey,
+        () =>
+          ({
+            messagesOf(rowId: string, untilMs: number) {
+              messageReads.push([rowId, untilMs]);
+              return part.answerMessages(rowId, untilMs);
+            },
+          }) as unknown as MailboxMainExports,
+      ),
       fakeDependency(
         sessionsMainKey,
         () =>
@@ -360,7 +363,7 @@ function startPart(
     answerMessages: (
       _rowId: string,
       _untilMs: number,
-    ): Promise<readonly RoomMessage[]> => Promise.resolve([]),
+    ): Promise<readonly RowMail[]> => Promise.resolve([]),
     async requestFile(hostId: string): Promise<RetroRequest | null> {
       const text = await readIfPresent(
         harness.files,
@@ -1554,33 +1557,43 @@ describe('autoRetroMainPart', () => {
     };
   }
 
-  const ROOM_MESSAGE: RoomMessage = {
-    id: 1,
-    room: 'project',
-    thread: 'plan-x',
-    from: {
-      kind: 'human',
-      rowId: null,
-      agentId: null,
-      mirrorId: null,
-      name: 'you',
+  const WORKER_QUESTION: RowMail = {
+    message: {
+      id: 1,
+      at: 6000,
+      from: { agent: { rowId: 'row-hw', agentId: null, title: 'Fix login' } },
+      to: ['m'],
+      toTitles: ['Docs'],
+      copies: [],
+      kind: 'question',
+      subject: 'run the tests first?',
+      body: 'run the tests first?',
+      refs: [],
+      important: false,
+      replyTo: null,
+      forwardOf: null,
+      answerBy: null,
+      onNoAnswer: null,
+      key: null,
+      data: null,
     },
-    to: [],
-    kind: 'note',
-    body: 'from now on, run the tests first',
-    refs: [],
-    replyTo: null,
-    answerBy: null,
-    onNoAnswer: null,
-    key: null,
-    at: 6000,
-    userWord: true,
+    receipts: [
+      {
+        messageId: 1,
+        rowId: 'm',
+        state: 'delivered',
+        at: 6500,
+        turn: 2,
+        copy: false,
+        reason: null,
+      },
+    ],
   };
 
   // Breaks: the trigger not wired, a wrong or unquoted request path, or the row's messages left out of the file.
   it('compactionEnded_LiveManager_LaunchesAStretchWithItsRequest', async () => {
     const part = await startWithManager();
-    part.answerMessages = async () => [ROOM_MESSAGE];
+    part.answerMessages = async () => [WORKER_QUESTION];
 
     part.harness.emit('chat.agentEvent', compactionEnded('m', 'hm'));
     await settled();
@@ -1598,12 +1611,32 @@ describe('autoRetroMainPart', () => {
         manager: null,
         messages: [
           {
+            id: 1,
             at: new Date(6000).toISOString(),
-            from: 'you',
-            fromUser: true,
-            to: [],
-            kind: 'note',
-            body: 'from now on, run the tests first',
+            from: 'Fix login',
+            fromRow: 'row-hw',
+            fromAgent: null,
+            to: ['Docs'],
+            toRows: ['m'],
+            copy: false,
+            kind: 'question',
+            subject: 'run the tests first?',
+            body: 'run the tests first?',
+            important: false,
+            replyTo: null,
+            forwardOf: null,
+            refs: [],
+            data: null,
+            receipts: [
+              {
+                row: 'm',
+                state: 'delivered',
+                at: new Date(6500).toISOString(),
+                turn: 2,
+                copy: false,
+                reason: null,
+              },
+            ],
           },
         ],
       },
@@ -1933,7 +1966,7 @@ describe('autoRetroMainPart', () => {
     expect(await part.requestFiles()).toEqual([]);
   });
 
-  // Breaks: a run held back by a chatroom that cannot answer.
+  // Breaks: a run held back by a mailbox that cannot answer.
   it('requestFile_MessagesRejected_LaunchesWithNoMessages', async () => {
     const part = await startWithManager();
     part.answerMessages = () => Promise.reject(new Error('store closed'));
@@ -1942,7 +1975,7 @@ describe('autoRetroMainPart', () => {
     await settled();
 
     expect(part.messages()).toContain(
-      'retro request of hm: chatroom messages not read: store closed',
+      'retro request of hm: mailbox messages not read: store closed',
     );
     expect(part.texts()).toHaveLength(1);
     expect((await part.requestFile('hm'))?.sessions[0]?.messages).toEqual([]);

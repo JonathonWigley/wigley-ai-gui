@@ -1,6 +1,6 @@
 # 13 — Auto-retro reads the mailbox
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · changes the request file's message shape, a data format the `ai` repo's retro digest (14, 18) reads, and carries a low-confidence live check
 Wave: 3 · Depends on: 04, 05

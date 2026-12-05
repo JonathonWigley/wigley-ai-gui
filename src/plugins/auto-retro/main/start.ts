@@ -20,7 +20,6 @@ import {
   chatMainKey,
   chatSessionSlot,
 } from '../../chat/contract';
-import { chatroomMainKey, type RoomMessage } from '../../chatroom/contract';
 import {
   contributionsMainKey,
   pickProblemText,
@@ -28,6 +27,7 @@ import {
   type Strategy,
   type StrategyPick,
 } from '../../contributions/contract';
+import { mailboxMainKey, type RowMail } from '../../mailbox/contract';
 import {
   type ManagersMainEvents,
   managersStateSlot,
@@ -172,7 +172,7 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
     const requests = createRequestFiles(api.data, log);
     // The running launch's preparation (its request file's write), so `dispose` waits for it.
     let preparing: Promise<unknown> = Promise.resolve();
-    const chatroom = api.dependency(chatroomMainKey);
+    const mailbox = api.dependency(mailboxMainKey);
     const managersSlot = api.state.read(managersStateSlot);
     // Each worker's manager `managers.workerClosed` named, by the worker's row id, until that row's close takes it.
     const workerManagers = new Map<string, ManagerRef>();
@@ -473,19 +473,19 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       return commit(next);
     };
 
-    // The chatroom messages `item`'s row sent, that name it in `to`, or that a non-system participant posted to no one
-    // in its session thread, up to its `until`; none for an item with no row or range, or when the chatroom read fails.
+    // The mail `item`'s row sent, was sent or was copied up to its `until`; none for an item with no row or range, or
+    // when the mailbox read fails.
     const requestMessages = async (
       item: RetroItem,
-    ): Promise<readonly RoomMessage[]> => {
+    ): Promise<readonly RowMail[]> => {
       if (item.rowId === undefined || item.until === undefined) {
         return [];
       }
       try {
-        return await chatroom.messagesOf(item.rowId, Date.parse(item.until));
+        return await mailbox.messagesOf(item.rowId, Date.parse(item.until));
       } catch (error) {
         log(
-          `retro request of ${hostIdsText(item)}: chatroom messages not read: ${errorText(error)}`,
+          `retro request of ${hostIdsText(item)}: mailbox messages not read: ${errorText(error)}`,
         );
         return [];
       }

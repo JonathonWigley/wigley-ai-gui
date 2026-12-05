@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createMemoryFiles } from '../../../shared/memory-files';
-import type { Participant, RoomMessage } from '../../chatroom/contract';
+import type { MailMessage, Receipt, RowMail } from '../../mailbox/contract';
 import {
   createRequestFiles,
+  type RequestMessage,
   type RetroRequest,
   requestFilePath,
   retroRequest,
@@ -11,56 +12,105 @@ import type { RetroItem } from './retro-queue';
 
 const T1 = Date.UTC(2026, 11, 2, 9, 30, 0);
 const T2 = Date.UTC(2026, 11, 2, 9, 45, 0);
+const T3 = Date.UTC(2026, 11, 2, 9, 52, 0);
 
-function participant(
-  kind: Participant['kind'],
-  name: string,
-  rowId: string | null = null,
-): Participant {
-  return { kind, rowId, agentId: null, mirrorId: null, name };
+const WORKER = { rowId: 'w', agentId: null, title: 'Fix login' };
+const MANAGER = { rowId: 'm', agentId: null, title: 'Docs' };
+
+// Message `id` from the worker's main agent to its manager at T1, with no receipts.
+function mail(
+  id: number,
+  {
+    receipts = [],
+    ...fields
+  }: Partial<MailMessage> & { receipts?: readonly Receipt[] } = {},
+): RowMail {
+  return {
+    message: {
+      id,
+      at: T1,
+      from: { agent: WORKER },
+      to: ['m'],
+      toTitles: ['Docs'],
+      copies: [],
+      kind: 'note',
+      subject: `subject ${id}`,
+      body: `body ${id}`,
+      refs: [],
+      important: false,
+      replyTo: null,
+      forwardOf: null,
+      answerBy: null,
+      onNoAnswer: null,
+      key: null,
+      data: null,
+      ...fields,
+    },
+    receipts,
+  };
 }
 
-const MANAGER = participant('agent', 'Docs', 'm');
-const WORKER = participant('agent', 'Fix login', 'w');
-const USER = participant('human', 'you');
-const SLACK = participant('mirror', 'slack');
-
-function message(
-  id: number,
-  fields: Pick<RoomMessage, 'from' | 'to' | 'at' | 'userWord'>,
-): RoomMessage {
+function receipt(
+  messageId: number,
+  rowId: string,
+  state: Receipt['state'],
+  at: number,
+  fields: Partial<Receipt> = {},
+): Receipt {
   return {
-    id,
-    room: 'project',
-    thread: 'plan-x',
-    kind: 'note',
-    body: `body ${id}`,
-    refs: [],
-    replyTo: null,
-    answerBy: null,
-    onNoAnswer: null,
-    key: null,
+    messageId,
+    rowId,
+    state,
+    at,
+    turn: null,
+    copy: false,
+    reason: null,
     ...fields,
   };
 }
 
-const FROM_MANAGER = message(1, {
-  from: MANAGER,
-  to: [WORKER],
-  at: T1,
-  userWord: false,
+// The request message of `mail(id)` as the worker's row reads it.
+function requestMessage(
+  id: number,
+  fields: Partial<RequestMessage> = {},
+): RequestMessage {
+  return {
+    id,
+    at: '2026-12-02T09:30:00.000Z',
+    from: 'Fix login',
+    fromRow: 'w',
+    fromAgent: null,
+    to: ['Docs'],
+    toRows: ['m'],
+    copy: false,
+    kind: 'note',
+    subject: `subject ${id}`,
+    body: `body ${id}`,
+    important: false,
+    replyTo: null,
+    forwardOf: null,
+    refs: [],
+    data: null,
+    receipts: [],
+    ...fields,
+  };
+}
+
+const QUESTION = mail(1, {
+  kind: 'question',
+  receipts: [
+    receipt(1, 'm', 'queued', T1),
+    receipt(1, 'm', 'delivered', T2, { turn: 3 }),
+  ],
 });
-const FROM_USER = message(2, {
-  from: USER,
-  to: [MANAGER, WORKER],
+const ANSWER = mail(2, {
   at: T2,
-  userWord: true,
-});
-const FROM_VERIFIED_MIRROR = message(3, {
-  from: SLACK,
-  to: [],
-  at: T2,
-  userWord: true,
+  from: { agent: MANAGER },
+  to: ['w'],
+  toTitles: ['Fix login'],
+  kind: 'answer',
+  replyTo: 1,
+  receipts: [receipt(2, 'w', 'read', T3)],
 });
 
 const ITEM: RetroItem = {
@@ -69,52 +119,86 @@ const ITEM: RetroItem = {
   title: 'Fix login',
 };
 
+const WORKER_CLOSE: RetroItem = {
+  ...ITEM,
+  rowId: 'w',
+  trigger: 'close',
+  until: new Date(T3).toISOString(),
+};
+
+// A close of `hostId`'s session that reads `messages`.
+function closeRequest(
+  hostId: string,
+  messages: RequestMessage[],
+): RetroRequest {
+  return {
+    version: 1,
+    sessions: [
+      {
+        hostId,
+        until: null,
+        trigger: 'close',
+        note: null,
+        manager: null,
+        messages,
+      },
+    ],
+  };
+}
+
 describe('request-file', () => {
   it.each<{
     case: string;
     item: RetroItem;
-    messages: RoomMessage[];
+    rowMail: RowMail[];
     expected: RetroRequest;
   }>([
     {
-      case: 'a close item writes until null and its messages',
-      item: {
-        ...ITEM,
-        rowId: 'w',
-        trigger: 'close',
-        until: new Date(T2).toISOString(),
-      },
-      messages: [FROM_MANAGER, FROM_USER],
-      expected: {
-        version: 1,
-        sessions: [
-          {
-            hostId: 'hw',
-            until: null,
-            trigger: 'close',
-            note: null,
-            manager: null,
-            messages: [
-              {
-                at: '2026-12-02T09:30:00.000Z',
-                from: 'Docs',
-                fromUser: false,
-                to: ['Fix login'],
-                kind: 'note',
-                body: 'body 1',
-              },
-              {
-                at: '2026-12-02T09:45:00.000Z',
-                from: 'you',
-                fromUser: true,
-                to: ['Docs', 'Fix login'],
-                kind: 'note',
-                body: 'body 2',
-              },
-            ],
-          },
-        ],
-      },
+      case: "a worker's close writes until null, its question and the answer, oldest first, with receipts",
+      item: WORKER_CLOSE,
+      rowMail: [QUESTION, ANSWER],
+      expected: closeRequest('hw', [
+        requestMessage(1, {
+          kind: 'question',
+          receipts: [
+            {
+              row: 'm',
+              state: 'queued',
+              at: '2026-12-02T09:30:00.000Z',
+              turn: null,
+              copy: false,
+              reason: null,
+            },
+            {
+              row: 'm',
+              state: 'delivered',
+              at: '2026-12-02T09:45:00.000Z',
+              turn: 3,
+              copy: false,
+              reason: null,
+            },
+          ],
+        }),
+        requestMessage(2, {
+          at: '2026-12-02T09:45:00.000Z',
+          from: 'Docs',
+          fromRow: 'm',
+          to: ['Fix login'],
+          toRows: ['w'],
+          kind: 'answer',
+          replyTo: 1,
+          receipts: [
+            {
+              row: 'w',
+              state: 'read',
+              at: '2026-12-02T09:52:00.000Z',
+              turn: null,
+              copy: false,
+              reason: null,
+            },
+          ],
+        }),
+      ]),
     },
     {
       case: 'a stretch writes its until and trigger',
@@ -125,7 +209,7 @@ describe('request-file', () => {
         trigger: 'managerCompaction',
         until: '2026-12-02T09:45:00.000Z',
       },
-      messages: [],
+      rowMail: [],
       expected: {
         version: 1,
         sessions: [
@@ -150,7 +234,7 @@ describe('request-file', () => {
         until: '2026-12-02T09:30:00.000Z',
         note: 'user said: always run the tests',
       },
-      messages: [],
+      rowMail: [],
       expected: {
         version: 1,
         sessions: [
@@ -174,7 +258,7 @@ describe('request-file', () => {
         until: '2026-12-02T09:30:00.000Z',
         manager: { hostId: 'hm', title: 'Docs' },
       },
-      messages: [],
+      rowMail: [],
       expected: {
         version: 1,
         sessions: [
@@ -192,59 +276,197 @@ describe('request-file', () => {
     {
       case: 'an old item with no new fields writes trigger close, null fields and no messages',
       item: ITEM,
-      messages: [],
-      expected: {
-        version: 1,
-        sessions: [
-          {
-            hostId: 'hw',
-            until: null,
-            trigger: 'close',
-            note: null,
-            manager: null,
-            messages: [],
-          },
-        ],
-      },
+      rowMail: [],
+      expected: closeRequest('hw', []),
     },
     {
-      case: "a verified mirror's post is fromUser",
-      item: {
-        ...ITEM,
-        rowId: 'w',
-        trigger: 'clear',
-        until: '2026-12-02T09:45:00.000Z',
-      },
-      messages: [FROM_VERIFIED_MIRROR],
-      expected: {
-        version: 1,
-        sessions: [
-          {
-            hostId: 'hw',
-            until: null,
-            trigger: 'clear',
-            note: null,
-            manager: null,
-            messages: [
-              {
-                at: '2026-12-02T09:45:00.000Z',
-                from: 'slack',
-                fromUser: true,
-                to: [],
-                kind: 'note',
-                body: 'body 3',
-              },
-            ],
+      case: "a subagent's send writes its agent id beside the row's title and every envelope field",
+      item: WORKER_CLOSE,
+      rowMail: [
+        mail(3, {
+          from: { agent: { rowId: 'w', agentId: 'sub-7', title: 'Fix login' } },
+          to: ['m', 'w2'],
+          toTitles: ['Docs', 'Fix signup'],
+          kind: 'handoff',
+          important: true,
+          replyTo: 1,
+          forwardOf: 2,
+          refs: [
+            { type: 'file', value: 'src/login.ts' },
+            { type: 'commit', value: 'abc123' },
+          ],
+        }),
+      ],
+      expected: closeRequest('hw', [
+        requestMessage(3, {
+          fromAgent: 'sub-7',
+          to: ['Docs', 'Fix signup'],
+          toRows: ['m', 'w2'],
+          kind: 'handoff',
+          important: true,
+          replyTo: 1,
+          forwardOf: 2,
+          refs: [
+            { type: 'file', value: 'src/login.ts' },
+            { type: 'commit', value: 'abc123' },
+          ],
+        }),
+      ]),
+    },
+    {
+      case: 'an app event to the row writes app:<plugin>, no sender row and its data',
+      item: WORKER_CLOSE,
+      rowMail: [
+        mail(4, {
+          from: { app: 'builds' },
+          to: ['w'],
+          toTitles: ['Fix login'],
+          kind: 'build-finished',
+          data: {
+            kind: 'build-finished',
+            stage: 'ended',
+            backendId: 'teamcity',
+            gameId: 'game-a',
+            setRunId: null,
+            builds: [{ buildId: 'b-12', result: 'failure' }],
           },
-        ],
-      },
+        }),
+      ],
+      expected: closeRequest('hw', [
+        requestMessage(4, {
+          from: 'app:builds',
+          fromRow: null,
+          to: ['Fix login'],
+          toRows: ['w'],
+          kind: 'build-finished',
+          data: {
+            kind: 'build-finished',
+            stage: 'ended',
+            backendId: 'teamcity',
+            gameId: 'game-a',
+            setRunId: null,
+            builds: [{ buildId: 'b-12', result: 'failure' }],
+          },
+        }),
+      ]),
     },
-  ])(
-    'retroRequest_BuildsEachSession: $case',
-    ({ item, messages, expected }) => {
-      expect(retroRequest(item, messages)).toEqual(expected);
+    {
+      case: "a manager's copy of its workers' message is copy, and a message another row got a copy of is not",
+      item: { ...WORKER_CLOSE, hostIds: ['hm'], rowId: 'm' },
+      rowMail: [
+        mail(5, {
+          to: ['w2'],
+          toTitles: ['Fix signup'],
+          copies: ['m'],
+          receipts: [
+            receipt(5, 'w2', 'queued', T1),
+            receipt(5, 'm', 'recorded', T1, { copy: true }),
+          ],
+        }),
+        mail(6, {
+          from: { agent: MANAGER },
+          to: ['w'],
+          toTitles: ['Fix login'],
+          copies: ['lead'],
+          receipts: [receipt(6, 'lead', 'recorded', T1, { copy: true })],
+        }),
+      ],
+      expected: closeRequest('hm', [
+        requestMessage(5, {
+          to: ['Fix signup'],
+          toRows: ['w2'],
+          copy: true,
+          receipts: [
+            {
+              row: 'w2',
+              state: 'queued',
+              at: '2026-12-02T09:30:00.000Z',
+              turn: null,
+              copy: false,
+              reason: null,
+            },
+            {
+              row: 'm',
+              state: 'recorded',
+              at: '2026-12-02T09:30:00.000Z',
+              turn: null,
+              copy: true,
+              reason: null,
+            },
+          ],
+        }),
+        requestMessage(6, {
+          from: 'Docs',
+          fromRow: 'm',
+          to: ['Fix login'],
+          toRows: ['w'],
+          receipts: [
+            {
+              row: 'lead',
+              state: 'recorded',
+              at: '2026-12-02T09:30:00.000Z',
+              turn: null,
+              copy: true,
+              reason: null,
+            },
+          ],
+        }),
+      ]),
     },
-  );
+    {
+      case: 'a recipient the side bar no longer holds keeps its send-time title',
+      item: WORKER_CLOSE,
+      rowMail: [mail(7, { to: ['gone'], toTitles: ['Closed worker'] })],
+      expected: closeRequest('hw', [
+        requestMessage(7, { to: ['Closed worker'], toRows: ['gone'] }),
+      ]),
+    },
+    {
+      case: 'receipts write ISO times, their turn and their reason, in log order',
+      item: WORKER_CLOSE,
+      rowMail: [
+        mail(8, {
+          receipts: [
+            receipt(8, 'm', 'held', T1),
+            receipt(8, 'm', 'delivered', T2, { turn: 4 }),
+            receipt(8, 'm', 'dropped', T3, { reason: 'row closed' }),
+          ],
+        }),
+      ],
+      expected: closeRequest('hw', [
+        requestMessage(8, {
+          receipts: [
+            {
+              row: 'm',
+              state: 'held',
+              at: '2026-12-02T09:30:00.000Z',
+              turn: null,
+              copy: false,
+              reason: null,
+            },
+            {
+              row: 'm',
+              state: 'delivered',
+              at: '2026-12-02T09:45:00.000Z',
+              turn: 4,
+              copy: false,
+              reason: null,
+            },
+            {
+              row: 'm',
+              state: 'dropped',
+              at: '2026-12-02T09:52:00.000Z',
+              turn: null,
+              copy: false,
+              reason: 'row closed',
+            },
+          ],
+        }),
+      ]),
+    },
+  ])('retroRequest_BuildsEachSession: $case', ({ item, rowMail, expected }) => {
+    expect(retroRequest(item, rowMail)).toEqual(expected);
+  });
 
   it('requestFilePath_IsTheFirstHostIdInRequests', () => {
     expect(requestFilePath({ ...ITEM, hostIds: ['h1', 'h2'] })).toBe(
@@ -269,10 +491,10 @@ describe('createRequestFiles', () => {
   it('write_WritesTheRequestAtItsPath', async () => {
     const { data, requests } = requestFilesOver();
 
-    expect(await requests.write(H1, [FROM_MANAGER])).toBe(true);
+    expect(await requests.write(H1, [QUESTION])).toBe(true);
 
     expect(JSON.parse(await data.read('requests/h1.json'))).toEqual(
-      retroRequest(H1, [FROM_MANAGER]),
+      retroRequest(H1, [QUESTION]),
     );
   });
 

@@ -7,7 +7,7 @@ import { strategyControlKind } from '../contributions/contract';
 // shown in the side bar's Retro section and closed once its work ends or it ends before its first turn. It names `chat`
 // for the close, clear, process-end and agent events, the profiles, the launch, the session state and entries, a
 // restored row's history read and the close, `sessions` for the rows, their titles and the Retro section,
-// `contributions` for the retro strategies and `chatroom` for a row's messages; it reads `managers` for its managers,
+// `contributions` for the retro strategies and `mailbox` for a row's messages; it reads `managers` for its managers,
 // links and `workerClosed`, and the profiles from `core.agentHarnesses`.
 export const autoRetroManifest = definePlugin({
   id: 'auto-retro',
@@ -15,7 +15,7 @@ export const autoRetroManifest = definePlugin({
   description:
     "Runs a background retro for each conversation the user ends, by a close or a /clear, each manager's compaction and each session's ask, shown in the side bar until it finishes.",
   dependsOn: {
-    main: ['chat', 'sessions', 'contributions', 'chatroom'],
+    main: ['chat', 'sessions', 'contributions', 'mailbox'],
     page: ['sessions'],
   },
   reads: { main: ['managers'], page: [] },
