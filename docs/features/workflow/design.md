@@ -257,7 +257,7 @@ Main folds these, for owned sessions only:
 | skill started | `chat.agentEvent` `skillStarted` (a Skill call, or a slash command the user typed) | skill (`wigley:make`), args |
 | file written | `chat.agentEvent` `fileWritten` (a Write or Edit) | the full path |
 | turn ended | `chat.agentEvent` `turnEnded` | — |
-| turn started | `chat.agentEvent` `turnStarted` (every turn, a subagent's result turn included) | — |
+| turn started | `chat.agentEvent` `turnStarted` (every turn, a subagent's result turn included) | `turnStarted` with the turn's start time `at`, kept as `turnStartedAt` |
 | subagent started, finished | `chat.agentEvent` `agentSpawned` of any agent, a subagent's own included, and `agentFinished` | the agent id |
 | cleared | `sessions.hostSessionChanged` | — (the flow is rekeyed to the new host session id; a process restart with no conversation clear starts no run) |
 | conversation cleared | `chat.sessionCleared` (a `/clear`, and Clear & make's clear) | — (`conversationCleared`: a run switch labelled `clear` unless the flow has a base (The run switch, below), and `checklistReported` unsets: the new conversation never saw the old list) |
@@ -300,8 +300,9 @@ earlier run's unticked tasks in the task ledger.
   The flow keeps `turnStartedAt`, the current turn's start time, for `carrySince`.
 - Main (`main/start.ts`) sees an unwritten `runStart` and writes it through the intake adapter,
   `startRun(row, label, carrySince)` in `src/shared/intake/session-tasks.ts`, which runs
-  `intake task run --session <row> --label <label> [--carry-since <iso>]`. It then folds `runWritten` and reads the
-  ledger again. `runStart` is saved with the flow, so a switch not yet written is written after a restart.
+  `intake task run --session <row> --label <label> [--carry-since <iso>]`. It then reads the
+  ledger again and folds `runWritten` with the items it read, so a ledger read taken during the write cannot
+  show the earlier run's tasks. `runStart` is saved with the flow, so a switch not yet written is written after a restart.
 - The ledger appends the run `R<n>` and drops each earlier open task with the note `closed: <label> run started`, in
   one write; `intake task show --json` then prints only the new run's tasks (`wigley-agents/tools/intake/README.md`
   § Session ledgers, Runs). The ledger is the one record of a task's run and state: the flow keeps no list of
