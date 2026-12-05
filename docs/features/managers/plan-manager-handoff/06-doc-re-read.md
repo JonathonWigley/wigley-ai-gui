@@ -1,6 +1,6 @@
 # 06 — Doc re-read
 
-Status: not started
+Status: done
 Type: Batch
 Rung: standard · reads each doc against committed code and fixes wording; no behaviour
 Wave: 3 · Depends on: 01, 02, 03, 04, 05 (it reads each one's committed code)
@@ -44,3 +44,7 @@ Done when: every stale line fixed; every planned mark dropped in the four ai doc
            --note`, `intake close --evidence`, `intake due`, `managers.takeOver`,
            `managers.handOff`
 Commit:    one commit per repo, by pathspec
+
+## Proof
+
+Commit ai 5d3773e22, app 583741eff · proof: diff read: no planned marks left, both plain-speech routes in skill/rules/design; toggleManager (page, targets, caller row) and attach arg checked against managers manifest and page/start.ts · concerns: closed old row loses worker rules and Answers switch (kept only in managers.json); re-linking a closed row's workers untested; handoff worker --help still says in-progress only; CHANGELOG and README edited outside Files

@@ -222,7 +222,7 @@ Critical path: 03 → 05 → 06 → 07
 - [x] [Pinned standing instructions](05-pinned-standing-instructions.md) — after 01, 03
 
 ### Wave 3
-- [ ] [Doc re-read](06-doc-re-read.md) — after 01–05
+- [x] [Doc re-read](06-doc-re-read.md) — after 01–05
 - [ ] [Final verification](07-final-verification.md)
 
 ## Run log
@@ -238,6 +238,7 @@ Review base: 0f7a45dcc
 - 03 · deep (compile error on test fixtures sent back on deep) · app e88046666 · diff read: tookOver, take-over.ts exports, handOff channel/manifest, handOffChoices present; tsc passes, oxfmt clean; tests and self-test deferred to the test gate · concerns: no command list exists, so handOff without a key is reachable only by run_command or a Settings bind (asked the user, form 1796503156-e8d8ce3b); title read-back is an exact compare though setTitle normalises whitespace; chat.close awaited inside the change-queue step — the review checks it cannot wait on the managers queue
 - 04 · hard · ai f1203475c · diff read: handoff brief/worker with the planned flags, executable, opens nothing for writing; recall replies in KINDS not DEFAULT_KINDS; README marks dropped; suites deferred to the test gate · concerns: expected strings in the full-output tests are reasoned, not observed; fixture PATH is temp bin:/usr/bin:/bin with a python3 symlink; an unreadable plan.md propagates OSError; ~/wigley-agents/AGENTS.md § Tools transcript-recall line omits --kind replies (06 fixes)
 - 05 · hard · app 0e3a969cd · diff read: ledgerByRow, standingBlock, createStandingInstructions, the rules reader join; tsc passes; oxfmt applied by the main agent to three files (tooling only); tests deferred to the test gate · concerns: files outside the list: decision added to PlatformPrograms, platform candidates, program-lookup, fake-processes, node-processes test; README requirements and AGENTS.md lines; ensure skips a domain whose first read failed until the next watch change; no ensure on tag
+- 06 · hard · ai 5d3773e22, app 583741eff · diff read: no planned marks left, both plain-speech routes in skill/rules/design; toggleManager (page, targets, caller row) and attach arg checked against managers manifest and page/start.ts · concerns: closed old row loses worker rules and Answers switch (kept only in managers.json); re-linking a closed row's workers untested; handoff worker --help still says in-progress only; CHANGELOG and README edited outside Files
 
 ### Contract changes
 - ProgramName: no decision → decision added to PlatformPrograms with candidates and not-found message, as intake has · why: resolveProgram('decision') does not compile otherwise · consumers: 05 · group 05
@@ -256,5 +257,8 @@ Review base: 0f7a45dcc
 - linked worktree paths use the same whole-path boundary as plan folders · group 04 · group 04
 - a failed source with empty stderr reads 'unavailable: <cmd>: exit <code>' (README updated) · group 04 · group 04
 - ensure tracks a 'started' set, so a failed first read waits for the next domain-folder change — avoids a decision run per row change · group 05 · group 05
+- 06 runs on hard, not standard, and adds wigley-agents/AGENTS.md (§ Tools transcript-recall line) to its files — Work Harness put closing the two plain-speech hand-off routes in scope (skill description, § Taking over from a plain session given only a domain or title, § Handing over from manager.md), which is wording with mechanics to settle — a standard worker may miss a route gap · main agent
+- Route (a): old manager's rules lead to § Handing over; it starts the successor with start_session role manager, WIGLEY_SESSION_ROW, chat.session profile and folder, takeoverPrompt text · group 06
+- Route (b): hand-started session finds the old row via decision domains + sessions.rows shown title, tags itself with managers.toggleManager (no session), then managers.takeOver; closed old row: transcript-search for host id, managers.attach per worker, set_session_title or decision rebind, set_worker_rules · group 06
 ### Review rounds
 ### Test gate
