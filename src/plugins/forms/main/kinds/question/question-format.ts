@@ -138,8 +138,8 @@ const LOOK_DESCRIPTION =
   'skill.';
 
 const RESEARCH_DESCRIPTION =
-  'Optional, but required on every question except a look sign-off and a ' +
-  'question with an approves choice when a reviewer reads the form first. ' +
+  'Required when a reviewer reads the form first, on every question but a ' +
+  'look sign-off and a question with an approves choice; optional otherwise. ' +
   'The evidence behind a question the settle test left open: findings, the ' +
   'finding and decision ids it rests on (may be empty); searches, the ' +
   'searches you ran, at least one when findings is empty; forked, one line ' +
@@ -717,8 +717,8 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
   parse: parseQuestion,
   layout: (question) => question.layout,
   // `approves`, `kind`, `choice_reasons`, `settle_audit`, `look` and
-  // `research` each join only when sent, so a question without them hashes as it did before they
-  // existed.
+  // `research` each join only when sent, so a question without them hashes
+  // as it did before they existed.
   fingerprintContent: (question) => ({
     title: question.title,
     summary: question.summary,

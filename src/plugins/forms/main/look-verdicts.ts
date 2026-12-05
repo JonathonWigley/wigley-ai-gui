@@ -2,7 +2,9 @@ import { type Files, readIfPresent } from '../../../contracts/files';
 import { isJsonObject, type JsonObject } from '../../../shared/json';
 import { createSerialQueue } from '../../../shared/serial-queue';
 
-// How many times a look's form may go back to its worker on a failing verdict.
+// How many times a worker's form may go back to it: per look title on a
+// failing verdict, and per form heading on a form send-back
+// (form-send-backs.ts).
 export const MAX_SEND_BACKS = 2;
 
 // One line of the verdict store: `at` in epoch seconds, `worker_row` the

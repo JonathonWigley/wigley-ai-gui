@@ -155,10 +155,11 @@ const PASS_ROUND_DESCRIPTION =
   'line of the source it rests on, by the settle test in the auri:forms ' +
   "skill. The settled item leaves the user's form and shows on it as a " +
   "Decided notice; the asking agent's call gets it answered with your pick, " +
-  'marked settled_by. A look item and an item with a choice that approves ' +
-  'an action are refused, and so is a call that would settle every question ' +
-  `and finding: answer that form with ${ROUND_ANSWER_TOOL}. Items you ` +
-  "leave out keep the asking agent's recommendation. A recommendation shows as the item's " +
+  'marked settled_by. A look item, an item with a choice that approves an ' +
+  "action and the app's repeat question are refused, and so is a call that " +
+  'would settle every question and finding: answer that form with ' +
+  `${ROUND_ANSWER_TOOL}. Items you leave out keep the asking agent's ` +
+  "recommendation. A recommendation shows as the item's " +
   "Recommended badge, never as a picked answer: the user's form holds only " +
   "the user's own answers. note draws under the form's overview. The " +
   "form shows in this session headed 'Form from <session>', and the user's " +

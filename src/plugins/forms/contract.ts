@@ -67,7 +67,7 @@ export interface Question {
 }
 
 // What the asking agent looked up before asking: the research ids it found,
-// the searches it ran, and the session it forked to look.
+// the searches it ran, and one line on why the question stays open.
 export interface QuestionResearch {
   findings: string[];
   searches: string[];

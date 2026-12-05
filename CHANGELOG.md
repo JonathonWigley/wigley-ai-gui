@@ -11,7 +11,7 @@ changes for the user.
 - A worker of a manager with a domain carries the domain's research index (`research cards --domain <domain>`) in its note.
 - `ask_round` questions take a `research` field, which a reviewing manager reads.
 - `pass_round` settles single items as Decided notices on the user's form; the asking agent gets each settled answer marked `settled_by`.
-- `send_back_round` sends a form with no failing look back for research, with a note and per-item notes, at most twice per form.
+- `send_back_round` sends a form with no failing look back for research, with a note and per-item notes, at most twice per worker and form heading.
 - A worker's form to a reviewing manager is refused when a question lacks `research`, and the manager's hand-off shows each question's research.
 
 ### Changed

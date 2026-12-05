@@ -490,9 +490,10 @@ goes through. The close is the user's own close: it ends the link and queues the
   program there is no block, logged once. The manager's brief adds the specific findings it judged relevant
   (`agent-plugin/rules/manager.md` § The worker brief).
 - **A domain block source**: the research index and the manager's pinned standing instructions (Handoff) are two
-  adapters over one seam. Each names a domain program run, its block heading and when it is pinned: the standing
-  instructions after the manager rules at a manager-role row's process start, the research index in a worker's note
-  at each worker process start. The seam runs the program per domain, one run at a time, and keeps the last good
+  adapters over one seam. Each names its program and args, its run name, the exit that means an unknown domain, how
+  its block is built from the output and the line logged when the block changes. `start.ts` decides where each block
+  is pinned: the standing instructions after the manager rules at a manager-role row's process start, the research
+  index in a worker's note at each worker process start and in the link note a running worker gets. The seam runs the program per domain, one run at a time, and keeps the last good
   read, so the row-instructions reader stays synchronous.
 - **A change reaches a worker once**: a new link or a changed rule sends the note at once, into the turn, to a worker
   whose turn runs; a dropped link sends a release line the same way. A worker idle with its process up is owed the
