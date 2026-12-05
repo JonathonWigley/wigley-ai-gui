@@ -1,6 +1,6 @@
 # 01 — Chat message-tool seam
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · adds the `addMessageTool` seam that 04 consumes and changes the hidden-turn rule
 Wave: 1 · Depends on: none

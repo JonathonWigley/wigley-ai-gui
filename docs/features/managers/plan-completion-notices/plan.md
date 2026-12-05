@@ -161,10 +161,11 @@ Critical path: 01 → 03 → 04 → 07
 
 ## Run log
 
-Review base: <sha, written by wigley:make at preflight>
+Review base: 5569b22b9
 
 ### Groups
 ### Contract changes
 ### Rulings
+- Preflight: rebased completion-notices onto messaging-rebuild 8af20d12c (task 10 and mailbox.send present); Stop hook contract re-read and confirmed as planned; task 06 waits (rebuild task 14 not yet on ai main) — plan Preconditions — 06 lands later or the user decides · main agent
 ### Review rounds
 ### Test gate

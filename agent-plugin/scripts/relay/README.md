@@ -782,6 +782,11 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
     `docs/features/feature-contributions/design.md` § The Checklist flow gives the fields' meaning. Its `bash` mode
     asks no app: it denies a subagent's (`agent_id` set) Bash call that writes with `intake task`, since the
     subagent's shell inherits the main agent's `WIGLEY_SESSION_ROW`.
+  - the completion-check hook (`scripts/completion-check/hook.py stop`, hook `managers.completionCheck`, request
+    `{ "mode": "stop" }`), which reads the reply `{ "remind": bool, "text"?: str }` and, for `remind: true` with a
+    non-blank `text`, prints `{"decision": "block", "reason": <text>}` so the manager's turn continues once. It asks
+    only for an app session's main agent (`WIGLEY_SESSION_ROW` set, no `agent_id`) on a stop that is not already the
+    continuation of a block (`stop_hook_active` not true).
   - any later hook, through the same three calls.
 - **Starting the app.** On a tool call with no app reachable and no channel dropped in the
   last 30 s (a call inside those 30 s waits, under App gone mid-call), the relay runs

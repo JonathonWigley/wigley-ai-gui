@@ -1,6 +1,6 @@
 # 05 — Completion-check Stop hook script
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · follows `agent-plugin/scripts/look-checks/hook.py` and `scripts/checklist/hook.py stop`; the reply shape is pinned
 Wave: 1 · Depends on: none
