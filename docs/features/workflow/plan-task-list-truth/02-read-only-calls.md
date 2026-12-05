@@ -1,6 +1,6 @@
 # 02 — Read-only tool calls are no work
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · follows `appToolOf` in `src/plugins/claude-code/main/stream-decoder.ts` (a name-keyed mark spread onto `toolStarted`); no other task consumes the flag
 Wave: 1 · Depends on: none

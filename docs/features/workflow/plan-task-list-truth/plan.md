@@ -201,10 +201,11 @@ Critical path: 01 → 04 → 05 → 06
 
 ## Run log
 
-Review base: <sha, written by wigley:make at preflight>
+Review base: 97e7a7414
 
 ### Groups
 ### Contract changes
 ### Rulings
+- Two repos: app review base 97e7a7414 (above), ai review base e0a6a0abf (branch task-list-truth rebased on origin/main) — the plan targets both — main agent
 ### Review rounds
 ### Test gate

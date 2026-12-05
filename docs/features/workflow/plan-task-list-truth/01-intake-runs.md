@@ -1,6 +1,6 @@
 # 01 — Ledger runs in `intake task`
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · changes the ledger's event format and writes several events under the lock; the app reads the ledger concurrently
 Wave: 1 · Depends on: none

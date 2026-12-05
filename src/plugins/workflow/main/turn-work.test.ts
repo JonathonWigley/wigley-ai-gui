@@ -32,6 +32,10 @@ function toolStarted(agentId: string, tool = 'Read'): AgentEvent {
   };
 }
 
+function readToolStarted(tool: string): AgentEvent {
+  return { ...toolStarted(MAIN_AGENT_ID, tool), readsOnly: true } as AgentEvent;
+}
+
 function appToolStarted(appTool: string): AgentEvent {
   return {
     type: 'toolStarted',
@@ -54,6 +58,11 @@ describe('createTurnWork', () => {
     {
       name: "the main agent's tool",
       events: [TURN_STARTED, toolStarted(MAIN_AGENT_ID)],
+      worked: true,
+    },
+    {
+      name: "the main agent's readsOnly tool",
+      events: [TURN_STARTED, readToolStarted('Read')],
       worked: true,
     },
     {
@@ -122,13 +131,46 @@ describe('createTurnWork', () => {
       reminderDue: false,
     },
     {
+      name: 'Read, Grep and Glob calls only',
+      steps: [
+        TURN_STARTED,
+        readToolStarted('Read'),
+        readToolStarted('Grep'),
+        readToolStarted('Glob'),
+      ],
+      reminderDue: false,
+    },
+    {
+      name: 'a Read, then a Bash call',
+      steps: [
+        TURN_STARTED,
+        readToolStarted('Read'),
+        toolStarted(MAIN_AGENT_ID, 'Bash'),
+      ],
+      reminderDue: true,
+    },
+    {
+      name: 'ask_round only',
+      steps: [TURN_STARTED, appToolStarted('ask_round')],
+      reminderDue: false,
+    },
+    {
+      name: 'an Edit, then a reply',
+      steps: [
+        TURN_STARTED,
+        toolStarted(MAIN_AGENT_ID, 'Edit'),
+        usage(MAIN_AGENT_ID),
+      ],
+      reminderDue: true,
+    },
+    {
       name: 'a Bash call, then ask_round',
       steps: [
         TURN_STARTED,
         toolStarted(MAIN_AGENT_ID, 'Bash'),
         appToolStarted('ask_round'),
       ],
-      reminderDue: false,
+      reminderDue: true,
     },
     {
       name: 'ask_round, then an Edit',
@@ -162,7 +204,7 @@ describe('createTurnWork', () => {
         appToolStarted('ask_round'),
         appToolStarted('chatroom_post'),
       ],
-      reminderDue: false,
+      reminderDue: true,
     },
     {
       name: 'a reply only',

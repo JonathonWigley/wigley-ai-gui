@@ -1,6 +1,6 @@
 # 03 — Reminder: open forms, every running task, re-show
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · changes the hook reply's `running` wire shape between two processes and reads form lifecycles across three plugins
 Wave: 1 · Depends on: none

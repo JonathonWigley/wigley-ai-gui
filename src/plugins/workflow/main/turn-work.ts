@@ -6,7 +6,7 @@ export interface TurnWork {
   note(sessionId: string, event: AgentEvent): void;
   // A tool call, or a reply (only `usage` shows one); the first `usage` after a compaction is no reply.
   worked(sessionId: string): boolean;
-  // A `work` tool call (no `appTool` counts as `work`), no `touchList`, and no unanswered `waitsOnUser` call.
+  // A `work` tool call (no `appTool` counts as `work`) the harness did not mark `readsOnly`, and no `touchList`.
   reminderDue(sessionId: string): boolean;
   // Marks that the session's current turn changed its list.
   touchList(sessionId: string): void;
@@ -18,7 +18,6 @@ interface SessionTurn {
   afterCompaction: boolean;
   didWork: boolean;
   listTouched: boolean;
-  endsOnUser: boolean;
 }
 
 function newTurn(): SessionTurn {
@@ -27,7 +26,6 @@ function newTurn(): SessionTurn {
     afterCompaction: false,
     didWork: false,
     listTouched: false,
-    endsOnUser: false,
   };
 }
 
@@ -58,7 +56,7 @@ export function createTurnWork(deps: {
           if (event.agentId === MAIN_AGENT_ID) {
             const role =
               event.appTool === undefined ? 'work' : deps.roleOf(event.appTool);
-            noteMainTool(turnOf(sessionId), role);
+            noteMainTool(turnOf(sessionId), role, event.readsOnly === true);
           }
           break;
         case 'usage':
@@ -76,7 +74,7 @@ export function createTurnWork(deps: {
       if (turn === undefined) {
         return false;
       }
-      return turn.didWork && !turn.listTouched && !turn.endsOnUser;
+      return turn.didWork && !turn.listTouched;
     },
     touchList: (sessionId) => {
       turnOf(sessionId).listTouched = true;
@@ -87,13 +85,14 @@ export function createTurnWork(deps: {
   };
 }
 
-function noteMainTool(turn: SessionTurn, role: TurnRole): void {
+function noteMainTool(
+  turn: SessionTurn,
+  role: TurnRole,
+  readsOnly: boolean,
+): void {
   turn.worked = true;
-  if (role === 'work') {
+  if (role === 'work' && !readsOnly) {
     turn.didWork = true;
-    turn.endsOnUser = false;
-  } else if (role === 'waitsOnUser') {
-    turn.endsOnUser = true;
   }
 }
 

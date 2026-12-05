@@ -168,6 +168,21 @@ const DEFAULT_AGENT_TYPE = 'general-purpose';
 // The tool that runs a skill: its input names the skill and, when passed, its
 // args.
 const SKILL_TOOL = 'Skill';
+// The tools that only read: the call runs and changes nothing.
+const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
+  'Read',
+  'Grep',
+  'Glob',
+  'LS',
+  'NotebookRead',
+  'WebFetch',
+  'WebSearch',
+  'ToolSearch',
+  SKILL_TOOL,
+  'TaskOutput',
+  'ListMcpResourcesTool',
+  'ReadMcpResourceTool',
+]);
 // The input field that names the file each file-changing tool writes.
 const WRITE_TOOL_PATHS: Readonly<Record<string, string>> = {
   Write: 'file_path',
@@ -311,6 +326,10 @@ function appToolOf(name: string): { appTool?: string } {
   return name.startsWith(APP_TOOL_PREFIX)
     ? { appTool: name.slice(APP_TOOL_PREFIX.length) }
     : {};
+}
+
+function readsOnlyOf(name: string): { readsOnly?: true } {
+  return READ_ONLY_TOOLS.has(name) ? { readsOnly: true } : {};
 }
 
 // One decoder reads one process's stdout: it keeps the entries it built, so a
@@ -527,6 +546,7 @@ export function createStreamDecoder(
         tool: name,
         summary,
         ...appToolOf(name),
+        ...readsOnlyOf(name),
       });
       reportSkillCall(name, input, agentId, out);
       keepWritePath(id, name, input);

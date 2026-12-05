@@ -995,6 +995,7 @@ describe('createFakeAgentHarness', () => {
             toolUseId,
             tool,
             summary: stepSummaries[index],
+            ...(tool === 'Read' ? { readsOnly: true } : {}),
           },
           {
             type: 'toolFinished',
@@ -1091,6 +1092,7 @@ describe('createFakeAgentHarness', () => {
         toolUseId: `fake-agent-1-${n}-tool`,
         tool,
         summary,
+        readsOnly: true,
       },
       {
         type: 'toolFinished',

@@ -278,7 +278,8 @@ export interface OfflineAnswer {
   readonly replay: boolean;
 }
 
-// A main-agent call's role in its turn: `work`, bookkeeping that `reports`, or `waitsOnUser` until a later `work` call.
+// A main-agent call's role in its turn: `work`, bookkeeping that `reports`, or `waitsOnUser`, a form the user answers;
+// only `work` counts as work.
 export type TurnRole = 'work' | 'reports' | 'waitsOnUser';
 
 export interface ContributeToolsOptions {
