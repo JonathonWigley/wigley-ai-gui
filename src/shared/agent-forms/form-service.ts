@@ -2233,8 +2233,8 @@ function presentHeld<Form, Body, Payload>(
   );
 }
 
-// Whether a live session `ownerId` owns holds a form with no end that has not
-// closed.
+// Whether the live session whose owner id is `ownerId` holds a form with no
+// end that has not closed.
 function ownerHasOpenForm<Form, Body, Payload>(
   liveSessions: ReadonlySet<SessionContext<Form, Body, Payload>>,
   ownerId: string,
@@ -2302,10 +2302,10 @@ function requireHookDeps<Form, Body, Payload>(
 // the optional routing that shows a form in another session or holds it, or
 // the user's submit of it, for review, the reviewer's send-back of a held form
 // with the type's opaque rework, the detach at an app quit, and whether an
-// owner holds a form open. The routing's owner drops the route-change listener at its own stop. Throws
-// when the type has a hook and `deps` lacks what it needs: a log for any hook
-// the service logs a throw from, a clock for `fieldsAfterSave` and
-// `submitMessageSent`.
+// owner holds a form open. The routing's owner drops the route-change listener
+// at its own stop. Throws when the type has a hook and `deps` lacks what it
+// needs: a log for any hook the service logs a throw from, a clock for
+// `fieldsAfterSave` and `submitMessageSent`.
 export function createAgentFormService<Form, Body, Payload>(
   deps: AgentFormServiceDeps<Form, Body, Payload>,
 ): AgentFormService<Payload> & AgentFormHolds<Form, Body> & AgentFormOpenQuery {

@@ -150,8 +150,8 @@ const PREVIEW_SAVED_ROUNDS = 20;
 // that service before the load wait and the layout check wrap it, for the
 // review tools and `hasOpenForm`. Only the agents' service reads
 // `sendsAtOnce`. `lookVerdicts` is the look critic's verdict store under the
-// home, for the review tools;
-// `hold` reads its send-back counts for a look round's hand-off.
+// home, for the review tools; `hold` reads its send-back counts for a look
+// round's hand-off.
 // `approvedActions` reads the folder store once its first read settles: the
 // actions the user's submit approved in the form `roundId` of the host session
 // `hostSessionId`, null for no such form.

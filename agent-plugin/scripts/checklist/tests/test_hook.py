@@ -98,7 +98,7 @@ class DecideTests(unittest.TestCase):
             ("stop, list item running", "stop", STOP_INPUT, ROW_ENV, REPORTED, context("Stop", REMINDER_RUNNING)),
             ("stop, two list items running", "stop", STOP_INPUT, ROW_ENV,
              {**REPORTED, "running": [RUNNING_T2, RUNNING_T3]}, context("Stop", REMINDER_TWO_RUNNING)),
-            ("running an empty list", "stop", STOP_INPUT, ROW_ENV, REPORTED_NONE_RUNNING,
+            ("stop, list 2 open, none running", "stop", STOP_INPUT, ROW_ENV, REPORTED_NONE_RUNNING,
              context("Stop", REMINDER_TWO_OPEN)),
             ("stop, list 1 open", "stop", STOP_INPUT, ROW_ENV, REPORTED_ONE_OPEN, context("Stop", REMINDER_ONE_OPEN)),
             ("stop, list items running with no id", "stop", STOP_INPUT, ROW_ENV,
