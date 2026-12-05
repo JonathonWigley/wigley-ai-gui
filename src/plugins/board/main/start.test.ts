@@ -112,8 +112,7 @@ function startBoard(options: { demo: boolean }) {
       ),
       fakeDependency(
         chatMainKey,
-        () =>
-          ({ toolCaller: async () => null }) as unknown as ChatMainExports,
+        () => ({ toolCaller: async () => null }) as unknown as ChatMainExports,
       ),
       fakeDependency(
         mailboxMainKey,

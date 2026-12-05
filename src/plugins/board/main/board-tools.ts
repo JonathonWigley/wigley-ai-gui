@@ -28,7 +28,7 @@ const NO_PROJECT = 'no project';
 const READ_BOARD_DEFINITION: ToolDefinition = {
   name: READ_BOARD_TOOL,
   description:
-    "Reads the board the app keeps of every live session, in attention order: its state and workflow step, folder, branch, pool clone and its holder, manager, uncommitted files with the session that wrote each, unpushed files, and live claims. project narrows it to one project. Read it before asking another session anything it shows; it can lag, so check what you rely on.",
+    'Reads the board the app keeps of every live session, in attention order: its state and workflow step, folder, branch, pool clone and its holder, manager, uncommitted files with the session that wrote each, unpushed files, and live claims. project narrows it to one project. Read it before asking another session anything it shows; it can lag, so check what you rely on.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -87,7 +87,7 @@ const NAMED_PREFIXES = [
   claimTargetText({ resource: '' }),
 ];
 
-const CLONE_HOLDERS:Readonly<Record<BoardClone['holder'], string>> = {
+const CLONE_HOLDERS: Readonly<Record<BoardClone['holder'], string>> = {
   this: 'this session',
   other: 'another session',
   user: 'the user',

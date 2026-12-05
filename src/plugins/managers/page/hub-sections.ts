@@ -17,10 +17,7 @@ import type { LayoutParts } from '../../../shared/page/layout-host/layout-parts'
 import { qualify } from '../../../shared/plugin-manifests';
 import type { ChatSidePart, ChatSideSection } from '../../chat/contract';
 import { sessionsSelectRowCommand } from '../../sessions/contract';
-import type {
-  Initiative,
-  InitiativeWaitsKind,
-} from '../contract';
+import type { Initiative, InitiativeWaitsKind } from '../contract';
 import type {
   CompleteLayout,
   HubKit,

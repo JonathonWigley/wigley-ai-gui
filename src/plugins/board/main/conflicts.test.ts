@@ -164,21 +164,18 @@ describe('createConflictSender', () => {
       },
       log: 'claim-conflict not sent to rM: the mailbox stopped',
     },
-  ])(
-    'overlap_TriesAgainAfterAFailedSend: $name',
-    async ({ fail, log }) => {
-      const conflicts = sender();
-      answer = fail;
+  ])('overlap_TriesAgainAfterAFailedSend: $name', async ({ fail, log }) => {
+    const conflicts = sender();
+    answer = fail;
 
-      await conflicts.overlap(['rA', 'rB'], 'src/a.ts', CLAIM_B);
-      answer = async () => stored(sent.length);
-      await conflicts.overlap(['rA', 'rB'], 'src/a.ts', CLAIM_B);
-      await conflicts.overlap(['rA', 'rB'], 'src/a.ts', CLAIM_B);
+    await conflicts.overlap(['rA', 'rB'], 'src/a.ts', CLAIM_B);
+    answer = async () => stored(sent.length);
+    await conflicts.overlap(['rA', 'rB'], 'src/a.ts', CLAIM_B);
+    await conflicts.overlap(['rA', 'rB'], 'src/a.ts', CLAIM_B);
 
-      expect(logs).toEqual([log]);
-      expect(sent).toHaveLength(2);
-    },
-  );
+    expect(logs).toEqual([log]);
+    expect(sent).toHaveLength(2);
+  });
 
   it('overlap_ClaimTimeThenWarningOnOneClaimSendsOnce', async () => {
     let now = 1_000;
@@ -224,7 +221,12 @@ describe('createConflictSender', () => {
     };
     const sessionOf = (id: string): AgentSession => ({
       id,
-      info: { sessionId: null, projectDir: '/r/app', harness: null, rowId: null },
+      info: {
+        sessionId: null,
+        projectDir: '/r/app',
+        harness: null,
+        rowId: null,
+      },
     });
     const call = (rowId: string, args: unknown) =>
       createBoardTools(deps)

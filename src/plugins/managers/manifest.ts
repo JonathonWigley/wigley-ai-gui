@@ -148,7 +148,7 @@ export const managersManifest = definePlugin({
     layout: {
       label: 'Layout',
       description:
-        "The managers layout a worker's slim line (its running time or idle, context, model and effort) and and a manager hub's Initiatives draw in: a folder name in managers' layouts folder, or default.",
+        "The managers layout a worker's slim line (its running time or idle, context, model and effort) and a manager hub's Initiatives draw in: a folder name in managers' layouts folder, or default.",
     },
     model: {
       label: 'Manager model',

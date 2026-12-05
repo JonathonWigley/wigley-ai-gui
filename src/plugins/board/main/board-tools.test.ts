@@ -11,11 +11,7 @@ import {
   RELEASE_CLAIM_TOOL,
 } from './board-tools';
 import { claimTargetText } from './claim-targets';
-import {
-  type Claims,
-  createClaims,
-  createMemoryClaimStore,
-} from './claims';
+import { type Claims, createClaims, createMemoryClaimStore } from './claims';
 import type { ConflictSource } from './conflicts';
 
 const MINUTE_MS = 60_000;
@@ -118,7 +114,9 @@ async function claimAs(
   return result.claim.id;
 }
 
-function boardRow(fields: Partial<BoardRow> & Pick<BoardRow, 'title'>): BoardRow {
+function boardRow(
+  fields: Partial<BoardRow> & Pick<BoardRow, 'title'>,
+): BoardRow {
   return {
     rowId: 'r1',
     project: null,
@@ -279,7 +277,11 @@ describe('createBoardTools', () => {
         '"Solo" (no project) — idle',
       ].join('\n'),
     },
-    { name: 'an unknown project', project: 'nowhere', text: 'No live sessions in nowhere.' },
+    {
+      name: 'an unknown project',
+      project: 'nowhere',
+      text: 'No live sessions in nowhere.',
+    },
   ])('readBoard_Text: $name', async ({ project, text }) => {
     rows = [
       boardRow({
@@ -312,7 +314,10 @@ describe('createBoardTools', () => {
       boardRow({ rowId: 'rS', title: 'Solo' }),
     ];
 
-    const result = await call(READ_BOARD_TOOL, project === null ? {} : { project });
+    const result = await call(
+      READ_BOARD_TOOL,
+      project === null ? {} : { project },
+    );
 
     expect(textOf(result)).toBe(text);
     expect(refreshed).toEqual([project]);

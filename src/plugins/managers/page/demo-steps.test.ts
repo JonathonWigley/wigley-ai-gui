@@ -75,9 +75,9 @@ describe('managers demo steps', () => {
   it('enter_HoldsTheSectionAndShowsEachWorkersSample', async () => {
     const { step, holds, hubHolds, activated, samples, initiatives } =
       startManagersStep({
-      b1: ['w1', 'w2'],
-      a1: ['w3'],
-    });
+        b1: ['w1', 'w2'],
+        a1: ['w3'],
+      });
 
     const stage = await step.enter({
       scratchDir: '/scratch',

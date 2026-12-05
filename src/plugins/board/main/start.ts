@@ -119,8 +119,7 @@ export const boardMainPart: MainPart<typeof boardManifest> = {
         ? title
         : (sessions.label(rowId) ?? `session ${rowId}`);
     };
-    const projectOf = (rowId: string): string | null =>
-      sessions.project(rowId);
+    const projectOf = (rowId: string): string | null => sessions.project(rowId);
     const workers = (): Readonly<Record<string, string>> =>
       (managersSlot.get() ?? EMPTY_MANAGERS_STATE).workers;
 

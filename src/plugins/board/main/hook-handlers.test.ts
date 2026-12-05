@@ -144,7 +144,12 @@ describe('createHookHandlers', () => {
     {
       name: 'a commit of the root asks for everything below it',
       arrange: () => claimAs(B, 'docs/notes.md'),
-      request: { tool: 'commit', paths: ['/r/app'], agentId: null, cwd: '/r/app' },
+      request: {
+        tool: 'commit',
+        paths: ['/r/app'],
+        agentId: null,
+        cwd: '/r/app',
+      },
       text: 'Board: /r/app is claimed by "title rB" (editing; 30 min left) — ask them with send_message before you change it.',
     },
     {
@@ -248,10 +253,13 @@ describe('createHookHandlers', () => {
       request: edit('/r/clone2/src/a.ts', '/r/clone2'),
       noted: [],
     },
-  ])('post_RecordsEditsNotCommits: $name', async ({ request, noted: expected }) => {
-    const reply = await createHookHandlers(deps()).post(SESSION, request);
+  ])(
+    'post_RecordsEditsNotCommits: $name',
+    async ({ request, noted: expected }) => {
+      const reply = await createHookHandlers(deps()).post(SESSION, request);
 
-    expect(reply).toEqual({ text: null });
-    expect(noted).toEqual(expected);
-  });
+      expect(reply).toEqual({ text: null });
+      expect(noted).toEqual(expected);
+    },
+  );
 });
